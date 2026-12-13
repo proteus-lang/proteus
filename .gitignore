@@ -1,0 +1,34 @@
+# Build outputs & generated monolith compiler (build/compiler.scm)
+build/
+
+# Compiled binaries (keep bootstrap seed & cogen script)
+bin/*
+!bin/proteus-boot
+!bin/proteus-cogen
+
+# Debug symbols, backups, objects, temporaries
+*.debug
+*.bak
+*.o
+*.elf
+*.tmp
+*.log
+*.swp
+*~
+
+# Python caches & test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Benchmark comparison build artifacts
+benchmarks/baseline_comparisons/*.beam
+benchmarks/baseline_comparisons/rust_bench/target/

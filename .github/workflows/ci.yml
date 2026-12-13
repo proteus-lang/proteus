@@ -1,0 +1,77 @@
+name: Proteus CI & Self-Hosting Gates
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bootstrap-and-quality-gates:
+    name: 3-Stage Bootstrap, CLI & Test Suites (Linux x86-64)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Install System Dependencies (gcc, binutils, gauche)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils python3
+          curl -sL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz | sudo tar -xz -C /
+
+      - name: Static, R7RS Traceability, Regression & Pre-Commit Gates
+        run: |
+          make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability test_verify_regression
+          bash .githooks/pre-commit
+
+      - name: 3-Stage Self-Hosting Bootstrap & Bit-Exact Fixed Point
+        run: ./bootstrap.sh
+
+      - name: Package Verifiable Bootstrap Seed Artifact & SHA-256
+        run: |
+          mkdir -p build/ci-seed
+          if [ -x build/proteus-modular ]; then
+            cp build/proteus-modular build/ci-seed/proteus-boot
+          elif [ -x build/scheme-stage3 ]; then
+            cp build/scheme-stage3 build/ci-seed/proteus-boot
+          else
+            cp bin/proteus-boot build/ci-seed/proteus-boot
+          fi
+          (cd build/ci-seed && sha256sum proteus-boot > proteus-boot.sha256)
+          cat build/ci-seed/proteus-boot.sha256
+
+      - name: Upload Bootstrap Seed Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: proteus-boot-linux-x86_64
+          path: build/ci-seed/
+          retention-days: 30
+
+      - name: Build Unified Runtime Binaries (proteus, proteus-cng, proteus-vm)
+        run: make -j4 jit cng vm
+
+      - name: Verify CLI Binaries
+        run: |
+          ./bin/proteus --version
+          ./bin/proteus-cng --version
+          ./bin/proteus-vm --version
+          test "$(./bin/proteus -p -e '(+ 20 22)')" = "42"
+          test "$(./bin/proteus-cng -p -e '(+ 20 22)')" = "42"
+          test "$(./bin/proteus-vm -p -e '(+ 20 22)')" = "42"
+
+      - name: Nanopass, Synapse, Axiom, Workbench, VM, R7RS & Backend Test Suites
+        run: |
+          make test_passes test_r7rs_bytevector_ports
+          make test_pass_split_planes test_pass_check_affine test_pass_fbip test_pass_inline_hotpath test_pass_inject_safepoints
+          make test_bytecode_vm test_call_cc test_lir test_backend test_axiom_kernel test_workbench_cogen
+
+      - name: Portable C99 Backend Tests & Scheme Zero-Diff Gate
+        run: |
+          make test_c
+          make check_scheme_no_diff

@@ -1,0 +1,184 @@
+# Proteus Source Lists (auto-included by Makefile)
+
+
+PROTEUS_RUNTIME_LIBS = src/runtime/gc.scm src/runtime/io.scm src/runtime/printer.scm src/runtime/entry.scm
+
+PROTEUS_STD_LIBS = lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm \
+                 lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm \
+                 lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm \
+                 lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm \
+                 lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/check.scm lib/core/property.scm lib/core/gc.scm lib/core/eval.scm \
+                 $(PROTEUS_RUNTIME_LIBS)
+
+PROTEUS_LARGE_LIBS = lib/core/set.scm lib/core/stream.scm lib/core/generator.scm lib/core/list-queue.scm lib/core/lseq.scm lib/core/charset.scm lib/core/mapping.scm lib/core/ilist.scm lib/core/ideque.scm lib/core/rlist.scm lib/core/text.scm lib/core/fixnum.scm lib/core/maybe.scm
+
+COMPILER_BASE_CORE = src/core/helpers.scm \
+                     src/core/diagnostic.scm \
+                     src/core/primitives.scm \
+                     src/lir/lir_semantics.scm \
+                     src/core/nanopass_meta.scm \
+                     src/core/nanopass.scm \
+                     src/core/verifier.scm \
+                     src/core/sast.scm
+
+COMPILER_BASE_PROOF = lib/proteus/axiom/diff_logic.scm \
+                      lib/proteus/axiom/tactics.scm \
+                      src/axiom/equiv/obs_spec.scm \
+                      src/axiom/equiv/normalize.scm \
+                      src/axiom/equiv/lrat_checker.scm \
+                      src/axiom/equiv/bv_search.scm \
+                      src/axiom/equiv/bv_solver.scm \
+                      src/axiom/equiv/symexec.scm \
+                      src/axiom/equiv/simulation.scm \
+                      src/axiom/equiv/security_check.scm \
+                      src/axiom/equiv/kernel.scm \
+                      src/axiom/equiv/audit.scm \
+                      src/axiom/equiv/patch_apply.scm \
+                      src/axiom/typed_lir.scm \
+                      src/axiom/proof_verifier.scm \
+                      src/core/pass_manager.scm
+
+COMPILER_BASE_RUNTIME = src/core/dataflow.scm \
+                        src/core/binding.scm \
+                        src/core/scope.scm \
+                        src/core/eval_in_language.scm \
+                        src/core/value_repr.scm \
+                        src/workbench/frame.scm \
+                        src/workbench/value_tagging.scm \
+                        src/workbench/nan_boxing.scm \
+                        src/workbench/cogen.scm \
+                        src/core/calling_convention.scm \
+                        src/core/sbi.scm
+
+COMPILER_BASE = $(COMPILER_BASE_CORE) $(COMPILER_BASE_PROOF) $(COMPILER_BASE_RUNTIME)
+
+FRONTEND_DESUGAR_PASSES = src/frontends/scheme/frontend_lang.scm \
+                          src/frontends/scheme/010_library.scm \
+                          src/frontends/scheme/015_dsl_expander.scm \
+                          src/frontends/scheme/020_macro_expander.scm \
+                          src/frontends/scheme/025_top_level.scm \
+                          src/frontends/scheme/026_desugar_constructors.scm \
+                          src/frontends/scheme/027_desugar_conditionals.scm \
+                          src/frontends/scheme/028_desugar_bindings.scm \
+                          src/frontends/scheme/029_desugar_dynamic.scm \
+                          src/frontends/scheme/030_desugar.scm \
+                          src/frontends/scheme/040_analysis.scm \
+                          lib/proteus/synapse/passes/pass_inject_safepoints.scm
+
+FRONTEND_OPT_PASSES = src/frontends/scheme/050_cp0.scm \
+                      src/frontends/scheme/060_lvn.scm \
+                      src/frontends/scheme/070_anf.scm \
+                      src/frontends/scheme/072_r7rs_frontend_ssot.scm \
+                      src/frontends/scheme/080_annotator.scm \
+                      src/frontends/scheme/090_rtyper.scm \
+                      src/frontends/scheme/100_contify.scm \
+                      src/frontends/scheme/110_closure_convert.scm \
+                      src/frontends/scheme/120_alias_escape.scm
+
+FRONTEND_PASSES = $(FRONTEND_DESUGAR_PASSES) $(FRONTEND_OPT_PASSES)
+
+LIR_CORE_PASSES = src/lir/lir_lang.scm \
+                  src/lir/lir_verifier.scm \
+                  src/lir/lir_parallel_move.scm \
+                  src/lir/123_lir_closures.scm \
+                  src/lir/124_lir_call_abi.scm \
+                  src/lir/125_lir_continuation.scm \
+                  src/lir/126_lir_control.scm \
+                  src/lir/127_lir_runtime.scm \
+                  src/lir/128_lir_branch_fusion.scm \
+                  src/lir/129_lir_primitives.scm \
+                  src/lir/130_lir.scm \
+                  src/lir/131_lower_managed_dialect.scm \
+                  src/lir/131_lir_safepoint.scm
+
+LIR_SSA_PASSES = src/lir/132a_braun_ssa_core.scm \
+                 src/lir/132b_c99_mem2reg.scm \
+                 src/lir/132c_mir_ssa_opts.scm \
+                 src/lir/132_lir_braun_ssa.scm \
+                 src/lir/133a_lir_window_dse.scm
+
+LIR_PEEP_PASSES = src/lir/133b_lir_liveness_forward.scm \
+                  src/lir/133c_lir_regalloc.scm
+
+LIR_C99_OPT_PASSES = src/lir/133d_lir_c99_opt.scm \
+                     src/lir/133_lir_peephole.scm
+
+LIR_PASSES = $(LIR_CORE_PASSES) $(LIR_SSA_PASSES) $(LIR_PEEP_PASSES) $(LIR_C99_OPT_PASSES)
+
+BACKEND_X86_CODEGEN_PASSES = src/backends/common/backend_lang.scm \
+                             src/backends/x86_64/140a_x86_isel.scm \
+                             src/backends/x86_64/140c_x86_layout.scm \
+                             src/backends/x86_64/140d_x86_emit.scm \
+                             src/backends/x86_64/140e_x86_runtime_stubs.scm \
+                             src/backends/x86_64/140_backend_x86_64.scm \
+                             src/backends/x86_64/141_backend_x86_gc.scm \
+                             src/backends/x86_64/142_backend_x86_freestanding.scm
+
+BACKEND_X86_PEEPHOLE_PASSES = src/backends/x86_64/143a_x86_peephole_rules.scm \
+                              src/backends/x86_64/143b_x86_peephole_cf.scm \
+                              src/backends/x86_64/143c_x86_peephole_reg_mem.scm \
+                              src/backends/x86_64/143_backend_x86_peephole.scm
+
+BACKEND_X86_ELF_PASSES = src/backends/common/elf64_builder.scm \
+                         src/backends/x86_64/144a_x86_assembler.scm \
+                         src/backends/x86_64/144_backend_x86_elf.scm
+
+BACKEND_MULTI_TOOLS_PASSES = src/backends/aarch64/150_backend_aarch64.scm \
+                             src/backends/c/160_backend_c.scm \
+                             src/core/verify/verify_text.scm \
+                             src/core/verify/analyze_diff.scm \
+                             src/core/verify/peephole_exhaustive_verifier.scm
+
+BACKEND_PASSES = $(BACKEND_X86_CODEGEN_PASSES) $(BACKEND_X86_PEEPHOLE_PASSES) $(BACKEND_X86_ELF_PASSES) $(BACKEND_MULTI_TOOLS_PASSES)
+
+PASSES_LIB = $(COMPILER_BASE) $(FRONTEND_PASSES) $(LIR_PASSES) $(BACKEND_PASSES)
+
+PASSES = $(PASSES_LIB) src/driver/driver.scm
+
+NANOPASS_TESTS = tests/passes/test_000_compiler_diagnostics.scm \
+                 tests/passes/test_power_assert.scm \
+                 tests/passes/test_traceback.scm \
+                 tests/passes/test_010_library.scm \
+                 tests/passes/test_015_dsl_expander.scm \
+                 tests/passes/test_020_macro_expander.scm \
+                 tests/passes/test_025_top_level.scm \
+                 tests/passes/test_026_desugar_constructors.scm \
+                 tests/passes/test_027_desugar_conditionals.scm \
+                 tests/passes/test_028_desugar_bindings.scm \
+                 tests/passes/test_029_desugar_dynamic.scm \
+                 tests/passes/test_030_desugar.scm \
+                 tests/passes/test_040_analysis.scm \
+                 tests/passes/test_050_cp0.scm \
+                 tests/passes/test_060_lvn.scm \
+                 tests/passes/test_070_anf.scm \
+                 tests/passes/test_080_annotator.scm \
+                 tests/passes/test_090_rtyper.scm \
+                 tests/passes/test_100_contify.scm \
+                 tests/passes/test_110_closure_convert.scm \
+                 tests/passes/test_120_alias_escape.scm \
+                 tests/passes/test_123_lir_closures.scm \
+                 tests/passes/test_124_lir_call_abi.scm \
+                 tests/passes/test_125_lir_continuation.scm \
+                 tests/passes/test_126_lir_control.scm \
+                 tests/passes/test_127_lir_runtime.scm \
+                 tests/passes/test_128_lir_branch_fusion.scm \
+                 tests/passes/test_129_lir_primitives.scm \
+                 tests/passes/test_130_lir.scm \
+                 tests/passes/test_131_lir_safepoint.scm \
+                 tests/passes/test_132_lir_braun_ssa.scm \
+                 tests/passes/test_133_lir_peephole.scm \
+                 tests/passes/test_140_backend_x86_64.scm \
+                 tests/passes/test_141_backend_x86_gc.scm \
+                 tests/passes/test_142_backend_x86_freestanding.scm \
+                 tests/passes/test_143_backend_x86_peephole.scm \
+                 tests/passes/test_150_backend_aarch64.scm \
+                 tests/passes/test_160_backend_c.scm \
+                 tests/passes/test_extern_symbols.scm
+
+PASS_COMMON = tests/passes/common.scm
+
+
+# --- Pure Scheme PEG Parser Generator Tests (Issue #894 / #948) ---
+PEG_SOURCES = src/peg/runtime.scm src/peg/compiler/ast.scm src/peg/compiler/optimizer.scm src/peg/compiler/parser.scm src/peg/compiler/codegen.scm src/peg/compiler/emit_scheme.scm src/peg/peg.scm
+
+C99_FRONTEND_SOURCES = $(PEG_SOURCES) lib/core/c_runtime_builtins.scm src/runtime/c99_fast_rt.scm src/frontends/c99/c_lang.scm src/frontends/c99/float_ieee754.scm src/frontends/c99/type_layout.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm

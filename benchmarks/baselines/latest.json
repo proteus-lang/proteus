@@ -1,0 +1,289 @@
+{
+  "timestamp": "2026-11-30T22:51:13.111332+00:00",
+  "os": "Linux",
+  "arch": "x86_64",
+  "kernel": "6.18.58.1-microsoft-standard-WSL2",
+  "cpu_model": "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz",
+  "cpu_count": 4,
+  "mem_total": "12251696 kB",
+  "gcc": "13",
+  "perf_enabled": false,
+  "results": [
+    {
+      "id": "fib_30",
+      "name": "Fibonacci (fib 30)",
+      "expected": "832040",
+      "x86": {
+        "mean_ms": 1.8128870666666668,
+        "median_ms": 1.8079125,
+        "min_ms": 1.663015,
+        "max_ms": 2.091454,
+        "std_ms": 0.10776817269712871,
+        "size_bytes": 11400
+      },
+      "proteus_c": {
+        "mean_ms": 2.3074176,
+        "median_ms": 2.1650655,
+        "min_ms": 1.957989,
+        "max_ms": 3.367596,
+        "std_ms": 0.33758385204298397,
+        "size_bytes": 17008
+      },
+      "pure_c": {
+        "mean_ms": 2.0499268666666666,
+        "median_ms": 1.98546,
+        "min_ms": 1.766363,
+        "max_ms": 2.926668,
+        "std_ms": 0.26317683024782396,
+        "size_bytes": 16048
+      },
+      "ratio_x86_to_pure_c": 0.8843667040739633,
+      "ratio_x86_to_proteus_c": 0.7856779226554685,
+      "chez": {
+        "mean_ms": 54.3528362,
+        "median_ms": 55.035214499999995,
+        "min_ms": 48.650924,
+        "max_ms": 60.26208,
+        "std_ms": 3.4189234356534186
+      },
+      "ratio_x86_to_chez": 0.03335404724779876,
+      "gauche": {
+        "mean_ms": 84.2202944,
+        "median_ms": 83.181885,
+        "min_ms": 80.730076,
+        "max_ms": 89.667242,
+        "std_ms": 2.650987089852517
+      }
+    },
+    {
+      "id": "loop_10m",
+      "name": "Tail-Recursive Loop (10M)",
+      "expected": "49999995000000",
+      "x86": {
+        "mean_ms": 0.3131366666666667,
+        "median_ms": 0.300316,
+        "min_ms": 0.256236,
+        "max_ms": 0.433911,
+        "std_ms": 0.0520168864327818,
+        "size_bytes": 11400
+      },
+      "proteus_c": {
+        "mean_ms": 0.6691402,
+        "median_ms": 0.6553775,
+        "min_ms": 0.513968,
+        "max_ms": 1.067506,
+        "std_ms": 0.11392317996923826,
+        "size_bytes": 16832
+      },
+      "pure_c": {
+        "mean_ms": 0.5064383666666666,
+        "median_ms": 0.488567,
+        "min_ms": 0.466752,
+        "max_ms": 0.745401,
+        "std_ms": 0.05425363759136711,
+        "size_bytes": 16016
+      },
+      "ratio_x86_to_pure_c": 0.6183115010177942,
+      "ratio_x86_to_proteus_c": 0.46796869574816563,
+      "chez": {
+        "mean_ms": 68.3183467,
+        "median_ms": 67.15081950000001,
+        "min_ms": 59.716313,
+        "max_ms": 80.27554,
+        "std_ms": 7.085604534475801
+      },
+      "ratio_x86_to_chez": 0.004583493040920831,
+      "gauche": {
+        "mean_ms": 203.7673406,
+        "median_ms": 201.977631,
+        "min_ms": 198.182921,
+        "max_ms": 221.334356,
+        "std_ms": 6.606878907483228
+      }
+    },
+    {
+      "id": "ack_3_7",
+      "name": "Ackermann (ack 3 7)",
+      "expected": "1021",
+      "x86": {
+        "mean_ms": 0.34656613333333336,
+        "median_ms": 0.3305135,
+        "min_ms": 0.277365,
+        "max_ms": 0.644777,
+        "std_ms": 0.069782729498476,
+        "size_bytes": 11400
+      },
+      "proteus_c": {
+        "mean_ms": 0.6032683666666667,
+        "median_ms": 0.5952605,
+        "min_ms": 0.519916,
+        "max_ms": 0.860354,
+        "std_ms": 0.07922205445215075,
+        "size_bytes": 17040
+      },
+      "pure_c": {
+        "mean_ms": 1.0641336333333333,
+        "median_ms": 1.051847,
+        "min_ms": 0.933381,
+        "max_ms": 1.260879,
+        "std_ms": 0.08322625961321191,
+        "size_bytes": 16048
+      },
+      "ratio_x86_to_pure_c": 0.32567914637538165,
+      "ratio_x86_to_proteus_c": 0.5744808653705308,
+      "chez": {
+        "mean_ms": 54.2071931,
+        "median_ms": 54.0942385,
+        "min_ms": 49.773907,
+        "max_ms": 61.281262,
+        "std_ms": 3.353207677906516
+      },
+      "ratio_x86_to_chez": 0.006393360613489013,
+      "gauche": {
+        "mean_ms": 63.745221900000004,
+        "median_ms": 63.432507,
+        "min_ms": 62.117952,
+        "max_ms": 66.120839,
+        "std_ms": 1.4041305965120245
+      }
+    },
+    {
+      "id": "closure_1m",
+      "name": "Higher-Order Closure (1M)",
+      "expected": "1000000",
+      "x86": {
+        "mean_ms": 0.3708009666666667,
+        "median_ms": 0.35943499999999995,
+        "min_ms": 0.327274,
+        "max_ms": 0.479157,
+        "std_ms": 0.03358183667471341,
+        "size_bytes": 11408
+      },
+      "proteus_c": {
+        "mean_ms": 0.54398,
+        "median_ms": 0.5343575,
+        "min_ms": 0.501402,
+        "max_ms": 0.639743,
+        "std_ms": 0.032455517895452986,
+        "size_bytes": 16832
+      },
+      "pure_c": {
+        "mean_ms": 0.5468559,
+        "median_ms": 0.5270064999999999,
+        "min_ms": 0.490093,
+        "max_ms": 0.736899,
+        "std_ms": 0.057550471199335256,
+        "size_bytes": 16024
+      },
+      "ratio_x86_to_pure_c": 0.6780597350539086,
+      "ratio_x86_to_proteus_c": 0.681644484478596,
+      "chez": {
+        "mean_ms": 53.0233633,
+        "median_ms": 53.079446000000004,
+        "min_ms": 52.35623,
+        "max_ms": 53.562772,
+        "std_ms": 0.4372344065797229
+      },
+      "ratio_x86_to_chez": 0.006993161949548883,
+      "gauche": {
+        "mean_ms": 63.694320499999996,
+        "median_ms": 63.015085,
+        "min_ms": 60.288793,
+        "max_ms": 67.186636,
+        "std_ms": 2.2341905317260857
+      }
+    },
+    {
+      "id": "list_100k",
+      "name": "List Alloc & Traverse (100k)",
+      "expected": "5000050000",
+      "x86": {
+        "mean_ms": 1.4782718666666668,
+        "median_ms": 1.425563,
+        "min_ms": 1.29973,
+        "max_ms": 2.025816,
+        "std_ms": 0.1648693654362778,
+        "size_bytes": 12456
+      },
+      "proteus_c": {
+        "mean_ms": 1.8435115666666666,
+        "median_ms": 1.7902825,
+        "min_ms": 1.60333,
+        "max_ms": 2.661446,
+        "std_ms": 0.2072137555135931,
+        "size_bytes": 17208
+      },
+      "pure_c": {
+        "mean_ms": 1.2463783,
+        "median_ms": 1.237363,
+        "min_ms": 1.000371,
+        "max_ms": 1.638214,
+        "std_ms": 0.14169540625950028,
+        "size_bytes": 16104
+      },
+      "ratio_x86_to_pure_c": 1.1860539185146812,
+      "ratio_x86_to_proteus_c": 0.801878270468134,
+      "chez": {
+        "mean_ms": 51.2880114,
+        "median_ms": 51.204632000000004,
+        "min_ms": 49.93007,
+        "max_ms": 52.527611,
+        "std_ms": 0.7878281820916424
+      },
+      "ratio_x86_to_chez": 0.028822951530280364,
+      "gauche": {
+        "mean_ms": 49.7748941,
+        "median_ms": 48.884183,
+        "min_ms": 46.937994,
+        "max_ms": 55.578292,
+        "std_ms": 2.815088745429546
+      }
+    },
+    {
+      "id": "vector_100k",
+      "name": "Vector Indexing & Traverse (100k)",
+      "expected": "4200000",
+      "x86": {
+        "mean_ms": 0.9450018666666666,
+        "median_ms": 0.9435645,
+        "min_ms": 0.852352,
+        "max_ms": 1.17651,
+        "std_ms": 0.06506910530787875,
+        "size_bytes": 12512
+      },
+      "proteus_c": {
+        "mean_ms": 1.4305478333333332,
+        "median_ms": 1.3735195,
+        "min_ms": 1.186434,
+        "max_ms": 2.156282,
+        "std_ms": 0.20480121701468332,
+        "size_bytes": 17304
+      },
+      "pure_c": {
+        "mean_ms": 0.8631833666666666,
+        "median_ms": 0.8335575,
+        "min_ms": 0.748559,
+        "max_ms": 1.050955,
+        "std_ms": 0.0917798736976924,
+        "size_bytes": 16104
+      },
+      "ratio_x86_to_pure_c": 1.0947869284320857,
+      "ratio_x86_to_proteus_c": 0.6605873950154527,
+      "chez": {
+        "mean_ms": 51.7642551,
+        "median_ms": 49.9458015,
+        "min_ms": 47.52493,
+        "max_ms": 64.819863,
+        "std_ms": 5.142740027640787
+      },
+      "ratio_x86_to_chez": 0.018255876856357326,
+      "gauche": {
+        "mean_ms": 44.4265415,
+        "median_ms": 44.707644,
+        "min_ms": 43.172224,
+        "max_ms": 45.604291,
+        "std_ms": 0.8002604689101406
+      }
+    }
+  ]
+}

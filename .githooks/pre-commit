@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+echo "=== [Pre-Commit Gate] 1/2: static & S-expression gates ==="
+make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability
+echo "=== [Pre-Commit Gate] 2/2: residual ulisp check ==="
+if grep -riI --exclude-dir=build --exclude-dir=bin --exclude-dir=.git --exclude-dir=docs --exclude-dir=.agents --exclude-dir=.githooks "ulisp" . >/dev/null 2>&1; then
+  echo "[FAIL] Unintended 'ulisp' reference found in source!"
+  grep -riI --exclude-dir=build --exclude-dir=bin --exclude-dir=.git --exclude-dir=docs --exclude-dir=.agents --exclude-dir=.githooks "ulisp" .
+  exit 1
+fi
+echo "[PASS] Pre-commit gates passed."

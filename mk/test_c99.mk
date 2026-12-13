@@ -1,0 +1,190 @@
+# Proteus C99 Frontend, musl, Lua, SysV ABI & Sanitizers Tests
+
+
+generate_c99_parser: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm > build/gen_c99_parser_runner.scm
+	@$(RUN_SCHEME) build/gen_c99_parser_runner.scm
+	@$(PYTHON) scripts/lint_sexpr.py src/frontends/c99/generated_c99_parser.scm
+
+test_c99_generated_parser_freshness: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg src/frontends/c99/generated_c99_parser.scm
+	@mkdir -p build
+	cp src/frontends/c99/generated_c99_parser.scm build/generated_c99_parser.bak.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm > build/gen_c99_parser_runner.scm
+	@$(RUN_SCHEME) build/gen_c99_parser_runner.scm
+	diff -u build/generated_c99_parser.bak.scm src/frontends/c99/generated_c99_parser.scm && rm -f build/generated_c99_parser.bak.scm
+	@echo "[PASS] src/frontends/c99/generated_c99_parser.scm is deterministically up-to-date."
+
+test_c99_peg_grammar: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm test_c99_generated_parser_freshness
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm tests/c99/test_c99_peg_grammar.scm > build/test_c99_peg_grammar_runner.scm
+	@$(RUN_SCHEME) build/test_c99_peg_grammar_runner.scm
+
+test_c99_lexer: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm tests/c99/test_c99_lexer.scm > build/test_c99_lexer_runner.scm
+	@$(RUN_SCHEME) build/test_c99_lexer_runner.scm
+
+test_c99_preprocessor: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm tests/c99/test_c99_preprocessor.scm > build/test_c99_preprocessor_runner.scm
+	@$(RUN_SCHEME) build/test_c99_preprocessor_runner.scm
+
+test_c99_parser: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm tests/c99/test_c99_parser.scm > build/test_c99_parser_runner.scm
+	@$(RUN_SCHEME) build/test_c99_parser_runner.scm
+
+test_c99_int_lowering: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(PEG_SOURCES) lib/core/c_runtime_builtins.scm src/frontends/c99/c_lang.scm src/frontends/c99/float_ieee754.scm src/frontends/c99/type_layout.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(PEG_SOURCES) lib/core/c_runtime_builtins.scm src/frontends/c99/c_lang.scm src/frontends/c99/float_ieee754.scm src/frontends/c99/type_layout.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm tests/c99/test_c99_int_lowering.scm > build/test_c99_int_lowering_runner.scm
+	@$(RUN_SCHEME) build/test_c99_int_lowering_runner.scm
+
+test_c99_struct_union_layout: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_struct_union_layout.scm tests/c99/test_c99_struct_union_layout.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/type_layout.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm tests/c99/test_c99_struct_union_layout.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_struct_union_layout.scm > build/test_c99_struct_union_layout_runner.scm
+	@$(RUN_SCHEME) build/test_c99_struct_union_layout_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_struct_union_layout.sh
+
+test_c99_pointers_and_escape: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_pointers_and_escape.scm tests/c99/test_c99_pointers_and_escape.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm tests/c99/test_c99_pointers_and_escape.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_pointers_and_escape.scm > build/test_c99_pointers_and_escape_runner.scm
+	@$(RUN_SCHEME) build/test_c99_pointers_and_escape_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_pointers_and_escape.sh
+
+test_c99_funcptr_and_switch_cfg: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_funcptr_and_switch_cfg.scm tests/c99/test_c99_funcptr_and_switch_cfg.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm src/lir/lir_lang.scm src/lir/lir_verifier.scm src/lir/lir_parallel_move.scm src/lir/132a_braun_ssa_core.scm src/lir/132b_c99_mem2reg.scm src/lir/132c_mir_ssa_opts.scm src/lir/132_lir_braun_ssa.scm src/lir/133a_lir_window_dse.scm src/lir/133b_lir_liveness_forward.scm src/lir/133c_lir_regalloc.scm src/lir/133d_lir_c99_opt.scm src/lir/133_lir_peephole.scm src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/140d_x86_emit.scm src/backends/x86_64/140e_x86_runtime_stubs.scm src/backends/x86_64/140_backend_x86_64.scm src/backends/x86_64/144a_x86_assembler.scm src/backends/aarch64/150_backend_aarch64.scm src/backends/c/160_backend_c.scm src/vm/lir_interpreter.scm tests/c99/test_c99_funcptr_and_switch_cfg.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_funcptr_and_switch_cfg.scm > build/test_c99_funcptr_and_switch_cfg_runner.scm
+	@$(RUN_SCHEME) build/test_c99_funcptr_and_switch_cfg_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_funcptr_and_switch_cfg.sh
+
+test_c99_stdarg: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_stdarg.scm tests/c99/test_c99_stdarg.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/c_lang.scm src/frontends/c99/preprocessor.scm src/frontends/c99/parser.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm src/core/calling_convention.scm src/backends/c/160_backend_c.scm src/vm/lir_interpreter.scm src/driver/c_driver.scm tests/c99/test_c99_stdarg.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_stdarg.scm > build/test_c99_stdarg_runner.scm
+	@$(RUN_SCHEME) build/test_c99_stdarg_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_stdarg.sh
+
+test_c99_setjmp_longjmp: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_setjmp_longjmp.scm tests/c99/test_c99_setjmp_longjmp.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,lib/core/c_runtime_builtins.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm src/lir/lir_parallel_move.scm src/lir/132a_braun_ssa_core.scm src/lir/132b_c99_mem2reg.scm src/lir/132c_mir_ssa_opts.scm src/lir/132_lir_braun_ssa.scm src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/140d_x86_emit.scm src/backends/x86_64/140e_x86_runtime_stubs.scm src/backends/x86_64/140_backend_x86_64.scm src/backends/c/160_backend_c.scm src/vm/lir_interpreter.scm src/driver/c_driver.scm tests/c99/test_c99_setjmp_longjmp.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_setjmp_longjmp.scm > build/test_c99_setjmp_longjmp_runner.scm
+	@$(RUN_SCHEME) build/test_c99_setjmp_longjmp_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_setjmp_longjmp.sh
+
+test_c99_bounds_sanitizer: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_bounds_sanitizer.scm tests/c99/test_c99_bounds_sanitizer.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,lib/core/c_runtime_builtins.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/140d_x86_emit.scm src/backends/x86_64/140e_x86_runtime_stubs.scm src/backends/x86_64/140_backend_x86_64.scm src/backends/c/160_backend_c.scm src/vm/lir_interpreter.scm src/driver/c_driver.scm tests/c99/test_c99_bounds_sanitizer.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_bounds_sanitizer.scm > build/test_c99_bounds_sanitizer_runner.scm
+	@$(RUN_SCHEME) build/test_c99_bounds_sanitizer_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_bounds_sanitizer.sh
+
+test_c99_lir_vm_checked: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_lir_vm_checked.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/vm/lir_interpreter.scm src/driver/c_driver.scm src/core/c_driver_module_header.scm tests/c99/test_c99_lir_vm_checked.scm)
+	@printf ';; Host Gauche compatibility shim for process-exec (Issue #943)\n(cond-expand\n  (gauche\n   (define (process-exec argv)\n     (let ((p (run-process argv :wait #t)))\n       (sys-wait-exit-status (process-exit-status p)))))\n  (else))\n' > build/test_c99_lir_vm_checked_runner.scm
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_lir_vm_checked.scm >> build/test_c99_lir_vm_checked_runner.scm
+	@$(RUN_SCHEME) build/test_c99_lir_vm_checked_runner.scm
+
+test_c99_floating_point: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_floating_point.scm tests/c99/test_c99_floating_point.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/float_ieee754.scm src/frontends/c99/lexer.scm src/frontends/c99/type_layout.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm src/lir/lir_lang.scm src/lir/lir_verifier.scm src/lir/lir_parallel_move.scm src/core/nanopass_meta.scm src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/140d_x86_emit.scm src/backends/x86_64/140e_x86_runtime_stubs.scm src/backends/x86_64/140_backend_x86_64.scm src/backends/x86_64/144a_x86_assembler.scm src/backends/aarch64/150_backend_aarch64.scm src/backends/c/160_backend_c.scm src/vm/lir_interpreter.scm tests/c99/test_c99_floating_point.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_floating_point.scm > build/test_c99_floating_point_runner.scm
+	@$(RUN_SCHEME) build/test_c99_floating_point_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_floating_point.sh
+
+test_sse2_xmm_abi: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_sse2_xmm_abi.scm tests/c99/test_sse2_xmm_abi.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/preprocessor.scm src/frontends/c99/type_layout.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/140d_x86_emit.scm src/backends/x86_64/140e_x86_runtime_stubs.scm src/backends/x86_64/140_backend_x86_64.scm src/backends/x86_64/144a_x86_assembler.scm src/backends/c/160_backend_c.scm src/vm/lir_interpreter.scm src/driver/c_driver.scm tests/c99/test_sse2_xmm_abi.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_sse2_xmm_abi.scm > build/test_sse2_xmm_abi_runner.scm
+	@$(RUN_SCHEME) build/test_sse2_xmm_abi_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_sse2_xmm_abi.sh
+
+test_fuzz_xmm_float: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/fuzz_xmm_float_gen.scm tests/c99/test_fuzz_xmm_float.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/140d_x86_emit.scm src/backends/x86_64/140e_x86_runtime_stubs.scm src/backends/x86_64/140_backend_x86_64.scm src/backends/x86_64/144a_x86_assembler.scm src/backends/c/160_backend_c.scm src/vm/lir_interpreter.scm tests/c99/fuzz_xmm_float_gen.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/fuzz_xmm_float_gen.scm > build/fuzz_xmm_float_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_fuzz_xmm_float.sh
+
+build/c_driver_runner.scm: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm
+	@mkdir -p build
+	@$(PYTHON) scripts/lint_sexpr.py src/driver/c_driver.scm
+	@printf ';; Host Gauche compatibility shim for process-exec & CLOCK_MONOTONIC (Issue #932/#945)\n(cond-expand\n  (gauche\n   (use scheme.time)\n   (define %%host-current-jiffy current-jiffy)\n   (define %%host-jiffies-per-second jiffies-per-second)\n   (define (process-exec argv)\n     (let ((p (run-process argv :wait #t)))\n       (sys-wait-exit-status (process-exit-status p)))))\n  (else))\n' > $@
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm >> $@
+	@printf '\n(cond-expand\n  (gauche\n   (define (sys-clock-gettime-monotonic)\n     (let* ((j (%%host-current-jiffy))\n            (jps (%%host-jiffies-per-second))\n            (sec (quotient j jps))\n            (rem (modulo j jps))\n            (ns (quotient (* rem 1000000000) jps)))\n       (cons sec ns))))\n  (else))\n' >> $@
+	@printf '\n(exit (c-driver-cli-main (cdr (command-line))))\n' >> $@
+
+test_c99_e2e: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_e2e_hello.scm tests/c99/test_c99_e2e_hello.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_e2e_hello.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_e2e_hello.scm > build/test_c99_e2e_runner.scm
+	@$(RUN_SCHEME) build/test_c99_e2e_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_e2e_hello.sh
+
+test_c99_gnu_ext: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_gnu_ext.scm tests/c99/test_c99_gnu_ext.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm tests/c99/test_c99_gnu_ext.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_gnu_ext.scm > build/test_c99_gnu_ext_runner.scm
+	@$(RUN_SCHEME) build/test_c99_gnu_ext_runner.scm
+	@chmod +x tests/c99/test_c99_gnu_ext.sh
+	@bash tests/c99/test_c99_gnu_ext.sh
+
+test_c99_stdlib_headers: build/c_driver_runner.scm tests/c99/test_c99_stdlib_headers.sh
+	@mkdir -p build
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_stdlib_headers.sh
+
+test_c99_lua_idioms: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_lua_idioms.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm > build/test_c99_lua_idioms_runner.scm
+	@$(RUN_SCHEME) build/test_c99_lua_idioms_runner.scm
+
+test_c99_pch_opt: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_pch_and_opt.scm tests/c99/test_c99_pch_and_opt.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/core/sbi.scm src/core/pass_manager.scm src/lir/128_lir_branch_fusion.scm src/lir/lir_parallel_move.scm src/lir/132a_braun_ssa_core.scm src/lir/132b_c99_mem2reg.scm src/lir/132c_mir_ssa_opts.scm src/lir/132_lir_braun_ssa.scm src/lir/133a_lir_window_dse.scm src/lir/133b_lir_liveness_forward.scm src/lir/133c_lir_regalloc.scm src/lir/133d_lir_c99_opt.scm src/lir/133_lir_peephole.scm src/frontends/c99/type_layout.scm src/frontends/c99/preprocessor.scm src/frontends/c99/parser.scm src/frontends/c99/sema.scm src/driver/c_driver.scm tests/c99/test_c99_pch_and_opt.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_pch_and_opt.scm > build/test_c99_pch_opt_runner.scm
+	@$(RUN_SCHEME) build/test_c99_pch_opt_runner.scm
+	@chmod +x tests/c99/test_c99_pch_and_opt.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_pch_and_opt.sh
+
+test_c_ddc_unit: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c_ddc_determinism.scm
+	@mkdir -p build/test_c_ddc/dir_a/out1 build/test_c_ddc/dir_a/out2 build/test_c_ddc/dir_b
+	$(call LINT_SEXPR_CHECK,src/backends/x86_64/144a_x86_assembler.scm src/backends/common/elf64_builder.scm src/frontends/c99/preprocessor.scm src/driver/c_driver.scm tests/c99/test_c_ddc_determinism.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c_ddc_determinism.scm > build/test_c_ddc_determinism_runner.scm
+	@$(RUN_SCHEME) build/test_c_ddc_determinism_runner.scm
+
+test_c_ddc: test_c_ddc_unit build/c_driver_runner.scm tests/c99/test_c_ddc_determinism.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_c_ddc_determinism.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c_ddc_determinism.sh
+
+compile_musl: build/c_driver_runner.scm tests/c99/test_compile_musl.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_compile_musl.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_compile_musl.sh
+
+compile_lua: build/c_driver_runner.scm tests/c99/test_compile_musl.sh tests/c99/test_compile_lua.sh
+	@mkdir -p build
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_compile_lua.sh
+
+test_lua_e2e: build/c_driver_runner.scm tests/c99/test_compile_lua.sh tests/c99/test_lua_selfhost_e2e.sh
+	@mkdir -p build
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_lua_selfhost_e2e.sh
+
+test_emi_csmith_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_emi_and_csmith_diff.scm tests/c99/test_csmith_emi_diff.sh scripts/gen_ubfree_c99.py
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/vm/lir_interpreter.scm tests/c99/test_emi_and_csmith_diff.scm)
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_emi_and_csmith_diff.scm > build/test_emi_and_csmith_diff_runner.scm
+	@$(RUN_SCHEME) build/test_emi_and_csmith_diff_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_csmith_emi_diff.sh
+
+test_proteus_cc_native: bin/proteus-cc build/c_driver_runner.scm tests/c99/test_proteus_cc_native.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_proteus_cc_native.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_proteus_cc_native.sh
+
+test_sysv_abi_fuzz: build/c_driver_runner.scm scripts/gen_sysv_abi_tests.py tests/c99/test_sysv_abi_fuzz.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_sysv_abi_fuzz.sh

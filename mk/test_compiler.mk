@@ -1,0 +1,786 @@
+# Proteus Compiler, Nanopass, LIR, Backend, Axiom, PEG & Workbench Tests
+
+
+lint_sexpr:
+	@$(PYTHON) scripts/lint_sexpr.py $(PASSES) src/workbench/scheme_interp.scm tests/workbench/test_scheme_subset_interp.scm tests/workbench/test_case_a_compositional_eval.scm src/jit/case_b_eval.scm tests/workbench/test_case_b_meta_tracing_jit_eval.scm tests/workbench/test_case_c_offline_futamura_cogen.scm tests/workbench/test_quadruple_futamura_oracle.scm tests/workbench/test_futamura_triad_security.scm src/driver/compile_and_go.scm src/driver/cng_aot_stubs.scm src/driver/cli_common.scm src/driver/vm_main.scm src/driver/jit.scm tests/compiler/test_compile_and_go_interp.scm $(PROTEUS_STD_LIBS) $(PROTEUS_LARGE_LIBS) $(C99_FRONTEND_SOURCES) src/driver/entries/c_driver_entry.scm src/core/c_driver_module_header.scm $(PEG_SOURCES) src/frontends/c99/generated_c99_parser.scm scripts/generate_spec_lir.scm lib/proteus/axiom/proof.sld tests/axiom/test_proof_dsl.scm tests/axiom/test_proof_equiv_v2.scm tests/axiom/test_proof_compiler_contracts.scm tests/lir/test_lir_semantics.scm tests/lir/test_pass_vm_tv.scm tests/compiler/test_self_sast.scm src/peg/fuzzer.scm tests/compiler/shrinker.scm tests/compiler/test_self_dast.scm tests/compiler/test_sast_dast_advanced.scm tests/peg/test_peg_self_hosting.scm tests/peg/test_peg_emit_scheme.scm tests/workbench/test_futamura_projection.scm tests/passes/common.scm tests/runtime/test_numeric_tower.scm tests/backend/test_aarch64_qemu_smoke.scm lib/srfi/1.sld lib/scheme/list.sld tests/srfi/test_srfi1.scm lib/srfi/133.sld lib/srfi/133.scm lib/scheme/vector.sld tests/srfi/test_srfi_133.scm lib/srfi/151.sld lib/scheme/bitwise.sld tests/srfi/test_srfi_151.scm lib/core/fixnum.scm lib/srfi/143.sld lib/scheme/fixnum.sld tests/srfi/test_srfi_143.scm lib/srfi/8.sld lib/srfi/26.sld lib/srfi/31.sld lib/srfi/2.sld lib/srfi/61.sld tests/srfi/test_yellow_docket_macros.scm lib/core/regex.scm lib/srfi/115.sld lib/scheme/regex.sld tests/srfi/test_srfi_115.scm lib/core/json.scm lib/srfi/180.sld lib/scheme/json.sld tests/srfi/test_srfi_180.scm lib/core/flexvector.scm lib/srfi/214.sld lib/scheme/flexvector.sld tests/srfi/test_srfi_214.scm lib/core/maybe.scm lib/srfi/189.sld lib/scheme/maybe.sld tests/srfi/test_srfi_189.scm lib/srfi/101.sld lib/scheme/rlist.sld tests/srfi/test_srfi_101.scm lib/srfi/135.sld lib/scheme/text.sld tests/srfi/test_srfi_135.scm lib/core/ephemeron.scm lib/srfi/124.sld lib/scheme/ephemeron.sld tests/runtime/test_gc_ephemeron.scm lib/srfi/64.sld tests/srfi/test_srfi_64.scm lib/srfi/78.sld tests/srfi/test_srfi_78.scm lib/srfi/252.sld tests/srfi/test_srfi_252.scm lib/srfi/69.sld lib/srfi/125.sld lib/scheme/hash-table.sld tests/srfi/test_hashtable.scm lib/scheme/file.sld tests/r7rs/test_file_port.scm tests/r7rs/test_string_to_number.scm tests/r7rs/test_max_min.scm lib/srfi/28.sld lib/srfi/48.sld lib/scheme/format.sld tests/srfi/test_format.scm lib/srfi/132.sld lib/srfi/95.sld lib/scheme/sort.sld tests/srfi/test_sort.scm lib/scheme/write.sld tests/r7rs/test_printer.scm src/runtime/concurrency/arena.scm lib/proteus/synapse/arena.sld $(ROOT_DIR)/tests/concurrency/test_arena.scm src/runtime/concurrency/atomic.scm lib/proteus/synapse/atomic.sld $(ROOT_DIR)/tests/concurrency/test_atomic.scm src/runtime/concurrency/queue.scm lib/proteus/synapse/queue.sld $(ROOT_DIR)/tests/concurrency/test_queue.scm src/runtime/concurrency/channel.scm lib/proteus/synapse/channel.sld $(ROOT_DIR)/tests/concurrency/test_channel.scm src/runtime/concurrency/boundary.scm lib/proteus/synapse/boundary.sld $(ROOT_DIR)/tests/concurrency/test_boundary.scm src/runtime/concurrency/epoch.scm lib/proteus/synapse/epoch.sld $(ROOT_DIR)/tests/concurrency/test_epoch.scm src/runtime/concurrency/context.scm lib/proteus/synapse/context.sld $(ROOT_DIR)/tests/concurrency/test_context_switch.scm $(ROOT_DIR)/tests/concurrency/test_context_switch_aarch64.scm src/runtime/concurrency/deque.scm lib/proteus/synapse/deque.sld src/runtime/concurrency/futex.scm lib/proteus/synapse/futex.sld $(ROOT_DIR)/tests/concurrency/test_futex.scm src/runtime/concurrency/registry.scm lib/proteus/synapse/registry.sld $(ROOT_DIR)/tests/concurrency/test_registry.scm src/runtime/concurrency/crash_logger.scm lib/proteus/synapse/crash_logger.sld $(ROOT_DIR)/tests/concurrency/test_crash_logger.scm src/runtime/concurrency/io_uring.scm lib/proteus/synapse/io_uring.sld $(ROOT_DIR)/tests/concurrency/test_io_uring.scm src/runtime/concurrency/io_kqueue.scm lib/proteus/synapse/io_kqueue.sld src/runtime/concurrency/osal.scm lib/proteus/synapse/osal.sld $(ROOT_DIR)/tests/concurrency/test_concurrency_osal.scm src/runtime/concurrency/scheduler.scm lib/proteus/synapse/scheduler.sld $(ROOT_DIR)/tests/concurrency/test_scheduler.scm src/runtime/concurrency/preempt.scm lib/proteus/synapse/preempt.sld $(ROOT_DIR)/tests/concurrency/test_preemption.scm src/runtime/concurrency/eval_adapter.scm lib/proteus/synapse/eval_adapter.sld $(ROOT_DIR)/tests/concurrency/test_eval_adapter.scm $(ROOT_DIR)/tests/concurrency/concurrency_harness.scm lib/proteus/synapse/passes/pass_helpers.scm lib/proteus/synapse/passes/pass_split_planes.scm lib/proteus/synapse/passes/split_planes.sld $(ROOT_DIR)/tests/concurrency/test_pass_split_planes.scm lib/proteus/synapse/passes/pass_check_affine.scm lib/proteus/synapse/passes/check_affine.sld $(ROOT_DIR)/tests/concurrency/test_pass_check_affine.scm lib/proteus/synapse/passes/pass_fbip.scm lib/proteus/synapse/passes/fbip.sld $(ROOT_DIR)/tests/concurrency/test_pass_fbip.scm lib/proteus/synapse/passes/pass_inline_hotpath.scm lib/proteus/synapse/passes/inline_hotpath.sld $(ROOT_DIR)/tests/concurrency/test_pass_inline_hotpath.scm lib/proteus/synapse/passes/pass_inject_safepoints.scm lib/proteus/synapse/passes/inject_safepoints.sld $(ROOT_DIR)/tests/concurrency/test_pass_inject_safepoints.scm $(ROOT_DIR)/benchmarks/concurrency/bench_microtasks.scm $(ROOT_DIR)/benchmarks/concurrency/bench_latency_under_gc.scm src/axiom/equiv/prefilter.scm src/core/module_header.scm src/driver/c_driver.scm src/vm/lir_interpreter.scm tests/c99/fuzz_xmm_float_gen.scm tests/compiler/test_0cfa_devirt_monomorph.scm tests/compiler/test_analyze_diff.scm tests/axiom/test_axiom_bv_solver.scm tests/axiom/test_axiom_equiv_of_meets.scm tests/axiom/test_axiom_kernel.scm tests/axiom/test_axiom_prefilter.scm tests/axiom/test_axiom_security_check.scm tests/axiom/test_axiom_simulation.scm tests/axiom/test_axiom_superopt_pipeline.scm tests/axiom/test_axiom_typed_lir.scm tests/c99/test_c99_bounds_sanitizer.scm tests/c99/test_c99_e2e_hello.scm tests/c99/test_c99_floating_point.scm tests/c99/test_c99_funcptr_and_switch_cfg.scm tests/c99/test_c99_gnu_ext.scm tests/c99/test_c99_lir_vm_checked.scm tests/c99/test_c99_lua_idioms.scm tests/c99/test_c99_pch_and_opt.scm tests/c99/test_c99_pointers_and_escape.scm tests/c99/test_c99_setjmp_longjmp.scm tests/c99/test_c99_stdarg.scm tests/c99/test_c99_struct_union_layout.scm tests/c99/test_c_ddc_determinism.scm tests/backend/test_elf_static_linker.scm tests/compiler/test_general_inliner_fixpoint.scm tests/compiler/test_hot_cold_block_splitting.scm tests/workbench/test_mix_equation_property.scm tests/lir/test_parallel_move_resolver.scm tests/lir/test_peephole_exhaustive.scm tests/c99/test_sse2_xmm_abi.scm tests/compiler/test_verify_text.scm tests/c99/test_emi_and_csmith_diff.scm tests/compiler/test_post_pass_checkers.scm tests/axiom/test_axiom_audit.scm tests/axiom/test_axiom_trace_refinement.scm
+
+test_lint_sexpr:
+	@$(PYTHON) tests/compiler/test_lint_sexpr.py
+
+# --- AOT Nanopass Tests ---
+test_nanopass: build/compiler_passes.scm
+	@mkdir -p build
+	cat build/compiler_passes.scm tests/compiler/test_nanopass_framework.scm > build/test_nanopass_runner.scm
+	@$(RUN_SCHEME) build/test_nanopass_runner.scm
+	cat build/compiler_passes.scm tests/compiler/test_nanopass_tracer.scm > build/test_nanopass_tracer_runner.scm
+	@$(RUN_SCHEME) build/test_nanopass_tracer_runner.scm
+
+test_passes: build/compiler_passes.scm test_all_passes $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_passes.scm > build/test_passes_runner.scm
+	@$(RUN_SCHEME) build/test_passes_runner.scm
+
+test_all_passes: build/compiler_passes.scm $(PASS_COMMON)
+	@echo "=== Running 1:1 Nanopass Unit Tests (Batch Runner for $(words $(NANOPASS_TESTS)) Passes) ==="
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) $(NANOPASS_TESTS) > build/test_all_passes_batch_runner.scm
+	@echo "(assert-report)" >> build/test_all_passes_batch_runner.scm
+	@$(RUN_SCHEME) build/test_all_passes_batch_runner.scm
+	@echo "SUCCESS: All $(words $(NANOPASS_TESTS)) 1:1 Nanopass Unit Tests PASSED!"
+
+test_extern_symbols: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_extern_symbols.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+
+test_power_assert: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_power_assert.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+
+test_traceback: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_traceback.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+
+test_140: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_140_backend_x86_64.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+
+test_143: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_143_backend_x86_peephole.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+
+test_144a: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_144a_x86_assembler.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+
+test_elf64: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_elf64_builder.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+
+test_144: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_144_backend_x86_elf.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+
+test_in_memory_pipeline: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_in_memory_pipeline.scm > build/runner_$@.scm
+	@$(RUN_SCHEME) build/runner_$@.scm
+	@bash tests/compiler/test_in_memory_pipeline.sh
+
+test_library: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_library.scm > build/test_library_runner.scm
+	@$(RUN_SCHEME) build/test_library_runner.scm
+	$(AS) $(ASFLAGS) build/test_library.s -o build/test_library.o
+	$(LD) $(LDFLAGS) build/test_library.o -o build/test_library
+	@echo "=== Executing compiled library x86-64 binary ==="
+	@res=$$(./build/test_library); echo "Output: $$res"; test "$$res" = "260"
+	@echo "SUCCESS: library x86-64 output 260 matches expected!"
+	$(CC) $(CFLAGS_JIT) -o build/test_library_c build/test_library.c
+	@echo "=== Executing compiled library Portable C binary ==="
+	@res_c=$$(./build/test_library_c); echo "Output: $$res_c"; test "$$res_c" = "260"
+	@echo "SUCCESS: library C output 260 matches expected!"
+
+test_concurrency: test_multithread_scheduler test_let_it_crash test_supervisor test_scheduler test_links_monitors test_task_mailbox test_preemption test_concurrency_osal test_concurrency_harness
+
+test_lvn: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_lvn.scm > build/test_lvn_runner.scm
+	@$(RUN_SCHEME) build/test_lvn_runner.scm
+
+test_annotator: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_annotator.scm > build/test_annotator_runner.scm
+	@$(RUN_SCHEME) build/test_annotator_runner.scm
+
+test_rtyper: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_rtyper.scm > build/test_rtyper_runner.scm
+	@$(RUN_SCHEME) build/test_rtyper_runner.scm
+
+test_stackmap: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_stackmap.scm > build/test_stackmap_runner.scm
+	@$(RUN_SCHEME) build/test_stackmap_runner.scm
+
+test_contify: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_contify.scm > build/test_contify_runner.scm
+	@$(RUN_SCHEME) build/test_contify_runner.scm
+
+test_alias_escape: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_alias_escape.scm > build/test_alias_escape_runner.scm
+	@$(RUN_SCHEME) build/test_alias_escape_runner.scm
+
+test_toplevel: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_toplevel_direct_call.scm > build/test_toplevel_runner.scm
+	@$(RUN_SCHEME) build/test_toplevel_runner.scm
+
+test_loop_reg: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_loop_register_allocation.scm > build/test_loop_reg_runner.scm
+	@$(RUN_SCHEME) build/test_loop_reg_runner.scm
+	$(AS) $(ASFLAGS) build/test_loop_reg.s -o build/test_loop_reg.o
+	$(LD) $(LDFLAGS) build/test_loop_reg.o -o build/test_loop_reg
+	@echo "=== Executing compiled loop_sum binary (1,000,000 iters) ==="
+	@res=$$(./build/test_loop_reg); echo "Output: $$res"; test "$$res" = "499999500000"
+	@echo "SUCCESS: loop_sum output 499999500000 matches expected exactly!"
+
+test_branch_fusion: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_branch_fusion.scm > build/test_branch_fusion_runner.scm
+	@$(RUN_SCHEME) build/test_branch_fusion_runner.scm
+	$(AS) $(ASFLAGS) build/test_predicates_fusion.s -o build/test_predicates_fusion.o
+	$(LD) $(LDFLAGS) build/test_predicates_fusion.o -o build/test_predicates_fusion
+	@echo "=== Executing compiled predicates fusion binary ==="
+	@res=$$(./build/test_predicates_fusion); echo "Output: $$res"; test "$$res" = "255"
+	@echo "SUCCESS: branch fusion predicates output 255 (1+2+4+8+16+32+64+128) matches expected!"
+
+test_inplace_shuffle: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_inplace_shuffle.scm > build/test_inplace_shuffle_runner.scm
+	@$(RUN_SCHEME) build/test_inplace_shuffle_runner.scm
+	$(AS) $(ASFLAGS) build/test_inplace_shuffle.s -o build/test_inplace_shuffle.o
+	$(LD) $(LDFLAGS) build/test_inplace_shuffle.o -o build/test_inplace_shuffle
+	@echo "=== Executing compiled inplace shuffle loop_sum binary ==="
+	@res=$$(./build/test_inplace_shuffle); echo "Output: $$res"; test "$$res" = "499999500000"
+	@echo "SUCCESS: inplace shuffle loop_sum output 499999500000 matches expected exactly!"
+	$(AS) $(ASFLAGS) build/test_swap_loop.s -o build/test_swap_loop.o
+	$(LD) $(LDFLAGS) build/test_swap_loop.o -o build/test_swap_loop
+	@echo "=== Executing compiled swap_loop binary ==="
+	@res=$$(./build/test_swap_loop); echo "Output: $$res"; test "$$res" = "10"
+	@echo "SUCCESS: swap_loop output 10 (swap 10 20 -> 20 10 -> returns b=10) matches expected exactly!"
+	$(AS) $(ASFLAGS) build/test_countdown.s -o build/test_countdown.o
+	$(LD) $(LDFLAGS) build/test_countdown.o -o build/test_countdown
+	@echo "=== Executing compiled countdown binary ==="
+	@res=$$(./build/test_countdown); echo "Output: $$res"; test "$$res" = "5050"
+	@echo "SUCCESS: countdown sum(1..100) output 5050 matches expected exactly!"
+
+test_lir: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_lir.scm > build/test_lir_runner.scm
+	@$(RUN_SCHEME) build/test_lir_runner.scm
+
+test_differential_elf: build/proteus-modular
+	@bash tests/backend/test_differential_elf.sh
+
+test_builtin_as: build/proteus-modular build/proteus_stdlib.o
+	@bash tests/backend/test_builtin_as.sh
+
+test_builtin_ld: build/scheme-stage1 build/proteus_stdlib.o
+	@bash tests/backend/test_builtin_ld.sh
+
+test_elf_static_linker: build/compiler_passes.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/backend/test_elf_static_linker.scm tests/backend/test_elf_static_linker.sh
+	@mkdir -p build/test_elf_static_linker
+	$(call LINT_SEXPR_CHECK,src/backends/common/elf64_builder.scm src/backends/x86_64/144_backend_x86_elf.scm src/driver/driver.scm src/driver/c_driver.scm tests/backend/test_elf_static_linker.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/backend/test_elf_static_linker.scm > build/test_elf_static_linker_runner.scm
+	@$(RUN_SCHEME) build/test_elf_static_linker_runner.scm
+	@USE_GOSH="$(USE_GOSH)" bash tests/backend/test_elf_static_linker.sh
+
+test_onestep_compile: build/scheme-stage1 build/proteus_stdlib.o
+	@bash tests/compiler/test_onestep_compile.sh
+
+# --- Minimal DWARF Debug Info Verification (Issue #619) ---
+test-debug test_dwarf_debug: build/proteus-modular
+	@bash tests/backend/test_dwarf_debug.sh
+
+test_hierarchical: test_lir_suite test_backend
+	@echo "=== All Hierarchical LIR Tests Passed ==="
+
+test_aarch64: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/backend/test_backend_aarch64.scm > build/test_aarch64_runner.scm
+	@$(RUN_SCHEME) build/test_aarch64_runner.scm
+
+test_aarch64_env:
+	@CROSS_AS_AARCH64="$(CROSS_AS_AARCH64)" \
+	 CROSS_LD_AARCH64="$(CROSS_LD_AARCH64)" \
+	 CROSS_CC_AARCH64="$(CROSS_CC_AARCH64)" \
+	 QEMU_AARCH64="$(QEMU_AARCH64)" \
+	 bash scripts/test_aarch64_env.sh
+
+test_aarch64_qemu: compiler build/proteus_stdlib_aarch64.o test_context_switch_aarch64
+	@CROSS_AS_AARCH64="$(CROSS_AS_AARCH64)" \
+	 CROSS_LD_AARCH64="$(CROSS_LD_AARCH64)" \
+	 QEMU_AARCH64="$(QEMU_AARCH64)" \
+	 bash scripts/test_aarch64_qemu_regression.sh
+
+test-aarch64-qemu: test_aarch64_qemu
+
+test_wine_env:
+	@CROSS_CC_WIN64="$(CROSS_CC_WIN64)" \
+	 CROSS_AS_WIN64="$(CROSS_AS_WIN64)" \
+	 CROSS_LD_WIN64="$(CROSS_LD_WIN64)" \
+	 WINE64="$(WINE64)" \
+	 bash scripts/test_wine_env.sh
+
+test-wine-env: test_wine_env
+
+test_verifier: build/compiler_passes.scm test_lir_verifier
+	@mkdir -p build
+	cat build/compiler_passes.scm tests/compiler/test_verifier.scm > build/test_verifier_runner.scm
+	@$(RUN_SCHEME) build/test_verifier_runner.scm
+
+test_lir_verifier: build/compiler_passes.scm
+	@mkdir -p build
+	cat build/compiler_passes.scm tests/lir/test_lir_verifier.scm > build/test_lir_verifier_runner.scm
+	@$(RUN_SCHEME) build/test_lir_verifier_runner.scm
+
+test_pass_manager: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_pass_manager.scm > build/test_pass_manager_runner.scm
+	@$(RUN_SCHEME) build/test_pass_manager_runner.scm
+
+test_pass_manager_cache_invalidation: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_pass_manager_cache_invalidation.scm > build/test_pass_manager_cache_invalidation_runner.scm
+	@$(RUN_SCHEME) build/test_pass_manager_cache_invalidation_runner.scm
+
+test_profiler: build/compiler.scm
+	@bash tests/compiler/test_pass_profiler.sh
+
+test_dataflow: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_dataflow.scm > build/test_dataflow_runner.scm
+	@$(RUN_SCHEME) build/test_dataflow_runner.scm
+
+test_scope: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_scope.scm > build/test_scope_runner.scm
+	@$(RUN_SCHEME) build/test_scope_runner.scm
+
+test_scope_and_binding: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_scope_and_binding.scm > build/test_scope_and_binding_runner.scm
+	@$(RUN_SCHEME) build/test_scope_and_binding_runner.scm
+
+test_include_source_loc: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_include_source_loc.scm > build/test_include_source_loc_runner.scm
+	@$(RUN_SCHEME) build/test_include_source_loc_runner.scm
+
+test_nanopass_source_span: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_nanopass_source_span.scm > build/test_nanopass_source_span_runner.scm
+	@$(RUN_SCHEME) build/test_nanopass_source_span_runner.scm
+
+test_diagnostic_reporter: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_diagnostic_reporter.scm > build/test_diagnostic_reporter_runner.scm
+	@$(RUN_SCHEME) build/test_diagnostic_reporter_runner.scm
+
+test_eval_in_language: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_eval_in_language.scm > build/test_eval_in_language_runner.scm
+	@$(RUN_SCHEME) build/test_eval_in_language_runner.scm
+
+test_stage_dict: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_stage_dict.scm > build/test_stage_dict_runner.scm
+	@$(RUN_SCHEME) build/test_stage_dict_runner.scm
+
+test_psds_provenance: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_psds_provenance.scm > build/test_psds_provenance_runner.scm
+	@$(RUN_SCHEME) build/test_psds_provenance_runner.scm
+
+test_eval_in_stage: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_eval_in_stage.scm > build/test_eval_in_stage_runner.scm
+	@$(RUN_SCHEME) build/test_eval_in_stage_runner.scm
+
+test_single_source_oracle: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_single_source_oracle.scm > build/test_single_source_oracle_runner.scm
+	@$(RUN_SCHEME) build/test_single_source_oracle_runner.scm
+
+test_bta_lattice: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_bta_lattice.scm > build/test_bta_lattice_runner.scm
+	@$(RUN_SCHEME) build/test_bta_lattice_runner.scm
+
+test_speculative_trap_demotion: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_speculative_trap_demotion.scm > build/test_speculative_trap_demotion_runner.scm
+	@$(RUN_SCHEME) build/test_speculative_trap_demotion_runner.scm
+
+test_csp_boundary_validator: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_csp_boundary_validator.scm > build/test_csp_boundary_validator_runner.scm
+	@$(RUN_SCHEME) build/test_csp_boundary_validator_runner.scm
+
+test_specialization_widening: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_specialization_widening.scm > build/test_specialization_widening_runner.scm
+	@$(RUN_SCHEME) build/test_specialization_widening_runner.scm
+
+test_nanopass_stagepoly_lang: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_nanopass_stagepoly_lang.scm > build/test_nanopass_stagepoly_lang_runner.scm
+	@$(RUN_SCHEME) build/test_nanopass_stagepoly_lang_runner.scm
+
+test_stage_poly_lower: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_stage_poly_lower.scm > build/test_stage_poly_lower_runner.scm
+	@$(RUN_SCHEME) build/test_stage_poly_lower_runner.scm
+
+test_grammar_conformance_assertion: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_grammar_conformance_assertion.scm > build/test_grammar_conformance_assertion_runner.scm
+	@$(RUN_SCHEME) build/test_grammar_conformance_assertion_runner.scm
+
+test_stage_oracle: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_stage_oracle.scm > build/test_stage_oracle_runner.scm
+	@$(RUN_SCHEME) build/test_stage_oracle_runner.scm
+
+test_self_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm src/peg/fuzzer.scm tests/compiler/shrinker.scm tests/compiler/test_self_dast.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/peg/fuzzer.scm tests/compiler/shrinker.scm tests/compiler/test_self_dast.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm src/peg/fuzzer.scm tests/compiler/shrinker.scm tests/compiler/test_self_dast.scm > build/test_self_dast_runner.scm
+	@$(RUN_SCHEME) build/test_self_dast_runner.scm
+
+fuzz_self_dast_deep: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm src/peg/fuzzer.scm tests/compiler/shrinker.scm tests/compiler/test_self_dast.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/peg/fuzzer.scm tests/compiler/shrinker.scm tests/compiler/test_self_dast.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm src/peg/fuzzer.scm tests/compiler/shrinker.scm tests/compiler/test_self_dast.scm > build/test_self_dast_runner.scm
+	@PROTEUS_DAST_DEEP=1 $(RUN_SCHEME) build/test_self_dast_runner.scm
+
+test_residual_contification: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_residual_contification.scm > build/test_residual_contification_runner.scm
+	@$(RUN_SCHEME) build/test_residual_contification_runner.scm
+
+test_freeze_graph_rodata: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_freeze_graph_rodata.scm > build/test_freeze_graph_rodata_runner.scm
+	@$(RUN_SCHEME) build/test_freeze_graph_rodata_runner.scm
+
+test_dataplane_tag_stripping: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_dataplane_tag_stripping.scm > build/test_dataplane_tag_stripping_runner.scm
+	@$(RUN_SCHEME) build/test_dataplane_tag_stripping_runner.scm
+
+test_futamura_projection: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES)
+	@mkdir -p build build/test_emit_scm
+	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) tests/workbench/test_futamura_projection.scm > build/test_futamura_projection_runner.scm
+	@$(RUN_SCHEME) build/test_futamura_projection_runner.scm
+
+test_case_a_compositional_eval: build/compiler_passes.scm src/vm/lir_interpreter.scm src/workbench/scheme_interp.scm $(PASS_COMMON)
+	@rm -rf build/tmp_case_a_*
+	@mkdir -p build build/tmp_case_a_sbi_cache
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/workbench/scheme_interp.scm $(PASS_COMMON) tests/workbench/test_case_a_compositional_eval.scm > build/test_case_a_compositional_eval_runner.scm
+	@$(RUN_SCHEME) build/test_case_a_compositional_eval_runner.scm
+	@rm -rf build/tmp_case_a_*
+
+test_case_b_meta_tracing_jit_eval: build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/core/delimcc.scm src/jit/tracer/tracer.scm src/jit/core/annotations.scm src/jit/tracer/auto_instrument.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm src/workbench/scheme_interp.scm src/jit/case_b_eval.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/core/delimcc.scm src/jit/tracer/tracer.scm src/jit/core/annotations.scm src/jit/tracer/auto_instrument.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm src/workbench/scheme_interp.scm src/jit/case_b_eval.scm $(PASS_COMMON) tests/workbench/test_case_b_meta_tracing_jit_eval.scm > build/test_case_b_meta_tracing_jit_eval_runner.scm
+	@$(RUN_SCHEME) build/test_case_b_meta_tracing_jit_eval_runner.scm
+
+test_case_c_offline_futamura_cogen: build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/core/delimcc.scm src/jit/tracer/tracer.scm src/jit/core/annotations.scm src/jit/tracer/auto_instrument.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm src/workbench/scheme_interp.scm src/jit/case_b_eval.scm $(PASS_COMMON) bin/proteus-cogen
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/core/delimcc.scm src/jit/tracer/tracer.scm src/jit/core/annotations.scm src/jit/tracer/auto_instrument.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm src/workbench/scheme_interp.scm src/jit/case_b_eval.scm $(PASS_COMMON) tests/workbench/test_case_c_offline_futamura_cogen.scm > build/test_case_c_offline_futamura_cogen_runner.scm
+	@$(RUN_SCHEME) build/test_case_c_offline_futamura_cogen_runner.scm
+	@echo "--- E2E Direct Cogen Self-Regeneration Cycle (--cogen -> Scheme Compiler CLI) ---"
+	cp $(ROOT_DIR)/src/peg/grammars/scheme_s_expr.peg build/tmp_scheme_s_expr.peg
+	./bin/proteus-cogen --interpreter src/workbench/scheme_interp.scm --grammar build/tmp_scheme_s_expr.peg --output build/test_scheme_cogen_cli --runtime-model tagging
+	./build/test_scheme_cogen_cli --help > /dev/null
+	printf "(let ((a (+ 10 5))) (* a 2))\n" > build/tmp_scheme_cogen_input.scm
+	./build/test_scheme_cogen_cli build/tmp_scheme_cogen_input.scm -o build/tmp_scheme_cogen_out.bin > /dev/null
+	@rm -f build/tmp_scheme_s_expr.peg build/test_scheme_cogen_cli build/tmp_scheme_cogen_input.scm build/tmp_scheme_cogen_out.bin
+
+test_quadruple_futamura_oracle: build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/core/delimcc.scm src/jit/tracer/tracer.scm src/jit/core/annotations.scm src/jit/tracer/auto_instrument.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm src/workbench/scheme_interp.scm src/jit/case_b_eval.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/core/delimcc.scm src/jit/tracer/tracer.scm src/jit/core/annotations.scm src/jit/tracer/auto_instrument.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm src/workbench/scheme_interp.scm src/jit/case_b_eval.scm $(PASS_COMMON) tests/workbench/test_quadruple_futamura_oracle.scm > build/test_quadruple_futamura_oracle_runner.scm
+	@$(RUN_SCHEME) build/test_quadruple_futamura_oracle_runner.scm
+
+test_futamura_triad_security: build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/core/delimcc.scm src/jit/tracer/tracer.scm src/jit/core/annotations.scm src/jit/tracer/auto_instrument.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm src/workbench/scheme_interp.scm src/jit/case_b_eval.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/core/delimcc.scm src/jit/tracer/tracer.scm src/jit/core/annotations.scm src/jit/tracer/auto_instrument.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm src/workbench/scheme_interp.scm src/jit/case_b_eval.scm $(PASS_COMMON) tests/workbench/test_futamura_triad_security.scm > build/test_futamura_triad_security_runner.scm
+	@$(RUN_SCHEME) build/test_futamura_triad_security_runner.scm
+
+test_compile_and_go_interp: lib/core/bytevector.scm build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/driver/compile_and_go.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat lib/core/bytevector.scm build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/driver/compile_and_go.scm $(PASS_COMMON) tests/compiler/test_compile_and_go_interp.scm > build/test_compile_and_go_interp_runner.scm
+	@$(RUN_SCHEME) build/test_compile_and_go_interp_runner.scm
+
+test_workbench_frame: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_workbench_frame.scm > build/test_workbench_frame_runner.scm
+	@$(RUN_SCHEME) build/test_workbench_frame_runner.scm
+
+test_workbench_tagging: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_workbench_tagging.scm > build/test_workbench_tagging_runner.scm
+	@$(RUN_SCHEME) build/test_workbench_tagging_runner.scm
+
+test_scheme_subset_interp: build/compiler_passes.scm src/workbench/scheme_interp.scm $(PEG_SOURCES) $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm src/workbench/scheme_interp.scm $(PEG_SOURCES) $(PASS_COMMON) tests/workbench/test_scheme_subset_interp.scm > build/test_scheme_subset_interp_runner.scm
+	@$(RUN_SCHEME) build/test_scheme_subset_interp_runner.scm
+
+test_workbench_cogen: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_workbench_cogen.scm > build/test_workbench_cogen_runner.scm
+	@$(RUN_SCHEME) build/test_workbench_cogen_runner.scm
+	@echo "--- E2E Standalone CLI Generation Verification (proteus-cogen) ---"
+	./bin/proteus-cogen --interpreter build/test_sample_interp.scm --grammar build/test_sample_grammar.peg --output build/test_calc_compiler_cli --runtime-model tagging
+	./build/test_calc_compiler_cli --help > /dev/null
+	./build/test_calc_compiler_cli build/sample_input.expr -o build/sample_output.bin > /dev/null
+	@echo "--- E2E Direct Cogen Compiler Option Verification (build/compiler.scm --cogen) ---"
+	@$(RUN_SCHEME) build/compiler.scm -- --cogen --interpreter=build/test_sample_interp.scm --grammar=build/test_sample_grammar.peg -o build/test_compiler_opt_cli --runtime-model=nanbox
+	./build/test_compiler_opt_cli --help > /dev/null
+	./build/test_compiler_opt_cli build/sample_input.expr -o build/sample_output2.bin > /dev/null
+	@echo "[PASS] All Direct Cogen tests, compiler option --cogen, and E2E CLI generation passed successfully."
+
+test_workbench_dwarf: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_workbench_dwarf.scm > build/test_workbench_dwarf_runner.scm
+	@$(RUN_SCHEME) build/test_workbench_dwarf_runner.scm
+	@echo "--- readelf --debug-dump=decodedline Verification ---"
+	readelf --debug-dump=decodedline build/test_dwarf_guest.elf | grep "sample_rule.cti" > /dev/null
+	@echo "[PASS] readelf decodedline verified: sample_rule.cti line mappings successfully bound in DWARF .debug_line"
+
+test_workbench_cti_ql_e2e: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_workbench_cti_ql_e2e.scm > build/test_workbench_cti_ql_e2e_runner.scm
+	@$(RUN_SCHEME) build/test_workbench_cti_ql_e2e_runner.scm
+	@echo "--- CTI-QL E2E readelf DWARF Line Table Verification ---"
+	readelf --debug-dump=decodedline build/test_cti_detector.elf | grep "sample_rule.cti" > /dev/null
+	@echo "[PASS] readelf decodedline verified: sample_rule.cti line mappings successfully bound in CTI-QL ELF"
+
+test_peg: test_peg_runtime test_peg_compiler test_peg_self_hosting test_peg_emit_scheme test_peg_self_hosting_aot test_peg_cpython_e2e test_peg_grammars test_c99_peg_grammar
+	@echo "[PASS] All Pure Scheme PEG Parser Generator tests passed successfully."
+
+test_peg_runtime: $(PASS_COMMON) $(PEG_SOURCES)
+	@mkdir -p build
+	cat $(PASS_COMMON) src/peg/runtime.scm tests/peg/test_peg_runtime.scm > build/test_peg_runtime_runner.scm
+	@$(RUN_SCHEME) build/test_peg_runtime_runner.scm
+
+test_peg_compiler: $(PASS_COMMON) $(PEG_SOURCES)
+	@mkdir -p build
+	cat $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_compiler.scm > build/test_peg_compiler_runner.scm
+	@$(RUN_SCHEME) build/test_peg_compiler_runner.scm
+
+test_peg_self_hosting: $(PASS_COMMON) $(PEG_SOURCES)
+	@mkdir -p build
+	cat $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_self_hosting.scm > build/test_peg_self_hosting_runner.scm
+	@$(RUN_SCHEME) build/test_peg_self_hosting_runner.scm
+
+test_peg_emit_scheme: $(PASS_COMMON) $(PEG_SOURCES)
+	@mkdir -p build build/test_emit_scm
+	cat $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_emit_scheme.scm > build/test_peg_emit_scheme_runner.scm
+	@$(RUN_SCHEME) build/test_peg_emit_scheme_runner.scm
+
+test_peg_self_hosting_aot: $(COMPILER_DEP) build/proteus_stdlib.o test_peg_self_hosting test_peg_emit_scheme tests/peg/test_peg_self_hosting_aot.sh
+	@PROTEUS_COMPILER_CMD="$(PROTEUS_COMPILER)" AS="$(AS)" ASFLAGS="$(ASFLAGS)" LD="$(LD)" LDFLAGS="$(LDFLAGS)" RUN_SCHEME="$(RUN_SCHEME)" PYTHON="$(PYTHON)" bash tests/peg/test_peg_self_hosting_aot.sh
+
+test_peg_cpython_e2e: $(PASS_COMMON) $(PEG_SOURCES)
+	@mkdir -p build
+	cat $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_cpython_e2e.scm > build/test_peg_cpython_e2e_runner.scm
+	@$(RUN_SCHEME) build/test_peg_cpython_e2e_runner.scm
+
+test_peg_grammars: $(PASS_COMMON) $(PEG_SOURCES)
+	@mkdir -p build
+	cat $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_grammars.scm > build/test_peg_grammars_runner.scm
+	@$(RUN_SCHEME) build/test_peg_grammars_runner.scm
+
+test_residual_anf_to_lir: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_residual_anf_to_lir.scm > build/test_residual_anf_to_lir_runner.scm
+	@$(RUN_SCHEME) build/test_residual_anf_to_lir_runner.scm
+
+test_self_hosting_fixed_point: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_hosting_fixed_point.scm > build/test_self_hosting_fixed_point_runner.scm
+	@$(RUN_SCHEME) build/test_self_hosting_fixed_point_runner.scm
+
+test_typed_lir: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_typed_lir.scm > build/test_typed_lir_runner.scm
+	@$(RUN_SCHEME) build/test_typed_lir_runner.scm
+
+test_braun_ssa_arbitrary_cfg: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_braun_ssa_arbitrary_cfg.scm > build/test_braun_ssa_arbitrary_cfg_runner.scm
+	@$(RUN_SCHEME) build/test_braun_ssa_arbitrary_cfg_runner.scm
+
+test_loop_unswitch_bce: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_loop_unswitch_bce.scm > build/test_loop_unswitch_bce_runner.scm
+	@$(RUN_SCHEME) build/test_loop_unswitch_bce_runner.scm
+
+test_loop_fusion: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_loop_fusion.scm > build/test_loop_fusion_runner.scm
+	@$(RUN_SCHEME) build/test_loop_fusion_runner.scm
+
+test_lir_overflow_and_unsigned: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_lir_overflow_and_unsigned.scm > build/test_lir_overflow_and_unsigned_runner.scm
+	@$(RUN_SCHEME) build/test_lir_overflow_and_unsigned_runner.scm
+
+test_sysv_abi_calls: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/c99/test_sysv_abi_calls.scm > build/test_sysv_abi_calls_runner.scm
+	@$(RUN_SCHEME) build/test_sysv_abi_calls_runner.scm
+
+test_elf_sections_and_reloc: build/compiler_passes.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/backend/test_elf_sections_and_reloc.scm > build/test_elf_sections_and_reloc_runner.scm
+	@$(RUN_SCHEME) build/test_elf_sections_and_reloc_runner.scm
+	@chmod +x build/test_linked_multi_obj && ./build/test_linked_multi_obj || [ $$? -eq 42 ]
+	@echo "  [PASS] Executable multi-object link run verified (exit code: 42)"
+
+test_fuzz_lir: build/compiler_passes.scm $(PASS_COMMON)
+	@tests/lir/test_fuzz_lir.sh
+
+test_lir_interpreter: src/lir/lir_semantics.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
+	@mkdir -p build
+	@echo '(define *static-constants* (cons '\''() '\''()))' > build/test_lir_interpreter_runner.scm
+	cat src/lir/lir_semantics.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_lir_interpreter.scm >> build/test_lir_interpreter_runner.scm
+	@$(RUN_SCHEME) build/test_lir_interpreter_runner.scm
+
+test_lir_semantics: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_lir_semantics.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/lir/lir_semantics.scm tests/lir/test_lir_semantics.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_lir_semantics.scm > build/test_lir_semantics_runner.scm
+	@$(RUN_SCHEME) build/test_lir_semantics_runner.scm
+
+test_pass_vm_tv: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) tests/lir/test_pass_vm_tv.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/core/pass_manager.scm tests/lir/test_pass_vm_tv.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) tests/lir/test_pass_vm_tv.scm > build/test_pass_vm_tv_runner.scm
+	@$(RUN_SCHEME) build/test_pass_vm_tv_runner.scm
+
+test_self_sast: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/diagnostic.scm src/core/nanopass_meta.scm src/core/nanopass.scm tests/compiler/test_self_sast.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm > build/test_self_sast_runner.scm
+	@$(RUN_SCHEME) build/test_self_sast_runner.scm
+
+test_sast_dast_advanced: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/dataflow.scm src/core/diagnostic.scm src/backends/c/160_backend_c.scm tests/compiler/test_sast_dast_advanced.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm > build/test_sast_dast_advanced_runner.scm
+	@$(RUN_SCHEME) build/test_sast_dast_advanced_runner.scm
+
+test_post_pass_checkers: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/compiler/test_post_pass_checkers.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/lir/lir_verifier.scm tests/compiler/test_post_pass_checkers.scm)
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/compiler/test_post_pass_checkers.scm > build/test_post_pass_checkers_runner.scm
+	@$(RUN_SCHEME) build/test_post_pass_checkers_runner.scm
+
+self_sast: build/compiler_passes.scm $(PASS_COMMON) $(PASSES)
+	@mkdir -p build
+	@echo "=== Running Self-SAST Gate over Proteus Compiler Sources ==="
+	@cp build/compiler_passes.scm build/self_sast_runner.scm
+	@printf '(reset-diagnostic-state!)\n(sast-reset-violations!)\n(enable-self-sast!)\n' >> build/self_sast_runner.scm
+	@for f in $(PASSES); do \
+		printf '(sast-audit-scheme-file "%s")\n' "$$f" >> build/self_sast_runner.scm; \
+	done
+	@printf '(let ((n (sast-violation-count)))\n  (display "Self-SAST compiler audit complete: ") (display n) (display " violation(s).") (newline)\n  (when (> n 0) (exit 1)))\n' >> build/self_sast_runner.scm
+	@$(RUN_SCHEME) build/self_sast_runner.scm
+
+test_proof_dsl: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) tests/axiom/test_proof_dsl.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,lib/proteus/axiom/diff_logic.scm lib/proteus/axiom/tactics.scm src/axiom/proof_verifier.scm tests/axiom/test_proof_dsl.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) $(PASS_COMMON) tests/axiom/test_proof_dsl.scm > build/test_proof_dsl_runner.scm
+	@$(RUN_SCHEME) build/test_proof_dsl_runner.scm
+
+test_proof_equiv_v2: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_proof_equiv_v2.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm src/core/dataflow.scm tests/axiom/test_proof_equiv_v2.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_proof_equiv_v2.scm > build/test_proof_equiv_v2_runner.scm
+	@$(RUN_SCHEME) build/test_proof_equiv_v2_runner.scm
+
+test_axiom_kernel: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_kernel.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/security_check.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm tests/axiom/test_axiom_kernel.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_kernel.scm > build/test_axiom_kernel_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_kernel_runner.scm
+
+test_axiom_simulation: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_simulation.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/security_check.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm tests/axiom/test_axiom_simulation.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_simulation.scm > build/test_axiom_simulation_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_simulation_runner.scm
+
+test_axiom_bv_solver: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_bv_solver.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/security_check.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm tests/axiom/test_axiom_bv_solver.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_bv_solver.scm > build/test_axiom_bv_solver_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_bv_solver_runner.scm
+
+test_axiom_security_check: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_security_check.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/security_check.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm tests/axiom/test_axiom_security_check.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_security_check.scm > build/test_axiom_security_check_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_security_check_runner.scm
+
+test_axiom_prefilter: build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_prefilter.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/prefilter.scm src/vm/lir_interpreter.scm tests/axiom/test_axiom_prefilter.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_prefilter.scm > build/test_axiom_prefilter_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_prefilter_runner.scm
+
+test_axiom_superopt_pipeline: build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_superopt_pipeline.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/patch_apply.scm src/axiom/equiv/prefilter.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/133_lir_peephole.scm src/driver/driver.scm src/driver/c_driver.scm tests/axiom/test_axiom_superopt_pipeline.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_superopt_pipeline.scm > build/test_axiom_superopt_pipeline_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_superopt_pipeline_runner.scm
+
+test_axiom_typed_lir: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_typed_lir.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/typed_lir.scm src/axiom/equiv/kernel.scm src/lir/lir_verifier.scm src/frontends/scheme/120_alias_escape.scm src/axiom/proof_verifier.scm tests/axiom/test_axiom_typed_lir.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_typed_lir.scm > build/test_axiom_typed_lir_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_typed_lir_runner.scm
+
+test_axiom_equiv_of_meets: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_equiv_of_meets.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/kernel.scm src/axiom/typed_lir.scm src/core/dataflow.scm src/axiom/proof_verifier.scm tests/axiom/test_axiom_equiv_of_meets.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_equiv_of_meets.scm > build/test_axiom_equiv_of_meets_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_equiv_of_meets_runner.scm
+
+test_axiom_audit: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_audit.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/audit.scm src/axiom/equiv/simulation.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/driver/driver.scm tests/axiom/test_axiom_audit.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_audit.scm > build/test_axiom_audit_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_audit_runner.scm
+
+test_axiom_trace_refinement: build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/runtime/deopt.scm src/workbench/scheme_interp.scm $(PEG_SOURCES) $(PASS_COMMON) tests/axiom/test_axiom_trace_refinement.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/kernel.scm src/lir/lir_semantics.scm src/jit/runtime/deopt.scm src/workbench/scheme_interp.scm tests/axiom/test_axiom_trace_refinement.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/runtime/deopt.scm src/workbench/scheme_interp.scm $(PEG_SOURCES) $(PASS_COMMON) tests/axiom/test_axiom_trace_refinement.scm > build/test_axiom_trace_refinement_runner.scm
+	@$(RUN_SCHEME) build/test_axiom_trace_refinement_runner.scm
+
+test_verify_text: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_verify_text.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/core/verify/verify_text.scm src/backends/common/elf64_builder.scm src/backends/x86_64/144_backend_x86_elf.scm src/driver/driver.scm src/axiom/proof_verifier.scm tests/compiler/test_verify_text.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_verify_text.scm > build/test_verify_text_runner.scm
+	@$(RUN_SCHEME) build/test_verify_text_runner.scm
+
+test_analyze_diff: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_analyze_diff.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/core/verify/verify_text.scm src/core/verify/analyze_diff.scm src/driver/driver.scm src/core/module_header.scm tests/compiler/test_analyze_diff.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_analyze_diff.scm > build/test_analyze_diff_runner.scm
+	@$(RUN_SCHEME) build/test_analyze_diff_runner.scm
+
+test_peephole_exhaustive: build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_peephole_exhaustive.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/lir/lir_semantics.scm src/lir/133_lir_peephole.scm src/backends/x86_64/143_backend_x86_peephole.scm src/core/verify/peephole_exhaustive_verifier.scm src/core/module_header.scm tests/lir/test_peephole_exhaustive.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_peephole_exhaustive.scm > build/test_peephole_exhaustive_runner.scm
+	@$(RUN_SCHEME) build/test_peephole_exhaustive_runner.scm
+
+test_mix_equation_property: build/compiler_passes.scm lib/core/box.scm lib/core/test.scm lib/core/property.scm $(PASS_COMMON) tests/workbench/test_mix_equation_property.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/core/eval_in_language.scm lib/core/property.scm tests/workbench/test_mix_equation_property.scm)
+	cat build/compiler_passes.scm lib/core/box.scm lib/core/test.scm lib/core/property.scm $(PASS_COMMON) tests/workbench/test_mix_equation_property.scm > build/test_mix_equation_property_runner.scm
+	@$(RUN_SCHEME) build/test_mix_equation_property_runner.scm
+
+proof_check: $(COMPILER_DEP) build/proteus_stdlib.o tests/axiom/test_proof_compiler_contracts.scm
+	@mkdir -p build
+	@echo "=== Running Native Proof Contract & 0-Byte Theorem Erasure Verification (Issue #994) ==="
+	$(call LINT_SEXPR_CHECK,tests/axiom/test_proof_compiler_contracts.scm)
+	@echo "(!gc none) (!allow-extern #t) (!verify-proofs) (!proof-stats)" > build/proof_contracts_input.scm
+	@cat lib/core/stdlib_macros.scm tests/axiom/test_proof_compiler_contracts.scm >> build/proof_contracts_input.scm
+	$(PROTEUS_COMPILER) build/proof_contracts_input.scm > build/proof_contracts.s
+	@if grep -qE "thm_sum_add_zero|thm_abs_nonneg|thm_list_append_len|thm_arith_id" build/proof_contracts.s; then \
+		echo "ERROR: Erased define-theorem symbols leaked into assembly output!" && exit 1; \
+	fi
+	@echo "[PASS] Confirmed 0-byte theorem erasure in compiled assembly output."
+	$(AS) $(ASFLAGS) build/proof_contracts.s -o build/proof_contracts.o
+	$(LD) $(LDFLAGS) build/proof_contracts.o build/proteus_stdlib.o -o build/proof_contracts
+	@res=$$(./build/proof_contracts); echo "Output: $$res"; test "$$res" = "PROOF_CONTRACTS_OK"
+	@echo "[PASS] Native proof contracts & BCE executable passed!"
+
+test_lir_dialect_separation: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_lir_dialect_separation.scm > build/test_lir_dialect_separation_runner.scm
+	@$(RUN_SCHEME) build/test_lir_dialect_separation_runner.scm
+
+test_parallel_move_resolver: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_parallel_move_resolver.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/lir/lir_parallel_move.scm src/lir/lir_verifier.scm src/lir/125_lir_continuation.scm src/lir/132a_braun_ssa_core.scm src/lir/132b_c99_mem2reg.scm src/lir/132c_mir_ssa_opts.scm src/lir/132_lir_braun_ssa.scm tests/lir/test_parallel_move_resolver.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_parallel_move_resolver.scm > build/test_parallel_move_resolver_runner.scm
+	@$(RUN_SCHEME) build/test_parallel_move_resolver_runner.scm
+
+test_hot_cold_block_splitting: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/compiler/test_hot_cold_block_splitting.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/lir/128_lir_branch_fusion.scm src/lir/130_lir.scm src/lir/133a_lir_window_dse.scm src/lir/133b_lir_liveness_forward.scm src/lir/133c_lir_regalloc.scm src/lir/133d_lir_c99_opt.scm src/lir/133_lir_peephole.scm src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm tests/compiler/test_hot_cold_block_splitting.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/compiler/test_hot_cold_block_splitting.scm > build/test_hot_cold_block_splitting_runner.scm
+	@$(RUN_SCHEME) build/test_hot_cold_block_splitting_runner.scm
+
+test_general_inliner_fixpoint: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_general_inliner_fixpoint.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/scheme/050_cp0.scm src/frontends/scheme/060_lvn.scm src/frontends/scheme/frontend_lang.scm src/core/pass_manager.scm tests/compiler/test_general_inliner_fixpoint.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_general_inliner_fixpoint.scm > build/test_general_inliner_fixpoint_runner.scm
+	@$(RUN_SCHEME) build/test_general_inliner_fixpoint_runner.scm
+
+test_0cfa_devirt_monomorph: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_0cfa_devirt_monomorph.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/scheme/080_annotator.scm src/frontends/scheme/090_rtyper.scm src/frontends/scheme/110_closure_convert.scm src/core/module_header.scm tests/compiler/test_0cfa_devirt_monomorph.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_0cfa_devirt_monomorph.scm > build/test_0cfa_devirt_monomorph_runner.scm
+	@$(RUN_SCHEME) build/test_0cfa_devirt_monomorph_runner.scm
+
+test_value_representation: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/compiler/test_value_representation.scm > build/test_value_representation_runner.scm
+	@$(RUN_SCHEME) build/test_value_representation_runner.scm
+
+test_inline_asm: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_inline_asm.scm > build/test_inline_asm_runner.scm
+	@$(RUN_SCHEME) build/test_inline_asm_runner.scm
+
+test_ir_serialization: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
+	@mkdir -p build
+	@rm -f build/tmp_sbi_*
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/compiler/test_ir_serialization.scm > build/test_ir_serialization_runner.scm
+	@$(RUN_SCHEME) build/test_ir_serialization_runner.scm
+	@rm -f build/tmp_sbi_*
+
+test_cli_diagnostics: $(PROTEUS_BOOT)
+	@bash tests/compiler/test_cli_diagnostics.sh
+
+test_freestanding: compiler
+	@echo "=== Running Zero-libc Bare-Metal Freestanding Tests ==="
+	@PYTHONPATH=$(ROOT_DIR) $(PYTHON) -m pytest $(ROOT_DIR)/tests/backend/test_bare_metal_proteus.py -v
+
+test_freestanding_syscall: compiler
+	@echo "=== Running Zero-libc Bare-Metal Freestanding Raw Syscall Test ==="
+	@PYTHONPATH=$(ROOT_DIR) $(PYTHON) -m pytest $(ROOT_DIR)/tests/backend/test_bare_metal_proteus.py -k test_bare_metal_raw_syscall_suite -v
+
+test_freestanding_gc: compiler
+	@echo "=== Running Zero-libc Bare-Metal Freestanding Demand-Paged BSS GC Test ==="
+	@PYTHONPATH=$(ROOT_DIR) $(PYTHON) -m pytest $(ROOT_DIR)/tests/backend/test_bare_metal_proteus.py -k test_bare_metal_freestanding_gc_suite -v
+
+test_freestanding_e2e: compiler
+	@echo "=== Running Zero-libc Bare-Metal Freestanding E2E Test Suite ==="
+	@bash tests/backend/test_freestanding_e2e.sh
+
+build/scheme-stage1: build/proteus_stdlib.o build/stage1_compiler.o
+	$(LD) $(LDFLAGS) $^ -o $@
+
+build/scheme-stage2: build/proteus_stdlib.o build/stage2_compiler.o
+	$(LD) $(LDFLAGS) $^ -o $@
+
+build/scheme-stage3: build/proteus_stdlib.o build/stage3_compiler.o
+	$(LD) $(LDFLAGS) $^ -o $@
+
+verify_zero_gauche:
+	@echo "=== Checking for unexpected Gauche references in compiler & runner sources ==="
+	@if git grep -n "([g]auche" -- src/core/ src/backends/ src/runtime/ src/driver/ build/*.scm 2>/dev/null; then \
+		echo "ERROR: Unexpected Gauche branch found in compiler/runner sources!" && exit 1; \
+	fi
+	@echo "[PASS] Zero Gauche dependency check passed."
