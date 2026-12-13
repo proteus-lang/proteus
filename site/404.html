@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja" data-ui-lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- TODO(security): GitHub Pages static hosting cannot inject HTTP response headers (X-Frame-Options: DENY, CSP frame-ancestors 'none', X-Content-Type-Options: nosniff, Permissions-Policy). Enforce these HTTP headers at the reverse-proxy/CDN layer when fronting with a custom domain. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none';">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>404 — Page Not Found | Proteus</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./">
+        <span>Proteus</span>
+        <span class="brand-badge">MIT · R7RS-small</span>
+      </a>
+      <div class="header-actions">
+        <button id="lang-toggle" class="btn btn-ghost" type="button" aria-pressed="false" aria-label="Toggle language">EN</button>
+        <button id="theme-toggle" class="btn btn-ghost" type="button" aria-pressed="false" aria-label="Toggle color theme">Light</button>
+        <a class="btn btn-primary" href="https://github.com/proteus-lang/proteus" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container error-main">
+    <div class="error-card">
+      <p class="error-code">404</p>
+      <h1 data-en="Page Not Found" data-ja="ページが見つかりません">ページが見つかりません</h1>
+      <p class="hero-lead" data-en="The requested page could not be located on the Proteus documentation site." data-ja="指定された URL のページは見つかりませんでした。トップページから目的の情報へお進みください。">指定された URL のページは見つかりませんでした。トップページから目的の情報へお進みください。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="./" data-en="Return Home" data-ja="トップページへ戻る">トップページへ戻る</a>
+        <a class="btn" href="https://github.com/proteus-lang/proteus" target="_blank" rel="noopener noreferrer" data-en="Browse Repository" data-ja="GitHub リポジトリを見る">GitHub リポジトリを見る</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Static security and asset integrity verifier for the Proteus GitHub Pages site."""
+
+from __future__ import annotations
+
+import re
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlparse
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SITE_DIR = (REPO_ROOT / "site").resolve()
+
+REQUIRED_FILES = (
+    ".nojekyll",
+    "index.html",
+    "404.html",
+    "styles.css",
+    "app.js",
+    "favicon.svg",
+)
+
+REQUIRED_CSP_DIRECTIVES = (
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+)
+
+FORBIDDEN_CSP_TOKENS = (
+    "unsafe-inline",
+    "unsafe-eval",
+)
+
+FORBIDDEN_JS_PATTERNS = (
+    ("innerHTML", re.compile(r"\.innerHTML\b")),
+    ("outerHTML", re.compile(r"\.outerHTML\b")),
+    ("insertAdjacentHTML", re.compile(r"\.insertAdjacentHTML\b")),
+    ("document.write", re.compile(r"\bdocument\.write(?:ln)?\s*\(")),
+    ("eval(", re.compile(r"\beval\s*\(")),
+    ("new Function", re.compile(r"\bnew\s+Function\b")),
+    ("alert(", re.compile(r"\balert\s*\(")),
+    ("confirm(", re.compile(r"\bconfirm\s*\(")),
+    ("prompt(", re.compile(r"\bprompt\s*\(")),
+    ("console.log(", re.compile(r"\bconsole\.log\s*\(")),
+    ("localStorage", re.compile(r"\blocalStorage\b")),
+)
+
+
+class PagesHTMLValidator(HTMLParser):
+    """HTML parser validating CSP, inline code absence, attributes, and link safety."""
+
+    def __init__(self, file_path: Path, site_root: Path) -> None:
+        super().__init__(convert_charrefs=True)
+        self.file_path = file_path
+        self.site_root = site_root
+        self.errors: list[str] = []
+        self.csp_values: list[str] = []
+        self._in_script = False
+        self._script_has_src = False
+        self._in_style = False
+        self.has_todo_security = False
+
+    def handle_comment(self, data: str) -> None:
+        if "TODO(security)" in data:
+            self.has_todo_security = True
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+
+        for attr_name, attr_val in attrs:
+            lower_name = attr_name.lower()
+            if lower_name.startswith("on"):
+                self.errors.append(
+                    f"{self.file_path.name}: forbidden inline event handler '{attr_name}' on <{tag}>"
+                )
+            if lower_name == "style":
+                self.errors.append(
+                    f"{self.file_path.name}: forbidden inline style attribute on <{tag}>"
+                )
+            if attr_val and lower_name in ("href", "src", "action"):
+                self._validate_url_attr(tag, lower_name, attr_val)
+
+        if tag.lower() == "script":
+            self._in_script = True
+            self._script_has_src = "src" in attr_map
+            if not self._script_has_src:
+                self.errors.append(
+                    f"{self.file_path.name}: <script> without external src is forbidden"
+                )
+        elif tag.lower() == "style":
+            self._in_style = True
+            self.errors.append(f"{self.file_path.name}: inline <style> block is forbidden")
+        elif tag.lower() == "meta":
+            if attr_map.get("http-equiv", "").strip().lower() == "content-security-policy":
+                content = attr_map.get("content", "").strip()
+                if content:
+                    self.csp_values.append(content)
+        elif tag.lower() == "a":
+            if attr_map.get("target", "").strip() == "_blank":
+                rel_tokens = set(attr_map.get("rel", "").lower().split())
+                if not {"noopener", "noreferrer"}.issubset(rel_tokens):
+                    self.errors.append(
+                        f"{self.file_path.name}: external _blank link missing rel='noopener noreferrer': "
+                        f"{attr_map.get('href', '')}"
+                    )
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "script":
+            self._in_script = False
+            self._script_has_src = False
+        elif tag.lower() == "style":
+            self._in_style = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_script and data.strip():
+            self.errors.append(
+                f"{self.file_path.name}: inline <script> body is forbidden"
+            )
+
+    def _validate_url_attr(self, tag: str, attr_name: str, raw_url: str) -> None:
+        url = raw_url.strip()
+        lower = url.lower()
+        if lower.startswith(("javascript:", "vbscript:")):
+            self.errors.append(
+                f"{self.file_path.name}: forbidden script URL in <{tag} {attr_name}>: {url}"
+            )
+            return
+        if lower.startswith("http://"):
+            self.errors.append(
+                f"{self.file_path.name}: insecure http:// URL in <{tag} {attr_name}>: {url}"
+            )
+            return
+        if lower.startswith("https://"):
+            return
+        if url.startswith("#"):
+            return
+        if url.startswith("/"):
+            self.errors.append(
+                f"{self.file_path.name}: root-relative URL '{url}' breaks subpath GitHub Pages; use './'"
+            )
+            return
+
+        parsed = urlparse(url)
+        rel_path = parsed.path
+        if rel_path in ("", "./"):
+            target = (self.file_path.parent / "index.html").resolve()
+        else:
+            target = (self.file_path.parent / rel_path).resolve()
+
+        if not target.is_relative_to(self.site_root):
+            self.errors.append(
+                f"{self.file_path.name}: CWE-22 path traversal outside site/: {url}"
+            )
+            return
+        if not target.exists():
+            self.errors.append(
+                f"{self.file_path.name}: broken local asset target '{url}'"
+            )
+
+
+def verify_required_files(site_root: Path) -> list[str]:
+    errors: list[str] = []
+    if not site_root.is_dir():
+        return [f"site directory does not exist: {site_root}"]
+
+    for path in site_root.rglob("*"):
+        if path.is_symlink():
+            resolved = path.resolve()
+            if not resolved.is_relative_to(site_root):
+                errors.append(f"CWE-22 symlink escape detected: {path} -> {resolved}")
+
+    for rel in REQUIRED_FILES:
+        candidate = (site_root / rel).resolve()
+        if not candidate.is_relative_to(site_root):
+            errors.append(f"CWE-22 path boundary violation: {rel}")
+        elif not candidate.is_file():
+            errors.append(f"missing required site file: site/{rel}")
+    return errors
+
+
+def verify_html_files(site_root: Path) -> list[str]:
+    errors: list[str] = []
+    html_files = sorted(site_root.glob("*.html"))
+    if not html_files:
+        return ["no HTML files found in site/"]
+
+    for html_file in html_files:
+        text = html_file.read_text(encoding="utf-8")
+        validator = PagesHTMLValidator(html_file, site_root)
+        validator.feed(text)
+        validator.close()
+        errors.extend(validator.errors)
+
+        if not validator.csp_values:
+            errors.append(f"{html_file.name}: missing Content-Security-Policy <meta> tag")
+        else:
+            csp = validator.csp_values[0]
+            for directive in REQUIRED_CSP_DIRECTIVES:
+                if directive not in csp:
+                    errors.append(
+                        f"{html_file.name}: CSP missing required directive '{directive}'"
+                    )
+            for forbidden in FORBIDDEN_CSP_TOKENS:
+                if forbidden in csp.lower():
+                    errors.append(
+                        f"{html_file.name}: CSP must not allow '{forbidden}'"
+                    )
+
+        if not validator.has_todo_security:
+            errors.append(
+                f"{html_file.name}: missing TODO(security) HTTP header limitation comment"
+            )
+    return errors
+
+
+def verify_css(site_root: Path) -> list[str]:
+    errors: list[str] = []
+    css_file = (site_root / "styles.css").resolve()
+    if not css_file.is_file():
+        return []
+    css_text = css_file.read_text(encoding="utf-8")
+    if re.search(r"@import\b", css_text, re.IGNORECASE):
+        errors.append("styles.css: external @import is forbidden")
+    if re.search(r"https?://", css_text, re.IGNORECASE):
+        errors.append("styles.css: external HTTP/HTTPS URLs are forbidden")
+    return errors
+
+
+def verify_js(site_root: Path) -> list[str]:
+    errors: list[str] = []
+    js_file = (site_root / "app.js").resolve()
+    if not js_file.is_file():
+        return []
+    js_text = js_file.read_text(encoding="utf-8")
+    for label, pattern in FORBIDDEN_JS_PATTERNS:
+        if pattern.search(js_text):
+            errors.append(f"app.js: forbidden sink or unsafe API '{label}'")
+    return errors
+
+
+def main() -> int:
+    errors: list[str] = []
+    errors.extend(verify_required_files(SITE_DIR))
+    errors.extend(verify_html_files(SITE_DIR))
+    errors.extend(verify_css(SITE_DIR))
+    errors.extend(verify_js(SITE_DIR))
+
+    if errors:
+        print("Pages static verification FAILED:", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
+    print(
+        f"Pages static verification PASSED ({len(list(SITE_DIR.glob('*.html')))} HTML files, "
+        f"{len(REQUIRED_FILES)} required assets verified)."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

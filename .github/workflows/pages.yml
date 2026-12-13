@@ -1,0 +1,76 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'site/**'
+      - 'scripts/verify_pages_site.py'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Pages static site and security invariants
+        run: python3 scripts/verify_pages_site.py
+
+      - name: Smoke test served site on 127.0.0.1
+        run: |
+          python3 - <<'PY'
+          import functools
+          import http.server
+          import threading
+          import urllib.request
+
+          handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory="site")
+          server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+          port = server.server_address[1]
+          thread = threading.Thread(target=server.serve_forever, daemon=True)
+          thread.start()
+          try:
+              for path in ("/", "/styles.css", "/app.js", "/favicon.svg", "/404.html"):
+                  with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as resp:
+                      assert resp.status == 200, f"{path} returned {resp.status}"
+                      body = resp.read()
+                      assert len(body) > 0, f"{path} returned empty body"
+          finally:
+              server.shutdown()
+              server.server_close()
+          print("HTTP smoke test passed on 127.0.0.1")
+          PY
+
+  deploy:
+    needs: verify
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

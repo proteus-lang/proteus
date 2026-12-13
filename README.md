@@ -99,6 +99,7 @@ proteus/
 ├── tools/             ; Standalone developer utilities (macro loader, differential tester)
 ├── mk/                ; Modular Makefile definitions included by root Makefile
 ├── docs/              ; Specifications, guides, designs, and issue ledger (issues/closed/<bucket>/)
+├── site/              ; Static GitHub Pages landing site (deployed via .github/workflows/pages.yml)
 ├── bin/               ; Compiled CLI binaries & bootstrap seed (bin/proteus-boot)
 ├── build/             ; Generated build artifacts & unified compiler (build/compiler.scm)
 ├── bootstrap.sh       ; 3-stage self-hosting bootstrap & fixed-point verification script
