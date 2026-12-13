@@ -22,6 +22,7 @@
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
 | :---: | --- | :--- | :---: | :---: |
+| **1103** | GitHub Pages サイトへの Lua 5.4.7 C99 コンパイル実績およびベンチマーク追記 | Documentation / Enhancement | 2026-12-13 | [1103-highlight-lua-547-compilation-on-pages-site.md](closed/1000-1499/1103-highlight-lua-547-compilation-on-pages-site.md) |
 | **1102** | GitHub Pages 静的サイトおよび CI/CD 自動デプロイ構築 | Feature / CI-CD | 2026-12-13 | [1102-add-github-pages-site-and-deploy-workflow.md](closed/1000-1499/1102-add-github-pages-site-and-deploy-workflow.md) |
 | **1101** | OSS 一般公開準備（MIT LICENSE・CI 刷新・`proteus-boot` 透明性・全リンク＆既知テスト修正・`test_passes` 1035/1035 & `test_r7rs_bytevector_ports` PASS・履歴整理） | Release / Documentation | 2026-12-13 | [1101-prepare-public-oss-release.md](closed/1000-1499/1101-prepare-public-oss-release.md) |
 | **1100** | `MNG-01` 2 系統文書体系への見直し ＆ `DSN-33` 未移植リンク修正（台帳便宜連番撤廃・2系統整理・`DSN-33` リンク切れ 0 件化） | Documentation | 2026-12-13 | [1100-align-mng01-two-track-taxonomy-and-fix-dsn33-links.md](closed/1000-1499/1100-align-mng01-two-track-taxonomy-and-fix-dsn33-links.md) |

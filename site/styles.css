@@ -348,7 +348,7 @@ h1 {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
 }
 
@@ -443,6 +443,23 @@ h1 {
   box-shadow: var(--shadow);
 }
 
+.bench-card-wide {
+  grid-column: 1 / -1;
+}
+
+.bench-lua-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 28px;
+}
+
+.bench-subhead {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+
 .bench-card h3 {
   margin: 0 0 14px;
   font-size: 1.05rem;
@@ -489,6 +506,17 @@ h1 {
 .w-go-syn { width: 100%; }
 .w-tokio-syn { width: 49%; }
 .w-erlang-syn { width: 16%; }
+
+.w-lua-str-p { width: 85%; }
+.w-lua-str-g { width: 90%; }
+.w-lua-tbl-p { width: 89%; }
+.w-lua-tbl-g { width: 90%; }
+.w-lua-all-p { width: 91%; }
+.w-lua-all-g { width: 90%; }
+.w-lua-vm-p { width: 93%; }
+.w-lua-vm-g { width: 90%; }
+.w-lua-big-p { width: 95%; }
+.w-lua-big-g { width: 90%; }
 
 .bench-val {
   text-align: right;
@@ -616,7 +644,8 @@ h1 {
 
 @media (max-width: 960px) {
   .hero-grid,
-  .bench-grid {
+  .bench-grid,
+  .bench-lua-grid {
     grid-template-columns: 1fr;
   }
 
