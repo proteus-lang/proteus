@@ -165,7 +165,7 @@ xychart-beta
 | **2 Workers** | 90 ms | 47 ms | 138 ms | 2,090,921 | **1.75x (実行部 2.98x)** |
 | **4 Workers** | 118 ms | 43 ms | 161 ms | 2,307,216 | **1.50x (実行部 3.26x)** |
 
-### 5.3 CI 性能リグレッション防止ゲート (`scripts/verify_concurrency_regression.py`)
+### 5.3 CI 性能リグレッション防止ゲート (`scripts/verify_concurrency_regression.scm`)
 
 - **ベースライン記録**: [baseline_concurrency.json](baseline_concurrency.json) に設定した基準値（並列スループット `2,200,000 tasks/s`, Spawn `55 ms`）に対し、2026-11-28 実測のゲート計測は以下で **PASS** しました：
   - **Throughput**: **2,385,381 tasks/s**（Baseline 比 **`+8.4%`**、許容下限 `>= 1,760,000`）

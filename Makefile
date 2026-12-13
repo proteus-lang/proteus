@@ -63,6 +63,11 @@ RUN_SCHEME = $(GOSH_BIN) -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.fil
 else
 RUN_SCHEME = PYTHONPATH=$(ROOT_DIR) $(ILISP)
 endif
+ifeq ($(shell test -x bin/proteus && echo yes),yes)
+    RUN_PROTEUS_SCRIPT = ./bin/proteus
+else
+    RUN_PROTEUS_SCRIPT = $(RUN_SCHEME)
+endif
 export PROTEUS_GC_PROFILE ?= compiler
 
 # --- 処理系エンジンの決定 (PROTEUS_BOOT または PROTEUS_MODULAR があれば優先、なければ ILISP を使用) ---

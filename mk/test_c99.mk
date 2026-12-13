@@ -174,7 +174,7 @@ test_lua_e2e: build/c_driver_runner.scm tests/c99/test_compile_lua.sh tests/c99/
 	@mkdir -p build
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_lua_selfhost_e2e.sh
 
-test_emi_csmith_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_emi_and_csmith_diff.scm tests/c99/test_csmith_emi_diff.sh scripts/gen_ubfree_c99.py
+test_emi_csmith_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_emi_and_csmith_diff.scm tests/c99/test_csmith_emi_diff.sh scripts/gen_ubfree_c99.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/vm/lir_interpreter.scm tests/c99/test_emi_and_csmith_diff.scm)
 	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_emi_and_csmith_diff.scm > build/test_emi_and_csmith_diff_runner.scm
@@ -186,5 +186,5 @@ test_proteus_cc_native: bin/proteus-cc build/c_driver_runner.scm tests/c99/test_
 	@chmod +x tests/c99/test_proteus_cc_native.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_proteus_cc_native.sh
 
-test_sysv_abi_fuzz: build/c_driver_runner.scm scripts/gen_sysv_abi_tests.py tests/c99/test_sysv_abi_fuzz.sh
+test_sysv_abi_fuzz: build/c_driver_runner.scm scripts/gen_sysv_abi_tests.scm tests/c99/test_sysv_abi_fuzz.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_sysv_abi_fuzz.sh

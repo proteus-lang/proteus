@@ -25,6 +25,18 @@ else
     PYTHON="python3"
 fi
 
+run_scheme_script() {
+    if [ -x "$PROTEUS_DIR/bin/proteus" ]; then
+        "$PROTEUS_DIR/bin/proteus" "$@"
+    elif command -v gosh >/dev/null 2>&1; then
+        gosh -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context \
+             -I "$PROTEUS_DIR" -I "$ROOT_DIR" "$@"
+    else
+        echo "[FAIL] Neither bin/proteus nor gosh is available to run Scheme script: $1" >&2
+        exit 1
+    fi
+}
+
 run_ucc() {
     if [ -n "${PROTEUS_CC_BIN:-}" ] && [ -x "${PROTEUS_CC_BIN}" ]; then
         "$PROTEUS_CC_BIN" "$@"
@@ -44,7 +56,7 @@ trap cleanup EXIT
 mkdir -p "$BUILD_DIR"
 
 echo "=== Generating $COUNT deterministic SysV AMD64 ABI cross-link cases (seed=$SEED) ==="
-"$PYTHON" "$PROTEUS_DIR/scripts/gen_sysv_abi_tests.py" --seed "$SEED" --count "$COUNT" --out-dir "$BUILD_DIR"
+run_scheme_script "$PROTEUS_DIR/scripts/gen_sysv_abi_tests.scm" --seed "$SEED" --count "$COUNT" --out-dir "$BUILD_DIR"
 
 echo "=== Compiling proteus-cc target object at -O2 and -O0 ==="
 run_ucc -O2 -c -I "$BUILD_DIR" "$BUILD_DIR/abi_proteus.c" -o "$BUILD_DIR/abi_proteus_O2.o"

@@ -20,6 +20,18 @@ else
     PYTHON="python3"
 fi
 
+run_scheme_script() {
+    if [ -x "$PROTEUS_DIR/bin/proteus" ]; then
+        "$PROTEUS_DIR/bin/proteus" "$@"
+    elif command -v gosh >/dev/null 2>&1; then
+        gosh -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context \
+             -I "$PROTEUS_DIR" -I "$ROOT_DIR" "$@"
+    else
+        echo "[FAIL] Neither bin/proteus nor gosh is available to run Scheme script: $1" >&2
+        exit 1
+    fi
+}
+
 cleanup() {
     rm -rf "$BUILD_DIR"
 }
@@ -28,7 +40,7 @@ trap cleanup EXIT
 mkdir -p "$BUILD_DIR/src" "$BUILD_DIR/gcc_bin" "$BUILD_DIR/ucc_bin"
 
 echo "=== Generating $COUNT deterministic UB-free C99 programs (seed=$SEED) ==="
-"$PYTHON" "$PROTEUS_DIR/scripts/gen_ubfree_c99.py" --seed "$SEED" --count "$COUNT" --out-dir "$BUILD_DIR/src"
+run_scheme_script "$PROTEUS_DIR/scripts/gen_ubfree_c99.scm" --seed "$SEED" --count "$COUNT" --out-dir "$BUILD_DIR/src"
 
 if command -v csmith >/dev/null 2>&1; then
     echo "INFO: external csmith detected at $(command -v csmith)"

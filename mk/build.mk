@@ -346,9 +346,9 @@ build/proteus-modular: $(MODULAR_COMPILER_OBJS)
 	$(call STRIP_WITH_DEBUG,bin/proteus-modular)
 
 # --- Native AOT C99 Compiler Driver Binary: bin/proteus-cc (Issue #932) ---
-build/c99_grammar_embedded.scm: $(ROOT_DIR)/src/peg/grammars/c99.peg scripts/embed_c99_grammar.py
+build/c99_grammar_embedded.scm: $(ROOT_DIR)/src/peg/grammars/c99.peg scripts/embed_c99_grammar.scm
 	@mkdir -p build
-	$(PYTHON) scripts/embed_c99_grammar.py --input $< --output $@
+	$(RUN_PROTEUS_SCRIPT) scripts/embed_c99_grammar.scm --input $< --output $@
 
 build/meta/c_driver_env.sbi: src/core/module_header.scm src/core/c_driver_module_header.scm
 	@mkdir -p build/meta

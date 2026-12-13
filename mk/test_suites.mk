@@ -179,7 +179,7 @@ test_sh_c99_pch_opt: test_scheme_shard_4
 test_sh_elf_static_linker: test_scheme_shard_4
 	@USE_GOSH="$(USE_GOSH)" bash tests/backend/test_elf_static_linker.sh
 
-test_sh_sysv_abi_fuzz: test_scheme_shard_4 scripts/gen_sysv_abi_tests.py tests/c99/test_sysv_abi_fuzz.sh
+test_sh_sysv_abi_fuzz: test_scheme_shard_4 scripts/gen_sysv_abi_tests.scm tests/c99/test_sysv_abi_fuzz.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_sysv_abi_fuzz.sh
 
 test_c99_e2e_shells: test_sh_c99_gnu_ext test_sh_c99_struct_union_layout test_sh_c99_pointers_and_escape test_sh_c99_funcptr_and_switch_cfg test_sh_c99_stdarg test_sh_c99_setjmp_longjmp test_sh_c99_bounds_sanitizer test_sh_c99_floating_point test_sh_sse2_xmm_abi test_sh_c99_e2e test_sh_c99_pch_opt test_sh_elf_static_linker test_sh_sysv_abi_fuzz

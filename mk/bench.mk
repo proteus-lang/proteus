@@ -39,7 +39,7 @@ bench_concurrency_gate: $(COMPILER_DEP) build/proteus_stdlib.o build/context.o b
 	$(AS) $(ASFLAGS) build/bench_microtasks.s -o build/bench_microtasks.o
 	$(LD) $(LDFLAGS) build/bench_microtasks.o build/proteus_stdlib.o build/context.o build/thread.o build/futex.o -o build/bench_microtasks
 	PROTEUS_BENCH_JSON_OUT=$(ROOT_DIR)/build/current_concurrency.json ./build/bench_microtasks < /dev/null
-	$(PYTHON) $(ROOT_DIR)/scripts/verify_concurrency_regression.py \
+	$(RUN_PROTEUS_SCRIPT) -l $(ROOT_DIR)/lib/core/json.scm $(ROOT_DIR)/scripts/verify_concurrency_regression.scm \
 		--current $(ROOT_DIR)/build/current_concurrency.json \
 		--baseline $(ROOT_DIR)/docs/benchmarks/baseline_concurrency.json
 

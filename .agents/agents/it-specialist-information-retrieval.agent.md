@@ -16,7 +16,7 @@ description: PEGパーサジェネレータ（src/peg/）、ダイレクトス�
 
 ### 業務
 1. **PEG パーサジェネレータとダイレクトスタイル生成**: `src/peg/` において Warth 左再帰対応 PEG、Tarjan SCC 分類、CPS 排除・ローカル `set!` ゼロのダイレクトスタイル静的 Scheme コード生成（`emit_scheme.scm`）および自己ホスト不動点を維持する。
-2. **C99・各種 DSL 文法資産の管理**: `src/peg/grammars/*.peg`（`c99.peg`, `peg_meta.peg` 等 14 文法）と `scripts/generate_c99_parser.scm` / `scripts/embed_c99_grammar.py` の決定論的整合性（`make test_c99_generated_parser_freshness`）を保証する。
+2. **C99・各種 DSL 文法資産の管理**: `src/peg/grammars/*.peg`（`c99.peg`, `peg_meta.peg` 等 14 文法）と `scripts/generate_c99_parser.scm` / `scripts/embed_c99_grammar.scm` の決定論的整合性（`make test_c99_generated_parser_freshness`）を保証する。
 3. **ソーススパン・診断支援検索**: `<source-span>` による正確なエラー箇所表示および `diagnostic.scm` における編集距離ベースのシンボル推薦精度・性能を維持する。
 
 ---

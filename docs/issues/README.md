@@ -17,11 +17,17 @@
 | **1088** | `proteus-cng` / Tier-1 JIT 向け軽量ベースライン・コンパイル経路（Fast-Compile Tier）導入 | Feature | New | [1088-add-fast-baseline-codegen-tier-for-proteus-cng-and-jit.md](1088-add-fast-baseline-codegen-tier-for-proteus-cng-and-jit.md) |
 | **1091** | Suite 2 ベースライン固定と Tier-1 昇格拒否理由の診断出力 | Feature | New | [1091-establish-suite2-baseline-and-tier1-promotion-diagnostics.md](1091-establish-suite2-baseline-and-tier1-promotion-diagnostics.md) |
 | **1092** | Tier-1 昇格における極小関数の除外条件の精査 | Feature | New | [1092-review-tier1-promotion-minimum-size-condition.md](1092-review-tier1-promotion-minimum-size-condition.md) |
+| **1107** | Phase 1: 統計回帰検証スクリプト群（stats_regression / verify_regression）の Proteus Scheme 移行 | Feature | New | [1107-migrate-statistical-regression-scripts-to-scheme.md](1107-migrate-statistical-regression-scripts-to-scheme.md) |
+| **1108** | Phase 2: Scheme スクリプト向け POSIX OS・プロセス出力キャプチャ基盤の拡充 | Feature | New | [1108-extend-posix-os-and-process-capture-primitives-for-scheme-scripts.md](1108-extend-posix-os-and-process-capture-primitives-for-scheme-scripts.md) |
+| **1109** | Phase 3: S 式リンタ（lint_sexpr / test_lint_sexpr）の Proteus Scheme セルフホスト化 ＆ AOT ツール化 | Feature | New | [1109-self-host-lint-sexpr-in-proteus-scheme.md](1109-self-host-lint-sexpr-in-proteus-scheme.md) |
+| **1110** | Phase 3: R7RS トレーサビリティ検証およびマルチエンジン R7RS テストランナーの Proteus Scheme 移行 | Feature | New | [1110-migrate-r7rs-traceability-and-runner-scripts-to-scheme.md](1110-migrate-r7rs-traceability-and-runner-scripts-to-scheme.md) |
+| **1111** | Phase 3: ベンチマーク・プロファイラ・差分テストドライバ群およびインライン Python 呼び出しの Proteus Scheme 移行 | Feature | New | [1111-migrate-benchmark-profiler-and-differential-test-drivers-to-scheme.md](1111-migrate-benchmark-profiler-and-differential-test-drivers-to-scheme.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
 | :---: | --- | :--- | :---: | :---: |
+| **1106** | Phase 1: Tier 1 小規模コード生成・検証 Python スクリプト群の Proteus Scheme 移行（`embed_c99_grammar` / `verify_concurrency_regression` / `gen_ubfree_c99` / `gen_sysv_abi_tests` の `.scm` 化・`RUN_PROTEUS_SCRIPT` 確立・旧 4 `.py` 削除・`test_emi_csmith_diff` 60/60 & 40/40・`test_sysv_abi_fuzz` 6/6・`stage2 == stage3`・`test_fast` 全 PASS） | Feature | 2026-12-13 | [1106-migrate-tier1-codegen-and-verifier-scripts-to-scheme.md](closed/1000-1499/1106-migrate-tier1-codegen-and-verifier-scripts-to-scheme.md) |
 | **1105** | `windows-latest` CI ジョブでのネイティブ Windows C99 バックエンドテスト修正 | Fix / CI-CD | 2026-12-13 | [1105-fix-windows-c99-ci-matrix-job.md](closed/1000-1499/1105-fix-windows-c99-ci-matrix-job.md) |
 | **1104** | GitHub Actions の SHA-256 リポジトリ Checkout エラー修正および Node 24 アクション刷新 | Fix / CI-CD | 2026-12-13 | [1104-fix-github-actions-sha256-checkout-and-node24.md](closed/1000-1499/1104-fix-github-actions-sha256-checkout-and-node24.md) |
 | **1103** | GitHub Pages サイトへの Lua 5.4.7 C99 コンパイル実績およびベンチマーク追記 | Documentation / Enhancement | 2026-12-13 | [1103-highlight-lua-547-compilation-on-pages-site.md](closed/1000-1499/1103-highlight-lua-547-compilation-on-pages-site.md) |
