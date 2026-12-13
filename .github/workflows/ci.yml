@@ -17,7 +17,9 @@ jobs:
 
     steps:
       - name: Checkout Source Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        env:
+          GIT_DEFAULT_HASH: sha256
 
       - name: Install System Dependencies (gcc, binutils, gauche)
         run: |
@@ -47,7 +49,7 @@ jobs:
           cat build/ci-seed/proteus-boot.sha256
 
       - name: Upload Bootstrap Seed Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: proteus-boot-linux-x86_64
           path: build/ci-seed/

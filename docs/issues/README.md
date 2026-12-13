@@ -22,6 +22,7 @@
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
 | :---: | --- | :--- | :---: | :---: |
+| **1104** | GitHub Actions の SHA-256 リポジトリ Checkout エラー修正および Node 24 アクション刷新 | Fix / CI-CD | 2026-12-13 | [1104-fix-github-actions-sha256-checkout-and-node24.md](closed/1000-1499/1104-fix-github-actions-sha256-checkout-and-node24.md) |
 | **1103** | GitHub Pages サイトへの Lua 5.4.7 C99 コンパイル実績およびベンチマーク追記 | Documentation / Enhancement | 2026-12-13 | [1103-highlight-lua-547-compilation-on-pages-site.md](closed/1000-1499/1103-highlight-lua-547-compilation-on-pages-site.md) |
 | **1102** | GitHub Pages 静的サイトおよび CI/CD 自動デプロイ構築 | Feature / CI-CD | 2026-12-13 | [1102-add-github-pages-site-and-deploy-workflow.md](closed/1000-1499/1102-add-github-pages-site-and-deploy-workflow.md) |
 | **1101** | OSS 一般公開準備（MIT LICENSE・CI 刷新・`proteus-boot` 透明性・全リンク＆既知テスト修正・`test_passes` 1035/1035 & `test_r7rs_bytevector_ports` PASS・履歴整理） | Release / Documentation | 2026-12-13 | [1101-prepare-public-oss-release.md](closed/1000-1499/1101-prepare-public-oss-release.md) |
