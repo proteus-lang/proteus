@@ -15,6 +15,13 @@ test_c_windows: build/compiler_passes.scm $(PASS_COMMON)
 	@rm -f build/test_c_windows_runner.scm
 	@echo "SUCCESS: Proteus C99 Backend Windows Tests PASSED!"
 
+emit_c_windows_cases: build/compiler_passes.scm $(PASS_COMMON)
+	@echo "=== Emitting Proteus C99 Backend Windows Test Cases ==="
+	@mkdir -p build/windows_c99_cases
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/backend/emit_c_backend_windows_cases.scm > build/emit_c_windows_runner.scm
+	@$(RUN_SCHEME) build/emit_c_windows_runner.scm
+	@rm -f build/emit_c_windows_runner.scm
+
 test_c_clang: build/compiler_passes.scm $(PASS_COMMON)
 	@echo "=== Running Proteus C99 Backend Clang (macOS / Linux) Tests ==="
 	@mkdir -p build

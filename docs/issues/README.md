@@ -22,6 +22,7 @@
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
 | :---: | --- | :--- | :---: | :---: |
+| **1105** | `windows-latest` CI ジョブでのネイティブ Windows C99 バックエンドテスト修正 | Fix / CI-CD | 2026-12-13 | [1105-fix-windows-c99-ci-matrix-job.md](closed/1000-1499/1105-fix-windows-c99-ci-matrix-job.md) |
 | **1104** | GitHub Actions の SHA-256 リポジトリ Checkout エラー修正および Node 24 アクション刷新 | Fix / CI-CD | 2026-12-13 | [1104-fix-github-actions-sha256-checkout-and-node24.md](closed/1000-1499/1104-fix-github-actions-sha256-checkout-and-node24.md) |
 | **1103** | GitHub Pages サイトへの Lua 5.4.7 C99 コンパイル実績およびベンチマーク追記 | Documentation / Enhancement | 2026-12-13 | [1103-highlight-lua-547-compilation-on-pages-site.md](closed/1000-1499/1103-highlight-lua-547-compilation-on-pages-site.md) |
 | **1102** | GitHub Pages 静的サイトおよび CI/CD 自動デプロイ構築 | Feature / CI-CD | 2026-12-13 | [1102-add-github-pages-site-and-deploy-workflow.md](closed/1000-1499/1102-add-github-pages-site-and-deploy-workflow.md) |

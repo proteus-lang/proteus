@@ -30,10 +30,6 @@ jobs:
             cc: clang
             test_target: test_c_clang
             install_cmd: brew install gauche
-          - os: windows-latest
-            cc: gcc
-            test_target: test_c_windows
-            install_cmd: choco install gauche --yes || true
 
     steps:
       - name: Checkout Source Code
@@ -46,22 +42,57 @@ jobs:
         shell: bash
 
       - name: Run Clang / GCC C99 Backend Tests
-        if: runner.os != 'Windows'
         env:
           CC: ${{ matrix.cc }}
         run: |
           make ${{ matrix.test_target }}
         shell: bash
 
-      - name: Run Windows C99 Backend Tests
-        if: runner.os == 'Windows'
-        run: |
-          make test_c_windows
-        shell: bash
-
       - name: Verify End-to-End Native C99 Clang Compilation & Execution
-        if: runner.os != 'Windows'
         run: |
           echo "=== Verifying Native Compiler & Execution Parity on ${{ matrix.os }} (${{ matrix.cc }}) ==="
           ${{ matrix.cc }} --version
         shell: bash
+
+  emit-windows-c99:
+    name: Emit Windows C99 Cases (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v7
+        env:
+          GIT_DEFAULT_HASH: sha256
+
+      - name: Install Host Dependencies (gcc, gauche)
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc && curl -sL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz | sudo tar -xz -C /
+
+      - name: Emit C99 Windows Test Sources
+        run: make emit_c_windows_cases
+
+      - name: Upload Emitted Windows C99 Cases
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-c99-cases
+          path: build/windows_c99_cases/
+          retention-days: 1
+
+  c99-backend-windows:
+    name: C99 Backend (windows-latest - gcc)
+    runs-on: windows-latest
+    needs: emit-windows-c99
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v7
+        env:
+          GIT_DEFAULT_HASH: sha256
+
+      - name: Download Emitted Windows C99 Cases
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-c99-cases
+          path: build/windows_c99_cases
+
+      - name: Compile and Execute Emitted C99 Tests Natively on Windows
+        run: python tests/backend/run_windows_c99_native.py build/windows_c99_cases
+        shell: pwsh
