@@ -2579,7 +2579,6 @@
           (emit ""))
         (begin
     (emit "#ifdef _WIN32")
-    (emit "    extern char **_environ;")
     (emit "    proteus_argc[0] = (uint64_t)argc;")
     (emit "    proteus_argv[0] = (uint64_t)(uintptr_t)argv;")
     (emit "    proteus_environ[0] = (uint64_t)(uintptr_t)(envp ? envp : proteus_get_environ());")
