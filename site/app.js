@@ -11,17 +11,46 @@
     return root.getAttribute("data-ui-lang") === "en" ? "en" : "ja";
   }
 
+  function isLightTheme() {
+    return root.getAttribute("data-theme") === "light";
+  }
+
+  function syncToggleControls() {
+    const lang = getCurrentLang();
+    const isLight = isLightTheme();
+
+    if (themeBtn) {
+      if (lang === "en") {
+        themeBtn.textContent = isLight ? "Dark" : "Light";
+        themeBtn.setAttribute(
+          "aria-label",
+          isLight ? "Switch to dark theme" : "Switch to light theme"
+        );
+      } else {
+        themeBtn.textContent = isLight ? "ダーク" : "ライト";
+        themeBtn.setAttribute(
+          "aria-label",
+          isLight ? "ダークテーマに切り替え" : "ライトテーマに切り替え"
+        );
+      }
+    }
+
+    if (langBtn) {
+      langBtn.textContent = lang === "en" ? "日本語" : "EN";
+      langBtn.setAttribute(
+        "aria-label",
+        lang === "en" ? "日本語に切り替え" : "Switch language to English"
+      );
+    }
+  }
+
   function applyTheme(nextTheme) {
-    const isLight = nextTheme === "light";
-    if (isLight) {
+    if (nextTheme === "light") {
       root.setAttribute("data-theme", "light");
     } else {
       root.removeAttribute("data-theme");
     }
-    if (themeBtn) {
-      themeBtn.setAttribute("aria-pressed", String(isLight));
-      themeBtn.textContent = isLight ? "Dark" : "Light";
-    }
+    syncToggleControls();
   }
 
   function applyLang(nextLang) {
@@ -38,25 +67,22 @@
       }
     }
 
-    if (langBtn) {
-      langBtn.textContent = lang === "en" ? "日本語" : "EN";
-      langBtn.setAttribute("aria-pressed", String(lang === "en"));
-    }
+    syncToggleControls();
   }
 
   if (themeBtn) {
     themeBtn.addEventListener("click", function () {
-      const nextTheme = root.getAttribute("data-theme") === "light" ? "dark" : "light";
-      applyTheme(nextTheme);
+      applyTheme(isLightTheme() ? "dark" : "light");
     });
   }
 
   if (langBtn) {
     langBtn.addEventListener("click", function () {
-      const nextLang = getCurrentLang() === "en" ? "ja" : "en";
-      applyLang(nextLang);
+      applyLang(getCurrentLang() === "en" ? "ja" : "en");
     });
   }
+
+  syncToggleControls();
 
   const tabButtons = Array.prototype.slice.call(
     document.querySelectorAll("[role='tab'][data-tab-target]")
@@ -104,23 +130,30 @@
     });
   }
 
+  function showCopyFeedback(enLabel, jaLabel) {
+    if (!copyBtn) {
+      return;
+    }
+    const lang = getCurrentLang();
+    copyBtn.textContent = lang === "en" ? enLabel : jaLabel;
+    window.setTimeout(function () {
+      copyBtn.textContent = getCurrentLang() === "en" ? "Copy" : "コピー";
+    }, 1800);
+  }
+
   if (copyBtn && quickstartCode) {
     copyBtn.addEventListener("click", function () {
       const text = quickstartCode.textContent || "";
       if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+        showCopyFeedback("Unavailable", "コピー不可");
         return;
       }
       navigator.clipboard.writeText(text).then(
         function () {
-          const lang = getCurrentLang();
-          copyBtn.textContent = lang === "en" ? "Copied" : "コピー済み";
-          window.setTimeout(function () {
-            copyBtn.textContent = getCurrentLang() === "en" ? "Copy" : "コピー";
-          }, 1800);
+          showCopyFeedback("Copied", "コピー済み");
         },
         function () {
-          const lang = getCurrentLang();
-          copyBtn.textContent = lang === "en" ? "Unavailable" : "コピー不可";
+          showCopyFeedback("Unavailable", "コピー不可");
         }
       );
     });

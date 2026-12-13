@@ -29,8 +29,8 @@
         <a href="#docs" data-en="Docs" data-ja="ドキュメント">ドキュメント</a>
       </nav>
       <div class="header-actions">
-        <button id="lang-toggle" class="btn btn-ghost" type="button" aria-pressed="false" aria-label="Toggle language">EN</button>
-        <button id="theme-toggle" class="btn btn-ghost" type="button" aria-pressed="false" aria-label="Toggle color theme">Light</button>
+        <button id="lang-toggle" class="btn btn-ghost" type="button" aria-label="英語に切り替え">EN</button>
+        <button id="theme-toggle" class="btn btn-ghost" type="button" aria-label="ライトテーマに切り替え">ライト</button>
         <a class="btn btn-primary" href="https://github.com/proteus-lang/proteus" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
@@ -40,12 +40,12 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <span class="eyebrow" data-en="100% R7RS-small · 3-Stage Fixed Point" data-ja="R7RS-small 100% 準拠 · 3段階ビット完全一致">R7RS-small 100% 準拠 · 3段階ビット完全一致</span>
-          <h1 data-en="Self-Hosting R7RS-small Scheme &amp; C99 Compiler Suite" data-ja="自己ホスティング R7RS-small Scheme &amp; C99 コンパイラ基盤">自己ホスティング R7RS-small Scheme &amp; C99 コンパイラ基盤</h1>
-          <p class="hero-lead" data-en="Proteus compiles R7RS-small Scheme and real-world C99 (including Lua 5.4.7 + musl-1.2.5) via a Nanopass S-expression pipeline and linear SSA IR (LIR) into Native JIT, Zero-libc AOT x86-64/AArch64 ELF executables, portable C code, and Bytecode VM." data-ja="Proteus は Nanopass 最適化パイプラインと線形 SSA IR (LIR) を核に、R7RS-small Scheme および Lua 5.4.7 + musl-1.2.5 を含む実戦 C99 から Native JIT、Zero-libc AOT ELF 実行ファイル、移植性 C コード、バイトコード VM を生成する完全自己ホスティング処理系です。">Proteus は Nanopass 最適化パイプラインと線形 SSA IR (LIR) を核に、R7RS-small Scheme および Lua 5.4.7 + musl-1.2.5 を含む実戦 C99 から Native JIT、Zero-libc AOT ELF 実行ファイル、移植性 C コード、バイトコード VM を生成する完全自己ホスティング処理系です。</p>
+          <span class="eyebrow" data-en="100% R7RS-small · 3-Stage Self-Hosting Fixed Point" data-ja="R7RS-small 100% 準拠 · 3段階ブートストラップ完全一致">R7RS-small 100% 準拠 · 3段階ブートストラップ完全一致</span>
+          <h1 data-en="Self-Hosting R7RS-small Scheme &amp; C99 Compiler Suite" data-ja="セルフホスティング R7RS-small Scheme &amp; C99 コンパイラスイート">セルフホスティング R7RS-small Scheme &amp; C99 コンパイラスイート</h1>
+          <p class="hero-lead" data-en="Proteus compiles R7RS-small Scheme and real-world C99 (including Lua 5.4.7 + musl-1.2.5) through a Nanopass S-expression pipeline and linear SSA IR (LIR), targeting Native JIT, Zero-libc AOT x86-64/AArch64 ELF executables, portable C99 code, and a Bytecode VM." data-ja="Proteus は Nanopass 最適化パイプラインと線形 SSA IR (LIR) を中核に、R7RS-small Scheme や Lua 5.4.7 + musl-1.2.5 を含む実用規模の C99 コードを、Native JIT・Zero-libc AOT ELF 実行ファイル (x86-64 / AArch64)・移植性の高い C99 コード・バイトコード VM 向けにコンパイルする完全セルフホスティング処理系です。">Proteus は Nanopass 最適化パイプラインと線形 SSA IR (LIR) を中核に、R7RS-small Scheme や Lua 5.4.7 + musl-1.2.5 を含む実用規模の C99 コードを、Native JIT・Zero-libc AOT ELF 実行ファイル (x86-64 / AArch64)・移植性の高い C99 コード・バイトコード VM 向けにコンパイルする完全セルフホスティング処理系です。</p>
           <div class="hero-cta">
             <a class="btn btn-primary" href="#quickstart" data-en="Get Started" data-ja="ビルドして始める">ビルドして始める</a>
-            <a class="btn" href="https://github.com/proteus-lang/proteus/blob/develop/docs/SPECIFICATION.md" target="_blank" rel="noopener noreferrer" data-en="Read Specification" data-ja="技術仕様書を読む">技術仕様書を読む</a>
+            <a class="btn" href="https://github.com/proteus-lang/proteus/blob/develop/docs/README.md" target="_blank" rel="noopener noreferrer" data-en="Read Documentation" data-ja="技術ドキュメントを読む">技術ドキュメントを読む</a>
           </div>
         </div>
 
@@ -57,7 +57,7 @@
               <span class="pipeline-tag">Frontends</span>
             </li>
             <li class="pipeline-step">
-              <span>Nanopass Passes + SAST</span>
+              <span>Nanopass Optimizer + SAST</span>
               <span class="pipeline-tag">src/core/</span>
             </li>
             <li class="pipeline-step">
@@ -65,8 +65,8 @@
               <span class="pipeline-tag">src/lir/</span>
             </li>
             <li class="pipeline-step">
-              <span>x86-64 / AArch64 / C99 / VM</span>
-              <span class="pipeline-tag">4 Backends</span>
+              <span>x86-64 / AArch64 / C99 &amp; VM</span>
+              <span class="pipeline-tag">3 Backends + VM</span>
             </li>
             <li class="pipeline-step">
               <span>Synapse M:N + io_uring / kqueue</span>
@@ -81,19 +81,19 @@
       <div class="container stats-grid">
         <div class="stat-card">
           <span class="stat-value">923 / 923</span>
-          <span class="stat-label" data-en="100% R7RS-small PASS (AOT / JIT / CNG / VM)" data-ja="R7RS-small 適合テスト 100% PASS (4モード)">R7RS-small 適合テスト 100% PASS (4モード)</span>
+          <span class="stat-label" data-en="100% R7RS-small PASS (JIT / CNG / Pure-AOT / VM)" data-ja="R7RS-small 適合テスト 100% PASS (JIT / CNG / Pure-AOT / VM)">R7RS-small 適合テスト 100% PASS (JIT / CNG / Pure-AOT / VM)</span>
         </div>
         <div class="stat-card">
           <span class="stat-value">11,400 B</span>
-          <span class="stat-label" data-en="Zero-libc Freestanding x86-64 ELF binary size" data-ja="Zero-libc 独立 AOT x86-64 ELF 最小サイズ">Zero-libc 独立 AOT x86-64 ELF 最小サイズ</span>
+          <span class="stat-label" data-en="Zero-libc freestanding x86-64 ELF binary size" data-ja="Zero-libc スタンドアロン x86-64 ELF バイナリサイズ">Zero-libc スタンドアロン x86-64 ELF バイナリサイズ</span>
         </div>
         <div class="stat-card">
           <span class="stat-value">Stage2 == Stage3</span>
-          <span class="stat-label" data-en="Bit-exact 3-stage self-hosting fixed point" data-ja="3段階ブートストラップ全モジュールビット完全一致">3段階ブートストラップ全モジュールビット完全一致</span>
+          <span class="stat-label" data-en="Bit-exact 3-stage self-hosting fixed point" data-ja="3段階セルフホスティングで全モジュールがビット完全一致">3段階セルフホスティングで全モジュールがビット完全一致</span>
         </div>
         <div class="stat-card">
           <span class="stat-value">14.97M msgs/s</span>
-          <span class="stat-label" data-en="Synapse AOT channel throughput (3.61M tasks/s)" data-ja="Synapse 並行ランタイム性能 (3.61M tasks/s)">Synapse 並行ランタイム性能 (3.61M tasks/s)</span>
+          <span class="stat-label" data-en="Synapse AOT channel throughput (3.61M tasks/s)" data-ja="Synapse AOT チャネルスループット (タスク処理 3.61M/s)">Synapse AOT チャネルスループット (タスク処理 3.61M/s)</span>
         </div>
       </div>
     </section>
@@ -102,24 +102,24 @@
       <div class="container">
         <div class="section-header">
           <h2 data-en="Core Architecture" data-ja="主要アーキテクチャ">主要アーキテクチャ</h2>
-          <p data-en="Designed around deterministic self-hosting, low-overhead native execution, and verifiable security properties." data-ja="外部処理系への依存を排した再現可能な自己コンパイル、高速ネイティブコード生成、そして静的解析による安全性を備えています。">外部処理系への依存を排した再現可能な自己コンパイル、高速ネイティブコード生成、そして静的解析による安全性を備えています。</p>
+          <p data-en="Designed around deterministic self-hosting, low-overhead native execution, and verifiable security properties." data-ja="外部処理系への依存を排した再現可能なセルフホスティング、低オーバーヘッドなネイティブ実行、静的解析による検証可能な安全性を備えています。">外部処理系への依存を排した再現可能なセルフホスティング、低オーバーヘッドなネイティブ実行、静的解析による検証可能な安全性を備えています。</p>
         </div>
         <div class="card-grid">
           <article class="card">
-            <h3 data-en="3-Stage Self-Hosting Bootstrap" data-ja="3段階自己ホスティング不動点">3段階自己ホスティング不動点</h3>
-            <p data-en="14 core compiler modules and proteus_stdlib compile themselves via ./bootstrap.sh with zero Gauche dependency, proving bit-exact equality between Stage 2 and Stage 3 binaries." data-ja="14 のコンパイラモジュールと標準ライブラリが ./bootstrap.sh により外部 Scheme 依存ゼロで自己コンパイルされ、Stage 2 と Stage 3 のビット完全一致を検証します。">14 のコンパイラモジュールと標準ライブラリが ./bootstrap.sh により外部 Scheme 依存ゼロで自己コンパイルされ、Stage 2 と Stage 3 のビット完全一致を検証します。</p>
+            <h3 data-en="3-Stage Self-Hosting Bootstrap" data-ja="3段階セルフホスティング・ブートストラップ">3段階セルフホスティング・ブートストラップ</h3>
+            <p data-en="14 core compiler modules and the standard library compile themselves via ./bootstrap.sh with zero external Scheme dependencies, proving bit-exact equality between Stage 2 and Stage 3 binaries." data-ja="14 のコアコンパイラモジュールと標準ライブラリを ./bootstrap.sh により外部 Scheme 処理系への依存ゼロでセルフコンパイルし、Stage 2 と Stage 3 のビット完全一致を検証します。">14 のコアコンパイラモジュールと標準ライブラリを ./bootstrap.sh により外部 Scheme 処理系への依存ゼロでセルフコンパイルし、Stage 2 と Stage 3 のビット完全一致を検証します。</p>
           </article>
           <article class="card">
-            <h3 data-en="Native JIT &amp; Freestanding ELF AOT" data-ja="Native JIT &amp; Zero-libc AOT ELF">Native JIT &amp; Zero-libc AOT ELF</h3>
-            <p data-en="Custom LIR with type-propagating specialization emits x86-64 and AArch64 machine code directly, producing standalone 11.4 KB Zero-libc ELF binaries with direct syscalls." data-ja="型伝播特化とレジスタ割付を備えた独自 LIR から x86-64 / AArch64 機械語を直接生成し、libc 不要の 11.4 KB スタンドアロン ELF を構築できます。">型伝播特化とレジスタ割付を備えた独自 LIR から x86-64 / AArch64 機械語を直接生成し、libc 不要の 11.4 KB スタンドアロン ELF を構築できます。</p>
+            <h3 data-en="Native JIT &amp; Zero-libc AOT ELF" data-ja="Native JIT &amp; Zero-libc AOT ELF">Native JIT &amp; Zero-libc AOT ELF</h3>
+            <p data-en="Custom LIR with type-propagating specialization emits x86-64 and AArch64 machine code directly, producing standalone 11.4 KB Zero-libc ELF binaries with direct syscalls." data-ja="型伝播による特化最適化とレジスタ割付を備えた独自 LIR から x86-64 / AArch64 機械語を直接出力し、システムコール直結の 11.4 KB Zero-libc スタンドアロン ELF を生成できます。">型伝播による特化最適化とレジスタ割付を備えた独自 LIR から x86-64 / AArch64 機械語を直接出力し、システムコール直結の 11.4 KB Zero-libc スタンドアロン ELF を生成できます。</p>
           </article>
           <article class="card">
-            <h3 data-en="Synapse &amp; Axiom Security" data-ja="Synapse 並行ランタイム &amp; Axiom">Synapse 並行ランタイム &amp; Axiom</h3>
-            <p data-en="Combines M:N work-stealing goroutine-style scheduling over io_uring/kqueue with Self-SAST static checks and Axiom capability-based execution controls." data-ja="io_uring / kqueue 基盤の M:N ワークスティーリングスケジューラ (Synapse) と、コンパイル時 Self-SAST・ケイパビリティ境界制御 (Axiom) を統合しています。">io_uring / kqueue 基盤の M:N ワークスティーリングスケジューラ (Synapse) と、コンパイル時 Self-SAST・ケイパビリティ境界制御 (Axiom) を統合しています。</p>
+            <h3 data-en="Synapse Concurrency &amp; Axiom Verification" data-ja="Synapse 並行ランタイム &amp; Axiom 形式検証">Synapse 並行ランタイム &amp; Axiom 形式検証</h3>
+            <p data-en="Combines M:N work-stealing scheduling over io_uring/kqueue (Synapse) with compile-time Self-SAST checks and the built-in Axiom formal verification kernel (equivalence checking, BV solver, and zero-byte theorem erasure)." data-ja="io_uring / kqueue 基盤の M:N ワークスティーリングスケジューラ (Synapse) と、コンパイル時 Self-SAST・内蔵形式検証カーネル (Axiom: 等価性検証・BV ソルバ・0 バイト定理消去) を統合しています。">io_uring / kqueue 基盤の M:N ワークスティーリングスケジューラ (Synapse) と、コンパイル時 Self-SAST・内蔵形式検証カーネル (Axiom: 等価性検証・BV ソルバ・0 バイト定理消去) を統合しています。</p>
           </article>
           <article class="card">
-            <h3 data-en="C99 Compiler (bin/proteus-cc) &amp; Lua 5.4.7" data-ja="実戦 C99 コンパイラ (proteus-cc) ＆ Lua 5.4.7">実戦 C99 コンパイラ (proteus-cc) ＆ Lua 5.4.7</h3>
-            <p data-en="Compiles all 33 Lua 5.4.7 translation units plus self-built musl-1.2.5 static libc.a into a 393,768 B standalone static ELF passing official all.lua (26 modules, 171/171 checkpoints) and big.lua, outperforming GCC 13.3 -O2 on string_pattern_pack (0.948x) and table_hash_array (0.993x)." data-ja="Lua 5.4.7 全 33 TU と自前ビルド musl-1.2.5 静的 libc.a をコンパイルし、393,768 B の完全静的 ELF を生成。公式テスト all.lua (26モジュール・171/171チェックポイント) および big.lua を通過し、string_pattern_pack (0.948x) や table_hash_array (0.993x) で GCC 13.3 -O2 を上回ります。">Lua 5.4.7 全 33 TU と自前ビルド musl-1.2.5 静的 libc.a をコンパイルし、393,768 B の完全静的 ELF を生成。公式テスト all.lua (26モジュール・171/171チェックポイント) および big.lua を通過し、string_pattern_pack (0.948x) や table_hash_array (0.993x) で GCC 13.3 -O2 を上回ります。</p>
+            <h3 data-en="C99 Compiler (bin/proteus-cc) &amp; Lua 5.4.7" data-ja="C99 コンパイラ (proteus-cc) &amp; Lua 5.4.7">C99 コンパイラ (proteus-cc) &amp; Lua 5.4.7</h3>
+            <p data-en="Compiles all 33 Lua 5.4.7 translation units plus self-built musl-1.2.5 static libc.a into a 393,768 B standalone static ELF passing the official all.lua suite (26 modules, 171/171 checkpoints) and big.lua, outperforming GCC 13.3 -O2 on string_pattern_pack (0.948x runtime) and table_hash_array (0.993x)." data-ja="Lua 5.4.7 の全 33 翻訳単位と自前ビルドした musl-1.2.5 の静的 libc.a をコンパイルし、393,768 B の完全静的 ELF を生成。公式テスト all.lua (26モジュール・171/171チェックポイント) と big.lua に合格し、string_pattern_pack (実行時間比 0.948x) や table_hash_array (0.993x) で GCC 13.3 -O2 を上回ります。">Lua 5.4.7 の全 33 翻訳単位と自前ビルドした musl-1.2.5 の静的 libc.a をコンパイルし、393,768 B の完全静的 ELF を生成。公式テスト all.lua (26モジュール・171/171チェックポイント) と big.lua に合格し、string_pattern_pack (実行時間比 0.948x) や table_hash_array (0.993x) で GCC 13.3 -O2 を上回ります。</p>
           </article>
         </div>
       </div>
@@ -135,40 +135,40 @@
         <div class="tabs">
           <div class="tab-list" role="tablist" aria-label="Execution Modes">
             <button id="tab-jit" class="tab-button" type="button" role="tab" aria-selected="true" aria-controls="panel-jit" data-tab-target="panel-jit" tabindex="0">bin/proteus (JIT)</button>
-            <button id="tab-aot" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-aot" data-tab-target="panel-aot" tabindex="-1">proteus-cng --pure-aot</button>
-            <button id="tab-c" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-c" data-tab-target="panel-c" tabindex="-1">bin/proteus-cng (C99)</button>
-            <button id="tab-cc" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-cc" data-tab-target="panel-cc" tabindex="-1">bin/proteus-cc (C99 / Lua)</button>
+            <button id="tab-aot" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-aot" data-tab-target="panel-aot" tabindex="-1">bin/proteus-boot (AOT ELF)</button>
+            <button id="tab-c" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-c" data-tab-target="panel-c" tabindex="-1">bin/proteus-boot (C99)</button>
+            <button id="tab-cc" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-cc" data-tab-target="panel-cc" tabindex="-1">bin/proteus-cc (C99 Compiler)</button>
             <button id="tab-vm" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-vm" data-tab-target="panel-vm" tabindex="-1">bin/proteus-vm (VM)</button>
           </div>
 
-          <div id="panel-jit" class="tab-panel" role="tabpanel" aria-labelledby="tab-jit">
+          <div id="panel-jit" class="tab-panel" role="tabpanel" aria-labelledby="tab-jit" tabindex="0">
             <h3 data-en="In-Memory Native JIT Execution" data-ja="インメモリ Native JIT 実行">インメモリ Native JIT 実行</h3>
-            <p data-en="Compiles R7RS-small Scheme directly into native x86-64 / AArch64 machine code in memory without invoking an external C compiler." data-ja="外部 C コンパイラを起動せず、メモリ上に x86-64 / AArch64 機械語を直接生成して即座に実行します。">外部 C コンパイラを起動せず、メモリ上に x86-64 / AArch64 機械語を直接生成して即座に実行します。</p>
-            <pre class="code-block"><code>./bin/proteus tests/r7rs/test_r7rs_01_base.scm</code></pre>
+            <p data-en="Compiles R7RS-small Scheme directly into native x86-64 machine code in memory without invoking an external C compiler." data-ja="外部 C コンパイラを起動せず、メモリ上に x86-64 機械語を直接生成して即座に実行します。">外部 C コンパイラを起動せず、メモリ上に x86-64 機械語を直接生成して即座に実行します。</p>
+            <pre class="code-block"><code>./bin/proteus -p tests/r7rs/test_r7rs_conformance_regressions.scm</code></pre>
           </div>
 
-          <div id="panel-aot" class="tab-panel" role="tabpanel" aria-labelledby="tab-aot" hidden>
-            <h3 data-en="Zero-libc Pure Native AOT ELF" data-ja="Zero-libc 独立ネイティブ AOT ELF">Zero-libc 独立ネイティブ AOT ELF</h3>
-            <p data-en="Emits freestanding static ELF executables directly from LIR using direct Linux syscalls and custom bump/mark-sweep runtime." data-ja="外部リンカや libc を使わずに LIR から直接 ELF 実行ファイルを出力し、11.4 KB 級の超小型バイナリを生成します。">外部リンカや libc を使わずに LIR から直接 ELF 実行ファイルを出力し、11.4 KB 級の超小型バイナリを生成します。</p>
-            <pre class="code-block"><code>./bin/proteus-cng --pure-aot -o fib_aot benchmarks/scheme/fib.scm &amp;&amp; ./fib_aot</code></pre>
+          <div id="panel-aot" class="tab-panel" role="tabpanel" aria-labelledby="tab-aot" tabindex="0" hidden>
+            <h3 data-en="Zero-libc Standalone AOT ELF" data-ja="Zero-libc スタンドアロン AOT ELF">Zero-libc スタンドアロン AOT ELF</h3>
+            <p data-en="Emits freestanding static ELF executables directly from LIR using direct Linux syscalls and a custom Cheney 2-space copying GC runtime." data-ja="外部リンカや libc を使わずに LIR から直接 ELF 実行ファイルを出力し、Cheney 2-Space コピー GC と直接 Linux システムコールで動作する超小型バイナリを生成します。">外部リンカや libc を使わずに LIR から直接 ELF 実行ファイルを出力し、Cheney 2-Space コピー GC と直接 Linux システムコールで動作する超小型バイナリを生成します。</p>
+            <pre class="code-block"><code>./bin/proteus-boot --target-elf --nostdlib -e '(define (fib n) (if (&lt; n 2) n (+ (fib (- n 1)) (fib (- n 2))))) (fib 30)' -o fib_aot &amp;&amp; PROTEUS_PRINT_RESULT=1 ./fib_aot</code></pre>
           </div>
 
-          <div id="panel-c" class="tab-panel" role="tabpanel" aria-labelledby="tab-c" hidden>
-            <h3 data-en="Portable C99 Code Generation" data-ja="高互換 C99 トランスパイル (CNG)">高互換 C99 トランスパイル (CNG)</h3>
-            <p data-en="Emits standalone C source code with C runtime linkage for cross-platform deployment and C99 frontend compilation." data-ja="Linux / macOS 向けの高移植性 C99 コードを出力し、既存 C ツールチェーンと連携したネイティブビルドを行えます。">Linux / macOS 向けの高移植性 C99 コードを出力し、既存 C ツールチェーンと連携したネイティブビルドを行えます。</p>
-            <pre class="code-block"><code>./bin/proteus-cng -o app.c app.scm &amp;&amp; gcc -O2 app.c -o app</code></pre>
+          <div id="panel-c" class="tab-panel" role="tabpanel" aria-labelledby="tab-c" tabindex="0" hidden>
+            <h3 data-en="Portable C99 Code Generation" data-ja="移植性の高い C99 コード生成">移植性の高い C99 コード生成</h3>
+            <p data-en="Emits standalone portable C99 source code for cross-platform native builds with standard C toolchains." data-ja="Linux / macOS 向けに移植性の高いスタンドアロン C99 コードを出力し、既存の C ツールチェーンでネイティブビルドできます。">Linux / macOS 向けに移植性の高いスタンドアロン C99 コードを出力し、既存の C ツールチェーンでネイティブビルドできます。</p>
+            <pre class="code-block"><code>./bin/proteus-boot --target=c -e '(+ 20 22)' -o app.c &amp;&amp; gcc -O2 app.c -o app &amp;&amp; PROTEUS_PRINT_RESULT=1 ./app</code></pre>
           </div>
 
-          <div id="panel-cc" class="tab-panel" role="tabpanel" aria-labelledby="tab-cc" hidden>
-            <h3 data-en="Native AOT C99 Compiler (Lua 5.4.7 &amp; musl)" data-ja="ネイティブ AOT C99 コンパイラ (Lua 5.4.7 ＆ musl)">ネイティブ AOT C99 コンパイラ (Lua 5.4.7 ＆ musl)</h3>
-            <p data-en="Parses C99 sources via PEG and lowers through SSA/LIR to native x86-64 ELF objects, compiling multi-TU programs like Lua 5.4.7 (33 TUs + musl-1.2.5) without gcc/clang codegen." data-ja="C99 プリプロセッサ・PEG パーサから LIR を経由してネイティブ ELF オブジェクトを直接生成し、Lua 5.4.7 (全 33 TU + musl-1.2.5) のような大規模 C99 ソフトウェアを完全ビルドできます。">C99 プリプロセッサ・PEG パーサから LIR を経由してネイティブ ELF オブジェクトを直接生成し、Lua 5.4.7 (全 33 TU + musl-1.2.5) のような大規模 C99 ソフトウェアを完全ビルドできます。</p>
+          <div id="panel-cc" class="tab-panel" role="tabpanel" aria-labelledby="tab-cc" tabindex="0" hidden>
+            <h3 data-en="Native AOT C99 Compiler (Lua 5.4.7 &amp; musl)" data-ja="ネイティブ AOT C99 コンパイラ (Lua 5.4.7 &amp; musl)">ネイティブ AOT C99 コンパイラ (Lua 5.4.7 &amp; musl)</h3>
+            <p data-en="Parses C99 sources via PEG and lowers through SSA/LIR to native x86-64 ELF objects, compiling multi-file programs like Lua 5.4.7 (33 translation units + musl-1.2.5) without gcc/clang codegen." data-ja="内蔵 C99 プリプロセッサと PEG パーサから LIR を経由してネイティブ x86-64 ELF オブジェクトを直接生成し、Lua 5.4.7 (全 33 翻訳単位 + musl-1.2.5) のような大規模 C99 ソフトウェアを gcc / clang のコード生成なしでビルドできます。">内蔵 C99 プリプロセッサと PEG パーサから LIR を経由してネイティブ x86-64 ELF オブジェクトを直接生成し、Lua 5.4.7 (全 33 翻訳単位 + musl-1.2.5) のような大規模 C99 ソフトウェアを gcc / clang のコード生成なしでビルドできます。</p>
             <pre class="code-block"><code>make proteus-cc compile_musl compile_lua test_lua_e2e</code></pre>
           </div>
 
-          <div id="panel-vm" class="tab-panel" role="tabpanel" aria-labelledby="tab-vm" hidden>
-            <h3 data-en="Register Bytecode VM" data-ja="レジスタベース・バイトコード VM">レジスタベース・バイトコード VM</h3>
-            <p data-en="Provides compact .ubc bytecode compilation and fast VM dispatch with deterministic debugging and cross-host portability." data-ja="コンパクトな .ubc バイトコード生成と高速ディスパッチにより、軽量・高移植性実行環境を提供します。">コンパクトな .ubc バイトコード生成と高速ディスパッチにより、軽量・高移植性実行環境を提供します。</p>
-            <pre class="code-block"><code>./bin/proteus-vm tests/r7rs/test_r7rs_01_base.scm</code></pre>
+          <div id="panel-vm" class="tab-panel" role="tabpanel" aria-labelledby="tab-vm" tabindex="0" hidden>
+            <h3 data-en="Stack-Based Bytecode VM" data-ja="スタックベース・バイトコード VM">スタックベース・バイトコード VM</h3>
+            <p data-en="Provides compact .ubc bytecode compilation and fast VM dispatch with deterministic debugging and cross-host portability." data-ja="コンパクトな .ubc バイトコード生成と高速ディスパッチにより、軽量かつ移植性の高い実行環境を提供します。">コンパクトな .ubc バイトコード生成と高速ディスパッチにより、軽量かつ移植性の高い実行環境を提供します。</p>
+            <pre class="code-block"><code>./bin/proteus-vm -p tests/r7rs/test_r7rs_conformance_regressions.scm</code></pre>
           </div>
         </div>
       </div>
@@ -183,80 +183,80 @@
 
         <div class="bench-grid">
           <article class="bench-card">
-            <h3 data-en="Latency: fib(30) &amp; loop(10M) (Lower is Better)" data-ja="実行遅延: fib(30) &amp; loop(10M) (短いほど高速)">実行遅延: fib(30) &amp; loop(10M) (短いほど高速)</h3>
+            <h3 data-en="Execution Time: fib(30) &amp; loop(10M) (Lower is Better)" data-ja="実行時間: fib(30) &amp; loop(10M) (短いほど高速)">実行時間: fib(30) &amp; loop(10M) (短いほど高速)</h3>
             <div class="bench-row">
               <span>Proteus x86-64</span>
-              <div class="bench-track"><div class="bench-fill w-proteus-fib"></div></div>
+              <div class="bench-track" aria-hidden="true"><div class="bench-fill w-proteus-fib"></div></div>
               <span class="bench-val">1.81 ms</span>
             </div>
             <div class="bench-row">
               <span>Pure C (-O2)</span>
-              <div class="bench-track"><div class="bench-fill bench-fill-muted w-clang-fib"></div></div>
+              <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-clang-fib"></div></div>
               <span class="bench-val">2.05 ms</span>
             </div>
             <div class="bench-row">
               <span>Chez Scheme</span>
-              <div class="bench-track"><div class="bench-fill bench-fill-muted w-chez-fib"></div></div>
+              <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-chez-fib"></div></div>
               <span class="bench-val">54.35 ms</span>
             </div>
             <div class="bench-row">
               <span>Gauche</span>
-              <div class="bench-track"><div class="bench-fill bench-fill-muted w-gauche-fib"></div></div>
+              <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-gauche-fib"></div></div>
               <span class="bench-val">84.22 ms</span>
             </div>
             <p class="bench-note" data-en="loop(10M): Proteus x86-64 0.31 ms vs Pure C -O2 0.51 ms, Chez 68.32 ms, Gauche 203.77 ms; ack(3,7) 0.35 ms; closure(1M) 0.37 ms." data-ja="loop(10M): Proteus x86-64 0.31 ms vs Pure C -O2 0.51 ms, Chez 68.32 ms, Gauche 203.77 ms / ack(3,7) 0.35 ms / closure(1M) 0.37 ms。">loop(10M): Proteus x86-64 0.31 ms vs Pure C -O2 0.51 ms, Chez 68.32 ms, Gauche 203.77 ms / ack(3,7) 0.35 ms / closure(1M) 0.37 ms。</p>
           </article>
 
           <article class="bench-card">
-            <h3 data-en="Synapse Concurrency Throughput (Higher is Better)" data-ja="Synapse 並行スケジューラ性能 (高いほど高速)">Synapse 並行スケジューラ性能 (高いほど高速)</h3>
+            <h3 data-en="Synapse Concurrency Throughput (Higher is Better)" data-ja="Synapse 並行スループット (高いほど高性能)">Synapse 並行スループット (高いほど高性能)</h3>
             <div class="bench-row">
               <span>Go Goroutines</span>
-              <div class="bench-track"><div class="bench-fill bench-fill-muted w-go-syn"></div></div>
+              <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-go-syn"></div></div>
               <span class="bench-val">4.49M/s</span>
             </div>
             <div class="bench-row">
               <span>Proteus Native</span>
-              <div class="bench-track"><div class="bench-fill w-proteus-syn"></div></div>
+              <div class="bench-track" aria-hidden="true"><div class="bench-fill w-proteus-syn"></div></div>
               <span class="bench-val">3.61M/s</span>
             </div>
             <div class="bench-row">
               <span>Rust Tokio</span>
-              <div class="bench-track"><div class="bench-fill bench-fill-muted w-tokio-syn"></div></div>
+              <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-tokio-syn"></div></div>
               <span class="bench-val">2.20M/s</span>
             </div>
             <div class="bench-row">
               <span>Erlang/OTP</span>
-              <div class="bench-track"><div class="bench-fill bench-fill-muted w-erlang-syn"></div></div>
+              <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-erlang-syn"></div></div>
               <span class="bench-val">717K/s</span>
             </div>
-            <p class="bench-note" data-en="100k tasks completed in 27 ms (Native Parallel). Channel ping-pong reaches 14.97M msgs/sec (AOT Inlined, 3 ms, 66 ns/pair)." data-ja="10万タスクを 27 ms (Native Parallel) で完了。チャネル通信は AOT インライン化時 14.97M msgs/sec (66 ns/pair) に到達。">10万タスクを 27 ms (Native Parallel) で完了。チャネル通信は AOT インライン化時 14.97M msgs/sec (66 ns/pair) に到達。</p>
+            <p class="bench-note" data-en="100k tasks executed in 27 ms (Native Parallel). Channel ping-pong reaches 14.97M msgs/s (AOT Inlined, 3 ms, 66 ns/pair)." data-ja="10万タスクを 27 ms (Native Parallel) で完了。チャネル通信は AOT インライン化時 14.97M msgs/s (66 ns/pair) に到達。">10万タスクを 27 ms (Native Parallel) で完了。チャネル通信は AOT インライン化時 14.97M msgs/s (66 ns/pair) に到達。</p>
           </article>
 
           <article class="bench-card bench-card-wide">
-            <h3 data-en="C99 Real-World Workload: Lua 5.4.7 (bin/proteus-cc -O2 vs GCC 13.3 -O2)" data-ja="実戦 C99 性能比較: Lua 5.4.7 (bin/proteus-cc -O2 vs GCC 13.3 -O2)">実戦 C99 性能比較: Lua 5.4.7 (bin/proteus-cc -O2 vs GCC 13.3 -O2)</h3>
+            <h3 data-en="C99 Real-World Workload: Lua 5.4.7 (bin/proteus-cc -O2 vs GCC 13.3 -O2)" data-ja="実用 C99 ベンチマーク: Lua 5.4.7 (bin/proteus-cc -O2 vs GCC 13.3 -O2)">実用 C99 ベンチマーク: Lua 5.4.7 (bin/proteus-cc -O2 vs GCC 13.3 -O2)</h3>
             <div class="bench-lua-grid">
               <div>
                 <p class="bench-subhead">string_pattern_pack (0.948x · Beats GCC -O2)</p>
                 <div class="bench-row">
                   <span>lua_proteus</span>
-                  <div class="bench-track"><div class="bench-fill w-lua-str-p"></div></div>
+                  <div class="bench-track" aria-hidden="true"><div class="bench-fill w-lua-str-p"></div></div>
                   <span class="bench-val">0.0837 s</span>
                 </div>
                 <div class="bench-row">
                   <span>lua_gcc (-O2)</span>
-                  <div class="bench-track"><div class="bench-fill bench-fill-muted w-lua-str-g"></div></div>
+                  <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-lua-str-g"></div></div>
                   <span class="bench-val">0.0883 s</span>
                 </div>
 
                 <p class="bench-subhead">table_hash_array (0.993x · Beats GCC -O2)</p>
                 <div class="bench-row">
                   <span>lua_proteus</span>
-                  <div class="bench-track"><div class="bench-fill w-lua-tbl-p"></div></div>
+                  <div class="bench-track" aria-hidden="true"><div class="bench-fill w-lua-tbl-p"></div></div>
                   <span class="bench-val">0.0695 s</span>
                 </div>
                 <div class="bench-row">
                   <span>lua_gcc (-O2)</span>
-                  <div class="bench-track"><div class="bench-fill bench-fill-muted w-lua-tbl-g"></div></div>
+                  <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-lua-tbl-g"></div></div>
                   <span class="bench-val">0.0700 s</span>
                 </div>
               </div>
@@ -265,29 +265,29 @@
                 <p class="bench-subhead">Official all.lua (26 modules · 171/171 PASS · 1.016x)</p>
                 <div class="bench-row">
                   <span>lua_proteus</span>
-                  <div class="bench-track"><div class="bench-fill w-lua-all-p"></div></div>
+                  <div class="bench-track" aria-hidden="true"><div class="bench-fill w-lua-all-p"></div></div>
                   <span class="bench-val">0.452 s</span>
                 </div>
                 <div class="bench-row">
                   <span>lua_gcc (-O2)</span>
-                  <div class="bench-track"><div class="bench-fill bench-fill-muted w-lua-all-g"></div></div>
+                  <div class="bench-track" aria-hidden="true"><div class="bench-fill bench-fill-muted w-lua-all-g"></div></div>
                   <span class="bench-val">0.445 s</span>
                 </div>
 
                 <p class="bench-subhead">vm_arith_loop (1.031x) &amp; big.lua (1.052x · PASS)</p>
                 <div class="bench-row">
-                  <span>vm_arith (P/G)</span>
-                  <div class="bench-track"><div class="bench-fill w-lua-vm-p"></div></div>
+                  <span>vm_arith (proteus)</span>
+                  <div class="bench-track" aria-hidden="true"><div class="bench-fill w-lua-vm-p"></div></div>
                   <span class="bench-val">0.0675 s</span>
                 </div>
                 <div class="bench-row">
-                  <span>big.lua (P/G)</span>
-                  <div class="bench-track"><div class="bench-fill w-lua-big-p"></div></div>
+                  <span>big.lua (proteus)</span>
+                  <div class="bench-track" aria-hidden="true"><div class="bench-fill w-lua-big-p"></div></div>
                   <span class="bench-val">0.0971 s</span>
                 </div>
               </div>
             </div>
-            <p class="bench-note" data-en="Recorded in benchmarks/BASELINE.md §16 (7-run median): 33 Lua TUs + musl-1.2.5 linked as a 393,768 B static ELF. Compute benchmarks also beat GCC -O2 on closures 5M (0.88x) and hit 1.01x on sum 50M / 1.05x on fib 35." data-ja="benchmarks/BASELINE.md §16 実測値（7回中央値）: Lua 5.4.7 全 33 TU + musl-1.2.5 を 393,768 B の完全静的 ELF として生成。計算ベンチマークでも closures 5M で 0.88x (GCC -O2 勝利)、sum 50M で 1.01x、fib 35 で 1.05x を記録。">benchmarks/BASELINE.md §16 実測値（7回中央値）: Lua 5.4.7 全 33 TU + musl-1.2.5 を 393,768 B の完全静的 ELF として生成。計算ベンチマークでも closures 5M で 0.88x (GCC -O2 勝利)、sum 50M で 1.01x、fib 35 で 1.05x を記録。</p>
+            <p class="bench-note" data-en="Recorded in benchmarks/BASELINE.md §16 (7-run median): 33 Lua translation units + musl-1.2.5 linked as a 393,768 B static ELF. Compute benchmarks also beat GCC -O2 on closures 5M (0.88x) and hit 1.01x on sum 50M / 1.05x on fib 35." data-ja="benchmarks/BASELINE.md §16 実測値 (7回中央値): Lua 5.4.7 全 33 翻訳単位 + musl-1.2.5 を 393,768 B の完全静的 ELF として生成。計算ベンチマークでも closures 5M で 0.88x (GCC -O2 を上回る)、sum 50M で 1.01x、fib 35 で 1.05x を記録。">benchmarks/BASELINE.md §16 実測値 (7回中央値): Lua 5.4.7 全 33 翻訳単位 + musl-1.2.5 を 393,768 B の完全静的 ELF として生成。計算ベンチマークでも closures 5M で 0.88x (GCC -O2 を上回る)、sum 50M で 1.01x、fib 35 で 1.05x を記録。</p>
           </article>
         </div>
       </div>
@@ -296,8 +296,8 @@
     <section id="quickstart" class="section">
       <div class="container">
         <div class="section-header">
-          <h2 data-en="Quick Start &amp; Reproducible Bootstrap" data-ja="クイックスタート &amp; 再現性ブートストラップ">クイックスタート &amp; 再現性ブートストラップ</h2>
-          <p data-en="Requires gcc/clang, GNU Make, and Python 3.8+. No external Scheme interpreter is needed." data-ja="必要なものは C コンパイラ (gcc / clang)、GNU Make、Python 3.8+ のみ。外部 Scheme 処理系は不要です。">必要なものは C コンパイラ (gcc / clang)、GNU Make、Python 3.8+ のみ。外部 Scheme 処理系は不要です。</p>
+          <h2 data-en="Quick Start &amp; Reproducible Bootstrap" data-ja="クイックスタート &amp; 再現可能なブートストラップ">クイックスタート &amp; 再現可能なブートストラップ</h2>
+          <p data-en="Requires gcc/clang, GNU binutils (as, ld, objcopy, strip), GNU Make, and Python 3.8+. No external Scheme interpreter is needed." data-ja="必要なものは C コンパイラ (gcc / clang)、GNU binutils (as / ld / objcopy / strip)、GNU Make、Python 3.8+ のみ。外部 Scheme 処理系は不要です。">必要なものは C コンパイラ (gcc / clang)、GNU binutils (as / ld / objcopy / strip)、GNU Make、Python 3.8+ のみ。外部 Scheme 処理系は不要です。</p>
         </div>
 
         <div class="quickstart-box">
@@ -309,7 +309,7 @@
 cd proteus
 make -j4 jit cng vm
 ./bootstrap.sh
-make test_r7rs</code></pre>
+make test_r7rs_jit_cng</code></pre>
         </div>
       </div>
     </section>
@@ -317,18 +317,18 @@ make test_r7rs</code></pre>
     <section id="docs" class="section">
       <div class="container">
         <div class="section-header">
-          <h2 data-en="Documentation &amp; Transparency" data-ja="ドキュメントとサプライチェーン透明性">ドキュメントとサプライチェーン透明性</h2>
+          <h2 data-en="Documentation &amp; Transparency" data-ja="ドキュメント &amp; サプライチェーン透明性">ドキュメント &amp; サプライチェーン透明性</h2>
           <p data-en="Every release verifies the pre-built bootstrap seed checksum and keeps design specifications synchronized." data-ja="シードバイナリ bin/proteus-boot の完全性検証手順や設計仕様書・セキュリティポリシーを公開しています。">シードバイナリ bin/proteus-boot の完全性検証手順や設計仕様書・セキュリティポリシーを公開しています。</p>
         </div>
 
         <div class="link-grid">
-          <a class="doc-link-card" href="https://github.com/proteus-lang/proteus/blob/develop/docs/SPECIFICATION.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-link-title">Specification</span>
-            <span class="doc-link-desc" data-en="Compiler pipeline, LIR, backends, and R7RS coverage" data-ja="コンパイラ全体仕様・LIR・バックエンド設計">コンパイラ全体仕様・LIR・バックエンド設計</span>
+          <a class="doc-link-card" href="https://github.com/proteus-lang/proteus/blob/develop/docs/README.md" target="_blank" rel="noopener noreferrer">
+            <span class="doc-link-title">Documentation</span>
+            <span class="doc-link-desc" data-en="Compiler pipeline, LIR, backends, and R7RS specifications" data-ja="コンパイラ全体仕様・LIR・バックエンド設計一覧">コンパイラ全体仕様・LIR・バックエンド設計一覧</span>
           </a>
-          <a class="doc-link-card" href="https://github.com/proteus-lang/proteus/blob/develop/docs/BENCHMARK_REPORT.md" target="_blank" rel="noopener noreferrer">
+          <a class="doc-link-card" href="https://github.com/proteus-lang/proteus/blob/develop/docs/ref_benchmarks.md" target="_blank" rel="noopener noreferrer">
             <span class="doc-link-title">Benchmarks</span>
-            <span class="doc-link-desc" data-en="Scheme, Lua 5.4.7 vs GCC -O2, binary size, and concurrency data" data-ja="Scheme・Lua 5.4.7 対 GCC -O2・並行性能レポート">Scheme・Lua 5.4.7 対 GCC -O2・並行性能レポート</span>
+            <span class="doc-link-desc" data-en="Scheme, Lua 5.4.7 vs GCC -O2, binary size, and concurrency data" data-ja="Scheme・Lua 5.4.7 vs GCC -O2・バイナリサイズ・並行性能レポート">Scheme・Lua 5.4.7 vs GCC -O2・バイナリサイズ・並行性能レポート</span>
           </a>
           <a class="doc-link-card" href="https://github.com/proteus-lang/proteus/blob/develop/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">
             <span class="doc-link-title">Contributing</span>
@@ -336,7 +336,7 @@ make test_r7rs</code></pre>
           </a>
           <a class="doc-link-card" href="https://github.com/proteus-lang/proteus/blob/develop/SECURITY.md" target="_blank" rel="noopener noreferrer">
             <span class="doc-link-title">Security Policy</span>
-            <span class="doc-link-desc" data-en="Vulnerability reporting and bootstrap seed provenance" data-ja="脆弱性報告と proteus-boot 再現検証">脆弱性報告と proteus-boot 再現検証</span>
+            <span class="doc-link-desc" data-en="Vulnerability reporting and bootstrap seed provenance" data-ja="脆弱性報告とシードバイナリ (proteus-boot) の再現検証">脆弱性報告とシードバイナリ (proteus-boot) の再現検証</span>
           </a>
         </div>
       </div>

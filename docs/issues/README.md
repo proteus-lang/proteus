@@ -27,6 +27,7 @@
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
 | :---: | --- | :--- | :---: | :---: |
+| **1112** | GitHub Pages (`site/`) の公開コマンド実機検証・複数エージェントレビューによる表現改善・モバイルバッジ表示崩れ修正（壊れた CLI/Make コマンド 6 件＆ドキュメント 404 リンク 2 件修正、4 専門家レビュー反映、モバイル `.brand-badge` 折り返し崩れ修正＆WCAG AA 改善、`verify_pages`・`test_r7rs_jit_cng` 923/923×4 PASS） | Fix / Documentation / UI-UX | 2026-12-13 | [1112-fix-pages-site-commands-copy-and-mobile-header.md](closed/1000-1499/1112-fix-pages-site-commands-copy-and-mobile-header.md) |
 | **1106** | Phase 1: Tier 1 小規模コード生成・検証 Python スクリプト群の Proteus Scheme 移行（`embed_c99_grammar` / `verify_concurrency_regression` / `gen_ubfree_c99` / `gen_sysv_abi_tests` の `.scm` 化・`RUN_PROTEUS_SCRIPT` 確立・旧 4 `.py` 削除・`test_emi_csmith_diff` 60/60 & 40/40・`test_sysv_abi_fuzz` 6/6・`stage2 == stage3`・`test_fast` 全 PASS） | Feature | 2026-12-13 | [1106-migrate-tier1-codegen-and-verifier-scripts-to-scheme.md](closed/1000-1499/1106-migrate-tier1-codegen-and-verifier-scripts-to-scheme.md) |
 | **1105** | `windows-latest` CI ジョブでのネイティブ Windows C99 バックエンドテスト修正 | Fix / CI-CD | 2026-12-13 | [1105-fix-windows-c99-ci-matrix-job.md](closed/1000-1499/1105-fix-windows-c99-ci-matrix-job.md) |
 | **1104** | GitHub Actions の SHA-256 リポジトリ Checkout エラー修正および Node 24 アクション刷新 | Fix / CI-CD | 2026-12-13 | [1104-fix-github-actions-sha256-checkout-and-node24.md](closed/1000-1499/1104-fix-github-actions-sha256-checkout-and-node24.md) |
