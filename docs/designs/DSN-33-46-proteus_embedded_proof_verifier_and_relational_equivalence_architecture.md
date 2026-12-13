@@ -15,7 +15,7 @@
 - **関連 Issue**:
   - [Issue #994 (Lean 型契約検証ゲート：define/total・define-theorem・BCE/Fuel 省略)](../issues/closed/0500-0999/994-implement-proteus-proof-dsl-totality-theorems-and-bce.md) *(実装済み基盤)*
   - [Issue #997 (LIR 実行可能形式意味論・パス単位 VM 翻訳検証)](../issues/closed/0500-0999/997-implement-executable-lir-semantics-and-per-pass-vm-translation-validation.md) *(実装済み基盤)*
-  - [Issue #1005 (Lua 5.4.7 全 7 ワークロード GCC -O2 全面撃破)](../issues/1005-beat-gcc-o2-across-all-lua-547-workloads.md) *(適用ターゲット)*
+  - [Issue #1005 (Lua 5.4.7 全 7 ワークロード GCC -O2 全面撃破)](../issues/closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md) *(適用ターゲット)*
   - [Issue #1016 (内蔵証明検証器 v2：機能等価性検証・S 式証明書 ＆ Verified AI Superoptimization)](../issues/closed/1000-1499/1016-implement-embedded-proof-verifier-relational-equivalence-and-ai-superopt.md) *(実装済み v2 基盤)*
   - [Issue #1038 (Phase F1: TCB 検証カーネル分離 ＆ `define-obs-spec` 導入)](../issues/closed/1000-1499/1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md) *(実装済み)*
   - [Issue #1039 (Phase F2: マルチ Matching Points ＆ ガード付き投機フォールバック検証)](../issues/closed/1000-1499/1039-implement-multi-matching-points-and-guarded-fallback-simulation.md) *(実装済み)*
@@ -217,7 +217,7 @@ NoCompiler の Typed Assembly 手法を統合し、低水準 C99 ポインタ・
 
 ## 4. Tacit 型 5 段階 Verified AI Superoptimization パイプライン ＆ 任意 Lean 4 エクスポート
 
-[Issue #1005](../issues/1005-beat-gcc-o2-across-all-lua-547-workloads.md)（Lua 5.4.7 VM ループや文字列/UTF 変換等）の極限最適化に向け、以下の **5 段階自動パイプライン** で構成する。
+[Issue #1005](../issues/closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md)（Lua 5.4.7 VM ループや文字列/UTF 変換等）の極限最適化に向け、以下の **5 段階自動パイプライン** で構成する。
 
 1. **Stage 1 — ホット関数抽出 ([c_driver.scm](../../src/driver/c_driver.scm) `--profile-phases` / Benchmark)**: 実行時間の大半を占める `L_lir_core` ホット関数を特定し、元関数 $c_L$・事前条件・利用可能ターゲット命令セットを抽出する。
 2. **Stage 2 — AI エージェント書き換え探索**: 未信頼の AI エージェントが投機的最適化・レジスタ保持＋フォールバック・SIMD 化などを施した候補 $c_R$ と `equiv-proof` v2（Matching Points ＆ 補助補題）を生成する。

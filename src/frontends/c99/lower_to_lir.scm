@@ -591,8 +591,15 @@
          (funcs   (caddr typed-unit))
          (layout-env (if (pair? (cdddr typed-unit)) (list-ref typed-unit 3) #f))
          (ext-meta (if (>= (length typed-unit) 5) (list-ref typed-unit 4) '()))
+         (nr-hit (assq 'noreturn-fns ext-meta))
+         (nr-list (if (and nr-hit (pair? (cdr nr-hit))) (cdr nr-hit) '()))
          (fn-names (map (lambda (f) (list-ref f 1)) funcs))
          (ctx (make-c99-lower-ctx fn-names layout-env san?)))
+    (set-car! *c99-ret-rdx-fns* '())
+    (set-car! *c99-void-fns* '())
+    (set-car! *c99-i32-ret-fns* '())
+    (set-car! *c99-fn-gpr-args* '())
+    (set-car! *c99-lower-noreturn-fns* nr-list)
     ;; Pre-bind globals so static address-of (&g) initializers resolve forward/mutual refs
     (lower-ctx-vars-set! ctx '())
     (for-each

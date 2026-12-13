@@ -10,7 +10,7 @@ ID: 1043
 
 ## 1. 概要 / Summary
 
-これまで単体コマンド `--verify-equiv` で証明書検査自体は可能になっていたが、プロファイラが特定したホット関数（[Issue #1005](../1005-beat-gcc-o2-across-all-lua-547-workloads.md) の Lua 5.4.7 VM ループや文字列／UTF エンコード等）を切り出し、書き換え候補＋`equiv-proof` v2 の検証（Phase F1〜F5）に合格したパッチのみを `*proof-seal-cap*` と `:equiv-verified` 封緘付きで Pass 133 以降の `L_lir_core` / `L_lir_canonical` へ自動置換適用して x86-64 ELF / AArch64 / C99 バックエンドへ渡すパイプラインが未接続であった。
+これまで単体コマンド `--verify-equiv` で証明書検査自体は可能になっていたが、プロファイラが特定したホット関数（[Issue #1005](./1005-beat-gcc-o2-across-all-lua-547-workloads.md) の Lua 5.4.7 VM ループや文字列／UTF エンコード等）を切り出し、書き換え候補＋`equiv-proof` v2 の検証（Phase F1〜F5）に合格したパッチのみを `*proof-seal-cap*` と `:equiv-verified` 封緘付きで Pass 133 以降の `L_lir_core` / `L_lir_canonical` へ自動置換適用して x86-64 ELF / AArch64 / C99 バックエンドへ渡すパイプラインが未接続であった。
 
 本 Issue（Phase F6）では、プロファイラ連携のホット関数 `L_lir_core` S 式抽出・エクスポート機構と、`--apply-verified-patch` 経由で **Reference VM 事前フィルタ → Axiom 極小 TCB カーネル（シミュレーション / BV-CDCL / ABI・定数時間性検査）→ `*proof-seal-cap*` 封緘 → 元 IR 一致確認** のすべてを通過したパッチのみをコンパイルパイプラインへ安全注入する E2E 統合を実装した。
 
@@ -20,7 +20,7 @@ ID: 1043
 
 - 関連資料:
   - [DSN-33-46 §4, §6 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
-  - [Issue #1005 (Lua 5.4.7 全 7 ワークロード GCC -O2 全面撃破)](../1005-beat-gcc-o2-across-all-lua-547-workloads.md)
+  - [Issue #1005 (Lua 5.4.7 全 7 ワークロード GCC -O2 全面撃破)](./1005-beat-gcc-o2-across-all-lua-547-workloads.md)
   - [Issue #1038 (Phase F1: TCB 分離 ＆ define-obs-spec)](./1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md)
   - [Issue #1039 (Phase F2: マルチ Matching Points ＆ ガード付き投機フォールバック検証)](./1039-implement-multi-matching-points-and-guarded-fallback-simulation.md)
   - [Issue #1040 (Phase F3: 純粋 Scheme BV/CDCL ソルバ ＆ 具体反例生成)](./1040-implement-pure-scheme-bv-cdcl-solver-and-counterexample-gen.md)

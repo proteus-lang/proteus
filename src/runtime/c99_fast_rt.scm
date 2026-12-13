@@ -415,8 +415,6 @@
               (rt-set! (rt-deref (rt-cast '(ptr u64) (rt-bin '- (rt-bin '+ (rt-var 'd) (rt-var 'n)) (rt-u64 8))))
                        (rt-deref (rt-cast '(ptr u64) (rt-bin '- (rt-bin '+ (rt-var 's) (rt-var 'n)) (rt-u64 8)))))
               (rt-ret (rt-var 'dst)))))
-        (rt-local 'dend '(ptr u8) (rt-bin '+ (rt-var 'd) (rt-var 'n)))
-        (rt-local 'send '(ptr u8) (rt-bin '+ (rt-var 's) (rt-var 'n)))
         (rt-while (rt-bin '> (rt-var 'n) (rt-u64 32))
           (rt-block
             (list
@@ -431,6 +429,8 @@
               (rt-stmt (rt-asg '+= (rt-var 'd) (rt-i 32)))
               (rt-stmt (rt-asg '+= (rt-var 's) (rt-i 32)))
               (rt-stmt (rt-asg '-= (rt-var 'n) (rt-u64 32))))))
+        (rt-local 'dend '(ptr u8) (rt-bin '+ (rt-var 'd) (rt-var 'n)))
+        (rt-local 'send '(ptr u8) (rt-bin '+ (rt-var 's) (rt-var 'n)))
         (rt-set! (rt-deref (rt-cast '(ptr u64) (rt-bin '- (rt-var 'dend) (rt-i 32))))
                  (rt-deref (rt-cast '(ptr u64) (rt-bin '- (rt-var 'send) (rt-i 32)))))
         (rt-set! (rt-deref (rt-cast '(ptr u64) (rt-bin '- (rt-var 'dend) (rt-i 24))))
@@ -532,7 +532,7 @@
     ;; u_alloc_large_raw(unsigned long need, unsigned long *out_len) -> void *
     (rt-fn '(static inline) 'u_alloc_large_raw '(ptr void) '((need . u64) (out_len . (ptr u64))) #f
       (list
-        (rt-if (rt-bin 'land (rt-bin '<= (rt-var 'need) (rt-u64 16777216))
+        (rt-if (rt-bin 'land (rt-bin '<= (rt-var 'need) (rt-u64 20971520))
                        (rt-bin '> (rt-var 'u_lcache_n) (rt-i 0)))
           (rt-block
             (list
@@ -580,7 +580,7 @@
     (rt-fn '(static inline) 'u_free_large_raw 'void '((base . (ptr void)) (len . u64)) #f
       (list
         (rt-if (rt-bin 'land
-                       (rt-bin 'land (rt-bin '<= (rt-var 'len) (rt-u64 16777216))
+                       (rt-bin 'land (rt-bin '<= (rt-var 'len) (rt-u64 20971520))
                                (rt-bin '< (rt-var 'u_lcache_n) (rt-i 64)))
                        (rt-bin '<= (rt-bin '+ (rt-var 'u_lcache_bytes) (rt-var 'len)) (rt-u64 33554432)))
           (rt-block
@@ -638,17 +638,56 @@
                     (rt-set! (rt-idx (rt-var 'u_flist) (rt-var 'rcls)) (rt-var 'rp))
                     (rt-stmt (rt-asg '+= (rt-var 'u_arena_cur) (rt-var 'rstep)))
                     (rt-stmt (rt-asg '-= (rt-var 'rem) (rt-var 'rstep))))))
-              (rt-local 'na '(ptr i8)
-                        (rt-cast '(ptr i8)
-                                 (rt-call '__mmap (list (rt-cast '(ptr void) (rt-i 0)) (rt-u64 2097152)
-                                                        (rt-i 3) (rt-i 34) (rt-i -1) (rt-i 0)))))
-              (rt-if (rt-bin '== (rt-cast '(ptr void) (rt-var 'na)) (%rt-map-failed))
+              (rt-local 'na '(ptr i8) (rt-cast '(ptr i8) (rt-i 0)))
+              (rt-local 'alen 'u64 (rt-u64 2097152))
+              (rt-if (rt-bin '> (rt-var 'u_lcache_n) (rt-i 0))
                 (rt-block
                   (list
-                    (%rt-set-errno! 12)
-                    (rt-ret (rt-cast '(ptr void) (rt-i 0))))))
+                    (rt-local 'best 'i32 (rt-i -1))
+                    (rt-local 'best_len 'u64 (rt-u64 0))
+                    (rt-local 'i 'i32 (rt-i 0))
+                    (rt-while (rt-bin '< (rt-var 'i) (rt-var 'u_lcache_n))
+                      (rt-block
+                        (list
+                          (rt-local 'clen 'u64 (rt-idx (rt-var 'u_lcache_len) (rt-var 'i)))
+                          (rt-if (rt-bin 'land (rt-bin '>= (rt-var 'clen) (rt-u64 262144))
+                                         (rt-bin '>= (rt-var 'clen) (rt-var 'step)))
+                            (rt-if (rt-bin 'lor (rt-bin '< (rt-var 'best) (rt-i 0))
+                                           (rt-bin '> (rt-var 'clen) (rt-var 'best_len)))
+                              (rt-block
+                                (list
+                                  (rt-set! (rt-var 'best) (rt-var 'i))
+                                  (rt-set! (rt-var 'best_len) (rt-var 'clen))))))
+                          (rt-stmt (rt-un 'pre++ (rt-var 'i))))))
+                    (rt-if (rt-bin '>= (rt-var 'best) (rt-i 0))
+                      (rt-block
+                        (list
+                          (rt-set! (rt-var 'na)
+                                   (rt-cast '(ptr i8) (rt-idx (rt-var 'u_lcache_base) (rt-var 'best))))
+                          (rt-set! (rt-var 'alen) (rt-var 'best_len))
+                          (rt-stmt (rt-asg '-= (rt-var 'u_lcache_bytes) (rt-var 'best_len)))
+                          (rt-stmt (rt-un 'pre-- (rt-var 'u_lcache_n)))
+                          (rt-if (rt-bin '!= (rt-var 'best) (rt-var 'u_lcache_n))
+                            (rt-block
+                              (list
+                                (rt-set! (rt-idx (rt-var 'u_lcache_base) (rt-var 'best))
+                                         (rt-idx (rt-var 'u_lcache_base) (rt-var 'u_lcache_n)))
+                                (rt-set! (rt-idx (rt-var 'u_lcache_len) (rt-var 'best))
+                                         (rt-idx (rt-var 'u_lcache_len) (rt-var 'u_lcache_n))))))))))))
+              (rt-if (rt-un 'lnot (rt-var 'na))
+                (rt-block
+                  (list
+                    (rt-set! (rt-var 'na)
+                             (rt-cast '(ptr i8)
+                                      (rt-call '__mmap (list (rt-cast '(ptr void) (rt-i 0)) (rt-u64 2097152)
+                                                             (rt-i 3) (rt-i 34) (rt-i -1) (rt-i 0)))))
+                    (rt-if (rt-bin '== (rt-cast '(ptr void) (rt-var 'na)) (%rt-map-failed))
+                      (rt-block
+                        (list
+                          (%rt-set-errno! 12)
+                          (rt-ret (rt-cast '(ptr void) (rt-i 0)))))))))
               (rt-set! (rt-var 'u_arena_cur) (rt-var 'na))
-              (rt-set! (rt-var 'u_arena_end) (rt-bin '+ (rt-var 'na) (rt-u64 2097152))))))
+              (rt-set! (rt-var 'u_arena_end) (rt-bin '+ (rt-var 'na) (rt-var 'alen))))))
         (rt-local 'nh '(ptr u64) (rt-cast '(ptr u64) (rt-var 'u_arena_cur)))
         (rt-set! (rt-idx (rt-var 'nh) (rt-i 0)) (rt-cast 'u64 (rt-var 'cls)))
         (rt-set! (rt-idx (rt-var 'nh) (rt-i 1)) (rt-var 'n))
@@ -697,17 +736,20 @@
     ;; malloc(size_t n) -> void * (zero-push single-threaded leaf fast path + tail call to slow)
     (rt-fn '() 'malloc '(ptr void) '((n . u64)) #f
       (list
+        (rt-if (rt-bin '!= (rt-cast 'i32 (rt-idx (rt-var '__libc) (rt-i 3))) (rt-i 0))
+               (rt-ret (rt-call '__proteus_rt_malloc_slow (list (rt-var 'n)))))
         (rt-local 'nm1 'u64 (rt-bin '- (rt-var 'n) (rt-u64 1)))
-        (rt-if (rt-bin 'land (rt-bin '< (rt-var 'nm1) (rt-u64 256))
-                       (rt-bin '== (rt-cast 'i32 (rt-idx (rt-var '__libc) (rt-i 3))) (rt-i 0)))
+        (rt-if (rt-bin '< (rt-var 'nm1) (rt-u64 256))
           (rt-block
             (list
               (rt-local 'cls0 'u64 (rt-bin '>> (rt-var 'nm1) (rt-i 4)))
-              (rt-local 'p0 '(ptr void) (rt-idx (rt-var 'u_flist) (rt-var 'cls0)))
+              (rt-local 'slot0 '(ptr (ptr void))
+                        (rt-addr (rt-idx (rt-var 'u_flist) (rt-var 'cls0))))
+              (rt-local 'p0 '(ptr void) (rt-deref (rt-var 'slot0)))
               (rt-if (rt-var 'p0)
                 (rt-block
                   (list
-                    (rt-set! (rt-idx (rt-var 'u_flist) (rt-var 'cls0))
+                    (rt-set! (rt-deref (rt-var 'slot0))
                              (rt-deref (rt-cast '(ptr (ptr void)) (rt-var 'p0))))
                     (rt-set! (rt-idx (rt-cast '(ptr u64) (rt-var 'p0)) (rt-i -1)) (rt-var 'n))
                     (rt-ret (rt-var 'p0)))))
@@ -721,8 +763,7 @@
                     (rt-set! (rt-var 'u_arena_cur) (rt-bin '+ (rt-var 'cur0) (rt-var 'step0)))
                     (rt-ret (rt-cast '(ptr void) (rt-bin '+ (rt-var 'cur0) (rt-i 16)))))))
               (rt-ret (rt-call '__proteus_rt_malloc_slow (list (rt-var 'n)))))))
-        (rt-if (rt-bin 'land (rt-bin '<= (rt-var 'n) (rt-u64 4096))
-                       (rt-bin '== (rt-cast 'i32 (rt-idx (rt-var '__libc) (rt-i 3))) (rt-i 0)))
+        (rt-if (rt-bin '<= (rt-var 'n) (rt-u64 4096))
           (rt-block
             (list
               (rt-local 'cls 'u64
@@ -741,11 +782,13 @@
                                                                              (rt-bin '>> (rt-bin '- (rt-var 'n) (rt-u64 1025)) (rt-i 8)))
                                                                      (rt-bin '+ (rt-u64 28)
                                                                              (rt-bin '>> (rt-bin '- (rt-var 'n) (rt-u64 2049)) (rt-i 9)))))))))
-              (rt-local 'p '(ptr void) (rt-idx (rt-var 'u_flist) (rt-var 'cls)))
+              (rt-local 'slot '(ptr (ptr void))
+                        (rt-addr (rt-idx (rt-var 'u_flist) (rt-var 'cls))))
+              (rt-local 'p '(ptr void) (rt-deref (rt-var 'slot)))
               (rt-if (rt-var 'p)
                 (rt-block
                   (list
-                    (rt-set! (rt-idx (rt-var 'u_flist) (rt-var 'cls))
+                    (rt-set! (rt-deref (rt-var 'slot))
                              (rt-deref (rt-cast '(ptr (ptr void)) (rt-var 'p))))
                     (rt-set! (rt-idx (rt-cast '(ptr u64) (rt-var 'p)) (rt-i -1)) (rt-var 'n))
                     (rt-ret (rt-var 'p)))))
@@ -808,9 +851,11 @@
                              (rt-bin '== (rt-cast 'i32 (rt-idx (rt-var '__libc) (rt-i 3))) (rt-i 0)))
                 (rt-block
                   (list
+                    (rt-local 'slot '(ptr (ptr void))
+                              (rt-addr (rt-idx (rt-var 'u_flist) (rt-var 'tag))))
                     (rt-set! (rt-deref (rt-cast '(ptr (ptr void)) (rt-var 'p)))
-                             (rt-idx (rt-var 'u_flist) (rt-var 'tag)))
-                    (rt-set! (rt-idx (rt-var 'u_flist) (rt-var 'tag)) (rt-var 'p))
+                             (rt-deref (rt-var 'slot)))
+                    (rt-set! (rt-deref (rt-var 'slot)) (rt-var 'p))
                     (rt-ret #f))))
               (rt-stmt (rt-call '__proteus_rt_free_slow (list (rt-var 'p)))))))
         (rt-ret #f)))
@@ -939,14 +984,26 @@
                 (rt-block
                   (list
                     (rt-local 'cls0 'u64 (rt-bin '>> (rt-var 'nm1) (rt-i 4)))
-                    (rt-local 'p0 '(ptr void) (rt-idx (rt-var 'u_flist) (rt-var 'cls0)))
+                    (rt-local 'slot0 '(ptr (ptr void))
+                              (rt-addr (rt-idx (rt-var 'u_flist) (rt-var 'cls0))))
+                    (rt-local 'p0 '(ptr void) (rt-deref (rt-var 'slot0)))
                     (rt-if (rt-var 'p0)
                       (rt-block
                         (list
-                          (rt-set! (rt-idx (rt-var 'u_flist) (rt-var 'cls0))
+                          (rt-set! (rt-deref (rt-var 'slot0))
                                    (rt-deref (rt-cast '(ptr (ptr void)) (rt-var 'p0))))
                           (rt-set! (rt-idx (rt-cast '(ptr u64) (rt-var 'p0)) (rt-i -1)) (rt-var 'n))
-                          (rt-ret (rt-var 'p0))))))))
+                          (rt-ret (rt-var 'p0)))))
+                    (rt-local 'cur0 '(ptr i8) (rt-var 'u_arena_cur))
+                    (rt-local 'step0 'u64 (rt-bin '<< (rt-bin '+ (rt-var 'cls0) (rt-u64 2)) (rt-i 4)))
+                    (rt-if (rt-bin '>= (rt-cast 'u64 (rt-bin '- (rt-var 'u_arena_end) (rt-var 'cur0))) (rt-var 'step0))
+                      (rt-block
+                        (list
+                          (rt-set! (rt-idx (rt-cast '(ptr u64) (rt-var 'cur0)) (rt-i 0)) (rt-var 'cls0))
+                          (rt-set! (rt-idx (rt-cast '(ptr u64) (rt-var 'cur0)) (rt-i 1)) (rt-var 'n))
+                          (rt-set! (rt-var 'u_arena_cur) (rt-bin '+ (rt-var 'cur0) (rt-var 'step0)))
+                          (rt-ret (rt-cast '(ptr void) (rt-bin '+ (rt-var 'cur0) (rt-i 16)))))))
+                    (rt-ret (rt-call '__proteus_rt_malloc_slow (list (rt-var 'n)))))))
               (rt-ret (rt-call 'malloc (list (rt-var 'n)))))))
         (rt-local 'h '(ptr u64) (%rt-hdr-ptr (rt-var 'p)))
         (rt-local 'tag 'u64 (rt-idx (rt-var 'h) (rt-i 0)))

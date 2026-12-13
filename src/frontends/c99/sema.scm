@@ -92,7 +92,7 @@
                   static-globals curr-ret loop-depth switch-depth
                   switch-stack defined-labels goto-refs
                   va-tag-type curr-fn-variadic? curr-fn-last-param
-                  weak-fns weak-vars aliases top-asms)
+                  weak-fns weak-vars aliases top-asms noreturn-fns)
   c99-sema-env?
   (scopes             sema-env-scopes             sema-env-scopes-set!)
   (tag-scopes         sema-env-tag-scopes         sema-env-tag-scopes-set!)
@@ -113,14 +113,15 @@
   (weak-fns           sema-env-weak-fns           sema-env-weak-fns-set!)
   (weak-vars          sema-env-weak-vars          sema-env-weak-vars-set!)
   (aliases            sema-env-aliases            sema-env-aliases-set!)
-  (top-asms           sema-env-top-asms           sema-env-top-asms-set!))
+  (top-asms           sema-env-top-asms           sema-env-top-asms-set!)
+  (noreturn-fns       sema-env-noreturn-fns       sema-env-noreturn-fns-set!))
 
 (define (make-c99-sema-env)
   (let* ((lenv (make-c99-layout-env))
          (env (%make-sema-env (list '()) (list '()) '() lenv
                               '() 0 '() 'i32 0 0 '() '() '()
                               #f #f #f
-                              '() '() '() '()))
+                              '() '() '() '() '()))
          (va-tag-ent (sema-alloc-tag! env '__va_list_tag 'struct #t))
          (va-tag-id (list-ref va-tag-ent 2))
          (va-tag-ty (make-c-struct-ref-type va-tag-id '__va_list_tag))
@@ -2250,7 +2251,7 @@
 ;;; 9. Declaration & Statement Analysis
 ;;; -----------------------------------------------------------------------
 
-(define (%sema-scan-attr-items items weak-box alias-box)
+(define (%sema-scan-attr-items items weak-box alias-box noret-box)
   (let loop ((xs items))
     (if (pair? xs)
         (let ((it (car xs)))
@@ -2259,6 +2260,8 @@
                 (cond
                   ((eq? aname 'weak)
                    (set-car! weak-box #t))
+                  ((memq aname '(noreturn __noreturn__))
+                   (set-car! noret-box #t))
                   ((and (eq? aname 'alias) (pair? (cdr it)) (string? (cadr it)))
                    (set-car! alias-box (string->symbol (cadr it)))))))
           (loop (cdr xs))))))
@@ -2266,12 +2269,13 @@
 (define (%sema-extract-attrs specs opt-decl)
   (let ((weak-box (cons #f '()))
         (alias-box (cons #f '()))
-        (reg-box (cons #f '())))
+        (reg-box (cons #f '()))
+        (noret-box (cons #f '())))
     (let sloop ((xs (if (list? specs) specs '())))
       (if (pair? xs)
           (let ((s (car xs)))
             (if (and (pair? s) (eq? (car s) 'c-attr) (pair? (cdr s)))
-                (%sema-scan-attr-items (cadr s) weak-box alias-box))
+                (%sema-scan-attr-items (cadr s) weak-box alias-box noret-box))
             (sloop (cdr xs)))))
     (let ((raw-decl (ast-strip-span opt-decl)))
       (if (and (pair? raw-decl) (eq? (car raw-decl) 'c-attr-decl))
@@ -2283,13 +2287,17 @@
               (if (pair? as)
                   (let ((a (car as)))
                     (if (and (pair? a) (eq? (car a) 'c-attr) (pair? (cdr a)))
-                        (%sema-scan-attr-items (cadr a) weak-box alias-box))
+                        (%sema-scan-attr-items (cadr a) weak-box alias-box noret-box))
                     (aloop (cdr as))))))))
-    (list (car weak-box) (car alias-box) (car reg-box))))
+    (list (car weak-box) (car alias-box) (car reg-box) (car noret-box))))
 
 (define (%sema-record-weak-fn! env sym)
   (if (and sym (not (memq sym (sema-env-weak-fns env))))
       (sema-env-weak-fns-set! env (cons sym (sema-env-weak-fns env)))))
+
+(define (%sema-record-noreturn-fn! env sym)
+  (if (and sym (not (memq sym (sema-env-noreturn-fns env))))
+      (sema-env-noreturn-fns-set! env (cons sym (sema-env-noreturn-fns env)))))
 
 (define (%sema-record-weak-var! env sym)
   (if (and sym (not (memq sym (sema-env-weak-vars env))))
@@ -2344,6 +2352,8 @@
                   ((c-function-type? ty)
                    (let ((rt-sym (sema-fn-entry-runtime-sym
                                   (sema-register-fn! env sym ty #f (eq? storage 'static)))))
+                     (if (list-ref attr-info 3)
+                         (%sema-record-noreturn-fn! env rt-sym))
                      (if alias-target
                          (let ((tgt-rsym (%sema-resolve-alias-target env alias-target)))
                            (sema-env-aliases-set!
@@ -2661,6 +2671,8 @@
              (sema-register-fn! env fn-sym fn-type #t (eq? storage 'static)))))
       (if (car fn-attrs)
           (%sema-record-weak-fn! env rt-fn-sym))
+      (if (list-ref fn-attrs 3)
+          (%sema-record-noreturn-fn! env rt-fn-sym))
     (sema-push-scope! env)
     (let ((prev-ret (sema-env-curr-ret env))
           (prev-variadic? (sema-env-curr-fn-variadic? env))
@@ -2851,7 +2863,8 @@
           (list (cons 'weak-fns (reverse (sema-env-weak-fns env)))
                 (cons 'weak-data (reverse (sema-env-weak-vars env)))
                 (cons 'aliases aliases-list)
-                (cons 'top-asm (reverse (sema-env-top-asms env))))))
+                (cons 'top-asm (reverse (sema-env-top-asms env)))
+                (cons 'noreturn-fns (reverse (sema-env-noreturn-fns env))))))
     (list 'c-typed-unit all-globals pruned-funcs (sema-env-layout-env env) ext-meta)))
 
 (define (c99-analyze-program ast)
@@ -2888,7 +2901,8 @@
         (cons 'weak-fns (sema-env-weak-fns env))
         (cons 'weak-vars (sema-env-weak-vars env))
         (cons 'aliases (sema-env-aliases env))
-        (cons 'top-asms (sema-env-top-asms env))))
+        (cons 'top-asms (sema-env-top-asms env))
+        (cons 'noreturn-fns (sema-env-noreturn-fns env))))
 
 (define (c99-analyze-header-for-pch ast)
   (c99-reset-sema-var-id!)
@@ -2917,6 +2931,7 @@
          (wv-hit (assq 'weak-vars alist))
          (al-hit (assq 'aliases alist))
          (ta-hit (assq 'top-asms alist))
+         (nr-hit (assq 'noreturn-fns alist))
          ;; Clone fn-table entries first so scopes share exact fresh cells with fn-table
          (new-fn-table
           (map (lambda (slot)
@@ -2950,7 +2965,8 @@
                               (if wf-hit (%c99-sema-copy-proper-list (cdr wf-hit)) '())
                               (if wv-hit (%c99-sema-copy-proper-list (cdr wv-hit)) '())
                               (if al-hit (%c99-sema-copy-proper-list (cdr al-hit)) '())
-                              (if ta-hit (%c99-sema-copy-proper-list (cdr ta-hit)) '()))))
+                              (if ta-hit (%c99-sema-copy-proper-list (cdr ta-hit)) '())
+                              (if nr-hit (%c99-sema-copy-proper-list (cdr nr-hit)) '()))))
     (set-car! *c99-sema-var-id-counter* var-id)
     (list env
           (%c99-sema-copy-proper-list raw-globs)

@@ -15,6 +15,7 @@
 (define *c99-xmm-temp-pool* '(%f2 %f3 %f4 %f5))
 (define *c99-proof-dl-stack* (cons '() '()))
 (define *c99-proof-escaped-vars* (cons '() '()))
+(define *c99-lower-noreturn-fns* (cons '() '()))
 
 (define (%c99-proof-local-safe-int-var? ctx u-sym ty)
   (and (symbol? u-sym)
@@ -3558,7 +3559,13 @@
                                         (c-typed-span expr))))
                     (%c99-lower-expr! ctx pre-expr)))
                  (else
-                  (%c99-lower-expr! ctx expr)))))))
+                  (%c99-lower-expr! ctx expr)
+                  (let* ((uexpr (%c99-san-unwrap-casts expr))
+                         (uin (if (c-typed? uexpr) (c-typed-inner uexpr) uexpr)))
+                    (if (and (pair? uin) (eq? (car uin) 'c-call))
+                        (let ((fsym (%c99-extract-direct-fn-sym (cadr uin))))
+                          (if (and fsym (memq fsym (car *c99-lower-noreturn-fns*)))
+                              (%c99-lower-emit! ctx (list '%direct-jump (lower-ctx-ret-lbl ctx)))))))))))))
 
       ((c-return)
        (let ((expr (cadr stmt))

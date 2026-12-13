@@ -132,21 +132,63 @@
   (and (pair? inst) (eq? (car inst) 'pop) (= (length inst) 2)
        (memq (x86-asm-reg->sym (cadr inst)) '(rbx rbp r12 r13 r14 r15))))
 
+(define (x86-tco-match-mov-rax-from-cs inst)
+  (and (pair? inst)
+       (let ((mv (x86-swg-parse-mov-reg-reg inst)))
+         (and mv (= (caddr mv) 64)
+              (eq? (car mv) 'rax)
+              (x86-sw-callee64? (cadr mv))
+              (cadr mv)))))
+
+(define (x86-tco-match-save-ret-to-cs inst allow-i32?)
+  (cond
+    ((not (pair? inst)) #f)
+    ((x86-swg-parse-mov-reg-reg inst)
+     => (lambda (mv)
+          (and (eq? (cadr mv) 'rax)
+               (or (= (caddr mv) 64) allow-i32?)
+               (x86-sw-callee64? (car mv))
+               (car mv))))
+    ((and allow-i32? (eq? (car inst) 'movsxd) (= (length inst) 3)
+          (eq? (caddr inst) 'eax) (symbol? (cadr inst))
+          (x86-sw-callee64? (cadr inst)))
+     (cadr inst))
+    ((and allow-i32? (eq? (car inst) '%raw-asm) (string? (cadr inst)))
+     (let ((p (x86-raw-asm-split-lhs-rhs (cadr inst) "    movsxd ")))
+       (and p (string=? (cdr p) "eax")
+            (let ((dst (x86-asm-reg-str->sym (car p))))
+              (and (x86-sw-callee64? dst) dst)))))
+    (else #f)))
+
+(define (x86-tco-pops-has-reg? pops rCS)
+  (let loop ((ps pops))
+    (and (pair? ps)
+         (or (eq? (x86-asm-reg->sym (cadar ps)) rCS)
+             (loop (cdr ps))))))
+
 (define (x86-tco-collect-epilogues insts)
   (let loop ((xs insts) (acc '()))
     (if (null? xs)
         acc
         (let ((i0 (car xs)) (r0 (cdr xs)))
           (if (and (pair? i0) (eq? (car i0) '%label) (= (length i0) 2))
-              (let scan ((rem r0) (pops '()) (cnt 0))
-                (cond
-                  ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) '%loc))
-                   (scan (cdr rem) pops cnt))
-                  ((and (<= cnt 6) (pair? rem) (x86-tco-callee-pop? (car rem)))
-                   (scan (cdr rem) (cons (car rem) pops) (+ cnt 1)))
-                  ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) 'ret))
-                   (loop r0 (cons (cons (cadr i0) pops) acc)))
-                  (else (loop r0 acc))))
+              (let* ((rem0 (let sk ((ys r0))
+                             (if (and (pair? ys) (pair? (car ys))
+                                      (memq (caar ys) '(%loc %label)))
+                                 (sk (cdr ys))
+                                 ys)))
+                     (c-reg (and (pair? rem0) (x86-tco-match-mov-rax-from-cs (car rem0))))
+                     (start-rem (if c-reg (cdr rem0) rem0)))
+                (let scan ((rem start-rem) (pops '()) (cnt 0))
+                  (cond
+                    ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) '%loc))
+                     (scan (cdr rem) pops cnt))
+                    ((and (<= cnt 6) (pair? rem) (x86-tco-callee-pop? (car rem)))
+                     (scan (cdr rem) (cons (car rem) pops) (+ cnt 1)))
+                    ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) 'ret)
+                          (or (not c-reg) (x86-tco-pops-has-reg? pops c-reg)))
+                     (loop r0 (cons (list (cadr i0) c-reg pops) acc)))
+                    (else (loop r0 acc)))))
               (loop r0 acc))))))
 
 (define (x86-tco-epilogue-pops lbl lbl-tails)
@@ -156,7 +198,9 @@
 (define (x86-tco-no-frame-insts insts)
   (if (or (null? insts) (not (eq? (car *backend-gc-mode*) 'c-tu)))
       insts
-      (let ((lbl-tails (x86-tco-collect-epilogues insts)))
+      (let ((lbl-tails (x86-tco-collect-epilogues insts))
+            (no-rsp? (not (x86-sw-body-mentions-rsp? insts)))
+            (allow-i32? (car *x86-cur-i32-ret?*)))
         (let loop ((xs insts) (acc '()) (changed? #f))
           (if (null? xs)
               (if changed? (reverse acc) insts)
@@ -164,29 +208,79 @@
                 (if (and (pair? i0) (eq? (car i0) '%raw-asm) (string? (cadr i0))
                          (string-starts-with? (cadr i0) "    call ")
                          (x86-tco-direct-sym? (substring (cadr i0) 9 (string-length (cadr i0)))))
-                    (let ((sym (substring (cadr i0) 9 (string-length (cadr i0)))))
-                      (if (and (pair? r0) (pair? (car r0)) (eq? (caar r0) 'jmp) (= (length (car r0)) 2))
-                          (let ((ep (x86-tco-epilogue-pops (cadar r0) lbl-tails)))
-                            (if (and ep (<= (length (cdr ep)) 6))
-                                (loop (cdr r0)
-                                      (cons (list '%raw-asm (string-append "    jmp " sym))
-                                            (append (cdr ep) acc))
-                                      #t)
-                                (loop r0 (cons i0 acc) changed?)))
-                          (let scan ((rem r0) (pops '()) (cnt 0) (keep-from #f))
-                            (cond
-                              ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) '%loc))
-                               (scan (cdr rem) pops cnt keep-from))
-                              ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) '%label))
-                               (scan (cdr rem) pops cnt (or keep-from rem)))
-                              ((and (<= cnt 6) (pair? rem) (x86-tco-callee-pop? (car rem)))
-                               (scan (cdr rem) (cons (car rem) pops) (+ cnt 1) keep-from))
-                              ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) 'ret))
-                               (loop (if keep-from keep-from (cdr rem))
-                                     (cons (list '%raw-asm (string-append "    jmp " sym))
-                                           (append pops acc))
-                                     #t))
-                              (else (loop r0 (cons i0 acc) changed?))))))
+                    (let* ((sym (substring (cadr i0) 9 (string-length (cadr i0))))
+                           (sp0 (x86-split-locs r0))
+                           (locs0 (car sp0))
+                           (rem0 (cdr sp0)))
+                      (cond
+                        ((and (pair? rem0) (pair? (car rem0)) (eq? (caar rem0) 'jmp) (= (length (car rem0)) 2)
+                              (let ((ep (x86-tco-epilogue-pops (cadar rem0) lbl-tails)))
+                                (and ep (not (cadr ep)) (<= (length (caddr ep)) 6) ep)))
+                         => (lambda (ep)
+                              (loop (cdr rem0)
+                                    (cons (list '%raw-asm (string-append "    jmp " sym))
+                                          (append (caddr ep) (append locs0 acc)))
+                                    #t)))
+                        ((and no-rsp?
+                              (pair? rem0)
+                              (x86-tco-match-save-ret-to-cs (car rem0) allow-i32?))
+                         => (lambda (rCS)
+                              (let* ((sp1 (x86-split-locs (cdr rem0)))
+                                     (locs1 (car sp1))
+                                     (rem1 (cdr sp1)))
+                                (cond
+                                  ((and (pair? rem1) (pair? (car rem1))
+                                        (eq? (caar rem1) 'jmp) (= (length (car rem1)) 2)
+                                        (let ((ep (x86-tco-epilogue-pops (cadar rem1) lbl-tails)))
+                                          (and ep (eq? (cadr ep) rCS) (<= (length (caddr ep)) 6) ep)))
+                                   => (lambda (ep)
+                                        (loop (cdr rem1)
+                                              (cons (list '%raw-asm (string-append "    jmp " sym))
+                                                    (append (caddr ep) (append locs1 (append locs0 acc))))
+                                              #t)))
+                                  ((let find-mv ((rem rem1) (keep-from #f))
+                                     (cond
+                                       ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) '%loc))
+                                        (find-mv (cdr rem) keep-from))
+                                       ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) '%label))
+                                        (find-mv (cdr rem) (or keep-from rem)))
+                                       ((and (pair? rem)
+                                             (eq? (x86-tco-match-mov-rax-from-cs (car rem)) rCS))
+                                        (let scan ((remp (cdr rem)) (pops '()) (cnt 0) (kf keep-from))
+                                          (cond
+                                            ((and (pair? remp) (pair? (car remp)) (eq? (caar remp) '%loc))
+                                             (scan (cdr remp) pops cnt kf))
+                                            ((and (pair? remp) (pair? (car remp)) (eq? (caar remp) '%label))
+                                             (scan (cdr remp) pops cnt (or kf remp)))
+                                            ((and (<= cnt 6) (pair? remp) (x86-tco-callee-pop? (car remp)))
+                                             (scan (cdr remp) (cons (car remp) pops) (+ cnt 1) kf))
+                                            ((and (pair? remp) (pair? (car remp)) (eq? (caar remp) 'ret)
+                                                  (x86-tco-pops-has-reg? pops rCS))
+                                             (list (if kf kf (cdr remp)) pops))
+                                            (else #f))))
+                                       (else #f)))
+                                   => (lambda (hit)
+                                        (loop (car hit)
+                                              (cons (list '%raw-asm (string-append "    jmp " sym))
+                                                    (append (cadr hit) (append locs1 (append locs0 acc))))
+                                              #t)))
+                                  (else
+                                   (loop r0 (cons i0 acc) changed?))))))
+                        (else
+                         (let scan ((rem r0) (pops '()) (cnt 0) (keep-from #f))
+                           (cond
+                             ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) '%loc))
+                              (scan (cdr rem) pops cnt keep-from))
+                             ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) '%label))
+                              (scan (cdr rem) pops cnt (or keep-from rem)))
+                             ((and (<= cnt 6) (pair? rem) (x86-tco-callee-pop? (car rem)))
+                              (scan (cdr rem) (cons (car rem) pops) (+ cnt 1) keep-from))
+                             ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) 'ret))
+                              (loop (if keep-from keep-from (cdr rem))
+                                    (cons (list '%raw-asm (string-append "    jmp " sym))
+                                          (append pops acc))
+                                    #t))
+                             (else (loop r0 (cons i0 acc) changed?)))))))
                     (loop r0 (cons i0 acc) changed?))))))))
 
 (define (x86-align-reg-canon64 sym)
@@ -207,8 +301,8 @@
               (let end ((j (+ i 1)))
                 (if (and (< j n) (x86-asm-word-char? (string-ref s j)))
                     (end (+ j 1))
-                    (let* ((tok (string->symbol (substring s i j)))
-                           (canon (x86-align-reg-canon64 tok)))
+                    (let* ((tok (x86-asm-reg-str->sym (substring s i j)))
+                           (canon (and tok (x86-align-reg-canon64 tok))))
                       (if (or (eq? canon target-r64) (eq? canon 'rsp))
                           #t
                           (loop j)))))
@@ -388,7 +482,8 @@
                 (if (and (< j n) (x86-asm-word-char? (string-ref s j)))
                     (end (+ j 1))
                     (let* ((w (substring s i j))
-                           (hit (assq (string->symbol w) tmap)))
+                           (wsym (x86-asm-reg-str->sym w))
+                           (hit (and wsym (assq wsym tmap))))
                       (loop j (cons (if hit (symbol->string (cdr hit)) w) parts)))))
               (let nonw ((j (+ i 1)))
                 (if (and (< j n) (not (x86-asm-word-char? (string-ref s j))))
@@ -714,9 +809,31 @@
                                                                            (and (not (x86-sw-inst-uses-any-canon? si push-regs))
                                                                                 (scan-ret (cdr fr) (+ rcnt 1) (cons si fast-ret) next-amap))))))
                                                                  (else #f)))))))))))
-                                          (or (try-scan-ret r0 slow-tail #f)
-                                              (try-scan-ret slow-tail r0 #t)
-                                              insts)))))
+                                          (let* ((last-chk
+                                                  (let lc ((ys fast-chk))
+                                                    (cond
+                                                      ((null? ys) #f)
+                                                      ((and (pair? (car ys)) (eq? (caar ys) '%loc)) (lc (cdr ys)))
+                                                      (else (car ys)))))
+                                                 (null-check-early-ret?
+                                                  (and (memq cc '(jne jnz))
+                                                       (pair? last-chk)
+                                                       (or (and (eq? (car last-chk) 'test) (= (length last-chk) 3)
+                                                                (equal? (cadr last-chk) (caddr last-chk)))
+                                                           (and (eq? (car last-chk) 'cmp) (= (length last-chk) 3)
+                                                                (let ((iv (x86-imm-int (caddr last-chk))))
+                                                                  (and (integer? iv) (= iv 0))))
+                                                           (and (eq? (car last-chk) '%raw-asm) (string? (cadr last-chk))
+                                                                (let ((p (or (x86-raw-asm-split-lhs-rhs (cadr last-chk) "    test ")
+                                                                             (x86-raw-asm-split-lhs-rhs (cadr last-chk) "    cmp "))))
+                                                                  (and p
+                                                                       (if (string-starts-with? (cadr last-chk) "    test ")
+                                                                           (string=? (car p) (cdr p))
+                                                                           (string=? (cdr p) "0")))))))))
+                                            (or (and (not null-check-early-ret?)
+                                                     (try-scan-ret r0 slow-tail #f))
+                                                (try-scan-ret slow-tail r0 #t)
+                                                insts))))))
                                  (else
                                   (let ((wi (x86-sw-analyze-write-inst i0)))
                                     (if (not wi)
@@ -983,8 +1100,8 @@
                         (else (loop (+ i 1)))))))
        (if (and sp (> sp 7) (< (+ sp 1) n))
            (let ((cc-sym (string->symbol (substring s 7 sp)))
-                 (r8-sym (string->symbol (substring s (+ sp 1) n))))
-             (if (and (x86-cc->jcc cc-sym) (x86-reg8->reg64 r8-sym))
+                 (r8-sym (x86-asm-reg-str->sym (substring s (+ sp 1) n))))
+             (if (and (x86-cc->jcc cc-sym) r8-sym (x86-reg8->reg64 r8-sym))
                  (cons cc-sym r8-sym)
                  #f))
            #f)))
@@ -1035,6 +1152,18 @@
                          (and (x86-asm-gpr64-32? r)
                               (eq? (x86-asm-reg-canon64 r) canon64)))))))))
 
+(define (x86-match-movsxd-reg32 inst)
+  (cond
+    ((not (pair? inst)) #f)
+    ((and (eq? (car inst) '%raw-asm) (string? (cadr inst)))
+     (let ((p (x86-parse-movsxd (cadr inst))))
+       (and p (x86-asm-reg64? (car p)) (x86-asm-reg32? (cdr p)) p)))
+    ((and (eq? (car inst) 'movsxd) (= (length inst) 3)
+          (symbol? (cadr inst)) (x86-asm-reg64? (cadr inst))
+          (symbol? (caddr inst)) (x86-asm-reg32? (caddr inst)))
+     (cons (cadr inst) (caddr inst)))
+    (else #f)))
+
 (define (x86-shrink-ext-tests-and-setcc-insts insts)
   (if (or (null? insts) (not (eq? (car *backend-gc-mode*) 'c-tu)))
       insts
@@ -1044,8 +1173,10 @@
               (if changed? (reverse acc) insts)
               (let* ((i0 (car xs)) (r0 (cdr xs))
                      (sc (x86-match-setcc i0))
-                     (mp (and (not sc) (pair? i0) (eq? (car i0) '%raw-asm) (string? (cadr i0))
-                              (x86-parse-movsxd (cadr i0))))
+                     (mp (and (not sc)
+                              (or (and (pair? i0) (eq? (car i0) '%raw-asm) (string? (cadr i0))
+                                       (x86-parse-movsxd (cadr i0)))
+                                  (x86-match-movsxd-reg32 i0))))
                      (sp1 (if (or sc mp
                                   (and (pair? i0) (eq? (car i0) 'movzx))
                                   (and (pair? i0) (eq? (car i0) '%raw-asm) (string? (cadr i0))
@@ -1089,6 +1220,39 @@
                           (sp2 (x86-split-locs (cdr rem1)))
                           (locs2 (car sp2)) (rem2 (cdr sp2)))
                      (cond
+                       ;; 2c. Dual movsxd r1, s1_32; movsxd r2, s2_32; cmp r1/r2, r2/r1; jcc lbl
+                       ((and (x86-asm-reg32? src32) (pair? rem2)
+                             (let* ((mp1 (x86-match-movsxd-reg32 i1))
+                                    (i2 (car rem2))
+                                    (sp3 (x86-split-locs (cdr rem2)))
+                                    (locs3 (car sp3)) (rem3 (cdr sp3)))
+                               (and mp1 (pair? rem3) (pair? i2) (eq? (car i2) 'cmp) (= (length i2) 3)
+                                    (symbol? (cadr i2)) (x86-asm-reg64? (cadr i2))
+                                    (symbol? (caddr i2)) (x86-asm-reg64? (caddr i2))
+                                    (let ((i3 (car rem3)))
+                                      (and (pair? i3) (eq? (car i3) 'jcc) (= (length i3) 3)
+                                           (let ((r1c dst-canon)
+                                                 (r2c (x86-asm-reg-canon64 (car mp1)))
+                                                 (s2-32 (cdr mp1))
+                                                 (s2c (x86-asm-reg-canon64 (cdr mp1)))
+                                                 (cAc (x86-asm-reg-canon64 (cadr i2)))
+                                                 (cBc (x86-asm-reg-canon64 (caddr i2))))
+                                             (and (not (eq? r1c r2c))
+                                                  (not (eq? r1c s2c))
+                                                  (or (and (eq? cAc r1c) (eq? cBc r2c))
+                                                      (and (eq? cAc r2c) (eq? cBc r1c)))
+                                                  (x86-dead-both? r1c (cdr rem3) (caddr i3) lbl-tails)
+                                                  (x86-dead-both? r2c (cdr rem3) (caddr i3) lbl-tails)
+                                                  (list rem3
+                                                        (list 'cmp
+                                                              (if (eq? cAc r1c) src32 s2-32)
+                                                              (if (eq? cAc r1c) s2-32 src32))
+                                                        locs3))))))))
+                        => (lambda (hit)
+                             (loop (car hit)
+                                   (cons (cadr hit)
+                                         (append (caddr hit) (append locs2 (append locs1 acc))))
+                                   #t)))
                        ;; 2a. Dead movsxd rDst, rSrc32 before (test rX rX)/(cmp rX imm32) + (jcc ...)
                        ((and (x86-asm-reg32? src32) (pair? rem2)
                              (pair? (car rem2)) (eq? (caar rem2) 'jcc) (= (length (car rem2)) 3)
@@ -1138,52 +1302,103 @@
 
 (define (x86-post-peephole-insts insts)
   (x86-align-hot-labels-insts
-   (x86-fold-load-copy-test-insts
-    (x86-coalesce-mov-lea-insts
-     (x86-fold-shl-add-to-lea-insts
-      (x86-elim-mov-chain-and-zext-insts
-      (x86-elim-switch-cmp-copy-insts
-      (x86-fuse-jcc-dead-insts
-    (x86-elim-dead-ext-before-store-insts
-     (x86-fold-addr-and-cmp-insts
-      (x86-elim-redundant-movsxd-insts
-      (x86-forward-rsp-spills-insts
+   (x86-strip-dead-internal-labels-insts
+    (x86-invert-simple-loops-insts
+     (x86-fold-copy-test-jcc-insts
       (x86-coalesce-xmm-moves-insts
-       (x86-thread-short-tail-dispatch-insts
-        (x86-thread-switch-dispatch-insts
-         (x86-elim-masked-switch-bounds-insts
-          (x86-shrink-wrap-fast-region-insts
-           (x86-shrink-wrap-early-ret-insts
-           (x86-strip-unused-align-push-insts
-            (x86-tco-no-frame-insts
-             (x86-demote-leaf-callee-saved-insts
-              (x86-elim-callee-saved-copies-insts
-              (x86-tco-no-frame-insts
-              (x86-fuse-bitfield-shift-insts
-               (x86-thread-known-zero-jcc-insts
-                (x86-fold-const-test-insts
-                 (x86-strength-reduce-udiv-const-insts
-                  (x86-coalesce-3op-alu-insts
-                   (x86-shrink-ext-tests-and-setcc-insts
-                    (x86-fuse-jcc-dead-insts
-                     (x86-fold-bool-diamonds-insts
-                      (x86-coalesce-postinc-and-lea-insts
-                       (x86-thread-jumps-insts
-                        (x86-strip-dead-internal-labels-insts
-                         (x86-thread-const-cond-jumps-insts insts)))))))))))))))))))))))))))))))))))
+       (x86-elim-u64-f64-sign-check-insts
+        (x86-fold-shift-or-chain-insts
+         (x86-fold-rotate64-insts
+          (x86-elim-dup-addr-after-test-insts
+           (x86-fold-indexed-byte-test-insts
+            (x86-elim-dup-cmp-after-jcc-insts
+             (x86-fold-lea-disp-uses-insts
+          (x86-coalesce-mov-lea-insts
+           (x86-fold-shift-copy-alu-insts
+            (x86-elim-short-mov-relay-insts
+             (x86-cache-local-dup-load-insts
+              (x86-sink-mov-past-cmp-jcc-insts
+               (x86-tail-dup-epilogue-insts
+                (x86-fold-load-copy-test-insts
+                (x86-strip-unused-callee-saved-insts
+                 (x86-elim-mov-chain-and-zext-insts
+                  (x86-sink-cold-rsp-stores-insts
+                  (x86-forward-rsp-spills-insts
+                   (x86-fold-addr-and-cmp-insts
+               (x86-coalesce-mov-lea-insts
+               (x86-fold-shl-add-to-lea-insts
+                (x86-elim-dead-ext-before-store-insts
+                (x86-elim-mov-chain-and-zext-insts
+                (x86-elim-switch-cmp-copy-insts
+                (x86-fuse-jcc-dead-insts
+              (x86-elim-dead-ext-before-store-insts
+               (x86-fold-addr-and-cmp-insts
+                (x86-elim-redundant-movsxd-insts
+                (x86-forward-rsp-spills-insts
+                (x86-coalesce-xmm-moves-insts
+                 (x86-forward-imm-cs-copies-insts
+                 (x86-shrink-wrap-fast-subgraph-insts
+                  (x86-strip-dead-internal-labels-insts
+                   (x86-outline-cold-calls-insts
+                    (x86-strip-dead-internal-labels-insts
+                     (x86-thread-short-tail-dispatch-insts
+               (x86-thread-switch-dispatch-insts
+                (x86-elim-masked-switch-bounds-insts
+                 (x86-shrink-wrap-fast-region-insts
+                  (x86-shrink-wrap-early-ret-insts
+                  (x86-strip-unused-align-push-insts
+                   (x86-tco-no-frame-insts
+                    (x86-strip-unused-callee-saved-insts
+                    (x86-demote-leaf-callee-saved-insts
+                     (x86-forward-imm-cs-copies-insts
+                      (x86-elim-callee-saved-copies-insts
+                     (x86-tco-no-frame-insts
+                     (x86-fuse-bitfield-shift-insts
+                      (x86-thread-known-zero-jcc-insts
+                       (x86-fold-const-test-insts
+                        (x86-strength-reduce-udiv-const-insts
+                         (x86-coalesce-3op-alu-insts
+                          (x86-thread-jumps-insts
+                           (x86-thread-const-cond-jumps-insts
+                            (x86-shrink-ext-tests-and-setcc-insts
+                           (x86-fuse-jcc-dead-insts
+                            (x86-fold-bool-diamonds-insts
+                             (x86-coalesce-postinc-and-lea-insts
+                              (x86-thread-jumps-insts
+                               (x86-strip-dead-internal-labels-insts
+                                (x86-thread-const-cond-jumps-insts insts)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 ;;; Transparent backwards-compatible wrappers
+(define (x86-post-cleanup-outline-insts insts)
+  (if (eq? (car *backend-gc-mode*) 'c-tu)
+      (x86-elim-short-mov-relay-insts
+       (x86-strip-dead-internal-labels-insts
+        (x86-outline-cold-calls-extra-insts
+         (x86-strip-dead-internal-labels-insts insts))))
+      insts))
+
 (define (optimize-x86-peephole-insts insts)
   (let* ((p1 (x86-peephole-compact-pass (x86-peephole-pass insts)))
          (p2 (x86-transform-inst-lists p1 x86-post-peephole-insts)))
-    (if (or (eq? p1 p2) (equal? p1 p2)) p1 (x86-peephole-compact-pass (x86-peephole-pass p2)))))
+    (if (or (eq? p1 p2) (equal? p1 p2))
+        p1
+        (let ((p3 (x86-peephole-compact-pass (x86-peephole-pass p2))))
+          (if (eq? (car *backend-gc-mode*) 'c-tu)
+              (x86-transform-inst-lists p3 x86-post-cleanup-outline-insts)
+              p3)))))
 
 (define (optimize-x86-peephole prog)
   (let* ((p1 (x86-peephole-compact-pass (x86-peephole-pass prog)))
          (p2 (if (memq 'x86-post-peephole (pipeline-disabled-passes))
                  p1
                  (x86-transform-inst-lists p1 x86-post-peephole-insts))))
-    (if (or (eq? p1 p2) (equal? p1 p2)) p1 (x86-peephole-compact-pass (x86-peephole-pass p2)))))
+    (if (or (eq? p1 p2) (equal? p1 p2))
+        p1
+        (let ((p3 (x86-peephole-compact-pass (x86-peephole-pass p2))))
+          (if (and (eq? (car *backend-gc-mode*) 'c-tu)
+                   (not (memq 'x86-post-peephole (pipeline-disabled-passes))))
+              (x86-transform-inst-lists p3 x86-post-cleanup-outline-insts)
+              p3)))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Declarative x86-64 Peephole Equivalence Verification Specs (Issue #1048)

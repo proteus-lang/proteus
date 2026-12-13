@@ -18,7 +18,7 @@ ID: 1016
 3. **ループ S 式証明書（`define-equiv-certificate`）＆ 条件付き補題・`TotalEquiv` 合成（Phase 2）**:
    - Cut Point 分割と関係不変条件（レジスタリネーミング対応）による `proof-verify-equiv-certificate`、書換え補題 `proof-register-rewrite-lemma!`、`dataflow-export-unary-facts` 非エイリアス Unary Fact 再利用、および `proof-verify-total-equiv`（`equiv-of-meets`）を実装した。
 4. **Verified AI Superoptimization CLI (`--verify-equiv` / `--export-lean4`) ＆ 疎結合 I/F（Phase 3）**:
-   - `proof-verify-superopt-candidate`、`--verify-equiv` / `--export-lean4`（[Issue #1005](../1005-beat-gcc-o2-across-all-lua-547-workloads.md) 等の超最適化検証・任意 Lean 4 エクスポート）、および S 式 IR・`define-equiv-certificate`・`*proof-seal-cap*`・`(diagnostic ...)` のみに依存する疎結合境界を確立した。
+   - `proof-verify-superopt-candidate`、`--verify-equiv` / `--export-lean4`（[Issue #1005](./1005-beat-gcc-o2-across-all-lua-547-workloads.md) 等の超最適化検証・任意 Lean 4 エクスポート）、および S 式 IR・`define-equiv-certificate`・`*proof-seal-cap*`・`(diagnostic ...)` のみに依存する疎結合境界を確立した。
 
 ---
 
@@ -30,7 +30,7 @@ ID: 1016
   - [DSN-33-45 (内蔵 SAST/DAST ＆ ハードニング C99 設計書)](../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
   - [Issue #994 (Lean 型契約検証ゲート)](994-implement-proteus-proof-dsl-totality-theorems-and-bce.md)
   - [Issue #997 (LIR 実行可能形式意味論 SSOT)](997-implement-executable-lir-semantics-and-per-pass-vm-translation-validation.md)
-  - [Issue #1005 (Lua 5.4.7 GCC -O2 全面撃破)](../1005-beat-gcc-o2-across-all-lua-547-workloads.md)
+  - [Issue #1005 (Lua 5.4.7 GCC -O2 全面撃破)](./1005-beat-gcc-o2-across-all-lua-547-workloads.md)
 
 ---
 

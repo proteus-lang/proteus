@@ -20,7 +20,7 @@ IR やアセンブリソースレベルで検証が通っても、最終リン�
 
 - 関連資料:
   - [DSN-33-46 §4.1, §5.1, §6 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
-  - [Issue #1005 (Lua 5.4.7 全 7 ワークロード GCC -O2 全面撃破)](../1005-beat-gcc-o2-across-all-lua-547-workloads.md)
+  - [Issue #1005 (Lua 5.4.7 全 7 ワークロード GCC -O2 全面撃破)](./1005-beat-gcc-o2-across-all-lua-547-workloads.md)
   - [Issue #1043 (Phase F6: プロファイラ連動検証済み LIR パッチ適用)](./1043-build-profiler-driven-verified-lir-patch-superopt-pipeline.md)
   - [Issue #1044 (Phase N1: Typed LIR ケイパビリティ契約)](./1044-implement-typed-lir-capability-contracts-and-meets-verifier.md)
 

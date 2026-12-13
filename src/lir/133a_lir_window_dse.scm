@@ -5,9 +5,17 @@
 
 (define *lir-c99-mode* (cons #f '()))
 (define *lir-c99-m2r-first-iter* (cons #f '()))
+(define *c99-ret-rdx-fns* (cons #f '()))
+(define *c99-void-fns* (cons #f '()))
+(define *c99-i32-ret-fns* (cons #f '()))
+(define *c99-fn-gpr-args* (cons '() '()))
+(define *lir-current-fn-sym* (cons #f '()))
+(define *lir-c99-fn-frame-regions* (cons '() '()))
 (define (lir-set-c99-mode! v)
   (set-car! *lir-c99-mode* v)
   (set-car! *lir-c99-m2r-first-iter* v)
+  (set-car! *lir-c99-fn-frame-regions* '())
+  (if (not v) (set-car! *lir-current-fn-sym* #f))
   v)
 
 (define (lir-body-scheme-lir? insts)
@@ -823,14 +831,29 @@
        (integer? (caddr next-inst))
        (caddr next-inst)))
 
+(define (lir-c99-esc-upper-bound k)
+  ;; Tightest enclosing inlined frame region [lo, hi) for address-taken stack offset k (< 0).
+  (let* ((fn (car *lir-current-fn-sym*))
+         (ent (and fn (assq fn (car *lir-c99-fn-frame-regions*)))))
+    (if (not ent)
+        0
+        (let loop ((rs (cdr ent)) (best 0))
+          (if (null? rs)
+              best
+              (let ((lo (caar rs)) (hi (cdar rs)))
+                (loop (cdr rs)
+                      (if (and (<= lo k) (< k hi) (< hi best))
+                          hi
+                          best))))))))
+
 (define (lir-collect-escaped-stack-ivs insts)
   ;; Returns 'all if Scheme LIR escapes %rsp, returns-twice call, rsp modification,
   ;; non-const rsp load/store, or unanalyzable %rsp reference exists; otherwise returns
-  ;; sorted interval list (with [floor8(min_neg_lea), 0) covering all negative address-taken frame regions).
+  ;; sorted interval list covering all address-taken frame regions.
   (let ((c99? (not (lir-body-scheme-lir? insts))))
-    (let loop ((xs insts) (neg-min #f) (ivs '()))
+    (let loop ((xs insts) (ivs '()))
       (if (null? xs)
-          (if neg-min (lir-iv-insert ivs neg-min 0) ivs)
+          ivs
           (let ((inst (car xs))
                 (nxt (and (pair? (cdr xs)) (cadr xs))))
             (cond
@@ -852,13 +875,12 @@
                    ((and (eq? op '%load-typed) (>= (length inst) 5)
                          (eq? (cadddr inst) '%sp) (not (integer? (list-ref inst 4))))
                     'all)
-                   (else (loop (cdr xs) neg-min ivs)))))
+                   (else (loop (cdr xs) ivs)))))
               ((and c99? (lir-peephole-rsp-lea-offset inst nxt))
                => (lambda (k)
                     (if (< k 0)
-                        (let ((fk (lir-floor8 k)))
-                          (loop (cddr xs) (if neg-min (min neg-min fk) fk) ivs))
-                        (loop (cddr xs) neg-min (lir-iv-insert ivs (lir-floor8 k) (+ k 65536))))))
+                        (loop (cddr xs) (lir-iv-insert ivs (lir-floor8 k) (lir-c99-esc-upper-bound k)))
+                        (loop (cddr xs) (lir-iv-insert ivs (lir-floor8 k) (+ k 65536))))))
               (else 'all)))))))
 
 (define (lir-dse-cfg-hard-barrier-mode? inst c99?)
@@ -1805,18 +1827,24 @@
       form
       (case (car form)
         ((%lir-function %lir-main)
-         (let ((new-rest
-                (%lir-map-keep-eq
-                 (lambda (sub)
-                   (if (and (pair? sub) (eq? (car sub) 'body))
-                       (let* ((ob (cdr sub))
-                              (nb (body-fn ob)))
-                         (if (eq? nb ob) sub (cons 'body nb)))
-                       sub))
-                 (cdr form))))
-           (if (eq? new-rest (cdr form))
-               form
-               (cons (car form) new-rest))))
+         (let ((prev-fn (car *lir-current-fn-sym*)))
+           (set-car! *lir-current-fn-sym*
+                     (if (and (eq? (car form) '%lir-function) (pair? (cdr form)))
+                         (cadr form)
+                         #f))
+           (let ((new-rest
+                  (%lir-map-keep-eq
+                   (lambda (sub)
+                     (if (and (pair? sub) (eq? (car sub) 'body))
+                         (let* ((ob (cdr sub))
+                                (nb (body-fn ob)))
+                           (if (eq? nb ob) sub (cons 'body nb)))
+                         sub))
+                   (cdr form))))
+             (set-car! *lir-current-fn-sym* prev-fn)
+             (if (eq? new-rest (cdr form))
+                 form
+                 (cons (car form) new-rest)))))
         ((%lir-functions)
          (let ((new-fns (%lir-map-keep-eq (lambda (f) (%lir-transform-fn-body f body-fn)) (cdr form))))
            (if (eq? new-fns (cdr form))

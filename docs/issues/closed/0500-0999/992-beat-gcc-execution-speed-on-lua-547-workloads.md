@@ -35,7 +35,7 @@ ID: 992
   - [973-implement-ssa-sccp-gvn-adce-and-decompose-lir-peephole.md](973-implement-ssa-sccp-gvn-adce-and-decompose-lir-peephole.md)
   - [976-implement-ssa-loop-analysis-and-licm-pass.md](976-implement-ssa-loop-analysis-and-licm-pass.md)
   - [991-beat-gcc-pure-text-code-size-on-lua-33-tu.md](991-beat-gcc-pure-text-code-size-on-lua-33-tu.md)
-  - [1005-beat-gcc-o2-across-all-lua-547-workloads.md](../1005-beat-gcc-o2-across-all-lua-547-workloads.md)
+  - [1005-beat-gcc-o2-across-all-lua-547-workloads.md](../1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md)
   - [BASELINE.md](../../../proteus/benchmarks/BASELINE.md)
   - [ref_benchmarks.md](../../../docs/ref_benchmarks.md)
   - [lua_547_build_phase_profile.md](../../benchmarks/lua_547_build_phase_profile.md)
@@ -142,7 +142,7 @@ flowchart TD
 
 ## 7. 完了条件 / Success Criteria (DoD)
 
-- [x] Phase 79 安定版マイルストーンとして `all.lua` (`1.70x → 1.016x`), `big.lua` (`2.20x → 1.052x`), `string_pattern_pack` (`0.948x` GCC `-O2` 撃破), `table_hash_array` (`0.993x` GCC `-O2` 撃破), `vm_arith_loop` (`1.031x`), `fib_recursion` (`1.085x`), `coroutine_gc_churn` (`1.153x`) まで大幅高速化（残り全 7 種目 `< 1.000x` 完全達成は [Issue #1005](../1005-beat-gcc-o2-across-all-lua-547-workloads.md) へ引き継ぎ）。
+- [x] Phase 79 安定版マイルストーンとして `all.lua` (`1.70x → 1.016x`), `big.lua` (`2.20x → 1.052x`), `string_pattern_pack` (`0.948x` GCC `-O2` 撃破), `table_hash_array` (`0.993x` GCC `-O2` 撃破), `vm_arith_loop` (`1.031x`), `fib_recursion` (`1.085x`), `coroutine_gc_churn` (`1.153x`) まで大幅高速化（残り全 7 種目 `< 1.000x` 完全達成は [Issue #1005](../1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md) へ引き継ぎ）。
 - [x] 全 C99 / LIR / Backend / 安定化回帰スイート（`test_c99_int_lowering` 6.5d/6.5f、`test_fuzz_xmm_float` 120/120、`test_c99_e2e` 14/14、`test_c99_pch_opt` 28/28 & E2E 18/18、`test_143` 49/49、`test_compile_lua.sh` 11/11 smoke、`test_lua_selfhost_e2e.sh` 171/171 checkpoint 一致）が PASS すること。
 - [x] 3-Stage モジュラーブートストラップ（`make -C proteus test_aot` Stage 2 == Stage 3 ELF SHA-256 `f8881b5c...` ビット完全一致）および `make py_compile` が PASS すること。
 - [x] 実測値を [BASELINE.md](../../../proteus/benchmarks/BASELINE.md) (§16) および [ref_benchmarks.md](../../../docs/ref_benchmarks.md) に反映し、絶対パスリンク 0 件を確認すること。

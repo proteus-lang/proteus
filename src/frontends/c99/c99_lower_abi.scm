@@ -172,11 +172,34 @@
   (if zero-stack?
       (set-car! *c99-zero-stack-calls* (cons inst (car *c99-zero-stack-calls*)))))
 
+(define (%c99-record-fn-gpr-args! resolved-fn-sym gpr-used needs-al? zero-stk?)
+  (if (and (symbol? resolved-fn-sym) (list? (car *c99-fn-gpr-args*)))
+      (let* ((k (symbol->string resolved-fn-sym))
+             (cnt (if (not zero-stk?) 7 (if needs-al? 6 (min 6 gpr-used))))
+             (hit (assoc k (car *c99-fn-gpr-args*))))
+        (if hit
+            (if (> cnt (cdr hit)) (set-cdr! hit cnt))
+            (set-car! *c99-fn-gpr-args* (cons (cons k cnt) (car *c99-fn-gpr-args*)))))))
+
 (define (%c99-lower-call! ctx inner call-ret-ty . maybe-dst-ptr-si)
   (let* ((fn-node (cadr inner))
          (arg-nodes (cddr inner))
-         (direct-fn-sym (%c99-extract-direct-fn-sym fn-node))
-         (raw-fty (c-typed-type fn-node))
+         (direct-fn-sym (%c99-extract-direct-fn-sym fn-node)))
+    (if (and direct-fn-sym
+             (memq direct-fn-sym '(abs labs llabs))
+             (= (length arg-nodes) 1)
+             (not (memq direct-fn-sym (lower-ctx-internal-fns ctx)))
+             (not (c-float-type? call-ret-ty))
+             (not (%c99-lower-aggregate-like? call-ret-ty)))
+        (begin
+          (%c99-lower-expr! ctx (car arg-nodes))
+          (if (eq? direct-fn-sym 'abs) (%c99-lower-emit-cast! ctx 'i32))
+          (%c99-lower-emit! ctx '(%mov %arg2 %ret))
+          (%c99-lower-emit! ctx '(%sar %arg2 63))
+          (%c99-lower-emit! ctx '(%bit-xor %ret %arg2))
+          (%c99-lower-emit! ctx '(%sub %ret %arg2))
+          (if (eq? direct-fn-sym 'abs) (%c99-lower-emit-cast! ctx 'i32)))
+        (let* ((raw-fty (c-typed-type fn-node))
          (fty (if (and (c-pointer-type? raw-fty) (c-function-type? (c-ptr-target raw-fty)))
                   (c-ptr-target raw-fty)
                   raw-fty))
@@ -376,6 +399,7 @@
                      (needs-al? (%c99-call-needs-al? fty arg-nodes))
                      (al-arg (if needs-al? (min 8 xmm-used) #f))
                      (abi-info (+ (+ gpr-used (if (and internal? needs-al?) 16 0)) (* (min 8 xmm-used) 32))))
+                (%c99-record-fn-gpr-args! resolved-fn-sym gpr-used needs-al? #t)
                 (if internal?
                     (begin
                       (if needs-al?
@@ -474,6 +498,7 @@
                        (needs-al? (%c99-call-needs-al? fty arg-nodes))
                        (al-arg (if needs-al? (min 8 xmm-used) #f))
                        (abi-info (+ (+ gpr-used (if (and internal? needs-al?) 16 0)) (* (min 8 xmm-used) 32))))
+                  (%c99-record-fn-gpr-args! resolved-fn-sym gpr-used needs-al? zero-stk?)
                   (if internal?
                       (begin
                         (if needs-al?
@@ -498,7 +523,7 @@
                  (%c99-lower-emit-cast! ctx call-ret-ty))))
           (lower-ctx-next-si-set! ctx saved-si)
           (lower-ctx-gpr-temps-set! ctx saved-gpr)
-          (lower-ctx-xmm-temps-set! ctx saved-xmm)))))
+          (lower-ctx-xmm-temps-set! ctx saved-xmm)))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 6b. System V AMD64 psABI §3.5.7 <stdarg.h> Lowering
@@ -751,6 +776,25 @@
          (named-stack-bytes (caddr abi))
          (escaped-vars (c99-collect-escaped-bindings fn-node))
          (ret-lbl (%c99-lower-new-label ctx "ret")))
+    (if (list? (car *c99-ret-rdx-fns*))
+        (let ((rmask (if (eq? (car ret-plan) 'regs)
+                         (let rloop ((ps (cadr ret-plan)) (m 0))
+                           (if (null? ps)
+                               m
+                               (let ((reg (cadar ps)))
+                                 (rloop (cdr ps)
+                                        (cond
+                                         ((eq? reg '%arg2) (bitwise-ior m 16))
+                                         ((eq? reg '%f0) (bitwise-ior m 16384))
+                                         ((eq? reg '%f1) (bitwise-ior m 32768))
+                                         (else m))))))
+                         0)))
+          (set-car! *c99-ret-rdx-fns*
+                    (cons (cons fn-sym rmask) (car *c99-ret-rdx-fns*)))))
+    (if (and (list? (car *c99-void-fns*)) (eq? (car ret-plan) 'void))
+        (set-car! *c99-void-fns* (cons fn-sym (car *c99-void-fns*))))
+    (if (and (list? (car *c99-i32-ret-fns*)) (memq ret-ty '(i32 u32)))
+        (set-car! *c99-i32-ret-fns* (cons fn-sym (car *c99-i32-ret-fns*))))
     (lower-ctx-vars-set! ctx '())
     (lower-ctx-insts-set! ctx '())
     (lower-ctx-cold-insts-set! ctx '())

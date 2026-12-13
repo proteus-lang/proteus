@@ -955,6 +955,7 @@
   lir-collect-prologue-cs-ivs
   lir-cond-fallthrough-branch?
   lir-dedup-immutable-slot-copies
+  lir-dedup-immutable-slot-copies-in-ir
   lir-dse-analyze-bitset-eligibility
   lir-dse-any-live-dead?
   lir-dse-block-succs
@@ -1014,6 +1015,11 @@
   lir-regalloc-skip-locs-idx
   lir-sp-label-hash
   lir-xmm-bit
+  *c99-ret-rdx-fns*
+  *c99-void-fns*
+  *c99-i32-ret-fns*
+  *c99-fn-gpr-args*
+  *lir-current-fn-sym*
   lower-managed-dialect
   managed-dialect-opcode?
   optimize-peephole-fixpoint

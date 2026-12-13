@@ -6,7 +6,6 @@
 
 | Issue ID | タイトル | 種別 | ステータス | 詳細リンク |
 | :---: | --- | :--- | :---: | :---: |
-| **1005** | Lua 5.4.7 全 7 ワークロードにおける GCC 13.3 `-O2` 全面撃破 (`< 1.000x`) | Feature | New | [1005-beat-gcc-o2-across-all-lua-547-workloads.md](1005-beat-gcc-o2-across-all-lua-547-workloads.md) |
 | **1022** | Gauche 0.9.15 Phase G0 ベースライン確立・`proteus-cc` ギャップ実測および Phase G1 統合計画 | Feature | New | [1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md](1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md) |
 | **1066** | R6RS `syntax-case` / 手続き的マクロ基盤の実装 ＆ 処理系標準構文としての `define-macro` サポート | Feature | New | [1066-implement-r6rs-syntax-case-and-native-define-macro.md](1066-implement-r6rs-syntax-case-and-native-define-macro.md) |
 | **1083** | Tier-1 → VM コールバック・トランポリン導入による高階関数の昇格（呼び戻しスタブに絞る） | Feature | Blocked (#1091) | [1083-add-tier1-to-vm-trampoline-and-lift-promotion-closure-limits.md](1083-add-tier1-to-vm-trampoline-and-lift-promotion-closure-limits.md) |
@@ -27,6 +26,7 @@
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
 | :---: | --- | :--- | :---: | :---: |
+| **1005** | Lua 5.4.7 全 7 ワークロードにおける GCC 13.3 `-O2` 全面撃破 `< 1.000x`（2 回連続 7-Run 中央値 `ALL_WIN: True`：Run #1 `0.905x–0.984x` / Run #2 `0.884x–0.983x`、`c99_fast_rt.scm` `u_lcache` 再利用＆`realloc` バンプ直展開・x86-64 コールドアウトライン＆`mul`/`div` 生存修正・`make test` 0 エラー＋`stage2 == stage3`・`check_scheme_no_diff` 0 差分・`test_lua_selfhost_e2e.sh` 11/11 smoke & 171/171 checkpoint PASS） | Feature | 2026-12-15 | [1005-beat-gcc-o2-across-all-lua-547-workloads.md](closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md) |
 | **1113** | Windows MinGW GCC 15.2.0 (`-Werror=attributes`) における `extern char **_environ;` 再宣言エラー修正（`src/backends/c/160_backend_c.scm` の冗長な `extern char **_environ;` 削除、`x86_64-w64-mingw32-gcc` + `wine64` 9/9 PASS & `-D_UCRT -Werror` OK、`make test_c` 143/143 PASS、`stage2 == stage3`・`check_scheme_no_diff` PASS） | Fix / CI-CD | 2026-12-13 | [1113-fix-windows-mingw-environ-redeclaration-in-c-backend.md](closed/1000-1499/1113-fix-windows-mingw-environ-redeclaration-in-c-backend.md) |
 | **1112** | GitHub Pages (`site/`) の公開コマンド実機検証・複数エージェントレビューによる表現改善・モバイルバッジ表示崩れ修正（壊れた CLI/Make コマンド 6 件＆ドキュメント 404 リンク 2 件修正、4 専門家レビュー反映、モバイル `.brand-badge` 折り返し崩れ修正＆WCAG AA 改善、`verify_pages`・`test_r7rs_jit_cng` 923/923×4 PASS） | Fix / Documentation / UI-UX | 2026-12-13 | [1112-fix-pages-site-commands-copy-and-mobile-header.md](closed/1000-1499/1112-fix-pages-site-commands-copy-and-mobile-header.md) |
 | **1106** | Phase 1: Tier 1 小規模コード生成・検証 Python スクリプト群の Proteus Scheme 移行（`embed_c99_grammar` / `verify_concurrency_regression` / `gen_ubfree_c99` / `gen_sysv_abi_tests` の `.scm` 化・`RUN_PROTEUS_SCRIPT` 確立・旧 4 `.py` 削除・`test_emi_csmith_diff` 60/60 & 40/40・`test_sysv_abi_fuzz` 6/6・`stage2 == stage3`・`test_fast` 全 PASS） | Feature | 2026-12-13 | [1106-migrate-tier1-codegen-and-verifier-scripts-to-scheme.md](closed/1000-1499/1106-migrate-tier1-codegen-and-verifier-scripts-to-scheme.md) |

@@ -257,7 +257,7 @@ graph TD
 | **`coroutine_gc_churn`** | 0.0400 s | 0.1000 s | **2.50x** | Exact Match (`40000600000`) |
 
 - **Lua 5.4.7 33 TU ビルド時間（`profile_lua_build.py --runs 3 --gosh-runs 1`）**: `proteus-cc JOBS=1` 中央値 **`9,322.81 ms`**、`proteus-cc JOBS=4` **`4,925.69 ms`** vs `gosh JOBS=4` **`61,590.85 ms`**（**12.50x 高速化**、`PROFILE_PHASES=0/1` 34/34 SHA-256 一致）。
-- ビルド内訳の詳細は [lua_547_build_phase_profile.md](../docs/benchmarks/lua_547_build_phase_profile.md)、完了・残課題は Closed Issue [#990](../docs/issues/closed/0500-0999/990-reduce-c99-rsp-accesses-by-80-percent-via-global-ssa-and-xmm-regalloc.md) / [#991](../docs/issues/closed/0500-0999/991-beat-gcc-pure-text-code-size-on-lua-33-tu.md) / [#992](../docs/issues/closed/0500-0999/992-beat-gcc-execution-speed-on-lua-547-workloads.md) / [#998](../docs/issues/closed/0500-0999/998-reduce-proteus-compiler-bootstrap-memory-footprint.md) および Open Issue [#1005](../docs/issues/1005-beat-gcc-o2-across-all-lua-547-workloads.md) を参照。
+- ビルド内訳の詳細は [lua_547_build_phase_profile.md](../docs/benchmarks/lua_547_build_phase_profile.md)、完了 Issue は Closed Issue [#990](../docs/issues/closed/0500-0999/990-reduce-c99-rsp-accesses-by-80-percent-via-global-ssa-and-xmm-regalloc.md) / [#991](../docs/issues/closed/0500-0999/991-beat-gcc-pure-text-code-size-on-lua-33-tu.md) / [#992](../docs/issues/closed/0500-0999/992-beat-gcc-execution-speed-on-lua-547-workloads.md) / [#998](../docs/issues/closed/0500-0999/998-reduce-proteus-compiler-bootstrap-memory-footprint.md) / [#1005](../docs/issues/closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md) を参照。
 
 ---
 
@@ -324,7 +324,7 @@ graph TD
 | **`string_pattern_pack`** | 0.1531 s | 0.2673 s | **1.75x** | Exact Match (`16250125000`) |
 | **`coroutine_gc_churn`** | 0.0444 s | 0.1371 s | **3.09x** | Exact Match (`40000600000`) |
 
-- 実行速度での GCC `-O2` 撃破マイルストーン（安定版）は [Issue #992 (Closed)](../docs/issues/closed/0500-0999/992-beat-gcc-execution-speed-on-lua-547-workloads.md)、全 7 ワークロード GCC `-O2` 全面撃破は Open Issue [#1005](../docs/issues/1005-beat-gcc-o2-across-all-lua-547-workloads.md)、コンパイラ本体メモリ削減は [Issue #998 (Closed)](../docs/issues/closed/0500-0999/998-reduce-proteus-compiler-bootstrap-memory-footprint.md) を参照。
+- 実行速度での GCC `-O2` 撃破マイルストーン（安定版）は [Issue #992 (Closed)](../docs/issues/closed/0500-0999/992-beat-gcc-execution-speed-on-lua-547-workloads.md)、全 7 ワークロード GCC `-O2` 全面撃破は [Issue #1005 (Closed)](../docs/issues/closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md)、コンパイラ本体メモリ削減は [Issue #998 (Closed)](../docs/issues/closed/0500-0999/998-reduce-proteus-compiler-bootstrap-memory-footprint.md) を参照。
 
 ---
 
@@ -402,7 +402,39 @@ graph TD
 | **計算 5 種ベンチ 3回中央値 (`fib 35` / `mandel` / `sum 50M` / `hash 200k` / `closures 5M`)** | **`1.05x` (`0.5513 s`) / `1.04x` (`0.5707 s`) / `1.01x` (`0.2830 s`) / `1.09x` (`0.2078 s`) / `0.88x` (`0.4062 s`, GCC 勝利)** | 全 5 種目チェックサム GCC 13.3 `-O2` と完全一致 |
 | **`test_c99_e2e` / `test_c99_pch_opt`** | **14/14 PASS** / **28/28 + E2E 18/18 PASS** | 安定版ゲート全 PASS |
 | **`test_aot` / `make py_compile`** | **Stage 2 == Stage 3 ELF 一致 (`d18455f2...`)** / **0 エラー** | 3-Stage ブートストラップ・Python 構文全 PASS |
-| **`test_compile_lua.sh` / 残課題** | **11/11 smoke PASS** | 全面 `< 1.000x` 残 5 種目は [#1005](../docs/issues/1005-beat-gcc-o2-across-all-lua-547-workloads.md) へ引継 |
+| **`test_compile_lua.sh` / 残課題** | **11/11 smoke PASS** | 全面 `< 1.000x` 残 5 種目は Closed Issue [#1005](../docs/issues/closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md)（§19）にて完全達成 |
+
+---
+
+## 19. Issue #1005 完了後再計測（2026-12-15 / Lua 5.4.7 全 7 ワークロード GCC 13.3 `-O2` 全面撃破 `< 1.000x`）
+
+- **Measurement Timestamp**: `2026-12-15`
+- 本節は Closed Issue [#1005](../docs/issues/closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md)（純 Scheme ランタイム [c99_fast_rt.scm](../src/runtime/c99_fast_rt.scm) の `u_lcache` 20 MB 化＆`u_malloc_small` 再利用・`realloc(NULL, n)` バンプ高速パス直展開、x86-64 コールド分岐・短腕分岐・脱出近接コールドループのアウトライン化、`rsp` コールドストアシンク＆ゼロスタック引数呼出追跡、`mul`/`div`/`imul` 生存解析バグ修正、移動連鎖・分岐整理、`133d` 単一呼出インライン拡大／EBB ヒープ CSE）完了後の正典実測値です。
+
+### (1) 2 回連続独立 1-Warmup + 7-Run 逐次中央値計測（`ALL_WIN: True` 7/7 全面撃破）
+
+両回とも `build/lua_gcc` (GCC 13.3 `-O2`) に対し **全 7 ワークロードすべてで `< 1.000x`**・チェックサム ＆ `all.lua` (`final OK !!!`) / `big.lua` 100% 一致を達成した。
+
+| ワークロード | Run #1 GCC (s) | Run #1 Proteus (s) | Run #1 比率 / 差分 | Run #2 GCC (s) | Run #2 Proteus (s) | Run #2 比率 / 差分 | パリティ・判定 |
+| :--- | ---: | ---: | :---: | ---: | ---: | :---: | :--- |
+| **`string_pattern_pack`** | 0.083803 | **0.076489** | **0.913x** (-7.31 ms) | 0.088985 | **0.078667** | **0.884x** (-10.32 ms) | Exact Match (`16250125000`) — **2/2 WIN** |
+| **`table_hash_array`** | 0.067215 | **0.060798** | **0.905x** (-6.42 ms) | 0.068115 | **0.063787** | **0.936x** (-4.33 ms) | Exact Match (`67500300000`) — **2/2 WIN** |
+| **Official `all.lua` (`_U=true`, 26 モジュール)** | 0.427588 | **0.420779** | **0.984x** (-6.81 ms) | 0.438083 | **0.428140** | **0.977x** (-9.94 ms) | PASS (`final OK !!!` / 171/171 checkpoint 一致) — **2/2 WIN** |
+| **`vm_arith_loop`** | 0.068775 | **0.064602** | **0.939x** (-4.17 ms) | 0.068994 | **0.067818** | **0.983x** (-1.18 ms) | Exact Match (`37491572188592:625001.50`) — **2/2 WIN** |
+| **Heavy `big.lua` (`_soft=false`)** | 0.086286 | **0.084133** | **0.975x** (-2.15 ms) | 0.089246 | **0.085592** | **0.959x** (-3.65 ms) | PASS (`BIG_OK`) — **2/2 WIN** |
+| **`fib_recursion`** | 0.068713 | **0.066735** | **0.971x** (-1.98 ms) | 0.072241 | **0.069566** | **0.963x** (-2.67 ms) | Exact Match (`1346269`) — **2/2 WIN** |
+| **`coroutine_gc_churn`** | 0.021522 | **0.020368** | **0.946x** (-1.15 ms) | 0.022723 | **0.021770** | **0.958x** (-0.95 ms) | Exact Match (`40000600000`) — **2/2 WIN** |
+
+### (2) 品質ゲート・ブートストラップ・E2E 検証結果（`2026-12-15`）
+
+| 検証項目 / ゲート | 実測結果 | 備考 |
+| :--- | :--- | :--- |
+| **`make test`** | **PASS（exit code 0 / 0 エラー, 18m33s）** | Phase 1〜7 全スイート＋3-Stage モジュラー固定点検証完走 |
+| **`./bootstrap.sh` 3-Stage 固定点 (`stage2 == stage3`)** | **100% ビット一致 PASS** | 14 モジュール・`proteus_stdlib`・ELF 同一 (`0ba19aa71d7f56a97aa50c2387a843e053d7701dd1e417c217e2c04b3f8a0f47`) |
+| **`make verify_zero_gauche lint_sexpr test_lint_sexpr`** | **ALL PASS** | Zero Gauche 依存、393 ファイル括弧整合、23/23 lint 単体テスト PASS |
+| **`make test_r7rs_traceability check_scheme_no_diff`** | **ALL PASS** | R7RS 112 `.sld` + 49 `.scm` 100%、Scheme モード差分 **0 行** |
+| **`make -j4 jit cng vm proteus-cc`** | **PASS** | 全バイナリ（`bin/proteus`, `proteus-cng`, `proteus-vm`, `proteus-cc`）正常生成 |
+| **`tests/c99/test_lua_selfhost_e2e.sh`** | **ALL PASS** | 11/11 smoke・171/171 checkpoints 一致・`lua_proteus` 静的 ELF `398,392 B` |
 
 ---
 

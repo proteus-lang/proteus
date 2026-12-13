@@ -2446,7 +2446,10 @@
          (pre-fold (run-registered-pass 'pass-133h-c99-local-addr-fold lir))
          (inlined-raw (run-registered-pass 'pass-133i-c99-static-inline pre-fold))
          (inlined (run-registered-pass 'pass-133h-c99-local-addr-fold inlined-raw))
-         (opt0 (run-lir-core-fixpoint-pipeline inlined #t))
+         (deduped (if (memq 'pass-133d-lir-stack-forward (pipeline-disabled-passes))
+                      inlined
+                      (lir-dedup-immutable-slot-copies-in-ir inlined)))
+         (opt0 (run-lir-core-fixpoint-pipeline deduped #t))
          (opt-diam (run-registered-pass 'pass-133j-c99-diamond-slot-joins opt0))
          (opt-ebb (run-registered-pass 'pass-133k-c99-ebb-heap-cse opt-diam))
          (opt-lir (post-ebb-cleanup opt-ebb opt0))

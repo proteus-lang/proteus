@@ -1,6 +1,6 @@
 # Proteus ベンチマーク・性能実測リファレンス (`ref_benchmarks.md`)
 
-- **最終計測・更新日**: `2026-12-06`
+- **最終計測・更新日**: `2026-12-15`
 - **関連設計仕様書**:
   - [DSN-33 (Proteus 包括設計仕様書)](designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
   - [DSN-33-13 (Typed Machine LIR & マルチターゲットバックエンド設計)](designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
@@ -41,7 +41,7 @@
   - [#998 (セルフホストコンパイラ省メモリ化 ＆ GC 物理回収)](issues/closed/0500-0999/998-reduce-proteus-compiler-bootstrap-memory-footprint.md)
   - [#999 (インメモリ直結コンパイルパイプライン・`--emit-obj`・`--batch`・`BOOTSTRAP_IN_MEMORY=1`)](issues/closed/0500-0999/999-implement-in-memory-compiler-pipeline-and-batch-test-runner.md)
   - [#1000 (`133_lir_peephole.scm` 分割 ＆ `fuse-window-rules` 律速解消による `-j4` ブートストラップ 23.5× 高速化)](issues/closed/1000-1499/1000-split-133-lir-peephole-for-parallel-bootstrap-speedup.md)
-  - [#1005 (Lua 5.4.7 全 7 ワークロードにおける GCC -O2 全面撃破 `< 1.000x`)](issues/1005-beat-gcc-o2-across-all-lua-547-workloads.md)
+  - [#1005 (Lua 5.4.7 全 7 ワークロードにおける GCC 13.3 `-O2` 全面撃破 `< 1.000x`)](issues/closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md)
   - [#1031 (真の階層型 JIT：Tier-0 バイトコード VM → Tier-1 CNG W^X ネイティブスラブ昇格)](issues/closed/1000-1499/1031-implement-tiered-jit-from-bytecode-vm-to-cng-native.md)
 
 ---
@@ -129,6 +129,22 @@ xychart-beta
 | **`table_hash_array`** | 配列 25万 + ハッシュ 10万 挿入・探索 | 0.2304 s | 0.1556 s | 0.1560 s (`1.88x`) | 0.1687 s (`1.84x`) | 0.1428 s (`1.78x`) | 0.3083 s (`2.64x`) | 0.0865 s / **0.0828 s** (**0.96x** 勝利) | 0.069952 s / **0.069480 s** (**0.993x** 勝利) | `67500300000` |
 | **`string_pattern_pack`** | `format` + `match` + `pack`/`unpack` 10万回 | 0.3448 s | 0.2725 s | 0.2266 s (`2.15x`) | 0.2561 s (`1.88x`) | 0.2118 s (`2.07x`) | 0.2673 s (`1.75x`) | 0.1023 s / **0.1065 s** (**1.04x** / 12-05: **0.96x**) | 0.088294 s / **0.083733 s** (**0.948x** 勝利) | `16250125000` |
 | **`coroutine_gc_churn`** | `resume`/`yield` + 短命テーブル 20万個 GC | 0.1269 s | 0.0974 s | 0.0892 s (`3.31x`) | 0.1000 s (`2.50x`) | 0.0875 s (`3.15x`) | 0.1371 s (`3.09x`) | 0.0287 s / **0.0342 s** (**1.19x**) | 0.021356 s / **0.024623 s** (**1.153x**) | `40000600000` |
+
+#### (A2) Issue #1005 完了時（`2026-12-15`）全 7 ワークロード GCC 13.3 `-O2` 全面撃破 (`ALL_WIN: True` × 2 回連続独立 7-Run 中央値)
+
+[Issue #1005](issues/closed/1000-1499/1005-beat-gcc-o2-across-all-lua-547-workloads.md)（詳細仕様・ゲート結果は [BASELINE.md](../benchmarks/BASELINE.md) §19 を参照）にて、全 7 ワークロードすべてで GCC 13.3 `-O2` を上回り（`< 1.000x`）、2 回連続の独立 1-Warmup + 7-Run 逐次中央値計測で `ALL_WIN: True` を達成した。
+
+| ワークロード | Run #1 (`GCC` / `Proteus`, 比, 差分) | Run #2 (`GCC` / `Proteus`, 比, 差分) | チェックサム・判定 |
+| :--- | :---: | :---: | :--- |
+| **`string_pattern_pack`** | 0.083803 s / **0.076489 s** (**0.913x**, -7.31 ms) | 0.088985 s / **0.078667 s** (**0.884x**, -10.32 ms) | `16250125000` (**2/2 WIN**) |
+| **`table_hash_array`** | 0.067215 s / **0.060798 s** (**0.905x**, -6.42 ms) | 0.068115 s / **0.063787 s** (**0.936x**, -4.33 ms) | `67500300000` (**2/2 WIN**) |
+| **Official `all.lua` (`_U=true`)** | 0.427588 s / **0.420779 s** (**0.984x**, -6.81 ms) | 0.438083 s / **0.428140 s** (**0.977x**, -9.94 ms) | `final OK !!!` / 171/171 (**2/2 WIN**) |
+| **`vm_arith_loop`** | 0.068775 s / **0.064602 s** (**0.939x**, -4.17 ms) | 0.068994 s / **0.067818 s** (**0.983x**, -1.18 ms) | `37491572188592:625001.50` (**2/2 WIN**) |
+| **Heavy `big.lua` (`_soft=false`)** | 0.086286 s / **0.084133 s** (**0.975x**, -2.15 ms) | 0.089246 s / **0.085592 s** (**0.959x**, -3.65 ms) | `BIG_OK` (**2/2 WIN**) |
+| **`fib_recursion`** | 0.068713 s / **0.066735 s** (**0.971x**, -1.98 ms) | 0.072241 s / **0.069566 s** (**0.963x**, -2.67 ms) | `1346269` (**2/2 WIN**) |
+| **`coroutine_gc_churn`** | 0.021522 s / **0.020368 s** (**0.946x**, -1.15 ms) | 0.022723 s / **0.021770 s** (**0.958x**, -0.95 ms) | `40000600000` (**2/2 WIN**) |
+
+> 品質検証: `make test`（終了コード 0・エラー 0 件・Phase 1〜7 + 3-Stage 固定点 `stage2-modular == stage3-modular` SHA-256 `0ba19aa7...`）、`check_scheme_no_diff`（0 行差分）、`test_lua_selfhost_e2e.sh`（11/11 smoke・171/171 checkpoint）全 PASS。
 
 #### (B) 計算・メモリ集約 5 種ベンチマーク（3回中央値, `os.clock()`）
 
