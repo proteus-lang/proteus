@@ -1161,6 +1161,7 @@
     (cons 'bytevector-length (lambda (bv) (bytevector-length bv)))
     (cons 'bytevector-u8-ref (lambda (bv i) (bytevector-u8-ref bv i)))
     (cons 'bytevector-u8-set! (lambda (bv i b) (bytevector-u8-set! bv i b)))
+    (cons 'bytevector=? (lambda (a b) (bytevector=? a b)))
     (cons 'bytevector-copy %eval-bytevector-copy)
     (cons 'bytevector-copy! %eval-bytevector-copy!)
     (cons 'bytevector-append %eval-bytevector-append)
