@@ -1096,3 +1096,32 @@ test_aot_gc_stdlib: compiler build/proteus_stdlib_gc.o
 	@out=$$(./build/test_aot_gc_stdlib | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: test_aot_gc_stdlib -> $$out"; exit 1; }
 	@echo "PASS: test_aot_gc_stdlib"
+
+test_srfi_106: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running SRFI 106 Socket Suite (#1116) Across All 4 Interpreter Modes ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_srfi_106.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF SRFI 106 Suite (#1116) ==="
+	./build/proteus-modular --target=elf -o build/test_srfi_106_aot tests/srfi/test_srfi_106.scm
+	@out=$$(./build/test_srfi_106_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_106_aot -> $$out"; exit 1; }
+	@echo "=== Smoke-testing examples/tcp/minimal_echo_server.scm (AOT + Interpreter) ==="
+	./build/proteus-modular --target=elf -o build/minimal_echo_server_aot examples/tcp/minimal_echo_server.scm
+	@bash -c 'set -e; \
+		rm -f build/echo_port.txt; \
+		./build/minimal_echo_server_aot 0 2 > build/echo_port.txt & \
+		PID=$$!; \
+		trap "kill $$PID 2>/dev/null || true; rm -f build/echo_port.txt" EXIT; \
+		for i in $$(seq 1 40); do \
+			if grep -q "^LISTENING " build/echo_port.txt 2>/dev/null; then break; fi; \
+			sleep 0.05; \
+		done; \
+		PORT=$$(awk "/^LISTENING / {print \$$2; exit}" build/echo_port.txt); \
+		test -n "$$PORT"; \
+		./bin/proteus-vm -e "(import (scheme base) (srfi 106)) (let ((c (make-client-socket \"127.0.0.1\" $$PORT))) (socket-send c (string->utf8 \"HELLO-ECHO\")) (let ((r (utf8->string (socket-recv c 64)))) (if (not (string=? r \"HELLO-ECHO\")) (exit 1))) (socket-close c)) (let ((c2 (make-client-socket \"127.0.0.1\" $$PORT))) (socket-close c2))"; \
+		wait $$PID; \
+		echo "  [PASS] minimal_echo_server_aot echo + abrupt disconnect -> PASS"'
+	@echo "PASS: test_srfi_106 (4 modes + AOT ELF + minimal_echo_server)"

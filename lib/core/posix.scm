@@ -757,9 +757,37 @@
 ;; POLLIN = 1, POLLERR = 8, POLLHUP = 16. Events = 1.
 (cond-expand
   ((or aarch64 arm64)
-   (define *sys-poll* 73)) ; ppoll syscall on aarch64
+   (define *sys-poll* 73) ; ppoll syscall on aarch64
+   (define *sys-socket* 198)
+   (define *sys-bind* 200)
+   (define *sys-listen* 201)
+   (define *sys-accept* 202)
+   (define *sys-connect* 203)
+   (define *sys-getsockname* 204)
+   (define *sys-getpeername* 205)
+   (define *sys-sendto* 206)
+   (define *sys-recvfrom* 207)
+   (define *sys-setsockopt* 208)
+   (define *sys-getsockopt* 209)
+   (define *sys-shutdown* 210)
+   (define *sys-accept4* 242)
+   (define *sys-fcntl* 25))
   (else
-   (define *sys-poll* 7)))  ; poll syscall on x86_64
+   (define *sys-poll* 7)  ; poll syscall on x86_64
+   (define *sys-socket* 41)
+   (define *sys-connect* 42)
+   (define *sys-accept* 43)
+   (define *sys-sendto* 44)
+   (define *sys-recvfrom* 45)
+   (define *sys-shutdown* 48)
+   (define *sys-bind* 49)
+   (define *sys-listen* 50)
+   (define *sys-getsockname* 51)
+   (define *sys-getpeername* 52)
+   (define *sys-setsockopt* 54)
+   (define *sys-getsockopt* 55)
+   (define *sys-fcntl* 72)
+   (define *sys-accept4* 288)))
 
 (define (sys-fd-ready? fd)
   (if (< fd 0)
@@ -780,6 +808,82 @@
             (if (> ret 0)
                 (not (= (bitwise-and revents 25) 0))
                 #f))))))
+
+;;; -----------------------------------------------------------------------
+;;; §6.14 / SRFI 106 Direct Linux Socket & fcntl Syscalls (Issue #1116)
+;;; Zero-allocation pointer conversion immediately before %raw-syscall
+;;; so copying GC cannot relocate bytevector storage across the syscall.
+;;; -----------------------------------------------------------------------
+
+(define (%posix-buf-ptr buf)
+  (cond
+    ((not buf) 0)
+    ((integer? buf) (if (= buf 0) 0 (%to-raw buf)))
+    ((bytevector? buf) (%ptr-add (%ptr-untag buf) 8))
+    ((and (pair? buf) (bytevector? (car buf)))
+     (%ptr-add (%ptr-untag (car buf)) (+ 8 (cdr buf))))
+    (else buf)))
+
+(define (sys-socket domain type protocol)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-socket*) (%to-raw domain) (%to-raw type) (%to-raw protocol) 0 0 0)))
+
+(define (sys-bind fd addr addrlen)
+  (let ((ptr (%posix-buf-ptr addr)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-bind*) (%to-raw fd) ptr (%to-raw addrlen) 0 0 0))))
+
+(define (sys-listen fd backlog)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-listen*) (%to-raw fd) (%to-raw backlog) 0 0 0 0)))
+
+(define (sys-accept fd addr addrlen)
+  (let ((aptr (%posix-buf-ptr addr))
+        (lptr (%posix-buf-ptr addrlen)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-accept*) (%to-raw fd) aptr lptr 0 0 0))))
+
+(define (sys-accept4 fd addr addrlen flags)
+  (let ((aptr (%posix-buf-ptr addr))
+        (lptr (%posix-buf-ptr addrlen)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-accept4*) (%to-raw fd) aptr lptr (%to-raw flags) 0 0))))
+
+(define (sys-connect fd addr addrlen)
+  (let ((ptr (%posix-buf-ptr addr)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-connect*) (%to-raw fd) ptr (%to-raw addrlen) 0 0 0))))
+
+(define (sys-sendto fd buf len flags dest addrlen)
+  (let ((bptr (%posix-buf-ptr buf))
+        (dptr (%posix-buf-ptr dest)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-sendto*) (%to-raw fd) bptr (%to-raw len) (%to-raw flags) dptr (%to-raw addrlen)))))
+
+(define (sys-recvfrom fd buf len flags src addrlen)
+  (let ((bptr (%posix-buf-ptr buf))
+        (sptr (%posix-buf-ptr src))
+        (lptr (%posix-buf-ptr addrlen)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-recvfrom*) (%to-raw fd) bptr (%to-raw len) (%to-raw flags) sptr lptr))))
+
+(define (sys-shutdown fd how)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-shutdown*) (%to-raw fd) (%to-raw how) 0 0 0 0)))
+
+(define (sys-setsockopt fd level optname optval optlen)
+  (let ((ptr (%posix-buf-ptr optval)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-setsockopt*) (%to-raw fd) (%to-raw level) (%to-raw optname) ptr (%to-raw optlen) 0))))
+
+(define (sys-getsockopt fd level optname optval optlen)
+  (let ((vptr (%posix-buf-ptr optval))
+        (lptr (%posix-buf-ptr optlen)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-getsockopt*) (%to-raw fd) (%to-raw level) (%to-raw optname) vptr lptr 0))))
+
+(define (sys-getsockname fd addr addrlen)
+  (let ((aptr (%posix-buf-ptr addr))
+        (lptr (%posix-buf-ptr addrlen)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-getsockname*) (%to-raw fd) aptr lptr 0 0 0))))
+
+(define (sys-getpeername fd addr addrlen)
+  (let ((aptr (%posix-buf-ptr addr))
+        (lptr (%posix-buf-ptr addrlen)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-getpeername*) (%to-raw fd) aptr lptr 0 0 0))))
+
+(define (sys-fcntl fd cmd arg)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-fcntl*) (%to-raw fd) (%to-raw cmd) (%to-raw arg) 0 0 0)))
+
 
 
 

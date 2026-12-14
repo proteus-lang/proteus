@@ -930,6 +930,9 @@
             port-read-u8 port-peek-u8 port-char-ready? port-u8-ready?
             port-read-bytevector port-read-bytevector! port-read-some-bytevector!
             read-some-bytevector! %open-fd-input-port %open-fd-output-port port-open?
+            sys-socket sys-bind sys-listen sys-accept sys-accept4 sys-connect
+            sys-sendto sys-recvfrom sys-shutdown sys-setsockopt sys-getsockopt
+            sys-getsockname sys-getpeername sys-fcntl
             string->number-core %number? %complex? %real? %rational? %integer?
             %exact? %inexact? %exact-integer? %eqv? %eval-equal? equal?
             cadddr cddddr caaar caadr cadar cdaar cdadr cddar list? symbol->string

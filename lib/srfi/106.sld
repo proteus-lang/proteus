@@ -1,0 +1,44 @@
+;;; =======================================================================
+;;; SRFI Standard Library: (srfi 106)
+;;; Conforms to SRFI 106: Basic Socket Interface (Zero-libc Linux)
+;;; Traceability: docs/ref_r7rs_compliance.md
+;;; =======================================================================
+
+(define-library (srfi 106)
+  (export
+    *af-unspec*
+    *af-inet*
+    *af-inet6*
+    *sock-stream*
+    *sock-dgram*
+    *ai-passive*
+    *ai-canonname*
+    *ai-numerichost*
+    *ai-v4mapped*
+    *ai-all*
+    *ai-addrconfig*
+    *ai-numericserv*
+    *ipproto-ip*
+    *ipproto-tcp*
+    *ipproto-udp*
+    *shut-rd*
+    *shut-wr*
+    *shut-rdwr*
+    *msg-oob*
+    *msg-peek*
+    *msg-waitall*
+    socket?
+    make-client-socket
+    make-server-socket
+    socket-accept
+    socket-recv
+    socket-send
+    socket-shutdown
+    socket-close
+    socket-input-port
+    socket-output-port
+    call-with-socket
+    socket-merge-flags
+    socket-purge-flags
+    socket-local-port)
+  (include "../core/socket.scm"))
