@@ -2164,6 +2164,7 @@
     (cons 'sys-nanosleep (lambda (rq rm) (sys-nanosleep rq rm)))
     (cons 'sys-pipe (lambda (fds) (sys-pipe fds)))
     (cons 'sys-pipe2 (lambda (fds f) (sys-pipe2 fds f)))
+    (cons 'sys-getrandom (lambda (b l f) (sys-getrandom b l f)))
     (cons 'sys-clock-gettime-realtime (lambda () (sys-clock-gettime-realtime)))
     (cons 'gc-current-heap-bytes (lambda () (gc-current-heap-bytes)))
     (cons 'sys-clock-gettime-monotonic (lambda () (sys-clock-gettime-monotonic)))))

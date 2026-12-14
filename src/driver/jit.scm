@@ -935,7 +935,7 @@
             sys-getsockname sys-getpeername sys-fcntl sys-open sys-close
             sys-newfstatat sys-fstat sys-getdents64 sys-mkdir sys-mkdirat
             sys-unlinkat sys-getcwd sys-chdir sys-getpid sys-nanosleep
-            sys-pipe sys-pipe2 sys-clock-gettime-realtime sys-clock-gettime-monotonic
+            sys-pipe sys-pipe2 sys-getrandom sys-clock-gettime-realtime sys-clock-gettime-monotonic
             string->number-core %number? %complex? %real? %rational? %integer?
             %exact? %inexact? %exact-integer? %eqv? %eval-equal? equal?
             cadddr cddddr caaar caadr cadar cdaar cdadr cddar list? symbol->string

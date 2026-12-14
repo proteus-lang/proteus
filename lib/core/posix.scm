@@ -780,7 +780,8 @@
    (define *sys-newfstatat* 79)
    (define *sys-fstat* 80)
    (define *sys-nanosleep* 101)
-   (define *sys-getpid* 172))
+   (define *sys-getpid* 172)
+   (define *sys-getrandom* 278))
   (else
    (define *sys-poll* 7)  ; poll syscall on x86_64
    (define *sys-socket* 41)
@@ -807,7 +808,8 @@
    (define *sys-mkdirat* 258)
    (define *sys-newfstatat* 262)
    (define *sys-unlinkat* 263)
-   (define *sys-pipe2* 293)))
+   (define *sys-pipe2* 293)
+   (define *sys-getrandom* 318)))
 
 (define (sys-fd-ready? fd)
   (if (< fd 0)
@@ -957,6 +959,10 @@
 
 (define (sys-pipe fds)
   (sys-pipe2 fds 0))
+
+(define (sys-getrandom buf len flags)
+  (let ((bptr (%posix-buf-ptr buf)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-getrandom*) bptr (%to-raw len) (%to-raw flags) 0 0 0))))
 
 
 

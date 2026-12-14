@@ -1151,3 +1151,56 @@ test_srfi_207: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus
 	@out=$$(./build/test_srfi_207_aot | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_207_aot -> $$out"; exit 1; }
 	@echo "PASS: test_srfi_207 (4 modes + AOT ELF)"
+
+test_srfi_19_27_m1: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running SRFI 19 & SRFI 27 Suites (#1119) Across All 4 Interpreter Modes ==="
+	@for t in tests/srfi/test_srfi_19.scm tests/srfi/test_srfi_27.scm; do \
+		for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+			out=$$($$cmd $$t | tail -n 1); \
+			test "$$out" = "PASS" || { echo "FAIL: $$cmd $$t -> $$out"; exit 1; }; \
+		done; \
+		echo "  [PASS] $$t (all 4 interpreter modes)"; \
+	done
+	@echo "=== Compiling & Running AOT ELF SRFI 19 & SRFI 27 Suites ==="
+	./build/proteus-modular --target=elf -o build/test_srfi_19_aot tests/srfi/test_srfi_19.scm
+	@out=$$(./build/test_srfi_19_aot | tail -n 1); test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_19_aot"; exit 1; }
+	./build/proteus-modular --target=elf -o build/test_srfi_27_aot tests/srfi/test_srfi_27.scm
+	@out=$$(./build/test_srfi_27_aot | tail -n 1); test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_27_aot"; exit 1; }
+	@echo "=== M1 Single-Source Dual Execution HTTP/1.1 Keep-Alive E2E Verification ==="
+	./build/proteus-modular --target=elf -o build/minimal_http_server_aot examples/http/minimal_http_server.scm
+	@for srv in "./build/minimal_http_server_aot" "./bin/proteus-vm examples/http/minimal_http_server.scm"; do \
+		bash -c 'set -e; \
+			SRV="'"$$srv"'"; \
+			rm -f build/m1_http_port.txt; \
+			$$SRV 0 2 > build/m1_http_port.txt & \
+			PID=$$!; \
+			trap "kill $$PID 2>/dev/null || true; rm -f build/m1_http_port.txt" EXIT; \
+			for i in $$(seq 1 60); do \
+				if grep -q "^LISTENING " build/m1_http_port.txt 2>/dev/null; then break; fi; \
+				sleep 0.05; \
+			done; \
+			PORT=$$(awk "/^LISTENING / {print \$$2; exit}" build/m1_http_port.txt); \
+			test -n "$$PORT"; \
+			python3 -c "import socket, json, time; \
+s=socket.create_connection((\"127.0.0.1\", int(\"$$PORT\")), timeout=5); \
+s.sendall(b\"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n\"); \
+d=s.recv(4096).decode(); \
+assert \"HTTP/1.1 200 OK\" in d and \"Date: \" in d and \"Hello from Proteus HTTP/1.1 Server!\" in d, d; \
+s.sendall(b\"GET /json HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n\"); \
+d2=s.recv(4096).decode(); \
+assert \"HTTP/1.1 200 OK\" in d2 and \"application/json\" in d2, d2; \
+body2=json.loads(d2.split(\"\r\n\r\n\",1)[1]); \
+assert body2[\"status\"]==\"ok\" and isinstance(body2[\"nonce\"], int), body2; \
+s.sendall(b\"GET /missing HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n\"); \
+d3=s.recv(4096).decode(); \
+assert \"HTTP/1.1 404 Not Found\" in d3, d3; \
+s.close(); \
+s2=socket.create_connection((\"127.0.0.1\", int(\"$$PORT\")), timeout=5); \
+s2.sendall(b\"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n\"); \
+d4=s2.recv(4096).decode(); \
+assert \"HTTP/1.1 200 OK\" in d4 and d4.endswith(\"OK\n\"), d4; \
+s2.close()"; \
+			wait $$PID; \
+			echo "  [PASS] M1 Dual Execution E2E: $$SRV -> PASS"'; \
+	done
+	@echo "PASS: test_srfi_19_27_m1 (4 modes + AOT ELF + M1 Dual Execution HTTP/1.1 Keep-Alive E2E)"
