@@ -1125,3 +1125,16 @@ test_srfi_106: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus
 		wait $$PID; \
 		echo "  [PASS] minimal_echo_server_aot echo + abrupt disconnect -> PASS"'
 	@echo "PASS: test_srfi_106 (4 modes + AOT ELF + minimal_echo_server)"
+
+test_srfi_170: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running SRFI 170 POSIX API Suite (#1117) Across All 4 Interpreter Modes ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_srfi_170.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF SRFI 170 Suite (#1117) ==="
+	./build/proteus-modular --target=elf -o build/test_srfi_170_aot tests/srfi/test_srfi_170.scm
+	@out=$$(./build/test_srfi_170_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_170_aot -> $$out"; exit 1; }
+	@echo "PASS: test_srfi_170 (4 modes + AOT ELF)"

@@ -771,7 +771,16 @@
    (define *sys-getsockopt* 209)
    (define *sys-shutdown* 210)
    (define *sys-accept4* 242)
-   (define *sys-fcntl* 25))
+   (define *sys-fcntl* 25)
+   (define *sys-getcwd* 17)
+   (define *sys-mkdirat* 34)
+   (define *sys-chdir* 49)
+   (define *sys-pipe2* 59)
+   (define *sys-getdents64* 61)
+   (define *sys-newfstatat* 79)
+   (define *sys-fstat* 80)
+   (define *sys-nanosleep* 101)
+   (define *sys-getpid* 172))
   (else
    (define *sys-poll* 7)  ; poll syscall on x86_64
    (define *sys-socket* 41)
@@ -787,7 +796,18 @@
    (define *sys-setsockopt* 54)
    (define *sys-getsockopt* 55)
    (define *sys-fcntl* 72)
-   (define *sys-accept4* 288)))
+   (define *sys-accept4* 288)
+   (define *sys-fstat* 5)
+   (define *sys-nanosleep* 35)
+   (define *sys-getpid* 39)
+   (define *sys-getcwd* 79)
+   (define *sys-chdir* 80)
+   (define *sys-mkdir* 83)
+   (define *sys-getdents64* 217)
+   (define *sys-mkdirat* 258)
+   (define *sys-newfstatat* 262)
+   (define *sys-unlinkat* 263)
+   (define *sys-pipe2* 293)))
 
 (define (sys-fd-ready? fd)
   (if (< fd 0)
@@ -883,6 +903,60 @@
 
 (define (sys-fcntl fd cmd arg)
   (%to-fixnum (%raw-syscall (%to-raw *sys-fcntl*) (%to-raw fd) (%to-raw cmd) (%to-raw arg) 0 0 0)))
+
+;;; -----------------------------------------------------------------------
+;;; §6.14 / SRFI 170 Direct Linux POSIX Filesystem / Dir / Proc Syscalls (#1117)
+;;; -----------------------------------------------------------------------
+
+(define (%posix-path-ptr path)
+  (if (string? path) (%ptr-untag path) (%posix-buf-ptr path)))
+
+(define (sys-newfstatat dirfd path statbuf flags)
+  (let ((pptr (%posix-path-ptr path))
+        (sptr (%posix-buf-ptr statbuf)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-newfstatat*) (%to-raw dirfd) pptr sptr (%to-raw flags) 0 0))))
+
+(define (sys-fstat fd statbuf)
+  (let ((sptr (%posix-buf-ptr statbuf)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-fstat*) (%to-raw fd) sptr 0 0 0 0))))
+
+(define (sys-getdents64 fd dirp count)
+  (let ((dptr (%posix-buf-ptr dirp)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-getdents64*) (%to-raw fd) dptr (%to-raw count) 0 0 0))))
+
+(define (sys-mkdirat dirfd path mode)
+  (let ((pptr (%posix-path-ptr path)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-mkdirat*) (%to-raw dirfd) pptr (%to-raw mode) 0 0 0))))
+
+(define (sys-mkdir path mode)
+  (sys-mkdirat *sys-at-fdcwd* path mode))
+
+(define (sys-unlinkat dirfd path flags)
+  (let ((pptr (%posix-path-ptr path)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-unlinkat*) (%to-raw dirfd) pptr (%to-raw flags) 0 0 0))))
+
+(define (sys-getcwd buf size)
+  (let ((bptr (%posix-buf-ptr buf)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-getcwd*) bptr (%to-raw size) 0 0 0 0))))
+
+(define (sys-chdir path)
+  (let ((pptr (%posix-path-ptr path)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-chdir*) pptr 0 0 0 0 0))))
+
+(define (sys-getpid)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-getpid*) 0 0 0 0 0 0)))
+
+(define (sys-nanosleep req rem)
+  (let ((rq (%posix-buf-ptr req))
+        (rm (%posix-buf-ptr rem)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-nanosleep*) rq rm 0 0 0 0))))
+
+(define (sys-pipe2 fds flags)
+  (let ((fptr (%posix-buf-ptr fds)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-pipe2*) fptr (%to-raw flags) 0 0 0 0))))
+
+(define (sys-pipe fds)
+  (sys-pipe2 fds 0))
 
 
 
