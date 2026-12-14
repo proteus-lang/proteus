@@ -57,6 +57,12 @@
 ;; ---------------------------------------------------------------------
 (define *r7rs-handler-stack* (cons '() '()))
 
+(define (%get-exception-handlers)
+  (car *r7rs-handler-stack*))
+
+(define (%set-exception-handlers! h)
+  (set-car! *r7rs-handler-stack* h))
+
 (define (%r7rs-with-exception-handler handler thunk)
   (let* ((saved (car *r7rs-handler-stack*))
          (wrapped-handler

@@ -1,0 +1,177 @@
+;;; =======================================================================
+;;; Proteus SRFI 18 Test Suite (M:1 Green Threads + Epoll + Stress - #1120)
+;;; Portable across all 4 interpreter modes AND AOT ELF (--target=elf).
+;;; =======================================================================
+
+(import (scheme base)
+        (scheme write)
+        (srfi 18))
+
+(define (assert-true msg cond-val)
+  (if (not cond-val)
+      (begin
+        (display "FAIL: ")
+        (display msg)
+        (newline)
+        (exit 1))))
+
+(define (assert-eq msg expected actual)
+  (if (not (equal? expected actual))
+      (begin
+        (display "FAIL: ")
+        (display msg)
+        (display " expected=")
+        (write expected)
+        (display " actual=")
+        (write actual)
+        (newline)
+        (exit 1))))
+
+(define (run-srfi-18-tests)
+  ;; 1. Basic thread lifecycle, current-thread, name, specific
+  (assert-true "root thread is thread?" (thread? (current-thread)))
+  (let ((t (make-thread (lambda ()
+                          (thread-yield!)
+                          (+ 20 22))
+                        'worker-1)))
+    (assert-true "t is thread?" (thread? t))
+    (assert-eq "thread-name" 'worker-1 (thread-name t))
+    (thread-specific-set! t 'meta-tag)
+    (assert-eq "thread-specific" 'meta-tag (thread-specific t))
+    (thread-start! t)
+    (assert-eq "thread-join! value" 42 (thread-join! t)))
+
+  ;; 2. Task-local dynamic state isolation:
+  ;;    current-output-port, make-parameter/parameterize, dynamic-wind, guard exceptions
+  (let* ((p (make-parameter 'root))
+         (wind-log (cons '() '()))
+         (b1 (open-output-string))
+         (b2 (open-output-string))
+         (add-log! (lambda (tag) (set-car! wind-log (cons tag (car wind-log))))))
+    (let ((t1 (make-thread
+                (lambda ()
+                  (parameterize ((p 'task-1))
+                    (let ((old (current-output-port)))
+                      (current-output-port b1)
+                      (dynamic-wind
+                        (lambda () (add-log! 'enter-1))
+                        (lambda ()
+                          (write-string "T1-A:")
+                          (thread-yield!)
+                          (assert-eq "param task-1 preserved" 'task-1 (p))
+                          (write-string "T1-B"))
+                        (lambda () (add-log! 'exit-1)))
+                      (current-output-port old))))))
+          (t2 (make-thread
+                (lambda ()
+                  (parameterize ((p 'task-2))
+                    (let ((old (current-output-port)))
+                      (current-output-port b2)
+                      (guard (ex (else (write-string "ERR2")))
+                        (write-string "T2-A:")
+                        (thread-yield!)
+                        (assert-eq "param task-2 preserved" 'task-2 (p))
+                        (raise 'boom))
+                      (current-output-port old)))))))
+      (thread-start! t1)
+      (thread-start! t2)
+      (thread-join! t1)
+      (thread-join! t2)
+      (assert-eq "param root untouched" 'root (p))
+      (assert-eq "port task-1 isolated" "T1-A:T1-B" (get-output-string b1))
+      (assert-eq "port task-2 isolated" "T2-A:ERR2" (get-output-string b2))
+      ;; Must contain exactly 1 enter-1 followed by 1 exit-1 (zero spurious switches)
+      (assert-eq "dynamic-wind no spurious unwind" '(exit-1 enter-1) (car wind-log))))
+
+  ;; Uncaught exception propagates on thread-join!
+  (let ((t-err (make-thread (lambda () (raise 'child-boom)))))
+    (thread-start! t-err)
+    (assert-true "uncaught exception propagates to thread-join!"
+                 (guard (ex ((eq? ex 'child-boom) #t) (else #f))
+                   (thread-join! t-err)
+                   #f)))
+
+  ;; 3. Mutex mutual exclusion & contention wakeup
+  (let ((mtx (make-mutex 'counter-lock))
+        (cnt (cons 0 '())))
+    (let loop ((i 0) (ts '()))
+      (if (< i 12)
+          (let ((t (make-thread
+                     (lambda ()
+                       (mutex-lock! mtx)
+                       (let ((v (car cnt)))
+                         (thread-yield!)
+                         (set-car! cnt (+ v 1)))
+                       (mutex-unlock! mtx)))))
+            (thread-start! t)
+            (loop (+ i 1) (cons t ts)))
+          (let jloop ((xs ts))
+            (if (pair? xs)
+                (begin
+                  (thread-join! (car xs))
+                  (jloop (cdr xs)))))))
+    (assert-eq "mutex serialized 12 fibers" 12 (car cnt)))
+
+  ;; 4. Sleep timer
+  (let ((t-slp (make-thread (lambda () (thread-sleep! 0.002) 'slept))))
+    (thread-start! t-slp)
+    (assert-eq "thread-sleep! woke" 'slept (thread-join! t-slp)))
+
+  ;; 5. Non-blocking pipe + epoll automatic park / wakeup (O_NONBLOCK | O_CLOEXEC = 2048 + 524288 = 526336)
+  (let ((fds (make-bytevector 8 0)))
+    (assert-eq "sys-pipe2 nonblock ok" 0 (sys-pipe2 fds 526336))
+    (let* ((rfd (+ (bytevector-u8-ref fds 0)
+                   (+ (* (bytevector-u8-ref fds 1) 256)
+                      (+ (* (bytevector-u8-ref fds 2) 65536)
+                         (* (bytevector-u8-ref fds 3) 16777216)))))
+           (wfd (+ (bytevector-u8-ref fds 4)
+                   (+ (* (bytevector-u8-ref fds 5) 256)
+                      (+ (* (bytevector-u8-ref fds 6) 65536)
+                         (* (bytevector-u8-ref fds 7) 16777216)))))
+           (in (%open-fd-input-port rfd #t))
+           (out (%open-fd-output-port wfd #t))
+           (buf (make-bytevector 16 0)))
+      ;; Confirm non-blocking read currently returns 'would-block
+      (assert-eq "nonblock initial would-block" 'would-block (read-some-bytevector! buf in 0 16))
+      (let ((reader (make-thread
+                      (lambda ()
+                        (let rloop ()
+                          (let ((n (read-some-bytevector! buf in 0 16)))
+                            (if (eq? n 'would-block)
+                                (begin
+                                  (green-wait-fd-readable! rfd)
+                                  (rloop))
+                                (utf8->string (bytevector-copy buf 0 n))))))))
+            (writer (make-thread
+                      (lambda ()
+                        (thread-yield!)
+                        (write-bytevector (string->utf8 "EPOLL-OK") out)
+                        (flush-output-port out)
+                        #t))))
+        (thread-start! reader)
+        (thread-start! writer)
+        (thread-join! writer)
+        (assert-eq "epoll wakeup read exact" "EPOLL-OK" (thread-join! reader))
+        (close-input-port in)
+        (close-output-port out))))
+
+  ;; 6. Stress Test: 1,050 concurrent fibers + GC allocation churn
+  (let ((n 1050))
+    (let spawn ((i 1) (ts '()))
+      (if (<= i n)
+          (let ((idx i))
+            (let ((t (make-thread
+                       (lambda ()
+                         (let ((tmp (list idx (+ idx 1) (+ idx 2) (+ idx 3))))
+                           (if (= (modulo idx 10) 0) (thread-yield!))
+                           (car tmp))))))
+              (thread-start! t)
+              (spawn (+ i 1) (cons t ts))))
+          (let join-sum ((xs ts) (acc 0))
+            (if (null? xs)
+                (assert-eq "1050 fibers GC sum" 551775 acc)
+                (join-sum (cdr xs) (+ acc (thread-join! (car xs))))))))))
+
+(run-srfi-18-tests)
+(display "PASS\n")
+(flush-output-port)

@@ -781,7 +781,10 @@
    (define *sys-fstat* 80)
    (define *sys-nanosleep* 101)
    (define *sys-getpid* 172)
-   (define *sys-getrandom* 278))
+   (define *sys-getrandom* 278)
+   (define *sys-epoll-create1* 20)
+   (define *sys-epoll-ctl* 21)
+   (define *sys-epoll-pwait* 22))
   (else
    (define *sys-poll* 7)  ; poll syscall on x86_64
    (define *sys-socket* 41)
@@ -809,7 +812,10 @@
    (define *sys-newfstatat* 262)
    (define *sys-unlinkat* 263)
    (define *sys-pipe2* 293)
-   (define *sys-getrandom* 318)))
+   (define *sys-getrandom* 318)
+   (define *sys-epoll-create1* 291)
+   (define *sys-epoll-ctl* 233)
+   (define *sys-epoll-pwait* 281)))
 
 (define (sys-fd-ready? fd)
   (if (< fd 0)
@@ -963,6 +969,21 @@
 (define (sys-getrandom buf len flags)
   (let ((bptr (%posix-buf-ptr buf)))
     (%to-fixnum (%raw-syscall (%to-raw *sys-getrandom*) bptr (%to-raw len) (%to-raw flags) 0 0 0))))
+
+;;; -----------------------------------------------------------------------
+;;; §6.14 / SRFI 18 Direct Linux epoll Syscalls (Issue #1120)
+;;; -----------------------------------------------------------------------
+
+(define (sys-epoll-create1 flags)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-epoll-create1*) (%to-raw flags) 0 0 0 0 0)))
+
+(define (sys-epoll-ctl epfd op fd event)
+  (let ((eptr (%posix-buf-ptr event)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-epoll-ctl*) (%to-raw epfd) (%to-raw op) (%to-raw fd) eptr 0 0))))
+
+(define (sys-epoll-pwait epfd events maxevents timeout-ms)
+  (let ((eptr (%posix-buf-ptr events)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-epoll-pwait*) (%to-raw epfd) eptr (%to-raw maxevents) (%to-raw timeout-ms) 0 0))))
 
 
 

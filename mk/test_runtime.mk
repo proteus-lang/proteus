@@ -1204,3 +1204,16 @@ s2.close()"; \
 			echo "  [PASS] M1 Dual Execution E2E: $$SRV -> PASS"'; \
 	done
 	@echo "PASS: test_srfi_19_27_m1 (4 modes + AOT ELF + M1 Dual Execution HTTP/1.1 Keep-Alive E2E)"
+
+test_srfi_18: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running SRFI 18 M:1 Green Threads & Epoll Suite (#1120) Across All 4 Interpreter Modes ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_srfi_18.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF SRFI 18 Suite (#1120) ==="
+	./build/proteus-modular --target=elf -o build/test_srfi_18_aot tests/srfi/test_srfi_18.scm
+	@out=$$(./build/test_srfi_18_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_18_aot -> $$out"; exit 1; }
+	@echo "PASS: test_srfi_18 (4 modes + AOT ELF)"

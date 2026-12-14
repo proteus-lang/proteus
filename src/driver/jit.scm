@@ -935,7 +935,10 @@
             sys-getsockname sys-getpeername sys-fcntl sys-open sys-close
             sys-newfstatat sys-fstat sys-getdents64 sys-mkdir sys-mkdirat
             sys-unlinkat sys-getcwd sys-chdir sys-getpid sys-nanosleep
-            sys-pipe sys-pipe2 sys-getrandom sys-clock-gettime-realtime sys-clock-gettime-monotonic
+            sys-pipe sys-pipe2 sys-getrandom sys-epoll-create1 sys-epoll-ctl sys-epoll-pwait
+            get-wind-chain set-wind-chain! %get-exception-handlers %set-exception-handlers!
+            %get-param-env %set-param-env! %clone-param-env
+            sys-clock-gettime-realtime sys-clock-gettime-monotonic
             string->number-core %number? %complex? %real? %rational? %integer?
             %exact? %inexact? %exact-integer? %eqv? %eval-equal? equal?
             cadddr cddddr caaar caadr cadar cdaar cdadr cddar list? symbol->string
