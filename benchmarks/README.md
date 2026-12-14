@@ -184,3 +184,15 @@ python3 benchmarks/verify_regression.py --strict
 python3 benchmarks/verify_regression.py --no-stats
 ```
 
+---
+
+## 8. DSN-38 ネットワークベンチマーク（TCP Echo / HTTP/1.1 Keep-Alive — Issue #1122）
+
+L4 TCP Echo（[minimal_echo_server.scm](../examples/tcp/minimal_echo_server.scm)）および L7 HTTP/1.1 Keep-Alive（[minimal_http_server.scm](../examples/http/minimal_http_server.scm)）について、Proteus インタプリタ群・AOT ELF と Erlang / Go / Rust / Python 標準ライブラリ実装を比較測定します：
+
+```bash
+python3 benchmarks/network/run_network_bench.py
+```
+
+最新の計測表と詳細分析は [network/RESULTS.md](network/RESULTS.md) および [BASELINE.md §19](BASELINE.md#19-dsn-38-ネットワークベンチマークtcp-echo--http11-keep-alive-vs-erlang--go--rust--python--issue-1122) を参照してください。
+

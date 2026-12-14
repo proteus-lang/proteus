@@ -469,3 +469,16 @@ graph TD
 | **`make BOOTSTRAP_JFLAG=-j4 test_aot` (全テスト + clean `.s`/`.o` Bootstrap)** | 34m07s (`2,047 s`) | **5m33s** (`333.22 s`) | **6.14×** | Phase 1〜7 + 8 モジュール `.s`/`.o`/ELF (`2bb79287...`) 完全一致 PASS |
 | **`make test_c99_e2e test_c99_pch_opt`** | 6m51s (PCH `30.86s` / `31.70s`) | **45 s** (PCH `4.34s` / `3.43s`) | **9.1×** | `test_c99_e2e` 47/47、`test_c99_pch_opt` 28/28 + E2E 18/18 PASS |
 | **`bin/proteus-cc` Lua 33 TU + E2E (`test_compile_lua.sh` / `test_lua_selfhost_e2e.sh`)** | `lua_proteus` `393,768 B` | **`393,768 B` (完全一致)** / `all.lua 0.490s (0.89x)` | **劣化ゼロ** | 11/11 smoke・171 checkpoints 一致・`vm_arith 0.87x` / `string 0.85x` / `table 0.95x` |
+
+---
+
+## 19. DSN-38 ネットワークベンチマーク（TCP Echo / HTTP/1.1 Keep-Alive vs Erlang / Go / Rust / Python — Issue #1122）
+
+- **Measurement Timestamp**: `2026-12-15`
+- **Harness & Full Report**: [network/RESULTS.md](network/RESULTS.md) / [network/run_network_bench.py](network/run_network_bench.py) ([Issue #1122](../docs/issues/closed/1000-1499/1122-benchmark-dsn38-tcp-http-examples-vs-erlang-go-rust-python.md))
+- **負荷条件**: `127.0.0.1` (`TCP_NODELAY`) 統一 Go 製負荷生成クライアント（`loadgen.go`）、ウォームアップ 300 ms + 5 × 1,000 ms 計測中央値。
+
+| Workload | Proteus AOT ELF | Proteus `vm` | Proteus `tiered` | Proteus `cng` / `trace` / `eval` | Rust 1.75.0 (-O) | Go 1.22.2 | Erlang OTP 25 | Python 3.12.3 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **L4 TCP Echo (64 B)** | **14,284.4 req/s** (`65.8 us`, `0.4 ms` 起動) | **14,419.4 req/s** (`68.9 us`) | **14,087.3 req/s** (`69.7 us`) | `13,866.3–13,945.4 req/s` | 15,505.8 req/s | 13,669.4 req/s | 12,185.6 req/s | 14,228.6 req/s |
+| **L7 HTTP/1.1 Keep-Alive** | **12,726.2 req/s** (`76.0 us`, **総合 1 位**) | **10,108.0 req/s** (`90.0 us`) | **9,939.0 req/s** (`90.4 us`) | `2,910.6–3,079.4 req/s` (`(import ...)` 経由 `eval` 滞在) | 12,163.8 req/s | 11,752.9 req/s | 12,141.9 req/s | 12,039.8 req/s |
