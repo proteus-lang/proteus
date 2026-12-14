@@ -82,11 +82,8 @@
 
 (define *cng-ssot-fallback-syms*
   '(define-syntax let-syntax letrec-syntax syntax-rules
-    define-values define-record-type
-    delay delay-force force case-lambda
-    zero? / numerator denominator
-    string-copy! utf8->string string->utf8 string-ref string-length
-    raise raise-continuable with-exception-handler file-error? guard))
+    define-values delay delay-force force
+    zero? / numerator denominator file-error?))
 
 (define (%cng-quoted-requires-ssot? x)
   (cond

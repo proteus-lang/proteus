@@ -35,13 +35,25 @@
   (and fuel (<= fuel 0)))
 
 (define (ctfe-step-fuel fuel)
-  (if (car *ctfe-fuel-elided-active*)
-      (let ((next (+ (car *ctfe-elided-steps*) 1)))
-        (set-car! *ctfe-elided-steps* next)
-        (if (> next *ctfe-elided-hard-limit*)
+  (if (and (car *core-anf-dynamic-eval-mode*) (car *proteus-fuel-limit*))
+      (let ((nrf (- (car *proteus-fuel-limit*) 1)))
+        (set-car! *proteus-fuel-limit* nrf)
+        (if (<= nrf 0)
             0
-            fuel))
-      (- fuel 1)))
+            (if (car *ctfe-fuel-elided-active*)
+                (let ((next (+ (car *ctfe-elided-steps*) 1)))
+                  (set-car! *ctfe-elided-steps* next)
+                  (if (> next *ctfe-elided-hard-limit*)
+                      0
+                      fuel))
+                (- fuel 1))))
+      (if (car *ctfe-fuel-elided-active*)
+          (let ((next (+ (car *ctfe-elided-steps*) 1)))
+            (set-car! *ctfe-elided-steps* next)
+            (if (> next *ctfe-elided-hard-limit*)
+                0
+                fuel))
+          (- fuel 1))))
 
 (define (ctfe-dec-fuel fuel)
   (if fuel

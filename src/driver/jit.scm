@@ -806,6 +806,14 @@
      (define-syntax string-ref
        (syntax-rules ()
          ((_ s i) (%utf8-string-ref s i))))
+     (define-syntax string-copy!
+       (syntax-rules ()
+         ((_ to at from)
+          (let ((f from)) (string-copy-range! to at f 0 (%utf8-string-length f))))
+         ((_ to at from start)
+          (let ((f from)) (string-copy-range! to at f start (%utf8-string-length f))))
+         ((_ to at from start end)
+          (string-copy-range! to at from start end))))
      (define-syntax map
        (syntax-rules ()
          ((_ f l1) (%r7rs-map f l1))
@@ -948,7 +956,8 @@
             string-downcase string-upcase string-foldcase
             string-ci=? string-ci<? string-ci<=? string-ci>? string-ci>=?
             string>? string<=? string>=? string-map string-for-each
-            %utf8-string-length %utf8-string-ref
+            %utf8-string-length %utf8-string-ref %utf8-invalidate-ascii-cache!
+            with-fuel-limit fuel-exhausted-error? *proteus-fuel-limit*
             char>? char<=? char>=? char-ci=? char-ci<? char-ci>? char-ci<=? char-ci>=?
             positive? negative? odd? even? abs
             vector-map vector-for-each make-list-fill string->utf8-range utf8->string-range
@@ -1047,9 +1056,8 @@
   (cond
     ((not (pair? x)) #f)
     ((eq? (car x) 'quote) #f)
-    ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules define-record-type
-                      delay delay-force with-exception-handler raise raise-continuable
-                      guard rationalize))
+    ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules
+                      delay delay-force rationalize))
      #t)
     ((and (memq (car x) '(let let* letrec letrec*))
           (pair? (cdr x))
@@ -1083,6 +1091,12 @@
                                               fuel-limit
                                               *core-anf-dynamic-depth-limit*)))))
                   (cond
+                    ((and (car *core-anf-dynamic-eval-mode*)
+                          (stage-csp-error? res)
+                          (eq? (stage-csp-error-reason res) 'ctfe-fuel-exhausted)
+                          (car *proteus-fuel-limit*)
+                          (<= (car *proteus-fuel-limit*) 0))
+                     (list '%jit-req-fuel-exhausted))
                     ((and fuel-limit
                           (stage-csp-error? res)
                           (eq? (stage-csp-error-reason res) 'ctfe-fuel-exhausted))
@@ -1092,6 +1106,9 @@
                     (else
                      (list '%jit-fallback))))))))
     (cond
+      ((and (pair? ssot-res) (eq? (car ssot-res) '%jit-req-fuel-exhausted))
+       (set-car! *proteus-fuel-limit* #f)
+       (%r7rs-raise (list 'fuel-exhausted-error 0)))
       ((and (pair? ssot-res) (eq? (car ssot-res) '%jit-fuel-exhausted))
        (cons *ssot-fuel-exhausted-token* (cadr ssot-res)))
       ((and (pair? ssot-res) (eq? (car ssot-res) '%jit-ok))
@@ -1474,9 +1491,8 @@
                 (or (and (pair? (car cs))
                          (%tiered-uses-dynamic-macro? (cdar cs) glob-env))
                     (cloop (cdr cs)))))))
-    ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules define-record-type
-                      delay delay-force with-exception-handler raise raise-continuable
-                      guard rationalize call/cc call-with-current-continuation))
+    ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules
+                      delay delay-force rationalize call/cc call-with-current-continuation))
      #t)
     ((and (symbol? (car x)) glob-env (%r7rs-env-find-macro glob-env (car x)))
      #t)

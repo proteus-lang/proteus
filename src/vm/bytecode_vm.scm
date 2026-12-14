@@ -189,6 +189,16 @@
   (set-car! (vector-ref vstate 6) 0)
   (error "proteus-vm: fuel limit exceeded" *vm-default-fuel*))
 
+(define (%vm-consume-request-fuel!)
+  (let ((rf (car *proteus-fuel-limit*)))
+    (if rf
+        (let ((nrf (- rf 1)))
+          (if (<= nrf 0)
+              (begin
+                (set-car! *proteus-fuel-limit* #f)
+                (%r7rs-raise (list 'fuel-exhausted-error 0)))
+              (set-car! *proteus-fuel-limit* nrf))))))
+
 (define (%vm-gref-miss! vstate ci glob-env)
   (let* ((sym (vector-ref (vector-ref vstate 1) ci))
          (cell (%r7rs-env-find-cell glob-env sym)))
@@ -241,7 +251,9 @@
                  ((k fill) (make-vector k fill)))
                (lambda (s) (%utf8-string-length s))
                (lambda (s i) (%utf8-string-ref s i))
-               (lambda (s i c) (string-set! s i c))
+               (lambda (s i c)
+                 (%utf8-invalidate-ascii-cache! s)
+                 (string-set! s i c))
                (lambda (bv) (bytevector-length bv))
                (lambda (bv i) (bytevector-u8-ref bv i))
                %eval-list
@@ -535,13 +547,16 @@
                       ;; 9: JMP [target-pc]
                       ((= op 9)
                        (let ((tgt (vector-ref code (+ pc 1))))
-                         (if (and (not unlimited-fuel?) (<= tgt pc))
-                             (let ((cur-f (vector-ref vstate 5)))
-                               (if cur-f
-                                   (let ((f (- cur-f 1)))
-                                     (if (<= f 0)
-                                         (%vm-fuel-exhausted! vstate)
-                                         (vector-set! vstate 5 f))))))
+                         (if (<= tgt pc)
+                             (begin
+                               (%vm-consume-request-fuel!)
+                               (if (not unlimited-fuel?)
+                                   (let ((cur-f (vector-ref vstate 5)))
+                                     (if cur-f
+                                         (let ((f (- cur-f 1)))
+                                           (if (<= f 0)
+                                               (%vm-fuel-exhausted! vstate)
+                                               (vector-set! vstate 5 f))))))))
                          (loop sp fp stack code loc-base tgt)))
                       ;; 10: JMPF [target-pc]
                       ((= op 10)
@@ -549,13 +564,16 @@
                          (if v
                              (loop (- sp 1) fp stack code loc-base (+ pc 2))
                              (let ((tgt (vector-ref code (+ pc 1))))
-                               (if (and (not unlimited-fuel?) (<= tgt pc))
-                                   (let ((cur-f (vector-ref vstate 5)))
-                                     (if cur-f
-                                         (let ((f (- cur-f 1)))
-                                           (if (<= f 0)
-                                               (%vm-fuel-exhausted! vstate)
-                                               (vector-set! vstate 5 f))))))
+                               (if (<= tgt pc)
+                                   (begin
+                                     (%vm-consume-request-fuel!)
+                                     (if (not unlimited-fuel?)
+                                         (let ((cur-f (vector-ref vstate 5)))
+                                           (if cur-f
+                                               (let ((f (- cur-f 1)))
+                                                 (if (<= f 0)
+                                                     (%vm-fuel-exhausted! vstate)
+                                                     (vector-set! vstate 5 f))))))))
                                (loop (- sp 1) fp stack code loc-base tgt)))))
                       ;; 11: CLOSURE [const-idx]
                       (else
@@ -571,6 +589,7 @@
                                (vector-set! gc-tick-box 0 0)
                                (gc-reclaim-if-over! 128))
                              (vector-set! gc-tick-box 0 t)))
+                       (%vm-consume-request-fuel!)
                        (if (not unlimited-fuel?)
                            (let ((cur-f (vector-ref vstate 5)))
                              (if cur-f
@@ -591,7 +610,7 @@
                                 (let ((arity (vm-proto-arity cproto)))
                                   (if (not (= argc arity))
                                       (error "proteus-vm: arity mismatch" (vm-proto-name cproto)))
-                                  (let* ((t1-entry (if has-tier1?
+                                  (let* ((t1-entry (if (and has-tier1? (not (car *proteus-fuel-limit*)))
                                                        (vm-proto-tier1-entry cproto)
                                                        'tier1-disabled))
                                          (t1-res
@@ -715,6 +734,7 @@
                             (error "proteus-vm: attempt to call non-procedure" callee)))))
                       ;; 13: TAILCALL [argc]
                       ((= op 13)
+                       (%vm-consume-request-fuel!)
                        (if (not unlimited-fuel?)
                            (let ((cur-f (vector-ref vstate 5)))
                              (if cur-f
@@ -733,7 +753,7 @@
                                   (let ((arity (vm-proto-arity cproto)))
                                     (if (not (= argc arity))
                                         (error "proteus-vm: arity mismatch" (vm-proto-name cproto)))
-                                    (let* ((t1-entry (if has-tier1?
+                                    (let* ((t1-entry (if (and has-tier1? (not (car *proteus-fuel-limit*)))
                                                          (vm-proto-tier1-entry cproto)
                                                          'tier1-disabled))
                                            (t1-res

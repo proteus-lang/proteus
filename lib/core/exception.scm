@@ -110,3 +110,18 @@
                      (set-car! *r7rs-handler-stack* cur)))))
             (raise (list 'error-object "exception handler returned from non-continuable raise" res))))
         (raise obj))))
+
+;; Per-request execution fuel isolation cell (#f = unlimited; integer > 0 = remaining steps)
+(define *proteus-fuel-limit* (cons #f '()))
+
+(define (fuel-exhausted-error? obj)
+  (and (pair? obj) (eq? (car obj) 'fuel-exhausted-error)))
+
+(define (with-fuel-limit n thunk)
+  (if (and n (or (not (integer? n)) (< n 0)))
+      (error "with-fuel-limit: expected #f or non-negative integer" n))
+  (let ((outer (car *proteus-fuel-limit*)))
+    (dynamic-wind
+      (lambda () (set-car! *proteus-fuel-limit* (if n n #f)))
+      thunk
+      (lambda () (set-car! *proteus-fuel-limit* outer)))))

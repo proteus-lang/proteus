@@ -1108,7 +1108,7 @@
     (cons 'string %eval-string)
     (cons 'string-length (lambda (s) (%utf8-string-length s)))
     (cons 'string-ref (lambda (s i) (%utf8-string-ref s i)))
-    (cons 'string-set! (lambda (s i c) (string-set! s i c)))
+    (cons 'string-set! (lambda (s i c) (%utf8-invalidate-ascii-cache! s) (string-set! s i c)))
     (cons 'string=? %eval-string=?)
     (cons 'string<? %eval-string<?)
     (cons 'string>? %eval-string>?)
@@ -2177,7 +2177,10 @@
     (cons '%clone-param-env (lambda (e) (%clone-param-env e)))
     (cons 'sys-clock-gettime-realtime (lambda () (sys-clock-gettime-realtime)))
     (cons 'gc-current-heap-bytes (lambda () (gc-current-heap-bytes)))
-    (cons 'sys-clock-gettime-monotonic (lambda () (sys-clock-gettime-monotonic)))))
+    (cons 'sys-clock-gettime-monotonic (lambda () (sys-clock-gettime-monotonic)))
+    (cons 'with-fuel-limit (lambda (n thunk) (with-fuel-limit n thunk)))
+    (cons 'fuel-exhausted-error? (lambda (obj) (fuel-exhausted-error? obj)))
+    (cons '%utf8-invalidate-ascii-cache! (lambda (s) (%utf8-invalidate-ascii-cache! s)))))
 
 (define (%eval-import-sets! isets env)
   (if (not (%r7rs-env-mutable? env))
@@ -2674,6 +2677,15 @@
     (else datum)))
 
 (define (%eval-core expr lex-env dyn-env)
+  (if (pair? expr)
+      (let ((rf (car *proteus-fuel-limit*)))
+        (if rf
+            (let ((nrf (- rf 1)))
+              (if (<= nrf 0)
+                  (begin
+                    (set-car! *proteus-fuel-limit* #f)
+                    (%r7rs-raise (list 'fuel-exhausted-error 0)))
+                  (set-car! *proteus-fuel-limit* nrf))))))
   (cond
     ;; 1. Self-evaluating literals
     ((or (number? expr) (boolean? expr) (char? expr) (string? expr) (bytevector? expr) (vector? expr) (null? expr))

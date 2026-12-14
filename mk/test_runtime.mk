@@ -1217,3 +1217,22 @@ test_srfi_18: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_
 	@out=$$(./build/test_srfi_18_aot | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_18_aot -> $$out"; exit 1; }
 	@echo "PASS: test_srfi_18 (4 modes + AOT ELF)"
+
+test_eval_fallback_and_fuel: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running Eval Fallback Elimination & ASCII O(1) Suite (#1121) Across All 4 Modes ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/jit/test_eval_fallback_and_fuel.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Running Request-Scoped (with-fuel-limit) Infinite-Loop Isolation Suite (#1121) ==="
+	@for cmd in "./bin/proteus --mode=tiered --fuel unlimited" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-vm --fuel unlimited"; do \
+		out=$$($$cmd -e '(import (scheme base) (scheme write)) (let ((r1 (guard (ex ((fuel-exhausted-error? ex) (quote timed-out)) (else (quote other))) (with-fuel-limit 500 (lambda () (let lp ((i 0)) (lp (+ i 1)))))))) (let ((r2 (with-fuel-limit 2000 (lambda () (+ 40 2))))) (display (list r1 r2)) (newline)))' | tail -n 1); \
+		test "$$out" = "(timed-out 42)" || { echo "FAIL fuel isolation: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] fuel isolation: $$cmd -> $$out"; \
+	done
+	@echo "=== Compiling & Running AOT ELF Suite (#1121) ==="
+	./build/proteus-modular --target=elf -o build/test_eval_fallback_and_fuel_aot tests/jit/test_eval_fallback_and_fuel.scm
+	@out=$$(timeout 10 ./build/test_eval_fallback_and_fuel_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_eval_fallback_and_fuel_aot -> $$out"; exit 1; }
+	@echo "PASS: test_eval_fallback_and_fuel (4 modes + fuel isolation + AOT ELF)"
