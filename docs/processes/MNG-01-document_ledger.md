@@ -16,7 +16,7 @@
   - ファイル名自体に管理番号を持ち、システム全体の要求・高位設計・統治・課題履歴を管理します。
   - **`MNG-XX` (`docs/processes/`)**: 文書管理台帳、開発・監査プロセス規範。
   - **`REQ-XX` (`docs/requirements/`)**: システム要求事項定義書（`REQ-01`）・主要機能マスター一覧（`REQ-02`）（WHAT / WHY）。
-  - **`DSN-XX` (`docs/designs/`)**: サブシステム別高位アーキテクチャ設計仕様書（`DSN-33*`, `DSN-37`）（HLD）。
+  - **`DSN-XX` (`docs/designs/`)**: サブシステム別高位アーキテクチャ設計仕様書（`DSN-33*`, `DSN-37`, `DSN-38`）（HLD）。
   - **`ISS` (`docs/issues/`)**: Issue 台帳（`README.md`）および番号バケット別クローズアーカイブ（`closed/0001-0499/`, `0500-0999/`, `1000-1499/`）。
 
 - **系統 B: 役割プレフィックス管理の技術・運用文書 (`spec_*`, `guide_*`, `ref_*`, `benchmarks/`)**
@@ -75,6 +75,7 @@
 | **[DSN-33-46]** 内蔵証明検証器 (Axiom) & 関係等価性検証 | [designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md](../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md) | Axiom TCB カーネル、BV ソルバ / LRAT チェッカー分離、分離論理・等価性証明検証。 | AUD, SEC, PLC, QA | AUD, SA | Axiom 証明器・TCB 監査仕様改訂時 |
 | **[DSN-33-47]** Gauche C コードベースコンパイル & クロスブートストラップ | [designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md](../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) | `proteus-cc` による Gauche 0.9.15 C コードベースコンパイル検証およびクロスブートストラップ。 | PLC, SWD, SM, STR | PLC, SA | Gauche C99 コンパイル統合改訂時 |
 | **[DSN-37]** Synapse 二面並行処理ランタイム & AOT パイプライン | [designs/DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md](../designs/DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md) | R7RS 制御面とアフィン計算面の二面分離、M:N ワークスティーリング、`io_uring`/`kqueue` OSAL。 | NET, PLC, SWD, EMB | NET, SA | Synapse 並行ランタイム改訂時 |
+| **[DSN-38]** TCP / HTTP サーバ ＆ Zero-libc ネットワーク基盤アーキテクチャ | [designs/DSN-38-proteus_http_server_and_network_runtime_architecture.md](../designs/DSN-38-proteus_http_server_and_network_runtime_architecture.md) | インタプリタ群 ＆ AOT コンパイラ共通（Single-Source Dual Execution）の L4 TCP / L7 HTTP 分離アーキテクチャ、3 段階ロードマップ（R7RS/SRFI → `epoll`/M:1 ファイバ/TCP・HTTP 層 → 実 `io_uring`/M:N GC・TLS/FFI）、および `examples/tcp/`・`examples/http/` 設計。 | NET, PLC, SWD, SEC, EMB | NET, SA, PM | ネットワーク・SRFI 106/170・TCP/HTTP 基盤改訂時 |
 
 ### 2.4 系統 B-1: 技術仕様・運用ガイド・規格リファレンス (`docs/*.md`)
 
@@ -113,7 +114,7 @@ flowchart LR
     end
 
     subgraph TrackA_DSN ["系統 A: DSN 層 (High-Level HOW)"]
-        D1["DSN-33 (包括総則) / DSN-37"]
+        D1["DSN-33 (包括総則) / DSN-37 / DSN-38"]
         D2["DSN-33-11〜47 (サブシステム設計)"]
     end
 
@@ -138,7 +139,7 @@ flowchart LR
 ### 3.1 各系統の責務境界
 1. **系統 A（番号管理）**:
    - `REQ-01` / `REQ-02`: 達成すべき目的・機能/非機能要求と RTM（WHAT / WHY）。コード詳細は書かない。
-   - `DSN-33*` / `DSN-37`: サブシステム分割・データフロー・アルゴリズム選定（High-Level HOW）。
+   - `DSN-33*` / `DSN-37` / `DSN-38`: サブシステム分割・データフロー・アルゴリズム選定（High-Level HOW）。
    - `docs/issues/`: `.agents/AGENTS.md` §3 に基づく全変更の追跡記録と `closed/` バケットアーカイブ。
 2. **系統 B（役割プレフィックス管理）**:
    - `docs/spec_*.md`: コード・テストが直接検証する形式契約（`spec_nanopass.md`, `spec_lir.md` はジェネレータ出力を正とする）。
