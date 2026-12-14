@@ -1253,3 +1253,28 @@ test_cng_import_no_fallback: bin/proteus bin/proteus-cng bin/proteus-vm compiler
 	@out=$$(timeout 10 ./build/test_cng_import_no_fallback_aot | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_cng_import_no_fallback_aot -> $$out"; exit 1; }
 	@echo "PASS: test_cng_import_no_fallback (4 modes + CNG native stats + AOT ELF)"
+
+test_tiered_tier1_srfi_promotion: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running Tiered JIT Tier-1 Promotion Suite (#1124) Across All 4 Modes + AOT ELF ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/jit/test_tiered_tier1_srfi_promotion.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Verifying --mode=tiered --stats Promotes & Dispatches Native Tier-1 Slabs ==="
+	@tier_err=$$(./bin/proteus --mode=tiered --stats tests/jit/test_tiered_tier1_srfi_promotion.scm 2>&1 >/dev/null); \
+	echo "$$tier_err" | grep -q 'promotions=[1-9][0-9]*' || { echo "FAIL: zero Tier-1 promotions ($$tier_err)"; exit 1; }; \
+	echo "$$tier_err" | grep -q 'dispatches=[1-9][0-9]*' || { echo "FAIL: zero Tier-1 dispatches ($$tier_err)"; exit 1; }; \
+	echo "$$tier_err" | grep -q 'code-bytes=[1-9][0-9]*' || { echo "FAIL: zero Tier-1 code-bytes ($$tier_err)"; exit 1; }; \
+	echo "  [PASS] Tier-1 native promotion verified ($$tier_err)"
+	@echo "=== Verifying Global Redefinition Invalidation & Higher-Order Guard (#1124) ==="
+	@redef_out=$$(./bin/proteus --mode=tiered -e '(import (scheme base) (scheme write)) (define (h x) (+ x 1)) (define (c x) (+ (h x) 10)) (let lp ((i 0)) (if (< i 48) (begin (c i) (lp (+ i 1))))) (define pre (c 5)) (set! h (lambda (x) (+ x 100))) (define post (c 5)) (display (list pre post)) (newline)' | tail -n 1); \
+	test "$$redef_out" = "(16 115)" || { echo "FAIL redef invalidation: $$redef_out"; exit 1; }; \
+	ho_out=$$(./bin/proteus --mode=tiered -e '(import (scheme base) (scheme write)) (define (h x) (+ x 1)) (define (c xs) (map h xs)) (define sum 0) (let lp ((i 0)) (if (< i 48) (begin (set! sum (+ sum (car (c (list i))))) (lp (+ i 1))))) (display sum) (newline)' | tail -n 1); \
+	test "$$ho_out" = "1176" || { echo "FAIL higher-order guard: $$ho_out"; exit 1; }; \
+	echo "  [PASS] redef invalidation=(16 115), higher-order guard=1176"
+	@echo "=== Compiling & Running AOT ELF Suite (#1124) ==="
+	./build/proteus-modular --target=elf -o build/test_tiered_tier1_srfi_promotion_aot tests/jit/test_tiered_tier1_srfi_promotion.scm
+	@out=$$(timeout 10 ./build/test_tiered_tier1_srfi_promotion_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_tiered_tier1_srfi_promotion_aot -> $$out"; exit 1; }
+	@echo "PASS: test_tiered_tier1_srfi_promotion (4 modes + Tier-1 stats + AOT ELF)"

@@ -1195,8 +1195,25 @@
                               (cons (list g (list 'cdr (list '%cng-env-ref idx)))
                                     acc))))))))))
 
+(define *cng-tier1-unsafe-host-externs*
+  '(eval apply load call/cc call-with-current-continuation dynamic-wind
+    raise raise-continuable with-exception-handler error
+    map for-each string-map string-for-each vector-map vector-for-each
+    call-with-port call-with-socket call-with-input-file call-with-output-file
+    with-input-from-file with-output-to-file with-fuel-limit
+    make-thread thread-start! thread-yield! thread-sleep! thread-join!
+    thread-terminate! green-wait-fd-readable! green-wait-fd-writable!
+    make-mutex mutex-lock! mutex-unlock!))
+
+(define (%cng-tier1-safe-host-extern? sym val)
+  (and (symbol? sym)
+       (procedure? val)
+       (not (vm-closure? val))
+       (host-extern-symbol? sym)
+       (not (memq sym *cng-tier1-unsafe-host-externs*))))
+
 (define (%cng-collect-tier1-closure fname params body callees allocs? has-loop? gvars glob-env)
-  (let ((max-nodes (if has-loop? 300 180))
+  (let ((max-nodes (if has-loop? 480 360))
         (max-fns (if has-loop? 8 6)))
     (if (null? callees)
         (let ((sz (%cng-ast-size-bounded body max-nodes)))
@@ -1231,10 +1248,9 @@
                        (let* ((c (car work))
                               (cell (%r7rs-env-find-cell glob-env c))
                               (val (if (pair? cell) (cdr cell) #f)))
-                         (if (not (and (pair? cell)
-                                       (vm-closure? val)
-                                       (null? (vm-closure-env val))))
-                             #f
+                         (if (and (pair? cell)
+                                  (vm-closure? val)
+                                  (null? (vm-closure-env val)))
                              (let* ((cproto (vm-closure-proto val))
                                     (cmeta (vm-proto-tier1-meta cproto)))
                                (if (not (and (pair? cmeta)
@@ -1259,7 +1275,16 @@
                                               (+ fn-count 1)
                                               next-nodes
                                               (or any-allocs? calloc?)
-                                              next-gvars))))))))))))))))
+                                              next-gvars)))))
+                             (if (and (pair? cell) (%cng-tier1-safe-host-extern? c val))
+                                 (bfs (cdr work)
+                                      (cons c seen)
+                                      bindings
+                                      fn-count
+                                      node-count
+                                      #t
+                                      all-gvars)
+                                 #f))))))))))))
 
 (define (%cng-finish-tier1-alloc! slab-r12-ptr hcur-addr hend-addr)
   (let* ((nr12 (%raw-load slab-r12-ptr 0))

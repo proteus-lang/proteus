@@ -14,31 +14,31 @@
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Rust 1.75.0 (-O) | external | 15,406.0 | 65.2 | 80.6 | 99.2 | 0.7 | 2.1 | PASS |
-| Proteus AOT ELF | proteus-aot | 14,601.5 | 66.4 | 87.2 | 107.8 | 0.5 | 6.6 | PASS |
-| Python 3.12.3 | external | 14,546.8 | 68.8 | 86.2 | 107.3 | 19.3 | 11.2 | PASS |
-| Proteus vm | proteus-interp | 14,525.5 | 68.5 | 87.1 | 107.9 | 2.0 | 7.6 | PASS |
-| Proteus cng | proteus-interp | 14,366.9 | 67.0 | 87.8 | 105.3 | 28.0 | 15.4 | PASS |
-| Proteus tiered | proteus-interp | 13,997.3 | 69.8 | 89.7 | 109.0 | 3.9 | 11.4 | PASS |
-| Proteus trace | proteus-interp | 13,536.5 | 69.6 | 91.7 | 113.5 | 22.2 | 16.7 | PASS |
-| Proteus eval | proteus-interp | 13,535.9 | 71.0 | 90.2 | 111.0 | 24.9 | 16.5 | PASS |
-| Go 1.22.2 | external | 13,313.0 | 73.2 | 98.1 | 117.6 | 6.2 | 4.1 | PASS |
-| Erlang OTP 25 | external | 10,119.8 | 93.6 | 135.5 | 159.7 | 123.6 | 48.7 | PASS |
+| Rust 1.75.0 (-O) | external | 15,581.5 | 65.0 | 81.1 | 100.3 | 0.8 | 2.1 | PASS |
+| Proteus AOT ELF | proteus-aot | 15,577.8 | 65.1 | 80.2 | 98.2 | 0.4 | 6.6 | PASS |
+| Python 3.12.3 | external | 15,129.5 | 65.9 | 83.9 | 105.2 | 19.1 | 11.2 | PASS |
+| Proteus vm | proteus-interp | 15,054.0 | 66.0 | 85.3 | 107.0 | 1.3 | 7.6 | PASS |
+| Proteus cng | proteus-interp | 14,855.5 | 65.4 | 83.2 | 102.9 | 26.0 | 15.4 | PASS |
+| Proteus tiered | proteus-interp | 14,572.5 | 66.0 | 88.7 | 110.8 | 3.7 | 11.3 | PASS |
+| Go 1.22.2 | external | 14,293.7 | 71.7 | 92.1 | 108.4 | 7.2 | 4.1 | PASS |
+| Proteus trace | proteus-interp | 14,095.4 | 68.3 | 87.7 | 112.3 | 30.3 | 16.7 | PASS |
+| Proteus eval | proteus-interp | 14,033.9 | 68.6 | 87.5 | 108.9 | 25.8 | 16.7 | PASS |
+| Erlang OTP 25 | external | 13,777.3 | 71.7 | 88.5 | 125.3 | 110.1 | 48.4 | PASS |
 
 ## 3. L7 HTTP/1.1 Keep-Alive (`GET /health` -> `200 OK`, RFC 9110 `Date`, `Content-Length: 3`)
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Rust 1.75.0 (-O) | external | 13,149.3 | 73.5 | 104.9 | 139.7 | 0.6 | 2.1 | PASS |
-| Proteus cng | proteus-interp | 11,862.2 | 78.9 | 103.4 | 137.1 | 67.0 | 17.4 | PASS |
-| Proteus AOT ELF | proteus-aot | 11,781.4 | 79.8 | 119.1 | 160.7 | 0.7 | 7.0 | PASS |
-| Python 3.12.3 | external | 11,382.5 | 84.2 | 120.6 | 153.3 | 25.2 | 13.1 | PASS |
-| Go 1.22.2 | external | 10,200.3 | 88.7 | 160.7 | 202.2 | 7.8 | 8.9 | PASS |
-| Erlang OTP 25 | external | 10,145.6 | 88.9 | 152.7 | 181.5 | 139.4 | 54.1 | PASS |
-| Proteus vm | proteus-interp | 10,034.2 | 90.1 | 137.0 | 167.8 | 2.2 | 7.7 | PASS |
-| Proteus tiered | proteus-interp | 9,413.0 | 95.7 | 142.6 | 175.0 | 4.7 | 12.0 | PASS |
-| Proteus eval | proteus-interp | 2,969.3 | 305.3 | 399.1 | 1300.3 | 86.0 | 20.3 | PASS |
-| Proteus trace | proteus-interp | 2,927.1 | 312.1 | 405.8 | 1320.9 | 97.8 | 20.3 | PASS |
+| Rust 1.75.0 (-O) | external | 14,351.3 | 69.9 | 89.0 | 109.8 | 0.6 | 2.2 | PASS |
+| Proteus AOT ELF | proteus-aot | 12,776.6 | 76.1 | 99.4 | 126.0 | 0.5 | 6.9 | PASS |
+| Proteus cng | proteus-interp | 12,257.7 | 77.3 | 100.5 | 134.7 | 71.2 | 17.4 | PASS |
+| Erlang OTP 25 | external | 12,253.6 | 78.2 | 101.9 | 127.2 | 117.7 | 53.6 | PASS |
+| Go 1.22.2 | external | 12,136.3 | 80.9 | 107.8 | 129.3 | 7.2 | 9.2 | PASS |
+| Python 3.12.3 | external | 12,108.6 | 79.1 | 103.5 | 138.3 | 25.0 | 13.1 | PASS |
+| Proteus tiered | proteus-interp | 10,780.8 | 81.0 | 129.3 | 185.3 | 4.8 | 15.4 | PASS |
+| Proteus vm | proteus-interp | 8,968.7 | 100.8 | 167.0 | 215.9 | 2.6 | 7.6 | PASS |
+| Proteus eval | proteus-interp | 2,913.6 | 312.3 | 405.5 | 1340.3 | 104.1 | 20.2 | PASS |
+| Proteus trace | proteus-interp | 2,829.5 | 326.2 | 410.3 | 1366.3 | 125.9 | 20.2 | PASS |
 
 ## 4. Observations
 - All targets ran against the identical compiled loopback driver (`loadgen`) using standard library networking primitives only.

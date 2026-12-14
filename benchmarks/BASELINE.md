@@ -490,3 +490,11 @@ graph TD
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L4 TCP Echo (64 B)** | **14,366.9 req/s** (`67.0 us`) | 14,601.5 req/s | 14,525.5 req/s | 13,997.3 req/s | 13,536.5 / 13,535.9 req/s | 15,406.0 req/s | 14,546.8 req/s | 13,313.0 req/s | 10,119.8 req/s |
 | **L7 HTTP/1.1 Keep-Alive** | **11,862.2 req/s** (`78.9 us`, **対基準 4.08×**) | 11,781.4 req/s | 10,034.2 req/s | 9,413.0 req/s | 2,927.1 / 2,969.3 req/s | 13,149.3 req/s | 11,382.5 req/s | 10,200.3 req/s | 10,145.6 req/s |
+
+### Issue #1124 完了後再計測（`--mode=tiered` Tier-1 JIT 昇格拡大 — `2026-12-15`）
+- **対象 Issue**: [Issue #1124](../docs/issues/closed/1000-1499/1124-expand-tiered-jit-tier1-promotion-for-bytevector-string-and-srfi.md)（`*vm-tier1-alloc-prims*` 拡充 ＋ `%cng-tier1-safe-host-extern?` ホスト外部手続き昇格解禁）
+
+| Workload | Proteus `tiered` (修正後) | Proteus `cng` | Proteus AOT ELF | Proteus `vm` | Proteus `trace` / `eval` | Rust 1.75.0 (-O) | Erlang OTP 25 | Go 1.22.2 | Python 3.12.3 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **L4 TCP Echo (64 B)** | **14,572.5 req/s** (`66.0 us`) | 14,855.5 req/s | 15,577.8 req/s | 15,054.0 req/s | 14,095.4 / 14,033.9 req/s | 15,581.5 req/s | 13,777.3 req/s | 14,293.7 req/s | 15,129.5 req/s |
+| **L7 HTTP/1.1 Keep-Alive** | **10,780.8 req/s** (`81.0 us`, **対 `vm` +20.2%**) | 12,257.7 req/s | 12,776.6 req/s | 8,968.7 req/s | 2,829.5 / 2,913.6 req/s | 14,351.3 req/s | 12,253.6 req/s | 12,136.3 req/s | 12,108.6 req/s |

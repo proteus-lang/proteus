@@ -594,7 +594,14 @@
     bitwise-and bitwise-ior bitwise-xor bitwise-not arithmetic-shift
     fx+ fx- fx* symbol->integer))
 
-(define *vm-tier1-alloc-prims* '(cons list symbol->string))
+(define *vm-tier1-alloc-prims*
+  '(cons list symbol->string
+    make-bytevector bytevector bytevector-u8-set! bytevector-copy bytevector-copy!
+    bytevector-append utf8->string string->utf8
+    make-string string string-set! string-append substring string-copy
+    number->string string->number list->string string->list
+    append reverse make-vector vector vector-set! vector-copy
+    list->vector vector->list))
 
 (define (%vm-tier1-remove-syms sym-list drop-list)
   (let loop ((xs sym-list) (acc '()))
