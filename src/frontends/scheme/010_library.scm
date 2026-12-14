@@ -24,6 +24,16 @@
            (and (eq? (car name) 'proteus)
                 (memq (cadr name) '(base core native proof))))))
 
+;;; Libraries whose core implementations are already baked into proteus_stdlib*.o
+(define (aot-stdlib-baked-library-name? name)
+  (and (pair? name)
+       (pair? (cdr name))
+       (null? (cddr name))
+       (or (and (eq? (car name) 'scheme)
+                (memq (cadr name) '(hash-table list comparator format sort bitwise box ephemeron)))
+           (and (eq? (car name) 'srfi)
+                (memq (cadr name) '(1 28 48 69 95 111 124 125 128 132 151))))))
+
 ;;; Convert library name list e.g. (math matrix) to prefix string "math_matrix__"
 (define (library-name->prefix-str lib-name)
   (let loop ((rest lib-name) (acc "__lib_"))
@@ -191,17 +201,69 @@
             #f)
         path)))
 
+(define (aot-split-slash-segments s)
+  (let ((len (string-length s)))
+    (let loop ((start 0) (i 0) (acc '()))
+      (cond
+        ((>= i len)
+         (let ((seg (substring s start len)))
+           (reverse (if (= (string-length seg) 0) acc (cons seg acc)))))
+        ((char=? (string-ref s i) #\/)
+         (let ((seg (substring s start i)))
+           (loop (+ i 1) (+ i 1) (if (= (string-length seg) 0) acc (cons seg acc)))))
+        (else
+         (loop start (+ i 1) acc))))))
+
+(define (aot-join-slash-segments segs)
+  (let loop ((xs segs) (acc ""))
+    (if (null? xs)
+        acc
+        (loop (cdr xs)
+              (if (= (string-length acc) 0)
+                  (car xs)
+                  (string-append acc "/" (car xs)))))))
+
+(define (aot-normalize-relative-join parent-dir rel-path)
+  (if (or (not (string? rel-path))
+          (= (string-length rel-path) 0)
+          (char=? (string-ref rel-path 0) #\/))
+      #f
+      (let* ((base-segs (aot-split-slash-segments parent-dir))
+             (rel-segs (aot-split-slash-segments rel-path)))
+        (let loop ((cur (reverse base-segs)) (rem rel-segs))
+          (cond
+            ((null? rem)
+             (aot-join-slash-segments (reverse cur)))
+            ((string=? (car rem) ".")
+             (loop cur (cdr rem)))
+            ((string=? (car rem) "..")
+             (if (null? cur)
+                 #f
+                 (loop (cdr cur) (cdr rem))))
+            (else
+             (loop (cons (car rem) cur) (cdr rem))))))))
+
 (define (resolve-include-path path)
-  (if (path-traversal? path)
-      (error "include: path traversal outside allowed directory rejected" path)
-      (let ((stack (car *include-path-stack*)))
-        (if (and (pair? stack) (not (string=? (extract-dir-path (car stack)) "")))
-            (let* ((parent-dir (extract-dir-path (car stack)))
-                   (relative-path (string-append parent-dir path)))
-              (if (file-exists? relative-path)
-                  relative-path
-                  (find-included-file path)))
-            (find-included-file path)))))
+  (let ((stack (car *include-path-stack*)))
+    (if (and (path-traversal? path)
+             (pair? stack)
+             (not (string=? (extract-dir-path (car stack)) "")))
+        (let* ((parent-dir (extract-dir-path (car stack)))
+               (norm (aot-normalize-relative-join parent-dir path)))
+          (if (not norm)
+              (error "include: path traversal outside allowed directory rejected" path)
+              (if (file-exists? norm)
+                  norm
+                  (find-included-file norm))))
+        (if (path-traversal? path)
+            (error "include: path traversal outside allowed directory rejected" path)
+            (if (and (pair? stack) (not (string=? (extract-dir-path (car stack)) "")))
+                (let* ((parent-dir (extract-dir-path (car stack)))
+                       (relative-path (string-append parent-dir path)))
+                  (if (file-exists? relative-path)
+                      relative-path
+                      (find-included-file path)))
+                (find-included-file path))))))
 
 ;;; Case-Folding helper for include-ci (R7RS Section 4.1.7)
 (define (char-downcase-ascii c)
@@ -334,6 +396,21 @@
 ;;; 3. Import-Set Resolution & Name Mapping
 ;;; -----------------------------------------------------------------------
 
+;;; Convert library name list e.g. (math custom) to "math/custom.sld"
+(define (library-name->rel-sld-path lib-name)
+  (let loop ((rest lib-name) (acc ""))
+    (if (null? rest)
+        (string-append acc ".sld")
+        (let* ((elem (car rest))
+               (part (cond
+                       ((symbol? elem) (symbol->string elem))
+                       ((number? elem) (number->string elem))
+                       (else "sub"))))
+          (loop (cdr rest)
+                (if (= (string-length acc) 0)
+                    part
+                    (string-append acc "/" part)))))))
+
 ;;; Convert library name list e.g. (proteus synapse arena) to "lib/proteus/synapse/arena.sld"
 (define (library-name->sld-path lib-name)
   (let loop ((rest lib-name) (acc "lib"))
@@ -348,18 +425,27 @@
 
 ;;; Attempt to locate and parse an external .sld file for lib-name
 (define (try-load-external-library lib-name)
-  (let* ((sld-rel (library-name->sld-path lib-name))
-         (resolved (find-included-file sld-rel)))
+  (let* ((rel-direct (library-name->rel-sld-path lib-name))
+         (cand-direct (find-included-file rel-direct))
+         (resolved
+          (if (file-exists? cand-direct)
+              cand-direct
+              (find-included-file (library-name->sld-path lib-name)))))
     (if (not (file-exists? resolved))
         #f
         (let ((forms (slurp-single-file resolved)))
+          (set-car! *include-path-stack* (cons resolved (car *include-path-stack*)))
           (let loop ((fs forms))
             (if (null? fs)
-                #f
+                (begin
+                  (set-car! *include-path-stack* (cdr (car *include-path-stack*)))
+                  #f)
                 (let ((f (strip-source-loc (car fs))))
                   (if (and (define-library-form? f)
                            (equal? (cadr f) lib-name))
-                      (parse-define-library-form f)
+                      (let ((rec (parse-define-library-form f)))
+                        (set-car! *include-path-stack* (cdr (car *include-path-stack*)))
+                        rec)
                       (loop (cdr fs))))))))))
 
 ;;; Lookup library record in registry, or lazily load from .sld if available
@@ -538,6 +624,18 @@
             (else
              (loop (cdr rest) acc)))))))
 
+(define (extract-syntax-names-in-body body-forms)
+  (let loop ((rest body-forms) (acc '()))
+    (if (null? rest)
+        (reverse acc)
+        (let ((form (strip-source-loc (car rest))))
+          (if (and (pair? form)
+                   (eq? (car form) 'define-syntax)
+                   (pair? (cdr form))
+                   (symbol? (cadr form)))
+              (loop (cdr rest) (cons (cadr form) acc))
+              (loop (cdr rest) acc))))))
+
 ;;; Flatten a library definition into a sequence of namespaced top-level forms
 ;;; Returns (values internal-defs export-aliases)
 ;;; where export-aliases is ((<exported-public-name> . <namespaced-internal-name>) ...)
@@ -546,9 +644,12 @@
          (prefix-str (library-name->prefix-str lib-name))
          (exports (lib-rec-exports lib-rec)) ; list of (internal-orig . exported-public)
          (body (lib-rec-body lib-rec))
-         (defined-names (extract-defined-names-in-body body)))
+         (syntax-names (extract-syntax-names-in-body body))
+         (defined-names
+          (filter (lambda (name) (not (memq name syntax-names)))
+                  (extract-defined-names-in-body body))))
 
-    ;; Build substitution mapping for ALL defined names:
+    ;; Build substitution mapping for ALL defined value names:
     ;; orig-name -> <prefix-str>_orig-name
     (let* ((subst
             (map (lambda (name)
@@ -557,6 +658,9 @@
            ;; Transform the body forms with the substitution mapping
            (renamed-body
             (map (lambda (f) (alpha-rename-expr f subst)) body))
+           ;; Export aliases only for value bindings (syntax stays top-level macro)
+           (value-exports
+            (filter (lambda (e) (not (memq (car e) syntax-names))) exports))
            ;; Build export alias mapping: (exported-public . namespaced-internal-name)
            (export-aliases
             (map (lambda (e)
@@ -565,7 +669,7 @@
                           (entry (assq internal-orig subst))
                           (namespaced-name (if entry (cdr entry) internal-orig)))
                      (cons exported-public namespaced-name)))
-                 exports)))
+                 value-exports)))
       (cons renamed-body export-aliases))))
 
 ;;; -----------------------------------------------------------------------
@@ -614,7 +718,21 @@
                                    (sym-map (cdr res)))
                               (if (or (null? lib-name) (builtin-library-name? lib-name))
                                   (loop-isets (cdr isets) cur-inst cur-aliases acc-forms)
-                                  (let* ((already-inst (assoc lib-name cur-aliases))
+                                  (if (aot-stdlib-baked-library-name? lib-name)
+                                      (let* ((ren-bindings
+                                              (filter (lambda (b) (pair? b))
+                                                      (map (lambda (entry)
+                                                             (let ((exp-name (car entry))
+                                                                   (loc-name (cdr entry)))
+                                                               (if (eq? exp-name loc-name)
+                                                                   #f
+                                                                   (list 'define loc-name exp-name))))
+                                                           sym-map))))
+                                        (loop-isets (cdr isets)
+                                                    cur-inst
+                                                    cur-aliases
+                                                    (append (reverse ren-bindings) acc-forms)))
+                                      (let* ((already-inst (assoc lib-name cur-aliases))
                                          (inst-info
                                           (if already-inst
                                               (cons (car already-inst) (cdr already-inst))
@@ -647,7 +765,7 @@
                                                 updated-inst
                                                 updated-aliases
                                                 (append (reverse valid-bindings)
-                                                        (append (reverse new-defs) acc-forms))))))))
+                                                        (append (reverse new-defs) acc-forms)))))))))
                       ;; Normal non-import form
                       (loop-expand (cdr fs)
                                    instantiated-libs

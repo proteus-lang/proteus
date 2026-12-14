@@ -1577,6 +1577,8 @@
           (%vm-compile-seq cs (%eval-expand-cond-expand (cdr expr)) lex tail? glob-env))
 
          ((eq? head 'import)
+          (if (and glob-env (%r7rs-env-mutable? glob-env))
+              (%eval-import-sets! (cdr expr) glob-env))
           (%vm-emit-const! cs (if #f #f)))
 
          ((eq? head 'define-syntax)
@@ -1956,15 +1958,21 @@
                 (loop (append (%vm-flatten-top-begins (cdr f)) (cdr fs)) rev cnt)
                 (if (%vm-uses-dynamic-macro? f glob-env)
                     (begin
-                      (if (and (pair? f) (eq? (car f) 'define-syntax))
+                      (if (and (pair? f) (memq (car f) '(define-syntax import)))
                           (eval f glob-env))
                       (loop (cdr fs)
                             (cons (list 'ev (%ubc-encode-datum f 0)) rev)
                             (+ cnt 1)))
-                    (let ((proto (vm-compile-form f glob-env)))
-                      (loop (cdr fs)
-                            (cons (list 'bc (%ubc-encode-proto proto 0)) rev)
-                            (+ cnt 1))))))))))
+                    (if (and (pair? f) (eq? (car f) 'import))
+                        (begin
+                          (vm-compile-form f glob-env)
+                          (loop (cdr fs)
+                                (cons (list 'ev (%ubc-encode-datum f 0)) rev)
+                                (+ cnt 1)))
+                        (let ((proto (vm-compile-form f glob-env)))
+                          (loop (cdr fs)
+                                (cons (list 'bc (%ubc-encode-proto proto 0)) rev)
+                                (+ cnt 1)))))))))))
 
 (define (%vm-emit-ubc! forms out-path glob-env)
   (let* ((entries (%ubc-compile-entries forms glob-env))

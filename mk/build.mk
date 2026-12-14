@@ -93,6 +93,19 @@ build/proteus_stdlib.s: build/stdlib_input.scm
 build/proteus_stdlib.o: build/proteus_stdlib.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
+build/stdlib_gc_input.scm: src/driver/entries/stdlib_gc_entry.scm $(PROTEUS_STD_LIBS)
+	@mkdir -p build
+	@echo "(!module #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat src/driver/entries/stdlib_gc_entry.scm >> $@
+
+build/proteus_stdlib_gc.s: build/stdlib_gc_input.scm
+	@mkdir -p build
+	@echo "=== Compiling GC-Enabled Standard Library Module (src/driver/entries/stdlib_gc_entry.scm) ==="
+	$(call COMPILE_SCM_TO_S,build/stdlib_gc_input.scm,$@)
+
+build/proteus_stdlib_gc.o: build/proteus_stdlib_gc.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
 build/proteus_stdlib_aarch64.s: src/driver/entries/stdlib_entry.scm $(PROTEUS_STD_LIBS) | build/compiler.scm
 	@mkdir -p build
 	@echo "=== Compiling AArch64 Standard Library Module (src/driver/entries/stdlib_entry.scm) ==="
@@ -441,7 +454,7 @@ proteus-cc: bin/proteus-cc
 
 
 # --- Unified Native Runtime Binary: bin/proteus & bin/proteus-cng alias (#1028) ---
-build/proteus_jit_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/gc.scm lib/core/eval.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/driver/cli_common.scm build/compiler_passes.scm src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm src/driver/compile_and_go.scm src/driver/jit.scm
+build/proteus_jit_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/charset.scm lib/core/json.scm lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/gc.scm lib/core/eval.scm src/driver/interpreter_large_libs.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/driver/cli_common.scm build/compiler_passes.scm src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm src/driver/compile_and_go.scm src/driver/jit.scm
 	@mkdir -p build
 	cat $^ > $@
 
@@ -480,7 +493,7 @@ bin/proteus-cng: bin/proteus
 cng: bin/proteus-cng
 
 # --- Standalone AOT Fast Bytecode VM Binary: bin/proteus-vm (Issue #1014 / DSN-33-43 Phase I5-2) ---
-build/proteus_vm_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/gc.scm lib/core/eval.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/driver/cli_common.scm src/driver/vm_main.scm
+build/proteus_vm_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/charset.scm lib/core/json.scm lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/gc.scm lib/core/eval.scm src/driver/interpreter_large_libs.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/driver/cli_common.scm src/driver/vm_main.scm
 	@mkdir -p build
 	cat $^ > $@
 

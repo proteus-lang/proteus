@@ -234,7 +234,8 @@
                     (not known-entry)
                     (not (lir-primitive? op))
                     (or (assq op (car *top-level-fns*))
-                        (allow-extern-symbols?)
+                        (and (allow-extern-symbols?)
+                             (not (memq op (car *top-level-vars*))))
                         (stdlib-symbol? op)))
                (cond
                  ((assq op (car *top-level-fns*))

@@ -854,6 +854,15 @@
 ;;; 3. Instant Execution Engine & REPL Session Entrypoints
 ;;; -----------------------------------------------------------------------
 
+(define (%cng-r7rs-small-builtin-import? iset)
+  (and (pair? iset)
+       (eq? (car iset) 'scheme)
+       (pair? (cdr iset))
+       (null? (cddr iset))
+       (memq (cadr iset)
+             '(base write read time file process-context cxr
+               inexact complex char lazy case-lambda eval repl r5rs load))))
+
 (define (%cng-begin-has-top-def? forms)
   (and (pair? forms)
        (let ((f (car forms)))
@@ -878,7 +887,12 @@
               (cons 'lir-prog #f)
               (cons 'machine-code #f))
         (if (and (pair? expr) (eq? (car expr) 'import))
-            (let ((fenv (%cng-session-fenv session)))
+            (let ((fenv (%cng-session-fenv session))
+                  (all-small?
+                   (let check ((is (cdr expr)))
+                     (or (null? is)
+                         (and (%cng-r7rs-small-builtin-import? (car is))
+                              (check (cdr is)))))))
               (frontend-validate-forms-imports! (list expr))
               (if fenv
                   (let iloop ((isets (cdr expr)))
@@ -886,7 +900,16 @@
                         (begin
                           (frontend-env-add-import! fenv (car isets))
                           (iloop (cdr isets))))))
-              (%cng-make-stats #t #f 0 'none #f #f))
+              (if all-small?
+                  (%cng-make-stats #t #f 0 'none #f #f)
+                  (if (procedure? (car *cng-ssot-fallback-hook*))
+                      (begin
+                        (set-car! *cng-ssot-session-sticky* #t)
+                        (%cng-make-stats (%cng-invoke-ssot-fallback! session expr (case-a-r7rs-env->alist r7rs-env))
+                                         #f 0 'ssot-fallback #f #f))
+                      (begin
+                        (%eval-import-sets! (cdr expr) (make-interaction-environment))
+                        (%cng-make-stats #t #f 0 'none #f #f)))))
         (if (and (car *cng-native-exec-enabled*)
                  (procedure? (car *cng-ssot-fallback-hook*))
                  (or (car *cng-ssot-session-sticky*)

@@ -1050,3 +1050,49 @@ test_numeric_tower: $(COMPILER_DEP) build/proteus_stdlib.o
 	$(AS) $(ASFLAGS) build/test_numeric_tower.s -o build/test_numeric_tower.o
 	$(LD) $(LDFLAGS) build/test_numeric_tower.o build/proteus_stdlib.o -o build/test_numeric_tower
 	./build/test_numeric_tower < /dev/null
+
+test_port_stream_io: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running Port Stream I/O & FD Hardening Suite (#1115) Across All 4 Interpreter Modes ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/runtime/test_port_stream_io.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF Pipe Short-Write / EAGAIN / Shared-FD / EBADF Suite (#1115) ==="
+	./build/proteus-modular --target=elf -o build/test_port_stream_pipe_aot tests/runtime/test_port_stream_pipe_aot.scm
+	@out=$$(./build/test_port_stream_pipe_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_port_stream_pipe_aot -> $$out"; exit 1; }
+	./build/proteus-modular --target=elf -o build/test_port_stream_io_aot tests/runtime/test_port_stream_io.scm
+	@out=$$(./build/test_port_stream_io_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_port_stream_io_aot -> $$out"; exit 1; }
+	@echo "PASS: test_port_stream_io (4 modes + AOT pipe/EOF/EAGAIN/FD-cell)"
+
+test_dynamic_import: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running Dynamic Import & R7RS-large Integration Suite (#1115) ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd -I tests/fixtures tests/r7rs/test_dynamic_import.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Verifying .ubc Bytecode Cache Emit & Load with (import ...) ==="
+	@./bin/proteus-vm -I tests/fixtures --emit-ubc build/test_dynamic_import_1115.ubc tests/r7rs/test_dynamic_import.scm
+	@out=$$(./bin/proteus-vm -I tests/fixtures --load-ubc build/test_dynamic_import_1115.ubc | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: proteus-vm --load-ubc -> $$out"; exit 1; }
+	@echo "  [PASS] proteus-vm --emit-ubc / --load-ubc -> PASS"
+	@echo "=== Verifying CWE-22 / CWE-400 / Immutable-Env Security Guards (#1115) ==="
+	@if ./bin/proteus-vm -I tests/fixtures -e '(import (acme cycle_a))' >/dev/null 2>&1; then echo "FAIL: cycle should fail"; exit 1; fi
+	@if ./bin/proteus-vm -e '(import (.. .. etc passwd))' >/dev/null 2>&1; then echo "FAIL: CWE-22 traversal should fail"; exit 1; fi
+	@if ./bin/proteus-vm -e '(eval (quote (import (scheme list))) (environment (quote (scheme base))))' >/dev/null 2>&1; then echo "FAIL: immutable env import should fail"; exit 1; fi
+	@echo "  [PASS] CWE-22 / CWE-400 / immutable env guards -> PASS"
+	@echo "=== Compiling & Running AOT ELF (--target=elf) Dynamic Import Suite ==="
+	./build/proteus-modular -I tests/fixtures --target=elf -o build/test_dynamic_import_aot tests/r7rs/test_dynamic_import.scm
+	@out=$$(./build/test_dynamic_import_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_dynamic_import_aot -> $$out"; exit 1; }
+	@echo "PASS: test_dynamic_import (4 modes + .ubc + security + AOT ELF)"
+
+test_aot_gc_stdlib: compiler build/proteus_stdlib_gc.o
+	@echo "=== Compiling & Running AOT GC-Enabled Stdlib Test (build/proteus_stdlib_gc.o) ==="
+	./build/proteus-modular --target=elf -o build/test_aot_gc_stdlib tests/runtime/test_aot_gc_stdlib.scm
+	@out=$$(./build/test_aot_gc_stdlib | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: test_aot_gc_stdlib -> $$out"; exit 1; }
+	@echo "PASS: test_aot_gc_stdlib"

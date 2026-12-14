@@ -928,7 +928,8 @@
             port-write-bytevector-range port-write-bytevector port-flush-output
             port-read port-read-char port-peek-char port-read-line port-read-string
             port-read-u8 port-peek-u8 port-char-ready? port-u8-ready?
-            port-read-bytevector port-read-bytevector! port-open?
+            port-read-bytevector port-read-bytevector! port-read-some-bytevector!
+            read-some-bytevector! %open-fd-input-port %open-fd-output-port port-open?
             string->number-core %number? %complex? %real? %rational? %integer?
             %exact? %inexact? %exact-integer? %eqv? %eval-equal? equal?
             cadddr cddddr caaar caadr cadar cdaar cdadr cddar list? symbol->string

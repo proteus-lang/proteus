@@ -2327,6 +2327,34 @@
 (define (set-helpers-include-path-hook! fn)
   (set-car! *helpers-include-path-hook* fn))
 
+(define *helpers-prepend-paths* (cons '() '()))
+(define *helpers-append-paths* (cons '() '()))
+
+(define (helpers-add-prepend-path! dir)
+  (set-car! *helpers-prepend-paths*
+            (append (car *helpers-prepend-paths*) (list dir))))
+
+(define (helpers-add-append-path! dir)
+  (set-car! *helpers-append-paths*
+            (append (car *helpers-append-paths*) (list dir))))
+
+(define (helpers-join-dir-path dir path)
+  (let ((n (string-length dir)))
+    (if (= n 0)
+        path
+        (if (char=? (string-ref dir (- n 1)) #\/)
+            (string-append dir path)
+            (string-append dir "/" path)))))
+
+(define (helpers-find-in-dirs dirs path)
+  (if (null? dirs)
+      #f
+      (let* ((d (car dirs))
+             (cand (helpers-join-dir-path d path)))
+        (if (file-exists? cand)
+            cand
+            (helpers-find-in-dirs (cdr dirs) path)))))
+
 (define (proteus-supported-feature? feat)
   (let ((hook (car *helpers-feature-hook*)))
     (if hook
@@ -2345,11 +2373,9 @@
 (define (builtin-library-name? name)
   (and (pair? name)
        (or (and (eq? (car name) 'scheme)
-                (memq (cadr name) '(base write read time file process-context cxr inexact complex char lazy case-lambda eval repl r5rs load list hash-table sort division box comparator set stream generator list-queue lseq charset)))
-           (and (eq? (car name) 'srfi)
-                (memq (cadr name) '(1 14 28 41 64 69 78 95 111 113 117 121 125 127 128 132 141 145 158 193 252)))
+                (memq (cadr name) '(base write read time file process-context cxr inexact complex char lazy case-lambda eval repl r5rs load)))
            (and (eq? (car name) 'proteus)
-                (memq (cadr name) '(base core native))))))
+                (memq (cadr name) '(base core native proof))))))
 
 (define (library-name->sld-path lib-name)
   (let loop ((rest lib-name) (acc "lib"))
@@ -2368,11 +2394,13 @@
     (or (and hook
              (let ((cand (hook path)))
                (and cand (file-exists? cand) cand)))
+        (helpers-find-in-dirs (car *helpers-prepend-paths*) path)
         (try-file path)
         (try-file (string-append "proteus/" path))
         (if (string-starts-with? path "proteus/")
             (try-file (substring path 8 (string-length path)))
             #f)
+        (helpers-find-in-dirs (car *helpers-append-paths*) path)
         path)))
 
 (define (proteus-library-available? name)

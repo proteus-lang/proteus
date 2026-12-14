@@ -128,6 +128,44 @@
 (define (output-port-open? p)
   (if (output-port? p) (port-open? p) #f))
 
+(define (%port-write-all-fd fd ptr count)
+  (let loop ((written 0))
+    (if (>= written count)
+        written
+        (let ((ret (sys-write fd (%ptr-add ptr written) (- count written))))
+          (cond
+            ((> ret 0)
+             (loop (+ written ret)))
+            ((= ret -4)
+             (loop written))
+            (else
+             (raise (list 'file-error "port-write: sys-write failed" fd ret))))))))
+
+(define (%port-read-fd fd ptr count)
+  (let loop ()
+    (let ((ret (sys-read fd ptr count)))
+      (cond
+        ((= ret -4)
+         (loop))
+        ((= ret -11)
+         'would-block)
+        ((< ret 0)
+         (raise (list 'file-error "port-read: sys-read failed" fd ret)))
+        (else
+         ret)))))
+
+(define (%port-close-fd! fd policy)
+  (cond
+    ((eq? policy #f) #t)
+    ((pair? policy)
+     (let ((rem (- (car policy) 1)))
+       (set-car! policy rem)
+       (if (<= rem 0)
+           (sys-close fd)
+           #t)))
+    (else
+     (sys-close fd))))
+
 (define (port-flush-output p)
   (cond
     ((file-output-port? p)
@@ -138,7 +176,7 @@
             (len (car len-cell)))
        (if (and (>= fd 0) (> len 0))
            (begin
-             (sys-write fd (%ptr-untag buf) len)
+             (%port-write-all-fd fd (%ptr-untag buf) len)
              (set-car! len-cell 0)
              #t)
            #t)))
@@ -162,18 +200,25 @@
     ((file-input-port? p)
      (let ((fd (cadr p)))
        (if (>= fd 0)
-           (begin
-             (sys-close fd)
+           (let* ((tail (cddddr (cddddr p)))
+                  (policy (if (and (pair? tail) (pair? (cdr tail)))
+                              (cadr tail)
+                              #t)))
              (set-car! (cdr p) -1)
+             (%port-close-fd! fd policy)
              #t)
            #t)))
     ((file-output-port? p)
      (let ((fd (cadr p)))
        (if (>= fd 0)
-           (begin
-             (port-flush-output p)
-             (sys-close fd)
+           (let* ((tail (cddddr p))
+                  (policy (if (and (pair? tail) (pair? (cdr tail)) (pair? (cddr tail)))
+                              (caddr tail)
+                              #t)))
+             (guard (exc (else #f))
+               (port-flush-output p))
              (set-car! (cdr p) -1)
+             (%port-close-fd! fd policy)
              #t)
            #t)))
     (else #t)))
@@ -256,6 +301,45 @@
                 (cons 0 '())        ; write len
                 filename
                 #t)))))             ; binary? #t
+
+(define (%make-fd-input-port fd close-policy name)
+  (if (or (not (integer? fd)) (< fd 0))
+      (raise (list 'file-error "open-fd-input-port: invalid fd" fd))
+      (let ((buf (make-string 4096)))
+        (list '%file-input-port
+              fd
+              (cons buf '())
+              (cons 0 '())
+              (cons 0 '())
+              (cons 1 '())
+              (cons 1 '())
+              name
+              #t
+              close-policy))))
+
+(define %open-fd-input-port
+  (case-lambda
+    ((fd) (%make-fd-input-port fd #t "<fd-input>"))
+    ((fd close-policy) (%make-fd-input-port fd close-policy "<fd-input>"))
+    ((fd close-policy name) (%make-fd-input-port fd close-policy name))))
+
+(define (%make-fd-output-port fd close-policy name)
+  (if (or (not (integer? fd)) (< fd 0))
+      (raise (list 'file-error "open-fd-output-port: invalid fd" fd))
+      (let ((buf (make-string 4096)))
+        (list '%file-output-port
+              fd
+              (cons buf '())
+              (cons 0 '())
+              name
+              #t
+              close-policy))))
+
+(define %open-fd-output-port
+  (case-lambda
+    ((fd) (%make-fd-output-port fd #t "<fd-output>"))
+    ((fd close-policy) (%make-fd-output-port fd close-policy "<fd-output>"))
+    ((fd close-policy name) (%make-fd-output-port fd close-policy name))))
 
 (define (port-line p)
   (cond
@@ -345,19 +429,22 @@
             (pos (car pos-cell))
             (len (car len-cell)))
        (if (>= pos len)
-           (let ((ret (sys-read fd (%ptr-untag buf) 4096)))
-             (if (<= ret 0)
-                 (eof-object)
-                 (begin
-                   (set-car! pos-cell 1)
-                   (set-car! len-cell ret)
-                   (let ((ch (string-ref buf 0)))
-                     (if (char=? ch #\newline)
-                         (begin
-                           (set-car! line-cell (+ (car line-cell) 1))
-                           (set-car! col-cell 1))
-                         (set-car! col-cell (+ (car col-cell) 1)))
-                     ch))))
+           (let ((ret (%port-read-fd fd (%ptr-untag buf) 4096)))
+             (cond
+               ((eq? ret 'would-block)
+                (raise (list 'file-error "port-read-char: would block on non-blocking fd" fd)))
+               ((<= ret 0)
+                (eof-object))
+               (else
+                (set-car! pos-cell 1)
+                (set-car! len-cell ret)
+                (let ((ch (string-ref buf 0)))
+                  (if (char=? ch #\newline)
+                      (begin
+                        (set-car! line-cell (+ (car line-cell) 1))
+                        (set-car! col-cell 1))
+                      (set-car! col-cell (+ (car col-cell) 1)))
+                  ch))))
            (let ((ch (string-ref buf pos)))
              (set-car! pos-cell (+ pos 1))
              (if (char=? ch #\newline)
@@ -380,6 +467,8 @@
      (%read-char))))
 
 (define (port-peek-char p)
+  (if (and (pair? p) (not (port-open? p)))
+      (raise (list 'file-error "peek-char: port is closed" p)))
   (cond
     ((string-input-port? p)
      (let* ((str (cadr p))
@@ -398,13 +487,16 @@
             (pos (car pos-cell))
             (len (car len-cell)))
        (if (>= pos len)
-           (let ((ret (sys-read fd (%ptr-untag buf) 4096)))
-             (if (<= ret 0)
-                 (eof-object)
-                 (begin
-                   (set-car! pos-cell 0)
-                   (set-car! len-cell ret)
-                   (string-ref buf 0))))
+           (let ((ret (%port-read-fd fd (%ptr-untag buf) 4096)))
+             (cond
+               ((eq? ret 'would-block)
+                (raise (list 'file-error "port-peek-char: would block on non-blocking fd" fd)))
+               ((<= ret 0)
+                (eof-object))
+               (else
+                (set-car! pos-cell 0)
+                (set-car! len-cell ret)
+                (string-ref buf 0))))
            (string-ref buf pos))))
     ((bytevector-input-port? p)
      (let* ((bv (caddr p))
@@ -453,7 +545,7 @@
             (len (car len-cell)))
        (if (>= len 4096)
            (begin
-             (sys-write fd (%ptr-untag buf) len)
+             (%port-write-all-fd fd (%ptr-untag buf) len)
              (string-set! buf 0 ch)
              (set-car! len-cell 1)
              #t)
@@ -468,6 +560,8 @@
      (%write-char ch))))
 
 (define (port-write-string-range str p start end)
+  (if (and (pair? p) (not (port-open? p)))
+      (raise (list 'file-error "write-string: port is closed" p)))
   (let ((count (- end start)))
     (if (<= count 0)
         #t
@@ -482,15 +576,15 @@
           ((file-output-port? p)
            (let ((fd (cadr p)))
              (port-flush-output p)
-             (sys-write fd (%ptr-add (%ptr-untag str) start) count)
+             (%port-write-all-fd fd (%ptr-add (%ptr-untag str) start) count)
              #t))
           ((and (pair? p) (eq? (car p) '%standard-output-port) (= (cadr p) 2))
-           (sys-write 2 (%ptr-add (%ptr-untag str) start) count)
+           (%port-write-all-fd 2 (%ptr-add (%ptr-untag str) start) count)
            #t)
           ((and (pair? p) (eq? (car p) '%standard-output-port))
            (let ((fd (cadr p)))
              (if (= fd 1) (proteus-flush) #t)
-             (sys-write fd (%ptr-add (%ptr-untag str) start) count)
+             (%port-write-all-fd fd (%ptr-add (%ptr-untag str) start) count)
              #t))
           (else
            (let loop ((i start))
@@ -631,6 +725,8 @@
 (define (port-write-bytevector-range bv p start end)
   (let ((count (- end start))
         (target-p (if (eq? p *stdout-port*) (current-output-port) p)))
+    (if (and (pair? target-p) (not (port-open? target-p)))
+        (raise (list 'file-error "write-bytevector: port is closed" target-p)))
     (if (<= count 0)
         #t
         (cond
@@ -651,18 +747,18 @@
           ((file-output-port? target-p)
            (let ((fd (cadr target-p)))
              (port-flush-output target-p)
-             (sys-write fd (%ptr-add (%ptr-untag bv) (+ 8 start)) count)
+             (%port-write-all-fd fd (%ptr-add (%ptr-untag bv) (+ 8 start)) count)
              #t))
           ((and (pair? target-p) (eq? (car target-p) '%standard-output-port))
            (let ((fd (cadr target-p)))
              (if (= fd 1)
                  (proteus-flush)
                  #t)
-             (sys-write fd (%ptr-add (%ptr-untag bv) (+ 8 start)) count)
+             (%port-write-all-fd fd (%ptr-add (%ptr-untag bv) (+ 8 start)) count)
              #t))
           (else
            (proteus-flush)
-           (sys-write 1 (%ptr-add (%ptr-untag bv) (+ 8 start)) count)
+           (%port-write-all-fd 1 (%ptr-add (%ptr-untag bv) (+ 8 start)) count)
            #t)))))
 
 (define (port-write-bytevector bv p)
@@ -726,6 +822,80 @@
 
 (define (port-u8-ready? p)
   (port-char-ready? p))
+
+(define (port-read-some-bytevector! bv p start end)
+  (if (and (pair? p) (not (port-open? p)))
+      (raise (list 'file-error "read-some-bytevector!: port is closed" p)))
+  (let ((count (- end start)))
+    (if (<= count 0)
+        0
+        (cond
+          ((bytevector-input-port? p)
+           (let* ((src (caddr p))
+                  (pos-cell (cadddr p))
+                  (len (car (cddddr p)))
+                  (pos (car pos-cell))
+                  (avail (- len pos)))
+             (if (<= avail 0)
+                 (eof-object)
+                 (let ((n (if (< count avail) count avail)))
+                   (%port-bytevector-copy! bv start src pos n)
+                   (set-car! pos-cell (+ pos n))
+                   n))))
+          ((string-input-port? p)
+           (let* ((str (cadr p))
+                  (pos-cell (caddr p))
+                  (len (cadddr p))
+                  (pos (car pos-cell))
+                  (avail (- len pos)))
+             (if (<= avail 0)
+                 (eof-object)
+                 (let ((n (if (< count avail) count avail)))
+                   (let loop ((i 0))
+                     (if (< i n)
+                         (begin
+                           (bytevector-u8-set! bv (+ start i) (char->integer (string-ref str (+ pos i))))
+                           (loop (+ i 1)))
+                         (begin
+                           (set-car! pos-cell (+ pos n))
+                           n)))))))
+          ((file-input-port? p)
+           (let* ((fd (cadr p))
+                  (buf-cell (caddr p))
+                  (pos-cell (cadddr p))
+                  (len-cell (car (cddddr p)))
+                  (buf (car buf-cell))
+                  (pos (car pos-cell))
+                  (len (car len-cell))
+                  (avail (- len pos)))
+             (if (> avail 0)
+                 (let ((n (if (< count avail) count avail)))
+                   (let loop ((i 0))
+                     (if (< i n)
+                         (begin
+                           (bytevector-u8-set! bv (+ start i) (char->integer (string-ref buf (+ pos i))))
+                           (loop (+ i 1)))
+                         (begin
+                           (set-car! pos-cell (+ pos n))
+                           n))))
+                 (let ((ret (%port-read-fd fd (%ptr-add (%ptr-untag bv) (+ 8 start)) count)))
+                   (cond
+                     ((eq? ret 'would-block) 'would-block)
+                     ((= ret 0) (eof-object))
+                     (else ret))))))
+          ((standard-input-port? p)
+           (let ((ret (%port-read-fd (cadr p) (%ptr-add (%ptr-untag bv) (+ 8 start)) count)))
+             (cond
+               ((eq? ret 'would-block) 'would-block)
+               ((= ret 0) (eof-object))
+               (else ret))))
+          (else
+           (let ((b (port-read-u8 p)))
+             (if (eof-object? b)
+                 b
+                 (begin
+                   (bytevector-u8-set! bv start b)
+                   1))))))))
 
 (define (port-read-bytevector! bv p start end)
   (let ((count (- end start)))
@@ -847,6 +1017,17 @@
      (port-read-bytevector k (current-input-port)))
     ((k p)
      (port-read-bytevector k p))))
+
+(define read-some-bytevector!
+  (case-lambda
+    ((bv)
+     (port-read-some-bytevector! bv (current-input-port) 0 (bytevector-length bv)))
+    ((bv p)
+     (port-read-some-bytevector! bv p 0 (bytevector-length bv)))
+    ((bv p start)
+     (port-read-some-bytevector! bv p start (bytevector-length bv)))
+    ((bv p start end)
+     (port-read-some-bytevector! bv p start end))))
 
 ;;; -----------------------------------------------------------------------
 ;;; §6.13.4 R7RS Port Inline Syntax (Direct Inlining & Boot Arity Bypass)
