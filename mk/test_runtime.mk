@@ -1236,3 +1236,20 @@ test_eval_fallback_and_fuel: bin/proteus bin/proteus-cng bin/proteus-vm compiler
 	@out=$$(timeout 10 ./build/test_eval_fallback_and_fuel_aot | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_eval_fallback_and_fuel_aot -> $$out"; exit 1; }
 	@echo "PASS: test_eval_fallback_and_fuel (4 modes + fuel isolation + AOT ELF)"
+
+test_cng_import_no_fallback: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running CNG Builtin Import No-Fallback Suite (#1123) Across All 4 Modes + AOT ELF ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/jit/test_cng_import_no_fallback.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Verifying proteus-cng --stats Emits Non-Zero Native Slab Code ==="
+	@cng_err=$$(./bin/proteus-cng --stats tests/jit/test_cng_import_no_fallback.scm 2>&1 >/dev/null); \
+	echo "$$cng_err" | grep -q 'code-bytes=[1-9][0-9]*' || { echo "FAIL: proteus-cng fell back to eval ($$cng_err)"; exit 1; }; \
+	echo "  [PASS] proteus-cng native compilation verified ($$cng_err)"
+	@echo "=== Compiling & Running AOT ELF Suite (#1123) ==="
+	./build/proteus-modular --target=elf -o build/test_cng_import_no_fallback_aot tests/jit/test_cng_import_no_fallback.scm
+	@out=$$(timeout 10 ./build/test_cng_import_no_fallback_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_cng_import_no_fallback_aot -> $$out"; exit 1; }
+	@echo "PASS: test_cng_import_no_fallback (4 modes + CNG native stats + AOT ELF)"

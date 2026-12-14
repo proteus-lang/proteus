@@ -853,12 +853,17 @@
 
 (define (%cng-r7rs-small-builtin-import? iset)
   (and (pair? iset)
-       (eq? (car iset) 'scheme)
        (pair? (cdr iset))
        (null? (cddr iset))
-       (memq (cadr iset)
-             '(base write read time file process-context cxr
-               inexact complex char lazy case-lambda eval repl r5rs load))))
+       (or (and (eq? (car iset) 'scheme)
+                (memq (cadr iset)
+                      '(base write read time file process-context cxr
+                        inexact complex char lazy case-lambda eval repl r5rs load
+                        hash-table list comparator format sort bitwise box ephemeron
+                        bytevector json)))
+           (and (eq? (car iset) 'srfi)
+                (memq (cadr iset)
+                      '(1 18 19 27 28 48 69 95 106 111 124 125 128 132 151 170 207))))))
 
 (define (%cng-begin-has-top-def? forms)
   (and (pair? forms)

@@ -482,3 +482,11 @@ graph TD
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L4 TCP Echo (64 B)** | **14,284.4 req/s** (`65.8 us`, `0.4 ms` 起動) | **14,419.4 req/s** (`68.9 us`) | **14,087.3 req/s** (`69.7 us`) | `13,866.3–13,945.4 req/s` | 15,505.8 req/s | 13,669.4 req/s | 12,185.6 req/s | 14,228.6 req/s |
 | **L7 HTTP/1.1 Keep-Alive** | **12,726.2 req/s** (`76.0 us`, **総合 1 位**) | **10,108.0 req/s** (`90.0 us`) | **9,939.0 req/s** (`90.4 us`) | `2,910.6–3,079.4 req/s` (`(import ...)` 経由 `eval` 滞在) | 12,163.8 req/s | 11,752.9 req/s | 12,141.9 req/s | 12,039.8 req/s |
+
+### Issue #1123 完了後再計測（`proteus-cng` 動的 `(import ...)` sticky `eval` 解消 — `2026-12-15`）
+- **対象 Issue**: [Issue #1123](../docs/issues/closed/1000-1499/1123-eliminate-cng-trace-sticky-eval-fallback-on-dynamic-import.md)（`%cng-r7rs-small-builtin-import?` 拡張 ＋ `run-cng-execute-opts` `keep-list` による `proteus_host_export_table` 公開 ＋ 遅延 `synced-imports-box`）
+
+| Workload | Proteus `cng` (修正後) | Proteus AOT ELF | Proteus `vm` | Proteus `tiered` | Proteus `trace` / `eval` | Rust 1.75.0 (-O) | Python 3.12.3 | Go 1.22.2 | Erlang OTP 25 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **L4 TCP Echo (64 B)** | **14,366.9 req/s** (`67.0 us`) | 14,601.5 req/s | 14,525.5 req/s | 13,997.3 req/s | 13,536.5 / 13,535.9 req/s | 15,406.0 req/s | 14,546.8 req/s | 13,313.0 req/s | 10,119.8 req/s |
+| **L7 HTTP/1.1 Keep-Alive** | **11,862.2 req/s** (`78.9 us`, **対基準 4.08×**) | 11,781.4 req/s | 10,034.2 req/s | 9,413.0 req/s | 2,927.1 / 2,969.3 req/s | 13,149.3 req/s | 11,382.5 req/s | 10,200.3 req/s | 10,145.6 req/s |
