@@ -375,7 +375,7 @@ def write_markdown_report(
     m2_results: Dict[int, List[Dict]],
 ) -> None:
     md: List[str] = [
-        "# DSN-38 Examples (TCP Echo / HTTP/1.1 M1 & Concurrent M2) Network Performance Benchmark (Issues #1122, #1127)",
+        "# DSN-38 Examples (TCP Echo / HTTP/1.1 M1 & Concurrent M2) Network Performance Benchmark (Issues #1122, #1127, #1128)",
         "",
         "## 1. Benchmark Conditions & Environment",
         f"- **OS / Arch**: `{versions['os']}`",
@@ -412,7 +412,7 @@ def write_markdown_report(
     md.extend([
         "## 5. Observations",
         "- All targets ran against the identical compiled loopback driver (`loadgen`) using standard library networking primitives only.",
-        "- Proteus M2 uses non-blocking SRFI 106 sockets (`O_NONBLOCK` + `-EAGAIN` automatic fiber park via `epoll`) and SRFI 18 M:1 cooperative green threads with a single pre-allocated 256-event `epoll` buffer, O(1) FD waiter dispatch, and an O(1)-depth root scheduler trampoline.",
+        "- Proteus M2 uses non-blocking SRFI 106 sockets (`O_NONBLOCK` + `-EAGAIN` automatic fiber park via persistent demand-driven `EPOLLET` `epoll`) and SRFI 18 M:1 cooperative green threads with a single pre-allocated 256-event `epoll` buffer, O(1) FD waiter/ready tables, `sys-close` automatic unregistration, and an O(1)-depth root scheduler trampoline.",
         "- Peak RSS (`VmHWM`), cold startup-to-`LISTENING` latency, aggregated throughput (req/s), p50/p95/p99 latency percentiles, and error counts are reported.",
         "- To reproduce: `python3 benchmarks/network/run_network_bench.py` (artifacts placed strictly inside `build/bench_net/`).",
         "",

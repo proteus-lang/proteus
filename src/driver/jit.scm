@@ -945,6 +945,7 @@
             sys-newfstatat sys-fstat sys-getdents64 sys-mkdir sys-mkdirat
             sys-unlinkat sys-getcwd sys-chdir sys-getpid sys-nanosleep
             sys-pipe sys-pipe2 sys-getrandom sys-epoll-create1 sys-epoll-ctl sys-epoll-pwait
+            %posix-set-close-hook!
             get-wind-chain set-wind-chain! %get-exception-handlers %set-exception-handlers!
             %get-param-env %set-param-env! %clone-param-env
             sys-clock-gettime-realtime sys-clock-gettime-monotonic
@@ -982,6 +983,7 @@
             thread-terminate! thread-join! make-mutex mutex? mutex-name
             mutex-specific mutex-specific-set! mutex-state mutex-lock! mutex-unlock!
             green-wait-fd-readable! green-wait-fd-writable!
+            green-epoll-unregister-fd! green-epoll-stats
             ;; (srfi 19) Time Data Types & UTC Formatting
             time-utc time-monotonic time-duration time-tai make-time time?
             time-type time-nanosecond time-second set-time-type! set-time-nanosecond!

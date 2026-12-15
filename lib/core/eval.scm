@@ -2168,6 +2168,7 @@
     (cons 'sys-epoll-create1 (lambda (f) (sys-epoll-create1 f)))
     (cons 'sys-epoll-ctl (lambda (ep op fd ev) (sys-epoll-ctl ep op fd ev)))
     (cons 'sys-epoll-pwait (lambda (ep ev mx tm) (sys-epoll-pwait ep ev mx tm)))
+    (cons '%posix-set-close-hook! (lambda (fn) (%posix-set-close-hook! fn)))
     (cons 'get-wind-chain (lambda () (get-wind-chain)))
     (cons 'set-wind-chain! (lambda (c) (set-wind-chain! c)))
     (cons '%get-exception-handlers (lambda () (%get-exception-handlers)))

@@ -318,7 +318,7 @@
     (cons 'socket-purge-flags socket-purge-flags)
     (cons 'socket-local-port (lambda (s) (socket-local-port s)))
     (cons 'socket-set-nonblocking! (lambda (s e) (socket-set-nonblocking! s e)))
-    (cons 'socket-set-wait-hooks! (lambda (r w) (socket-set-wait-hooks! r w)))))
+    (cons 'socket-set-wait-hooks! socket-set-wait-hooks!)))
 
 (%eval-register-library! '(srfi 106) %build-srfi-106-bindings)
 
@@ -521,6 +521,8 @@
     (cons 'mutex-lock! mutex-lock!)
     (cons 'mutex-unlock! mutex-unlock!)
     (cons 'green-wait-fd-readable! (lambda (fd) (green-wait-fd-readable! fd)))
-    (cons 'green-wait-fd-writable! (lambda (fd) (green-wait-fd-writable! fd)))))
+    (cons 'green-wait-fd-writable! (lambda (fd) (green-wait-fd-writable! fd)))
+    (cons 'green-epoll-unregister-fd! (lambda (fd) (green-epoll-unregister-fd! fd)))
+    (cons 'green-epoll-stats (lambda () (green-epoll-stats)))))
 
 (%eval-register-library! '(srfi 18) %build-srfi-18-bindings)

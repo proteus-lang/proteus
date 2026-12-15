@@ -92,8 +92,16 @@
      (let ((path-ptr (if (string? path) (%ptr-untag path) path)))
        (%to-fixnum (%raw-syscall (%to-raw *sys-open*) path-ptr (%to-raw flags) (%to-raw mode) 0 0 0))))))
 
+(define *posix-close-hook* (cons #f '()))
+
+(define (%posix-set-close-hook! fn)
+  (set-car! *posix-close-hook* fn)
+  #t)
+
 ;; sys-close: sys_close(fd)
 (define (sys-close fd)
+  (let ((hk (car *posix-close-hook*)))
+    (if hk (hk fd)))
   (%to-fixnum (%raw-syscall (%to-raw *sys-close*) (%to-raw fd) 0 0 0 0 0)))
 
 ;; sys-dup2: sys_dup2(oldfd, newfd)

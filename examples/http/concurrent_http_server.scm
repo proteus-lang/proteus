@@ -396,7 +396,7 @@
 
 (define (run-concurrent-http-server port-arg max-conns)
   (random-source-randomize! default-random-source)
-  (socket-set-wait-hooks! green-wait-fd-readable! green-wait-fd-writable!)
+  (socket-set-wait-hooks! green-wait-fd-readable! green-wait-fd-writable! green-epoll-unregister-fd!)
   (let* ((srv (make-server-socket port-arg))
          (actual-port (socket-local-port srv)))
     (socket-set-nonblocking! srv #t)

@@ -26,5 +26,7 @@
     mutex-lock!
     mutex-unlock!
     green-wait-fd-readable!
-    green-wait-fd-writable!)
+    green-wait-fd-writable!
+    green-epoll-unregister-fd!
+    green-epoll-stats)
   (include "../core/green_thread.scm"))

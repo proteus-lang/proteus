@@ -67,8 +67,9 @@ def wait_listening(proc: subprocess.Popen, timeout_s: float = 20.0) -> int:
 
 
 def run_one(label: str, cmd_prefix: list[str]) -> None:
-    num_clients = 64
-    total_conns = num_clients + 1  # 1 slow/idle + 64 concurrent keep-alive
+    wave1_clients = 64
+    wave2_clients = 32
+    total_conns = wave1_clients + wave2_clients + 1  # 1 slow/idle + 64 wave1 + 32 wave2 (FD reuse)
     cmd = cmd_prefix + ["0", str(total_conns)]
     proc = subprocess.Popen(
         cmd,
@@ -82,56 +83,63 @@ def run_one(label: str, cmd_prefix: list[str]) -> None:
     try:
         port = wait_listening(proc)
 
-        # Open 1 deliberately slow/partial client BEFORE launching 64 concurrent clients
+        # Open 1 deliberately slow/partial client BEFORE launching concurrent waves
         slow_sock = socket.create_connection(("127.0.0.1", port), timeout=10.0)
         slow_sock.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n")
 
-        errors: list[str] = []
-        err_lock = threading.Lock()
-        barrier = threading.Barrier(num_clients)
+        def run_wave(num_clients: int, wave_tag: str, ka_rounds: int) -> None:
+            errors: list[str] = []
+            err_lock = threading.Lock()
+            barrier = threading.Barrier(num_clients)
 
-        def client_worker(idx: int) -> None:
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=10.0) as s:
-                    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                    barrier.wait(timeout=10.0)
+            def client_worker(idx: int) -> None:
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=10.0) as s:
+                        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                        barrier.wait(timeout=10.0)
 
-                    # 1) GET /health
-                    s.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
-                    h1, b1 = recv_http_response(s)
-                    if "HTTP/1.1 200 OK" not in h1 or b1 != b"OK\n":
-                        raise AssertionError(f"client {idx} /health mismatch: {h1!r} {b1!r}")
+                        # 1) Repeated GET /health over the same Keep-Alive socket (persistent epoll)
+                        for r in range(ka_rounds):
+                            s.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
+                            h1, b1 = recv_http_response(s)
+                            if "HTTP/1.1 200 OK" not in h1 or b1 != b"OK\n":
+                                raise AssertionError(f"{wave_tag} client {idx} round {r} /health mismatch: {h1!r} {b1!r}")
 
-                    # 2) GET /api/info
-                    s.sendall(b"GET /api/info HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
-                    h2, b2 = recv_http_response(s)
-                    info = json.loads(b2.decode("utf-8"))
-                    if "HTTP/1.1 200 OK" not in h2 or info.get("server") != "proteus-m2":
-                        raise AssertionError(f"client {idx} /api/info mismatch: {h2!r} {info!r}")
+                        # 2) GET /api/info
+                        s.sendall(b"GET /api/info HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
+                        h2, b2 = recv_http_response(s)
+                        info = json.loads(b2.decode("utf-8"))
+                        if "HTTP/1.1 200 OK" not in h2 or info.get("server") != "proteus-m2":
+                            raise AssertionError(f"{wave_tag} client {idx} /api/info mismatch: {h2!r} {info!r}")
 
-                    # 3) POST /echo + close
-                    payload = f"echo-m2-{idx:03d}".encode("ascii")
-                    req3 = (
-                        f"POST /echo HTTP/1.1\r\nHost: localhost\r\n"
-                        f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
-                    ).encode("ascii") + payload
-                    s.sendall(req3)
-                    h3, b3 = recv_http_response(s)
-                    if "HTTP/1.1 200 OK" not in h3 or b3 != payload:
-                        raise AssertionError(f"client {idx} /echo mismatch: {h3!r} {b3!r}")
-            except Exception as exc:
-                with err_lock:
-                    errors.append(f"worker {idx}: {exc}")
+                        # 3) POST /echo + close
+                        payload = f"echo-m2-{wave_tag}-{idx:03d}".encode("ascii")
+                        req3 = (
+                            f"POST /echo HTTP/1.1\r\nHost: localhost\r\n"
+                            f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
+                        ).encode("ascii") + payload
+                        s.sendall(req3)
+                        h3, b3 = recv_http_response(s)
+                        if "HTTP/1.1 200 OK" not in h3 or b3 != payload:
+                            raise AssertionError(f"{wave_tag} client {idx} /echo mismatch: {h3!r} {b3!r}")
+                except Exception as exc:
+                    with err_lock:
+                        errors.append(f"{wave_tag} worker {idx}: {exc}")
 
-        threads = [threading.Thread(target=client_worker, args=(i,)) for i in range(num_clients)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(timeout=20.0)
+            threads = [threading.Thread(target=client_worker, args=(i,)) for i in range(num_clients)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=30.0)
 
-        assert not errors, f"{label}: concurrent errors: {errors[:5]}"
+            assert not errors, f"{label} ({wave_tag}): concurrent errors: {errors[:5]}"
 
-        # Verify slow_sock finishes cleanly AFTER all 64 concurrent clients completed
+        # Wave 1: 64 concurrent keep-alive connections (10 /health + /api/info + /echo each)
+        run_wave(wave1_clients, "w1", ka_rounds=10)
+        # Wave 2: 32 fresh connections reusing closed FD numbers
+        run_wave(wave2_clients, "w2", ka_rounds=5)
+
+        # Verify slow_sock finishes cleanly AFTER all concurrent waves completed
         slow_sock.sendall(b"Connection: close\r\n\r\n")
         hs, bs = recv_http_response(slow_sock)
         assert "HTTP/1.1 200 OK" in hs and bs == b"OK\n", f"{label}: slow client failed: {hs!r} {bs!r}"
@@ -140,7 +148,7 @@ def run_one(label: str, cmd_prefix: list[str]) -> None:
 
         rc = proc.wait(timeout=10.0)
         assert rc == 0, f"{label}: server exit rc={rc}"
-        print(f"  [PASS] {label} (1 slow + 64 concurrent keep-alive -> 0 errors, clean exit)", flush=True)
+        print(f"  [PASS] {label} (1 slow + 64x12 + 32x7 keep-alive across FD reuse -> 0 errors, clean exit)", flush=True)
     finally:
         if slow_sock is not None:
             try:

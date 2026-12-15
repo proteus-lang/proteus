@@ -460,11 +460,19 @@
 ;; Non-blocking I/O hooks installed by concurrent runtimes (e.g. SRFI 18 epoll park)
 (define *socket-wait-readable-hook* (cons #f '()))
 (define *socket-wait-writable-hook* (cons #f '()))
+(define *socket-close-hook* (cons #f '()))
 
-(define (socket-set-wait-hooks! read-fn write-fn)
-  (set-car! *socket-wait-readable-hook* read-fn)
-  (set-car! *socket-wait-writable-hook* write-fn)
-  #t)
+(define socket-set-wait-hooks!
+  (case-lambda
+    ((read-fn write-fn)
+     (set-car! *socket-wait-readable-hook* read-fn)
+     (set-car! *socket-wait-writable-hook* write-fn)
+     #t)
+    ((read-fn write-fn close-fn)
+     (set-car! *socket-wait-readable-hook* read-fn)
+     (set-car! *socket-wait-writable-hook* write-fn)
+     (set-car! *socket-close-hook* close-fn)
+     #t)))
 
 (define (socket-set-nonblocking! sock enable?)
   (%check-socket "socket-set-nonblocking!" sock)
@@ -620,7 +628,10 @@
                  (rem (- (car close-cell) 1)))
             (set-car! close-cell rem)
             (if (<= rem 0)
-                (sys-close (%socket-fd sock)))
+                (let ((fd (%socket-fd sock)))
+                  (let ((chk (car *socket-close-hook*)))
+                    (if (procedure? chk) (chk fd)))
+                  (sys-close fd)))
             #t))
         #t)))
 
