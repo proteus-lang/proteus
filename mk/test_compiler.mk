@@ -170,7 +170,7 @@ test_lir: build/compiler_passes.scm $(PASS_COMMON)
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_lir.scm > build/test_lir_runner.scm
 	@$(RUN_SCHEME) build/test_lir_runner.scm
 
-test_differential_elf: build/proteus-modular
+test_differential_elf: build/proteus-modular build/proteus_stdlib_gc.o
 	@bash tests/backend/test_differential_elf.sh
 
 test_builtin_as: build/proteus-modular build/proteus_stdlib.o
@@ -186,11 +186,11 @@ test_elf_static_linker: build/compiler_passes.scm $(PASS_COMMON) $(C99_FRONTEND_
 	@$(RUN_SCHEME) build/test_elf_static_linker_runner.scm
 	@USE_GOSH="$(USE_GOSH)" bash tests/backend/test_elf_static_linker.sh
 
-test_onestep_compile: build/scheme-stage1 build/proteus_stdlib.o
+test_onestep_compile: build/scheme-stage1 build/proteus_stdlib.o build/proteus_stdlib_gc.o
 	@bash tests/compiler/test_onestep_compile.sh
 
 # --- Minimal DWARF Debug Info Verification (Issue #619) ---
-test-debug test_dwarf_debug: build/proteus-modular
+test-debug test_dwarf_debug: build/proteus-modular build/proteus_stdlib_gc.o
 	@bash tests/backend/test_dwarf_debug.sh
 
 test_hierarchical: test_lir_suite test_backend
@@ -750,7 +750,7 @@ test_ir_serialization: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PA
 	@$(RUN_SCHEME) build/test_ir_serialization_runner.scm
 	@rm -f build/tmp_sbi_*
 
-test_cli_diagnostics: $(PROTEUS_BOOT)
+test_cli_diagnostics: $(PROTEUS_BOOT) build/proteus_stdlib_gc.o
 	@bash tests/compiler/test_cli_diagnostics.sh
 
 test_freestanding: compiler

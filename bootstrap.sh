@@ -549,14 +549,36 @@ verify_and_promote() {
     local should_promote="${3:-1}"
 
     echo "=== Running Smoke Test on $final_stage_name Binary ==="
-    rm -f "$BUILD_DIR/smoke_test.s" "$BUILD_DIR/smoke_test"
+    rm -f "$BUILD_DIR/smoke_test.s" "$BUILD_DIR/smoke_test" "$BUILD_DIR/smoke_test.err"
     if [ "${BOOTSTRAP_EMIT_ELF:-0}" = "1" ] || [ "${BOOTSTRAP_PURE:-0}" = "1" ] || [ "${USE_BUILTIN_TOOLS:-0}" = "1" ] || ! command -v as >/dev/null 2>&1; then
-        echo "42" > "$BUILD_DIR/smoke_in.scm"
-        "$final_compiler" --target-elf -o "$BUILD_DIR/smoke_test" "$BUILD_DIR/smoke_in.scm" 2>/dev/null || true
-        if [ ! -s "$BUILD_DIR/smoke_test" ]; then
-            "$final_compiler" --target-elf < "$BUILD_DIR/smoke_in.scm" > "$BUILD_DIR/smoke_test" 2>/dev/null
+        if [ -f "$PROTEUS_DIR/src/driver/entries/stdlib_gc_entry.scm" ]; then
+            echo "=== Building GC-Enabled Standard Library Object (build/proteus_stdlib_gc.o) ==="
+            echo "(!module #t) (!disable-pass pass-synapse-inject-safepoints)" > "$BUILD_DIR/stdlib_gc_input.scm"
+            cat "$PROTEUS_DIR/src/driver/entries/stdlib_gc_entry.scm" >> "$BUILD_DIR/stdlib_gc_input.scm"
+            (cd "$PROTEUS_DIR" && env PROTEUS_GC_PROFILE=compiler "$final_compiler" < "$BUILD_DIR/stdlib_gc_input.scm" > "$BUILD_DIR/proteus_stdlib_gc.s")
+            if [ "${BOOTSTRAP_HOST_TOOLS:-0}" != "1" ] && { [ "${USE_BUILTIN_TOOLS:-0}" = "1" ] || [ "${BOOTSTRAP_PURE:-0}" = "1" ]; }; then
+                env PROTEUS_GC_PROFILE=compiler "$final_compiler" --as --64 "$BUILD_DIR/proteus_stdlib_gc.s" -o "$BUILD_DIR/proteus_stdlib_gc.o"
+            elif command -v as >/dev/null 2>&1; then
+                as --64 "$BUILD_DIR/proteus_stdlib_gc.s" -o "$BUILD_DIR/proteus_stdlib_gc.o"
+            else
+                env PROTEUS_GC_PROFILE=compiler "$final_compiler" --as --64 "$BUILD_DIR/proteus_stdlib_gc.s" -o "$BUILD_DIR/proteus_stdlib_gc.o"
+            fi
         fi
-        rm -f "$BUILD_DIR/smoke_in.scm"
+        echo "42" > "$BUILD_DIR/smoke_in.scm"
+        local smoke_err="$BUILD_DIR/smoke_test.err"
+        rm -f "$smoke_err"
+        if ! (cd "$PROTEUS_DIR" && "$final_compiler" --target-elf -o "$BUILD_DIR/smoke_test" "$BUILD_DIR/smoke_in.scm" 2>"$smoke_err"); then
+            rm -f "$BUILD_DIR/smoke_test"
+        fi
+        if [ ! -s "$BUILD_DIR/smoke_test" ]; then
+            if ! (cd "$PROTEUS_DIR" && "$final_compiler" --target-elf < "$BUILD_DIR/smoke_in.scm" > "$BUILD_DIR/smoke_test" 2>"$smoke_err"); then
+                echo -e "\033[1;31mFAIL: $final_stage_name smoke test compilation failed:\033[0m" >&2
+                [ -s "$smoke_err" ] && cat "$smoke_err" >&2
+                rm -f "$BUILD_DIR/smoke_in.scm" "$smoke_err"
+                exit 1
+            fi
+        fi
+        rm -f "$BUILD_DIR/smoke_in.scm" "$smoke_err"
         chmod +x "$BUILD_DIR/smoke_test"
     else
         echo "42" | "$final_compiler" > "$BUILD_DIR/smoke_test.s" 2>/dev/null

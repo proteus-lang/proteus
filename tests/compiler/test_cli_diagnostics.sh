@@ -46,7 +46,7 @@ set -e
 
 check "Test 1a: Exit status is non-zero on unbound variable error" [ "$STATUS" -ne 0 ]
 check "Test 1b: Output file is not created/left on compilation failure" [ ! -e "$OUT_FAIL" ]
-check "Test 1c: Diagnostic message is emitted to stderr" grep -q "Unbound variable in LIR: print" "$STDERR_LOG"
+check "Test 1c: Diagnostic message is emitted to stderr" grep -Eq "(Unbound variable in LIR: print|undefined reference to .*proteus_fn_print)" "$STDERR_LOG"
 check "Test 1d: stdout remains clean during compilation error" [ ! -s "$STDOUT_LOG" ]
 
 # --- Test 2: Syntax Error Rollback ---

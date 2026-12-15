@@ -59,7 +59,7 @@ assert_c() {
     if [[ "$expr" =~ delay || "$expr" =~ force || "$expr" =~ promise ]]; then
         code="(!target c)"$'\n'"(include \"lib/core/promise.scm\")"$'\n'"$expr"
     elif [[ "$expr" =~ parameter || "$expr" =~ dynamic-wind ]]; then
-        code="(!target c)"$'\n'"(include \"lib/core/continuation.scm\") (include \"lib/core/parameter.scm\")"$'\n'"$expr"
+        code="(!target c)"$'\n'"(include \"lib/core/list.scm\") (include \"lib/core/continuation.scm\") (include \"lib/core/parameter.scm\")"$'\n'"$expr"
     elif [[ "$expr" =~ utf8 ]]; then
         code="(!target c)"$'\n'"(include \"lib/core/char.scm\") (include \"lib/core/string.scm\") (include \"lib/core/bytevector.scm\")"$'\n'"$expr"
     elif [[ "$expr" =~ bytevector-copy || "$expr" =~ "bytevector=?" || "$expr" =~ bytevector-append || "$expr" =~ bytevector-\>list || "$expr" =~ list-\>bytevector ]]; then

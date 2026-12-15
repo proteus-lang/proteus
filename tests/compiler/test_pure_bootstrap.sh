@@ -72,6 +72,9 @@ done
 # 3. Direct-to-ELF Mode Isolation Verification
 # ------------------------------------------------------------------------------
 echo "--- Step 2: Direct-to-ELF (--target-elf) Zero-Host-Tool Verification ---"
+if [ ! -s "$PROTEUS_DIR/build/proteus_stdlib_gc.o" ]; then
+    BOOTSTRAP_PURE=1 USE_BUILTIN_TOOLS=1 make -C "$PROTEUS_DIR" build/proteus_stdlib_gc.o
+fi
 TOTAL_COUNT=$((TOTAL_COUNT + 1))
 TEST1_BIN="$BUILD_DIR/pure_direct_elf"
 "$COMPILER" -e '(display (+ (* 6 7) 0)) (newline)' --target-elf -o "$TEST1_BIN"
@@ -158,7 +161,7 @@ done
 # ------------------------------------------------------------------------------
 echo "--- Step 6: Full 5-Module Parallel Pure 3-Stage Bootstrap (./bootstrap.sh --pure) ---"
 TOTAL_COUNT=$((TOTAL_COUNT + 1))
-rm -f "$PROTEUS_DIR/build"/stage{1,2,3}_* "$PROTEUS_DIR/build"/stage{1,2,3}-modular "$PROTEUS_DIR/build/proteus_stdlib.s" "$PROTEUS_DIR/build/proteus_stdlib.o"
+rm -f "$PROTEUS_DIR/build"/stage{1,2,3}_* "$PROTEUS_DIR/build"/stage{1,2,3}-modular "$PROTEUS_DIR/build/proteus_stdlib.s" "$PROTEUS_DIR/build/proteus_stdlib.o" "$PROTEUS_DIR/build/proteus_stdlib_gc.s" "$PROTEUS_DIR/build/proteus_stdlib_gc.o"
 cd "$PROTEUS_DIR"
 ./bootstrap.sh --pure
 
