@@ -1353,3 +1353,40 @@ test_http_alloc_and_date_cache: bin/proteus bin/proteus-cng bin/proteus-vm compi
 			echo "  [PASS] HTTP Zero-Alloc E2E: $$SRV -> PASS" ); \
 	done
 	@echo "PASS: test_http_alloc_and_date_cache"
+
+test_trace_eval_import_startup: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running Trace/Eval Import Startup & Isolation Suite (#1126) ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/r7rs/test_trace_eval_import_startup.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Verifying Environment Cell Isolation Across Modes (#1126) ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd -e '(import (scheme base) (scheme write) (scheme eval) (scheme repl)) (let ((ie (interaction-environment)) (e2 (environment (quote (scheme base))))) (eval (quote (define x-iso 100)) ie) (eval (quote (set! x-iso 999)) ie) (let ((isolated? (guard (ex (else #t)) (eval (quote x-iso) e2) #f))) (display (list (eval (quote x-iso) ie) isolated?)) (newline)))' | tail -n 1); \
+		test "$$out" = "(999 #t)" || { echo "FAIL isolation: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] env isolation: $$cmd -> $$out"; \
+	done
+	@echo "=== Verifying Pure R7RS-small Loop Continues Trace JIT Dispatch (#1126) ==="
+	@tr_err=$$(./bin/proteus --mode=trace --stats -e '(import (scheme base)) (let lp ((i 0) (s 0)) (if (< i 200) (lp (+ i 1) (+ s i)) s))' 2>&1 >/dev/null); \
+	echo "$$tr_err" | grep -q 'Dispatched Native JIT Loops: [1-9][0-9]*' || { echo "FAIL: trace JIT loops dropped ($$tr_err)"; exit 1; }; \
+	echo "  [PASS] pure R7RS-small trace JIT preserved"
+	@echo "=== Verifying SRFI Import Cold Startup < 40ms in --mode=trace and --mode=eval ==="
+	@printf '%s\n' \
+		'import subprocess, time' \
+		'expr = "(import (scheme base) (srfi 106) (srfi 207) (srfi 19) (srfi 27) (scheme json)) 42"' \
+		'for m in ("trace", "eval"):' \
+		'    times = []' \
+		'    for _ in range(3):' \
+		'        t0 = time.perf_counter()' \
+		'        subprocess.run(["./bin/proteus", f"--mode={m}", "-e", expr], check=True)' \
+		'        times.append((time.perf_counter() - t0) * 1000.0)' \
+		'    med = sorted(times)[1]' \
+		'    assert med < 40.0, f"{m} too slow: {med:.1f} ms"' \
+		'    print(f"  [PASS] --mode={m} cold startup median={med:.1f} ms")' \
+	| $(PYTHON) -
+	@echo "=== Compiling & Running AOT ELF Suite (#1126) ==="
+	./build/proteus-modular --target=elf -o build/test_trace_eval_import_startup_aot tests/r7rs/test_trace_eval_import_startup.scm
+	@out=$$(timeout 10 ./build/test_trace_eval_import_startup_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT -> $$out"; exit 1; }
+	@echo "PASS: test_trace_eval_import_startup"

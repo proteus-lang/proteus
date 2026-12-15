@@ -1130,13 +1130,27 @@
 (define (%ssot-fuel-exhausted? v)
   (and (pair? v) (eq? (car v) *ssot-fuel-exhausted-token*)))
 
+(define (%ssot-r7rs-small-import? iset)
+  (and (pair? iset)
+       (eq? (car iset) 'scheme)
+       (pair? (cdr iset))
+       (null? (cddr iset))
+       (memq (cadr iset)
+             '(base write read time file process-context cxr
+               inexact complex char lazy case-lambda eval repl r5rs load))))
+
 (define (%ssot-uses-dynamic-macro-or-record? x)
   (cond
     ((not (pair? x)) #f)
     ((eq? (car x) 'quote) #f)
     ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules
-                      delay delay-force rationalize))
+                      define-library delay delay-force rationalize))
      #t)
+    ((and (eq? (car x) 'import) (list? (cdr x)))
+     (let loop ((is (cdr x)))
+       (and (pair? is)
+            (or (not (%ssot-r7rs-small-import? (car is)))
+                (loop (cdr is))))))
     ((and (memq (car x) '(let let* letrec letrec*))
           (pair? (cdr x))
           (list? (cadr x))

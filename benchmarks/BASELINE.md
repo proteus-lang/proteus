@@ -506,3 +506,13 @@ graph TD
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L4 TCP Echo (64 B)** | **15,250.1 req/s** (`p50=64.7 us`, `p99=104.8 us`) | **15,354.2 req/s** (`p50=65.2 us`, `p99=102.5 us`) | 14,792.1 req/s (`p99=106.4 us`) | 14,622.5 req/s (`p99=107.5 us`) | 14,218.7 / 14,307.8 req/s | 15,432.0 req/s | 15,066.5 req/s | 14,261.8 req/s | 14,675.4 req/s |
 | **L7 HTTP/1.1 Keep-Alive** | **13,581.8 req/s** (`p50=71.2 us`, **`p99=114.1 us`**) | **13,575.3 req/s** (`p50=71.5 us`, **`p99=117.4 us`**) | **12,791.2 req/s** (`p50=76.2 us`, **`p99=122.2 us`**) | **10,777.3 req/s** (`p50=86.6 us`, **`p99=155.6 us`**) | 1,746.1 / 1,758.4 req/s | 14,211.3 req/s (`p99=109.8 us`) | 12,151.7 req/s (`p99=140.1 us`) | 12,003.6 req/s (`p99=135.5 us`) | 11,933.8 req/s (`p99=134.7 us`) |
+
+### Issue #1126 完了後再計測（`--mode=trace` / `--mode=eval` 起動時間・RSS 削減 — `2026-12-15`）
+- **対象 Issue**: [Issue #1126](../docs/issues/closed/1000-1499/1126-optimize-trace-eval-startup-latency-and-rss-on-import.md)（`%ssot-uses-dynamic-macro-or-record?` 非 R7RS-small `(import ...)` 早期バイパス ＋ `make-interaction-environment` `*r7rs-interaction-base-template*` 遅延キャッシュ＋セル複製）
+
+| Target / Workload | Startup (`#1125` 前) | Startup (`#1126` 後) | 高速化率 | Peak RSS (`#1125` 前) | Peak RSS (`#1126` 後) | RSS 削減率 | Throughput (Median) |
+| :--- | ---: | ---: | :---: | ---: | ---: | :---: | ---: |
+| **`Proteus trace` (HTTP/1.1)** | `113.5 ms` | **`5.3 ms`** | **21.4×** | `21.7 MiB` | **`13.6 MiB`** | **-37.3%** | 1,721.8 req/s |
+| **`Proteus eval` (HTTP/1.1)** | `92.3 ms` | **`5.2 ms`** | **17.8×** | `19.9 MiB` | **`13.7 MiB`** | **-31.3%** | 1,771.1 req/s |
+| **`Proteus trace` (TCP Echo)** | `22.5 ms` | **`3.9 ms`** | **5.8×** | `16.7 MiB` | **`15.6 MiB`** | -6.6% | 14,602.3 req/s |
+| **`Proteus eval` (TCP Echo)** | `21.9 ms` | **`4.0 ms`** | **5.5×** | `16.7 MiB` | **`15.6 MiB`** | -6.6% | 14,631.5 req/s |

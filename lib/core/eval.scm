@@ -2202,14 +2202,30 @@
 
 (define *global-interaction-env-box* (make-vector 1 #f))
 
+(define *r7rs-interaction-base-template* (make-vector 1 #f))
+
+(define (%r7rs-copy-binding-alist xs)
+  (let loop ((cur xs) (acc '()))
+    (if (null? cur)
+        (reverse acc)
+        (let ((entry (car cur)))
+          (loop (cdr cur)
+                (cons (if (pair? entry)
+                          (cons (car entry) (cdr entry))
+                          entry)
+                      acc))))))
+
 (define (make-interaction-environment)
-  (let* ((b1 (append *r7rs-core-syntax-markers* (%build-scheme-r5rs-bindings)))
-         (b2 (append b1 (%build-scheme-process-context-bindings)))
-         (b3 (append b2 (%build-scheme-time-bindings)))
-         (b4 (append b3 (%build-scheme-case-lambda-bindings)))
-         (b5 (append b4 (%build-proteus-runtime-bindings))))
+  (let ((tmpl (or (vector-ref *r7rs-interaction-base-template* 0)
+                  (let* ((b1 (append *r7rs-core-syntax-markers* (%build-scheme-r5rs-bindings)))
+                         (b2 (append b1 (%build-scheme-process-context-bindings)))
+                         (b3 (append b2 (%build-scheme-time-bindings)))
+                         (b4 (append b3 (%build-scheme-case-lambda-bindings)))
+                         (b5 (append b4 (%build-proteus-runtime-bindings))))
+                    (vector-set! *r7rs-interaction-base-template* 0 b5)
+                    b5))))
     (%make-r7rs-env
-      b5
+      (%r7rs-copy-binding-alist tmpl)
       '()
       #f
       #t
