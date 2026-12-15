@@ -1278,3 +1278,78 @@ test_tiered_tier1_srfi_promotion: bin/proteus bin/proteus-cng bin/proteus-vm com
 	@out=$$(timeout 10 ./build/test_tiered_tier1_srfi_promotion_aot | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_tiered_tier1_srfi_promotion_aot -> $$out"; exit 1; }
 	@echo "PASS: test_tiered_tier1_srfi_promotion (4 modes + Tier-1 stats + AOT ELF)"
+
+test_http_alloc_and_date_cache: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running HTTP Zero-Alloc, Non-Aliasing & Date Cache Suite (#1125) ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_http_alloc_and_date_cache.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF Suite (#1125) ==="
+	./build/proteus-modular --target=elf -o build/test_http_alloc_and_date_cache_aot tests/srfi/test_http_alloc_and_date_cache.scm
+	@out=$$(timeout 10 ./build/test_http_alloc_and_date_cache_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT -> $$out"; exit 1; }
+	@echo "=== Running Zero-Copy HTTP Pipelining, Edge Cases & Tiered Promotion E2E (#1125) ==="
+	./build/proteus-modular --target=elf -o build/minimal_http_server_1125_aot examples/http/minimal_http_server.scm
+	@for runner in "./build/minimal_http_server_1125_aot" "./bin/proteus-cng examples/http/minimal_http_server.scm" "./bin/proteus --mode=tiered --stats examples/http/minimal_http_server.scm"; do \
+		( set -e; \
+			SRV="$$runner"; \
+			TMPLOG=build/http_1125_srv.err; \
+			rm -f build/http_1125_srv.out "$$TMPLOG"; \
+			$$SRV 0 3 > build/http_1125_srv.out 2> "$$TMPLOG" & \
+			PID=$$!; \
+			trap "kill $$PID 2>/dev/null || true; rm -f build/http_1125_srv.out" EXIT; \
+			PORT=""; \
+			for i in $$(seq 1 50); do \
+				if grep -q "^LISTENING " build/http_1125_srv.out 2>/dev/null; then \
+					PORT=$$(awk "/^LISTENING / {print \$$2; exit}" build/http_1125_srv.out); \
+					break; \
+				fi; \
+				sleep 0.05; \
+			done; \
+			test -n "$$PORT" || { echo "FAIL: server did not listen ($$SRV)"; cat "$$TMPLOG"; exit 1; }; \
+			printf '%s\n' \
+				'import sys, socket, re, json' \
+				'port = int(sys.argv[1])' \
+				's = socket.create_connection(("127.0.0.1", port), timeout=5)' \
+				's.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\nGET /json HTTP/1.1\r\nHost: localhost\r\n\r\n")' \
+				'buf = b""' \
+				'while buf.count(b"HTTP/1.1 ") < 2 or not buf.endswith(b"}"):' \
+				'    buf += s.recv(4096)' \
+				'txt = buf.decode()' \
+				'assert "OK\nHTTP/1.1 200 OK" in txt, txt' \
+				'assert json.loads(txt.split("\r\n\r\n")[-1])["server"] == "proteus-m1", txt' \
+				'assert re.search(r"Date: [A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} 20[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT", txt), txt' \
+				'for _ in range(40):' \
+				'    s.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")' \
+				'    r = b""' \
+				'    while not r.endswith(b"OK\n"):' \
+				'        r += s.recv(4096)' \
+				's.sendall(b"GET /missing HTTP/1.1\r\nConnection: close\r\n\r\n")' \
+				'r4 = b""' \
+				'while True:' \
+				'    c = s.recv(4096)' \
+				'    if not c: break' \
+				'    r4 += c' \
+				'assert b"404 Not Found" in r4 and r4.endswith(b"Not Found\n"), r4' \
+				's.close()' \
+				's2 = socket.create_connection(("127.0.0.1", port), timeout=5)' \
+				's2.sendall(b"BADREQUEST\r\n\r\n")' \
+				'r400 = s2.recv(4096)' \
+				'assert b"400 Bad Request" in r400, r400' \
+				's2.close()' \
+				's3 = socket.create_connection(("127.0.0.1", port), timeout=5)' \
+				's3.sendall(b"GET / HTTP/1.1\r\nX-Pad: " + b"A"*8500 + b"\r\n\r\n")' \
+				'r431 = s3.recv(4096)' \
+				'assert b"431 Request Header Fields Too Large" in r431, r431' \
+				's3.close()' \
+			| $(PYTHON) - "$$PORT"; \
+			wait $$PID; \
+			if echo "$$SRV" | grep -q "tiered"; then \
+				grep -q "promotions=[1-9][0-9]*" "$$TMPLOG" || { echo "FAIL: tiered zero promotions"; cat "$$TMPLOG"; exit 1; }; \
+				grep -q "dispatches=[1-9][0-9]*" "$$TMPLOG" || { echo "FAIL: tiered zero dispatches"; cat "$$TMPLOG"; exit 1; }; \
+			fi; \
+			echo "  [PASS] HTTP Zero-Alloc E2E: $$SRV -> PASS" ); \
+	done
+	@echo "PASS: test_http_alloc_and_date_cache"

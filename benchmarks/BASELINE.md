@@ -498,3 +498,11 @@ graph TD
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L4 TCP Echo (64 B)** | **14,572.5 req/s** (`66.0 us`) | 14,855.5 req/s | 15,577.8 req/s | 15,054.0 req/s | 14,095.4 / 14,033.9 req/s | 15,581.5 req/s | 13,777.3 req/s | 14,293.7 req/s | 15,129.5 req/s |
 | **L7 HTTP/1.1 Keep-Alive** | **10,780.8 req/s** (`81.0 us`, **対 `vm` +20.2%**) | 12,257.7 req/s | 12,776.6 req/s | 8,968.7 req/s | 2,829.5 / 2,913.6 req/s | 14,351.3 req/s | 12,253.6 req/s | 12,136.3 req/s | 12,108.6 req/s |
+
+### Issue #1125 完了後再計測（HTTP 短期アロケーション削減 ＆ `p99` スパイク抑制 — `2026-12-15`）
+- **対象 Issue**: [Issue #1125](../docs/issues/closed/1000-1499/1125-reduce-http-per-request-allocations-and-p99-gc-spikes.md)（`socket-recv` スクラッチバッファ＋`*srfi19-two-digits*`＋RFC 9110 `Date:` 1 秒キャッシュ＋ゼロコピー解析＋単一バッファ応答＋CWE-400 ガード順序修正）
+
+| Workload | Proteus `cng` | Proteus AOT ELF | Proteus `tiered` | Proteus `vm` | Proteus `trace` / `eval` | Rust 1.75.0 (-O) | Python 3.12.3 | Go 1.22.2 | Erlang OTP 25 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **L4 TCP Echo (64 B)** | **15,250.1 req/s** (`p50=64.7 us`, `p99=104.8 us`) | **15,354.2 req/s** (`p50=65.2 us`, `p99=102.5 us`) | 14,792.1 req/s (`p99=106.4 us`) | 14,622.5 req/s (`p99=107.5 us`) | 14,218.7 / 14,307.8 req/s | 15,432.0 req/s | 15,066.5 req/s | 14,261.8 req/s | 14,675.4 req/s |
+| **L7 HTTP/1.1 Keep-Alive** | **13,581.8 req/s** (`p50=71.2 us`, **`p99=114.1 us`**) | **13,575.3 req/s** (`p50=71.5 us`, **`p99=117.4 us`**) | **12,791.2 req/s** (`p50=76.2 us`, **`p99=122.2 us`**) | **10,777.3 req/s** (`p50=86.6 us`, **`p99=155.6 us`**) | 1,746.1 / 1,758.4 req/s | 14,211.3 req/s (`p99=109.8 us`) | 12,151.7 req/s (`p99=140.1 us`) | 12,003.6 req/s (`p99=135.5 us`) | 11,933.8 req/s (`p99=134.7 us`) |

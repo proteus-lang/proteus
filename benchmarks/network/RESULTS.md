@@ -14,31 +14,31 @@
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Rust 1.75.0 (-O) | external | 15,581.5 | 65.0 | 81.1 | 100.3 | 0.8 | 2.1 | PASS |
-| Proteus AOT ELF | proteus-aot | 15,577.8 | 65.1 | 80.2 | 98.2 | 0.4 | 6.6 | PASS |
-| Python 3.12.3 | external | 15,129.5 | 65.9 | 83.9 | 105.2 | 19.1 | 11.2 | PASS |
-| Proteus vm | proteus-interp | 15,054.0 | 66.0 | 85.3 | 107.0 | 1.3 | 7.6 | PASS |
-| Proteus cng | proteus-interp | 14,855.5 | 65.4 | 83.2 | 102.9 | 26.0 | 15.4 | PASS |
-| Proteus tiered | proteus-interp | 14,572.5 | 66.0 | 88.7 | 110.8 | 3.7 | 11.3 | PASS |
-| Go 1.22.2 | external | 14,293.7 | 71.7 | 92.1 | 108.4 | 7.2 | 4.1 | PASS |
-| Proteus trace | proteus-interp | 14,095.4 | 68.3 | 87.7 | 112.3 | 30.3 | 16.7 | PASS |
-| Proteus eval | proteus-interp | 14,033.9 | 68.6 | 87.5 | 108.9 | 25.8 | 16.7 | PASS |
-| Erlang OTP 25 | external | 13,777.3 | 71.7 | 88.5 | 125.3 | 110.1 | 48.4 | PASS |
+| Rust 1.75.0 (-O) | external | 15,432.0 | 64.9 | 82.0 | 99.5 | 0.6 | 2.1 | PASS |
+| Proteus AOT ELF | proteus-aot | 15,354.2 | 65.2 | 82.4 | 102.5 | 0.4 | 6.6 | PASS |
+| Proteus cng | proteus-interp | 15,250.1 | 64.7 | 84.7 | 104.8 | 27.0 | 15.6 | PASS |
+| Python 3.12.3 | external | 15,066.5 | 65.8 | 83.0 | 104.3 | 18.2 | 11.2 | PASS |
+| Proteus tiered | proteus-interp | 14,792.1 | 66.2 | 86.0 | 106.4 | 3.9 | 11.2 | PASS |
+| Erlang OTP 25 | external | 14,675.4 | 68.7 | 87.2 | 105.2 | 113.8 | 48.0 | PASS |
+| Proteus vm | proteus-interp | 14,622.5 | 68.4 | 85.7 | 107.5 | 1.5 | 6.9 | PASS |
+| Proteus eval | proteus-interp | 14,307.8 | 68.8 | 88.0 | 109.1 | 21.9 | 16.6 | PASS |
+| Go 1.22.2 | external | 14,261.8 | 71.6 | 92.9 | 107.1 | 7.2 | 4.1 | PASS |
+| Proteus trace | proteus-interp | 14,218.7 | 69.6 | 89.0 | 108.5 | 22.5 | 16.7 | PASS |
 
 ## 3. L7 HTTP/1.1 Keep-Alive (`GET /health` -> `200 OK`, RFC 9110 `Date`, `Content-Length: 3`)
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Rust 1.75.0 (-O) | external | 14,351.3 | 69.9 | 89.0 | 109.8 | 0.6 | 2.2 | PASS |
-| Proteus AOT ELF | proteus-aot | 12,776.6 | 76.1 | 99.4 | 126.0 | 0.5 | 6.9 | PASS |
-| Proteus cng | proteus-interp | 12,257.7 | 77.3 | 100.5 | 134.7 | 71.2 | 17.4 | PASS |
-| Erlang OTP 25 | external | 12,253.6 | 78.2 | 101.9 | 127.2 | 117.7 | 53.6 | PASS |
-| Go 1.22.2 | external | 12,136.3 | 80.9 | 107.8 | 129.3 | 7.2 | 9.2 | PASS |
-| Python 3.12.3 | external | 12,108.6 | 79.1 | 103.5 | 138.3 | 25.0 | 13.1 | PASS |
-| Proteus tiered | proteus-interp | 10,780.8 | 81.0 | 129.3 | 185.3 | 4.8 | 15.4 | PASS |
-| Proteus vm | proteus-interp | 8,968.7 | 100.8 | 167.0 | 215.9 | 2.6 | 7.6 | PASS |
-| Proteus eval | proteus-interp | 2,913.6 | 312.3 | 405.5 | 1340.3 | 104.1 | 20.2 | PASS |
-| Proteus trace | proteus-interp | 2,829.5 | 326.2 | 410.3 | 1366.3 | 125.9 | 20.2 | PASS |
+| Rust 1.75.0 (-O) | external | 14,211.3 | 69.7 | 90.3 | 109.8 | 0.5 | 2.1 | PASS |
+| Proteus cng | proteus-interp | 13,581.8 | 71.2 | 92.7 | 114.1 | 175.8 | 20.5 | PASS |
+| Proteus AOT ELF | proteus-aot | 13,575.3 | 71.5 | 94.6 | 117.4 | 0.5 | 6.8 | PASS |
+| Proteus tiered | proteus-interp | 12,791.2 | 76.2 | 98.0 | 122.2 | 6.0 | 15.7 | PASS |
+| Python 3.12.3 | external | 12,151.7 | 78.9 | 106.7 | 140.1 | 25.3 | 13.1 | PASS |
+| Go 1.22.2 | external | 12,003.6 | 81.3 | 108.0 | 135.5 | 6.4 | 9.0 | PASS |
+| Erlang OTP 25 | external | 11,933.8 | 79.5 | 106.3 | 134.7 | 114.0 | 53.0 | PASS |
+| Proteus vm | proteus-interp | 10,777.3 | 86.6 | 123.5 | 155.6 | 3.2 | 6.4 | PASS |
+| Proteus eval | proteus-interp | 1,758.4 | 526.1 | 719.6 | 1714.5 | 92.3 | 19.9 | PASS |
+| Proteus trace | proteus-interp | 1,746.1 | 528.1 | 725.6 | 1704.9 | 113.5 | 21.7 | PASS |
 
 ## 4. Observations
 - All targets ran against the identical compiled loopback driver (`loadgen`) using standard library networking primitives only.

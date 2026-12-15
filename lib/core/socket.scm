@@ -484,6 +484,9 @@
 ;; §6. Socket Data Transfer (Single-Recv & MSG_NOSIGNAL Short-Send Loop)
 ;; -----------------------------------------------------------------------
 
+(define *socket-empty-bv* (make-bytevector 0))
+(define *socket-recv-scratch* (make-bytevector 4096 0))
+
 (define socket-recv
   (case-lambda
     ((sock size)
@@ -493,18 +496,22 @@
      (if (or (not (integer? size)) (< size 0))
          (error "socket-recv: expected non-negative integer size" size))
      (if (= size 0)
-         (make-bytevector 0)
-         (let ((fd (%socket-fd sock))
-               (buf (make-bytevector size 0)))
+         *socket-empty-bv*
+         (let* ((fd (%socket-fd sock))
+                (small? (<= size 4096))
+                (buf (if small? *socket-recv-scratch* (make-bytevector size 0))))
            (let loop ()
              (let ((n (sys-recvfrom fd buf size flags #f 0)))
                (cond
                  ((= n *eintr*)
                   (loop))
-                 ((= n *eagain*)
-                  (make-bytevector 0))
+                 ((or (= n *eagain*) (= n 0))
+                  *socket-empty-bv*)
                  ((< n 0)
                   (raise (list 'file-error "socket-recv: recvfrom failed" fd n)))
+                 (small?
+                  ;; Copy exact received slice so *socket-recv-scratch* is never aliased (CWE-416)
+                  (bytevector-copy buf 0 n))
                  ((= n size)
                   buf)
                  (else
