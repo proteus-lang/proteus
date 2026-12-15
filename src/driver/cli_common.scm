@@ -96,6 +96,13 @@
               (cons 'add (string->symbol s))
               #f))))
 
+(define (cli-parse-cng-tier-str s)
+  (cond
+    ((string=? s "fast") 'fast)
+    ((string=? s "opt") 'opt)
+    ((string=? s "auto") 'auto)
+    (else #f)))
+
 (define (cli-parse-cng-jobs-str s)
   (let ((n (string->number s)))
     (if (and n (integer? n) (exact? n) (>= n 1) (<= n 16))
@@ -103,7 +110,7 @@
         #f)))
 
 (define (cli-make-opts input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats?)
-  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f))
+  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512))
 
 (define (cli-opts-input-mode o) (vector-ref o 0))
 (define (cli-opts-target o) (vector-ref o 1))
@@ -130,6 +137,8 @@
 (define (cli-opts-load-ucng o) (vector-ref o 22))
 (define (cli-opts-ucng-cache-dir o) (vector-ref o 23))
 (define (cli-opts-no-ucng-cache? o) (vector-ref o 24))
+(define (cli-opts-cng-tier o) (vector-ref o 25))
+(define (cli-opts-tier2-threshold o) (vector-ref o 26))
 
 (define (cli-opts-set-ubc! o emit-path load-path)
   (vector-set! o 16 emit-path)
@@ -146,6 +155,8 @@
   (vector-set! o 22 (vector-ref cng-box 4))
   (vector-set! o 23 (vector-ref cng-box 5))
   (vector-set! o 24 (vector-ref cng-box 6))
+  (vector-set! o 25 (vector-ref cng-box 7))
+  (vector-set! o 26 (vector-ref cng-box 8))
   o)
 
 (define (cli-parse-interpreter-args args kind default-exec-mode)
@@ -166,13 +177,21 @@
                                  #f))
          (env-ucng-has? (and (string? env-ucng-cache-str) (> (string-length env-ucng-cache-str) 0)))
          (env-ucng-ok? (or (not env-ucng-has?) (cli-safe-path-str? env-ucng-cache-str)))
+         (env-cng-tier-str (if (eq? kind 'unified)
+                               (get-environment-variable "PROTEUS_CNG_TIER")
+                               #f))
+         (env-cng-tier-has? (and (string? env-cng-tier-str) (> (string-length env-cng-tier-str) 0)))
+         (env-cng-tier-parsed (if env-cng-tier-has?
+                                  (cli-parse-cng-tier-str env-cng-tier-str)
+                                  'auto))
+         (env-cng-tier-ok? (if env-cng-tier-parsed #t #f))
          (init-fuel (if env-fuel-parsed (cdr env-fuel-parsed) 'default))
          (init-stack (if (and (string? env-stack-str) (> (string-length env-stack-str) 0) env-stack-ok?)
                          env-stack-ok?
                          #f))
          (init-ucng-cache (if (and env-ucng-has? env-ucng-ok?) env-ucng-cache-str #f))
          (ubc-box (vector #f #f))
-         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f))
+         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512))
          (mk-err
           (lambda (msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)
             (cli-make-opts 'error msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
@@ -186,6 +205,9 @@
                #f #f default-exec-mode 'default 32 #f #f #f #f))
       ((not env-ucng-ok?)
        (mk-err (string-append prog ": invalid PROTEUS_CNG_CACHE_DIR path")
+               #f #f default-exec-mode 'default 32 #f #f #f #f))
+      ((not env-cng-tier-ok?)
+       (mk-err (string-append prog ": invalid PROTEUS_CNG_TIER (expected fast|opt|auto): " env-cng-tier-str)
                #f #f default-exec-mode 'default 32 #f #f #f #f))
       (else
        (let loop ((xs (if (pair? args) (cdr args) '()))
@@ -475,6 +497,50 @@
                                     quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
                       (mk-err (string-append prog ": --tier1-threshold requires a positive integer argument")
                               quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
+                 ((and (eq? kind 'unified) (cli-str-starts-with? a "--tier2-threshold="))
+                  (let* ((val-str (substring a 18 (string-length a)))
+                         (tv (cli-parse-pos-int-str val-str)))
+                    (if tv
+                        (begin
+                          (vector-set! cng-box 8 tv)
+                          (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                                rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                        (mk-err (string-append prog ": invalid --tier2-threshold integer: " val-str)
+                                quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))))
+                 ((and (eq? kind 'unified) (string=? a "--tier2-threshold"))
+                  (if (pair? (cdr xs))
+                      (let ((tv (cli-parse-pos-int-str (cadr xs))))
+                        (if tv
+                            (begin
+                              (vector-set! cng-box 8 tv)
+                              (loop (cddr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                                    rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                            (mk-err (string-append prog ": invalid --tier2-threshold integer: " (cadr xs))
+                                    quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
+                      (mk-err (string-append prog ": --tier2-threshold requires a positive integer argument")
+                              quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
+                 ((and (eq? kind 'unified) (cli-str-starts-with? a "--cng-tier="))
+                  (let* ((val-str (substring a 11 (string-length a)))
+                         (tv (cli-parse-cng-tier-str val-str)))
+                    (if tv
+                        (begin
+                          (vector-set! cng-box 7 tv)
+                          (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                                rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                        (mk-err (string-append prog ": invalid --cng-tier value (expected fast|opt|auto): " val-str)
+                                quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))))
+                 ((and (eq? kind 'unified) (string=? a "--cng-tier"))
+                  (if (pair? (cdr xs))
+                      (let ((tv (cli-parse-cng-tier-str (cadr xs))))
+                        (if tv
+                            (begin
+                              (vector-set! cng-box 7 tv)
+                              (loop (cddr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                                    rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                            (mk-err (string-append prog ": invalid --cng-tier value (expected fast|opt|auto): " (cadr xs))
+                                    quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
+                      (mk-err (string-append prog ": --cng-tier requires an argument (fast|opt|auto)")
+                              quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
                  ((and (eq? kind 'unified) (string=? a "--cng-whole-module"))
                   (vector-set! cng-box 0 #t)
                   (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
@@ -745,6 +811,8 @@
   (display "  --ucng-cache <dir>         Enable content-addressed .ucng slab cache directory\n")
   (display "  --no-ucng-cache            Disable automatic .ucng slab cache (overrides PROTEUS_CNG_CACHE_DIR)\n")
   (display "  --tier1-threshold <N>      Set Tier-0 VM -> Tier-1 CNG promotion threshold (default 32)\n")
+  (display "  --tier2-threshold <N>      Set Tier-1 -> Tier-2 Opt CNG promotion threshold (default 512)\n")
+  (display "  --cng-tier=fast|opt|auto   Select CNG codegen tier (default auto: fast baseline + opt Tier-2)\n")
   (display "  --fuel <N|0|unlimited>     Limit evaluation steps (0 or unlimited disables fuel limit)\n")
   (display "  --max-stack <N>            Set VM operand stack size limit (512..1048576, default 16384)\n")
   (display "  -I <path>                  Prepend directory to load/include search path\n")

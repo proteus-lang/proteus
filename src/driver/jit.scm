@@ -1340,6 +1340,8 @@
           (display code-bytes ep)
           (display " slab-bytes=" ep)
           (display total-len ep)
+          (display " tier=" ep)
+          (display (cng-compile-tier) ep)
           (if (string? cache-status)
               (begin
                 (display " ucng-cache=" ep)
@@ -1373,17 +1375,19 @@
     (if (and (pair? out) (eq? (car out) '%cng-error))
         (%cng-abort-whole-module-error! sess out)
         (let* ((asm-res (cadr out))
+               (tier (cng-compile-tier))
                (src-sha (if (bytevector? raw-src-bv)
-                            (ucng-compute-source-key-sha256 raw-src-bv (features))
+                            (ucng-compute-source-key-sha256-with-tier raw-src-bv (features) tier)
                             (make-bytevector 32 0)))
                (deps (guard (ex (else
                                  (cng-close-session! sess)
                                  (raise ex)))
                        (ucng-collect-include-deps forms read-all-forms-from-port)))
+               (ucng-flags (if (eq? tier 'fast) (+ 3 *ucng-flag-fast-tier*) 3))
                (ucng-bv (guard (ex (else
                                     (cng-close-session! sess)
                                     (raise ex)))
-                          (ucng-encode-slab asm-res src-sha deps 3)))
+                          (ucng-encode-slab asm-res src-sha deps ucng-flags)))
                (wr (ucng-write-file-atomic! emit-path ucng-bv))
                (code-bytes (bytevector-length (list-ref asm-res 0)))
                (comp-us (- t1 t0)))
@@ -1406,6 +1410,8 @@
                 (display code-bytes ep)
                 (display " ucng-bytes=" ep)
                 (display (bytevector-length ucng-bv) ep)
+                (display " tier=" ep)
+                (display tier ep)
                 (newline ep)
                 (flush-output-port ep)))
           0))))
@@ -1576,6 +1582,8 @@
             (display code-bytes ep)
             (display " slab-bytes=" ep)
             (display total-len ep)
+            (display " tier=" ep)
+            (display (cng-compile-tier) ep)
             (if (string? cache-status)
                 (begin
                   (display " ucng-cache=" ep)
@@ -1705,11 +1713,12 @@
      (or (%tiered-uses-dynamic-macro? (car x) glob-env)
          (%tiered-uses-dynamic-macro? (cdr x) glob-env)))))
 
-(define (run-tiered-jit-execute-ubc load-ubc forms print-result? show-stats? fuel-limit tier1-threshold)
+(define (run-tiered-jit-execute-ubc load-ubc forms print-result? show-stats? fuel-limit tier1-threshold tier2-threshold)
   (set-car! *cng-native-exec-enabled* #t)
   (register-core-anf-trace-hook! #f)
   (vm-tier1-reset-stats!)
   (set-car! *vm-tier1-threshold* tier1-threshold)
+  (set-car! *vm-tier2-threshold* tier2-threshold)
   (set-car! *vm-tier1-track-stats* (if show-stats? #t #f))
   (let* ((sess-box (cons #f '()))
          (ensure-sess
@@ -1725,6 +1734,11 @@
          (promoter
           (lambda (proto)
             (%cng-promote-vm-proto! (ensure-sess) proto glob-env)))
+         (promoter2
+          (if (eq? (cng-compile-tier) 'fast)
+              (lambda (proto)
+                (%cng-promote-vm-proto-tier2! (ensure-sess) proto glob-env))
+              #f))
          (ubc-entries
           (if load-ubc
               (guard (ex (else
@@ -1734,10 +1748,12 @@
               #f))
          (flat (%tiered-flatten-begins forms)))
     (set-car! *vm-tier1-promoter* promoter)
+    (set-car! *vm-tier2-promoter* promoter2)
     (let ((eval-res
            (guard (ex (else
                        (%eval-set-foreign-apply-hook! #f)
                        (set-car! *vm-tier1-promoter* #f)
+                       (set-car! *vm-tier2-promoter* #f)
                        (set-car! *vm-tier1-track-stats* #f)
                        (if (car sess-box) (cng-close-session! (car sess-box)))
                        (cng-free-tier1-arg-buf!)
@@ -1770,6 +1786,7 @@
                                      (loop (cdr fs) v)))))))))))))
       (%eval-set-foreign-apply-hook! #f)
       (set-car! *vm-tier1-promoter* #f)
+      (set-car! *vm-tier2-promoter* #f)
       (set-car! *vm-tier1-track-stats* #f)
       (let* ((sess (car sess-box))
              (stats (if sess (cng-session-stats sess) #f))
@@ -1782,10 +1799,16 @@
         (cng-free-tier1-arg-buf!)
         (if show-stats?
             (let ((ep (current-error-port)))
-              (display " [Tiered JIT Stats] promotions=" ep)
+              (display " [Tiered JIT Stats] tier=" ep)
+              (display (cng-compile-tier) ep)
+              (display " promotions=" ep)
               (display (car *vm-tier1-promotions*) ep)
               (display " dispatches=" ep)
               (display (car *vm-tier1-dispatches*) ep)
+              (display " tier2-promotions=" ep)
+              (display (car *vm-tier2-promotions*) ep)
+              (display " tier2-dispatches=" ep)
+              (display (car *vm-tier2-dispatches*) ep)
               (display " code-bytes=" ep)
               (display code-bytes ep)
               (newline ep)
@@ -1793,8 +1816,8 @@
         (flush-output-port)
         0))))
 
-(define (run-tiered-jit-execute forms print-result? show-stats? fuel-limit tier1-threshold)
-  (run-tiered-jit-execute-ubc #f forms print-result? show-stats? fuel-limit tier1-threshold))
+(define (run-tiered-jit-execute forms print-result? show-stats? fuel-limit tier1-threshold tier2-threshold)
+  (run-tiered-jit-execute-ubc #f forms print-result? show-stats? fuel-limit tier1-threshold tier2-threshold))
 
 (define (%cng-read-main-forms input-mode target load-ubc)
   (cond
@@ -1832,7 +1855,10 @@
                   (flush-output-port ep)))
             #f)
           (let* ((deps (ucng-collect-include-deps forms read-all-forms-from-port))
-                 (ucng-bv (ucng-encode-slab asm-res src-sha deps 3))
+                 (ucng-flags (if (eq? (cng-compile-tier) 'fast)
+                                 (+ 3 *ucng-flag-fast-tier*)
+                                 3))
+                 (ucng-bv (ucng-encode-slab asm-res src-sha deps ucng-flags))
                  (wres (ucng-write-file-atomic! cache-file ucng-bv)))
             (if (not (eq? (car wres) 'ok))
                 (begin
@@ -1865,8 +1891,12 @@
          (load-ucng (cli-opts-load-ucng parsed))
          (ucng-cache-dir (cli-opts-ucng-cache-dir parsed))
          (no-ucng-cache? (cli-opts-no-ucng-cache? parsed))
+         (cng-tier-opt (cli-opts-cng-tier parsed))
+         (tier2-threshold (cli-opts-tier2-threshold parsed))
+         (eff-cng-tier (if (eq? cng-tier-opt 'opt) 'opt 'fast))
          (eff-ucng-cache (if no-ucng-cache? #f ucng-cache-dir))
          (ssot-fuel (if (eq? fuel-limit 'default) #f fuel-limit)))
+    (set-cng-compile-tier! eff-cng-tier)
     (cond
       ((eq? input-mode 'help)
        (cli-print-unified-help))
@@ -1914,7 +1944,7 @@
                (not emit-ucng)
                (not emit-ubc)
                (not load-ubc))
-          (let* ((sres (ucng-compute-source-key-sha256-file target (features))))
+          (let* ((sres (ucng-compute-source-key-sha256-file-with-tier target (features) eff-cng-tier)))
             (if (not (eq? (car sres) 'ok))
                 (let ((forms (%cng-read-main-forms input-mode target #f)))
                   (cond
@@ -1996,7 +2026,7 @@
                      (flush-output-port ep)))
                0)
               (load-ubc
-               (run-tiered-jit-execute-ubc load-ubc forms print-result? show-stats? fuel-limit tier1-threshold))
+               (run-tiered-jit-execute-ubc load-ubc forms print-result? show-stats? fuel-limit tier1-threshold tier2-threshold))
               ((null? forms)
                (if show-stats?
                    (cli-stderr-line "proteus: No input expressions provided."))
@@ -2012,7 +2042,7 @@
                  ((eq? exec-mode 'cng) (run-cng-execute forms print-result? show-stats?))
                  ((eq? exec-mode 'cng-pure) (run-cng-execute-opts forms print-result? show-stats? #t))
                  ((eq? exec-mode 'eval) (run-eval-no-jit-execute forms print-result? show-stats? ssot-fuel))
-                 ((eq? exec-mode 'tiered) (run-tiered-jit-execute forms print-result? show-stats? fuel-limit tier1-threshold))
+                 ((eq? exec-mode 'tiered) (run-tiered-jit-execute forms print-result? show-stats? fuel-limit tier1-threshold tier2-threshold))
                  (else (run-trace-jit-execute forms print-result? show-stats? ssot-fuel))))))))))))
 
 (main)

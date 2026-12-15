@@ -151,7 +151,7 @@
                         #t)))
               (loop (cdr fs) (and imp-ok? sub-ok?)))))))
 
-(define (r7rs-frontend-compile-to-core-anf forms fenv)
+(define (%r7rs-frontend-compile-core forms fenv fast?)
   (let* ((env-handle (if (frontend-env? fenv) fenv (make-frontend-env 'aot-static)))
          (_imp-ok (frontend-validate-forms-imports! forms))
          (lib-desugared (desugar-libraries-and-imports forms))
@@ -164,13 +164,22 @@
                            #f))
          (renv (frontend-env-r7rs-env env-handle))
          (renv-expanded (if (and renv (case-a-r7rs-env? renv))
-                            (map (lambda (f) (case-a-r7rs-env-expand-macros f renv)) macro-forms)
+                            (let ((tables (case-a-r7rs-env-collect-macro-tables renv)))
+                              (if (and (null? (car tables)) (null? (cdr tables)))
+                                  macro-forms
+                                  (map (lambda (f) (case-a-r7rs-env-expand-macros f renv)) macro-forms)))
                             macro-forms))
          (ast0 (rewrite-top-level renv-expanded))
          (ast1 (desugar-all ast0))
          (ast1b (scope-resolve-all ast1))
-         (ast2 (cp0-optimize ast1b)))
+         (ast2 (if fast? ast1b (cp0-optimize ast1b))))
     (anf-all ast2)))
+
+(define (r7rs-frontend-compile-to-core-anf forms fenv)
+  (%r7rs-frontend-compile-core forms fenv #f))
+
+(define (r7rs-frontend-compile-to-core-anf-fast forms fenv)
+  (%r7rs-frontend-compile-core forms fenv #t))
 
 (define (compile-forms-to-core-anf forms)
   (r7rs-frontend-compile-to-core-anf forms (make-frontend-env 'aot-static)))

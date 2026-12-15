@@ -14,6 +14,7 @@
 (define *ucng-header-size* 128)
 (define *ucng-meta-size* 60)
 (define *ucng-absent-off* 4294967295)
+(define *ucng-flag-fast-tier* 4)
 
 ;; Hard security caps (CWE-400)
 (define *ucng-max-deps* 1024)
@@ -1215,8 +1216,18 @@
     (ucng-copy-bv-slice! buf 33 fbytes 0 flen)
     (ucng-sha256-bytevector buf)))
 
+(define (%ucng-features-with-tier feats tier)
+  (cond
+    ((eq? tier 'fast) (cons '%cng-tier-fast feats))
+    ((eq? tier 'opt) (cons '%cng-tier-opt feats))
+    (else feats)))
+
 (define (ucng-compute-source-key-sha256 raw-bv feats)
   (%ucng-source-key-from-raw-sha (ucng-sha256-bytevector raw-bv) feats))
+
+(define (ucng-compute-source-key-sha256-with-tier raw-bv feats tier)
+  (%ucng-source-key-from-raw-sha (ucng-sha256-bytevector raw-bv)
+                                 (%ucng-features-with-tier feats tier)))
 
 (define (ucng-sha256-file-ro path max-bytes nofollow?)
   (let ((mp (ucng-mmap-file-ro-bounded path max-bytes nofollow?)))
@@ -1238,6 +1249,13 @@
     (if (not (eq? (car sres) 'ok))
         sres
         (cons 'ok (%ucng-source-key-from-raw-sha (cdr sres) feats)))))
+
+(define (ucng-compute-source-key-sha256-file-with-tier path feats tier)
+  (let ((sres (ucng-sha256-file-ro path *ucng-max-source-bytes* #f)))
+    (if (not (eq? (car sres) 'ok))
+        sres
+        (cons 'ok (%ucng-source-key-from-raw-sha (cdr sres)
+                                                (%ucng-features-with-tier feats tier))))))
 
 (define (ucng-compute-cache-filename-hex source-sha256 abi-fp)
   (let ((buf (make-bytevector 64 0)))
@@ -1749,7 +1767,7 @@
        (cond
          ((not (= (+ *ucng-header-size* payload-len) total-file-len))
           (list 'error 'ucng-length-mismatch (list payload-len total-file-len)))
-         ((not (= (bitwise-and flags -4) 0))
+         ((not (= (bitwise-and flags -8) 0))
           (list 'error 'ucng-invalid-flags flags))
          (else
           ;; Verify payload SHA-256 directly on mapped file BEFORE parsing/mapping (CWE-502/CWE-345)

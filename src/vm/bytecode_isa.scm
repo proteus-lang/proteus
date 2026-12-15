@@ -108,7 +108,7 @@
                         (loop (+ pc (vm-op-size op)))))))))))
 
 (define (vm-make-proto name code-vec const-vec arity rest? num-locals max-stack)
-  (let ((v (make-vector 13 #f)))
+  (let ((v (make-vector 15 #f)))
     (vector-set! v 0 '%vm-proto)
     (vector-set! v 1 name)
     (vector-set! v 2 code-vec)
@@ -122,11 +122,13 @@
     (vector-set! v 10 #f)
     (vector-set! v 11 0)
     (vector-set! v 12 #f)
+    (vector-set! v 13 0)
+    (vector-set! v 14 0)
     v))
 
 (define (vm-proto? x)
   (and (vector? x)
-       (= (vector-length x) 13)
+       (= (vector-length x) 15)
        (eq? (vector-ref x 0) '%vm-proto)))
 
 (define (vm-proto-name p)       (vector-ref p 1))
@@ -144,6 +146,10 @@
 (define (vm-proto-set-call-count! p c) (vector-set! p 11 c))
 (define (vm-proto-tier1-entry p) (vector-ref p 12))
 (define (vm-proto-set-tier1-entry! p e) (vector-set! p 12 e))
+(define (vm-proto-tier-level p) (vector-ref p 13))
+(define (vm-proto-set-tier-level! p lvl) (vector-set! p 13 lvl))
+(define (vm-proto-tier1-dispatches p) (vector-ref p 14))
+(define (vm-proto-set-tier1-dispatches! p c) (vector-set! p 14 c))
 
 ;; -----------------------------------------------------------------------
 ;; Whitelisted Host Primitive Table (CWE-829 Prevention)

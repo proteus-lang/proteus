@@ -1397,3 +1397,6 @@ test_m2_concurrent_http: bin/proteus bin/proteus-cng bin/proteus-vm compiler bui
 
 test_ucng_cache: bin/proteus bin/proteus-cng
 	@bash tests/jit/test_ucng_cache.sh
+
+test_fast_baseline_tier: bin/proteus bin/proteus-cng build/proteus-modular
+	@bash tests/jit/test_fast_baseline_tier.sh

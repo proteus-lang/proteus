@@ -25,6 +25,11 @@
 (define *cng-max-native-cache-entries-box* (cons *cng-max-native-cache-entries* '()))
 (define *cng-max-code-bytes-box* (cons *cng-max-code-bytes* '()))
 (define *cng-max-slab-bytes-box* (cons *cng-max-slab-bytes* '()))
+(define *cng-compile-tier* (cons 'fast '()))
+
+(define (cng-compile-tier) (car *cng-compile-tier*))
+(define (set-cng-compile-tier! t)
+  (set-car! *cng-compile-tier* (if (eq? t 'opt) 'opt 'fast)))
 
 (define (cng-max-cache-entries) (car *cng-max-cache-entries-box*))
 (define (cng-max-native-cache-entries) (car *cng-max-native-cache-entries-box*))
@@ -168,7 +173,8 @@
           (cons 0 '())
           (cons 0 '())
           (cons #f '())
-          fenv)))
+          fenv
+          (cons '() '()))))
 
 (define (cng-session? obj)
   (and (pair? obj) (eq? (car obj) '%cng-session)))
@@ -181,6 +187,9 @@
 (define (%cng-session-heap-box s) (caddr (cddddr s)))
 (define (%cng-session-fenv s)
   (let ((tail (cdddr (cddddr s))))
+    (if (pair? tail) (car tail) #f)))
+(define (%cng-session-retired-box s)
+  (let ((tail (cddddr (cddddr s))))
     (if (pair? tail) (car tail) #f)))
 
 (define (cng-session-stats s)
@@ -214,6 +223,15 @@
                   (%cng-free-native-payload! (cdar xs))
                   (loop (cdr xs)))))
           (set-car! cache-box '()))
+        (let ((ret-box (%cng-session-retired-box session)))
+          (if (pair? ret-box)
+              (begin
+                (let loop ((rs (car ret-box)))
+                  (if (pair? rs)
+                      (begin
+                        (%cng-free-native-payload! (car rs))
+                        (loop (cdr rs)))))
+                (set-car! ret-box '()))))
         (let* ((heap-box (%cng-session-heap-box session))
                (hs (car heap-box)))
           (if (pair? hs)
@@ -257,16 +275,58 @@
 ;;; 2. In-Memory Scheme -> LIR -> x86-64 Machine Code Bytevector Pipeline
 ;;; -----------------------------------------------------------------------
 
-(define (%cng-compile-forms-to-asm-lines-with-fenv forms gc-mode fenv)
+(define (%cng-remq sym lst)
+  (cond
+    ((null? lst) '())
+    ((eq? (car lst) sym) (%cng-remq sym (cdr lst)))
+    (else (cons (car lst) (%cng-remq sym (cdr lst))))))
+
+(define (%cng-retire-tier1-slab! session proto new-compiled)
+  (let ((cache-box (%cng-session-cache-box session))
+        (ret-box (%cng-session-retired-box session)))
+    (let loop ((xs (car cache-box)))
+      (if (null? xs)
+          (%cng-cache-insert! session (list '%tier1-proto proto) new-compiled)
+          (let ((k (caar xs)))
+            (if (and (pair? k)
+                     (eq? (car k) '%tier1-proto)
+                     (pair? (cdr k))
+                     (eq? (cadr k) proto))
+                (let ((old-payload (cdar xs)))
+                  (if (pair? ret-box)
+                      (set-car! ret-box (cons old-payload (car ret-box))))
+                  (set-cdr! (car xs) new-compiled))
+                (loop (cdr xs))))))))
+
+(define (%cng-frontend-to-lir forms fenv fast-t1? opt-tier?)
+  (let* ((ast3 (cond
+                 ((and fast-t1? opt-tier?)
+                  (anf-all (cp0-optimize (scope-resolve-all (desugar-all (rewrite-top-level forms))))))
+                 (fast-t1?
+                  (anf-all (scope-resolve-all (desugar-all (rewrite-top-level forms)))))
+                 (opt-tier?
+                  (r7rs-frontend-compile-to-core-anf forms fenv))
+                 (else
+                  (r7rs-frontend-compile-to-core-anf-fast forms fenv))))
+         (ast4 (closure-convert ast3))
+         (scheme-lir (generate-lir ast4)))
+    (if opt-tier?
+        (lir-peephole-optimize (lower-managed-dialect scheme-lir))
+        scheme-lir)))
+
+(define (%cng-compile-forms-streaming-with-fenv forms gc-mode fenv stream-st)
   (let* ((prev-sm (car *emit-structured-mode*))
          (prev-ext (allow-extern-symbols?))
          (prev-slab (cng-jit-slab-mode?))
          (prev-dp (car *pipeline-disabled-passes*))
          (fast-t1? (car *cng-tier1-fast-compile*))
+         (opt-tier? (eq? (car *cng-compile-tier*) 'opt))
          (use-host? (if (car *cng-host-export-map*) #t #f)))
-    (set-car! *emit-structured-mode* #f)
-    (if fast-t1?
-        (set-car! *pipeline-disabled-passes* (cons 'x86-peephole prev-dp)))
+    (set-car! *emit-structured-mode* #t)
+    (if opt-tier?
+        (set-car! *pipeline-disabled-passes* (%cng-remq 'x86-peephole prev-dp))
+        (if (not (memq 'x86-peephole prev-dp))
+            (set-car! *pipeline-disabled-passes* (cons 'x86-peephole prev-dp))))
     (if use-host?
         (begin
           (set-allow-extern-symbols! #t)
@@ -277,11 +337,44 @@
                 (set-car! *pipeline-disabled-passes* prev-dp)
                 (set-car! *emit-structured-mode* prev-sm)
                 (raise ex)))
-      (let* ((ast3 (if fast-t1?
-                       (anf-all (cp0-optimize (scope-resolve-all (desugar-all (rewrite-top-level forms)))))
-                       (r7rs-frontend-compile-to-core-anf forms fenv)))
-             (ast4 (closure-convert ast3))
-             (scheme-lir (generate-lir ast4))
+      (let ((scheme-lir (%cng-frontend-to-lir forms fenv fast-t1? opt-tier?)))
+        (with-emit-line-sink
+          (lambda (item)
+            (x86-stream-feed! stream-st item))
+          (lambda ()
+            (if opt-tier?
+                (emit-x86-64 scheme-lir gc-mode)
+                (emit-x86-64-streaming scheme-lir gc-mode))))
+        (set-allow-extern-symbols! prev-ext)
+        (set-cng-jit-slab-mode! prev-slab)
+        (set-car! *pipeline-disabled-passes* prev-dp)
+        (set-car! *emit-structured-mode* prev-sm)
+        scheme-lir))))
+
+(define (%cng-compile-forms-to-asm-lines-with-fenv forms gc-mode fenv)
+  (let* ((prev-sm (car *emit-structured-mode*))
+         (prev-ext (allow-extern-symbols?))
+         (prev-slab (cng-jit-slab-mode?))
+         (prev-dp (car *pipeline-disabled-passes*))
+         (fast-t1? (car *cng-tier1-fast-compile*))
+         (opt-tier? (eq? (car *cng-compile-tier*) 'opt))
+         (use-host? (if (car *cng-host-export-map*) #t #f)))
+    (set-car! *emit-structured-mode* #f)
+    (if opt-tier?
+        (set-car! *pipeline-disabled-passes* (%cng-remq 'x86-peephole prev-dp))
+        (if (not (memq 'x86-peephole prev-dp))
+            (set-car! *pipeline-disabled-passes* (cons 'x86-peephole prev-dp))))
+    (if use-host?
+        (begin
+          (set-allow-extern-symbols! #t)
+          (set-cng-jit-slab-mode! #t)))
+    (guard (ex (else
+                (set-allow-extern-symbols! prev-ext)
+                (set-cng-jit-slab-mode! prev-slab)
+                (set-car! *pipeline-disabled-passes* prev-dp)
+                (set-car! *emit-structured-mode* prev-sm)
+                (raise ex)))
+      (let* ((scheme-lir (%cng-frontend-to-lir forms fenv fast-t1? opt-tier?))
              (lines-box (vector '())))
         (with-emit-line-sink
           (lambda (line)
@@ -656,8 +749,8 @@
                              (make-case-a-error 'cng-compile-error
                                                 "Compile-and-Go native compilation failed"
                                                 ex))))
-             (let* ((comp (%cng-compile-forms-to-asm-lines-with-fenv forms gc-mode fenv))
-                    (asm-lines (cadr comp))
+             (let* ((stream-st (make-x86-streaming-assembler (cng-max-code-bytes) (cng-max-slab-bytes)))
+                    (_lir (%cng-compile-forms-streaming-with-fenv forms gc-mode fenv stream-st))
                     (alloc-cb
                      (if relocatable-only?
                          'relocatable
@@ -679,25 +772,29 @@
                                        (set-car! slab-box slab-ptr)
                                        (set-car! len-box total-len)
                                        (list '%cng-slab slab-ptr slab-addr))))))))
-                    (asm-res (if capture-relocs?
-                                 (assemble-x86-lines-at-base-with-externs-relocs
-                                  asm-lines alloc-cb (car *cng-host-export-map*))
-                                 (assemble-x86-lines-at-base-with-externs
-                                  asm-lines alloc-cb (car *cng-host-export-map*)))))
+                    (asm-res (x86-stream-finalize!
+                              stream-st alloc-cb (car *cng-host-export-map*) capture-relocs?)))
                (set-car! *compiler-suppress-diagnostics* prev-sup)
                (if (and (pair? asm-res)
-                        (memq (car asm-res) '(%cng-error %asm-unresolved-symbol %asm-reloc-overflow)))
+                        (memq (car asm-res) '(%cng-error %asm-unresolved-symbol %asm-reloc-overflow %asm-size-limit)))
                    (begin
                      (if (and (car slab-box) (> (car len-box) 0))
                          (sys-munmap (car slab-box) (car len-box)))
-                     (if (eq? (car asm-res) '%cng-error)
-                         asm-res
-                         (list '%cng-error
-                               (make-case-a-error 'cng-reloc-error
-                                                  (if (eq? (car asm-res) '%asm-unresolved-symbol)
-                                                      "CWE-829: Unresolved external symbol in JIT slab"
-                                                      "JIT slab 32-bit relocation overflow")
-                                                  (cadr asm-res)))))
+                     (cond
+                       ((eq? (car asm-res) '%cng-error)
+                        asm-res)
+                       ((eq? (car asm-res) '%asm-size-limit)
+                        (list '%cng-error
+                              (make-case-a-error 'cng-code-limit
+                                                 "CWE-400: Compile-and-Go slab size exceeds bound"
+                                                 (cadr asm-res))))
+                       (else
+                        (list '%cng-error
+                              (make-case-a-error 'cng-reloc-error
+                                                 (if (eq? (car asm-res) '%asm-unresolved-symbol)
+                                                     "CWE-829: Unresolved external symbol in JIT slab"
+                                                     "JIT slab 32-bit relocation overflow")
+                                                 (cadr asm-res))))))
                    (if relocatable-only?
                        (let* ((rx-len (list-ref asm-res 5))
                               (rw-len (list-ref asm-res 6))
@@ -1162,54 +1259,35 @@
 
 (define (cng-compile-whole-module-slab-with-relocs session forms)
   (let* ((norm-forms (%cng-normalize-literals-list forms))
-         (prev-dp (car *pipeline-disabled-passes*)))
-    (set-car! *pipeline-disabled-passes* (cons 'x86-peephole prev-dp))
-    (let ((out (guard (ex (else
-                           (set-car! *pipeline-disabled-passes* prev-dp)
-                           (raise ex)))
-                 (%cng-build-native-slab-core norm-forms 'all (%cng-session-fenv session) #f #t #f))))
-      (set-car! *pipeline-disabled-passes* prev-dp)
-      (if (eq? (car out) '%cng-error)
-          out
-          (let* ((compiled (cadr out))
-                 (asm-res (caddr out))
-                 (code-len (cng-compiled-code-bytes compiled)))
-            (set-car! (%cng-session-misses-box session)
-                      (+ (car (%cng-session-misses-box session)) 1))
-            (set-car! (%cng-session-bytes-box session)
-                      (+ (car (%cng-session-bytes-box session)) code-len))
-            (%cng-cache-insert! session "__cng_whole_module__" compiled)
-            (list '%cng-whole-compiled compiled asm-res))))))
+         (out (%cng-build-native-slab-core norm-forms 'all (%cng-session-fenv session) #f #t #f)))
+    (if (eq? (car out) '%cng-error)
+        out
+        (let* ((compiled (cadr out))
+               (asm-res (caddr out))
+               (code-len (cng-compiled-code-bytes compiled)))
+          (set-car! (%cng-session-misses-box session)
+                    (+ (car (%cng-session-misses-box session)) 1))
+          (set-car! (%cng-session-bytes-box session)
+                    (+ (car (%cng-session-bytes-box session)) code-len))
+          (%cng-cache-insert! session "__cng_whole_module__" compiled)
+          (list '%cng-whole-compiled compiled asm-res)))))
 
 (define (cng-compile-whole-module-relocatable-only session forms)
-  (let* ((norm-forms (%cng-normalize-literals-list forms))
-         (prev-dp (car *pipeline-disabled-passes*)))
-    (set-car! *pipeline-disabled-passes* (cons 'x86-peephole prev-dp))
-    (let ((out (guard (ex (else
-                           (set-car! *pipeline-disabled-passes* prev-dp)
-                           (raise ex)))
-                 (%cng-build-native-slab-core norm-forms 'all (%cng-session-fenv session) #f #t #t))))
-      (set-car! *pipeline-disabled-passes* prev-dp)
-      out)))
+  (let ((norm-forms (%cng-normalize-literals-list forms)))
+    (%cng-build-native-slab-core norm-forms 'all (%cng-session-fenv session) #f #t #t)))
 
 (define (cng-compile-whole-module-slab session forms)
   (let* ((norm-forms (%cng-normalize-literals-list forms))
-         (prev-dp (car *pipeline-disabled-passes*)))
-    (set-car! *pipeline-disabled-passes* (cons 'x86-peephole prev-dp))
-    (let ((compiled (guard (ex (else
-                                (set-car! *pipeline-disabled-passes* prev-dp)
-                                (raise ex)))
-                      (%cng-build-native-slab-from-forms norm-forms 'all (%cng-session-fenv session) #f))))
-      (set-car! *pipeline-disabled-passes* prev-dp)
-      (if (eq? (car compiled) '%cng-error)
-          compiled
-          (let ((code-len (cng-compiled-code-bytes compiled)))
-            (set-car! (%cng-session-misses-box session)
-                      (+ (car (%cng-session-misses-box session)) 1))
-            (set-car! (%cng-session-bytes-box session)
-                      (+ (car (%cng-session-bytes-box session)) code-len))
-            (%cng-cache-insert! session "__cng_whole_module__" compiled)
-            compiled)))))
+         (compiled (%cng-build-native-slab-from-forms norm-forms 'all (%cng-session-fenv session) #f)))
+    (if (eq? (car compiled) '%cng-error)
+        compiled
+        (let ((code-len (cng-compiled-code-bytes compiled)))
+          (set-car! (%cng-session-misses-box session)
+                    (+ (car (%cng-session-misses-box session)) 1))
+          (set-car! (%cng-session-bytes-box session)
+                    (+ (car (%cng-session-bytes-box session)) code-len))
+          (%cng-cache-insert! session "__cng_whole_module__" compiled)
+          compiled))))
 
 (define (cng-exec-whole-module-slab! session payload)
   (%cng-exec-native-slab! session payload))
@@ -1374,9 +1452,9 @@
         (let ((rem (bitwise-and nr12-addr 7)))
           (%set-heap-ptr! (if (= rem 0) nr12 (%ptr-add nr12 (- 8 rem))))))))
 
-(define (%cng-promote-vm-proto! session proto glob-env)
+(define (%cng-promote-vm-proto-with-tier! session proto glob-env tier)
   (let ((meta (if (and (vector? proto)
-                       (= (vector-length proto) 13)
+                       (= (vector-length proto) 15)
                        (eq? (vector-ref proto 0) '%vm-proto))
                   (vector-ref proto 10)
                   #f)))
@@ -1446,10 +1524,13 @@
                                  (use-hooks? (pair? hooks))
                                  (tier1-host-gc? (and any-allocs? (not use-hooks?) (%cng-host-gc-ready?)))
                                  (compiled
-                                  (let ((prev-fast (car *cng-tier1-fast-compile*)))
+                                  (let ((prev-fast (car *cng-tier1-fast-compile*))
+                                        (prev-tier (car *cng-compile-tier*)))
                                     (set-car! *cng-tier1-fast-compile* #t)
+                                    (set-car! *cng-compile-tier* tier)
                                     (guard (ex (else
                                                 (set-car! *cng-tier1-fast-compile* prev-fast)
+                                                (set-car! *cng-compile-tier* prev-tier)
                                                 (list '%cng-error ex)))
                                       (let ((res (%cng-compile-native-slab-with-fenv
                                                   wrapped-expr
@@ -1458,6 +1539,7 @@
                                                   #f
                                                   (if tier1-host-gc? 'all 'none))))
                                         (set-car! *cng-tier1-fast-compile* prev-fast)
+                                        (set-car! *cng-compile-tier* prev-tier)
                                         res)))))
                             (if (or (not (pair? compiled))
                                     (not (eq? (car compiled) '%cng-native-compiled)))
@@ -1490,7 +1572,13 @@
                                                   (+ (car (%cng-session-misses-box session)) 1))
                                         (set-car! (%cng-session-bytes-box session)
                                                   (+ (car (%cng-session-bytes-box session)) code-len))
-                                        (%cng-cache-insert! session (list '%tier1-proto proto) compiled)
+                                        (if (eq? tier 'opt)
+                                            (begin
+                                              (%cng-retire-tier1-slab! session proto compiled)
+                                              (vm-proto-set-tier-level! proto 2))
+                                            (begin
+                                              (%cng-cache-insert! session (list '%tier1-proto proto) compiled)
+                                              (vm-proto-set-tier-level! proto 1)))
                                         (cond
                                           (use-hooks?
                                            (lambda (stack arg-base argc)
@@ -1508,3 +1596,14 @@
                                            (vector entry-ptr hlim-ptr arg-buf-ptr slab-hlim-ptr slab-r12-ptr))
                                           (else
                                            (vector entry-ptr heap-cur arg-buf-ptr #f #f)))))))))))))))))
+
+(define (%cng-promote-vm-proto! session proto glob-env)
+  (%cng-promote-vm-proto-with-tier! session proto glob-env (cng-compile-tier)))
+
+(define (%cng-promote-vm-proto-tier2! session proto glob-env)
+  (let ((promoted (%cng-promote-vm-proto-with-tier! session proto glob-env 'opt)))
+    (if (or (vector? promoted) (procedure? promoted))
+        (begin
+          (vm-proto-set-tier1-entry! proto promoted)
+          #t)
+        #f)))

@@ -2727,6 +2727,7 @@
   frontend-validate-import-spec!
   frontend-validate-forms-imports!
   r7rs-frontend-compile-to-core-anf
+  r7rs-frontend-compile-to-core-anf-fast
   compile-forms-to-core-anf
   picopass-split-list
   *sbi-magic-0*
@@ -3022,6 +3023,9 @@
   assemble-x86-lines-at-base
   assemble-x86-lines-at-base-with-externs
   assemble-x86-lines-at-base-with-externs-relocs
+  make-x86-streaming-assembler
+  x86-stream-feed!
+  x86-stream-finalize!
   asm-sec->shndx
   asm-str-list-member?
   asm-copy-section-ops!
@@ -3144,8 +3148,11 @@
   %c99-emit-x86-data-chunks
   emit-c-tu-x86-asm-program
   emit-x86-asm-program
+  emit-x86-asm-program-prologue
+  emit-x86-asm-program-epilogue
   emit-gc-stats-printer
   emit-x86-64
+  emit-x86-64-streaming
   *c-backend-c-tu*
   *c-backend-data-syms*
   *c-backend-fn-syms*

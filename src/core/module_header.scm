@@ -258,6 +258,7 @@
   frontend-validate-import-spec!
   frontend-validate-forms-imports!
   r7rs-frontend-compile-to-core-anf
+  r7rs-frontend-compile-to-core-anf-fast
   compile-forms-to-core-anf
   reset-last-resolved-scope-tree!
   reset-cfa-state!
@@ -1061,7 +1062,14 @@
   axiom-verify-jit-deopt-equivalence
   axiom-verify-interpreter-refinement
   proof-lean4-contains-sorry?
-  proof-verify-equiv-file-audited)
+  proof-verify-equiv-file-audited
+  %lir-lower-fn-abstract-to-x86
+  emit-x86-asm-program-prologue
+  emit-x86-asm-program-epilogue
+  emit-x86-64-streaming
+  make-x86-streaming-assembler
+  x86-stream-feed!
+  x86-stream-finalize!)
 
 (define-syntax number?
   (syntax-rules ()
