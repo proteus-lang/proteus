@@ -991,16 +991,21 @@
 (define (%cng-r7rs-small-builtin-import? iset)
   (and (pair? iset)
        (pair? (cdr iset))
-       (null? (cddr iset))
-       (or (and (eq? (car iset) 'scheme)
-                (memq (cadr iset)
-                      '(base write read time file process-context cxr
-                        inexact complex char lazy case-lambda eval repl r5rs load
-                        hash-table list comparator format sort bitwise box ephemeron
-                        bytevector json)))
-           (and (eq? (car iset) 'srfi)
-                (memq (cadr iset)
-                      '(1 18 19 27 28 48 69 95 106 111 124 125 128 132 151 170 207))))))
+       (or (and (null? (cddr iset))
+                (or (and (eq? (car iset) 'scheme)
+                         (memq (cadr iset)
+                               '(base write read time file process-context cxr
+                                 inexact complex char lazy case-lambda eval repl r5rs load
+                                 hash-table list comparator format sort bitwise box ephemeron
+                                 bytevector json)))
+                    (and (eq? (car iset) 'srfi)
+                         (memq (cadr iset)
+                               '(1 18 19 27 28 48 69 95 106 111 124 125 128 132 151 170 207)))))
+           (and (pair? (cddr iset))
+                (null? (cdddr iset))
+                (eq? (car iset) 'proteus)
+                (eq? (cadr iset) 'net)
+                (memq (caddr iset) '(tcp http))))))
 
 (define (%cng-begin-has-top-def? forms)
   (and (pair? forms)
@@ -1362,7 +1367,11 @@
     with-input-from-file with-output-to-file with-fuel-limit
     make-thread thread-start! thread-yield! thread-sleep! thread-join!
     thread-terminate! green-wait-fd-readable! green-wait-fd-writable!
-    make-mutex mutex-lock! mutex-unlock!))
+    make-mutex mutex-lock! mutex-unlock!
+    tcp-for-each-chunk tcp-pipe! tcp-serve-seq tcp-serve-concurrent
+    run-tcp-seq-cli run-tcp-concurrent-cli
+    http-serve-seq http-serve-concurrent run-http-server-cli run-http-concurrent-cli
+    http-router http-request-body))
 
 (define (%cng-tier1-safe-host-extern? sym val)
   (and (symbol? sym)

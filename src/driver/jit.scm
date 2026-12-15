@@ -1044,7 +1044,15 @@
             bytevector-u64-native-ref bytevector-s64-native-ref
             bytevector-u64-native-set! bytevector-s64-native-set!
             bytevector-uint-ref bytevector-sint-ref bytevector-uint-set! bytevector-sint-set!
-            bytevector->u8-list u8-list->bytevector bytevector-fill!))
+            bytevector->u8-list u8-list->bytevector bytevector-fill!
+            ;; (proteus net tcp) L4 Transport Layer
+            tcp-active-connections tcp-send-all tcp-recv tcp-for-each-chunk tcp-pipe!
+            tcp-serve-seq tcp-serve-concurrent run-tcp-seq-cli run-tcp-concurrent-cli
+            ;; (proteus net http) L7 HTTP/1.1 Layer
+            http-serve-seq http-serve-concurrent run-http-server-cli run-http-concurrent-cli
+            http-route http-router http-request-method=? http-request-path=?
+            http-request-path http-request-content-length http-request-body
+            http-response http-response-close http-text http-json get-rfc9110-date-bv))
   (set-car! *cng-native-exec-enabled* #t)
   (register-core-anf-trace-hook! #f)
   (cng-set-host-export-map! (cng-load-host-export-map!))

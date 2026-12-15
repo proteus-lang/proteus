@@ -12,6 +12,8 @@ PROTEUS_STD_LIBS = lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm 
 
 PROTEUS_LARGE_LIBS = lib/core/set.scm lib/core/stream.scm lib/core/generator.scm lib/core/list-queue.scm lib/core/lseq.scm lib/core/charset.scm lib/core/mapping.scm lib/core/ilist.scm lib/core/ideque.scm lib/core/rlist.scm lib/core/text.scm lib/core/fixnum.scm lib/core/maybe.scm lib/core/json.scm lib/core/regex.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/green_thread.scm
 
+PROTEUS_NET_LIBS = lib/proteus/net/tcp_impl.scm lib/proteus/net/http_impl.scm
+
 COMPILER_BASE_CORE = src/core/helpers.scm \
                      src/core/diagnostic.scm \
                      src/core/primitives.scm \

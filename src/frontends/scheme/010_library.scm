@@ -639,7 +639,7 @@
 ;;; Flatten a library definition into a sequence of namespaced top-level forms
 ;;; Returns (values internal-defs export-aliases)
 ;;; where export-aliases is ((<exported-public-name> . <namespaced-internal-name>) ...)
-(define (instantiate-library lib-rec)
+(define (instantiate-library-with-imports lib-rec import-subst)
   (let* ((lib-name (lib-rec-name lib-rec))
          (prefix-str (library-name->prefix-str lib-name))
          (exports (lib-rec-exports lib-rec)) ; list of (internal-orig . exported-public)
@@ -649,15 +649,16 @@
           (filter (lambda (name) (not (memq name syntax-names)))
                   (extract-defined-names-in-body body))))
 
-    ;; Build substitution mapping for ALL defined value names:
-    ;; orig-name -> <prefix-str>_orig-name
-    (let* ((subst
+    ;; Build substitution mapping for ALL defined value names + imported dependencies:
+    ;; orig-name -> <prefix-str>_orig-name (own definitions shadow imports)
+    (let* ((own-subst
             (map (lambda (name)
                    (cons name (string->symbol (string-append prefix-str (symbol->string name)))))
                  defined-names))
+           (full-subst (append own-subst import-subst))
            ;; Transform the body forms with the substitution mapping
            (renamed-body
-            (map (lambda (f) (alpha-rename-expr f subst)) body))
+            (map (lambda (f) (alpha-rename-expr f full-subst)) body))
            ;; Export aliases only for value bindings (syntax stays top-level macro)
            (value-exports
             (filter (lambda (e) (not (memq (car e) syntax-names))) exports))
@@ -666,11 +667,79 @@
             (map (lambda (e)
                    (let* ((internal-orig (car e))
                           (exported-public (cdr e))
-                          (entry (assq internal-orig subst))
+                          (entry (assq internal-orig full-subst))
                           (namespaced-name (if entry (cdr entry) internal-orig)))
                      (cons exported-public namespaced-name)))
                  value-exports)))
       (cons renamed-body export-aliases))))
+
+(define (instantiate-library lib-rec)
+  (instantiate-library-with-imports lib-rec '()))
+
+(define (instantiate-library-with-deps lib-name registry cur-inst cur-aliases acc-forms loading-stack)
+  (cond
+    ((or (null? lib-name)
+         (builtin-library-name? lib-name)
+         (aot-stdlib-baked-library-name? lib-name))
+     (list cur-inst cur-aliases acc-forms))
+    ((assoc lib-name cur-aliases)
+     (list cur-inst cur-aliases acc-forms))
+    ((member lib-name loading-stack)
+     (error "[R7RS §5.6.1] circular library import detected" lib-name))
+    (else
+     (let ((rec (lookup-or-load-library lib-name registry)))
+       (if (not rec)
+           (list cur-inst cur-aliases acc-forms)
+           (let loop-deps ((deps (lib-rec-imports rec))
+                           (st-inst cur-inst)
+                           (st-aliases cur-aliases)
+                           (st-forms acc-forms)
+                           (dep-subst '()))
+             (if (null? deps)
+                 (let* ((inst-res (instantiate-library-with-imports rec dep-subst))
+                        (lib-defs (car inst-res))
+                        (aliases (cdr inst-res))
+                        (next-inst (if (member lib-name st-inst) st-inst (cons lib-name st-inst)))
+                        (next-aliases (cons (cons lib-name aliases) st-aliases))
+                        (next-forms (append (reverse lib-defs) st-forms)))
+                   (list next-inst next-aliases next-forms))
+                 (let* ((dep-iset (car deps))
+                        (dep-res (resolve-import-set dep-iset registry))
+                        (dep-name (car dep-res))
+                        (dep-sym-map (cdr dep-res)))
+                   (cond
+                     ((or (null? dep-name) (builtin-library-name? dep-name))
+                      (loop-deps (cdr deps) st-inst st-aliases st-forms dep-subst))
+                     ((aot-stdlib-baked-library-name? dep-name)
+                      (let ren-loop ((sm dep-sym-map) (ds dep-subst))
+                        (if (null? sm)
+                            (loop-deps (cdr deps) st-inst st-aliases st-forms ds)
+                            (let* ((entry (car sm))
+                                   (exp-name (car entry))
+                                   (loc-name (cdr entry)))
+                              (if (eq? exp-name loc-name)
+                                  (ren-loop (cdr sm) ds)
+                                  (ren-loop (cdr sm) (cons (cons loc-name exp-name) ds)))))))
+                     (else
+                      (let* ((sub-res (instantiate-library-with-deps
+                                       dep-name registry st-inst st-aliases st-forms
+                                       (cons lib-name loading-stack)))
+                             (next-inst (car sub-res))
+                             (next-aliases (cadr sub-res))
+                             (next-forms (caddr sub-res))
+                             (dep-ea (assoc dep-name next-aliases)))
+                        (if (not dep-ea)
+                            (loop-deps (cdr deps) next-inst next-aliases next-forms dep-subst)
+                            (let map-loop ((sm dep-sym-map) (ds dep-subst))
+                              (if (null? sm)
+                                  (loop-deps (cdr deps) next-inst next-aliases next-forms ds)
+                                  (let* ((entry (car sm))
+                                         (exp-name (car entry))
+                                         (loc-name (cdr entry))
+                                         (found (assq exp-name (cdr dep-ea))))
+                                    (if found
+                                        (map-loop (cdr sm) (cons (cons loc-name (cdr found)) ds))
+                                        (map-loop (cdr sm) ds)))))))))))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 5. Main Desugaring Entrypoint: desugar-libraries-and-imports
@@ -732,40 +801,27 @@
                                                     cur-inst
                                                     cur-aliases
                                                     (append (reverse ren-bindings) acc-forms)))
-                                      (let* ((already-inst (assoc lib-name cur-aliases))
-                                         (inst-info
-                                          (if already-inst
-                                              (cons (car already-inst) (cdr already-inst))
-                                              (let ((rec (lookup-or-load-library lib-name registry)))
-                                                (if rec
-                                                    (let* ((inst-res (instantiate-library rec))
-                                                           (lib-defs (car inst-res))
-                                                           (aliases (cdr inst-res)))
-                                                      (cons lib-defs aliases))
-                                                    (cons '() '())))))
-                                         (new-defs (if already-inst '() (car inst-info)))
-                                         (export-aliases (if already-inst (cdr already-inst) (cdr inst-info)))
-                                         (updated-aliases (if already-inst
-                                                              cur-aliases
-                                                              (cons (cons lib-name export-aliases) cur-aliases)))
-                                         (updated-inst (if (memq lib-name cur-inst)
-                                                           cur-inst
-                                                           (cons lib-name cur-inst)))
-                                         (alias-bindings
-                                          (map (lambda (entry)
-                                                 (let* ((exp-name (car entry))
-                                                        (loc-name (cdr entry))
-                                                        (ea (assq exp-name export-aliases)))
-                                                   (if ea
-                                                       (list 'define loc-name (cdr ea))
-                                                       #f)))
-                                               sym-map))
-                                         (valid-bindings (filter (lambda (b) (pair? b)) alias-bindings)))
-                                    (loop-isets (cdr isets)
-                                                updated-inst
-                                                updated-aliases
-                                                (append (reverse valid-bindings)
-                                                        (append (reverse new-defs) acc-forms)))))))))
+                                      (let* ((inst-res (instantiate-library-with-deps
+                                                        lib-name registry cur-inst cur-aliases acc-forms '()))
+                                             (updated-inst (car inst-res))
+                                             (updated-aliases (cadr inst-res))
+                                             (next-acc-forms (caddr inst-res))
+                                             (lib-ea (assoc lib-name updated-aliases))
+                                             (export-aliases (if lib-ea (cdr lib-ea) '()))
+                                             (alias-bindings
+                                              (map (lambda (entry)
+                                                     (let* ((exp-name (car entry))
+                                                            (loc-name (cdr entry))
+                                                            (ea (assq exp-name export-aliases)))
+                                                       (if ea
+                                                           (list 'define loc-name (cdr ea))
+                                                           #f)))
+                                                   sym-map))
+                                             (valid-bindings (filter (lambda (b) (pair? b)) alias-bindings)))
+                                        (loop-isets (cdr isets)
+                                                    updated-inst
+                                                    updated-aliases
+                                                    (append (reverse valid-bindings) next-acc-forms))))))))
                       ;; Normal non-import form
                       (loop-expand (cdr fs)
                                    instantiated-libs

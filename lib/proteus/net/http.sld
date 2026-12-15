@@ -1,0 +1,33 @@
+;;; =======================================================================
+;;; Proteus Network Library: (proteus net http) L7 HTTP/1.1 Protocol Layer
+;;; Conforms to DSN-38 §1.2 / §5.5 & Issue #1133
+;;; Traceability: docs/ref_r7rs_compliance.md
+;;; =======================================================================
+
+(define-library (proteus net http)
+  (export
+    http-serve-seq
+    http-serve-concurrent
+    run-http-server-cli
+    run-http-concurrent-cli
+    http-route
+    http-router
+    http-request-method=?
+    http-request-path=?
+    http-request-path
+    http-request-content-length
+    http-request-body
+    http-response
+    http-response-close
+    http-text
+    http-json
+    get-rfc9110-date-bv)
+  (import
+    (scheme base)
+    (scheme write)
+    (scheme process-context)
+    (scheme json)
+    (srfi 19)
+    (srfi 207)
+    (proteus net tcp))
+  (include "http_impl.scm"))

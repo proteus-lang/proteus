@@ -541,3 +541,19 @@ graph TD
   - **`c = 64`**: `AOT ELF` `51,440 → 81,374 req/s` (**+58.2%**), `cng` `47,980 → 84,422 req/s` (**+76.0%**), `tiered` `19,634 → 33,001 req/s` (**+68.1%**), `vm` `9,730 → 14,715 req/s` (**+51.2%**)。
   - **`c = 256`**: `AOT ELF` `29,470 → 77,229 req/s` (**2.62×**, `p99` `-60.0%`), `cng` `21,993 → 77,900 req/s` (**3.54×**, `p99` `-71.8%`), `tiered` `9,532 → 27,461 req/s` (**2.88×**), `vm` `9,096 → 13,972 req/s` (**+53.6%**)。
   - **`c = 1,000`**: `AOT ELF` `21,702 → 64,792 req/s` (**2.99×**, `p99` `114.5 → 30.5 ms` **-73.3%**), `cng` `33,240 → 50,991 req/s` (**+53.4%**, `p99` `-48.0%`), `tiered` `8,538 → 13,290 req/s` (**+55.7%**), `vm` `7,617 → 9,492 req/s` (**+24.6%**)。
+
+### Issue #1133 完了後再計測（`(proteus net tcp)` / `(proteus net http)` 2 層標準ライブラリ化 — `2026-12-16`）
+- **対象 Issue**: [Issue #1133](../docs/issues/closed/1000-1499/1133-extract-proteus-net-tcp-and-http-libraries-and-refactor-examples.md)（[tcp.sld](../lib/proteus/net/tcp.sld) / [http.sld](../lib/proteus/net/http.sld) 2 層分離・`PROTEUS_NET_LIBS` ネイティブ結合・AOT Pass 010 推移的 `import` 展開・3 サンプル宣言的リファクタリング）
+- **負荷条件**: [loadgen.go](network/loadgen.go) (`c = 1` M1 TCP Echo / M1 HTTP Keep-Alive 5 × 1,000 ms、および `c = 64 / 256 / 1000` M2 HTTP Keep-Alive 3 × 1,500 ms、全ターゲット **`errors = 0`**)。詳細テーブル: [network/RESULTS.md](network/RESULTS.md)
+
+| Workload | Proteus `cng` | Proteus AOT ELF | Proteus `vm` | Proteus `tiered` | Proteus `trace` | Proteus `eval` | Rust 1.75.0 | Go 1.22.2 | Python 3.12.3 | Erlang OTP 25 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **M1 TCP Echo (`c = 1`)** | 15,441.8 req/s | 15,505.7 req/s | 15,447.8 req/s | 15,338.7 req/s | **15,523.8 req/s** | 15,125.9 req/s | 15,906.9 req/s | 13,940.9 req/s | 15,166.3 req/s | 14,758.2 req/s |
+| **M1 HTTP (`c = 1`)** | **14,602.9 req/s** | **14,408.6 req/s** | **14,200.3 req/s** | **14,128.5 req/s** | **14,211.9 req/s** | **13,917.7 req/s** | 14,760.0 req/s | 12,434.9 req/s | 12,590.8 req/s | 11,965.9 req/s |
+| **M2 HTTP (`c = 64`)** | **94,537.0 req/s** | 81,467.4 req/s | **68,480.9 req/s** | **63,588.7 req/s** | - | - | 200,198.4 req/s | 194,435.2 req/s | 93,525.2 req/s | 89,894.7 req/s |
+| **M2 HTTP (`c = 256`)** | **87,261.2 req/s** | 79,341.1 req/s | **65,860.8 req/s** | **56,547.7 req/s** | - | - | 203,234.2 req/s | 190,190.6 req/s | 93,515.0 req/s | 90,292.2 req/s |
+| **M2 HTTP (`c = 1,000`)** | **62,730.9 req/s** | 65,572.6 req/s | **52,006.5 req/s** | **46,784.2 req/s** | - | - | 206,818.1 req/s | 173,415.3 req/s | 83,144.7 req/s | 82,147.5 req/s |
+
+- **無劣化確認および 2 層標準ライブラリ化の効果**:
+  - `AOT ELF` は M1/M2 全領域で Issue #1128 水準を維持・上回り（M1 HTTP `14,140.5 → 14,408.6`、M2 `c=64`: `81,373.6 → 81,467.4`、`c=256`: `77,228.9 → 79,341.1`、`c=1,000`: `64,792.1 → 65,572.6 req/s`）、抽象化オーバーヘッドゼロを実証。
+  - `PROTEUS_NET_LIBS` のネイティブ結合により全インタプリタ系でも劇的な高速化を達成：`M2 c = 1,000` で `vm` が `9,491.5 → 52,006.5 req/s`（**5.48×**、Peak RSS `148.7 → 58.0 MiB`）、`tiered` が `13,290.4 → 46,784.2 req/s`（**3.52×**、Peak RSS `158.6 → 61.3 MiB`）、`cng` が `50,991.0 → 62,730.9 req/s`（**+23.0%**、さらに `c = 64` では `94,537.0 req/s` で Erlang OTP 25 / Python 3.12.3 を上回る）、M1 HTTP の `trace` / `eval` も **`1,721.8 / 1,771.1 → 14,211.9 / 13,917.7 req/s`**（**8.25× / 7.86×**）へ向上した。
