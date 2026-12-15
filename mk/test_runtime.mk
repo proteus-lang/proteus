@@ -1390,3 +1390,7 @@ test_trace_eval_import_startup: bin/proteus bin/proteus-cng bin/proteus-vm compi
 	@out=$$(timeout 10 ./build/test_trace_eval_import_startup_aot | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: AOT -> $$out"; exit 1; }
 	@echo "PASS: test_trace_eval_import_startup"
+
+test_m2_concurrent_http: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	./build/proteus-modular --target=elf -o build/concurrent_http_server_aot examples/http/concurrent_http_server.scm
+	$(PYTHON) tests/runtime/test_m2_concurrent_http.py

@@ -1004,6 +1004,7 @@
             socket-recv socket-send socket-shutdown socket-close
             socket-input-port socket-output-port call-with-socket
             socket-merge-flags socket-purge-flags socket-local-port
+            socket-set-nonblocking! socket-set-wait-hooks!
             ;; (srfi 170) POSIX API Essential Subset
             posix-error? posix-error-number posix-error-name posix-error-message
             file-info file-info? file-info:device file-info:inode file-info:mode

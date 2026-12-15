@@ -40,5 +40,7 @@
     call-with-socket
     socket-merge-flags
     socket-purge-flags
-    socket-local-port)
+    socket-local-port
+    socket-set-nonblocking!
+    socket-set-wait-hooks!)
   (include "../core/socket.scm"))

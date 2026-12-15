@@ -516,3 +516,13 @@ graph TD
 | **`Proteus eval` (HTTP/1.1)** | `92.3 ms` | **`5.2 ms`** | **17.8×** | `19.9 MiB` | **`13.7 MiB`** | **-31.3%** | 1,771.1 req/s |
 | **`Proteus trace` (TCP Echo)** | `22.5 ms` | **`3.9 ms`** | **5.8×** | `16.7 MiB` | **`15.6 MiB`** | -6.6% | 14,602.3 req/s |
 | **`Proteus eval` (TCP Echo)** | `21.9 ms` | **`4.0 ms`** | **5.5×** | `16.7 MiB` | **`15.6 MiB`** | -6.6% | 14,631.5 req/s |
+
+### Issue #1127 完了後再計測（DSN-38 M2 並行 HTTP/1.1 Keep-Alive `c = 64 / 256 / 1000` — `2026-12-15`）
+- **対象 Issue**: [Issue #1127](../docs/issues/closed/1000-1499/1127-implement-m2-concurrent-http-server-example-and-multi-conn-benchmark.md)（[concurrent_http_server.scm](../examples/http/concurrent_http_server.scm)・SRFI 106 `O_NONBLOCK` ＋ `-EAGAIN` 自動パーク・SRFI 18 `epoll` 256 イベント再利用バッファ / O(1) FD テーブル / O(1) ルートスケジューラトランポリン）
+- **負荷条件**: [loadgen.go](network/loadgen.go) (`-mode http -concurrency {64,256,1000}`、3 × 1,500 ms 計測中央値、全ターゲット **`errors = 0`**)。
+
+| Concurrency | Proteus AOT ELF (M2) | Proteus `cng` (M2) | Proteus `tiered` (M2) | Proteus `vm` (M2) | Rust 1.75.0 (`std::thread`) | Go 1.22.2 (`goroutine`) | Erlang OTP 25 (`BEAM spawn`) | Python 3.12.3 (`selectors`) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`c = 64`** | **51,440.2 req/s** (`p50=1.08ms`, `24.5 MiB`) | **47,980.2 req/s** (`p50=1.10ms`, `61.5 MiB`) | **19,633.6 req/s** (`p50=1.96ms`, `62.7 MiB`) | **9,730.1 req/s** (`p50=5.55ms`, `36.3 MiB`) | 116,319.9 req/s (`4.0 MiB`) | 97,264.4 req/s (`10.5 MiB`) | 46,460.1 req/s (`58.0 MiB`) | 53,567.2 req/s (`13.2 MiB`) |
+| **`c = 256`** | **29,470.2 req/s** (`p50=6.54ms`, `52.5 MiB`) | **21,992.8 req/s** (`p50=9.69ms`, `62.9 MiB`) | **9,532.2 req/s** (`p50=19.29ms`, `74.2 MiB`) | **9,096.0 req/s** (`p50=24.92ms`, `65.2 MiB`) | 83,921.1 req/s (`6.1 MiB`) | 82,827.5 req/s (`11.6 MiB`) | 26,117.0 req/s (`73.9 MiB`) | 30,605.2 req/s (`13.5 MiB`) |
+| **`c = 1,000`** | **21,702.2 req/s** (`p50=41.36ms`, `55.8 MiB`) | **33,240.0 req/s** (`p50=27.91ms`, `67.3 MiB`) | **8,537.9 req/s** (`p50=97.96ms`, `157.0 MiB`) | **7,617.2 req/s** (`p50=121.36ms`, `144.6 MiB`) | 80,726.4 req/s (`15.9 MiB`) | 84,156.9 req/s (`22.6 MiB`) | 46,676.2 req/s (`97.4 MiB`) | 33,544.1 req/s (`13.9 MiB`) |

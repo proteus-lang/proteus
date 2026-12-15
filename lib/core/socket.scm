@@ -41,7 +41,10 @@
 (define *sol-socket* 1)
 (define *so-reuseaddr* 2)
 (define *f-setfd* 2)
+(define *f-getfl* 3)
+(define *f-setfl* 4)
 (define *fd-cloexec* 1)
+(define *o-nonblock* 2048)
 (define *eintr* -4)
 (define *eagain* -11)
 (define *enosys* -38)
@@ -446,13 +449,36 @@
                (sys-close fd)
                (raise (list 'file-error "make-server-socket: bind failed" bret service)))
              (if (= ai-socktype *sock-stream*)
-                 (let ((lret (sys-listen fd 128)))
+                 (let ((lret (sys-listen fd 4096)))
                    (if (< lret 0)
                        (begin
                          (sys-close fd)
                          (raise (list 'file-error "make-server-socket: listen failed" lret)))
                        (%make-socket-record fd fam ai-socktype ai-protocol)))
                  (%make-socket-record fd fam ai-socktype ai-protocol))))))))
+
+;; Non-blocking I/O hooks installed by concurrent runtimes (e.g. SRFI 18 epoll park)
+(define *socket-wait-readable-hook* (cons #f '()))
+(define *socket-wait-writable-hook* (cons #f '()))
+
+(define (socket-set-wait-hooks! read-fn write-fn)
+  (set-car! *socket-wait-readable-hook* read-fn)
+  (set-car! *socket-wait-writable-hook* write-fn)
+  #t)
+
+(define (socket-set-nonblocking! sock enable?)
+  (%check-socket "socket-set-nonblocking!" sock)
+  (let* ((fd (%socket-fd sock))
+         (flags (sys-fcntl fd *f-getfl* 0)))
+    (if (< flags 0)
+        (raise (list 'file-error "socket-set-nonblocking!: fcntl F_GETFL failed" fd flags))
+        (let* ((next (if enable?
+                         (bitwise-ior flags *o-nonblock*)
+                         (bitwise-and flags (bitwise-not *o-nonblock*))))
+               (rc (sys-fcntl fd *f-setfl* next)))
+          (if (< rc 0)
+              (raise (list 'file-error "socket-set-nonblocking!: fcntl F_SETFL failed" fd rc))
+              #t)))))
 
 (define (socket-accept sock)
   (%check-socket "socket-accept" sock)
@@ -467,6 +493,13 @@
            (%make-socket-record cfd fam *sock-stream* *ipproto-tcp*))
           ((= cfd *eintr*)
            (loop))
+          ((= cfd *eagain*)
+           (let ((hk (car *socket-wait-readable-hook*)))
+             (if (procedure? hk)
+                 (begin
+                   (hk fd)
+                   (loop))
+                 (raise (list 'file-error "socket-accept: accept4 would block" cfd)))))
           ((= cfd *enosys*)
            (let ((cfd2 (sys-accept fd sa len-bv)))
              (cond
@@ -475,6 +508,13 @@
                 (%make-socket-record cfd2 fam *sock-stream* *ipproto-tcp*))
                ((= cfd2 *eintr*)
                 (loop))
+               ((= cfd2 *eagain*)
+                (let ((hk (car *socket-wait-readable-hook*)))
+                  (if (procedure? hk)
+                      (begin
+                        (hk fd)
+                        (loop))
+                      (raise (list 'file-error "socket-accept: accept would block" cfd2)))))
                (else
                 (raise (list 'file-error "socket-accept: accept failed" cfd2))))))
           (else
@@ -505,7 +545,14 @@
                (cond
                  ((= n *eintr*)
                   (loop))
-                 ((or (= n *eagain*) (= n 0))
+                 ((= n *eagain*)
+                  (let ((hk (car *socket-wait-readable-hook*)))
+                    (if (procedure? hk)
+                        (begin
+                          (hk fd)
+                          (loop))
+                        *socket-empty-bv*)))
+                 ((= n 0)
                   *socket-empty-bv*)
                  ((< n 0)
                   (raise (list 'file-error "socket-recv: recvfrom failed" fd n)))
@@ -541,6 +588,13 @@
                       (loop (+ sent n)))
                      ((= n *eintr*)
                       (loop sent))
+                     ((= n *eagain*)
+                      (let ((hk (car *socket-wait-writable-hook*)))
+                        (if (procedure? hk)
+                            (begin
+                              (hk fd)
+                              (loop sent))
+                            (raise (list 'file-error "socket-send: sendto would block" fd n)))))
                      (else
                       (raise (list 'file-error "socket-send: sendto failed" fd n))))))))))))
 

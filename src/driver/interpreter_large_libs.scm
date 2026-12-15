@@ -316,7 +316,9 @@
     (cons 'call-with-socket (lambda (s p) (call-with-socket s p)))
     (cons 'socket-merge-flags socket-merge-flags)
     (cons 'socket-purge-flags socket-purge-flags)
-    (cons 'socket-local-port (lambda (s) (socket-local-port s)))))
+    (cons 'socket-local-port (lambda (s) (socket-local-port s)))
+    (cons 'socket-set-nonblocking! (lambda (s e) (socket-set-nonblocking! s e)))
+    (cons 'socket-set-wait-hooks! (lambda (r w) (socket-set-wait-hooks! r w)))))
 
 (%eval-register-library! '(srfi 106) %build-srfi-106-bindings)
 

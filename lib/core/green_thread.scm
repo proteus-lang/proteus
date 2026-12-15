@@ -61,8 +61,15 @@
 (define *srfi18-ready-tail* (cons '() '()))
 (define *srfi18-sleep-queue* (cons '() '())) ; list of (wake-ns . thread)
 (define *srfi18-epoll-fd* (cons -1 '()))
-(define *srfi18-epoll-waiters* (cons '() '())) ; list of (fd . thread)
+(define *srfi18-epoll-waiters* (cons '() '())) ; overflow list of (fd . thread) for fd >= 8192
+(define *srfi18-epoll-fd-vec-cap* 8192)
+(define *srfi18-epoll-fd-vec* (make-vector 8192 #f))
+(define *srfi18-epoll-wait-cnt* (cons 0 '()))
+(define *srfi18-epoll-max-events* 256)
+(define *srfi18-epoll-ev-buf* (make-bytevector (* 256 *srfi18-epoll-ev-size*) 0))
+(define *srfi18-epoll-ctl-ev* (make-bytevector *srfi18-epoll-ev-size* 0))
 (define *srfi18-active-count* (cons 1 '()))
+(define *srfi18-sched-k* (cons #f '()))
 
 ;; -----------------------------------------------------------------------
 ;; §2. Task-Local Dynamic State Capture & Context Restoration
@@ -206,29 +213,65 @@
         (+ (* (bytevector-u8-ref bv (+ off 2)) 65536)
            (* (bytevector-u8-ref bv (+ off 3)) 16777216)))))
 
+(define (%gt-epoll-add-waiter! fd th)
+  (set-car! *srfi18-epoll-wait-cnt* (+ (car *srfi18-epoll-wait-cnt*) 1))
+  (if (and (>= fd 0) (< fd *srfi18-epoll-fd-vec-cap*))
+      (let ((cur (vector-ref *srfi18-epoll-fd-vec* fd)))
+        (cond
+          ((not cur) (vector-set! *srfi18-epoll-fd-vec* fd th))
+          ((pair? cur) (vector-set! *srfi18-epoll-fd-vec* fd (cons th cur)))
+          (else (vector-set! *srfi18-epoll-fd-vec* fd (list th cur)))))
+      (set-car! *srfi18-epoll-waiters*
+                (cons (cons fd th) (car *srfi18-epoll-waiters*)))))
+
+(define (%gt-epoll-wake-fd! fd)
+  (if (and (>= fd 0) (< fd *srfi18-epoll-fd-vec-cap*))
+      (let ((slot (vector-ref *srfi18-epoll-fd-vec* fd)))
+        (if slot
+            (begin
+              (vector-set! *srfi18-epoll-fd-vec* fd #f)
+              (if (pair? slot)
+                  (let wloop ((xs slot) (woke 0))
+                    (if (null? xs)
+                        (let ((rem (- (car *srfi18-epoll-wait-cnt*) woke)))
+                          (set-car! *srfi18-epoll-wait-cnt* (if (< rem 0) 0 rem)))
+                        (let ((th (car xs)))
+                          (if (eq? (%gt-state th) 'blocked)
+                              (%gt-enqueue-ready! th))
+                          (wloop (cdr xs) (+ woke 1)))))
+                  (begin
+                    (if (eq? (%gt-state slot) 'blocked)
+                        (%gt-enqueue-ready! slot))
+                    (let ((rem (- (car *srfi18-epoll-wait-cnt*) 1)))
+                      (set-car! *srfi18-epoll-wait-cnt* (if (< rem 0) 0 rem))))))))
+      (let wloop ((ws (car *srfi18-epoll-waiters*)) (rem '()) (woke 0))
+        (if (null? ws)
+            (begin
+              (set-car! *srfi18-epoll-waiters* (reverse rem))
+              (if (> woke 0)
+                  (let ((left (- (car *srfi18-epoll-wait-cnt*) woke)))
+                    (set-car! *srfi18-epoll-wait-cnt* (if (< left 0) 0 left)))))
+            (let ((entry (car ws)))
+              (if (= (car entry) fd)
+                  (begin
+                    (if (eq? (%gt-state (cdr entry)) 'blocked)
+                        (%gt-enqueue-ready! (cdr entry)))
+                    (wloop (cdr ws) rem (+ woke 1)))
+                  (wloop (cdr ws) (cons entry rem) woke)))))))
+
 (define (%gt-poll-epoll! timeout-ms)
-  (let ((waiters (car *srfi18-epoll-waiters*)))
-    (if (pair? waiters)
-        (let* ((epfd (car *srfi18-epoll-fd*))
-               (ev-buf (make-bytevector (* 16 *srfi18-epoll-ev-size*) 0))
-               (n (sys-epoll-pwait epfd ev-buf 16 timeout-ms)))
-          (if (> n 0)
-              (let loop ((i 0))
-                (if (< i n)
-                    (let* ((base (* i *srfi18-epoll-ev-size*))
-                           (fd (%gt-bv-read-u32-le ev-buf (+ base *srfi18-epoll-data-off*))))
-                      (sys-epoll-ctl epfd *srfi18-epoll-ctl-del* fd #f)
-                      (let wloop ((ws (car *srfi18-epoll-waiters*)) (rem '()))
-                        (if (null? ws)
-                            (set-car! *srfi18-epoll-waiters* (reverse rem))
-                            (let ((entry (car ws)))
-                              (if (= (car entry) fd)
-                                  (begin
-                                    (if (eq? (%gt-state (cdr entry)) 'blocked)
-                                        (%gt-enqueue-ready! (cdr entry)))
-                                    (wloop (cdr ws) rem))
-                                  (wloop (cdr ws) (cons entry rem))))))
-                      (loop (+ i 1))))))))))
+  (if (> (car *srfi18-epoll-wait-cnt*) 0)
+      (let* ((epfd (car *srfi18-epoll-fd*))
+             (ev-buf *srfi18-epoll-ev-buf*)
+             (n (sys-epoll-pwait epfd ev-buf *srfi18-epoll-max-events* timeout-ms)))
+        (if (> n 0)
+            (let loop ((i 0))
+              (if (< i n)
+                  (let* ((base (* i *srfi18-epoll-ev-size*))
+                         (fd (%gt-bv-read-u32-le ev-buf (+ base *srfi18-epoll-data-off*))))
+                    (sys-epoll-ctl epfd *srfi18-epoll-ctl-del* fd #f)
+                    (%gt-epoll-wake-fd! fd)
+                    (loop (+ i 1)))))))))
 
 ;; -----------------------------------------------------------------------
 ;; §4. Core Cooperative Dispatcher & Fiber Exit Handler
@@ -270,11 +313,19 @@
     (%gt-finish-thread! th (car ok?) (car res))
     (%gt-dispatch-next!)))
 
-(define (%gt-dispatch-next!)
+(define (%gt-run-scheduler-loop!)
+  (%raw-call/cc (lambda (sk) (set-car! *srfi18-sched-k* sk)))
   (let loop ()
-    (%gt-wake-timers! (%gt-mono-now-ns))
-    (%gt-poll-epoll! 0)
-    (let ((next (%gt-dequeue-ready!)))
+    (if (pair? (car *srfi18-sleep-queue*))
+        (%gt-wake-timers! (%gt-mono-now-ns)))
+    (let* ((cand (%gt-dequeue-ready!))
+           (next (if cand
+                     cand
+                     (if (> (car *srfi18-epoll-wait-cnt*) 0)
+                         (begin
+                           (%gt-poll-epoll! 0)
+                           (%gt-dequeue-ready!))
+                         #f))))
       (cond
         (next
          (if (eq? (%gt-state next) 'terminated)
@@ -288,11 +339,13 @@
                      (k #t))
                    (%gt-run-new-thread! next)))))
         ((and (null? (car *srfi18-sleep-queue*))
-              (null? (car *srfi18-epoll-waiters*)))
+              (= (car *srfi18-epoll-wait-cnt*) 0))
          (error "srfi-18: deadlock (no runnable or waiting fibers)" (car *srfi18-active-count*)))
-        ((pair? (car *srfi18-epoll-waiters*))
-         (let* ((tm (%gt-earliest-sleep-ms (%gt-mono-now-ns)))
-                (wait-ms (if (or (< tm 0) (> tm 50)) (if (< tm 0) 50 50) tm)))
+        ((> (car *srfi18-epoll-wait-cnt*) 0)
+         (let* ((tm (if (pair? (car *srfi18-sleep-queue*))
+                        (%gt-earliest-sleep-ms (%gt-mono-now-ns))
+                        -1))
+                (wait-ms (if (or (< tm 0) (> tm 50)) 50 tm)))
            (%gt-poll-epoll! wait-ms)
            (loop)))
         (else
@@ -301,6 +354,12 @@
                 (sleep-ns (if (<= tm 0) 100000 (* tm 1000000))))
            (%gt-sleep-ns! (if (> sleep-ns 50000000) 50000000 sleep-ns))
            (loop)))))))
+
+(define (%gt-dispatch-next!)
+  (let ((sk (car *srfi18-sched-k*)))
+    (if sk
+        (sk #t)
+        (%gt-run-scheduler-loop!))))
 
 ;; -----------------------------------------------------------------------
 ;; §5. SRFI 18 Public Threading, Timer, Epoll-Park & Mutex API
@@ -346,7 +405,7 @@
 (define (thread-yield!)
   (let ((cur (car *srfi18-cur-thread*)))
     (%gt-save-cur-dyn!)
-    (call/cc
+    (%raw-call/cc
       (lambda (k)
         (%gt-set-cont! cur k)
         (%gt-enqueue-ready! cur)
@@ -362,7 +421,7 @@
         (let ((cur (car *srfi18-cur-thread*))
               (wake (+ (%gt-mono-now-ns) ns)))
           (%gt-save-cur-dyn!)
-          (call/cc
+          (%raw-call/cc
             (lambda (k)
               (%gt-set-cont! cur k)
               (%gt-set-state! cur 'blocked)
@@ -391,7 +450,7 @@
             (%gt-result th))
         (let ((cur (car *srfi18-cur-thread*)))
           (%gt-save-cur-dyn!)
-          (call/cc
+          (%raw-call/cc
             (lambda (k)
               (%gt-set-cont! cur k)
               (%gt-set-state! cur 'blocked)
@@ -405,7 +464,7 @@
 
 (define (%gt-wait-fd-event! fd ev-mask)
   (let* ((epfd (%gt-ensure-epoll-fd!))
-         (ev-bv (make-bytevector *srfi18-epoll-ev-size* 0))
+         (ev-bv *srfi18-epoll-ctl-ev*)
          (cur (car *srfi18-cur-thread*)))
     (%gt-bv-store-u32-le! ev-bv 0 ev-mask)
     (%gt-bv-store-u32-le! ev-bv *srfi18-epoll-data-off* fd)
@@ -414,12 +473,11 @@
           (thread-yield!)
           (begin
             (%gt-save-cur-dyn!)
-            (call/cc
+            (%raw-call/cc
               (lambda (k)
                 (%gt-set-cont! cur k)
                 (%gt-set-state! cur 'blocked)
-                (set-car! *srfi18-epoll-waiters*
-                          (cons (cons fd cur) (car *srfi18-epoll-waiters*)))
+                (%gt-epoll-add-waiter! fd cur)
                 (%gt-dispatch-next!))))))))
 
 (define (green-wait-fd-readable! fd)
@@ -485,7 +543,7 @@
            ((and (not timeout) (not (number? timeout)))
             (let ((cur (car *srfi18-cur-thread*)))
               (%gt-save-cur-dyn!)
-              (call/cc
+              (%raw-call/cc
                 (lambda (k)
                   (%gt-set-cont! cur k)
                   (%gt-set-state! cur 'blocked)

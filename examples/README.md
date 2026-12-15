@@ -10,6 +10,7 @@ Single-Source Dual Execution（単一 Scheme ソースが全 4 インタプリ�
 | :--- | :--- | :--- | :--- |
 | [tcp/minimal_echo_server.scm](tcp/minimal_echo_server.scm) | **L4 TCP** | `(scheme base)`, `(scheme write)`, `(scheme process-context)`, `(srfi 106)` | 最小 TCP Echo サーバ（Keep-Alive・エフェメラルポート `0`・`MSG_NOSIGNAL` 相手切断耐性） |
 | [http/minimal_http_server.scm](http/minimal_http_server.scm) | **L7 HTTP/1.1** | `(scheme base)`, `(scheme write)`, `(scheme process-context)`, `(srfi 106)`, `(srfi 207)`, `(srfi 19)`, `(srfi 27)`, `(scheme json)` | Stage 1 (M1) 最小 HTTP/1.1 サーバ（Keep-Alive・`Date:` IMF-fixdate・`/`, `/health`, `/json`・`400`/`404`/`431` 応答） |
+| [http/concurrent_http_server.scm](http/concurrent_http_server.scm) | **L7 HTTP/1.1** | 上記 + `(srfi 18)` | Stage 2 (M2) 並行 HTTP/1.1 サーバ（M:1 グリーンスレッド + 非ブロッキング SRFI 106 + `epoll` 自動パーク・`/`, `/health`, `/api/info`, `/json`, `POST /echo`） |
 
 ---
 
@@ -23,9 +24,11 @@ Single-Source Dual Execution（単一 Scheme ソースが全 4 インタプリ�
 ./bin/proteus-vm examples/tcp/minimal_echo_server.scm 8080
 ./bin/proteus-cng examples/tcp/minimal_echo_server.scm 8080
 
-# L7 HTTP/1.1 サーバ（ポート 8080、第2引数で最大接続数制限も指定可）
+# L7 HTTP/1.1 サーバ（M1 逐次 / M2 並行、ポート 8080、第2引数で最大接続数制限も指定可）
 ./bin/proteus examples/http/minimal_http_server.scm 8080
 ./bin/proteus-vm examples/http/minimal_http_server.scm 8080
+./bin/proteus examples/http/concurrent_http_server.scm 8080
+./bin/proteus-cng examples/http/concurrent_http_server.scm 8080
 ```
 
 ### AOT ネイティブ ELF コンパイル ＆ 実行
@@ -37,6 +40,9 @@ Single-Source Dual Execution（単一 Scheme ソースが全 4 インタプリ�
 
 ./build/proteus-modular --target=elf -o build/minimal_http_server examples/http/minimal_http_server.scm
 ./build/minimal_http_server 8080
+
+./build/proteus-modular --target=elf -o build/concurrent_http_server examples/http/concurrent_http_server.scm
+./build/concurrent_http_server 8080
 ```
 
 ### HTTP/1.1 動作確認 (`curl`)
