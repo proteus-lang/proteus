@@ -174,6 +174,10 @@
    (define (sys-mmap-32bit length)
      (%raw-syscall (%to-raw *sys-mmap*) 0 (%to-raw length) (%to-raw 3) (%to-raw 98) (%to-raw -1) 0))))
 
+;; sys-mmap-file-ro: read-only private file mapping PROT_READ(1), MAP_PRIVATE(2)
+(define (sys-mmap-file-ro fd length)
+  (%raw-syscall (%to-raw *sys-mmap*) 0 (%to-raw length) (%to-raw 1) (%to-raw 2) (%to-raw fd) 0))
+
 ;; sys-mprotect: sys_mprotect(addr, len, prot)
 ;; PROT_READ = 1, PROT_WRITE = 2, PROT_EXEC = 4 (W^X: RW=3 -> RX=5)
 (define (sys-mprotect addr length prot)
@@ -774,6 +778,7 @@
    (define *sys-fcntl* 25)
    (define *sys-getcwd* 17)
    (define *sys-mkdirat* 34)
+   (define *sys-renameat* 38)
    (define *sys-chdir* 49)
    (define *sys-pipe2* 59)
    (define *sys-getdents64* 61)
@@ -811,6 +816,7 @@
    (define *sys-mkdirat* 258)
    (define *sys-newfstatat* 262)
    (define *sys-unlinkat* 263)
+   (define *sys-renameat* 264)
    (define *sys-pipe2* 293)
    (define *sys-getrandom* 318)
    (define *sys-epoll-create1* 291)
@@ -942,6 +948,14 @@
 (define (sys-unlinkat dirfd path flags)
   (let ((pptr (%posix-path-ptr path)))
     (%to-fixnum (%raw-syscall (%to-raw *sys-unlinkat*) (%to-raw dirfd) pptr (%to-raw flags) 0 0 0))))
+
+(define (sys-renameat olddirfd oldpath newdirfd newpath)
+  (let ((optr (%posix-path-ptr oldpath))
+        (nptr (%posix-path-ptr newpath)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-renameat*) (%to-raw olddirfd) optr (%to-raw newdirfd) nptr 0 0))))
+
+(define (sys-rename oldpath newpath)
+  (sys-renameat *sys-at-fdcwd* oldpath *sys-at-fdcwd* newpath))
 
 (define (sys-getcwd buf size)
   (let ((bptr (%posix-buf-ptr buf)))

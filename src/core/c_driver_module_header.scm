@@ -3017,9 +3017,11 @@
   asm-resolve-aliases!
   assemble-x86-lines-core
   assemble-x86-lines-core-with-externs
+  assemble-x86-lines-core-with-externs-relocs
   assemble-x86-lines
   assemble-x86-lines-at-base
   assemble-x86-lines-at-base-with-externs
+  assemble-x86-lines-at-base-with-externs-relocs
   asm-sec->shndx
   asm-str-list-member?
   asm-copy-section-ops!

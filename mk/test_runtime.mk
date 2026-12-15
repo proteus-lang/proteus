@@ -1394,3 +1394,6 @@ test_trace_eval_import_startup: bin/proteus bin/proteus-cng bin/proteus-vm compi
 test_m2_concurrent_http: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
 	./build/proteus-modular --target=elf -o build/concurrent_http_server_aot examples/http/concurrent_http_server.scm
 	$(PYTHON) tests/runtime/test_m2_concurrent_http.py
+
+test_ucng_cache: bin/proteus bin/proteus-cng
+	@bash tests/jit/test_ucng_cache.sh

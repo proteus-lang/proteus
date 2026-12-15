@@ -2097,10 +2097,11 @@
         (if (= rem 0) n (+ n (- 4096 rem))))))
 
 ;; Core 2-pass x86-64 assembler parameterized by optional contiguous JIT slab base:
-;; - slab-base = #f      -> legacy fixed ELF addresses (11-element tuple)
-;; - slab-base = 'measure -> size/offset probe only (9-element tuple, no bv alloc/reloc)
-;; - slab-base = <int>   -> relocate relative to live slab-base (9-element tuple)
-(define (assemble-x86-lines-core-with-externs raw-lines slab-base ext-sym-map)
+;; - slab-base = #f           -> legacy fixed ELF addresses (11-element tuple)
+;; - slab-base = 'measure     -> size/offset probe only (9-element tuple, no bv alloc/reloc)
+;; - slab-base = 'relocatable -> canonical zero-slotted sections + relocation records (13-element tuple)
+;; - slab-base = <int|cb>     -> relocate relative to live slab-base (12- or 13-element tuple)
+(define (assemble-x86-lines-core-with-externs-relocs raw-lines slab-base ext-sym-map collect-relocs?)
   (let ((lines (asm-expand-numeric-local-labels raw-lines))
         (file-table-box (cons '() '()))
         (line-table-box (cons '() '()))
@@ -2109,7 +2110,12 @@
         (types-box (cons '() '()))
         (aliases-box (cons '() '()))
         (equ-map (make-symbol-map 256))
-        (sym-map (make-symbol-map 8192)))
+        (sym-map (make-symbol-map 8192))
+        (ext-sym-idx-map (if collect-relocs? (make-symbol-map 256) #f))
+        (ext-sym-rev-box (cons '() '()))
+        (ext-sym-cnt-box (cons 0 '()))
+        (local-relocs-box (cons '() '()))
+        (ext-relocs-box (cons '() '())))
     (set-car! *asm-active-equ-map* equ-map)
     (let pass1-loop ((lines-rest lines)
                    (sym-table '())
@@ -2517,7 +2523,8 @@
                     rx-len rw-len
                     (slab-offset-for "proteus_heap_limit")
                     (slab-offset-for "proteus_final_r12"))
-              (let* ((slab-alloc (if (procedure? slab-base)
+              (let* ((reloc-only? (eq? slab-base 'relocatable))
+                     (slab-alloc (if (procedure? slab-base)
                                      (slab-base rx-len rw-len (+ rx-len rw-len))
                                      #f))
                      (alloc-err? (and (pair? slab-alloc) (eq? (car slab-alloc) '%cng-error)))
@@ -2527,6 +2534,7 @@
                      (eff-base (cond
                                  ((and (pair? slab-alloc) (eq? (car slab-alloc) '%cng-slab))
                                   (caddr slab-alloc))
+                                 (reloc-only? 0)
                                  ((procedure? slab-base) #f)
                                  (else slab-base))))
                 (if alloc-err?
@@ -2629,79 +2637,148 @@
                                                               (not (member sym (car weak-box))))))
                                (if unresolved-nonweak?
                                    (list '%asm-unresolved-symbol sym)
-                                   (let* ((sym-vaddr (cond
-                                                       (local-entry
-                                                        (let* ((val (cdr local-entry))
-                                                               (s (car val))
-                                                               (o (cadr val)))
-                                                          (case s
-                                                            ((text) (+ vaddr-text-base o))
-                                                            ((rodata) (+ vaddr-rodata-base o))
-                                                            ((data) (+ vaddr-data-base o))
-                                                            ((bss) (+ vaddr-bss-base o))
-                                                            (else (+ vaddr-text-base o)))))
-                                                       (ext-entry (cdr ext-entry))
-                                                       (else 0)))
-                                          (target-vaddr (+ sym-vaddr addend))
-                                          (reloc-err
-                                           (case type
-                                             ((rel32)
-                                              (let* ((patch-vaddr (+ vaddr-text-base patch-off))
-                                                     (next-ip (+ patch-vaddr 4))
-                                                     (diff (- target-vaddr next-ip)))
-                                                (if (and (integer? eff-base)
-                                                         (or (< diff -2147483648) (> diff 2147483647)))
-                                                    (list '%asm-reloc-overflow sym diff)
-                                                    (begin
-                                                      (elf64-set-u32-le! text-bv patch-off diff)
-                                                      #f))))
+                                   (let ((rec-err
+                                          (if collect-relocs?
+                                              (let ((psec-code (case sec ((text) 0) ((data) 2) (else 1))))
+                                                (cond
+                                                  (local-entry
+                                                   (if (memq type '(abs64 abs32 abs32s))
+                                                       (let* ((val (cdr local-entry))
+                                                              (s (car val))
+                                                              (o (cadr val))
+                                                              (tsec-code (case s ((text) 0) ((rodata) 1) ((data) 2) ((bss) 3) (else 0)))
+                                                              (rk (case type ((abs64) 1) ((abs32) 2) (else 3))))
+                                                         (set-car! local-relocs-box
+                                                                   (cons (list rk psec-code tsec-code patch-off (+ o addend))
+                                                                         (car local-relocs-box)))
+                                                         #f)
+                                                       #f))
+                                                  (ext-entry
+                                                   (if (or (< adj 0) (> adj 255)
+                                                           (< addend -2147483648) (> addend 2147483647))
+                                                       (list '%asm-reloc-overflow sym addend)
+                                                       (let* ((found (symbol-map-get ext-sym-idx-map sym))
+                                                              (idx (if found
+                                                                       (cdr found)
+                                                                       (let ((n (car ext-sym-cnt-box)))
+                                                                         (symbol-map-set! ext-sym-idx-map sym n)
+                                                                         (set-car! ext-sym-cnt-box (+ n 1))
+                                                                         (set-car! ext-sym-rev-box (cons sym (car ext-sym-rev-box)))
+                                                                         n)))
+                                                              (rk (case type
+                                                                    ((rel32) 10)
+                                                                    ((rip_disp32) 11)
+                                                                    ((abs64) 12)
+                                                                    ((abs32) 13)
+                                                                    (else 14))))
+                                                         (set-car! ext-relocs-box
+                                                                   (cons (list rk psec-code adj idx patch-off addend)
+                                                                         (car ext-relocs-box)))
+                                                         #f)))
+                                                  (else
+                                                   (cond
+                                                     ((eq? type 'rel32)
+                                                      (set-car! local-relocs-box
+                                                                (cons (list 4 0 0 patch-off addend)
+                                                                      (car local-relocs-box)))
+                                                      #f)
+                                                     ((eq? type 'rip_disp32)
+                                                      (if (or (< adj 0) (> adj 255))
+                                                          (list '%asm-reloc-overflow sym adj)
+                                                          (begin
+                                                            (set-car! local-relocs-box
+                                                                      (cons (list 5 0 0 patch-off adj)
+                                                                            (car local-relocs-box)))
+                                                            #f)))
+                                                     (else #f)))))
+                                              #f)))
+                                     (if rec-err
+                                         rec-err
+                                         (if (and reloc-only?
+                                                  (or ext-entry
+                                                      (and local-entry (memq type '(abs64 abs32 abs32s)))
+                                                      (and (not local-entry) (not ext-entry) (memq type '(rel32 rip_disp32)))))
+                                             (reloc-loop (cdr rels))
+                                             (let* ((sym-vaddr (cond
+                                                                 (local-entry
+                                                                  (let* ((val (cdr local-entry))
+                                                                         (s (car val))
+                                                                         (o (cadr val)))
+                                                                    (case s
+                                                                      ((text) (+ vaddr-text-base o))
+                                                                      ((rodata) (+ vaddr-rodata-base o))
+                                                                      ((data) (+ vaddr-data-base o))
+                                                                      ((bss) (+ vaddr-bss-base o))
+                                                                      (else (+ vaddr-text-base o)))))
+                                                                 (ext-entry (cdr ext-entry))
+                                                                 (else 0)))
+                                                    (target-vaddr (+ sym-vaddr addend))
+                                                    (reloc-err
+                                                     (case type
+                                                       ((rel32)
+                                                        (let* ((patch-vaddr (+ vaddr-text-base patch-off))
+                                                               (next-ip (+ patch-vaddr 4))
+                                                               (diff (- target-vaddr next-ip)))
+                                                          (if (and (integer? eff-base)
+                                                                   (or (< diff -2147483648) (> diff 2147483647)))
+                                                              (list '%asm-reloc-overflow sym diff)
+                                                              (begin
+                                                                (elf64-set-u32-le! text-bv patch-off diff)
+                                                                #f))))
 
-                                             ((rip_disp32)
-                                              (let* ((patch-vaddr (+ vaddr-text-base patch-off))
-                                                     (next-ip (+ (+ patch-vaddr 4) adj))
-                                                     (diff (if (= sym-vaddr 0)
-                                                               (- 0 next-ip)
-                                                               (- target-vaddr next-ip))))
-                                                (if (and (integer? eff-base)
-                                                         (or (< diff -2147483648) (> diff 2147483647)))
-                                                    (list '%asm-reloc-overflow sym diff)
-                                                    (begin
-                                                      (elf64-set-u32-le! text-bv patch-off diff)
-                                                      #f))))
+                                                       ((rip_disp32)
+                                                        (let* ((patch-vaddr (+ vaddr-text-base patch-off))
+                                                               (next-ip (+ (+ patch-vaddr 4) adj))
+                                                               (diff (if (= sym-vaddr 0)
+                                                                         (- 0 next-ip)
+                                                                         (- target-vaddr next-ip))))
+                                                          (if (and (integer? eff-base)
+                                                                   (or (< diff -2147483648) (> diff 2147483647)))
+                                                              (list '%asm-reloc-overflow sym diff)
+                                                              (begin
+                                                                (elf64-set-u32-le! text-bv patch-off diff)
+                                                                #f))))
 
-                                             ((abs64)
-                                              (let ((target-bv (case sec
-                                                                 ((text) text-bv)
-                                                                 ((data) data-bv)
-                                                                 (else rodata-bv))))
-                                                (elf64-set-u64-le! target-bv patch-off target-vaddr)
-                                                #f))
+                                                       ((abs64)
+                                                        (let ((target-bv (case sec
+                                                                           ((text) text-bv)
+                                                                           ((data) data-bv)
+                                                                           (else rodata-bv))))
+                                                          (elf64-set-u64-le! target-bv patch-off target-vaddr)
+                                                          #f))
 
-                                             ((abs32 abs32s)
-                                              (let ((target-bv (case sec
-                                                                 ((text) text-bv)
-                                                                 ((data) data-bv)
-                                                                 (else rodata-bv))))
-                                                (elf64-set-u32-le! target-bv patch-off target-vaddr)
-                                                #f))
+                                                       ((abs32 abs32s)
+                                                        (let ((target-bv (case sec
+                                                                           ((text) text-bv)
+                                                                           ((data) data-bv)
+                                                                           (else rodata-bv))))
+                                                          (elf64-set-u32-le! target-bv patch-off target-vaddr)
+                                                          #f))
 
-                                             (else #f))))
-                                     (if reloc-err
-                                         reloc-err
-                                         (reloc-loop (cdr rels))))))))))))
+                                                       (else #f))))
+                                               (if reloc-err
+                                                   reloc-err
+                                                   (reloc-loop (cdr rels)))))))))))))))
 
             ;; Return tuple
             (if (pair? reloc-res)
                 reloc-res
                 (if eff-base
-                    (list text-bv rodata-bv data-bv bss-len
-                          (or (slab-offset-for "scheme_entry") 0)
-                          rx-len rw-len
-                          (slab-offset-for "proteus_heap_limit")
-                          (slab-offset-for "proteus_final_r12")
-                          eff-ptr
-                          (slab-offset-for "proteus_cng_slab_globals_start")
-                          (slab-offset-for "proteus_cng_slab_globals_stop"))
+                    (let ((base-tuple
+                           (list text-bv rodata-bv data-bv bss-len
+                                 (or (slab-offset-for "scheme_entry") 0)
+                                 rx-len rw-len
+                                 (slab-offset-for "proteus_heap_limit")
+                                 (slab-offset-for "proteus_final_r12")
+                                 eff-ptr
+                                 (slab-offset-for "proteus_cng_slab_globals_start")
+                                 (slab-offset-for "proteus_cng_slab_globals_stop"))))
+                      (if collect-relocs?
+                          (append base-tuple
+                                  (list (vector (reverse (car ext-sym-rev-box))
+                                                (reverse (car local-relocs-box))
+                                                (reverse (car ext-relocs-box)))))
+                          base-tuple))
                     (list text-bv rodata-bv data-bv bss-len (if (= entry-off -1) 0 entry-off)
                           (reverse (car file-table-box))
                           (reverse (car line-table-box))
@@ -2709,6 +2786,9 @@
                           (reverse (car globl-box))
                           (reverse (car weak-box))
                           (reverse (car types-box)))))))))))))))
+
+(define (assemble-x86-lines-core-with-externs raw-lines slab-base ext-sym-map)
+  (assemble-x86-lines-core-with-externs-relocs raw-lines slab-base ext-sym-map #f))
 
 (define (assemble-x86-lines-core raw-lines slab-base)
   (assemble-x86-lines-core-with-externs raw-lines slab-base #f))
@@ -2725,6 +2805,9 @@
 ;; or (%asm-unresolved-symbol sym) / (%asm-reloc-overflow sym diff).
 (define (assemble-x86-lines-at-base-with-externs raw-lines slab-base ext-sym-map)
   (assemble-x86-lines-core-with-externs raw-lines slab-base ext-sym-map))
+
+(define (assemble-x86-lines-at-base-with-externs-relocs raw-lines slab-base ext-sym-map)
+  (assemble-x86-lines-core-with-externs-relocs raw-lines slab-base ext-sym-map #t))
 
 (define (assemble-x86-lines-at-base raw-lines slab-base)
   (assemble-x86-lines-core-with-externs raw-lines slab-base #f))

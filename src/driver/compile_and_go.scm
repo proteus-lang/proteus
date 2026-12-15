@@ -320,6 +320,24 @@
             (%raw-store-u8! dst-ptr (+ dst-off i) (bytevector-u8-ref bv i))
             (loop (+ i 1)))))))
 
+(define (%cng-copy-bv-slice-to-raw! dst-ptr dst-off bv src-off len)
+  (let* ((rem8 (modulo len 8))
+         (end8 (- len rem8)))
+    (let loop8 ((i 0))
+      (if (< i end8)
+          (let ((src-ptr (%ptr-add (%ptr-untag bv) (+ 8 (+ src-off i)))))
+            (%raw-store! dst-ptr (+ dst-off i) (%raw-load src-ptr 0))
+            (loop8 (+ i 8)))))
+    (let loop1 ((i end8))
+      (if (< i len)
+          (begin
+            (%raw-store-u8! dst-ptr (+ dst-off i) (bytevector-u8-ref bv (+ src-off i)))
+            (loop1 (+ i 1)))))))
+
+(define (cng-compiled-code-bytes payload)
+  (let ((x (list-ref payload 4)))
+    (if (integer? x) x (bytevector-length x))))
+
 (define (%cng-session-ensure-heap! session)
   (let* ((heap-box (%cng-session-heap-box session))
          (hs (car heap-box))
@@ -624,7 +642,7 @@
         (reverse rev-out)
         (loop (cdr fs) (cons (%cng-normalize-literals (car fs)) rev-out)))))
 
-(define (%cng-build-native-slab-from-forms forms gc-mode fenv suppress?)
+(define (%cng-build-native-slab-core forms gc-mode fenv suppress? capture-relocs? relocatable-only?)
   (let* ((slab-box (cons #f '()))
          (len-box (cons 0 '()))
          (prev-sup (car *compiler-suppress-diagnostics*)))
@@ -641,26 +659,31 @@
              (let* ((comp (%cng-compile-forms-to-asm-lines-with-fenv forms gc-mode fenv))
                     (asm-lines (cadr comp))
                     (alloc-cb
-                     (lambda (rx-len rw-len total-len)
-                       (if (or (<= rx-len 0) (> rx-len (cng-max-code-bytes))
-                               (<= total-len 0) (> total-len (cng-max-slab-bytes)))
-                           (list '%cng-error
-                                 (make-case-a-error 'cng-code-limit
-                                                    "CWE-400: Compile-and-Go slab size exceeds bound"
-                                                    total-len))
-                           (let* ((slab-ptr (sys-mmap-32bit total-len))
-                                  (slab-addr (%to-fixnum slab-ptr)))
-                             (if (<= slab-addr 0)
-                                 (list '%cng-error
-                                       (make-case-a-error 'cng-mmap-error
-                                                          "sys-mmap-32bit failed for JIT slab"
-                                                          slab-addr))
-                                 (begin
-                                   (set-car! slab-box slab-ptr)
-                                   (set-car! len-box total-len)
-                                   (list '%cng-slab slab-ptr slab-addr)))))))
-                    (asm-res (assemble-x86-lines-at-base-with-externs
-                              asm-lines alloc-cb (car *cng-host-export-map*))))
+                     (if relocatable-only?
+                         'relocatable
+                         (lambda (rx-len rw-len total-len)
+                           (if (or (<= rx-len 0) (> rx-len (cng-max-code-bytes))
+                                   (<= total-len 0) (> total-len (cng-max-slab-bytes)))
+                               (list '%cng-error
+                                     (make-case-a-error 'cng-code-limit
+                                                        "CWE-400: Compile-and-Go slab size exceeds bound"
+                                                        total-len))
+                               (let* ((slab-ptr (sys-mmap-32bit total-len))
+                                      (slab-addr (%to-fixnum slab-ptr)))
+                                 (if (<= slab-addr 0)
+                                     (list '%cng-error
+                                           (make-case-a-error 'cng-mmap-error
+                                                              "sys-mmap-32bit failed for JIT slab"
+                                                              slab-addr))
+                                     (begin
+                                       (set-car! slab-box slab-ptr)
+                                       (set-car! len-box total-len)
+                                       (list '%cng-slab slab-ptr slab-addr))))))))
+                    (asm-res (if capture-relocs?
+                                 (assemble-x86-lines-at-base-with-externs-relocs
+                                  asm-lines alloc-cb (car *cng-host-export-map*))
+                                 (assemble-x86-lines-at-base-with-externs
+                                  asm-lines alloc-cb (car *cng-host-export-map*)))))
                (set-car! *compiler-suppress-diagnostics* prev-sup)
                (if (and (pair? asm-res)
                         (memq (car asm-res) '(%cng-error %asm-unresolved-symbol %asm-reloc-overflow)))
@@ -675,39 +698,56 @@
                                                       "CWE-829: Unresolved external symbol in JIT slab"
                                                       "JIT slab 32-bit relocation overflow")
                                                   (cadr asm-res)))))
-                   (let* ((slab-ptr (car slab-box))
-                          (total-len (car len-box))
-                          (text-bv (list-ref asm-res 0))
-                          (rodata-bv (list-ref asm-res 1))
-                          (data-bv (list-ref asm-res 2))
-                          (entry-off (list-ref asm-res 4))
-                          (rx-len (list-ref asm-res 5))
-                          (heap-limit-off (list-ref asm-res 7))
-                          (final-r12-off (list-ref asm-res 8))
-                          (gstart-off (if (> (length asm-res) 10) (list-ref asm-res 10) #f))
-                          (gstop-off (if (> (length asm-res) 11) (list-ref asm-res 11) #f)))
-                     (%cng-copy-bv-to-raw! slab-ptr 0 text-bv)
-                     (%cng-copy-bv-to-raw! slab-ptr (asm-align-16 (bytevector-length text-bv)) rodata-bv)
-                     (%cng-copy-bv-to-raw! slab-ptr rx-len data-bv)
-                     (let ((mret (sys-mprotect slab-ptr rx-len 5)))
-                       (if (not (= mret 0))
-                           (begin
-                             (sys-munmap slab-ptr total-len)
+                   (if relocatable-only?
+                       (let* ((rx-len (list-ref asm-res 5))
+                              (rw-len (list-ref asm-res 6))
+                              (total-len (+ rx-len rw-len)))
+                         (if (or (<= rx-len 0) (> rx-len (cng-max-code-bytes))
+                                 (<= total-len 0) (> total-len (cng-max-slab-bytes)))
                              (list '%cng-error
-                                   (make-case-a-error 'cng-mprotect-error
-                                                      "sys-mprotect(RX) failed for JIT slab"
-                                                      mret)))
-                           (list '%cng-native-compiled
-                                 slab-ptr
-                                 total-len
-                                 entry-off
-                                 text-bv
-                                 heap-limit-off
-                                 final-r12-off
-                                 gstart-off
-                                 gstop-off)))))))))
+                                   (make-case-a-error 'cng-code-limit
+                                                      "CWE-400: Compile-and-Go slab size exceeds bound"
+                                                      total-len))
+                             (list '%cng-relocatable asm-res)))
+                       (let* ((slab-ptr (car slab-box))
+                              (total-len (car len-box))
+                              (text-bv (list-ref asm-res 0))
+                              (rodata-bv (list-ref asm-res 1))
+                              (data-bv (list-ref asm-res 2))
+                              (entry-off (list-ref asm-res 4))
+                              (rx-len (list-ref asm-res 5))
+                              (heap-limit-off (list-ref asm-res 7))
+                              (final-r12-off (list-ref asm-res 8))
+                              (gstart-off (if (> (length asm-res) 10) (list-ref asm-res 10) #f))
+                              (gstop-off (if (> (length asm-res) 11) (list-ref asm-res 11) #f)))
+                         (%cng-copy-bv-slice-to-raw! slab-ptr 0 text-bv 0 (bytevector-length text-bv))
+                         (%cng-copy-bv-slice-to-raw! slab-ptr (asm-align-16 (bytevector-length text-bv)) rodata-bv 0 (bytevector-length rodata-bv))
+                         (%cng-copy-bv-slice-to-raw! slab-ptr rx-len data-bv 0 (bytevector-length data-bv))
+                         (let ((mret (sys-mprotect slab-ptr rx-len 5)))
+                           (if (not (= mret 0))
+                               (begin
+                                 (sys-munmap slab-ptr total-len)
+                                 (list '%cng-error
+                                       (make-case-a-error 'cng-mprotect-error
+                                                          "sys-mprotect(RX) failed for JIT slab"
+                                                          mret)))
+                               (let ((payload (list '%cng-native-compiled
+                                                    slab-ptr
+                                                    total-len
+                                                    entry-off
+                                                    text-bv
+                                                    heap-limit-off
+                                                    final-r12-off
+                                                    gstart-off
+                                                    gstop-off)))
+                                 (if capture-relocs?
+                                     (list '%cng-native-with-relocs payload asm-res)
+                                     payload)))))))))))
       (set-car! *compiler-suppress-diagnostics* prev-sup)
       compile-out)))
+
+(define (%cng-build-native-slab-from-forms forms gc-mode fenv suppress?)
+  (%cng-build-native-slab-core forms gc-mode fenv suppress? #f #f))
 
 (define (%cng-host-gc-ready?)
   (let ((ext-fn (car *cng-host-export-map*)))
@@ -1047,11 +1087,12 @@
                          (cached (if cache-key (%cng-cache-lookup session cache-key) #f)))
                     (if (car *cng-native-exec-enabled*)
                         (if (and cached (eq? (car cached) '%cng-native-compiled))
-                            (let* ((text-bv (list-ref cached 4))
+                            (let* ((code-len (cng-compiled-code-bytes cached))
+                                   (text-bv (let ((x (list-ref cached 4))) (if (bytevector? x) x #f)))
                                    (val (%cng-exec-native-slab! session cached)))
                               (set-car! (%cng-session-hits-box session)
                                         (+ (car (%cng-session-hits-box session)) 1))
-                              (%cng-make-stats val #t (bytevector-length text-bv) *JIT-BUFFER-STATUS-EXECUTABLE* #f text-bv))
+                              (%cng-make-stats val #t code-len *JIT-BUFFER-STATUS-EXECUTABLE* #f text-bv))
                             (let ((compiled (%cng-compile-native-slab-with-fenv norm-expanded env-alist fenv r7rs-env)))
                               (if (eq? (car compiled) '%cng-error)
                                   (let ((err (cadr compiled)))
@@ -1110,6 +1151,47 @@
                 v
                 (loop (cdr fs) v)))))))
 
+(define (cng-register-precompiled-slab! session key compiled)
+  (let ((code-len (cng-compiled-code-bytes compiled)))
+    (set-car! (%cng-session-hits-box session)
+              (+ (car (%cng-session-hits-box session)) 1))
+    (set-car! (%cng-session-bytes-box session)
+              (+ (car (%cng-session-bytes-box session)) code-len))
+    (%cng-cache-insert! session key compiled)
+    compiled))
+
+(define (cng-compile-whole-module-slab-with-relocs session forms)
+  (let* ((norm-forms (%cng-normalize-literals-list forms))
+         (prev-dp (car *pipeline-disabled-passes*)))
+    (set-car! *pipeline-disabled-passes* (cons 'x86-peephole prev-dp))
+    (let ((out (guard (ex (else
+                           (set-car! *pipeline-disabled-passes* prev-dp)
+                           (raise ex)))
+                 (%cng-build-native-slab-core norm-forms 'all (%cng-session-fenv session) #f #t #f))))
+      (set-car! *pipeline-disabled-passes* prev-dp)
+      (if (eq? (car out) '%cng-error)
+          out
+          (let* ((compiled (cadr out))
+                 (asm-res (caddr out))
+                 (code-len (cng-compiled-code-bytes compiled)))
+            (set-car! (%cng-session-misses-box session)
+                      (+ (car (%cng-session-misses-box session)) 1))
+            (set-car! (%cng-session-bytes-box session)
+                      (+ (car (%cng-session-bytes-box session)) code-len))
+            (%cng-cache-insert! session "__cng_whole_module__" compiled)
+            (list '%cng-whole-compiled compiled asm-res))))))
+
+(define (cng-compile-whole-module-relocatable-only session forms)
+  (let* ((norm-forms (%cng-normalize-literals-list forms))
+         (prev-dp (car *pipeline-disabled-passes*)))
+    (set-car! *pipeline-disabled-passes* (cons 'x86-peephole prev-dp))
+    (let ((out (guard (ex (else
+                           (set-car! *pipeline-disabled-passes* prev-dp)
+                           (raise ex)))
+                 (%cng-build-native-slab-core norm-forms 'all (%cng-session-fenv session) #f #t #t))))
+      (set-car! *pipeline-disabled-passes* prev-dp)
+      out)))
+
 (define (cng-compile-whole-module-slab session forms)
   (let* ((norm-forms (%cng-normalize-literals-list forms))
          (prev-dp (car *pipeline-disabled-passes*)))
@@ -1121,8 +1203,7 @@
       (set-car! *pipeline-disabled-passes* prev-dp)
       (if (eq? (car compiled) '%cng-error)
           compiled
-          (let* ((text-bv (list-ref compiled 4))
-                 (code-len (bytevector-length text-bv)))
+          (let ((code-len (cng-compiled-code-bytes compiled)))
             (set-car! (%cng-session-misses-box session)
                       (+ (car (%cng-session-misses-box session)) 1))
             (set-car! (%cng-session-bytes-box session)

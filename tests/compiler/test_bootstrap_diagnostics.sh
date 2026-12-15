@@ -614,6 +614,43 @@ if ! env -u PROTEUS_GC_PROFILE "$PROTEUS_DIR/bin/proteus-vm" -e "(display (vecto
 fi
 assert_true "default GC: proteus-vm fails closed on >512MB vector allocation (CWE-400)" "$g13_cwe400_vm"
 
+# -----------------------------------------------------------------------
+# Group 14: Persistent Relocatable CNG Slab Cache (.ucng) Diagnostics (#1087)
+# -----------------------------------------------------------------------
+echo "--- Group 14: .ucng Persistent Relocatable Slab Cache (#1087) ---"
+
+g14_help=0
+if "$PROTEUS_DIR/bin/proteus-cng" -h 2>/dev/null | grep -q -- "--emit-ucng" && \
+   "$PROTEUS_DIR/bin/proteus-cng" -h 2>/dev/null | grep -q -- "--load-ucng" && \
+   "$PROTEUS_DIR/bin/proteus-cng" -h 2>/dev/null | grep -q -- "--ucng-cache"; then
+    g14_help=1
+fi
+assert_true ".ucng CLI options exposed in proteus-cng -h" "$g14_help"
+
+UCNG_DIAG_DIR="$TEST_TMP/ucng_diag"
+mkdir -p "$UCNG_DIAG_DIR"
+cat << 'EOF' > "$UCNG_DIAG_DIR/diag_mod.scm"
+(import (scheme base) (scheme write))
+(display (+ 40 2))
+(newline)
+EOF
+
+g14_roundtrip=0
+if "$PROTEUS_DIR/bin/proteus-cng" --emit-ucng "$UCNG_DIAG_DIR/diag.ucng" "$UCNG_DIAG_DIR/diag_mod.scm" >/dev/null 2>&1 && \
+   [ "$("$PROTEUS_DIR/bin/proteus-cng" --load-ucng "$UCNG_DIAG_DIR/diag.ucng" 2>/dev/null | tr -d '\r\n')" = "42" ]; then
+    g14_roundtrip=1
+fi
+assert_true "proteus-cng --emit-ucng / --load-ucng roundtrip executes natively" "$g14_roundtrip"
+
+printf 'BADUCNG' > "$UCNG_DIAG_DIR/corrupt.ucng"
+g14_corrupt_err=$("$PROTEUS_DIR/bin/proteus-cng" --load-ucng "$UCNG_DIAG_DIR/corrupt.ucng" 2>&1 >/dev/null || true)
+g14_fail_closed=0
+if ! "$PROTEUS_DIR/bin/proteus-cng" --load-ucng "$UCNG_DIAG_DIR/corrupt.ucng" >/dev/null 2>&1 && \
+   echo "$g14_corrupt_err" | grep -q "failed to load .ucng slab"; then
+    g14_fail_closed=1
+fi
+assert_true "proteus-cng --load-ucng fails closed with clear diagnostic on corrupt .ucng" "$g14_fail_closed"
+
 # Cleanup temporary test files
 rm -rf "$TEST_TMP"
 

@@ -836,40 +836,41 @@
               #f)
           (= (%raw-load-u8 ptr n) 0)))))
 
+(define *cng-host-export-map-singleton* (cons #f '()))
+
+(define (%cng-raw-cstr->string ptr)
+  (let loop ((n 0))
+    (if (or (= n 512) (= (%raw-load-u8 ptr n) 0))
+        (let ((out (make-string n)))
+          (let cpy ((i 0))
+            (if (< i n)
+                (begin
+                  (string-set! out i (integer->char (%raw-load-u8 ptr i)))
+                  (cpy (+ i 1)))))
+          out)
+        (loop (+ n 1)))))
+
 (define (cng-load-host-export-map!)
-  (let ((tbl (%get-host-export-table)))
-    (if (= tbl 0)
-        #f
-        (let ((cnt (%to-fixnum (%raw-load tbl 0))))
-          (if (or (<= cnt 0) (> cnt 65536))
-              #f
-              (let ((cache (make-symbol-map 256)))
-                (lambda (sym-str)
-                  (let ((cached (symbol-map-get cache sym-str)))
-                    (if cached
-                        (if (eq? (cdr cached) 'cng-not-found) #f cached)
-                        (let* ((slen (string-length sym-str))
-                               (has-ch? (> slen 0))
-                               (c0 (if has-ch? (char->integer (string-ref sym-str 0)) 0)))
-                          (let loop ((i 0))
-                            (if (< i cnt)
-                                (let* ((off (+ 8 (* i 16)))
-                                       (name-ptr (%raw-load tbl off)))
-                                  (if (and (not (= name-ptr 0))
-                                           (or (not has-ch?) (= (%raw-load-u8 name-ptr 0) c0))
-                                           (%cng-raw-cstr=? name-ptr sym-str))
-                                      (let ((addr (%to-fixnum (%raw-load tbl (+ off 8)))))
-                                        (if (= addr 0)
-                                            (begin
-                                              (symbol-map-set! cache sym-str 'cng-not-found)
-                                              #f)
-                                            (begin
-                                              (symbol-map-set! cache sym-str addr)
-                                              (cons sym-str addr))))
-                                      (loop (+ i 1))))
-                                (begin
-                                  (symbol-map-set! cache sym-str 'cng-not-found)
-                                  #f)))))))))))))
+  (or (car *cng-host-export-map-singleton*)
+      (let ((tbl (%get-host-export-table)))
+        (if (= tbl 0)
+            #f
+            (let ((cnt (%to-fixnum (%raw-load tbl 0))))
+              (if (or (<= cnt 0) (> cnt 65536))
+                  #f
+                  (let ((cache (make-symbol-map 512)))
+                    (let loop ((i 0))
+                      (if (< i cnt)
+                          (let* ((off (+ 8 (* i 16)))
+                                 (name-ptr (%raw-load tbl off)))
+                            (if (not (= name-ptr 0))
+                                (let ((addr (%to-fixnum (%raw-load tbl (+ off 8)))))
+                                  (if (not (= addr 0))
+                                      (symbol-map-set! cache (%cng-raw-cstr->string name-ptr) addr))))
+                            (loop (+ i 1)))))
+                    (let ((fn (lambda (sym-str) (symbol-map-get cache sym-str))))
+                      (set-car! *cng-host-export-map-singleton* fn)
+                      fn))))))))
 
 (define (cng-seed-r7rs-core! sess)
   (let ((env (%cng-session-env sess))
@@ -1243,14 +1244,33 @@
         (cng-flatten-begins (map ast-strip-span-all (expand-includes-in-forms flat0)))
         flat0)))
 
-(define (%cng-init-whole-module-session forms)
+(define (%cng-prepare-session-runtime!)
   (set-car! *cng-native-exec-enabled* #t)
   (register-core-anf-trace-hook! #f)
   (cng-set-host-export-map! (cng-load-host-export-map!))
   (%cng-install-host-heap-hooks!)
-  (%cng-install-host-heap-hooks!)
   (set-car! *cng-ssot-session-sticky* #f)
   (cng-set-ssot-fallback-hook! #f)
+  (cng-apply-env-limits!))
+
+(define (%cng-abort-whole-module-error! sess compiled)
+  (let* ((err (cadr compiled))
+         (msg (if (case-a-error? err) (caddr err) "compile error"))
+         (det (if (case-a-error? err) (case-a-error-detail err) err))
+         (ep (current-error-port)))
+    (cng-close-session! sess)
+    (display "proteus-cng: whole-module compile failed: " ep)
+    (display msg ep)
+    (if det
+        (begin
+          (display " -> " ep)
+          (write det ep)))
+    (newline ep)
+    (flush-output-port ep)
+    (exit 1)))
+
+(define (%cng-init-whole-module-session forms)
+  (%cng-prepare-session-runtime!)
   (let* ((flat-forms (%cng-prepare-whole-module-forms forms))
          (sess (cng-make-session))
          (_seed (if (%cng-session-fenv sess)
@@ -1263,54 +1283,132 @@
                      (cng-compile-whole-module-slab sess flat-forms)))
          (t1 (%cng-realtime-us)))
     (if (and (pair? compiled) (eq? (car compiled) '%cng-error))
-        (let* ((err (cadr compiled))
-               (msg (if (case-a-error? err) (caddr err) "compile error"))
-               (det (if (case-a-error? err) (case-a-error-detail err) err))
-               (ep (current-error-port)))
-          (cng-close-session! sess)
-          (display "proteus-cng: whole-module compile failed: " ep)
-          (display msg ep)
-          (if det
-              (begin
-                (display " -> " ep)
-                (write det ep)))
-          (newline ep)
-          (flush-output-port ep)
-          (exit 1))
+        (%cng-abort-whole-module-error! sess compiled)
         (list sess compiled (- t1 t0)))))
 
+(define (%cng-init-whole-module-session-with-relocs forms)
+  (%cng-prepare-session-runtime!)
+  (let* ((flat-forms (%cng-prepare-whole-module-forms forms))
+         (sess (cng-make-session))
+         (_seed (if (%cng-session-fenv sess)
+                    (frontend-env-seed-macros! (%cng-session-fenv sess) *cng-aot-stdlib-macros*)
+                    #f))
+         (t0 (%cng-realtime-us))
+         (out (guard (ex (else
+                          (cng-close-session! sess)
+                          (raise ex)))
+                (cng-compile-whole-module-slab-with-relocs sess flat-forms)))
+         (t1 (%cng-realtime-us)))
+    (if (and (pair? out) (eq? (car out) '%cng-error))
+        (%cng-abort-whole-module-error! sess out)
+        (list sess (cadr out) (caddr out) (- t1 t0)))))
+
+(define (%cng-init-ucng-session ucng-path expected-src-sha auto-cache?)
+  (if (not auto-cache?)
+      (%cng-prepare-session-runtime!))
+  (let* ((t0 (%cng-realtime-us))
+         (lres (ucng-load-and-verify! ucng-path expected-src-sha auto-cache?))
+         (t1 (%cng-realtime-us)))
+    (if (not (eq? (car lres) 'ok))
+        lres
+        (let* ((compiled (cadr lres))
+               (sess (cng-make-session)))
+          (cng-register-precompiled-slab! sess ucng-path compiled)
+          (list 'ok sess compiled (- t1 t0))))))
+
+(define (run-cng-whole-module-with-prep! sess compiled comp-us print-result? show-stats? cache-status)
+  (let* ((_arena (guard (ex (else
+                             (cng-close-session! sess)
+                             (raise ex)))
+                   (%cng-parse-worker-arena-bytes)))
+         (code-bytes (cng-compiled-code-bytes compiled))
+         (total-len (list-ref compiled 2))
+         (res (guard (ex (else
+                          (cng-close-session! sess)
+                          (raise ex)))
+                (cng-exec-whole-module-slab! sess compiled)))
+         (err? (case-a-error? res)))
+    (if print-result?
+        (begin
+          (write res)
+          (newline)))
+    (if show-stats?
+        (let ((ep (current-error-port)))
+          (display " [CNG Whole-Module Stats] compile-ms=" ep)
+          (display (quotient (if (< comp-us 0) 0 comp-us) 1000) ep)
+          (display " code-bytes=" ep)
+          (display code-bytes ep)
+          (display " slab-bytes=" ep)
+          (display total-len ep)
+          (if (string? cache-status)
+              (begin
+                (display " ucng-cache=" ep)
+                (display cache-status ep)))
+          (newline ep)
+          (flush-output-port ep)))
+    (flush-output-port)
+    (cng-close-session! sess)
+    (if err?
+        (exit 1)
+        0)))
+
 (define (run-cng-whole-module-execute forms print-result? show-stats?)
-  (let* ((_arena (%cng-parse-worker-arena-bytes))
-         (prep (%cng-init-whole-module-session forms))
-         (sess (car prep))
-         (compiled (cadr prep))
-         (comp-us (caddr prep))
-         (text-bv (list-ref compiled 4))
-         (total-len (list-ref compiled 2)))
-    (let ((res (guard (ex (else
-                           (cng-close-session! sess)
-                           (raise ex)))
-                 (cng-exec-whole-module-slab! sess compiled))))
-      (let ((err? (case-a-error? res)))
-        (if print-result?
-            (begin
-              (write res)
-              (newline)))
-        (if show-stats?
-            (let ((ep (current-error-port)))
-              (display " [CNG Whole-Module Stats] compile-ms=" ep)
-              (display (quotient (if (< comp-us 0) 0 comp-us) 1000) ep)
-              (display " code-bytes=" ep)
-              (display (bytevector-length text-bv) ep)
-              (display " slab-bytes=" ep)
-              (display total-len ep)
-              (newline ep)
-              (flush-output-port ep)))
-        (flush-output-port)
-        (cng-close-session! sess)
-        (if err?
-            (exit 1)
-            0)))))
+  (let ((prep (%cng-init-whole-module-session forms)))
+    (run-cng-whole-module-with-prep!
+     (car prep) (cadr prep) (caddr prep) print-result? show-stats? #f)))
+
+(define (run-cng-emit-ucng! forms raw-src-bv emit-path show-stats?)
+  (%cng-prepare-session-runtime!)
+  (let* ((flat-forms (%cng-prepare-whole-module-forms forms))
+         (sess (cng-make-session))
+         (_seed (if (%cng-session-fenv sess)
+                    (frontend-env-seed-macros! (%cng-session-fenv sess) *cng-aot-stdlib-macros*)
+                    #f))
+         (t0 (%cng-realtime-us))
+         (out (guard (ex (else
+                          (cng-close-session! sess)
+                          (raise ex)))
+                (cng-compile-whole-module-relocatable-only sess flat-forms)))
+         (t1 (%cng-realtime-us)))
+    (if (and (pair? out) (eq? (car out) '%cng-error))
+        (%cng-abort-whole-module-error! sess out)
+        (let* ((asm-res (cadr out))
+               (src-sha (if (bytevector? raw-src-bv)
+                            (ucng-compute-source-key-sha256 raw-src-bv (features))
+                            (make-bytevector 32 0)))
+               (deps (guard (ex (else
+                                 (cng-close-session! sess)
+                                 (raise ex)))
+                       (ucng-collect-include-deps forms read-all-forms-from-port)))
+               (ucng-bv (guard (ex (else
+                                    (cng-close-session! sess)
+                                    (raise ex)))
+                          (ucng-encode-slab asm-res src-sha deps 3)))
+               (wr (ucng-write-file-atomic! emit-path ucng-bv))
+               (code-bytes (bytevector-length (list-ref asm-res 0)))
+               (comp-us (- t1 t0)))
+          (cng-close-session! sess)
+          (if (not (eq? (car wr) 'ok))
+              (begin
+                (let ((ep (current-error-port)))
+                  (display "proteus-cng: failed to emit .ucng slab: " ep)
+                  (write (cdr wr) ep)
+                  (newline ep)
+                  (flush-output-port ep))
+                (exit 1)))
+          (if show-stats?
+              (let ((ep (current-error-port)))
+                (display " [CNG Whole-Module Stats] emit-ucng=" ep)
+                (display emit-path ep)
+                (display " compile-ms=" ep)
+                (display (quotient (if (< comp-us 0) 0 comp-us) 1000) ep)
+                (display " code-bytes=" ep)
+                (display code-bytes ep)
+                (display " ucng-bytes=" ep)
+                (display (bytevector-length ucng-bv) ep)
+                (newline ep)
+                (flush-output-port ep)))
+          0))))
 
 (define (%cng-valid-batch-str-list? xs)
   (let loop ((cur xs))
@@ -1423,15 +1521,10 @@
             (sys-exit 1)
             (sys-exit 0))))))
 
-(define (run-cng-batch-execute forms manifest-path max-jobs prog-name show-stats?)
+(define (run-cng-batch-with-prep! sess compiled comp-us jobs max-jobs prog-name show-stats? cache-status)
   (let* ((arena-bytes (%cng-parse-worker-arena-bytes))
-         (jobs (%cng-load-batch-jobs manifest-path))
          (total-jobs (length jobs))
-         (prep (%cng-init-whole-module-session forms))
-         (sess (car prep))
-         (compiled (cadr prep))
-         (comp-us (caddr prep))
-         (text-bv (list-ref compiled 4))
+         (code-bytes (cng-compiled-code-bytes compiled))
          (total-len (list-ref compiled 2))
          (t-run0 (%cng-realtime-us))
          (fail-box (cons #f '())))
@@ -1480,15 +1573,25 @@
             (display " exec-ms=" ep)
             (display (quotient run-us 1000) ep)
             (display " code-bytes=" ep)
-            (display (bytevector-length text-bv) ep)
+            (display code-bytes ep)
             (display " slab-bytes=" ep)
             (display total-len ep)
+            (if (string? cache-status)
+                (begin
+                  (display " ucng-cache=" ep)
+                  (display cache-status ep)))
             (newline ep)
             (flush-output-port ep)))
       (cng-close-session! sess)
       (if (car fail-box)
           (exit 1)
           0))))
+
+(define (run-cng-batch-execute forms manifest-path max-jobs prog-name show-stats?)
+  (let* ((jobs (%cng-load-batch-jobs manifest-path))
+         (prep (%cng-init-whole-module-session forms)))
+    (run-cng-batch-with-prep!
+     (car prep) (cadr prep) (caddr prep) jobs max-jobs prog-name show-stats? #f)))
 
 (define (run-cng-execute forms print-result? show-stats?)
   (run-cng-execute-opts forms print-result? show-stats? #f))
@@ -1693,6 +1796,55 @@
 (define (run-tiered-jit-execute forms print-result? show-stats? fuel-limit tier1-threshold)
   (run-tiered-jit-execute-ubc #f forms print-result? show-stats? fuel-limit tier1-threshold))
 
+(define (%cng-read-main-forms input-mode target load-ubc)
+  (cond
+    ((eq? input-mode 'actions) '())
+    ((eq? input-mode 'file)
+     (let ((p (open-input-file target)))
+       (if (not p)
+           (begin
+             (cli-stderr-line (string-append "proteus: failed to open file: " target))
+             (exit 1)))
+       (let ((fs (read-all-forms-from-port p)))
+         (close-port p)
+         fs)))
+    (load-ubc '())
+    (else
+     (read-all-forms-from-port (current-input-port)))))
+
+(define (%cng-try-persist-ucng-cache! cache-dir cache-file forms src-sha asm-res show-stats?)
+  (guard (ex (else
+              (if show-stats?
+                  (let ((ep (current-error-port)))
+                    (display "proteus-cng: warning: failed to write .ucng auto-cache: " ep)
+                    (write ex ep)
+                    (newline ep)
+                    (flush-output-port ep)))
+              #f))
+    (let ((dres (ucng-ensure-cache-dir! cache-dir)))
+      (if (not (eq? (car dres) 'ok))
+          (begin
+            (if show-stats?
+                (let ((ep (current-error-port)))
+                  (display "proteus-cng: warning: invalid .ucng cache dir: " ep)
+                  (write (cdr dres) ep)
+                  (newline ep)
+                  (flush-output-port ep)))
+            #f)
+          (let* ((deps (ucng-collect-include-deps forms read-all-forms-from-port))
+                 (ucng-bv (ucng-encode-slab asm-res src-sha deps 3))
+                 (wres (ucng-write-file-atomic! cache-file ucng-bv)))
+            (if (not (eq? (car wres) 'ok))
+                (begin
+                  (if show-stats?
+                      (let ((ep (current-error-port)))
+                        (display "proteus-cng: warning: atomic .ucng cache write failed: " ep)
+                        (write (cdr wres) ep)
+                        (newline ep)
+                        (flush-output-port ep)))
+                  #f)
+                #t))))))
+
 (define (main)
   (let* ((argv (command-line))
          (parsed (cli-parse-interpreter-args argv 'unified (cli-default-unified-mode argv)))
@@ -1709,6 +1861,11 @@
          (cng-whole? (cli-opts-cng-whole-module? parsed))
          (cng-batch (cli-opts-cng-batch parsed))
          (cng-jobs (cli-opts-cng-jobs parsed))
+         (emit-ucng (cli-opts-emit-ucng parsed))
+         (load-ucng (cli-opts-load-ucng parsed))
+         (ucng-cache-dir (cli-opts-ucng-cache-dir parsed))
+         (no-ucng-cache? (cli-opts-no-ucng-cache? parsed))
+         (eff-ucng-cache (if no-ucng-cache? #f ucng-cache-dir))
          (ssot-fuel (if (eq? fuel-limit 'default) #f fuel-limit)))
     (cond
       ((eq? input-mode 'help)
@@ -1718,61 +1875,145 @@
       ((eq? input-mode 'error)
        (cli-stderr-line target)
        (exit 1))
+      ((and (or emit-ucng load-ucng) (memq exec-mode '(eval trace)))
+       (cli-stderr-line "proteus: --emit-ucng/--load-ucng are incompatible with --no-jit/--mode=eval/--mode=trace")
+       (exit 1))
+      ((and emit-ucng cng-batch)
+       (cli-stderr-line "proteus: --emit-ucng cannot be combined with --cng-batch")
+       (exit 1))
       (else
        (if max-stack
            (vm-set-max-stack-size! max-stack))
        (cli-apply-runtime-env! parsed)
        (set-helpers-feature-hook! (lambda (feat) (if (memq feat (features)) #t #f)))
        (set-helpers-include-path-hook! proteus-resolve-load-path)
-       (let* ((action-forms
-               (cli-collect-action-forms (cli-opts-actions parsed) read-all-forms-from-port "proteus"))
-              (main-forms
-               (cond
-                 ((eq? input-mode 'actions) '())
-                 ((eq? input-mode 'file)
-                  (let ((p (open-input-file target)))
-                    (if (not p)
-                        (begin
-                          (cli-stderr-line (string-append "proteus: failed to open file: " target))
-                          (exit 1)))
-                    (let ((fs (read-all-forms-from-port p)))
-                      (close-port p)
-                      fs)))
-                 (load-ubc '())
-                 (else
-                  (read-all-forms-from-port (current-input-port)))))
-              (forms (append action-forms main-forms)))
-         (cond
-           (emit-ubc
-            (if (null? forms)
+       (cond
+         (load-ucng
+          (let ((lres (%cng-init-ucng-session load-ucng #f #f)))
+            (if (not (eq? (car lres) 'ok))
                 (begin
-                  (cli-stderr-line "proteus: --emit-ubc requires non-empty input forms")
-                  (exit 1)))
-            (%vm-emit-ubc! forms emit-ubc (%vm-make-global-env))
-            (if show-stats?
-                (let ((ep (current-error-port)))
-                  (display " [Tiered JIT Stats] emitted ubc cache\n" ep)
-                  (flush-output-port ep)))
-            0)
-           (load-ubc
-            (run-tiered-jit-execute-ubc load-ubc forms print-result? show-stats? fuel-limit tier1-threshold))
-           ((null? forms)
-            (if show-stats?
-                (cli-stderr-line "proteus: No input expressions provided."))
-            0)
-           ((is-compile-request? forms)
-            (run-aot-compile forms))
-           (cng-batch
-            (run-cng-batch-execute forms cng-batch cng-jobs (if (string? target) target "proteus-cng") show-stats?))
-           (cng-whole?
-            (run-cng-whole-module-execute forms print-result? show-stats?))
-           (else
+                  (let ((ep (current-error-port)))
+                    (display "proteus-cng: failed to load .ucng slab: " ep)
+                    (write lres ep)
+                    (newline ep)
+                    (flush-output-port ep))
+                  (exit 1))
+                (let ((sess (cadr lres))
+                      (compiled (caddr lres))
+                      (comp-us (cadddr lres)))
+                  (if cng-batch
+                      (run-cng-batch-with-prep!
+                       sess compiled comp-us (%cng-load-batch-jobs cng-batch)
+                       cng-jobs (if (string? target) target "proteus-cng") show-stats? "load")
+                      (run-cng-whole-module-with-prep!
+                       sess compiled comp-us print-result? show-stats? "load"))))))
+         ((and eff-ucng-cache
+               (or cng-whole? cng-batch)
+               (eq? input-mode 'file)
+               (null? (cli-opts-actions parsed))
+               (not emit-ucng)
+               (not emit-ubc)
+               (not load-ubc))
+          (let* ((sres (ucng-compute-source-key-sha256-file target (features))))
+            (if (not (eq? (car sres) 'ok))
+                (let ((forms (%cng-read-main-forms input-mode target #f)))
+                  (cond
+                    ((null? forms)
+                     (if show-stats?
+                         (cli-stderr-line "proteus: No input expressions provided."))
+                     0)
+                    ((is-compile-request? forms)
+                     (run-aot-compile forms))
+                    (cng-batch
+                     (run-cng-batch-execute forms cng-batch cng-jobs (if (string? target) target "proteus-cng") show-stats?))
+                    (else
+                     (run-cng-whole-module-execute forms print-result? show-stats?))))
+                (let ((src-sha (cdr sres)))
+                  (%cng-prepare-session-runtime!)
+                  (let* ((abi-fp (ucng-host-abi-fingerprint))
+                         (cache-file (string-append eff-ucng-cache
+                                                    (string-append "/"
+                                                                   (string-append (ucng-compute-cache-filename-hex src-sha abi-fp)
+                                                                                  ".ucng"))))
+                         (lres (%cng-init-ucng-session cache-file src-sha #t)))
+                    (if (eq? (car lres) 'ok)
+                        (let ((sess (cadr lres))
+                              (compiled (caddr lres))
+                              (comp-us (cadddr lres)))
+                          (if cng-batch
+                              (run-cng-batch-with-prep!
+                               sess compiled comp-us (%cng-load-batch-jobs cng-batch)
+                               cng-jobs (if (string? target) target "proteus-cng") show-stats? "hit")
+                              (run-cng-whole-module-with-prep!
+                               sess compiled comp-us print-result? show-stats? "hit")))
+                        (let* ((cache-status (if (eq? (car lres) 'stale) "stale" "miss"))
+                               (forms (%cng-read-main-forms input-mode target #f)))
+                          (cond
+                            ((null? forms)
+                             (if show-stats?
+                                 (cli-stderr-line "proteus: No input expressions provided."))
+                             0)
+                            ((is-compile-request? forms)
+                             (run-aot-compile forms))
+                            (else
+                             (let* ((prep (%cng-init-whole-module-session-with-relocs forms))
+                                    (sess (car prep))
+                                    (compiled (cadr prep))
+                                    (asm-res (caddr prep))
+                                    (comp-us (cadddr prep)))
+                               (%cng-try-persist-ucng-cache! eff-ucng-cache cache-file forms src-sha asm-res show-stats?)
+                               (if cng-batch
+                                   (run-cng-batch-with-prep!
+                                    sess compiled comp-us (%cng-load-batch-jobs cng-batch)
+                                    cng-jobs (if (string? target) target "proteus-cng") show-stats? cache-status)
+                                   (run-cng-whole-module-with-prep!
+                                    sess compiled comp-us print-result? show-stats? cache-status))))))))))))
+         (else
+          (let* ((action-forms
+                  (cli-collect-action-forms (cli-opts-actions parsed) read-all-forms-from-port "proteus"))
+                 (raw-src-bv (if (and emit-ucng (eq? input-mode 'file) (null? action-forms))
+                                 (let ((rd (ucng-read-file-bytes-bounded target *ucng-max-source-bytes* #f)))
+                                   (if (eq? (car rd) 'ok) (cdr rd) #f))
+                                 #f))
+                 (main-forms (%cng-read-main-forms input-mode target load-ubc))
+                 (forms (append action-forms main-forms)))
             (cond
-              ((eq? exec-mode 'cng) (run-cng-execute forms print-result? show-stats?))
-              ((eq? exec-mode 'cng-pure) (run-cng-execute-opts forms print-result? show-stats? #t))
-              ((eq? exec-mode 'eval) (run-eval-no-jit-execute forms print-result? show-stats? ssot-fuel))
-              ((eq? exec-mode 'tiered) (run-tiered-jit-execute forms print-result? show-stats? fuel-limit tier1-threshold))
-              (else (run-trace-jit-execute forms print-result? show-stats? ssot-fuel))))))))))
+              (emit-ucng
+               (if (null? forms)
+                   (begin
+                     (cli-stderr-line "proteus: --emit-ucng requires non-empty input forms")
+                     (exit 1)))
+               (run-cng-emit-ucng! forms raw-src-bv emit-ucng show-stats?))
+              (emit-ubc
+               (if (null? forms)
+                   (begin
+                     (cli-stderr-line "proteus: --emit-ubc requires non-empty input forms")
+                     (exit 1)))
+               (%vm-emit-ubc! forms emit-ubc (%vm-make-global-env))
+               (if show-stats?
+                   (let ((ep (current-error-port)))
+                     (display " [Tiered JIT Stats] emitted ubc cache\n" ep)
+                     (flush-output-port ep)))
+               0)
+              (load-ubc
+               (run-tiered-jit-execute-ubc load-ubc forms print-result? show-stats? fuel-limit tier1-threshold))
+              ((null? forms)
+               (if show-stats?
+                   (cli-stderr-line "proteus: No input expressions provided."))
+               0)
+              ((is-compile-request? forms)
+               (run-aot-compile forms))
+              (cng-batch
+               (run-cng-batch-execute forms cng-batch cng-jobs (if (string? target) target "proteus-cng") show-stats?))
+              (cng-whole?
+               (run-cng-whole-module-execute forms print-result? show-stats?))
+              (else
+               (cond
+                 ((eq? exec-mode 'cng) (run-cng-execute forms print-result? show-stats?))
+                 ((eq? exec-mode 'cng-pure) (run-cng-execute-opts forms print-result? show-stats? #t))
+                 ((eq? exec-mode 'eval) (run-eval-no-jit-execute forms print-result? show-stats? ssot-fuel))
+                 ((eq? exec-mode 'tiered) (run-tiered-jit-execute forms print-result? show-stats? fuel-limit tier1-threshold))
+                 (else (run-trace-jit-execute forms print-result? show-stats? ssot-fuel))))))))))))
 
 (main)
 
