@@ -3,7 +3,7 @@
 - **文書番号**: `DSN-37`
 - **文書ステータス**: `APPROVED`
 - **対象サブシステム**: `runtime/concurrency/`, `proteus/passes/` (Host-Kernel Partitioning, CSP Channel, Process-Local Ephemeral Arena, LockFree Queue, Reduction-Based Safepoint Polling, FBIP, Generation-Based Speculative Cancellation)
-- **補足・個別仕様書**: [[DSN-33] Proteus x86-64 ネイティブ AOT コンパイラ包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md), [[DSN-33-31] Zero-libc Pure Scheme ベアメタルランタイム包括設計仕様書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)  
+- **補足・個別仕様書**: [[DSN-33] Proteus x86-64 ネイティブ AOT コンパイラ包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md), [[DSN-33-31] Zero-libc Pure Scheme ベアメタルランタイム包括設計仕様書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md), [[DSN-38] TCP / HTTP サーバ ＆ Zero-libc ネットワーク基盤アーキテクチャ](DSN-38-proteus_http_server_and_network_runtime_architecture.md), [[DSN-33-25] 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ](DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)  
 - **【主査・報告】 IT Specialist (Programming Languages & Compilers / PLC)**  
 - **【共同主査】 Systems Architect (SA) / Software Development (SWD)**  
 - **【安全・品質保証】 Information Security Specialist (Sec) / Software QA Specialist (QA)**  
@@ -80,6 +80,12 @@
 | **#750** | タスクメールボックスの O(1) FIFO キュー化および上限設定 (CWE-400 対策) | 通信有界基盤: 2-List Banker's Queue (`channel.scm`) | Closed (Resolved) | [Issue #750](../issues/closed/0500-0999/750-implement-bounded-fifo-task-mailbox-queue.md) |
 | **#751** | Supervisor 受信ループにおける非 DOWN シグナル (EXIT, io_complete 等) の破棄防止 | 耐障害性基盤: Preserved Inbox (`supervisor.scm`) | Closed (Resolved) | [Issue #751](../issues/closed/0500-0999/751-preserve-non-down-signals-in-supervisor-inbox.md) |
 | **#752** | チャネル所有権セマンティクスおよびクラッシュ時自動汚染範囲の仕様策定・実装 | 所有権通信基盤: 移転・共有・Graceful Drain (`channel.scm`) | Closed (Resolved) | [Issue #752](../issues/closed/0500-0999/752-define-channel-ownership-and-crash-poisoning-semantics.md) |
+
+### 6. メインコンパイラ統合 ＆ 実アプリケーション Data Plane 実証（DSN-33-25 連携）
+
+| Issue ID | タイトル | 担当プレーン / コンポーネント | ステータス | 詳細リンク |
+| :---: | :--- | :--- | :---: | :--- |
+| **#1139** | Synapse 二層分離パス群（`split_planes` / `check_affine` / `fbip` / `inject_safepoints`）のメインコンパイラ統合 ＆ `(proteus net http)`・組み込み DSL Data Plane 実証 | Nanopass 統合・Data Plane (`build/compiler.scm`, `lib/proteus/net/http_impl.scm`) | Open (New) | [Issue #1139](../issues/1139-integrate-synapse-dual-plane-passes-and-http-data-plane.md) |
 
 ---
 

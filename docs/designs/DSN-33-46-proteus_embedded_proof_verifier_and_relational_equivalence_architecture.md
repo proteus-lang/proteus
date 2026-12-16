@@ -12,6 +12,8 @@
   - [DSN-33-42 (LIR 実行可能形式意味論・参照 VM・翻訳検証)](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [DSN-33-44 (Lua C コードベース ＆ セルフホスト実証)](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
   - [DSN-33-45 (コンパイラ内蔵 SAST / DAST ＆ ハードニング C99)](DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ)](DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [DSN-33-14 (外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場アーキテクチャ)](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
 - **関連 Issue**:
   - [Issue #994 (Lean 型契約検証ゲート：define/total・define-theorem・BCE/Fuel 省略)](../issues/closed/0500-0999/994-implement-proteus-proof-dsl-totality-theorems-and-bce.md) *(実装済み基盤)*
   - [Issue #997 (LIR 実行可能形式意味論・パス単位 VM 翻訳検証)](../issues/closed/0500-0999/997-implement-executable-lir-semantics-and-per-pass-vm-translation-validation.md) *(実装済み基盤)*
@@ -27,11 +29,12 @@
   - [Issue #1045 (Phase N2: ケイパビリティ由来非重複 Unary Facts の Term DAG 連携 ＆ `equiv_of_meets` 厳密合成)](../issues/closed/1000-1499/1045-connect-capability-unary-facts-to-dag-symexec-and-strict-equiv-of-meets.md) *(実装済み)*
   - [Issue #1046 (Phase N3: `safe skeleton` / `verify-text` バイナリ機械語突合ツール)](../issues/closed/1000-1499/1046-implement-safe-skeleton-and-verify-text-binary-matching-tool.md) *(実装済み)*
   - [Issue #1047 (Phase N4: 自前 ELF 逆アセンブル・CFG 復元 ＆ 意味論的差分解析 `analyze diff`)](../issues/closed/1000-1499/1047-implement-elf-disasm-cfg-and-semantic-analyze-diff-toolkit.md) *(実装済み)*
-  - [Issue #1058 (Phase V4-1: `bv_solver.scm` の非信頼探索器 `bv_search` と極小 TCB `lrat_checker` への分離)](../issues/closed/1000-1499/1058-split-bv-solver-into-untrusted-search-and-minimal-lrat-checker.md) *(次期 V4 拡張)*
-  - [Issue #1059 (Phase V4-2: 4 段階証明監査プロトコル・空虚前提 SAT 検査 ＆ モデル境界明文化)](../issues/closed/1000-1499/1059-implement-4-stage-proof-audit-and-vacuous-precondition-checks.md) *(次期 V4 拡張)*
-  - [Issue #1060 (Phase V4-3: `equiv-proof` v2 検証済みプログラム分割 Compositional Region Splitting)](../issues/closed/1000-1499/1060-add-compositional-region-splitting-to-equiv-proof-v2.md) *(次期 V4 拡張)*
-  - [Issue #1061 (Phase V4-4: 非停止トレース模倣・インタプリタ仕様リファインメント ＆ JIT Deopt 統合)](../issues/closed/1000-1499/1061-extend-equivalence-to-trace-simulation-interpreter-refinement-and-jit-deopt.md) *(次期 V4 拡張)*
-  - [Issue #1062 (Phase V4-5: 分離論理フレーム規則 `modifies`/`preserves` ＆ Stage 5b 実機ベンチマーク有意性ゲート)](../issues/closed/1000-1499/1062-add-separation-logic-frame-rule-and-hardware-benchmark-significance-gate.md) *(次期 V4 拡張)*
+  - [Issue #1058 (Phase V4-1: `bv_solver.scm` の非信頼探索器 `bv_search` と極小 TCB `lrat_checker` への分離)](../issues/closed/1000-1499/1058-split-bv-solver-into-untrusted-search-and-minimal-lrat-checker.md) *(実装済み V4 拡張)*
+  - [Issue #1059 (Phase V4-2: 4 段階証明監査プロトコル・空虚前提 SAT 検査 ＆ モデル境界明文化)](../issues/closed/1000-1499/1059-implement-4-stage-proof-audit-and-vacuous-precondition-checks.md) *(実装済み V4 拡張)*
+  - [Issue #1060 (Phase V4-3: `equiv-proof` v2 検証済みプログラム分割 Compositional Region Splitting)](../issues/closed/1000-1499/1060-add-compositional-region-splitting-to-equiv-proof-v2.md) *(実装済み V4 拡張)*
+  - [Issue #1061 (Phase V4-4: 非停止トレース模倣・インタプリタ仕様リファインメント ＆ JIT Deopt 統合)](../issues/closed/1000-1499/1061-extend-equivalence-to-trace-simulation-interpreter-refinement-and-jit-deopt.md) *(実装済み V4 拡張)*
+  - [Issue #1062 (Phase V4-5: 分離論理フレーム規則 `modifies`/`preserves` ＆ Stage 5b 実機ベンチマーク有意性ゲート)](../issues/closed/1000-1499/1062-add-separation-logic-frame-rule-and-hardware-benchmark-significance-gate.md) *(実装済み V4 拡張)*
+  - [Issue #1137 (Phase V5: Axiom × AI 自律修復プロトコル統一 ＆ Cogen `--verify-oracle` 自動差動検証)](../issues/1137-unify-axiom-ai-repair-protocol-and-cogen-differential-oracle.md) *(DSN-33-25 連携)*
 
 ---
 
@@ -309,8 +312,9 @@ NoCompiler の Typed Assembly 手法を統合し、低水準 C99 ポインタ・
 | **Phase N2** | **ケイパビリティ由来非重複 Unary Facts の Term DAG / Read-over-Write 連携 ＆ `equiv_of_meets` 厳密合成** | **完了** ([Issue #1045](../issues/closed/1000-1499/1045-connect-capability-unary-facts-to-dag-symexec-and-strict-equiv-of-meets.md)) | 非重複配列アクセス簡約自動化、`P_L => P_R` 検査 PASS (`test_axiom_equiv_of_meets` 16/16 PASS) |
 | **Phase N3** | **`safe skeleton` / `verify-text` バイナリ機械語突合ツール** (`proteus/tools/verify_text.scm`) | **完了** ([Issue #1046](../issues/closed/1000-1499/1046-implement-safe-skeleton-and-verify-text-binary-matching-tool.md)) | Lua/musl `.o`/ELF スケルトン抽出 ＆ `.text` バイト 1:1 突合 PASS (`test_verify_text` 23/23 PASS) |
 | **Phase N4** | **自前 ELF 逆アセンブル・CFG 復元 ＆ 意味論的差分解析 (`analyze diff`)** (`proteus/tools/analyze_diff.scm`) | **完了** ([Issue #1047](../issues/closed/1000-1499/1047-implement-elf-disasm-cfg-and-semantic-analyze-diff-toolkit.md)) | Stage 2/3 固定点および最適化変更の関数単位 CFG/命令差分診断 PASS (`test_analyze_diff` 24/24 PASS) |
-| **Phase V4-1** | **`bv_solver.scm` の非信頼探索器 (`bv_search.scm`) と極小 TCB LRAT チェッカー (`lrat_checker.scm`) 分離** | **New** ([Issue #1058](../issues/closed/1000-1499/1058-split-bv-solver-into-untrusted-search-and-minimal-lrat-checker.md)) | CDCL/ビットブラストの TCB 除外 ＆ RUP/RAT LRAT 証明独立検査 PASS |
-| **Phase V4-2** | **4 段階証明監査プロトコル（`--audit-axioms` / `--fresh` 再検証 / Vacuous Truth SAT / Model Boundary 明文化）** | **New** ([Issue #1059](../issues/closed/1000-1499/1059-implement-4-stage-proof-audit-and-vacuous-precondition-checks.md)) | 未証明補題・空虚前提 0 件保証、クリーン再検証 ＆ `--export-lean4` 交差検査 PASS |
-| **Phase V4-3** | **`equiv-proof` v2 検証済みプログラム分割（Compositional Region Splitting / LARK パターン）** | **New** ([Issue #1060](../issues/closed/1000-1499/1060-add-compositional-region-splitting-to-equiv-proof-v2.md)) | 大型関数リージョン分割網羅性 ＆ 境界フレーム保存合成 PASS |
-| **Phase V4-4** | **非停止トレース模倣 (`TracePrefixSimulation`)・インタプリタ仕様リファインメント ＆ JIT Deopt 統合** | **New** ([Issue #1061](../issues/closed/1000-1499/1061-extend-equivalence-to-trace-simulation-interpreter-refinement-and-jit-deopt.md)) | アクター/REPL トレース模倣、`deopt` 復元 ＆ インタプリタ ELF リファインメント検証 PASS |
-| **Phase V4-5** | **分離論理フレーム規則 (`modifies`/`preserves`) ＆ Stage 5b 実機マイクロベンチマーク有意性ゲート** | **New** ([Issue #1062](../issues/closed/1000-1499/1062-add-separation-logic-frame-rule-and-hardware-benchmark-significance-gate.md)) | 非宣言領域書込拒否 ＆ ノイズ水準 `_alt` パッチ自動見送り PASS |
+| **Phase V4-1** | **`bv_solver.scm` の非信頼探索器 (`bv_search.scm`) と極小 TCB LRAT チェッカー (`lrat_checker.scm`) 分離** | **完了** ([Issue #1058](../issues/closed/1000-1499/1058-split-bv-solver-into-untrusted-search-and-minimal-lrat-checker.md)) | CDCL/ビットブラストの TCB 除外 ＆ RUP/RAT LRAT 証明独立検査 PASS |
+| **Phase V4-2** | **4 段階証明監査プロトコル（`--audit-axioms` / `--fresh` 再検証 / Vacuous Truth SAT / Model Boundary 明文化）** | **完了** ([Issue #1059](../issues/closed/1000-1499/1059-implement-4-stage-proof-audit-and-vacuous-precondition-checks.md)) | 未証明補題・空虚前提 0 件保証、クリーン再検証 ＆ `--export-lean4` 交差検査 PASS |
+| **Phase V4-3** | **`equiv-proof` v2 検証済みプログラム分割（Compositional Region Splitting / LARK パターン）** | **完了** ([Issue #1060](../issues/closed/1000-1499/1060-add-compositional-region-splitting-to-equiv-proof-v2.md)) | 大型関数リージョン分割網羅性 ＆ 境界フレーム保存合成 PASS |
+| **Phase V4-4** | **非停止トレース模倣 (`TracePrefixSimulation`)・インタプリタ仕様リファインメント ＆ JIT Deopt 統合** | **完了** ([Issue #1061](../issues/closed/1000-1499/1061-extend-equivalence-to-trace-simulation-interpreter-refinement-and-jit-deopt.md)) | アクター/REPL トレース模倣、`deopt` 復元 ＆ インタプリタ ELF リファインメント検証 PASS |
+| **Phase V4-5** | **分離論理フレーム規則 (`modifies`/`preserves`) ＆ Stage 5b 実機マイクロベンチマーク有意性ゲート** | **完了** ([Issue #1062](../issues/closed/1000-1499/1062-add-separation-logic-frame-rule-and-hardware-benchmark-significance-gate.md)) | 非宣言領域書込拒否 ＆ ノイズ水準 `_alt` パッチ自動見送り PASS |
+| **Phase V5 (`DSN-33-25`)** | **Axiom × AI 自律修復プロトコル統一（反例付き `--diag-format=sexpr`・終了コード規約・Cogen `--verify-oracle`・`superopt-verify`）** | **New** ([Issue #1137](../issues/1137-unify-axiom-ai-repair-protocol-and-cogen-differential-oracle.md)) | AI 自律修復閉ループ＆導出 DSL 自動差動等価性検査 E2E PASS |

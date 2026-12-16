@@ -7,8 +7,10 @@
   - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [[DSN-33-12] Proteus 階層型パス融合（Pipeline / Pass / Nanopass / Picopass）＆ DAG 最適化基盤設計書](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
   - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド（x86-64 / Portable C / ELF リンカ / 参照 VM）アーキテクチャ設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
+  - [[DSN-33-14] Proteus 外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場アーキテクチャ設計書](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [[DSN-33-21] Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [[DSN-33-23] Proteus 内因的メタトレーシング JIT アーキテクチャ包括設計書](DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
+  - [[DSN-33-25] Proteus 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ設計書](DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
   - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
   - [[DSN-33-31] Proteus Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
@@ -446,3 +448,11 @@ graph TD
    `make test_cogen_fixpoint`: 生成された専用コンパイラ CLI の出力バイナリが、手動インライン化したコードと bit-for-bit IDENTICAL であること。
 5. **静的解析・全品質パス**:
    `make check && make verify_quality` を 100% PASS すること。
+
+### 8.3 実装ギャップ是正 ＆ DSN-33-25 / DSN-33-14 統合（2026-12 改訂）
+
+現行コードベース監査により、[`cogen.scm`](../../src/workbench/cogen.scm#L366-L458) の `synthesize-compiler-cli-source` / `run-cogen-cli` が入力評価器を解釈しないスタブおよび `#!/usr/bin/env gosh` シバン出力に留まっていることが確認された。これを解消し言語ワークベンチとしての実用性を確立するため、統合設計書 [[DSN-33-25]](DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md) §2 および [[DSN-33-14]](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md) を新設し、以下の通り課題起票を行った：
+
+- [Issue #1134](../issues/1134-realize-zero-gauche-direct-cogen-and-workbench-library.md): Direct Cogen (`proteus-cogen`) のスタブ・Gauche 依存撤廃と `(proteus workbench)` 標準ライブラリ整備
+- [Issue #1135](../issues/1135-add-30min-verified-dsl-tutorial-and-unified-cli-entry.md): 「30分で検証付き小言語を作る」トップレベル DSL チュートリアル (`examples/dsl/`) ＆ 統一 `proteus` サブコマンド導線整備
+- [Issue #1138](../issues/1138-implement-c-abi-shared-library-export-and-ffi-templates.md): Cgen/Scheme 成果物の C ABI 共有ライブラリ（`.so`）・C99 ライブラリ（`.c` + `.h`）輸出工場統合

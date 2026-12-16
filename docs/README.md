@@ -2,7 +2,7 @@
 
 本ディレクトリは、**Proteus (Underlying LISP)** ネイティブ AOT コンパイラの実装者およびコントリビューター向けの詳細技術リファレンスである。
 
-システム全体における位置付け、高位設計思想、Tagged Pointer、ABI 規約については、正典仕様書である [DSN-33 (Proteus 包括設計仕様書)](designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md) を、上位の要求・機能一覧については [REQ-01 (システム要求事項定義書)](requirements/REQ-01-system_requirements.md)・[REQ-02 (主要機能一覧)](requirements/REQ-02-feature_list.md) を、全ドキュメント一覧・番号体系・分掌規範については [MNG-01 (文書管理・ドキュメント台帳)](processes/MNG-01-document_ledger.md) を参照すること。
+システム全体における位置付け、高位設計思想、Tagged Pointer、ABI 規約については、正典仕様書である [DSN-33 (Proteus 包括設計仕様書)](designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)、言語ワークベンチ＆AI エージェント統合仕様については [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ)](designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)、外部エコシステム輸出（C99/FFI/Wasm）については [DSN-33-14 (外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場アーキテクチャ)](designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md) を、上位の要求・機能一覧については [REQ-01 (システム要求事項定義書)](requirements/REQ-01-system_requirements.md)・[REQ-02 (主要機能一覧)](requirements/REQ-02-feature_list.md) を、全ドキュメント一覧・番号体系・分掌規範については [MNG-01 (文書管理・ドキュメント台帳)](processes/MNG-01-document_ledger.md) を参照すること。
 
 ---
 
