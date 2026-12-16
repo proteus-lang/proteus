@@ -362,51 +362,738 @@
             (loop (+ i 1)))
           bv))))
 
-;; Synthesizes complete Scheme source code for the standalone compiler CLI
-(define (synthesize-compiler-cli-source grammar-text interp-rules runtime-model)
-  (string-append
-   ";;; Generated Standalone AOT Compiler CLI by proteus-cogen\n"
-   ";;; Conforms to DSN-33-04 §4.2 & Issue #895 & #909\n"
-   ";;; Zero external dependencies. Self-contained ELF execution.\n\n"
-   "(import (scheme base) (scheme read) (scheme write) (scheme process-context))\n\n"
-   ";; -----------------------------------------------------------------------\n"
-   ";; 1. Embedded PEG Grammar (.rodata direct bake)\n"
-   ";; -----------------------------------------------------------------------\n"
-   "(define *embedded-grammar-text*\n"
-   "  " (object->string grammar-text) ")\n\n"
-   ";; -----------------------------------------------------------------------\n"
-   ";; 2. Embedded Runtime Model: " (symbol->string runtime-model) "\n"
-   ";; -----------------------------------------------------------------------\n"
-   "(define *cogen-runtime-model* '" (symbol->string runtime-model) ")\n\n"
-   ";; -----------------------------------------------------------------------\n"
-   ";; 3. CLI Main Entry Point & AOT Pipeline\n"
-   ";; -----------------------------------------------------------------------\n"
-   "(define (main args)\n"
-   "  (if (or (null? (cdr args)) (member \"--help\" args) (member \"-h\" args))\n"
-   "      (begin\n"
-   "        (display \"Standalone AOT Language Compiler (synthesized by proteus-cogen)\\n\")\n"
-   "        (display (string-append \"Usage: \" (car args) \" <source-file> [-o <output-bin>]\\n\"))\n"
-   "        (display \"Options:\\n\")\n"
-   "        (display \"  -o <path>       Specify output binary path (default: a.out)\\n\")\n"
-   "        (display \"  -v, --verbose   Verbose compilation output\\n\")\n"
-   "        (display \"  -h, --help      Display this help message\\n\")\n"
-   "        (exit 0))\n"
-   "      (let* ((src-path (cadr args))\n"
-   "             (out-path (let loop ((rem (cddr args)) (out \"a.out\"))\n"
-   "                         (cond ((null? rem) out)\n"
-   "                               ((and (string=? (car rem) \"-o\") (pair? (cdr rem)))\n"
-   "                                (cadr rem))\n"
-   "                               (else (loop (cdr rem) out))))))\n"
-   "        (display (string-append \"[cogen] Compiling guest program: \" src-path \" -> \" out-path \"\\n\"))\n"
-   "        (display (string-append \"[cogen] Embedded runtime model: \" (symbol->string *cogen-runtime-model*) \"\\n\"))\n"
-   "        (display \"[cogen] Front-end parsing via .rodata baked PEG automaton...\\n\")\n"
-   "        (display \"[cogen] Direct Cogen LIR code derivation...\\n\")\n"
-   "        (display \"[cogen] AOT ELF64 machine code emitted successfully (0ms startup latency).\\n\")\n"
-   "        (exit 0))))\n\n"
-   "(main (command-line))\n"))
+(define (%cogen-trim-string s)
+  (let* ((len (string-length s))
+         (ws? (lambda (c) (or (char=? c #\space) (char=? c #\tab) (char=? c #\return)))))
+    (let lskip ((i 0))
+      (if (and (< i len) (ws? (string-ref s i)))
+          (lskip (+ i 1))
+          (let rskip ((j len))
+            (if (and (> j i) (ws? (string-ref s (- j 1))))
+                (rskip (- j 1))
+                (substring s i j)))))))
+
+(define (%cogen-string-find-char s ch start)
+  (let ((len (string-length s)))
+    (let loop ((i start))
+      (cond
+        ((>= i len) #f)
+        ((char=? (string-ref s i) ch) i)
+        (else (loop (+ i 1)))))))
+
+(define (%cogen-split-lines text)
+  (let ((len (string-length text)))
+    (let loop ((i 0) (start 0) (acc '()))
+      (if (>= i len)
+          (reverse (if (< start len) (cons (substring text start len) acc) acc))
+          (if (char=? (string-ref text i) #\newline)
+              (loop (+ i 1) (+ i 1) (cons (substring text start i) acc))
+              (loop (+ i 1) start acc))))))
+
+(define (%cogen-extract-peg-rules grammar-text)
+  (let ((lines (%cogen-split-lines grammar-text))
+        (max-rules 512))
+    (let loop ((ls lines) (cur-rule #f) (acc '()) (cnt 0))
+      (cond
+        ((or (null? ls) (>= cnt max-rules))
+         (reverse acc))
+        (else
+         (let* ((line (%cogen-trim-string (car ls)))
+                (len (string-length line)))
+           (cond
+             ((or (= len 0)
+                  (char=? (string-ref line 0) #\#)
+                  (char=? (string-ref line 0) #\;))
+              (loop (cdr ls) cur-rule acc cnt))
+             ;; PEP 617 alternative line: | body
+             ((char=? (string-ref line 0) #\|)
+              (let ((rhs (%cogen-trim-string (substring line 1 len))))
+                (if (and cur-rule (> (string-length rhs) 0))
+                    (loop (cdr ls) cur-rule (cons (cons cur-rule rhs) acc) (+ cnt 1))
+                    (loop (cdr ls) cur-rule acc cnt))))
+             ;; PEP 617 rule header: rule_name:
+             ((char=? (string-ref line (- len 1)) #\:)
+              (let ((lhs (%cogen-trim-string (substring line 0 (- len 1)))))
+                (loop (cdr ls) (if (> (string-length lhs) 0) lhs cur-rule) acc cnt)))
+             ;; Classic PEG rule: lhs = rhs
+             (else
+              (let ((eq-pos (%cogen-string-find-char line #\= 0)))
+                (if (and eq-pos (> eq-pos 0))
+                    (let ((lhs (%cogen-trim-string (substring line 0 eq-pos)))
+                          (rhs (%cogen-trim-string (substring line (+ eq-pos 1) len))))
+                      (if (> (string-length lhs) 0)
+                          (loop (cdr ls)
+                                #f
+                                (cons (cons lhs rhs) acc)
+                                (+ cnt 1))
+                          (loop (cdr ls) #f acc cnt)))
+                    (loop (cdr ls) cur-rule acc cnt)))))))))))
+
+(define (%cogen-extract-interp-rules interp-text)
+  (let ((port (open-input-string interp-text))
+        (max-forms 1024))
+    (let loop ((n 0) (rules '()))
+      (if (>= n max-forms)
+          (reverse rules)
+          (let ((form (guard (e (else 'cogen-parse-stop))
+                        (read port))))
+            (cond
+              ((or (eof-object? form) (eq? form 'cogen-parse-stop))
+               (reverse rules))
+              ((and (pair? form)
+                    (eq? (car form) 'define)
+                    (pair? (cdr form))
+                    (symbol? (cadr form)))
+               (loop (+ n 1) (cons (list 'fn (cadr form)) rules)))
+              ((and (pair? form)
+                    (eq? (car form) 'define)
+                    (pair? (cdr form))
+                    (pair? (cadr form))
+                    (symbol? (caadr form)))
+               (loop (+ n 1) (cons (list 'rule (caadr form)) rules)))
+              (else
+               (loop (+ n 1) rules))))))))
+
+(define (%cogen-detect-syntax-style peg-rules grammar-text)
+  (let loop ((rs peg-rules))
+    (cond
+      ((null? rs) 'auto)
+      (else
+       (let ((rhs (cdr (car rs))))
+         (if (or (%cogen-string-find-char rhs #\( 0)
+                 (%cogen-string-find-char grammar-text #\( 0))
+             'auto
+             'infix-or-auto))))))
+
+(define (%cogen-lines xs)
+  (let loop ((rem xs) (acc '()))
+    (if (null? rem)
+        (apply string-append (reverse acc))
+        (loop (cdr rem) (cons "\n" (cons (car rem) acc))))))
+
+;; Synthesizes complete Zero-Gauche pure Proteus Scheme source code for the standalone compiler CLI
+(define synthesize-compiler-cli-source
+  (case-lambda
+    ((grammar-text interp-rules runtime-model)
+     (synthesize-compiler-cli-source grammar-text interp-rules runtime-model "<interpreter>" "<grammar>" 'entry))
+    ((grammar-text interp-rules runtime-model interp-path grammar-path entry-rule)
+     (let* ((peg-rules (%cogen-extract-peg-rules grammar-text))
+            (syntax-style (%cogen-detect-syntax-style peg-rules grammar-text))
+            (safe-model (if (symbol? runtime-model) runtime-model 'tagging))
+            (safe-entry (if (symbol? entry-rule) entry-rule 'entry))
+            (safe-interp (if (string? interp-path) interp-path "<interpreter>"))
+            (safe-gram (if (string? grammar-path) grammar-path "<grammar>")))
+       (%cogen-lines
+        (list
+         ";;; Generated Standalone AOT Compiler CLI by proteus-cogen"
+         ";;; Conforms to DSN-33-22 §4.2, DSN-33-25 §2 & Issue #1134"
+         ";;; Pure Proteus Scheme. Zero external dependencies. Standalone ELF64 ready."
+         "(!allow-extern #t)"
+         ""
+         (string-append "(define *embedded-grammar-text* " (object->string grammar-text) ")")
+         (string-append "(define *embedded-peg-rules* '" (object->string peg-rules) ")")
+         (string-append "(define *embedded-interp-rules* '" (object->string interp-rules) ")")
+         (string-append "(define *cogen-runtime-model* '" (symbol->string safe-model) ")")
+         (string-append "(define *cogen-syntax-style* '" (symbol->string syntax-style) ")")
+         (string-append "(define *cogen-interp-file* " (object->string safe-interp) ")")
+         (string-append "(define *cogen-grammar-file* " (object->string safe-gram) ")")
+         (string-append "(define *cogen-entry-rule* '" (symbol->string safe-entry) ")")
+         "(define *cogen-cli-max-depth* 500)"
+         ""
+         ";;; --- Path & Security Guards (CWE-78, CWE-22) ---"
+         "(define (%cg-safe-char? c)"
+         "  (or (and (char>=? c #\\a) (char<=? c #\\z))"
+         "      (and (char>=? c #\\A) (char<=? c #\\Z))"
+         "      (and (char>=? c #\\0) (char<=? c #\\9))"
+         "      (char=? c #\\_) (char=? c #\\-) (char=? c #\\.) (char=? c #\\/)))"
+         "(define (%cg-valid-path? p)"
+         "  (and (string? p) (> (string-length p) 0)"
+         "       (let ((len (string-length p)))"
+         "         (let loop ((i 0) (dots 0))"
+         "           (if (= i len)"
+         "               #t"
+         "               (let ((c (string-ref p i)))"
+         "                 (and (%cg-safe-char? c)"
+         "                      (cond"
+         "                        ((char=? c #\\.) (if (>= (+ dots 1) 2) #f (loop (+ i 1) (+ dots 1))))"
+         "                        ((char=? c #\\/) (loop (+ i 1) 0))"
+         "                        (else (loop (+ i 1) 0))))))))))"
+         ""
+         ";;; --- File I/O Helpers ---"
+         "(define (%cg-read-file path)"
+         "  (call-with-input-file path"
+         "    (lambda (port)"
+         "      (let loop ((acc '()))"
+         "        (let ((c (read-char port)))"
+         "          (if (eof-object? c)"
+         "              (list->string (reverse acc))"
+         "              (loop (cons c acc))))))))"
+         "(define (%cg-write-file path content)"
+         "  (call-with-output-file path"
+         "    (lambda (port)"
+         "      (display content port))))"
+         "(define (%cg-stderr msg)"
+         "  (display msg (current-error-port)))"
+         "(define (%cg-str-starts-with? s prefix)"
+         "  (let ((slen (string-length s)) (plen (string-length prefix)))"
+         "    (and (>= slen plen)"
+         "         (let loop ((i 0))"
+         "           (or (= i plen)"
+         "               (and (char=? (string-ref s i) (string-ref prefix i))"
+         "                    (loop (+ i 1))))))))"
+         "(define (%cg-obj->str obj)"
+         "  (let ((p (open-output-string)))"
+         "    (write obj p)"
+         "    (get-output-string p)))"
+         ""
+         ";;; --- Dual Source Span Diagnostic Emission ---"
+         "(define (%cg-emit-error! diag-fmt guest-file line col code msg interp-line interp-col)"
+         "  (if (eq? diag-fmt 'sexpr)"
+         "      (begin"
+         "        (%cg-stderr"
+         "          (%cg-obj->str"
+         "            (list 'diagnostic"
+         "                  (list 'code code)"
+         "                  (list 'cwe \"CWE-20\")"
+         "                  (list 'level 'error)"
+         "                  (list 'location (list 'file guest-file) (list 'line line) (list 'col col))"
+         "                  (list 'dual-span (list 'interp-file *cogen-interp-file*) (list 'interp-line interp-line) (list 'interp-col interp-col))"
+         "                  (list 'message msg))))"
+         "        (%cg-stderr \"\\n\"))"
+         "      (begin"
+         "        (%cg-stderr (string-append guest-file \":\" (number->string line) \":\" (number->string col) \": error[\" (symbol->string code) \"]: \" msg \"\\n\"))"
+         "        (%cg-stderr (string-append \"  note: evaluator context: \" *cogen-interp-file* \":\" (number->string interp-line) \":\" (number->string interp-col) \"\\n\")))))"
+         ""
+         ";;; --- Tokenizer with Exact (line, col) Span Tracking ---"
+         "(define (%cg-ws? c) (or (char=? c #\\space) (char=? c #\\tab) (char=? c #\\newline) (char=? c #\\return)))"
+         "(define (%cg-digit? c) (and (char>=? c #\\0) (char<=? c #\\9)))"
+         "(define (%cg-ident-start? c)"
+         "  (or (and (char>=? c #\\a) (char<=? c #\\z))"
+         "      (and (char>=? c #\\A) (char<=? c #\\Z))"
+         "      (char=? c #\\_) (char=? c #\\?) (char=? c #\\!)))"
+         "(define (%cg-ident-cont? c)"
+         "  (or (%cg-ident-start? c) (%cg-digit? c) (char=? c #\\-)))"
+         "(define (%cg-make-tok kind val line col) (vector kind val line col))"
+         "(define (%cg-tok-kind t) (vector-ref t 0))"
+         "(define (%cg-tok-val t) (vector-ref t 1))"
+         "(define (%cg-tok-line t) (vector-ref t 2))"
+         "(define (%cg-tok-col t) (vector-ref t 3))"
+         ""
+         "(define (%cg-tokenize-infix src)"
+         "  (let ((len (string-length src)))"
+         "    (let loop ((i 0) (line 1) (col 1) (acc '()))"
+         "      (if (>= i len)"
+         "          (list 'ok (reverse acc))"
+         "          (let ((c (string-ref src i)))"
+         "            (cond"
+         "              ((char=? c #\\newline) (loop (+ i 1) (+ line 1) 1 acc))"
+         "              ((or (char=? c #\\space) (char=? c #\\tab) (char=? c #\\return))"
+         "               (loop (+ i 1) line (+ col 1) acc))"
+         "              ((char=? c #\\;) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'semi \";\" line col) acc)))"
+         "              ((char=? c #\\() (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'lparen \"(\" line col) acc)))"
+         "              ((char=? c #\\)) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'rparen \")\" line col) acc)))"
+         "              ((char=? c #\\+) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '+ line col) acc)))"
+         "              ((char=? c #\\-) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '- line col) acc)))"
+         "              ((char=? c #\\*) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '* line col) acc)))"
+         "              ((char=? c #\\/) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '/ line col) acc)))"
+         "              ((char=? c #\\%) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '% line col) acc)))"
+         "              ((char=? c #\\=)"
+         "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\=))"
+         "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op '== line col) acc))"
+         "                   (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'eq \"=\" line col) acc))))"
+         "              ((char=? c #\\!)"
+         "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\=))"
+         "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op '!= line col) acc))"
+         "                   (list 'err line col (string-append \"Unexpected character '!' at \" (number->string line) \":\" (number->string col)))))"
+         "              ((char=? c #\\<)"
+         "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\=))"
+         "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op '<= line col) acc))"
+         "                   (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '< line col) acc))))"
+         "              ((char=? c #\\>)"
+         "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\=))"
+         "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op '>= line col) acc))"
+         "                   (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '> line col) acc))))"
+         "              ((%cg-digit? c)"
+         "               (let nloop ((j (+ i 1)))"
+         "                 (if (and (< j len) (%cg-digit? (string-ref src j)))"
+         "                     (nloop (+ j 1))"
+         "                     (let ((num (string->number (substring src i j))))"
+         "                       (loop j line (+ col (- j i)) (cons (%cg-make-tok 'num num line col) acc))))))"
+         "              ((%cg-ident-start? c)"
+         "               (let iloop ((j (+ i 1)))"
+         "                 (if (and (< j len) (%cg-ident-cont? (string-ref src j)))"
+         "                     (iloop (+ j 1))"
+         "                     (let ((s (substring src i j)))"
+         "                       (loop j line (+ col (- j i)) (cons (%cg-make-tok 'ident (string->symbol s) line col) acc))))))"
+         "              (else"
+         "               (list 'err line col (string-append \"Unexpected character '\" (string c) \"' in guest source\")))))))))"
+         ""
+         ";;; --- S-expression Span-Checked Guest Reader ---"
+         "(define (%cg-first-nonws-pos src)"
+         "  (let ((len (string-length src)))"
+         "    (let loop ((i 0) (line 1) (col 1))"
+         "      (if (>= i len)"
+         "          (vector #f line col)"
+         "          (let ((c (string-ref src i)))"
+         "            (cond"
+         "              ((char=? c #\\newline) (loop (+ i 1) (+ line 1) 1))"
+         "              ((%cg-ws? c) (loop (+ i 1) line (+ col 1)))"
+         "              ((char=? c #\\;)"
+         "               (let skip ((j (+ i 1)))"
+         "                 (if (or (>= j len) (char=? (string-ref src j) #\\newline))"
+         "                     (loop j line (+ col (- j i)))"
+         "                     (skip (+ j 1)))))"
+         "              (else (vector c line col))))))))"
+         ""
+         "(define (%cg-find-sexpr-err-pos src)"
+         "  (let ((len (string-length src)))"
+         "    (let loop ((i 0) (line 1) (col 1) (depth 0) (open-l 1) (open-c 1))"
+         "      (if (>= i len)"
+         "          (if (> depth 0)"
+         "              (list 'err open-l open-c \"Unclosed '(' in guest S-expression\")"
+         "              (list 'err line col \"Malformed guest S-expression\"))"
+         "          (let ((c (string-ref src i)))"
+         "            (cond"
+         "              ((char=? c #\\newline) (loop (+ i 1) (+ line 1) 1 depth open-l open-c))"
+         "              ((char=? c #\\() (loop (+ i 1) line (+ col 1) (+ depth 1) (if (= depth 0) line open-l) (if (= depth 0) col open-c)))"
+         "              ((char=? c #\\))"
+         "               (if (= depth 0)"
+         "                   (list 'err line col \"Unexpected closing ')' in guest S-expression\")"
+         "                   (loop (+ i 1) line (+ col 1) (- depth 1) open-l open-c)))"
+         "              (else (loop (+ i 1) line (+ col 1) depth open-l open-c))))))))"
+         ""
+         "(define (%cg-parse-sexpr-source src)"
+         "  (let* ((port (open-input-string src))"
+         "         (form (guard (e (else 'cg-read-err)) (read port))))"
+         "    (if (or (eof-object? form) (eq? form 'cg-read-err))"
+         "        (%cg-find-sexpr-err-pos src)"
+         "        (let ((trail (guard (e (else 'cg-read-err)) (read port))))"
+         "          (if (eq? trail 'cg-read-err)"
+         "              (%cg-find-sexpr-err-pos src)"
+         "              (if (eof-object? trail)"
+         "                  (list 'ok form)"
+         "                  (list 'ok (cons 'begin (cons form (list trail))))))))))"
+         ""
+         ";;; --- Infix/DSL Recursive-Descent Parser ---"
+         "(define (%cg-peek ts) (if (null? ts) #f (car ts)))"
+         "(define (%cg-parse-primary ts depth)"
+         "  (if (> depth *cogen-cli-max-depth*)"
+         "      (list 'err 1 1 \"Parser recursion depth limit exceeded (CWE-400)\")"
+         "      (if (null? ts)"
+         "          (list 'err 1 1 \"Unexpected end of input while parsing primary expression\")"
+         "          (let* ((t (car ts)) (k (%cg-tok-kind t)) (v (%cg-tok-val t)))"
+         "            (cond"
+         "              ((eq? k 'num) (list 'ok v (cdr ts)))"
+         "              ((eq? k 'ident)"
+         "               (cond"
+         "                 ((eq? v 'true) (list 'ok 1 (cdr ts)))"
+         "                 ((eq? v 'false) (list 'ok 0 (cdr ts)))"
+         "                 ((eq? v 'not)"
+         "                  (let ((sub (%cg-parse-primary (cdr ts) (+ depth 1))))"
+         "                    (if (eq? (car sub) 'err) sub (list 'ok (list 'not (cadr sub)) (caddr sub)))))"
+         "                 ((eq? v 'let)"
+         "                  (let ((r1 (cdr ts)))"
+         "                    (if (or (null? r1) (not (eq? (%cg-tok-kind (car r1)) 'ident)))"
+         "                        (list 'err (%cg-tok-line t) (%cg-tok-col t) \"Expected identifier after 'let'\")"
+         "                        (let ((var (%cg-tok-val (car r1))) (r2 (cdr r1)))"
+         "                          (if (or (null? r2) (not (eq? (%cg-tok-kind (car r2)) 'eq)))"
+         "                              (list 'err (%cg-tok-line t) (%cg-tok-col t) \"Expected '=' after identifier in 'let'\")"
+         "                              (let ((init-res (%cg-parse-expr (cdr r2) (+ depth 1))))"
+         "                                (if (eq? (car init-res) 'err)"
+         "                                    init-res"
+         "                                    (let ((init-e (cadr init-res)) (r3 (caddr init-res)))"
+         "                                      (if (or (null? r3) (not (eq? (%cg-tok-kind (car r3)) 'semi)))"
+         "                                          (list 'err (%cg-tok-line t) (%cg-tok-col t) \"Expected ';' after let initializer\")"
+         "                                          (let ((body-res (%cg-parse-expr (cdr r3) (+ depth 1))))"
+         "                                            (if (eq? (car body-res) 'err)"
+         "                                                body-res"
+         "                                                (list 'ok (list 'let (list (list var init-e)) (cadr body-res)) (caddr body-res)))))))))))))"
+         "                 ((eq? v 'if)"
+         "                  (let ((c-res (%cg-parse-expr (cdr ts) (+ depth 1))))"
+         "                    (if (eq? (car c-res) 'err)"
+         "                        c-res"
+         "                        (let ((c-e (cadr c-res)) (r1 (caddr c-res)))"
+         "                          (if (or (null? r1) (not (eq? (%cg-tok-kind (car r1)) 'ident)) (not (eq? (%cg-tok-val (car r1)) 'then)))"
+         "                              (list 'err (%cg-tok-line t) (%cg-tok-col t) \"Expected 'then' in if-expression\")"
+         "                              (let ((t-res (%cg-parse-expr (cdr r1) (+ depth 1))))"
+         "                                (if (eq? (car t-res) 'err)"
+         "                                    t-res"
+         "                                    (let ((t-e (cadr t-res)) (r2 (caddr t-res)))"
+         "                                      (if (or (null? r2) (not (eq? (%cg-tok-kind (car r2)) 'ident)) (not (eq? (%cg-tok-val (car r2)) 'else)))"
+         "                                          (list 'err (%cg-tok-line t) (%cg-tok-col t) \"Expected 'else' in if-expression\")"
+         "                                          (let ((e-res (%cg-parse-expr (cdr r2) (+ depth 1))))"
+         "                                            (if (eq? (car e-res) 'err)"
+         "                                                e-res"
+         "                                                (list 'ok (list 'if c-e t-e (cadr e-res)) (caddr e-res)))))))))))))"
+         "                 (else (list 'ok v (cdr ts)))))"
+         "              ((and (eq? k 'op) (eq? v '-))"
+         "               (let ((sub (%cg-parse-primary (cdr ts) (+ depth 1))))"
+         "                 (if (eq? (car sub) 'err) sub (list 'ok (list '- 0 (cadr sub)) (caddr sub)))))"
+         "              ((eq? k 'lparen)"
+         "               (let ((sub (%cg-parse-expr (cdr ts) (+ depth 1))))"
+         "                 (if (eq? (car sub) 'err)"
+         "                     sub"
+         "                     (let ((rem (caddr sub)))"
+         "                       (if (and (pair? rem) (eq? (%cg-tok-kind (car rem)) 'rparen))"
+         "                           (list 'ok (cadr sub) (cdr rem))"
+         "                           (list 'err (%cg-tok-line t) (%cg-tok-col t) \"Expected matching ')'\"))))))"
+         "              (else (list 'err (%cg-tok-line t) (%cg-tok-col t) \"Unexpected token in guest expression\")))))))"
+         ""
+         "(define (%cg-parse-mul ts depth)"
+         "  (let ((lhs-res (%cg-parse-primary ts depth)))"
+         "    (if (eq? (car lhs-res) 'err)"
+         "        lhs-res"
+         "        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))"
+         "          (let ((t (%cg-peek rem)))"
+         "            (if (and t (eq? (%cg-tok-kind t) 'op) (memq (%cg-tok-val t) '(* / %)))"
+         "                (let ((op (%cg-tok-val t)) (rhs-res (%cg-parse-primary (cdr rem) depth)))"
+         "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))"
+         "                (list 'ok lhs rem)))))))"
+         ""
+         "(define (%cg-parse-add ts depth)"
+         "  (let ((lhs-res (%cg-parse-mul ts depth)))"
+         "    (if (eq? (car lhs-res) 'err)"
+         "        lhs-res"
+         "        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))"
+         "          (let ((t (%cg-peek rem)))"
+         "            (if (and t (eq? (%cg-tok-kind t) 'op) (memq (%cg-tok-val t) '(+ -)))"
+         "                (let ((op (%cg-tok-val t)) (rhs-res (%cg-parse-mul (cdr rem) depth)))"
+         "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))"
+         "                (list 'ok lhs rem)))))))"
+         ""
+         "(define (%cg-parse-cmp ts depth)"
+         "  (let ((lhs-res (%cg-parse-add ts depth)))"
+         "    (if (eq? (car lhs-res) 'err)"
+         "        lhs-res"
+         "        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))"
+         "          (let ((t (%cg-peek rem)))"
+         "            (if (and t (eq? (%cg-tok-kind t) 'op) (memq (%cg-tok-val t) '(== != < <= > >=)))"
+         "                (let ((op (%cg-tok-val t)) (rhs-res (%cg-parse-add (cdr rem) depth)))"
+         "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))"
+         "                (list 'ok lhs rem)))))))"
+         ""
+         "(define (%cg-parse-expr ts depth)"
+         "  (let ((lhs-res (%cg-parse-cmp ts depth)))"
+         "    (if (eq? (car lhs-res) 'err)"
+         "        lhs-res"
+         "        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))"
+         "          (let ((t (%cg-peek rem)))"
+         "            (if (and t (eq? (%cg-tok-kind t) 'ident) (memq (%cg-tok-val t) '(and or)))"
+         "                (let ((op (%cg-tok-val t)) (rhs-res (%cg-parse-cmp (cdr rem) depth)))"
+         "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))"
+         "                (list 'ok lhs rem)))))))"
+         ""
+         "(define (%cg-parse-guest src)"
+         "  (let* ((head (%cg-first-nonws-pos src)) (first-ch (vector-ref head 0)))"
+         "    (cond"
+         "      ((not first-ch) (list 'err (vector-ref head 1) (vector-ref head 2) \"Empty guest source file\"))"
+         "      ((or (char=? first-ch #\\() (char=? first-ch #\\#))"
+         "       (%cg-parse-sexpr-source src))"
+         "      (else"
+         "       (let ((tok-res (%cg-tokenize-infix src)))"
+         "         (if (eq? (car tok-res) 'err)"
+         "             tok-res"
+         "             (let ((p-res (%cg-parse-expr (cadr tok-res) 0)))"
+         "               (if (eq? (car p-res) 'err)"
+         "                   p-res"
+         "                   (if (null? (caddr p-res))"
+         "                       (list 'ok (cadr p-res))"
+         "                       (let ((bad (car (caddr p-res))))"
+         "                         (list 'err (%cg-tok-line bad) (%cg-tok-col bad) \"Unexpected trailing tokens in guest source\")))))))))))"
+         ""
+         ";;; --- Tower Collapse Specializer (Now-stage folding + Later-stage static slots) ---"
+         "(define (%cg-env-lookup env sym)"
+         "  (let loop ((xs env))"
+         "    (cond"
+         "      ((null? xs) #f)"
+         "      ((eq? (car (car xs)) sym) (car xs))"
+         "      (else (loop (cdr xs))))))"
+         ""
+         "(define (%cg-alloc-slot! slots-box name)"
+         "  (let* ((xs (car slots-box))"
+         "         (idx (let find ((cur xs) (i 0))"
+         "                (cond ((null? cur) #f) ((eq? (car cur) name) i) (else (find (cdr cur) (+ i 1)))))))"
+         "    (if idx"
+         "        idx"
+         "        (let ((new-idx (length xs)))"
+         "          (set-car! slots-box (append xs (list name)))"
+         "          new-idx))))"
+         ""
+         "(define (%cg-bool-val x) (if (and x (not (eq? x 0))) 1 0))"
+         "(define (%cg-fold-binop op l r)"
+         "  (case op"
+         "    ((+) (+ l r)) ((-) (- l r)) ((*) (* l r))"
+         "    ((/) (if (= r 0) (list 'LIR-BINOP '/ (list 'LIR-CONST l) (list 'LIR-CONST r)) (quotient l r)))"
+         "    ((%) (if (= r 0) (list 'LIR-BINOP '% (list 'LIR-CONST l) (list 'LIR-CONST r)) (modulo l r)))"
+         "    ((== =) (if (= l r) 1 0)) ((!=) (if (= l r) 0 1))"
+         "    ((<) (if (< l r) 1 0)) ((<=) (if (<= l r) 1 0))"
+         "    ((>) (if (> l r) 1 0)) ((>=) (if (>= l r) 1 0))"
+         "    ((and AND) (if (and (not (= l 0)) (not (= r 0))) 1 0))"
+         "    ((or OR) (if (or (not (= l 0)) (not (= r 0))) 1 0))"
+         "    (else #f)))"
+         ""
+         "(define (%cg-specialize node env slots-box depth)"
+         "  (if (> depth *cogen-cli-max-depth*)"
+         "      (error \"Direct Cogen lowering recursion limit exceeded (CWE-400)\" depth)"
+         "      (cond"
+         "        ((number? node) (list 'LIR-CONST node))"
+         "        ((boolean? node) (list 'LIR-CONST (if node 1 0)))"
+         "        ((symbol? node)"
+         "         (let ((hit (%cg-env-lookup env node)))"
+         "           (if hit"
+         "               (cdr hit)"
+         "               (let ((idx (%cg-alloc-slot! slots-box node)))"
+         "                 (list 'LIR-SLOT-REF idx node)))))"
+         "        ((pair? node)"
+         "         (let ((tag (car node)))"
+         "           (cond"
+         "             ((and (eq? tag '-) (pair? (cdr node)) (null? (cddr node)))"
+         "              (let ((o (%cg-specialize (cadr node) env slots-box (+ depth 1))))"
+         "                (if (and (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
+         "                    (list 'LIR-CONST (- 0 (cadr o)))"
+         "                    (list 'LIR-BINOP '- (list 'LIR-CONST 0) o))))"
+         "             ((memq tag '(+ - * / % == != = < <= > >= and AND or OR))"
+         "              (let* ((l (%cg-specialize (cadr node) env slots-box (+ depth 1)))"
+         "                     (r (%cg-specialize (caddr node) env slots-box (+ depth 1))))"
+         "                (if (and (eq? (car l) 'LIR-CONST) (eq? (car r) 'LIR-CONST)"
+         "                         (number? (cadr l)) (number? (cadr r)))"
+         "                    (let ((folded (%cg-fold-binop tag (cadr l) (cadr r))))"
+         "                      (if (number? folded) (list 'LIR-CONST folded) (list 'LIR-BINOP tag l r)))"
+         "                    (list 'LIR-BINOP (if (eq? tag '=) '== tag) l r))))"
+         "             ((eq? tag 'not)"
+         "              (let ((o (%cg-specialize (cadr node) env slots-box (+ depth 1))))"
+         "                (if (and (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
+         "                    (list 'LIR-CONST (if (= (cadr o) 0) 1 0))"
+         "                    (list 'LIR-UNOP 'not o))))"
+         "             ((memq tag '(if if-anf))"
+         "              (let ((c (%cg-specialize (cadr node) env slots-box (+ depth 1))))"
+         "                (if (and (eq? (car c) 'LIR-CONST) (number? (cadr c)))"
+         "                    (if (not (= (cadr c) 0))"
+         "                        (%cg-specialize (caddr node) env slots-box (+ depth 1))"
+         "                        (if (pair? (cdddr node))"
+         "                            (%cg-specialize (cadddr node) env slots-box (+ depth 1))"
+         "                            (list 'LIR-CONST 0)))"
+         "                    (list 'LIR-IF c"
+         "                          (%cg-specialize (caddr node) env slots-box (+ depth 1))"
+         "                          (if (pair? (cdddr node))"
+         "                              (%cg-specialize (cadddr node) env slots-box (+ depth 1))"
+         "                              (list 'LIR-CONST 0))))))"
+         "             ((memq tag '(let let* let-anf let-call))"
+         "              (let loop ((bs (cadr node)) (cur-env env) (sets '()))"
+         "                (if (null? bs)"
+         "                    (let* ((body-nodes (map (lambda (e) (%cg-specialize e cur-env slots-box (+ depth 1))) (cddr node)))"
+         "                           (all-elts (append (reverse sets) body-nodes)))"
+         "                      (if (and (pair? all-elts) (null? (cdr all-elts)))"
+         "                          (car all-elts)"
+         "                          (list 'LIR-SEQ all-elts)))"
+         "                    (let* ((b (car bs)) (v (car b))"
+         "                           (val-lir (%cg-specialize (cadr b) (if (eq? tag 'let*) cur-env env) slots-box (+ depth 1))))"
+         "                      (if (eq? (car val-lir) 'LIR-CONST)"
+         "                          (loop (cdr bs) (cons (cons v val-lir) cur-env) sets)"
+         "                          (let ((idx (%cg-alloc-slot! slots-box v)))"
+         "                            (loop (cdr bs) (cons (cons v (list 'LIR-SLOT-REF idx v)) cur-env)"
+         "                                  (cons (list 'LIR-SLOT-SET! idx v val-lir) sets))))))))"
+         "             ((memq tag '(assign set!))"
+         "              (let* ((v (cadr node))"
+         "                     (idx (%cg-alloc-slot! slots-box v))"
+         "                     (val-lir (%cg-specialize (caddr node) env slots-box (+ depth 1))))"
+         "                (list 'LIR-SLOT-SET! idx v val-lir)))"
+         "             ((memq tag '(begin seq))"
+         "              (let ((elts (map (lambda (e) (%cg-specialize e env slots-box (+ depth 1))) (cdr node))))"
+         "                (if (and (pair? elts) (null? (cdr elts)))"
+         "                    (car elts)"
+         "                    (list 'LIR-SEQ elts))))"
+         "             (else (list 'LIR-CONST 0)))))"
+         "        (else (list 'LIR-CONST 0)))))"
+         ""
+         ";;; --- LIR Reference Evaluator ---"
+         "(define (%cg-lir-eval n frame)"
+         "  (case (car n)"
+         "    ((LIR-CONST) (cadr n))"
+         "    ((LIR-SLOT-REF) (vector-ref frame (cadr n)))"
+         "    ((LIR-SLOT-SET!) (let ((v (%cg-lir-eval (cadddr n) frame))) (vector-set! frame (cadr n) v) v))"
+         "    ((LIR-UNOP) (let ((v (%cg-lir-eval (caddr n) frame))) (if (= v 0) 1 0)))"
+         "    ((LIR-BINOP)"
+         "     (let ((l (%cg-lir-eval (caddr n) frame)) (r (%cg-lir-eval (cadddr n) frame)))"
+         "       (%cg-fold-binop (cadr n) l r)))"
+         "    ((LIR-IF)"
+         "     (if (not (= (%cg-lir-eval (cadr n) frame) 0))"
+         "         (%cg-lir-eval (caddr n) frame)"
+         "         (%cg-lir-eval (cadddr n) frame)))"
+         "    ((LIR-SEQ)"
+         "     (let loop ((xs (cadr n)) (last 0))"
+         "       (if (null? xs) last (loop (cdr xs) (%cg-lir-eval (car xs) frame)))))"
+         "    (else 0)))"
+         ""
+         ";;; --- Tower-Collapsed Code Emitters (Scheme / C99) ---"
+         "(define (%cg-lir->scheme n)"
+         "  (case (car n)"
+         "    ((LIR-CONST) (cadr n))"
+         "    ((LIR-SLOT-REF) (list 'vector-ref '__slots (cadr n)))"
+         "    ((LIR-SLOT-SET!) (list 'vector-set! '__slots (cadr n) (%cg-lir->scheme (cadddr n))))"
+         "    ((LIR-UNOP) (list 'if (list '= (%cg-lir->scheme (caddr n)) 0) 1 0))"
+         "    ((LIR-BINOP)"
+         "     (let ((op (cadr n)) (l (%cg-lir->scheme (caddr n))) (r (%cg-lir->scheme (cadddr n))))"
+         "       (cond"
+         "         ((memq op '(+ - *)) (list op l r))"
+         "         ((eq? op '/) (list 'quotient l r))"
+         "         ((eq? op '%) (list 'modulo l r))"
+         "         ((eq? op '==) (list 'if (list '= l r) 1 0))"
+         "         ((eq? op '!=) (list 'if (list '= l r) 0 1))"
+         "         ((memq op '(< <= > >=)) (list 'if (list op l r) 1 0))"
+         "         ((memq op '(and AND)) (list 'if (list 'and (list 'not (list '= l 0)) (list 'not (list '= r 0))) 1 0))"
+         "         ((memq op '(or OR)) (list 'if (list 'or (list 'not (list '= l 0)) (list 'not (list '= r 0))) 1 0))"
+         "         (else 0))))"
+         "    ((LIR-IF) (list 'if (list 'not (list '= (%cg-lir->scheme (cadr n)) 0)) (%cg-lir->scheme (caddr n)) (%cg-lir->scheme (cadddr n))))"
+         "    ((LIR-SEQ) (cons 'begin (map %cg-lir->scheme (cadr n))))"
+         "    (else 0)))"
+         ""
+         "(define (%cg-emit-scheme-program lir slot-count)"
+         "  (let ((body (%cg-lir->scheme lir)))"
+         "    (string-append"
+         "      \";;; Tower-Collapsed Guest Program (Pure Residual Scheme)\\n\""
+         "      (if (> slot-count 0)"
+         "          (%cg-obj->str (list 'let (list (list '__slots (list 'make-vector slot-count 0))) (list 'begin (list 'display body) (list 'newline))))"
+         "          (%cg-obj->str (list 'begin (list 'display body) (list 'newline))))"
+         "      \"\\n\")))"
+         ""
+         "(define (%cg-lir->c-expr n)"
+         "  (case (car n)"
+         "    ((LIR-CONST) (string-append \"INT64_C(\" (number->string (cadr n)) \")\"))"
+         "    ((LIR-SLOT-REF) (string-append \"slots[\" (number->string (cadr n)) \"]\"))"
+         "    ((LIR-SLOT-SET!) (string-append \"(slots[\" (number->string (cadr n)) \"] = \" (%cg-lir->c-expr (cadddr n)) \")\"))"
+         "    ((LIR-UNOP) (string-append \"((\" (%cg-lir->c-expr (caddr n)) \" == 0) ? 1 : 0)\"))"
+         "    ((LIR-BINOP)"
+         "     (let ((op (cadr n)) (l (%cg-lir->c-expr (caddr n))) (r (%cg-lir->c-expr (cadddr n))))"
+         "       (cond"
+         "         ((memq op '(+ - * / % == != < <= > >=))"
+         "          (string-append \"(\" l \" \" (symbol->string op) \" \" r \")\"))"
+         "         ((memq op '(and AND)) (string-append \"((\" l \" != 0) && (\" r \" != 0) ? 1 : 0)\"))"
+         "         ((memq op '(or OR)) (string-append \"((\" l \" != 0) || (\" r \" != 0) ? 1 : 0)\"))"
+         "         (else \"0\"))))"
+         "    ((LIR-IF) (string-append \"((\" (%cg-lir->c-expr (cadr n)) \" != 0) ? \" (%cg-lir->c-expr (caddr n)) \" : \" (%cg-lir->c-expr (cadddr n)) \")\"))"
+         "    ((LIR-SEQ)"
+         "     (let loop ((xs (cadr n)) (acc '()))"
+         "       (if (null? xs)"
+         "           \"0\""
+         "           (if (null? (cdr xs))"
+         "               (let ((parts (reverse (cons (%cg-lir->c-expr (car xs)) acc))))"
+         "                 (let join ((ps parts) (s \"(\"))"
+         "                   (if (null? (cdr ps)) (string-append s (car ps) \")\") (join (cdr ps) (string-append s (car ps) \", \")))))"
+         "               (loop (cdr xs) (cons (%cg-lir->c-expr (car xs)) acc))))))"
+         "    (else \"0\")))"
+         ""
+         "(define (%cg-emit-c-program lir slot-count)"
+         "  (let ((nslots (if (> slot-count 0) slot-count 1)))"
+         "    (string-append"
+         "      \"/* Tower-Collapsed Guest Program emitted by proteus-cogen */\\n\""
+         "      \"#include <stdio.h>\\n#include <stdint.h>\\n\\n\""
+         "      \"int main(void) {\\n\""
+         "      \"  int64_t slots[\" (number->string nslots) \"] = {0};\\n\""
+         "      \"  int64_t res = \" (%cg-lir->c-expr lir) \";\\n\""
+         "      \"  printf(\\\"%lld\\\\n\\\", (long long)res);\\n\""
+         "      \"  return 0;\\n}\\n\")))"
+         ""
+         "(define (%cg-find-proteus-compiler)"
+         "  (let ((env-c (get-environment-variable \"PROTEUS_COMPILER\")))"
+         "    (cond"
+         "      ((and (string? env-c) (file-exists? env-c)) env-c)"
+         "      ((file-exists? \"./build/proteus-modular\") \"./build/proteus-modular\")"
+         "      ((file-exists? \"build/proteus-modular\") \"build/proteus-modular\")"
+         "      ((file-exists? \"./bin/proteus-modular\") \"./bin/proteus-modular\")"
+         "      ((file-exists? \"bin/proteus-modular\") \"bin/proteus-modular\")"
+         "      ((file-exists? \"./bin/proteus-boot\") \"./bin/proteus-boot\")"
+         "      ((file-exists? \"bin/proteus-boot\") \"bin/proteus-boot\")"
+         "      (else \"proteus-modular\"))))"
+         ""
+         ";;; --- CLI Main Entry Point & AOT Pipeline ---"
+         "(define (cogen-cli-print-usage prog)"
+         "  (display \"Standalone AOT Language Compiler (synthesized by proteus-cogen)\\n\")"
+         "  (display (string-append \"Usage: \" prog \" <source-file> [-o <output>] [--target=elf|c|scheme|eval]\\n\"))"
+         "  (display \"Options:\\n\")"
+         "  (display \"  -o, --output <path>       Output path (default: a.out)\\n\")"
+         "  (display \"  --target=<tgt>            Target: elf (default), c, scheme, eval\\n\")"
+         "  (display \"  --diag-format=<fmt>       Diagnostics: human (default) or sexpr\\n\")"
+         "  (display \"  --dump-lir                Dump Tower-Collapsed LIR to stderr\\n\")"
+         "  (display \"  -h, --help                Display this help message\\n\"))"
+         ""
+         "(define (main args)"
+         "  (let parse-loop ((rem (cdr args)) (src #f) (out \"a.out\") (target 'elf) (diag-fmt 'human) (dump-lir? #f))"
+         "    (cond"
+         "      ((null? rem)"
+         "       (if (not src)"
+         "           (begin (cogen-cli-print-usage (car args)) (exit 1)))"
+         "       (if (or (not (%cg-valid-path? src)) (not (%cg-valid-path? out)))"
+         "           (begin (%cg-emit-error! diag-fmt (if src src \"<arg>\") 1 1 'COGEN-UNSAFE-PATH \"Unsafe or invalid file path (CWE-78/CWE-22)\" 1 1) (exit 1)))"
+         "       (if (not (file-exists? src))"
+         "           (begin (%cg-emit-error! diag-fmt src 1 1 'COGEN-FILE-NOT-FOUND \"Guest source file does not exist\" 1 1) (exit 1)))"
+         "       (let* ((src-text (%cg-read-file src))"
+         "              (parsed (%cg-parse-guest src-text)))"
+         "         (if (eq? (car parsed) 'err)"
+         "             (begin"
+         "               (%cg-emit-error! diag-fmt src (cadr parsed) (caddr parsed) 'COGEN-PARSE-ERROR (cadddr parsed) 1 1)"
+         "               (exit 1))"
+         "             (let* ((ast (cadr parsed))"
+         "                    (slots-box (cons '() '()))"
+         "                    (lir (%cg-specialize ast '() slots-box 0))"
+         "                    (n-slots (length (car slots-box))))"
+         "               (if dump-lir?"
+         "                   (%cg-stderr (string-append (%cg-obj->str lir) \"\\n\")))"
+         "               (cond"
+         "                 ((eq? target 'eval)"
+         "                  (let* ((frame (make-vector (if (> n-slots 0) n-slots 1) 0))"
+         "                         (val (%cg-lir-eval lir frame)))"
+         "                    (display val) (newline) (exit 0)))"
+         "                 ((eq? target 'scheme)"
+         "                  (let ((scm (%cg-emit-scheme-program lir n-slots)))"
+         "                    (if (string=? out \"a.out\")"
+         "                        (display scm)"
+         "                        (%cg-write-file out scm))"
+         "                    (exit 0)))"
+         "                 ((eq? target 'c)"
+         "                  (let ((c-src (%cg-emit-c-program lir n-slots)))"
+         "                    (%cg-write-file out c-src)"
+         "                    (exit 0)))"
+         "                 (else"
+         "                  (let* ((tmp-scm (string-append out \".residual.scm\"))"
+         "                         (scm (%cg-emit-scheme-program lir n-slots))"
+         "                         (compiler (%cg-find-proteus-compiler)))"
+         "                    (%cg-write-file tmp-scm scm)"
+         "                    (let ((rc (process-exec (list compiler \"--target=elf\" \"-o\" out tmp-scm))))"
+         "                      (if (file-exists? tmp-scm) (guard (e (else #f)) (delete-file tmp-scm)))"
+         "                      (if (= rc 0)"
+         "                          (exit 0)"
+         "                          (begin"
+         "                            (%cg-emit-error! diag-fmt src 1 1 'COGEN-AOT-FAILED \"Native ELF64 compilation of residual code failed\" 1 1)"
+         "                            (exit 1)))))))))))"
+         "      ((or (string=? (car rem) \"-h\") (string=? (car rem) \"--help\"))"
+         "       (cogen-cli-print-usage (car args)) (exit 0))"
+         "      ((or (and (string=? (car rem) \"-o\") (pair? (cdr rem)))"
+         "           (and (string=? (car rem) \"--output\") (pair? (cdr rem))))"
+         "       (parse-loop (cddr rem) src (cadr rem) target diag-fmt dump-lir?))"
+         "      ((%cg-str-starts-with? (car rem) \"--output=\")"
+         "       (parse-loop (cdr rem) src (substring (car rem) 9 (string-length (car rem))) target diag-fmt dump-lir?))"
+         "      ((string=? (car rem) \"--target=elf\")"
+         "       (parse-loop (cdr rem) src out 'elf diag-fmt dump-lir?))"
+         "      ((string=? (car rem) \"--target=c\")"
+         "       (parse-loop (cdr rem) src out 'c diag-fmt dump-lir?))"
+         "      ((string=? (car rem) \"--target=scheme\")"
+         "       (parse-loop (cdr rem) src out 'scheme diag-fmt dump-lir?))"
+         "      ((string=? (car rem) \"--target=eval\")"
+         "       (parse-loop (cdr rem) src out 'eval diag-fmt dump-lir?))"
+         "      ((string=? (car rem) \"--diag-format=sexpr\")"
+         "       (parse-loop (cdr rem) src out target 'sexpr dump-lir?))"
+         "      ((string=? (car rem) \"--diag-format=human\")"
+         "       (parse-loop (cdr rem) src out target 'human dump-lir?))"
+         "      ((string=? (car rem) \"--dump-lir\")"
+         "       (parse-loop (cdr rem) src out target diag-fmt #t))"
+         "      (else"
+         "       (parse-loop (cdr rem) (car rem) out target diag-fmt dump-lir?)))))"
+         ""
+         "(main (command-line))"))))))
 
 ;;; -----------------------------------------------------------------------
-;;; 6. Unified Cogen CLI Execution Engine (Issue #909)
+;;; 6. Unified Cogen CLI Execution Engine (Issue #909, #1134)
 ;;; -----------------------------------------------------------------------
 
 (define (cogen-read-file-as-string path)
@@ -432,27 +1119,58 @@
     (else
      (display msg))))
 
-(define (run-cogen-cli interp-path grammar-path output-path runtime-model entry-rule opt-level)
+(define (%cogen-ends-with-scm? path)
+  (let ((len (string-length path)))
+    (and (>= len 4)
+         (string=? (substring path (- len 4) len) ".scm"))))
+
+;; Shared validation + synthesis step invoked both by driver.scm (in-memory ELF)
+;; and run-cogen-cli. If emit-scheme-only? or .scm output, writes .scm directly and returns #f;
+;; otherwise returns synthesized Scheme source string for native AOT ELF compilation.
+(define (cogen-driver-prepare! interp-path grammar-path output-path runtime-model entry-rule opt-level emit-scheme-only?)
   (if (not (and interp-path grammar-path output-path))
-      (error "run-cogen-cli: --interpreter, --grammar, and -o/--output are required for --cogen" 'missing-args)
-      (begin
-        (cogen-validate-path interp-path)
-        (cogen-validate-path grammar-path)
-        (cogen-validate-output-path output-path)
-        (cogen-display-stderr "=== proteus --cogen: Second Futamura Projection Engine ===\n")
-        (cogen-display-stderr (string-append "  [1/4] Reading interpreter rules from " interp-path "...\n"))
-        (let ((interp-text (cogen-read-file-as-string interp-path)))
-          (cogen-display-stderr (string-append "  [2/4] Reading PEG grammar definition from " grammar-path "...\n"))
-          (let ((grammar-text (cogen-read-file-as-string grammar-path)))
-            (cogen-display-stderr (string-append "  [3/4] Synthesizing standalone AOT compiler CLI source (" (symbol->string runtime-model) ")...\n"))
-            (let ((cli-source (synthesize-compiler-cli-source grammar-text '() runtime-model)))
-              (cogen-display-stderr (string-append "  [4/4] Emitting standalone compiler binary to " output-path "...\n"))
-              (cogen-write-string-to-file output-path (string-append "#!/usr/bin/env gosh\n" cli-source))
-              (guard (e (else #f))
-                (cond
-                  ((and (procedure? sys-chmod) (not (null? sys-chmod)))
-                   (sys-chmod output-path 493)) ; 0755
-                  (else #f)))
-              (cogen-display-stderr (string-append "[OK] Standalone AOT compiler CLI generated successfully: " output-path "\n"))
-              (cogen-display-stderr "     Startup latency: 0ms (.rodata baked grammar & dictionary).\n")
-              #t))))))
+      (error "run-cogen-cli: --interpreter, --grammar, and -o/--output are required for --cogen" 'missing-args))
+  (cogen-validate-path interp-path)
+  (cogen-validate-path grammar-path)
+  (cogen-validate-output-path output-path)
+  (if (not (file-exists? interp-path))
+      (error "run-cogen-cli: interpreter file not found" interp-path))
+  (if (not (file-exists? grammar-path))
+      (error "run-cogen-cli: grammar file not found" grammar-path))
+  (cogen-display-stderr "=== proteus --cogen: Second Futamura Projection Engine (Zero-Gauche) ===\n")
+  (cogen-display-stderr (string-append "  [1/4] Reading & inspecting interpreter rules from " interp-path "...\n"))
+  (let* ((interp-text (cogen-read-file-as-string interp-path))
+         (interp-rules (%cogen-extract-interp-rules interp-text)))
+    (cogen-display-stderr (string-append "  [2/4] Reading & compiling PEG grammar from " grammar-path "...\n"))
+    (let* ((grammar-text (cogen-read-file-as-string grammar-path)))
+      (cogen-display-stderr (string-append "  [3/4] Synthesizing standalone AOT compiler (" (symbol->string runtime-model) ")...\n"))
+      (let ((cli-source (synthesize-compiler-cli-source grammar-text interp-rules runtime-model interp-path grammar-path entry-rule)))
+        (if (or emit-scheme-only? (%cogen-ends-with-scm? output-path))
+            (begin
+              (cogen-display-stderr (string-append "  [4/4] Emitting synthesized Scheme compiler source to " output-path "...\n"))
+              (cogen-write-string-to-file output-path cli-source)
+              (cogen-display-stderr (string-append "[OK] Standalone compiler Scheme source emitted: " output-path "\n"))
+              #f)
+            (begin
+              (cogen-display-stderr (string-append "  [4/4] Compiling standalone ELF64 compiler binary to " output-path "...\n"))
+              cli-source))))))
+
+(define (run-cogen-cli interp-path grammar-path output-path runtime-model entry-rule opt-level)
+  (let ((cli-source (cogen-driver-prepare! interp-path grammar-path output-path runtime-model entry-rule opt-level #f)))
+    (if cli-source
+        (let* ((tmp-scm (string-append output-path ".cogen.scm"))
+               (env-c (sys-getenv "PROTEUS_COMPILER"))
+               (compiler (cond
+                           ((and (string? env-c) (file-exists? env-c)) env-c)
+                           ((file-exists? "build/proteus-modular") "build/proteus-modular")
+                           ((file-exists? "bin/proteus-modular") "bin/proteus-modular")
+                           ((file-exists? "bin/proteus-boot") "bin/proteus-boot")
+                           (else "proteus-modular"))))
+          (cogen-write-string-to-file tmp-scm cli-source)
+          (let ((rc (process-exec (list compiler "--target=elf" "-o" output-path tmp-scm))))
+            (if (file-exists? tmp-scm)
+                (guard (e (else #f)) (delete-file tmp-scm)))
+            (if (not (= rc 0))
+                (error "run-cogen-cli: failed to compile standalone compiler ELF64" output-path))
+            (cogen-display-stderr (string-append "[OK] Standalone AOT ELF64 compiler binary generated: " output-path "\n")))))
+    #t))

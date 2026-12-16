@@ -28,6 +28,7 @@
 (define *diagnostic-sarif-emitted* (cons #f '()))
 (define *sast-rule-catalog* (cons '() '())) ; ((code cwe-id short-name help-uri) ...)
 (define *diagnostic-meta-table* (cons '() '())) ; ((diag . (ast-path . fix-hint)) ...)
+(define *diagnostic-dual-span-table* (cons '() '())) ; ((diag . dspan) ...)
 
 (define (reset-diagnostic-state!)
   (set-car! *diagnostic-error-count* 0)
@@ -35,7 +36,20 @@
   (set-car! *diagnostic-source-cache* '())
   (set-car! *diagnostic-collected-list* '())
   (set-car! *diagnostic-sarif-emitted* #f)
-  (set-car! *diagnostic-meta-table* '()))
+  (set-car! *diagnostic-meta-table* '())
+  (set-car! *diagnostic-dual-span-table* '()))
+
+(define (diagnostic-set-dual-span! diag dspan)
+  (let ((hit (assq diag (car *diagnostic-dual-span-table*))))
+    (if hit
+        (set-cdr! hit dspan)
+        (set-car! *diagnostic-dual-span-table*
+                  (cons (cons diag dspan) (car *diagnostic-dual-span-table*))))
+    diag))
+
+(define (diagnostic-dual-span diag)
+  (let ((hit (assq diag (car *diagnostic-dual-span-table*))))
+    (if hit (cdr hit) #f)))
 
 (define (%diag-meta-entry diag)
   (let ((hit (assq diag (car *diagnostic-meta-table*))))
@@ -269,14 +283,16 @@
                                      (cons '() '())
                                      (cons '() '())
                                      (cons '() '()))))
-    (if (and dspan
-             (string? (span-interp-file dspan))
-             (not (string=? (span-interp-file dspan) "<unknown>")))
-        (diagnostic-add-note! diag
-                              (string-append "evaluator context: "
-                                             (span-interp-file dspan)
-                                             ":"
-                                             (number->string (span-interp-line dspan)))))
+    (if dspan
+        (begin
+          (diagnostic-set-dual-span! diag dspan)
+          (if (and (string? (span-interp-file dspan))
+                   (not (string=? (span-interp-file dspan) "<unknown>")))
+              (diagnostic-add-note! diag
+                                    (string-append "evaluator context: "
+                                                   (span-interp-file dspan)
+                                                   ":"
+                                                   (number->string (span-interp-line dspan)))))))
     diag))
 
 (define (diagnostic-add-label! diag span label-text)
@@ -665,6 +681,7 @@
          (helps (diagnostic-help diag))
          (ast-path (diagnostic-ast-path diag))
          (fix-hint (diagnostic-fix-hint diag))
+         (dspan (diagnostic-dual-span diag))
          (base-fields (list 'diagnostic
                             (list 'code (if (symbol? code) code (string->symbol (%diag-code-str code))))
                             (list 'cwe cwe)
@@ -677,8 +694,15 @@
                             (list 'notes notes)
                             (list 'help helps)))
          (extra-fields (let* ((e1 (if fix-hint (list (list 'fix-hint fix-hint)) '()))
-                              (e2 (if ast-path (cons (list 'ast-path ast-path) e1) e1)))
-                         e2)))
+                              (e2 (if ast-path (cons (list 'ast-path ast-path) e1) e1))
+                              (e3 (if dspan
+                                      (cons (list 'dual-span
+                                                  (list 'interp-file (span-interp-file dspan))
+                                                  (list 'interp-line (span-interp-line dspan))
+                                                  (list 'interp-col (span-interp-col dspan)))
+                                            e2)
+                                      e2)))
+                         e3)))
     (if (null? extra-fields)
         base-fields
         (append base-fields extra-fields))))

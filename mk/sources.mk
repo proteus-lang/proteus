@@ -14,6 +14,8 @@ PROTEUS_LARGE_LIBS = lib/core/set.scm lib/core/stream.scm lib/core/generator.scm
 
 PROTEUS_NET_LIBS = lib/proteus/net/tcp_impl.scm lib/proteus/net/http_impl.scm
 
+PROTEUS_WORKBENCH_LIBS = lib/proteus/workbench/stage_impl.scm lib/proteus/workbench/frame_impl.scm lib/proteus/workbench/workbench_impl.scm
+
 COMPILER_BASE_CORE = src/core/helpers.scm \
                      src/core/diagnostic.scm \
                      src/core/primitives.scm \

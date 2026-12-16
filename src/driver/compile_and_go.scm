@@ -1001,6 +1001,11 @@
                     (and (eq? (car iset) 'srfi)
                          (memq (cadr iset)
                                '(1 18 19 27 28 48 69 95 106 111 124 125 128 132 151 170 207)))))
+           (and (eq? (car iset) 'proteus)
+                (eq? (cadr iset) 'workbench)
+                (or (null? (cddr iset))
+                    (and (null? (cdddr iset))
+                         (memq (caddr iset) '(stage frame)))))
            (and (pair? (cddr iset))
                 (null? (cdddr iset))
                 (eq? (car iset) 'proteus)
@@ -1371,7 +1376,9 @@
     tcp-for-each-chunk tcp-pipe! tcp-serve-seq tcp-serve-concurrent
     run-tcp-seq-cli run-tcp-concurrent-cli
     http-serve-seq http-serve-concurrent run-http-server-cli run-http-concurrent-cli
-    http-router http-request-body))
+    http-router http-request-body
+    stage-if stage-let stage-begin stage-verify-tower-collapse
+    wb-make-evaluator wb-eval-now wb-specialize))
 
 (define (%cng-tier1-safe-host-extern? sym val)
   (and (symbol? sym)

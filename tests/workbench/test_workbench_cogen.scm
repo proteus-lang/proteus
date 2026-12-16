@@ -169,6 +169,29 @@
   (let ((cli-tagging (synthesize-compiler-cli-source "entry = expr" '() 'tagging))
         (cli-nanbox  (synthesize-compiler-cli-source "entry = expr" '() 'nanbox)))
     (assert-true "cli source generated for tagging model" (string? cli-tagging))
-    (assert-true "cli source generated for nanbox model" (string? cli-nanbox))))
+    (assert-true "cli source generated for nanbox model" (string? cli-nanbox))
+    (assert-false "cli source has zero gosh reference (Issue #1134)"
+                  (string-contains? cli-tagging "gosh"))
+    (assert-true "cli source embeds dual-span sexpr support"
+                 (string-contains? cli-tagging "dual-span"))))
+
+;;; -----------------------------------------------------------------------
+;;; Group 6: Dual Source Span Diagnostic S-Expression Integration (#1134)
+;;; -----------------------------------------------------------------------
+
+(display "\n--- Group 6: Dual Source Span Diagnostic S-Expression Integration ---\n")
+
+(let* ((dspan (make-dual-source-span "sample.dsl" 7 12 "rules_interp.scm" 42 5))
+       (diag (make-diagnostic 'error 'COGEN-PARSE-ERROR dspan "syntax error in guest DSL"))
+       (sx (format-diagnostic-sexpr diag))
+       (plain-sp (make-source-span "plain.scm" 3 4 3 8 #f 0))
+       (plain-diag (make-diagnostic 'error 'SYNTAX-ERR plain-sp "plain error"))
+       (plain-sx (format-diagnostic-sexpr plain-diag)))
+  (assert-true "dual-span included in format-diagnostic-sexpr"
+               (string-contains? sx "(dual-span (interp-file \"rules_interp.scm\") (interp-line 42) (interp-col 5))"))
+  (assert-true "human note still emitted for dual-span"
+               (string-contains? sx "evaluator context: rules_interp.scm:42"))
+  (assert-false "non-dual diagnostic does NOT emit dual-span"
+                (string-contains? plain-sx "(dual-span")))
 
 (display "\n[PASS] All Direct Cogen Driver and Compiler CLI Generator tests passed successfully.\n")
