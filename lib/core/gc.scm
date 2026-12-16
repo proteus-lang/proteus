@@ -854,7 +854,7 @@
 (define (gc-record-remset! slot-addr)
   (let ((remset (gc-remset-ptr))
         (count (gc-remset-count)))
-    (if (and (> remset 0) (< count 4096))
+    (if (and (> remset 0) (< count 65536))
         (begin
           (%raw-store! remset (* count 8) slot-addr)
           (%raw-store! (%get-gc-state-ptr) 80 (+ count 1))))))

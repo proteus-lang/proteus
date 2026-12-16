@@ -393,7 +393,42 @@
       (socket-close srv))
     (socket-set-wait-hooks! #f #f #f)
     (let ((st2 (green-epoll-stats)))
-      (assert-eq "socket keep-alive active restored" (cadddr st0) (cadddr st2)))))
+      (assert-eq "socket keep-alive active restored" (cadddr st0) (cadddr st2))))
+
+  ;; 12. Delimited child-fiber stack boundary + user call/cc safety (#1129)
+  (let* ((res12 (let ((recur #f))
+                  (set! recur
+                    (lambda (d)
+                      (if (= d 0)
+                          (+ 100
+                             (call/cc
+                               (lambda (k)
+                                 (thread-yield!)
+                                 (k 23))))
+                          (+ 1 (recur (- d 1))))))
+                  (let ((t1 (make-thread (lambda () (recur 6))))
+                        (t2 (make-thread (lambda () (thread-yield!) 77))))
+                    (thread-start! t1)
+                    (thread-start! t2)
+                    (list (thread-join! t1) (thread-join! t2))))))
+    (assert-eq "delimited child fiber + user call/cc" '(129 77) res12))
+
+  ;; 13. Ready-queue ring buffer wrap-around and auto-doubling growth (> 2048 fibers, #1129)
+  (let* ((acc (cons 0 '()))
+         (n 2200)
+         (threads
+           (let build ((i 0) (out '()))
+             (if (= i n)
+                 out
+                 (let ((th (make-thread
+                             (lambda ()
+                               (thread-yield!)
+                               (set-car! acc (+ (car acc) 1))
+                               #t))))
+                   (thread-start! th)
+                   (build (+ i 1) (cons th out)))))))
+    (for-each (lambda (th) (thread-join! th)) threads)
+    (assert-eq "ring growth 2200 fibers sum" n (car acc))))
 
 (run-srfi-18-tests)
 (display "PASS\n")

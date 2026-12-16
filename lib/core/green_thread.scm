@@ -33,10 +33,12 @@
 (cond-expand
   ((or aarch64 arm64)
    (define *srfi18-epoll-ev-size* 16)
-   (define *srfi18-epoll-data-off* 8))
+   (define *srfi18-epoll-data-off* 8)
+   (define *srfi18-delimited-cc-supported* #f))
   (else
    (define *srfi18-epoll-ev-size* 12)
-   (define *srfi18-epoll-data-off* 4)))
+   (define *srfi18-epoll-data-off* 4)
+   (define *srfi18-delimited-cc-supported* #t)))
 
 ;; Thread record (vector tag '%srfi-18-thread, 10 slots):
 ;; 0: tag  1: name  2: state ('new 'runnable 'blocked 'terminated)
@@ -70,8 +72,10 @@
 ;; Lazy root thread and queues stored in single-element pair cells
 (define *srfi18-root-thread* (%gt-make-raw-thread 'root 'runnable (lambda () #t) #f))
 (define *srfi18-cur-thread* (cons *srfi18-root-thread* '()))
-(define *srfi18-ready-head* (cons '() '()))
-(define *srfi18-ready-tail* (cons '() '()))
+(define *srfi18-ready-ring* (cons (make-vector 2048 #f) '()))
+(define *srfi18-ready-head-idx* (cons 0 '()))
+(define *srfi18-ready-tail-idx* (cons 0 '()))
+(define *srfi18-ready-count* (cons 0 '()))
 (define *srfi18-sleep-queue* (cons '() '())) ; list of (wake-ns . thread)
 (define *srfi18-epoll-fd* (cons -1 '()))
 (define *srfi18-epoll-fd-vec-cap* 8192)
@@ -93,6 +97,7 @@
 (define *srfi18-epoll-ctl-ev* (make-bytevector *srfi18-epoll-ev-size* 0))
 (define *srfi18-active-count* (cons 1 '()))
 (define *srfi18-sched-k* (cons #f '()))
+(define *srfi18-sched-rsp* (cons #f '()))
 
 ;; -----------------------------------------------------------------------
 ;; §2. Task-Local Dynamic State Capture & Context Restoration
@@ -119,45 +124,91 @@
           (%clone-param-env (%get-param-env))))
 
 (define (%gt-save-cur-dyn!)
-  (let ((cur (car *srfi18-cur-thread*)))
-    (%gt-set-dyn! cur (%gt-capture-dyn-state))))
+  (let* ((cur (car *srfi18-cur-thread*))
+         (d (%gt-dyn cur))
+         (v0 (current-input-port))
+         (v1 (current-output-port))
+         (v2 (current-error-port))
+         (v3 (get-wind-chain))
+         (v4 (%get-exception-handlers))
+         (v5 (%get-param-env)))
+    (if (vector? d)
+        (begin
+          (if (not (eq? (vector-ref d 0) v0)) (vector-set! d 0 v0))
+          (if (not (eq? (vector-ref d 1) v1)) (vector-set! d 1 v1))
+          (if (not (eq? (vector-ref d 2) v2)) (vector-set! d 2 v2))
+          (if (not (eq? (vector-ref d 3) v3)) (vector-set! d 3 v3))
+          (if (not (eq? (vector-ref d 4) v4)) (vector-set! d 4 v4))
+          (if (not (eq? (vector-ref d 5) v5)) (vector-set! d 5 v5)))
+        (%gt-set-dyn! cur (vector v0 v1 v2 v3 v4 v5)))))
 
 (define (%gt-restore-dyn! th)
   (let ((d (%gt-dyn th)))
     (if d
-        (begin
-          (current-input-port (vector-ref d 0))
-          (current-output-port (vector-ref d 1))
-          (current-error-port (vector-ref d 2))
-          (set-wind-chain! (vector-ref d 3))
-          (%set-exception-handlers! (vector-ref d 4))
-          (%set-param-env! (vector-ref d 5))))))
+        (let ((v0 (vector-ref d 0))
+              (v1 (vector-ref d 1))
+              (v2 (vector-ref d 2))
+              (v3 (vector-ref d 3))
+              (v4 (vector-ref d 4))
+              (v5 (vector-ref d 5)))
+          (if (not (eq? (current-input-port) v0)) (current-input-port v0))
+          (if (not (eq? (current-output-port) v1)) (current-output-port v1))
+          (if (not (eq? (current-error-port) v2)) (current-error-port v2))
+          (if (not (eq? (get-wind-chain) v3)) (set-wind-chain! v3))
+          (if (not (eq? (%get-exception-handlers) v4)) (%set-exception-handlers! v4))
+          (if (not (eq? (%get-param-env) v5)) (%set-param-env! v5))))))
 
 ;; -----------------------------------------------------------------------
 ;; §3. Ready Queue, Monotonic Clock & Epoll Wait Infrastructure
 ;; -----------------------------------------------------------------------
 
+(define (%gt-ready-ring-grow!)
+  (let* ((old (car *srfi18-ready-ring*))
+         (old-cap (vector-length old))
+         (new-cap (let ((doubled (* old-cap 2)))
+                    (if (> doubled *srfi18-max-fibers*) *srfi18-max-fibers* doubled)))
+         (cnt (car *srfi18-ready-count*))
+         (head (car *srfi18-ready-head-idx*)))
+    (if (<= new-cap old-cap)
+        (error "srfi-18: ready queue capacity exceeded" old-cap))
+    (let ((nw (make-vector new-cap #f)))
+      (let loop ((i 0))
+        (if (< i cnt)
+            (let* ((pos (+ head i))
+                   (src (if (>= pos old-cap) (- pos old-cap) pos)))
+              (vector-set! nw i (vector-ref old src))
+              (loop (+ i 1)))))
+      (set-car! *srfi18-ready-ring* nw)
+      (set-car! *srfi18-ready-head-idx* 0)
+      (set-car! *srfi18-ready-tail-idx* cnt)
+      nw)))
+
 (define (%gt-enqueue-ready! th)
   (%gt-set-state! th 'runnable)
-  (let ((cell (cons th '()))
-        (tail (car *srfi18-ready-tail*)))
-    (if (null? tail)
-        (begin
-          (set-car! *srfi18-ready-head* cell)
-          (set-car! *srfi18-ready-tail* cell))
-        (begin
-          (set-cdr! tail cell)
-          (set-car! *srfi18-ready-tail* cell)))))
+  (let* ((ring0 (car *srfi18-ready-ring*))
+         (cnt (car *srfi18-ready-count*))
+         (cur-ring (if (>= cnt (vector-length ring0))
+                       (%gt-ready-ring-grow!)
+                       ring0))
+         (cap (vector-length cur-ring))
+         (tail (car *srfi18-ready-tail-idx*))
+         (nxt (+ tail 1)))
+    (vector-set! cur-ring tail th)
+    (set-car! *srfi18-ready-tail-idx* (if (= nxt cap) 0 nxt))
+    (set-car! *srfi18-ready-count* (+ cnt 1))))
 
 (define (%gt-dequeue-ready!)
-  (let ((head (car *srfi18-ready-head*)))
-    (if (null? head)
+  (let ((cnt (car *srfi18-ready-count*)))
+    (if (= cnt 0)
         #f
-        (let ((th (car head))
-              (nxt (cdr head)))
-          (set-car! *srfi18-ready-head* nxt)
-          (if (null? nxt)
-              (set-car! *srfi18-ready-tail* '()))
+        (let* ((ring (car *srfi18-ready-ring*))
+               (cap (vector-length ring))
+               (head (car *srfi18-ready-head-idx*))
+               (th (vector-ref ring head))
+               (nxt (+ head 1)))
+          (vector-set! ring head #f)
+          (set-car! *srfi18-ready-head-idx* (if (= nxt cap) 0 nxt))
+          (set-car! *srfi18-ready-count* (- cnt 1))
           th))))
 
 (define (%gt-mono-now-ns)
@@ -394,8 +445,26 @@
     (%gt-finish-thread! th (car ok?) (car res))
     (%gt-dispatch-next!)))
 
+(define (%gt-park-cur-fiber! cur on-capture)
+  (let ((sched-rsp (and *srfi18-delimited-cc-supported*
+                        (not (eq? cur *srfi18-root-thread*))
+                        (car *srfi18-sched-rsp*))))
+    (if sched-rsp
+        (%raw-store! (%get-gc-state-ptr) 256 sched-rsp))
+    (%raw-call/cc
+      (lambda (k)
+        (if sched-rsp
+            (%raw-store! (%get-gc-state-ptr) 256 0))
+        (on-capture k)))
+    (if sched-rsp
+        (%raw-store! (%get-gc-state-ptr) 256 0))))
+
 (define (%gt-run-scheduler-loop!)
-  (%raw-call/cc (lambda (sk) (set-car! *srfi18-sched-k* sk)))
+  (%raw-call/cc
+    (lambda (sk)
+      (set-car! *srfi18-sched-k* sk)
+      (if *srfi18-delimited-cc-supported*
+          (set-car! *srfi18-sched-rsp* (%raw-load sk 15)))))
   (let loop ()
     (if (pair? (car *srfi18-sleep-queue*))
         (%gt-wake-timers! (%gt-mono-now-ns)))
@@ -418,7 +487,9 @@
                      (set-car! *srfi18-cur-thread* next)
                      (%gt-restore-dyn! next)
                      (k #t))
-                   (%gt-run-new-thread! next)))))
+                   (begin
+                     (%gt-run-new-thread! next)
+                     (loop))))))
         ((and (null? (car *srfi18-sleep-queue*))
               (= (car *srfi18-epoll-wait-cnt*) 0))
          (error "srfi-18: deadlock (no runnable or waiting fibers)" (car *srfi18-active-count*)))
@@ -486,7 +557,8 @@
 (define (thread-yield!)
   (let ((cur (car *srfi18-cur-thread*)))
     (%gt-save-cur-dyn!)
-    (%raw-call/cc
+    (%gt-park-cur-fiber!
+      cur
       (lambda (k)
         (%gt-set-cont! cur k)
         (%gt-enqueue-ready! cur)
@@ -502,7 +574,8 @@
         (let ((cur (car *srfi18-cur-thread*))
               (wake (+ (%gt-mono-now-ns) ns)))
           (%gt-save-cur-dyn!)
-          (%raw-call/cc
+          (%gt-park-cur-fiber!
+            cur
             (lambda (k)
               (%gt-set-cont! cur k)
               (%gt-set-state! cur 'blocked)
@@ -531,7 +604,8 @@
             (%gt-result th))
         (let ((cur (car *srfi18-cur-thread*)))
           (%gt-save-cur-dyn!)
-          (%raw-call/cc
+          (%gt-park-cur-fiber!
+            cur
             (lambda (k)
               (%gt-set-cont! cur k)
               (%gt-set-state! cur 'blocked)
@@ -611,7 +685,8 @@
           (else
            (let ((cur (car *srfi18-cur-thread*)))
              (%gt-save-cur-dyn!)
-             (%raw-call/cc
+             (%gt-park-cur-fiber!
+               cur
                (lambda (k)
                  (%gt-set-cont! cur k)
                  (%gt-set-state! cur 'blocked)
@@ -711,7 +786,8 @@
            ((and (not timeout) (not (number? timeout)))
             (let ((cur (car *srfi18-cur-thread*)))
               (%gt-save-cur-dyn!)
-              (%raw-call/cc
+              (%gt-park-cur-fiber!
+                cur
                 (lambda (k)
                   (%gt-set-cont! cur k)
                   (%gt-set-state! cur 'blocked)

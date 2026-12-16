@@ -66,6 +66,8 @@
           (if (and max-conns (>= handled max-conns))
               #t
               (let ((peer (socket-accept srv)))
+                (guard (ex (else #f))
+                  (socket-set-nodelay! peer #t))
                 (dynamic-wind
                   (lambda () (%tcp-inc-active!))
                   (lambda ()
@@ -83,6 +85,8 @@
 (define (%tcp-spawn-fiber peer handler)
   (%tcp-inc-active!)
   (socket-set-nonblocking! peer #t)
+  (guard (ex (else #f))
+    (socket-set-nodelay! peer #t))
   (let ((th (make-thread
               (lambda ()
                 (guard (ex (else #f))

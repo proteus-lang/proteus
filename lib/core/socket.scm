@@ -40,6 +40,7 @@
 (define *msg-nosignal* 16384)    ; 0x4000
 (define *sol-socket* 1)
 (define *so-reuseaddr* 2)
+(define *tcp-nodelay* 1)
 (define *f-setfd* 2)
 (define *f-getfl* 3)
 (define *f-setfl* 4)
@@ -386,6 +387,9 @@
     (bytevector-u8-set! bv 3 (modulo (quotient val 16777216) 256))
     bv))
 
+(define *socket-u32-one* (%socket-make-u32-le-bv 1))
+(define *socket-u32-zero* (%socket-make-u32-le-bv 0))
+
 ;; -----------------------------------------------------------------------
 ;; §5. Socket Constructors & Lifecycle Procedures
 ;; -----------------------------------------------------------------------
@@ -440,9 +444,8 @@
      (let* ((resolved (%socket-resolve-addr #f service ai-family))
             (fam (car resolved))
             (sa (cdr resolved))
-            (fd (%socket-open-raw fam ai-socktype ai-protocol))
-            (one-bv (%socket-make-u32-le-bv 1)))
-       (sys-setsockopt fd *sol-socket* *so-reuseaddr* one-bv 4)
+            (fd (%socket-open-raw fam ai-socktype ai-protocol)))
+       (sys-setsockopt fd *sol-socket* *so-reuseaddr* *socket-u32-one* 4)
        (let ((bret (sys-bind fd sa (bytevector-length sa))))
          (if (< bret 0)
              (begin
@@ -487,6 +490,15 @@
           (if (< rc 0)
               (raise (list 'file-error "socket-set-nonblocking!: fcntl F_SETFL failed" fd rc))
               #t)))))
+
+(define (socket-set-nodelay! sock enable?)
+  (%check-socket "socket-set-nodelay!" sock)
+  (let* ((fd (%socket-fd sock))
+         (val-bv (if enable? *socket-u32-one* *socket-u32-zero*))
+         (rc (sys-setsockopt fd *ipproto-tcp* *tcp-nodelay* val-bv 4)))
+    (if (< rc 0)
+        (raise (list 'file-error "socket-set-nodelay!: setsockopt TCP_NODELAY failed" fd rc))
+        #t)))
 
 (define (socket-accept sock)
   (%check-socket "socket-accept" sock)

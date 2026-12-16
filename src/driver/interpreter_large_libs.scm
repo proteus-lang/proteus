@@ -297,6 +297,7 @@
     (cons '*ipproto-ip* *ipproto-ip*)
     (cons '*ipproto-tcp* *ipproto-tcp*)
     (cons '*ipproto-udp* *ipproto-udp*)
+    (cons '*tcp-nodelay* *tcp-nodelay*)
     (cons '*shut-rd* *shut-rd*)
     (cons '*shut-wr* *shut-wr*)
     (cons '*shut-rdwr* *shut-rdwr*)
@@ -318,6 +319,7 @@
     (cons 'socket-purge-flags socket-purge-flags)
     (cons 'socket-local-port (lambda (s) (socket-local-port s)))
     (cons 'socket-set-nonblocking! (lambda (s e) (socket-set-nonblocking! s e)))
+    (cons 'socket-set-nodelay! (lambda (s e) (socket-set-nodelay! s e)))
     (cons 'socket-set-wait-hooks! socket-set-wait-hooks!)))
 
 (%eval-register-library! '(srfi 106) %build-srfi-106-bindings)

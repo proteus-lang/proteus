@@ -557,3 +557,18 @@ graph TD
 - **無劣化確認および 2 層標準ライブラリ化の効果**:
   - `AOT ELF` は M1/M2 全領域で Issue #1128 水準を維持・上回り（M1 HTTP `14,140.5 → 14,408.6`、M2 `c=64`: `81,373.6 → 81,467.4`、`c=256`: `77,228.9 → 79,341.1`、`c=1,000`: `64,792.1 → 65,572.6 req/s`）、抽象化オーバーヘッドゼロを実証。
   - `PROTEUS_NET_LIBS` のネイティブ結合により全インタプリタ系でも劇的な高速化を達成：`M2 c = 1,000` で `vm` が `9,491.5 → 52,006.5 req/s`（**5.48×**、Peak RSS `148.7 → 58.0 MiB`）、`tiered` が `13,290.4 → 46,784.2 req/s`（**3.52×**、Peak RSS `158.6 → 61.3 MiB`）、`cng` が `50,991.0 → 62,730.9 req/s`（**+23.0%**、さらに `c = 64` では `94,537.0 req/s` で Erlang OTP 25 / Python 3.12.3 を上回る）、M1 HTTP の `trace` / `eval` も **`1,721.8 / 1,771.1 → 14,211.9 / 13,917.7 req/s`**（**8.25× / 7.86×**）へ向上した。
+
+### Issue #1129 完了後再計測（SRFI 106 `TCP_NODELAY` ＋ 限定継続・GC remset/Type 8 最適化 — `2026-12-16`）
+- **対象 Issue**: [Issue #1129](../docs/issues/closed/1000-1499/1129-add-tcp-nodelay-and-reduce-c1000-fiber-continuation-gc-overhead.md)（`socket-set-nodelay!` ＋ [tcp_impl.scm](../lib/proteus/net/tcp_impl.scm) 自動有効化・[green_thread.scm](../lib/core/green_thread.scm) 動的状態インプレース更新 / 循環リングバッファ / 子ファイバ `S_sched` 限定継続境界・`proteus_gc_state[256]` 連携・`remset` `65,536` 拡張 ＆ Type 8 インライン事前フィルタ・`144a_x86_assembler.scm` `test r8, imm8` REX `0x40` 修正）
+- **負荷条件**: [loadgen.go](network/loadgen.go) (`c = 64 / 256 / 1000` M2 HTTP Keep-Alive 3 × 1,500 ms、全ターゲット **`errors = 0`**)。詳細テーブル: [network/RESULTS.md](network/RESULTS.md)
+
+| Concurrency | Proteus AOT ELF (M2) | Proteus `cng` (M2) | Proteus `vm` (M2) | Proteus `tiered` (M2) | Rust 1.75.0 | Go 1.22.2 | Python 3.12.3 | Erlang OTP 25 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`c = 64`** | **100,018.9 req/s** (`p50=601.9us`, **`p99=1.36ms`**, `33.5 MiB`) | **97,931.8 req/s** (`p99=2.24ms`, `38.7 MiB`) | **99,745.2 req/s** (`p99=1.31ms`, **`31.6 MiB`**) | **94,072.7 req/s** (`p99=2.27ms`, `33.9 MiB`) | 182,318.9 req/s | 178,421.0 req/s | 85,224.3 req/s | 83,600.0 req/s |
+| **`c = 256`** | **100,355.6 req/s** (`p50=2.41ms`, **`p99=5.41ms`**, `52.7 MiB`) | **95,779.1 req/s** (`p99=6.32ms`, `60.3 MiB`) | **94,284.3 req/s** (`p99=6.43ms`, `52.8 MiB`) | **91,236.3 req/s** (`p99=6.05ms`, `56.8 MiB`) | 186,997.8 req/s | 168,715.4 req/s | 87,412.8 req/s | 82,559.9 req/s |
+| **`c = 1,000`** | **84,434.7 req/s** (`p50=11.73ms`, **`p99=18.32ms`**, `55.5 MiB`) | **81,722.3 req/s** (`p99=20.75ms`, `62.1 MiB`) | **80,709.4 req/s** (`p99=26.79ms`, `55.0 MiB`) | **78,113.4 req/s** (`p99=22.43ms`, `59.2 MiB`) | 196,683.6 req/s | 156,745.0 req/s | 79,440.4 req/s | 82,123.6 req/s |
+
+- **`PROTEUS_GC_STATS=1` (`http_concurrent_proteus_aot`, `1.5s + 0.4s warmup`) 改善結果**:
+  - **`c = 64`**: `GC Time` `240 ms (12%) →` **`12 ms (0%)`（20.0× 高速化）**、`Collections` `112 → 87`、`Alloc` `472.4 → 368.5 MB`、`Copied` `15.3 → 10.4 MB`。`c = 64` にて Proteus 全 4 モードが Python (`85.2k`)・Erlang (`83.6k`) を全面撃破（AOT **`100,018.9 req/s`**, `p99 -79.2%`）。
+  - **`c = 256`**: `GC Time` `559 ms (28%) →` **`30 ms (1%)`（18.6× 高速化）**、`Copied` `45.9 → 37.4 MB`。Proteus 全 4 モードが 91k〜100k req/s へ到達し Python (`87.4k`)・Erlang (`82.6k`) を上回る。
+  - **`c = 1,000`**: `GC Time` `630 ms (31%) →` **`124 ms (6%)`（5.1× 高速化）**、`Major GC` `3 → 2`、`Copied` `146.0 → 128.5 MB`。`AOT ELF` が `65,572.6 → 84,434.7 req/s`（**+28.8%**、Erlang `82.1k` / Python `79.4k` を上回り **`p99 = 18.32 ms` [-42.6%] は全比較言語中最短**）、`cng` `+30.3%`、`vm` `52,007 → 80,709 req/s`（**+55.2%**）、`tiered` `46,784 → 78,113 req/s`（**+67.0%**）を達成した。

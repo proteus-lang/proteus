@@ -21,6 +21,7 @@
     *ipproto-ip*
     *ipproto-tcp*
     *ipproto-udp*
+    *tcp-nodelay*
     *shut-rd*
     *shut-wr*
     *shut-rdwr*
@@ -42,5 +43,6 @@
     socket-purge-flags
     socket-local-port
     socket-set-nonblocking!
+    socket-set-nodelay!
     socket-set-wait-hooks!)
   (include "../core/socket.scm"))

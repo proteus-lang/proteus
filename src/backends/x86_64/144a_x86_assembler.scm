@@ -1769,7 +1769,7 @@
                       (w (= sz 8))
                       (rex (make-rex w #f #f (reg-ext? d-info))))
                  (if (= sz 1)
-                     (list (append (if (reg-ext? d-info) (list rex) '())
+                     (list (append (if (or (reg-ext? d-info) (reg-rex? d-info)) (list rex) '())
                                    (list 246 (make-modrm 3 0 (reg-id d-info))
                                          (modulo (if (< val 0) (+ val 256) val) 256))) #f)
                      (list (append (list rex 247 (make-modrm 3 0 (reg-id d-info)))

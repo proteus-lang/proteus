@@ -130,7 +130,7 @@
         (if (and (>= val-addr n-base) (< val-addr (+ n-base n-size)))
             (let ((remset (runtime-gc-remset-ptr))
                   (count  (runtime-gc-remset-count)))
-              (if (and (> remset 0) (< count 4096))
+              (if (and (> remset 0) (< count 65536))
                   (begin
                     (%raw-store! remset (* count 8) mature-obj-addr)
                     (runtime-gc-state-set! 10 (+ count 1)))))))))

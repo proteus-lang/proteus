@@ -1924,7 +1924,7 @@
     (emit "    .globl proteus_gc_state")
     (emit "    .weak proteus_gc_state")
     (emit "proteus_gc_state:")
-    (emit "    .zero 256")
+    (emit "    .zero 272")
     (emit "    .globl proteus_peek_buf")
     (emit "    .weak proteus_peek_buf")
     (emit "proteus_peek_buf:")

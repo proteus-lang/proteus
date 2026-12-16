@@ -31,6 +31,7 @@
   ;; 1. Constants & Flag helpers
   (assert-true "af-inet constant" (= *af-inet* 2))
   (assert-true "sock-stream constant" (= *sock-stream* 1))
+  (assert-true "tcp-nodelay constant" (= *tcp-nodelay* 1))
   (assert-eq "socket-merge-flags" 3 (socket-merge-flags *ai-passive* *ai-canonname*))
   (assert-eq "socket-purge-flags" *ai-canonname*
              (socket-purge-flags (socket-merge-flags *ai-passive* *ai-canonname*) *ai-passive*))
@@ -55,6 +56,10 @@
            (peer (socket-accept srv)))
       (assert-true "cli is socket?" (socket? cli))
       (assert-true "peer is socket?" (socket? peer))
+      (assert-true "tcp-nodelay enable cli" (socket-set-nodelay! cli #t))
+      (assert-true "tcp-nodelay disable cli" (socket-set-nodelay! cli #f))
+      (assert-true "tcp-nodelay re-enable cli" (socket-set-nodelay! cli #t))
+      (assert-true "tcp-nodelay enable peer" (socket-set-nodelay! peer #t))
 
       (assert-true "reject negative recv size"
                    (guard (ex (else #t))
@@ -123,6 +128,10 @@
       (assert-true "closed socket after call-with-socket raises file-error"
                    (guard (ex ((and (pair? ex) (eq? (car ex) 'file-error)) #t) (else #f))
                      (socket-send captured (string->utf8 "X"))
+                     #f))
+      (assert-true "socket-set-nodelay! on closed socket raises"
+                   (guard (ex ((and (pair? ex) (eq? (car ex) 'file-error)) #t) (else #f))
+                     (socket-set-nodelay! captured #t)
                      #f)))
 
     (socket-close srv)))
