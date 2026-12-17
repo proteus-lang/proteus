@@ -880,6 +880,175 @@ if [ "$g16_shadow_out" = "7440" ]; then
 fi
 assert_true "internal define shadowing global variable uses lexical binding cleanly" "$g16_shadow_ok"
 
+echo "--- Group 17: Tier-1 to VM Upcall Trampoline & Higher-Order Promotion (#1083) ---"
+
+G17_DIR="$TEST_TMP/tier1_upcall_1083"
+mkdir -p "$G17_DIR"
+
+# 17.1 Higher-order iter with VM lambda callback
+cat << 'EOF' > "$G17_DIR/ho_iter.scm"
+(import (scheme base) (scheme write))
+(define (iter n f acc)
+  (if (= n 0)
+      acc
+      (iter (- n 1) f (f acc))))
+(display (iter 10000 (lambda (x) (+ x 1)) 0))
+(newline)
+EOF
+g17_iter_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$G17_DIR/ho_iter.scm" 2>"$G17_DIR/ho_iter.err")"
+g17_iter_ok=0
+if [ "$g17_iter_out" = "10000" ] && \
+   grep -qE 'promotions=[1-9][0-9]* .*upcalls=[1-9][0-9]*' "$G17_DIR/ho_iter.err" && \
+   grep -q "^ \[Tiered JIT Rejects\] total=0" "$G17_DIR/ho_iter.err"; then
+    g17_iter_ok=1
+fi
+assert_true "higher-order iter promotes to Tier-1 with upcalls and 0 rejects" "$g17_iter_ok"
+
+# 17.2 Higher-order iter with lexical-capturing closure callback
+cat << 'EOF' > "$G17_DIR/ho_capture.scm"
+(import (scheme base) (scheme write))
+(define (iter n f acc)
+  (if (= n 0)
+      acc
+      (iter (- n 1) f (f acc))))
+(define add-k (let ((k 3)) (lambda (x) (+ x k))))
+(display (iter 500 add-k 0))
+(newline)
+EOF
+g17_cap_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$G17_DIR/ho_capture.scm" 2>"$G17_DIR/ho_capture.err")"
+g17_cap_ok=0
+if [ "$g17_cap_out" = "1500" ] && \
+   grep -qE 'promotions=[1-9][0-9]* .*upcalls=[1-9][0-9]*' "$G17_DIR/ho_capture.err"; then
+    g17_cap_ok=1
+fi
+assert_true "higher-order iter handles lexical-capturing closure across Tier-1 -> VM upcall" "$g17_cap_ok"
+
+# 17.3 Higher-order iter with native host procedure (abs)
+cat << 'EOF' > "$G17_DIR/ho_host.scm"
+(import (scheme base) (scheme write))
+(define (iter n f acc)
+  (if (= n 0)
+      acc
+      (iter (- n 1) f (f acc))))
+(display (iter 200 abs -42))
+(newline)
+EOF
+g17_host_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$G17_DIR/ho_host.scm" 2>"$G17_DIR/ho_host.err")"
+g17_host_ok=0
+if [ "$g17_host_out" = "42" ] && \
+   grep -qE 'promotions=[1-9][0-9]* .*upcalls=[1-9][0-9]*' "$G17_DIR/ho_host.err"; then
+    g17_host_ok=1
+fi
+assert_true "higher-order iter invokes host procedure across Tier-1 -> VM upcall" "$g17_host_ok"
+
+# 17.4 Exception unwind across Tier-1 -> upcall -> VM boundary and subsequent depth integrity
+cat << 'EOF' > "$G17_DIR/upcall_exc.scm"
+(import (scheme base) (scheme write))
+(define (iter n f acc)
+  (if (= n 0)
+      acc
+      (iter (- n 1) f (f acc))))
+(define r1
+  (guard (ex (else (list 'caught ex)))
+    (iter 100 (lambda (x) (if (= x 80) (raise 'boom) (+ x 1))) 0)))
+(define r2 (iter 100 (lambda (x) (+ x 2)) 0))
+(display (list r1 r2))
+(newline)
+EOF
+g17_exc_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered "$G17_DIR/upcall_exc.scm")"
+g17_exc_ok=0
+if [ "$g17_exc_out" = "((caught boom) 200)" ]; then
+    g17_exc_ok=1
+fi
+assert_true "exception across Tier-1 -> VM upcall unwinds cleanly and restores depth" "$g17_exc_ok"
+
+# 17.5 Fuel limit and stack-depth limit safety across Tier-1 <-> VM recursion
+cat << 'EOF' > "$G17_DIR/upcall_fuel.scm"
+(import (scheme base))
+(define (spin n f acc)
+  (if (= n 0)
+      acc
+      (spin (- n 1) f (f acc))))
+(spin 10000 (lambda (x) (+ x 1)) 0)
+EOF
+g17_fuel_rc=0
+set +e
+g17_fuel_err="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel 2000 "$G17_DIR/upcall_fuel.scm" 2>&1 >/dev/null)"
+g17_fuel_rc=$?
+set -e
+g17_fuel_ok=0
+if [ "$g17_fuel_rc" -ne 0 ] && echo "$g17_fuel_err" | grep -q "fuel limit exceeded"; then
+    g17_fuel_ok=1
+fi
+assert_true "fuel limit aborts Tier-1 upcall recursion cleanly" "$g17_fuel_ok"
+
+cat << 'EOF' > "$G17_DIR/upcall_depth.scm"
+(import (scheme base))
+(define (ping n f)
+  (if (= n 0) 0 (+ 1 (f (- n 1)))))
+(define (pong m)
+  (let ((dummy (+ m 1)))
+    (if (= m 0) 0 (ping m pong))))
+(pong 20000)
+EOF
+g17_depth_rc=0
+set +e
+g17_depth_err="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --tier1-threshold=8 --max-stack 512 --fuel unlimited "$G17_DIR/upcall_depth.scm" 2>&1 >/dev/null)"
+g17_depth_rc=$?
+set -e
+g17_depth_ok=0
+if [ "$g17_depth_rc" -ne 0 ] && echo "$g17_depth_err" | grep -q "call stack depth limit exceeded"; then
+    g17_depth_ok=1
+fi
+assert_true "max-stack limit aborts mutual Tier-1 <-> VM upcall recursion cleanly" "$g17_depth_ok"
+
+# 17.6 Uninlinable global VM callee (9-arg meta-missing) promotes via live-cell upcall and honors set!
+cat << 'EOF' > "$G17_DIR/global_upcall_inval.scm"
+(import (scheme base) (scheme write))
+(define (big9 a b c d e f g h i)
+  (+ (+ (+ a b) (+ c d)) (+ (+ e f) (+ g (+ h i)))))
+(define (call-big x)
+  (+ (* x 2) (big9 1 1 1 1 1 1 1 1 x)))
+(define r1
+  (let lp ((i 0) (s 0))
+    (if (< i 60)
+        (lp (+ i 1) (+ s (call-big i)))
+        s)))
+(define (big9-v2 a b c d e f g h i) (+ 1000 i))
+(set! big9 big9-v2)
+(define r2 (call-big 5))
+(display (list r1 r2))
+(newline)
+EOF
+g17_glob_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$G17_DIR/global_upcall_inval.scm" 2>"$G17_DIR/global_upcall_inval.err")"
+g17_glob_ok=0
+if [ "$g17_glob_out" = "(5790 1015)" ] && \
+   grep -qE 'promotions=[1-9][0-9]* .*upcalls=[1-9][0-9]*' "$G17_DIR/global_upcall_inval.err"; then
+    g17_glob_ok=1
+fi
+assert_true "uninlinable 9-arg global VM callee promotes via live-cell upcall and honors set!" "$g17_glob_ok"
+
+# 17.7 Live-cell table (> 64 entries) resize integrity in %cng-register-live-val!
+{
+  echo "(import (scheme base) (scheme write))"
+  for i in $(seq 1 80); do
+    echo "(define *gv_$i* $i)"
+    echo "(define (fn_$i x) (let ((a (+ x 1)) (b (+ x 2))) (+ a (+ b *gv_$i*))))"
+  done
+  echo "(define tot 0)"
+  for i in $(seq 1 80); do
+    echo "(let lp ((k 0)) (if (< k 40) (begin (set! tot (+ tot (fn_$i k))) (lp (+ k 1)))))"
+  done
+  echo "(display (fn_80 10))"
+  echo "(newline)"
+} > "$G17_DIR/live_cell_resize.scm"
+g17_resize_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered "$G17_DIR/live_cell_resize.scm")"
+g17_resize_ok=0
+if [ "$g17_resize_out" = "103" ]; then
+    g17_resize_ok=1
+fi
+assert_true "live-cell env vector resizes cleanly past 64 promoted entries without type-error" "$g17_resize_ok"
+
 # Cleanup temporary test files
 rm -rf "$TEST_TMP"
 

@@ -966,6 +966,7 @@
             positive? negative? odd? even? abs
             vector-map vector-for-each make-list-fill string->utf8-range utf8->string-range
             member-with-pred assoc-with-pred %cng-env-ref %r7rs-map %r7rs-for-each
+            %vm-tier1-upcall-0 %vm-tier1-upcall-1 %vm-tier1-upcall-2 %vm-tier1-upcall-3 %vm-tier1-upcall-n
             %r7rs-with-exception-handler raise-continuable file-error? %r7rs-open-input-file
             exact-integer-sqrt digit-value nan? infinite? finite?
             make-polar make-rectangular real-part imag-part magnitude angle rationalize square
@@ -1782,6 +1783,8 @@
                   (display (car *vm-tier2-dispatches*) ep)
                   (display " code-bytes=" ep)
                   (display code-bytes ep)
+                  (display " upcalls=" ep)
+                  (display (car *vm-tier1-upcalls*) ep)
                   (newline ep)
                   (let* ((rnames (vm-tier1-reject-names))
                          (rcounts (vm-tier1-reject-counts))
@@ -1822,6 +1825,9 @@
          (flat (%tiered-flatten-begins forms)))
     (set-car! *vm-tier1-promoter* promoter)
     (set-car! *vm-tier2-promoter* promoter2)
+    (set-car! *vm-tier1-upcall-glob-env* glob-env)
+    (set-car! *vm-tier1-upcall-fuel-box* (cons vm-fuel '()))
+    (set-car! *vm-tier1-upcall-has-fuel?* (if vm-fuel #t #f))
     (if show-stats?
         (%r7rs-env-define! glob-env 'exit
           (case-lambda
@@ -1833,6 +1839,8 @@
                        (set-car! *vm-tier1-promoter* #f)
                        (set-car! *vm-tier2-promoter* #f)
                        (set-car! *vm-tier1-track-stats* #f)
+                       (set-car! *vm-tier1-upcall-glob-env* #f)
+                       (set-car! *vm-tier1-upcall-has-fuel?* #f)
                        (if (car sess-box) (cng-close-session! (car sess-box)))
                        (cng-free-tier1-arg-buf!)
                        (raise ex)))
@@ -1866,6 +1874,8 @@
       (set-car! *vm-tier1-promoter* #f)
       (set-car! *vm-tier2-promoter* #f)
       (set-car! *vm-tier1-track-stats* #f)
+      (set-car! *vm-tier1-upcall-glob-env* #f)
+      (set-car! *vm-tier1-upcall-has-fuel?* #f)
       (let ((sess (car sess-box)))
         (if print-result?
             (begin

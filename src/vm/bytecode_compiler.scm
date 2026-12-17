@@ -649,7 +649,8 @@
           (loop (cdr xs)
                 (if (and (symbol? e)
                          (not (eq? e '%tier1-allocs))
-                         (not (eq? e '%tier1-loop)))
+                         (not (eq? e '%tier1-loop))
+                         (not (eq? e '%tier1-upcall)))
                     (cons e res)
                     res))))))
 
@@ -845,6 +846,17 @@
                                               #f
                                               (cons head callees)))))
                    (%vm-tier1-collect-callees-list (cdr expr) bound-vars self-name loop-vars next-callees)))))
+             ((and (symbol? head)
+                   (memq head bound-vars)
+                   (not (memq head loop-vars)))
+              (let* ((a1 (if (memq '%tier1-allocs callees) callees (cons '%tier1-allocs callees)))
+                     (a2 (if (memq '%tier1-upcall a1) a1 (cons '%tier1-upcall a1))))
+                (%vm-tier1-collect-callees-list (cdr expr) bound-vars self-name loop-vars a2)))
+             ((pair? head)
+              (let* ((a1 (if (memq '%tier1-allocs callees) callees (cons '%tier1-allocs callees)))
+                     (a2 (if (memq '%tier1-upcall a1) a1 (cons '%tier1-upcall a1)))
+                     (c1 (%vm-tier1-collect-callees-ctx head bound-vars self-name loop-vars a2)))
+                (%vm-tier1-collect-callees-list (cdr expr) bound-vars self-name loop-vars c1)))
              (else #f)))))))
 
 (define (%vm-tier1-expr-list? exprs bound-vars self-name)
@@ -1261,11 +1273,12 @@
               (if raw-callees
                   (let ((allocs? (if (memq '%tier1-allocs raw-callees) #t #f))
                         (has-loop? (if (memq '%tier1-loop raw-callees) #t #f))
+                        (has-upcall? (if (memq '%tier1-upcall raw-callees) #t #f))
                         (real-callees (%vm-tier1-extract-callees raw-callees))
                         (gvars (%vm-tier1-extract-gvars raw-callees)))
                     (if (and (%vm-tier1-no-lex-capture? gvars lex)
                              (%vm-tier1-no-lex-capture? real-callees lex))
-                        (vm-proto-set-tier1-meta! proto (list meta-name fixed body-expr real-callees allocs? has-loop? gvars))))))))
+                        (vm-proto-set-tier1-meta! proto (list meta-name fixed body-expr real-callees allocs? has-loop? gvars has-upcall?))))))))
       proto)))
 
 (define (%vm-compile-expr cs expr lex tail? glob-env)

@@ -535,17 +535,20 @@
 (define (%cng-register-live-val! val)
   (let* ((vec (car *cng-live-env-vals*))
          (idx (car *cng-live-env-count*))
-         (cap (vector-length vec)))
-    (if (>= idx cap)
-        (let* ((new-cap (* cap 2))
-               (new-vec (make-vector new-cap #f)))
-          (let copy ((i 0))
-            (if (< i idx)
-                (begin
-                  (vector-set! new-vec i (vector-ref vec i))
-                  (copy (+ i 1)))))
-          (set-car! *cng-live-env-vals* new-vec)))
-    (vector-set! (car *cng-live-env-vals*) idx val)
+         (cap (vector-length vec))
+         (target-vec
+          (if (>= idx cap)
+              (let* ((new-cap (* cap 2))
+                     (new-vec (make-vector new-cap #f)))
+                (let copy ((i 0))
+                  (if (< i idx)
+                      (begin
+                        (vector-set! new-vec i (vector-ref vec i))
+                        (copy (+ i 1)))))
+                (set-car! *cng-live-env-vals* new-vec)
+                new-vec)
+              vec)))
+    (vector-set! target-vec idx val)
     (set-car! *cng-live-env-count* (+ idx 1))
     idx))
 
@@ -1408,7 +1411,138 @@
        (loop (cdr cur)))
       (else #f))))
 
-(define (%cng-collect-tier1-closure fname params body callees allocs? has-loop? gvars glob-env record?)
+(define (%cng-tier1-remq-list xs drop)
+  (let loop ((cur xs) (acc '()))
+    (if (null? cur)
+        (reverse acc)
+        (loop (cdr cur)
+              (if (memq (car cur) drop) acc (cons (car cur) acc))))))
+
+(define (%cng-tier1-wrap-upcall callee-expr args)
+  (cond
+    ((null? args) (list '%vm-tier1-upcall-0 callee-expr))
+    ((null? (cdr args)) (list '%vm-tier1-upcall-1 callee-expr (car args)))
+    ((null? (cddr args)) (list '%vm-tier1-upcall-2 callee-expr (car args) (cadr args)))
+    ((null? (cdddr args)) (list '%vm-tier1-upcall-3 callee-expr (car args) (cadr args) (caddr args)))
+    (else (list '%vm-tier1-upcall-n callee-expr (cons 'list args)))))
+
+(define (%cng-tier1-rewrite-list exprs bound-vars loop-vars upcall-cell-map)
+  (let loop ((xs exprs) (acc '()))
+    (if (null? xs)
+        (reverse acc)
+        (loop (cdr xs)
+              (cons (%cng-tier1-rewrite-upcalls (car xs) bound-vars loop-vars upcall-cell-map)
+                    acc)))))
+
+(define (%cng-tier1-rewrite-upcalls expr bound-vars loop-vars upcall-cell-map)
+  (if (not (pair? expr))
+      expr
+      (let ((head (car expr)))
+        (cond
+          ((eq? head 'quote)
+           expr)
+          ((eq? head 'if)
+           (cons 'if (%cng-tier1-rewrite-list (cdr expr) bound-vars loop-vars upcall-cell-map)))
+          ((memq head '(begin and or when unless))
+           (cons head (%cng-tier1-rewrite-list (cdr expr) bound-vars loop-vars upcall-cell-map)))
+          ((eq? head 'cond)
+           (cons 'cond
+                 (let cloop ((cs (cdr expr)) (acc '()))
+                   (if (null? cs)
+                       (reverse acc)
+                       (let ((cl (car cs)))
+                         (cloop (cdr cs)
+                                (cons (if (eq? (car cl) 'else)
+                                          (cons 'else
+                                                (%cng-tier1-rewrite-list (cdr cl) bound-vars loop-vars upcall-cell-map))
+                                          (%cng-tier1-rewrite-list cl bound-vars loop-vars upcall-cell-map))
+                                      acc)))))))
+          ((eq? head 'case)
+           (if (pair? (cdr expr))
+               (cons 'case
+                     (cons (%cng-tier1-rewrite-upcalls (cadr expr) bound-vars loop-vars upcall-cell-map)
+                           (let cloop ((cs (cddr expr)) (acc '()))
+                             (if (null? cs)
+                                 (reverse acc)
+                                 (let ((cl (car cs)))
+                                   (cloop (cdr cs)
+                                          (cons (cons (car cl)
+                                                      (%cng-tier1-rewrite-list (cdr cl) bound-vars loop-vars upcall-cell-map))
+                                                acc)))))))
+               expr))
+          ((eq? head 'let)
+           (if (symbol? (cadr expr))
+               (let* ((lname (cadr expr))
+                      (bindings (caddr expr))
+                      (body (cdddr expr))
+                      (vars (let vloop ((bs bindings) (acc '()))
+                              (if (null? bs) (reverse acc) (vloop (cdr bs) (cons (caar bs) acc)))))
+                      (new-bs (let bloop ((bs bindings) (acc '()))
+                                (if (null? bs)
+                                    (reverse acc)
+                                    (let ((b (car bs)))
+                                      (bloop (cdr bs)
+                                             (cons (list (car b)
+                                                         (%cng-tier1-rewrite-upcalls (cadr b) bound-vars loop-vars upcall-cell-map))
+                                                   acc))))))
+                      (new-bvars (append vars (%cng-tier1-remq-list bound-vars (list lname))))
+                      (new-lvars (cons lname (%cng-tier1-remq-list loop-vars vars))))
+                 (cons 'let
+                       (cons lname
+                             (cons new-bs
+                                   (%cng-tier1-rewrite-list body new-bvars new-lvars upcall-cell-map)))))
+               (let* ((bindings (cadr expr))
+                      (body (cddr expr))
+                      (vars (let vloop ((bs bindings) (acc '()))
+                              (if (null? bs) (reverse acc) (vloop (cdr bs) (cons (caar bs) acc)))))
+                      (new-bs (let bloop ((bs bindings) (acc '()))
+                                (if (null? bs)
+                                    (reverse acc)
+                                    (let ((b (car bs)))
+                                      (bloop (cdr bs)
+                                             (cons (list (car b)
+                                                         (%cng-tier1-rewrite-upcalls (cadr b) bound-vars loop-vars upcall-cell-map))
+                                                   acc))))))
+                      (new-bvars (append vars bound-vars))
+                      (new-lvars (%cng-tier1-remq-list loop-vars vars)))
+                 (cons 'let
+                       (cons new-bs
+                             (%cng-tier1-rewrite-list body new-bvars new-lvars upcall-cell-map))))))
+          ((eq? head 'let*)
+           (let loop ((bs (cadr expr)) (bvars bound-vars) (lvars loop-vars) (rbs '()))
+             (if (null? bs)
+                 (cons 'let*
+                       (cons (reverse rbs)
+                             (%cng-tier1-rewrite-list (cddr expr) bvars lvars upcall-cell-map)))
+                 (let* ((b (car bs))
+                        (v (car b))
+                        (rinit (%cng-tier1-rewrite-upcalls (cadr b) bvars lvars upcall-cell-map)))
+                   (loop (cdr bs)
+                         (cons v bvars)
+                         (%cng-tier1-remq-list lvars (list v))
+                         (cons (list v rinit) rbs))))))
+          (else
+           (let ((rargs (%cng-tier1-rewrite-list (cdr expr) bound-vars loop-vars upcall-cell-map)))
+             (cond
+               ((and (symbol? head)
+                     (memq head bound-vars)
+                     (not (memq head loop-vars)))
+                (%cng-tier1-wrap-upcall head rargs))
+               ((pair? head)
+                (%cng-tier1-wrap-upcall
+                 (%cng-tier1-rewrite-upcalls head bound-vars loop-vars upcall-cell-map)
+                 rargs))
+               ((and (symbol? head)
+                     (not (memq head bound-vars))
+                     (not (memq head loop-vars)))
+                (let ((uc (assq head upcall-cell-map)))
+                  (if uc
+                      (%cng-tier1-wrap-upcall (list 'cdr (list '%cng-env-ref (cdr uc))) rargs)
+                      (cons head rargs))))
+               (else
+                (cons head rargs)))))))))
+
+(define (%cng-collect-tier1-closure fname params body callees allocs? has-loop? gvars has-upcall? glob-env record?)
   (let ((max-nodes (if has-loop? 480 360))
         (max-fns (if has-loop? 8 6)))
     (if (null? callees)
@@ -1429,7 +1563,7 @@
              (let ((gvar-binds (%cng-build-gvar-binds gvars glob-env record?)))
                (if (not gvar-binds)
                    #f
-                   (list allocs? (list (list fname (list 'lambda params body))) gvar-binds))))))
+                   (list allocs? (list (list fname (list 'lambda params body))) gvar-binds '() has-upcall?))))))
         (if (not glob-env)
             (begin
               (if record? (vm-tier1-record-reject! 9))
@@ -1445,18 +1579,17 @@
                             (fn-count 1)
                             (node-count init-nodes)
                             (any-allocs? allocs?)
-                            (all-gvars gvars))
+                            (all-gvars gvars)
+                            (upcall-cells '())
+                            (any-upcall? has-upcall?))
                     (cond
                       ((null? work)
                        (let ((gvar-binds (%cng-build-gvar-binds all-gvars glob-env record?)))
                          (if (not gvar-binds)
                              #f
-                             (list any-allocs? bindings gvar-binds))))
+                             (list any-allocs? bindings gvar-binds upcall-cells any-upcall?))))
                       ((memq (car work) seen)
-                       (bfs (cdr work) seen bindings fn-count node-count any-allocs? all-gvars))
-                      ((>= fn-count max-fns)
-                       (if record? (vm-tier1-record-reject! 7))
-                       #f)
+                       (bfs (cdr work) seen bindings fn-count node-count any-allocs? all-gvars upcall-cells any-upcall?))
                       (else
                        (let* ((c (car work))
                               (cell (%r7rs-env-find-cell glob-env c))
@@ -1464,39 +1597,93 @@
                          (if (and (pair? cell)
                                   (vm-closure? val)
                                   (%cng-tier1-env-empty? (vm-closure-env val)))
-                             (let* ((cproto (vm-closure-proto val))
-                                    (cmeta (vm-proto-tier1-meta cproto)))
-                               (if (not (and (pair? cmeta)
-                                             (pair? (cdr cmeta))
-                                             (pair? (cddr cmeta))
-                                             (pair? (cdddr cmeta))
-                                             (eq? (car cmeta) c)))
-                                   (begin
-                                     (if record? (vm-tier1-record-reject! 10))
-                                     #f)
-                                   (let* ((cparams (cadr cmeta))
-                                          (cbody (caddr cmeta))
-                                          (ccallees (cadddr cmeta))
-                                          (calloc? (if (pair? (cddddr cmeta)) (car (cddddr cmeta)) #f))
-                                          (cgvars (let ((t (if (pair? (cddddr cmeta)) (cddr (cddddr cmeta)) '())))
-                                                    (if (pair? t) (car t) '())))
-                                          (next-gvars (%cng-merge-gvars all-gvars cgvars))
-                                          (next-nodes (+ node-count (%cng-ast-size-bounded cbody (- max-nodes node-count)))))
-                                     (cond
-                                       ((> next-nodes max-nodes)
-                                        (if record? (vm-tier1-record-reject! 6))
-                                        #f)
-                                       ((> (length next-gvars) 12)
-                                        (if record? (vm-tier1-record-reject! 8))
-                                        #f)
-                                       (else
-                                        (bfs (append ccallees (cdr work))
-                                             (cons c seen)
-                                             (cons (list c (list 'lambda cparams cbody)) bindings)
-                                             (+ fn-count 1)
-                                             next-nodes
-                                             (or any-allocs? calloc?)
-                                             next-gvars))))))
+                             (if (>= fn-count max-fns)
+                                 (if (< (length upcall-cells) 16)
+                                     (let ((idx (%cng-register-live-cell! cell)))
+                                       (bfs (cdr work)
+                                            (cons c seen)
+                                            bindings
+                                            fn-count
+                                            node-count
+                                            #t
+                                            all-gvars
+                                            (cons (cons c idx) upcall-cells)
+                                            #t))
+                                     (begin
+                                       (if record? (vm-tier1-record-reject! 7))
+                                       #f))
+                                 (let* ((cproto (vm-closure-proto val))
+                                        (cmeta (vm-proto-tier1-meta cproto)))
+                                   (if (not (and (pair? cmeta)
+                                                 (pair? (cdr cmeta))
+                                                 (pair? (cddr cmeta))
+                                                 (pair? (cdddr cmeta))
+                                                 (eq? (car cmeta) c)))
+                                       (if (< (length upcall-cells) 16)
+                                           (let ((idx (%cng-register-live-cell! cell)))
+                                             (bfs (cdr work)
+                                                  (cons c seen)
+                                                  bindings
+                                                  fn-count
+                                                  node-count
+                                                  #t
+                                                  all-gvars
+                                                  (cons (cons c idx) upcall-cells)
+                                                  #t))
+                                           (begin
+                                             (if record? (vm-tier1-record-reject! 10))
+                                             #f))
+                                       (let* ((cparams (cadr cmeta))
+                                              (cbody (caddr cmeta))
+                                              (ccallees (cadddr cmeta))
+                                              (calloc? (if (pair? (cddddr cmeta)) (car (cddddr cmeta)) #f))
+                                              (cgvars (let ((t (if (pair? (cddddr cmeta)) (cddr (cddddr cmeta)) '())))
+                                                        (if (pair? t) (car t) '())))
+                                              (cupcall? (let ((t (if (pair? (cddddr cmeta)) (cddr (cddddr cmeta)) '())))
+                                                          (if (and (pair? t) (pair? (cdr t))) (cadr t) #f)))
+                                              (next-gvars (%cng-merge-gvars all-gvars cgvars))
+                                              (next-nodes (+ node-count (%cng-ast-size-bounded cbody (- max-nodes node-count)))))
+                                         (cond
+                                           ((> next-nodes max-nodes)
+                                            (if (< (length upcall-cells) 16)
+                                                (let ((idx (%cng-register-live-cell! cell)))
+                                                  (bfs (cdr work)
+                                                       (cons c seen)
+                                                       bindings
+                                                       fn-count
+                                                       node-count
+                                                       #t
+                                                       all-gvars
+                                                       (cons (cons c idx) upcall-cells)
+                                                       #t))
+                                                (begin
+                                                  (if record? (vm-tier1-record-reject! 6))
+                                                  #f)))
+                                           ((> (length next-gvars) 12)
+                                            (if (< (length upcall-cells) 16)
+                                                (let ((idx (%cng-register-live-cell! cell)))
+                                                  (bfs (cdr work)
+                                                       (cons c seen)
+                                                       bindings
+                                                       fn-count
+                                                       node-count
+                                                       #t
+                                                       all-gvars
+                                                       (cons (cons c idx) upcall-cells)
+                                                       #t))
+                                                (begin
+                                                  (if record? (vm-tier1-record-reject! 8))
+                                                  #f)))
+                                           (else
+                                            (bfs (append ccallees (cdr work))
+                                                 (cons c seen)
+                                                 (cons (list c (list 'lambda cparams cbody)) bindings)
+                                                 (+ fn-count 1)
+                                                 next-nodes
+                                                 (or any-allocs? calloc? cupcall?)
+                                                 next-gvars
+                                                 upcall-cells
+                                                 (or any-upcall? cupcall?))))))))
                              (if (and (pair? cell) (%cng-tier1-safe-host-extern? c val))
                                  (bfs (cdr work)
                                       (cons c seen)
@@ -1504,7 +1691,9 @@
                                       fn-count
                                       node-count
                                       #t
-                                      all-gvars)
+                                      all-gvars
+                                      upcall-cells
+                                      any-upcall?)
                                  (begin
                                    (if record?
                                        (vm-tier1-record-reject!
@@ -1562,17 +1751,39 @@
                                          (cadr (cddddr meta))
                                          #f))
                           (gvars (let ((t (if (pair? (cddddr meta)) (cddr (cddddr meta)) '())))
-                                   (if (pair? t) (car t) '()))))
+                                   (if (pair? t) (car t) '())))
+                          (has-upcall? (let ((t (if (pair? (cddddr meta)) (cddr (cddddr meta)) '())))
+                                         (if (and (pair? t) (pair? (cdr t))) (cadr t) #f))))
                      (if (or (< arity 0) (> arity 8))
                          (begin
                            (if record? (vm-tier1-record-reject! 4))
                            'tier1-disabled)
-                         (let ((closure-res (%cng-collect-tier1-closure fname params body callees allocs? has-loop? gvars glob-env record?)))
+                         (let ((closure-res (%cng-collect-tier1-closure fname params body callees allocs? has-loop? gvars has-upcall? glob-env record?)))
                            (if (not closure-res)
                                'tier1-disabled
-                               (let* ((any-allocs? (car closure-res))
-                                      (closure-bindings (cadr closure-res))
+                               (let* ((raw-allocs? (car closure-res))
+                                      (raw-bindings (cadr closure-res))
                                       (gvar-binds (caddr closure-res))
+                                      (upcall-cell-map (cadddr closure-res))
+                                      (res-upcall? (car (cddddr closure-res)))
+                                      (any-upcall? (or res-upcall? (pair? upcall-cell-map)))
+                                      (any-allocs? (or raw-allocs? any-upcall?))
+                                      (closure-bindings
+                                       (if any-upcall?
+                                           (let bloop ((bs raw-bindings) (acc '()))
+                                             (if (null? bs)
+                                                 (reverse acc)
+                                                 (let* ((b (car bs))
+                                                        (bname (car b))
+                                                        (blam (cadr b))
+                                                        (bparams (cadr blam))
+                                                        (bbody (caddr blam)))
+                                                   (bloop (cdr bs)
+                                                          (cons (list bname
+                                                                      (list 'lambda bparams
+                                                                            (%cng-tier1-rewrite-upcalls bbody bparams '() upcall-cell-map)))
+                                                                acc)))))
+                                           raw-bindings))
                                       (arg-buf-addr (%to-fixnum arg-buf-ptr))
                                       (tmp-syms
                                        (let loop ((ps params) (i 0) (acc '()))
@@ -1651,7 +1862,7 @@
                                                   (slab-r12-ptr (if (integer? final-r12-off) (%ptr-add slab-ptr final-r12-off) 0)))
                                              (if (and (not use-hooks?) (not any-allocs?) (integer? heap-limit-off) hs)
                                                  (%raw-store! slab-hlim-ptr 0 heap-end))
-                                             (if (or (pair? callees) (pair? gvars))
+                                             (if (or (pair? callees) (pair? gvars) (pair? upcall-cell-map))
                                                  (vm-tier1-register-transitive-proto! proto))
                                              (set-car! (%cng-session-misses-box session)
                                                        (+ (car (%cng-session-misses-box session)) 1))

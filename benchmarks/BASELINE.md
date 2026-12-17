@@ -663,3 +663,33 @@ graph TD
     1. `callee-captured` が **`154 → 0`（100% 解消）** に低下し、実昇格関数数が **`119 → 175`（+47.1%）**・Tier-2 昇格数が **`92 → 137`（+48.9%）** へ増加。
     2. Cond B（`(< sz 6)` 解除）は 23 個の単体極小葉関数を追加コンパイルし `code-bytes` を `+110 KB`（`+8.8%`）・Peak RSS を `+5.1 MiB` 増加させた一方、`chain_tiny_300k`・`chain_larger_300k`・`fib_36`・`loop_100m` のすべてで Cond A より僅かに遅く、Suite 2 でも `3.1%` 差に留まった（現在の主律速は `meta-missing=245` / `node-limit=43` / `compile-error=25`）。
     3. よって **5 段チェーン除外の真因は `callee-captured=5` のトップレベルクロージャ環境バグであり、`(< sz 6)` 自体は推移 BFS インライン展開を妨げない健全なコスト対効果ガードとして維持（Cond A 採用）** することを確定した。
+
+### Issue #1083 完了後再計測（Tier-1 → VM アップコール・トランポリン ＆ 高階関数／非インライン callee 昇格 — `2026-12-17`）
+- **対象 Issue**: [Issue #1083](../docs/issues/closed/1000-1499/1083-add-tier1-to-vm-trampoline-and-lift-promotion-closure-limits.md)（[bytecode_vm.scm](../src/vm/bytecode_vm.scm) Pure Scheme ホスト公開トランポリン `%vm-tier1-upcall-{0,1,2,3,n}` ＆ 非アロケート Tier-1 直接呼び出し経路・燃料・深度・例外ガード、[bytecode_compiler.scm](../src/vm/bytecode_compiler.scm) 高階仮引数／ローカル／複合ヘッド許可 ＆ `%tier1-upcall` メタ付与、[compile_and_go.scm](../src/driver/compile_and_go.scm) AST 書換 `%cng-tier1-rewrite-upcalls`・BFS 未インライン callee (`fn-limit`/`callee-meta-missing`/callee 側 `node-limit`/`gvar-limit`) ライブセル upcall フォールバック・`%cng-register-live-val!` リサイズ CSE バグ修正、[jit.scm](../src/driver/jit.scm) `proteus_host_export_table` 公開 ＆ `--stats` `upcalls=<N>`、バックエンド・LIR・コンパイラパス変更ゼロ `check_scheme_no_diff = 0`）
+- **マイクロベンチ（5 回試行中央値・`bin/proteus --mode=tiered` vs `#1092` Cond A / Gauche 0.9.15）**:
+
+| Workload | Before (#1092) (ms) | After (#1083) (ms) | Gauche `gosh` (ms) | Speedup / Change | Tiered `--stats` / Notes |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| **`closure(1M)`** (`iter 1M (lambda (x) (+ x 1))`) | 232.05 (`prom=0`) | **35.85** (`all=35.47..37.93`) | 33.95 | **6.47×** (`vs gosh 1.06x`) | `prom=2 disp=999970 code=5437 upcalls=999969`, `Rejects total=0` |
+| **`compose(1M)`** (`(compose inc1 inc2)` 1M) | - (Tier-0 VM) | **359.75** (`all=352.18..390.48`) | 52.12 | - | `prom=1 disp=1 code=2996 upcalls=999969` (`Rejects: meta-missing=1 too-small=2`) |
+| **`fib(36)`** (`14930352`) | 125.50 | **117.48** (`all=115.55..123.24`) | - | **-6.4%** (退行なし) | `prom=1 disp=32 code=2734 upcalls=0`, `Rejects total=0` |
+| **`loop_count(100M)`** (`100000000`) | 182.60 | **175.80** | - | **-3.7%** (退行なし) | `prom=1 disp=5 code=2713 upcalls=0`, `Rejects total=0` |
+
+- **Suite 2 5 回中央値再計測 (`python3 benchmarks/bench_suite2.py --trials 5 --warmup 1`, `tier1-threshold=8192`)**:
+
+| Engine / Config | Median (s) | Mean (s) | Min..Max (s) | Peak RSS (MiB) | vs Gauche | ASM SHA-256 |
+| :--- | ---: | ---: | :---: | ---: | ---: | :--- |
+| **Proteus `--mode=tiered` (#1083, 5 trials)** | **13.424** | 13.539 | 13.418..13.885 | **291.7** | **1.44x** | `9dec466520c9` |
+| **Proteus `--vm` (`proteus-vm`, 5 trials)** | **17.984** | 17.999 | 17.891..18.116 | 187.8 | 1.93x | `9dec466520c9` |
+| **Gauche (`gosh`, 5 trials)** | **9.337** | 9.473 | 9.186..9.843 | 206.7 | 1.00x | `9dec466520c9` |
+
+- **Suite 2 `--stats` 診断差分（`#1092` Cond A → `#1083`）**:
+  - **#1083 (`15.519s` `--stats` 有効時 / `13.424s` 計測本戦, `code-bytes=1,842,899`)**:
+    ```text
+    [Tiered JIT Stats] tier=fast promotions=228 dispatches=14726527 tier2-promotions=169 tier2-dispatches=13163883 code-bytes=1842899 upcalls=7830427
+    [Tiered JIT Rejects] total=302 meta-missing=210 too-small=16 node-limit=16 callee-unsafe-extern=19 compile-error=38 invalidated=3
+    ```
+  - **改善および知見**:
+    1. `fn-limit`（`6 → 0`）・`callee-meta-missing`（`24 → 0`）が完全に解消され、`node-limit` も **`43 → 16`（-62.8%）**・総拒否数 **`378 → 302`（-20.1%）** へ減少。昇格関数数は **`175 → 228`（+30.3%）**・Tier-2 昇格数は **`137 → 169`（+23.4%）** へ増加し、実行中に **`7,830,427` 回の upcall** を 100% ビット完全一致（SHA-256 `9dec466520c9`）で完遂した。
+    2. Suite 2 中央値は `#1092` 対比 **`13.680 s → 13.424 s`**、Peak RSS は **`297.8 → 291.7 MiB`（-6.1 MiB）** へ改善した一方、`compile_r7rs_expanded` 上のホットループで Tier-1 ↔ ホスト間トランポリンを 783 万回往復するコスト（特にキャプチャクロージャ呼び戻し・VM 再入）が上乗せされたため、`closure(1M)` の `6.47×` 改善に比べてコンパイラ自身の壁時計短縮は `-1.9%` に留まった（今後の捕捉クロージャ直接昇格 [Issue #1084](../docs/issues/1084-support-captured-closure-promotion-and-loop-osr-in-tiered-jit.md) でさらなる高速化が見込まれる）。
+    3. 全対象を 100% 検証する過程で、AOT コンパイラ CSE が条件付き `(set-car! *cng-live-env-vals* new-vec)` を跨いで旧ベクタ参照を再利用し、65 個目のライブセル登録（Promotion #90 `contify-subst-bindings`）時に範囲外書込を引き起こす既存リサイズパターンを発見・修正（[compile_and_go.scm](../src/driver/compile_and_go.scm) `%cng-register-live-val!` + Group 17.7 で永続回帰防止）。
