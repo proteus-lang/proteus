@@ -691,5 +691,45 @@ graph TD
     ```
   - **改善および知見**:
     1. `fn-limit`（`6 → 0`）・`callee-meta-missing`（`24 → 0`）が完全に解消され、`node-limit` も **`43 → 16`（-62.8%）**・総拒否数 **`378 → 302`（-20.1%）** へ減少。昇格関数数は **`175 → 228`（+30.3%）**・Tier-2 昇格数は **`137 → 169`（+23.4%）** へ増加し、実行中に **`7,830,427` 回の upcall** を 100% ビット完全一致（SHA-256 `9dec466520c9`）で完遂した。
-    2. Suite 2 中央値は `#1092` 対比 **`13.680 s → 13.424 s`**、Peak RSS は **`297.8 → 291.7 MiB`（-6.1 MiB）** へ改善した一方、`compile_r7rs_expanded` 上のホットループで Tier-1 ↔ ホスト間トランポリンを 783 万回往復するコスト（特にキャプチャクロージャ呼び戻し・VM 再入）が上乗せされたため、`closure(1M)` の `6.47×` 改善に比べてコンパイラ自身の壁時計短縮は `-1.9%` に留まった（今後の捕捉クロージャ直接昇格 [Issue #1084](../docs/issues/1084-support-captured-closure-promotion-and-loop-osr-in-tiered-jit.md) でさらなる高速化が見込まれる）。
+    2. Suite 2 中央値は `#1092` 対比 **`13.680 s → 13.424 s`**、Peak RSS は **`297.8 → 291.7 MiB`（-6.1 MiB）** へ改善した一方、`compile_r7rs_expanded` 上のホットループで Tier-1 ↔ ホスト間トランポリンを 783 万回往復するコスト（特にキャプチャクロージャ呼び戻し・VM 再入）が上乗せされたため、`closure(1M)` の `6.47×` 改善に比べてコンパイラ自身の壁時計短縮は `-1.9%` に留まった（[Issue #1084](../docs/issues/closed/1000-1499/1084-support-captured-closure-promotion-and-loop-osr-in-tiered-jit.md) で捕捉クロージャ直接昇格とループ OSR を実装）。
     3. 全対象を 100% 検証する過程で、AOT コンパイラ CSE が条件付き `(set-car! *cng-live-env-vals* new-vec)` を跨いで旧ベクタ参照を再利用し、65 個目のライブセル登録（Promotion #90 `contify-subst-bindings`）時に範囲外書込を引き起こす既存リサイズパターンを発見・修正（[compile_and_go.scm](../src/driver/compile_and_go.scm) `%cng-register-live-val!` + Group 17.7 で永続回帰防止）。
+
+### Issue #1084 完了後再計測（キャプチャ済みクロージャ昇格 ＆ ループバックエッジ OSR — `2026-12-17`）
+
+- **対象 Issue**: [Issue #1084](../docs/issues/closed/1000-1499/1084-support-captured-closure-promotion-and-loop-osr-in-tiered-jit.md)
+- **変更箇所**:
+  - [bytecode_isa.scm](../src/vm/bytecode_isa.scm): `vm-make-proto` / `vm-proto?` を `15 → 16` スロットへ拡張（スロット `15` = `osr-table`、`vm-proto-osr-table` / `vm-proto-set-osr-table!` 追加、`*vm-op-max* = 63` 不変）。
+  - [bytecode_compiler.scm](../src/vm/bytecode_compiler.scm): `%vm-tier1-partition-captures`・`%vm-collect-set-vars` で非 `set!` 外側レキシカル捕捉 `(sym depth slot)` を抽出し、末尾専用 `named-let` で `osr-table` 記述子（`loop-pc`, `exit-pc`, `vars`, `slots`, `cap-locs`, `osr-meta`）を収集。
+  - [compile_and_go.scm](../src/driver/compile_and_go.scm): `%cng-compile-tier1-plan!` を抽出し、trailing `arg-buf` スロット渡し（`arity .. arity + n-caps - 1 <= 8`）の 6 要素キャッシュと `%cng-promote-vm-osr-loop!` を実装。
+  - [bytecode_vm.scm](../src/vm/bytecode_vm.scm) & [jit.scm](../src/driver/jit.scm): `*vm-osr-threshold* = 256` で `*vm-op-jmp*` バックエッジ OSR と `vm-closure-env` キャプチャ高速経路を実装し、`--stats` に `osr-promotions=<N> osr-dispatches=<N>` を出力。
+- **マイクロベンチマーク再計測（`bin/proteus --mode=tiered --fuel unlimited`、5 回試行中央値）**:
+
+| Workload | #1083 (ms) | #1084 (ms) | Speedup vs #1083 | DoD 目標 | `--stats` / `--rejects` 要約 |
+| :--- | ---: | ---: | ---: | :--- | :--- |
+| **`sieve_1m_named_let`** | 305.97 | **52.21** | **5.86×** | `<= 60 ms` (PASS) | `osr-promotions=2 osr-dispatches=56 code-bytes=7031`, `Rejects total=0` |
+| **`sieve_1m_internal_def`** | 459.22 | **63.29** | **7.26×** | `<= 65 ms` (PASS) | `promotions=2 dispatches=78499 tier2-promotions=1 upcalls=78487`, `Rejects total=0` |
+| **`make_adder_1m`** | 145.56 | **45.62** | **3.19×** | `<= 50 ms` (PASS) | `promotions=2 dispatches=999970 upcalls=999969`, `Rejects total=0` |
+| **`compose_1m`** | 357.24 | **112.24** | **3.18×** | `<= 130 ms` (PASS) | `promotions=4 dispatches=2999908 upcalls=2999907`, `Rejects total=0` |
+| **`single_call_loop_10m`** | 835.36 | **40.10** | **20.83×** | `<= 60 ms` (PASS) | `osr-promotions=1 osr-dispatches=1 code-bytes=2943`, `Rejects total=0` |
+| `closure_1m` (回帰監視) | 35.85 | **36.24** | 0.99× (+1.1%) | `<= 10%` 退行内 | `[37.83, 36.06, 36.21, 36.91, 36.24]`, `Rejects total=0` |
+| `fib_36` (回帰監視) | 117.48 | **123.67** | 0.95× (+5.3%) | `<= 10%` 退行内 | `[135.23, 124.18, 121.05, 121.76, 123.67]`（vs #1092 `125.50 ms` は `-1.5%`） |
+| `loop_100m_osr` (単発100M) | 175.80 | **180.54** | 0.97× (+2.7%) | `<= 10%` 退行内 | `[180.17, 202.94, 179.92, 184.11, 180.54]`, `osr-promotions=1 osr-dispatches=1` |
+
+- **Suite 2 5-Trial 計測結果（`python3 benchmarks/bench_suite2.py --trials 5 --warmup 1`）**:
+
+| Mode | Median | Mean | Min..Max | Peak RSS | vs Gauche | Parity (`tiered == vm == gosh`) |
+| :--- | ---: | ---: | --- | ---: | ---: | :--- |
+| **`proteus --mode=tiered` (`th=8192`)** | **14.618s** | 14.639s | 14.516..14.805s | **303.7 MiB** | **1.61x** | **PASS** (SHA-256 `9dec466520c9...`) |
+| **`proteus --mode=vm`** | **17.527s** | 17.494s | 17.315..17.585s | 190.2 MiB | 1.93x | **PASS** (SHA-256 `9dec466520c9...`) |
+| **Gauche `gosh`** | **9.085s** | 9.107s | 8.987..9.216s | 206.7 MiB | 1.00x | Reference (SHA-256 `9dec466520c96be2b3d79dd7778f7c8c7de1eba1a0167b4d12353f71f85a5002`) |
+
+- **Suite 2 `--stats` 診断差分（`#1083` → `#1084`）**:
+  - **#1084 (`14.606s` `--stats` 有効時, `code-bytes=2,599,094`)**:
+    ```text
+    [Tiered JIT Stats] tier=fast promotions=232 dispatches=13996974 tier2-promotions=166 tier2-dispatches=12768211 code-bytes=2599094 upcalls=8187889 osr-promotions=161 osr-dispatches=309826
+    [Tiered JIT Rejects] total=235 meta-missing=126 too-small=18 node-limit=19 callee-unsafe-extern=27 compile-error=39 invalidated=6
+    ```
+  - **改善および知見**:
+    1. キャプチャ済みクロージャ昇格とループ OSR により、`meta-missing` 拒否が **`210 → 126`（-40.0%）**・総拒否数が **`302 → 235`（-22.2%）** へさらに減少し、新たに **`161` 個のホット `named-let` ループが OSR 昇格（`309,826` 回ディスパッチ）** された。
+    2. 全 `compile_r7rs_expanded` 自己コンパイル出力は Gauche / VM / Tiered 3 者間で SHA-256 `9dec466520c96be2b3d79dd7778f7c8c7de1eba1a0167b4d12353f71f85a5002` の完全一致を維持し、マイクロベンチ 5 課題もすべて DoD 上限以下（対 #1083 で `3.18×〜20.83×`、単発/シーブは Gauche も撃破）を達成した。
+    3. 全品質ゲート: `make test_bootstrap_diagnostics`（Group 1–18 `78/78`）・`make test_tiered_tier1_srfi_promotion`（4 モード＋AOT ELF）・`make check_scheme_no_diff`（`0 diff`）・`./bootstrap.sh`（`stage2-modular == stage3-modular` SHA-256 `650e7326e6371290ef124ce0a07924174d75fb4d51bd557b3999f195997463c4`）・`make test_fast`・`make test_r7rs_jit_cng`（`923/923 × 4` + `#1063` 4/4）すべて PASS。

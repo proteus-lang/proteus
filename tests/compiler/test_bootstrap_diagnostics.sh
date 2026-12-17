@@ -1049,6 +1049,222 @@ if [ "$g17_resize_out" = "103" ]; then
 fi
 assert_true "live-cell env vector resizes cleanly past 64 promoted entries without type-error" "$g17_resize_ok"
 
+echo ""
+echo "--- Group 18: Captured Closure Promotion & Loop Back-Edge OSR (#1084) ---"
+G18_DIR="$TEST_TMP/g18"
+mkdir -p "$G18_DIR"
+
+# 18.1 Multi-instance captured closure polymorphism (make-adder)
+cat << 'EOF' > "$G18_DIR/make_adder_poly.scm"
+(import (scheme base) (scheme write))
+(define (make-adder n)
+  (lambda (x) (+ (+ x n) (* n 0))))
+(define (sum-fn f n)
+  (let lp ((i 0) (s 0))
+    (if (= i n) s (lp (+ i 1) (+ s (f i))))))
+(define a1 (make-adder 10))
+(define a2 (make-adder 150))
+(define r1
+  (let lp ((k 0) (s 0))
+    (if (= k 40) s (lp (+ k 1) (+ s (sum-fn a1 20))))))
+(define r2 (sum-fn a2 1000))
+(display (list r1 r2))
+(newline)
+EOF
+g18_adder_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel unlimited --stats "$G18_DIR/make_adder_poly.scm" 2>"$G18_DIR/make_adder_poly.err")"
+g18_adder_ok=0
+if [ "$g18_adder_out" = "(15600 649500)" ] && \
+   grep -qE 'promotions=([2-9]|[1-9][0-9]+)' "$G18_DIR/make_adder_poly.err" && \
+   grep -qE 'upcalls=[1-9][0-9]*' "$G18_DIR/make_adder_poly.err" && \
+   grep -q '\[Tiered JIT Rejects\] total=0' "$G18_DIR/make_adder_poly.err"; then
+    g18_adder_ok=1
+fi
+assert_true "make-adder multi-instance captured closure promotes polymorphically with 0 rejects" "$g18_adder_ok"
+
+# 18.2 Captured closure calling captured closures (compose)
+cat << 'EOF' > "$G18_DIR/compose_caps.scm"
+(import (scheme base) (scheme write))
+(define (compose f g)
+  (lambda (x) (+ (f (g x)) 0)))
+(define (sum-comp h n)
+  (let lp ((i 0) (s 0))
+    (if (= i n) s (lp (+ i 1) (+ s (h 1))))))
+(define h1 (compose (lambda (x) (+ x (+ 1 0))) (lambda (x) (+ (* x 2) 0))))
+(display (sum-comp h1 1000))
+(newline)
+EOF
+g18_comp_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel unlimited --stats "$G18_DIR/compose_caps.scm" 2>"$G18_DIR/compose_caps.err")"
+g18_comp_ok=0
+if [ "$g18_comp_out" = "3000" ] && \
+   grep -qE 'promotions=([2-9]|[1-9][0-9]+)' "$G18_DIR/compose_caps.err" && \
+   grep -qE 'upcalls=[1-9][0-9]*' "$G18_DIR/compose_caps.err" && \
+   grep -q '\[Tiered JIT Rejects\] total=0' "$G18_DIR/compose_caps.err"; then
+    g18_comp_ok=1
+fi
+assert_true "compose captured closures promote and upcall captured f/g with 0 rejects" "$g18_comp_ok"
+
+# 18.3 Internal define closures (sieve n=10000 -> 1229)
+cat << 'EOF' > "$G18_DIR/sieve_internal_def.scm"
+(import (scheme base) (scheme write))
+(define (sieve n)
+  (let ((v (make-bytevector n 0)))
+    (define (mark k step)
+      (when (< k n)
+        (bytevector-u8-set! v k 1)
+        (mark (+ k step) step)))
+    (define (lp i cnt)
+      (if (= i n)
+          cnt
+          (if (= (bytevector-u8-ref v i) 0)
+              (begin
+                (mark (* i 2) i)
+                (lp (+ i 1) (+ cnt 1)))
+              (lp (+ i 1) cnt))))
+    (lp 2 0)))
+(display (sieve 10000))
+(newline)
+EOF
+g18_idef_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel unlimited --stats "$G18_DIR/sieve_internal_def.scm" 2>"$G18_DIR/sieve_internal_def.err")"
+g18_idef_ok=0
+if [ "$g18_idef_out" = "1229" ] && \
+   grep -qE 'promotions=([2-9]|[1-9][0-9]+)' "$G18_DIR/sieve_internal_def.err" && \
+   grep -qE 'upcalls=[1-9][0-9]*' "$G18_DIR/sieve_internal_def.err" && \
+   grep -q '\[Tiered JIT Rejects\] total=0' "$G18_DIR/sieve_internal_def.err"; then
+    g18_idef_ok=1
+fi
+assert_true "internal define sieve closures promote and match 1229 with 0 rejects" "$g18_idef_ok"
+
+# 18.4 Named-let loop back-edge OSR (sieve n=10000 & single-call loop)
+cat << 'EOF' > "$G18_DIR/osr_named_let.scm"
+(import (scheme base) (scheme write))
+(define (sieve n)
+  (let ((v (make-bytevector n 0)))
+    (let lp ((i 2) (cnt 0))
+      (if (= i n)
+          cnt
+          (if (= (bytevector-u8-ref v i) 0)
+              (begin
+                (let mark ((k (* i 2)))
+                  (when (< k n)
+                    (bytevector-u8-set! v k 1)
+                    (mark (+ k i))))
+                (lp (+ i 1) (+ cnt 1)))
+              (lp (+ i 1) cnt))))))
+(define (single-loop n)
+  (let lp ((i 0) (s 0))
+    (if (= i n) s (lp (+ i 1) (+ s 1)))))
+(display (list (sieve 10000) (single-loop 100000)))
+(newline)
+EOF
+g18_osr_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel unlimited --stats "$G18_DIR/osr_named_let.scm" 2>"$G18_DIR/osr_named_let.err")"
+g18_osr_ok=0
+if [ "$g18_osr_out" = "(1229 100000)" ] && \
+   grep -qE 'osr-promotions=[1-9][0-9]*' "$G18_DIR/osr_named_let.err" && \
+   grep -qE 'osr-dispatches=[1-9][0-9]*' "$G18_DIR/osr_named_let.err" && \
+   grep -q '\[Tiered JIT Rejects\] total=0' "$G18_DIR/osr_named_let.err"; then
+    g18_osr_ok=1
+fi
+assert_true "named-let sieve and single-call loop promote via loop back-edge OSR" "$g18_osr_ok"
+
+# 18.5 Nested named-let escape to outer loop + non-tail named-let stack preservation
+cat << 'EOF' > "$G18_DIR/osr_nested_nontail.scm"
+(import (scheme base) (scheme write))
+(define (nested-escape)
+  (let outer ((i 0) (tot 0))
+    (if (= i 20)
+        tot
+        (let inner ((j 0))
+          (if (= j 500)
+              (outer (+ i 1) (+ tot j))
+              (inner (+ j 1)))))))
+(define (non-tail-osr)
+  (+ 10
+     (let lp ((i 0))
+       (if (= i 1000) 5 (lp (+ i 1))))))
+(display (list (nested-escape) (non-tail-osr)))
+(newline)
+EOF
+g18_nest_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel unlimited --stats "$G18_DIR/osr_nested_nontail.scm" 2>"$G18_DIR/osr_nested_nontail.err")"
+g18_nest_ok=0
+if [ "$g18_nest_out" = "(10000 15)" ] && \
+   grep -qE 'osr-promotions=[1-9][0-9]*' "$G18_DIR/osr_nested_nontail.err" && \
+   grep -qE 'osr-dispatches=[1-9][0-9]*' "$G18_DIR/osr_nested_nontail.err"; then
+    g18_nest_ok=1
+fi
+assert_true "nested named-let outer escape and non-tail OSR preserve VM stack cleanly" "$g18_nest_ok"
+
+# 18.6 Mutated outer lexical capture accuracy + GC nursery stress inside OSR loop
+cat << 'EOF' > "$G18_DIR/set_mutated_and_gc_osr.scm"
+(import (scheme base) (scheme write))
+(define (test-mutated)
+  (let ((acc 0))
+    (let ((bump (lambda (x) (+ (+ x acc) (* x 0)))))
+      (define (sum-bump n)
+        (let lp ((i 0) (s 0))
+          (if (= i n)
+              s
+              (begin
+                (when (= i 50) (set! acc 100))
+                (lp (+ i 1) (+ s (bump 1)))))))
+      (sum-bump 100))))
+(define (test-gc-osr)
+  (let lp ((i 0) (last #f))
+    (if (= i 20000)
+        (car last)
+        (lp (+ i 1) (cons i (make-vector 32 i))))))
+(display (list (test-mutated) (test-gc-osr)))
+(newline)
+EOF
+g18_gc_out="$(PROTEUS_GC_PROFILE=standard "$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel unlimited --stats "$G18_DIR/set_mutated_and_gc_osr.scm" 2>"$G18_DIR/set_mutated_and_gc_osr.err")"
+g18_gc_ok=0
+if [ "$g18_gc_out" = "(5100 19999)" ] && \
+   grep -q 'meta-missing=2' "$G18_DIR/set_mutated_and_gc_osr.err" && \
+   grep -qE 'osr-promotions=[1-9][0-9]*' "$G18_DIR/set_mutated_and_gc_osr.err"; then
+    g18_gc_ok=1
+fi
+assert_true "set!-mutated lexical capture stays excluded and GC nursery allocation inside OSR loop stays exact" "$g18_gc_ok"
+
+# 18.7 Fuel limit abort & exception unwinding inside OSR loops
+cat << 'EOF' > "$G18_DIR/osr_fuel_infinite.scm"
+(import (scheme base))
+(let lp ((i 0))
+  (if (= i 1000000) i (lp (+ i 1))))
+EOF
+g18_fuel_rc=0
+set +e
+g18_fuel_err="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel 50000 "$G18_DIR/osr_fuel_infinite.scm" 2>&1 >/dev/null)"
+g18_fuel_rc=$?
+set -e
+cat << 'EOF' > "$G18_DIR/osr_with_fuel_and_exn.scm"
+(import (scheme base) (scheme write))
+(define (boom x) (raise x))
+(define r1
+  (guard (e ((fuel-exhausted-error? e) 'fuel-caught)
+            (else 'other))
+    (with-fuel-limit 50000
+      (lambda ()
+        (let lp ((i 0))
+          (if (= i 1000000) i (lp (+ i 1))))))))
+(define r2
+  (guard (e ((eq? e 'osr-boom) 'exn-caught)
+            (else 'other))
+    (let lp ((i 0))
+      (if (= i 1000)
+          (boom 'osr-boom)
+          (lp (+ i 1))))))
+(display (list r1 r2))
+(newline)
+EOF
+g18_exn_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --fuel unlimited --stats "$G18_DIR/osr_with_fuel_and_exn.scm" 2>"$G18_DIR/osr_with_fuel_and_exn.err")"
+g18_fuel_exn_ok=0
+if [ "$g18_fuel_rc" -ne 0 ] && \
+   echo "$g18_fuel_err" | grep -q "fuel limit exceeded" && \
+   [ "$g18_exn_out" = "(fuel-caught exn-caught)" ] && \
+   grep -qE 'osr-promotions=[1-9][0-9]*' "$G18_DIR/osr_with_fuel_and_exn.err"; then
+    g18_fuel_exn_ok=1
+fi
+assert_true "fuel limit abort, with-fuel-limit, and guard/raise unwind OSR loops cleanly" "$g18_fuel_exn_ok"
+
 # Cleanup temporary test files
 rm -rf "$TEST_TMP"
 

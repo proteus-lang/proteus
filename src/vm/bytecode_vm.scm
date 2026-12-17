@@ -52,6 +52,10 @@
 (define *vm-tier1-upcall-has-fuel?* (cons #f '()))
 (define *vm-tier1-upcall-depth* (cons 0 '()))
 (define *vm-tier1-upcalls* (cons 0 '()))
+(define *vm-osr-promoter* (cons #f '()))
+(define *vm-osr-threshold* (cons 256 '()))
+(define *vm-osr-promotions* (cons 0 '()))
+(define *vm-osr-dispatches* (cons 0 '()))
 (define *vm-tier1-reject-count* 19)
 (define *vm-tier1-reject-names*
   (vector 'meta-missing
@@ -90,6 +94,8 @@
   (set-car! *vm-tier2-dispatches* 0)
   (set-car! *vm-tier1-upcalls* 0)
   (set-car! *vm-tier1-upcall-depth* 0)
+  (set-car! *vm-osr-promotions* 0)
+  (set-car! *vm-osr-dispatches* 0)
   (set-car! *vm-tier1-transitive-protos* '())
   (let loop ((i 0))
     (if (< i *vm-tier1-reject-count*)
@@ -105,11 +111,17 @@
   (let loop ((ps (car *vm-tier1-transitive-protos*)))
     (if (pair? ps)
         (let ((p (car ps)))
-          (if (not (eq? (vm-proto-tier1-entry p) 'tier1-disabled))
-              (vm-tier1-record-reject! 18))
-          (vm-proto-set-tier1-entry! p 'tier1-disabled)
-          (vm-proto-set-tier-level! p 0)
-          (vm-proto-set-tier1-dispatches! p 0)
+          (if (and (pair? p) (eq? (car p) '%osr-desc))
+              (let ((d (cdr p)))
+                (if (not (eq? (vector-ref d 8) 'osr-disabled))
+                    (vm-tier1-record-reject! 18))
+                (vector-set! d 8 'osr-disabled))
+              (begin
+                (if (not (eq? (vm-proto-tier1-entry p) 'tier1-disabled))
+                    (vm-tier1-record-reject! 18))
+                (vm-proto-set-tier1-entry! p 'tier1-disabled)
+                (vm-proto-set-tier-level! p 0)
+                (vm-proto-set-tier1-dispatches! p 0)))
           (loop (cdr ps)))))
   (set-car! *vm-tier1-transitive-protos* '()))
 
@@ -122,7 +134,33 @@
           (%raw-store! arg-buf (* i 8) (vector-ref stack (+ arg-base i)))
           (copy (+ i 1))))))
 
-(define (%vm-tier1-call-alloc-vec t1-vec stack arg-base argc)
+(define (%vm-tier1-store-caps! arg-buf argc cap-locs-vec c-env)
+  (let ((nc (vector-length cap-locs-vec)))
+    (if (> (+ argc nc) 8)
+        (error "proteus-vm: tier1 cap args out of bounds (CWE-787)" (+ argc nc)))
+    (let copy ((i 0))
+      (if (< i nc)
+          (let* ((loc (vector-ref cap-locs-vec i))
+                 (d (car loc))
+                 (s (cdr loc))
+                 (val (if (= d 0)
+                          (vector-ref (car c-env) s)
+                          (%vm-env-walk-ref c-env d s))))
+            (%raw-store! arg-buf (* (+ argc i) 8) val)
+            (copy (+ i 1)))))))
+
+(define (%vm-tier1-finish-r12! slab-r12-ptr host-gc? hcur-addr hend-addr)
+  (let* ((nr12 (%raw-load slab-r12-ptr 0))
+         (nr12-addr (%to-fixnum nr12)))
+    (if host-gc?
+        (if (not (= nr12-addr 0))
+            (let ((rem (bitwise-and nr12-addr 7)))
+              (%set-heap-ptr! (if (= rem 0) nr12 (%ptr-add nr12 (- 8 rem))))))
+        (if (and (>= nr12-addr hcur-addr) (<= nr12-addr hend-addr))
+            (let ((rem (bitwise-and nr12-addr 7)))
+              (%set-heap-ptr! (if (= rem 0) nr12 (%ptr-add nr12 (- 8 rem)))))))))
+
+(define (%vm-tier1-call-alloc-vec t1-vec stack arg-base argc c-env)
   (let* ((slab-hlim (vector-ref t1-vec 3))
          (host-gc? (eq? slab-hlim 'host-gc))
          (hcur (%get-heap-ptr))
@@ -146,20 +184,14 @@
                (%raw-store! arg-buf 8 (vector-ref stack (+ arg-base 1)))
                (%raw-store! arg-buf 16 (vector-ref stack (+ arg-base 2))))
               (else
-               (%vm-tier1-store-args! arg-buf stack arg-base argc))))
-          (let* ((res (%jit-call-raw1 (vector-ref t1-vec 0) hcur))
-                 (nr12 (%raw-load (vector-ref t1-vec 4) 0))
-                 (nr12-addr (%to-fixnum nr12)))
-            (if host-gc?
-                (if (not (= nr12-addr 0))
-                    (let ((rem (bitwise-and nr12-addr 7)))
-                      (%set-heap-ptr! (if (= rem 0) nr12 (%ptr-add nr12 (- 8 rem))))))
-                (if (and (>= nr12-addr hcur-addr) (<= nr12-addr hend-addr))
-                    (let ((rem (bitwise-and nr12-addr 7)))
-                      (%set-heap-ptr! (if (= rem 0) nr12 (%ptr-add nr12 (- 8 rem)))))))
+               (%vm-tier1-store-args! arg-buf stack arg-base argc)))
+            (if (= (vector-length t1-vec) 6)
+                (%vm-tier1-store-caps! arg-buf argc (vector-ref t1-vec 5) c-env)))
+          (let ((res (%jit-call-raw1 (vector-ref t1-vec 0) hcur)))
+            (%vm-tier1-finish-r12! (vector-ref t1-vec 4) host-gc? hcur-addr hend-addr)
             res)))))
 
-(define (%vm-tier1-call-alloc-vec-direct t1-vec argc a0 a1 a2)
+(define (%vm-tier1-call-alloc-vec-direct t1-vec argc a0 a1 a2 c-env)
   (let* ((slab-hlim (vector-ref t1-vec 3))
          (host-gc? (eq? slab-hlim 'host-gc))
          (hcur (%get-heap-ptr))
@@ -180,24 +212,20 @@
               ((= argc 3)
                (%raw-store! arg-buf 0 a0)
                (%raw-store! arg-buf 8 a1)
-               (%raw-store! arg-buf 16 a2))))
-          (let* ((res (%jit-call-raw1 (vector-ref t1-vec 0) hcur))
-                 (nr12 (%raw-load (vector-ref t1-vec 4) 0))
-                 (nr12-addr (%to-fixnum nr12)))
-            (if host-gc?
-                (if (not (= nr12-addr 0))
-                    (let ((rem (bitwise-and nr12-addr 7)))
-                      (%set-heap-ptr! (if (= rem 0) nr12 (%ptr-add nr12 (- 8 rem))))))
-                (if (and (>= nr12-addr hcur-addr) (<= nr12-addr hend-addr))
-                    (let ((rem (bitwise-and nr12-addr 7)))
-                      (%set-heap-ptr! (if (= rem 0) nr12 (%ptr-add nr12 (- 8 rem)))))))
+               (%raw-store! arg-buf 16 a2)))
+            (if (= (vector-length t1-vec) 6)
+                (%vm-tier1-store-caps! arg-buf argc (vector-ref t1-vec 5) c-env)))
+          (let ((res (%jit-call-raw1 (vector-ref t1-vec 0) hcur)))
+            (%vm-tier1-finish-r12! (vector-ref t1-vec 4) host-gc? hcur-addr hend-addr)
             res)))))
 
-(define (%vm-tier1-call-vec t1-vec stack arg-base argc)
+(define (%vm-tier1-call-vec t1-vec stack arg-base argc c-env)
   (if (vector-ref t1-vec 3)
-      (%vm-tier1-call-alloc-vec t1-vec stack arg-base argc)
-      (begin
-        (%vm-tier1-store-args! (vector-ref t1-vec 2) stack arg-base argc)
+      (%vm-tier1-call-alloc-vec t1-vec stack arg-base argc c-env)
+      (let ((arg-buf (vector-ref t1-vec 2)))
+        (%vm-tier1-store-args! arg-buf stack arg-base argc)
+        (if (= (vector-length t1-vec) 6)
+            (%vm-tier1-store-caps! arg-buf argc (vector-ref t1-vec 5) c-env))
         (%jit-call-raw1 (vector-ref t1-vec 0) (vector-ref t1-vec 1)))))
 
 (define (%vm-maybe-promote-tier2! cproto cur-entry)
@@ -210,8 +238,9 @@
           (vm-proto-set-tier-level! cproto 'tier2-disabled)
           cur-entry))))
 
-(define (%vm-try-tier1-call cproto stack arg-base argc)
-  (let ((entry (vm-proto-tier1-entry cproto)))
+(define (%vm-try-tier1-call closure cproto stack arg-base argc)
+  (let ((entry (vm-proto-tier1-entry cproto))
+        (c-env (vm-closure-env closure)))
     (cond
       ((or (vector? entry) (procedure? entry))
        (let* ((eff-entry
@@ -225,7 +254,7 @@
                          entry))
                    entry))
               (v (if (vector? eff-entry)
-                     (%vm-tier1-call-vec eff-entry stack arg-base argc)
+                     (%vm-tier1-call-vec eff-entry stack arg-base argc c-env)
                      (eff-entry stack arg-base argc))))
          (if (eq? v *vm-tier1-fallback-sentinel*)
              #f
@@ -266,7 +295,7 @@
                      (vm-proto-set-tier1-entry! cproto promoted)
                      (set-car! *vm-tier1-promotions* (+ (car *vm-tier1-promotions*) 1))
                      (let ((v (if (vector? promoted)
-                                  (%vm-tier1-call-vec promoted stack arg-base argc)
+                                  (%vm-tier1-call-vec promoted stack arg-base argc c-env)
                                   (promoted stack arg-base argc))))
                        (if (eq? v *vm-tier1-fallback-sentinel*)
                            #f
@@ -290,8 +319,9 @@
           (if (>= argc 2) (vector-set! buf 1 a1))
           (if (>= argc 3) (vector-set! buf 2 a2))))))
 
-(define (%vm-tier1-host-cb-call cproto argc a0 a1 a2)
-  (let* ((raw-t1 (vm-proto-tier1-entry cproto))
+(define (%vm-tier1-host-cb-call closure cproto argc a0 a1 a2)
+  (let* ((c-env (vm-closure-env closure))
+         (raw-t1 (vm-proto-tier1-entry cproto))
          (t1-entry (if (and (procedure? (car *vm-tier2-promoter*))
                             (or (vector? raw-t1) (procedure? raw-t1))
                             (eq? (vm-proto-tier-level cproto) 1))
@@ -314,13 +344,15 @@
                 (%raw-store! arg-buf 0 a0)
                 (%raw-store! arg-buf 8 a1)
                 (%raw-store! arg-buf 16 a2)))
+             (if (= (vector-length t1-entry) 6)
+                 (%vm-tier1-store-caps! arg-buf argc (vector-ref t1-entry 5) c-env))
              (if (car *vm-tier1-track-stats*)
                  (begin
                    (set-car! *vm-tier1-dispatches* (+ (car *vm-tier1-dispatches*) 1))
                    (if (eq? (vm-proto-tier-level cproto) 2)
                        (set-car! *vm-tier2-dispatches* (+ (car *vm-tier2-dispatches*) 1)))))
              (%jit-call-raw1 (vector-ref t1-entry 0) (vector-ref t1-entry 1)))
-           (let ((av (%vm-tier1-call-alloc-vec-direct t1-entry argc a0 a1 a2)))
+           (let ((av (%vm-tier1-call-alloc-vec-direct t1-entry argc a0 a1 a2 c-env)))
              (if (and (car *vm-tier1-track-stats*) (not (eq? av *vm-tier1-fallback-sentinel*)))
                  (begin
                    (set-car! *vm-tier1-dispatches* (+ (car *vm-tier1-dispatches*) 1))
@@ -350,7 +382,7 @@
                                 (set-car! *vm-tier1-allow-small* prev-small)
                                 (%vm-t1-cb-store-and-clear! argc #f #f #f #t)
                                 (raise ex)))
-                     (%vm-try-tier1-call cproto *vm-t1-cb-args* 0 argc))))
+                     (%vm-try-tier1-call closure cproto *vm-t1-cb-args* 0 argc))))
            (set-car! *vm-tier1-allow-small* prev-small)
            (%vm-t1-cb-store-and-clear! argc #f #f #f #t)
            (if tr (cdr tr) *vm-tier1-fallback-sentinel*)))))))
@@ -585,6 +617,101 @@
                                       c)))))
               (%vm-grow-vector stack next-cap))))))
 
+(define (%vm-osr-read-local depth slot stack loc-base cur-env)
+  (if (>= loc-base 0)
+      (if (= depth 0)
+          (vector-ref stack (+ loc-base slot))
+          (%vm-env-walk-ref cur-env (- depth 1) slot))
+      (if (= depth 0)
+          (vector-ref (car cur-env) slot)
+          (%vm-env-walk-ref cur-env depth slot))))
+
+(define (%vm-osr-dispatch! t1-vec osr-desc stack loc-base vstate unlimited-fuel? track-stats?)
+  (let* ((slots-vec (vector-ref osr-desc 4))
+         (cap-locs-vec (vector-ref osr-desc 5))
+         (k (vector-length slots-vec))
+         (m (vector-length cap-locs-vec))
+         (cur-env (vector-ref vstate 3)))
+    (if (> (+ k m) 8)
+        (error "proteus-vm: OSR arg count out of bounds (CWE-787)" (+ k m)))
+    (let* ((slab-hlim (vector-ref t1-vec 3))
+           (host-gc? (eq? slab-hlim 'host-gc))
+           (hcur (if slab-hlim (%get-heap-ptr) 0))
+           (hend (if (and slab-hlim (not host-gc?)) (%raw-load (vector-ref t1-vec 1) 0) #f))
+           (hcur-addr (if slab-hlim (%to-fixnum hcur) 0))
+           (hend-addr (if (and slab-hlim (not host-gc?)) (%to-fixnum hend) 0)))
+      (if (and slab-hlim (not host-gc?) (< (- hend-addr hcur-addr) 524288))
+          #f
+          (begin
+            (if (and slab-hlim (not host-gc?))
+                (%raw-store! slab-hlim 0 hend))
+            (let ((arg-buf (vector-ref t1-vec 2)))
+              (let lp ((i 0))
+                (if (< i k)
+                    (begin
+                      (%raw-store! arg-buf (* i 8)
+                                   (%vm-osr-read-local 0 (vector-ref slots-vec i) stack loc-base cur-env))
+                      (lp (+ i 1)))))
+              (let clp ((j 0))
+                (if (< j m)
+                    (let ((loc (vector-ref cap-locs-vec j)))
+                      (%raw-store! arg-buf (* (+ k j) 8)
+                                   (%vm-osr-read-local (car loc) (cdr loc) stack loc-base cur-env))
+                      (clp (+ j 1))))))
+            (let ((res
+                   (if slab-hlim
+                       (begin
+                         (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
+                         (let ((r (%jit-call-raw1 (vector-ref t1-vec 0) hcur)))
+                           (%vm-tier1-finish-r12! (vector-ref t1-vec 4) host-gc? hcur-addr hend-addr)
+                           (if (not unlimited-fuel?) (%vm-sync-fuel-in! vstate))
+                           r))
+                       (begin
+                         (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
+                         (let ((r (%jit-call-raw1 (vector-ref t1-vec 0) (vector-ref t1-vec 1))))
+                           (if (not unlimited-fuel?) (%vm-sync-fuel-in! vstate))
+                           r)))))
+              (if (eq? res *vm-tier1-fallback-sentinel*)
+                  #f
+                  (begin
+                    (if track-stats?
+                        (set-car! *vm-osr-dispatches* (+ (car *vm-osr-dispatches*) 1)))
+                    (cons (vector-ref osr-desc 1) res)))))))))
+
+(define (%vm-try-osr! osr-tbl tgt stack loc-base vstate unlimited-fuel? track-stats?)
+  (let ((n (vector-length osr-tbl)))
+    (let find ((i 0))
+      (if (>= i n)
+          #f
+          (let ((d (vector-ref osr-tbl i)))
+            (if (not (= (vector-ref d 0) tgt))
+                (find (+ i 1))
+                (let ((entry (vector-ref d 8)))
+                  (cond
+                    ((eq? entry 'osr-disabled) #f)
+                    ((or (car *proteus-fuel-limit*)
+                         (and (not unlimited-fuel?)
+                              (let ((cf (vector-ref vstate 5)))
+                                (or (not cf) (< cf 1000000)))))
+                     #f)
+                    ((vector? entry)
+                     (%vm-osr-dispatch! entry d stack loc-base vstate unlimited-fuel? track-stats?))
+                    (else
+                     (let ((cnt (+ (vector-ref d 7) 1)))
+                       (vector-set! d 7 cnt)
+                       (if (< cnt (car *vm-osr-threshold*))
+                           #f
+                           (let* ((oprom (car *vm-osr-promoter*))
+                                  (promoted (if (procedure? oprom) (oprom d) #f)))
+                             (if (vector? promoted)
+                                 (begin
+                                   (vector-set! d 8 promoted)
+                                   (set-car! *vm-osr-promotions* (+ (car *vm-osr-promotions*) 1))
+                                   (%vm-osr-dispatch! promoted d stack loc-base vstate unlimited-fuel? track-stats?))
+                                 (begin
+                                   (vector-set! d 8 'osr-disabled)
+                                   #f))))))))))))))
+
 ;; -----------------------------------------------------------------------
 ;; Flat Bytecode Dispatch Engine (6-reg SSA named-let + binary decode)
 ;; vstate: #(cur-proto consts gcache cur-env frames fuel fuel-box)
@@ -768,8 +895,19 @@
                                          (let ((f (- cur-f 1)))
                                            (if (<= f 0)
                                                (%vm-fuel-exhausted! vstate)
-                                               (vector-set! vstate 5 f))))))))
-                         (loop sp fp stack code loc-base tgt)))
+                                               (vector-set! vstate 5 f))))))
+                               (let ((osr-tbl (if has-tier1?
+                                                  (vm-proto-osr-table (vector-ref vstate 0))
+                                                  #f)))
+                                 (let ((osr-res (if osr-tbl
+                                                    (%vm-try-osr! osr-tbl tgt stack loc-base vstate unlimited-fuel? track-t1-stats?)
+                                                    #f)))
+                                   (if osr-res
+                                       (begin
+                                         (vector-set! stack sp (cdr osr-res))
+                                         (loop (+ sp 1) fp stack code loc-base (car osr-res)))
+                                       (loop sp fp stack code loc-base tgt)))))
+                             (loop sp fp stack code loc-base tgt))))
                       ;; 10: JMPF [target-pc]
                       ((= op 10)
                        (let ((v (vector-ref stack (- sp 1))))
@@ -851,7 +989,9 @@
                                                           (%raw-store! arg-buf 0 (vector-ref stack arg-base))
                                                           (%raw-store! arg-buf 8 (vector-ref stack (+ arg-base 1)))
                                                           (%raw-store! arg-buf 16 (vector-ref stack (+ arg-base 2))))
-                                                         (else (%vm-tier1-store-args! arg-buf stack arg-base argc))))
+                                                         (else (%vm-tier1-store-args! arg-buf stack arg-base argc)))
+                                                       (if (= (vector-length t1-entry) 6)
+                                                           (%vm-tier1-store-caps! arg-buf argc (vector-ref t1-entry 5) (vm-closure-env callee))))
                                                      (if track-t1-stats?
                                                          (begin
                                                            (set-car! *vm-tier1-dispatches* (+ (car *vm-tier1-dispatches*) 1))
@@ -860,7 +1000,7 @@
                                                      (%jit-call-raw1 (vector-ref t1-entry 0) (vector-ref t1-entry 1)))
                                                    (begin
                                                      (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
-                                                     (let ((av (%vm-tier1-call-alloc-vec t1-entry stack arg-base argc)))
+                                                     (let ((av (%vm-tier1-call-alloc-vec t1-entry stack arg-base argc (vm-closure-env callee))))
                                                        (if (not unlimited-fuel?) (%vm-sync-fuel-in! vstate))
                                                        (if (and track-t1-stats? (not (eq? av *vm-tier1-fallback-sentinel*)))
                                                            (begin
@@ -882,7 +1022,7 @@
                                              *vm-tier1-fallback-sentinel*)
                                             (else
                                              (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
-                                             (let ((tr (%vm-try-tier1-call cproto stack arg-base argc)))
+                                             (let ((tr (%vm-try-tier1-call callee cproto stack arg-base argc)))
                                                (if (not unlimited-fuel?) (%vm-sync-fuel-in! vstate))
                                                (if tr (cdr tr) *vm-tier1-fallback-sentinel*))))))
                                     (if (not (eq? t1-res *vm-tier1-fallback-sentinel*))
@@ -1019,7 +1159,9 @@
                                                             (%raw-store! arg-buf 0 (vector-ref stack arg-base))
                                                             (%raw-store! arg-buf 8 (vector-ref stack (+ arg-base 1)))
                                                             (%raw-store! arg-buf 16 (vector-ref stack (+ arg-base 2))))
-                                                           (else (%vm-tier1-store-args! arg-buf stack arg-base argc))))
+                                                           (else (%vm-tier1-store-args! arg-buf stack arg-base argc)))
+                                                         (if (= (vector-length t1-entry) 6)
+                                                             (%vm-tier1-store-caps! arg-buf argc (vector-ref t1-entry 5) (vm-closure-env callee))))
                                                        (if track-t1-stats?
                                                            (begin
                                                              (set-car! *vm-tier1-dispatches* (+ (car *vm-tier1-dispatches*) 1))
@@ -1028,7 +1170,7 @@
                                                        (%jit-call-raw1 (vector-ref t1-entry 0) (vector-ref t1-entry 1)))
                                                      (begin
                                                        (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
-                                                       (let ((av (%vm-tier1-call-alloc-vec t1-entry stack arg-base argc)))
+                                                       (let ((av (%vm-tier1-call-alloc-vec t1-entry stack arg-base argc (vm-closure-env callee))))
                                                          (if (not unlimited-fuel?) (%vm-sync-fuel-in! vstate))
                                                          (if (and track-t1-stats? (not (eq? av *vm-tier1-fallback-sentinel*)))
                                                              (begin
@@ -1050,7 +1192,7 @@
                                                *vm-tier1-fallback-sentinel*)
                                               (else
                                                (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
-                                               (let ((tr (%vm-try-tier1-call cproto stack arg-base argc)))
+                                               (let ((tr (%vm-try-tier1-call callee cproto stack arg-base argc)))
                                                  (if (not unlimited-fuel?) (%vm-sync-fuel-in! vstate))
                                                  (if tr (cdr tr) *vm-tier1-fallback-sentinel*))))))
                                       (if (not (eq? t1-res *vm-tier1-fallback-sentinel*))
@@ -1534,7 +1676,7 @@
              (= (vm-proto-arity proto) 0))
         (let ((t1-res (if (and (car *vm-tier1-promoter*)
                                (not (car *proteus-fuel-limit*)))
-                          (%vm-tier1-host-cb-call proto 0 #f #f #f)
+                          (%vm-tier1-host-cb-call closure proto 0 #f #f #f)
                           *vm-tier1-fallback-sentinel*)))
           (if (not (eq? t1-res *vm-tier1-fallback-sentinel*))
               t1-res
@@ -1548,7 +1690,7 @@
              (= (vm-proto-arity proto) 1))
         (let ((t1-res (if (and (car *vm-tier1-promoter*)
                                (not (car *proteus-fuel-limit*)))
-                          (%vm-tier1-host-cb-call proto 1 a0 #f #f)
+                          (%vm-tier1-host-cb-call closure proto 1 a0 #f #f)
                           *vm-tier1-fallback-sentinel*)))
           (if (not (eq? t1-res *vm-tier1-fallback-sentinel*))
               t1-res
@@ -1562,7 +1704,7 @@
              (= (vm-proto-arity proto) 2))
         (let ((t1-res (if (and (car *vm-tier1-promoter*)
                                (not (car *proteus-fuel-limit*)))
-                          (%vm-tier1-host-cb-call proto 2 a0 a1 #f)
+                          (%vm-tier1-host-cb-call closure proto 2 a0 a1 #f)
                           *vm-tier1-fallback-sentinel*)))
           (if (not (eq? t1-res *vm-tier1-fallback-sentinel*))
               t1-res
@@ -1576,7 +1718,7 @@
              (= (vm-proto-arity proto) 3))
         (let ((t1-res (if (and (car *vm-tier1-promoter*)
                                (not (car *proteus-fuel-limit*)))
-                          (%vm-tier1-host-cb-call proto 3 a0 a1 a2)
+                          (%vm-tier1-host-cb-call closure proto 3 a0 a1 a2)
                           *vm-tier1-fallback-sentinel*)))
           (if (not (eq? t1-res *vm-tier1-fallback-sentinel*))
               t1-res
@@ -1724,6 +1866,8 @@
                  (not (vm-proto-rest? cproto))
                  (= (vm-proto-arity cproto) 0))
             (begin
+              (if (= (vector-length t1) 6)
+                  (%vm-tier1-store-caps! (vector-ref t1 2) 0 (vector-ref t1 5) (vm-closure-env callee)))
               (if (car *vm-tier1-track-stats*)
                   (begin
                     (set-car! *vm-tier1-upcalls* (+ (car *vm-tier1-upcalls*) 1))
@@ -1750,8 +1894,10 @@
                  (not (vector-ref t1 3))
                  (not (vm-proto-rest? cproto))
                  (= (vm-proto-arity cproto) 1))
-            (begin
-              (%raw-store! (vector-ref t1 2) 0 a0)
+            (let ((arg-buf (vector-ref t1 2)))
+              (%raw-store! arg-buf 0 a0)
+              (if (= (vector-length t1) 6)
+                  (%vm-tier1-store-caps! arg-buf 1 (vector-ref t1 5) (vm-closure-env callee)))
               (if (car *vm-tier1-track-stats*)
                   (begin
                     (set-car! *vm-tier1-upcalls* (+ (car *vm-tier1-upcalls*) 1))
@@ -1781,6 +1927,8 @@
             (let ((arg-buf (vector-ref t1 2)))
               (%raw-store! arg-buf 0 a0)
               (%raw-store! arg-buf 8 a1)
+              (if (= (vector-length t1) 6)
+                  (%vm-tier1-store-caps! arg-buf 2 (vector-ref t1 5) (vm-closure-env callee)))
               (if (car *vm-tier1-track-stats*)
                   (begin
                     (set-car! *vm-tier1-upcalls* (+ (car *vm-tier1-upcalls*) 1))
@@ -1811,6 +1959,8 @@
               (%raw-store! arg-buf 0 a0)
               (%raw-store! arg-buf 8 a1)
               (%raw-store! arg-buf 16 a2)
+              (if (= (vector-length t1) 6)
+                  (%vm-tier1-store-caps! arg-buf 3 (vector-ref t1 5) (vm-closure-env callee)))
               (if (car *vm-tier1-track-stats*)
                   (begin
                     (set-car! *vm-tier1-upcalls* (+ (car *vm-tier1-upcalls*) 1))

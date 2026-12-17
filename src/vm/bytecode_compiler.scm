@@ -5,9 +5,9 @@
 ;;; =======================================================================
 
 ;; Compiler state for one lambda / top-level proto:
-;; #(name code-vec-box pc-box consts-rev-box next-const-box arity rest? next-slot-box max-slot-box)
+;; #(name code-vec-box pc-box consts-rev-box next-const-box arity rest? next-slot-box max-slot-box osr-descs-rev-box)
 (define (%vm-make-cstate name arity rest? init-slots)
-  (let ((v (make-vector 9 #f)))
+  (let ((v (make-vector 10 #f)))
     (vector-set! v 0 name)
     (vector-set! v 1 (cons (make-vector 64 0) '()))
     (vector-set! v 2 (cons 0 '()))
@@ -17,7 +17,14 @@
     (vector-set! v 6 (if rest? #t #f))
     (vector-set! v 7 (cons init-slots '()))
     (vector-set! v 8 (cons init-slots '()))
+    (vector-set! v 9 (cons '() '()))
     v))
+
+(define (%vm-cstate-add-osr-desc! cs desc)
+  (let* ((obox (vector-ref cs 9))
+         (cur (car obox)))
+    (if (< (length cur) 16)
+        (set-car! obox (cons desc cur)))))
 
 (define (%vm-cstate-emit! cs val)
   (let* ((vec-box (vector-ref cs 1))
@@ -103,7 +110,11 @@
           (begin
             (vector-set! code-vec i (vector-ref raw-vec i))
             (loop (+ i 1)))))
-    (vm-make-proto proto-name code-vec consts-vec arity rest? num-locals 64)))
+    (let ((proto (vm-make-proto proto-name code-vec consts-vec arity rest? num-locals 64))
+          (osr-rev (car (vector-ref cs 9))))
+      (if (pair? osr-rev)
+          (vm-proto-set-osr-table! proto (list->vector (reverse osr-rev))))
+      proto)))
 
 ;; Lexical lookup: lex is list of frame-alists ((sym . slot) ...)
 ;; Returns (depth . slot) or #f
@@ -1226,15 +1237,86 @@
   (%vm-named-let-tail-seq? lname exprs arity))
 
 (define *vm-tier1-anon-id* (cons 0 '()))
+(define *vm-mutated-lex-vars* (cons '() '()))
 
-(define (%vm-tier1-no-lex-capture? syms lex)
-  (if (null? lex)
-      #t
-      (let loop ((xs syms))
+(define (%vm-merge-syms base extra)
+  (let loop ((xs extra) (acc base))
+    (if (null? xs)
+        acc
+        (let ((s (car xs)))
+          (loop (cdr xs) (if (memq s acc) acc (cons s acc)))))))
+
+(define (%vm-collect-set-vars expr acc)
+  (if (not (pair? expr))
+      acc
+      (let ((h (car expr)))
         (cond
-          ((null? xs) #t)
-          ((%vm-lex-lookup (car xs) lex) #f)
-          (else (loop (cdr xs)))))))
+          ((eq? h 'quote) acc)
+          ((and (eq? h 'set!) (pair? (cdr expr)) (symbol? (cadr expr)))
+           (let ((acc2 (if (memq (cadr expr) acc) acc (cons (cadr expr) acc))))
+             (%vm-collect-set-vars (cddr expr) acc2)))
+          (else
+           (%vm-collect-set-vars (cdr expr) (%vm-collect-set-vars h acc)))))))
+
+(define (%vm-tier1-add-cap spec acc)
+  (let ((sym (car spec)))
+    (let chk ((xs acc))
+      (cond
+        ((null? xs) (cons spec acc))
+        ((eq? (caar xs) sym) acc)
+        (else (chk (cdr xs)))))))
+
+(define (%vm-tier1-partition-captures gvars callees outer-lex mutated-vars)
+  (let gloop ((gs gvars) (caps '()) (rem-g '()))
+    (if (null? gs)
+        (let cloop ((cs callees) (caps2 caps) (rem-c '()) (cap-up? #f))
+          (if (null? cs)
+              (list (reverse caps2) (reverse rem-g) (reverse rem-c) cap-up?)
+              (let* ((sym (car cs))
+                     (loc (%vm-lex-lookup sym outer-lex)))
+                (if loc
+                    (if (memq sym mutated-vars)
+                        #f
+                        (cloop (cdr cs)
+                               (%vm-tier1-add-cap (list sym (car loc) (cdr loc)) caps2)
+                               rem-c
+                               #t))
+                    (cloop (cdr cs) caps2 (cons sym rem-c) cap-up?)))))
+        (let* ((sym (car gs))
+               (loc (%vm-lex-lookup sym outer-lex)))
+          (if loc
+              (if (memq sym mutated-vars)
+                  #f
+                  (gloop (cdr gs)
+                         (%vm-tier1-add-cap (list sym (car loc) (cdr loc)) caps)
+                         rem-g))
+              (gloop (cdr gs) caps (cons sym rem-g)))))))
+
+(define (%vm-tier1-build-meta meta-name params arity body-expr raw-callees outer-lex mutated-vars)
+  (if (not raw-callees)
+      #f
+      (let* ((allocs? (if (memq '%tier1-allocs raw-callees) #t #f))
+             (has-loop? (if (memq '%tier1-loop raw-callees) #t #f))
+             (has-upcall? (if (memq '%tier1-upcall raw-callees) #t #f))
+             (real-callees (%vm-tier1-extract-callees raw-callees))
+             (gvars (%vm-tier1-extract-gvars raw-callees))
+             (part (%vm-tier1-partition-captures gvars real-callees outer-lex mutated-vars)))
+        (if (not part)
+            #f
+            (let* ((cap-specs (car part))
+                   (rem-gvars (cadr part))
+                   (rem-callees (caddr part))
+                   (cap-up? (cadddr part))
+                   (n-caps (length cap-specs)))
+              (if (or (> (+ arity n-caps) 8)
+                      (> (length rem-gvars) 8))
+                  #f
+                  (let ((cap-syms (map (lambda (c) (car c)) cap-specs))
+                        (cap-locs (map (lambda (c) (cons (cadr c) (caddr c))) cap-specs))
+                        (eff-upcall? (or has-upcall? cap-up?))
+                        (eff-allocs? (or allocs? cap-up?)))
+                    (list meta-name params body-expr rem-callees eff-allocs? has-loop?
+                          rem-gvars eff-upcall? cap-syms cap-locs))))))))
 
 (define (%vm-compile-lambda formals body lex glob-env name)
   (let* ((parsed (%vm-parse-formals formals))
@@ -1250,10 +1332,14 @@
                  (loop (cdr ps) (+ i 1) (cons (cons (car ps) i) acc)))))
          (child-lex (cons init-scope lex))
          (norm-body (%vm-normalize-body body glob-env))
-         (saved-loops (car *vm-active-loops*)))
+         (saved-loops (car *vm-active-loops*))
+         (saved-mut (car *vm-mutated-lex-vars*))
+         (cur-mut (%vm-merge-syms saved-mut (%vm-collect-set-vars norm-body '()))))
     (set-car! *vm-active-loops* '())
+    (set-car! *vm-mutated-lex-vars* cur-mut)
     (%vm-compile-seq child-cs norm-body child-lex #t glob-env)
     (set-car! *vm-active-loops* saved-loops)
+    (set-car! *vm-mutated-lex-vars* saved-mut)
     (%vm-cstate-emit! child-cs *vm-op-ret*)
     (let ((proto (%vm-cstate-finish name child-cs)))
       (if (and (not rest-sym)
@@ -1268,17 +1354,11 @@
                                 name))
                  (body-expr (if (= (length norm-body) 1)
                                 (car norm-body)
-                                (cons 'begin norm-body))))
-            (let ((raw-callees (%vm-tier1-collect-callees-ctx body-expr fixed meta-name '() '())))
-              (if raw-callees
-                  (let ((allocs? (if (memq '%tier1-allocs raw-callees) #t #f))
-                        (has-loop? (if (memq '%tier1-loop raw-callees) #t #f))
-                        (has-upcall? (if (memq '%tier1-upcall raw-callees) #t #f))
-                        (real-callees (%vm-tier1-extract-callees raw-callees))
-                        (gvars (%vm-tier1-extract-gvars raw-callees)))
-                    (if (and (%vm-tier1-no-lex-capture? gvars lex)
-                             (%vm-tier1-no-lex-capture? real-callees lex))
-                        (vm-proto-set-tier1-meta! proto (list meta-name fixed body-expr real-callees allocs? has-loop? gvars has-upcall?))))))))
+                                (cons 'begin norm-body)))
+                 (raw-callees (%vm-tier1-collect-callees-ctx body-expr fixed meta-name '() '()))
+                 (meta (%vm-tier1-build-meta meta-name fixed arity body-expr raw-callees lex cur-mut)))
+            (if meta
+                (vm-proto-set-tier1-meta! proto meta))))
       proto)))
 
 (define (%vm-compile-expr cs expr lex tail? glob-env)
@@ -1415,9 +1495,26 @@
                                  (saved-loops (car *vm-active-loops*)))
                             (set-car! *vm-active-loops* (cons (cons lname (cons loop-pc slots)) saved-loops))
                             (%vm-compile-seq cs norm-body new-lex tail? glob-env)
-                            (set-car! *vm-active-loops* saved-loops)
-                            (if (not (%vm-expr-list-has-closure-ctx? norm-body glob-env (%vm-extend-shadows (cons lname vars) sh-cur) #t))
-                                (%vm-cstate-restore-slot! cs slot-mark)))))
+                            (let ((exit-pc (%vm-cstate-pc cs)))
+                              (set-car! *vm-active-loops* saved-loops)
+                              (if (not (%vm-expr-list-has-closure-ctx? norm-body glob-env (%vm-extend-shadows (cons lname vars) sh-cur) #t))
+                                  (%vm-cstate-restore-slot! cs slot-mark))
+                              (let ((n-vars (length vars)))
+                                (if (and (> n-vars 0)
+                                         (<= n-vars 8)
+                                         (let outer-ok? ((ls saved-loops))
+                                           (or (null? ls)
+                                               (and (not (%vm-expr-list-mentions? (caar ls) norm-body))
+                                                    (outer-ok? (cdr ls))))))
+                                    (let* ((body-expr (if (= (length norm-body) 1)
+                                                          (car norm-body)
+                                                          (cons 'begin norm-body)))
+                                           (raw-callees (%vm-tier1-collect-callees-ctx body-expr vars lname '() '()))
+                                           (osr-meta (%vm-tier1-build-meta lname vars n-vars body-expr raw-callees lex (car *vm-mutated-lex-vars*))))
+                                      (if osr-meta
+                                          (let ((cap-locs (list-ref osr-meta 9)))
+                                            (%vm-cstate-add-osr-desc! cs
+                                              (vector loop-pc exit-pc lname vars (list->vector slots) (list->vector cap-locs) osr-meta 0 #f)))))))))))
                       (let ((l-form (list 'letrec
                                           (list (list lname (cons 'lambda (cons vars body))))
                                           (cons lname inits))))
@@ -1784,8 +1881,14 @@
      (error "proteus-vm: unsupported expression" expr))))
 
 (define (vm-compile-form form glob-env)
-  (let ((cs (%vm-make-cstate 'top 0 #f 0)))
-    (%vm-compile-expr cs form '() #t glob-env)
+  (let ((cs (%vm-make-cstate 'top 0 #f 0))
+        (saved-mut (car *vm-mutated-lex-vars*)))
+    (set-car! *vm-mutated-lex-vars* (%vm-merge-syms saved-mut (%vm-collect-set-vars form '())))
+    (guard (ex (else
+                (set-car! *vm-mutated-lex-vars* saved-mut)
+                (raise ex)))
+      (%vm-compile-expr cs form '() #t glob-env))
+    (set-car! *vm-mutated-lex-vars* saved-mut)
     (%vm-cstate-emit! cs *vm-op-halt*)
     (let* ((proto (%vm-cstate-finish 'top cs))
            (vchk (verify-bytecode-proto proto)))
@@ -1794,8 +1897,14 @@
       proto)))
 
 (define (vm-compile-program forms glob-env)
-  (let ((cs (%vm-make-cstate 'program 0 #f 0)))
-    (%vm-compile-seq cs forms '() #t glob-env)
+  (let ((cs (%vm-make-cstate 'program 0 #f 0))
+        (saved-mut (car *vm-mutated-lex-vars*)))
+    (set-car! *vm-mutated-lex-vars* (%vm-merge-syms saved-mut (%vm-collect-set-vars forms '())))
+    (guard (ex (else
+                (set-car! *vm-mutated-lex-vars* saved-mut)
+                (raise ex)))
+      (%vm-compile-seq cs forms '() #t glob-env))
+    (set-car! *vm-mutated-lex-vars* saved-mut)
     (%vm-cstate-emit! cs *vm-op-halt*)
     (let* ((proto (%vm-cstate-finish 'program cs))
            (vchk (verify-bytecode-proto proto)))

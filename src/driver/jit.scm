@@ -1785,6 +1785,10 @@
                   (display code-bytes ep)
                   (display " upcalls=" ep)
                   (display (car *vm-tier1-upcalls*) ep)
+                  (display " osr-promotions=" ep)
+                  (display (car *vm-osr-promotions*) ep)
+                  (display " osr-dispatches=" ep)
+                  (display (car *vm-osr-dispatches*) ep)
                   (newline ep)
                   (let* ((rnames (vm-tier1-reject-names))
                          (rcounts (vm-tier1-reject-counts))
@@ -1815,6 +1819,9 @@
               (lambda (proto)
                 (%cng-promote-vm-proto-tier2! (ensure-sess) proto glob-env))
               #f))
+         (osr-promoter
+          (lambda (osr-desc)
+            (%cng-promote-vm-osr-loop! (ensure-sess) osr-desc glob-env)))
          (ubc-entries
           (if load-ubc
               (guard (ex (else
@@ -1825,6 +1832,7 @@
          (flat (%tiered-flatten-begins forms)))
     (set-car! *vm-tier1-promoter* promoter)
     (set-car! *vm-tier2-promoter* promoter2)
+    (set-car! *vm-osr-promoter* osr-promoter)
     (set-car! *vm-tier1-upcall-glob-env* glob-env)
     (set-car! *vm-tier1-upcall-fuel-box* (cons vm-fuel '()))
     (set-car! *vm-tier1-upcall-has-fuel?* (if vm-fuel #t #f))
@@ -1838,6 +1846,7 @@
                        (%eval-set-foreign-apply-hook! #f)
                        (set-car! *vm-tier1-promoter* #f)
                        (set-car! *vm-tier2-promoter* #f)
+                       (set-car! *vm-osr-promoter* #f)
                        (set-car! *vm-tier1-track-stats* #f)
                        (set-car! *vm-tier1-upcall-glob-env* #f)
                        (set-car! *vm-tier1-upcall-has-fuel?* #f)
@@ -1873,6 +1882,7 @@
       (%eval-set-foreign-apply-hook! #f)
       (set-car! *vm-tier1-promoter* #f)
       (set-car! *vm-tier2-promoter* #f)
+      (set-car! *vm-osr-promoter* #f)
       (set-car! *vm-tier1-track-stats* #f)
       (set-car! *vm-tier1-upcall-glob-env* #f)
       (set-car! *vm-tier1-upcall-has-fuel?* #f)
