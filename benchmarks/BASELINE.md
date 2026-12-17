@@ -733,3 +733,33 @@ graph TD
     1. キャプチャ済みクロージャ昇格とループ OSR により、`meta-missing` 拒否が **`210 → 126`（-40.0%）**・総拒否数が **`302 → 235`（-22.2%）** へさらに減少し、新たに **`161` 個のホット `named-let` ループが OSR 昇格（`309,826` 回ディスパッチ）** された。
     2. 全 `compile_r7rs_expanded` 自己コンパイル出力は Gauche / VM / Tiered 3 者間で SHA-256 `9dec466520c96be2b3d79dd7778f7c8c7de1eba1a0167b4d12353f71f85a5002` の完全一致を維持し、マイクロベンチ 5 課題もすべて DoD 上限以下（対 #1083 で `3.18×〜20.83×`、単発/シーブは Gauche も撃破）を達成した。
     3. 全品質ゲート: `make test_bootstrap_diagnostics`（Group 1–18 `78/78`）・`make test_tiered_tier1_srfi_promotion`（4 モード＋AOT ELF）・`make check_scheme_no_diff`（`0 diff`）・`./bootstrap.sh`（`stage2-modular == stage3-modular` SHA-256 `650e7326e6371290ef124ce0a07924174d75fb4d51bd557b3999f195997463c4`）・`make test_fast`・`make test_r7rs_jit_cng`（`923/923 × 4` + `#1063` 4/4）すべて PASS。
+
+### Issue #1085 完了後再計測（bin/proteus-vm ネイティブ・ジャンプテーブル化 ＆ Direct-Threaded 末尾複製 — `2026-12-17`）
+
+- **対象 Issue**: [Issue #1085](../docs/issues/closed/1000-1499/1085-add-native-jump-table-dispatch-for-proteus-vm.md)
+- **変更箇所**:
+  - [027_desugar_conditionals.scm](../src/frontends/scheme/027_desugar_conditionals.scm): `desugar-case-small-fixnum?` を追加し、`[-2^30, 2^30-1]` の exact small fixnum に対して `(eq? k d)` を生成（inexact `0.0` や bignum は `eqv?` を維持）。
+  - [126_lir_control.scm](../src/lir/126_lir_control.scm): 密 exact-fixnum 分岐鎖を単一 fixnum タグ検査＋`%sar %ret (repr-fixnum-shift)`＋LIR `(%switch %ret def-lbl cases)` へ降格（ゼロスピル版 `lir-compile-int-switch-ex` 含む）。
+  - [140c_x86_layout.scm](../src/backends/x86_64/140c_x86_layout.scm): Scheme モード時に `.section .rodata.<jt-lbl>,"a",@progbits` へ W^X 読み取り専用ジャンプテーブルを出力（C99 `'c-tu` は `.data` のまま不変）。
+  - [143b_x86_peephole_cf.scm](../src/backends/x86_64/143b_x86_peephole_cf.scm): Stage B Direct-Threaded 末尾ディスパッチ複製（`jne`/`jnz`/`ja` 許容・全 73 箇所へ `jmp qword ptr [r11 + rax*8]` を展開）。
+  - [bytecode_vm.scm](../src/vm/bytecode_vm.scm): `%vm-execute-proto-core` の 5〜6 段二分木分岐を 64 命令（`0..63`）＋`(else ...)` のフラットな `(case (vector-ref code pc) ...)` へ刷新。
+- **`bin/proteus-vm --fuel unlimited` マイクロベンチ段階比較（A/B 実測、`2026-12-17`）**:
+
+| Workload | #1084 前 (ms) | Stage A 共有テーブル (ms) | Stage B Direct-Threaded (ms) | Stage B+ Zero-Spill (ms) | vs 変更前 | 備考（#1085 / #1086 境界） |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| **`loop_100m`** | 5,602.19 | 5,443.94 | 5,517.62 | **5,069.04** | **-9.5%** | 残余は [Issue #1086](../docs/issues/1086-optimize-proteus-vm-loop-registers-accumulator-and-superinstructions.md) の 6 引数ループスピル支配 |
+| **`fib_36`** | 5,722.97 | 5,354.35 | 5,438.41 | **4,877.25** | **-14.8%** | DoD `<= 4,900 ms` 達成 |
+| **`sieve_1m_named_let`** | 468.84 | 427.68 | 415.57 | **404.38** | **-13.7%** | `[393.02..415.12]` |
+| **`list_sum_200k`** | 452.29 | 424.41 | 431.95 | **411.13** | **-9.1%** | `[389.84..416.64]` |
+
+- **Suite 2 5-Trial 計測結果（`python3 benchmarks/bench_suite2.py --trials 5 --warmup 1`、Stage B+）**:
+
+| Mode | #1084 Median | #1085 Median | 改善率 | Mean | Min..Max | Peak RSS | vs Gauche | Parity |
+| :--- | ---: | ---: | ---: | ---: | --- | ---: | ---: | :--- |
+| **`proteus-vm`** | 17.527 s | **15.416 s** | **-12.0%** | 15.471 s | 15.323..15.676s | **189.9 MiB** | **1.73x** | **PASS** (SHA-256 `9dec466520c9...`) |
+| **`proteus --mode=tiered` (`th=8192`)** | 14.618 s | **13.482 s** | **-7.8%** | 13.751 s | 13.442..14.749s | 306.9 MiB | **1.51x** | **PASS** (SHA-256 `9dec466520c9...`) |
+| **Gauche `gosh`** | 9.085 s | **8.903 s** | — | 8.916 s | 8.860..9.013s | 206.7 MiB | 1.00x | Reference (`9dec466520c9...`) |
+
+- **アセンブリ検証 ＆ 品質ゲートサマリー**:
+  - `build/proteus_vm.s`（`proteus_fn__pctvm_execute_proto_core`）に `.section .rodata..L_jt_0,"a",@progbits`（64 `.quad` エントリ）および **73 箇所** の Direct-Threaded 11 命令ディスパッチ（`and r10d, 3` / `jne` / `sar rax, 2` / `cmp rax, 63` / `ja` / `lea r11, [rip + .L_jt_0]` / `jmp qword ptr [r11 + rax*8]`）を確認（従来の `op` スタックスピルおよび 5〜6 段二分木比較は完全消滅）。
+  - 全品質ゲート: `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability check_scheme_no_diff`（`0 diff`）・`./bootstrap.sh`（`stage2-modular == stage3-modular` SHA-256 `2a420b6b66990e5b23c03d4ceecde45aa42975595e79d3d5b8769e3755ffcd4e`）・`make test_bytecode_vm`（4/4）・`make test_bootstrap_diagnostics`（Group 1–19 **82/82**）・`make test_tiered_tier1_srfi_promotion`・`make test_c`・`make test_fast`（`test_126_lir_control.scm` 15/15 含む）・`make test_r7rs_jit_cng`（`923/923 × 4` + `#1063` 4/4）すべて PASS。

@@ -799,19 +799,14 @@
                       (code (vm-proto-code proto))
                       (loc-base (if stack-args? 0 -1))
                       (pc 0))
-      (let ((op (vector-ref code pc)))
-        (if (< op 32)
-            (if (< op 16)
-            (if (< op 8)
-                (if (< op 4)
-                    (cond
-                      ;; 0: CONST [const-idx]
-                      ((= op 0)
+      (case (vector-ref code pc)
+        ;; 0: CONST [const-idx]
+        ((0)
                        (vector-set! stack sp
                                     (vector-ref (vector-ref vstate 1) (vector-ref code (+ pc 1))))
                        (loop (+ sp 1) fp stack code loc-base (+ pc 2)))
                       ;; 1: LREF [depth slot]
-                      ((= op 1)
+                      ((1)
                        (let ((depth (vector-ref code (+ pc 1)))
                              (slot (vector-ref code (+ pc 2))))
                          (vector-set! stack sp
@@ -822,7 +817,7 @@
                                           (%vm-env-walk-ref (vector-ref vstate 3) depth slot)))
                          (loop (+ sp 1) fp stack code loc-base (+ pc 3))))
                       ;; 2: LSET [depth slot]
-                      ((= op 2)
+                      ((2)
                        (let ((depth (vector-ref code (+ pc 1)))
                              (slot (vector-ref code (+ pc 2)))
                              (val (vector-ref stack (- sp 1))))
@@ -833,16 +828,15 @@
                              (%vm-env-walk-set! (vector-ref vstate 3) depth slot val))
                          (loop sp fp stack code loc-base (+ pc 3))))
                       ;; 3: LREF0 [slot]
-                      (else
+                      ((3)
                        (let ((slot (vector-ref code (+ pc 1))))
                          (vector-set! stack sp
                                       (if (>= loc-base 0)
                                           (vector-ref stack (+ loc-base slot))
                                           (vector-ref (car (vector-ref vstate 3)) slot)))
-                         (loop (+ sp 1) fp stack code loc-base (+ pc 2)))))
-                    (cond
+                         (loop (+ sp 1) fp stack code loc-base (+ pc 2))))
                       ;; 4: LSET0 [slot]
-                      ((= op 4)
+                      ((4)
                        (let ((slot (vector-ref code (+ pc 1)))
                              (val (vector-ref stack (- sp 1))))
                          (if (>= loc-base 0)
@@ -850,7 +844,7 @@
                              (vector-set! (car (vector-ref vstate 3)) slot val))
                          (loop sp fp stack code loc-base (+ pc 2))))
                       ;; 5: GREF [const-idx]
-                      ((= op 5)
+                      ((5)
                        (let* ((ci (vector-ref code (+ pc 1)))
                               (gcache (vector-ref vstate 2))
                               (cached (vector-ref gcache ci)))
@@ -860,7 +854,7 @@
                                           (%vm-gref-miss! vstate ci glob-env)))
                          (loop (+ sp 1) fp stack code loc-base (+ pc 2))))
                       ;; 6: GSET [const-idx]
-                      ((= op 6)
+                      ((6)
                        (let* ((ci (vector-ref code (+ pc 1)))
                               (sym (vector-ref (vector-ref vstate 1) ci))
                               (val (vector-ref stack (- sp 1))))
@@ -869,7 +863,7 @@
                          (%r7rs-env-set! glob-env sym val)
                          (loop sp fp stack code loc-base (+ pc 2))))
                       ;; 7: GDEF [const-idx]
-                      (else
+                      ((7)
                        (let* ((ci (vector-ref code (+ pc 1)))
                               (sym (vector-ref (vector-ref vstate 1) ci))
                               (val (vector-ref stack (- sp 1))))
@@ -877,14 +871,12 @@
                                   (%r7rs-env-find-cell glob-env sym))
                              (%vm-tier1-invalidate-transitive!))
                          (%r7rs-env-define! glob-env sym val)
-                         (loop sp fp stack code loc-base (+ pc 2))))))
-                (if (< op 12)
-                    (cond
+                         (loop sp fp stack code loc-base (+ pc 2))))
                       ;; 8: POP
-                      ((= op 8)
+                      ((8)
                        (loop (- sp 1) fp stack code loc-base (+ pc 1)))
                       ;; 9: JMP [target-pc]
-                      ((= op 9)
+                      ((9)
                        (let ((tgt (vector-ref code (+ pc 1))))
                          (if (<= tgt pc)
                              (begin
@@ -909,7 +901,7 @@
                                        (loop sp fp stack code loc-base tgt)))))
                              (loop sp fp stack code loc-base tgt))))
                       ;; 10: JMPF [target-pc]
-                      ((= op 10)
+                      ((10)
                        (let ((v (vector-ref stack (- sp 1))))
                          (if v
                              (loop (- sp 1) fp stack code loc-base (+ pc 2))
@@ -926,13 +918,12 @@
                                                      (vector-set! vstate 5 f))))))))
                                (loop (- sp 1) fp stack code loc-base tgt)))))
                       ;; 11: CLOSURE [const-idx]
-                      (else
+                      ((11)
                        (let ((cproto (vector-ref (vector-ref vstate 1) (vector-ref code (+ pc 1)))))
                          (vector-set! stack sp (vm-make-closure cproto (vector-ref vstate 3)))
-                         (loop (+ sp 1) fp stack code loc-base (+ pc 2)))))
-                    (cond
+                         (loop (+ sp 1) fp stack code loc-base (+ pc 2))))
                       ;; 12: CALL [argc]
-                      ((= op 12)
+                      ((12)
                        (let ((t (+ (vector-ref gc-tick-box 0) 1)))
                          (if (>= t 65536)
                              (begin
@@ -1110,7 +1101,7 @@
                            (else
                             (error "proteus-vm: attempt to call non-procedure" callee)))))
                       ;; 13: TAILCALL [argc]
-                      ((= op 13)
+                      ((13)
                        (%vm-consume-request-fuel!)
                        (if (not unlimited-fuel?)
                            (let ((cur-f (vector-ref vstate 5)))
@@ -1315,7 +1306,7 @@
                            (else
                             (error "proteus-vm: attempt to tail-call non-procedure" callee)))))
                       ;; 14: RET
-                      ((= op 14)
+                      ((14)
                        (let ((res (vector-ref stack (- sp 1))))
                          (if (= fp 0)
                              (begin
@@ -1340,98 +1331,91 @@
                                (vector-set! stack ret-base res)
                                (loop (+ ret-base 1) (- fp 1) stack pcode ploc rpc)))))
                       ;; 15: HALT
-                      (else
+                      ((15)
                        (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
-                       (if (> sp 0) (vector-ref stack (- sp 1)) (if #f #f))))))
-            (if (< op 24)
-                (if (< op 20)
-                    (cond
+                       (if (> sp 0) (vector-ref stack (- sp 1)) (if #f #f)))
                       ;; 16: ADD2
-                      ((= op 16)
+                      ((16)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (+ a b))
                          (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 17: SUB2
-                      ((= op 17)
+                      ((17)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (- a b))
                          (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 18: MUL2
-                      ((= op 18)
+                      ((18)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (* a b))
                          (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 19: LT2
-                      (else
+                      ((19)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (< a b))
-                         (loop (- sp 1) fp stack code loc-base (+ pc 1)))))
-                    (cond
+                         (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 20: LE2
-                      ((= op 20)
+                      ((20)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (<= a b))
                          (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 21: GT2
-                      ((= op 21)
+                      ((21)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (> a b))
                          (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 22: GE2
-                      ((= op 22)
+                      ((22)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (>= a b))
                          (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 23: NUM-EQ2
-                      (else
+                      ((23)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (= a b))
-                         (loop (- sp 1) fp stack code loc-base (+ pc 1))))))
-                (if (< op 28)
-                    (cond
+                         (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 24: CONS
-                      ((= op 24)
+                      ((24)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (cons a b))
                          (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 25: CAR
-                      ((= op 25)
+                      ((25)
                        (vector-set! stack (- sp 1) (car (vector-ref stack (- sp 1))))
                        (loop sp fp stack code loc-base (+ pc 1)))
                       ;; 26: CDR
-                      ((= op 26)
+                      ((26)
                        (vector-set! stack (- sp 1) (cdr (vector-ref stack (- sp 1))))
                        (loop sp fp stack code loc-base (+ pc 1)))
                       ;; 27: NULLP
-                      (else
+                      ((27)
                        (vector-set! stack (- sp 1) (null? (vector-ref stack (- sp 1))))
-                       (loop sp fp stack code loc-base (+ pc 1))))
-                    (cond
+                       (loop sp fp stack code loc-base (+ pc 1)))
                       ;; 28: PAIRP
-                      ((= op 28)
+                      ((28)
                        (vector-set! stack (- sp 1) (pair? (vector-ref stack (- sp 1))))
                        (loop sp fp stack code loc-base (+ pc 1)))
                       ;; 29: NOT
-                      ((= op 29)
+                      ((29)
                        (vector-set! stack (- sp 1) (not (vector-ref stack (- sp 1))))
                        (loop sp fp stack code loc-base (+ pc 1)))
                       ;; 30: EQP
-                      ((= op 30)
+                      ((30)
                        (let ((b (vector-ref stack (- sp 1)))
                              (a (vector-ref stack (- sp 2))))
                          (vector-set! stack (- sp 2) (eq? a b))
                          (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                       ;; 31: PRIM [prim-id argc]
-                      ((= op 31)
+                      ((31)
                        (let* ((pid (vector-ref code (+ pc 1)))
                               (argc (vector-ref code (+ pc 2)))
                               (arg-base (- sp argc))
@@ -1458,77 +1442,67 @@
                            (if (not unlimited-fuel?) (%vm-sync-fuel-in! vstate))
                            (vector-set! stack arg-base res)
                            (loop (+ arg-base 1) fp stack code loc-base (+ pc 3)))))
-                      (else
-                       (error "proteus-vm: illegal opcode in runtime dispatch" op))))))
-            ;; Extended Compiler-Hot Superinstructions (32..63, #1079)
-            (if (< op 48)
-                (if (< op 40)
-                    (if (< op 36)
-                        (cond
+                          ;; Extended Compiler-Hot Superinstructions (32..63, #1079)
                           ;; 32: CADR
-                          ((= op 32)
+                          ((32)
                            (vector-set! stack (- sp 1) (cadr (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 33: CDDR
-                          ((= op 33)
+                          ((33)
                            (vector-set! stack (- sp 1) (cddr (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 34: CAAR
-                          ((= op 34)
+                          ((34)
                            (vector-set! stack (- sp 1) (caar (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 35: CDAR
-                          (else
+                          ((35)
                            (vector-set! stack (- sp 1) (cdar (vector-ref stack (- sp 1))))
-                           (loop sp fp stack code loc-base (+ pc 1))))
-                        (cond
+                           (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 36: CADDR
-                          ((= op 36)
+                          ((36)
                            (vector-set! stack (- sp 1) (caddr (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 37: CADDDR
-                          ((= op 37)
+                          ((37)
                            (vector-set! stack (- sp 1) (cadddr (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 38: SYMBOLP
-                          ((= op 38)
+                          ((38)
                            (vector-set! stack (- sp 1) (symbol? (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 39: STRINGP
-                          (else
+                          ((39)
                            (vector-set! stack (- sp 1) (string? (vector-ref stack (- sp 1))))
-                           (loop sp fp stack code loc-base (+ pc 1)))))
-                    (if (< op 44)
-                        (cond
+                           (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 40: VECTORP
-                          ((= op 40)
+                          ((40)
                            (vector-set! stack (- sp 1) (vector? (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 41: INTEGERP
-                          ((= op 41)
+                          ((41)
                            (vector-set! stack (- sp 1) (integer? (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 42: MEMQ
-                          ((= op 42)
+                          ((42)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (memq a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 43: ASSQ
-                          (else
+                          ((43)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (assq a b))
-                             (loop (- sp 1) fp stack code loc-base (+ pc 1)))))
-                        (cond
+                             (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 44: VECTOR-REF
-                          ((= op 44)
+                          ((44)
                            (let ((i (vector-ref stack (- sp 1)))
                                  (v (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (vector-ref v i))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 45: VECTOR-SET!
-                          ((= op 45)
+                          ((45)
                            (let ((val (vector-ref stack (- sp 1)))
                                  (i (vector-ref stack (- sp 2)))
                                  (v (vector-ref stack (- sp 3))))
@@ -1536,49 +1510,45 @@
                              (vector-set! stack (- sp 3) (if #f #f))
                              (loop (- sp 2) fp stack code loc-base (+ pc 1))))
                           ;; 46: STRING=?
-                          ((= op 46)
+                          ((46)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (string=? a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 47: SET-CAR!
-                          (else
+                          ((47)
                            (let ((val (vector-ref stack (- sp 1)))
                                  (p (vector-ref stack (- sp 2))))
                              (set-car! p val)
                              (vector-set! stack (- sp 2) (if #f #f))
-                             (loop (- sp 1) fp stack code loc-base (+ pc 1)))))))
-                (if (< op 56)
-                    (if (< op 52)
-                        (cond
+                             (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 48: SET-CDR!
-                          ((= op 48)
+                          ((48)
                            (let ((val (vector-ref stack (- sp 1)))
                                  (p (vector-ref stack (- sp 2))))
                              (set-cdr! p val)
                              (vector-set! stack (- sp 2) (if #f #f))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 49: LIST-REF
-                          ((= op 49)
+                          ((49)
                            (let ((i (vector-ref stack (- sp 1)))
                                  (xs (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (list-ref xs i))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 50: EQUALP
-                          ((= op 50)
+                          ((50)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (%eval-equal? a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 51: STR-APPEND2
-                          (else
+                          ((51)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (string-append2 a b))
-                             (loop (- sp 1) fp stack code loc-base (+ pc 1)))))
-                        (cond
+                             (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 52: LIST [argc]
-                          ((= op 52)
+                          ((52)
                            (let* ((argc (vector-ref code (+ pc 1)))
                                   (arg-base (- sp argc)))
                              (if (< arg-base 0)
@@ -1590,23 +1560,21 @@
                                (vector-set! stack arg-base res)
                                (loop (+ arg-base 1) fp stack code loc-base (+ pc 2)))))
                           ;; 53: LENGTH
-                          ((= op 53)
+                          ((53)
                            (vector-set! stack (- sp 1) (length (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 54: REVERSE
-                          ((= op 54)
+                          ((54)
                            (vector-set! stack (- sp 1) (reverse (vector-ref stack (- sp 1))))
                            (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 55: APPEND2
-                          (else
+                          ((55)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (append a b))
-                             (loop (- sp 1) fp stack code loc-base (+ pc 1))))))
-                    (if (< op 60)
-                        (cond
+                             (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 56: LSET0-POP [slot]
-                          ((= op 56)
+                          ((56)
                            (let ((slot (vector-ref code (+ pc 1)))
                                  (val (vector-ref stack (- sp 1))))
                              (if (>= loc-base 0)
@@ -1614,48 +1582,47 @@
                                  (vector-set! (car (vector-ref vstate 3)) slot val))
                              (loop (- sp 1) fp stack code loc-base (+ pc 2))))
                           ;; 57: BITWISE-AND2
-                          ((= op 57)
+                          ((57)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (bitwise-and a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 58: BITWISE-IOR2
-                          ((= op 58)
+                          ((58)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (bitwise-ior a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 59: VECTOR-LENGTH
-                          (else
+                          ((59)
                            (vector-set! stack (- sp 1) (vector-length (vector-ref stack (- sp 1))))
-                           (loop sp fp stack code loc-base (+ pc 1))))
-                        (cond
+                           (loop sp fp stack code loc-base (+ pc 1)))
                           ;; 60: ASSV
-                          ((= op 60)
+                          ((60)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (assv a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 61: MEMV
-                          ((= op 61)
+                          ((61)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (memv a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 62: QUOTIENT
-                          ((= op 62)
+                          ((62)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (quotient a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           ;; 63: MODULO
-                          ((= op 63)
+                          ((63)
                            (let ((b (vector-ref stack (- sp 1)))
                                  (a (vector-ref stack (- sp 2))))
                              (vector-set! stack (- sp 2) (modulo a b))
                              (loop (- sp 1) fp stack code loc-base (+ pc 1))))
                           (else
-                           (error "proteus-vm: illegal opcode in runtime dispatch" op)))))))))))
+                           (error "proteus-vm: illegal opcode in runtime dispatch" (vector-ref code pc)))))))
       (if (and stack-args? (> num-locals 0))
           (%vm-clear-stack-range! init-stack 0 num-locals))
       (%vm-release-buf! buf-entry init-stack (vector-ref vstate 4))

@@ -1265,6 +1265,123 @@ if [ "$g18_fuel_rc" -ne 0 ] && \
 fi
 assert_true "fuel limit abort, with-fuel-limit, and guard/raise unwind OSR loops cleanly" "$g18_fuel_exn_ok"
 
+echo ""
+echo "--- Group 19: Native Jump Table Dispatch for proteus-vm & Dense R7RS case (#1085) ---"
+G19_DIR="$TEST_TMP/g19"
+mkdir -p "$G19_DIR"
+
+# 19.1 Verify proteus_vm.s emits read-only .rodata jump table and direct-threaded indirect jmp
+g19_asm_ok=1
+if [ -f "$PROTEUS_DIR/build/proteus_vm.s" ]; then
+    g19_asm_ok=0
+    g19_jt_cnt="$(grep -c 'jmp qword ptr \[r11 +' "$PROTEUS_DIR/build/proteus_vm.s" || true)"
+    if grep -q '    \.section \.rodata\.\.L_jt_' "$PROTEUS_DIR/build/proteus_vm.s" && [ "$g19_jt_cnt" -ge 50 ]; then
+        g19_asm_ok=1
+    fi
+fi
+assert_true "build/proteus_vm.s emits .rodata..L_jt_* jump table and >=50 direct-threaded indirect jmps" "$g19_asm_ok"
+
+# 19.2 Dense R7RS integer case parity across VM, Tiered, CNG, .ucng, --target-elf, --emit-obj, and -b c
+cat << 'EOF' > "$G19_DIR/dense_case.scm"
+(define (classify x)
+  (case x
+    ((0) 100)
+    ((1) 101)
+    ((2 3) 230)
+    ((2) 9999)
+    ((4) 104)
+    ((5) 105)
+    ((6) 106)
+    ((7) 107)
+    ((8) 108)
+    ((9) 109)
+    ((10) 110)
+    ((11) 111)
+    ((12 13) 250)
+    ((14) 114)
+    ((15) 115)
+    (else -7)))
+(display (list (classify 0) (classify 2) (classify 3) (classify 7)
+               (classify 12) (classify 15) (classify -1) (classify 99)
+               (classify 0.0) (classify 100000000000000000000)
+               (classify 'foo) (classify #f) (classify "0")))
+(newline)
+EOF
+g19_expected="(100 230 230 107 250 115 -7 -7 -7 -7 -7 -7 -7)"
+g19_vm_out="$("$PROTEUS_DIR/bin/proteus-vm" "$G19_DIR/dense_case.scm")"
+g19_tiered_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered "$G19_DIR/dense_case.scm")"
+g19_cng_out="$("$PROTEUS_DIR/bin/proteus-cng" "$G19_DIR/dense_case.scm")"
+"$PROTEUS_DIR/bin/proteus-cng" --emit-ucng "$G19_DIR/dense_case.ucng" "$G19_DIR/dense_case.scm" >/dev/null
+g19_ucng_out="$("$PROTEUS_DIR/bin/proteus-cng" --load-ucng "$G19_DIR/dense_case.ucng")"
+"$PROTEUS_DIR/build/proteus-modular" --target-elf "$G19_DIR/dense_case.scm" -o "$G19_DIR/dense_case_elf"
+g19_elf_out="$("$G19_DIR/dense_case_elf")"
+"$PROTEUS_DIR/build/proteus-modular" --emit-obj "$G19_DIR/dense_case.scm" -o "$G19_DIR/dense_case.o"
+ld -m elf_x86_64 -static --gc-sections "$G19_DIR/dense_case.o" "$PROTEUS_DIR/build/proteus_stdlib.o" -o "$G19_DIR/dense_case_obj_bin"
+g19_obj_out="$("$G19_DIR/dense_case_obj_bin")"
+g19_parity_ok=0
+if [ "$g19_vm_out" = "$g19_expected" ] && \
+   [ "$g19_tiered_out" = "$g19_expected" ] && \
+   [ "$g19_cng_out" = "$g19_expected" ] && \
+   [ "$g19_ucng_out" = "$g19_expected" ] && \
+   [ "$g19_elf_out" = "$g19_expected" ] && \
+   [ "$g19_obj_out" = "$g19_expected" ]; then
+    g19_parity_ok=1
+fi
+assert_true "dense 16-arm R7RS case matches across vm, tiered, cng, .ucng, --target-elf, and --emit-obj" "$g19_parity_ok"
+
+cat << 'EOF' > "$G19_DIR/dense_case_c.scm"
+(define (classify x)
+  (case x
+    ((0) 11) ((1) 13) ((2 3) 23) ((2) 999) ((4) 17) ((5) 19) ((6) 29) ((7) 31)
+    ((8) 37) ((9) 41) ((10) 43) ((11) 47) ((12 13) 53) ((14) 59) ((15) 61)
+    (else 7)))
+(let ((res (+ (classify 0)
+              (+ (classify 2)
+                 (+ (classify 12)
+                    (+ (classify -1)
+                       (+ (classify 99)
+                          (+ (classify 'foo) (classify #f)))))))))
+  (write-char (integer->char (- res 50))))
+EOF
+g19_c_ok=0
+"$PROTEUS_DIR/build/proteus-modular" -b c "$G19_DIR/dense_case_c.scm" -o "$G19_DIR/dense_case.c"
+CC_BIN="${CC:-cc}"
+if "$CC_BIN" -std=c99 -O2 "$G19_DIR/dense_case.c" -o "$G19_DIR/dense_case_c_bin" 2>/dev/null; then
+    g19_c_out="$("$G19_DIR/dense_case_c_bin")"
+    g19_c_vm_out="$("$PROTEUS_DIR/bin/proteus-vm" "$G19_DIR/dense_case_c.scm")"
+    if [ "$g19_c_out" = "A" ] && [ "$g19_c_vm_out" = "A" ]; then
+        g19_c_ok=1
+    fi
+fi
+assert_true "dense 16-arm R7RS case parity holds on C99 backend (-b c) vs bin/proteus-vm" "$g19_c_ok"
+
+# 19.3 Out-of-range (64) and negative (-1) VM opcodes in tampered .ubc fail closed
+cat << 'EOF' > "$G19_DIR/ubc_base.scm"
+(display (+ 20 22))
+EOF
+"$PROTEUS_DIR/bin/proteus-vm" --emit-ubc "$G19_DIR/ubc_base.ubc" "$G19_DIR/ubc_base.scm" >/dev/null
+python3 - << EOF
+s = open("$G19_DIR/ubc_base.ubc").read()
+i = s.find("(p ")
+j = s.find("#(", i)
+open("$G19_DIR/ubc_neg.ubc", "w").write(s[:j+2] + "-1 " + s[j+2:])
+open("$G19_DIR/ubc_hi.ubc", "w").write(s[:j+2] + "64 " + s[j+2:])
+EOF
+g19_neg_rc=0
+set +e
+"$PROTEUS_DIR/bin/proteus-vm" --load-ubc "$G19_DIR/ubc_neg.ubc" > "$G19_DIR/ubc_neg.out" 2> "$G19_DIR/ubc_neg.err"
+g19_neg_rc=$?
+g19_hi_rc=0
+"$PROTEUS_DIR/bin/proteus-vm" --load-ubc "$G19_DIR/ubc_hi.ubc" > "$G19_DIR/ubc_hi.out" 2> "$G19_DIR/ubc_hi.err"
+g19_hi_rc=$?
+set -e
+g19_tamper_ok=0
+if [ "$g19_neg_rc" -ne 0 ] && [ "$g19_hi_rc" -ne 0 ] && \
+   [ ! -s "$G19_DIR/ubc_neg.out" ] && [ ! -s "$G19_DIR/ubc_hi.out" ]; then
+    g19_tamper_ok=1
+fi
+assert_true "negative (-1) and out-of-range (64) VM opcodes in .ubc fail closed" "$g19_tamper_ok"
+
 # Cleanup temporary test files
 rm -rf "$TEST_TMP"
 

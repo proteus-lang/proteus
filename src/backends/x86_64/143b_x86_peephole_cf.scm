@@ -404,7 +404,7 @@
                  #f))
             ((or (not (pair? i0))
                  (memq (car i0) '(%label jmp ret))
-                 (and (eq? (car i0) 'jcc) (not (eq? (cadr i0) 'ja)))
+                 (and (eq? (car i0) 'jcc) (not (memq (cadr i0) '(ja jne jnz))))
                  (and (eq? (car i0) '%raw-asm) (string? (cadr i0))
                       (string-starts-with? (cadr i0) "    call ")))
              #f)
@@ -424,7 +424,9 @@
       (else (loop (cdr xs))))))
 
 (define (x86-thread-switch-dispatch-insts insts)
-  (if (or (null? insts) (not (eq? (car *backend-gc-mode*) 'c-tu)))
+  (if (or (null? insts)
+          (and (not (eq? (car *backend-gc-mode*) 'c-tu))
+               (null? (car *x86-switch-jump-tables*))))
       insts
       (let* ((jmp-counts
               (let loop ((xs insts) (counts '()))

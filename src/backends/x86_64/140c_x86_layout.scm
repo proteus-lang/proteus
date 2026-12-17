@@ -746,20 +746,37 @@
 
 (define (emit-x86-switch-jump-tables-list! jts)
   (if (pair? jts)
-      (begin
-        (emit "    .data")
-        (emit "    .p2align 3")
-        (for-each
-         (lambda (jt)
-           (let* ((jt-lbl (asm-label->str (list-ref jt 0)))
-                  (targets (list-ref jt 2)))
-             (emit (string-append jt-lbl ":"))
-             (for-each
-              (lambda (t)
-                (emit (string-append "    .quad " (asm-label->str t))))
-              targets)))
-         jts)
-        (emit "    .text"))))
+      (if (eq? (car *backend-gc-mode*) 'c-tu)
+          (begin
+            (emit "    .data")
+            (emit "    .p2align 3")
+            (for-each
+             (lambda (jt)
+               (let* ((jt-lbl (asm-label->str (list-ref jt 0)))
+                      (targets (list-ref jt 2)))
+                 (emit (string-append jt-lbl ":"))
+                 (for-each
+                  (lambda (t)
+                    (emit (string-append "    .quad " (asm-label->str t))))
+                  targets)))
+             jts)
+            (emit "    .text"))
+          (begin
+            (for-each
+             (lambda (jt)
+               (let* ((jt-lbl (asm-label->str (list-ref jt 0)))
+                      (targets (list-ref jt 2)))
+                 ;; Per-table read-only .rodata subsection for Scheme mode:
+                 ;; enforces W^X (CWE-123) and lets ld --gc-sections drop unused tables cleanly.
+                 (emit (string-append "    .section .rodata." jt-lbl ",\"a\",@progbits"))
+                 (emit "    .p2align 3")
+                 (emit (string-append jt-lbl ":"))
+                 (for-each
+                  (lambda (t)
+                    (emit (string-append "    .quad " (asm-label->str t))))
+                  targets)))
+             jts)
+            (emit "    .text")))))
 
 (define (emit-x86-fn-switch-jump-tables! fn-sym)
   (let loop ((xs (reverse (car *x86-switch-jump-tables*))) (acc '()))

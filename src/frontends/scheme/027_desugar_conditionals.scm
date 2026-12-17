@@ -41,22 +41,34 @@
                  (cons 'begin (cdr c))
                  (desugar-cond (cdr clauses))))))))
 
+(define (desugar-case-small-fixnum? d)
+  (and (integer? d)
+       (eqv? (- d d) 0)
+       (>= d -1073741824)
+       (<= d 1073741823)))
+
 (define (desugar-case-test k-var datum-list)
   (cond
     ((null? datum-list) #f)
     ((not (pair? datum-list))
-     (list 'eqv? k-var (list 'quote datum-list)))
+     (list (if (desugar-case-small-fixnum? datum-list) 'eq? 'eqv?)
+           k-var (list 'quote datum-list)))
     ((null? (cdr datum-list))
-     (list 'eqv? k-var (list 'quote (car datum-list))))
+     (let ((d (car datum-list)))
+       (list (if (desugar-case-small-fixnum? d) 'eq? 'eqv?)
+             k-var (list 'quote d))))
     (else
-     ;; Emit direct nested (if (eqv? ...) #t ...) instead of (or ...) so case-tests
+     ;; Emit direct nested (if (eq?/eqv? ...) #t ...) instead of (or ...) so case-tests
      ;; do not generate per-arm let/or_tmp wrappers or temporary stack spills.
      (let loop ((ds datum-list))
-       (if (null? (cdr ds))
-           (list 'eqv? k-var (list 'quote (car ds)))
-           (list 'if (list 'eqv? k-var (list 'quote (car ds)))
-                 #t
-                 (loop (cdr ds))))))))
+       (let ((d (car ds)))
+         (if (null? (cdr ds))
+             (list (if (desugar-case-small-fixnum? d) 'eq? 'eqv?)
+                   k-var (list 'quote d))
+             (list 'if (list (if (desugar-case-small-fixnum? d) 'eq? 'eqv?)
+                             k-var (list 'quote d))
+                   #t
+                   (loop (cdr ds)))))))))
 
 (define (desugar-case key clauses)
   (let ((k-var (unique-symbol "case_key_")))
