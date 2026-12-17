@@ -565,6 +565,9 @@
 (define (http-serve-concurrent port-arg handler max-conns max-active)
   (tcp-serve-concurrent port-arg (lambda (peer) (%http-serve-connection peer handler)) max-conns max-active))
 
+(define (http-serve-concurrent-workers port-arg handler max-conns max-active workers)
+  (tcp-serve-concurrent-workers port-arg (lambda (peer) (%http-serve-connection peer handler)) max-conns max-active workers))
+
 (define (run-http-server-cli handler)
   (run-tcp-seq-cli (lambda (peer) (%http-serve-connection peer handler))))
 

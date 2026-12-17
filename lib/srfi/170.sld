@@ -35,6 +35,15 @@
     delete-directory
     current-directory
     pid
+    *sigint*
+    *sigkill*
+    *sigterm*
+    *sigchld*
+    *wnohang*
+    parent-pid
+    process-fork
+    process-waitpid
+    process-kill
     posix-time
     monotonic-time
     sleep-nanoseconds)

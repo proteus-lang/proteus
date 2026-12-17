@@ -13,6 +13,8 @@
     (cons 'tcp-pipe! tcp-pipe!)
     (cons 'tcp-serve-seq tcp-serve-seq)
     (cons 'tcp-serve-concurrent tcp-serve-concurrent)
+    (cons 'tcp-serve-concurrent-workers tcp-serve-concurrent-workers)
+    (cons 'tcp-set-worker-init-hook! (lambda (fn) (tcp-set-worker-init-hook! fn)))
     (cons 'run-tcp-seq-cli run-tcp-seq-cli)
     (cons 'run-tcp-concurrent-cli run-tcp-concurrent-cli)))
 
@@ -22,6 +24,7 @@
   (list
     (cons 'http-serve-seq http-serve-seq)
     (cons 'http-serve-concurrent http-serve-concurrent)
+    (cons 'http-serve-concurrent-workers http-serve-concurrent-workers)
     (cons 'run-http-server-cli run-http-server-cli)
     (cons 'run-http-concurrent-cli run-http-concurrent-cli)
     (cons 'http-route http-route)

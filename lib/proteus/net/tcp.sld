@@ -13,6 +13,8 @@
     tcp-pipe!
     tcp-serve-seq
     tcp-serve-concurrent
+    tcp-serve-concurrent-workers
+    tcp-set-worker-init-hook!
     run-tcp-seq-cli
     run-tcp-concurrent-cli)
   (import
@@ -20,5 +22,6 @@
     (scheme write)
     (scheme process-context)
     (srfi 18)
-    (srfi 106))
+    (srfi 106)
+    (srfi 170))
   (include "tcp_impl.scm"))

@@ -797,7 +797,12 @@
    (define *sys-getrandom* 278)
    (define *sys-epoll-create1* 20)
    (define *sys-epoll-ctl* 21)
-   (define *sys-epoll-pwait* 22))
+   (define *sys-epoll-pwait* 22)
+   (define *sys-kill* 129)
+   (define *sys-getppid* 173)
+   (define *sys-prctl* 167)
+   (define *sys-rt-sigprocmask* 135)
+   (define *sys-signalfd4* 74))
   (else
    (define *sys-poll* 7)  ; poll syscall on x86_64
    (define *sys-socket* 41)
@@ -829,7 +834,12 @@
    (define *sys-getrandom* 318)
    (define *sys-epoll-create1* 291)
    (define *sys-epoll-ctl* 233)
-   (define *sys-epoll-pwait* 281)))
+   (define *sys-epoll-pwait* 281)
+   (define *sys-kill* 62)
+   (define *sys-getppid* 110)
+   (define *sys-prctl* 157)
+   (define *sys-rt-sigprocmask* 14)
+   (define *sys-signalfd4* 289)))
 
 (define (sys-fd-ready? fd)
   (if (< fd 0)
@@ -1006,6 +1016,51 @@
 (define (sys-epoll-pwait epfd events maxevents timeout-ms)
   (let ((eptr (%posix-buf-ptr events)))
     (%to-fixnum (%raw-syscall (%to-raw *sys-epoll-pwait*) (%to-raw epfd) eptr (%to-raw maxevents) (%to-raw timeout-ms) 0 0))))
+
+;;; -----------------------------------------------------------------------
+;;; §6.14 / Issue #1131 Process Supervision, PR_SET_PDEATHSIG & signalfd4
+;;; -----------------------------------------------------------------------
+
+(define (sys-kill pid sig)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-kill*) (%to-raw pid) (%to-raw sig) 0 0 0 0)))
+
+(define (sys-getppid)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-getppid*) 0 0 0 0 0 0)))
+
+(define (sys-prctl option arg2 arg3 arg4 arg5)
+  (%to-fixnum (%raw-syscall (%to-raw *sys-prctl*) (%to-raw option) (%to-raw arg2) (%to-raw arg3) (%to-raw arg4) (%to-raw arg5) 0)))
+
+(define (sys-rt-sigprocmask how set-bv oldset-bv sigsetsize)
+  (let ((sptr (%posix-buf-ptr set-bv))
+        (optr (%posix-buf-ptr oldset-bv)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-rt-sigprocmask*) (%to-raw how) sptr optr (%to-raw sigsetsize) 0 0))))
+
+(define (sys-signalfd4 ufd mask-bv sigsetsize flags)
+  (let ((mptr (%posix-buf-ptr mask-bv)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-signalfd4*) (%to-raw ufd) mptr (%to-raw sigsetsize) (%to-raw flags) 0 0))))
+
+(define (sys-read-bv fd buf count)
+  (let ((bptr (%posix-buf-ptr buf)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-read*) (%to-raw fd) bptr (%to-raw count) 0 0 0))))
+
+(define (sys-write-bv fd buf count)
+  (let ((bptr (%posix-buf-ptr buf)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-write*) (%to-raw fd) bptr (%to-raw count) 0 0 0))))
+
+(define (sys-waitpid-status pid options)
+  (let* ((st-cell (cons 0 0))
+         (st-ptr (%ptr-untag st-cell)))
+    (%raw-store! st-ptr 0 0)
+    (let loop ()
+      (let ((ret (sys-wait4 pid st-ptr options 0)))
+        (cond
+          ((= ret -4) (loop)) ; EINTR: retry wait4
+          ((<= ret 0) (cons ret 0))
+          (else
+           (let* ((lo (%raw-load-u8 st-ptr 0))
+                  (hi (%raw-load-u8 st-ptr 1))
+                  (termsig (bitwise-and lo 127)))
+             (cons ret (if (= termsig 0) hi (+ 128 termsig))))))))))
 
 
 

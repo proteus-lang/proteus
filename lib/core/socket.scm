@@ -40,6 +40,7 @@
 (define *msg-nosignal* 16384)    ; 0x4000
 (define *sol-socket* 1)
 (define *so-reuseaddr* 2)
+(define *so-reuseport* 15)
 (define *tcp-nodelay* 1)
 (define *f-setfd* 2)
 (define *f-getfl* 3)
@@ -435,17 +436,25 @@
 (define make-server-socket
   (case-lambda
     ((service)
-     (make-server-socket service *af-inet* *sock-stream* *ipproto-ip*))
+     (make-server-socket service *af-inet* *sock-stream* *ipproto-ip* #f))
     ((service ai-family)
-     (make-server-socket service ai-family *sock-stream* *ipproto-ip*))
+     (make-server-socket service ai-family *sock-stream* *ipproto-ip* #f))
     ((service ai-family ai-socktype)
-     (make-server-socket service ai-family ai-socktype *ipproto-ip*))
+     (make-server-socket service ai-family ai-socktype *ipproto-ip* #f))
     ((service ai-family ai-socktype ai-protocol)
+     (make-server-socket service ai-family ai-socktype ai-protocol #f))
+    ((service ai-family ai-socktype ai-protocol reuseport?)
      (let* ((resolved (%socket-resolve-addr #f service ai-family))
             (fam (car resolved))
             (sa (cdr resolved))
             (fd (%socket-open-raw fam ai-socktype ai-protocol)))
        (sys-setsockopt fd *sol-socket* *so-reuseaddr* *socket-u32-one* 4)
+       (if reuseport?
+           (let ((rrc (sys-setsockopt fd *sol-socket* *so-reuseport* *socket-u32-one* 4)))
+             (if (< rrc 0)
+                 (begin
+                   (sys-close fd)
+                   (raise (list 'file-error "make-server-socket: setsockopt SO_REUSEPORT failed" rrc service))))))
        (let ((bret (sys-bind fd sa (bytevector-length sa))))
          (if (< bret 0)
              (begin
@@ -459,6 +468,17 @@
                          (raise (list 'file-error "make-server-socket: listen failed" lret)))
                        (%make-socket-record fd fam ai-socktype ai-protocol)))
                  (%make-socket-record fd fam ai-socktype ai-protocol))))))))
+
+(define make-server-socket-reuseport
+  (case-lambda
+    ((service)
+     (make-server-socket service *af-inet* *sock-stream* *ipproto-ip* #t))
+    ((service ai-family)
+     (make-server-socket service ai-family *sock-stream* *ipproto-ip* #t))
+    ((service ai-family ai-socktype)
+     (make-server-socket service ai-family ai-socktype *ipproto-ip* #t))
+    ((service ai-family ai-socktype ai-protocol)
+     (make-server-socket service ai-family ai-socktype ai-protocol #t))))
 
 ;; Non-blocking I/O hooks installed by concurrent runtimes (e.g. SRFI 18 epoll park)
 (define *socket-wait-readable-hook* (cons #f '()))
@@ -499,6 +519,27 @@
     (if (< rc 0)
         (raise (list 'file-error "socket-set-nodelay!: setsockopt TCP_NODELAY failed" fd rc))
         #t)))
+
+(define (socket-set-reuseport! sock enable?)
+  (%check-socket "socket-set-reuseport!" sock)
+  (let* ((fd (%socket-fd sock))
+         (val-bv (if enable? *socket-u32-one* *socket-u32-zero*))
+         (rc (sys-setsockopt fd *sol-socket* *so-reuseport* val-bv 4)))
+    (if (< rc 0)
+        (raise (list 'file-error "socket-set-reuseport!: setsockopt SO_REUSEPORT failed" fd rc))
+        #t)))
+
+(define (socket-get-reuseport sock)
+  (%check-socket "socket-get-reuseport" sock)
+  (let* ((fd (%socket-fd sock))
+         (val-bv (make-bytevector 4 0))
+         (len-bv (%socket-make-u32-le-bv 4))
+         (rc (sys-getsockopt fd *sol-socket* *so-reuseport* val-bv len-bv)))
+    (if (< rc 0)
+        (raise (list 'file-error "socket-get-reuseport: getsockopt SO_REUSEPORT failed" fd rc))
+        (not (= 0 (bitwise-ior
+                    (bitwise-ior (bytevector-u8-ref val-bv 0) (bytevector-u8-ref val-bv 1))
+                    (bitwise-ior (bytevector-u8-ref val-bv 2) (bytevector-u8-ref val-bv 3))))))))
 
 (define (socket-accept sock)
   (%check-socket "socket-accept" sock)

@@ -337,6 +337,49 @@
 (define (pid)
   (sys-getpid))
 
+(define *sigint* 2)
+(define *sigkill* 9)
+(define *sigterm* 15)
+(define *sigchld* 17)
+(define *wnohang* 1)
+
+(define (parent-pid)
+  (sys-getppid))
+
+(define (process-fork)
+  (flush-output-port)
+  (guard (ex (else #f))
+    (flush-output-port (current-error-port)))
+  (let ((r (sys-fork)))
+    (if (< r 0)
+        (%raise-posix-error r "process-fork" #f)
+        r)))
+
+(define process-waitpid
+  (case-lambda
+    ((pid) (process-waitpid pid 0))
+    ((pid flags)
+     (if (not (and (integer? pid) (exact? pid)))
+         (error "process-waitpid: expected exact integer pid" pid))
+     (if (not (and (integer? flags) (exact? flags)))
+         (error "process-waitpid: expected exact integer flags" flags))
+     (let ((res (sys-waitpid-status pid flags)))
+       (let ((rpid (car res)))
+         (cond
+           ((< rpid 0) (%raise-posix-error rpid "process-waitpid" pid))
+           ((= rpid 0) (cons 0 #f))
+           (else res)))))))
+
+(define (process-kill pid sig)
+  (if (or (not (integer? pid)) (not (exact? pid)) (<= pid 0))
+      (error "process-kill: expected positive exact integer pid" pid))
+  (if (or (not (integer? sig)) (not (exact? sig)) (<= sig 0))
+      (error "process-kill: expected positive exact integer signal" sig))
+  (let ((rc (sys-kill pid sig)))
+    (if (< rc 0)
+        (%raise-posix-error rc "process-kill" (cons pid sig))
+        #t)))
+
 (define (posix-time)
   (sys-clock-gettime-realtime))
 

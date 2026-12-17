@@ -943,7 +943,9 @@
             sys-sendto sys-recvfrom sys-shutdown sys-setsockopt sys-getsockopt
             sys-getsockname sys-getpeername sys-fcntl sys-open sys-close
             sys-newfstatat sys-fstat sys-getdents64 sys-mkdir sys-mkdirat
-            sys-unlinkat sys-getcwd sys-chdir sys-getpid sys-nanosleep
+            sys-unlinkat sys-getcwd sys-chdir sys-getpid sys-getppid
+            sys-fork sys-wait4 sys-waitpid sys-waitpid-status sys-kill sys-prctl
+            sys-rt-sigprocmask sys-signalfd4 sys-read-bv sys-write-bv sys-nanosleep
             sys-pipe sys-pipe2 sys-getrandom sys-epoll-create1 sys-epoll-ctl sys-epoll-pwait
             %posix-set-close-hook!
             get-wind-chain set-wind-chain! %get-exception-handlers %set-exception-handlers!
@@ -983,7 +985,7 @@
             thread-terminate! thread-join! make-mutex mutex? mutex-name
             mutex-specific mutex-specific-set! mutex-state mutex-lock! mutex-unlock!
             green-wait-fd-readable! green-wait-fd-writable!
-            green-epoll-unregister-fd! green-epoll-stats
+            green-epoll-unregister-fd! green-epoll-stats green-reset-epoll-after-fork!
             ;; (srfi 19) Time Data Types & UTC Formatting
             time-utc time-monotonic time-duration time-tai make-time time?
             time-type time-nanosecond time-second set-time-type! set-time-nanosecond!
@@ -1001,13 +1003,13 @@
             ;; (srfi 106) Basic Socket Interface
             *af-unspec* *af-inet* *af-inet6* *sock-stream* *sock-dgram*
             *ai-passive* *ai-canonname* *ai-numerichost* *ai-v4mapped* *ai-all*
-            *ai-addrconfig* *ai-numericserv* *ipproto-ip* *ipproto-tcp* *ipproto-udp* *tcp-nodelay*
+            *ai-addrconfig* *ai-numericserv* *ipproto-ip* *ipproto-tcp* *ipproto-udp* *so-reuseport* *tcp-nodelay*
             *shut-rd* *shut-wr* *shut-rdwr* *msg-oob* *msg-peek* *msg-waitall*
-            socket? make-client-socket make-server-socket socket-accept
+            socket? make-client-socket make-server-socket make-server-socket-reuseport socket-accept
             socket-recv socket-send socket-shutdown socket-close
             socket-input-port socket-output-port call-with-socket
             socket-merge-flags socket-purge-flags socket-local-port
-            socket-set-nonblocking! socket-set-nodelay! socket-set-wait-hooks!
+            socket-set-nonblocking! socket-set-nodelay! socket-set-reuseport! socket-get-reuseport socket-set-wait-hooks!
             ;; (srfi 170) POSIX API Essential Subset
             posix-error? posix-error-number posix-error-name posix-error-message
             file-info file-info? file-info:device file-info:inode file-info:mode
@@ -1015,7 +1017,10 @@
             file-info:size file-info:blksize file-info:blocks file-info:atime
             file-info:mtime file-info:ctime file-info:regular? file-info:directory?
             file-info:symlink? file-info:fifo? file-info:socket? directory-files
-            create-directory delete-directory current-directory pid posix-time
+            create-directory delete-directory current-directory pid
+            *sigint* *sigkill* *sigterm* *sigchld* *wnohang*
+            parent-pid process-fork process-waitpid process-kill
+            posix-time
             monotonic-time sleep-nanoseconds
             ;; (srfi 207) Bytestrings
             bytestring-error? bytestring make-bytestring make-bytestring!
@@ -1047,9 +1052,11 @@
             bytevector->u8-list u8-list->bytevector bytevector-fill!
             ;; (proteus net tcp) L4 Transport Layer
             tcp-active-connections tcp-send-all tcp-recv tcp-for-each-chunk tcp-pipe!
-            tcp-serve-seq tcp-serve-concurrent run-tcp-seq-cli run-tcp-concurrent-cli
+            tcp-serve-seq tcp-serve-concurrent tcp-serve-concurrent-workers tcp-set-worker-init-hook!
+            run-tcp-seq-cli run-tcp-concurrent-cli
             ;; (proteus net http) L7 HTTP/1.1 Layer
-            http-serve-seq http-serve-concurrent run-http-server-cli run-http-concurrent-cli
+            http-serve-seq http-serve-concurrent http-serve-concurrent-workers
+            run-http-server-cli run-http-concurrent-cli
             http-route http-router http-request-method=? http-request-path=?
             http-request-path http-request-content-length http-request-body
             http-response http-response-close http-text http-json get-rfc9110-date-bv

@@ -31,6 +31,7 @@
   ;; 1. Constants & Flag helpers
   (assert-true "af-inet constant" (= *af-inet* 2))
   (assert-true "sock-stream constant" (= *sock-stream* 1))
+  (assert-true "so-reuseport constant" (= *so-reuseport* 15))
   (assert-true "tcp-nodelay constant" (= *tcp-nodelay* 1))
   (assert-eq "socket-merge-flags" 3 (socket-merge-flags *ai-passive* *ai-canonname*))
   (assert-eq "socket-purge-flags" *ai-canonname*
@@ -133,6 +134,32 @@
                    (guard (ex ((and (pair? ex) (eq? (car ex) 'file-error)) #t) (else #f))
                      (socket-set-nodelay! captured #t)
                      #f)))
+
+    ;; 7. SO_REUSEPORT pre-bind & default-off security contract (CWE-605, #1131)
+    (assert-eq "default make-server-socket has reuseport off" #f (socket-get-reuseport srv))
+    (assert-true "socket-set-reuseport! toggle on open socket"
+                 (and (socket-set-reuseport! srv #t)
+                      (socket-get-reuseport srv)
+                      (socket-set-reuseport! srv #f)
+                      (not (socket-get-reuseport srv))))
+    (let* ((rs1 (make-server-socket-reuseport "0"))
+           (rport (socket-local-port rs1))
+           (rs2 (make-server-socket-reuseport (number->string rport))))
+      (assert-eq "rs1 reuseport enabled" #t (socket-get-reuseport rs1))
+      (assert-eq "rs2 reuseport enabled" #t (socket-get-reuseport rs2))
+      ;; Close rs1 so remaining socket rs2 unambiguously accepts client connections
+      (socket-close rs1)
+      (let* ((rcli (make-client-socket "127.0.0.1" rport))
+             (rpeer (socket-accept rs2)))
+        (socket-send rcli (string->utf8 "RP-OK"))
+        (assert-eq "rs2 accepted after rs1 closed" "RP-OK" (utf8->string (socket-recv rpeer 16)))
+        (socket-close rcli)
+        (socket-close rpeer))
+      (assert-true "socket-get-reuseport on closed socket raises"
+                   (guard (ex ((and (pair? ex) (eq? (car ex) 'file-error)) #t) (else #f))
+                     (socket-get-reuseport rs1)
+                     #f))
+      (socket-close rs2))
 
     (socket-close srv)))
 

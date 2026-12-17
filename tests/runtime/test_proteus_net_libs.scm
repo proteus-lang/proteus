@@ -57,6 +57,9 @@
                 (loop (bytevector-append acc chunk))))))))
 
 (define (test-unit-primitives)
+  (assert-true "tcp-set-worker-init-hook! exported" (procedure? tcp-set-worker-init-hook!))
+  (assert-true "tcp-serve-concurrent-workers exported" (procedure? tcp-serve-concurrent-workers))
+  (assert-true "http-serve-concurrent-workers exported" (procedure? http-serve-concurrent-workers))
   (assert-eq "initial active conns == 0" 0 (tcp-active-connections))
   (let ((d1 (get-rfc9110-date-bv))
         (d2 (get-rfc9110-date-bv)))

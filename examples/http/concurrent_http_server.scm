@@ -2,11 +2,12 @@
 ;;; Proteus L7 Example Server: M2 Concurrent HTTP/1.1 Server (DSN-38 M2 / #1127 / #1133)
 ;;; Single-Source Dual Execution: runs identically on proteus / proteus-vm /
 ;;; proteus-cng / proteus --mode=tiered and compiled with proteus --target=elf.
-;;; Usage: concurrent_http_server [port [max-conns]]
+;;; Usage: concurrent_http_server [port [max-conns]] [--workers N]
 ;;; =======================================================================
 
 (import (scheme base)
         (srfi 27)
+        (srfi 170)
         (proteus net tcp)
         (proteus net http))
 
@@ -17,11 +18,15 @@
   (http-json 200
     (list (cons 'status "ok")
           (cons 'server "proteus-m2")
+          (cons 'worker_pid (pid))
           (cons 'active_conns (tcp-active-connections))
           (cons 'nonce (random-integer 1000000)))))
 
 (define (main)
   (random-source-randomize! default-random-source)
+  (tcp-set-worker-init-hook!
+    (lambda ()
+      (random-source-randomize! default-random-source)))
   (run-http-concurrent-cli
     (http-router
       (list

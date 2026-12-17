@@ -10,7 +10,7 @@ Single-Source Dual Execution（単一 Scheme ソースが全 4 インタプリ�
 | :--- | :--- | :--- | :--- |
 | [tcp/minimal_echo_server.scm](tcp/minimal_echo_server.scm) | **L4 TCP** | `(scheme base)`, `(proteus net tcp)` | 最小 TCP Echo サーバ（Keep-Alive・エフェメラルポート `0`・`MSG_NOSIGNAL` 相手切断耐性） |
 | [http/minimal_http_server.scm](http/minimal_http_server.scm) | **L7 HTTP/1.1** | `(scheme base)`, `(srfi 27)`, `(proteus net http)` | Stage 1 (M1) 最小 HTTP/1.1 サーバ（Keep-Alive・`Date:` IMF-fixdate・`/`, `/health`, `/json`・`400`/`404`/`413`/`431` 応答） |
-| [http/concurrent_http_server.scm](http/concurrent_http_server.scm) | **L7 HTTP/1.1** | `(scheme base)`, `(srfi 27)`, `(proteus net tcp)`, `(proteus net http)` | Stage 2 (M2) 並行 HTTP/1.1 サーバ（SRFI 18 M:1 グリーンスレッド + 持続 `EPOLLET` `epoll`・`/`, `/health`, `/api/info`, `/json`, `POST /echo`） |
+| [http/concurrent_http_server.scm](http/concurrent_http_server.scm) | **L7 HTTP/1.1** | `(scheme base)`, `(srfi 27)`, `(srfi 170)`, `(proteus net tcp)`, `(proteus net http)` | Stage 2 (M2) 並行 HTTP/1.1 サーバ（SRFI 18 M:1 グリーンスレッド + 持続 `EPOLLET` `epoll` + `--workers N` `SO_REUSEPORT` マルチワーカー・`/`, `/health`, `/api/info`, `/json`, `POST /echo`） |
 
 ---
 
@@ -29,6 +29,10 @@ Single-Source Dual Execution（単一 Scheme ソースが全 4 インタプリ�
 ./bin/proteus-vm examples/http/minimal_http_server.scm 8080
 ./bin/proteus examples/http/concurrent_http_server.scm 8080
 ./bin/proteus-cng examples/http/concurrent_http_server.scm 8080
+
+# SO_REUSEPORT マルチワーカー並列起動（4 プロセス）
+./bin/proteus --fuel unlimited examples/http/concurrent_http_server.scm 8080 --workers 4
+./bin/proteus-vm --fuel unlimited examples/http/concurrent_http_server.scm 8080 --workers 4
 ```
 
 ### AOT ネイティブ ELF コンパイル ＆ 実行
@@ -43,6 +47,7 @@ Single-Source Dual Execution（単一 Scheme ソースが全 4 インタプリ�
 
 ./build/proteus-modular --target=elf -o build/concurrent_http_server examples/http/concurrent_http_server.scm
 ./build/concurrent_http_server 8080
+./build/concurrent_http_server 8080 --workers 4
 ```
 
 ### HTTP/1.1 動作確認 (`curl`)

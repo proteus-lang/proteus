@@ -185,6 +185,14 @@
   sys-execve
   sys-wait4
   sys-waitpid
+  sys-waitpid-status
+  sys-kill
+  sys-getppid
+  sys-prctl
+  sys-rt-sigprocmask
+  sys-signalfd4
+  sys-read-bv
+  sys-write-bv
   process-exec
   file-exists?
   delete-file

@@ -28,5 +28,6 @@
     green-wait-fd-readable!
     green-wait-fd-writable!
     green-epoll-unregister-fd!
-    green-epoll-stats)
+    green-epoll-stats
+    green-reset-epoll-after-fork!)
   (include "../core/green_thread.scm"))

@@ -8,6 +8,7 @@
   (export
     http-serve-seq
     http-serve-concurrent
+    http-serve-concurrent-workers
     run-http-server-cli
     run-http-concurrent-cli
     http-route

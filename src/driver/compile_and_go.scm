@@ -1373,10 +1373,14 @@
     make-thread thread-start! thread-yield! thread-sleep! thread-join!
     thread-terminate! green-wait-fd-readable! green-wait-fd-writable!
     make-mutex mutex-lock! mutex-unlock!
+    green-reset-epoll-after-fork!
+    process-fork process-waitpid process-kill
     tcp-for-each-chunk tcp-pipe! tcp-serve-seq tcp-serve-concurrent
+    tcp-serve-concurrent-workers tcp-set-worker-init-hook!
     run-tcp-seq-cli run-tcp-concurrent-cli
     socket-accept socket-recv socket-send tcp-recv tcp-send-all
-    http-serve-seq http-serve-concurrent run-http-server-cli run-http-concurrent-cli
+    http-serve-seq http-serve-concurrent http-serve-concurrent-workers
+    run-http-server-cli run-http-concurrent-cli
     http-router http-request-body
     stage-if stage-let stage-begin stage-verify-tower-collapse
     wb-make-evaluator wb-eval-now wb-specialize))

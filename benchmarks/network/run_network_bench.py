@@ -108,20 +108,48 @@ def build_artifacts() -> Dict[str, str]:
     return bins
 
 
-def read_peak_rss_kib(pid: int) -> Optional[int]:
-    status_path = f"/proc/{pid}/status"
+def read_process_tree_peak_rss_kib(root_pid: int) -> Optional[int]:
+    parent_map: Dict[int, List[int]] = {}
+    hwm_map: Dict[int, int] = {}
     try:
-        with open(status_path, "r", encoding="utf-8") as fh:
-            for line in fh:
-                if line.startswith("VmHWM:") or line.startswith("VmRSS:"):
-                    parts = line.split()
-                    if len(parts) >= 2:
-                        val = int(parts[1])
-                        if line.startswith("VmHWM:"):
-                            return val
+        for name in os.listdir("/proc"):
+            if not name.isdigit():
+                continue
+            p = int(name)
+            try:
+                with open(f"/proc/{p}/status", "r", encoding="utf-8") as fh:
+                    ppid = None
+                    hwm = None
+                    rss = None
+                    for line in fh:
+                        if line.startswith("PPid:"):
+                            ppid = int(line.split()[1])
+                        elif line.startswith("VmHWM:"):
+                            hwm = int(line.split()[1])
+                        elif line.startswith("VmRSS:"):
+                            rss = int(line.split()[1])
+                    if ppid is not None:
+                        parent_map.setdefault(ppid, []).append(p)
+                    val = hwm if hwm is not None else rss
+                    if val is not None:
+                        hwm_map[p] = val
+            except OSError:
+                pass
     except OSError:
         return None
-    return None
+    if root_pid not in hwm_map:
+        return None
+    total = 0
+    stack = [root_pid]
+    seen = set()
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        total += hwm_map.get(cur, 0)
+        stack.extend(parent_map.get(cur, []))
+    return total if total > 0 else None
 
 
 def wait_for_listening(proc: subprocess.Popen, timeout_s: float = 30.0) -> tuple[int, float]:
@@ -219,7 +247,7 @@ def bench_target(
             )
             data = json.loads(res.stdout.strip().splitlines()[-1])
             trial_results.append(data)
-        rss_kib = read_peak_rss_kib(proc.pid)
+        rss_kib = read_process_tree_peak_rss_kib(proc.pid)
         reqs = [t["req_per_sec"] for t in trial_results]
         p50s = [t["p50_us"] for t in trial_results]
         p95s = [t["p95_us"] for t in trial_results]
@@ -306,6 +334,17 @@ def make_m2_targets(bins: Dict[str, str]) -> List[TargetSpec]:
     ]
 
 
+def make_m2_multiworker_targets(bins: Dict[str, str], workers: int) -> List[TargetSpec]:
+    scm = os.path.join("examples", "http", "concurrent_http_server.scm")
+    w = str(workers)
+    return [
+        TargetSpec(f"Proteus AOT ELF (M2, w={w})", "proteus-aot", [bins["http_concurrent_aot"], "0", "--workers", w]),
+        TargetSpec(f"Proteus cng (M2, w={w})", "proteus-interp", [os.path.join(".", "bin", "proteus-cng"), "--fuel", "unlimited", scm, "0", "--workers", w]),
+        TargetSpec(f"Proteus tiered (M2, w={w})", "proteus-interp", [os.path.join(".", "bin", "proteus"), "--mode=tiered", "--fuel", "unlimited", scm, "0", "--workers", w]),
+        TargetSpec(f"Proteus vm (M2, w={w})", "proteus-interp", [os.path.join(".", "bin", "proteus-vm"), "--fuel", "unlimited", scm, "0", "--workers", w]),
+    ]
+
+
 def fmt_table(rows: List[Dict], include_errors: bool = False) -> List[str]:
     if include_errors:
         lines = [
@@ -373,9 +412,11 @@ def write_markdown_report(
     tcp_rows: List[Dict],
     http_rows: List[Dict],
     m2_results: Dict[int, List[Dict]],
+    m2_mw_results: Dict[int, List[Dict]],
+    m2_workers: int,
 ) -> None:
     md: List[str] = [
-        "# DSN-38 Examples (TCP Echo / HTTP/1.1 M1 & Concurrent M2) Network Performance Benchmark (Issues #1122, #1127, #1128)",
+        "# DSN-38 Examples (TCP Echo / HTTP/1.1 M1, Concurrent M2 & SO_REUSEPORT Multi-Worker) Network Performance Benchmark (Issues #1122, #1127, #1128, #1129, #1130, #1131)",
         "",
         "## 1. Benchmark Conditions & Environment",
         f"- **OS / Arch**: `{versions['os']}`",
@@ -409,10 +450,24 @@ def write_markdown_report(
             md.extend([f"### 4.{M2_CONCURRENCIES.index(conc) + 1} Concurrency `c = {conc}`", ""])
             md.extend(fmt_table(rows, include_errors=True))
             md.append("")
+    if m2_mw_results:
+        md.extend([
+            f"## 5. M2: Multi-Worker `SO_REUSEPORT` Scaling (`w = {m2_workers}` vs `w = 1` & Multi-Core Runtimes)",
+            "",
+        ])
+        for conc in M2_CONCURRENCIES:
+            mw_rows = m2_mw_results.get(conc, [])
+            if mw_rows:
+                combined = mw_rows + m2_results.get(conc, [])
+                md.extend([f"### 5.{M2_CONCURRENCIES.index(conc) + 1} Concurrency `c = {conc}` (`w = {m2_workers}`)", ""])
+                md.extend(fmt_table(combined, include_errors=True))
+                md.append("")
+    obs_num = 6 if m2_mw_results else 5
     md.extend([
-        "## 5. Observations",
+        f"## {obs_num}. Observations",
         "- All targets ran against the identical compiled loopback driver (`loadgen`) using standard library networking primitives only.",
         "- Proteus M2 uses non-blocking SRFI 106 sockets (`O_NONBLOCK` + `-EAGAIN` automatic fiber park via persistent demand-driven `EPOLLET` `epoll`) and SRFI 18 M:1 cooperative green threads with a single pre-allocated 256-event `epoll` buffer, O(1) FD waiter/ready tables, `sys-close` automatic unregistration, and an O(1)-depth root scheduler trampoline.",
+        "- Multi-worker Proteus M2 (`--workers N`, Issue #1131) preforks `N` Share-Nothing worker processes bound via `SO_REUSEPORT` with kernel load balancing, independent per-worker STW GC & `epoll` loops, `PR_SET_PDEATHSIG` orphan protection, and `signalfd4` lifecycle control. Peak RSS for multi-worker runs reports the summed process-tree `VmHWM` across master and all worker processes.",
         "- Peak RSS (`VmHWM`), cold startup-to-`LISTENING` latency, aggregated throughput (req/s), p50/p95/p99 latency percentiles, and error counts are reported.",
         "- To reproduce: `python3 benchmarks/network/run_network_bench.py` (artifacts placed strictly inside `build/bench_net/`).",
         "",
@@ -424,6 +479,7 @@ def write_markdown_report(
 def main() -> int:
     parser = argparse.ArgumentParser(description="DSN-38 M1 & M2 Network Benchmark")
     parser.add_argument("--m2-only", action="store_true", help="Run only M2 concurrent benchmarks (reuses prior M1 rows if present)")
+    parser.add_argument("--m2-workers", type=int, default=4, help="Worker count for M2 SO_REUSEPORT multi-worker targets (0 to disable)")
     args = parser.parse_args()
 
     ensure_nofile_limit(8192)
@@ -457,17 +513,41 @@ def main() -> int:
             for spec in m2_targets
         ]
 
+    m2_mw_results: Dict[int, List[Dict]] = {}
+    if args.m2_workers > 1:
+        mw_targets = make_m2_multiworker_targets(bins, args.m2_workers)
+        for conc in M2_CONCURRENCIES:
+            m2_mw_results[conc] = [
+                bench_target(
+                    bins["loadgen"],
+                    "http",
+                    spec,
+                    concurrency=conc,
+                    trials=3,
+                    warmup_ms=400,
+                    duration_ms=1500,
+                )
+                for spec in mw_targets
+            ]
+
     payload = {
         "versions": versions,
         "tcp_echo": tcp_rows,
         "http_keepalive": http_rows,
         "http_concurrent_m2": {str(k): v for k, v in m2_results.items()},
+        "http_concurrent_m2_multiworker": {str(k): v for k, v in m2_mw_results.items()},
+        "m2_workers": args.m2_workers,
     }
     with open(RESULTS_JSON, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, indent=2)
-    write_markdown_report(versions, tcp_rows, http_rows, m2_results)
+    write_markdown_report(versions, tcp_rows, http_rows, m2_results, m2_mw_results, args.m2_workers)
 
-    all_rows = tcp_rows + http_rows + [r for rows in m2_results.values() for r in rows]
+    all_rows = (
+        tcp_rows
+        + http_rows
+        + [r for rows in m2_results.values() for r in rows]
+        + [r for rows in m2_mw_results.values() for r in rows]
+    )
     failures = [r for r in all_rows if r.get("status") != "PASS"]
     print(f"\n[DONE] Report written to {os.path.relpath(RESULTS_MD, ROOT)} | failures={len(failures)}")
     return 1 if failures else 0

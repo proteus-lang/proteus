@@ -729,6 +729,47 @@
         (car *srfi18-epoll-ctl-del-cnt*)
         (car *srfi18-epoll-reg-cnt*)))
 
+(define (green-reset-epoll-after-fork!)
+  (let ((old-epfd (car *srfi18-epoll-fd*)))
+    (%posix-set-close-hook! #f)
+    (if (>= old-epfd 0)
+        (begin
+          (sys-close old-epfd)
+          (set-car! *srfi18-epoll-fd* -1))))
+  (let loop ((i 0))
+    (if (< i *srfi18-epoll-fd-vec-cap*)
+        (begin
+          (bytevector-u8-set! *srfi18-epoll-reg-bv* i 0)
+          (bytevector-u8-set! *srfi18-epoll-ready-bv* i 0)
+          (vector-set! *srfi18-epoll-read-vec* i #f)
+          (vector-set! *srfi18-epoll-write-vec* i #f)
+          (loop (+ i 1)))))
+  (set-car! *srfi18-epoll-read-overflow* '())
+  (set-car! *srfi18-epoll-write-overflow* '())
+  (set-car! *srfi18-epoll-reg-overflow* '())
+  (set-car! *srfi18-epoll-ready-overflow* '())
+  (set-car! *srfi18-epoll-wait-cnt* 0)
+  (set-car! *srfi18-epoll-ctl-add-cnt* 0)
+  (set-car! *srfi18-epoll-ctl-mod-cnt* 0)
+  (set-car! *srfi18-epoll-ctl-del-cnt* 0)
+  (set-car! *srfi18-epoll-reg-cnt* 0)
+  (let ((ring (car *srfi18-ready-ring*)))
+    (let ((rcap (vector-length ring)))
+      (let rloop ((i 0))
+        (if (< i rcap)
+            (begin
+              (vector-set! ring i #f)
+              (rloop (+ i 1)))))))
+  (set-car! *srfi18-ready-head-idx* 0)
+  (set-car! *srfi18-ready-tail-idx* 0)
+  (set-car! *srfi18-ready-count* 0)
+  (set-car! *srfi18-sleep-queue* '())
+  (set-car! *srfi18-cur-thread* *srfi18-root-thread*)
+  (set-car! *srfi18-active-count* 1)
+  (set-car! *srfi18-sched-k* #f)
+  (set-car! *srfi18-sched-rsp* #f)
+  #t)
+
 ;; -----------------------------------------------------------------------
 ;; §7. SRFI 18 Mutexes
 ;; -----------------------------------------------------------------------
