@@ -602,3 +602,27 @@ graph TD
   - **`c = 64`**: `vm` **`101.9k → 171.1k req/s`（+68.0%）**・`tiered` **`104.8k → 169.1k req/s`（+61.4%）**・`cng` **`105.1k → 166.0k req/s`（+58.0%）** がいずれも同一環境 Go 1.22.2 (`165.2k`) を上回り、AOT (`163.6k`, +60.5%) も Go 対比 99.0% に到達。
   - **`c = 256`**: 全 4 実行系が **`162.8k–168.9k req/s`（+67.6%〜+72.2%）** へ拡大し、p50 レイテンシも約 `2.4–2.6 ms → 0.76–0.84 ms`（約 3× 低減）。
   - **`c = 1,000`**: `tiered` **`82.5k → 152.8k req/s`（+85.3%）**・`vm` **`82.3k → 151.7k req/s`（+84.2%）**・`cng` **`84.7k → 149.4k req/s`（+76.4%）**・`AOT` **`81.0k → 145.7k req/s`（+80.0%）** を達成し、Erlang OTP 25 (`78.8k`) および Python (`77.8k`) の約 2 倍に到達した。
+
+### Issue #1091 完了後再計測（Suite 2 ベースライン ＆ Tier-1 昇格拒否診断 — `2026-12-17`）
+- **対象 Issue**: [Issue #1091](../docs/issues/closed/1000-1499/1091-establish-suite2-baseline-and-tier1-promotion-diagnostics.md)（[bytecode_vm.scm](../src/vm/bytecode_vm.scm)・[compile_and_go.scm](../src/driver/compile_and_go.scm)・[jit.scm](../src/driver/jit.scm) 固定長 19 スロット Tier-1 昇格拒否カウンタ ＆ `--stats` `[Tiered JIT Rejects]` 出力 ＆ `(exit ...)` 時統計フラッシュ、[bench_suite2.py](bench_suite2.py) 再現ベンチマーク基盤新設）
+- **計測コマンド ＆ ワークロード**:
+  - `python3 benchmarks/bench_suite2.py --trials 5 --warmup 1`（`tier1-threshold=8192`、ウォームアップ 1 回 ＋ 本計測 5 回）
+  - 入力: `build/compiler_driver_in.scm`（`93,493 B`）を `build/compiler_r7rs_expanded.scm`（`gosh` は `build/compiler.scm`）で x86-64 アセンブリ（`697,962 B`）へコンパイル
+
+| Engine | Median (s) | Mean (s) | Min..Max (s) | Peak RSS (MiB) | vs Gauche | ASM SHA-256 |
+| :--- | ---: | ---: | :---: | ---: | ---: | :--- |
+| **Proteus `--mode=tiered` (`th=8192`)** | **13.704** | 13.744 | 13.341..14.536 | 218.1 | 1.48x | `9dec466520c9` |
+| **Proteus `--vm` (`proteus-vm`)** | **17.903** | 17.863 | 17.751..17.973 | 187.8 | 1.94x | `9dec466520c9` |
+| **Gauche (`gosh`)** | **9.233** | 9.242 | 9.188..9.341 | 206.8 | 1.00x | `9dec466520c9` |
+| Proteus `--cng` (`cold --no-ucng-cache`) | `BLOCKED` | - | - | - | - | 注記参照 |
+
+- **出力アセンブリ完全一致**: `tiered == vm == gosh` 全 3 エンジンで生成アセンブリ `697,962 B` の SHA-256 (`9dec466520c96be2b3d79dd7778f7c8c7de1eba1a0167b4d12353f71f85a5002`) がビット完全一致。
+- **別パス無計測 `--stats` 診断出力**（`13.471s`, Peak RSS `217.8 MiB`）:
+  ```text
+  [Tiered JIT Stats] tier=fast promotions=119 dispatches=13211225 tier2-promotions=92 tier2-dispatches=13160257 code-bytes=689268
+  [Tiered JIT Rejects] total=432 meta-missing=221 too-small=26 node-limit=19 gvar-unbound=2 callee-captured=154 callee-unsafe-extern=10
+  ```
+- **定量的知見 ＆ 後続 Issue（`#1083` / `#1092` 等）向け発見事項**:
+  1. **Tier-1 昇格拒否内訳 (`total=432`)**: 最多は **`meta-missing=221` (51.2%)**、次いで **`callee-captured=154` (35.6%)**、`too-small=26` (6.0%)、`node-limit=19` (4.4%)、`callee-unsafe-extern=10` (2.3%)、`gvar-unbound=2` (0.5%) となった。`#1092` 対象の `too-small` (26 件) より、上位 2 要因（`meta-missing` と `callee-captured` 合計 375 件 = **86.8%**）のインパクトが遥かに大きいことが判明した。
+  2. **既存 `callee-captured` バグの特定 (`#1083` / `#1092` 向け追跡)**: [bytecode_vm.scm](../src/vm/bytecode_vm.scm#L1601-L1604) (`%vm-run-core`) がトップレベル実行時に `init-env = (cons init-fvec '())`（ローカル変数 0 個でも `'#()` を含む 1 要素リスト）を渡しているため、すべてのトップレベル `(define (f x) ...)` が非空 `vm-closure-env` `(#())` を保持する。その結果、[compile_and_go.scm](../src/driver/compile_and_go.scm#L1451-L1453) (`%cng-collect-tier1-closure`) の `(null? (vm-closure-env val))` 判定がトップレベル callee に対して常に `#f` となり、純粋なトップレベル helper を呼ぶ呼び出し元がすべて `callee-captured` として誤拒否されていた（挙動不変原則のため `#1091` では未修正のまま記録）。
+  3. **既存 `proteus-cng --cng-whole-module` ブロック事象 (`#1134` / `c4d3775` 起因)**: `--cng-whole-module` で `build/compiler_r7rs_expanded.scm` を実行すると、`run-cogen-cli`（[cogen.scm](../src/workbench/cogen.scm)）が参照する `process-exec` が `eval.scm` / `proteus_host_export_table` に未公開であるため `CWE-829: Unresolved external symbol in JIT slab -> "proteus_fn_process_exec"` で停止する。ABI・外部シンボル公開面のセキュリティ精査を要するため、専用後続 Issue にて分離対応する契約とし `#1091` では変更しない。

@@ -47,13 +47,48 @@
 (define *vm-tier1-fallback-sentinel* (cons '%tier1-fallback '()))
 (define *vm-tier1-allow-small* (cons #f '()))
 (define *vm-t1-cb-args* (make-vector 8 #f))
+(define *vm-tier1-reject-count* 19)
+(define *vm-tier1-reject-names*
+  (vector 'meta-missing
+          'invalid-session
+          'cache-full
+          'arg-buf-oom
+          'arity
+          'too-small
+          'node-limit
+          'fn-limit
+          'gvar-limit
+          'gvar-unbound
+          'callee-meta-missing
+          'callee-unbound
+          'callee-captured
+          'callee-unsafe-extern
+          'callee-non-proc
+          'compile-error
+          'slab-abi-missing
+          'no-promoter
+          'invalidated))
+(define *vm-tier1-reject-counts* (make-vector 19 0))
+
+(define (vm-tier1-record-reject! idx)
+  (if (car *vm-tier1-track-stats*)
+      (vector-set! *vm-tier1-reject-counts* idx
+                   (+ (vector-ref *vm-tier1-reject-counts* idx) 1))))
+
+(define (vm-tier1-reject-names) *vm-tier1-reject-names*)
+(define (vm-tier1-reject-counts) *vm-tier1-reject-counts*)
 
 (define (vm-tier1-reset-stats!)
   (set-car! *vm-tier1-promotions* 0)
   (set-car! *vm-tier1-dispatches* 0)
   (set-car! *vm-tier2-promotions* 0)
   (set-car! *vm-tier2-dispatches* 0)
-  (set-car! *vm-tier1-transitive-protos* '()))
+  (set-car! *vm-tier1-transitive-protos* '())
+  (let loop ((i 0))
+    (if (< i *vm-tier1-reject-count*)
+        (begin
+          (vector-set! *vm-tier1-reject-counts* i 0)
+          (loop (+ i 1))))))
 
 (define (vm-tier1-register-transitive-proto! proto)
   (set-car! *vm-tier1-transitive-protos*
@@ -63,6 +98,8 @@
   (let loop ((ps (car *vm-tier1-transitive-protos*)))
     (if (pair? ps)
         (let ((p (car ps)))
+          (if (not (eq? (vm-proto-tier1-entry p) 'tier1-disabled))
+              (vm-tier1-record-reject! 18))
           (vm-proto-set-tier1-entry! p 'tier1-disabled)
           (vm-proto-set-tier-level! p 0)
           (vm-proto-set-tier1-dispatches! p 0)
@@ -195,6 +232,7 @@
       ((eq? entry 'tier1-disabled)
        #f)
       ((not (vm-proto-tier1-meta cproto))
+       (vm-tier1-record-reject! 0)
        (vm-proto-set-tier1-entry! cproto 'tier1-disabled)
        #f)
       (else
@@ -211,7 +249,11 @@
          (if (< cnt eff-th)
              #f
              (let* ((promoter (car *vm-tier1-promoter*))
-                    (promoted (if (procedure? promoter) (promoter cproto) #f)))
+                    (promoted (if (procedure? promoter)
+                                  (promoter cproto)
+                                  (begin
+                                    (vm-tier1-record-reject! 17)
+                                    #f))))
                (if (or (vector? promoted) (procedure? promoted))
                    (begin
                      (vm-proto-set-tier1-entry! cproto promoted)

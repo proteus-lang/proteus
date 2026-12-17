@@ -651,6 +651,140 @@ if ! "$PROTEUS_DIR/bin/proteus-cng" --load-ucng "$UCNG_DIAG_DIR/corrupt.ucng" >/
 fi
 assert_true "proteus-cng --load-ucng fails closed with clear diagnostic on corrupt .ucng" "$g14_fail_closed"
 
+echo "--- Group 15: Tier-1 Promotion Rejection Diagnostics (#1091) ---"
+
+DIAG_DIR="$TEST_TMP/tier1_rejects_diag"
+mkdir -p "$DIAG_DIR"
+
+# 15.1 --stats emits [Tiered JIT Rejects] on stderr only, leaving stdout clean; without --stats no stats emitted
+cat << 'EOF' > "$DIAG_DIR/clean_hot.scm"
+(import (scheme base) (scheme write))
+(define (fib n)
+  (if (< n 2)
+      n
+      (+ (fib (- n 1)) (fib (- n 2)))))
+(display (fib 15))
+(newline)
+EOF
+
+g15_nostats_err="$("$PROTEUS_DIR/bin/proteus" --mode=tiered "$DIAG_DIR/clean_hot.scm" 2>&1 >/dev/null || true)"
+g15_nostats_ok=0
+if ! echo "$g15_nostats_err" | grep -q "Tiered JIT"; then
+    g15_nostats_ok=1
+fi
+assert_true "tiered mode without --stats emits no Tiered JIT diagnostic lines" "$g15_nostats_ok"
+
+g15_clean_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$DIAG_DIR/clean_hot.scm" 2>"$DIAG_DIR/clean_hot.err")"
+g15_clean_ok=0
+if [ "$g15_clean_out" = "610" ] && \
+   grep -q "^ \[Tiered JIT Stats\] tier=" "$DIAG_DIR/clean_hot.err" && \
+   grep -q "promotions=[1-9]" "$DIAG_DIR/clean_hot.err" && \
+   grep -q "^ \[Tiered JIT Rejects\] total=0" "$DIAG_DIR/clean_hot.err"; then
+    g15_clean_ok=1
+fi
+assert_true "tiered --stats preserves [Tiered JIT Stats] and reports [Tiered JIT Rejects] total=0 on clean hot fib" "$g15_clean_ok"
+
+# 15.2 too-small rejection reason
+cat << 'EOF' > "$DIAG_DIR/too_small.scm"
+(import (scheme base) (scheme write))
+(define (inc x) (+ x 1))
+(let lp ((i 0) (s 0))
+  (if (< i 80)
+      (lp (+ i 1) (+ s (inc i)))
+      (begin (display s) (newline))))
+EOF
+g15_small_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$DIAG_DIR/too_small.scm" 2>"$DIAG_DIR/too_small.err")"
+g15_small_ok=0
+if [ "$g15_small_out" = "3240" ] && grep -qE '\[Tiered JIT Rejects\] total=[1-9][0-9]* .*too-small=[1-9]' "$DIAG_DIR/too_small.err"; then
+    g15_small_ok=1
+fi
+assert_true "tiered --stats reports too-small rejection for tiny leaf helper" "$g15_small_ok"
+
+# 15.3 meta-missing rejection reason (9-arg function exceeds tier1-meta arity cap)
+cat << 'EOF' > "$DIAG_DIR/arity9.scm"
+(import (scheme base) (scheme write))
+(define (sum9 a b c d e f g h i)
+  (+ (+ (+ a b) (+ c d)) (+ (+ e f) (+ g (+ h i)))))
+(let lp ((i 0) (s 0))
+  (if (< i 80)
+      (lp (+ i 1) (+ s (sum9 1 1 1 1 1 1 1 1 1)))
+      (begin (display s) (newline))))
+EOF
+g15_meta_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$DIAG_DIR/arity9.scm" 2>"$DIAG_DIR/arity9.err")"
+g15_meta_ok=0
+if [ "$g15_meta_out" = "720" ] && grep -qE '\[Tiered JIT Rejects\] total=[1-9][0-9]* .*meta-missing=[1-9]' "$DIAG_DIR/arity9.err"; then
+    g15_meta_ok=1
+fi
+assert_true "tiered --stats reports meta-missing rejection for >8-arg proc" "$g15_meta_ok"
+
+# 15.4 callee-unsafe-extern rejection reason
+cat << 'EOF' > "$DIAG_DIR/unsafe_extern.scm"
+(import (scheme base) (scheme write) (srfi 106))
+(define (use-io x)
+  (let ((a (+ x 1))
+        (b (+ x 2)))
+    (if #f (socket-recv x 8) (+ a b))))
+(let lp ((i 0) (s 0))
+  (if (< i 80)
+      (lp (+ i 1) (+ s (use-io i)))
+      (begin (display s) (newline))))
+EOF
+g15_unsafe_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$DIAG_DIR/unsafe_extern.scm" 2>"$DIAG_DIR/unsafe_extern.err")"
+g15_unsafe_ok=0
+if [ "$g15_unsafe_out" = "6560" ] && grep -qE '\[Tiered JIT Rejects\] total=[1-9][0-9]* .*callee-unsafe-extern=[1-9]' "$DIAG_DIR/unsafe_extern.err"; then
+    g15_unsafe_ok=1
+fi
+assert_true "tiered --stats reports callee-unsafe-extern rejection for unsafe host call" "$g15_unsafe_ok"
+
+# 15.5 callee-captured rejection reason
+cat << 'EOF' > "$DIAG_DIR/callee_captured.scm"
+(import (scheme base) (scheme write))
+(define cap-fn (let ((k 7)) (lambda (x) (+ x k))))
+(define (call-cap x)
+  (+ (cap-fn x) (+ (cap-fn (+ x 1)) 1)))
+(let lp ((i 0) (s 0))
+  (if (< i 80)
+      (lp (+ i 1) (+ s (call-cap i)))
+      (begin (display s) (newline))))
+EOF
+g15_cap_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$DIAG_DIR/callee_captured.scm" 2>"$DIAG_DIR/callee_captured.err")"
+g15_cap_ok=0
+if [ "$g15_cap_out" = "7600" ] && grep -qE '\[Tiered JIT Rejects\] total=[1-9][0-9]* .*callee-captured=[1-9]' "$DIAG_DIR/callee_captured.err"; then
+    g15_cap_ok=1
+fi
+assert_true "tiered --stats reports callee-captured rejection for captured-closure callee" "$g15_cap_ok"
+
+# 15.6 invalidated rejection reason after set! mutation of a tracked global variable
+cat << 'EOF' > "$DIAG_DIR/invalidated.scm"
+(import (scheme base) (scheme write))
+(define *k* 10)
+(define (f x) (+ (* x 3) (+ (- x 1) *k*)))
+(let lp ((i 0))
+  (if (< i 60)
+      (begin (f i) (lp (+ i 1)))))
+(define r1 (f 5))
+(set! *k* 20)
+(define r2 (f 5))
+(display (list r1 r2))
+(newline)
+EOF
+g15_inv_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$DIAG_DIR/invalidated.scm" 2>"$DIAG_DIR/invalidated.err")"
+g15_inv_ok=0
+if [ "$g15_inv_out" = "(29 39)" ] && grep -qE '\[Tiered JIT Rejects\] total=[1-9][0-9]* .*invalidated=[1-9]' "$DIAG_DIR/invalidated.err"; then
+    g15_inv_ok=1
+fi
+assert_true "tiered --stats reports invalidated count after set! mutation" "$g15_inv_ok"
+
+# 15.7 --stats still emits both lines when guest script calls (exit 0)
+g15_exit_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats -e '(display "bye") (newline) (exit 0)' 2>"$DIAG_DIR/exit_stats.err")"
+g15_exit_ok=0
+if [ "$g15_exit_out" = "bye" ] && \
+   grep -q "^ \[Tiered JIT Stats\] tier=" "$DIAG_DIR/exit_stats.err" && \
+   grep -q "^ \[Tiered JIT Rejects\] total=0" "$DIAG_DIR/exit_stats.err"; then
+    g15_exit_ok=1
+fi
+assert_true "tiered --stats emits stats and rejects when guest calls (exit 0)" "$g15_exit_ok"
+
 # Cleanup temporary test files
 rm -rf "$TEST_TMP"
 
