@@ -29,6 +29,11 @@
 | **1144** | Direct Cogen 導出ゲスト評価器へのメタトレーシング JIT (`jit-merge-point!` / `jit-guard-type!`) 自動接続 | Feature | New | [1144-connect-cogen-guest-evaluators-to-meta-tracing-jit-guards.md](1144-connect-cogen-guest-evaluators-to-meta-tracing-jit-guards.md) |
 | **1145** | `DSN-38` Stage 2後半〜3: `(proteus net tcp/http)` 本番耐性機能（`SIGINT` ドレイン・`chunked`・`sendfile`・TLS 抽象・`io_uring`） | Feature | New | [1145-add-production-http-resilience-signals-chunked-sendfile-tls-and-io-uring.md](1145-add-production-http-resilience-signals-chunked-sendfile-tls-and-io-uring.md) |
 | **1146** | ユーザー R7RS `define-library` プロジェクト向け分割コンパイル・増分ビルド（`.sbi` / `.o` 依存解決）基盤の実装 | Feature | New | [1146-implement-incremental-separate-compilation-for-user-r7rs-libraries.md](1146-implement-incremental-separate-compilation-for-user-r7rs-libraries.md) |
+| **1147** | 段階 1: `.sld` を SSOT とした組み込みライブラリ登録表の自動生成化（`src/driver/proteus_net_libs.scm` 多重管理廃止） | Feature | New | [1147-unify-builtin-library-registry-ssot-from-sld.md](1147-unify-builtin-library-registry-ssot-from-sld.md) |
+| **1148** | 段階 2a: ライブラリ探索パス（`PROTEUS_LIB_PATH` / `$PREFIX`）・CWE-22 絶対パス修正・`-X frozen-modules=off` / `PROTEUS_STATIC_EMBED` 切替基盤 | Feature | New | [1148-add-library-search-path-cwe22-and-frozen-modules-controls.md](1148-add-library-search-path-cwe22-and-frozen-modules-controls.md) |
+| **1149** | 段階 2b: `(proteus net tcp/http)` の外部 `.sld` 分離と VM/Tiered/CNG ネイティブ実行・起動時間／HTTP 性能回帰検証 | Feature | New | [1149-decouple-proteus-net-libraries-to-external-sld-with-vm-jit-cng-parity.md](1149-decouple-proteus-net-libraries-to-external-sld-with-vm-jit-cng-parity.md) |
+| **1150** | 段階 3: 外部ライブラリ単位の `.ubc` / `.ucng` キャッシュによる起動高速化 ＆ AOT ライブラリ単位分割 `.o` リンク | Feature | New | [1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md](1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md) |
+| **1151** | 段階 4: カーネル層 ABI バージョニング・宣言的 JIT 昇格契約（intrinsic 方式）および残余外部ライブラリの段階的分離 | Feature | New | [1151-add-kernel-abi-versioning-declarative-jit-intrinsics-and-full-library-decoupling.md](1151-add-kernel-abi-versioning-declarative-jit-intrinsics-and-full-library-decoupling.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
