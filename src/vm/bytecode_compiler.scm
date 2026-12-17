@@ -1263,9 +1263,8 @@
                         (has-loop? (if (memq '%tier1-loop raw-callees) #t #f))
                         (real-callees (%vm-tier1-extract-callees raw-callees))
                         (gvars (%vm-tier1-extract-gvars raw-callees)))
-                    (if (or (not is-anon?)
-                            (and (%vm-tier1-no-lex-capture? gvars lex)
-                                 (%vm-tier1-no-lex-capture? real-callees lex)))
+                    (if (and (%vm-tier1-no-lex-capture? gvars lex)
+                             (%vm-tier1-no-lex-capture? real-callees lex))
                         (vm-proto-set-tier1-meta! proto (list meta-name fixed body-expr real-callees allocs? has-loop? gvars))))))))
       proto)))
 

@@ -1600,8 +1600,10 @@
         (error (cadr chk) (vm-proto-name proto))))
   (let* ((fuel-box (cons fuel '()))
          (num-locals (vm-proto-num-locals proto))
-         (init-fvec (if (= num-locals 0) '#() (make-vector num-locals #f))))
-    (vm-execute-proto-with-env proto (cons init-fvec '()) glob-env fuel-box)))
+         (init-env (if (= num-locals 0)
+                       '()
+                       (cons (make-vector num-locals #f) '()))))
+    (vm-execute-proto-with-env proto init-env glob-env fuel-box)))
 
 (define vm-run
   (case-lambda

@@ -626,3 +626,40 @@ graph TD
   1. **Tier-1 昇格拒否内訳 (`total=432`)**: 最多は **`meta-missing=221` (51.2%)**、次いで **`callee-captured=154` (35.6%)**、`too-small=26` (6.0%)、`node-limit=19` (4.4%)、`callee-unsafe-extern=10` (2.3%)、`gvar-unbound=2` (0.5%) となった。`#1092` 対象の `too-small` (26 件) より、上位 2 要因（`meta-missing` と `callee-captured` 合計 375 件 = **86.8%**）のインパクトが遥かに大きいことが判明した。
   2. **既存 `callee-captured` バグの特定 (`#1083` / `#1092` 向け追跡)**: [bytecode_vm.scm](../src/vm/bytecode_vm.scm#L1601-L1604) (`%vm-run-core`) がトップレベル実行時に `init-env = (cons init-fvec '())`（ローカル変数 0 個でも `'#()` を含む 1 要素リスト）を渡しているため、すべてのトップレベル `(define (f x) ...)` が非空 `vm-closure-env` `(#())` を保持する。その結果、[compile_and_go.scm](../src/driver/compile_and_go.scm#L1451-L1453) (`%cng-collect-tier1-closure`) の `(null? (vm-closure-env val))` 判定がトップレベル callee に対して常に `#f` となり、純粋なトップレベル helper を呼ぶ呼び出し元がすべて `callee-captured` として誤拒否されていた（挙動不変原則のため `#1091` では未修正のまま記録）。
   3. **既存 `proteus-cng --cng-whole-module` ブロック事象 (`#1134` / `c4d3775` 起因)**: `--cng-whole-module` で `build/compiler_r7rs_expanded.scm` を実行すると、`run-cogen-cli`（[cogen.scm](../src/workbench/cogen.scm)）が参照する `process-exec` が `eval.scm` / `proteus_host_export_table` に未公開であるため `CWE-829: Unresolved external symbol in JIT slab -> "proteus_fn_process_exec"` で停止する。ABI・外部シンボル公開面のセキュリティ精査を要するため、専用後続 Issue にて分離対応する契約とし `#1091` では変更しない。
+
+### Issue #1092 完了後再計測（推移閉包 Tier-1 昇格修正 ＆ `(< sz 6)` A/B 検証 — `2026-12-17`）
+- **対象 Issue**: [Issue #1092](../docs/issues/closed/1000-1499/1092-review-tier1-promotion-minimum-size-condition.md)（[bytecode_vm.scm](../src/vm/bytecode_vm.scm) `%vm-run-core` `num-locals=0` 時 `init-env='()` 化、[compile_and_go.scm](../src/driver/compile_and_go.scm) `%cng-tier1-env-empty?` 導入 ＆ `(< sz 6)` 設計根拠確定、[bytecode_compiler.scm](../src/vm/bytecode_compiler.scm) `%vm-compile-lambda` レキシカルシャドウイング保護全手続き適用）
+- **マイクロベンチ ＆ `(< sz 6)` 定量 A/B 比較（5 回試行中央値・`bin/proteus --mode=tiered`）**:
+  - **Pre-fix**: 現行コード（`#1091` 時点）
+  - **Cond A (`(< sz 6)` 維持・採用)**: 上記 3 ファイルのバグ修正のみ適用（単体極小葉関数 `(< sz 6)` 除外を維持、推移 BFS インライン展開は非制限）
+  - **Cond B (`(< sz 0)` 実験・不採用)**: Cond A ＋ 単体極小葉関数のサイズ制限解除
+
+| Workload | Pre-fix Median (ms) | Cond A (`< 6`) Median (ms) | Cond B (`< 0`) Median (ms) | Pre → Cond A Rejects / Notes |
+| :--- | ---: | ---: | ---: | :--- |
+| **`inc_300k`** (`(+ x 1)` 300k) | 73.99 | 71.75 (`prom=0`, `too-small=1`) | **64.33** (`prom=1`) | Cond B のみ昇格（~7 ms 差） |
+| **`chain_tiny_300k`** (5 段, `f5=(+ x 1)`) | 207.86 | **70.66** (`prom=1`, `2.94×`) | 72.50 (`prom=1`) | `too-small=1, callee-captured=5` → **`total=0`** |
+| **`chain_larger_300k`** (5 段, `f5=(+ (* x 3) 1)`) | 207.07 | **69.25** (`prom=1`, `2.99×`) | 73.57 (`prom=1`) | `callee-captured=5` → **`total=0`** |
+| **`fib_36`** | 119.86 | **125.50** (`+4.7%`) | 128.00 | `total=0`, `code-bytes=2734`, `<10%` 退行なし |
+| **`loop_100m`** | 192.28 | **182.60** (`-5.0%`) | 191.43 | `total=0`, `code-bytes=2713`, `<10%` 退行なし |
+
+- **Suite 2 5 回中央値再計測 (`python3 benchmarks/bench_suite2.py --trials 5 --warmup 1`, `tier1-threshold=8192`)**:
+
+| Engine / Config | Median (s) | Mean (s) | Min..Max (s) | Peak RSS (MiB) | vs Gauche | ASM SHA-256 |
+| :--- | ---: | ---: | :---: | ---: | ---: | :--- |
+| **Proteus `--mode=tiered` (Cond A 採用, 5 trials)** | **13.680** | 13.701 | 13.589..13.884 | 297.8 | 1.47x | `9dec466520c9` |
+| Proteus `--mode=tiered` (Cond B 実験, 3 trials) | 13.249 | 13.334 | 13.176..13.578 | 302.9 | - | `9dec466520c9` |
+| **Proteus `--vm` (`proteus-vm`, 5 trials)** | **17.873** | 17.903 | 17.849..18.015 | 187.6 | 1.92x | `9dec466520c9` |
+| **Gauche (`gosh`, 5 trials)** | **9.315** | 9.307 | 9.194..9.375 | 206.9 | 1.00x | `9dec466520c9` |
+
+- **Suite 2 `--stats` 診断差分（`#1091` → `#1092` Cond A）**:
+  - **#1092 Cond A (`13.576s`, `code-bytes=1,257,298`)**:
+    ```text
+    [Tiered JIT Stats] tier=fast promotions=175 dispatches=11922275 tier2-promotions=137 tier2-dispatches=11819021 code-bytes=1257298
+    [Tiered JIT Rejects] total=378 meta-missing=245 too-small=23 node-limit=43 fn-limit=6 callee-meta-missing=24 callee-unsafe-extern=10 compile-error=25 invalidated=2
+    ```
+  - **#1092 Cond B 実験値（参考, `code-bytes=1,367,433`）**:
+    `promotions=198 dispatches=16528732 tier2-promotions=160 tier2-dispatches=16413702 code-bytes=1367433` / `Rejects total=355`（`too-small=0`）
+  - **改善および結論**:
+    1. `callee-captured` が **`154 → 0`（100% 解消）** に低下し、実昇格関数数が **`119 → 175`（+47.1%）**・Tier-2 昇格数が **`92 → 137`（+48.9%）** へ増加。
+    2. Cond B（`(< sz 6)` 解除）は 23 個の単体極小葉関数を追加コンパイルし `code-bytes` を `+110 KB`（`+8.8%`）・Peak RSS を `+5.1 MiB` 増加させた一方、`chain_tiny_300k`・`chain_larger_300k`・`fib_36`・`loop_100m` のすべてで Cond A より僅かに遅く、Suite 2 でも `3.1%` 差に留まった（現在の主律速は `meta-missing=245` / `node-limit=43` / `compile-error=25`）。
+    3. よって **5 段チェーン除外の真因は `callee-captured=5` のトップレベルクロージャ環境バグであり、`(< sz 6)` 自体は推移 BFS インライン展開を妨げない健全なコスト対効果ガードとして維持（Cond A 採用）** することを確定した。

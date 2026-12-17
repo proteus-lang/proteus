@@ -785,6 +785,101 @@ if [ "$g15_exit_out" = "bye" ] && \
 fi
 assert_true "tiered --stats emits stats and rejects when guest calls (exit 0)" "$g15_exit_ok"
 
+echo "--- Group 16: Transitive Closure Promotion & Minimum-Size / Shadowing Guards (#1092) ---"
+
+G16_DIR="$TEST_TMP/tier1_transitive_1092"
+mkdir -p "$G16_DIR"
+
+# 16.1 5-step chain with tiny leaf (+ x 1): caller f0 transitively inlines f1..f5
+cat << 'EOF' > "$G16_DIR/chain_tiny.scm"
+(import (scheme base) (scheme write))
+(define (f5 x) (+ x 1))
+(define (f4 x) (+ (f5 x) 1))
+(define (f3 x) (+ (f4 x) 1))
+(define (f2 x) (+ (f3 x) 1))
+(define (f1 x) (+ (f2 x) 1))
+(define (f0 x) (+ (f1 x) 1))
+(let lp ((i 0) (acc 0))
+  (if (= i 200)
+      (begin (display acc) (newline))
+      (lp (+ i 1) (+ acc (f0 i)))))
+EOF
+g16_tiny_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$G16_DIR/chain_tiny.scm" 2>"$G16_DIR/chain_tiny.err")"
+g16_tiny_ok=0
+if [ "$g16_tiny_out" = "21100" ] && \
+   grep -qE 'promotions=[1-9][0-9]* dispatches=[1-9][0-9]*' "$G16_DIR/chain_tiny.err" && \
+   ! grep -q "callee-captured=" "$G16_DIR/chain_tiny.err"; then
+    g16_tiny_ok=1
+fi
+assert_true "5-step chain with tiny leaf (+ x 1) transitively promotes with 0 callee-captured rejects" "$g16_tiny_ok"
+
+# 16.2 5-step chain with larger leaf (+ (* x 3) 1): caller f0 transitively promotes
+cat << 'EOF' > "$G16_DIR/chain_larger.scm"
+(import (scheme base) (scheme write))
+(define (f5 x) (+ (* x 3) 1))
+(define (f4 x) (+ (f5 x) 1))
+(define (f3 x) (+ (f4 x) 1))
+(define (f2 x) (+ (f3 x) 1))
+(define (f1 x) (+ (f2 x) 1))
+(define (f0 x) (+ (f1 x) 1))
+(let lp ((i 0) (acc 0))
+  (if (= i 200)
+      (begin (display acc) (newline))
+      (lp (+ i 1) (+ acc (f0 i)))))
+EOF
+g16_larger_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$G16_DIR/chain_larger.scm" 2>"$G16_DIR/chain_larger.err")"
+g16_larger_ok=0
+if [ "$g16_larger_out" = "60900" ] && \
+   grep -qE 'promotions=[1-9][0-9]* dispatches=[1-9][0-9]*' "$G16_DIR/chain_larger.err" && \
+   ! grep -q "callee-captured=" "$G16_DIR/chain_larger.err"; then
+    g16_larger_ok=1
+fi
+assert_true "5-step chain with larger leaf (+ (* x 3) 1) transitively promotes with 0 callee-captured rejects" "$g16_larger_ok"
+
+# 16.3 Transitive callee set! invalidation across 5-step chain
+cat << 'EOF' > "$G16_DIR/chain_inval.scm"
+(import (scheme base) (scheme write))
+(define (f5 x) (+ x 1))
+(define (f4 x) (+ (f5 x) 1))
+(define (f3 x) (+ (f4 x) 1))
+(define (f2 x) (+ (f3 x) 1))
+(define (f1 x) (+ (f2 x) 1))
+(define (f0 x) (+ (f1 x) 1))
+(let lp ((i 0))
+  (if (< i 60)
+      (begin (f0 i) (lp (+ i 1)))))
+(define r1 (f0 5))
+(set! f5 (lambda (x) (+ x 100)))
+(define r2 (f0 5))
+(display (list r1 r2))
+(newline)
+EOF
+g16_inv_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered --stats "$G16_DIR/chain_inval.scm" 2>"$G16_DIR/chain_inval.err")"
+g16_inv_ok=0
+if [ "$g16_inv_out" = "(11 110)" ] && \
+   grep -qE '\[Tiered JIT Rejects\] total=[1-9][0-9]* .*invalidated=[1-9]' "$G16_DIR/chain_inval.err"; then
+    g16_inv_ok=1
+fi
+assert_true "5-step transitive Tier-1 chain invalidates cleanly on set! of leaf callee" "$g16_inv_ok"
+
+# 16.4 Internal define shadowing a global variable must never misbind to the global cell
+cat << 'EOF' > "$G16_DIR/shadow_guard.scm"
+(import (scheme base) (scheme write))
+(define k 999)
+(let ((k 7))
+  (define (inner x) (+ (* x 3) (+ (- x 1) k)))
+  (let lp ((i 0) (s 0))
+    (if (< i 60)
+        (lp (+ i 1) (+ s (inner i)))
+        (begin (display s) (newline)))))
+EOF
+g16_shadow_out="$("$PROTEUS_DIR/bin/proteus" --mode=tiered "$G16_DIR/shadow_guard.scm")"
+g16_shadow_ok=0
+if [ "$g16_shadow_out" = "7440" ]; then
+    g16_shadow_ok=1
+fi
+assert_true "internal define shadowing global variable uses lexical binding cleanly" "$g16_shadow_ok"
+
 # Cleanup temporary test files
 rm -rf "$TEST_TMP"
 

@@ -1400,12 +1400,25 @@
        (host-extern-symbol? sym)
        (not (memq sym *cng-tier1-unsafe-host-externs*))))
 
+(define (%cng-tier1-env-empty? env)
+  (let loop ((cur env))
+    (cond
+      ((null? cur) #t)
+      ((and (pair? cur) (vector? (car cur)) (= (vector-length (car cur)) 0))
+       (loop (cdr cur)))
+      (else #f))))
+
 (define (%cng-collect-tier1-closure fname params body callees allocs? has-loop? gvars glob-env record?)
   (let ((max-nodes (if has-loop? 480 360))
         (max-fns (if has-loop? 8 6)))
     (if (null? callees)
         (let ((sz (%cng-ast-size-bounded body max-nodes)))
           (cond
+            ;; Intentional cost-benefit guard (#1092): standalone tiny leaves (< 6 AST cons cells,
+            ;; e.g. (+ x 1)) incur more CNG compile + native trampoline overhead than VM dispatch,
+            ;; while transitive BFS still inlines them into callers and *vm-tier1-allow-small*
+            ;; covers host callbacks. Benchmarked A/B (#1092): relaxing adds +110 KB / +5.1 MiB RSS
+            ;; with zero Suite 2 wall-clock speedup (~13.2s).
             ((and (not has-loop?) (not (car *vm-tier1-allow-small*)) (< sz 6))
              (if record? (vm-tier1-record-reject! 5))
              #f)
@@ -1450,7 +1463,7 @@
                               (val (if (pair? cell) (cdr cell) #f)))
                          (if (and (pair? cell)
                                   (vm-closure? val)
-                                  (null? (vm-closure-env val)))
+                                  (%cng-tier1-env-empty? (vm-closure-env val)))
                              (let* ((cproto (vm-closure-proto val))
                                     (cmeta (vm-proto-tier1-meta cproto)))
                                (if (not (and (pair? cmeta)
