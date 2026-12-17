@@ -1,4 +1,4 @@
-# DSN-38 Examples (TCP Echo / HTTP/1.1 M1 & Concurrent M2) Network Performance Benchmark (Issues #1122, #1127, #1128)
+# DSN-38 Examples (TCP Echo / HTTP/1.1 M1 & Concurrent M2) Network Performance Benchmark (Issues #1122, #1127, #1128, #1129, #1130)
 
 ## 1. Benchmark Conditions & Environment
 - **OS / Arch**: `Linux 6.18.58.1-microsoft-standard-WSL2 (x86_64)`
@@ -15,31 +15,31 @@
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Rust 1.75.0 (-O) | external | 15,137.2 | 64.5 | 84.1 | 109.3 | 0.8 | 2.1 | PASS |
-| Proteus AOT ELF | proteus-aot | 14,603.5 | 69.0 | 87.3 | 109.1 | 0.5 | 6.7 | PASS |
-| Python 3.12.3 | external | 14,493.4 | 68.7 | 86.7 | 103.0 | 16.9 | 11.2 | PASS |
-| Proteus cng | proteus-interp | 14,309.4 | 69.5 | 88.8 | 107.2 | 18.2 | 14.6 | PASS |
-| Proteus eval | proteus-interp | 14,292.5 | 69.8 | 89.3 | 107.7 | 4.2 | 12.7 | PASS |
-| Proteus trace | proteus-interp | 14,255.2 | 69.7 | 89.5 | 108.0 | 4.1 | 12.7 | PASS |
-| Proteus tiered | proteus-interp | 14,236.5 | 68.9 | 89.3 | 107.8 | 4.0 | 11.3 | PASS |
-| Proteus vm | proteus-interp | 14,160.8 | 69.9 | 90.0 | 107.3 | 1.3 | 7.5 | PASS |
-| Erlang OTP 25 | external | 13,261.6 | 77.5 | 95.0 | 124.0 | 112.9 | 48.3 | PASS |
-| Go 1.22.2 | external | 12,686.6 | 75.5 | 105.3 | 130.4 | 7.0 | 4.1 | PASS |
+| Rust 1.75.0 (-O) | external | 15,029.7 | 67.4 | 86.9 | 112.4 | 0.6 | 2.1 | PASS |
+| Proteus tiered | proteus-interp | 14,500.4 | 68.5 | 89.5 | 112.2 | 4.1 | 11.2 | PASS |
+| Python 3.12.3 | external | 14,188.5 | 68.5 | 90.7 | 111.9 | 26.6 | 11.2 | PASS |
+| Proteus vm | proteus-interp | 14,179.5 | 69.7 | 89.6 | 106.0 | 1.2 | 7.5 | PASS |
+| Proteus trace | proteus-interp | 14,170.8 | 69.8 | 89.6 | 107.7 | 4.0 | 12.4 | PASS |
+| Proteus cng | proteus-interp | 14,097.1 | 70.2 | 90.1 | 111.0 | 17.6 | 14.6 | PASS |
+| Proteus AOT ELF | proteus-aot | 13,997.0 | 70.1 | 91.6 | 113.9 | 0.6 | 6.8 | PASS |
+| Erlang OTP 25 | external | 13,754.4 | 72.0 | 91.4 | 121.1 | 111.9 | 48.6 | PASS |
+| Proteus eval | proteus-interp | 13,703.6 | 72.3 | 96.4 | 116.8 | 4.4 | 12.4 | PASS |
+| Go 1.22.2 | external | 12,853.1 | 76.6 | 105.1 | 128.4 | 6.6 | 4.1 | PASS |
 
 ## 3. M1: L7 HTTP/1.1 Keep-Alive (`c = 1`, `GET /health` -> `200 OK`, RFC 9110 `Date`, `Content-Length: 3`)
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Proteus vm | proteus-interp | 13,450.4 | 73.3 | 96.1 | 117.1 | 1.3 | 7.6 | PASS |
-| Proteus cng | proteus-interp | 13,444.4 | 72.6 | 95.0 | 116.9 | 31.5 | 15.5 | PASS |
-| Proteus AOT ELF | proteus-aot | 13,428.5 | 73.3 | 94.8 | 114.6 | 0.7 | 7.1 | PASS |
-| Rust 1.75.0 (-O) | external | 13,413.9 | 73.8 | 95.5 | 113.9 | 0.6 | 2.2 | PASS |
-| Proteus trace | proteus-interp | 13,287.2 | 73.7 | 95.2 | 119.2 | 4.4 | 12.8 | PASS |
-| Proteus tiered | proteus-interp | 13,239.4 | 74.1 | 94.8 | 115.3 | 4.2 | 11.4 | PASS |
-| Proteus eval | proteus-interp | 13,101.7 | 75.7 | 96.2 | 120.6 | 4.3 | 12.8 | PASS |
-| Python 3.12.3 | external | 11,810.3 | 81.2 | 109.9 | 142.2 | 24.7 | 13.1 | PASS |
-| Erlang OTP 25 | external | 11,566.5 | 81.2 | 111.0 | 141.6 | 121.0 | 52.7 | PASS |
-| Go 1.22.2 | external | 11,530.7 | 84.1 | 116.1 | 141.7 | 7.6 | 9.3 | PASS |
+| Proteus cng | proteus-interp | 13,722.5 | 71.3 | 93.2 | 115.9 | 30.6 | 15.5 | PASS |
+| Rust 1.75.0 (-O) | external | 13,582.2 | 71.9 | 95.0 | 117.9 | 0.6 | 2.1 | PASS |
+| Proteus tiered | proteus-interp | 13,321.5 | 73.2 | 96.0 | 118.9 | 4.2 | 15.2 | PASS |
+| Proteus AOT ELF | proteus-aot | 13,300.5 | 74.1 | 96.3 | 121.5 | 0.8 | 7.1 | PASS |
+| Proteus eval | proteus-interp | 13,024.0 | 76.5 | 98.3 | 122.3 | 6.8 | 12.6 | PASS |
+| Proteus trace | proteus-interp | 12,634.5 | 75.6 | 111.5 | 146.0 | 4.7 | 12.6 | PASS |
+| Proteus vm | proteus-interp | 12,453.0 | 76.5 | 107.5 | 142.8 | 1.4 | 7.6 | PASS |
+| Python 3.12.3 | external | 11,857.9 | 79.9 | 111.6 | 147.4 | 49.0 | 13.1 | PASS |
+| Go 1.22.2 | external | 11,444.1 | 84.6 | 115.7 | 141.2 | 7.1 | 9.0 | PASS |
+| Erlang OTP 25 | external | 10,458.7 | 83.7 | 148.8 | 178.7 | 120.5 | 54.9 | PASS |
 
 ## 4. M2: L7 HTTP/1.1 Concurrent Keep-Alive (`c = 64 / 256 / 1000`)
 
@@ -47,40 +47,40 @@
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Errors | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Rust 1.75.0 (std::thread) | external | 182,318.9 | 26.6 | 1462.9 | 6831.5 | 0 | 0.6 | 4.0 | PASS |
-| Go 1.22.2 (goroutine) | external | 178,421.0 | 256.9 | 876.2 | 2416.1 | 0 | 8.7 | 10.5 | PASS |
-| Proteus AOT ELF (M2) | proteus-aot | 100,018.9 | 601.9 | 954.8 | 1358.6 | 0 | 0.9 | 33.5 | PASS |
-| Proteus vm (M2) | proteus-interp | 99,745.2 | 609.6 | 1018.7 | 1313.0 | 0 | 1.4 | 31.6 | PASS |
-| Proteus cng (M2) | proteus-interp | 97,931.8 | 584.6 | 1093.8 | 2239.2 | 0 | 36.4 | 38.7 | PASS |
-| Proteus tiered (M2) | proteus-interp | 94,072.7 | 614.2 | 1128.3 | 2267.1 | 0 | 5.3 | 33.9 | PASS |
-| Python 3.12.3 (selectors) | external | 85,224.3 | 691.0 | 1302.4 | 1735.6 | 0 | 25.4 | 13.2 | PASS |
-| Erlang OTP 25 (BEAM spawn) | external | 83,600.0 | 652.5 | 1799.2 | 3578.1 | 0 | 125.1 | 55.2 | PASS |
+| Rust 1.75.0 (std::thread) | external | 185,697.3 | 23.3 | 1558.5 | 7042.4 | 0 | 0.7 | 5.1 | PASS |
+| Go 1.22.2 (goroutine) | external | 174,820.6 | 264.8 | 888.9 | 2291.8 | 0 | 8.3 | 10.5 | PASS |
+| Proteus cng (M2) | proteus-interp | 101,488.3 | 590.3 | 1027.7 | 1323.2 | 0 | 42.5 | 31.1 | PASS |
+| Proteus tiered (M2) | proteus-interp | 99,477.8 | 600.3 | 1065.1 | 1317.9 | 0 | 5.0 | 31.2 | PASS |
+| Proteus vm (M2) | proteus-interp | 98,328.2 | 609.2 | 1067.8 | 1353.5 | 0 | 1.6 | 23.3 | PASS |
+| Proteus AOT ELF (M2) | proteus-aot | 96,517.9 | 621.8 | 1129.1 | 1390.7 | 0 | 0.7 | 23.0 | PASS |
+| Python 3.12.3 (selectors) | external | 87,887.6 | 675.9 | 1253.9 | 1540.9 | 0 | 27.0 | 13.3 | PASS |
+| Erlang OTP 25 (BEAM spawn) | external | 83,045.6 | 669.5 | 1725.9 | 2973.5 | 0 | 126.5 | 54.3 | PASS |
 
 ### 4.2 Concurrency `c = 256`
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Errors | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Rust 1.75.0 (std::thread) | external | 186,997.8 | 20.8 | 8620.0 | 22567.4 | 0 | 0.5 | 6.6 | PASS |
-| Go 1.22.2 (goroutine) | external | 168,715.4 | 1023.6 | 5049.9 | 8537.4 | 0 | 1.6 | 11.7 | PASS |
-| Proteus AOT ELF (M2) | proteus-aot | 100,355.6 | 2412.0 | 4366.7 | 5407.9 | 0 | 0.7 | 52.7 | PASS |
-| Proteus cng (M2) | proteus-interp | 95,779.1 | 2375.4 | 4778.9 | 6320.6 | 0 | 39.5 | 60.3 | PASS |
-| Proteus vm (M2) | proteus-interp | 94,284.3 | 2519.6 | 4546.2 | 6433.1 | 0 | 1.5 | 52.8 | PASS |
-| Proteus tiered (M2) | proteus-interp | 91,236.3 | 2522.8 | 4776.9 | 6054.9 | 0 | 4.6 | 56.8 | PASS |
-| Python 3.12.3 (selectors) | external | 87,412.8 | 2789.5 | 4906.4 | 6105.9 | 0 | 25.4 | 13.4 | PASS |
-| Erlang OTP 25 (BEAM spawn) | external | 82,559.9 | 2930.7 | 6898.2 | 9833.3 | 0 | 114.7 | 78.1 | PASS |
+| Rust 1.75.0 (std::thread) | external | 192,578.8 | 22.7 | 8359.8 | 21314.0 | 0 | 0.5 | 6.5 | PASS |
+| Go 1.22.2 (goroutine) | external | 169,965.6 | 1070.9 | 4686.9 | 7475.3 | 0 | 1.9 | 11.4 | PASS |
+| Proteus cng (M2) | proteus-interp | 99,027.2 | 2433.2 | 4359.8 | 5387.3 | 0 | 35.5 | 31.6 | PASS |
+| Proteus tiered (M2) | proteus-interp | 96,962.2 | 2484.1 | 4506.6 | 5807.0 | 0 | 5.2 | 32.0 | PASS |
+| Proteus AOT ELF (M2) | proteus-aot | 95,670.3 | 2526.4 | 4580.3 | 5573.9 | 0 | 0.7 | 23.9 | PASS |
+| Proteus vm (M2) | proteus-interp | 95,337.1 | 2543.3 | 4553.4 | 5878.0 | 0 | 1.6 | 24.2 | PASS |
+| Python 3.12.3 (selectors) | external | 87,202.3 | 2798.2 | 4932.2 | 5994.4 | 0 | 47.3 | 13.5 | PASS |
+| Erlang OTP 25 (BEAM spawn) | external | 83,195.1 | 2937.2 | 6693.5 | 9584.5 | 0 | 132.7 | 69.4 | PASS |
 
 ### 4.3 Concurrency `c = 1000`
 
 | Target | Engine Kind | Req/s (Median) | p50 (us) | p95 (us) | p99 (us) | Errors | Startup (ms) | Peak RSS (MiB) | Status |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Rust 1.75.0 (std::thread) | external | 196,683.6 | 19.2 | 32347.4 | 52446.6 | 0 | 0.6 | 16.0 | PASS |
-| Go 1.22.2 (goroutine) | external | 156,745.0 | 5322.1 | 14752.7 | 23862.3 | 0 | 1.4 | 22.7 | PASS |
-| Proteus AOT ELF (M2) | proteus-aot | 84,434.7 | 11734.1 | 15555.3 | 18315.1 | 0 | 0.6 | 55.5 | PASS |
-| Erlang OTP 25 (BEAM spawn) | external | 82,123.6 | 10956.2 | 25073.8 | 33919.8 | 0 | 116.3 | 115.4 | PASS |
-| Proteus cng (M2) | proteus-interp | 81,722.3 | 11956.4 | 16591.7 | 20753.8 | 0 | 36.5 | 62.1 | PASS |
-| Proteus vm (M2) | proteus-interp | 80,709.4 | 12099.5 | 17254.0 | 26792.8 | 0 | 1.6 | 55.0 | PASS |
-| Python 3.12.3 (selectors) | external | 79,440.4 | 12206.3 | 18666.8 | 23054.3 | 0 | 55.1 | 14.0 | PASS |
-| Proteus tiered (M2) | proteus-interp | 78,113.4 | 12593.3 | 17120.2 | 22430.1 | 0 | 5.1 | 59.2 | PASS |
+| Rust 1.75.0 (std::thread) | external | 196,713.7 | 19.2 | 28267.8 | 46671.0 | 0 | 0.8 | 16.0 | PASS |
+| Go 1.22.2 (goroutine) | external | 159,794.2 | 5145.1 | 13949.5 | 20124.2 | 0 | 1.3 | 22.4 | PASS |
+| Proteus cng (M2) | proteus-interp | 82,306.4 | 11873.6 | 17143.9 | 19591.9 | 0 | 77.7 | 34.4 | PASS |
+| Proteus tiered (M2) | proteus-interp | 82,305.9 | 11879.1 | 16667.6 | 19047.6 | 0 | 5.0 | 34.5 | PASS |
+| Erlang OTP 25 (BEAM spawn) | external | 81,691.6 | 11005.4 | 25299.6 | 34530.2 | 0 | 117.3 | 101.7 | PASS |
+| Proteus vm (M2) | proteus-interp | 79,928.9 | 12127.6 | 16815.0 | 20354.7 | 0 | 2.0 | 25.9 | PASS |
+| Python 3.12.3 (selectors) | external | 72,450.5 | 12673.9 | 22062.8 | 28798.3 | 0 | 25.5 | 13.9 | PASS |
+| Proteus AOT ELF (M2) | proteus-aot | 72,342.6 | 12310.4 | 20306.9 | 28618.8 | 0 | 0.8 | 25.9 | PASS |
 
 ## 5. Observations
 - All targets ran against the identical compiled loopback driver (`loadgen`) using standard library networking primitives only.

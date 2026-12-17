@@ -9,7 +9,9 @@
         (srfi 207)
         (srfi 19)
         (srfi 27)
-        (scheme json))
+        (scheme json)
+        (proteus net tcp)
+        (proteus net http))
 
 (define (assert-eq msg expected actual)
   (if (not (equal? expected actual))
@@ -55,6 +57,16 @@
 (define (hot-redef-caller x)
   (+ (hot-redef-helper x) 10))
 
+(define *cb-resp* (http-text 200 "CB-OK\n"))
+
+(define (hot-cb-named-handler req)
+  (http-json 200
+    (list (cons 'path (http-request-path req))
+          (cons 'conns (tcp-active-connections)))))
+
+(define (make-capturing-cb k)
+  (lambda (x) (+ x k)))
+
 (define (run-tests)
   (let ((sample (bytestring "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\nOK")))
     (let loop ((i 0))
@@ -65,6 +77,23 @@
             (assert-eq "parse result" (list 37 2 "GET /health HTTP/1.1" (+ 16 (string-length (number->string i)))) r1)
             (assert-eq "srfi compose result" '(10 #t #t #t "ok") r2)
             (assert-eq "transitive helper result" (+ i 11) r3)
+            (loop (+ i 1))))))
+  ;; Issue #1130: Host-callback (http-router -> VM closure) Tier-1 promotion + capturing lambda correctness
+  (let* ((router (http-router
+                   (list
+                     (http-route 'GET "/health" (lambda (req) *cb-resp*))
+                     (http-route 'GET "/info" hot-cb-named-handler))))
+         (req-health (vector (string->utf8 "GET /health HTTP/1.1\r\n\r\n") 0 3 4 11 24 24 0 #f (make-bytevector 0) 'read (make-bytevector 0)))
+         (req-info (vector (string->utf8 "GET /info HTTP/1.1\r\n\r\n") 0 3 4 9 22 22 0 #f (make-bytevector 0) 'read (make-bytevector 0)))
+         (cap-cb (make-capturing-cb 7)))
+    (let loop ((i 0))
+      (if (< i 48)
+          (let ((rh (router req-health))
+                (ri (router req-info))
+                (rc (map cap-cb (list i (+ i 1)))))
+            (assert-eq "router health body" (string->utf8 "CB-OK\n") (vector-ref rh 3))
+            (assert-eq "router info status" (string->utf8 "200 OK") (vector-ref ri 1))
+            (assert-eq "capturing lambda map" (list (+ i 7) (+ i 8)) rc)
             (loop (+ i 1)))))))
 
 (run-tests)

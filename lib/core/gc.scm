@@ -198,6 +198,7 @@
   (%raw-store! (%get-gc-state-ptr) 216 0)            ; remset_overflow = 0
   (%raw-store! (%get-gc-state-ptr) 224 (%to-raw mature-size)) ; mature_to_size
   (%raw-store! (%get-gc-state-ptr) 248 0)            ; next_reclaim_bytes = 0
+  (%raw-store! (%get-gc-state-ptr) 264 0)            ; major_gc_threshold = 0
   (set-gc-profile-id! 0)                             ; profile 0: standard default
   (%raw-store! (%get-heap-limit-ptr) 0 (%ptr-add nursery-base nursery-size))
   (%set-heap-ptr! nursery-base))

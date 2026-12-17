@@ -1213,6 +1213,17 @@
 (define (%vm-named-let-tail-only? lname exprs arity)
   (%vm-named-let-tail-seq? lname exprs arity))
 
+(define *vm-tier1-anon-id* (cons 0 '()))
+
+(define (%vm-tier1-no-lex-capture? syms lex)
+  (if (null? lex)
+      #t
+      (let loop ((xs syms))
+        (cond
+          ((null? xs) #t)
+          ((%vm-lex-lookup (car xs) lex) #f)
+          (else (loop (cdr xs)))))))
+
 (define (%vm-compile-lambda formals body lex glob-env name)
   (let* ((parsed (%vm-parse-formals formals))
          (fixed (car parsed))
@@ -1236,18 +1247,26 @@
       (if (and (not rest-sym)
                (not (vm-proto-escapes? proto))
                (<= arity 8)
-               (symbol? name)
-               (not (eq? name 'lambda)))
-          (let ((body-expr (if (= (length norm-body) 1)
-                               (car norm-body)
-                               (cons 'begin norm-body))))
-            (let ((raw-callees (%vm-tier1-collect-callees-ctx body-expr fixed name '() '())))
+               (symbol? name))
+          (let* ((is-anon? (eq? name 'lambda))
+                 (meta-name (if is-anon?
+                                (let ((id (car *vm-tier1-anon-id*)))
+                                  (set-car! *vm-tier1-anon-id* (+ id 1))
+                                  (string->symbol (string-append "__t1_anon_" (number->string id))))
+                                name))
+                 (body-expr (if (= (length norm-body) 1)
+                                (car norm-body)
+                                (cons 'begin norm-body))))
+            (let ((raw-callees (%vm-tier1-collect-callees-ctx body-expr fixed meta-name '() '())))
               (if raw-callees
                   (let ((allocs? (if (memq '%tier1-allocs raw-callees) #t #f))
                         (has-loop? (if (memq '%tier1-loop raw-callees) #t #f))
                         (real-callees (%vm-tier1-extract-callees raw-callees))
                         (gvars (%vm-tier1-extract-gvars raw-callees)))
-                    (vm-proto-set-tier1-meta! proto (list name fixed body-expr real-callees allocs? has-loop? gvars)))))))
+                    (if (or (not is-anon?)
+                            (and (%vm-tier1-no-lex-capture? gvars lex)
+                                 (%vm-tier1-no-lex-capture? real-callees lex)))
+                        (vm-proto-set-tier1-meta! proto (list meta-name fixed body-expr real-callees allocs? has-loop? gvars))))))))
       proto)))
 
 (define (%vm-compile-expr cs expr lex tail? glob-env)

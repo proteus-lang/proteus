@@ -1375,6 +1375,7 @@
     make-mutex mutex-lock! mutex-unlock!
     tcp-for-each-chunk tcp-pipe! tcp-serve-seq tcp-serve-concurrent
     run-tcp-seq-cli run-tcp-concurrent-cli
+    socket-accept socket-recv socket-send tcp-recv tcp-send-all
     http-serve-seq http-serve-concurrent run-http-server-cli run-http-concurrent-cli
     http-router http-request-body
     stage-if stage-let stage-begin stage-verify-tower-collapse
@@ -1392,7 +1393,7 @@
         (max-fns (if has-loop? 8 6)))
     (if (null? callees)
         (let ((sz (%cng-ast-size-bounded body max-nodes)))
-          (if (or (and (not has-loop?) (< sz 6)) (> sz max-nodes))
+          (if (or (and (not has-loop?) (not (car *vm-tier1-allow-small*)) (< sz 6)) (> sz max-nodes))
               #f
               (let ((gvar-binds (%cng-build-gvar-binds gvars glob-env)))
                 (if (not gvar-binds)
@@ -1582,7 +1583,7 @@
                                              (slab-r12-ptr (if (integer? final-r12-off) (%ptr-add slab-ptr final-r12-off) 0)))
                                         (if (and (not use-hooks?) (not any-allocs?) (integer? heap-limit-off) hs)
                                             (%raw-store! slab-hlim-ptr 0 heap-end))
-                                        (if (pair? callees)
+                                        (if (or (pair? callees) (pair? gvars))
                                             (vm-tier1-register-transitive-proto! proto))
                                         (set-car! (%cng-session-misses-box session)
                                                   (+ (car (%cng-session-misses-box session)) 1))
