@@ -85,11 +85,30 @@ else
     USE_NATIVE_BOOT = 0
 endif
 
+ifeq ($(USE_NATIVE_BOOT),1)
+ifneq ($(FULL_BOOTSTRAP),1)
+    LINT_SEXPR_DEP = build/lint_sexpr
+    LINT_SEXPR_CMD = ./build/lint_sexpr
+else
+    LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
+    LINT_SEXPR_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
+endif
+else
+    LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
+    LINT_SEXPR_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
+endif
+
 all: test
 
 SKIP_PER_TEST_LINT ?= 0
 define LINT_SEXPR_CHECK
-	@if [ "$(SKIP_PER_TEST_LINT)" != "1" ]; then $(PYTHON) scripts/lint_sexpr.py $(1); fi
+	@if [ "$(SKIP_PER_TEST_LINT)" != "1" ]; then \
+		if [ -x build/lint_sexpr ]; then \
+			./build/lint_sexpr $(1); \
+		else \
+			$(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm $(1); \
+		fi; \
+	fi
 endef
 
 

@@ -23,7 +23,13 @@ fi
 echo "[PASS] Stage 1 .scm == Stage 2 .scm SHA-256 byte-identical fixed point verified."
 
 # 2. Verify S-expression structural lint on Stage 1/2 and all 14 emitted grammars
-${PYTHON} scripts/lint_sexpr.py build/peg_meta_stage1.scm build/peg_meta_stage2.scm build/test_emit_scm/*.peg.scm
+if [ -x build/lint_sexpr ]; then
+  ./build/lint_sexpr build/peg_meta_stage1.scm build/peg_meta_stage2.scm build/test_emit_scm/*.peg.scm
+elif [ -x bin/proteus ]; then
+  ./bin/proteus -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm build/peg_meta_stage1.scm build/peg_meta_stage2.scm build/test_emit_scm/*.peg.scm
+else
+  ${RUN_SCHEME} -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm build/peg_meta_stage1.scm build/peg_meta_stage2.scm build/test_emit_scm/*.peg.scm
+fi
 echo "[PASS] lint_sexpr passed for Stage 1, Stage 2, and all 14 emitted grammar .scm files."
 
 # 3. Audit zero CPS combinators and zero local set!

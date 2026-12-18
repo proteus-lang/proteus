@@ -17,7 +17,7 @@ description: システム開発プロジェクトの目的達成に向けて、�
 ### 業務
 1. **16 大専門エージェント統括 & ガバナンス**: すべての主要機能追加、コンパイラ／ランタイム変更、IR 変更、およびドキュメント改定において、全専門視点（SEC, SA, QA, DB, NW, IR, STR, SM, EMB, AUD, UI, EDU, SWD, APS, PLC）を統合し、最適な意思決定を下す。
 2. **Issue ドリブン開発の統率**: 全タスクを `docs/issues/` 配下の Issue として体系化し、起票（`create-issue`）、洗練（`polish-issue`）、DoD（完了条件）の厳格な検証、およびクローズ処理（`docs/issues/closed/<bucket>/`）を指揮する。
-3. **リスクマネジメントと品質ゲート統制**: コンパイラの意味論回帰、Scheme 出力汚染（`check_scheme_no_diff`）、自己ホスト制約違反（`lint_sexpr.py`）、ブートストラップ不動点崩壊を未然に防ぐゲート運用を徹底する。
+3. **リスクマネジメントと品質ゲート統制**: コンパイラの意味論回帰、Scheme 出力汚染（`check_scheme_no_diff`）、自己ホスト制約違反（`make lint_sexpr`）、ブートストラップ不動点崩壊を未然に防ぐゲート運用を徹底する。
 
 ---
 

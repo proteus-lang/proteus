@@ -70,7 +70,7 @@ You MUST follow this structured, issue-driven development lifecycle for all modi
 
 ## 4. Proteus Self-Hosting Scheme Constraints
 
-- Compiler source files (`src/core/`, `src/frontends/scheme/`, `src/lir/`, `src/backends/`, `lib/proteus/synapse/passes/`) MUST conform to the Proteus self-hosting Scheme subset checked by `scripts/lint_sexpr.py`:
+- Compiler source files (`src/core/`, `src/frontends/scheme/`, `src/lir/`, `src/backends/`, `lib/proteus/synapse/passes/`) MUST conform to the Proteus self-hosting Scheme subset checked by `scripts/lint_sexpr.scm` (`make lint_sexpr`):
   - Binary `+` and `*` calls (2 arguments only).
   - Avoid first-class uses of `car` / `cdr`; avoid dotted variadics where restricted; keep `case-lambda` arities within limits.
   - Zero unexpected Gauche dependencies (`make verify_zero_gauche`).

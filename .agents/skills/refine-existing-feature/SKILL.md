@@ -45,7 +45,7 @@ description: Proteus の Nanopass 最適化パス、LIR、x86-64/AArch64/C バ�
 2. `.agents/skills/polish-issue/SKILL.md` で対象ファイル・実装方針・ブランチ名・DoD を具体化する。
 
 ### Step 3: 実装・リファクタリング
-1. `docs/issues/` の設計に基づき実装を行う。コンパイラソース変更時は `scripts/lint_sexpr.py` の制約（二項 `+`/`*`、一級 `car`/`cdr` 回避等）を遵守する。
+1. `docs/issues/` の設計に基づき実装を行う。コンパイラソース変更時は `scripts/lint_sexpr.scm` (`make lint_sexpr`) の制約（二項 `+`/`*`、一級 `car`/`cdr` 回避等）を遵守する。
 2. ベンチマーク・テスト変更時は生成物を `build/` 配下へ出力し、リポジトリルートや `outputs/` を作らない。
 
 ### Step 4: 品質ゲート一括検証 (`verify-quality-gates`)

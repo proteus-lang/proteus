@@ -1,11 +1,11 @@
 # Proteus C99 Frontend, musl, Lua, SysV ABI & Sanitizers Tests
 
 
-generate_c99_parser: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg
+generate_c99_parser: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg | $(LINT_SEXPR_DEP)
 	@mkdir -p build
 	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm > build/gen_c99_parser_runner.scm
 	@$(RUN_SCHEME) build/gen_c99_parser_runner.scm
-	@$(PYTHON) scripts/lint_sexpr.py src/frontends/c99/generated_c99_parser.scm
+	@$(LINT_SEXPR_CMD) src/frontends/c99/generated_c99_parser.scm
 
 test_c99_generated_parser_freshness: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg src/frontends/c99/generated_c99_parser.scm
 	@mkdir -p build
@@ -109,9 +109,9 @@ test_fuzz_xmm_float: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/fuzz_xmm_float_gen.scm > build/fuzz_xmm_float_runner.scm
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_fuzz_xmm_float.sh
 
-build/c_driver_runner.scm: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm
+build/c_driver_runner.scm: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(PYTHON) scripts/lint_sexpr.py src/driver/c_driver.scm
+	@$(LINT_SEXPR_CMD) src/driver/c_driver.scm
 	@printf ';; Host Gauche compatibility shim for process-exec & CLOCK_MONOTONIC (Issue #932/#945)\n(cond-expand\n  (gauche\n   (use scheme.time)\n   (define %%host-current-jiffy current-jiffy)\n   (define %%host-jiffies-per-second jiffies-per-second)\n   (define (process-exec argv)\n     (let ((p (run-process argv :wait #t)))\n       (sys-wait-exit-status (process-exit-status p)))))\n  (else))\n' > $@
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm >> $@
 	@printf '\n(cond-expand\n  (gauche\n   (define (sys-clock-gettime-monotonic)\n     (let* ((j (%%host-current-jiffy))\n            (jps (%%host-jiffies-per-second))\n            (sec (quotient j jps))\n            (rem (modulo j jps))\n            (ns (quotient (* rem 1000000000) jps)))\n       (cons sec ns))))\n  (else))\n' >> $@

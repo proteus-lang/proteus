@@ -3,13 +3,13 @@
 
 compiler: build/compiler.scm
 
-build/compiler.scm: $(PASSES)
-	@if [ "$(BOOTSTRAP_PURE)" != "1" ]; then $(PYTHON) scripts/lint_sexpr.py $(PASSES); fi
+build/compiler.scm: $(PASSES) | $(LINT_SEXPR_DEP)
+	@if [ "$(BOOTSTRAP_PURE)" != "1" ]; then $(LINT_SEXPR_CMD) $(PASSES); fi
 	cat $(PASSES) > $@
 
-build/compiler_passes.scm: $(PASSES_LIB)
+build/compiler_passes.scm: $(PASSES_LIB) | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(PYTHON) scripts/lint_sexpr.py $(PASSES_LIB)
+	@$(LINT_SEXPR_CMD) $(PASSES_LIB)
 	cat $^ > $@
 
 docs_nanopass: build/compiler_passes.scm src/frontends/c99/c_lang.scm
@@ -18,9 +18,9 @@ docs_nanopass: build/compiler_passes.scm src/frontends/c99/c_lang.scm
 	@$(RUN_SCHEME) build/generate_docs_runner.scm > docs/spec_nanopass.md
 	@echo "Generated docs/spec_nanopass.md"
 
-generate_spec_lir: src/lir/lir_semantics.scm scripts/generate_spec_lir.scm docs/spec_lir.md
+generate_spec_lir: src/lir/lir_semantics.scm scripts/generate_spec_lir.scm docs/spec_lir.md | $(LINT_SEXPR_DEP)
 	@mkdir -p build docs
-	@$(PYTHON) scripts/lint_sexpr.py src/lir/lir_semantics.scm scripts/generate_spec_lir.scm
+	@$(LINT_SEXPR_CMD) src/lir/lir_semantics.scm scripts/generate_spec_lir.scm
 	cat src/lir/lir_semantics.scm scripts/generate_spec_lir.scm > build/generate_spec_lir_runner.scm
 	@$(RUN_SCHEME) build/generate_spec_lir_runner.scm > docs/spec_lir.md.tmp
 	mv docs/spec_lir.md.tmp docs/spec_lir.md
@@ -363,14 +363,14 @@ build/c99_grammar_embedded.scm: $(ROOT_DIR)/src/peg/grammars/c99.peg scripts/emb
 	@mkdir -p build
 	$(RUN_PROTEUS_SCRIPT) scripts/embed_c99_grammar.scm --input $< --output $@
 
-build/meta/c_driver_env.sbi: src/core/module_header.scm src/core/c_driver_module_header.scm
+build/meta/c_driver_env.sbi: src/core/module_header.scm src/core/c_driver_module_header.scm | $(LINT_SEXPR_DEP)
 	@mkdir -p build/meta
-	@$(PYTHON) scripts/lint_sexpr.py src/core/module_header.scm src/core/c_driver_module_header.scm
+	@$(LINT_SEXPR_CMD) src/core/module_header.scm src/core/c_driver_module_header.scm
 	cat $^ > $@
 
-build/c99_vm_in.scm: src/vm/lir_interpreter.scm build/meta/c_driver_env.sbi
+build/c99_vm_in.scm: src/vm/lir_interpreter.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(PYTHON) scripts/lint_sexpr.py src/vm/lir_interpreter.scm
+	@$(LINT_SEXPR_CMD) src/vm/lir_interpreter.scm
 	@echo '(!gc none) (!module-name c99_vm) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/vm/lir_interpreter.scm >> $@
 
@@ -382,9 +382,9 @@ build/c99_vm.s: build/c99_vm_in.scm $(COMPILER_DEP)
 build/c99_vm.o: build/c99_vm.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-build/c99_frontend_in.scm: $(C99_FRONTEND_SOURCES) build/c99_grammar_embedded.scm build/meta/c_driver_env.sbi
+build/c99_frontend_in.scm: $(C99_FRONTEND_SOURCES) build/c99_grammar_embedded.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(PYTHON) scripts/lint_sexpr.py $(C99_FRONTEND_SOURCES)
+	@$(LINT_SEXPR_CMD) $(C99_FRONTEND_SOURCES)
 	@echo '(!gc none) (!module-name c99_frontend) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat $(C99_FRONTEND_SOURCES) build/c99_grammar_embedded.scm >> $@
 
@@ -396,9 +396,9 @@ build/c99_frontend.s: build/c99_frontend_in.scm $(COMPILER_DEP)
 build/c99_frontend.o: build/c99_frontend.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-build/c99_driver_in.scm: src/driver/c_driver.scm build/meta/c_driver_env.sbi
+build/c99_driver_in.scm: src/driver/c_driver.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(PYTHON) scripts/lint_sexpr.py src/driver/c_driver.scm
+	@$(LINT_SEXPR_CMD) src/driver/c_driver.scm
 	@echo '(!gc none) (!module-name c99_driver) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/driver/c_driver.scm >> $@
 
@@ -410,9 +410,9 @@ build/c99_driver.s: build/c99_driver_in.scm $(COMPILER_DEP)
 build/c99_driver.o: build/c99_driver.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-build/c_driver_entry_in.scm: src/driver/entries/c_driver_entry.scm build/meta/c_driver_env.sbi
+build/c_driver_entry_in.scm: src/driver/entries/c_driver_entry.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(PYTHON) scripts/lint_sexpr.py src/driver/entries/c_driver_entry.scm
+	@$(LINT_SEXPR_CMD) src/driver/entries/c_driver_entry.scm
 	@echo '(!gc none) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/driver/entries/c_driver_entry.scm >> $@
 
@@ -522,3 +522,20 @@ bin/proteus-vm: build/proteus_vm.o
 	@echo "Successfully compiled native standalone proteus-vm binary: $@"
 
 vm: bin/proteus-vm
+
+# --- Standalone AOT S-Expression Linter Binary: build/lint_sexpr (Issue #1109) ---
+build/lint_sexpr_input.scm: lib/core/stdlib_macros.scm scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
+	@mkdir -p build
+	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat $^ >> $@
+
+build/lint_sexpr.s: build/lint_sexpr_input.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling AOT S-Expression Linter (build/lint_sexpr) ==="
+	$(call COMPILE_SCM_TO_S,build/lint_sexpr_input.scm,$@)
+
+build/lint_sexpr.o: build/lint_sexpr.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
+build/lint_sexpr: build/lint_sexpr.o build/proteus_stdlib_gc.o
+	$(LD) $(LDFLAGS) $^ -o $@

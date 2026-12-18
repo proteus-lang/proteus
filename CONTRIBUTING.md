@@ -36,7 +36,7 @@ make test_fast
 ## 3. Coding Constraints & Quality Gates
 
 1. **Proteus Self-Hosting Scheme Subset**:
-   - Compiler sources (`src/core/`, `src/frontends/scheme/`, `src/lir/`, `src/backends/`, `lib/proteus/synapse/passes/`) must satisfy `scripts/lint_sexpr.py` constraints (binary `+` / `*` calls only, avoid first-class uses of `car` / `cdr`, keep parentheses balanced).
+   - Compiler sources (`src/core/`, `src/frontends/scheme/`, `src/lir/`, `src/backends/`, `lib/proteus/synapse/passes/`) must satisfy `make lint_sexpr` (`scripts/lint_sexpr.scm`) constraints (binary `+` / `*` calls only, avoid first-class uses of `car` / `cdr`, keep parentheses balanced).
    - No unexpected host Gauche dependencies (`make verify_zero_gauche`).
    - Keep Scheme codegen invariant when adding C99-only optimizations (`make check_scheme_no_diff`).
 2. **Mandatory Pre-Commit & CI Quality Gates**:
