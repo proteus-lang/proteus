@@ -37,7 +37,13 @@ run_gosh_driver_args() {
   sed '$d' "$DRIVER_RUNNER" > "$tmp_scm"
   printf '(begin\n  (c-driver-main (list' >> "$tmp_scm"
   for a in "$@"; do
-    printf ' %s' "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$a")" >> "$tmp_scm"
+    local qarg
+    if [ -x "$PROTEUS_DIR/bin/proteus" ]; then
+      qarg="$("$PROTEUS_DIR/bin/proteus" "$PROTEUS_DIR/tests/c99/c99_test_helpers.scm" quote-scheme-arg "$a")"
+    else
+      qarg="$("$GOSH_BIN" "$PROTEUS_DIR/tests/c99/c99_test_helpers.scm" quote-scheme-arg "$a")"
+    fi
+    printf ' %s' "$qarg" >> "$tmp_scm"
   done
   printf '))\n  (exit 0))\n' >> "$tmp_scm"
   "$GOSH_BIN" -usrfi.9 -ugauche.uvector -ugauche.process \
@@ -417,21 +423,13 @@ T_FZ_N1="$(date +%s%N)"
   echo "ERROR: FUZZ_COUNT=500 .o SHA-256 mismatch" >&2; exit 1;
 }
 
-python3 - "$T_FZ_G0" "$T_FZ_G1" "$T_FZ_N0" "$T_FZ_N1" "$T_LUA_GOSH_0" "$T_LUA_GOSH_1" "$T_LUA_NATIVE_0" "$T_LUA_NATIVE_1" << 'PYEOF'
-import sys
-fg0, fg1, fn0, fn1, lg0, lg1, ln0, ln1 = [int(x) for x in sys.argv[1:]]
-fuzz_gosh = (fg1 - fg0) / 1e9
-fuzz_native = (fn1 - fn0) / 1e9
-fuzz_ratio = fuzz_gosh / fuzz_native
-lua_gosh = (lg1 - lg0) / 1e9
-lua_native = (ln1 - ln0) / 1e9
-lua_ratio = lua_gosh / lua_native
-print(f"  [BENCH] FUZZ_COUNT=500 (-O2 -c): gosh={fuzz_gosh:.3f}s vs proteus-cc={fuzz_native:.3f}s => {fuzz_ratio:.2f}x speedup")
-print(f"  [BENCH] Lua 5.4.7 (33 TUs + link): gosh={lua_gosh:.3f}s vs proteus-cc={lua_native:.3f}s => {lua_ratio:.2f}x speedup")
-assert fuzz_ratio >= 5.0, f"FUZZ_COUNT=500 speedup {fuzz_ratio:.2f}x < 5.0x"
-assert lua_ratio >= 5.0, f"Lua 33 TU speedup {lua_ratio:.2f}x < 5.0x"
-print("  [PASS] Both benchmarks exceed >= 5.0x speedup target!")
-PYEOF
+if [ -x "$PROTEUS_DIR/bin/proteus" ]; then
+  "$PROTEUS_DIR/bin/proteus" "$PROTEUS_DIR/tests/c99/c99_test_helpers.scm" check-cc-speedup \
+    "$T_FZ_G0" "$T_FZ_G1" "$T_FZ_N0" "$T_FZ_N1" "$T_LUA_GOSH_0" "$T_LUA_GOSH_1" "$T_LUA_NATIVE_0" "$T_LUA_NATIVE_1"
+else
+  "$GOSH_BIN" "$PROTEUS_DIR/tests/c99/c99_test_helpers.scm" check-cc-speedup \
+    "$T_FZ_G0" "$T_FZ_G1" "$T_FZ_N0" "$T_FZ_N1" "$T_LUA_GOSH_0" "$T_LUA_GOSH_1" "$T_LUA_NATIVE_0" "$T_LUA_NATIVE_1"
+fi
 
 echo "========================================================================"
 echo " [RESULT] ALL Issue #932 Native AOT Driver Checks PASSED"

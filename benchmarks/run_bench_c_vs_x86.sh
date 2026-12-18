@@ -4,14 +4,17 @@ set -e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROTEUS_DIR="$(cd "$DIR/.." && pwd)"
 ROOT_DIR="$(cd "$PROTEUS_DIR/.." && pwd)"
-export PYTHONPATH="$ROOT_DIR"
 cd "$PROTEUS_DIR"
 
-PYTHON="$ROOT_DIR/.venv/bin/python3"
-if [ ! -x "$PYTHON" ]; then
-    PYTHON="python3"
+if [ ! -x "$PROTEUS_DIR/bin/proteus" ]; then
+    make -C "$PROTEUS_DIR" bin/proteus
 fi
-ILISP="$PYTHON -m ilisp"
+PROTEUS_BIN="$PROTEUS_DIR/bin/proteus"
+if [ -x "$PROTEUS_DIR/bin/proteus-boot" ]; then
+    BOOT_BIN="$PROTEUS_DIR/bin/proteus-boot"
+else
+    BOOT_BIN="$PROTEUS_BIN"
+fi
 COMPILER="build/compiler.scm"
 
 BUILD_DIR="build/bench_c_x86"
@@ -36,52 +39,52 @@ run_bench() {
     echo ">>> Workload: $name (Iterations: $iters)"
 
     # 1. Compile x86-64
-    printf "%s\n" "$expr" | $ILISP "$COMPILER" > "$s_file"
+    printf "%s\n" "$expr" | "$BOOT_BIN" "$COMPILER" > "$s_file"
     as --64 "$s_file" -o "${bin_x86}.o"
     ld -m elf_x86_64 -static --gc-sections "${bin_x86}.o" -o "$bin_x86"
     local x86_size=$(wc -c < "$bin_x86")
 
     # 2. Compile Portable C
-    printf "(!target c)\n%s\n" "$expr" | $ILISP "$COMPILER" > "$c_file"
+    printf "(!target c)\n%s\n" "$expr" | "$BOOT_BIN" "$COMPILER" > "$c_file"
     gcc -Wall -Wextra -Werror -Wno-unused-label -O2 "$c_file" -o "$bin_c"
     local c_size=$(wc -c < "$bin_c")
 
     # Verify correctness
-    local out_x86=$("$bin_x86")
-    local out_c=$("$bin_c")
+    local out_x86=$(PROTEUS_PRINT_RESULT=1 "$bin_x86")
+    local out_c=$(PROTEUS_PRINT_RESULT=1 "$bin_c")
     if [ "$out_x86" != "$out_c" ]; then
         echo "ERROR: Output mismatch! x86='$out_x86' vs C='$out_c'"
         exit 1
     fi
     echo "    Output verified: $out_x86 (Binary Size: x86=${x86_size}B, C=${c_size}B)"
 
-    # 3. Benchmark Execution using Python precision timer
-    $PYTHON -c '
-import subprocess, time, statistics, sys
-
-bin_x86 = sys.argv[1]
-bin_c = sys.argv[2]
-iters = int(sys.argv[3])
-
-def measure(bin_path):
-    times = []
-    for _ in range(iters):
-        t0 = time.perf_counter_ns()
-        subprocess.run([bin_path], stdout=subprocess.PIPE, check=True)
-        t1 = time.perf_counter_ns()
-        times.append((t1 - t0) / 1_000_000.0) # ms
-    return statistics.mean(times), min(times), statistics.stdev(times) if len(times) > 1 else 0.0
-
-m_x86, min_x86, std_x86 = measure(bin_x86)
-m_c, min_c, std_c = measure(bin_c)
-
-ratio = m_c / m_x86 if m_x86 > 0 else 1.0
-winner = "C is FASTER" if ratio < 1.0 else "x86-64 is FASTER"
-
-print(f"    x86-64 Native:  {m_x86:8.2f} ms (min: {min_x86:8.2f} ms, std: {std_x86:5.2f} ms)")
-print(f"    Portable C:     {m_c:8.2f} ms (min: {min_c:8.2f} ms, std: {std_c:5.2f} ms)")
-print(f"    => Ratio (C/x86): {ratio:.2f}x ({winner})")
-' "$bin_x86" "$bin_c" "$iters"
+    # 3. Benchmark Execution using Proteus Scheme precision timer
+    BENCH_X86_BIN="$bin_x86" BENCH_C_BIN="$bin_c" BENCH_ITERS="$iters" \
+    "$PROTEUS_BIN" -l "$PROTEUS_DIR/benchmarks/bench_common.scm" -e '
+(let* ((bin-x86 (get-environment-variable "BENCH_X86_BIN"))
+       (bin-c (get-environment-variable "BENCH_C_BIN"))
+       (iters (bench-parse-bounded-int (get-environment-variable "BENCH_ITERS") "BENCH_ITERS" 1 1000))
+       (measure (lambda (path)
+                  (let loop ((i 0) (acc (list)))
+                    (if (>= i iters)
+                        (let ((xs (reverse acc)))
+                          (list (bench-mean xs) (bench-min xs) (bench-stdev xs)))
+                        (let ((r (bench-run-checked (list path) (list (cons (quote timeout-ms) 60000)) path)))
+                          (loop (+ i 1) (cons (inexact (process-result-elapsed-ms r)) acc)))))))
+       (rx (measure bin-x86))
+       (rc (measure bin-c))
+       (mx (car rx))
+       (mc (car rc))
+       (ratio (if (> mx 0.0) (/ mc mx) 1.0))
+       (winner (if (< ratio 1.0) "C is FASTER" "x86-64 is FASTER")))
+  (display (string-append "    x86-64 Native:  " (bench-pad-left (bench-format-fixed mx 2) 8)
+                          " ms (min: " (bench-pad-left (bench-format-fixed (cadr rx) 2) 8)
+                          " ms, std: " (bench-pad-left (bench-format-fixed (caddr rx) 2) 5) " ms)\n"))
+  (display (string-append "    Portable C:     " (bench-pad-left (bench-format-fixed mc 2) 8)
+                          " ms (min: " (bench-pad-left (bench-format-fixed (cadr rc) 2) 8)
+                          " ms, std: " (bench-pad-left (bench-format-fixed (caddr rc) 2) 5) " ms)\n"))
+  (display (string-append "    => Ratio (C/x86): " (bench-format-fixed ratio 2) "x (" winner ")\n")))
+'
 }
 
 # --- Workload Definitions ---

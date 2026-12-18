@@ -330,115 +330,17 @@ EOF
   awk -F'|' '{print $2 "|" $4}' "$RUN_WS/bench_proteus.out" > "$RUN_WS/bench_proteus.chk"
   diff -u "$RUN_WS/bench_gcc.chk" "$RUN_WS/bench_proteus.chk"
 
-  if [ -x "$PROTEUS_DIR/../.venv/bin/python" ]; then
-    PY_REPORT="$PROTEUS_DIR/../.venv/bin/python"
-  else
-    PY_REPORT="python3"
+  PROTEUS_REPORT_BIN="$PROTEUS_DIR/bin/proteus"
+  if [ ! -x "$PROTEUS_REPORT_BIN" ]; then
+    make -C "$PROTEUS_DIR" bin/proteus
   fi
-
-  "$PY_REPORT" - "$LUA_GCC_BIN" "$LUA_PROTEUS_BIN" "$RUN_WS/all_gcc.out" "$RUN_WS/all_proteus.out" "$RUN_WS/bench_gcc.out" "$RUN_WS/bench_proteus.out" "$BIG_TIME_G" "$BIG_TIME_U" "$PROTEUS_DIR/build/lua_perf_comparison.md" "$PROTEUS_DIR/build/lua_perf_comparison.json" << 'PY'
-import json, os, re, subprocess, sys
-
-gcc_bin, proteus_bin, all_g, all_u, bench_g, bench_u, big_g, big_u, out_md, out_json = sys.argv[1:11]
-
-def get_sizes(path):
-    fsize = os.path.getsize(path)
-    out = subprocess.check_output(["size", "-B", path], text=True).splitlines()[1].split()
-    return {
-        "file_bytes": fsize,
-        "text_bytes": int(out[0]),
-        "data_bytes": int(out[1]),
-        "bss_bytes": int(out[2]),
-    }
-
-def parse_all_total(path):
-    txt = open(path, encoding="utf-8", errors="replace").read()
-    m = re.search(r"total time:\s*([0-9.]+)s", txt)
-    return float(m.group(1)) if m else 0.0
-
-def parse_all_modules(path):
-    lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
-    times = []
-    cur_dt = None
-    for ln in lines:
-        mt = re.search(r"time:\s*[0-9.]+\s*\(\+([0-9.]+)\)", ln)
-        if mt:
-            cur_dt = float(mt.group(1))
-        mf = re.search(r"\*\*\*\*\* FILE '([^']+)'\*\*\*\*\*", ln)
-        if mf and cur_dt is not None:
-            times.append((mf.group(1), cur_dt))
-            cur_dt = None
-    # Each time: (+dt) precedes the NEXT FILE banner, so shift by 1 to attribute dt to the previous file
-    mod_dt = {}
-    for idx in range(len(times) - 1):
-        mod_dt[times[idx][0]] = times[idx + 1][1]
-    return mod_dt
-
-def parse_bench(path):
-    res = {}
-    for ln in open(path, encoding="utf-8").read().splitlines():
-        parts = ln.strip().split("|")
-        if len(parts) == 4 and parts[0] == "BENCH":
-            res[parts[1]] = (float(parts[2]), parts[3])
-    return res
-
-sg = get_sizes(gcc_bin)
-su = get_sizes(proteus_bin)
-all_tot_g = parse_all_total(all_g)
-all_tot_u = parse_all_total(all_u)
-mods_g = parse_all_modules(all_g)
-mods_u = parse_all_modules(all_u)
-bg = parse_bench(bench_g)
-bu = parse_bench(bench_u)
-
-def ratio_str(u, g):
-    if g <= 0:
-        return "N/A"
-    return f"{u / g:.2f}x"
-
-md = []
-md.append("# Lua 5.4.7 Performance & Binary Size Comparison: `lua_gcc` (GCC -O2) vs `lua_proteus` (Proteus -O2)\n")
-md.append("## 1. Binary & ELF Section Size Comparison\n")
-md.append("| Metric | `lua_gcc` (GCC 13.3 -O2) | `lua_proteus` (Proteus -O2) | Ratio (`Proteus / GCC`) |")
-md.append("| :--- | ---: | ---: | ---: |")
-md.append(f"| **Total ELF File Size** | {sg['file_bytes']:,} B | {su['file_bytes']:,} B | **{ratio_str(su['file_bytes'], sg['file_bytes'])}** |")
-md.append(f"| **`.text` (Machine Code)** | {sg['text_bytes']:,} B | {su['text_bytes']:,} B | **{ratio_str(su['text_bytes'], sg['text_bytes'])}** |")
-md.append(f"| **`.data` (Initialized Data)** | {sg['data_bytes']:,} B | {su['data_bytes']:,} B | {ratio_str(su['data_bytes'], sg['data_bytes'])} |")
-md.append(f"| **`.bss` (Zero-Init Data)** | {sg['bss_bytes']:,} B | {su['bss_bytes']:,} B | {ratio_str(su['bss_bytes'], sg['bss_bytes'])} |")
-md.append("")
-md.append("## 2. Official Test Suite (`all.lua` & `big.lua`) Execution Time Comparison\n")
-md.append("| Suite / Workload | `lua_gcc` (s) | `lua_proteus` (s) | Ratio (`Proteus / GCC`) | Status |")
-md.append("| :--- | ---: | ---: | ---: | :---: |")
-md.append(f"| **Official `all.lua` (`_U=true`, 26 modules)** | {all_tot_g:.3f} s | {all_tot_u:.3f} s | **{ratio_str(all_tot_u, all_tot_g)}** | PASS (`final OK !!!`) |")
-if big_g != "N/A" and big_u != "N/A":
-    fg, fu = float(big_g), float(big_u)
-    md.append(f"| **Heavy `big.lua` (Non-Soft Large Table/Coroutine)** | {fg:.3f} s | {fu:.3f} s | **{ratio_str(fu, fg)}** | PASS |")
-for mod in ["calls.lua", "locals.lua", "cstack.lua", "db.lua", "constructs.lua", "math.lua", "sort.lua", "nextvar.lua", "errors.lua"]:
-    if mod in mods_g and mod in mods_u:
-        md.append(f"| `all.lua` module: `{mod}` | {mods_g[mod]:.4f} s | {mods_u[mod]:.4f} s | {ratio_str(mods_u[mod], mods_g[mod])} | PASS |")
-md.append("")
-md.append("## 3. Deterministic VM Micro-Benchmark Comparison (`os.clock()`)\n")
-md.append("| Benchmark Workload | `lua_gcc` (s) | `lua_proteus` (s) | Ratio (`Proteus / GCC`) | Checksum Parity |")
-md.append("| :--- | ---: | ---: | ---: | :---: |")
-bench_json = {}
-for k in ["vm_arith_loop", "fib_recursion", "table_hash_array", "string_pattern_pack", "coroutine_gc_churn"]:
-    tg, cg = bg[k]
-    tu, cu = bu[k]
-    assert cg == cu
-    bench_json[k] = {"gcc_sec": tg, "proteus_sec": tu, "ratio": round(tu / tg, 3) if tg > 0 else None, "checksum": cu}
-    md.append(f"| **`{k}`** | {tg:.4f} s | {tu:.4f} s | **{ratio_str(tu, tg)}** | Exact Match (`{cu}`) |")
-
-report_text = "\n".join(md) + "\n"
-open(out_md, "w", encoding="utf-8").write(report_text)
-open(out_json, "w", encoding="utf-8").write(json.dumps({
-    "sizes": {"gcc": sg, "proteus": su},
-    "all_lua_sec": {"gcc": all_tot_g, "proteus": all_tot_u, "ratio": round(all_tot_u / all_tot_g, 3) if all_tot_g > 0 else None},
-    "big_lua_sec": {"gcc": float(big_g) if big_g != "N/A" else None, "proteus": float(big_u) if big_u != "N/A" else None},
-    "module_sec": {"gcc": mods_g, "proteus": mods_u},
-    "microbenchmarks": bench_json,
-}, indent=2))
-print("\n" + report_text)
-PY
+  "$PROTEUS_REPORT_BIN" -l "$PROTEUS_DIR/benchmarks/bench_common.scm" \
+    "$PROTEUS_DIR/tests/c99/report_lua_perf.scm" \
+    "$LUA_GCC_BIN" "$LUA_PROTEUS_BIN" \
+    "$RUN_WS/all_gcc.out" "$RUN_WS/all_proteus.out" \
+    "$RUN_WS/bench_gcc.out" "$RUN_WS/bench_proteus.out" \
+    "$BIG_TIME_G" "$BIG_TIME_U" \
+    "$PROTEUS_DIR/build/lua_perf_comparison.md" "$PROTEUS_DIR/build/lua_perf_comparison.json"
   echo "  [PASS] Phase 5: Performance & binary size comparison saved to build/lua_perf_comparison.md and build/lua_perf_comparison.json"
 fi
 

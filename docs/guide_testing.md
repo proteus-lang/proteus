@@ -110,11 +110,11 @@ make test_call_cc
 
 - **詳細仕様**: [spec_continuations_and_unwind.md](spec_continuations_and_unwind.md)
 
-### Layer 6: Mytkowicz バイアス排除 差分テスト (`differential_test_proteus.py` - Issue #526)
+### Layer 6: Mytkowicz バイアス排除 差分テスト (`differential_test_proteus.scm` - Issue #526)
 環境変数パディングおよびリンク順序のバイアス（Mytkowicz et al., ASPLOS '09）を排除した状態で、Gauche / Chibi-Scheme / Chez Scheme との実行結果の完全一致を検証。
 
 ```bash
-python3 tools/differential_test_proteus.py
+./bin/proteus -l benchmarks/bench_common.scm tools/differential_test_proteus.scm
 ```
 - 全 10 種類の計算・アルゴリズムワークロード（フィボナッチ、アッカーマン、N-Queens、高階関数等）で 100% の出力一致を自動検証。
 

@@ -199,15 +199,15 @@ run_ucc -emit-pch -DFOO=10 -I "$BUILD_DIR/inc" "$BUILD_DIR/inc/common.h" -o "$BU
 assert_true "1.1 -emit-pch created common.h.sbi" test -s "$BUILD_DIR/common.h.sbi"
 
 # 2. Batch compile all 4 TUs WITHOUT PCH vs WITH PCH in identical single-process runs + timing
-T_NOPCH_0="$("$PYTHON" -c 'import time; print(int(time.time()*1000))')"
+T_NOPCH_0="$(date +%s%3N)"
 run_ucc -O2 -DFOO=10 -I "$BUILD_DIR/inc" -c -o "$BUILD_DIR/nopch/" \
     "$BUILD_DIR/tu_a.c" "$BUILD_DIR/tu_b.c" "$BUILD_DIR/tu_c.c" "$BUILD_DIR/main.c"
-T_NOPCH_1="$("$PYTHON" -c 'import time; print(int(time.time()*1000))')"
+T_NOPCH_1="$(date +%s%3N)"
 
-T_PCH_0="$("$PYTHON" -c 'import time; print(int(time.time()*1000))')"
+T_PCH_0="$(date +%s%3N)"
 run_ucc -O2 -DFOO=10 -I "$BUILD_DIR/inc" -include-pch "$BUILD_DIR/common.h.sbi" -c -o "$BUILD_DIR/pch/" \
     "$BUILD_DIR/tu_a.c" "$BUILD_DIR/tu_b.c" "$BUILD_DIR/tu_c.c" "$BUILD_DIR/main.c"
-T_PCH_1="$("$PYTHON" -c 'import time; print(int(time.time()*1000))')"
+T_PCH_1="$(date +%s%3N)"
 
 echo "  [INFO] 4-TU compile time: no-PCH=$((T_NOPCH_1 - T_NOPCH_0))ms vs with-PCH=$((T_PCH_1 - T_PCH_0))ms"
 
@@ -244,12 +244,14 @@ assert_true "4.3 modified sub.h triggers C99-PCH-001 warning" grep -q "C99-PCH-0
 assert_eq "4.4 fallback reflects updated SUB_SCALE=10 in sub.h" "res=24,114,36,100,7" "$("$BUILD_DIR/bin_stale")"
 
 # 7. CLI Error C99-PCH-002 on corrupted .sbi
-"$PYTHON" -c "
-p = '$BUILD_DIR/common.h.sbi'
-b = bytearray(open(p, 'rb').read())
-b[-1] ^= 0xFF
-open('$BUILD_DIR/bad.sbi', 'wb').write(b)
-"
+if [ -x "$PROTEUS_DIR/bin/proteus" ]; then
+    "$PROTEUS_DIR/bin/proteus" "$PROTEUS_DIR/tests/c99/c99_test_helpers.scm" flip-last-byte "$BUILD_DIR/common.h.sbi" "$BUILD_DIR/bad.sbi"
+elif command -v gosh >/dev/null 2>&1; then
+    gosh "$PROTEUS_DIR/tests/c99/c99_test_helpers.scm" flip-last-byte "$BUILD_DIR/common.h.sbi" "$BUILD_DIR/bad.sbi"
+else
+    echo "ERROR: bin/proteus or gosh is required for c99_test_helpers.scm" >&2
+    exit 1
+fi
 ERR_BAD="$BUILD_DIR/err_bad.log"
 BAD_RC=0
 run_ucc -O2 -DFOO=10 -I "$BUILD_DIR/inc" -include-pch "$BUILD_DIR/bad.sbi" -c -o "$BUILD_DIR/bad.o" "$BUILD_DIR/tu_a.c" 2>"$ERR_BAD" || BAD_RC=$?

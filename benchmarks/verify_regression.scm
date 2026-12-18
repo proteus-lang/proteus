@@ -80,7 +80,7 @@
   (display "  --no-stats                   Disable Welch t-test significance check\n")
   (display "  --report PATH                Markdown report output path (default: build/regression_report.md)\n")
   (display "  --json-out PATH              Optional JSON report output path\n")
-  (display "  --trio-check                 Run trio-schema check (used by benchmark_proteus.py)\n")
+  (display "  --trio-check                 Run trio-schema check (used by benchmark_proteus.scm)\n")
   (display "  --trio-threshold RATIO       Trio slowdown ratio threshold (default: 1.5)\n")
   (display "  -v, --verbose                Enable verbose diagnostics\n")
   (display "  -h, --help                   Show this help message\n"))

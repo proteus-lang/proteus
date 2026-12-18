@@ -101,8 +101,8 @@
 | ファイル名 / 文書タイトル | 相対ファイルパス | 役割分類 | 連動データ / スクリプト | 主な参照者 | 承認者 | 更新タイミング |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`concurrency_evaluation.md`** (Synapse 並行性評価) | [benchmarks/concurrency_evaluation.md](../benchmarks/concurrency_evaluation.md) | BENCH (並行性能レポート) | `baseline_comparisons/`, `baseline_concurrency.json` | NET, STR, QA | NET, STR | 並行ランタイム最適化・再計測時 |
-| **`lua_547_build_phase_profile.md`** (Lua 5.4.7 ビルドプロファイル) | [benchmarks/lua_547_build_phase_profile.md](../benchmarks/lua_547_build_phase_profile.md) | BENCH (ビルド時間分析) | `lua_547_build_phase_profile.json`, `profile_lua_build.py` | STR, PLC, DBA | STR | C99 ドライバ性能プロファイル更新時 |
-| **`benchmarks/README.md`** (ベンチマーク・回帰検証手順) | [../../benchmarks/README.md](../../benchmarks/README.md) | BENCH (運用手引) | `benchmark_c_vs_x86.py`, `verify_regression.scm` | STR, QA, SM | STR, QA | ベンチマークスクリプト・統計検証改訂時 |
+| **`lua_547_build_phase_profile.md`** (Lua 5.4.7 ビルドプロファイル) | [benchmarks/lua_547_build_phase_profile.md](../benchmarks/lua_547_build_phase_profile.md) | BENCH (ビルド時間分析) | `lua_547_build_phase_profile.json`, `profile_lua_build.scm` | STR, PLC, DBA | STR | C99 ドライバ性能プロファイル更新時 |
+| **`benchmarks/README.md`** (ベンチマーク・回帰検証手順) | [../../benchmarks/README.md](../../benchmarks/README.md) | BENCH (運用手引) | `benchmark_c_vs_x86.scm`, `verify_regression.scm` | STR, QA, SM | STR, QA | ベンチマークスクリプト・統計検証改訂時 |
 | **`benchmarks/BASELINE.md`** (正典性能ベースライン) | [../../benchmarks/BASELINE.md](../../benchmarks/BASELINE.md) | BENCH (公式基準記録) | `benchmarks/baselines/canonical_baseline.json` | STR, QA, DBA | STR | ベースライン再確立（`make bench_baseline`）時 |
 
 ---

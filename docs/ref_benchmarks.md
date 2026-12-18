@@ -53,7 +53,7 @@
 1. **C99 フロントエンド & ネイティブ x86-64 バックエンドによる Lua 5.4.7 実アプリケーション・ベンチマーク (`lua_gcc` vs `lua_proteus`)**:
    - 無改変の公式 Lua 5.4.7 全 33 C 翻訳単位（約 30,000 行）をネイティブ AOT ドライバ `bin/proteus-cc` (`-O2`, Issue #932) でコンパイルし、Proteus 自前ビルド版 `musl libc` と Pass 144 自前 ELF64 静的リンカ（Issue #928）で完全静的リンクした `lua_proteus` と、ホスト GCC 13.3 (`-O2`) でビルドしたリファレンス `lua_gcc` の比較。
    - `make test_proteus_cc_native`（内部で [tests/test_lua_selfhost_e2e.sh](../tests/c99/test_lua_selfhost_e2e.sh) を起動）により自動計測・検証される。
-2. **Scheme ネイティブ AOT & Portable C バックエンド比較計測 ([benchmarks/benchmark_c_vs_x86.py](../benchmarks/benchmark_c_vs_x86.py))**:
+2. **Scheme ネイティブ AOT & Portable C バックエンド比較計測 ([benchmarks/benchmark_c_vs_x86.scm](../benchmarks/benchmark_c_vs_x86.scm))**:
    - Freestanding x86-64 ネイティブバイナリ（libc 非依存）、Portable C バックエンド (`-O2`)、Pure C (`-O2`)、Chez Scheme、Gauche 間の実行レイテンシ・バイナリサイズ比較（30 回測定・5 回ウォームアップ）。
 
 ---
@@ -332,7 +332,7 @@ make test_proteus_cc_native
 # -> 最新計測テーブルが build/lua_perf_comparison.md 及び .json に出力される
 
 # 2. Scheme ネイティブ AOT vs Portable C vs Pure C vs Chez / Gauche ベンチマーク実行 (30反復)
-python3 proteus/benchmarks/benchmark_c_vs_x86.py --iterations 30 --warmup 5 --include-schemes
+./bin/proteus -l benchmarks/bench_common.scm benchmarks/benchmark_c_vs_x86.scm --iterations 30 --warmup 5 --include-schemes
 
 # 3. Synapse 並行処理ベンチマーク (10万マイクロタスク / STW-GC ゼロ遅延 / スケーリング / 回帰ゲート)
 make bench_concurrency bench_scaling bench_concurrency_gate

@@ -71,93 +71,16 @@ ld -m elf_x86_64 -static -Ttext=0x4000b0 "$BUILD_DIR/sse2_gnu.o" -o "$BUILD_DIR/
 objcopy -O binary -j .text "$BUILD_DIR/sse2_gnu.elf" "$BUILD_DIR/sse2_gnu_linked_text.bin"
 objcopy -O binary -j .rodata "$BUILD_DIR/sse2_gnu.elf" "$BUILD_DIR/sse2_gnu_linked_rodata.bin"
 
-gnu_linked_hex="$("$PYTHON" -c '
-import pathlib, sys
-print(pathlib.Path(sys.argv[1]).read_bytes().hex())
-' "$BUILD_DIR/sse2_gnu_linked_text.bin")"
 proteus_144a_hex="$(tr -d ' \t\r\n' < "$PROTEUS_DIR/build/sse2_144a_text.hex")"
 
 # Compare instruction-by-instruction via objdump and report byte equality
 # Note: ld lays .rodata page/aligned after .text; compare both linked text & unlinked opcode structure
-"$PYTHON" - "$BUILD_DIR/sse2_gnu_text.bin" "$proteus_144a_hex" "$PROTEUS_DIR/build/sse2_as_oracle.s" << 'PYEOF'
-import subprocess, sys, pathlib
-
-gnu_bytes = pathlib.Path(sys.argv[1]).read_bytes()
-u_bytes = bytes.fromhex(sys.argv[2])
-asm_src = sys.argv[3]
-
-def disasm(raw_bytes, tag):
-    obj = pathlib.Path(sys.argv[1]).parent / f"{tag}.bin"
-    obj.write_bytes(raw_bytes)
-    out = subprocess.check_output(
-        ["objdump", "-D", "-b", "binary", "-m", "i386:x86-64", "-M", "intel", str(obj)],
-        text=True,
-    )
-    insns = []
-    for ln in out.splitlines():
-        if ":\t" in ln:
-            parts = ln.split("\t")
-            bstr = parts[1].strip() if len(parts) > 1 else ""
-            if len(parts) >= 3 and parts[2].strip():
-                insns.append((bstr, parts[2].strip()))
-            elif bstr and insns:
-                prev_b, prev_m = insns[-1]
-                insns[-1] = (prev_b + " " + bstr, prev_m)
-    return insns
-
-g_ins = disasm(gnu_bytes, "gnu_chk")
-u_ins = disasm(u_bytes, "proteus_chk")
-
-if len(gnu_bytes) != len(u_bytes):
-    print(f"Length mismatch: gnu={len(gnu_bytes)} vs 144a={len(u_bytes)}")
-    for i in range(max(len(g_ins), len(u_ins))):
-        gi = g_ins[i] if i < len(g_ins) else ("-", "-")
-        ui = u_ins[i] if i < len(u_ins) else ("-", "-")
-        if gi != ui:
-            print(f"  diff @{i}: gnu={gi} | 144a={ui}")
-    sys.exit(1)
-
-if len(g_ins) != len(u_ins):
-    print(f"Insn count mismatch: gnu={len(g_ins)} vs 144a={len(u_ins)}")
-    sys.exit(1)
-
-# First verify linked offsets: in Pass 144a (assemble-x86-lines), text starts at 0x4000b0
-# and .rodata starts immediately at 0x4000b0 + len(text). Compute exact expected disp32 for every RIP reloc!
-ro_base = len(u_bytes)
-# Map line text from _start onwards
-lines = pathlib.Path(asm_src).read_text().splitlines()
-start_idx = lines.index("_start:") + 1
-code_lines = [l.strip() for l in lines[start_idx:] if l.strip()]
-
-if len(code_lines) != len(u_ins):
-    print(f"Line vs insn mismatch: {len(code_lines)} vs {len(u_ins)}")
-    sys.exit(1)
-
-off = 0
-for idx, (cl, (gb, gm), (ub, um)) in enumerate(zip(code_lines, g_ins, u_ins)):
-    gb_list = gb.split()
-    ub_list = ub.split()
-    n = len(gb_list)
-    if "[rip" in cl:
-        # Compare all opcode/prefix/modrm bytes strictly except last 4 disp32 bytes,
-        # and verify u_bytes disp32 points to exact ro_base (0x4000b0 + ro_base)!
-        if gb_list[:-4] != ub_list[:-4] or n != len(ub_list):
-            print(f"RIP opcode mismatch line {idx} ({cl}): gnu={gb_list} vs 144a={ub_list}")
-            sys.exit(1)
-        next_ip = off + n
-        expected_disp = (ro_base - next_ip) & 0xffffffff
-        actual_disp = int.from_bytes(u_bytes[off + n - 4 : off + n], "little")
-        if actual_disp != expected_disp:
-            print(f"RIP disp32 mismatch line {idx} ({cl}): expected={expected_disp:#x}, actual={actual_disp:#x}")
-            sys.exit(1)
-    else:
-        if gb_list != ub_list:
-            print(f"Byte mismatch line {idx} ({cl}): gnu={gb_list} vs 144a={ub_list}")
-            sys.exit(1)
-    off += n
-
-print(f"Verified {len(code_lines)}/{len(code_lines)} SSE2 instructions ({len(u_bytes)} bytes): 100% opcode/REX/ModRM/SIB/RIP-disp32 match vs GNU as!")
-PYEOF
+if [ ! -x "$PROTEUS_DIR/bin/proteus" ]; then
+    make -C "$PROTEUS_DIR" bin/proteus
+fi
+"$PROTEUS_DIR/bin/proteus" -l "$PROTEUS_DIR/benchmarks/bench_common.scm" \
+    "$PROTEUS_DIR/tests/c99/verify_sse2_disasm.scm" \
+    "$BUILD_DIR/sse2_gnu_text.bin" "$proteus_144a_hex" "$PROTEUS_DIR/build/sse2_as_oracle.s"
 PASS_COUNT=$((PASS_COUNT + 1))
 TOTAL_COUNT=$((TOTAL_COUNT + 1))
 echo "  [PASS] Pass 144a 100% byte/RIP-disp32 identity vs GNU as across 47 SSE2 instructions"

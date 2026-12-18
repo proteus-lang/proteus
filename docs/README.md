@@ -64,7 +64,7 @@ docs/
    - インクリメンタル E2E テスト（Phase 1〜7 / `tests/runners/test.sh`）
    - 3 段階ブートストラップ不動点検証（`diff stage2.s stage3.s == 0` / `bootstrap.sh`）
    - ファーストクラス継続 & dynamic-wind テスト（`tests/r7rs/test_call_cc.scm`）
-   - Mytkowicz バイアス排除 差分テスト（`tools/differential_test_proteus.py`）
+   - Mytkowicz バイアス排除 差分テスト（`tools/differential_test_proteus.scm`）
    - 階層化 LIR 単体テスト（`tests/runners/test_lir.sh` & `tests/runners/test_backend.sh`）
 4. **[3-Stage Bootstrap & 不動点自動検証プロトコル仕様書](guide_bootstrap.md)** (`guide_bootstrap.md`)
    - META II および不動点理論に基づくコンパイラ自己ホスト性（Self-Hosting）の数学的証明
