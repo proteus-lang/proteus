@@ -1,8 +1,18 @@
 # Proteus Runtime, Concurrency, R7RS, SRFI, GC, JIT & VM Tests
 
 
-test_r7rs_traceability:
-	@$(PYTHON) $(ROOT_DIR)/scripts/verify_r7rs_traceability.py
+test_r7rs_traceability: $(VERIFY_R7RS_TRACEABILITY_DEP)
+	@$(VERIFY_R7RS_TRACEABILITY_CMD)
+
+test_verify_r7rs_traceability: $(VERIFY_R7RS_TRACEABILITY_DEP)
+	@$(RUN_PROTEUS_SCRIPT) -l scripts/verify_r7rs_traceability_core.scm tests/r7rs/test_verify_r7rs_traceability.scm
+	@if [ -x build/verify_r7rs_traceability ]; then \
+		./build/verify_r7rs_traceability --help >/dev/null; \
+		./build/verify_r7rs_traceability --root . >/dev/null; \
+		if ./build/verify_r7rs_traceability --root build/__nonexistent_trace_1110__ >/dev/null 2>&1; then \
+			echo "FAIL: build/verify_r7rs_traceability should fail on missing root" >&2; exit 1; \
+		fi; \
+	fi
 
 test_runtime: $(COMPILER_DEP) build/proteus_stdlib.o
 	@mkdir -p build
@@ -906,8 +916,12 @@ test_interpreter_stdout_exit: bin/proteus-vm bin/proteus bin/proteus-cng tools/r
 		echo "  [PASS] $$cmd (exit codes, --script, PROTEUS_LOADER_SILENT, stderr routing) -> PASS"; \
 	done
 
+test_run_r7rs_jit_cng: bin/proteus
+	./bin/proteus -l tests/r7rs/run_r7rs_jit_cng_core.scm tests/r7rs/test_run_r7rs_jit_cng.scm
+	./bin/proteus -l tests/r7rs/run_r7rs_jit_cng_core.scm tests/r7rs/run_r7rs_jit_cng.scm --help >/dev/null
+
 test_r7rs_jit_cng: bin/proteus bin/proteus-cng bin/proteus-vm
-	$(PYTHON) tests/r7rs/run_r7rs_jit_cng.py --include-vm --include-no-jit --strict
+	./bin/proteus -l tests/r7rs/run_r7rs_jit_cng_core.scm tests/r7rs/run_r7rs_jit_cng.scm --include-vm --include-no-jit --strict
 	@echo "=== Running Issue #1063 Regression Suite Across All 4 Interpreter Modes ==="
 	@for cmd in "./bin/proteus -p" "./bin/proteus --no-jit -p" "./bin/proteus-cng -p" "./bin/proteus-vm -p"; do \
 		out=$$($$cmd tests/r7rs/test_r7rs_conformance_regressions.scm | tail -n 1); \
@@ -916,10 +930,10 @@ test_r7rs_jit_cng: bin/proteus bin/proteus-cng bin/proteus-vm
 	done
 
 test_r7rs_vm_cng: bin/proteus bin/proteus-cng bin/proteus-vm
-	$(PYTHON) tests/r7rs/run_r7rs_jit_cng.py --include-vm --strict
+	./bin/proteus -l tests/r7rs/run_r7rs_jit_cng_core.scm tests/r7rs/run_r7rs_jit_cng.scm --include-vm --strict
 
 test_r7rs_aot: bin/proteus bin/proteus-cng
-	$(PYTHON) tests/r7rs/run_r7rs_jit_cng.py --only-pure-aot --strict
+	./bin/proteus -l tests/r7rs/run_r7rs_jit_cng_core.scm tests/r7rs/run_r7rs_jit_cng.scm --only-pure-aot --strict
 	@echo "=== Running Issue #1064 Pure-AOT Regression Suite ==="
 	@out=$$(./bin/proteus-cng --pure-aot -p tests/r7rs/test_r7rs_aot_regressions.scm | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: proteus-cng --pure-aot -> $$out"; exit 1; }; \

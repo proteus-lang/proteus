@@ -15,8 +15,8 @@ description: システム開発における品質目標の達成に向けて、�
 経済産業省・IPA「ITスキル標準（ITSS）」における「ソフトウェア品質保証」の定義（略号：QA / 英語名称：Software Quality Assurance Specialist）に基づく。
 
 ### 業務
-1. **静的・トレーサビリティ品質ゲート管理**: `scripts/lint_sexpr.scm`（`make lint_sexpr`）、`scripts/verify_r7rs_traceability.py`（112 `.sld` + 49 `lib/core/*.scm`）、`verify_zero_gauche` の完全合格を維持する。
-2. **並列テスト基盤・差分ファジング運用**: `scripts/run_scheme_shard.scm` による CoW 分離シャード実行、`tests/c99/test_csmith_emi_diff.sh`、`tests/c99/test_sysv_abi_fuzz.sh`、`tests/r7rs/run_r7rs_jit_cng.py` による網羅的検証を運用する。
+1. **静的・トレーサビリティ品質ゲート管理**: `scripts/lint_sexpr.scm`（`make lint_sexpr`）、`scripts/verify_r7rs_traceability.scm`（125 `.sld` + 57 `lib/core/*.scm`）、`verify_zero_gauche` の完全合格を維持する。
+2. **並列テスト基盤・差分ファジング運用**: `scripts/run_scheme_shard.scm` による CoW 分離シャード実行、`tests/c99/test_csmith_emi_diff.sh`、`tests/c99/test_sysv_abi_fuzz.sh`、`tests/r7rs/run_r7rs_jit_cng.scm` による網羅的検証を運用する。
 3. **非決定性・並列衝突の排除**: `build/` 配下の一時ファイル分離（`$$` / `sys-getpid`）や時間・乱数依存を排除し、決定論的なテスト結果を保証する。
 
 ---

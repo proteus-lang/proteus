@@ -539,3 +539,19 @@ build/lint_sexpr.o: build/lint_sexpr.s
 
 build/lint_sexpr: build/lint_sexpr.o build/proteus_stdlib_gc.o
 	$(LD) $(LDFLAGS) $^ -o $@
+
+# --- Standalone AOT R7RS Traceability Verifier Binary: build/verify_r7rs_traceability (Issue #1110) ---
+build/verify_r7rs_traceability_input.scm: scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
+	@mkdir -p build
+	@cat $^ > $@
+
+build/verify_r7rs_traceability: build/verify_r7rs_traceability_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT R7RS Traceability Verifier (build/verify_r7rs_traceability) ==="
+	@if [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/verify_r7rs_traceability" >&2; exit 1; \
+	fi

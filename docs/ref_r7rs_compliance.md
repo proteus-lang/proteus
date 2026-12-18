@@ -642,7 +642,7 @@ Proteus における R7RS 標準準拠ライブラリおよびコンパイラモ
 | **`bin/proteus-vm`** | **`908`** | `12` | `3` | `0` | `923` | **`98.4%`** | **`2.61 s`** | `#1036` (`880`) 比 **+28 PASS** (`6.2` **201/208**, `6.4` **51/51**, `6.11` **18/20**, `6.14` **11/11**, `TIMEOUT 0`) |
 | **`bin/proteus-cng`** | **`869`** | `28` | `20` | `6` | `923` | **`94.1%`** | `13.71 s` | `#1036` (`842`) 比 **+27 PASS** (`6.2` **194/208**, `6.4` **51/51**, `6.11` **15/20**, `6.14` **11/11**) |
 10. **R7RS 完全準拠 ＆ Pure-AOT 達成（[Issue #1063](issues/closed/1000-1499/1063-improve-proteus-jit-interpreter-r7rs-conformance.md) → [Issue #1064](issues/closed/1000-1499/1064-improve-proteus-aot-compiler-r7rs-conformance.md)）923 件実測比較**:
-   - 実行コマンド: `make test_r7rs_jit_cng test_r7rs_aot`（[run_r7rs_jit_cng.py](../tests/r7rs/run_r7rs_jit_cng.py) `--include-vm --include-no-jit --strict` および `--only-pure-aot --strict`）
+   - 実行コマンド: `make test_r7rs_jit_cng test_r7rs_aot`（[run_r7rs_jit_cng.scm](../tests/r7rs/run_r7rs_jit_cng.scm) `--include-vm --include-no-jit --strict` および `--only-pure-aot --strict`）
    - `--pure-aot` は [eval.scm](../lib/core/eval.scm) の SSOT インタプリタフォールバック（`*cng-ssot-fallback-hook*`）を完全に無効化し、x86-64 W^X ネイティブ AOT スラブ実行のみで全 923 件（19 セクション）を検証。
 
 | エンジン | ベースライン (Issue #1064 開始時) | 最終 PASS | FAIL | ERROR | TIMEOUT | TOTAL | 準拠率 | 実行時間 | 差分サマリー |
