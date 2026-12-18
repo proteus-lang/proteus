@@ -349,6 +349,20 @@ test_srfi_151: $(COMPILER_DEP) build/proteus_stdlib.o
 test_srfi_143: $(COMPILER_DEP) build/proteus_stdlib.o
 	$(call RUN_AOT_STDLIB_TEST,test_srfi_143,lib/core/fixnum.scm tests/srfi/test_srfi_143.scm)
 
+test_srfi_144: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdlib_gc.o bin/proteus bin/proteus-cng bin/proteus-vm
+	$(call RUN_AOT_STDLIB_TEST,test_srfi_144,lib/core/flonum.scm tests/srfi/test_srfi_144.scm)
+	@echo "=== Running SRFI 144 / (scheme flonum) Import Suite (#1152) Across Interpreter Modes ==="
+	@for cmd in "./bin/proteus" "./bin/proteus --no-jit" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_srfi_144_import.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF SRFI 144 Import Suite (#1152) ==="
+	./build/proteus-modular --target=elf -o build/test_srfi_144_import_aot tests/srfi/test_srfi_144_import.scm
+	@out=$$(timeout 15 ./build/test_srfi_144_import_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_144_import_aot -> $$out"; exit 1; }
+	@echo "PASS: test_srfi_144 (AOT stdlib + 5 interpreter modes + AOT ELF)"
+
 test_yellow_docket_macros: $(COMPILER_DEP) build/proteus_stdlib.o
 	$(call RUN_AOT_STDLIB_TEST,test_yellow_docket_macros,tests/srfi/test_yellow_docket_macros.scm)
 

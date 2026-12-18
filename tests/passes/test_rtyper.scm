@@ -150,6 +150,11 @@
               'flonum
               (abstract-eval-prim '+ '(flonum fixnum)))
 
+(assert-equal "default rtyper preserves SRFI 144 fl+ calls"
+              '(fl+ a b)
+              (rtyper-expr '(fl+ a b) '()))
+
+(set-rtyper-unboxed-flonum-enabled! #t)
 (let* ((nested-fl '(fl+ (fl* a b) c))
        (lowered (rtyper-expr nested-fl '())))
   (assert-equal "nested fl+/fl* cancels intermediate %box-flonum/%unbox-flonum"
@@ -164,5 +169,6 @@
   (assert-true "lowered fl-dot contains %fadd and %fmul"
                (and (occurs-in? '%fadd res)
                     (occurs-in? '%fmul res))))
+(set-rtyper-unboxed-flonum-enabled! #f)
 
 (test-end "Pass 090 (S-RTyper Lowering)")

@@ -10,6 +10,10 @@
 (define *unboxed-functions* (cons '() '()))
 (define *unboxed-ret-functions* (cons '() '()))
 (define *unboxed-flonum-functions* (cons '() '()))
+(define *rtyper-unboxed-flonum-enabled* (cons #f '()))
+(define (rtyper-unboxed-flonum-enabled?) (car *rtyper-unboxed-flonum-enabled*))
+(define (set-rtyper-unboxed-flonum-enabled! val)
+  (set-car! *rtyper-unboxed-flonum-enabled* (if val #t #f)))
 (define *rtyper-fact-bucket-count* 256)
 (define *rtyper-facts* (make-vector 256 '()))
 
@@ -1135,7 +1139,7 @@
                            '()
                            (find-pure-int-fns cand-defs (list body) unboxed-fns)))
                       (flonum-names
-                       (if (null? cand-defs)
+                       (if (or (not (rtyper-unboxed-flonum-enabled?)) (null? cand-defs))
                            '()
                            (find-pure-flonum-fns cand-defs))))
                  (if (pair? flonum-names)
@@ -1211,7 +1215,8 @@
          ((eq? op 'annotate)
           (let ((ann-ty (cadr expr))
                 (inner (caddr expr)))
-            (if (and (eq? ann-ty 'flonum)
+            (if (and (rtyper-unboxed-flonum-enabled?)
+                     (eq? ann-ty 'flonum)
                      (pair? inner)
                      (rtyper-flonum-op->raw (car inner))
                      (= (length (cdr inner)) 2))
@@ -1219,7 +1224,7 @@
                                      (rtyper-expr-scoped (cadr inner) raw-env unboxed-fns)
                                      (rtyper-expr-scoped (caddr inner) raw-env unboxed-fns))
                 (list 'annotate ann-ty (rtyper-expr-scoped inner raw-env unboxed-fns)))))
-         ((and (rtyper-flonum-op->raw op) (= (length (cdr expr)) 2))
+         ((and (rtyper-unboxed-flonum-enabled?) (rtyper-flonum-op->raw op) (= (length (cdr expr)) 2))
           (rtyper-flonum-binop op
                                (rtyper-expr-scoped (cadr expr) raw-env unboxed-fns)
                                (rtyper-expr-scoped (caddr expr) raw-env unboxed-fns)))
@@ -1293,7 +1298,7 @@
                  '()
                  (find-pure-int-fns top-fn-defs (cons main defs) '())))
             (top-pure-flonum-fns
-             (if (or (module-mode?) (allow-extern-symbols?))
+             (if (or (not (rtyper-unboxed-flonum-enabled?)) (module-mode?) (allow-extern-symbols?))
                  '()
                  (find-pure-flonum-fns top-fn-defs))))
        ;; 3. Register unboxed top-level functions

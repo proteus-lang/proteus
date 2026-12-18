@@ -283,6 +283,8 @@
   rtyper-all
   record-unboxed-flonum-fn!
   unboxed-flonum-fn?
+  rtyper-unboxed-flonum-enabled?
+  set-rtyper-unboxed-flonum-enabled!
   rtyper-wrap-box-flonum
   rtyper-wrap-unbox-flonum
   rtyper-flonum-binop
