@@ -75,18 +75,47 @@
 (define *vm-op-vector-length* 59)  ; [59] (vector-length v)
 (define *vm-op-assv*          60)  ; [60] (assv k alist)
 (define *vm-op-memv*          61)  ; [61] (memv k lst)
-(define *vm-op-quotient*      62)  ; [62] (quotient a b)
-(define *vm-op-modulo*        63)  ; [63] (modulo a b)
-(define *vm-op-max*           63)
+(define *vm-op-quotient*                62)  ; [62] (quotient a b)
+(define *vm-op-modulo*                  63)  ; [63] (modulo a b)
+
+;; Fused Loop / Accumulator Superinstructions (#1086)
+(define *vm-op-lref0-car*               64)  ; [64 slot]
+(define *vm-op-lref0-cdr*               65)  ; [65 slot]
+(define *vm-op-lt2-jmpf*                66)  ; [66 tgt]
+(define *vm-op-le2-jmpf*                67)  ; [67 tgt]
+(define *vm-op-num-eq2-jmpf*            68)  ; [68 tgt]
+(define *vm-op-eqp-jmpf*                69)  ; [69 tgt]
+(define *vm-op-nullp-jmpf*              70)  ; [70 tgt]
+(define *vm-op-pairp-jmpf*              71)  ; [71 tgt]
+(define *vm-op-not-jmpf*                72)  ; [72 tgt]
+(define *vm-op-lref0-nullp-jmpf*        73)  ; [73 slot tgt]
+(define *vm-op-lref0-pairp-jmpf*        74)  ; [74 slot tgt]
+(define *vm-op-lref0-eq-const-jmpf*     75)  ; [75 slot ci tgt]
+(define *vm-op-lref0-num-eq-const-jmpf* 76)  ; [76 slot ci tgt]
+(define *vm-op-lref0-lt-const-jmpf*     77)  ; [77 slot ci tgt]
+(define *vm-op-lref0-add-imm*           78)  ; [78 slot imm]
+(define *vm-op-lref0-lref0-add*         79)  ; [79 s1 s2]
+(define *vm-op-lref0-add-imm-set!*      80)  ; [80 src imm dst]
+(define *vm-op-lref0-lref0-add-set!*    81)  ; [81 s1 s2 dst]
+(define *vm-op-max*                     81)
 
 (define (vm-op-size op)
   (cond
-    ((or (= op *vm-op-lref*) (= op *vm-op-lset*) (= op *vm-op-prim*)) 3)
+    ((or (= op *vm-op-lref0-eq-const-jmpf*)
+         (= op *vm-op-lref0-num-eq-const-jmpf*)
+         (= op *vm-op-lref0-lt-const-jmpf*)
+         (= op *vm-op-lref0-add-imm-set!*)
+         (= op *vm-op-lref0-lref0-add-set!*)) 4)
+    ((or (= op *vm-op-lref*) (= op *vm-op-lset*) (= op *vm-op-prim*)
+         (= op *vm-op-lref0-nullp-jmpf*) (= op *vm-op-lref0-pairp-jmpf*)
+         (= op *vm-op-lref0-add-imm*) (= op *vm-op-lref0-lref0-add*)) 3)
     ((or (= op *vm-op-const*) (= op *vm-op-lref0*) (= op *vm-op-lset0*)
          (= op *vm-op-lset0-pop*)
          (= op *vm-op-gref*) (= op *vm-op-gset*) (= op *vm-op-gdef*)
          (= op *vm-op-jmp*) (= op *vm-op-jmpf*) (= op *vm-op-closure*)
-         (= op *vm-op-call*) (= op *vm-op-tailcall*) (= op *vm-op-list*)) 2)
+         (= op *vm-op-call*) (= op *vm-op-tailcall*) (= op *vm-op-list*)
+         (= op *vm-op-lref0-car*) (= op *vm-op-lref0-cdr*)
+         (and (>= op *vm-op-lt2-jmpf*) (<= op *vm-op-not-jmpf*))) 2)
     (else 1)))
 
 ;; -----------------------------------------------------------------------
@@ -229,7 +258,8 @@
                       (let* ((op (vector-ref code pc2))
                              (sz (vm-op-size op)))
                         (cond
-                          ((or (= op *vm-op-jmp*) (= op *vm-op-jmpf*))
+                          ((or (= op *vm-op-jmp*) (= op *vm-op-jmpf*)
+                               (and (>= op *vm-op-lt2-jmpf*) (<= op *vm-op-not-jmpf*)))
                            (let ((tgt (vector-ref code (+ pc2 1))))
                              (if (and (%vm-nonneg-int? tgt)
                                       (< tgt code-len)
@@ -254,11 +284,61 @@
                                       (vm-proto? (vector-ref consts idx)))
                                  (pass2 (+ pc2 sz))
                                  (list #f "bytecode-verifier: closure constant must be valid proto"))))
-                          ((or (= op *vm-op-lref0*) (= op *vm-op-lset0*) (= op *vm-op-lset0-pop*))
+                          ((or (= op *vm-op-lref0*) (= op *vm-op-lset0*) (= op *vm-op-lset0-pop*)
+                               (= op *vm-op-lref0-car*) (= op *vm-op-lref0-cdr*))
                            (let ((slot (vector-ref code (+ pc2 1))))
                              (if (and (%vm-nonneg-int? slot) (< slot num-locals))
                                  (pass2 (+ pc2 sz))
                                  (list #f "bytecode-verifier: local slot out of bounds"))))
+                          ((or (= op *vm-op-lref0-nullp-jmpf*) (= op *vm-op-lref0-pairp-jmpf*))
+                           (let ((slot (vector-ref code (+ pc2 1)))
+                                 (tgt (vector-ref code (+ pc2 2))))
+                             (if (and (%vm-nonneg-int? slot) (< slot num-locals)
+                                      (%vm-nonneg-int? tgt) (< tgt code-len) (vector-ref starts tgt))
+                                 (pass2 (+ pc2 sz))
+                                 (list #f "bytecode-verifier: invalid lref0-pred-jmpf operands"))))
+                          ((and (>= op *vm-op-lref0-eq-const-jmpf*)
+                                (<= op *vm-op-lref0-lt-const-jmpf*))
+                           (let ((slot (vector-ref code (+ pc2 1)))
+                                 (ci (vector-ref code (+ pc2 2)))
+                                 (tgt (vector-ref code (+ pc2 3))))
+                             (if (and (%vm-nonneg-int? slot) (< slot num-locals)
+                                      (%vm-nonneg-int? ci) (< ci const-len)
+                                      (%vm-nonneg-int? tgt) (< tgt code-len) (vector-ref starts tgt))
+                                 (pass2 (+ pc2 sz))
+                                 (list #f "bytecode-verifier: invalid lref0-cmp-const-jmpf operands"))))
+                          ((= op *vm-op-lref0-add-imm*)
+                           (let ((slot (vector-ref code (+ pc2 1)))
+                                 (imm (vector-ref code (+ pc2 2))))
+                             (if (and (%vm-nonneg-int? slot) (< slot num-locals)
+                                      (integer? imm) (exact? imm) (>= imm -32768) (<= imm 32767))
+                                 (pass2 (+ pc2 sz))
+                                 (list #f "bytecode-verifier: invalid lref0-add-imm operands"))))
+                          ((= op *vm-op-lref0-lref0-add*)
+                           (let ((s1 (vector-ref code (+ pc2 1)))
+                                 (s2 (vector-ref code (+ pc2 2))))
+                             (if (and (%vm-nonneg-int? s1) (< s1 num-locals)
+                                      (%vm-nonneg-int? s2) (< s2 num-locals))
+                                 (pass2 (+ pc2 sz))
+                                 (list #f "bytecode-verifier: invalid lref0-lref0-add slots"))))
+                          ((= op *vm-op-lref0-add-imm-set!*)
+                           (let ((src (vector-ref code (+ pc2 1)))
+                                 (imm (vector-ref code (+ pc2 2)))
+                                 (dst (vector-ref code (+ pc2 3))))
+                             (if (and (%vm-nonneg-int? src) (< src num-locals)
+                                      (%vm-nonneg-int? dst) (< dst num-locals)
+                                      (integer? imm) (exact? imm) (>= imm -32768) (<= imm 32767))
+                                 (pass2 (+ pc2 sz))
+                                 (list #f "bytecode-verifier: invalid lref0-add-imm-set! operands"))))
+                          ((= op *vm-op-lref0-lref0-add-set!*)
+                           (let ((s1 (vector-ref code (+ pc2 1)))
+                                 (s2 (vector-ref code (+ pc2 2)))
+                                 (dst (vector-ref code (+ pc2 3))))
+                             (if (and (%vm-nonneg-int? s1) (< s1 num-locals)
+                                      (%vm-nonneg-int? s2) (< s2 num-locals)
+                                      (%vm-nonneg-int? dst) (< dst num-locals))
+                                 (pass2 (+ pc2 sz))
+                                 (list #f "bytecode-verifier: invalid lref0-lref0-add-set! slots"))))
                           ((or (= op *vm-op-lref*) (= op *vm-op-lset*))
                            (let ((depth (vector-ref code (+ pc2 1)))
                                  (slot (vector-ref code (+ pc2 2))))

@@ -747,7 +747,7 @@ graph TD
 
 | Workload | #1084 前 (ms) | Stage A 共有テーブル (ms) | Stage B Direct-Threaded (ms) | Stage B+ Zero-Spill (ms) | vs 変更前 | 備考（#1085 / #1086 境界） |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| **`loop_100m`** | 5,602.19 | 5,443.94 | 5,517.62 | **5,069.04** | **-9.5%** | 残余は [Issue #1086](../docs/issues/1086-optimize-proteus-vm-loop-registers-accumulator-and-superinstructions.md) の 6 引数ループスピル支配 |
+| **`loop_100m`** | 5,602.19 | 5,443.94 | 5,517.62 | **5,069.04** | **-9.5%** | 残余は [Issue #1086](../docs/issues/closed/1000-1499/1086-optimize-proteus-vm-loop-registers-accumulator-and-superinstructions.md) の 6 引数ループスピル支配 |
 | **`fib_36`** | 5,722.97 | 5,354.35 | 5,438.41 | **4,877.25** | **-14.8%** | DoD `<= 4,900 ms` 達成 |
 | **`sieve_1m_named_let`** | 468.84 | 427.68 | 415.57 | **404.38** | **-13.7%** | `[393.02..415.12]` |
 | **`list_sum_200k`** | 452.29 | 424.41 | 431.95 | **411.13** | **-9.1%** | `[389.84..416.64]` |
@@ -763,3 +763,35 @@ graph TD
 - **アセンブリ検証 ＆ 品質ゲートサマリー**:
   - `build/proteus_vm.s`（`proteus_fn__pctvm_execute_proto_core`）に `.section .rodata..L_jt_0,"a",@progbits`（64 `.quad` エントリ）および **73 箇所** の Direct-Threaded 11 命令ディスパッチ（`and r10d, 3` / `jne` / `sar rax, 2` / `cmp rax, 63` / `ja` / `lea r11, [rip + .L_jt_0]` / `jmp qword ptr [r11 + rax*8]`）を確認（従来の `op` スタックスピルおよび 5〜6 段二分木比較は完全消滅）。
   - 全品質ゲート: `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability check_scheme_no_diff`（`0 diff`）・`./bootstrap.sh`（`stage2-modular == stage3-modular` SHA-256 `2a420b6b66990e5b23c03d4ceecde45aa42975595e79d3d5b8769e3755ffcd4e`）・`make test_bytecode_vm`（4/4）・`make test_bootstrap_diagnostics`（Group 1–19 **82/82**）・`make test_tiered_tier1_srfi_promotion`・`make test_c`・`make test_fast`（`test_126_lir_control.scm` 15/15 含む）・`make test_r7rs_jit_cng`（`923/923 × 4` + `#1063` 4/4）すべて PASS。
+
+### Issue #1086 完了後再計測（ループ不変状態昇格・`val0` アキュムレータ・スーパー命令 `64..81`・インラインライトバリア除去 — `2026-12-18`）
+
+- **対象 Issue**: [Issue #1086](../docs/issues/closed/1000-1499/1086-optimize-proteus-vm-loop-registers-accumulator-and-superinstructions.md)
+- **変更箇所**:
+  - [125_lir_continuation.scm](../src/lir/125_lir_continuation.scm): Path-3 `%cont-call` 汎用転送で `cont-unchanged-self-arg?` による不変自己渡し引数の退避・書き戻し除去 ＆ 単一変更スロットの直接書き込み化（`make check_scheme_no_diff = 0 diff`）。
+  - [140a_x86_isel.scm](../src/backends/x86_64/140a_x86_isel.scm): `%store` の GC ライトバリア前に即時値タグスキップ `test <reg8>, 1; jnz .L_wb_slow_*`（`*x86-cold-asm-insts*` コールド領域アウトライン付き）を実装。
+  - [bytecode_isa.scm](../src/vm/bytecode_isa.scm): `*vm-op-max* = 81`（命令 `64..81` 追加）と `vm-op-size`・3 パス静的検証 `verify-bytecode-proto` を拡張。
+  - [bytecode_compiler.scm](../src/vm/bytecode_compiler.scm): R7RS 非シャドー条件付きの比較分岐・単項・算術融合（`64..79`）および `named-let` 末尾呼び出し向けのトポロジカル直接ローカル更新スケジューラ `%vm-try-emit-direct-loop-step!`（`80..81`）を追加。
+  - [bytecode_vm.scm](../src/vm/bytecode_vm.scm): `consts` / `gcache` ループ不変状態昇格、Top-of-Stack アキュムレータ `val0`、`req-fuel-box` インラインガード（無制限時の外部呼び出し削減）、命令 `64..81`（後方分岐 `%vm-backjump-fuel!` 付き）を実装。
+  - [test_bytecode_vm_verifier.scm](../tests/compiler/test_bytecode_vm_verifier.scm) ＆ [test_bootstrap_diagnostics.sh](../tests/compiler/test_bootstrap_diagnostics.sh): 境界不正オペコード検査（`82` = `*vm-op-max* + 1`）および新命令群の静的検証テストを追加。
+- **`bin/proteus-vm --fuel unlimited` マイクロベンチ比較（5 回試行中央値、`2026-12-18`）**:
+
+| Workload | #1085 (ms) | #1086 第1パス (ms) | #1086 最終 (ms) | vs #1085 | 最終 5 試行 (ms) | DoD / 参考値 |
+| :--- | ---: | ---: | ---: | ---: | --- | :--- |
+| **`loop_100m`** | 5,069.04 | 2,922.31 | **1,747.70** | **-65.5% (2.90×)** | `[1714.86, 1938.42, 1752.05, 1714.30, 1747.70]` | DoD `< 2,500 ms` 大幅達成（Gauche `-r7` 約 `1,543 ms`） |
+| **`fib_36`** | 4,877.25 | 2,999.05 | **3,129.82** | **-35.8% (1.56×)** | `[3465.25, 3129.82, 3293.03, 3091.32, 3085.62]` | 第1パス `2,999.05 ms` |
+| **`sieve_1m_named_let`** | 404.38 | 248.31 | **260.02** | **-35.7% (1.55×)** | `[225.81, 293.22, 260.02, 271.92, 233.57]` | `min 225.81 ms` |
+| **`list_sum_200k`** | 411.13 | 31.50 | **31.95** | **-92.2% (12.87×)** | `[33.58, 34.06, 31.95, 30.80, 29.62]` | Gauche `-r7` (`49.92 ms`) を **1.56×** 撃破 |
+
+- **Suite 2 5-Trial 最終計測結果（`python3 benchmarks/bench_suite2.py --trials 5 --warmup 1`）**:
+
+| Mode | #1085 Median | #1086 Median | 改善率 | Mean | Min..Max | Peak RSS | vs Gauche | ASM Parity (`tiered == vm == gosh`) |
+| :--- | ---: | ---: | ---: | ---: | --- | ---: | ---: | :--- |
+| **`proteus-vm`** | 15.416 s | **8.010 s** | **-48.0% (1.92×)** | 7.988 s | 7.902..8.066s | **185.3 MiB** | **1.10x** | **PASS** (SHA-256 `3f48b74399e5b71f...`) |
+| **`proteus --mode=tiered` (`th=8192`)** | 13.482 s | **10.718 s** | **-20.5% (1.26×)** | 10.781 s | 10.626..11.062s | 293.0 MiB | **1.47x** | **PASS** (SHA-256 `3f48b74399e5b71f...`) |
+| **Gauche `gosh`** | 8.903 s | **7.285 s** | — | 7.268 s | 7.150..7.368s | 206.6 MiB | 1.00x | Reference (`3f48b74399e5b71f...`) |
+
+- **アセンブリ検証 ＆ 品質ゲートサマリー**:
+  - `build/proteus_vm.s`（`proteus_fn__pctvm_execute_proto_core`, 18,056 行）にて 82 ケース（`case_lbls=82`, `.L_jt_0` `.quad` = 82 エントリ）、および全 140 箇所のライトバリア呼出に対する `jnz .L_wb_slow_*`（`wb_calls=140`, `wb_jnz=140`）のインライン即時値スキップ＋コールド分離を確認（不変パラメータ自己コピーシャッフル消滅）。
+  - 3 段階ブートストラップ（`./bootstrap.sh`、コンパイラ本体パス全 14 モジュール＋`proteus_stdlib`）: `stage2-modular == stage3-modular` SHA-256 `3e286a0c588a001900769668e057a9effb506c153a892cfa5ae00517141e701d` 一致。
+  - 最終コード編集後の全回帰・品質ゲート: `make verify_zero_gauche`, `make lint_sexpr`（417/417）, `make test_lint_sexpr`（23/23）, `make test_r7rs_traceability`, `make check_scheme_no_diff`（`0 diff`）, `make -j4 jit cng vm`, `make test_bytecode_vm`（4/4, 11/11 静的検証含む）, `bash tests/compiler/test_bootstrap_diagnostics.sh`（Group 1–19 **82/82**）, `make test_tiered_tier1_srfi_promotion`, `make test_gc_hybrid`, `make test_gc_stress`, `make test_exceptions`, `make test_call_cc`, `make test_c`（143/143）, `make test_fast`, `make test_r7rs_jit_cng`（`923/923 × 4` + `#1063` 4/4）すべて PASS。

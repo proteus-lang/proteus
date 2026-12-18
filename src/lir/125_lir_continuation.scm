@@ -740,6 +740,27 @@
           (lir-compile-expr f-body next-si full-env tail?)
           (emit-lir! (list '%label exit-lbl)))))))
 
+(define (cont-unchanged-self-arg? arg pb env)
+  (and (symbol? arg)
+       (eq? arg (car pb))
+       (let ((eb (assq arg env)))
+         (and eb (equal? (cdr eb) (cdr pb))))))
+
+(define (cont-xfer-temps! temp-sis xfer-pbs)
+  (let xfer-loop ((ts (reverse temp-sis)) (xpbs (reverse xfer-pbs)))
+    (if (and (pair? ts) (pair? xpbs))
+        (let ((t-si (car ts))
+              (xp-info (cdar xpbs)))
+          (cond
+            ((and (pair? xp-info) (eq? (car xp-info) 'reg))
+             (emit-lir! (list '%load (cdr xp-info) '%sp t-si)))
+            ((memq xp-info '(%ret %tmp2 %arg3 %arg2 %arg1 %arg0 %fp %sp %arg4 %arg5 %tmp0 %tmp1 %hp %env %hlim %tmp3))
+             (emit-lir! (list '%load xp-info '%sp t-si)))
+            (else
+             (emit-lir! (list '%load '%arg2 '%sp t-si))
+             (emit-lir! (list '%store '%sp xp-info '%arg2))))
+          (xfer-loop (cdr ts) (cdr xpbs))))))
+
 (define (lir-compile-cont-call f-name args si env)
   (let ((binding (assq f-name env)))
     (if (not (and binding (pair? (cdr binding)) (eq? (cadr binding) '%cont-target)))
@@ -757,38 +778,43 @@
                  (lir-compile-in-place-cont-call f-name args target-info si env))
 
                 (else
-                 ;; === General Transfer Path (sequential stack evaluation) ===
-                 (let eval-loop ((as args) (curr-si si) (temp-sis '()))
-                   (if (pair? as)
-                       (begin
-                         (track-lir-si! curr-si)
-                         (lir-compile-expr (car as) curr-si env #f)
-                         (emit-lir! (list '%store '%sp curr-si '%ret))
-                         (eval-loop (cdr as) (- curr-si 8) (cons curr-si temp-sis)))
-                       (begin
-                         ;; Transfer temporary values to parameter slots or registers
-                         (let xfer-loop ((ts (reverse temp-sis)) (pbs p-bindings))
-                           (if (and (pair? ts) (pair? pbs))
-                               (let ((t-si (car ts))
-                                     (p-info (cdar pbs)))
-                                 (cond
-                                   ((and (pair? p-info) (eq? (car p-info) 'reg))
-                                    (emit-lir! (list '%load (cdr p-info) '%sp t-si)))
-                                   ((memq p-info '(%ret %tmp2 %arg3 %arg2 %arg1 %arg0 %fp %sp %arg4 %arg5 %tmp0 %tmp1 %hp %env %hlim %tmp3))
-                                    (emit-lir! (list '%load p-info '%sp t-si)))
-                                   (else
-                                    (emit-lir! (list '%load '%arg2 '%sp t-si))
-                                    (emit-lir! (list '%store '%sp p-info '%arg2))))
-                                 (xfer-loop (cdr ts) (cdr pbs)))))
-                         ;; Directly jump to continuation target with block arguments!
-                         (emit-lir! (list '%jump entry-lbl
-                                          (map (lambda (pb)
-                                                 (let ((p-info (cdr pb)))
-                                                   (cond
-                                                     ((and (pair? p-info) (eq? (car p-info) 'reg))
-                                                      (cdr p-info))
-                                                     ((memq p-info '(%ret %tmp2 %arg3 %arg2 %arg1 %arg0 %fp %sp %arg4 %arg5 %tmp0 %tmp1 %hp %env %hlim %tmp3))
-                                                      p-info)
-                                                     (else
-                                                      (list '%stack p-info)))))
-                                               p-bindings)))))))))))))
+                 ;; === General Transfer Path (skip unchanged self-passing params, Issue #1086) ===
+                 (let* ((changed
+                         (let collect ((as args) (pbs p-bindings) (acc '()))
+                           (if (null? as)
+                               (reverse acc)
+                               (let ((a (car as))
+                                     (pb (car pbs)))
+                                 (collect (cdr as) (cdr pbs)
+                                          (if (cont-unchanged-self-arg? a pb env)
+                                              acc
+                                              (cons (cons a pb) acc))))))))
+                   (let eval-loop ((cs changed) (curr-si si) (temp-sis '()) (xfer-pbs '()))
+                     (if (pair? cs)
+                         (let* ((item (car cs))
+                                (arg (car item))
+                                (pb (cdr item))
+                                (p-info (cdr pb)))
+                           (if (and (null? temp-sis) (null? (cdr cs)) (integer? p-info))
+                               (begin
+                                 ;; Single changed stack param: bypass temp slot and store directly to p-info.
+                                 (lir-compile-expr arg curr-si env #f)
+                                 (emit-lir! (list '%store '%sp p-info '%ret)))
+                               (begin
+                                 (track-lir-si! curr-si)
+                                 (lir-compile-expr arg curr-si env #f)
+                                 (emit-lir! (list '%store '%sp curr-si '%ret))
+                                 (eval-loop (cdr cs) (- curr-si 8) (cons curr-si temp-sis) (cons pb xfer-pbs)))))
+                         (cont-xfer-temps! temp-sis xfer-pbs)))
+                   ;; Directly jump to continuation target with block arguments!
+                   (emit-lir! (list '%jump entry-lbl
+                                    (map (lambda (pb)
+                                           (let ((p-info (cdr pb)))
+                                             (cond
+                                               ((and (pair? p-info) (eq? (car p-info) 'reg))
+                                                (cdr p-info))
+                                               ((memq p-info '(%ret %tmp2 %arg3 %arg2 %arg1 %arg0 %fp %sp %arg4 %arg5 %tmp0 %tmp1 %hp %env %hlim %tmp3))
+                                                p-info)
+                                               (else
+                                                (list '%stack p-info)))))
+                                         p-bindings)))))))))))

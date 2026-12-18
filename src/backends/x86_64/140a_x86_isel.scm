@@ -779,25 +779,48 @@
                    (eq? base '%rdx)
                    (or (equal? offset -1) (equal? offset 7) (eq? offset '%rcx)
                        (and (pair? offset) (eq? (car offset) '%sib))))
-              (let ((wb-shift-str (number->string (x86-wb-shift))))
-                (append store-inst
-                        (cond
-                          ((equal? offset -1)
-                           (list (list '%raw-asm "    lea rdx, [rdx - 1]")
-                                 (list '%raw-asm (string-append "    sub rsp, " wb-shift-str))
-                                 (list '%raw-asm "    call proteus_gc_write_barrier")
-                                 (list '%raw-asm (string-append "    add rsp, " wb-shift-str))))
-                          ((equal? offset 7)
-                           (list (list '%raw-asm "    lea rdx, [rdx + 7]")
-                                 (list '%raw-asm (string-append "    sub rsp, " wb-shift-str))
-                                 (list '%raw-asm "    call proteus_gc_write_barrier")
-                                 (list '%raw-asm (string-append "    add rsp, " wb-shift-str))))
-                          (else
-                           (list (list '%raw-asm (string-append "    lea rdx, " (mem-op->str base offset)))
-                                 (list '%raw-asm "    mov rax, r10")
-                                 (list '%raw-asm (string-append "    sub rsp, " wb-shift-str))
-                                 (list '%raw-asm "    call proteus_gc_write_barrier")
-                                 (list '%raw-asm (string-append "    add rsp, " wb-shift-str))))))))
+              (let* ((wb-shift-str (number->string (x86-wb-shift)))
+                     (src8 (reg8->str src))
+                     (wb-id (new-alloc-id!))
+                     (lbl-skip (string-append ".L_wb_skip_" (number->string wb-id)))
+                     (lbl-slow (string-append ".L_wb_slow_" (number->string wb-id)))
+                     (wb-slow-body
+                      (cond
+                        ((equal? offset -1)
+                         (list (list '%raw-asm "    lea rdx, [rdx - 1]")
+                               (list '%raw-asm (string-append "    sub rsp, " wb-shift-str))
+                               (list '%raw-asm "    call proteus_gc_write_barrier")
+                               (list '%raw-asm (string-append "    add rsp, " wb-shift-str))))
+                        ((equal? offset 7)
+                         (list (list '%raw-asm "    lea rdx, [rdx + 7]")
+                               (list '%raw-asm (string-append "    sub rsp, " wb-shift-str))
+                               (list '%raw-asm "    call proteus_gc_write_barrier")
+                               (list '%raw-asm (string-append "    add rsp, " wb-shift-str))))
+                        (else
+                         (list (list '%raw-asm (string-append "    lea rdx, " (mem-op->str base offset)))
+                               (list '%raw-asm "    mov rax, r10")
+                               (list '%raw-asm (string-append "    sub rsp, " wb-shift-str))
+                               (list '%raw-asm "    call proteus_gc_write_barrier")
+                               (list '%raw-asm (string-append "    add rsp, " wb-shift-str)))))))
+                ;; Value-repr guarantee: all heap pointer tags have bit 0 = 1, while fixnum/char/symbol
+                ;; have bit 0 = 0, matching proteus_gc_write_barrier's `test al, 1; jz` guard (Issue #1086).
+                (if (list? (car *x86-cold-asm-insts*))
+                    (let ((lbl-skip-sym (string->symbol lbl-skip))
+                          (lbl-slow-sym (string->symbol lbl-slow)))
+                      (set-car! *x86-cold-asm-insts*
+                                (cons (append (list (list '%label lbl-slow-sym))
+                                              (append wb-slow-body
+                                                      (list (list 'jmp lbl-skip-sym))))
+                                      (car *x86-cold-asm-insts*)))
+                      (append store-inst
+                              (list (list '%raw-asm (string-append "    test " src8 ", 1"))
+                                    (list 'jcc 'jnz lbl-slow-sym)
+                                    (list '%label lbl-skip-sym))))
+                    (append store-inst
+                            (append (list (list '%raw-asm (string-append "    test " src8 ", 1"))
+                                          (list '%raw-asm (string-append "    jz " lbl-skip)))
+                                    (append wb-slow-body
+                                            (list (list '%raw-asm (string-append lbl-skip ":")))))))))
              (else store-inst)))))
 
       ((%store-byte)

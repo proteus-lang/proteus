@@ -1355,17 +1355,20 @@ if "$CC_BIN" -std=c99 -O2 "$G19_DIR/dense_case.c" -o "$G19_DIR/dense_case_c_bin"
 fi
 assert_true "dense 16-arm R7RS case parity holds on C99 backend (-b c) vs bin/proteus-vm" "$g19_c_ok"
 
-# 19.3 Out-of-range (64) and negative (-1) VM opcodes in tampered .ubc fail closed
+# 19.3 Out-of-range (*vm-op-max* + 1) and negative (-1) VM opcodes in tampered .ubc fail closed
 cat << 'EOF' > "$G19_DIR/ubc_base.scm"
 (display (+ 20 22))
 EOF
 "$PROTEUS_DIR/bin/proteus-vm" --emit-ubc "$G19_DIR/ubc_base.ubc" "$G19_DIR/ubc_base.scm" >/dev/null
 python3 - << EOF
+import re
 s = open("$G19_DIR/ubc_base.ubc").read()
+m = re.search(r'\(proteus-ubc-v1\s+([0-9]+)', s)
+op_max = int(m.group(1)) if m else 63
 i = s.find("(p ")
 j = s.find("#(", i)
 open("$G19_DIR/ubc_neg.ubc", "w").write(s[:j+2] + "-1 " + s[j+2:])
-open("$G19_DIR/ubc_hi.ubc", "w").write(s[:j+2] + "64 " + s[j+2:])
+open("$G19_DIR/ubc_hi.ubc", "w").write(s[:j+2] + str(op_max + 1) + " " + s[j+2:])
 EOF
 g19_neg_rc=0
 set +e
@@ -1380,7 +1383,7 @@ if [ "$g19_neg_rc" -ne 0 ] && [ "$g19_hi_rc" -ne 0 ] && \
    [ ! -s "$G19_DIR/ubc_neg.out" ] && [ ! -s "$G19_DIR/ubc_hi.out" ]; then
     g19_tamper_ok=1
 fi
-assert_true "negative (-1) and out-of-range (64) VM opcodes in .ubc fail closed" "$g19_tamper_ok"
+assert_true "negative (-1) and out-of-range (*vm-op-max* + 1) VM opcodes in .ubc fail closed" "$g19_tamper_ok"
 
 # Cleanup temporary test files
 rm -rf "$TEST_TMP"

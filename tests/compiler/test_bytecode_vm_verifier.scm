@@ -18,13 +18,13 @@
 (assert-verifier 'reject-empty-code #f
   (vm-make-proto 'empty '#() '#() 0 #f 0 0))
 
-;; 3. Invalid opcode (> *vm-op-max* = 63)
+;; 3. Invalid opcode (> *vm-op-max* = 81)
 (assert-verifier 'reject-invalid-opcode #f
   (vm-make-proto 'badop '#(99 15) '#() 0 #f 0 0))
 
-;; 3b. Boundary invalid opcode (*vm-op-max* + 1 = 64) (#1079)
-(assert-verifier 'reject-boundary-opcode-64 #f
-  (vm-make-proto 'badop64 '#(64 15) '#() 0 #f 0 0))
+;; 3b. Boundary invalid opcode (*vm-op-max* + 1 = 82) (#1086)
+(assert-verifier 'reject-boundary-opcode-82 #f
+  (vm-make-proto 'badop82 (vector (+ *vm-op-max* 1) 15) '#() 0 #f 0 0))
 
 ;; 4. Truncated operand
 (assert-verifier 'reject-truncated #f
@@ -62,4 +62,32 @@
 (assert-verifier 'reject-oob-prim #f
   (vm-make-proto 'oobprim '#(31 9999 1 15) '#() 0 #f 0 0))
 
-(display "PASS: All 10 static bytecode verifier security checks passed!\n")
+;; 10. Superinstructions 64..79 bounds & operand checks (#1086)
+(assert-verifier 'valid-lref0-car #t
+  (vm-make-proto 'okcar '#(64 0 15) '#() 1 #f 1 8))
+(assert-verifier 'reject-oob-lref0-car #f
+  (vm-make-proto 'badcar '#(64 1 15) '#() 1 #f 1 8))
+(assert-verifier 'valid-lref0-eq-const-jmpf #t
+  (vm-make-proto 'okeqjmp '#(75 0 0 4 15) '#(sym) 1 #f 1 8))
+(assert-verifier 'reject-mid-lref0-eq-const-jmpf #f
+  (vm-make-proto 'badeqjmp '#(75 0 0 1 15) '#(sym) 1 #f 1 8))
+(assert-verifier 'reject-oob-const-lref0-lt #f
+  (vm-make-proto 'badltc '#(77 0 1 4 15) '#(10) 1 #f 1 8))
+(assert-verifier 'valid-lref0-add-imm #t
+  (vm-make-proto 'okaddimm '#(78 0 -1 15) '#() 1 #f 1 8))
+(assert-verifier 'reject-oob-imm-lref0-add-imm #f
+  (vm-make-proto 'badaddimm '#(78 0 40000 15) '#() 1 #f 1 8))
+(assert-verifier 'valid-lref0-lref0-add #t
+  (vm-make-proto 'okadd2 '#(79 0 1 15) '#() 2 #f 2 8))
+(assert-verifier 'reject-oob-s2-lref0-lref0-add #f
+  (vm-make-proto 'badadd2 '#(79 0 2 15) '#() 2 #f 2 8))
+(assert-verifier 'valid-lref0-add-imm-set! #t
+  (vm-make-proto 'okaddimmset '#(80 0 1 0 15) '#() 1 #f 1 8))
+(assert-verifier 'reject-oob-dst-lref0-add-imm-set! #f
+  (vm-make-proto 'badaddimmset '#(80 0 1 1 15) '#() 1 #f 1 8))
+(assert-verifier 'valid-lref0-lref0-add-set! #t
+  (vm-make-proto 'okadd2set '#(81 0 1 1 15) '#() 2 #f 2 8))
+(assert-verifier 'reject-oob-dst-lref0-lref0-add-set! #f
+  (vm-make-proto 'badadd2set '#(81 0 1 2 15) '#() 2 #f 2 8))
+
+(display "PASS: All 11 static bytecode verifier security checks passed!\n")
