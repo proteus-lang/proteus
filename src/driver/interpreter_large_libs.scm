@@ -542,3 +542,28 @@
     (cons 'green-reset-epoll-after-fork! (lambda () (green-reset-epoll-after-fork!)))))
 
 (%eval-register-library! '(srfi 18) %build-srfi-18-bindings)
+
+(define (%build-proteus-process-bindings)
+  (list
+    (cons 'process-result? (lambda (x) (process-result? x)))
+    (cons 'process-result-exit-code (lambda (r) (process-result-exit-code r)))
+    (cons 'process-result-stdout (lambda (r) (process-result-stdout r)))
+    (cons 'process-result-stderr (lambda (r) (process-result-stderr r)))
+    (cons 'process-result-stdout-bytes (lambda (r) (process-result-stdout-bytes r)))
+    (cons 'process-result-stderr-bytes (lambda (r) (process-result-stderr-bytes r)))
+    (cons 'process-result-timed-out? (lambda (r) (process-result-timed-out? r)))
+    (cons 'process-result-truncated? (lambda (r) (process-result-truncated? r)))
+    (cons 'process-result-elapsed-ns (lambda (r) (process-result-elapsed-ns r)))
+    (cons 'process-run process-run)
+    (cons 'process-capture process-capture)
+    (cons 'process-run-parallel (lambda (jobs mw) (process-run-parallel jobs mw)))
+    (cons 'file-size (lambda (p) (file-size p)))
+    (cons 'file-regular? (lambda (p) (file-regular? p)))
+    (cons 'file-directory? (lambda (p) (file-directory? p)))
+    (cons 'file-symlink? (lambda (p) (file-symlink? p)))
+    (cons 'create-directory-parents create-directory-parents)
+    (cons 'delete-directory-recursive (lambda (p) (delete-directory-recursive p)))
+    (cons 'directory-walk directory-walk)
+    (cons 'make-temp-directory make-temp-directory)))
+
+(%eval-register-library! '(proteus process) %build-proteus-process-bindings)

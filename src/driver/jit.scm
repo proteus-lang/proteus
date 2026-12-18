@@ -944,13 +944,14 @@
             sys-getsockname sys-getpeername sys-fcntl sys-open sys-close
             sys-newfstatat sys-fstat sys-getdents64 sys-mkdir sys-mkdirat
             sys-unlinkat sys-getcwd sys-chdir sys-getpid sys-getppid
-            sys-fork sys-wait4 sys-waitpid sys-waitpid-status sys-kill sys-prctl
-            sys-rt-sigprocmask sys-signalfd4 sys-read-bv sys-write-bv sys-nanosleep
+            sys-fork sys-wait4 sys-waitpid sys-waitpid-status sys-kill sys-setpgid sys-prctl
+            sys-rt-sigprocmask sys-signalfd4 sys-read-bv sys-write-bv sys-write-bv-offset sys-nanosleep
+            sys-rename sys-renameat process-exec %posix-spawn-with-fds
             sys-pipe sys-pipe2 sys-getrandom sys-epoll-create1 sys-epoll-ctl sys-epoll-pwait
             %posix-set-close-hook!
             get-wind-chain set-wind-chain! %get-exception-handlers %set-exception-handlers!
             %get-param-env %set-param-env! %clone-param-env
-            sys-clock-gettime-realtime sys-clock-gettime-monotonic
+            sys-clock-gettime-realtime sys-clock-gettime-monotonic %posix-monotonic-ns
             string->number-core %number? %complex? %real? %rational? %integer?
             %exact? %inexact? %exact-integer? %eqv? %eval-equal? equal?
             cadddr cddddr caaar caadr cadar cdaar cdadr cddar list? symbol->string
@@ -1021,6 +1022,13 @@
             create-directory delete-directory current-directory pid
             *sigint* *sigkill* *sigterm* *sigchld* *wnohang*
             parent-pid process-fork process-waitpid process-kill
+            ;; (proteus process) Subprocess Capture & Safe Filesystem Helpers
+            process-result? process-result-exit-code process-result-stdout process-result-stderr
+            process-result-stdout-bytes process-result-stderr-bytes process-result-timed-out?
+            process-result-truncated? process-result-elapsed-ns
+            process-run process-capture process-run-parallel
+            file-size file-regular? file-directory? file-symlink?
+            create-directory-parents delete-directory-recursive directory-walk make-temp-directory
             posix-time
             monotonic-time sleep-nanoseconds
             ;; (srfi 207) Bytestrings

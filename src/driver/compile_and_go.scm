@@ -1005,6 +1005,9 @@
                          (memq (cadr iset)
                                '(1 18 19 27 28 48 69 95 106 111 124 125 128 132 151 170 207)))))
            (and (eq? (car iset) 'proteus)
+                (eq? (cadr iset) 'process)
+                (null? (cddr iset)))
+           (and (eq? (car iset) 'proteus)
                 (eq? (cadr iset) 'workbench)
                 (or (null? (cddr iset))
                     (and (null? (cdddr iset))
@@ -1386,6 +1389,9 @@
     make-mutex mutex-lock! mutex-unlock!
     green-reset-epoll-after-fork!
     process-fork process-waitpid process-kill
+    sys-setpgid sys-dup2 process-exec %posix-spawn-with-fds
+    process-run process-capture process-run-parallel
+    create-directory-parents delete-directory-recursive directory-walk make-temp-directory
     tcp-for-each-chunk tcp-pipe! tcp-serve-seq tcp-serve-concurrent
     tcp-serve-concurrent-workers tcp-set-worker-init-hook!
     run-tcp-seq-cli run-tcp-concurrent-cli

@@ -1139,6 +1139,19 @@ test_srfi_170: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_170_aot -> $$out"; exit 1; }
 	@echo "PASS: test_srfi_170 (4 modes + AOT ELF)"
 
+test_process_capture: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
+	@echo "=== Running (proteus process) Capture & OS Suite (#1108) Across All 4 Interpreter Modes ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/runtime/test_process_capture.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF Process Capture Suite (#1108) ==="
+	./build/proteus-modular --target=elf -o build/test_process_capture_aot tests/runtime/test_process_capture.scm
+	@out=$$(./build/test_process_capture_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_process_capture_aot -> $$out"; exit 1; }
+	@echo "PASS: test_process_capture (5 interpreter modes + AOT ELF)"
+
 test_srfi_207: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
 	@echo "=== Running SRFI 207 & (scheme bytevector) Suite (#1118) Across All 4 Interpreter Modes ==="
 	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
