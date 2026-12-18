@@ -31,6 +31,31 @@
 | **1149** | 段階 2b: `(proteus net tcp/http)` の外部 `.sld` 分離と VM/Tiered/CNG ネイティブ実行・起動時間／HTTP 性能回帰検証 | Feature | New | [1149-decouple-proteus-net-libraries-to-external-sld-with-vm-jit-cng-parity.md](1149-decouple-proteus-net-libraries-to-external-sld-with-vm-jit-cng-parity.md) |
 | **1150** | 段階 3: 外部ライブラリ単位の `.ubc` / `.ucng` キャッシュによる起動高速化 ＆ AOT ライブラリ単位分割 `.o` リンク | Feature | New | [1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md](1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md) |
 | **1151** | 段階 4: カーネル層 ABI バージョニング・宣言的 JIT 昇格契約（intrinsic 方式）および残余外部ライブラリの段階的分離 | Feature | New | [1151-add-kernel-abi-versioning-declarative-jit-intrinsics-and-full-library-decoupling.md](1151-add-kernel-abi-versioning-declarative-jit-intrinsics-and-full-library-decoupling.md) |
+| **1152** | SRFI 144 / `(scheme flonum)` 浮動小数点数専用演算ライブラリの実装 | Feature | New | [1152-implement-srfi-144-flonums-and-scheme-flonum.md](1152-implement-srfi-144-flonums-and-scheme-flonum.md) |
+| **1153** | SRFI 159 / `(scheme show)` コンビネータ書式化出力エンジンの実装 | Feature | New | [1153-implement-srfi-159-combinator-formatting-and-scheme-show.md](1153-implement-srfi-159-combinator-formatting-and-scheme-show.md) |
+| **1154** | SRFI 160 / `(scheme vector @)` 均質数値ベクタ群（base・s8〜c128）の完全実装 | Feature | New | [1154-implement-srfi-160-homogeneous-numeric-vectors.md](1154-implement-srfi-160-homogeneous-numeric-vectors.md) |
+| **1155** | SRFI 179 多次元配列・間隔演算ライブラリ（Nonempty Intervals and Arrays）の実装 | Feature | New | [1155-implement-srfi-179-nonempty-intervals-and-arrays.md](1155-implement-srfi-179-nonempty-intervals-and-arrays.md) |
+| **1156** | SRFI 139 構文パラメータ（`define-syntax-parameter` / `syntax-parameterize`）の実装 | Feature | New | [1156-implement-srfi-139-syntax-parameters.md](1156-implement-srfi-139-syntax-parameters.md) |
+| **1157** | SRFI 188 スプライシング局所マクロ構文（`splicing-let-syntax` / `splicing-letrec-syntax`）の実装 | Feature | New | [1157-implement-srfi-188-splicing-let-syntax.md](1157-implement-srfi-188-splicing-let-syntax.md) |
+| **1158** | SRFI 210 多値拡張手続き・構文群（Procedures and Syntax for Multiple Values）の実装 | Feature | New | [1158-implement-srfi-210-procedures-and-syntax-for-multiple-values.md](1158-implement-srfi-210-procedures-and-syntax-for-multiple-values.md) |
+| **1159** | SRFI 212 識別子エイリアス束縛構文（`alias`）の実装 | Feature | New | [1159-implement-srfi-212-identifier-aliasing.md](1159-implement-srfi-212-identifier-aliasing.md) |
+| **1160** | SRFI 213 識別子プロパティ登録・参照メタ構文（Identifier Properties）の実装 | Feature | New | [1160-implement-srfi-213-identifier-properties.md](1160-implement-srfi-213-identifier-properties.md) |
+| **1161** | SRFI 166 モナディック・コンビネータ書式化出力（Monadic Formatting）の実装 | Feature | New | [1161-implement-srfi-166-monadic-combinator-formatting.md](1161-implement-srfi-166-monadic-combinator-formatting.md) |
+| **1162** | SRFI 178 ビットベクタ（Bitvectors）ライブラリの実装 | Feature | New | [1162-implement-srfi-178-bitvectors.md](1162-implement-srfi-178-bitvectors.md) |
+| **1163** | SRFI 190 コルーチンジェネレータ（`coroutine-generator` / `define-coroutine-generator`）の実装 | Feature | New | [1163-implement-srfi-190-coroutine-generators.md](1163-implement-srfi-190-coroutine-generators.md) |
+| **1164** | SRFI 196 範囲オブジェクト（Range Objects）ライブラリの実装 | Feature | New | [1164-implement-srfi-196-range-objects.md](1164-implement-srfi-196-range-objects.md) |
+| **1165** | SRFI 209 列挙型・列挙集合（Enums and Enum Sets）ライブラリの実装 | Feature | New | [1165-implement-srfi-209-enums-and-enum-sets.md](1165-implement-srfi-209-enums-and-enum-sets.md) |
+| **1166** | SRFI 217 整数集合（Integer Sets）ライブラリの実装 | Feature | New | [1166-implement-srfi-217-integer-sets.md](1166-implement-srfi-217-integer-sets.md) |
+| **1167** | SRFI 222 複合オブジェクト（Compound Objects）ライブラリの実装 | Feature | New | [1167-implement-srfi-222-compound-objects.md](1167-implement-srfi-222-compound-objects.md) |
+| **1168** | SRFI 223 汎用二分探索（Generalized Binary Search）ライブラリの実装 | Feature | New | [1168-implement-srfi-223-generalized-binary-search.md](1168-implement-srfi-223-generalized-binary-search.md) |
+| **1169** | SRFI 224 整数マップ（Integer Mappings / `fxmapping`）ライブラリの実装 | Feature | New | [1169-implement-srfi-224-integer-mappings.md](1169-implement-srfi-224-integer-mappings.md) |
+| **1170** | SRFI 225 汎用辞書インターフェース（Dictionaries）の実装 | Feature | New | [1170-implement-srfi-225-generic-dictionary-operations.md](1170-implement-srfi-225-generic-dictionary-operations.md) |
+| **1171** | SRFI 228 合成比較器（Composing Comparators）ライブラリの実装 | Feature | New | [1171-implement-srfi-228-composing-comparators.md](1171-implement-srfi-228-composing-comparators.md) |
+| **1172** | SRFI 35 構造化例外コンディション型階層（Conditions）の実装 | Feature | New | [1172-implement-srfi-35-exception-conditions.md](1172-implement-srfi-35-exception-conditions.md) |
+| **1173** | SRFI 88 キーワードオブジェクト（Keyword Objects）の実装 | Feature | New | [1173-implement-srfi-88-keyword-objects.md](1173-implement-srfi-88-keyword-objects.md) |
+| **1174** | SRFI 89 省略可能位置引数・名前付き引数構文（`define*` / `lambda*`）の実装 | Feature | New | [1174-implement-srfi-89-optional-positional-and-named-parameters.md](1174-implement-srfi-89-optional-positional-and-named-parameters.md) |
+| **1175** | SRFI 194 乱数データジェネレータ（Random Data Generators）の実装 | Feature | New | [1175-implement-srfi-194-random-data-generators.md](1175-implement-srfi-194-random-data-generators.md) |
+| **1176** | SRFI 216 SICP 演習前提機能（`runtime` / `parallel-execute` / `stream` 等）の完全実装 | Feature | New | [1176-implement-srfi-216-sicp-prerequisites.md](1176-implement-srfi-216-sicp-prerequisites.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
