@@ -17,7 +17,7 @@ description: 性能戦略、Lua 5.4.7・Scheme AOT/JIT/VM ベンチマークベ�
 ### 業務
 1. **性能ベースラインと目標管理**: `benchmarks/BASELINE.md` および `docs/benchmarks/` の実測値を基に、実行速度・バイナリサイズ・ビルド時間・ピーク RSS のギャップを定量評価する。
 2. **最適化ロードマップの優先順位付け**: `--time-passes` や `scripts/profile_lua_build.py` のボトルネック分析に基づき、開発リソースを投下すべきパス（Braun SSA・レジスタ割付・インライン化・Tier-1 昇格・VM 命令融合等）を選定する。
-3. **リグレッション防止ガバナンス**: 性能改善の実装に際し、`benchmarks/verify_regression.py` 等による定量的検証基準を定める。
+3. **リグレッション防止ガバナンス**: 性能改善の実装に際し、`benchmarks/verify_regression.scm` 等による定量的検証基準を定める。
 
 ---
 

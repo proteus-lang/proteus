@@ -173,15 +173,15 @@ make bench_verify
 
 ```bash
 # カスタム閾値・有意水準・JSONレポート出力・厳格モードでの手動検証
-python3 benchmarks/verify_regression.py \
+./bin/proteus -l lib/core/json.scm -l benchmarks/stats_regression.scm benchmarks/verify_regression.scm \
   --threshold-latency 10.0 \
   --threshold-size 5.0 \
   --p-value 0.05 \
   --json-out build/regression_report.json
 
 # 高分散の警告（WARN）も失敗扱いとする厳格モード / 統計検定無効化モード
-python3 benchmarks/verify_regression.py --strict
-python3 benchmarks/verify_regression.py --no-stats
+./bin/proteus -l lib/core/json.scm -l benchmarks/stats_regression.scm benchmarks/verify_regression.scm --strict
+./bin/proteus -l lib/core/json.scm -l benchmarks/stats_regression.scm benchmarks/verify_regression.scm --no-stats
 ```
 
 ---

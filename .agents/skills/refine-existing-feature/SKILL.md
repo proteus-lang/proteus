@@ -19,7 +19,7 @@ description: Proteus の Nanopass 最適化パス、LIR、x86-64/AArch64/C バ�
        ↓
 [Pillar 2] バックエンドコード生成 ＆ AOT/JIT/VM 性能向上 (SWD / STR / EMB)
        ├── src/backends/{x86_64,aarch64,c}/・src/jit/・src/vm/ の命令選択・レジスタ割当最適化
-       └── Welch's t-test による統計的性能評価 (benchmarks/verify_regression.py)
+       └── Welch's t-test による統計的性能評価 (benchmarks/verify_regression.scm)
        ↓
 [Pillar 3] セキュリティ・安全性・決定性検証 (SEC / AUD)
        ├── src/axiom/・Self-SAST/DAST・CWE 防御ガード（CWE-22/369/400 等）の強化

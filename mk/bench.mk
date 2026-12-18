@@ -59,7 +59,7 @@ bench_baseline: compiler
 bench_verify: compiler
 	@mkdir -p build
 	$(PYTHON) benchmarks/benchmark_c_vs_x86.py --perf --iterations 5
-	$(PYTHON) benchmarks/verify_regression.py --threshold-latency 15.0 --threshold-size 5.0
+	$(RUN_PROTEUS_SCRIPT) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/benchmarks/verify_regression.scm --threshold-latency 15.0 --threshold-size 5.0
 
 bench_stage2_vs_jit: bin/proteus
 	$(PYTHON) benchmarks/benchmark_stage2_vs_proteus.py
@@ -74,7 +74,10 @@ bench_ci: bin/proteus
 	$(PYTHON) benchmarks/benchmark_proteus.py --iterations 5 --compare benchmarks/baselines/latest.json --threshold 2.5
 
 test_verify_regression:
-	$(PYTHON) -m unittest discover -s tests/compiler -p 'test_verify_regression.py' -v
+	@mkdir -p $(ROOT_DIR)/build/test_verify_regression_tmp
+	@$(RUN_PROTEUS_SCRIPT) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/tests/compiler/test_verify_regression.scm --tmp-dir $(ROOT_DIR)/build/test_verify_regression_tmp
+	@$(RUN_PROTEUS_SCRIPT) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/benchmarks/verify_regression.scm --report $(ROOT_DIR)/build/test_verify_regression_tmp/cli_report.md --json-out $(ROOT_DIR)/build/test_verify_regression_tmp/cli_report.json >/dev/null
+	@rm -rf $(ROOT_DIR)/build/test_verify_regression_tmp
 
 diff_test: bin/proteus
 	$(PYTHON) tools/differential_test_proteus.py

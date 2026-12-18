@@ -60,7 +60,7 @@ description: 全 16 大専門エージェントの多角的審議を軸に、Pro
    - **① ビルド・ブートストラップ運用**: `./bootstrap.sh` 所要時間・メモリ・固定点一致への影響。
    - **② IR・ABI・データ構造**: S-式/LIR スキーマ、SBI/.ubc/.ucng キャッシュ互換性への影響。
    - **③ セキュリティ・安全性**: Self-SAST/DAST・Axiom TCB・CWE ガードへの影響。
-   - **④ 品質・性能回帰**: `make test_*` 群および `benchmarks/verify_regression.py` ベースラインへの影響。
+   - **④ 品質・性能回帰**: `make test_*` 群および `benchmarks/verify_regression.scm` ベースラインへの影響。
    - **⑤ 開発者体験・ドキュメント**: CLI オプション一貫性および `docs/` 相対リンク整合性への影響。
 
 ### Step 3: Issue 起票・`polish-issue` ＆ [Quality Gate 2: 設計レビュー]

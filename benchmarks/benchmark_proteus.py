@@ -35,10 +35,10 @@ PROTEUS_JIT_BIN = BIN_DIR / "proteus"
 PROTEUS_VM_BIN = BIN_DIR / "proteus-vm"
 STAGE2_BIN = BUILD_DIR / "scheme-stage2"
 
-if str(BENCH_DIR) not in sys.path:
-    sys.path.insert(0, str(BENCH_DIR))
-
-from stats_regression import DEFAULT_P_VALUE, evaluate_latency_regression  # noqa: E402
+DEFAULT_P_VALUE = 0.05
+JSON_LIB_PATH = ROOT_DIR / "lib" / "core" / "json.scm"
+STATS_REGRESSION_PATH = BENCH_DIR / "stats_regression.scm"
+VERIFY_REGRESSION_SCM_PATH = BENCH_DIR / "verify_regression.scm"
 
 PYTHON_BIN = sys.executable
 DEFAULT_SUBPROCESS_TIMEOUT_SEC = 60  # CWE-400 DoS defense: terminate runaway benchmark processes
@@ -582,6 +582,37 @@ def generate_markdown_report(benchmark_data: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _build_scheme_runner_cmd() -> List[str]:
+    if PROTEUS_JIT_BIN.exists():
+        return [
+            str(PROTEUS_JIT_BIN),
+            "-l",
+            str(JSON_LIB_PATH),
+            "-l",
+            str(STATS_REGRESSION_PATH),
+            str(VERIFY_REGRESSION_SCM_PATH),
+        ]
+    gosh = shutil.which("gosh")
+    if gosh:
+        return [
+            gosh,
+            "-usrfi.9",
+            "-ugauche.uvector",
+            "-ugauche.process",
+            "-uscheme.file",
+            "-uscheme.bitwise",
+            "-uscheme.process-context",
+            "-I",
+            str(ROOT_DIR),
+            "-l",
+            str(JSON_LIB_PATH),
+            "-l",
+            str(STATS_REGRESSION_PATH),
+            str(VERIFY_REGRESSION_SCM_PATH),
+        ]
+    raise FileNotFoundError("Neither bin/proteus nor gosh found for verify_regression.scm")
+
+
 def check_regression(
     current_results: List[Dict[str, Any]],
     base_file: Path,
@@ -589,7 +620,7 @@ def check_regression(
     p_value: float = DEFAULT_P_VALUE,
     strict: bool = False,
 ) -> Tuple[List[str], List[str]]:
-    """Compare current benchmark results against baseline JSON using Welch's t-test.
+    """Compare current benchmark results against baseline JSON using Scheme Welch's t-test.
 
     Returns:
         (failures, warnings)
@@ -597,53 +628,47 @@ def check_regression(
     if not base_file.exists():
         return ([], [f"Notice: Baseline file '{base_file}' does not exist. Skipping regression check."])
 
-    with open(base_file, "r", encoding="utf-8") as f:
-        base_data = json.load(f)
+    cmd = _build_scheme_runner_cmd()
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmpdir:
+        tmp = Path(tmpdir)
+        curr_path = tmp / "trio_curr.json"
+        out_path = tmp / "trio_out.json"
+        curr_path.write_text(json.dumps({"results": current_results}), encoding="utf-8")
 
-    base_map = {r["workload_id"]: r for r in base_data.get("results", []) if "workload_id" in r}
-    if not base_map:
-        return (
-            [],
-            [f"Notice: Baseline file '{base_file}' contains no compatible workload_id entries. Skipping regression check."],
+        args = cmd + [
+            "--trio-check",
+            "--baseline",
+            str(base_file),
+            "--current",
+            str(curr_path),
+            "--trio-threshold",
+            str(threshold),
+            "--p-value",
+            str(p_value),
+            "--json-out",
+            str(out_path),
+        ]
+        if strict:
+            args.append("--strict")
+
+        env = os.environ.copy()
+        env.setdefault("PROTEUS_ROOT_DIR", str(ROOT_DIR))
+        res = subprocess.run(
+            args,
+            cwd=str(ROOT_DIR),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            shell=False,
+            timeout=DEFAULT_SUBPROCESS_TIMEOUT_SEC,
         )
-
-    failures: List[str] = []
-    warnings: List[str] = []
-    threshold_pct = max(0.0, (threshold - 1.0) * 100.0)
-
-    for curr in current_results:
-        wid = curr.get("workload_id")
-        if wid not in base_map:
-            continue
-        base = base_map[wid]
-
-        for tier_key, tier_label in (("proteus_aot", "Proteus AOT"), ("proteus_jit", "Proteus JIT")):
-            if tier_key not in curr or tier_key not in base:
-                continue
-            eval_res = evaluate_latency_regression(
-                base[tier_key],
-                curr[tier_key],
-                threshold_pct=threshold_pct,
-                p_value_threshold=p_value,
+        if res.returncode != 0 or not out_path.exists():
+            raise RuntimeError(
+                f"verify_regression.scm --trio-check failed (code {res.returncode}): {res.stderr.strip()}"
             )
-            stats_suffix = (
-                f", t={eval_res['t_statistic']:.2f}, p={eval_res['p_value']:.4f}"
-                if eval_res["has_stats"]
-                else ""
-            )
-            msg = (
-                f"{wid} ({tier_label}): {eval_res['base_mean_ms']:.2f}ms -> {eval_res['cand_mean_ms']:.2f}ms "
-                f"({eval_res['delta_percent']:+.2f}%{stats_suffix})"
-            )
-            if eval_res["status"] == "FAIL":
-                failures.append(f"REGRESSION in {msg}")
-            elif eval_res["status"] == "WARN":
-                if strict:
-                    failures.append(f"STRICT REGRESSION in {msg}")
-                else:
-                    warnings.append(f"HIGH-VARIANCE WARNING in {msg}")
-
-    return (failures, warnings)
+        payload = json.loads(out_path.read_text(encoding="utf-8"))
+        return (list(payload.get("failures", [])), list(payload.get("warnings", [])))
 
 
 def main():
