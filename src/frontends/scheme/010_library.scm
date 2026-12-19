@@ -656,21 +656,33 @@
                    (cons name (string->symbol (string-append prefix-str (symbol->string name)))))
                  defined-names))
            (full-subst (append own-subst import-subst))
-           ;; Transform the body forms with the substitution mapping
+           (value-subst
+            (let loop-vs ((xs full-subst) (acc '()))
+              (if (null? xs)
+                  (reverse acc)
+                  (let ((p (car xs)))
+                    (if (and (pair? (cdr p)) (eq? (cadr p) '%syntax-export))
+                        (if (eq? (car p) (cddr p))
+                            (loop-vs (cdr xs) acc)
+                            (loop-vs (cdr xs) (cons (cons (car p) (cddr p)) acc)))
+                        (loop-vs (cdr xs) (cons p acc)))))))
+           ;; Transform the body forms with the value/syntax-alias substitution mapping
            (renamed-body
-            (map (lambda (f) (alpha-rename-expr f full-subst)) body))
-           ;; Export aliases only for value bindings (syntax stays top-level macro)
-           (value-exports
-            (filter (lambda (e) (not (memq (car e) syntax-names))) exports))
-           ;; Build export alias mapping: (exported-public . namespaced-internal-name)
+            (map (lambda (f) (alpha-rename-expr f value-subst)) body))
+           ;; Build export alias mapping:
+           ;;   value:  (exported-public . namespaced-internal-name)
+           ;;   syntax: (exported-public . (%syntax-export . orig-syntax-name))
            (export-aliases
             (map (lambda (e)
                    (let* ((internal-orig (car e))
-                          (exported-public (cdr e))
-                          (entry (assq internal-orig full-subst))
-                          (namespaced-name (if entry (cdr entry) internal-orig)))
-                     (cons exported-public namespaced-name)))
-                 value-exports)))
+                          (exported-public (cdr e)))
+                     (if (memq internal-orig syntax-names)
+                         (cons exported-public (cons '%syntax-export internal-orig))
+                         (let ((entry (assq internal-orig full-subst)))
+                           (if (and entry (pair? (cdr entry)) (eq? (cadr entry) '%syntax-export))
+                               (cons exported-public (cdr entry))
+                               (cons exported-public (if entry (cdr entry) internal-orig)))))))
+                 exports)))
       (cons renamed-body export-aliases))))
 
 (define (instantiate-library lib-rec)
@@ -814,7 +826,16 @@
                                                             (loc-name (cdr entry))
                                                             (ea (assq exp-name export-aliases)))
                                                        (if ea
-                                                           (list 'define loc-name (cdr ea))
+                                                           (let ((target (cdr ea)))
+                                                             (if (and (pair? target) (eq? (car target) '%syntax-export))
+                                                                 (let ((orig-syn (cdr target)))
+                                                                   (if (eq? loc-name orig-syn)
+                                                                       #f
+                                                                       (list 'define-syntax loc-name
+                                                                             (list 'syntax-rules '()
+                                                                                   (list (list '_ 'args '...)
+                                                                                         (list orig-syn 'args '...))))))
+                                                                 (list 'define loc-name target)))
                                                            #f)))
                                                    sym-map))
                                              (valid-bindings (filter (lambda (b) (pair? b)) alias-bindings)))

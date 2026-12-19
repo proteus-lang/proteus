@@ -222,6 +222,44 @@
       (emit-c lir 'all)))
   (assert-true "Emitted build/test_library.c successfully" #t))
 
+;;; --- Group 6: Transitive Syntax Re-Export (Issue #1153) ---
+(display "--- Group 6: Transitive Syntax Re-Export ---") (newline)
+
+(let* ((syn-prog
+        '((define-library (syn base)
+            (export add1-mac base-val)
+            (import (scheme base))
+            (begin
+              (define-syntax add1-mac
+                (syntax-rules ()
+                  ((add1-mac x) (+ x 1))))
+              (define base-val 41)))
+          (define-library (syn reexport)
+            (export add1-mac base-val)
+            (import (syn base))
+            (begin))
+          (import (syn reexport))
+          (import (prefix (only (syn reexport) add1-mac) p:))
+          (+ (add1-mac 0) (p:add1-mac 1))))
+       (desugared-syn (desugar-libraries-and-imports syn-prog))
+       (bad-val-def
+        (filter (lambda (f)
+                  (and (pair? f)
+                       (eq? (car f) 'define)
+                       (eq? (cadr f) 'add1-mac)))
+                desugared-syn))
+       (pref-syn-def
+        (filter (lambda (f)
+                  (and (pair? f)
+                       (eq? (car f) 'define-syntax)
+                       (eq? (cadr f) 'p:add1-mac)))
+                desugared-syn)))
+  (assert-equal "transitive syntax re-export does not emit (define add1-mac ...)"
+                '()
+                bad-val-def)
+  (assert-true "prefixed syntax re-export emits forwarding define-syntax p:add1-mac"
+               (= (length pref-syn-def) 1)))
+
 ;;; --- Summary ---
 (newline)
 (test-end "Pass 010 (R7RS define-library & import)")

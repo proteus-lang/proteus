@@ -706,3 +706,133 @@
 
 (%eval-register-library! '(scheme flonum) %build-scheme-flonum-bindings)
 (%eval-register-library! '(srfi 144) %build-scheme-flonum-bindings)
+
+;; --- SRFI 159 / (scheme show) Combinator Formatting (Issue #1153, all 64 symbols) ---
+(define (%build-srfi-159-base-bindings)
+  (list
+    (cons 'show (lambda (dest . fmts) (apply show (cons dest fmts))))
+    (cons 'each (lambda fmts (each-in-list fmts)))
+    (cons 'each-in-list (lambda (fmts) (each-in-list fmts)))
+    (cons 'fn
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((fn specs body0 body1 ...)
+                     (lambda (%st)
+                       (let ((%al (vector-ref %st 1))
+                             (%each (cdr (assq (quote %show-each) (vector-ref %st 1)))))
+                         (letrec-syntax
+                             ((%fn-go
+                               (syntax-rules ()
+                                 ((%fn-go () . bs)
+                                  ((%each (let () . bs)) %st))
+                                 ((%fn-go ((id var) . rest) . bs)
+                                  (let* ((%p (assq (quote var) %al))
+                                         (id (if %p (cdr %p) #f)))
+                                    (%fn-go rest . bs)))
+                                 ((%fn-go (sym . rest) . bs)
+                                  (%fn-go ((sym sym) . rest) . bs)))))
+                           (%fn-go specs body0 body1 ...)))))))))
+    (cons 'with
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((with ((var val) ...) fmt ...)
+                     (lambda (%st)
+                       ((cdr (assq (quote %show-with) (vector-ref %st 1)))
+                        %st
+                        (list (cons (quote var) val) ...)
+                        (list fmt ...))))))))
+    (cons 'with!
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((with! (var val) ...)
+                     (lambda (%st)
+                       ((cdr (assq (quote %show-set) (vector-ref %st 1)))
+                        %st
+                        (list (cons (quote var) val) ...))))))))
+    (cons 'forked (lambda fmts (apply forked fmts)))
+    (cons 'call-with-output (lambda (fmt proc) (call-with-output fmt proc)))
+    (cons 'displayed (lambda (obj) (displayed obj)))
+    (cons 'written (lambda (obj) (written obj)))
+    (cons 'written-simply (lambda (obj) (written-simply obj)))
+    (cons 'pretty (lambda (obj) (pretty obj)))
+    (cons 'pretty-simply (lambda (obj) (pretty-simply obj)))
+    (cons 'escaped (lambda (fmt . opt) (apply escaped (cons fmt opt))))
+    (cons 'maybe-escaped (lambda (fmt pred . opt) (apply maybe-escaped (cons fmt (cons pred opt)))))
+    (cons 'numeric (lambda (num . opts) (apply numeric (cons num opts))))
+    (cons 'numeric/comma (lambda (num . opts) (apply numeric/comma (cons num opts))))
+    (cons 'numeric/si (lambda (num . opts) (apply numeric/si (cons num opts))))
+    (cons 'numeric/fitted (lambda (w num . opts) (apply numeric/fitted (cons w (cons num opts)))))
+    (cons 'nothing srfi159-nothing)
+    (cons 'nl nl)
+    (cons 'fl fl)
+    (cons 'space-to (lambda (c) (space-to c)))
+    (cons 'tab-to (lambda opt (apply tab-to opt)))
+    (cons 'padded (lambda (w . fmts) (apply padded (cons w fmts))))
+    (cons 'padded/right (lambda (w . fmts) (apply padded/right (cons w fmts))))
+    (cons 'padded/both (lambda (w . fmts) (apply padded/both (cons w fmts))))
+    (cons 'trimmed (lambda (w . fmts) (apply trimmed (cons w fmts))))
+    (cons 'trimmed/right (lambda (w . fmts) (apply trimmed/right (cons w fmts))))
+    (cons 'trimmed/both (lambda (w . fmts) (apply trimmed/both (cons w fmts))))
+    (cons 'trimmed/lazy (lambda (w . fmts) (apply trimmed/lazy (cons w fmts))))
+    (cons 'fitted (lambda (w . fmts) (apply fitted (cons w fmts))))
+    (cons 'fitted/right (lambda (w . fmts) (apply fitted/right (cons w fmts))))
+    (cons 'fitted/both (lambda (w . fmts) (apply fitted/both (cons w fmts))))
+    (cons 'joined (lambda (mapper ls . opt) (apply joined (cons mapper (cons ls opt)))))
+    (cons 'joined/prefix (lambda (mapper ls . opt) (apply joined/prefix (cons mapper (cons ls opt)))))
+    (cons 'joined/suffix (lambda (mapper ls . opt) (apply joined/suffix (cons mapper (cons ls opt)))))
+    (cons 'joined/last (lambda (mapper last-m ls . opt) (apply joined/last (cons mapper (cons last-m (cons ls opt))))))
+    (cons 'joined/dot (lambda (mapper dot-m obj . opt) (apply joined/dot (cons mapper (cons dot-m (cons obj opt))))))
+    (cons 'joined/range (lambda (mapper start . opt) (apply joined/range (cons mapper (cons start opt)))))))
+
+(define (%build-srfi-159-color-bindings)
+  (list
+    (cons 'as-red (lambda fmts (apply as-red fmts)))
+    (cons 'as-blue (lambda fmts (apply as-blue fmts)))
+    (cons 'as-green (lambda fmts (apply as-green fmts)))
+    (cons 'as-cyan (lambda fmts (apply as-cyan fmts)))
+    (cons 'as-yellow (lambda fmts (apply as-yellow fmts)))
+    (cons 'as-magenta (lambda fmts (apply as-magenta fmts)))
+    (cons 'as-white (lambda fmts (apply as-white fmts)))
+    (cons 'as-black (lambda fmts (apply as-black fmts)))
+    (cons 'as-bold (lambda fmts (apply as-bold fmts)))
+    (cons 'as-underline (lambda fmts (apply as-underline fmts)))))
+
+(define (%build-srfi-159-columnar-bindings)
+  (list
+    (cons 'columnar (lambda args (apply columnar args)))
+    (cons 'tabular (lambda args (apply tabular args)))
+    (cons 'show-columns (lambda args (apply show-columns args)))
+    (cons 'wrapped (lambda fmts (apply wrapped fmts)))
+    (cons 'wrapped/list (lambda (words) (wrapped/list words)))
+    (cons 'wrapped/char (lambda fmts (apply wrapped/char fmts)))
+    (cons 'justified (lambda fmts (apply justified fmts)))
+    (cons 'from-file (lambda (p) (from-file p)))
+    (cons 'line-numbers (lambda opt (apply line-numbers opt)))
+    (cons 'call-with-output-generator (lambda (fmt c) (call-with-output-generator fmt c)))
+    (cons 'call-with-output-generators (lambda (fmts c) (call-with-output-generators fmts c)))
+    (cons 'string->line-generator (lambda (g) (string->line-generator g)))))
+
+(define (%build-srfi-159-unicode-bindings)
+  (list
+    (cons 'as-unicode (lambda fmts (apply as-unicode fmts)))
+    (cons 'unicode-terminal-width (lambda (str . opts) (apply unicode-terminal-width (cons str opts))))))
+
+(define (%build-srfi-159-bindings)
+  (append (%build-srfi-159-base-bindings)
+          (append (%build-srfi-159-color-bindings)
+                  (append (%build-srfi-159-columnar-bindings)
+                          (%build-srfi-159-unicode-bindings)))))
+
+(%eval-register-library! '(srfi 159 base) %build-srfi-159-base-bindings)
+(%eval-register-library! '(srfi 159 color) %build-srfi-159-color-bindings)
+(%eval-register-library! '(srfi 159 columnar) %build-srfi-159-columnar-bindings)
+(%eval-register-library! '(srfi 159 unicode) %build-srfi-159-unicode-bindings)
+(%eval-register-library! '(srfi 159) %build-srfi-159-bindings)
+(%eval-register-library! '(scheme show base) %build-srfi-159-base-bindings)
+(%eval-register-library! '(scheme show color) %build-srfi-159-color-bindings)
+(%eval-register-library! '(scheme show columnar) %build-srfi-159-columnar-bindings)
+(%eval-register-library! '(scheme show unicode) %build-srfi-159-unicode-bindings)
+(%eval-register-library! '(scheme show) %build-srfi-159-bindings)
