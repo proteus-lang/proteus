@@ -174,6 +174,70 @@
     ((test-end suite-name)
      (%test-end suite-name))))
 
+(define-syntax test-group
+  (syntax-rules ()
+    ((test-group suite-name body ...)
+     (begin
+       (if (not (test-runner-current))
+           (test-runner-current (test-runner-create)))
+       (let ((r (test-runner-current)))
+         (test-result-alist! r (list (cons 'test-name suite-name)))
+         (if (%test-should-execute r)
+             (dynamic-wind
+               (lambda () (test-begin suite-name))
+               (lambda () body ...)
+               (lambda () (test-end suite-name)))))))))
+
+(define-syntax test-group-with-cleanup
+  (syntax-rules ()
+    ((test-group-with-cleanup suite-name form cleanup-form)
+     (test-group suite-name
+       (dynamic-wind
+         (lambda () #f)
+         (lambda () form)
+         (lambda () cleanup-form))))
+    ((test-group-with-cleanup suite-name form1 form2 rest ...)
+     (test-group-with-cleanup suite-name (begin form1 form2) rest ...))))
+
+(define-syntax test-with-runner
+  (syntax-rules ()
+    ((test-with-runner runner form ...)
+     (parameterize ((test-runner-current runner))
+       form ...))))
+
+(define-syntax test-match-nth
+  (syntax-rules ()
+    ((test-match-nth n)
+     (%test-match-nth n 1))
+    ((test-match-nth n count)
+     (%test-match-nth n count))))
+
+(define-syntax test-match-all
+  (syntax-rules ()
+    ((test-match-all pred ...)
+     (%test-match-all-proc (list (%test-as-specifier pred) ...)))))
+
+(define-syntax test-match-any
+  (syntax-rules ()
+    ((test-match-any pred ...)
+     (%test-match-any-proc (list (%test-as-specifier pred) ...)))))
+
+(define-syntax test-skip
+  (syntax-rules ()
+    ((test-skip pred ...)
+     (let ((runner (test-runner-get)))
+       (%test-runner-skip-list! runner
+                                (cons (test-match-all pred ...)
+                                      (%test-runner-skip-list runner)))))))
+
+(define-syntax test-expect-fail
+  (syntax-rules ()
+    ((test-expect-fail pred ...)
+     (let ((runner (test-runner-get)))
+       (%test-runner-fail-list! runner
+                                (cons (test-match-all pred ...)
+                                      (%test-runner-fail-list runner)))))))
+
 (define-syntax %test-comp1body
   (syntax-rules ()
     ((%test-comp1body r expr)

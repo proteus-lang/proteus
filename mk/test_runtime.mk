@@ -565,13 +565,24 @@ test_srfi_78: $(COMPILER_DEP)
 	$(LD) $(LDFLAGS) build/test_srfi_78.o -o build/test_srfi_78
 	./build/test_srfi_78
 
-test_srfi_252: $(COMPILER_DEP)
+test_srfi_252: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdlib_gc.o bin/proteus bin/proteus-cng bin/proteus-vm
 	@mkdir -p build
 	cat $(PROTEUS_STD_LIBS) tests/srfi/test_srfi_252.scm > build/test_srfi_252_input.scm
 	$(PROTEUS_COMPILER) build/test_srfi_252_input.scm > build/test_srfi_252.s
 	$(AS) $(ASFLAGS) build/test_srfi_252.s -o build/test_srfi_252.o
 	$(LD) $(LDFLAGS) build/test_srfi_252.o -o build/test_srfi_252
 	./build/test_srfi_252
+	@echo "=== Running SRFI 252 / SRFI 64 Import Suite (#1177) Across Interpreter Modes ==="
+	@for cmd in "./bin/proteus" "./bin/proteus --no-jit" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_srfi_252_import.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF SRFI 252 Import Suite (#1177) ==="
+	./build/proteus-modular --target=elf -o build/test_srfi_252_import_aot tests/srfi/test_srfi_252_import.scm
+	@out=$$(timeout 15 ./build/test_srfi_252_import_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_252_import_aot -> $$out"; exit 1; }
+	@echo "PASS: test_srfi_252 (AOT stdlib + 5 interpreter modes + AOT ELF)"
 
 test_comparator: $(COMPILER_DEP)
 	@mkdir -p build

@@ -1,6 +1,6 @@
 ;;; =======================================================================
 ;;; Proteus Standard Library: Property Testing (SRFI 252)
-;;; Conforms to DSN-33 Architecture Specification & Issue #821
+;;; Conforms to DSN-33 Architecture Specification & Issues #821, #1177
 ;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
 
@@ -71,9 +71,12 @@
               (s (make-string len)))
          (let loop ((i 0))
            (if (< i len)
-               (begin
-                 (string-set! s i (c-gen))
-                 (loop (+ i 1)))
+               (let ((ch (c-gen)))
+                 (if (eof-object? ch)
+                     (eof-object)
+                     (begin
+                       (string-set! s i ch)
+                       (loop (+ i 1)))))
                s)))))))
 
 (define (%property-ident-char-generator)
@@ -114,17 +117,28 @@
                  (loop (+ i 1)))
                bv)))))))
 
+(define (%property-filter-range candidates lo hi)
+  (let loop ((xs candidates) (acc '()))
+    (if (null? xs)
+        (reverse acc)
+        (let ((v (car xs)))
+          (if (and (>= v lo) (<= v hi))
+              (loop (cdr xs) (cons v acc))
+              (loop (cdr xs) acc))))))
+
 (define exact-integer-generator
   (case-lambda
     (() (exact-integer-generator -1000 1000))
     ((low high)
-     (let ((edge-cases (list 0 1 -1 low high)))
+     (let* ((lo (if (< low high) low high))
+            (hi (if (< low high) high low))
+            (edge-cases (%property-filter-range (list 0 1 -1 lo hi) lo hi)))
        (lambda ()
-         ;; 15% edge case bias
-         (if (< (%property-random-range 0 99) 15)
+         ;; 15% edge case bias strictly within [lo, hi]
+         (if (and (pair? edge-cases) (< (%property-random-range 0 99) 15))
              (let ((idx (%property-random-range 0 (- (length edge-cases) 1))))
                (list-ref edge-cases idx))
-             (%property-random-range low high)))))))
+             (%property-random-range lo hi)))))))
 
 (define (exact-rational-generator)
   (let ((int-gen (exact-integer-generator -1000 1000)))
@@ -159,12 +173,12 @@
 (define (inexact-real-generator)
   (let ((int-gen (exact-integer-generator -10000 10000)))
     (lambda ()
-      (exact->inexact (/ (int-gen) 100)))))
+      (inexact (/ (int-gen) 100)))))
 
 (define (inexact-integer-generator)
   (let ((int-gen (exact-integer-generator -1000 1000)))
     (lambda ()
-      (exact->inexact (int-gen)))))
+      (inexact (int-gen)))))
 
 (define (inexact-rational-generator)
   (inexact-real-generator))
@@ -184,7 +198,13 @@
 
 (define (pair-generator car-gen cdr-gen)
   (lambda ()
-    (cons (car-gen) (cdr-gen))))
+    (let ((a (car-gen)))
+      (if (eof-object? a)
+          (eof-object)
+          (let ((d (cdr-gen)))
+            (if (eof-object? d)
+                (eof-object)
+                (cons a d)))))))
 
 (define list-generator
   (case-lambda
@@ -195,7 +215,10 @@
               (len (%property-random-range 0 cap)))
          (let loop ((i 0) (acc '()))
            (if (< i len)
-               (loop (+ i 1) (cons (elem-gen) acc))
+               (let ((v (elem-gen)))
+                 (if (eof-object? v)
+                     (eof-object)
+                     (loop (+ i 1) (cons v acc))))
                acc)))))))
 
 (define vector-generator
@@ -208,9 +231,12 @@
               (vec (make-vector len)))
          (let loop ((i 0))
            (if (< i len)
-               (begin
-                 (vector-set! vec i (elem-gen))
-                 (loop (+ i 1)))
+               (let ((v (elem-gen)))
+                 (if (eof-object? v)
+                     (eof-object)
+                     (begin
+                       (vector-set! vec i v)
+                       (loop (+ i 1)))))
                vec)))))))
 
 (define sexpr-generator
@@ -260,130 +286,167 @@
   (newline)
   (flush-output-port))
 
-(define (%test-property-core name prop gen-list runs expect-kind expected-type)
-  (let ((runner (test-runner-current)))
-    (if runner
-        (begin
-          (test-result-alist! runner (list (cons 'test-name name)))
-          (%test-on-test-begin runner))))
-  (if (eq? expect-kind 'skip)
-      (let ((runner (test-runner-current)))
-        (if runner
-            (begin
-              (%test-on-test-end runner #t)
-              (test-runner-skip-count! runner (+ (test-runner-skip-count runner) 1))
-              (%test-report-result)))
-        #t)
-      (let ((initial-seed (property-random-seed-get)))
-        (let loop ((i 1))
-          (if (> i runs)
-              ;; All iterations completed successfully
-              (let ((passed? (if (or (eq? expect-kind 'pass)
-                                     (eq? expect-kind 'xfail)
-                                     (eq? expect-kind 'error)
-                                     (eq? expect-kind 'error-type))
-                                 #t
-                                 #f)))
-                (let ((runner (test-runner-current)))
-                  (if runner
-                      (if (eq? expect-kind 'xfail)
-                          (begin
-                            ;; Unexpected success for expect-fail -> XPASS
-                            (test-result-set! runner 'result-kind 'xpass)
-                            (test-runner-xpass-count! runner (+ (test-runner-xpass-count runner) 1))
-                            (%test-on-test-end runner #t)
-                            (%test-report-result))
-                          (begin
-                            (test-result-set! runner 'result-kind (if passed? 'pass 'fail))
-                            (if passed?
-                                (test-runner-pass-count! runner (+ (test-runner-pass-count runner) 1))
-                                (test-runner-fail-count! runner (+ (test-runner-fail-count runner) 1)))
-                            (%test-on-test-end runner passed?)
-                            (%test-report-result)))))
-                passed?)
-              ;; Next iteration
-              (let* ((args (map (lambda (g) (g)) gen-list))
+(define (%property-valid-gen-list? xs)
+  (and (list? xs)
+       (let loop ((rest xs))
+         (cond
+           ((null? rest) #t)
+           ((procedure? (car rest)) (loop (cdr rest)))
+           (else #f)))))
+
+(define (%property-validate-args prop gen-list runs)
+  (if (not (procedure? prop))
+      (error "test-property: expected procedure for property" prop))
+  (if (not (%property-valid-gen-list? gen-list))
+      (error "test-property: expected list of generator procedures" gen-list))
+  (if (not (and (integer? runs) (exact? runs) (> runs 0)))
+      (error "test-property: expected positive exact integer for runs" runs)))
+
+(define (%property-draw-args gen-list)
+  (let loop ((gs gen-list) (acc '()))
+    (if (null? gs)
+        (cons 'property-args (reverse acc))
+        (let ((v ((car gs))))
+          (if (eof-object? v)
+              (cons 'property-eof #f)
+              (loop (cdr gs) (cons v acc)))))))
+
+(define (%property-exception-matches? expected-type ex)
+  (cond
+    ((eq? expected-type #t) #t)
+    ((procedure? expected-type) (if (expected-type ex) #t #f))
+    (else (equal? expected-type ex))))
+
+(define (%property-record-result! runner seed args)
+  (if runner
+      (begin
+        (test-result-set! runner 'counterexample args)
+        (test-result-set! runner 'random-seed seed))))
+
+(define (%property-run-loop name prop gen-list runs expect-kind expected-type initial-seed runner contract-err)
+  (let loop ((i 1))
+    (if (> i runs)
+        #t
+        (let ((drawn (%property-draw-args gen-list)))
+          (if (eq? (car drawn) 'property-eof)
+              (begin
+                (set-car! contract-err
+                          (list "test-property: generator exhausted before completing runs" name i runs))
+                #f)
+              (let* ((args (cdr drawn))
                      (res (%test-property-eval prop args)))
                 (cond
                   ;; Normal evaluation returned value (no exception)
                   ((not (and (pair? res) (eq? (car res) 'property-exception)))
-                   (if (eq? expect-kind 'error)
+                   (if (or (eq? expect-kind 'error)
+                           (eq? expect-kind 'error-type))
                        ;; Expected exception, but got normal value -> FAIL
                        (begin
+                         (%property-record-result! runner initial-seed args)
                          (%test-property-report-fail name i initial-seed args "Expected exception, but returned normal value")
-                         (let ((runner (test-runner-current)))
-                           (if runner
-                               (begin
-                                 (test-result-set! runner 'result-kind 'fail)
-                                 (test-result-set! runner 'counterexample args)
-                                 (test-result-set! runner 'random-seed initial-seed)
-                                 (test-runner-fail-count! runner (+ (test-runner-fail-count runner) 1))
-                                 (%test-on-test-end runner #f)
-                                 (%test-report-result))))
                          #f)
                        (if res
-                           ;; Truthy result -> iteration passed
                            (loop (+ i 1))
-                           ;; Falsy result -> FAIL
-                           (if (eq? expect-kind 'xfail)
-                               ;; Expected failure -> XFAIL
-                               (let ((runner (test-runner-current)))
-                                 (if runner
-                                     (begin
-                                       (test-result-set! runner 'result-kind 'xfail)
-                                       (test-result-set! runner 'counterexample args)
-                                       (test-result-set! runner 'random-seed initial-seed)
-                                       (test-runner-xfail-count! runner (+ (test-runner-xfail-count runner) 1))
-                                       (%test-on-test-end runner #t)
-                                       (%test-report-result)))
-                                 #t)
-                               ;; Unexpected failure -> FAIL
-                               (begin
-                                 (%test-property-report-fail name i initial-seed args #f)
-                                 (let ((runner (test-runner-current)))
-                                   (if runner
-                                       (begin
-                                         (test-result-set! runner 'result-kind 'fail)
-                                         (test-result-set! runner 'counterexample args)
-                                         (test-result-set! runner 'random-seed initial-seed)
-                                         (test-runner-fail-count! runner (+ (test-runner-fail-count runner) 1))
-                                         (%test-on-test-end runner #f)
-                                         (%test-report-result))))
-                                 #f)))))
+                           (begin
+                             (%property-record-result! runner initial-seed args)
+                             (%test-property-report-fail name i initial-seed args #f)
+                             #f))))
                   ;; Exception was captured
                   (else
                    (let ((ex (cdr res)))
                      (if (or (eq? expect-kind 'error)
                              (and (eq? expect-kind 'error-type)
-                                  (or (eq? expected-type #t)
-                                      (equal? expected-type ex))))
-                         ;; Exception was expected! Continue iteration.
+                                  (%property-exception-matches? expected-type ex)))
                          (loop (+ i 1))
-                         ;; Exception was NOT expected -> FAIL
-                         (if (eq? expect-kind 'xfail)
-                             ;; Expected failure -> XFAIL
-                             (let ((runner (test-runner-current)))
-                               (if runner
-                                   (begin
-                                     (test-result-set! runner 'result-kind 'xfail)
-                                     (test-result-set! runner 'counterexample args)
-                                     (test-result-set! runner 'random-seed initial-seed)
-                                     (test-runner-xfail-count! runner (+ (test-runner-xfail-count runner) 1))
-                                     (%test-on-test-end runner #t)
-                                     (%test-report-result)))
-                               #t)
-                             (begin
-                               (%test-property-report-fail name i initial-seed args (cons 'exception ex))
-                               (let ((runner (test-runner-current)))
-                                 (if runner
-                                     (begin
-                                       (test-result-set! runner 'result-kind 'fail)
-                                       (test-result-set! runner 'counterexample args)
-                                       (test-result-set! runner 'random-seed initial-seed)
-                                       (test-runner-fail-count! runner (+ (test-runner-fail-count runner) 1))
-                                       (%test-on-test-end runner #f)
-                                       (%test-report-result))))
-                               #f))))))))))))
+                         (begin
+                           (%property-record-result! runner initial-seed args)
+                           (%test-property-report-fail name i initial-seed args (cons 'exception ex))
+                           #f)))))))))))
+
+(define (%property-run-expect-fail name prop gen-list runs initial-seed runner contract-err)
+  ;; SRFI 252 semantics: test-property-expect-fail expects ALL inputs to fail.
+  ;; Returns #t to test-assert on unexpected pass (XPASS), #f when all runs fail (XFAIL).
+  (let ((last-fail-args (cons '() '())))
+    (let loop ((i 1))
+      (if (> i runs)
+          (begin
+            (%property-record-result! runner initial-seed (car last-fail-args))
+            #f)
+          (let ((drawn (%property-draw-args gen-list)))
+            (if (eq? (car drawn) 'property-eof)
+                (begin
+                  (set-car! contract-err
+                            (list "test-property: generator exhausted before completing runs" name i runs))
+                  #f)
+                (let* ((args (cdr drawn))
+                       (res (%test-property-eval prop args)))
+                  (if (and (not (and (pair? res) (eq? (car res) 'property-exception)))
+                           res)
+                      ;; Unexpected truthy result -> XPASS
+                      (begin
+                        (%property-record-result! runner initial-seed args)
+                        (%test-property-report-fail name i initial-seed args "Expected all runs to fail, but returned truthy value")
+                        #t)
+                      (begin
+                        (set-car! last-fail-args args)
+                        (loop (+ i 1)))))))))))
+
+(define (%property-raise-contract-error err-info)
+  (error (car err-info) (cadr err-info) (caddr err-info) (cadddr err-info)))
+
+(define (%test-property-core name prop gen-list runs expect-kind expected-type)
+  (%property-validate-args prop gen-list runs)
+  (let ((runner (test-runner-current))
+        (initial-seed (property-random-seed-get)))
+    (cond
+      ((eq? expect-kind 'skip)
+       (if runner
+           (let ((armed (cons #t '())))
+             (test-skip (lambda (r)
+                          (if (car armed)
+                              (begin (set-car! armed #f) #t)
+                              #f)))
+             (test-assert name #t)
+             (set-car! armed #f)))
+       #t)
+      ((eq? expect-kind 'xfail)
+       (if runner
+           (let ((armed (cons #t '()))
+                 (outcome (cons #t '()))
+                 (contract-err (cons #f '())))
+             (test-expect-fail (lambda (r)
+                                 (if (car armed)
+                                     (begin (set-car! armed #f) #t)
+                                     #f)))
+             (test-assert name
+               (let ((xpass? (%property-run-expect-fail name prop gen-list runs initial-seed runner contract-err)))
+                 (set-car! outcome (not xpass?))
+                 xpass?))
+             (set-car! armed #f)
+             (if (car contract-err)
+                 (%property-raise-contract-error (car contract-err)))
+             (car outcome))
+           (let* ((contract-err (cons #f '()))
+                  (xpass? (%property-run-expect-fail name prop gen-list runs initial-seed #f contract-err)))
+             (if (car contract-err)
+                 (%property-raise-contract-error (car contract-err)))
+             (not xpass?))))
+      (else
+       (if runner
+           (let ((outcome (cons #t '()))
+                 (contract-err (cons #f '())))
+             (test-assert name
+               (let ((ok (%property-run-loop name prop gen-list runs expect-kind expected-type initial-seed runner contract-err)))
+                 (set-car! outcome ok)
+                 ok))
+             (if (car contract-err)
+                 (%property-raise-contract-error (car contract-err)))
+             (car outcome))
+           (let* ((contract-err (cons #f '()))
+                  (ok (%property-run-loop name prop gen-list runs expect-kind expected-type initial-seed #f contract-err)))
+             (if (car contract-err)
+                 (%property-raise-contract-error (car contract-err)))
+             ok))))))
 
 (define test-property
   (case-lambda

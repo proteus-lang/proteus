@@ -490,13 +490,16 @@
 (define-syntax test-group
   (syntax-rules ()
     ((test-group suite-name body ...)
-     (let ((r (test-runner-current)))
-       (test-result-alist! r (list (cons 'test-name suite-name)))
-       (if (%test-should-execute r)
-           (dynamic-wind
-             (lambda () (test-begin suite-name))
-             (lambda () body ...)
-             (lambda () (test-end suite-name))))))))
+     (begin
+       (if (not (test-runner-current))
+           (test-runner-current (test-runner-create)))
+       (let ((r (test-runner-current)))
+         (test-result-alist! r (list (cons 'test-name suite-name)))
+         (if (%test-should-execute r)
+             (dynamic-wind
+               (lambda () (test-begin suite-name))
+               (lambda () body ...)
+               (lambda () (test-end suite-name)))))))))
 
 (define-syntax test-group-with-cleanup
   (syntax-rules ()
@@ -719,3 +722,74 @@
      (let ((r (test-runner-get)))
        (test-result-alist! r '())
        (%test-error-body r #t expr)))))
+
+;; ---------------------------------------------------------------------
+;; §8. Procedural Helpers for Exported (srfi 64) Macros (Issue #1177)
+;; ---------------------------------------------------------------------
+
+(define (%srfi64-assert! has-name? tname thunk)
+  (let ((r (test-runner-get)))
+    (test-result-alist! r (if has-name? (list (cons 'test-name tname)) '()))
+    (if (%test-on-test-begin r)
+        (begin
+          (test-result-set! r 'expected-value #t)
+          (let ((res (guard (ex (else #f)) (thunk))))
+            (test-result-set! r 'actual-value res)
+            (%test-on-test-end r (if res #t #f)))))
+    (%test-report-result)))
+
+(define (%srfi64-comp2! has-name? tname comp expected thunk)
+  (let ((r (test-runner-get)))
+    (test-result-alist! r (if has-name? (list (cons 'test-name tname)) '()))
+    (if (%test-on-test-begin r)
+        (let ((exp expected))
+          (test-result-set! r 'expected-value exp)
+          (let ((res (guard (ex (else (list 'unhandled-exception ex)))
+                       (thunk))))
+            (test-result-set! r 'actual-value res)
+            (let ((compared (if (and (pair? res) (eq? (car res) 'unhandled-exception))
+                                #f
+                                (comp exp res))))
+              (%test-on-test-end r compared)))))
+    (%test-report-result)))
+
+(define (%srfi64-error! has-name? tname etype thunk)
+  (let ((r (test-runner-get)))
+    (test-result-alist! r (if has-name? (list (cons 'test-name tname)) '()))
+    (if (%test-on-test-begin r)
+        (begin
+          (test-result-set! r 'expected-error etype)
+          (let ((caught (guard (ex (else
+                                    (cond
+                                      ((procedure? etype) (etype ex))
+                                      ((eq? etype #t) #t)
+                                      ((error-object? ex) #t)
+                                      (else #t))))
+                          (let ((v (thunk)))
+                            'no-error-raised))))
+            (test-result-set! r 'actual-value caught)
+            (%test-on-test-end r (not (eq? caught 'no-error-raised))))))
+    (%test-report-result)))
+
+(define (%srfi64-skip! spec-list)
+  (let ((runner (test-runner-get)))
+    (%test-runner-skip-list! runner
+                             (cons (%test-match-all-proc (map %test-as-specifier spec-list))
+                                   (%test-runner-skip-list runner)))))
+
+(define (%srfi64-expect-fail! spec-list)
+  (let ((runner (test-runner-get)))
+    (%test-runner-fail-list! runner
+                             (cons (%test-match-all-proc (map %test-as-specifier spec-list))
+                                   (%test-runner-fail-list runner)))))
+
+(define (%srfi64-group! suite-name thunk)
+  (if (not (test-runner-current))
+      (test-runner-current (test-runner-create)))
+  (let ((r (test-runner-current)))
+    (test-result-alist! r (list (cons 'test-name suite-name)))
+    (if (%test-should-execute r)
+        (dynamic-wind
+          (lambda () (%test-begin suite-name #f))
+          thunk
+          (lambda () (%test-end suite-name))))))

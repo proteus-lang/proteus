@@ -36,5 +36,11 @@
     list-generator
     vector-generator
     sexpr-generator)
-  (import (scheme base))
+  (import (scheme base)
+          (scheme case-lambda)
+          (scheme complex)
+          (scheme write)
+          (srfi 64)
+          (srfi 111)
+          (srfi 151))
   (include "../core/property.scm"))

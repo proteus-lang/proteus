@@ -939,3 +939,253 @@
         (%eval-register-library! (list sym-srfi 160 sym-t) thunk)
         (%eval-register-library! (list sym-scheme sym-vector sym-t) thunk)))
     (%build-srfi-160-all-descs)))
+
+;; -----------------------------------------------------------------------
+;; SRFI 64: A Scheme API for Test Suites (Issue #1177)
+;; -----------------------------------------------------------------------
+
+(define (%build-srfi-64-bindings)
+  (list
+    ;; Execution & Grouping Syntax
+    (cons 'test-begin
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-begin suite-name)
+                     (%test-begin suite-name #f))
+                    ((test-begin suite-name count)
+                     (%test-begin suite-name count))))))
+    (cons 'test-end
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-end)
+                     (%test-end #f))
+                    ((test-end suite-name)
+                     (%test-end suite-name))))))
+    (cons 'test-group
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-group suite-name body ...)
+                     (%srfi64-group! suite-name (lambda () body ...)))))))
+    (cons 'test-group-with-cleanup
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-group-with-cleanup suite-name form cleanup-form)
+                     (%srfi64-group! suite-name
+                       (lambda ()
+                         (dynamic-wind
+                           (lambda () #f)
+                           (lambda () form)
+                           (lambda () cleanup-form)))))
+                    ((test-group-with-cleanup suite-name form1 form2 rest ...)
+                     (%srfi64-group! suite-name
+                       (lambda ()
+                         (letrec-syntax
+                             ((%gwc
+                               (syntax-rules ()
+                                 ((%gwc f c)
+                                  (dynamic-wind
+                                    (lambda () #f)
+                                    (lambda () f)
+                                    (lambda () c)))
+                                 ((%gwc f1 f2 . more)
+                                  (%gwc (begin f1 f2) . more)))))
+                           (%gwc form1 form2 rest ...)))))))))
+    (cons 'test-apply (lambda args (apply test-apply args)))
+    (cons 'test-with-runner
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-with-runner runner form ...)
+                     (parameterize ((test-runner-current runner))
+                       form ...))))))
+
+    ;; Assertion Syntax
+    (cons 'test-assert
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-assert tname test-expression)
+                     (%srfi64-assert! #t tname (lambda () test-expression)))
+                    ((test-assert test-expression)
+                     (%srfi64-assert! #f #f (lambda () test-expression)))))))
+    (cons 'test-eqv
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-eqv tname expected expr)
+                     (%srfi64-comp2! #t tname eqv? expected (lambda () expr)))
+                    ((test-eqv expected expr)
+                     (%srfi64-comp2! #f #f eqv? expected (lambda () expr)))))))
+    (cons 'test-eq
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-eq tname expected expr)
+                     (%srfi64-comp2! #t tname eq? expected (lambda () expr)))
+                    ((test-eq expected expr)
+                     (%srfi64-comp2! #f #f eq? expected (lambda () expr)))))))
+    (cons 'test-equal
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-equal tname expected expr)
+                     (%srfi64-comp2! #t tname equal? expected (lambda () expr)))
+                    ((test-equal expected expr)
+                     (%srfi64-comp2! #f #f equal? expected (lambda () expr)))))))
+    (cons 'test-approximate
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-approximate tname expected expr err)
+                     (%srfi64-comp2! #t tname (%test-approximate= err) expected (lambda () expr)))
+                    ((test-approximate expected expr err)
+                     (%srfi64-comp2! #f #f (%test-approximate= err) expected (lambda () expr)))))))
+    (cons 'test-error
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-error name etype expr)
+                     (%srfi64-error! #t name etype (lambda () expr)))
+                    ((test-error arg1 expr)
+                     (let ((%a1 arg1))
+                       (if (string? %a1)
+                           (%srfi64-error! #t %a1 #t (lambda () expr))
+                           (%srfi64-error! #f #f %a1 (lambda () expr)))))
+                    ((test-error expr)
+                     (%srfi64-error! #f #f #t (lambda () expr)))))))
+
+    ;; Specifier Predicates & Skip / Expect-Fail Syntax
+    (cons 'test-match-nth
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-match-nth n)
+                     (%test-match-nth n 1))
+                    ((test-match-nth n count)
+                     (%test-match-nth n count))))))
+    (cons 'test-match-all
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-match-all pred ...)
+                     (%test-match-all-proc (list (%test-as-specifier pred) ...)))))))
+    (cons 'test-match-any
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-match-any pred ...)
+                     (%test-match-any-proc (list (%test-as-specifier pred) ...)))))))
+    (cons 'test-match-name (lambda (name) (test-match-name name)))
+    (cons 'test-skip
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-skip pred ...)
+                     (%srfi64-skip! (list pred ...)))))))
+    (cons 'test-expect-fail
+          (list '%eval-exported-macro
+                (%eval-compile-syntax-rules
+                 '(syntax-rules ()
+                    ((test-expect-fail pred ...)
+                     (%srfi64-expect-fail! (list pred ...)))))))
+    (cons 'test-read-eval-string (lambda (s) (test-read-eval-string s)))
+
+    ;; Test Results & Status Inquiry
+    (cons 'test-runner-group-path (lambda (r) (test-runner-group-path r)))
+    (cons 'test-result-ref (lambda args (apply test-result-ref args)))
+    (cons 'test-result-set! (lambda (r p v) (test-result-set! r p v)))
+    (cons 'test-result-clear (lambda (r) (test-result-clear r)))
+    (cons 'test-result-remove (lambda (r p) (test-result-remove r p)))
+    (cons 'test-result-kind (lambda args (apply test-result-kind args)))
+    (cons 'test-passed? (lambda args (apply test-passed? args)))
+    (cons 'test-result-alist (lambda (r) (test-result-alist r)))
+    (cons 'test-result-alist! (lambda (r a) (test-result-alist! r a)))
+
+    ;; Test Runner Object Operations & Parameters
+    (cons 'test-runner? (lambda (x) (test-runner? x)))
+    (cons 'test-runner-reset (lambda (r) (test-runner-reset r)))
+    (cons 'test-runner-null (lambda () (test-runner-null)))
+    (cons 'test-runner-simple (lambda () (test-runner-simple)))
+    (cons 'test-runner-current test-runner-current)
+    (cons 'test-runner-factory test-runner-factory)
+    (cons 'test-runner-get (lambda () (test-runner-get)))
+    (cons 'test-runner-create (lambda () (test-runner-create)))
+    (cons 'test-runner-test-name (lambda (r) (test-runner-test-name r)))
+    (cons 'test-runner-pass-count (lambda (r) (test-runner-pass-count r)))
+    (cons 'test-runner-pass-count! (lambda (r n) (test-runner-pass-count! r n)))
+    (cons 'test-runner-fail-count (lambda (r) (test-runner-fail-count r)))
+    (cons 'test-runner-fail-count! (lambda (r n) (test-runner-fail-count! r n)))
+    (cons 'test-runner-xpass-count (lambda (r) (test-runner-xpass-count r)))
+    (cons 'test-runner-xpass-count! (lambda (r n) (test-runner-xpass-count! r n)))
+    (cons 'test-runner-xfail-count (lambda (r) (test-runner-xfail-count r)))
+    (cons 'test-runner-xfail-count! (lambda (r n) (test-runner-xfail-count! r n)))
+    (cons 'test-runner-skip-count (lambda (r) (test-runner-skip-count r)))
+    (cons 'test-runner-skip-count! (lambda (r n) (test-runner-skip-count! r n)))
+    (cons 'test-runner-group-stack (lambda (r) (test-runner-group-stack r)))
+    (cons 'test-runner-group-stack! (lambda (r s) (test-runner-group-stack! r s)))
+    (cons 'test-runner-on-test-begin (lambda (r) (test-runner-on-test-begin r)))
+    (cons 'test-runner-on-test-begin! (lambda (r fn) (test-runner-on-test-begin! r fn)))
+    (cons 'test-runner-on-test-end (lambda (r) (test-runner-on-test-end r)))
+    (cons 'test-runner-on-test-end! (lambda (r fn) (test-runner-on-test-end! r fn)))
+    (cons 'test-runner-on-group-begin (lambda (r) (test-runner-on-group-begin r)))
+    (cons 'test-runner-on-group-begin! (lambda (r fn) (test-runner-on-group-begin! r fn)))
+    (cons 'test-runner-on-group-end (lambda (r) (test-runner-on-group-end r)))
+    (cons 'test-runner-on-group-end! (lambda (r fn) (test-runner-on-group-end! r fn)))
+    (cons 'test-runner-on-final (lambda (r) (test-runner-on-final r)))
+    (cons 'test-runner-on-final! (lambda (r fn) (test-runner-on-final! r fn)))
+    (cons 'test-runner-on-bad-count (lambda (r) (test-runner-on-bad-count r)))
+    (cons 'test-runner-on-bad-count! (lambda (r fn) (test-runner-on-bad-count! r fn)))
+    (cons 'test-runner-on-bad-end-name (lambda (r) (test-runner-on-bad-end-name r)))
+    (cons 'test-runner-on-bad-end-name! (lambda (r fn) (test-runner-on-bad-end-name! r fn)))
+    (cons 'test-runner-aux-value (lambda (r) (test-runner-aux-value r)))
+    (cons 'test-runner-aux-value! (lambda (r v) (test-runner-aux-value! r v)))
+
+    ;; Standard / Simple Runner Callbacks
+    (cons 'test-on-group-begin-simple (lambda (r name count) (test-on-group-begin-simple r name count)))
+    (cons 'test-on-group-end-simple (lambda (r) (test-on-group-end-simple r)))
+    (cons 'test-on-bad-count-simple (lambda (r count expected) (test-on-bad-count-simple r count expected)))
+    (cons 'test-on-bad-end-name-simple (lambda (r begin end) (test-on-bad-end-name-simple r begin end)))
+    (cons 'test-on-final-simple (lambda (r) (test-on-final-simple r)))
+    (cons 'test-on-test-end-simple (lambda (r) (test-on-test-end-simple r)))))
+
+(%eval-register-library! '(srfi 64) %build-srfi-64-bindings)
+
+;; -----------------------------------------------------------------------
+;; SRFI 252: Property Testing (Issue #1177)
+;; -----------------------------------------------------------------------
+
+(define (%build-srfi-252-bindings)
+  (list
+    (cons 'test-property (lambda args (apply test-property args)))
+    (cons 'test-property-expect-fail (lambda args (apply test-property-expect-fail args)))
+    (cons 'test-property-skip (lambda args (apply test-property-skip args)))
+    (cons 'test-property-error (lambda args (apply test-property-error args)))
+    (cons 'test-property-error-type (lambda args (apply test-property-error-type args)))
+    (cons 'property-test-runner (lambda () (property-test-runner)))
+    (cons 'property-random-seed-set! (lambda (seed) (property-random-seed-set! seed)))
+    (cons 'property-random-seed-get (lambda () (property-random-seed-get)))
+    (cons 'boolean-generator (lambda () (boolean-generator)))
+    (cons 'char-generator (lambda args (apply char-generator args)))
+    (cons 'string-generator (lambda args (apply string-generator args)))
+    (cons 'symbol-generator (lambda args (apply symbol-generator args)))
+    (cons 'bytevector-generator (lambda args (apply bytevector-generator args)))
+    (cons 'exact-integer-generator (lambda args (apply exact-integer-generator args)))
+    (cons 'exact-rational-generator (lambda () (exact-rational-generator)))
+    (cons 'exact-complex-generator (lambda () (exact-complex-generator)))
+    (cons 'exact-real-generator (lambda () (exact-real-generator)))
+    (cons 'exact-number-generator (lambda () (exact-number-generator)))
+    (cons 'inexact-real-generator (lambda () (inexact-real-generator)))
+    (cons 'inexact-integer-generator (lambda () (inexact-integer-generator)))
+    (cons 'inexact-rational-generator (lambda () (inexact-rational-generator)))
+    (cons 'inexact-complex-generator (lambda () (inexact-complex-generator)))
+    (cons 'inexact-number-generator (lambda () (inexact-number-generator)))
+    (cons 'pair-generator (lambda (car-g cdr-g) (pair-generator car-g cdr-g)))
+    (cons 'list-generator (lambda args (apply list-generator args)))
+    (cons 'vector-generator (lambda args (apply vector-generator args)))
+    (cons 'sexpr-generator (lambda args (apply sexpr-generator args)))))
+
+(%eval-register-library! '(srfi 252) %build-srfi-252-bindings)
