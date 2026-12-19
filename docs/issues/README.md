@@ -50,11 +50,11 @@
 | **1172** | SRFI 35 構造化例外コンディション型階層（Conditions）の実装 | Feature | New | [1172-implement-srfi-35-exception-conditions.md](1172-implement-srfi-35-exception-conditions.md) |
 | **1173** | SRFI 88 キーワードオブジェクト（Keyword Objects）の実装 | Feature | New | [1173-implement-srfi-88-keyword-objects.md](1173-implement-srfi-88-keyword-objects.md) |
 | **1174** | SRFI 89 省略可能位置引数・名前付き引数構文（`define*` / `lambda*`）の実装 | Feature | New | [1174-implement-srfi-89-optional-positional-and-named-parameters.md](1174-implement-srfi-89-optional-positional-and-named-parameters.md) |
-| **1175** | SRFI 194 乱数データジェネレータ（Random Data Generators）の実装 | Feature | New | [1175-implement-srfi-194-random-data-generators.md](1175-implement-srfi-194-random-data-generators.md) |
+| **1175** | SRFI 194 乱数データジェネレータ（Random Data Generators）の実装 | Feature | In Progress | [1175-implement-srfi-194-random-data-generators.md](1175-implement-srfi-194-random-data-generators.md) |
 | **1176** | SRFI 216 SICP 演習前提機能（`runtime` / `parallel-execute` / `stream` 等）の完全実装 | Feature | New | [1176-implement-srfi-216-sicp-prerequisites.md](1176-implement-srfi-216-sicp-prerequisites.md) |
-| **1178** | SRFI 252 公式全 31 エクスポート完全準拠化・SRFI 194 連携・決定論エッジケース生成器・`property-test-runner` 実装 | Feature | New | [1178-complete-srfi-252-full-compliance-and-srfi194-integration.md](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md) |
-| **1179** | `(proteus property)` 実戦 PBT 拡張ライブラリ新設・構造対応自動 Shrinking 統合・PEG ファザー連携 | Feature | New | [1179-implement-proteus-property-extensions-and-shrinker-integration.md](1179-implement-proteus-property-extensions-and-shrinker-integration.md) |
-| **1180** | 数値タワー・Reader/Printer・Nanopass/LIR・Synapse 横断プロパティベーステストスイートの本格展開 | Feature | New | [1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md](1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md) |
+| **1178** | SRFI 252 公式全 31 エクスポート完全準拠化・SRFI 194 連携・決定論エッジケース生成器・`property-test-runner` 実装 | Feature | In Progress | [1178-complete-srfi-252-full-compliance-and-srfi194-integration.md](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md) |
+| **1179** | `(proteus property)` 実戦 PBT 拡張ライブラリ新設・構造対応自動 Shrinking 統合・PEG ファザー連携 | Feature | In Progress | [1179-implement-proteus-property-extensions-and-shrinker-integration.md](1179-implement-proteus-property-extensions-and-shrinker-integration.md) |
+| **1180** | 数値タワー・Reader/Printer・Nanopass/LIR・Synapse 横断プロパティベーステストスイートの本格展開 | Feature | In Progress | [1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md](1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 

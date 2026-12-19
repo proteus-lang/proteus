@@ -2,7 +2,7 @@
 ID: 1180
 種別: Feature
 優先度: Medium
-ステータス: Open (New)
+ステータス: Open (In Progress)
 ---
 
 # [FEAT/ENH] 数値タワー・Reader/Printer・Nanopass/LIR・Synapse 横断プロパティベーステストスイートの本格展開 (ID: 1180)
@@ -11,16 +11,10 @@ ID: 1180
 
 Phase P2b として、`(srfi 252)`（[Issue #1178](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)）および `(proteus property)`（[Issue #1179](1179-implement-proteus-property-extensions-and-shrinker-integration.md)）を活用し、ROI の高い Proteus コアサブシステム横断でプロパティベーステスト（PBT）スイートを本格展開する。
 
-CI 肥大化を防ぐため、**2 段階実行モデル**（通常 PR: 固定シード決定論スモーク `< 3s` / 夜間・Deep: `PROTEUS_PBT_DEEP=1` で高試行数 `1000〜5000`＋マルチエンジン差分比較）を採用する。
-
-1. **数値タワー PBT**:
-   - 62-bit Fixnum 境界（$\pm 2^{61}$）、Bignum 30-bit limb 繰上り/借用/正規化、IEEE 754 特殊値（`-0.0`, `+inf.0`, `-inf.0`, `+nan.0`, 非正規化数, `DBL_MAX`）、正確有理数/有理複素数の代数的法則・`exact`/`inexact` 伝播・`floor/` 恒等式・`number->string`↔`string->number` ラウンドトリップ。
-2. **Reader / Printer / Unicode PBT**:
-   - `#\null`・制御文字・エスケープ・UTF-8 マルチバイト・空シンボル `||`・長大文字列/バイトベクタ（> 32B / > 4KB）・ドット対・循環/共有構造（`write-shared`）を含む `read`↔`write` ラウンドトリップ。
-3. **Nanopass / LIR 意味保存差分 PBT**:
-   - スコープ整合 AST 生成＋構造対応自動 Shrinking による `eval-core-anf` vs LIR VM vs AOT の 3 系統差分検証。
-4. **Synapse 並行ランタイム状態遷移 PBT**:
-   - タスクローカル `current-random-source` 隔離下でのキュー/チャネル/スケジューラ操作列生成・決定論的リプレイ・`ddmin` 最小化。
+1. **数値タワー PBT**: 62-bit Fixnum 境界（$\pm 2^{61}$）、Bignum 30-bit limb 繰上り/借用/正規化、IEEE 754 特殊値（`-0.0`, `+inf.0`, `-inf.0`, `+nan.0`, 非正規化数, `DBL_MAX`）、正確有理数/有理複素数の代数的法則・`exact`/`inexact` 伝播・`floor/` 恒等式・`number->string`↔`string->number` ラウンドトリップ。
+2. **Reader / Printer / Unicode PBT**: `#\null`・制御文字・エスケープ・UTF-8 マルチバイト・空シンボル `||`・数値様シンボル・長大文字列/バイトベクタ（> 32B / > 4KB）・ドット対・循環/共有構造（`write-shared`）を含む `read`↔`write` ラウンドトリップ。
+3. **Nanopass / LIR 意味保存差分 PBT**: スコープ整合 AST 生成＋構造対応自動 Shrinking（`test-property/shrink`）による `eval-core-anf` vs LIR VM vs AOT の 3 系統差分検証。
+4. **Synapse 並行ランタイム状態遷移 PBT**: タスクローカル `current-random-source` 隔離下でのキュー/チャネル/スケジューラ操作列生成・決定論的リプレイ・`shrink-ddmin-list` 最小化。
 
 ---
 
@@ -28,6 +22,7 @@ CI 肥大化を防ぐため、**2 段階実行モデル**（通常 PR: 固定シ
 
 - 関連資料:
   - [テストおよび検証ガイド](../guide_testing.md)
+  - [Issue #1175: SRFI 194 乱数データジェネレータの実装](1175-implement-srfi-194-random-data-generators.md)
   - [Issue #1178: SRFI 252 公式全 31 エクスポート完全準拠化](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)
   - [Issue #1179: (proteus property) 実戦 PBT 拡張・Shrinker 統合](1179-implement-proteus-property-extensions-and-shrinker-integration.md)
 
@@ -35,31 +30,64 @@ CI 肥大化を防ぐため、**2 段階実行モデル**（通常 PR: 固定シ
 
 ## 3. 影響範囲と関連ファイル / Scope and Affected Files
 
-- [ ] `tests/runtime/test_numeric_tower_pbt.scm`（新規）
-- [ ] `tests/r7rs/test_reader_printer_pbt.scm`（新規）
-- [ ] `tests/compiler/test_nanopass_pbt.scm`（新規）
-- [ ] `tests/concurrency/test_synapse_state_pbt.scm`（新規）
-- [ ] [`mk/test_runtime.mk`](../../mk/test_runtime.mk)
-- [ ] [`mk/test_compiler.mk`](../../mk/test_compiler.mk)
-- [ ] [`mk/test_suites.mk`](../../mk/test_suites.mk)
-- [ ] [`docs/guide_testing.md`](../guide_testing.md)
+### 新規作成ファイル
+- [ ] `tests/runtime/test_numeric_tower_pbt.scm`（新規: 数値タワー PBT）
+- [ ] `tests/r7rs/test_reader_printer_pbt.scm`（新規: Reader / Printer / Unicode / `write-shared` PBT）
+- [ ] `tests/compiler/test_nanopass_pbt.scm`（新規: Nanopass / LIR 3 系統意味保存差分 PBT）
+- [ ] `tests/concurrency/test_synapse_state_pbt.scm`（新規: Synapse 状態遷移 PBT）
+
+### 既存更新ファイル
+- [ ] [`Makefile`](../../Makefile)（`test_pbt_smoke`, `fuzz_pbt_deep` 等の公開ターゲット案内）
+- [ ] [`mk/test_runtime.mk`](../../mk/test_runtime.mk)（`test_numeric_tower_pbt`, `test_reader_printer_pbt`, `test_synapse_state_pbt`）
+- [ ] [`mk/test_compiler.mk`](../../mk/test_compiler.mk)（`test_nanopass_pbt`, `lint_sexpr` 対象追加）
+- [ ] [`mk/test_suites.mk`](../../mk/test_suites.mk)（`test_pbt_smoke`, `fuzz_pbt_deep`, `TEST_PARALLEL_TARGETS` 編入）
+- [ ] [`docs/guide_testing.md`](../guide_testing.md)（2 段階実行モデル・再現コマンド追記）
 
 ---
 
-## 4. 実装方針 / Implementation Plan
+## 4. 実行時間・決定論性・運用設計 / CI Budget, Determinism & Triage Policy
+
+1. **2 段階実行モデル**:
+   - **Tier 1（PR スモーク — `make test_pbt_smoke`、`TEST_PARALLEL_TARGETS` 編入）**:
+     - 固定決定論シード、`runs=50..100`（SRFI 252 先頭エッジケース列により少数試行でも境界を確実に網羅）。
+     - 高速な `bin/proteus-vm` または `RUN_AOT_STDLIB_TEST` で実行し、追加 CI 時間を **`< 3s`** に抑制する。
+   - **Tier 2（Deep 探索 — `PROTEUS_PBT_DEEP=1 make fuzz_pbt_deep`）**:
+     - `runs=1000..5000`、`sys-getrandom` で生成した探索シードを実行開始時にバナー表示し、`PROTEUS_PBT_SEED=<seed>` で 1 発再現可能とする。
+     - マルチエンジン差分比較（`eval` vs `vm` vs `tiered` vs `AOT`）＋ `test-property/shrink` による自動最小化を実行する。
+2. **バグトリアージ規約**:
+   - PBT 展開中に発見されたコンパイラ・ランタイムの既存バグは、最小化反例と再現シードを添えて個別 Bug Issue として起票し、本 Issue と相互リンクする（本 Issue に無関係な修正を混在させない）。
+
+---
+
+## 5. 実装方針 / Implementation Plan
 
 Target Branch: `feat/1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse`
 
-1. （`/polish-issue` フェーズで各領域の不変条件・試行数・実行エンジン配分・`PROTEUS_PBT_DEEP=1` 運用基準を策定）
-2. 高 ROI の数値タワー PBT・Reader/Printer PBT を先行導入し、通常 PR スモークで `< 3s` に収まることを確認する。
-3. Nanopass/LIR 差分 PBT および Synapse 状態遷移 PBT を Shrinker 統合付きで追加する。
-4. [`mk/test_suites.mk`](../../mk/test_suites.mk) へ登録し、[`docs/guide_testing.md`](../guide_testing.md) の利用手順・再現コマンドを更新する。
+### Step 1: `tests/runtime/test_numeric_tower_pbt.scm`（数値タワー PBT）
+- Fixnum 62-bit 境界（$\pm 2^{61}$）の昇格/降格、Bignum 30-bit limb 繰上り/借用/正規化を検証。
+- IEEE 754 `-0.0`, `+inf.0`, `-inf.0`, `+nan.0`, 非正規化数, `DBL_MAX` の演算・比較不変条件を検証。
+- 正確有理数/有理複素数の代数的法則（`+`, `-`, `*`, `/`, `gcd`, `lcm`, `floor/`, `truncate/`, exactness 伝播）および `number->string` ↔ `string->number` ラウンドトリップを検証。
+
+### Step 2: `tests/r7rs/test_reader_printer_pbt.scm`（Reader / Printer / Unicode PBT）
+- `#\null`, 制御文字, エスケープ文字, UTF-8 マルチバイト文字列, 空シンボル `||`, 数値様シンボル, 長大文字列/バイトベクタ（`> 32B` および `> 4KB`）, ドット対, ベクタ/バイトベクタ, および `write-shared` による循環・共有 DAG を対象に `read(write(x)) == x`（`equal?`）ラウンドトリップを検証。
+
+### Step 3: `tests/compiler/test_nanopass_pbt.scm`（Nanopass / LIR 意味保存差分 PBT）
+- スコープ整合ランダム Scheme AST 生成器（算術, `if`, ネスト `let`/`let*`, シャドウイング, `case`, 有界名前付き `let`, `letrec`, クロージャ）を構築。
+- `eval-core-anf` vs LIR VM vs AOT の 3 系統差分検証を `test-property/shrink` 付きで実装。
+
+### Step 4: `tests/concurrency/test_synapse_state_pbt.scm`（Synapse 並行ランタイム状態遷移 PBT）
+- タスクローカル `current-random-source` 隔離下で、キュー/チャネル/スケジューラ操作列（`enqueue`/`dequeue`, `chan-send`/`chan-recv`, spawn/yield）をランダム生成して参照モデルと突き合わせ、FIFO・線形化可能性・デッドロック不在を検証。失敗時は `shrink-ddmin-list` で操作列を最小化。
+
+### Step 5: Makefile / CI 編入 & ガイド更新
+- `test_numeric_tower_pbt`, `test_reader_printer_pbt`, `test_nanopass_pbt`, `test_synapse_state_pbt`, `test_pbt_smoke`, `fuzz_pbt_deep` ターゲットを追加し、`test_pbt_smoke` を [`mk/test_suites.mk`](../../mk/test_suites.mk) の `TEST_PARALLEL_TARGETS` へ編入、全 4 ファイルを `lint_sexpr` 対象に追加する。
+- [`docs/guide_testing.md`](../guide_testing.md) に 2 段階実行モデルと再現コマンドを追記する。
 
 ---
 
-## 5. 完了条件 / Success Criteria (DoD)
+## 6. 完了条件 / Success Criteria (DoD)
 
 - [ ] 数値タワー・Reader/Printer・Nanopass/LIR・Synapse の 4 領域 PBT スイートが固定シードで決定論的に 100% PASS すること
-- [ ] 通常 PR モードでの追加実行時間が `< 3s` に収まり、`PROTEUS_PBT_DEEP=1` で高試行数・探索シード実行に切り替えられること
-- [ ] 検出された既存バグがある場合は個別 Bug Issue として起票・トレーサビリティ連携されていること
-- [ ] `make verify_zero_gauche`, `make lint_sexpr`, `make test_lint_sexpr`, `./bootstrap.sh`（`stage2 == stage3`）が PASS すること
+- [ ] 通常 PR モード（`make test_pbt_smoke`）が `TEST_PARALLEL_TARGETS` に編入され、追加実行時間が `< 3s` に収まること
+- [ ] `PROTEUS_PBT_DEEP=1 make fuzz_pbt_deep` が高試行数・探索シードバナー付きで正常実行でき、出力シード（`PROTEUS_PBT_SEED=<seed>`）で再現できること
+- [ ] 検出された既存バグがある場合は最小化反例・シード付きの個別 Bug Issue として起票・トレーサビリティ連携されていること
+- [ ] `make verify_zero_gauche`, `make lint_sexpr`, `make test_lint_sexpr`, `make test_r7rs_traceability`, `bash .githooks/pre-commit`, `./bootstrap.sh`（`stage2 == stage3`）, `make -j4 jit cng vm`, `make check_scheme_no_diff`, `make test_fast`, `make test_verify_regression` がすべて PASS すること
