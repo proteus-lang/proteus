@@ -377,6 +377,20 @@ test_srfi_159: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdlib_gc.o 
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_159_import_aot -> $$out"; exit 1; }
 	@echo "PASS: test_srfi_159 (AOT stdlib + 5 interpreter modes + AOT ELF)"
 
+test_srfi_160: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdlib_gc.o bin/proteus bin/proteus-cng bin/proteus-vm
+	$(call RUN_AOT_STDLIB_TEST,test_srfi_160,lib/core/homovector.scm tests/srfi/test_srfi_160.scm)
+	@echo "=== Running SRFI 160 / (scheme vector @) Import Suite (#1154) Across Interpreter Modes ==="
+	@for cmd in "./bin/proteus" "./bin/proteus --no-jit" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_srfi_160_import.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF SRFI 160 Import Suite (#1154) ==="
+	./build/proteus-modular --target=elf -o build/test_srfi_160_import_aot tests/srfi/test_srfi_160_import.scm
+	@out=$$(timeout 15 ./build/test_srfi_160_import_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_160_import_aot -> $$out"; exit 1; }
+	@echo "PASS: test_srfi_160 (AOT stdlib + 5 interpreter modes + AOT ELF)"
+
 test_yellow_docket_macros: $(COMPILER_DEP) build/proteus_stdlib.o
 	$(call RUN_AOT_STDLIB_TEST,test_yellow_docket_macros,tests/srfi/test_yellow_docket_macros.scm)
 

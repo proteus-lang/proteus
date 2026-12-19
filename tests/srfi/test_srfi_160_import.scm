@@ -1,0 +1,88 @@
+;;; =======================================================================
+;;; Proteus SRFI 160 / (scheme vector @) Portable Import Test (Issue #1154)
+;;; Portable across tiered/trace/eval/cng/vm AND AOT ELF (--target=elf).
+;;; Imports all 27 public libraries:
+;;;   (srfi 160 base), (scheme vector base), (srfi 160),
+;;;   (srfi 160 @) and (scheme vector @) for @ = u8..c128.
+;;; =======================================================================
+
+(import (scheme base)
+        (scheme write)
+        (srfi 128)
+        (srfi 160 base)
+        (prefix (scheme vector base) svb:)
+        (srfi 160)
+        (prefix (srfi 160 u8) su8:)
+        (prefix (srfi 160 s8) ss8:)
+        (prefix (srfi 160 u16) su16:)
+        (prefix (srfi 160 s16) ss16:)
+        (prefix (srfi 160 u32) su32:)
+        (prefix (srfi 160 s32) ss32:)
+        (prefix (srfi 160 u64) su64:)
+        (prefix (srfi 160 s64) ss64:)
+        (prefix (srfi 160 f32) sf32:)
+        (prefix (srfi 160 f64) sf64:)
+        (prefix (srfi 160 c64) sc64:)
+        (prefix (srfi 160 c128) sc128:)
+        (prefix (scheme vector u8) vu8:)
+        (prefix (scheme vector s8) vs8:)
+        (prefix (scheme vector u16) vu16:)
+        (prefix (scheme vector s16) vs16:)
+        (prefix (scheme vector u32) vu32:)
+        (prefix (scheme vector s32) vs32:)
+        (prefix (scheme vector u64) vu64:)
+        (prefix (scheme vector s64) vs64:)
+        (prefix (scheme vector f32) vf32:)
+        (prefix (scheme vector f64) vf64:)
+        (prefix (scheme vector c64) vc64:)
+        (prefix (scheme vector c128) vc128:))
+
+(define (assert-eq msg actual expected)
+  (if (not (equal? expected actual))
+      (begin
+        (display "FAIL: ")
+        (display msg)
+        (display " expected=")
+        (write expected)
+        (display " actual=")
+        (write actual)
+        (newline)
+        (exit 1))))
+
+;; 1. Base & alias consistency + u8 == bytevector
+(assert-eq "u8 is bytevector" (bytevector? (u8vector 1 2 3)) #t)
+(assert-eq "svb:s8vector->list" (svb:s8vector->list (s8vector -5 0 5)) '(-5 0 5))
+(assert-eq "su8:u8vector-ref" (su8:u8vector-ref (vu8:u8vector 10 20 30) 2) 30)
+(assert-eq "ss8:s8vector-fold" (ss8:s8vector-fold (lambda (acc x) (cons x acc)) '() (vs8:s8vector -1 2 3)) '(3 2 -1))
+(assert-eq "su16:u16vector-length" (su16:u16vector-length (vu16:u16vector 100 65535)) 2)
+(assert-eq "ss16:s16vector-ref" (ss16:s16vector-ref (vs16:s16vector -32768 32767) 0) -32768)
+(assert-eq "su32:u32vector-ref" (su32:u32vector-ref (vu32:u32vector 4294967295) 0) 4294967295)
+(assert-eq "ss32:s32vector-ref" (ss32:s32vector-ref (vs32:s32vector -2147483648) 0) -2147483648)
+(assert-eq "su64:u64vector-ref" (su64:u64vector-ref (vu64:u64vector 42) 0) 42)
+(assert-eq "ss64:s64vector-ref" (ss64:s64vector-ref (vs64:s64vector -42) 0) -42)
+(assert-eq "sf32:f32vector-ref" (sf32:f32vector-ref (vf32:f32vector 1.5) 0) 1.5)
+(assert-eq "sf64:f64vector-ref" (sf64:f64vector-ref (vf64:f64vector -2.5) 0) -2.5)
+(assert-eq "sc64:c64vector-ref"
+           (let ((z (sc64:c64vector-ref (vc64:c64vector 1.5) 0)))
+             (list (real-part z) (imag-part z)))
+           '(1.5 0.0))
+(assert-eq "sc128:c128vector-ref"
+           (let ((z (sc128:c128vector-ref (vc128:c128vector -2.5) 0)))
+             (list (real-part z) (imag-part z)))
+           '(-2.5 0.0))
+
+;; 2. Unprefixed (srfi 160) extended ops
+(assert-eq "unfold" (u8vector->list (u8vector-unfold (lambda (i s) (values s (+ s 2))) 4 10)) '(10 12 14 16))
+(assert-eq "fold-right" (u8vector-fold-right (lambda (acc x) (cons x acc)) '() (u8vector 1 2 3)) '(1 2 3))
+(assert-eq "segment" (map u8vector->list (u8vector-segment (u8vector 1 2 3 4 5) 2)) '((1 2) (3 4) (5)))
+(call-with-values (lambda () (u8vector-partition even? (u8vector 1 2 3 4 5)))
+  (lambda (pv cnt)
+    (assert-eq "partition" (list (u8vector->list pv) cnt) '((2 4 1 3 5) 2))))
+(assert-eq "comparator" (comparator-compare u8vector-comparator (u8vector 1 2) (u8vector 1 3)) -1)
+(let ((g (make-u8vector-generator (u8vector 7 8))))
+  (assert-eq "generator" (list (g) (g) (eof-object? (g))) '(7 8 #t)))
+(let ((p (open-output-string)))
+  (write-s8vector (s8vector -1 0 1) p)
+  (assert-eq "write-s8vector" (get-output-string p) "#s8(-1 0 1)"))
+
+(display "PASS\n")
