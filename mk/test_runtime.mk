@@ -565,6 +565,26 @@ test_srfi_78: $(COMPILER_DEP)
 	$(LD) $(LDFLAGS) build/test_srfi_78.o -o build/test_srfi_78
 	./build/test_srfi_78
 
+# Kept on PROTEUS_STD_LIBS: (!allow-extern #t) emits direct proteus_fn_* refs for make-parameter bindings (test-runner-current / current-random-source)
+test_srfi_194: $(COMPILER_DEP) build/proteus_stdlib_gc.o bin/proteus bin/proteus-cng bin/proteus-vm
+	@mkdir -p build
+	cat $(PROTEUS_STD_LIBS) lib/core/random.scm lib/core/random_gen.scm tests/srfi/test_srfi_194.scm > build/test_srfi_194_input.scm
+	$(PROTEUS_COMPILER) build/test_srfi_194_input.scm > build/test_srfi_194.s
+	$(AS) $(ASFLAGS) build/test_srfi_194.s -o build/test_srfi_194.o
+	$(LD) $(LDFLAGS) build/test_srfi_194.o -o build/test_srfi_194
+	./build/test_srfi_194
+	@echo "=== Running SRFI 194 Import Suite (#1175) Across Interpreter Modes ==="
+	@for cmd in "./bin/proteus" "./bin/proteus --no-jit" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_srfi_194_import.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF SRFI 194 Import Suite (#1175) ==="
+	./build/proteus-modular --target=elf -o build/test_srfi_194_import_aot tests/srfi/test_srfi_194_import.scm
+	@out=$$(timeout 15 ./build/test_srfi_194_import_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_194_import_aot -> $$out"; exit 1; }
+	@echo "PASS: test_srfi_194 (AOT stdlib + 5 interpreter modes + AOT ELF)"
+
 test_srfi_252: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdlib_gc.o bin/proteus bin/proteus-cng bin/proteus-vm
 	@mkdir -p build
 	cat $(PROTEUS_STD_LIBS) tests/srfi/test_srfi_252.scm > build/test_srfi_252_input.scm

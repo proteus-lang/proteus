@@ -18,7 +18,7 @@ Phase P1 として、[`lib/srfi/252.sld`](../../lib/srfi/252.sld) および [`li
 - **名前空間の厳格化**:
   - 公式仕様外の 6 シンボル（旧名 `pair-generator`, `list-generator`, `vector-generator`、独自 `sexpr-generator`, `property-random-seed-set!`, `property-random-seed-get`）を `(srfi 252)` から分離し、[Issue #1179](1179-implement-proteus-property-extensions-and-shrinker-integration.md) の `(proteus property)` へ移行する。
 - **PRNG / 乱数基盤の SRFI 194・SRFI 27 統合**:
-  - 独自グローバル `box` の 31-bit Xorshift32 を廃止し、[Issue #1175](1175-implement-srfi-194-random-data-generators.md) の SRFI 194（`current-random-source` タスクローカルパラメータ）および SRFI 27（[`lib/core/random.scm`](../../lib/core/random.scm) の 128-bit Xorshift128・無バイアス多倍長整数・53-bit 実数）へ統合する。
+  - 独自グローバル `box` の 31-bit Xorshift32 を廃止し、[Issue #1175](closed/1000-1499/1175-implement-srfi-194-random-data-generators.md) の SRFI 194（`current-random-source` タスクローカルパラメータ）および SRFI 27（[`lib/core/random.scm`](../../lib/core/random.scm) の 128-bit Xorshift128・無バイアス多倍長整数・53-bit 実数）へ統合する。
 - **決定論的先頭エッジケース列の実装**:
   - SRFI 158（[`lib/core/generator.scm`](../../lib/core/generator.scm)）の `gappend` を用い、全組み込みジェネレータの先頭で仕様通りのエッジケース列（62-bit Fixnum 境界, Bignum, IEEE 754 `0.0`/`-0.0`/`+inf.0`/`-inf.0`/`+nan.0`/非正規化数, `#\null`/Unicode, `""`/`||`/`#u8()`/`'()`/`#()`）を決定論的に生成し、以降一様分布へ遷移させる。また `max-len` の 32 ハードクランプを撤廃する。
 - **`property-test-runner` の実質実装と出力分離**:
@@ -33,7 +33,7 @@ Phase P1 として、[`lib/srfi/252.sld`](../../lib/srfi/252.sld) および [`li
 - 関連資料:
   - [SRFI 252 公式仕様](https://srfi.schemers.org/srfi-252/srfi-252.html)
   - [R7RS 仕様準拠状況リファレンス](../ref_r7rs_compliance.md)
-  - [Issue #1175: SRFI 194 乱数データジェネレータの実装](1175-implement-srfi-194-random-data-generators.md)（前提依存）
+  - [Issue #1175: SRFI 194 乱数データジェネレータの実装](closed/1000-1499/1175-implement-srfi-194-random-data-generators.md)（完了済・前提依存）
   - [Issue #1177: SRFI 252 致命的バグ修正・SRFI 64 ランナー整合・(import (srfi 252)) ロード破綻修復](closed/1000-1499/1177-fix-srfi-252-critical-bugs-srfi64-integration-and-import.md)（完了済・前提依存）
   - [Issue #1179: (proteus property) 実戦 PBT 拡張・Shrinker 統合](1179-implement-proteus-property-extensions-and-shrinker-integration.md)（連携）
   - [Issue #821: SRFI 252 初期実装](closed/0500-0999/821-implement-srfi-252-property-based-testing-library.md)

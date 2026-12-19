@@ -22,7 +22,7 @@ Phase P2b として、`(srfi 252)`（[Issue #1178](1178-complete-srfi-252-full-c
 
 - 関連資料:
   - [テストおよび検証ガイド](../guide_testing.md)
-  - [Issue #1175: SRFI 194 乱数データジェネレータの実装](1175-implement-srfi-194-random-data-generators.md)
+  - [Issue #1175: SRFI 194 乱数データジェネレータの実装](closed/1000-1499/1175-implement-srfi-194-random-data-generators.md)（完了済）
   - [Issue #1178: SRFI 252 公式全 31 エクスポート完全準拠化](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)
   - [Issue #1179: (proteus property) 実戦 PBT 拡張・Shrinker 統合](1179-implement-proteus-property-extensions-and-shrinker-integration.md)
 
