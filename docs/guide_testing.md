@@ -210,8 +210,21 @@ make test_srfi_252
 - **再現性と乱数ソース制御（SRFI 27 / SRFI 194 統合）**:
   - 決定論的シード初期化には `(random-source-pseudo-randomize! default-random-source i j)` または `(with-random-source src thunk)` / `(parameterize ((current-random-source src)) ...)` を使用する。
   - 失敗時には SRFI 64 `test-result-alist` に `'counterexample`, `'property-iteration`, `'property-runs`, `'property-result`, `'property-error`, `'random-source-state` が記録され、`random-source-state-set!` で同一反例を再現できる。
-- **非標準拡張の分離**:
-  - 旧仕様外の 6 シンボル（`pair-generator`, `list-generator`, `vector-generator`, `sexpr-generator`, `property-random-seed-set!`, `property-random-seed-get`）は `(srfi 252)` から除去済みであり、[Issue #1179](issues/1179-implement-proteus-property-extensions-and-shrinker-integration.md) にて `(proteus property)` へ分離実装予定。
+- **非標準拡張の分離（`(proteus property)` & `(proteus property shrinker)` — [Issue #1179](issues/closed/1000-1499/1179-implement-proteus-property-extensions-and-shrinker-integration.md)）**:
+  - 旧仕様外の 6 シンボル（`pair-generator`, `list-generator`, `vector-generator`, `sexpr-generator`, `property-random-seed-set!`, `property-random-seed-get`）は `(srfi 252)` から分離され、実戦拡張ライブラリ `(proteus property)`（[`lib/core/property_ext.scm`](../lib/core/property_ext.scm) / [`lib/proteus/property.sld`](../lib/proteus/property.sld)）で提供する。
+  - `(proteus property)` は `(srfi 252)` 公式全 31 シンボルを re-export し、以下を追加する:
+    - シード・CI 制御: `with-property-seed`, `property-random-seed-set!`, `property-random-seed-get`, `pbt-env-seed`（`PROTEUS_PBT_SEED`）, `pbt-env-runs`（`PROTEUS_PBT_RUNS`）, `pbt-deep-mode?`（`PROTEUS_PBT_DEEP`）。いずれも不正値は Fail-Closed エラー。
+    - 実戦ジェネレータ・コンビネータ: `exact-integer-range-generator`, `fixnum-boundary-generator`（59-bit `±2^58` / 62-bit `±2^61`）, `bignum-generator`, `ieee754-flonum-generator`（`10^-6` micro-flonum 整合）, `unicode-char-generator`, `sexpr-generator`, `choose-from`, `one-of`, `weighted-generator`, `pair-generator`, `list-generator`, `vector-generator`。
+    - 構造対応事後縮小: `current-property-shrinker`（既定 `shrink-args-tuple`）、`test-property/shrink`（失敗時のみ事後縮小して `'counterexample`, `'original-counterexample`, `'shrink-steps`, `'random-source-state`［試行開始前状態］を記録。成功時追加コスト 0）。
+  - 汎用縮小器 `(proteus property shrinker)`（[`lib/core/shrink.scm`](../lib/core/shrink.scm) / [`lib/proteus/property/shrinker.sld`](../lib/proteus/property/shrinker.sld)）は `shrink-sexpr-size`, `shrink-scalar-int`（$O(\log |n|)$ 二分探索）, `shrink-ddmin-list`, `shrink-vector`, `shrink-string`, `shrink-bytevector`, `shrink-sexpr`, `shrink-value`, `shrink-args-tuple`, `shrink-failing-case`, `shrink-failing-args` を提供。
+  - **防衛的 `max-length` 指針（CWE-400）**: `list-generator-of` / `vector-generator-of` / `string-generator` / `bytevector-generator` / `symbol-generator` の `32` ハードクランプは撤廃済み（既定上限 `100`）。外部入力や信頼できない設定値から `max-length` を受け取る場合は、呼び出し側で妥当な上限チェックを実施すること。
+  - **VM 浅いクロージャ橋渡し注記**: インタプリタ VM モードではホスト手続きのトップレベル引数にある VM クロージャのみ自動ブリッジされ、リスト／ペア内側（例: `weighted-generator` の `(cons w gen)`）に VM クロージャを直接入れることはできない。ポータブルなテストでは `(choose-from ...)` 等のライブラリ側ジェネレータ手続きを渡すこと。
+  - PEG 文法反転ファザー（[`src/peg/fuzzer.scm`](../src/peg/fuzzer.scm)）の PRNG も SRFI 27 `<random-source>` へ統一済みであり、`peg-grammar->generator` でゼロ引数ジェネレータ化できる。
+
+```bash
+# (proteus property) & (proteus property shrinker) テスト（AOT stdlib + 5 インタプリタモード + AOT ELF）
+make test_proteus_property
+```
 
 ### Layer 11: 3 大テストフレームワークの選択指針と統一ハーネス規約 (Issue #822)
 Proteus では、テスト対象の規模・実行形態・特性に応じて 3 つの標準テストフレームワークを明確に使い分ける規約を採用している。

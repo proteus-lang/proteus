@@ -625,6 +625,25 @@ test_srfi_252: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdlib_gc.o 
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_252_import_aot -> $$out"; exit 1; }
 	@echo "PASS: test_srfi_252 (31-export check + AOT stdlib + 5 interpreter modes + AOT ELF)"
 
+test_proteus_property: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdlib_gc.o bin/proteus bin/proteus-cng bin/proteus-vm
+	@mkdir -p build
+	cat $(PROTEUS_STD_LIBS) lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm tests/srfi/test_proteus_property.scm > build/test_proteus_property_input.scm
+	$(PROTEUS_COMPILER) build/test_proteus_property_input.scm > build/test_proteus_property.s
+	$(AS) $(ASFLAGS) build/test_proteus_property.s -o build/test_proteus_property.o
+	$(LD) $(LDFLAGS) build/test_proteus_property.o -o build/test_proteus_property
+	./build/test_proteus_property
+	@echo "=== Running (proteus property) Import Suite (#1179) Across Interpreter Modes ==="
+	@for cmd in "./bin/proteus" "./bin/proteus --no-jit" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/srfi/test_proteus_property_import.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Compiling & Running AOT ELF (proteus property) Import Suite (#1179) ==="
+	./build/proteus-modular --target=elf -o build/test_proteus_property_import_aot tests/srfi/test_proteus_property_import.scm
+	@out=$$(timeout 15 ./build/test_proteus_property_import_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_proteus_property_import_aot -> $$out"; exit 1; }
+	@echo "PASS: test_proteus_property (AOT stdlib + 5 interpreter modes + AOT ELF)"
+
 test_comparator: $(COMPILER_DEP)
 	@mkdir -p build
 	cat $(PROTEUS_STD_LIBS) tests/srfi/test_comparator.scm > build/test_comparator_input.scm

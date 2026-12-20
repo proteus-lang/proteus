@@ -568,5 +568,18 @@
                     (list #t 'trap-parity)
                     (list (car oracle-parity) (cadr oracle-parity))))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 5: SRFI 27 PEG Grammar Generator (Issue #1179)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 5: SRFI 27 PEG Grammar Generator (#1179) ---\n")
+(let* ((mini-g (make-peg-grammar-def
+                'mini
+                (list (make-peg-rule-def 'expr (make-peg-lit-expr "ok") #f #f))
+                '()))
+       (g1 (peg-grammar->generator mini-g 'expr 'valid 4 16 117901))
+       (g2 (peg-grammar->generator mini-g 'expr 'valid 4 16 117901)))
+  (assert-equal "5.1 peg-grammar->generator deterministic output" (g1) (g2))
+  (assert-equal "5.2 peg-grammar->generator yields literal rule string" "ok" (g1)))
+
 (dast-cleanup-tmp!)
 (assert-report)

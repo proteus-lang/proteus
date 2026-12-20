@@ -1245,3 +1245,57 @@
     (cons 'gsampling (lambda args (apply gsampling args)))))
 
 (%eval-register-library! '(srfi 194) %build-srfi-194-bindings)
+
+;; -----------------------------------------------------------------------
+;; (proteus property shrinker): Generalized Structural Shrinker (Issue #1179)
+;; -----------------------------------------------------------------------
+
+(define (%build-proteus-property-shrinker-bindings)
+  (list
+    (cons 'shrink-sexpr-size (lambda (e) (shrink-sexpr-size e)))
+    (cons 'shrink-scalar-int (lambda (n fp vp sb ms) (shrink-scalar-int n fp vp sb ms)))
+    (cons 'shrink-ddmin-list (lambda (xs fp vp sb ms) (shrink-ddmin-list xs fp vp sb ms)))
+    (cons 'shrink-vector (lambda (v fp vp sb ms) (shrink-vector v fp vp sb ms)))
+    (cons 'shrink-string (lambda (s fp vp sb ms) (shrink-string s fp vp sb ms)))
+    (cons 'shrink-bytevector (lambda (bv fp vp sb ms) (shrink-bytevector bv fp vp sb ms)))
+    (cons 'shrink-sexpr (lambda (e fp vp sb ms) (shrink-sexpr e fp vp sb ms)))
+    (cons 'shrink-value (lambda (v fp vp sb ms) (shrink-value v fp vp sb ms)))
+    (cons 'shrink-args-tuple (lambda (a fp vp sb ms) (shrink-args-tuple a fp vp sb ms)))
+    (cons 'shrink-failing-case (lambda (in fp vp ms) (shrink-failing-case in fp vp ms)))
+    (cons 'shrink-failing-args (lambda (in fp ms) (shrink-failing-args in fp ms)))))
+
+(%eval-register-library! '(proteus property shrinker) %build-proteus-property-shrinker-bindings)
+
+;; -----------------------------------------------------------------------
+;; (proteus property): Practical PBT Extensions (Issue #1179)
+;; -----------------------------------------------------------------------
+
+(define (%build-proteus-property-bindings)
+  (append
+    (%build-srfi-252-bindings)
+    (list
+      ;; Seed & CI environment controls (6)
+      (cons 'with-property-seed (lambda (seed thunk) (with-property-seed seed thunk)))
+      (cons 'property-random-seed-set! (lambda (seed) (property-random-seed-set! seed)))
+      (cons 'property-random-seed-get (lambda () (property-random-seed-get)))
+      (cons 'pbt-env-runs (lambda args (apply pbt-env-runs args)))
+      (cons 'pbt-env-seed (lambda args (apply pbt-env-seed args)))
+      (cons 'pbt-deep-mode? (lambda () (pbt-deep-mode?)))
+      ;; Practical generators & combinators (12)
+      (cons 'exact-integer-range-generator (lambda (lo hi) (exact-integer-range-generator lo hi)))
+      (cons 'fixnum-boundary-generator (lambda () (fixnum-boundary-generator)))
+      (cons 'bignum-generator (lambda () (bignum-generator)))
+      (cons 'ieee754-flonum-generator (lambda () (ieee754-flonum-generator)))
+      (cons 'unicode-char-generator (lambda () (unicode-char-generator)))
+      (cons 'sexpr-generator (lambda args (apply sexpr-generator args)))
+      (cons 'choose-from (lambda (items) (choose-from items)))
+      (cons 'one-of (lambda args (apply one-of args)))
+      (cons 'weighted-generator (lambda (pairs) (weighted-generator pairs)))
+      (cons 'pair-generator (lambda (a b) (pair-generator a b)))
+      (cons 'list-generator (lambda args (apply list-generator args)))
+      (cons 'vector-generator (lambda args (apply vector-generator args)))
+      ;; Post-hoc shrinking integration (2) — parameter passed directly for parameterize
+      (cons 'current-property-shrinker current-property-shrinker)
+      (cons 'test-property/shrink (lambda args (apply test-property/shrink args))))))
+
+(%eval-register-library! '(proteus property) %build-proteus-property-bindings)

@@ -10,43 +10,42 @@
 ;;; =======================================================================
 
 ;;; -----------------------------------------------------------------------
-;;; 1. Deterministic Boxed PRNG (31-bit Xorshift)
+;;; 1. Deterministic SRFI 27-backed PRNG (Backward-Compatible API)
 ;;; -----------------------------------------------------------------------
 
+(define (%peg-rng-normalize-seed seed)
+  (if (or (not (integer? seed)) (= seed 0))
+      123456789
+      (if (< seed 0) (- 0 seed) seed)))
+
 (define (make-peg-rng seed)
-  (let ((s (if (or (not (integer? seed)) (= seed 0))
-               123456789
-               (if (< seed 0) (- 0 seed) seed))))
-    (cons (bitwise-and s 2147483647) '())))
+  (let* ((s (%peg-rng-normalize-seed seed))
+         (src (make-random-source)))
+    (random-source-pseudo-randomize! src s 0)
+    (vector 'peg-rng src (cons s '()) (cons (random-source-make-integers src) '()))))
 
 (define (peg-rng-seed rng)
-  (car rng))
+  (car (vector-ref rng 2)))
 
 (define (peg-rng-set! rng seed)
-  (let ((s (if (= seed 0) 123456789 (bitwise-and (if (< seed 0) (- 0 seed) seed) 2147483647))))
-    (set-car! rng s)
+  (let ((s (%peg-rng-normalize-seed seed))
+        (src (vector-ref rng 1)))
+    (random-source-pseudo-randomize! src s 0)
+    (set-car! (vector-ref rng 2) s)
+    (set-car! (vector-ref rng 3) (random-source-make-integers src))
     s))
 
-(define (%peg-rng-xor a b)
-  (- (bitwise-ior a b) (bitwise-and a b)))
-
 (define (peg-rng-next! rng)
-  (let* ((seed (car rng))
-         (x1 (%peg-rng-xor seed (bitwise-and (* seed 8192) 2147483647)))
-         (x2 (%peg-rng-xor x1 (quotient x1 131072)))
-         (x3 (%peg-rng-xor x2 (bitwise-and (* x2 32) 2147483647)))
-         (next (if (= x3 0) 123456789 x3)))
-    (set-car! rng next)
-    next))
+  ((car (vector-ref rng 3)) 2147483648))
 
 (define (peg-rng-range! rng lo hi)
   (if (>= lo hi)
       lo
       (let ((span (+ (- hi lo) 1)))
-        (+ lo (modulo (peg-rng-next! rng) span)))))
+        (+ lo ((car (vector-ref rng 3)) span)))))
 
 (define (peg-rng-bool! rng)
-  (= (modulo (peg-rng-next! rng) 2) 0))
+  (= ((car (vector-ref rng 3)) 2) 0))
 
 (define (peg-rng-pick! rng lst)
   (if (null? lst)
@@ -545,6 +544,22 @@
           (if (eq? mode 'chaos)
               (peg-fuzz-mutate-chaos base rng)
               base)))))
+
+(define peg-grammar->generator
+  (case-lambda
+    ((grammar-ast start-rule)
+     (peg-grammar->generator grammar-ast start-rule 'valid 8 64 (make-peg-rng 194996)))
+    ((grammar-ast start-rule mode max-depth fuel)
+     (peg-grammar->generator grammar-ast start-rule mode max-depth fuel (make-peg-rng 194996)))
+    ((grammar-ast start-rule mode max-depth fuel rng-or-seed)
+     (let ((rng (cond
+                  ((and (vector? rng-or-seed) (> (vector-length rng-or-seed) 0) (eq? (vector-ref rng-or-seed 0) 'peg-rng))
+                   rng-or-seed)
+                  ((random-source? rng-or-seed)
+                   (vector 'peg-rng rng-or-seed (cons 0 '()) (cons (random-source-make-integers rng-or-seed) '())))
+                  (else (make-peg-rng rng-or-seed)))))
+       (lambda ()
+         (peg-fuzz-generate grammar-ast start-rule rng mode max-depth fuel))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 5. Semantics-Preserving Metamorphic Generators (Scheme & C99)

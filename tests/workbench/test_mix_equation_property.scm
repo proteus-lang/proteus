@@ -13,16 +13,19 @@
 
 (test-begin "SRFI 252 Property Tests for Futamura mix Equation (#1049)")
 
-(random-source-pseudo-randomize! default-random-source 2026 1049)
+(property-random-seed-set! 20261049)
 
-(define (%mix-rand lo hi)
-  ((make-random-integer-generator lo (+ hi 1))))
-
-(define %mix-int-gen (exact-integer-generator -10 10))
-(define (%mix-small-nonneg-gen) (%mix-rand 0 6))
+(define %mix-int-gen (exact-integer-range-generator -10 10))
+(define %mix-small-nonneg-gen (exact-integer-range-generator 0 6))
+(define %mix-arith-op-gen (choose-from '#(+ - *)))
+(define %mix-cmp-op-gen (choose-from '#(< = >)))
+(define %mix-case-op-gen (choose-from '#(add sub mul fallback)))
+(define %mix-atom-kind-gen (exact-integer-range-generator 0 5))
+(define %mix-expr-choice-gen (exact-integer-range-generator 0 4))
+(define %mix-bool-gen (boolean-generator))
 
 (define (%mix-pick vec)
-  (vector-ref vec (%mix-rand 0 (- (vector-length vec) 1))))
+  ((choose-from vec)))
 
 (define (%mix-tree-contains-any? expr syms)
   (cond
@@ -31,7 +34,7 @@
     (else (or (%mix-tree-contains-any? (car expr) syms)
               (%mix-tree-contains-any? (cdr expr) syms)))))
 
-(define (%mix-prop-check-case prog static-env dyn-env)
+(define (%mix-prop-check-case prog static-env dyn-env pre-state)
   (let* ((direct (mix-eval-direct prog static-env dyn-env))
          (spec (mix-specialize-and-eval prog static-env dyn-env))
          (residual (list-ref spec 0))
@@ -42,7 +45,7 @@
     (if (and conformed? no-stage-leak? (equal? direct res-val))
         #t
         (begin
-          (display "[MIX-PROP-MISMATCH] random-state=") (write (random-source-state-ref default-random-source)) (newline)
+          (display "[MIX-PROP-MISMATCH] pre-random-state=") (write pre-state) (newline)
           (display "  prog=") (write prog) (newline)
           (display "  static-env=") (write static-env) (newline)
           (display "  dyn-env=") (write dyn-env) (newline)
@@ -55,7 +58,7 @@
 ;;; Family 1: Random Arithmetic & Conditional Expression Trees (30 trials)
 ;;; -----------------------------------------------------------------------
 (define (%gen-arith-atom)
-  (let ((k (%mix-rand 0 5)))
+  (let ((k (%mix-atom-kind-gen)))
     (cond
       ((= k 0) 's1)
       ((= k 1) 's2)
@@ -66,30 +69,33 @@
 (define (%gen-arith-expr depth)
   (if (<= depth 0)
       (%gen-arith-atom)
-      (let ((choice (%mix-rand 0 4)))
+      (let ((choice (%mix-expr-choice-gen)))
         (if (= choice 4)
-            (let ((cmp (%mix-pick '#(< = >)))
+            (let ((cmp (%mix-cmp-op-gen))
                   (l (%gen-arith-atom))
                   (r (%gen-arith-atom))
                   (t (%gen-arith-expr (- depth 1)))
                   (e (%gen-arith-expr (- depth 1))))
               (list 'if (list cmp l r) t e))
-            (let ((op (%mix-pick '#(+ - *)))
+            (let ((op (%mix-arith-op-gen))
                   (l (%gen-arith-expr (- depth 1)))
                   (r (%gen-arith-expr (- depth 1))))
               (list op l r))))))
 
 (define (gen-arith-if-case)
-  (list (%gen-arith-expr 2)
-        (list (cons 's1 (%mix-int-gen)) (cons 's2 (%mix-int-gen)))
-        (list (cons 'd1 (%mix-int-gen)) (cons 'd2 (%mix-int-gen)))))
+  (let ((st (random-source-state-ref (current-random-source))))
+    (list (%gen-arith-expr 2)
+          (list (cons 's1 (%mix-int-gen)) (cons 's2 (%mix-int-gen)))
+          (list (cons 'd1 (%mix-int-gen)) (cons 'd2 (%mix-int-gen)))
+          st)))
 
 ;;; -----------------------------------------------------------------------
 ;;; Family 2: Nested `let` / `let*` & Variable Shadowing (25 trials)
 ;;; -----------------------------------------------------------------------
 (define (gen-let-shadow-case)
-  (let* ((op1 (%mix-pick '#(+ - *)))
-         (op2 (%mix-pick '#(+ - *)))
+  (let* ((st (random-source-state-ref (current-random-source)))
+         (op1 (%mix-arith-op-gen))
+         (op2 (%mix-arith-op-gen))
          (c1 (%mix-int-gen))
          (c2 (%mix-int-gen))
          (prog
@@ -100,15 +106,16 @@
                       (list '- (list '+ 'w 's1) c2)))))
     (list prog
           (list (cons 's1 (%mix-int-gen)) (cons 's2 (%mix-int-gen)))
-          (list (cons 'd1 (%mix-int-gen)) (cons 'd2 (%mix-int-gen))))))
+          (list (cons 'd1 (%mix-int-gen)) (cons 'd2 (%mix-int-gen)))
+          st)))
 
 ;;; -----------------------------------------------------------------------
 ;;; Family 3: `case` Multi-Branch Dispatch (25 trials)
 ;;; -----------------------------------------------------------------------
 (define (gen-case-dispatch-case)
-  (let* ((static-op? (= (%mix-rand 0 1) 0))
-         (op-choices '#(add sub mul fallback))
-         (op-val (%mix-pick op-choices))
+  (let* ((st (random-source-state-ref (current-random-source)))
+         (static-op? (%mix-bool-gen))
+         (op-val (%mix-case-op-gen))
          (c1 (%mix-int-gen))
          (prog
           (list 'case 'op
@@ -119,18 +126,21 @@
     (if static-op?
         (list prog
               (list (cons 'op op-val) (cons 's1 (%mix-int-gen)))
-              (list (cons 'd1 (%mix-int-gen)) (cons 'd2 (%mix-int-gen))))
+              (list (cons 'd1 (%mix-int-gen)) (cons 'd2 (%mix-int-gen)))
+              st)
         (list prog
               (list (cons 's1 (%mix-int-gen)))
               (list (cons 'op op-val)
                     (cons 'd1 (%mix-int-gen))
-                    (cons 'd2 (%mix-int-gen)))))))
+                    (cons 'd2 (%mix-int-gen)))
+              st))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Family 4: Bounded Named `let` Loops (25 trials)
 ;;; -----------------------------------------------------------------------
 (define (gen-named-let-case)
-  (let* ((static-trip? (= (%mix-rand 0 1) 0))
+  (let* ((st (random-source-state-ref (current-random-source)))
+         (static-trip? (%mix-bool-gen))
          (n-val (%mix-small-nonneg-gen))
          (step-k (%mix-int-gen))
          (prog
@@ -142,16 +152,19 @@
     (if static-trip?
         (list prog
               (list (cons 'n n-val) (cons 's1 (%mix-int-gen)))
-              (list (cons 'd1 (%mix-int-gen))))
+              (list (cons 'd1 (%mix-int-gen)))
+              st)
         (list prog
               (list (cons 's1 (%mix-int-gen)))
-              (list (cons 'n n-val) (cons 'd1 (%mix-int-gen)))))))
+              (list (cons 'n n-val) (cons 'd1 (%mix-int-gen)))
+              st))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Family 5: Bounded `letrec` Self & Mutual Recursion (25 trials)
 ;;; -----------------------------------------------------------------------
 (define (gen-letrec-case)
-  (let* ((static-k? (= (%mix-rand 0 1) 0))
+  (let* ((st (random-source-state-ref (current-random-source)))
+         (static-k? (%mix-bool-gen))
          (k-val (%mix-small-nonneg-gen))
          (mult-c (%mix-int-gen))
          (prog
@@ -170,13 +183,15 @@
     (if static-k?
         (list prog
               (list (cons 'k k-val) (cons 's1 (%mix-int-gen)))
-              (list (cons 'd1 (%mix-int-gen))))
+              (list (cons 'd1 (%mix-int-gen)))
+              st)
         (list prog
               (list (cons 's1 (%mix-int-gen)))
-              (list (cons 'k k-val) (cons 'd1 (%mix-int-gen)))))))
+              (list (cons 'k k-val) (cons 'd1 (%mix-int-gen)))
+              st))))
 
 (define (%mix-check-tuple c)
-  (%mix-prop-check-case (list-ref c 0) (list-ref c 1) (list-ref c 2)))
+  (%mix-prop-check-case (list-ref c 0) (list-ref c 1) (list-ref c 2) (list-ref c 3)))
 
 ;;; -----------------------------------------------------------------------
 ;;; Run SRFI 252 Property Suites (130 Positive + 10 Negative Trials)
