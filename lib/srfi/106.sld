@@ -35,7 +35,18 @@
     make-server-socket-reuseport
     socket-accept
     socket-recv
+    socket-recv-into!
+    socket-try-recv-into!
     socket-send
+    socket-send-range
+    socket-try-send-all
+    socket-try-accept
+    socket-fd
+    socket-realtime-sec
+    socket-epoll-create
+    socket-epoll-ctl!
+    socket-epoll-wait!
+    socket-close-fd!
     socket-shutdown
     socket-close
     socket-input-port

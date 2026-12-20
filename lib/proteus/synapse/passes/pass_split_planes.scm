@@ -210,17 +210,11 @@
           (display var port)
           (display " deep-copy).\n" port))))))
 
-(define (linear-type? ty)
-  (memq ty '(channel spsc-channel bounded-channel linear)))
-
 (define (immediate-type? ty)
   (memq ty '(fixnum integer int boolean bool char number real immediate float)))
 
 (define (explicit-deep-copy-type? ty)
   (memq ty '(deep-copy any untyped)))
-
-(define (linear-constructor-op? op)
-  (memq op '(make-channel make-spsc-channel make-bounded-channel)))
 
 (define (infer-expr-type val-expr)
   (cond
@@ -380,6 +374,31 @@
       ((eq? (car expr) 'with-channel)
        (%split-with-channel expr type-env))
 
+      ((eq? (car expr) 'define-data-plane)
+       (cond
+         ;; (define-data-plane (name arg ...) body ...)
+         ((and (pair? (cdr expr)) (pair? (cadr expr)) (pair? (cddr expr)))
+          (let* ((header (cadr expr))
+                 (bodies (cddr expr))
+                 (body-expr (if (null? (cdr bodies))
+                                (car bodies)
+                                (cons 'begin bodies))))
+            (cons (list '%asc-kernel header body-expr) '())))
+         ;; (define-data-plane name (lambda (arg ...) body ...))
+         ((and (pair? (cdr expr)) (symbol? (cadr expr)) (pair? (cddr expr))
+               (pair? (caddr expr)) (eq? (car (caddr expr)) 'lambda)
+               (pair? (cdr (caddr expr))) (pair? (cddr (caddr expr))))
+          (let* ((name (cadr expr))
+                 (lam (caddr expr))
+                 (formals (cadr lam))
+                 (bodies (cddr lam))
+                 (body-expr (if (null? (cdr bodies))
+                                (car bodies)
+                                (cons 'begin bodies))))
+            (cons (list '%asc-kernel (cons name formals) body-expr) '())))
+         (else
+          (error "define-data-plane: expected (define-data-plane (name arg ...) body ...)" expr))))
+
       ((eq? (car expr) 'define)
        (if (and (pair? (cdr expr)) (pair? (cddr expr)))
            (let* ((var (cadr expr))
@@ -490,6 +509,50 @@
           (loop (cdr fs)
                 (cons (car r) res-forms)
                 (append res-kernels (cdr r)))))))
+
+;;; Lowering helper for verified ASC kernels -> runnable Scheme defines (#1139)
+(define (%synapse-lower-expr expr)
+  (cond
+    ((not (pair? expr)) expr)
+    ((eq? (car expr) 'quote) expr)
+    ((and (eq? (car expr) '%affine-drop!) (pair? (cdr expr)))
+     #f)
+    ((and (eq? (car expr) '%fbip-reuse-pair!)
+          (pair? (cdr expr)) (pair? (cddr expr)) (pair? (cdddr expr)))
+     (list 'cons (%synapse-lower-expr (caddr expr))
+                 (%synapse-lower-expr (cadddr expr))))
+    (else
+     (let loop ((xs expr) (acc '()))
+       (cond
+         ((null? xs) (reverse acc))
+         ((pair? xs) (loop (cdr xs) (cons (%synapse-lower-expr (car xs)) acc)))
+         (else (append (reverse acc) xs)))))))
+
+(define (lower-synapse-kernels-pass forms)
+  (map (lambda (form)
+         (if (and (pair? form) (eq? (car form) '%asc-kernel)
+                  (pair? (cdr form)) (pair? (cadr form)) (pair? (cddr form)))
+             (let* ((header (cadr form))
+                    (kname (car header))
+                    (raw-formals (map (lambda (f)
+                                        (cond
+                                          ((and (pair? f) (eq? (car f) ':) (pair? (cdr f))) (cadr f))
+                                          ((pair? f) (car f))
+                                          (else f)))
+                                      (cdr header)))
+                    (bodies (cddr form))
+                    (lowered-bodies (map %synapse-lower-expr bodies)))
+               (cons 'define (cons (cons kname raw-formals) lowered-bodies)))
+             form))
+       forms))
+
+(define (run-synapse-dual-planes-pipeline forms)
+  (reset-asc-kernel-counter!)
+  (reset-affine-signatures!)
+  (let* ((split-forms (split-planes-pass forms))
+         (checked-forms (check-affine-pass split-forms))
+         (fbip-forms (fbip-pass checked-forms)))
+    (lower-synapse-kernels-pass fbip-forms)))
 
 ;;; -----------------------------------------------------------------------
 ;;; 5. Pluggable Pass Injection & Registration API

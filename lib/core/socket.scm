@@ -625,6 +625,86 @@
                  (else
                   (bytevector-copy buf 0 n))))))))))
 
+(define socket-recv-into!
+  (case-lambda
+    ((sock buf offset maxlen)
+     (socket-recv-into! sock buf offset maxlen 0))
+    ((sock buf offset maxlen flags)
+     (%check-socket "socket-recv-into!" sock)
+     (if (not (bytevector? buf))
+         (error "socket-recv-into!: expected bytevector" buf))
+     (let ((blen (bytevector-length buf)))
+       (if (or (not (integer? offset)) (< offset 0)
+               (not (integer? maxlen)) (< maxlen 0)
+               (> (+ offset maxlen) blen))
+           (error "socket-recv-into!: out-of-bounds slice (CWE-125/CWE-787)" offset maxlen blen))
+       (if (= maxlen 0)
+           0
+           (let* ((fd (%socket-fd sock))
+                  (direct? (= offset 0))
+                  (cap (if direct? maxlen (if (< maxlen 4096) maxlen 4096)))
+                  (target (if direct? buf *socket-recv-scratch*)))
+             (let loop ()
+               (let ((n (sys-recvfrom fd target cap flags #f 0)))
+                 (cond
+                   ((= n *eintr*)
+                    (loop))
+                   ((= n *eagain*)
+                    (let ((hk (car *socket-wait-readable-hook*)))
+                      (if (procedure? hk)
+                          (begin
+                            (hk fd)
+                            (loop))
+                          0)))
+                   ((= n 0)
+                    0)
+                   ((< n 0)
+                    (raise (list 'file-error "socket-recv-into!: recvfrom failed" fd n)))
+                   (direct?
+                    n)
+                   (else
+                    (bytevector-copy! buf offset target 0 n)
+                    n))))))))))
+
+(define socket-send-range
+  (case-lambda
+    ((sock bv offset len)
+     (socket-send-range sock bv offset len 0))
+    ((sock bv offset len flags)
+     (%check-socket "socket-send-range" sock)
+     (if (not (bytevector? bv))
+         (error "socket-send-range: expected bytevector" bv))
+     (let ((blen (bytevector-length bv)))
+       (if (or (not (integer? offset)) (< offset 0)
+               (not (integer? len)) (< len 0)
+               (> (+ offset len) blen))
+           (error "socket-send-range: out-of-bounds slice (CWE-125/CWE-787)" offset len blen))
+       (if (= len 0)
+           0
+           (let ((fd (%socket-fd sock))
+                 (send-flags (bitwise-ior flags *msg-nosignal*)))
+             (let loop ((sent 0))
+               (if (>= sent len)
+                   sent
+                   (let* ((cur (+ offset sent))
+                          (rem (- len sent))
+                          (slice (if (= cur 0) bv (cons bv cur)))
+                          (n (sys-sendto fd slice rem send-flags #f 0)))
+                     (cond
+                       ((> n 0)
+                        (loop (+ sent n)))
+                       ((= n *eintr*)
+                        (loop sent))
+                       ((= n *eagain*)
+                        (let ((hk (car *socket-wait-writable-hook*)))
+                          (if (procedure? hk)
+                              (begin
+                                (hk fd)
+                                (loop sent))
+                              (raise (list 'file-error "socket-send-range: sendto would block" fd n)))))
+                       (else
+                        (raise (list 'file-error "socket-send-range: sendto failed" fd n)))))))))))))
+
 (define socket-send
   (case-lambda
     ((sock bv)
@@ -725,3 +805,99 @@
           (raise (list 'file-error "socket-local-port: getsockname failed" ret))
           (+ (* (bytevector-u8-ref sa 2) 256)
              (bytevector-u8-ref sa 3))))))
+
+;; -----------------------------------------------------------------------
+;; §8. Zero-Alloc Synapse Data Plane Epoll & Non-Blocking Helpers (#1139)
+;; -----------------------------------------------------------------------
+
+(define (socket-fd sock)
+  (%check-socket "socket-fd" sock)
+  (%socket-fd sock))
+
+(define (socket-realtime-sec)
+  (sys-clock-realtime-sec))
+
+(define *socket-accept-sa-scratch* (make-bytevector 32 0))
+(define *socket-accept-len-scratch* (%socket-make-u32-le-bv 32))
+
+(define (socket-try-accept sock)
+  (%check-socket "socket-try-accept" sock)
+  (let ((fd (%socket-fd sock))
+        (fam (%socket-family sock)))
+    (bytevector-u8-set! *socket-accept-len-scratch* 0 32)
+    (bytevector-u8-set! *socket-accept-len-scratch* 1 0)
+    (bytevector-u8-set! *socket-accept-len-scratch* 2 0)
+    (bytevector-u8-set! *socket-accept-len-scratch* 3 0)
+    (let loop ()
+      (let ((cfd (sys-accept4 fd *socket-accept-sa-scratch* *socket-accept-len-scratch* *sock-cloexec*)))
+        (cond
+          ((>= cfd 0)
+           (%make-socket-record cfd fam *sock-stream* *ipproto-tcp*))
+          ((= cfd *eintr*) (loop))
+          ((= cfd *eagain*) #f)
+          ((= cfd *enosys*)
+           (let ((cfd2 (sys-accept fd *socket-accept-sa-scratch* *socket-accept-len-scratch*)))
+             (cond
+               ((>= cfd2 0)
+                (sys-fcntl cfd2 *f-setfd* *fd-cloexec*)
+                (%make-socket-record cfd2 fam *sock-stream* *ipproto-tcp*))
+               ((= cfd2 *eintr*) (loop))
+               ((= cfd2 *eagain*) #f)
+               (else #f))))
+          (else #f))))))
+
+(define (socket-try-recv-into! sock buf offset maxlen)
+  (%check-socket "socket-try-recv-into!" sock)
+  (if (not (bytevector? buf))
+      (error "socket-try-recv-into!: expected bytevector" buf))
+  (let ((blen (bytevector-length buf)))
+    (if (or (not (integer? offset)) (< offset 0)
+            (not (integer? maxlen)) (< maxlen 0)
+            (> (+ offset maxlen) blen))
+        (error "socket-try-recv-into!: out-of-bounds slice (CWE-125/CWE-787)" offset maxlen blen))
+    (if (= maxlen 0)
+        0
+        (let* ((fd (%socket-fd sock))
+               (direct? (= offset 0))
+               (cap (if direct? maxlen (if (< maxlen 4096) maxlen 4096)))
+               (target (if direct? buf *socket-recv-scratch*)))
+          (let loop ()
+            (let ((n (sys-recvfrom fd target cap 0 #f 0)))
+              (cond
+                ((= n *eintr*) (loop))
+                ((= n *eagain*) -1)
+                ((= n 0) 0)
+                ((< n 0) 0)
+                (direct? n)
+                (else
+                 (bytevector-copy! buf offset target 0 n)
+                 n))))))))
+
+(define (socket-epoll-create)
+  (sys-epoll-create1 524288))
+
+(define (socket-epoll-ctl! epfd op fd ev-bv)
+  (sys-epoll-ctl epfd op fd ev-bv))
+
+(define (socket-epoll-wait! epfd events-bv maxevents timeout-ms)
+  (sys-epoll-pwait epfd events-bv maxevents timeout-ms))
+
+(define (socket-close-fd! fd)
+  (sys-close fd))
+
+(define (socket-try-send-all sock bv)
+  (%check-socket "socket-try-send-all" sock)
+  (let ((fd (%socket-fd sock))
+        (total (bytevector-length bv)))
+    (if (= total 0)
+        0
+        (let loop ((sent 0))
+          (if (>= sent total)
+              sent
+              (let* ((rem (- total sent))
+                     (slice (if (= sent 0) bv (cons bv sent)))
+                     (n (sys-sendto fd slice rem *msg-nosignal* #f 0)))
+                (cond
+                  ((> n 0) (loop (+ sent n)))
+                  ((= n *eintr*) (loop sent))
+                  (else sent))))))))

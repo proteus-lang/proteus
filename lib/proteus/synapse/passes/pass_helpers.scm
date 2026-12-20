@@ -27,3 +27,20 @@
                     (loop (+ i 1))
                     #f)
                 #t))))))
+
+;; Shared linear-type predicates (canonical SSOT for split_planes & check_affine, #1139)
+(define (linear-type? ty)
+  (memq ty '(channel
+             spsc-channel
+             bounded-channel
+             linear
+             linear-resource
+             channel-pair)))
+
+(define (linear-constructor-op? op)
+  (memq op '(make-channel
+             make-spsc-channel
+             make-bounded-channel
+             make-channel-internal
+             make-channel-pair
+             channel-pair)))

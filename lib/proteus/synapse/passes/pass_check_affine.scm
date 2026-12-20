@@ -38,14 +38,6 @@
 ;;; 1b. Function Signatures & Return Type Propagation (Issue #792)
 ;;; -----------------------------------------------------------------------
 
-(define (linear-type? ty)
-  (memq ty '(channel
-             spsc-channel
-             bounded-channel
-             linear
-             linear-resource
-             channel-pair)))
-
 (define *default-affine-signatures*
   '((make-channel . channel)
     (make-spsc-channel . spsc-channel)
@@ -54,19 +46,19 @@
     (make-channel-pair . channel-pair)
     (channel-pair . channel-pair)))
 
-(define *affine-sig-registry* '())
+(define *affine-sig-registry* (cons '() '()))
 
 (define (register-affine-signature! name return-type)
-  (set! *affine-sig-registry*
-        (cons (cons name return-type) *affine-sig-registry*)))
+  (set-car! *affine-sig-registry*
+            (cons (cons name return-type) (car *affine-sig-registry*))))
 
 (define (reset-affine-signatures!)
-  (set! *affine-sig-registry* '()))
+  (set-car! *affine-sig-registry* '()))
 
 (define (lookup-affine-signature-impl fn-name sig-env)
   (cond
     ((assq fn-name sig-env) => cdr)
-    ((assq fn-name *affine-sig-registry*) => cdr)
+    ((assq fn-name (car *affine-sig-registry*)) => cdr)
     ((assq fn-name *default-affine-signatures*) => cdr)
     (else #f)))
 
@@ -214,14 +206,6 @@
   (case-lambda
     ((forms) (scan-form-signatures-impl forms '()))
     ((forms base-env) (scan-form-signatures-impl forms base-env))))
-
-(define (linear-constructor-op? op)
-  (memq op '(make-channel
-             make-spsc-channel
-             make-bounded-channel
-             make-channel-internal
-             make-channel-pair
-             channel-pair)))
 
 (define (non-linear-literal? expr)
   (or (number? expr)
@@ -833,15 +817,31 @@
              (validation (validate-affine-ast-internal body init-env sig-env)))
         (cond
           ((and (pair? validation) (eq? (car validation) 'error))
-           (let ((err-type (cadr validation))
-                 (irritant (caddr validation)))
+           (let* ((err-type (cadr validation))
+                  (irritant (caddr validation))
+                  (irr-str (if (symbol? irritant) (symbol->string irritant) "expr")))
              (cond
                ((eq? err-type 'forbidden-syntax)
-                (error "[AFFINE-COMPILER-ERROR] Forbidden side-effect or control-flow syntax in ASC kernel" irritant))
+                (emit-diagnostic-error
+                  "SYNAPSE-AFFINE-001"
+                  #f
+                  (string-append "Forbidden side-effect or control-flow syntax in Data Plane / ASC kernel: " irr-str)
+                  "Remove destructive mutation (set!, set-car!, vector-set!, string-set!, bytevector-u8-set!) or call/cc/dynamic-wind, or move it to the Control Plane. (fix-hint: (use-pure-expression-or-control-plane))")
+                (error "[AFFINE-COMPILER-ERROR] [SYNAPSE-AFFINE-001] Forbidden side-effect or control-flow syntax in ASC kernel" irritant))
                ((eq? err-type 'use-after-move)
-                (error "[AFFINE-LINEARITY-VIOLATION] Use-After-Move detected: variable has already been transferred" irritant))
+                (emit-diagnostic-error
+                  "SYNAPSE-AFFINE-002"
+                  #f
+                  (string-append "Use-After-Move detected (CWE-416) for variable: " irr-str)
+                  "Linear variable has already been moved/consumed; use a borrow operation or pass a fresh copy. (fix-hint: (borrow-or-avoid-reuse))")
+                (error "[AFFINE-LINEARITY-VIOLATION] [SYNAPSE-AFFINE-002] Use-After-Move detected: variable has already been transferred" irritant))
                (else
-                (error "[AFFINE-ERROR] Affine type check failed" validation)))))
+                (emit-diagnostic-error
+                  "SYNAPSE-AFFINE-003"
+                  #f
+                  (string-append "Affine ownership or Data Plane escape violation: " irr-str)
+                  "Replace raw heap references crossing Data Plane -> Control Plane boundary with immediate values or explicit deep copies. (fix-hint: (copy-or-return-immediate))")
+                (error "[AFFINE-ERROR] [SYNAPSE-AFFINE-003] Affine type check failed" validation)))))
           (else
            ;; Validation passed: perform transformation with automatic RAII drop
            (let* ((body-r (transform-affine-expr-internal body init-env sig-env))

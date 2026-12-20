@@ -93,6 +93,10 @@ FRONTEND_DESUGAR_PASSES = src/frontends/scheme/frontend_lang.scm \
                           src/frontends/scheme/029_desugar_dynamic.scm \
                           src/frontends/scheme/030_desugar.scm \
                           src/frontends/scheme/040_analysis.scm \
+                          lib/proteus/synapse/passes/pass_helpers.scm \
+                          lib/proteus/synapse/passes/pass_split_planes.scm \
+                          lib/proteus/synapse/passes/pass_check_affine.scm \
+                          lib/proteus/synapse/passes/pass_fbip.scm \
                           lib/proteus/synapse/passes/pass_inject_safepoints.scm
 
 FRONTEND_OPT_PASSES = src/frontends/scheme/050_cp0.scm \

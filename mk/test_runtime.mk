@@ -236,28 +236,31 @@ test_concurrency_stress: test_concurrency
 
 test_pass_split_planes: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) lib/proteus/synapse/passes/pass_helpers.scm lib/proteus/synapse/passes/pass_split_planes.scm $(ROOT_DIR)/tests/concurrency/test_pass_split_planes.scm > build/test_pass_split_planes_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) $(ROOT_DIR)/tests/concurrency/test_pass_split_planes.scm > build/test_pass_split_planes_runner.scm
 	@$(RUN_SCHEME) build/test_pass_split_planes_runner.scm
 
 test_pass_check_affine: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) lib/proteus/synapse/passes/pass_helpers.scm lib/proteus/synapse/passes/pass_split_planes.scm lib/proteus/synapse/passes/pass_check_affine.scm $(ROOT_DIR)/tests/concurrency/test_pass_check_affine.scm > build/test_pass_check_affine_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) $(ROOT_DIR)/tests/concurrency/test_pass_check_affine.scm > build/test_pass_check_affine_runner.scm
 	@$(RUN_SCHEME) build/test_pass_check_affine_runner.scm
 
 test_pass_fbip: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) lib/proteus/synapse/passes/pass_helpers.scm lib/proteus/synapse/passes/pass_split_planes.scm lib/proteus/synapse/passes/pass_check_affine.scm lib/proteus/synapse/passes/pass_fbip.scm $(ROOT_DIR)/tests/concurrency/test_pass_fbip.scm > build/test_pass_fbip_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) $(ROOT_DIR)/tests/concurrency/test_pass_fbip.scm > build/test_pass_fbip_runner.scm
 	@$(RUN_SCHEME) build/test_pass_fbip_runner.scm
 
 test_pass_inline_hotpath: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) lib/proteus/synapse/passes/pass_helpers.scm lib/proteus/synapse/passes/pass_split_planes.scm lib/proteus/synapse/passes/pass_check_affine.scm lib/proteus/synapse/passes/pass_fbip.scm lib/proteus/synapse/passes/pass_inline_hotpath.scm lib/proteus/synapse/passes/pass_inject_safepoints.scm $(ROOT_DIR)/tests/concurrency/test_pass_inline_hotpath.scm > build/test_pass_inline_hotpath_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) lib/proteus/synapse/passes/pass_inline_hotpath.scm $(ROOT_DIR)/tests/concurrency/test_pass_inline_hotpath.scm > build/test_pass_inline_hotpath_runner.scm
 	@$(RUN_SCHEME) build/test_pass_inline_hotpath_runner.scm
 
 test_pass_inject_safepoints: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) lib/proteus/synapse/passes/pass_helpers.scm lib/proteus/synapse/passes/pass_split_planes.scm lib/proteus/synapse/passes/pass_check_affine.scm lib/proteus/synapse/passes/pass_fbip.scm lib/proteus/synapse/passes/pass_inline_hotpath.scm lib/proteus/synapse/passes/pass_inject_safepoints.scm $(ROOT_DIR)/tests/concurrency/test_pass_inject_safepoints.scm > build/test_pass_inject_safepoints_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) lib/proteus/synapse/passes/pass_inline_hotpath.scm $(ROOT_DIR)/tests/concurrency/test_pass_inject_safepoints.scm > build/test_pass_inject_safepoints_runner.scm
 	@$(RUN_SCHEME) build/test_pass_inject_safepoints_runner.scm
+
+test_synapse_dual_plane_e2e: bin/proteus build/proteus-modular compiler build/proteus_stdlib_gc.o
+	@bash tests/concurrency/test_synapse_dual_plane_e2e.sh
 
 
 

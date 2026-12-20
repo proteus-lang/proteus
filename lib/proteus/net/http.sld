@@ -30,6 +30,7 @@
     (scheme process-context)
     (scheme json)
     (srfi 19)
+    (srfi 106)
     (srfi 207)
     (proteus net tcp))
   (include "http_impl.scm"))

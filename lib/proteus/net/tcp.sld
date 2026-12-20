@@ -7,8 +7,14 @@
 (define-library (proteus net tcp)
   (export
     tcp-active-connections
+    tcp-inc-active!
+    tcp-dec-active!
+    tcp-print-listening!
+    tcp-parse-cli-args
     tcp-send-all
+    tcp-send-range
     tcp-recv
+    tcp-recv-into!
     tcp-for-each-chunk
     tcp-pipe!
     tcp-serve-seq

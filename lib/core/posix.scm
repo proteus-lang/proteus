@@ -239,6 +239,19 @@
           (cons sec nsec))
         (cons 0 0))))
 
+;; Zero-alloc CLOCK_REALTIME seconds helper for Synapse Data Plane (#1139)
+(define *clock-rt-ts-cell* (cons 0 0))
+
+(define (sys-clock-realtime-sec)
+  (let* ((ptr (%ptr-untag *clock-rt-ts-cell*))
+         (ret (%to-fixnum (%raw-syscall (%to-raw *sys-clock-gettime*) 0 ptr 0 0 0 0))))
+    (if (= ret 0)
+        (let ((sec (%to-fixnum (%raw-load ptr 0))))
+          (%raw-store! ptr 0 0)
+          (%raw-store! ptr 8 0)
+          sec)
+        0)))
+
 ;; R7RS §6.14 System interface: Time procedures
 (define (current-second)
   (inexact (car (sys-clock-gettime-realtime))))

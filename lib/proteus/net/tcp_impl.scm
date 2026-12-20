@@ -26,6 +26,11 @@
   (let ((rem (- (car *tcp-active-conns*) 1)))
     (set-car! *tcp-active-conns* (if (< rem 0) 0 rem))))
 
+(define (tcp-inc-active!) (%tcp-inc-active!))
+(define (tcp-dec-active!) (%tcp-dec-active!))
+(define (tcp-print-listening! actual-port) (%tcp-print-listening! actual-port))
+(define (tcp-parse-cli-args) (%tcp-parse-cli-args))
+
 (define (tcp-send-all peer bv)
   (let ((total (bytevector-length bv)))
     (if (= total 0)
@@ -39,8 +44,14 @@
                     sent
                     (loop (+ sent n)))))))))
 
+(define (tcp-send-range peer bv offset len)
+  (socket-send-range peer bv offset len))
+
 (define (tcp-recv peer size)
   (socket-recv peer size))
+
+(define (tcp-recv-into! peer buf offset maxlen)
+  (socket-recv-into! peer buf offset maxlen))
 
 (define (tcp-for-each-chunk peer proc)
   (guard (ex (else #f))
