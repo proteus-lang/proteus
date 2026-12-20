@@ -534,6 +534,12 @@ test_mini_rules_e2e: bin/proteus bin/proteus-cng bin/proteus-vm bin/proteus-cc c
 	@echo "=== Running mini_rules E2E & Unified CLI Suite (#1135) ==="
 	@bash tests/workbench/test_mini_rules_e2e.sh
 
+verify_public_claims:
+	@$(PYTHON) scripts/verify_public_claims.py --check
+
+sync_public_claims:
+	@$(PYTHON) scripts/verify_public_claims.py --sync
+
 test_workbench_dwarf: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_workbench_dwarf.scm > build/test_workbench_dwarf_runner.scm

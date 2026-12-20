@@ -1,104 +1,120 @@
 # Proteus
 
-**Proteus** is a self-hosting, homoiconic meta-compiler and language workbench (`https://proteus-lang.org` / `https://github.com/proteus-lang/proteus`). Built around a single S-expression core, Proteus adapts dynamically across stages (`Now` / `Later`) into an R7RS interpreter, a meta-tracing JIT, a zero-libc AOT native compiler (`x86-64`, `aarch64`, Portable C99), and a Direct Cogen compiler generator.
+**Proteus** is a self-hosting, homoiconic **Verified Meta-Compiler & Language Workbench** (`https://proteus-lang.org` / `https://github.com/proteus-lang/proteus`). Built around a single S-expression core, Proteus turns declarative PEG grammars and stage-polymorphic evaluators (`Now` / `Later`) into **Zero-libc AOT native ELF64 binaries**, **portable C99 code**, and **verified concurrent runtimes** — with zero external LLVM/Z3/Lean dependencies.
+
+```text
+PEG + Staged Evaluator  →  Direct Cogen  →  Nanopass + Axiom  →  Zero-libc ELF / C99 / Synapse
+```
 
 - **License**: [MIT License](LICENSE)
 - **Website**: https://proteus-lang.org
 - **Repository**: https://github.com/proteus-lang/proteus
+- **Start Here**: [30-Min Verified DSL Tutorial (`guide_dsl_workbench.md`)](docs/guide_dsl_workbench.md) | [Flagship Example (`examples/dsl/mini_rules/`)](examples/dsl/mini_rules/) | [Verified Manifest (`VERIFIED_MANIFEST.md`)](benchmarks/VERIFIED_MANIFEST.md)
 - **Contributing / Security**: [CONTRIBUTING.md](CONTRIBUTING.md) | [SECURITY.md](SECURITY.md)
 - **Technical Reference**: [docs/README.md](docs/README.md) | [Document Ledger (MNG-01)](docs/processes/MNG-01-document_ledger.md)
-  - [Pipeline & Nanopass Architecture](docs/spec_pipeline.md)
-  - [Nanopass Language Specification](docs/spec_nanopass.md)
-  - [Canonical LIR Specification](docs/spec_lir.md)
-  - [First-Class Continuations & `dynamic-wind`](docs/spec_continuations_and_unwind.md)
-  - [GC & Memory Model](docs/spec_gc_and_memory.md)
-  - [Backend & Code Generation](docs/spec_backend.md)
-  - [Portable Cross-Platform Build Guide](docs/guide_portable_build.md)
-  - [Testing & Verification Guide](docs/guide_testing.md)
-  - [3-Stage Bootstrap & Fixed-Point Verification](docs/guide_bootstrap.md)
-  - [R7RS Compliance Reference](docs/ref_r7rs_compliance.md)
+  - [Verified Language Workbench Architecture (`DSN-33-25`)](docs/designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [Pipeline & Nanopass Architecture](docs/spec_pipeline.md) | [Nanopass Language Spec](docs/spec_nanopass.md) | [Canonical LIR Spec](docs/spec_lir.md)
+  - [First-Class Continuations & `dynamic-wind`](docs/spec_continuations_and_unwind.md) | [GC & Memory Model](docs/spec_gc_and_memory.md) | [Backend & Codegen](docs/spec_backend.md)
+  - [3-Stage Bootstrap](docs/guide_bootstrap.md) | [Testing Guide](docs/guide_testing.md) | [Portable Build](docs/guide_portable_build.md) | [R7RS Compliance](docs/ref_r7rs_compliance.md)
 
 ---
 
-## 1. CLI Binaries & R7RS Libraries
+## 1. 60-Second Language Workbench Demo (`examples/dsl/mini_rules/`)
 
-| Binary / Library | Role |
+Define an HTTP/TCP integer packet-filter rule language in ~20 lines of PEG and ~40 lines of staged evaluator, collapse the interpreter via Direct Cogen, and emit a standalone Zero-libc ELF64 binary (exit codes: `0 = ALLOW`, `1 = DROP`, `2 = ALERT`):
+
+```bash
+# 1. Interpret at Now stage (expected exit=2 ALERT)
+./bin/proteus run examples/dsl/mini_rules/rules_interp.scm \
+  --grammar examples/dsl/mini_rules/rules.peg \
+  --input examples/dsl/mini_rules/sample.rules \
+  -- 503 250 443 1; echo "Now exit=$?"
+
+# 2. Derive Tower-Collapsed residual code via Direct Cogen (1st Futamura)
+./bin/proteus cogen examples/dsl/mini_rules/rules_interp.scm \
+  --grammar examples/dsl/mini_rules/rules.peg \
+  --input examples/dsl/mini_rules/sample.rules \
+  -o build/mini_rules_compiled.scm
+
+# 3. Compile to standalone Zero-libc ELF64 & execute
+./bin/proteus build build/mini_rules_compiled.scm -o build/mini_rules_bin
+./build/mini_rules_bin 503 250 443 1; echo "ALERT=$?"   # 2
+./build/mini_rules_bin 200 50 22 1;   echo "DROP=$?"    # 1
+./build/mini_rules_bin 200 50 443 1;  echo "ALLOW=$?"   # 0
+```
+
+See [docs/guide_dsl_workbench.md](docs/guide_dsl_workbench.md) for the full 30-minute walkthrough and [src/workbench/examples/cti_ql.scm](src/workbench/examples/cti_ql.scm) for an advanced example.
+
+---
+
+## 2. Unified `proteus` CLI & Core Libraries
+
+| Command / Library | Role |
 | :--- | :--- |
-| **`bin/proteus`** | Unified meta-compiler & tiered/tracing JIT runtime driver |
-| **`bin/proteus-cng`** | Symlink alias to `bin/proteus` defaulting to `--mode=cng` (in-memory compile-and-go) |
-| **`bin/proteus-vm`** | Standalone 32-instruction verified bytecode VM |
-| **`bin/proteus-cc`** | Native AOT C99 compiler driver |
-| **`bin/proteus-cogen`** | Direct Cogen standalone compiler generator (`src/workbench/`) |
-| **`(proteus synapse ...)`** | Parallel actor/channel/scheduler runtime & affine/FBIP passes (`lib/proteus/synapse/`) |
-| **`(proteus axiom ...)`** | Built-in formal verification kernel, equivalence checker & tactics (`lib/proteus/axiom/`) |
+| **`proteus run [opts] <file>`** | Execute Scheme / DSL evaluators (default tiered JIT/VM/CNG) |
+| **`proteus build [opts] <file> -o <out>`** | Compile Scheme / LIR to standalone Zero-libc ELF64 (default `--target=elf`) |
+| **`proteus cogen [opts]`** | Direct Cogen: derive specialized residual code (1st Futamura) or compiler CLI (2nd) |
+| **`proteus verify [opts]`** | Run Self-SAST / Axiom equivalence / proof verification gates |
+| **`proteus cc [opts]`** | Native AOT C99 compiler (`proteus-cc`) |
+| **`proteus export [opts]`** | Export portable C99 artifacts (default `--target=c`) |
+| **`(proteus workbench)`** | Stage-polymorphic `Now`/`Later` primitives, guest frames, PEG & dual-span diagnostics |
+| **`(proteus axiom ...)`** | Built-in formal verification kernel, BV solver, equivalence checker & zero-byte theorem erasure |
+| **`(proteus synapse ...)`** | Parallel actor/channel/scheduler runtime & affine/FBIP passes |
+
+*Backward Compatibility*: Individual binaries (`bin/proteus-cng`, `bin/proteus-vm`, `bin/proteus-cc`, `bin/proteus-cogen`, `build/proteus-modular`) and direct flags (`proteus -e '...'`) remain 100% supported.
 
 ---
 
-## 2. Prerequisites & Quick Start
+## 3. Proven Foundation (Verified Evidence)
+
+All headline reliability and performance claims are tracked with reproduction commands in [benchmarks/VERIFIED_MANIFEST.md](benchmarks/VERIFIED_MANIFEST.md) and checked by `python3 scripts/verify_public_claims.py --check`.
+
+| Metric | Verified Result | Source / Reproduction |
+| :--- | :--- | :--- |
+| **R7RS-small Conformance** | **923 / 923 PASS** (JIT / CNG / Pure-AOT / VM) | `make test_r7rs_jit_cng` |
+| **3-Stage Self-Hosting** | **`Stage 2 == Stage 3` bit-exact** (14 modules + stdlib + ELF) | `./bootstrap.sh` |
+| **Real-World C99 (`proteus-cc`)** | Unmodified **Lua 5.4.7 (33 TUs) + musl-1.2.5** → `393,768 B` static ELF (`all.lua` 171/171 & `big.lua` PASS) | `benchmarks/BASELINE.md` §16 / `make test_lua_e2e` |
+| **Zero-libc AOT ELF** | **`11,400 B`** freestanding x86-64 ELF (`fib(30)` `1.81 ms`, `loop(10M)` `0.31 ms`) | `benchmarks/baselines/latest.json` |
+| **Synapse Concurrency** | **`3.61M tasks/s`**, **`14.97M msgs/s`** AOT channel throughput (`66 ns/pair`) | `docs/benchmarks/concurrency_evaluation.md` |
+
+---
+
+## 4. Prerequisites, Build & Bootstrap Seed Transparency (`bin/proteus-boot`)
 
 **Prerequisites (Linux x86-64)**: `gcc`, `binutils` (`as`, `ld`, `objcopy`, `strip`), `python3`, and optional `gosh` (Gauche, required only when bootstrapping from scratch via `--with-gosh`).
 
 ```bash
-# Build unified runtime binaries (bin/proteus, bin/proteus-cng, bin/proteus-vm)
-make -j4 jit cng vm
-
-# Run 3-stage self-hosting bootstrap & verify Stage 2 == Stage 3 bit-exact fixed point
-./bootstrap.sh
-
-# Run fast verification suite
-make test_fast
-
-# Run R7RS first-class continuations & dynamic-wind tests
-make test_call_cc
-
-# Run Portable C backend tests
-make test_c
-
-# Run 42 demo (x86-64 native / C backend)
-make run_42
-make run_c_42
+make -j4 jit cng vm        # Build bin/proteus, bin/proteus-cng, bin/proteus-vm
+./bootstrap.sh             # 3-stage self-hosting fixed-point verification (Stage 2 == Stage 3)
+make test_mini_rules_e2e   # Verify mini_rules DSL workflow & unified CLI parity
+make test_fast             # Run fast verification suite
+make verify_public_claims  # Verify published hashes, metrics, and relative links
 ```
 
----
-
-## 3. Bootstrap Seed Transparency (`bin/proteus-boot`)
-
-Proteus currently includes a pre-built bootstrap seed (`bin/proteus-boot`, SHA-256: `8544465a3b45f1f275fdf8220baf8867a7c2fc458820bf159ed16e5a7a4d3b40`) for convenience on hosts without Gauche installed.
+Proteus currently includes a pre-built bootstrap seed (`bin/proteus-boot`, SHA-256: `62c460fe45ff426853f5523a101ce67552d84edadd7d338bf865f6153da25f0e`) for convenience on hosts without Gauche installed.
 
 - **Build without trusting the pre-built seed**:
   ```bash
   rm -f bin/proteus-boot
   ./bootstrap.sh --with-gosh
   ```
-- **CI Artifact & Future Removal Roadmap**: `.github/workflows/ci.yml` regenerates `proteus-boot` and `proteus-boot.sha256` from source via 3-stage fixed-point bootstrap as CI artifacts; future releases aim to remove the checked-in binary completely. See [SECURITY.md](SECURITY.md) and [docs/guide_bootstrap.md](docs/guide_bootstrap.md) for details.
+- **CI Artifact & Future Removal Roadmap**: `.github/workflows/ci.yml` regenerates `proteus-boot` and `proteus-boot.sha256` from source via 3-stage fixed-point bootstrap as CI artifacts; future releases aim to remove the checked-in binary completely. See [SECURITY.md](SECURITY.md), [benchmarks/VERIFIED_MANIFEST.md](benchmarks/VERIFIED_MANIFEST.md), and [docs/guide_bootstrap.md](docs/guide_bootstrap.md).
 
 ---
 
-## 4. Repository Layout
+## 5. Repository Layout
 
 ```text
 proteus/
-├── src/
-│   ├── core/          ; Nanopass framework, SAST, pass manager, verifier, verify/
-│   ├── frontends/
-│   │   ├── scheme/    ; R7RS reader, macro expander, desugaring, CP0, ANF, closure conversion
-│   │   └── c99/       ; C99 preprocessor, PEG parser, semantic analyzer, MIR/LIR lowering
-│   ├── lir/           ; Low-level IR passes, SSA, register allocation, peephole optimizations
-│   ├── backends/      ; Target codegen (common/, x86_64/, aarch64/, c/) & ELF64 assembler/linker
-│   ├── jit/           ; Meta-tracing JIT, partial evaluation, virtuals, W^X code buffer
-│   ├── vm/            ; Bytecode ISA, verifier, compiler, VM, and LIR reference interpreter
-│   ├── driver/        ; Unified CLI drivers (proteus, proteus-cng, proteus-vm, proteus-cc) & entries/
-│   ├── runtime/       ; C99 fast runtime & Synapse concurrency runtime (arena, channel, scheduler)
-│   ├── axiom/         ; Built-in formal verification kernel (equiv, BV solver, symexec, audit)
-│   ├── workbench/     ; Direct Cogen, dual source spans, DWARF emission, language workbench
-│   └── peg/           ; PEG parser generator, direct-style emitter, fuzzer & grammars/
-├── lib/               ; R7RS libraries (scheme/, srfi/, proteus/) & core/ implementations
-├── tests/             ; Domain-structured test suites (c99/, r7rs/, srfi/, lir/, backend/, ...) & runners/
-├── benchmarks/        ; Native AOT/JIT and concurrency benchmark suites
-├── scripts/           ; Build, linting, codegen, shard runner, and cross-test helpers
+├── src/               ; Compiler, frontends (scheme/, c99/), lir/, backends/, jit/, vm/, driver/, runtime/, axiom/, workbench/, peg/
+├── lib/               ; R7RS libraries (scheme/, srfi/, proteus/{workbench,axiom,synapse,net}/) & core/
+├── examples/          ; Flagship DSL tutorial (dsl/mini_rules/) & TCP/HTTP Dual Execution servers (tcp/, http/)
+├── tests/             ; Domain-structured test suites (workbench/, axiom/, c99/, r7rs/, srfi/, lir/, backend/, ...) & runners/
+├── benchmarks/        ; VERIFIED_MANIFEST.md, BASELINE.md, baselines/latest.json & benchmark harnesses
+├── scripts/           ; verify_public_claims.py, verify_pages_site.py, lint_sexpr.scm & codegen helpers
 ├── tools/             ; Standalone developer utilities (macro loader, differential tester)
 ├── mk/                ; Modular Makefile definitions included by root Makefile
-├── docs/              ; Specifications, guides, designs, and issue ledger (issues/closed/<bucket>/)
+├── docs/              ; Specifications, guide_dsl_workbench.md, DSN-33-25, MNG-01, and issue ledger
 ├── site/              ; Static GitHub Pages landing site (deployed via .github/workflows/pages.yml)
 ├── bin/               ; Compiled CLI binaries & bootstrap seed (bin/proteus-boot)
 ├── build/             ; Generated build artifacts & unified compiler (build/compiler.scm)

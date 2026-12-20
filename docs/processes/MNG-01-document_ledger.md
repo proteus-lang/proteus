@@ -105,6 +105,7 @@
 | **`lua_547_build_phase_profile.md`** (Lua 5.4.7 ビルドプロファイル) | [benchmarks/lua_547_build_phase_profile.md](../benchmarks/lua_547_build_phase_profile.md) | BENCH (ビルド時間分析) | `lua_547_build_phase_profile.json`, `profile_lua_build.scm` | STR, PLC, DBA | STR | C99 ドライバ性能プロファイル更新時 |
 | **`benchmarks/README.md`** (ベンチマーク・回帰検証手順) | [../../benchmarks/README.md](../../benchmarks/README.md) | BENCH (運用手引) | `benchmark_c_vs_x86.scm`, `verify_regression.scm` | STR, QA, SM | STR, QA | ベンチマークスクリプト・統計検証改訂時 |
 | **`benchmarks/BASELINE.md`** (正典性能ベースライン) | [../../benchmarks/BASELINE.md](../../benchmarks/BASELINE.md) | BENCH (公式基準記録) | `benchmarks/baselines/canonical_baseline.json` | STR, QA, DBA | STR | ベースライン再確立（`make bench_baseline`）時 |
+| **`benchmarks/VERIFIED_MANIFEST.md`** (再現可能検証マニフェスト) | [../../benchmarks/VERIFIED_MANIFEST.md](../../benchmarks/VERIFIED_MANIFEST.md) | BENCH (公開主張・ハッシュ照合) | `scripts/verify_public_claims.py` | AUD, SEC, STR, 外部利用者 | AUD, STR | シード更新・公開ベンチマーク同期時 |
 
 ---
 

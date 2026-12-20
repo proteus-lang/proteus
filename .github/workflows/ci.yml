@@ -30,6 +30,8 @@ jobs:
       - name: Static, R7RS Traceability, Regression & Pre-Commit Gates
         run: |
           make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability test_verify_regression
+          python3 scripts/verify_public_claims.py --check
+          python3 scripts/verify_pages_site.py
           bash .githooks/pre-commit
 
       - name: 3-Stage Self-Hosting Bootstrap & Bit-Exact Fixed Point
