@@ -52,6 +52,9 @@
 | **1174** | SRFI 89 省略可能位置引数・名前付き引数構文（`define*` / `lambda*`）の実装 | Feature | New | [1174-implement-srfi-89-optional-positional-and-named-parameters.md](1174-implement-srfi-89-optional-positional-and-named-parameters.md) |
 | **1176** | SRFI 216 SICP 演習前提機能（`runtime` / `parallel-execute` / `stream` 等）の完全実装 | Feature | New | [1176-implement-srfi-216-sicp-prerequisites.md](1176-implement-srfi-216-sicp-prerequisites.md) |
 | **1180** | 数値タワー・Reader/Printer・Nanopass/LIR・Synapse 横断プロパティベーステストスイートの本格展開 | Feature | In Progress | [1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md](1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md) |
+| **1182** | `PROTEUS_STD_LIBS` の最小カーネル層／拡張標準層 2 層分割によるコンパイラ ＆ 3-Stage Bootstrap ビルド軽量化 | Feature | In Progress | [1182-split-proteus-std-libs-into-minimal-kernel-and-extra-layers.md](1182-split-proteus-std-libs-into-minimal-kernel-and-extra-layers.md) |
+| **1183** | x86-64 バックエンド関数単位セクション出力（`-ffunction-sections` 相当）＆ 初期化分離による `--gc-sections` リンク時 Tree-Shaking 実効化 | Feature | New | [1183-enable-per-function-text-sections-and-gc-sections-tree-shaking.md](1183-enable-per-function-text-sections-and-gc-sections-tree-shaking.md) |
+| **1184** | `bin/proteus` 統合インタプリタのモジュラー分割ビルド化 ＆ ライブラリ埋め込みプロファイル（`minimal` / `standard` / `full`）導入 | Feature | New | [1184-modularize-proteus-interpreter-build-and-add-lib-profiles.md](1184-modularize-proteus-interpreter-build-and-add-lib-profiles.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
