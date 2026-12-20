@@ -9,7 +9,7 @@ ID: 1179
 
 ## 1. 概要 / Summary
 
-Phase P2a として、厳格な標準準拠層 `(srfi 252)`（[Issue #1178](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)）から明確に分離された **実戦プロパティベーステスト拡張層 `(proteus property)`** を新設し、Proteus 既存の縮小器・PEG ファザー資産を統合する。
+Phase P2a として、厳格な標準準拠層 `(srfi 252)`（[Issue #1178](closed/1000-1499/1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)）から明確に分離された **実戦プロパティベーステスト拡張層 `(proteus property)`** を新設し、Proteus 既存の縮小器・PEG ファザー資産を統合する。
 
 - **`(proteus property)` ライブラリ新設**:
   - `(srfi 252)` 公式全 31 シンボルを re-export しつつ、Proteus 独自の実戦 API を提供:
@@ -32,7 +32,7 @@ Phase P2a として、厳格な標準準拠層 `(srfi 252)`（[Issue #1178](1178
   - [テストおよび検証ガイド](../guide_testing.md)
   - [Issue #1175: SRFI 194 乱数データジェネレータの実装](closed/1000-1499/1175-implement-srfi-194-random-data-generators.md)（完了済）
   - [Issue #1177: SRFI 252 致命的バグ修正・SRFI 64 ランナー整合・(import (srfi 252)) ロード破綻修復](closed/1000-1499/1177-fix-srfi-252-critical-bugs-srfi64-integration-and-import.md)（完了済）
-  - [Issue #1178: SRFI 252 公式全 31 エクスポート完全準拠化](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)（前提依存）
+  - [Issue #1178: SRFI 252 公式全 31 エクスポート完全準拠化](closed/1000-1499/1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)（完了済・前提依存）
   - [Issue #1180: 数値タワー・Reader/Printer・Nanopass/LIR・Synapse 横断 PBT 展開](1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md)（後続）
 
 ---

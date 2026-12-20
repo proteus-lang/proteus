@@ -7,10 +7,10 @@ PROTEUS_STD_LIBS = lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm 
                  lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm \
                  lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm \
                  lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm \
-                 lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/check.scm lib/core/property.scm lib/core/gc.scm lib/core/eval.scm \
+                 lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/check.scm lib/core/gc.scm lib/core/eval.scm \
                  $(PROTEUS_RUNTIME_LIBS)
 
-PROTEUS_LARGE_LIBS = lib/core/set.scm lib/core/stream.scm lib/core/generator.scm lib/core/list-queue.scm lib/core/lseq.scm lib/core/charset.scm lib/core/mapping.scm lib/core/ilist.scm lib/core/ideque.scm lib/core/rlist.scm lib/core/text.scm lib/core/fixnum.scm lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm lib/core/show_unicode.scm lib/core/homovector.scm lib/core/maybe.scm lib/core/json.scm lib/core/regex.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/random_gen.scm lib/core/green_thread.scm
+PROTEUS_LARGE_LIBS = lib/core/set.scm lib/core/stream.scm lib/core/generator.scm lib/core/list-queue.scm lib/core/lseq.scm lib/core/charset.scm lib/core/mapping.scm lib/core/ilist.scm lib/core/ideque.scm lib/core/rlist.scm lib/core/text.scm lib/core/fixnum.scm lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm lib/core/show_unicode.scm lib/core/homovector.scm lib/core/maybe.scm lib/core/json.scm lib/core/regex.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/green_thread.scm
 
 PROTEUS_NET_LIBS = lib/proteus/net/tcp_impl.scm lib/proteus/net/http_impl.scm
 

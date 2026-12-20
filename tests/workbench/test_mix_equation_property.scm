@@ -13,13 +13,16 @@
 
 (test-begin "SRFI 252 Property Tests for Futamura mix Equation (#1049)")
 
-(property-random-seed-set! 20261049)
+(random-source-pseudo-randomize! default-random-source 2026 1049)
+
+(define (%mix-rand lo hi)
+  ((make-random-integer-generator lo (+ hi 1))))
 
 (define %mix-int-gen (exact-integer-generator -10 10))
-(define (%mix-small-nonneg-gen) (%property-random-range 0 6))
+(define (%mix-small-nonneg-gen) (%mix-rand 0 6))
 
 (define (%mix-pick vec)
-  (vector-ref vec (%property-random-range 0 (- (vector-length vec) 1))))
+  (vector-ref vec (%mix-rand 0 (- (vector-length vec) 1))))
 
 (define (%mix-tree-contains-any? expr syms)
   (cond
@@ -39,7 +42,7 @@
     (if (and conformed? no-stage-leak? (equal? direct res-val))
         #t
         (begin
-          (display "[MIX-PROP-MISMATCH] seed=") (display (property-random-seed-get)) (newline)
+          (display "[MIX-PROP-MISMATCH] random-state=") (write (random-source-state-ref default-random-source)) (newline)
           (display "  prog=") (write prog) (newline)
           (display "  static-env=") (write static-env) (newline)
           (display "  dyn-env=") (write dyn-env) (newline)
@@ -52,7 +55,7 @@
 ;;; Family 1: Random Arithmetic & Conditional Expression Trees (30 trials)
 ;;; -----------------------------------------------------------------------
 (define (%gen-arith-atom)
-  (let ((k (%property-random-range 0 5)))
+  (let ((k (%mix-rand 0 5)))
     (cond
       ((= k 0) 's1)
       ((= k 1) 's2)
@@ -63,7 +66,7 @@
 (define (%gen-arith-expr depth)
   (if (<= depth 0)
       (%gen-arith-atom)
-      (let ((choice (%property-random-range 0 4)))
+      (let ((choice (%mix-rand 0 4)))
         (if (= choice 4)
             (let ((cmp (%mix-pick '#(< = >)))
                   (l (%gen-arith-atom))
@@ -103,7 +106,7 @@
 ;;; Family 3: `case` Multi-Branch Dispatch (25 trials)
 ;;; -----------------------------------------------------------------------
 (define (gen-case-dispatch-case)
-  (let* ((static-op? (= (%property-random-range 0 1) 0))
+  (let* ((static-op? (= (%mix-rand 0 1) 0))
          (op-choices '#(add sub mul fallback))
          (op-val (%mix-pick op-choices))
          (c1 (%mix-int-gen))
@@ -127,7 +130,7 @@
 ;;; Family 4: Bounded Named `let` Loops (25 trials)
 ;;; -----------------------------------------------------------------------
 (define (gen-named-let-case)
-  (let* ((static-trip? (= (%property-random-range 0 1) 0))
+  (let* ((static-trip? (= (%mix-rand 0 1) 0))
          (n-val (%mix-small-nonneg-gen))
          (step-k (%mix-int-gen))
          (prog
@@ -148,7 +151,7 @@
 ;;; Family 5: Bounded `letrec` Self & Mutual Recursion (25 trials)
 ;;; -----------------------------------------------------------------------
 (define (gen-letrec-case)
-  (let* ((static-k? (= (%property-random-range 0 1) 0))
+  (let* ((static-k? (= (%mix-rand 0 1) 0))
          (k-val (%mix-small-nonneg-gen))
          (mult-c (%mix-int-gen))
          (prog

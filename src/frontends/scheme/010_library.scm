@@ -32,7 +32,7 @@
        (or (and (eq? (car name) 'scheme)
                 (memq (cadr name) '(hash-table list comparator format sort bitwise box ephemeron)))
            (and (eq? (car name) 'srfi)
-                (memq (cadr name) '(1 28 48 64 69 95 111 124 125 128 132 151 252))))))
+                (memq (cadr name) '(1 28 48 64 69 95 111 124 125 128 132 151))))))
 
 ;;; Convert library name list e.g. (math matrix) to prefix string "math_matrix__"
 (define (library-name->prefix-str lib-name)

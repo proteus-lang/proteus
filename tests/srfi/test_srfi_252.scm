@@ -1,351 +1,456 @@
 ;;; =======================================================================
-;;; Proteus SRFI 252 Property Testing Test Suite
-;;; Conforms to DSN-33 Architecture Specification & Issues #821, #1177
+;;; Proteus SRFI 252 Property Testing Test Suite (Issues #821, #1177, #1178)
+;;; Verifies all 31 official exports, deterministic leading edge cases,
+;;; SRFI 194 random source integration, property-test-runner formatting,
+;;; test-runner-null silence, exact SRFI 64 counts, and Fail-Closed guards.
 ;;; =======================================================================
 
-;; Initialize deterministic PRNG seed for reproducible test run
-(property-random-seed-set! 42)
-
-(define (assert-true-252 msg cond-val)
+(define (assert-true msg cond-val)
   (if (not cond-val)
-      (error msg)))
+      (begin
+        (display "FAIL: ")
+        (display msg)
+        (newline)
+        (exit 1))))
 
-(define (assert-equal-252 msg expected actual)
+(define (assert-equal msg expected actual)
   (if (not (equal? expected actual))
-      (error msg expected actual)))
+      (begin
+        (display "FAIL: ")
+        (display msg)
+        (display "\n  expected: ")
+        (write expected)
+        (display "\n  actual:   ")
+        (write actual)
+        (newline)
+        (exit 1))))
 
-;; Helper: check that thunk raises an exception
-(define (assert-raises-252 msg thunk)
+(define (assert-eqv msg expected actual)
+  (if (not (eqv? expected actual))
+      (begin
+        (display "FAIL: ")
+        (display msg)
+        (display "\n  expected: ")
+        (write expected)
+        (display "\n  actual:   ")
+        (write actual)
+        (newline)
+        (exit 1))))
+
+(define (assert-raises msg thunk)
   (let ((raised? (guard (ex (else #t))
                    (thunk)
                    #f)))
-    (if (not raised?)
-        (error (string-append msg ": expected exception but returned normally")))))
+    (assert-true msg raised?)))
 
-;; -----------------------------------------------------------------------
-;; Test 1: Built-in Type Generators Basic Validation (all exported types)
-;; -----------------------------------------------------------------------
-(write-string "--- Test 1: Built-in Type Generators ---\n")
+(define (srfi252-test-take gen n)
+  (let loop ((i 0) (acc '()))
+    (if (< i n)
+        (loop (+ i 1) (cons (gen) acc))
+        (reverse acc))))
 
-(let ((b-gen (boolean-generator))
-      (c-gen (char-generator))
-      (s-gen (string-generator))
-      (sym-gen (symbol-generator))
-      (bv-gen (bytevector-generator))
-      (int-gen (exact-integer-generator -50 50))
-      (rat-gen (exact-rational-generator))
-      (cplx-gen (exact-complex-generator))
-      (ereal-gen (exact-real-generator))
-      (enum-gen (exact-number-generator))
-      (ireal-gen (inexact-real-generator))
-      (iint-gen (inexact-integer-generator))
-      (irat-gen (inexact-rational-generator))
-      (icplx-gen (inexact-complex-generator))
-      (inum-gen (inexact-number-generator))
-      (p-gen (pair-generator (exact-integer-generator 0 10) (boolean-generator)))
-      (lst-gen (list-generator (exact-integer-generator 0 10) 5))
-      (vec-gen (vector-generator (boolean-generator) 5))
-      (sx-gen (sexpr-generator 3)))
+(define (srfi252-test-all-satisfy? xs pred)
+  (let loop ((rest xs))
+    (cond
+      ((null? rest) #t)
+      ((pred (car rest)) (loop (cdr rest)))
+      (else #f))))
+
+(define (srfi252-test-string-contains? haystack needle)
+  (let ((hlen (string-length haystack))
+        (nlen (string-length needle)))
+    (let loop ((i 0))
+      (cond
+        ((> (+ i nlen) hlen) #f)
+        ((string=? (substring haystack i (+ i nlen)) needle) #t)
+        (else (loop (+ i 1)))))))
+
+;; Exact SRFI 64 check helper for standalone AOT test execution
+(define (%srfi252-assert-runner-counts msg r p f s xf xp)
+  (assert-equal (string-append msg " pass-count") p (test-runner-pass-count r))
+  (assert-equal (string-append msg " fail-count") f (test-runner-fail-count r))
+  (assert-equal (string-append msg " skip-count") s (test-runner-skip-count r))
+  (assert-equal (string-append msg " xfail-count") xf (test-runner-xfail-count r))
+  (assert-equal (string-append msg " xpass-count") xp (test-runner-xpass-count r)))
+
+;; ---------------------------------------------------------------------
+;; Test 1: All 31 Official Exports Present & Type Predicates
+;; ---------------------------------------------------------------------
+(display "--- Test 1: All 31 Official Exports & Type Predicates ---\n")
+(random-source-pseudo-randomize! default-random-source 2026 1178)
+
+(assert-true "all 31 symbols are procedures"
+  (srfi252-test-all-satisfy?
+   (list test-property test-property-expect-fail test-property-skip
+         test-property-error test-property-error-type property-test-runner
+         boolean-generator bytevector-generator char-generator string-generator
+         symbol-generator complex-generator integer-generator number-generator
+         rational-generator real-generator exact-complex-generator
+         exact-integer-complex-generator exact-integer-generator
+         exact-number-generator exact-rational-generator exact-real-generator
+         inexact-complex-generator inexact-integer-generator
+         inexact-number-generator inexact-rational-generator
+         inexact-real-generator list-generator-of pair-generator-of
+         procedure-generator-of vector-generator-of)
+   procedure?))
+
+(assert-true "property-test-runner returns runner" (test-runner? (property-test-runner)))
+
+;; Basic types
+(assert-true "boolean-generator produces booleans"
+  (srfi252-test-all-satisfy? (srfi252-test-take (boolean-generator) 40) boolean?))
+(assert-true "bytevector-generator produces bytevectors"
+  (srfi252-test-all-satisfy? (srfi252-test-take (bytevector-generator) 30) bytevector?))
+(assert-true "char-generator produces valid non-surrogate chars"
+  (srfi252-test-all-satisfy? (srfi252-test-take (char-generator) 60)
+                             (lambda (c)
+                               (and (char? c)
+                                    (let ((cp (char->integer c)))
+                                      (or (< cp #xD800) (> cp #xDFFF)))))))
+(assert-true "string-generator produces strings"
+  (srfi252-test-all-satisfy? (srfi252-test-take (string-generator) 30) string?))
+(assert-true "symbol-generator produces symbols"
+  (srfi252-test-all-satisfy? (srfi252-test-take (symbol-generator) 30) symbol?))
+
+;; Exact numeric types
+(assert-true "exact-integer-generator produces exact integers"
+  (srfi252-test-all-satisfy? (srfi252-test-take (exact-integer-generator) 50)
+                             (lambda (x) (and (integer? x) (exact? x)))))
+(assert-true "exact-integer-generator bounds strictly respected"
+  (srfi252-test-all-satisfy? (srfi252-test-take (exact-integer-generator 10 20) 200)
+                             (lambda (x) (and (integer? x) (exact? x) (>= x 10) (<= x 20)))))
+(assert-true "exact-rational-generator produces exact rationals"
+  (srfi252-test-all-satisfy? (srfi252-test-take (exact-rational-generator) 50)
+                             (lambda (x) (and (rational? x) (exact? x)))))
+(assert-true "exact-real-generator produces exact reals"
+  (srfi252-test-all-satisfy? (srfi252-test-take (exact-real-generator) 50)
+                             (lambda (x) (and (real? x) (exact? x)))))
+(assert-true "exact-integer-complex-generator produces exact Gaussian integers"
+  (srfi252-test-all-satisfy? (srfi252-test-take (exact-integer-complex-generator) 50)
+                             (lambda (z)
+                               (and (complex? z) (exact? z)
+                                    (integer? (real-part z)) (exact? (real-part z))
+                                    (integer? (imag-part z)) (exact? (imag-part z))))))
+(assert-true "exact-complex-generator produces exact complexes including non-integers"
+  (let ((xs (srfi252-test-take (exact-complex-generator) 60)))
+    (and (srfi252-test-all-satisfy? xs (lambda (z) (and (complex? z) (exact? z))))
+         (let loop ((rest xs))
+           (cond
+             ((null? rest) #f)
+             ((not (integer? (real-part (car rest)))) #t)
+             (else (loop (cdr rest))))))))
+(assert-true "exact-number-generator produces exact numbers"
+  (srfi252-test-all-satisfy? (srfi252-test-take (exact-number-generator) 50)
+                             (lambda (x) (and (number? x) (exact? x)))))
+
+;; Inexact numeric types
+(assert-true "inexact-integer-generator produces inexact integers"
+  (srfi252-test-all-satisfy? (srfi252-test-take (inexact-integer-generator) 50)
+                             (lambda (x) (and (integer? x) (inexact? x)))))
+(assert-true "inexact-rational-generator produces finite inexact rationals"
+  (srfi252-test-all-satisfy? (srfi252-test-take (inexact-rational-generator) 80)
+                             (lambda (x) (and (rational? x) (inexact? x) (finite? x)))))
+(assert-true "inexact-real-generator produces inexact reals"
+  (srfi252-test-all-satisfy? (srfi252-test-take (inexact-real-generator) 50)
+                             (lambda (x) (and (real? x) (inexact? x)))))
+(assert-true "inexact-complex-generator produces inexact complexes"
+  (srfi252-test-all-satisfy? (srfi252-test-take (inexact-complex-generator) 50)
+                             (lambda (z) (and (complex? z) (inexact? z)))))
+(assert-true "inexact-number-generator produces inexact numbers"
+  (srfi252-test-all-satisfy? (srfi252-test-take (inexact-number-generator) 50)
+                             (lambda (x) (and (number? x) (inexact? x)))))
+
+;; General numeric types
+(assert-true "integer-generator produces integers"
+  (srfi252-test-all-satisfy? (srfi252-test-take (integer-generator) 40) integer?))
+(assert-true "rational-generator produces rationals"
+  (srfi252-test-all-satisfy? (srfi252-test-take (rational-generator) 40) rational?))
+(assert-true "real-generator produces reals"
+  (srfi252-test-all-satisfy? (srfi252-test-take (real-generator) 40) real?))
+(assert-true "complex-generator produces complexes"
+  (srfi252-test-all-satisfy? (srfi252-test-take (complex-generator) 40) complex?))
+(assert-true "number-generator produces numbers"
+  (srfi252-test-all-satisfy? (srfi252-test-take (number-generator) 40) number?))
+
+;; Higher-order generators
+(assert-true "pair-generator-of 1-arg"
+  (let ((p ((pair-generator-of (boolean-generator)))))
+    (and (pair? p) (boolean? (car p)) (boolean? (cdr p)))))
+(assert-true "pair-generator-of 2-arg"
+  (let ((p ((pair-generator-of (boolean-generator) (exact-integer-generator 0 5)))))
+    (and (pair? p) (boolean? (car p)) (integer? (cdr p)) (>= (cdr p) 0) (<= (cdr p) 5))))
+(assert-true "procedure-generator-of returns arbitrary-arity proc"
+  (let ((f ((procedure-generator-of (lambda () 42)))))
+    (and (procedure? f) (= (f) 42) (= (f 1) 42) (= (f 1 2 3) 42))))
+(display "  [PASS] All 31 exports and generator types verified.\n")
+
+;; ---------------------------------------------------------------------
+;; Test 2: Deterministic Leading Edge Cases & Unclamped max-length
+;; ---------------------------------------------------------------------
+(display "--- Test 2: Leading Edge Cases & Unclamped max-length ---\n")
+(random-source-pseudo-randomize! default-random-source 7 13)
+
+(assert-equal "boolean edges" '(#t #f) (srfi252-test-take (boolean-generator) 2))
+(assert-equal "exact-integer first 3 edges" '(0 1 -1) (srfi252-test-take (exact-integer-generator) 3))
+(assert-equal "exact-integer fixnum/bignum edges"
+              '(0 1 -1 288230376151711743 -288230376151711744 288230376151711744 -288230376151711745)
+              (srfi252-test-take (exact-integer-generator) 7))
+(assert-equal "exact-rational edges" '(0 1 -1 1/2 -1/2) (srfi252-test-take (exact-rational-generator) 5))
+(assert-equal "list-generator-of edge" '() ((list-generator-of (boolean-generator) 10)))
+(assert-equal "vector-generator-of edge" '#() ((vector-generator-of (boolean-generator) 10)))
+(assert-equal "string-generator edge" "" ((string-generator)))
+(assert-equal "bytevector-generator edge" (make-bytevector 0) ((bytevector-generator)))
+(assert-equal "char-generator edge" #\null ((char-generator)))
+(assert-equal "symbol-generator edge" (string->symbol "") ((symbol-generator)))
+
+;; Inexact edge sequences checked with eqv? / predicates (-0.0 & +nan.0)
+(let ((ii (srfi252-test-take (inexact-integer-generator) 4)))
+  (assert-eqv "inexact-integer[0]" 0.0 (list-ref ii 0))
+  (assert-eqv "inexact-integer[1]" -0.0 (list-ref ii 1))
+  (assert-eqv "inexact-integer[2]" 1.0 (list-ref ii 2))
+  (assert-eqv "inexact-integer[3]" -1.0 (list-ref ii 3)))
+
+(let ((ir (srfi252-test-take (inexact-real-generator) 9)))
+  (assert-eqv "inexact-real[0]" 0.0 (list-ref ir 0))
+  (assert-eqv "inexact-real[1]" -0.0 (list-ref ir 1))
+  (assert-eqv "inexact-real[2]" 1.0 (list-ref ir 2))
+  (assert-eqv "inexact-real[3]" -1.0 (list-ref ir 3))
+  (assert-eqv "inexact-real[4]" 0.5 (list-ref ir 4))
+  (assert-eqv "inexact-real[5]" -0.5 (list-ref ir 5))
+  (assert-eqv "inexact-real[6]" +inf.0 (list-ref ir 6))
+  (assert-eqv "inexact-real[7]" -inf.0 (list-ref ir 7))
+  (assert-true "inexact-real[8] is NaN" (nan? (list-ref ir 8))))
+
+;; Verify max-length 32 hard clamp is removed
+(random-source-pseudo-randomize! default-random-source 99 101)
+(let ((lg (list-generator-of (boolean-generator) 200))
+      (saw-over-32? #f))
   (let loop ((i 0))
-    (if (< i 20)
-        (let ((b (b-gen))
-              (c (c-gen))
-              (s (s-gen))
-              (sym (sym-gen))
-              (bv (bv-gen))
-              (n (int-gen))
-              (q (rat-gen))
-              (z (cplx-gen))
-              (er (ereal-gen))
-              (en (enum-gen))
-              (ir (ireal-gen))
-              (ii (iint-gen))
-              (iq (irat-gen))
-              (iz (icplx-gen))
-              (in (inum-gen))
-              (pr (p-gen))
-              (lst (lst-gen))
-              (v (vec-gen))
-              (sx (sx-gen)))
-          (assert-true-252 "Expected boolean" (boolean? b))
-          (assert-true-252 "Expected char" (char? c))
-          (assert-true-252 "Expected string" (string? s))
-          (assert-true-252 "Expected symbol" (symbol? sym))
-          (assert-true-252 "Expected bytevector" (bytevector? bv))
-          (assert-true-252 "Expected exact integer" (and (exact? n) (integer? n)))
-          (assert-true-252 "Expected exact rational" (and (exact? q) (rational? q)))
-          (assert-true-252 "Expected exact complex" (and (exact? z) (complex? z)))
-          (assert-true-252 "Expected exact real" (and (exact? er) (real? er)))
-          (assert-true-252 "Expected exact number" (and (exact? en) (number? en)))
-          (assert-true-252 "Expected inexact real" (and (inexact? ir) (real? ir)))
-          (assert-true-252 "Expected inexact integer" (and (inexact? ii) (integer? ii)))
-          (assert-true-252 "Expected inexact rational" (and (inexact? iq) (rational? iq)))
-          (assert-true-252 "Expected inexact complex" (and (inexact? iz) (complex? iz)))
-          (assert-true-252 "Expected inexact number" (and (inexact? in) (number? in)))
-          (assert-true-252 "Expected pair" (pair? pr))
-          (assert-true-252 "Expected list" (list? lst))
-          (assert-true-252 "Expected vector" (vector? v))
-          (assert-true-252 "Expected sexpr atom/list" (or (symbol? sx) (integer? sx) (boolean? sx) (string? sx) (list? sx)))
-          (loop (+ i 1))))))
+    (if (< i 300)
+        (let* ((xs (lg))
+               (len (length xs)))
+          (assert-true "list-generator-of respects max-len 200" (<= len 200))
+          (if (> len 32) (set! saw-over-32? #t))
+          (loop (+ i 1)))))
+  (assert-true "list-generator-of yields length > 32 (no 32 clamp)" saw-over-32?))
 
-;; Strict bounds check for exact-integer-generator (regression for #1177: no out-of-range 0, 1, -1)
-(let ((pos-gen (exact-integer-generator 10 20))
-      (neg-gen (exact-integer-generator -50 -10)))
-  (let loop ((i 0))
-    (if (< i 250)
-        (let ((p (pos-gen))
-              (n (neg-gen)))
-          (if (or (< p 10) (> p 20))
-              (error "exact-integer-generator returned value outside [10, 20]" p))
-          (if (or (< n -50) (> n -10))
-              (error "exact-integer-generator returned value outside [-50, -10]" n))
-          (loop (+ i 1))))))
+;; Verify Fail-Closed max-length validation
+(assert-raises "list-generator-of rejects negative max-len"
+               (lambda () (list-generator-of (boolean-generator) -1)))
+(assert-raises "list-generator-of rejects inexact max-len"
+               (lambda () (list-generator-of (boolean-generator) 1.5)))
+(assert-raises "vector-generator-of rejects negative max-len"
+               (lambda () (vector-generator-of (boolean-generator) -1)))
+(assert-raises "string-generator rejects inexact max-len"
+               (lambda () (string-generator (char-generator) 2.5)))
+(assert-raises "bytevector-generator rejects negative max-len"
+               (lambda () (bytevector-generator -3)))
+(assert-raises "symbol-generator rejects inexact max-len"
+               (lambda () (symbol-generator 3.5)))
+(assert-raises "pair-generator-of rejects non-procedure"
+               (lambda () (pair-generator-of 123)))
+(assert-raises "procedure-generator-of rejects non-procedure"
+               (lambda () (procedure-generator-of 'nope)))
+(display "  [PASS] Edge cases, unclamped max-length, and Fail-Closed checks verified.\n")
 
-;; Seed get/set check
-(let ((saved (property-random-seed-set! 314159)))
-  (assert-equal-252 "property-random-seed-get matches set!" 314159 (property-random-seed-get))
-  (assert-equal-252 "property-random-seed-set! returns seed" 314159 saved))
+;; ---------------------------------------------------------------------
+;; Test 3: SRFI 194 Determinism, Task-Local Isolation & State Reproduction
+;; ---------------------------------------------------------------------
+(display "--- Test 3: SRFI 194 Determinism & State Reproduction ---\n")
+(let ((s1 (make-random-source))
+      (s2 (make-random-source)))
+  (random-source-pseudo-randomize! s1 42 77)
+  (random-source-pseudo-randomize! s2 42 77)
+  (let ((seq1 (with-random-source s1
+                (lambda () (srfi252-test-take (exact-integer-generator -1000 1000) 20))))
+        (seq2 (parameterize ((current-random-source s2))
+                (srfi252-test-take (exact-integer-generator -1000 1000) 20))))
+    (assert-equal "with-random-source == parameterize" seq1 seq2)))
 
-(assert-true-252 "property-test-runner returns test-runner" (test-runner? (property-test-runner)))
+;; Capture random-source-state from failing property and reproduce identical counterexample
+(let ((saved-alist (cons '() '()))
+      (prop (lambda (n) (< n 50))))
+  (let ((r (test-runner-null)))
+    (test-runner-on-test-end! r (lambda (rn) (set-car! saved-alist (test-result-alist rn))))
+    (let ((src (make-random-source)))
+      (random-source-pseudo-randomize! src 314 159)
+      (with-random-source src
+        (lambda ()
+          (test-with-runner r
+            (test-begin "capture-state")
+            (assert-true "prop fails"
+                         (not (test-property "lt-50" prop (list (exact-integer-generator 0 1000)) 500)))
+            (test-end "capture-state"))))))
+  (let* ((alist (car saved-alist))
+         (ce-pair (assq 'counterexample alist))
+         (st-pair (assq 'random-source-state alist))
+         (iter-pair (assq 'property-iteration alist))
+         (runs-pair (assq 'property-runs alist)))
+    (assert-true "counterexample recorded" (and ce-pair (pair? (cdr ce-pair))))
+    (assert-true "random-source-state recorded" (and st-pair (vector? (cdr st-pair))))
+    (assert-true "property-iteration recorded" (and iter-pair (integer? (cdr iter-pair))))
+    (assert-equal "property-runs recorded" 500 (cdr runs-pair))
+    (let ((src2 (make-random-source))
+          (saved-ce2 (cons '() '())))
+      (random-source-state-set! src2 (cdr st-pair))
+      (let ((r2 (test-runner-null)))
+        (test-runner-on-test-end! r2 (lambda (rn) (set-car! saved-ce2 (test-result-ref rn 'counterexample))))
+        (with-random-source src2
+          (lambda ()
+            (test-with-runner r2
+              (test-begin "replay-state")
+              (assert-true "replayed prop fails"
+                           (not (test-property "lt-50" prop (list (exact-integer-generator 0 1000)) 500)))
+              (test-end "replay-state")))))
+      (assert-equal "reproduced counterexample matches" (cdr ce-pair) (car saved-ce2)))))
+(display "  [PASS] Determinism, isolation, and random-source-state reproduction verified.\n")
 
-(write-string "  [PASS] All generator outputs, bounds, seed API, and runner valid.\n")
+;; ---------------------------------------------------------------------
+;; Test 4: property-test-runner Formatting & test-runner-null Silence
+;; ---------------------------------------------------------------------
+(display "--- Test 4: property-test-runner Formatting & Silence ---\n")
+(let ((out-port (open-output-string)))
+  (parameterize ((current-output-port out-port))
+    (let ((r (property-test-runner)))
+      (test-with-runner r
+        (test-begin "runner-format")
+        (test-property "must-fail" (lambda (x) #f) (list (boolean-generator)) 5)
+        (test-end "runner-format"))))
+  (let ((txt (get-output-string out-port)))
+    (assert-true "runner outputs failure header" (srfi252-test-string-contains? txt "Property test failed:"))
+    (assert-true "runner outputs Iteration" (srfi252-test-string-contains? txt "Iteration:"))
+    (assert-true "runner outputs Counterexample" (srfi252-test-string-contains? txt "Counterexample:"))
+    (assert-true "runner outputs Random state" (srfi252-test-string-contains? txt "Random state:"))))
 
-;; -----------------------------------------------------------------------
-;; Test 2: Mathematical Properties (Algebraic Invariants)
-;; -----------------------------------------------------------------------
-(write-string "--- Test 2: Mathematical Invariants ---\n")
+(let ((silent-port (open-output-string)))
+  (parameterize ((current-output-port silent-port))
+    (let ((r (test-runner-null)))
+      (test-with-runner r
+        (test-begin "runner-silent")
+        (test-property "silent-fail" (lambda (x) #f) (list (boolean-generator)) 5)
+        (test-property-expect-fail "silent-xpass" (lambda (x) #t) (list (boolean-generator)) 5)
+        (test-property-error "silent-err-fail" (lambda (x) #t) (list (boolean-generator)) 5)
+        (test-end "runner-silent"))))
+  (assert-equal "test-runner-null is completely silent" "" (get-output-string silent-port)))
+(display "  [PASS] property-test-runner formatting and test-runner-null silence verified.\n")
 
-(define prop-add-comm (lambda (a b) (= (+ a b) (+ b a))))
-(define prop-mul-comm (lambda (a b) (= (* a b) (* b a))))
-(define prop-add-assoc (lambda (a b c) (= (+ (+ a b) c) (+ a (+ b c)))))
-(define prop-distrib (lambda (a b c) (= (* a (+ b c)) (+ (* a b) (* a c)))))
-(define prop-identities (lambda (a) (and (= (+ a 0) a) (= (* a 1) a))))
-
-(let ((int-gen (exact-integer-generator -500 500)))
-  (assert-true-252 "prop-add-comm failed" (test-property "addition commutativity" prop-add-comm (list int-gen int-gen) 50))
-  (assert-true-252 "prop-mul-comm failed" (test-property "multiplication commutativity" prop-mul-comm (list int-gen int-gen) 50))
-  (assert-true-252 "prop-add-assoc failed" (test-property "addition associativity" prop-add-assoc (list int-gen int-gen int-gen) 50))
-  (assert-true-252 "prop-distrib failed" (test-property "distributivity" prop-distrib (list int-gen int-gen int-gen) 50))
-  (assert-true-252 "prop-identities failed" (test-property "additive & multiplicative identity" prop-identities (list int-gen) 50)))
-
-(write-string "  [PASS] Mathematical properties hold for all generated inputs.\n")
-
-;; -----------------------------------------------------------------------
-;; Test 3: Collection Structure Invariants
-;; -----------------------------------------------------------------------
-(write-string "--- Test 3: Collection Structure Invariants ---\n")
-
-(define prop-list-reverse (lambda (lst) (equal? (reverse (reverse lst)) lst)))
-(define prop-append-length (lambda (a b) (= (length (append a b)) (+ (length a) (length b)))))
-(define prop-vector-list-roundtrip (lambda (v) (equal? (list->vector (vector->list v)) v)))
-(define prop-string-append-len (lambda (s1 s2) (= (string-length (string-append s1 s2)) (+ (string-length s1) (string-length s2)))))
-
-(let ((lst-gen (list-generator (exact-integer-generator -100 100) 10))
-      (vec-gen (vector-generator (symbol-generator 6) 8))
-      (str-gen (string-generator (char-generator #\a #\z) 12)))
-  (assert-true-252 "prop-list-reverse failed" (test-property "list double reversal" prop-list-reverse (list lst-gen) 50))
-  (assert-true-252 "prop-append-length failed" (test-property "append length preservation" prop-append-length (list lst-gen lst-gen) 50))
-  (assert-true-252 "prop-vector-list-roundtrip failed" (test-property "vector-list roundtrip" prop-vector-list-roundtrip (list vec-gen) 50))
-  (assert-true-252 "prop-string-append-len failed" (test-property "string append length" prop-string-append-len (list str-gen str-gen) 50)))
-
-(write-string "  [PASS] Collection structural invariants verified.\n")
-
-;; -----------------------------------------------------------------------
-;; Test 4: Skip, Expect-Fail, Error, Error-Type, EOF & Invalid Arguments
-;; -----------------------------------------------------------------------
-(write-string "--- Test 4: Skip, Expect-Fail, Error, Error-Type & Fail-Closed ---\n")
-
-(assert-true-252 "test-property-skip failed"
-                 (test-property-skip "skipped test" (lambda (x) (= x x)) (list (exact-integer-generator)) 20))
-
-(define prop-unreasonable (lambda (x) (> x 100000)))
-(assert-true-252 "test-property-expect-fail should have reported expected failure"
-                 (test-property-expect-fail "expected failure" prop-unreasonable (list (exact-integer-generator 0 100)) 30))
-
-;; XPASS standalone: fails 9 times then passes on 10th -> MUST return #f
-(let ((cnt (box 0)))
-  (assert-true-252 "test-property-expect-fail must return #f if any run passes (XPASS)"
-                   (not (test-property-expect-fail
-                         "partial pass xpass"
-                         (lambda (x)
-                           (let ((n (+ (unbox cnt) 1)))
-                             (set-box! cnt n)
-                             (= n 10)))
-                         (list (exact-integer-generator 0 10))
-                         10))))
-
-(define prop-err-test (lambda (x) (error "deliberate error" x)))
-(assert-true-252 "test-property-error should have caught expected exception"
-                 (test-property-error "deliberate error test" prop-err-test (list (exact-integer-generator 1 100)) 20))
-
-;; test-property-error-type: predicate match (PASS), normal return (FAIL), predicate mismatch (FAIL)
-(assert-true-252 "test-property-error-type predicate match should PASS"
-                 (test-property-error-type error-object? "err-type-ok" prop-err-test (list (exact-integer-generator 1 10)) 15))
-(assert-true-252 "test-property-error-type normal return MUST FAIL (Fail-Open regression)"
-                 (not (test-property-error-type error-object? "err-type-no-raise" (lambda (x) #t) (list (boolean-generator)) 10)))
-(assert-true-252 "test-property-error-type predicate mismatch MUST FAIL"
-                 (not (test-property-error-type (lambda (ex) #f) "err-type-mismatch" prop-err-test (list (exact-integer-generator 1 10)) 5)))
-
-;; Finite generator exhaustion (EOF) must raise contract error
-(define (make-finite-int-gen limit)
-  (let ((i (box 0)))
-    (lambda ()
-      (let ((cur (unbox i)))
-        (if (>= cur limit)
-            (eof-object)
-            (begin
-              (set-box! i (+ cur 1))
-              cur))))))
-
-(assert-raises-252 "finite generator EOF must error in test-property"
-                   (lambda ()
-                     (test-property "eof-prop" (lambda (x) (>= x 0)) (list (make-finite-int-gen 3)) 10)))
-(assert-raises-252 "finite generator EOF must error in test-property-expect-fail"
-                   (lambda ()
-                     (test-property-expect-fail "eof-xfail" (lambda (x) #f) (list (make-finite-int-gen 2)) 5)))
-(assert-true-252 "string-generator propagates EOF from subgenerator"
-                 (let ((sg (string-generator (lambda () (eof-object)) 4)))
-                   (let loop ((i 0))
-                     (if (>= i 40)
-                         #f
-                         (let ((r (sg)))
-                           (if (eof-object? r)
-                               #t
-                               (loop (+ i 1))))))))
-(assert-true-252 "pair-generator propagates EOF from subgenerator"
-                 (eof-object? ((pair-generator (lambda () (eof-object)) (boolean-generator)))))
-
-;; Fail-Closed argument checks
-(assert-raises-252 "runs = 0 must error"
-                   (lambda () (test-property "zero-runs" (lambda (x) #t) (list (boolean-generator)) 0)))
-(assert-raises-252 "runs = -5 must error"
-                   (lambda () (test-property "neg-runs" (lambda (x) #t) (list (boolean-generator)) -5)))
-(assert-raises-252 "non-procedure prop must error"
-                   (lambda () (test-property "bad-prop" 42 (list (boolean-generator)) 5)))
-(assert-raises-252 "non-procedure generator must error"
-                   (lambda () (test-property "bad-gen" (lambda (x) #t) (list 99) 5)))
-
-(write-string "  [PASS] Skip, expect-fail, error, error-type, EOF, and Fail-Closed guards verified.\n")
-
-;; -----------------------------------------------------------------------
-;; Test 5: Deterministic Counterexample Reproduction
-;; -----------------------------------------------------------------------
-(write-string "--- Test 5: Deterministic Counterexample Reproduction ---\n")
-
-(define fixed-seed 987654321)
-(define prop-small (lambda (x) (< x 25)))
-
-(let* ((_1 (property-random-seed-set! fixed-seed))
-       (gen-1 (exact-integer-generator 0 100))
-       (val-1 (let loop ((i 0))
-                (if (< i 50)
-                    (let ((v (gen-1)))
-                      (if (not (prop-small v)) v (loop (+ i 1))))
-                    #f)))
-       (_2 (property-random-seed-set! fixed-seed))
-       (gen-2 (exact-integer-generator 0 100))
-       (val-2 (let loop ((i 0))
-                (if (< i 50)
-                    (let ((v (gen-2)))
-                      (if (not (prop-small v)) v (loop (+ i 1))))
-                    #f))))
-  (assert-equal-252 "PRNG determinism failed: counterexamples differ" val-1 val-2)
-  (write-string "  [PASS] Counterexample deterministically reproduced with seed: ")
-  (write fixed-seed)
-  (write-string " => value: ")
-  (write val-1)
-  (newline))
-
-;; -----------------------------------------------------------------------
-;; Test 6: S-expression AST Generator & Reader/Printer Roundtrip
-;; -----------------------------------------------------------------------
-(write-string "--- Test 6: S-Expression AST Generator & Roundtrip ---\n")
-
-(define (sexpr->string obj)
-  (let ((p (open-output-string)))
-    (write obj p)
-    (get-output-string p)))
-
-(define (string->sexpr str)
-  (let ((p (open-input-string str)))
-    (read p)))
-
-(define prop-ast-roundtrip
-  (lambda (ast)
-    (equal? ast (string->sexpr (sexpr->string ast)))))
-
-(assert-true-252 "prop-ast-roundtrip failed on generated S-expressions"
-                 (test-property "ast-roundtrip" prop-ast-roundtrip (list (sexpr-generator 3)) 30))
-
-(write-string "  [PASS] S-expression AST generator passes Reader/Printer roundtrip.\n")
-
-;; -----------------------------------------------------------------------
-;; Test 7: SRFI 64 Test Runner Exact Count Integration (Regression #1177)
-;; -----------------------------------------------------------------------
-(write-string "--- Test 7: SRFI 64 Exact Runner Count Integration ---\n")
-
-(let ((r (test-runner-null)))
+;; ---------------------------------------------------------------------
+;; Test 5: Skip, Expect-Fail (all-inputs), Error, Error-Type, EOF & Exact Counts
+;; ---------------------------------------------------------------------
+(display "--- Test 5: SRFI 64 Exact Counts, Semantics & EOF Propagation ---\n")
+(let ((r (test-runner-null))
+      (err-prop (lambda (x) (error "deliberate error" x)))
+      (cnt (list 0)))
   (test-with-runner r
     (test-begin "srfi-252-exact-counts")
-    ;; 2 passes
-    (assert-true-252 "r pass 1" (test-property "p1" (lambda (x) (= (+ x 0) x)) (list (exact-integer-generator -100 100)) 25))
-    (assert-true-252 "r pass 2" (test-property "p2" (lambda (lst) (= (length (reverse lst)) (length lst))) (list (list-generator (exact-integer-generator 0 50) 6)) 25))
-    ;; 1 fail (normal)
-    (assert-true-252 "r fail 1" (not (test-property "f1" (lambda (x) #f) (list (boolean-generator)) 5)))
-    ;; 1 fail (error-type normal return Fail-Open regression)
-    (assert-true-252 "r fail 2" (not (test-property-error-type error-object? "f2" (lambda (x) #t) (list (boolean-generator)) 5)))
-    ;; 1 skip via test-property-skip
-    (assert-true-252 "r skip 1" (test-property-skip "s1" (lambda (x) #f) (list (boolean-generator)) 5))
-    ;; 1 skip via outer test-skip
-    (test-skip "s2")
-    (assert-true-252 "r skip 2" (test-property "s2" (lambda (x) #f) (list (boolean-generator)) 5))
-    ;; 1 xfail (all fail)
-    (assert-true-252 "r xfail 1" (test-property-expect-fail "xf1" (lambda (x) #f) (list (boolean-generator)) 10))
-    ;; 1 xpass (passes on run 5)
-    (let ((c (box 0)))
-      (assert-true-252 "r xpass 1"
-                       (not (test-property-expect-fail
-                             "xp1"
-                             (lambda (x)
-                               (let ((n (+ (unbox c) 1)))
-                                 (set-box! c n)
-                                 (= n 5)))
-                             (list (boolean-generator))
-                             10))))
-    ;; 1 outer test-expect-fail wrapping test-property
-    (test-expect-fail "outer-xf")
-    (assert-true-252 "r outer-xf" (not (test-property "outer-xf" (lambda (x) #f) (list (boolean-generator)) 5)))
-    ;; 1 error-type pass
-    (assert-true-252 "r pass 3" (test-property-error-type error-object? "et1" prop-err-test (list (exact-integer-generator 1 10)) 5))
+    (assert-true "pass add-comm"
+                 (test-property "add-comm"
+                                (lambda (a b) (= (+ a b) (+ b a)))
+                                (list (exact-integer-generator -50 50)
+                                      (exact-integer-generator -50 50))
+                                30))
+    (assert-true "fail always-false"
+                 (not (test-property "always-false" (lambda (x) #f) (list (boolean-generator)) 5)))
+    (assert-true "skip1"
+                 (test-property-skip "skip1" (lambda (x) #f) (list (boolean-generator)) 5))
+    (assert-true "skip2"
+                 (test-property-skip (lambda (x) #f) (list (boolean-generator))))
+    (assert-true "xfail all-fail"
+                 (test-property-expect-fail "all-fail" (lambda (x) #f) (list (boolean-generator)) 5))
+    (assert-true "xfail all-error"
+                 (test-property-expect-fail "all-error" err-prop (list (boolean-generator)) 5))
+    (assert-true "xpass partial-pass"
+                 (not (test-property-expect-fail
+                       "partial-pass"
+                       (lambda (x)
+                         (set-car! cnt (+ (car cnt) 1))
+                         (= (car cnt) 3))
+                       (list (boolean-generator))
+                       5)))
+    (assert-true "error-pass"
+                 (test-property-error "err-ok" err-prop (list (boolean-generator)) 5))
+    (assert-true "error-type predicate pass"
+                 (test-property-error-type error-object? "err-pred-ok" err-prop (list (boolean-generator)) 5))
+    (assert-true "error-type normal return fails"
+                 (not (test-property-error-type error-object? "err-pred-no-raise" (lambda (x) #t) (list (boolean-generator)) 5)))
+    (assert-true "error-type mismatch fails"
+                 (not (test-property-error-type symbol? "err-pred-mismatch" err-prop (list (boolean-generator)) 5)))
     (test-end "srfi-252-exact-counts"))
-  (assert-equal-252 "exact pass-count" 3 (test-runner-pass-count r))
-  (assert-equal-252 "exact fail-count" 2 (test-runner-fail-count r))
-  (assert-equal-252 "exact skip-count" 2 (test-runner-skip-count r))
-  (assert-equal-252 "exact xfail-count" 2 (test-runner-xfail-count r))
-  (assert-equal-252 "exact xpass-count" 1 (test-runner-xpass-count r)))
+  (%srfi252-assert-runner-counts "srfi-252-exact-counts" r 3 3 2 2 1))
 
-;; Verify EOF inside active runner propagates outside test-assert guard
-(let ((r2 (test-runner-null)))
-  (test-with-runner r2
-    (test-begin "srfi-252-eof-runner")
-    (assert-raises-252 "EOF inside active runner must raise"
-                       (lambda ()
-                         (test-property "eof-in-runner" (lambda (x) #t) (list (make-finite-int-gen 1)) 5)))
-    (test-end "srfi-252-eof-runner")))
+;; EOF propagation in compound generators & test-property
+(let ((make-eof-gen (lambda (limit)
+                      (let ((n (list 0)))
+                        (lambda ()
+                          (if (>= (car n) limit)
+                              (eof-object)
+                              (begin
+                                (set-car! n (+ (car n) 1))
+                                (car n))))))))
+  (assert-true "pair-generator-of propagates EOF"
+               (eof-object? ((pair-generator-of (make-eof-gen 0) (boolean-generator)))))
+  (assert-true "string-generator propagates EOF"
+               (let ((g (string-generator (make-eof-gen 0) 5)))
+                 (let loop ((i 0))
+                   (if (>= i 20)
+                       #f
+                       (if (eof-object? (g))
+                           #t
+                           (loop (+ i 1)))))))
+  (let ((r-eof (test-runner-null)))
+    (assert-raises "test-property raises on generator EOF"
+                   (lambda ()
+                     (test-with-runner r-eof
+                       (test-begin "srfi-252-eof")
+                       (test-property "eof-prop" (lambda (x) #t) (list (make-eof-gen 2)) 5)
+                       (test-end "srfi-252-eof")))))
+  (assert-raises "test-property rejects runs=0"
+                 (lambda () (test-property (lambda (x) #t) (list (boolean-generator)) 0)))
+  (assert-raises "test-property rejects non-procedure prop"
+                 (lambda () (test-property 42 (list (boolean-generator))))))
+(display "  [PASS] Exact SRFI 64 counts, semantics, EOF, and Fail-Closed verified.\n")
 
-(write-string "  [PASS] SRFI 64 runner counts exact (pass=3, fail=2, skip=2, xfail=2, xpass=1).\n")
+;; ---------------------------------------------------------------------
+;; Test 6: Test-local S-Expression Generator & Reader/Printer Roundtrip
+;; ---------------------------------------------------------------------
+(display "--- Test 6: S-Expression Generator & Roundtrip ---\n")
+(let* ((syms '#(alpha beta gamma foo bar baz))
+       (pick-sym (let ((ig (exact-integer-generator 0 (- (vector-length syms) 1))))
+                   (lambda () (vector-ref syms (ig)))))
+       (int-g (exact-integer-generator -100 100))
+       (bool-g (boolean-generator))
+       (str-g (string-generator (char-generator #\a #\z) 6))
+       (atom-g (let ((kind-g (exact-integer-generator 0 3)))
+                 (lambda ()
+                   (case (kind-g)
+                     ((0) (pick-sym))
+                     ((1) (int-g))
+                     ((2) (bool-g))
+                     (else (str-g))))))
+       (make-local-sexpr-gen
+        (lambda ()
+          (letrec ((gen-expr
+                    (lambda (depth)
+                      (if (<= depth 0)
+                          (atom-g)
+                          (let ((lg (list-generator-of (lambda () (gen-expr (- depth 1))) 3)))
+                            (lg) ;; skip leading '() edge half the time by taking next
+                            (lg))))))
+            (lambda () (gen-expr 2)))))
+       (prop-roundtrip
+        (lambda (expr)
+          (let ((out (open-output-string)))
+            (write expr out)
+            (let* ((in (open-input-string (get-output-string out)))
+                   (parsed (read in)))
+              (equal? expr parsed))))))
+  (let ((r (test-runner-null)))
+    (test-with-runner r
+      (test-begin "srfi-252-roundtrip")
+      (assert-true "local sexpr roundtrip"
+                   (test-property "sexpr-roundtrip" prop-roundtrip (list (make-local-sexpr-gen)) 30))
+      (test-end "srfi-252-roundtrip"))
+    (%srfi252-assert-runner-counts "srfi-252-roundtrip" r 1 0 0 0 0)))
+(display "  [PASS] Reader/Printer roundtrip verified.\n")
 
-;; Standard visible integrated suite
-(test-begin "srfi-252-integrated-suite")
-(test-property "srfi64-int-identity"
-               (lambda (x) (= (+ x 0) x))
-               (list (exact-integer-generator -100 100))
-               25)
-(test-property "srfi64-list-rev-length"
-               (lambda (lst) (= (length (reverse lst)) (length lst)))
-               (list (list-generator (exact-integer-generator 0 50) 6))
-               25)
-(test-end "srfi-252-integrated-suite")
-
-(if (not (= (test-runner-pass-count (test-runner-current)) 2))
-    (error "integrated suite pass-count mismatch" (test-runner-pass-count (test-runner-current))))
+(display "PASS: test_srfi_252 (all groups passed)\n")

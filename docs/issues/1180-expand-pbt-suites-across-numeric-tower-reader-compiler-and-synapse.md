@@ -9,7 +9,7 @@ ID: 1180
 
 ## 1. 概要 / Summary
 
-Phase P2b として、`(srfi 252)`（[Issue #1178](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)）および `(proteus property)`（[Issue #1179](1179-implement-proteus-property-extensions-and-shrinker-integration.md)）を活用し、ROI の高い Proteus コアサブシステム横断でプロパティベーステスト（PBT）スイートを本格展開する。
+Phase P2b として、`(srfi 252)`（[Issue #1178](closed/1000-1499/1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)）および `(proteus property)`（[Issue #1179](1179-implement-proteus-property-extensions-and-shrinker-integration.md)）を活用し、ROI の高い Proteus コアサブシステム横断でプロパティベーステスト（PBT）スイートを本格展開する。
 
 1. **数値タワー PBT**: 62-bit Fixnum 境界（$\pm 2^{61}$）、Bignum 30-bit limb 繰上り/借用/正規化、IEEE 754 特殊値（`-0.0`, `+inf.0`, `-inf.0`, `+nan.0`, 非正規化数, `DBL_MAX`）、正確有理数/有理複素数の代数的法則・`exact`/`inexact` 伝播・`floor/` 恒等式・`number->string`↔`string->number` ラウンドトリップ。
 2. **Reader / Printer / Unicode PBT**: `#\null`・制御文字・エスケープ・UTF-8 マルチバイト・空シンボル `||`・数値様シンボル・長大文字列/バイトベクタ（> 32B / > 4KB）・ドット対・循環/共有構造（`write-shared`）を含む `read`↔`write` ラウンドトリップ。
@@ -23,7 +23,7 @@ Phase P2b として、`(srfi 252)`（[Issue #1178](1178-complete-srfi-252-full-c
 - 関連資料:
   - [テストおよび検証ガイド](../guide_testing.md)
   - [Issue #1175: SRFI 194 乱数データジェネレータの実装](closed/1000-1499/1175-implement-srfi-194-random-data-generators.md)（完了済）
-  - [Issue #1178: SRFI 252 公式全 31 エクスポート完全準拠化](1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)
+  - [Issue #1178: SRFI 252 公式全 31 エクスポート完全準拠化](closed/1000-1499/1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)（完了済）
   - [Issue #1179: (proteus property) 実戦 PBT 拡張・Shrinker 統合](1179-implement-proteus-property-extensions-and-shrinker-integration.md)
 
 ---

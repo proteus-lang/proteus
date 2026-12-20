@@ -35,7 +35,6 @@
 (include "lib/core/ephemeron.scm")
 (include "lib/core/test.scm")
 (include "lib/core/check.scm")
-(include "lib/core/property.scm")
 (include "lib/core/gc.scm")
 (include "lib/core/eval.scm")
 

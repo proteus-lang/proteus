@@ -726,10 +726,10 @@ test_peephole_exhaustive: build/compiler_passes.scm $(PASS_COMMON) tests/lir/tes
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_peephole_exhaustive.scm > build/test_peephole_exhaustive_runner.scm
 	@$(RUN_SCHEME) build/test_peephole_exhaustive_runner.scm
 
-test_mix_equation_property: build/compiler_passes.scm lib/core/box.scm lib/core/test.scm lib/core/property.scm $(PASS_COMMON) tests/workbench/test_mix_equation_property.scm
+test_mix_equation_property: build/compiler_passes.scm lib/core/box.scm lib/core/test.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm $(PASS_COMMON) tests/workbench/test_mix_equation_property.scm
 	@mkdir -p build
-	$(call LINT_SEXPR_CHECK,src/core/eval_in_language.scm lib/core/property.scm tests/workbench/test_mix_equation_property.scm)
-	cat build/compiler_passes.scm lib/core/box.scm lib/core/test.scm lib/core/property.scm $(PASS_COMMON) tests/workbench/test_mix_equation_property.scm > build/test_mix_equation_property_runner.scm
+	$(call LINT_SEXPR_CHECK,src/core/eval_in_language.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm tests/workbench/test_mix_equation_property.scm)
+	cat build/compiler_passes.scm lib/core/box.scm lib/core/test.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm $(PASS_COMMON) tests/workbench/test_mix_equation_property.scm > build/test_mix_equation_property_runner.scm
 	@$(RUN_SCHEME) build/test_mix_equation_property_runner.scm
 
 proof_check: $(COMPILER_DEP) build/proteus_stdlib.o tests/axiom/test_proof_compiler_contracts.scm

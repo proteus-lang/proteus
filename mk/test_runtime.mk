@@ -587,22 +587,43 @@ test_srfi_194: $(COMPILER_DEP) build/proteus_stdlib_gc.o bin/proteus bin/proteus
 
 test_srfi_252: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdlib_gc.o bin/proteus bin/proteus-cng bin/proteus-vm
 	@mkdir -p build
-	cat $(PROTEUS_STD_LIBS) tests/srfi/test_srfi_252.scm > build/test_srfi_252_input.scm
+	@echo "=== Checking SRFI 252 Official 31 Exports Exact Match (#1178) ==="
+	@actual=$$(sed 's/;.*//g' lib/srfi/252.sld | sed -n '/(export/,/)/p' | tr '()' '  ' | tr -s ' \t\n' '\n' | grep -v -E '^(export|)$$' | sort); \
+	expected=$$(printf '%s\n' \
+		boolean-generator bytevector-generator char-generator complex-generator \
+		exact-complex-generator exact-integer-complex-generator exact-integer-generator \
+		exact-number-generator exact-rational-generator exact-real-generator \
+		inexact-complex-generator inexact-integer-generator inexact-number-generator \
+		inexact-rational-generator inexact-real-generator integer-generator \
+		list-generator-of number-generator pair-generator-of procedure-generator-of \
+		property-test-runner rational-generator real-generator string-generator \
+		symbol-generator test-property test-property-error test-property-error-type \
+		test-property-expect-fail test-property-skip vector-generator-of | sort); \
+	if [ "$$actual" != "$$expected" ]; then \
+		echo "FAIL: lib/srfi/252.sld exports do not match official 31 symbols!"; \
+		printf '%s\n' "$$expected" > build/.srfi252_exp; \
+		printf '%s\n' "$$actual" > build/.srfi252_act; \
+		diff -u build/.srfi252_exp build/.srfi252_act || true; \
+		rm -f build/.srfi252_exp build/.srfi252_act; \
+		exit 1; \
+	fi
+	@echo "  [PASS] lib/srfi/252.sld exports exact 31 official symbols"
+	cat $(PROTEUS_STD_LIBS) lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm tests/srfi/test_srfi_252.scm > build/test_srfi_252_input.scm
 	$(PROTEUS_COMPILER) build/test_srfi_252_input.scm > build/test_srfi_252.s
 	$(AS) $(ASFLAGS) build/test_srfi_252.s -o build/test_srfi_252.o
 	$(LD) $(LDFLAGS) build/test_srfi_252.o -o build/test_srfi_252
 	./build/test_srfi_252
-	@echo "=== Running SRFI 252 / SRFI 64 Import Suite (#1177) Across Interpreter Modes ==="
+	@echo "=== Running SRFI 252 / SRFI 64 Import Suite (#1177/#1178) Across Interpreter Modes ==="
 	@for cmd in "./bin/proteus" "./bin/proteus --no-jit" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
 		out=$$($$cmd tests/srfi/test_srfi_252_import.scm | tail -n 1); \
 		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
 		echo "  [PASS] $$cmd -> PASS"; \
 	done
-	@echo "=== Compiling & Running AOT ELF SRFI 252 Import Suite (#1177) ==="
+	@echo "=== Compiling & Running AOT ELF SRFI 252 Import Suite (#1177/#1178) ==="
 	./build/proteus-modular --target=elf -o build/test_srfi_252_import_aot tests/srfi/test_srfi_252_import.scm
 	@out=$$(timeout 15 ./build/test_srfi_252_import_aot | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_srfi_252_import_aot -> $$out"; exit 1; }
-	@echo "PASS: test_srfi_252 (AOT stdlib + 5 interpreter modes + AOT ELF)"
+	@echo "PASS: test_srfi_252 (31-export check + AOT stdlib + 5 interpreter modes + AOT ELF)"
 
 test_comparator: $(COMPILER_DEP)
 	@mkdir -p build

@@ -191,20 +191,27 @@ make test_srfi_78
   - 状態取得・リセット: `(check-reset!)`, `(check-passed?)`, `(check-report)`
   - SRFI 64 透過連携: `(test-runner-current)` がアクティブな環境では、`check` の結果を SRFI 64 アサーションとして自動記録・集計。
 
-### Layer 10: SRFI 252 プロパティベーステスト (`make test_srfi_252` - Issues #821, #1177)
-SRFI 252 準拠（現状部分サポート `△`: 公式 31 シンボル中 21 個実装済、完全準拠化は [Issue #1178](issues/1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)）のプロパティテストライブラリ `(srfi 252)` および [`lib/core/property.scm`](../lib/core/property.scm)。全 5 インタプリタモードおよび AOT ELF での `(import (srfi 252))` に対応し、組み込み型ジェネレータ、複合データ構造ジェネレータ、決定論的 PRNG シード制御、反例記録、プロパティ検証（成功・期待された全入力失敗・スキップ・例外／例外型捕捉）、有限ジェネレータ `eof-object?` 検出、および SRFI 64 公開 API テストランナー連携を提供する。
+### Layer 10: SRFI 252 プロパティベーステスト (`make test_srfi_252` - Issues #821, #1177, #1178)
+SRFI 252 完全準拠（`◎`: 公式全 31 エクスポート・SRFI 194 / SRFI 27 統合済、[Issue #1178](issues/closed/1000-1499/1178-complete-srfi-252-full-compliance-and-srfi194-integration.md)）のプロパティテストライブラリ `(srfi 252)` および [`lib/core/property.scm`](../lib/core/property.scm)。全 5 インタプリタモードおよび AOT ELF（`--target=elf`）での `(import (srfi 252))` に対応し、決定論的先頭エッジケース列付きジェネレータ、SRFI 194 `current-random-source` によるタスクローカル再現性、`property-test-runner` 整形出力、コア `stdout` 分離（`test-runner-null` 完全サイレント）、有限ジェネレータ `eof-object?` 検出、および SRFI 64 公開 API テストランナー連携を提供する。
 
 ```bash
-# SRFI 252 テストスイート（AOT stdlib + 5 インタプリタモード + AOT ELF import 検証）
+# SRFI 252 テストスイート（31 エクスポート一致 + AOT stdlib + 5 インタプリタモード + AOT ELF import 検証）
 make test_srfi_252
 ```
 
-- **利用可能な現行 API（Issue #1177 時点）**:
-  - プロパティ検証手続き: `(test-property [name] prop gen-list [runs])`, `(test-property-expect-fail ...)`, `(test-property-skip ...)`, `(test-property-error ...)`, `(test-property-error-type error-type [name] prop gen-list [runs])`
-  - 基本型ジェネレータ: `boolean-generator`, `char-generator`, `string-generator`, `symbol-generator`, `bytevector-generator`, `exact-integer-generator`, `exact-rational-generator`, `exact-complex-generator`, `exact-real-generator`, `exact-number-generator`, `inexact-real-generator`, `inexact-integer-generator`, `inexact-rational-generator`, `inexact-complex-generator`, `inexact-number-generator`
-  - 複合型ジェネレータ（独自拡張含む）: `pair-generator`, `list-generator`, `vector-generator`, `sexpr-generator`
-  - 乱数シード制御（独自拡張）: `(property-random-seed-set! seed)`, `(property-random-seed-get)`
-  - テストランナー連携: `(property-test-runner)`（現行は `test-runner-simple` エイリアス。反例整形カスタムランナーは [Issue #1178](issues/1178-complete-srfi-252-full-compliance-and-srfi194-integration.md) で実装予定）。`test-begin` / `test-end` 実行中であれば自動的にテスト結果および反例（`counterexample` / `random-seed`）を SRFI 64 runner に登録。
+- **公式全 31 エクスポート（過不足なし）**:
+  - プロパティ検証手続き（5）: `(test-property [name] prop gen-list [runs])`, `(test-property-expect-fail ...)`, `(test-property-skip ...)`, `(test-property-error ...)`, `(test-property-error-type error-type [name] prop gen-list [runs])`
+  - テストランナー（1）: `(property-test-runner)`（SRFI 64 `on-test-end` で `*** Property test failed:` / `Iteration:` / `Counterexample:` / `Result:` / `Error:` / `Random state:` を整形出力）
+  - 基本型ジェネレータ（5）: `boolean-generator`, `bytevector-generator`, `char-generator`, `string-generator`, `symbol-generator`
+  - 一般数ジェネレータ（5）: `complex-generator`, `integer-generator`, `number-generator`, `rational-generator`, `real-generator`
+  - 正確数ジェネレータ（6）: `exact-complex-generator`, `exact-integer-complex-generator`, `exact-integer-generator`, `exact-number-generator`, `exact-rational-generator`, `exact-real-generator`
+  - 非正確数ジェネレータ（5）: `inexact-complex-generator`, `inexact-integer-generator`, `inexact-number-generator`, `inexact-rational-generator`, `inexact-real-generator`
+  - 複合・高階ジェネレータ（4）: `list-generator-of`, `pair-generator-of`, `procedure-generator-of`, `vector-generator-of`
+- **再現性と乱数ソース制御（SRFI 27 / SRFI 194 統合）**:
+  - 決定論的シード初期化には `(random-source-pseudo-randomize! default-random-source i j)` または `(with-random-source src thunk)` / `(parameterize ((current-random-source src)) ...)` を使用する。
+  - 失敗時には SRFI 64 `test-result-alist` に `'counterexample`, `'property-iteration`, `'property-runs`, `'property-result`, `'property-error`, `'random-source-state` が記録され、`random-source-state-set!` で同一反例を再現できる。
+- **非標準拡張の分離**:
+  - 旧仕様外の 6 シンボル（`pair-generator`, `list-generator`, `vector-generator`, `sexpr-generator`, `property-random-seed-set!`, `property-random-seed-get`）は `(srfi 252)` から除去済みであり、[Issue #1179](issues/1179-implement-proteus-property-extensions-and-shrinker-integration.md) にて `(proteus property)` へ分離実装予定。
 
 ### Layer 11: 3 大テストフレームワークの選択指針と統一ハーネス規約 (Issue #822)
 Proteus では、テスト対象の規模・実行形態・特性に応じて 3 つの標準テストフレームワークを明確に使い分ける規約を採用している。
@@ -213,7 +220,7 @@ Proteus では、テスト対象の規模・実行形態・特性に応じて 3 
 | :--- | :--- | :--- | :--- |
 | **SRFI 64** | `(srfi 64)`<br>`lib/core/test.scm` | 大規模ユニットテストスイート、CI 自動検証、Nanopass 階層テスト | `test-begin` / `test-end` によるグループ化、`test-equal` / `test-assert` / `test-approximate` / `test-error`。カスタムテストランナー連携。 |
 | **SRFI 78** | `(srfi 78)`<br>`lib/core/check.scm` | 単一ファイル・モジュール内軽量テスト、REPL 対話的評価、内包表記反復 | `(check expr => expected)` アロー記法による直感的な式評価。実行モード切替（`off`, `summary`, `report`）。 |
-| **SRFI 252** | `(srfi 252)`<br>`lib/core/property.scm` | プロパティベーステスト、不変条件・ラウンドトリップ検証、AST ファジング | ランダム入力生成（100 回試行）、決定論的 PRNG による再現性、範囲内エッジケース注入（完全準拠化は Issue #1178）。 |
+| **SRFI 252** | `(srfi 252)`<br>`lib/core/property.scm` | プロパティベーステスト、不変条件・ラウンドトリップ検証、AST ファジング | 公式全 31 エクスポート完全準拠、ランダム入力生成（既定 100 回試行）、SRFI 194 タスクローカル再現性、決定論的先頭エッジケース列、`property-test-runner` 整形出力。 |
 
 - **アサーション引数順序の統一原則**:
   - すべてのテストファイルにおける等価性アサーションは、SRFI 64 の標準順序 `(test-equal [name] expected actual)`（または `(assert-equal label expected actual)`）に従う。
