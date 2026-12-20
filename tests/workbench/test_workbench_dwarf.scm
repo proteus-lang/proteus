@@ -219,4 +219,69 @@
     (write-bytevector elf-bv p)
     (close-output-port p)))
 
+;;; -----------------------------------------------------------------------
+;;; Group 7: Issue #1142 — Column Encoding, PGUT Unwind Table & S-expr Dual Span
+;;; -----------------------------------------------------------------------
+
+(display "--- Group 7: Column Encoding, PGUT Table & S-expr Dual Span (#1142) ---\n")
+
+;; 7.1 DW_LNS_set_column (opcode 5) emitted when column > 0
+(let* ((file-table '((1 . "multi.rules")))
+       (line-table '((1 1 7 0) (1 2 13 16)))
+       (bv (build-debug-line-section file-table line-table 4194480 32))
+       (has-col-7?
+        (let loop ((i 10) (n (- (bytevector-length bv) 1)))
+          (if (>= i n) #f
+              (if (and (= (bytevector-u8-ref bv i) 5)
+                       (= (bytevector-u8-ref bv (+ i 1)) 7))
+                  #t
+                  (loop (+ i 1) n)))))
+       (has-col-13?
+        (let loop ((i 10) (n (- (bytevector-length bv) 1)))
+          (if (>= i n) #f
+              (if (and (= (bytevector-u8-ref bv i) 5)
+                       (= (bytevector-u8-ref bv (+ i 1)) 13))
+                  #t
+                  (loop (+ i 1) n))))))
+  (assert-true "DW_LNS_set_column 7 emitted" has-col-7?)
+  (assert-true "DW_LNS_set_column 13 emitted" has-col-13?))
+
+;; 7.2 build-guest-pc-unwind-table ("PGUT" magic, sorting, CWE-22 sanitization, CWE-400 clipping)
+(let* ((e2 (vector 4194600 4194640 "bad\"quote\nrule.rules" 99999999 50000 "interp\"evil.scm" -3 12 "eval_l2"))
+       (e1 (vector 4194500 4194600 "good.rules" 1 3 "interp.scm" 10 1 "eval_rule"))
+       (e-bad (vector 4194700 4194700 "empty.rules" 5 1 "" 0 0 ""))
+       (tbv (build-guest-pc-unwind-table (list e2 e1 e-bad))))
+  (assert-equal "PGUT magic byte 0 ('P')" 80 (bytevector-u8-ref tbv 0))
+  (assert-equal "PGUT magic byte 1 ('G')" 71 (bytevector-u8-ref tbv 1))
+  (assert-equal "PGUT magic byte 2 ('U')" 85 (bytevector-u8-ref tbv 2))
+  (assert-equal "PGUT magic byte 3 ('T')" 84 (bytevector-u8-ref tbv 3))
+  (assert-equal "PGUT entry_count skips zero-length range" 2 (elf64-get-u32-le tbv 8))
+  (assert-equal "PGUT first entry sorted to 4194500" 4194500 (elf64-get-u64-le tbv 16))
+  (assert-equal "PGUT second entry sorted to 4194600" 4194600 (elf64-get-u64-le tbv 64))
+  (assert-equal "PGUT clips huge line to 10000000" 10000000 (elf64-get-u32-le tbv 84))
+  (assert-equal "PGUT clips huge col to 10000" 10000 (elf64-get-u32-le tbv 88))
+  (assert-equal "PGUT normalizes negative interp line to 1" 1 (elf64-get-u32-le tbv 96))
+  (let* ((gf-off (elf64-get-u32-le tbv 80))
+         (gf-str (pgut-read-cstr tbv gf-off 0 (bytevector-length tbv))))
+    (assert-equal "PGUT sanitizes quotes and newlines in guest file" "badquote_rule.rules" gf-str)))
+
+;; 7.3 format-diagnostic-sexpr includes both guest and interp dual-span fields
+(let* ((dspan (make-dual-source-span "my_rule.rules" 4 9 "rules_interp.scm" 27 2))
+       (diag (make-diagnostic 'error 'E_GUEST_RUNTIME dspan "division by zero"))
+       (sexpr (format-diagnostic-sexpr diag))
+       (contains? (lambda (hay needle)
+                    (let ((hl (string-length hay))
+                          (nl (string-length needle)))
+                      (let loop ((i 0))
+                        (cond
+                          ((> (+ i nl) hl) #f)
+                          ((string=? (substring hay i (+ i nl)) needle) #t)
+                          (else (loop (+ i 1)))))))))
+  (assert-true "sexpr contains guest-file" (contains? sexpr "(guest-file \"my_rule.rules\")"))
+  (assert-true "sexpr contains guest-line" (contains? sexpr "(guest-line 4)"))
+  (assert-true "sexpr contains guest-col" (contains? sexpr "(guest-col 9)"))
+  (assert-true "sexpr contains interp-file" (contains? sexpr "(interp-file \"rules_interp.scm\")"))
+  (assert-true "sexpr contains interp-line" (contains? sexpr "(interp-line 27)"))
+  (assert-true "sexpr contains interp-col" (contains? sexpr "(interp-col 2)")))
+
 (display "\n[PASS] All Dual Source Span & Guest DWARF Line Emitter tests passed successfully!\n\n")

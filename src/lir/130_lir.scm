@@ -149,6 +149,7 @@
                   (col (span-effective-col span)))
              (if (and (string? file) (integer? line) (> line 0))
                  (let ((fid (register-source-file! file)))
+                   (register-debug-dual-span! fid line col span (current-toplevel-name))
                    (emit-lir! (list '%loc fid line col))))))
        (lir-compile-expr inner si env tail?)))
     (else
@@ -531,6 +532,7 @@
                      (line (cadr loc-info))
                      (col (caddr loc-info))
                      (fid (register-source-file! file)))
+                (register-debug-dual-span! fid line col (lookup-function-source-span label) label)
                 (emit-lir! (list '%loc fid line col)))))
         ;; Build callee env:
         ;; %self at [rsp - 8] (only spilled & rooted when body references %self)
@@ -605,6 +607,7 @@
                    (line (cadr main-loc))
                    (col (caddr main-loc))
                    (fid (register-source-file! file)))
+              (register-debug-dual-span! fid line col (lookup-function-source-span '%main) '%main)
               (emit-lir! (list '%loc fid line col)))))
       (track-lir-si! -8)
       (lir-compile-expr main-expr -8 (list (cons '%raw-vars '()) (cons '%stack-vars '())) #f)

@@ -569,6 +569,10 @@ test_workbench_dwarf: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON
 	readelf --debug-dump=decodedline build/test_dwarf_guest.elf | grep "sample_rule.cti" > /dev/null
 	@echo "[PASS] readelf decodedline verified: sample_rule.cti line mappings successfully bound in DWARF .debug_line"
 
+test_guest_dwarf_unwind_e2e: bin/proteus compiler build/proteus-modular
+	@echo "=== Running Guest Dual Source Span DWARF & Stack Unwind E2E Test (Issue #1142) ==="
+	@bash tests/workbench/test_guest_dwarf_unwind_e2e.sh
+
 test_workbench_cti_ql_e2e: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_workbench_cti_ql_e2e.scm > build/test_workbench_cti_ql_e2e_runner.scm

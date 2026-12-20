@@ -1590,6 +1590,44 @@
   (if (procedure? proteus-frozen-modules?)
       (set-helpers-frozen-modules-hook! proteus-frozen-modules?)))
 
+(define (%driver-hydrate-dual-spans form)
+  (cond
+    ((not (pair? form)) form)
+    ((eq? (car form) 'quote) form)
+    ((and (eq? (car form) '%dual-source-span)
+          (pair? (cdr form))
+          (pair? (cddr form))
+          (pair? (cdddr form))
+          (pair? (cddddr form))
+          (pair? (cdr (cddddr form)))
+          (pair? (cddr (cddddr form)))
+          (pair? (cdddr (cddddr form))))
+     (let* ((gfile (cadr form))
+            (gline (caddr form))
+            (gcol (cadddr form))
+            (r1 (cddddr form))
+            (ifile (car r1))
+            (iline (cadr r1))
+            (icol (caddr r1))
+            (inner (cadddr r1))
+            (dspan (make-dual-source-span gfile gline gcol ifile iline icol)))
+       (register-source-file! (span-effective-file dspan))
+       (ast-with-span (%driver-hydrate-dual-spans inner) dspan)))
+    (else
+     (cons (%driver-hydrate-dual-spans (car form))
+           (%driver-hydrate-dual-spans (cdr form))))))
+
+(define (%driver-forms-have-dual-span? forms)
+  (let loop ((xs forms))
+    (if (null? xs)
+        #f
+        (let ((f (car xs)))
+          (if (and (pair? f) (eq? (car f) '%dual-source-span))
+              #t
+              (if (and (ast-has-span? f) (dual-source-span? (ast-source-span f)))
+                  #t
+                  (loop (cdr xs))))))))
+
 (let* ((cmd-args (let ((cl (command-line)))
                    (if (pair? cl)
                        (cdr cl)
@@ -1864,24 +1902,32 @@
         (set-car! *cli-active-output-file* #f)
         (exit 0)))
 
-  ;; 4. Read forms (prepending any -include-pch files)
-  (let* ((src-name (if (and cli-in-file (not (string=? cli-in-file "-"))) cli-in-file "stdin.scm"))
+;; 4. Read forms (prepending any -include-pch files)
+  (let* ((src-name (cond
+                     ((and cogen-prep-src (string? (car *cli-cogen-input*)))
+                      (car *cli-cogen-input*))
+                     ((and cli-in-file (not (string=? cli-in-file "-")))
+                      cli-in-file)
+                     (else "stdin.scm")))
          (dbg? (debug-symbols-enabled?))
-         (raw-input (cond
-                      (cli-in-binary-sbi?
-                       (sbi-import-forms cli-in-file))
-                      (cli-inline-expr
-                       (if (procedure? diagnostic-register-source-string!)
-                           (diagnostic-register-source-string! src-name cli-inline-expr))
-                       (read-all-forms-from-string cli-inline-expr))
-                      (dbg?
-                       (let* ((text (read-all-chars-to-string))
-                              (starts (scan-toplevel-datum-starts text))
-                              (plain (read-all-forms-from-string text)))
+         (raw-input-0 (cond
+                        (cli-in-binary-sbi?
+                         (sbi-import-forms cli-in-file))
+                        (cli-inline-expr
                          (if (procedure? diagnostic-register-source-string!)
-                             (diagnostic-register-source-string! src-name text))
-                         (wrap-forms-with-locs plain starts src-name)))
-                      (else (read-all-forms))))
+                             (diagnostic-register-source-string! src-name cli-inline-expr))
+                         (read-all-forms-from-string cli-inline-expr))
+                        (dbg?
+                         (let* ((text (read-all-chars-to-string))
+                                (starts (scan-toplevel-datum-starts text))
+                                (plain (read-all-forms-from-string text)))
+                           (if (procedure? diagnostic-register-source-string!)
+                               (diagnostic-register-source-string! src-name text))
+                           (wrap-forms-with-locs plain starts src-name)))
+                        (else (read-all-forms))))
+         (raw-input (if dbg?
+                        (map %driver-hydrate-dual-spans raw-input-0)
+                        raw-input-0))
          (raw (let pch-loop ((pchs (car *cli-pch-files*)) (acc raw-input))
                 (if (null? pchs)
                     acc
@@ -1903,7 +1949,8 @@
          (actual-directives (if (eq? actual-raw raw)
                                 directives
                                 (extract-directives-and-forms actual-raw)))
-         (raw-forms (if (and dbg? (not cli-inline-expr) (not raw-is-lir?))
+         (raw-forms (if (and dbg? (not cli-inline-expr) (not raw-is-lir?)
+                             (not (%driver-forms-have-dual-span? (caddr actual-directives))))
                           (begin
                             (set-current-source-file! src-name)
                             (register-source-file! src-name)

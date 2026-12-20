@@ -728,6 +728,9 @@
                               (e3 (if ast-path (cons (list 'ast-path ast-path) e2) e2))
                               (e4 (if dspan
                                       (cons (list 'dual-span
+                                                  (list 'guest-file (span-guest-file dspan))
+                                                  (list 'guest-line (span-guest-line dspan))
+                                                  (list 'guest-col (span-guest-col dspan))
                                                   (list 'interp-file (span-interp-file dspan))
                                                   (list 'interp-line (span-interp-line dspan))
                                                   (list 'interp-col (span-interp-col dspan)))

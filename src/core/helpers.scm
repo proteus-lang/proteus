@@ -695,7 +695,82 @@
                 (else (loop (- i 1) (cons c acc)))))))))
 
 (define *source-file-table* (cons '() '()))
-(define (reset-source-file-table!) (set-car! *source-file-table* '()))
+(define *debug-dual-span-table* (cons '() '()))
+(define *debug-dual-span-count* (cons 0 '()))
+(define *debug-dual-span-max-entries* 65536)
+
+(define (reset-debug-dual-span-table!)
+  (set-car! *debug-dual-span-table* '())
+  (set-car! *debug-dual-span-count* 0))
+
+(define (get-debug-dual-span-table)
+  (reverse (car *debug-dual-span-table*)))
+
+(define (%sanitize-debug-ident-str s)
+  (if (not (string? s))
+      ""
+      (let ((len (string-length s)))
+        (let loop ((i (- (if (> len 128) 128 len) 1)) (acc '()))
+          (if (< i 0)
+              (list->string acc)
+              (let* ((c (string-ref s i))
+                     (code (char->integer c)))
+                (cond
+                  ((or (char=? c #\") (char=? c #\\)
+                       (< code 32) (= code 127))
+                   (loop (- i 1) acc))
+                  (else
+                   (loop (- i 1) (cons c acc))))))))))
+
+(define (register-debug-dual-span! fid line col span func-name)
+  (if (and (integer? fid) (> fid 0)
+           (integer? line) (> line 0)
+           (< (car *debug-dual-span-count*) *debug-dual-span-max-entries*))
+      (let* ((clipped-line (if (> line 10000000) 10000000 line))
+             (clipped-col (if (and (integer? col) (> col 0))
+                              (if (> col 10000) 10000 col)
+                              1))
+             (interp-file (if (dual-source-span? span)
+                              (sanitize-source-path (span-interp-file span))
+                              ""))
+             (interp-line (if (dual-source-span? span)
+                              (let ((il (span-interp-line span)))
+                                (if (and (integer? il) (> il 0))
+                                    (if (> il 10000000) 10000000 il)
+                                    0))
+                              0))
+             (interp-col (if (dual-source-span? span)
+                             (let ((ic (span-interp-col span)))
+                               (if (and (integer? ic) (> ic 0))
+                                   (if (> ic 10000) 10000 ic)
+                                   0))
+                             0))
+             (func-str (cond
+                         ((symbol? func-name) (%sanitize-debug-ident-str (symbol->string func-name)))
+                         ((string? func-name) (%sanitize-debug-ident-str func-name))
+                         (else "")))
+             (head (car *debug-dual-span-table*))
+             (dup? (and (pair? head)
+                        (let ((h (car head)))
+                          (and (= (car h) fid)
+                               (= (cadr h) clipped-line)
+                               (= (caddr h) clipped-col)
+                               (string=? (cadddr h) interp-file)
+                               (= (car (cddddr h)) interp-line)
+                               (= (cadr (cddddr h)) interp-col)
+                               (string=? (caddr (cddddr h)) func-str))))))
+        (if (not dup?)
+            (begin
+              (set-car! *debug-dual-span-table*
+                        (cons (list fid clipped-line clipped-col
+                                    interp-file interp-line interp-col func-str)
+                              head))
+              (set-car! *debug-dual-span-count*
+                        (+ (car *debug-dual-span-count*) 1)))))))
+
+(define (reset-source-file-table!)
+  (set-car! *source-file-table* '())
+  (reset-debug-dual-span-table!))
 (define (get-source-file-table) (reverse (car *source-file-table*)))
 
 (define (register-source-file! path)

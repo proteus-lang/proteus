@@ -6,12 +6,24 @@
 (define (emit-x86-asm-program-prologue gc-mode)
   (emit "    .intel_syntax noprefix")
   (if (debug-symbols-enabled?)
-      (for-each
-        (lambda (entry)
-          (let ((path (car entry))
-                (id (cdr entry)))
-            (emit (string-append "    .file " (number->string id) " \"" path "\""))))
-        (get-source-file-table)))
+      (begin
+        (for-each
+          (lambda (entry)
+            (let ((path (car entry))
+                  (id (cdr entry)))
+              (emit (string-append "    .file " (number->string id) " \"" path "\""))))
+          (get-source-file-table))
+        (for-each
+          (lambda (d)
+            (emit (string-append "    .proteus_dual "
+                                 (number->string (car d)) " "
+                                 (number->string (cadr d)) " "
+                                 (number->string (caddr d)) " \""
+                                 (cadddr d) "\" "
+                                 (number->string (car (cddddr d))) " "
+                                 (number->string (cadr (cddddr d))) " \""
+                                 (caddr (cddddr d)) "\"")))
+          (get-debug-dual-span-table))))
   (emit "    .text")
   (if (and (not (module-mode?)) (not (cng-jit-slab-mode?)))
       (begin
@@ -1038,6 +1050,10 @@
     (emit "    .weak __stop_proteus_globals_sec")
     (emit "    .weak __start_proteus_symtab_sec")
     (emit "    .weak __stop_proteus_symtab_sec")
+    (if (debug-symbols-enabled?)
+        (begin
+          (emit "    .weak __proteus_guest_pc_table_start")
+          (emit "    .weak __proteus_guest_pc_table_end")))
     (if (emit-host-exports?)
         (begin
           (emit "    .weak __start_proteus_hexp_sec")

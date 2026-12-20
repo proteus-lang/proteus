@@ -493,13 +493,15 @@
               (let* ((macro-desc (cdr entry))
                      (expanded (apply-syntax-rules-macro macro-desc clean-expr)))
                 (if span
-                    (let ((new-span (make-source-span (span-file span)
-                                                      (span-start-line span)
-                                                      (span-start-col span)
-                                                      (span-end-line span)
-                                                      (span-end-col span)
-                                                      span
-                                                      (next-source-span-id!))))
+                    (let ((new-span (if (dual-source-span? span)
+                                        span
+                                        (make-source-span (span-file span)
+                                                          (span-start-line span)
+                                                          (span-start-col span)
+                                                          (span-end-line span)
+                                                          (span-end-col span)
+                                                          span
+                                                          (next-source-span-id!)))))
                       (cons #t (ast-with-span expanded new-span)))
                     (cons #t expanded)))
               (cons #f expr)))

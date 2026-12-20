@@ -1569,16 +1569,21 @@
                (list '%raw-asm "    mov [rdx], rcx"))))
 
       ((%raise)
-        (list (list '%raw-asm "    mov rcx, fs:0")
-              (list '%raw-asm "    and rcx, 63")
-              (list '%raw-asm "    shl rcx, 3")
-              (list '%raw-asm "    lea rdx, [rip + proteus_handler_chain]")
-              (list '%raw-asm "    add rdx, rcx")
-              (list '%raw-asm "    mov rbx, [rdx]")
-              (list '%raw-asm "    test rbx, rbx")
-              (list '%raw-asm "    jz .L_unhandled_exn")
-              (list '%raw-asm "    mov rdi, [rbx]")
-              (list '%raw-asm "    mov [rdx], rdi")
+        (let ((base-raise
+               (list (list '%raw-asm "    mov rcx, fs:0")
+                     (list '%raw-asm "    and rcx, 63")
+                     (list '%raw-asm "    shl rcx, 3")
+                     (list '%raw-asm "    lea rdx, [rip + proteus_handler_chain]")
+                     (list '%raw-asm "    add rdx, rcx")
+                     (list '%raw-asm "    mov rbx, [rdx]")
+                     (list '%raw-asm "    test rbx, rbx"))))
+          (append base-raise
+                  (append (if (debug-symbols-enabled?)
+                              (list (list '%raw-asm "    lea rsi, [rip + 0]"))
+                              '())
+                          (list (list '%raw-asm "    jz .L_unhandled_exn")
+                                (list '%raw-asm "    mov rdi, [rbx]")
+                                (list '%raw-asm "    mov [rdx], rdi")
               ;; Task Unwinding Protocol (DSN-37 / Issue #740, #799)
               ;; If target handler rbx is outside current_task_top [base..top],
               ;; unwind and terminate tasks until rbx is within the task stack or current_task_top is 0.
@@ -1614,7 +1619,7 @@
               (list '%raw-asm "    mov rbp, [rbx + 16]")
               (list '%raw-asm "    mov r10, [rbx + 24]")
               (list '%raw-asm "    mov rax, [rbx + 32]")
-              (list '%raw-asm "    jmp r10")))
+              (list '%raw-asm "    jmp r10"))))))
 
       ((%set-values-count)
        (let ((cnt (cadr inst)))

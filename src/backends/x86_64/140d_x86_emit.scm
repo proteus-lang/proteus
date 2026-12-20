@@ -820,12 +820,24 @@
 (define (emit-c-tu-x86-asm-program asm-prog funcs main-body)
   (emit "    .intel_syntax noprefix")
   (if (debug-symbols-enabled?)
-      (for-each
-        (lambda (entry)
-          (let ((path (car entry))
-                (id (cdr entry)))
-            (emit (string-append "    .file " (number->string id) " \"" path "\""))))
-        (get-source-file-table)))
+      (begin
+        (for-each
+          (lambda (entry)
+            (let ((path (car entry))
+                  (id (cdr entry)))
+              (emit (string-append "    .file " (number->string id) " \"" path "\""))))
+          (get-source-file-table))
+        (for-each
+          (lambda (d)
+            (emit (string-append "    .proteus_dual "
+                                 (number->string (car d)) " "
+                                 (number->string (cadr d)) " "
+                                 (number->string (caddr d)) " \""
+                                 (cadddr d) "\" "
+                                 (number->string (car (cddddr d))) " "
+                                 (number->string (cadr (cddddr d))) " \""
+                                 (caddr (cddddr d)) "\"")))
+          (get-debug-dual-span-table))))
   (let* ((weak-fns-clause (assq 'weak-fns (cdr asm-prog)))
          (weak-fns-syms (if (and weak-fns-clause (pair? (cdr weak-fns-clause))) (cadr weak-fns-clause) '()))
          (weak-data-clause (assq 'weak-data (cdr asm-prog)))

@@ -1748,6 +1748,12 @@
   disable-debug-symbols!
   sanitize-source-path
   *source-file-table*
+  *debug-dual-span-table*
+  *debug-dual-span-count*
+  *debug-dual-span-max-entries*
+  reset-debug-dual-span-table!
+  get-debug-dual-span-table
+  register-debug-dual-span!
   reset-source-file-table!
   get-source-file-table
   register-source-file!
