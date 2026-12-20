@@ -621,7 +621,14 @@ test_elf_sections_and_reloc: build/compiler_passes.scm $(PASS_COMMON)
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/backend/test_elf_sections_and_reloc.scm > build/test_elf_sections_and_reloc_runner.scm
 	@$(RUN_SCHEME) build/test_elf_sections_and_reloc_runner.scm
 	@chmod +x build/test_linked_multi_obj && ./build/test_linked_multi_obj || [ $$? -eq 42 ]
-	@echo "  [PASS] Executable multi-object link run verified (exit code: 42)"
+	@chmod +x build/test_dyn_secs_exec && ./build/test_dyn_secs_exec || [ $$? -eq 42 ]
+	@ld -m elf_x86_64 -static --gc-sections build/test_dyn_secs.o -o build/test_dyn_secs_gnu && \
+	  (./build/test_dyn_secs_gnu || [ $$? -eq 42 ]) && \
+	  ! nm build/test_dyn_secs_gnu | grep -q ' dead_fn$$'
+	@echo "  [PASS] Executable multi-object & dynamic-section GC link run verified (exit code: 42)"
+
+test_gc_sections_tree_shaking: build/proteus-modular build/proteus_kernel_stdlib_gc.o
+	@bash tests/backend/test_gc_sections_tree_shaking.sh
 
 test_fuzz_lir: build/compiler_passes.scm $(PASS_COMMON)
 	@tests/lir/test_fuzz_lir.sh

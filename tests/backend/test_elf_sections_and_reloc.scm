@@ -270,4 +270,108 @@
   (assert-equal "e_type == ET_EXEC (2)" 2 (elf64-get-u16-le exec-bv 16))
   (write-bytevector-to-file "build/test_linked_multi_obj" exec-bv))
 
+;;; -----------------------------------------------------------------------
+;;; Group 7: Dynamic Per-Function Subsections, SHF_GNU_RETAIN & GC (#1183)
+;;; -----------------------------------------------------------------------
+(print-group "--- Group 7: Dynamic Per-Function Subsections, SHF_GNU_RETAIN & GC (#1183) ---")
+
+(let* ((find-sec (lambda (sec-vec name)
+                   (let loop ((i 0))
+                     (if (< i (vector-length sec-vec))
+                         (let ((s (vector-ref sec-vec i)))
+                           (if (string=? (vector-ref s 1) name)
+                               s
+                               (loop (+ i 1))))
+                         #f))))
+       (lines '(".intel_syntax noprefix"
+                ".section .text._start,\"ax\",@progbits"
+                ".globl _start"
+                ".type _start, @function"
+                ".p2align 4"
+                "_start:"
+                "  call live_fn"
+                "  mov rdi, rax"
+                "  mov eax, 60"
+                "  syscall"
+                ".section .text.live_fn,\"ax\",@progbits"
+                ".globl live_fn"
+                ".type live_fn, @function"
+                ".p2align 4"
+                "live_fn:"
+                "  jmp .L_live_done"
+                "  mov eax, 99"
+                ".L_live_done:"
+                "  mov eax, [rip + live_val]"
+                "  ret"
+                ".section .text.dead_fn,\"ax\",@progbits"
+                ".globl dead_fn"
+                ".type dead_fn, @function"
+                ".p2align 4"
+                "dead_fn:"
+                "  mov eax, 77"
+                "  ret"
+                ".section .data.live_val,\"aw\",@progbits"
+                ".align 16"
+                ".globl live_val"
+                "live_val:"
+                "  .long 42"
+                ".section .data.dead_val,\"aw\",@progbits"
+                ".align 8"
+                ".globl dead_val"
+                "dead_val:"
+                "  .long 123"
+                ".section proteus_globals_sec, \"aR\", @progbits"
+                ".p2align 3"
+                "  .quad live_val"
+                ".section proteus_symtab_sec, \"aR\", @progbits"
+                ".p2align 3"
+                "  .quad 1"))
+       (assembled (assemble-x86-relocatable lines))
+       (extra-secs (car (cddddr (cddddr (cddddr assembled)))))
+       (obj-bv (build-elf64-relocatable assembled))
+       (parsed (elf64-parse-relocatable-object obj-bv "build/test_dyn_secs.o"))
+       (sec-vec (vector-ref parsed 1))
+       (s-start (find-sec sec-vec ".text._start"))
+       (s-live (find-sec sec-vec ".text.live_fn"))
+       (s-dead (find-sec sec-vec ".text.dead_fn"))
+       (s-ldata (find-sec sec-vec ".data.live_val"))
+       (s-ddata (find-sec sec-vec ".data.dead_val"))
+       (s-globs (find-sec sec-vec "proteus_globals_sec"))
+       (s-symtab (find-sec sec-vec "proteus_symtab_sec"))
+       (s-rela-start (find-sec sec-vec ".rela.text._start"))
+       (s-rela-dead (find-sec sec-vec ".rela.text.dead_fn")))
+  (assert-equal "ELFOSABI_GNU (3) set on ET_REL for SHF_GNU_RETAIN" 3 (elf64-get-u8 obj-bv 7))
+  (assert-equal "5 dynamic extra sections emitted" 5 (length extra-secs))
+  (assert-true ".text._start section preserved" (vector? s-start))
+  (assert-true ".text.live_fn section preserved" (vector? s-live))
+  (assert-true ".text.dead_fn section preserved" (vector? s-dead))
+  (assert-true ".data.live_val section preserved" (vector? s-ldata))
+  (assert-true ".data.dead_val section preserved" (vector? s-ddata))
+  (assert-equal ".data.live_val alignment preserved as 16" 16 (vector-ref s-ldata 5))
+  (assert-true "proteus_globals_sec has SHF_GNU_RETAIN (0x200000)"
+               (elf64-flag-set? (vector-ref s-globs 3) 2097152))
+  (assert-true "proteus_symtab_sec has SHF_GNU_RETAIN (0x200000)"
+               (elf64-flag-set? (vector-ref s-symtab 3) 2097152))
+  (assert-true "cross-section call emitted .rela.text._start" (vector? s-rela-start))
+  (assert-equal "empty .rela.text.dead_fn omitted" #f s-rela-dead)
+  ;; Verify linked binary runs and drops unreferenced dead_fn/dead_val bytes
+  (let* ((exec-bv (link-elf64-relocatable-objects (list obj-bv) "_start"))
+         (dead-fn-shndx (vector-ref s-dead 0))
+         (relocs (vector-ref parsed 3))
+         (has-cross-call?
+          (let loop ((rs relocs))
+            (if (null? rs)
+                #f
+                (let ((r (car rs)))
+                  (if (and (= (vector-ref r 0) (vector-ref s-start 0))
+                           (= (vector-ref r 3) 4)) ;; R_X86_64_PLT32
+                      #t
+                      (loop (cdr rs))))))))
+    (assert-true "cross-section call uses R_X86_64_PLT32 (4)" has-cross-call?)
+    (assert-true "dead_fn shndx >= 8" (>= dead-fn-shndx 8))
+    (assert-true "linked executable generated from multi-section .o" (> (bytevector-length exec-bv) 0))
+    (write-bytevector-to-file "build/test_dyn_secs_exec" exec-bv))
+  ;; Verify GNU ld --gc-sections removes dead_fn
+  (write-bytevector-to-file "build/test_dyn_secs.o" obj-bv))
+
 (test-end "ELF Sections and Relocations Suite (#830)")

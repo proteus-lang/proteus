@@ -908,3 +908,30 @@ graph TD
   - `./bootstrap.sh`: **PASS**（`stage2-modular == stage3-modular`, SHA-256 `7c72a549f03be2ba2c29e78d4d8c790112cc783b3a9f88fee352d2a9959df9fb`, `bin/proteus-boot` 更新済み）。
   - `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability check_scheme_no_diff`: 全 **PASS**（517 ファイル, 27 テスト, 168 `.sld` + 67 `.scm`, `0 diff` baseline=`7cdca65`）。
   - `make test_fast`: **PASS** / `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS**（18.44s）+ `#1064` PASS / `make test_r7rs_jit_cng`: **923/923 × 4**（`bin/proteus` 6.82s, `bin/proteus-cng` 18.45s, `--no-jit` 8.20s, `bin/proteus-vm` 6.96s）+ `#1063` 4/4 **PASS**。
+
+### Issue #1183 完了後再計測（内蔵アセンブラ／ELF64 関数単位セクション保持 ＆ `SHF_GNU_RETAIN` による `--gc-sections` Tree-Shaking 完全有効化 — `2026-12-20`）
+
+- **対象 Issue**: [Issue #1183](../docs/issues/closed/1000-1499/1183-enable-per-function-text-sections-and-gc-sections-tree-shaking.md)
+- **主な変更箇所**:
+  - [src/backends/x86_64/144a_x86_assembler.scm](../src/backends/x86_64/144a_x86_assembler.scm): `%assemble-x86-relocatable-impl` を拡張し、`.text.*` / `.data.*` / `.rodata.*` / `.bss.*` の動的サブセクション追跡、`28000` 上限ガード（`SHN_LORESERVE` 対策）、`asm-relax-and-materialize-text-sec!` 切り出し、厳密セクション ID 比較による `rel32` / `sym_diff32` 解決、および第 13 要素 `extra-sections` 出力を追加。
+  - [src/backends/common/elf64_builder.scm](../src/backends/common/elf64_builder.scm): `elf64-build-rel-symtab-with-sections`・`O(relocs)` `.rela.*` バケット化・`elf64-build-dynamic-shstrtab`・動的セクションヘッダ／`STT_SECTION` `1..N` 出力、`proteus_globals_sec`（`WAR`）/ `proteus_symtab_sec`（`AR`）への `SHF_GNU_RETAIN`（`#x200000`）付与、および `ET_REL` の `EI_OSABI=3`（`ELFOSABI_GNU`）設定（`ET_EXEC` は `0` 維持）。
+  - [tests/backend/test_elf_sections_and_reloc.scm](../tests/backend/test_elf_sections_and_reloc.scm)（Group 7 追加） / [tests/backend/test_gc_sections_tree_shaking.sh](../tests/backend/test_gc_sections_tree_shaking.sh)（新規）: 動的サブセクション・`SHF_GNU_RETAIN`・セクション間リロケーション・`nm` 未使用関数除去・GC/`string->symbol`/`guard`/`call/cc` 統合検証を追加。
+- **バイナリサイズ ＆ セクション数比較（Before vs After）**:
+
+| Target | Before (単一 `.text` / 18 sections) | After (関数・クロージャ単位セクション) | 差分 | 備考 |
+| :--- | ---: | ---: | ---: | :--- |
+| **`hi.scm` + `proteus_kernel_stdlib_gc.o` (GNU `ld --gc-sections`)** | 1,242,784 B | **240,864 B** | **-80.6%** | `proteus_fn_` `812 → 76`（**736 個除去**） |
+| **`hi.scm` + `proteus_kernel_stdlib_gc.o` (built-in `--ld`)** | 1,126,656 B | **216,040 B** | **-80.8%** | 実行出力 `hi` 一致 |
+| **`build/lint_sexpr`** | 1,400,712 B | **501,512 B** | **-64.2%** | `size` text `1,240,247 → 440,775 B`（**-64.5%**） |
+| **`build/verify_r7rs_traceability`** | 2,390,936 B | **703,304 B** | **-70.6%** | 全トレーサビリティ検証 PASS |
+| **`build/test_split_lib_app`** | 1,243,424 B | **311,928 B** | **-74.9%** | `SPLIT-OK:126` 一致 |
+| **`build/test_split_mono_app`** | 2,388,568 B | **446,216 B** | **-81.3%** | `SPLIT-OK:126` 一致 |
+| **`build/proteus_kernel_stdlib_gc.o`** | 2,014,496 B（18 sec） | 2,418,616 B（**3,562 sec**） | +20.1%（中間 `.o`） | `SHF_GNU_RETAIN` `WAR`/`AR`, `ELFOSABI_GNU` |
+| **`build/proteus_stdlib_gc.o`** | 4,053,152 B（18 sec） | 4,839,016 B（**6,864 sec**） | +19.4%（中間 `.o`） | 関数・クロージャ単位サブセクション保持 |
+
+- **`proteus_stdlib_init` 強参照監査メモ**: カーネル側 19 件（`lib/core/bitwise.scm` 別名定義・スローパス算術）・フル stdlib 側 99 件の `proteus_fn_*` 参照を確認。`check_scheme_no_diff` `0 diff` を維持するため `.s` 生成は不変とした。
+- **品質ゲートサマリー**:
+  - `make test_elf_sections_and_reloc`: **80/80 PASS** / `make test_gc_sections_tree_shaking`: **PASS**（全 4 ステップ、`proteus_fn_` `812 → 76`）/ `make test_builtin_ld`: **9/9 PASS** / `make test_differential_elf`: **13/13 PASS** / `make test_split_link`: **PASS** / `make test_in_memory_pipeline`: **6/6 + CLI/セキュリティ PASS**。
+  - `./bootstrap.sh`: **PASS**（`stage2-modular == stage3-modular`, SHA-256 `5a148b3e65380fd4a37310b93509cdfbd9d40f14c8bd0d26bdfbb8bc2d325dd6`, 全 14 モジュール＋`proteus_kernel_stdlib` 完全一致、`bin/proteus-boot` 更新済み）。
+  - `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability verify_compiler_kernel_boundary verify_kernel_boundary check_scheme_no_diff`: 全 **PASS**（517 ファイル, 27 テスト, 168 `.sld` + 67 `.scm`, `nm` Net+Workbench `0`, `0 diff` baseline=`aadfd13`）。
+  - `make test_fast`: **PASS** / `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS**（15.62s）+ `#1064` PASS / `make test_r7rs_jit_cng`: **923/923 × 4**（`bin/proteus` 6.04s, `bin/proteus-cng` 16.25s, `--no-jit` 7.14s, `bin/proteus-vm` 6.30s）+ `#1063` 4/4 **PASS**。

@@ -2910,9 +2910,12 @@
   elf64-make-rel-shstrtab-bytes
   elf64-write-rel-ehdr!
   elf64-set-s64-le!
+  elf64-build-rel-symtab-with-sections
   elf64-build-rel-symtab-ex
   elf64-build-rel-symtab
+  elf64-build-rela-from-list
   elf64-build-rela-section
+  elf64-build-dynamic-shstrtab
   build-elf64-relocatable
   elf64-get-u8
   elf64-get-u16-le
@@ -3027,6 +3030,9 @@
   x86-stream-feed!
   x86-stream-finalize!
   asm-sec->shndx
+  asm-extract-section-name
+  asm-extra-sec-spec
+  asm-relax-and-materialize-text-sec!
   asm-str-list-member?
   asm-copy-section-ops!
   assemble-x86-relocatable
