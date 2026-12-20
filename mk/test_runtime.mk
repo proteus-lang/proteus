@@ -644,6 +644,26 @@ test_proteus_property: $(COMPILER_DEP) build/proteus_stdlib.o build/proteus_stdl
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_proteus_property_import_aot -> $$out"; exit 1; }
 	@echo "PASS: test_proteus_property (AOT stdlib + 5 interpreter modes + AOT ELF)"
 
+# --- Issue #1180: Cross-Subsystem Property-Based Test Suites ---
+test_numeric_tower_pbt: bin/proteus-cng tests/runtime/test_numeric_tower_pbt.scm
+	@./bin/proteus-cng tests/runtime/test_numeric_tower_pbt.scm
+	@./bin/proteus-cng -e '(let* ((deep? (pbt-deep-mode?)) (runs (pbt-env-runs (if deep? 200 50))) (seed (or (pbt-env-seed #f) (if deep? 118011 118011)))) (if deep? (begin (display "  [PBT] suite=ieee754_binary64 seed=") (display seed) (display " runs=") (display runs) (display " deep=true\n"))) (with-property-seed seed (lambda () (let ((sign-gen (choose-from (quote (0 1)))) (sub-frac-gen (exact-integer-range-generator 1 1048575)) (norm-exp-gen (exact-integer-range-generator 1 2046))) (if (not (test-property/shrink "ieee754-subnormal-roundtrip" (lambda (sgn frac) (let* ((u (ieee754-pack-double sgn 0 (fixnum->bignum frac))) (hx (ieee754-u64->hex-string u)) (u2 (hex-string->ieee754-u64 hx))) (and (ieee754-subnormal? u) (ieee754-finite? u) (not (ieee754-zero? u)) (bignum=? u u2) (call-with-values (lambda () (ieee754-unpack-double u)) (lambda (s e f kind) (and (= s sgn) (= e 0) (eq? kind (quote subnormal)) (= (bignum->fixnum f) frac))))))) (list sign-gen sub-frac-gen) runs)) (exit 1)) (if (not (test-property/shrink "ieee754-normal-str-roundtrip" (lambda (sgn bexp frac) (let* ((u (ieee754-pack-double sgn bexp (fixnum->bignum frac))) (ds (ieee754-u64->string u)) (u2 (string->ieee754-u64 ds))) (and (ieee754-finite? u) (not (ieee754-subnormal? u)) (bignum=? u u2)))) (list sign-gen norm-exp-gen sub-frac-gen) (if deep? 100 20))) (exit 1)) (if (not (and (ieee754-zero? (ieee754-pos-zero)) (ieee754-zero? (ieee754-neg-zero)) (ieee754-infinite? (ieee754-pos-inf)) (ieee754-infinite? (ieee754-neg-inf)) (ieee754-nan? (ieee754-pos-nan)) (ieee754-nan? (ieee754-neg-nan)) (ieee754-subnormal? (hex-string->ieee754-u64 "0000000000000001")) (ieee754-subnormal? (hex-string->ieee754-u64 "000fffffffffffff")) (not (ieee754-subnormal? (hex-string->ieee754-u64 "0010000000000000"))))) (exit 1)) (display " [PASS] ieee754 binary64 bit-level PBT\n")))))'
+
+test_reader_printer_pbt: bin/proteus-cng tests/r7rs/test_reader_printer_pbt.scm
+	@./bin/proteus-cng tests/r7rs/test_reader_printer_pbt.scm
+
+build/test_synapse_state_pbt: $(COMPILER_DEP) build/proteus_stdlib.o build/context.o build/thread.o build/futex.o lib/core/stdlib_macros.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm tests/concurrency/test_synapse_state_pbt.scm src/runtime/concurrency/queue.scm src/runtime/concurrency/deque.scm src/runtime/concurrency/channel.scm src/runtime/concurrency/scheduler.scm
+	@mkdir -p build
+	@echo "(!gc none) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > build/test_synapse_state_pbt_input.scm
+	@cat lib/core/stdlib_macros.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm $(ROOT_DIR)/tests/concurrency/test_synapse_state_pbt.scm >> build/test_synapse_state_pbt_input.scm
+	$(PROTEUS_COMPILER) build/test_synapse_state_pbt_input.scm > build/test_synapse_state_pbt.s
+	$(AS) $(ASFLAGS) build/test_synapse_state_pbt.s -o build/test_synapse_state_pbt.o
+	$(LD) $(LDFLAGS) build/test_synapse_state_pbt.o build/proteus_stdlib.o build/context.o build/thread.o build/futex.o -o build/test_synapse_state_pbt
+
+test_synapse_state_pbt: build/test_synapse_state_pbt bin/proteus-vm
+	@./build/test_synapse_state_pbt < /dev/null
+	@./bin/proteus-vm -e '(import (scheme base) (scheme write) (srfi 18) (srfi 27) (srfi 194) (proteus property)) (define (draw-seq seed n) (with-property-seed seed (lambda () (let ((g (exact-integer-range-generator 0 10000))) (let loop ((i 0) (acc (list))) (if (< i n) (loop (+ i 1) (cons (g) acc)) (reverse acc))))))) (define expected-a (draw-seq 11801 16)) (define expected-b (draw-seq 11802 16)) (define res-a (cons #f (list))) (define res-b (cons #f (list))) (define t1 (make-thread (lambda () (set-car! res-a (draw-seq 11801 16))))) (define t2 (make-thread (lambda () (set-car! res-b (draw-seq 11802 16))))) (thread-start! t1) (thread-start! t2) (thread-join! t1) (thread-join! t2) (if (and (equal? (car res-a) expected-a) (equal? (car res-b) expected-b) (not (equal? expected-a expected-b))) (display " [PASS] SRFI 18 task-local current-random-source isolation\n") (begin (display " [FAIL] task-local RNG isolation mismatch\n") (exit 1)))'
+
 test_comparator: $(COMPILER_DEP)
 	@mkdir -p build
 	cat $(PROTEUS_STD_LIBS) tests/srfi/test_comparator.scm > build/test_comparator_input.scm

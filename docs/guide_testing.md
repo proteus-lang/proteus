@@ -278,3 +278,29 @@ Proteus では、テスト対象の規模・実行形態・特性に応じて 3 
   ヘッダの Fixnum タグ（最下位 2bit `00`）と転送先ヒープポインタ（タグ `01`/`10`/`11`）を混同し、未転送オブジェクトを転送済みと誤認する、またはその逆。
   - **対策**: ヘッダは常に Fixnum としてエンコードし、転送先ポインタの上書き後はタグが `00` 以外になる性質を利用して正しく判定すること。
 
+---
+
+## 4. 横断プロパティベーステスト（PBT）2 段階実行モデル（Issue #1180）
+
+`(proteus property)` および `(srfi 252)` を用いた 4 領域 PBT スイート（数値タワー・Reader/Printer・Synapse 状態遷移・Nanopass/LIR 差分検証）は以下の 2 段階で運用する。
+
+| モード | コマンド | 特徴 |
+| :--- | :--- | :--- |
+| **Tier 1（PR スモーク）** | `make test_pbt_smoke`（`TEST_PARALLEL_TARGETS` 編入済） | 固定決定論シード・有界試行（`runs=40..50`）で高速回帰検証 |
+| **Tier 2（Deep 探索）** | `PROTEUS_PBT_DEEP=1 make fuzz_pbt_deep` | 高試行数（`runs=300..1000`）・`sys-getrandom` 探索シードをバナー出力 |
+
+### 再現コマンド例
+
+```bash
+# 失敗時に表示されたシード・試行数で決定論的に再現
+PROTEUS_PBT_SEED=<seed> PROTEUS_PBT_RUNS=50 make test_numeric_tower_pbt
+PROTEUS_PBT_SEED=<seed> PROTEUS_PBT_RUNS=50 make test_reader_printer_pbt
+PROTEUS_PBT_SEED=<seed> PROTEUS_PBT_RUNS=40 make test_synapse_state_pbt
+PROTEUS_PBT_SEED=<seed> PROTEUS_PBT_RUNS=40 make test_nanopass_pbt
+
+# Deep モード（試行数上書き可）
+PROTEUS_PBT_DEEP=1 PROTEUS_PBT_RUNS=200 make fuzz_pbt_deep
+```
+
+- 関連 Issue: [Issue #1180](issues/closed/1000-1499/1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md)、[Issue #1185](issues/1185-fix-vm-export-arg-nested-vm-closure-in-aot-host-calls.md)（ネスト `%vm-closure` 境界）、[Issue #1186](issues/1186-fix-printer-write-char-null-unicode-and-symbol-bar-escaping.md)（`write` 文字切り詰め・シンボル `|...|` エスケープ）。
+
