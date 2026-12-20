@@ -322,17 +322,20 @@
   (run-pass-pipeline forms verify-mode trace-mode))
 
 (define (compile-backend lir-ast target gc-mode)
-  (let* ((c-lib-target? (or (eq? target 'c-lib) (eq? target 'shared)
+  (let* ((wasm-native? (or (eq? target 'wasm) (eq? target 'wasm32)))
+         (c-lib-target? (or (eq? target 'c-lib) (eq? target 'shared)
                             (eq? target 'wasm-via-c) (eq? target 'wasm32-via-c)))
          (c-target? (or c-lib-target?
                         (eq? target 'c) (eq? target 'c-windows) (eq? target 'c-win)
                         (eq? target 'c-macos) (eq? target 'c-darwin) (eq? target 'c-apple)))
-         (tgt-str (cond (c-target? "c")
+         (tgt-str (cond (wasm-native? "wasm")
+                        (c-target? "c")
                         ((eq? target 'aarch64) "aarch64")
                         ((eq? target 'elf) "elf")
                         ((or (eq? target 'obj) (eq? target 'elf-obj)) "elf-obj")
                         (else "x86-64")))
-         (pass-id (cond (c-target? 'pass-160-backend-c)
+         (pass-id (cond (wasm-native? 'pass-170-backend-wasm)
+                        (c-target? 'pass-160-backend-c)
                         ((eq? target 'aarch64) 'pass-150-backend-aarch64)
                         ((eq? target 'elf) 'pass-144-backend-x86-elf)
                         ((or (eq? target 'obj) (eq? target 'elf-obj)) 'pass-144-backend-x86-elf-obj)
@@ -345,6 +348,8 @@
             (let* ((t0 (current-time-monotonic-us))
                    (m0 (current-heap-alloc-bytes))
                    (res (cond
+                          (wasm-native?
+                           (build-wasm32-module-bv lir-ast gc-mode))
                           (c-target?
                            (emit-c lir-ast gc-mode))
                           ((eq? target 'aarch64)
@@ -362,6 +367,8 @@
               (record-pass-timing! pass-id pass-name elapsed-us alloc-bytes)
               res)
             (cond
+              (wasm-native?
+               (build-wasm32-module-bv lir-ast gc-mode))
               (c-target?
                (emit-c lir-ast gc-mode))
               ((eq? target 'aarch64)
@@ -518,7 +525,7 @@
   (display "  --ld                  Static linker: link multiple ELF64 objects (.o) into executable\n")
   (display "  --target-elf          Emit standalone ELF64 static executable directly\n")
   (display "  -g                    Generate minimal DWARF debug information for GDB / perf\n")
-  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, wasm-via-c, aarch64, lir, sbi)\n")
+  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, wasm, wasm-via-c, aarch64, lir, sbi)\n")
   (display "  --emit-pch            Emit Precompiled Header (.sbi v2) snapshot for parsed forms\n")
   (display "  -include-pch <file>   Load Precompiled Header (.sbi v2) or legacy .sbi snapshot\n")
   (display "  -O0, -O1, -O2         Optimization level (0: minimal, 1: standard, 2: aggressive)\n")
@@ -561,6 +568,8 @@
   (display "  --entry-rule <rule>   Specify entry rule for --cogen\n")
   (display "  --opt-level <lvl>     Specify optimization level for --cogen (O0..O3)\n")
   (display "  --emit-scheme-only    Emit synthesized Cogen compiler Scheme source instead of ELF64 binary\n")
+  (display "  --emit-embedded-package <dir>\n")
+  (display "                        Emit Zero-libc ELF + native Wasm32 + header + manifest package\n")
   (display "  -h, --help            Display this help information and exit\n")
   (display "  -V, --version         Display compiler version and target information and exit\n\n")
   (display "Arguments:\n")
@@ -607,6 +616,7 @@
 (define *cli-cogen-entry-rule* (cons 'entry '()))
 (define *cli-cogen-opt-level* (cons 'O2 '()))
 (define *cli-cogen-emit-scheme-only* (cons #f '()))
+(define *cli-cogen-embedded-pkg-dir* (cons #f '()))
 (define *cli-frozen-modules-opt* (cons 'default '()))
 
 (define (parse-cli-arguments args)
@@ -644,6 +654,7 @@
                    (display "  --entry-rule <rule>        PEG entry rule symbol (default: entry)\n")
                    (display "  --opt-level <level>        Optimization level: O0, O1, O2 (default), O3\n")
                    (display "  --emit-scheme-only         Emit synthesized Scheme driver source only\n")
+                   (display "  --emit-embedded-package <d> Emit Zero-libc ELF + native Wasm32 package\n")
                    (display "  -h, --help                 Show this help message\n"))
                  (print-compiler-help))
              (exit 0))
@@ -756,6 +767,17 @@
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--emit-scheme-only")
              (set-car! *cli-cogen-emit-scheme-only* #t)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--emit-embedded-package")
+             (if (pair? (cdr rest))
+                 (begin
+                   (set-car! *cli-cogen-embedded-pkg-dir* (cadr rest))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin
+                   (display-stderr "proteus: error: --emit-embedded-package requires a directory argument\n")
+                   (exit 1))))
+            ((string-starts-with? arg "--emit-embedded-package=")
+             (set-car! *cli-cogen-embedded-pkg-dir* (substring arg 24 (string-length arg)))
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((or (string=? arg "-o") (string=? arg "--output"))
              (if (pair? (cdr rest))
@@ -1581,7 +1603,7 @@
         ;; Returns synthesized pure Proteus Scheme source for in-memory ELF64/C/Scheme compilation,
         ;; or exits 0 directly when --emit-scheme-only / .scm output is requested.
         (cogen-prep-src
-         (if (car *cli-cogen-mode*)
+         (if (and (car *cli-cogen-mode*) (not (car *cli-cogen-embedded-pkg-dir*)))
              (let ((eff-interp (or (car *cli-cogen-interpreter*) cli-in-file-0)))
                (cogen-driver-prepare-with-input! eff-interp
                                                  (car *cli-cogen-grammar*)
@@ -1605,6 +1627,78 @@
         (cli-in-files (car (cdddr (cddddr (cddddr parsed)))))
         (cli-entry-sym (cadr (cdddr (cddddr (cddddr parsed)))))
         (cli-nostdlib (caddr (cdddr (cddddr (cddddr parsed))))))
+
+  (if (and (car *cli-cogen-mode*) (car *cli-cogen-embedded-pkg-dir*))
+      (let* ((pkg-dir (car *cli-cogen-embedded-pkg-dir*))
+             (eff-interp (or (car *cli-cogen-interpreter*) cli-in-file-0))
+             (eff-input (car *cli-cogen-input*))
+             (raw-name (if (and (string? cli-module-name) (> (string-length cli-module-name) 0))
+                           cli-module-name
+                           (if eff-input (%driver-basename eff-input) "dsl_pkg")))
+             (pkg-name (%c-export-sanitize-ident (%driver-strip-suffix raw-name ".rules")))
+             (pkg-data (cogen-prepare-embedded-package-data
+                        eff-interp (car *cli-cogen-grammar*) eff-input pkg-dir pkg-name))
+             (fields (cadr pkg-data))
+             (res-src (caddr pkg-data))
+             (wasm-src (cadddr pkg-data))
+             (mk-rc (sys-mkdir pkg-dir 493)))
+        (if (and (< mk-rc 0) (not (= mk-rc -17))) ; -17 = EEXIST
+            (begin
+              (display-stderr (string-append "proteus: error: cannot create package directory: " pkg-dir "\n"))
+              (exit 1)))
+        (let* ((res-path  (string-append pkg-dir "/" pkg-name "_residual.scm"))
+               (elf-path  (string-append pkg-dir "/" pkg-name ".elf"))
+               (wasm-path (string-append pkg-dir "/" pkg-name ".wasm"))
+               (hdr-path  (string-append pkg-dir "/" pkg-name ".h"))
+               (mf-path   (string-append pkg-dir "/package.sexp")))
+          (display-stderr "=== proteus --cogen --emit-embedded-package (Zero-libc + Native Wasm32) ===\n")
+          ;; 1. Write residual Scheme source
+          (%driver-write-text-file res-path res-src)
+          ;; 2. Compile Zero-libc ELF64 in-memory
+          (reset-compiler-session-state!)
+          (set-allow-extern-symbols! #t)
+          (set-stdlib-enabled! #t)
+          (set-current-target-arch! 'elf)
+          (let* ((res-raw (read-all-forms-from-string res-src))
+                 (res-dirs (extract-directives-and-forms res-raw))
+                 (res-gc (cadr res-dirs))
+                 (stdlib-path (find-proteus-stdlib-object-for-gc res-gc))
+                 (obj-bv (compile-scheme-raw-forms-to-obj-bv res-raw #f)))
+            (if (not stdlib-path)
+                (begin
+                  (display-stderr "proteus: error: cannot locate standard library object for embedded package ELF\n")
+                  (compiler-abort-and-cleanup! 1)))
+            (let ((bin-bv (link-elf64-relocatable-objects (list obj-bv stdlib-path) #f)))
+              (elf64-write-binary-file! elf-path bin-bv)
+              (guard (e (else #f)) (sys-chmod elf-path 493))
+              ;; 3. Compile native Wasm32 (.wasm + .h) in-memory (zero external toolchain)
+              (reset-compiler-session-state!)
+              (set-allow-extern-symbols! #f)
+              (set-stdlib-enabled! #f)
+              (set-current-target-arch! 'wasm)
+              (set-c-export-module-name! pkg-name)
+              (let* ((w-raw (read-all-forms-from-string wasm-src))
+                     (w-forms (%driver-extract-define-export-forms w-raw))
+                     (w-lir (compile-to-lir w-forms #f #f))
+                     (w-bv (build-wasm32-module-bv w-lir 'none)))
+                (enable-c-wasm-mode!)
+                (let ((hdr-str (emit-c-export-header-string pkg-name (c-export-specs))))
+                  (disable-c-wasm-mode!)
+                  (elf64-write-binary-file! wasm-path w-bv)
+                  (%driver-write-text-file hdr-path hdr-str)
+                  ;; 4. Write package.sexp manifest
+                  (let ((mf-str (cogen-format-package-manifest
+                                 pkg-name eff-input fields
+                                 (string-length res-src)
+                                 (bytevector-length bin-bv)
+                                 (bytevector-length w-bv)
+                                 (string-length hdr-str))))
+                    (%driver-write-text-file mf-path mf-str)
+                    (display-stderr (string-append "[OK] Embedded DSL package emitted: " pkg-dir
+                                                   " (elf=" (number->string (bytevector-length bin-bv)) " B, "
+                                                   "wasm=" (number->string (bytevector-length w-bv)) " B)\n"))
+                    (finalize-diagnostics!)
+                    (exit 0)))))))))
 
   (if (and (car *cli-cogen-mode*) (not cogen-prep-src))
       (if (and (car *cli-cogen-verify-oracle*) (car *cli-cogen-input*) cli-out-file)
@@ -1815,15 +1909,21 @@
                             (register-source-file! src-name)
                             (rewrap-forms-with-locs (caddr actual-directives)))
                           (caddr actual-directives)))
+         (wasm-native? (or (eq? target 'wasm) (eq? target 'wasm32)))
          (wasm-via-c? (or (eq? target 'wasm-via-c) (eq? target 'wasm32-via-c)))
          (c-lib-target? (or wasm-via-c? (eq? target 'c-lib) (eq? target 'shared)))
-         (forms-pre (if c-lib-target?
-                        (begin
-                          (enable-c-lib-mode!)
-                          (if wasm-via-c? (enable-c-wasm-mode!))
-                          (set-c-export-module-name! (%driver-derive-export-mod-name cli-module-name cli-out-file))
-                          (%driver-extract-define-export-forms raw-forms))
-                        raw-forms))
+         (forms-pre (cond
+                      (c-lib-target?
+                       (begin
+                         (enable-c-lib-mode!)
+                         (if wasm-via-c? (enable-c-wasm-mode!))
+                         (set-c-export-module-name! (%driver-derive-export-mod-name cli-module-name cli-out-file))
+                         (%driver-extract-define-export-forms raw-forms)))
+                      (wasm-native?
+                       (begin
+                         (set-c-export-module-name! (%driver-derive-export-mod-name cli-module-name cli-out-file))
+                         (%driver-extract-define-export-forms raw-forms)))
+                      (else raw-forms)))
          (forms (if (and (not raw-is-lir?)
                          (or (synapse-planes-enabled?)
                              (%driver-has-data-plane-forms? forms-pre)))
@@ -1884,8 +1984,21 @@
                    (begin
                      (enable-verifier!)
                      (verify-pass-output 'lir lir)))
-               (open-and-redirect-output-file! cli-out-file)
-               (compile-backend lir target gc-mode)
+               (if wasm-native?
+                   (begin
+                     (if (or (not cli-out-file) (string=? cli-out-file "-"))
+                         (begin
+                           (display-stderr "proteus: error: --target=wasm requires -o <output>\n")
+                           (compiler-abort-and-cleanup! 1)))
+                     (if (not (diagnostic-safe-output-path? cli-out-file))
+                         (begin
+                           (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " cli-out-file "\n"))
+                           (compiler-abort-and-cleanup! 1)))
+                     (set-car! *cli-active-output-file* cli-out-file)
+                     (emit-wasm32-file! lir gc-mode cli-out-file))
+                   (begin
+                     (open-and-redirect-output-file! cli-out-file)
+                     (compile-backend lir target gc-mode)))
                (if (pipeline-time-passes?)
                    (print-pass-timing-report))))
             ;; 3. Standard Full Pipeline (Frontend -> LIR -> Backend)
@@ -1920,6 +2033,27 @@
                     (elf64-write-binary-file! cli-out-file obj-bv)
                     (if (pipeline-time-passes?)
                         (print-pass-timing-report))))
+                 ((or (eq? target 'wasm) (eq? target 'wasm32))
+                  (if (or (not cli-out-file) (string=? cli-out-file "-"))
+                      (begin
+                        (display-stderr "proteus: error: --target=wasm requires -o <output>\n")
+                        (compiler-abort-and-cleanup! 1)))
+                  (if (not (diagnostic-safe-output-path? cli-out-file))
+                      (begin
+                        (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " cli-out-file "\n"))
+                        (compiler-abort-and-cleanup! 1)))
+                  (set-car! *cli-active-output-file* cli-out-file)
+                  (emit-wasm32-file! lir gc-mode cli-out-file)
+                  (if (pair? (c-export-specs))
+                      (let* ((stem (%driver-export-stem cli-out-file))
+                             (h-path (string-append stem ".h"))
+                             (mod-name (c-export-module-name)))
+                        (enable-c-wasm-mode!)
+                        (let ((hdr-str (emit-c-export-header-string mod-name (c-export-specs))))
+                          (disable-c-wasm-mode!)
+                          (%driver-write-text-file h-path hdr-str))))
+                  (if (pipeline-time-passes?)
+                      (print-pass-timing-report)))
                  ((or (eq? target 'c-lib) (eq? target 'shared)
                       (eq? target 'wasm-via-c) (eq? target 'wasm32-via-c))
                   (if (or (not cli-out-file) (string=? cli-out-file "-"))

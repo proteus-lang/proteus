@@ -340,17 +340,18 @@
                           ((eq? v 'op2) %lir-op-write-op2)
                           ((eq? v 'op1-op2) %lir-op-write-op1-and-op2)
                           ((null? v) %lir-op-no-writes)
-                          ;; Check list-of-symbols before procedure?: native Proteus pairs/closures share tag 0x1
-                          ((and (pair? v) (symbol? (car v))) (lambda (inst) v))
+                          ;; Check procedure? (exact header word 8) before branch-fused pair? (tag 0x1)
+                          ;; so a closure whose code pointer ends in 0x02 (symbol? tag) is never misclassified.
                           ((procedure? v) v)
+                          ((and (pair? v) (symbol? (car v))) (lambda (inst) v))
                           (else %lir-op-no-writes))))
                (loop (cdr cs) category syntax arity-min arity-max flags-effect wfn clobbers-fn mem-effect-fn pure-eval-fn summary)))
             ((eq? k ':clobbers)
              (let ((cfn (cond
                           ((eq? v 'none) %lir-op-no-clobbers)
                           ((null? v) %lir-op-no-clobbers)
-                          ((and (pair? v) (symbol? (car v))) (lambda (inst arch) v))
                           ((procedure? v) v)
+                          ((and (pair? v) (symbol? (car v))) (lambda (inst arch) v))
                           (else %lir-op-no-clobbers))))
                (loop (cdr cs) category syntax arity-min arity-max flags-effect writes-fn cfn mem-effect-fn pure-eval-fn summary)))
             ((eq? k ':mem-effect)

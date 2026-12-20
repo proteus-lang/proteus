@@ -1,0 +1,291 @@
+;;; =======================================================================
+;;; Proteus Backend: Native Wasm32 Stackifier & Binary Buffer Helpers
+;;; Path: src/backends/wasm/170a_wasm_stackifier.scm
+;;; Conforms to DSN-33-14 §4.2 & Issue #1141
+;;;
+;;; Reuses pure-Scheme LEB128 / bytevector primitives from
+;;; src/backends/common/wasm_linker.scm. Converts arbitrary LIR CFGs
+;;; (reducible or irreducible) into structured WebAssembly dispatch loops.
+;;; =======================================================================
+
+;;; -----------------------------------------------------------------------
+;;; 1. Safe Signed LEB128, Name/Vector Encoding & Growable Byte Buffer
+;;; -----------------------------------------------------------------------
+
+(define *wasm-u32-mod* 4294967296)
+(define *wasm-i32-half* 2147483648)
+(define *wasm-u64-mod* 18446744073709551616)
+(define *wasm-i64-half* 9223372036854775808)
+
+(define (%wasm-normalize-i32 n)
+  (let ((u (modulo n *wasm-u32-mod*)))
+    (if (>= u *wasm-i32-half*)
+        (- u *wasm-u32-mod*)
+        u)))
+
+(define (%wasm-normalize-i64 n)
+  (let ((u (modulo n *wasm-u64-mod*)))
+    (if (>= u *wasm-i64-half*)
+        (- u *wasm-u64-mod*)
+        u)))
+
+(define (%wasm-encode-sleb128-i32 n)
+  (%wasm-encode-sleb128 (%wasm-normalize-i32 n)))
+
+(define (%wasm-encode-sleb128-i64 n)
+  (%wasm-encode-sleb128 (%wasm-normalize-i64 n)))
+
+(define (%wasm-encode-name s)
+  (let ((sbv (%wasm-string->bv s)))
+    (%wasm-bv-concat-list
+     (list (%wasm-encode-uleb128 (bytevector-length sbv))
+           sbv))))
+
+(define (%wasm-encode-vec bvs)
+  (%wasm-bv-concat-list
+   (cons (%wasm-encode-uleb128 (length bvs)) bvs)))
+
+;; Growable buffer: (cons rev-chunks rev-pending-bytes)
+(define (%wasm-make-buf)
+  (cons '() '()))
+
+(define (%wasm-buf-flush-pending! buf)
+  (let ((pend (cdr buf)))
+    (if (pair? pend)
+        (begin
+          (set-car! buf (cons (%wasm-bytes->bv (reverse pend)) (car buf)))
+          (set-cdr! buf '())))))
+
+(define (%wasm-buf-u8! buf b)
+  (set-cdr! buf (cons (modulo b 256) (cdr buf))))
+
+(define (%wasm-buf-bytes! buf xs)
+  (let loop ((rs xs))
+    (if (pair? rs)
+        (begin
+          (%wasm-buf-u8! buf (car rs))
+          (loop (cdr rs))))))
+
+(define (%wasm-buf-bv! buf bv)
+  (if (> (bytevector-length bv) 0)
+      (begin
+        (%wasm-buf-flush-pending! buf)
+        (set-car! buf (cons bv (car buf))))))
+
+(define (%wasm-buf-uleb! buf n)
+  (if (< n 0)
+      (error "wasm-backend: negative value passed to uleb128 encoder (CWE-190)" n)
+      (%wasm-buf-bv! buf (%wasm-encode-uleb128 n))))
+
+(define (%wasm-buf-sleb32! buf n)
+  (%wasm-buf-bv! buf (%wasm-encode-sleb128-i32 n)))
+
+(define (%wasm-buf-sleb64! buf n)
+  (%wasm-buf-bv! buf (%wasm-encode-sleb128-i64 n)))
+
+(define (%wasm-buf-u32-le! buf n)
+  (let ((u (modulo n *wasm-u32-mod*)))
+    (%wasm-buf-u8! buf (modulo u 256))
+    (%wasm-buf-u8! buf (modulo (quotient u 256) 256))
+    (%wasm-buf-u8! buf (modulo (quotient u 65536) 256))
+    (%wasm-buf-u8! buf (modulo (quotient u 16777216) 256))))
+
+(define (%wasm-buf-u64-le! buf n)
+  (let ((u (modulo n *wasm-u64-mod*)))
+    (%wasm-buf-u32-le! buf (modulo u *wasm-u32-mod*))
+    (%wasm-buf-u32-le! buf (quotient u *wasm-u32-mod*))))
+
+(define (%wasm-buf->bv buf)
+  (%wasm-buf-flush-pending! buf)
+  (%wasm-bv-concat-list (reverse (car buf))))
+
+;;; -----------------------------------------------------------------------
+;;; 2. LIR CFG Flattening & Basic Block Extraction
+;;; -----------------------------------------------------------------------
+
+(define (%wasm-flatten-insts insts)
+  (let ((out-box (cons '() '())))
+    (let ((emit-one! (lambda (x) (set-car! out-box (cons x (car out-box))))))
+      (let walk ((xs insts))
+        (if (pair? xs)
+            (let ((inst (car xs)))
+              (if (pair? inst)
+                  (let ((op (car inst)))
+                    (cond
+                      ((eq? op '%loc) #f)
+                      ((eq? op '%label)
+                       (emit-one! (list '%block-start (cadr inst) '())))
+                      ((eq? op '%block)
+                       (emit-one! (list '%block-start (cadr inst) (caddr inst)))
+                       (walk (cdddr inst)))
+                      (else
+                       (emit-one! inst)))))
+              (walk (cdr xs)))))
+      (reverse (car out-box)))))
+
+(define (%wasm-partition-blocks flat-insts)
+  ;; Returns (list blocks label->idx label->params)
+  ;; Each block is (list idx lbl params insts)
+  (let ((blocks-box (cons '() '()))
+        (lbl-idx-box (cons '() '()))
+        (lbl-params-box (cons '() '()))
+        (cur-lbl-box (cons #f '()))
+        (cur-params-box (cons '() '()))
+        (cur-insts-box (cons '() '()))
+        (next-idx-box (cons 0 '())))
+    (let ((flush!
+           (lambda ()
+             (if (car cur-lbl-box)
+                 (let ((idx (car next-idx-box))
+                       (lbl (car cur-lbl-box))
+                       (ps  (car cur-params-box))
+                       (is  (reverse (car cur-insts-box))))
+                   (set-car! blocks-box (cons (list idx lbl ps is) (car blocks-box)))
+                   (set-car! lbl-idx-box (cons (cons lbl idx) (car lbl-idx-box)))
+                   (set-car! lbl-params-box (cons (cons lbl ps) (car lbl-params-box)))
+                   (set-car! next-idx-box (+ idx 1))
+                   (set-car! cur-lbl-box #f)
+                   (set-car! cur-params-box '())
+                   (set-car! cur-insts-box '()))))))
+      (let loop ((xs flat-insts))
+        (if (pair? xs)
+            (let ((inst (car xs)))
+              (if (and (pair? inst) (eq? (car inst) '%block-start))
+                  (begin
+                    (flush!)
+                    (set-car! cur-lbl-box (cadr inst))
+                    (set-car! cur-params-box (caddr inst))
+                    (set-car! cur-insts-box '()))
+                  (begin
+                    (if (not (car cur-lbl-box))
+                        (begin
+                          (set-car! cur-lbl-box '__wasm_entry)
+                          (set-car! cur-params-box '())))
+                    (set-car! cur-insts-box (cons inst (car cur-insts-box)))))
+              (loop (cdr xs)))))
+      (flush!)
+      (if (null? (car blocks-box))
+          (list (list (list 0 '__wasm_entry '() '()))
+                '((__wasm_entry . 0))
+                '((__wasm_entry)))
+          (list (reverse (car blocks-box))
+                (reverse (car lbl-idx-box))
+                (reverse (car lbl-params-box)))))))
+
+(define (%wasm-block-ends-with-terminator? insts)
+  (if (null? insts)
+      #f
+      (let loop ((xs insts))
+        (if (null? (cdr xs))
+            (let ((last-inst (car xs)))
+              (and (pair? last-inst)
+                   (memq (car last-inst)
+                         '(%return %jump %direct-jump %jump-if %switch %raise))))
+            (loop (cdr xs))))))
+
+(define (%wasm-inst-jumps-to-label? inst lbl)
+  (and (pair? inst)
+       (case (car inst)
+         ((%jump %direct-jump) (eq? (cadr inst) lbl))
+         ((%jump-if-false %jump-cond) (eq? (caddr inst) lbl))
+         ((%jump-if-zero) (eq? (cadr inst) lbl))
+         ((%jump-if)
+          (or (eq? (caddr inst) lbl)
+              (eq? (car (cdr (cdddr inst))) lbl)))
+         ((%switch)
+          (let* ((def-lbl (caddr inst))
+                 (has-def-args? (= (length inst) 5))
+                 (cases (cond (has-def-args? (car (cddddr inst)))
+                              ((pair? (cdddr inst)) (cadddr inst))
+                              (else '()))))
+            (or (eq? def-lbl lbl)
+                (let cloop ((cs cases))
+                  (if (null? cs)
+                      #f
+                      (or (eq? (cadar cs) lbl)
+                          (cloop (cdr cs))))))))
+         (else #f))))
+
+(define (%wasm-single-block-simple? blocks)
+  (if (not (= (length blocks) 1))
+      #f
+      (let* ((b0 (car blocks))
+             (lbl (cadr b0))
+             (insts (cadddr b0)))
+        (let loop ((xs insts))
+          (if (null? xs)
+              #t
+              (if (%wasm-inst-jumps-to-label? (car xs) lbl)
+                  #f
+                  (loop (cdr xs))))))))
+
+;;; -----------------------------------------------------------------------
+;;; 3. Structured Control Flow Emitter (Single-Dispatch State Machine)
+;;; -----------------------------------------------------------------------
+
+(define (%wasm-emit-stackified-body! buf ctx blocks return-mode)
+  (let ((n (length blocks)))
+    (if (%wasm-single-block-simple? blocks)
+        (let* ((b0 (car blocks))
+               (insts (cadddr b0)))
+          (let iloop ((xs insts))
+            (if (pair? xs)
+                (begin
+                  (%wasm-emit-lir-inst! buf ctx (car xs) #f #f 0)
+                  (iloop (cdr xs)))))
+          (if (not (%wasm-block-ends-with-terminator? insts))
+              (if (eq? return-mode 'i64-ret)
+                  (begin
+                    (%wasm-emit-gget! buf *wasm-g-ret*)
+                    (%wasm-buf-u8! buf #x0F)))))
+        (begin
+          ;; local.set $pc = 0
+          (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf 0)
+          (%wasm-buf-u8! buf #x21) (%wasm-buf-uleb! buf 0)
+          ;; block $exit (void)
+          (%wasm-buf-u8! buf #x02) (%wasm-buf-u8! buf #x40)
+          ;; loop $dispatch (void)
+          (%wasm-buf-u8! buf #x03) (%wasm-buf-u8! buf #x40)
+          ;; n nested blocks ($b_{n-1} outer ... $b_0 inner)
+          (let open-loop ((i 0))
+            (if (< i n)
+                (begin
+                  (%wasm-buf-u8! buf #x02) (%wasm-buf-u8! buf #x40)
+                  (open-loop (+ i 1)))))
+          ;; local.get $pc; br_table 0..n-1 default=(n+1)
+          (%wasm-buf-u8! buf #x20) (%wasm-buf-uleb! buf 0)
+          (%wasm-buf-u8! buf #x0E) (%wasm-buf-uleb! buf n)
+          (let tbl-loop ((k 0))
+            (if (< k n)
+                (begin
+                  (%wasm-buf-uleb! buf k)
+                  (tbl-loop (+ k 1)))))
+          (%wasm-buf-uleb! buf (+ n 1))
+          ;; Emit each basic block k = 0 .. n-1
+          (let bb-loop ((bs blocks) (k 0))
+            (if (pair? bs)
+                (let* ((blk (car bs))
+                       (insts (cadddr blk))
+                       (dispatch-depth (- (- n 1) k))
+                       (exit-depth (- n k)))
+                  ;; Close $b_k
+                  (%wasm-buf-u8! buf #x0B)
+                  (let iloop ((xs insts))
+                    (if (pair? xs)
+                        (begin
+                          (%wasm-emit-lir-inst! buf ctx (car xs) dispatch-depth exit-depth 0)
+                          (iloop (cdr xs)))))
+                  (if (not (%wasm-block-ends-with-terminator? insts))
+                      (if (< (+ k 1) n)
+                          (begin
+                            (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf (+ k 1))
+                            (%wasm-buf-u8! buf #x21) (%wasm-buf-uleb! buf 0)
+                            (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf dispatch-depth))
+                          (begin
+                            (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf exit-depth))))
+                  (bb-loop (cdr bs) (+ k 1)))))
+          ;; Close $dispatch and $exit
+          (%wasm-buf-u8! buf #x0B)
+          (%wasm-buf-u8! buf #x0B)
+          (if (eq? return-mode 'i64-ret)
+              (%wasm-emit-gget! buf *wasm-g-ret*))))))

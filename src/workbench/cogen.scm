@@ -1625,6 +1625,74 @@
                       residual-src))))))))
 
 ;;; -----------------------------------------------------------------------
+;;; 6b. Embedded Zero-libc + Native Wasm32 DSL Package Helpers (Issue #1141)
+;;; -----------------------------------------------------------------------
+
+(define (%cogen-emit-wasm-export-program input-path fields residual-expr)
+  (let* ((typed-params
+          (map (lambda (f) (list f 'i64)) fields))
+         (export-form
+          (list 'define-export
+                (cons 'eval-rule typed-params)
+                '-> 'i64
+                residual-expr)))
+    (%cogen-lines
+     (list
+      ";;; Native Wasm32 C ABI Export Derived by Direct Cogen (Issue #1141)"
+      (string-append ";;; Source rule: " input-path)
+      (object->string export-form)))))
+
+(define (cogen-format-package-manifest pkg-name input-path fields res-sz elf-sz wasm-sz hdr-sz)
+  (%cogen-lines
+   (list
+    ";;; Proteus Embedded DSL Package Manifest (Issue #1141)"
+    (object->string
+     (list 'proteus-embedded-package
+           (list 'version 1)
+           (list 'name pkg-name)
+           (list 'source input-path)
+           (list 'fields fields)
+           (list 'artifacts
+                 (list 'residual-scheme (string-append pkg-name "_residual.scm") res-sz)
+                 (list 'zero-libc-elf (string-append pkg-name ".elf") elf-sz)
+                 (list 'wasm32-module (string-append pkg-name ".wasm") wasm-sz)
+                 (list 'c-abi-header (string-append pkg-name ".h") hdr-sz))
+           (list 'wasm-runtime
+                 (list 'entry-symbol (string-append pkg-name "_eval_rule"))
+                 (list 'imports 0)
+                 (list 'initial-pages 32)
+                 (list 'heap-bytes 262144)))))))
+
+(define (cogen-prepare-embedded-package-data interp-path grammar-path input-path pkg-dir pkg-name)
+  (if (not (and interp-path grammar-path input-path pkg-dir))
+      (error "cogen: interpreter, --grammar, --input, and --emit-embedded-package are required" 'missing-args))
+  (cogen-validate-path interp-path)
+  (cogen-validate-path grammar-path)
+  (cogen-validate-path input-path)
+  (cogen-validate-output-path pkg-dir)
+  (if (not (file-exists? interp-path))
+      (error "cogen: interpreter file not found" interp-path))
+  (if (not (file-exists? grammar-path))
+      (error "cogen: grammar file not found" grammar-path))
+  (if (not (file-exists? input-path))
+      (error "cogen: guest input file not found" input-path))
+  (let* ((src-text (cogen-read-file-as-string input-path))
+         (parsed (%cogen-host-parse-guest src-text)))
+    (if (eq? (car parsed) 'err)
+        (begin
+          (cogen-display-stderr
+           (string-append input-path ":" (number->string (cadr parsed)) ":" (number->string (caddr parsed))
+                          ": error[COGEN-PARSE-ERROR]: " (cadddr parsed) "\n"))
+          (exit 1))
+        (let* ((fields-box (cons '() '()))
+               (spec-ast (%cogen-host-specialize (cadr parsed) fields-box 0))
+               (residual-expr (%cogen-host-res->scm-val spec-ast))
+               (fields (car fields-box))
+               (residual-src (%cogen-emit-specialized-program input-path fields residual-expr))
+               (wasm-src (%cogen-emit-wasm-export-program input-path fields residual-expr)))
+          (list pkg-name fields residual-src wasm-src)))))
+
+;;; -----------------------------------------------------------------------
 ;;; 6c. Automatic Differential Oracle (--verify-oracle, Issue #1137)
 ;;; -----------------------------------------------------------------------
 
