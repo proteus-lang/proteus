@@ -6,7 +6,7 @@ lint_sexpr: $(LINT_SEXPR_DEP)
 
 test_lint_sexpr: $(LINT_SEXPR_DEP)
 	@$(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm tests/compiler/test_lint_sexpr.scm
-	@if [ -x build/lint_sexpr ]; then \
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x build/lint_sexpr ]; then \
 		./build/lint_sexpr --help >/dev/null; \
 		./build/lint_sexpr -q scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm; \
 		if ./build/lint_sexpr build/__nonexistent_lint_1109__.scm >/dev/null 2>&1; then \

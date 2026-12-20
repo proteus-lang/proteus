@@ -27,7 +27,7 @@ generate_spec_lir: src/lir/lir_semantics.scm scripts/generate_spec_lir.scm docs/
 	@echo "Generated docs/spec_lir.md"
 
 define ASSEMBLE_S_TO_O
-	@if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; } && [ -x "$(PROTEUS_BOOT)" ]; then \
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; } && [ -x "$(PROTEUS_BOOT)" ]; then \
 		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --as --64 $(1) -o $(2); \
 	else \
 		$(AS) $(ASFLAGS) $(1) -o $(2); \
@@ -64,7 +64,7 @@ build/io_uring.o: src/runtime/concurrency/io_uring.s
 define COMPILE_SCM_TO_S
 	@if [ -n "$(STAGE1_COMPILE_CMD)" ]; then \
 		$(STAGE1_COMPILE_CMD) < $(1) > $(2); \
-	elif [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+	elif [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
 		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) < $(1) > $(2); \
 	elif [ -x "build/proteus-modular" ]; then \
 		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular < $(1) > $(2); \
@@ -548,7 +548,7 @@ build/verify_r7rs_traceability_input.scm: scripts/verify_r7rs_traceability_core.
 build/verify_r7rs_traceability: build/verify_r7rs_traceability_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
 	@mkdir -p build
 	@echo "=== Compiling AOT R7RS Traceability Verifier (build/verify_r7rs_traceability) ==="
-	@if [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
 		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
 	elif [ -x "build/proteus-modular" ]; then \
 		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \

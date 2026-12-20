@@ -63,14 +63,26 @@ RUN_SCHEME = $(GOSH_BIN) -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.fil
 else
 RUN_SCHEME = PYTHONPATH=$(ROOT_DIR) $(ILISP)
 endif
+HOST_OS ?= $(shell uname -s)
+HOST_ARCH ?= $(shell uname -m)
+ifeq ($(HOST_OS)-$(HOST_ARCH),Linux-x86_64)
+HOST_NATIVE_X86_64 ?= 1
+else
+HOST_NATIVE_X86_64 ?= 0
+endif
+ifeq ($(HOST_NATIVE_X86_64),1)
 ifeq ($(shell test -x bin/proteus && echo yes),yes)
     RUN_PROTEUS_SCRIPT = ./bin/proteus
 else
     RUN_PROTEUS_SCRIPT = $(RUN_SCHEME)
 endif
+else
+    RUN_PROTEUS_SCRIPT = $(RUN_SCHEME)
+endif
 export PROTEUS_GC_PROFILE ?= compiler
 
-# --- 処理系エンジンの決定 (PROTEUS_BOOT または PROTEUS_MODULAR があれば優先、なければ ILISP を使用) ---
+# --- 処理系エンジンの決定 (Linux x86-64 上で PROTEUS_BOOT または PROTEUS_MODULAR があれば優先、それ以外では RUN_SCHEME を使用) ---
+ifeq ($(HOST_NATIVE_X86_64),1)
 ifeq ($(shell test -x $(PROTEUS_BOOT) && echo yes),yes)
     PROTEUS_COMPILER ?= env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) <
     COMPILER_DEP = $(PROTEUS_BOOT)
@@ -84,42 +96,27 @@ else
     COMPILER_DEP =
     USE_NATIVE_BOOT = 0
 endif
+else
+    PROTEUS_COMPILER ?= $(RUN_SCHEME) build/compiler.scm <
+    COMPILER_DEP =
+    USE_NATIVE_BOOT = 0
+endif
 
 ifeq ($(USE_NATIVE_BOOT),1)
 ifneq ($(FULL_BOOTSTRAP),1)
     LINT_SEXPR_DEP = build/lint_sexpr
     LINT_SEXPR_CMD = ./build/lint_sexpr
-else
-    LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
-    LINT_SEXPR_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
-endif
-
-ifeq ($(USE_NATIVE_BOOT),1)
-ifneq ($(FULL_BOOTSTRAP),1)
     VERIFY_R7RS_TRACEABILITY_DEP = build/verify_r7rs_traceability
     VERIFY_R7RS_TRACEABILITY_CMD = ./build/verify_r7rs_traceability
 else
-    VERIFY_R7RS_TRACEABILITY_DEP = scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
-    VERIFY_R7RS_TRACEABILITY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
-endif
-else
+    LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
+    LINT_SEXPR_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
     VERIFY_R7RS_TRACEABILITY_DEP = scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
     VERIFY_R7RS_TRACEABILITY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
 endif
 else
     LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
     LINT_SEXPR_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
-endif
-
-ifeq ($(USE_NATIVE_BOOT),1)
-ifneq ($(FULL_BOOTSTRAP),1)
-    VERIFY_R7RS_TRACEABILITY_DEP = build/verify_r7rs_traceability
-    VERIFY_R7RS_TRACEABILITY_CMD = ./build/verify_r7rs_traceability
-else
-    VERIFY_R7RS_TRACEABILITY_DEP = scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
-    VERIFY_R7RS_TRACEABILITY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
-endif
-else
     VERIFY_R7RS_TRACEABILITY_DEP = scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
     VERIFY_R7RS_TRACEABILITY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
 endif
@@ -129,7 +126,7 @@ all: test
 SKIP_PER_TEST_LINT ?= 0
 define LINT_SEXPR_CHECK
 	@if [ "$(SKIP_PER_TEST_LINT)" != "1" ]; then \
-		if [ -x build/lint_sexpr ]; then \
+		if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x build/lint_sexpr ]; then \
 			./build/lint_sexpr $(1); \
 		else \
 			$(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm $(1); \
