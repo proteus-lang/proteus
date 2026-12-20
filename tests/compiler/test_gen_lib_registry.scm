@@ -140,18 +140,24 @@
   (assert-true "workbench registry wraps wb-frame-empty"
                (string-contains? wb-out "(cons 'wb-frame-empty (lambda () (wb-frame-empty)))")))
 
-;; 5. Real jit.scm keep-list SSOT parity & fail-closed drift detection
-(let* ((all-pair (gen-lib-parse-sld-files
-                  '("lib/proteus/workbench/stage.sld"
-                    "lib/proteus/workbench/frame.sld"
-                    "lib/proteus/workbench.sld")))
-       (all-libs (car all-pair))
-       (jit-forms (gen-lib-read-all-forms "src/driver/jit.scm"))
-       (keep-syms (gen-lib-extract-jit-keep-list jit-forms)))
+;; 5. Real jit.scm keep-list extraction & fail-closed drift detection
+;; (Net & Workbench keep-lists are now SSOT keep-fn generated; Issue #1149 / #1151)
+(let* ((jit-forms (gen-lib-read-all-forms "src/driver/jit.scm"))
+       (keep-syms (gen-lib-extract-jit-keep-list jit-forms))
+       (wb-pair (gen-lib-parse-sld-files
+                 '("lib/proteus/workbench/stage.sld"
+                   "lib/proteus/workbench/frame.sld"
+                   "lib/proteus/workbench.sld")))
+       (wb-libs (car wb-pair))
+       (wb-kf-empty (gen-lib-emit-keep-fn-string "proteus-workbench-static-keep-list" "*proteus-workbench-static-embedded*" wb-libs #t))
+       (wb-kf-full (gen-lib-emit-keep-fn-string "proteus-workbench-static-keep-list" "*proteus-workbench-static-embedded*" wb-libs #f)))
   (assert-true "extracted non-empty jit.scm keep-list" (and (pair? keep-syms) (> (length keep-syms) 100)))
-  (assert-equal "real jit.scm keep-list matches all 3 embedded workbench .sld SSOTs"
-                '()
-                (gen-lib-verify-keep-list keep-syms all-libs))
+  (assert-true "workbench keep-fn empty emits #f flag"
+               (string-contains? wb-kf-empty "(define *proteus-workbench-static-embedded* #f)"))
+  (assert-true "workbench keep-fn full includes wb-make-evaluator"
+               (and (string-contains? wb-kf-full "(define *proteus-workbench-static-embedded* #t)")
+                    (string-contains? wb-kf-full "wb-make-evaluator")
+                    (string-contains? wb-kf-full "stage-verify-tower-collapse")))
   (let ((drift (gen-lib-verify-keep-list
                 keep-syms
                 '(((demo drift) ((nonexistent-drift-sym . nonexistent-drift-sym)) ())))))

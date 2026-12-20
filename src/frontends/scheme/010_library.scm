@@ -143,6 +143,15 @@
                        imports
                        body-forms)))
 
+              ;; (proteus-abi <min> [<max>]) (Issue #1151)
+              ((and (pair? d) (eq? (car d) 'proteus-abi))
+               (proteus-validate-abi-decl! name (cdr d))
+               (loop (cdr rest) exports imports body-forms))
+
+              ;; (proteus-jit-hints ...) (Issue #1151)
+              ((and (pair? d) (eq? (car d) 'proteus-jit-hints))
+               (loop (cdr rest) exports imports body-forms))
+
               (else
                ;; Skip unrecognized or unsupported declaration silently
                (loop (cdr rest) exports imports body-forms))))))))

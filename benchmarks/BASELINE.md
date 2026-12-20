@@ -873,3 +873,38 @@ graph TD
   - `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability verify_compiler_kernel_boundary check_scheme_no_diff test_library_search_path test_gen_lib_registry test_proteus_workbench_libs`: 全 **PASS**（516 ファイル, 27 テスト, 168 `.sld` + 66 `.scm`, `0 diff`, `test_gen_lib_registry` 42/42）。
   - `./bootstrap.sh`: **PASS**（`stage2-modular == stage3-modular`, SHA-256 `ec2604b05b759994eb7e024b39924ca92af332ff9c2c8d53c1f444831dbc5ad8`）。
   - `make test_fast`: **PASS** / `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS**（17.66s）/ `make test_r7rs_jit_cng`: **923/923 × 4** + `#1063` 4/4 **PASS**。
+
+### Issue #1151 完了後再計測（カーネル ABI バージョニング・宣言的 JIT 契約・Workbench 外部 `.sld` 分離 — `2026-12-20`）
+
+- **対象 Issue**: [Issue #1151](../docs/issues/closed/1000-1499/1151-add-kernel-abi-versioning-declarative-jit-intrinsics-and-full-library-decoupling.md)
+- **主な変更箇所**:
+  - [lib/core/kernel_abi.scm](../lib/core/kernel_abi.scm)（新規、Layer 0 SSOT）: `*proteus-kernel-abi-version* = 1`、`proteus-kernel-abi-version`、`proteus-kernel-abi-compatible?`、`proteus-validate-abi-decl!`、`*proteus-kernel-pure-prims*` / `*proteus-kernel-alloc-gc-safe-prims*` / `*proteus-kernel-unsafe-prims*`、`proteus-kernel-prim-class`、およびフェイルクローズ静的呼び出しグラフ検証器 `proteus-verify-and-register-jit-hints!`（サイクル検出・深度上限 `64`・`set!`/動的マクロ/`eval`/`load`/`include`/`unsafe`/未知シンボル拒否）。
+  - [lib/core/eval.scm](../lib/core/eval.scm) / [src/frontends/scheme/010_library.scm](../src/frontends/scheme/010_library.scm) / [src/vm/ubc_cache.scm](../src/vm/ubc_cache.scm): ランタイム・AOT 双方で `(proteus-abi <min> [<max>])` 検証および `(proteus-jit-hints (safe ...))` 処理を追加（`.ubc` ヒット時もヒント本文を再検証）。`.ubc` キャッシュキーへ `*proteus-kernel-abi-version*` を組み込み。
+  - [src/driver/compile_and_go.scm](../src/driver/compile_and_go.scm) / [src/driver/ucng_cache.scm](../src/driver/ucng_cache.scm) / [src/driver/jit.scm](../src/driver/jit.scm) / [mk/build.mk](../mk/build.mk) / [lib/proteus/workbench.sld](../lib/proteus/workbench.sld): `PROTEUS_WORKBENCH_LIBS` を `#1149` パターンで外部 `.sld` 分離（`PROTEUS_STATIC_EMBED=0` 既定ゼロ埋め込み、`=1` 互換維持）。`%cng-tier1-safe-host-extern?` を `proteus-kernel-prim-class` と連携。
+  - [mk/test_compiler.mk](../mk/test_compiler.mk) / [Makefile](../Makefile): `verify_kernel_boundary`（`PROTEUS_KERNEL_LIBS` 逆依存 0 件＋`nm` Net/Workbench ゼロ埋め込み）および `test_kernel_abi_and_jit_intrinsics` を新設。
+- **バイナリサイズ比較（既定 `PROTEUS_STATIC_EMBED=0`、`lib/core/kernel_abi.scm` ＆ 静的検証器追加後）**:
+
+| Binary | Before (#1150 時点) | After (#1151 時点) | 差分 | `nm` Net + Workbench |
+| :--- | ---: | ---: | ---: | ---: |
+| **`bin/proteus`** | 25,281,760 B | **25,214,744 B** | **-67,016 B** | **0** |
+| **`bin/proteus-vm`** | 8,873,584 B | **8,816,184 B** | **-57,400 B** | **0** |
+
+- **Workbench 外部 `.sld` コールド vs ウォーム起動時間比較（5 回試行中央値、`(import (scheme base) (scheme write) (proteus workbench))`）**:
+
+| Mode | Cold | Warm | 5 試行 (ms) | 備考 |
+| :--- | ---: | ---: | --- | :--- |
+| **`vm`** | 4.56 ms | 7.30 ms | Cold `[10.64, 4.35, 4.58, 4.56, 4.17]` / Warm `[7.3, 7.74, 7.15, 7.76, 7.18]` | Pure-Scheme SHA-256 検証コスト（#1150 注記と同一要因） |
+| **`tiered`** | 7.00 ms | 9.28 ms | Cold `[7.37, 7.0, 6.86, 7.35, 6.76]` / Warm `[10.26, 10.34, 9.28, 8.72, 9.2]` | キャッシュ保存/検証込み |
+| **`cng`** | 80.65 ms | **22.62 ms** | Cold `[78.43, 83.25, 78.63, 84.37, 80.65]` / Warm `[22.5, 23.21, 22.62, 22.07, 23.08]` | **3.57× 高速化**（`.ucng` ヒット） |
+| **`trace`** | 5.89 ms | 5.68 ms | — | キャッシュ非対象 |
+| **`eval`** | 5.94 ms | 5.83 ms | — | キャッシュ非対象 |
+
+- **品質ゲートサマリー**:
+  - `make verify_compiler_kernel_boundary verify_kernel_boundary`: **PASS**（`PROTEUS_KERNEL_LIBS` 逆依存 0、`nm zero-embed: bin/proteus=0, bin/proteus-vm=0`［Net + Workbench］）。
+  - `make test_kernel_abi_and_jit_intrinsics`: **PASS**（単体 5 モード + E2E `[1]` 6/6, `[2]` 12/12, `[3]` 4/4、`tiered` `promotions=1 dispatches=100 code-bytes=2711 Rejects: total=0`）。
+  - `make test_gen_lib_registry`: **43/43 PASS** / `make test_proteus_workbench_libs`: **PASS**（5 モード + AOT ELF + `nm=0` + 5 モードホットリロード `evaluator-hr-1151`）。
+  - `make test_proteus_net_libs`: **PASS**（5 モード + AOT + 3 サーバ×5 モード + `nm=0` + ホットリロード `x-hr=1149`）。
+  - `make test_lib_cache_and_split_aot`: **PASS**（`test_split_link` `-48.7%` 含む）/ `make test_library_search_path`: **PASS**（全 6 セクション + `PROTEUS_STATIC_EMBED=1 install`）/ `PROTEUS_STATIC_EMBED=1 vm` 互換確認済み（既定 `0` に復帰済み）。
+  - `./bootstrap.sh`: **PASS**（`stage2-modular == stage3-modular`, SHA-256 `7c72a549f03be2ba2c29e78d4d8c790112cc783b3a9f88fee352d2a9959df9fb`, `bin/proteus-boot` 更新済み）。
+  - `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability check_scheme_no_diff`: 全 **PASS**（517 ファイル, 27 テスト, 168 `.sld` + 67 `.scm`, `0 diff` baseline=`7cdca65`）。
+  - `make test_fast`: **PASS** / `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS**（18.44s）+ `#1064` PASS / `make test_r7rs_jit_cng`: **923/923 × 4**（`bin/proteus` 6.82s, `bin/proteus-cng` 18.45s, `--no-jit` 8.20s, `bin/proteus-vm` 6.96s）+ `#1063` 4/4 **PASS**。

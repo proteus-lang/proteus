@@ -24,6 +24,7 @@
 (include "lib/core/exception.scm")
 (include "lib/core/values.scm")
 (include "lib/core/continuation.scm")
+(include "lib/core/kernel_abi.scm")
 (include "lib/core/parameter.scm")
 (include "lib/core/gc.scm")
 

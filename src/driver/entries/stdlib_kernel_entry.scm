@@ -24,3 +24,4 @@
 (include "lib/core/exception.scm")
 (include "lib/core/bitwise.scm")
 (include "lib/core/continuation.scm")
+(include "lib/core/kernel_abi.scm")

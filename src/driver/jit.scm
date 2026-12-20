@@ -1087,19 +1087,8 @@
             bytevector->u8-list u8-list->bytevector bytevector-fill!
             ;; (proteus net tcp/http) conditional SSOT keep-list (Issue #1149)
             (proteus-net-static-keep-list)
-            ;; (proteus workbench ...) Stage-Polymorphic & Frame Workbench Libraries
-            make-stage-now make-stage-later stage-now? stage-later?
-            stage-now-value stage-residual-code stage-const stage-var
-            stage-add stage-sub stage-mul stage-div stage-mod
-            stage-eq stage-lt stage-le stage-gt stage-ge stage-and stage-or stage-not
-            stage-if stage-let stage-begin stage-verify-tower-collapse
-            wb-frame-empty wb-frame-alloc-slot! wb-frame-lookup-slot
-            wb-frame-slot-count wb-frame-slot-names wb-frame-emit-ref wb-frame-emit-set!
-            wb-make-dual-span wb-dual-span?
-            wb-dual-span-guest-file wb-dual-span-guest-line wb-dual-span-guest-col
-            wb-dual-span-interp-file wb-dual-span-interp-line wb-dual-span-interp-col
-            wb-parse-peg-rules wb-make-evaluator wb-eval-now wb-specialize
-            wb-emit-diagnostic-sexpr wb-format-diagnostic-human))
+            ;; (proteus workbench ...) conditional SSOT keep-list (Issue #1151)
+            (proteus-workbench-static-keep-list)))
   (set-car! *cng-native-exec-enabled* #t)
   (register-core-anf-trace-hook! #f)
   (cng-set-host-export-map! (cng-load-host-export-map!))

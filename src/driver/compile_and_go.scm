@@ -1011,7 +1011,8 @@
                     (and (eq? (car iset) 'proteus)
                          (eq? (cadr iset) 'process)
                          (null? (cddr iset)))
-                    (and (eq? (car iset) 'proteus)
+                    (and *proteus-workbench-static-embedded*
+                         (eq? (car iset) 'proteus)
                          (eq? (cadr iset) 'workbench)
                          (or (null? (cddr iset))
                              (and (null? (cdddr iset))
@@ -1460,6 +1461,7 @@
        (procedure? val)
        (not (vm-closure? val))
        (host-extern-symbol? sym)
+       (not (eq? (proteus-kernel-prim-class sym) 'unsafe-io-or-control))
        (not (memq sym *cng-tier1-unsafe-host-externs*))))
 
 (define (%cng-tier1-env-empty? env)

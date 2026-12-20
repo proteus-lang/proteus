@@ -24,6 +24,7 @@
 (include "lib/core/bitwise.scm")
 (include "lib/core/ieee754.scm")
 (include "lib/core/continuation.scm")
+(include "lib/core/kernel_abi.scm")
 (include "lib/core/parameter.scm")
 (include "lib/core/hashtable.scm")
 (include "lib/core/comparator.scm")

@@ -1122,4 +1122,16 @@
   (syntax-rules ()
     ((_ x) (let ((__v x)) (if (fixnum? __v) #t (%exact-integer? __v))))))
 
+;; Kernel ABI contract & static JIT hint verifier (Issue #1151)
+(%declare-extern-identifiers
+  *proteus-kernel-abi-version*
+  proteus-kernel-abi-version
+  proteus-kernel-abi-compatible?
+  proteus-validate-abi-decl!
+  proteus-kernel-prim-class
+  proteus-verify-and-register-jit-hints!
+  proteus-verified-jit-safe?
+  proteus-jit-hint-rejections
+  proteus-clear-jit-hint-state!)
+
 

@@ -1301,7 +1301,8 @@
                         43 45 48 60 64 69 95 106 111 113 115 116 117 124 125
                         127 128 130 132 133 134 135 141 143 144 145 146 151
                         152 158 159 160 170 171 173 175 180 194 207 214 252)))
-           (and (eq? (car lib-name) 'proteus)
+           (and *proteus-workbench-static-embedded*
+                (eq? (car lib-name) 'proteus)
                 (pair? (cdr lib-name))
                 (eq? (cadr lib-name) 'workbench)))))
 

@@ -58,6 +58,7 @@
     wb-format-diagnostic-human)
   (import
     (scheme base)
+    (scheme cxr)
     (scheme write)
     (proteus workbench stage)
     (proteus workbench frame))

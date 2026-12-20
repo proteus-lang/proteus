@@ -8,7 +8,7 @@ PROTEUS_RUNTIME_LIBS = src/runtime/gc.scm src/runtime/io.scm src/runtime/printer
 PROTEUS_KERNEL_LIBS = lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/bignum.scm lib/core/math.scm \
                       lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm \
                       lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/exception.scm \
-                      lib/core/bitwise.scm lib/core/continuation.scm
+                      lib/core/bitwise.scm lib/core/continuation.scm lib/core/kernel_abi.scm
 
 # Layer 1: Extended R7RS/SRFI standard libraries not referenced by the compiler core (Issue #1182).
 PROTEUS_STD_EXTRA_LIBS = lib/core/promise.scm lib/core/values.scm lib/core/ieee754.scm lib/core/parameter.scm \

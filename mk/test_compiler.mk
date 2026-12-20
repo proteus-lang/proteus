@@ -473,12 +473,22 @@ test_workbench_cogen: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON
 	@rm -f build/sample_infix.dsl build/sample_infix_out.bin build/sample_infix_out.c build/sample_infix_c_bin build/sample_infix_out.scm build/sample_bad.dsl
 	@echo "[PASS] All Direct Cogen tests, Zero-Gauche ELF64 CLI generation, multi-target execution, and dual-span diagnostics passed."
 
-test_gen_lib_registry: build/gen_proteus_net_registry.scm build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm | $(LINT_SEXPR_DEP)
-	@echo "=== Running SSOT .sld Library Registry Generator & Keep-List Tests (Issues #1147 / #1149) ==="
-	@$(LINT_SEXPR_CMD) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm tests/compiler/test_gen_lib_registry.scm build/gen_proteus_net_registry.scm build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm
+test_gen_lib_registry: build/gen_proteus_net_registry.scm build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm build/gen_proteus_workbench_keep.scm | $(LINT_SEXPR_DEP)
+	@echo "=== Running SSOT .sld Library Registry Generator & Keep-List Tests (Issues #1147 / #1149 / #1151) ==="
+	@$(LINT_SEXPR_CMD) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm tests/compiler/test_gen_lib_registry.scm build/gen_proteus_net_registry.scm build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm build/gen_proteus_workbench_keep.scm
 	@$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm tests/compiler/test_gen_lib_registry.scm
-	@$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=verify-keep-list --keep-file src/driver/jit.scm $(PROTEUS_WORKBENCH_SLDS)
-	@echo "[PASS] test_gen_lib_registry passed (unit tests + lint + keep-list SSOT parity)."
+	@echo "[PASS] test_gen_lib_registry passed (unit tests + lint + net/workbench keep-fn SSOT parity)."
+
+test_kernel_abi_and_jit_intrinsics: bin/proteus bin/proteus-cng bin/proteus-vm build/proteus-modular
+	@echo "=== Running Kernel ABI & Static JIT Hint Verifier Unit Suite (#1151) ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/compiler/test_kernel_abi_and_jit_intrinsics.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@echo "=== Running Kernel ABI & Forged Hint E2E Suite (#1151) ==="
+	$(PYTHON) tests/compiler/test_kernel_abi_e2e.py
+	@echo "PASS: test_kernel_abi_and_jit_intrinsics"
 
 test_proteus_workbench_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
 	@echo "=== Running (proteus workbench) Unit Suite (#1134) Across All 4 Interpreter Modes ==="
@@ -492,7 +502,27 @@ test_proteus_workbench_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler
 	@out=$$(timeout 15 ./build/test_proteus_workbench_libs_aot | tail -n 1); \
 	test "$$out" = "PASS" || { echo "FAIL: AOT test_proteus_workbench_libs_aot -> $$out"; exit 1; }
 	@rm -f build/test_proteus_workbench_libs_aot
-	@echo "PASS: test_proteus_workbench_libs (4 interpreter modes + AOT ELF)"
+	@if [ "$(PROTEUS_STATIC_EMBED)" != "1" ]; then \
+		echo "=== Verifying Workbench Zero-Embed & Hot-Reload Without Rebuild (#1151) ==="; \
+		cnt_jit=$$(nm bin/proteus | grep -cE "wb_make_evaluator|wb_specialize|stage_verify_tower_collapse" || true); \
+		cnt_vm=$$(nm bin/proteus-vm | grep -cE "wb_make_evaluator|wb_specialize|stage_verify_tower_collapse" || true); \
+		test "$$cnt_jit" = "0" || { echo "FAIL: bin/proteus still embeds $$cnt_jit workbench symbols"; exit 1; }; \
+		test "$$cnt_vm" = "0" || { echo "FAIL: bin/proteus-vm still embeds $$cnt_vm workbench symbols"; exit 1; }; \
+		echo "  [PASS] nm zero-embed: bin/proteus=0, bin/proteus-vm=0"; \
+		TMP_WB=$$(mktemp -d /tmp/proteus_wb_hotreload_1151.XXXXXX); \
+		trap 'rm -rf "$$TMP_WB"' EXIT; \
+		mkdir -p "$$TMP_WB/proteus/workbench"; \
+		cp lib/proteus/workbench.sld "$$TMP_WB/proteus/"; \
+		cp lib/proteus/workbench/* "$$TMP_WB/proteus/workbench/"; \
+		sed -i 's/evaluator context:/evaluator-hr-1151 context:/g' "$$TMP_WB/proteus/workbench/workbench_impl.scm"; \
+		for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+			out=$$(PROTEUS_LIB_PATH="$$TMP_WB" $$cmd -e '(import (scheme base) (scheme write) (proteus workbench)) (display (wb-format-diagnostic-human (quote E1) (quote error) (wb-make-dual-span "g.dsl" 1 1 "i.scm" 2 2) "boom"))'); \
+			echo "$$out" | grep -q "evaluator-hr-1151 context:" || { echo "FAIL: workbench hot-reload $$cmd -> $$out"; rm -rf "$$TMP_WB"; exit 1; }; \
+			echo "  [PASS] hot-reload $$cmd -> evaluator-hr-1151"; \
+		done; \
+		rm -rf "$$TMP_WB"; \
+	fi
+	@echo "PASS: test_proteus_workbench_libs (5 modes + AOT ELF + zero-embed + hot-reload)"
 
 test_workbench_dwarf: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
@@ -840,6 +870,24 @@ verify_compiler_kernel_boundary: build/proteus_kernel_stdlib.o build/proteus_ker
 		fi; \
 	done
 	@echo "[PASS] Compiler kernel stdlib boundary verified (0 Layer 1 symbols in kernel objects; proteus-modular & proteus-cc linked cleanly)."
+
+verify_kernel_boundary: verify_compiler_kernel_boundary bin/proteus bin/proteus-vm
+	@echo "=== Verifying Full Runtime Kernel Boundary & Zero-Embed DAG (Issue #1151) ==="
+	@if grep -nE 'tcp-serve-|http-serve-|wb-make-evaluator|wb-specialize|stage-verify-tower-collapse|green-wait-fd-|socket-accept' $(PROTEUS_KERNEL_LIBS); then \
+		echo "ERROR: Upward library reference leaked into PROTEUS_KERNEL_LIBS!" >&2; \
+		exit 1; \
+	fi
+	@if [ "$(PROTEUS_STATIC_EMBED)" != "1" ]; then \
+		for b in bin/proteus bin/proteus-vm; do \
+			cnt=$$(nm "$$b" | grep -cE 'tcp_serve_|http_serve_|wb_make_evaluator|wb_specialize|stage_verify_tower_collapse' || true); \
+			if [ "$$cnt" != "0" ]; then \
+				echo "ERROR: $$b embeds $$cnt external Net/Workbench symbol(s) under PROTEUS_STATIC_EMBED=0!" >&2; \
+				exit 1; \
+			fi; \
+		done; \
+		echo "  [PASS] nm zero-embed: bin/proteus=0, bin/proteus-vm=0 (Net + Workbench)"; \
+	fi
+	@echo "[PASS] Kernel boundary verified (0 upward refs in PROTEUS_KERNEL_LIBS)."
 
 verify_zero_gauche:
 	@echo "=== Checking for unexpected Gauche references in compiler & runner sources ==="

@@ -747,6 +747,8 @@
               (sep (string (integer->char 0))))
           (display "proteus-lib-cache-v2" p)
           (display sep p)
+          (display (number->string (proteus-kernel-abi-version)) p)
+          (display sep p)
           (display (number->string *vm-op-max*) p)
           (display sep p)
           (display (number->string (vm-prim-count)) p)
