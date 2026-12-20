@@ -31,6 +31,7 @@
 | ディレクトリ / ファイル | レイヤー | 依存ライブラリ | 概要 |
 | :--- | :--- | :--- | :--- |
 | [dsl/mini_rules/](dsl/mini_rules/) | **DSL / Workbench** | `(scheme base)`, `(proteus workbench)` | HTTP/TCP 整数フィルタ判定ルール DSL（`rules.peg` / `rules_interp.scm` / `sample.rules`） |
+| [export/](export/) | **C ABI / FFI Export** | `(define-export ...)` | `--target=c-lib` / `--target=shared` による Python / Go / Rust FFI テンプレート |
 
 ---
 
