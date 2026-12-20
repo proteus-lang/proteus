@@ -136,17 +136,17 @@ STAGE3_MOD_ASM        = $(patsubst %,build/stage3_%.s,$(MODULAR_MODULES))
 STAGE3_MOD_OBJS       = $(patsubst %,build/stage3_%.o,$(MODULAR_MODULES))
 STAGE3_MOD_OBJS_SCHED = $(patsubst %,build/stage3_%.o,$(MODULAR_MODULES_SCHED))
 
-.SECONDARY: build/stage1_proteus_stdlib.s build/stage1_proteus_stdlib.o \
-            build/stage2_proteus_stdlib.s build/stage2_proteus_stdlib.o \
-            build/stage3_proteus_stdlib.s build/stage3_proteus_stdlib.o \
+.SECONDARY: build/stage1_proteus_kernel_stdlib.s build/stage1_proteus_kernel_stdlib.o \
+            build/stage2_proteus_kernel_stdlib.s build/stage2_proteus_kernel_stdlib.o \
+            build/stage3_proteus_kernel_stdlib.s build/stage3_proteus_kernel_stdlib.o \
             $(STAGE1_MOD_ASM) $(STAGE1_MOD_OBJS) $(STAGE2_MOD_ASM) $(STAGE2_MOD_OBJS) $(STAGE3_MOD_ASM) $(STAGE3_MOD_OBJS)
 
-build/stage1_proteus_stdlib.s: build/stdlib_input.scm
+build/stage1_proteus_kernel_stdlib.s: build/stdlib_kernel_input.scm
 	@mkdir -p build
-	@echo "=== [Stage 1 Modular] Compiling proteus_stdlib ==="
+	@echo "=== [Stage 1 Modular] Compiling proteus_kernel_stdlib ==="
 	$(call COMPILE_SCM_TO_S,$<,$@)
 
-build/stage1_proteus_stdlib.o: build/stage1_proteus_stdlib.s
+build/stage1_proteus_kernel_stdlib.o: build/stage1_proteus_kernel_stdlib.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/stage1_%.s: build/%_in.scm build/meta/compiler_env.sbi
@@ -157,19 +157,19 @@ build/stage1_%.s: build/%_in.scm build/meta/compiler_env.sbi
 build/stage1_%.o: build/stage1_%.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
-build/stage1-modular: $(STAGE1_MOD_OBJS_SCHED) build/stage1_proteus_stdlib.o
+build/stage1-modular: $(STAGE1_MOD_OBJS_SCHED) build/stage1_proteus_kernel_stdlib.o
 	@mkdir -p build
 	@echo "=== [Stage 1 Modular] Linking $@ ==="
 	@if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; } && [ -x "$(PROTEUS_BOOT)" ]; then \
-		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --ld build/stage1_proteus_stdlib.o $(STAGE1_MOD_OBJS) -o $@; \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --ld build/stage1_proteus_kernel_stdlib.o $(STAGE1_MOD_OBJS) -o $@; \
 	else \
-		$(LD) $(LDFLAGS) build/stage1_proteus_stdlib.o $(STAGE1_MOD_OBJS) -o $@; \
+		$(LD) $(LDFLAGS) build/stage1_proteus_kernel_stdlib.o $(STAGE1_MOD_OBJS) -o $@; \
 	fi
 
 ifeq ($(BOOTSTRAP_IN_MEMORY),1)
-build/stage2_proteus_stdlib.o: build/stdlib_input.scm build/stage1-modular
+build/stage2_proteus_kernel_stdlib.o: build/stdlib_kernel_input.scm build/stage1-modular
 	@mkdir -p build
-	@echo "=== [Stage 2 Modular In-Memory] Compiling proteus_stdlib -> ELF .o ==="
+	@echo "=== [Stage 2 Modular In-Memory] Compiling proteus_kernel_stdlib -> ELF .o ==="
 	env PROTEUS_GC_PROFILE=compiler ./build/stage1-modular --emit-obj --nostdlib $< -o $@
 
 build/stage2_%.o: build/%_in.scm build/stage1-modular build/meta/compiler_env.sbi
@@ -177,12 +177,12 @@ build/stage2_%.o: build/%_in.scm build/stage1-modular build/meta/compiler_env.sb
 	@echo "=== [Stage 2 Modular In-Memory] Compiling $* -> ELF .o ==="
 	env PROTEUS_GC_PROFILE=compiler ./build/stage1-modular --emit-obj --nostdlib $< -o $@
 else
-build/stage2_proteus_stdlib.s: build/stdlib_input.scm build/stage1-modular
+build/stage2_proteus_kernel_stdlib.s: build/stdlib_kernel_input.scm build/stage1-modular
 	@mkdir -p build
-	@echo "=== [Stage 2 Modular] Compiling proteus_stdlib ==="
+	@echo "=== [Stage 2 Modular] Compiling proteus_kernel_stdlib ==="
 	env PROTEUS_GC_PROFILE=compiler ./build/stage1-modular < $< > $@
 
-build/stage2_proteus_stdlib.o: build/stage2_proteus_stdlib.s build/stage1-modular
+build/stage2_proteus_kernel_stdlib.o: build/stage2_proteus_kernel_stdlib.s build/stage1-modular
 	@if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; }; then \
 		env PROTEUS_GC_PROFILE=compiler ./build/stage1-modular --as --64 $< -o $@; \
 	else \
@@ -202,19 +202,19 @@ build/stage2_%.o: build/stage2_%.s build/stage1-modular
 	fi
 endif
 
-build/stage2-modular: $(STAGE2_MOD_OBJS_SCHED) build/stage2_proteus_stdlib.o
+build/stage2-modular: $(STAGE2_MOD_OBJS_SCHED) build/stage2_proteus_kernel_stdlib.o
 	@mkdir -p build
 	@echo "=== [Stage 2 Modular] Linking $@ ==="
 	@if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; }; then \
-		env PROTEUS_GC_PROFILE=compiler ./build/stage1-modular --ld build/stage2_proteus_stdlib.o $(STAGE2_MOD_OBJS) -o $@; \
+		env PROTEUS_GC_PROFILE=compiler ./build/stage1-modular --ld build/stage2_proteus_kernel_stdlib.o $(STAGE2_MOD_OBJS) -o $@; \
 	else \
-		$(LD) $(LDFLAGS) build/stage2_proteus_stdlib.o $(STAGE2_MOD_OBJS) -o $@; \
+		$(LD) $(LDFLAGS) build/stage2_proteus_kernel_stdlib.o $(STAGE2_MOD_OBJS) -o $@; \
 	fi
 
 ifeq ($(BOOTSTRAP_IN_MEMORY),1)
-build/stage3_proteus_stdlib.o: build/stdlib_input.scm build/stage2-modular
+build/stage3_proteus_kernel_stdlib.o: build/stdlib_kernel_input.scm build/stage2-modular
 	@mkdir -p build
-	@echo "=== [Stage 3 Modular In-Memory] Compiling proteus_stdlib -> ELF .o ==="
+	@echo "=== [Stage 3 Modular In-Memory] Compiling proteus_kernel_stdlib -> ELF .o ==="
 	env PROTEUS_GC_PROFILE=compiler ./build/stage2-modular --emit-obj --nostdlib $< -o $@
 
 build/stage3_%.o: build/%_in.scm build/stage2-modular build/meta/compiler_env.sbi
@@ -222,12 +222,12 @@ build/stage3_%.o: build/%_in.scm build/stage2-modular build/meta/compiler_env.sb
 	@echo "=== [Stage 3 Modular In-Memory] Compiling $* -> ELF .o ==="
 	env PROTEUS_GC_PROFILE=compiler ./build/stage2-modular --emit-obj --nostdlib $< -o $@
 else
-build/stage3_proteus_stdlib.s: build/stdlib_input.scm build/stage2-modular
+build/stage3_proteus_kernel_stdlib.s: build/stdlib_kernel_input.scm build/stage2-modular
 	@mkdir -p build
-	@echo "=== [Stage 3 Modular] Compiling proteus_stdlib ==="
+	@echo "=== [Stage 3 Modular] Compiling proteus_kernel_stdlib ==="
 	env PROTEUS_GC_PROFILE=compiler ./build/stage2-modular < $< > $@
 
-build/stage3_proteus_stdlib.o: build/stage3_proteus_stdlib.s build/stage2-modular
+build/stage3_proteus_kernel_stdlib.o: build/stage3_proteus_kernel_stdlib.s build/stage2-modular
 	@if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; }; then \
 		env PROTEUS_GC_PROFILE=compiler ./build/stage2-modular --as --64 $< -o $@; \
 	else \
@@ -247,21 +247,21 @@ build/stage3_%.o: build/stage3_%.s build/stage2-modular
 	fi
 endif
 
-build/stage3-modular: $(STAGE3_MOD_OBJS_SCHED) build/stage3_proteus_stdlib.o
+build/stage3-modular: $(STAGE3_MOD_OBJS_SCHED) build/stage3_proteus_kernel_stdlib.o
 	@mkdir -p build
 	@echo "=== [Stage 3 Modular] Linking $@ ==="
 	@if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; }; then \
-		env PROTEUS_GC_PROFILE=compiler ./build/stage2-modular --ld build/stage3_proteus_stdlib.o $(STAGE3_MOD_OBJS) -o $@; \
+		env PROTEUS_GC_PROFILE=compiler ./build/stage2-modular --ld build/stage3_proteus_kernel_stdlib.o $(STAGE3_MOD_OBJS) -o $@; \
 	else \
-		$(LD) $(LDFLAGS) build/stage3_proteus_stdlib.o $(STAGE3_MOD_OBJS) -o $@; \
+		$(LD) $(LDFLAGS) build/stage3_proteus_kernel_stdlib.o $(STAGE3_MOD_OBJS) -o $@; \
 	fi
 
 bootstrap_verify_modular:
 	@$(MAKE) $(BOOTSTRAP_JFLAG) build/stage2-modular build/stage3-modular
-	@echo "=== Verifying 3-Stage Modular Bootstrap Fixed Point (stage2 == stage3 across .s, .o, proteus_stdlib.o, ELF) ==="
-	@for f in proteus_stdlib.s proteus_stdlib.o; do \
-		if [ "$$f" = "proteus_stdlib.s" ] && [ "$(BOOTSTRAP_IN_MEMORY)" = "1" ]; then continue; fi; \
-		if [ "$$f" = "proteus_stdlib.o" ] && [ "$(BOOTSTRAP_HOST_TOOLS)" = "1" ]; then continue; fi; \
+	@echo "=== Verifying 3-Stage Modular Bootstrap Fixed Point (stage2 == stage3 across .s, .o, proteus_kernel_stdlib.o, ELF) ==="
+	@for f in proteus_kernel_stdlib.s proteus_kernel_stdlib.o; do \
+		if [ "$$f" = "proteus_kernel_stdlib.s" ] && [ "$(BOOTSTRAP_IN_MEMORY)" = "1" ]; then continue; fi; \
+		if [ "$$f" = "proteus_kernel_stdlib.o" ] && [ "$(BOOTSTRAP_HOST_TOOLS)" = "1" ]; then continue; fi; \
 		if ! cmp -s build/stage2_$$f build/stage3_$$f; then \
 			echo "FAILURE: Discrepancy detected between build/stage2_$$f and build/stage3_$$f"; \
 			exit 1; \
@@ -269,9 +269,9 @@ bootstrap_verify_modular:
 		echo "  [PASS] Fixed-point verified: $$f ($$(sha256sum build/stage3_$$f | cut -d' ' -f1))"; \
 	done
 	@if [ "$(BOOTSTRAP_IN_MEMORY)" != "1" ]; then \
-		cp -f build/stage3_proteus_stdlib.s build/proteus_stdlib.s; \
+		cp -f build/stage3_proteus_kernel_stdlib.s build/proteus_kernel_stdlib.s; \
 	fi
-	@cp -f build/stage3_proteus_stdlib.o build/proteus_stdlib.o
+	@cp -f build/stage3_proteus_kernel_stdlib.o build/proteus_kernel_stdlib.o
 	@for mod in $(MODULAR_MODULES); do \
 		if [ "$(BOOTSTRAP_IN_MEMORY)" != "1" ]; then \
 			if ! cmp -s build/stage2_$$mod.s build/stage3_$$mod.s; then \
@@ -297,7 +297,7 @@ bootstrap_verify_modular:
 		fi; \
 		echo "  [PASS] Final ELF fixed-point verified: stage2-modular == stage3-modular ($$(sha256sum build/stage3-modular | cut -d' ' -f1))"; \
 	fi
-	@echo "SUCCESS: All 5 modules, proteus_stdlib, and ELF binaries are bit-for-bit IDENTICAL!"
+	@echo "SUCCESS: All 14 modules, proteus_kernel_stdlib, and ELF binaries are bit-for-bit IDENTICAL!"
 	@mkdir -p bin
 	@cp -f build/stage3-modular bin/proteus-boot
 	@cp -f build/stage3-modular bin/proteus-modular

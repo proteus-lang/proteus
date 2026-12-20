@@ -161,12 +161,12 @@ done
 # ------------------------------------------------------------------------------
 echo "--- Step 6: Full 5-Module Parallel Pure 3-Stage Bootstrap (./bootstrap.sh --pure) ---"
 TOTAL_COUNT=$((TOTAL_COUNT + 1))
-rm -f "$PROTEUS_DIR/build"/stage{1,2,3}_* "$PROTEUS_DIR/build"/stage{1,2,3}-modular "$PROTEUS_DIR/build/proteus_stdlib.s" "$PROTEUS_DIR/build/proteus_stdlib.o" "$PROTEUS_DIR/build/proteus_stdlib_gc.s" "$PROTEUS_DIR/build/proteus_stdlib_gc.o"
+rm -f "$PROTEUS_DIR/build"/stage{1,2,3}_* "$PROTEUS_DIR/build"/stage{1,2,3}-modular "$PROTEUS_DIR/build/proteus_kernel_stdlib.s" "$PROTEUS_DIR/build/proteus_kernel_stdlib.o" "$PROTEUS_DIR/build/proteus_stdlib.s" "$PROTEUS_DIR/build/proteus_stdlib.o" "$PROTEUS_DIR/build/proteus_stdlib_gc.s" "$PROTEUS_DIR/build/proteus_stdlib_gc.o"
 cd "$PROTEUS_DIR"
 ./bootstrap.sh --pure
 
-# Verify bit-for-bit identical fixed point across ALL outputs (.s, .o, proteus_stdlib, ELF)
-for art in proteus_stdlib.s proteus_stdlib.o \
+# Verify bit-for-bit identical fixed point across ALL outputs (.s, .o, proteus_kernel_stdlib, ELF)
+for art in proteus_kernel_stdlib.s proteus_kernel_stdlib.o \
            compiler_base_core.s compiler_base_core.o \
            compiler_base_proof.s compiler_base_proof.o \
            compiler_base_runtime.s compiler_base_runtime.o \

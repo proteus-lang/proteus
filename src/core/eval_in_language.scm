@@ -4851,7 +4851,7 @@
 (define (make-r7rs-core-anf-eval-backend fallback-proc)
   (let ((fenvs-box (cons '() '())))
     (lambda (expr env)
-      (if (or (not (%r7rs-env-mutable? env))
+      (if (or (not (and (vector? env) (>= (vector-length env) 5) (vector-ref env 4)))
               (and (pair? expr)
                    (memq (car expr)
                          '(define define-syntax define-values define-record-type

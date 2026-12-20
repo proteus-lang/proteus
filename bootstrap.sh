@@ -141,7 +141,7 @@ while [ $# -gt 0 ]; do
             echo "  --host-tools                Use host GNU as/ld/objcopy/strip instead of Proteus Pass 144a/144"
             echo "  --skip-stage0               Skip Stage 0 Self-SAST & Proof contract gate"
             echo "  --modular                   Run 5-module parallel incremental bootstrap (make -j) (default)"
-            echo "  --split-link                Bootstrap src/driver/entries/compiler_entry.scm linked with proteus_stdlib.o (serial fallback)"
+            echo "  --split-link                Bootstrap src/driver/entries/compiler_entry.scm linked with proteus_kernel_stdlib.o (serial fallback)"
             echo "  --monolithic                Bootstrap monolithic proteus_core.scm (stdlib + runtime + compiler)"
             echo "  --emit-elf                  Use Direct-to-ELF backend (--target-elf) for smoke test verification"
             echo "  --test                      Run post-bootstrap test suite (test_incremental)"
@@ -201,8 +201,8 @@ export PROTEUS_GC_PROFILE=compiler
 if [ "${BOOTSTRAP_MODULAR:-0}" = "1" ]; then
     echo "[0/4] Preparing modular 5-way parallel bootstrap..."
 elif [ "${BOOTSTRAP_SPLIT_LINK:-1}" = "1" ]; then
-    echo "[0/4] Preparing split-linked bootstrap (src/driver/entries/compiler_entry.scm + build/proteus_stdlib.o)..."
-    make -C "$PROTEUS_DIR" compiler build/proteus_stdlib.o
+    echo "[0/4] Preparing split-linked bootstrap (src/driver/entries/compiler_entry.scm + build/proteus_kernel_stdlib.o)..."
+    make -C "$PROTEUS_DIR" compiler build/proteus_kernel_stdlib.o
     echo "(!gc none) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > "$BUILD_DIR/compiler_input.scm"
     cat "$PROTEUS_DIR/src/driver/entries/compiler_entry.scm" >> "$BUILD_DIR/compiler_input.scm"
     BOOTSTRAP_INPUT="$BUILD_DIR/compiler_input.scm"
@@ -466,13 +466,13 @@ compile_asm() {
             linker="$BOOT_BIN"
         fi
         if [ "${BOOTSTRAP_SPLIT_LINK:-1}" = "1" ]; then
-            "$linker" --ld "$BUILD_DIR/proteus_stdlib.o" "$obj_file" -o "$bin_file" > "$tool_err" 2>&1 || rc=$?
+            "$linker" --ld "$BUILD_DIR/proteus_kernel_stdlib.o" "$obj_file" -o "$bin_file" > "$tool_err" 2>&1 || rc=$?
         else
             "$linker" --ld "$obj_file" -o "$bin_file" > "$tool_err" 2>&1 || rc=$?
         fi
     else
         if [ "${BOOTSTRAP_SPLIT_LINK:-1}" = "1" ]; then
-            ld -m elf_x86_64 -static --gc-sections "$BUILD_DIR/proteus_stdlib.o" "$obj_file" -o "$bin_file" > "$tool_err" 2>&1 || rc=$?
+            ld -m elf_x86_64 -static --gc-sections "$BUILD_DIR/proteus_kernel_stdlib.o" "$obj_file" -o "$bin_file" > "$tool_err" 2>&1 || rc=$?
         else
             ld -m elf_x86_64 -static --gc-sections "$obj_file" -o "$bin_file" > "$tool_err" 2>&1 || rc=$?
         fi
@@ -697,7 +697,7 @@ if [ "${BOOTSTRAP_MODULAR:-0}" = "1" ]; then
     echo "[1/3] Stage 1 (Modular): Parallel compiling stdlib + 14 compiler modules using ${STAGE1_HOST_LABEL}..."
     if [ "${BOOTSTRAP_WITH_PROTEUS_CNG:-0}" = "1" ]; then
         make -C "$PROTEUS_DIR" -j"$JOBS" BOOTSTRAP_PURE="${BOOTSTRAP_PURE:-0}" USE_BUILTIN_TOOLS="${USE_BUILTIN_TOOLS:-0}" BOOTSTRAP_HOST_TOOLS="${BOOTSTRAP_HOST_TOOLS:-0}" \
-            build/meta/compiler_env.sbi build/stdlib_input.scm \
+            build/meta/compiler_env.sbi build/stdlib_kernel_input.scm \
             build/compiler_base_core_in.scm build/compiler_base_proof_in.scm build/compiler_base_runtime_in.scm \
             build/frontend_desugar_passes_in.scm build/frontend_opt_passes_in.scm \
             build/lir_passes_in.scm build/lir_ssa_passes_in.scm build/lir_peep_passes_in.scm build/lir_c99_opt_passes_in.scm \
@@ -707,7 +707,7 @@ if [ "${BOOTSTRAP_MODULAR:-0}" = "1" ]; then
 ("build/compiler_base_core_in.scm" "build/stage1_compiler_base_core.s")
 ("build/compiler_base_runtime_in.scm" "build/stage1_compiler_base_runtime.s")
 ("build/compiler_base_proof_in.scm" "build/stage1_compiler_base_proof.s")
-("build/stdlib_input.scm" "build/stage1_proteus_stdlib.s")
+("build/stdlib_kernel_input.scm" "build/stage1_proteus_kernel_stdlib.s")
 ("build/frontend_opt_passes_in.scm" "build/stage1_frontend_opt_passes.s")
 ("build/backend_x86_codegen_in.scm" "build/stage1_backend_x86_codegen.s")
 ("build/lir_passes_in.scm" "build/stage1_lir_passes.s")
@@ -733,7 +733,7 @@ EOF
 
     if [ "${BOOTSTRAP_QUICK:-0}" = "1" ]; then
         echo -e "\033[1;36m=== [QUICK MODULAR BOOTSTRAP] Stage 1 built successfully. Skipping Stage 2 & 3 ===\033[0m"
-        cp -f "$BUILD_DIR/stage1_proteus_stdlib.o" "$BUILD_DIR/proteus_stdlib.o"
+        cp -f "$BUILD_DIR/stage1_proteus_kernel_stdlib.o" "$BUILD_DIR/proteus_kernel_stdlib.o"
         verify_and_promote "$BUILD_DIR/stage1-modular" "Stage 1 (Modular)" 0
         exit 0
     fi
@@ -754,9 +754,9 @@ EOF
         fi
     }
 
-    echo "=== Verifying Modular Fixed Point (stage2 == stage3 across .s, .o, proteus_stdlib.o, ELF) ==="
-    for f in proteus_stdlib.s proteus_stdlib.o; do
-        if [ "$f" = "proteus_stdlib.o" ] && [ "${BOOTSTRAP_HOST_TOOLS:-0}" = "1" ]; then
+    echo "=== Verifying Modular Fixed Point (stage2 == stage3 across .s, .o, proteus_kernel_stdlib.o, ELF) ==="
+    for f in proteus_kernel_stdlib.s proteus_kernel_stdlib.o; do
+        if [ "$f" = "proteus_kernel_stdlib.o" ] && [ "${BOOTSTRAP_HOST_TOOLS:-0}" = "1" ]; then
             continue
         fi
         if ! cmp -s "$BUILD_DIR/stage2_${f}" "$BUILD_DIR/stage3_${f}"; then
@@ -769,8 +769,8 @@ EOF
         f_sha="$(sha256sum "$BUILD_DIR/stage3_${f}" | cut -d' ' -f1)"
         echo -e "  \033[1;32m[PASS]\033[0m Fixed-point verified: ${f} (SHA-256: ${f_sha})"
     done
-    cp -f "$BUILD_DIR/stage3_proteus_stdlib.s" "$BUILD_DIR/proteus_stdlib.s"
-    cp -f "$BUILD_DIR/stage3_proteus_stdlib.o" "$BUILD_DIR/proteus_stdlib.o"
+    cp -f "$BUILD_DIR/stage3_proteus_kernel_stdlib.s" "$BUILD_DIR/proteus_kernel_stdlib.s"
+    cp -f "$BUILD_DIR/stage3_proteus_kernel_stdlib.o" "$BUILD_DIR/proteus_kernel_stdlib.o"
     for mod in compiler_base_core compiler_base_proof compiler_base_runtime \
                frontend_desugar_passes frontend_opt_passes \
                lir_passes lir_ssa_passes lir_peep_passes lir_c99_opt_passes \
@@ -802,7 +802,7 @@ EOF
         elf_sha="$(sha256sum "$BUILD_DIR/stage3-modular" | cut -d' ' -f1)"
         echo -e "  \033[1;32m[PASS]\033[0m Final ELF fixed-point verified: stage2-modular == stage3-modular (SHA-256: ${elf_sha})"
     fi
-    echo -e "\033[1;32mSUCCESS: All 14 modules, proteus_stdlib (.s/.o), and final ELF binaries are bit-for-bit IDENTICAL!\033[0m"
+    echo -e "\033[1;32mSUCCESS: All 14 modules, proteus_kernel_stdlib (.s/.o), and final ELF binaries are bit-for-bit IDENTICAL!\033[0m"
     verify_and_promote "$BUILD_DIR/stage3-modular" "Stage 3 (Modular)" 1
 fi
 

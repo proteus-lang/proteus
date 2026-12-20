@@ -54,14 +54,35 @@
     ((write-bytevector bv p start end)
      (port-write-bytevector-range bv p start end))))
 
-;; Compiler Base Infrastructure
+;; Compiler Base Core
 (include "src/core/helpers.scm")
 (include "src/core/diagnostic.scm")
 (include "src/core/primitives.scm")
+(include "src/lir/lir_semantics.scm")
 (include "src/core/nanopass_meta.scm")
 (include "src/core/nanopass.scm")
 (include "src/core/verifier.scm")
+(include "src/core/sast.scm")
+
+;; Compiler Base Proof & Axiom
+(include "lib/proteus/axiom/diff_logic.scm")
+(include "lib/proteus/axiom/tactics.scm")
+(include "src/axiom/equiv/obs_spec.scm")
+(include "src/axiom/equiv/normalize.scm")
+(include "src/axiom/equiv/lrat_checker.scm")
+(include "src/axiom/equiv/bv_search.scm")
+(include "src/axiom/equiv/bv_solver.scm")
+(include "src/axiom/equiv/symexec.scm")
+(include "src/axiom/equiv/simulation.scm")
+(include "src/axiom/equiv/security_check.scm")
+(include "src/axiom/equiv/kernel.scm")
+(include "src/axiom/equiv/audit.scm")
+(include "src/axiom/equiv/patch_apply.scm")
+(include "src/axiom/typed_lir.scm")
+(include "src/axiom/proof_verifier.scm")
 (include "src/core/pass_manager.scm")
+
+;; Compiler Base Runtime & SBI
 (include "src/core/dataflow.scm")
 (include "src/core/binding.scm")
 (include "src/core/scope.scm")
@@ -74,7 +95,7 @@
 (include "src/core/calling_convention.scm")
 (include "src/core/sbi.scm")
 
-;; Frontend Passes
+;; Frontend Desugar Passes
 (include "src/frontends/scheme/frontend_lang.scm")
 (include "src/frontends/scheme/010_library.scm")
 (include "src/frontends/scheme/015_dsl_expander.scm")
@@ -87,16 +108,19 @@
 (include "src/frontends/scheme/030_desugar.scm")
 (include "src/frontends/scheme/040_analysis.scm")
 (include "lib/proteus/synapse/passes/pass_inject_safepoints.scm")
+
+;; Frontend Optimization Passes
 (include "src/frontends/scheme/050_cp0.scm")
 (include "src/frontends/scheme/060_lvn.scm")
 (include "src/frontends/scheme/070_anf.scm")
+(include "src/frontends/scheme/072_r7rs_frontend_ssot.scm")
 (include "src/frontends/scheme/080_annotator.scm")
 (include "src/frontends/scheme/090_rtyper.scm")
 (include "src/frontends/scheme/100_contify.scm")
 (include "src/frontends/scheme/110_closure_convert.scm")
 (include "src/frontends/scheme/120_alias_escape.scm")
 
-;; LIR Passes
+;; LIR Core Passes
 (include "src/lir/lir_lang.scm")
 (include "src/lir/lir_verifier.scm")
 (include "src/lir/lir_parallel_move.scm")
@@ -110,10 +134,23 @@
 (include "src/lir/130_lir.scm")
 (include "src/lir/131_lower_managed_dialect.scm")
 (include "src/lir/131_lir_safepoint.scm")
+
+;; LIR SSA Passes
+(include "src/lir/132a_braun_ssa_core.scm")
+(include "src/lir/132b_c99_mem2reg.scm")
+(include "src/lir/132c_mir_ssa_opts.scm")
 (include "src/lir/132_lir_braun_ssa.scm")
+(include "src/lir/133a_lir_window_dse.scm")
+
+;; LIR Peephole & Regalloc Passes
+(include "src/lir/133b_lir_liveness_forward.scm")
+(include "src/lir/133c_lir_regalloc.scm")
+
+;; LIR C99 Opt & Peephole Facade Passes
+(include "src/lir/133d_lir_c99_opt.scm")
 (include "src/lir/133_lir_peephole.scm")
 
-;; Backend Passes
+;; Backend x86-64 Codegen Passes
 (include "src/backends/common/backend_lang.scm")
 (include "src/backends/x86_64/140a_x86_isel.scm")
 (include "src/backends/x86_64/140c_x86_layout.scm")
@@ -122,12 +159,24 @@
 (include "src/backends/x86_64/140_backend_x86_64.scm")
 (include "src/backends/x86_64/141_backend_x86_gc.scm")
 (include "src/backends/x86_64/142_backend_x86_freestanding.scm")
+
+;; Backend x86-64 Peephole Passes
+(include "src/backends/x86_64/143a_x86_peephole_rules.scm")
+(include "src/backends/x86_64/143b_x86_peephole_cf.scm")
+(include "src/backends/x86_64/143c_x86_peephole_reg_mem.scm")
 (include "src/backends/x86_64/143_backend_x86_peephole.scm")
+
+;; Backend x86-64 ELF Assembler Passes
 (include "src/backends/common/elf64_builder.scm")
 (include "src/backends/x86_64/144a_x86_assembler.scm")
 (include "src/backends/x86_64/144_backend_x86_elf.scm")
+
+;; Backend AArch64/C & Verification Tools Passes
 (include "src/backends/aarch64/150_backend_aarch64.scm")
 (include "src/backends/c/160_backend_c.scm")
+(include "src/core/verify/verify_text.scm")
+(include "src/core/verify/analyze_diff.scm")
+(include "src/core/verify/peephole_exhaustive_verifier.scm")
 
 ;; Driver & CLI
 (include "src/driver/driver.scm")

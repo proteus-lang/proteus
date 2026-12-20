@@ -106,6 +106,33 @@ build/proteus_stdlib_gc.s: build/stdlib_gc_input.scm
 build/proteus_stdlib_gc.o: build/proteus_stdlib_gc.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
+# --- Minimal Kernel Standard Library Targets for Compilers & Bootstrap (Issue #1182) ---
+build/stdlib_kernel_input.scm: src/driver/entries/stdlib_kernel_entry.scm $(PROTEUS_KERNEL_LIBS)
+	@mkdir -p build
+	@echo "(!gc none) (!module #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat src/driver/entries/stdlib_kernel_entry.scm >> $@
+
+build/proteus_kernel_stdlib.s: build/stdlib_kernel_input.scm
+	@mkdir -p build
+	@echo "=== Compiling Minimal Kernel Standard Library Module (src/driver/entries/stdlib_kernel_entry.scm) ==="
+	$(call COMPILE_SCM_TO_S,build/stdlib_kernel_input.scm,$@)
+
+build/proteus_kernel_stdlib.o: build/proteus_kernel_stdlib.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
+build/stdlib_kernel_gc_input.scm: src/driver/entries/stdlib_kernel_gc_entry.scm $(PROTEUS_KERNEL_LIBS)
+	@mkdir -p build
+	@echo "(!module #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat src/driver/entries/stdlib_kernel_gc_entry.scm >> $@
+
+build/proteus_kernel_stdlib_gc.s: build/stdlib_kernel_gc_input.scm
+	@mkdir -p build
+	@echo "=== Compiling GC-Enabled Minimal Kernel Standard Library Module (src/driver/entries/stdlib_kernel_gc_entry.scm) ==="
+	$(call COMPILE_SCM_TO_S,build/stdlib_kernel_gc_input.scm,$@)
+
+build/proteus_kernel_stdlib_gc.o: build/proteus_kernel_stdlib_gc.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
 build/proteus_stdlib_aarch64.s: src/driver/entries/stdlib_entry.scm $(PROTEUS_STD_LIBS) | build/compiler.scm
 	@mkdir -p build
 	@echo "=== Compiling AArch64 Standard Library Module (src/driver/entries/stdlib_entry.scm) ==="
@@ -126,9 +153,9 @@ build/proteus_compiler.s: build/compiler.scm src/driver/entries/compiler_entry.s
 build/proteus_compiler.o: build/proteus_compiler.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-build/proteus-fast: build/proteus_stdlib.o build/proteus_compiler.o
+build/proteus-fast: build/proteus_kernel_stdlib.o build/proteus_compiler.o
 	@mkdir -p build
-	@echo "=== Statically Linking Split Objects (proteus_stdlib.o + proteus_compiler.o) ==="
+	@echo "=== Statically Linking Split Objects (proteus_kernel_stdlib.o + proteus_compiler.o) ==="
 	$(LD) $(LDFLAGS) $^ -o $@
 
 test_split_link: build/proteus-fast build/proteus_stdlib.o
@@ -335,7 +362,7 @@ build/compiler_driver.s: build/compiler_driver_in.scm build/meta/compiler_env.sb
 build/compiler_driver.o: build/compiler_driver.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-MODULAR_COMPILER_OBJS = build/proteus_stdlib.o \
+MODULAR_COMPILER_OBJS = build/proteus_kernel_stdlib.o \
                         build/compiler_base_core.o \
                         build/compiler_base_proof.o \
                         build/compiler_base_runtime.o \
@@ -424,7 +451,7 @@ build/c_driver_entry.s: build/c_driver_entry_in.scm $(COMPILER_DEP)
 build/c_driver_entry.o: build/c_driver_entry.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-C_DRIVER_OBJS = build/proteus_stdlib.o \
+C_DRIVER_OBJS = build/proteus_kernel_stdlib.o \
                 build/compiler_base_core.o \
                 build/compiler_base_proof.o \
                 build/compiler_base_runtime.o \
@@ -537,7 +564,7 @@ build/lint_sexpr.s: build/lint_sexpr_input.scm $(COMPILER_DEP)
 build/lint_sexpr.o: build/lint_sexpr.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
-build/lint_sexpr: build/lint_sexpr.o build/proteus_stdlib_gc.o
+build/lint_sexpr: build/lint_sexpr.o build/proteus_kernel_stdlib_gc.o
 	$(LD) $(LDFLAGS) $^ -o $@
 
 # --- Standalone AOT R7RS Traceability Verifier Binary: build/verify_r7rs_traceability (Issue #1110) ---
