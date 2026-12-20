@@ -131,6 +131,12 @@
                    (and (pair? first) (or (eq? (car first) '!allow-extern) (eq? (car first) '--allow-extern))))
                (set-allow-extern-symbols! #t)
                (loop (cdr forms) target gc-mode verify trace debug))
+              ;; Multi-object host export section directive (Issue #1184)
+              ((and (pair? first)
+                    (or (eq? (car first) '!emit-host-exports)
+                        (eq? (car first) '--emit-host-exports)))
+               (set-emit-host-exports! (if (pair? (cdr first)) (cadr first) #t))
+               (loop (cdr forms) target gc-mode verify trace debug))
               ;; Module compilation directives with module id
               ((and (pair? first)
                     (or (eq? (car first) '!module-name)

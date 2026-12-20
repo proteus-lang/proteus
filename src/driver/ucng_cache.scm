@@ -1164,32 +1164,37 @@
 
 (define (ucng-host-abi-fingerprint)
   (or (car *ucng-abi-fingerprint-box*)
-      (let* ((tbl (%get-host-export-table))
+      (let* ((bounds (%get-hexp-bounds))
+             (bptr (if (not (= bounds 0)) (%raw-load bounds 0) 0))
+             (bcnt (if (not (= bounds 0)) (%to-fixnum (%raw-load bounds 8)) 0))
+             (use-sec? (and (not (= bptr 0)) (> bcnt 0) (<= bcnt 65536)))
+             (tbl (if use-sec? bptr (%get-host-export-table)))
+             (cnt (if use-sec?
+                      bcnt
+                      (if (= tbl 0) 0 (%to-fixnum (%raw-load tbl 0)))))
+             (base-off (if use-sec? 0 8))
              (w (sbi-make-writer))
              (prefix (sbi-string->utf8-bytes "proteus-ucng-v1")))
         (sbi-buf-bytes! w prefix)
         (sbi-buf-u8! w 0)
-        (if (= tbl 0)
+        (if (or (= tbl 0) (<= cnt 0) (> cnt 65536))
             (sbi-buf-u32-le! w 0)
-            (let ((cnt (%to-fixnum (%raw-load tbl 0))))
-              (if (or (<= cnt 0) (> cnt 65536))
-                  (sbi-buf-u32-le! w 0)
-                  (begin
-                    (sbi-buf-u32-le! w cnt)
-                    (let loop ((i 0))
-                      (if (< i cnt)
-                          (let* ((off (+ 8 (* i 16)))
-                                 (name-ptr (%raw-load tbl off)))
-                            (if (not (= name-ptr 0))
-                                (let cloop ((k 0))
-                                  (if (< k *ucng-max-sym-len*)
-                                      (let ((b (%raw-load-u8 name-ptr k)))
-                                        (sbi-buf-u8! w b)
-                                        (if (not (= b 0))
-                                            (cloop (+ k 1))))
-                                      (sbi-buf-u8! w 0)))
-                                (sbi-buf-u8! w 0))
-                            (loop (+ i 1)))))))))
+            (begin
+              (sbi-buf-u32-le! w cnt)
+              (let loop ((i 0))
+                (if (< i cnt)
+                    (let* ((off (+ base-off (* i 16)))
+                           (name-ptr (%raw-load tbl off)))
+                      (if (not (= name-ptr 0))
+                          (let cloop ((k 0))
+                            (if (< k *ucng-max-sym-len*)
+                                (let ((b (%raw-load-u8 name-ptr k)))
+                                  (sbi-buf-u8! w b)
+                                  (if (not (= b 0))
+                                      (cloop (+ k 1))))
+                                (sbi-buf-u8! w 0)))
+                          (sbi-buf-u8! w 0))
+                      (loop (+ i 1)))))))
         (let ((fp (ucng-sha256-bytevector (sbi-writer->bytevector w))))
           (set-car! *ucng-abi-fingerprint-box* fp)
           fp))))
@@ -1286,21 +1291,26 @@
        (or (and (eq? (car lib-name) 'scheme)
                 (pair? (cdr lib-name))
                 (null? (cddr lib-name))
-                (memq (cadr lib-name)
-                      '(base write read time file process-context cxr
-                        inexact complex char lazy case-lambda eval repl r5rs load
-                        box comparator hash-table set ilist ideque rbtree
-                        charset json sort regex text division fixnum flonum
-                        bitwise bytevector show generator list vector mapping
-                        stream ephem)))
+                (or (memq (cadr lib-name)
+                          '(base write read time file process-context cxr
+                            inexact complex char lazy case-lambda eval repl r5rs load
+                            box comparator hash-table set ilist ideque rbtree
+                            sort division fixnum bitwise generator list mapping
+                            stream ephem))
+                    (and *proteus-large-static-embedded*
+                         (memq (cadr lib-name)
+                               '(charset json regex text flonum bytevector show vector)))))
            (and (eq? (car lib-name) 'srfi)
                 (pair? (cdr lib-name))
                 (null? (cddr lib-name))
-                (memq (cadr lib-name)
-                      '(1 2 8 9 11 13 14 16 17 18 19 23 26 27 28 31 39 41 42
-                        43 45 48 60 64 69 95 106 111 113 115 116 117 124 125
-                        127 128 130 132 133 134 135 141 143 144 145 146 151
-                        152 158 159 160 170 171 173 175 180 194 207 214 252)))
+                (or (memq (cadr lib-name)
+                          '(1 2 8 9 11 13 16 17 23 26 28 31 39 41 42
+                            43 45 48 60 69 95 111 113 116 117 124 125
+                            127 128 130 132 133 134 141 143 145 146 151
+                            152 158 171 173 175))
+                    (and *proteus-large-static-embedded*
+                         (memq (cadr lib-name)
+                               '(14 18 19 27 64 106 115 135 144 159 160 170 180 194 207 214 252)))))
            (and *proteus-workbench-static-embedded*
                 (eq? (car lib-name) 'proteus)
                 (pair? (cdr lib-name))

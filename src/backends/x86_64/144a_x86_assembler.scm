@@ -3490,6 +3490,8 @@
     ((and (> (string-length sec-name) 5)
           (string-starts-with? sec-name ".bss."))
      (list 'bss 8 3 8))
+    ((string=? sec-name "proteus_hexp_sec")
+     (list 'rodata 1 2097154 8))
     (else #f)))
 
 (define (asm-relax-and-materialize-text-sec! sec-id items-rev sym-map globl-map weak-map sym-types-map relocs-box)

@@ -1703,6 +1703,9 @@
   *module-mode*
   module-mode?
   set-module-mode!
+  *emit-host-exports-mode*
+  emit-host-exports?
+  set-emit-host-exports!
   *current-module-id*
   current-module-id
   set-current-module-id!

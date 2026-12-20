@@ -20,6 +20,8 @@
        (emit-lir! (list '%code-ref '%ret "proteus_environ")))
       ((%get-symtab-bounds)
        (emit-lir! (list '%code-ref '%ret "proteus_symtab_bounds")))
+      ((%get-hexp-bounds)
+       (emit-lir! (list '%code-ref '%ret "proteus_hexp_bounds")))
       ((%get-host-export-table)
        (emit-lir! (list '%code-ref '%ret "proteus_host_export_table")))
       ((%get-heap-limit-ptr)

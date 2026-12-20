@@ -1888,6 +1888,7 @@
     (emit "static uint64_t proteus_environ[3] PROTEUS_UNUSED = {0, 0, 0};")
     (emit "static uint64_t proteus_symtab_bounds[2] PROTEUS_UNUSED = {0, 0};")
     (emit "static uint64_t proteus_host_export_table[1] PROTEUS_UNUSED = {0};")
+    (emit "static uint64_t proteus_hexp_bounds[2] PROTEUS_UNUSED = {0, 0};")
     (emit "static volatile uint8_t proteus_safepoint_flag PROTEUS_UNUSED = 0;")
     (emit "static PROTEUS_UNUSED void proteus_safepoint_slow_path(void) {}")
     (emit "uint64_t __proteus_stackmap_table[1] = {0};")

@@ -44,6 +44,15 @@
   (emit "    sub r9, r8")
   (emit "    shr r9, 4")
   (emit "    mov [rax + 8], r9")
+  (if (emit-host-exports?)
+      (begin
+        (emit "    lea rax, [rip + proteus_hexp_bounds]")
+        (emit "    lea r8, [rip + __start_proteus_hexp_sec]")
+        (emit "    lea r9, [rip + __stop_proteus_hexp_sec]")
+        (emit "    mov [rax], r8")
+        (emit "    sub r9, r8")
+        (emit "    shr r9, 4")
+        (emit "    mov [rax + 8], r9")))
   (emit "    lea rax, [rip + proteus_argc]")
   (emit "    mov [rax], rcx")
   (emit "    lea rax, [rip + proteus_argv]")
@@ -684,8 +693,11 @@
                   (emit (string-append "    .asciz \"" (escape-gas-string str) "\""))
                   (loop (cdr ss) (+ idx 1)))))))
     ;; Emit host stdlib & runtime export table for in-memory CNG JIT slabs (Issue #1024)
-    (if (and (not (module-mode?)) (not (cng-jit-slab-mode?)))
-        (let* ((seen (make-vector 4096 '()))
+    ;; Multi-object mode emits into proteus_hexp_sec ("aR") when (!emit-host-exports #t) (Issue #1184)
+    (if (and (not (cng-jit-slab-mode?))
+             (or (emit-host-exports?) (not (module-mode?))))
+        (let* ((multi-hexp? (emit-host-exports?))
+               (seen (make-vector 4096 '()))
                (exports-box (cons '() '()))
                (hash-s (lambda (s)
                          (let ((n (string-length s)))
@@ -715,54 +727,80 @@
            (lambda (v)
              (add-export! (mangle-gvar-label v)))
            (car *top-level-vars*))
-          (for-each
-           add-export!
-           '("proteus_fn_num_plus" "proteus_fn_num_" "proteus_fn_num_star" "proteus_fn_num_slash"
-             "proteus_fn_num_eq" "proteus_fn_num_lt" "proteus_fn_num_lt_eq" "proteus_fn_num_gt" "proteus_fn_num_gt_eq"
-             "proteus_fn_num_quotient" "proteus_fn_num_modulo" "proteus_fn_num_bitwise_and" "proteus_fn_num_bitwise_ior"
-             "__proteus_slow_neg"
-             "__proteus_slow_proteus_fn_num_plus_a8" "__proteus_slow_proteus_fn_num_plus_a16"
-             "__proteus_slow_proteus_fn_num__a8" "__proteus_slow_proteus_fn_num__a16"
-             "__proteus_slow_proteus_fn_num_star_a8" "__proteus_slow_proteus_fn_num_star_a16"
-             "__proteus_slow_proteus_fn_num_slash_a8" "__proteus_slow_proteus_fn_num_slash_a16"
-             "__proteus_slow_proteus_fn_num_modulo_a8" "__proteus_slow_proteus_fn_num_modulo_a16"
-             "__proteus_slow_proteus_fn_num_quotient_a8" "__proteus_slow_proteus_fn_num_quotient_a16"
-             "__proteus_slow_proteus_fn_num_eq_a8" "__proteus_slow_proteus_fn_num_eq_a16"
-             "__proteus_slow_proteus_fn_num_lt_a8" "__proteus_slow_proteus_fn_num_lt_a16"
-             "__proteus_slow_proteus_fn_num_lt_eq_a8" "__proteus_slow_proteus_fn_num_lt_eq_a16"
-             "__proteus_slow_proteus_fn_num_gt_a8" "__proteus_slow_proteus_fn_num_gt_a16"
-             "__proteus_slow_proteus_fn_num_gt_eq_a8" "__proteus_slow_proteus_fn_num_gt_eq_a16"
-             "__proteus_slow_proteus_fn_num_bitwise_and_a8" "__proteus_slow_proteus_fn_num_bitwise_and_a16"
-             "__proteus_slow_proteus_fn_num_bitwise_ior_a8" "__proteus_slow_proteus_fn_num_bitwise_ior_a16"
-             "proteus_read_char" "proteus_write_char" "proteus_write_string" "proteus_flush"
-             "proteus_emit_byte" "proteus_print_value" "proteus_print_gc_stats"
-             "proteus_oom_panic" "proteus_arity_error"
-             "proteus_environ" "proteus_symtab_bounds" "__proteus_symbol_table"
-             "proteus_gc_state" "proteus_handler_chain" "proteus_values_count" "proteus_values_buf"
-             "proteus_safepoint_flag" "proteus_peek_buf" "proteus_has_peek"
-             "proteus_out_buf_len" "proteus_out_buf" "proteus_io_buf" "proteus_stack_base"
-             "proteus_heap_limit" "proteus_alloc_slow_trampoline" "proteus_grow_nursery_for_large_alloc" "proteus_gc_write_barrier"
-             "proteus_gc_stress_mode" "proteus_cng_globals_start" "proteus_cng_globals_stop"
-             "proteus_fn_sys_initial_heap" "proteus_initial_heap"))
+          (if (not (module-mode?))
+              (for-each
+               add-export!
+               '("proteus_fn_num_plus" "proteus_fn_num_" "proteus_fn_num_star" "proteus_fn_num_slash"
+                 "proteus_fn_num_eq" "proteus_fn_num_lt" "proteus_fn_num_lt_eq" "proteus_fn_num_gt" "proteus_fn_num_gt_eq"
+                 "proteus_fn_num_quotient" "proteus_fn_num_modulo" "proteus_fn_num_bitwise_and" "proteus_fn_num_bitwise_ior"
+                 "__proteus_slow_neg"
+                 "__proteus_slow_proteus_fn_num_plus_a8" "__proteus_slow_proteus_fn_num_plus_a16"
+                 "__proteus_slow_proteus_fn_num__a8" "__proteus_slow_proteus_fn_num__a16"
+                 "__proteus_slow_proteus_fn_num_star_a8" "__proteus_slow_proteus_fn_num_star_a16"
+                 "__proteus_slow_proteus_fn_num_slash_a8" "__proteus_slow_proteus_fn_num_slash_a16"
+                 "__proteus_slow_proteus_fn_num_modulo_a8" "__proteus_slow_proteus_fn_num_modulo_a16"
+                 "__proteus_slow_proteus_fn_num_quotient_a8" "__proteus_slow_proteus_fn_num_quotient_a16"
+                 "__proteus_slow_proteus_fn_num_eq_a8" "__proteus_slow_proteus_fn_num_eq_a16"
+                 "__proteus_slow_proteus_fn_num_lt_a8" "__proteus_slow_proteus_fn_num_lt_a16"
+                 "__proteus_slow_proteus_fn_num_lt_eq_a8" "__proteus_slow_proteus_fn_num_lt_eq_a16"
+                 "__proteus_slow_proteus_fn_num_gt_a8" "__proteus_slow_proteus_fn_num_gt_a16"
+                 "__proteus_slow_proteus_fn_num_gt_eq_a8" "__proteus_slow_proteus_fn_num_gt_eq_a16"
+                 "__proteus_slow_proteus_fn_num_bitwise_and_a8" "__proteus_slow_proteus_fn_num_bitwise_and_a16"
+                 "__proteus_slow_proteus_fn_num_bitwise_ior_a8" "__proteus_slow_proteus_fn_num_bitwise_ior_a16"
+                 "proteus_read_char" "proteus_write_char" "proteus_write_string" "proteus_flush"
+                 "proteus_emit_byte" "proteus_print_value" "proteus_print_gc_stats"
+                 "proteus_oom_panic" "proteus_arity_error"
+                 "proteus_environ" "proteus_symtab_bounds" "__proteus_symbol_table"
+                 "proteus_gc_state" "proteus_handler_chain" "proteus_values_count" "proteus_values_buf"
+                 "proteus_safepoint_flag" "proteus_peek_buf" "proteus_has_peek"
+                 "proteus_out_buf_len" "proteus_out_buf" "proteus_io_buf" "proteus_stack_base"
+                 "proteus_heap_limit" "proteus_alloc_slow_trampoline" "proteus_grow_nursery_for_large_alloc" "proteus_gc_write_barrier"
+                 "proteus_gc_stress_mode" "proteus_cng_globals_start" "proteus_cng_globals_stop"
+                 "proteus_fn_sys_initial_heap" "proteus_initial_heap")))
           (let ((exports (reverse (car exports-box))))
-            (emit "    .section .rodata")
-            (emit "    .align 8")
-            (emit "    .globl proteus_host_export_table")
-            (emit "    .weak proteus_host_export_table")
-            (emit "proteus_host_export_table:")
-            (emit (string-append "    .quad " (number->string (length exports))))
-            (let eloop ((es exports) (idx 0))
-              (if (pair? es)
-                  (let ((nlbl (string-append ".L_hexp_name_" (number->string idx))))
-                    (emit (string-append "    .quad " nlbl))
-                    (emit (string-append "    .quad " (car es)))
-                    (eloop (cdr es) (+ idx 1)))))
-            (let nloop ((es exports) (idx 0))
-              (if (pair? es)
-                  (let ((nlbl (string-append ".L_hexp_name_" (number->string idx))))
-                    (emit (string-append nlbl ":"))
-                    (emit (string-append "    .asciz \"" (escape-gas-string (car es)) "\""))
-                    (nloop (cdr es) (+ idx 1))))))))
+            (if multi-hexp?
+                (begin
+                  (emit "    .section proteus_hexp_sec, \"aR\", @progbits")
+                  (emit "    .p2align 3")
+                  (let eloop ((es exports) (idx 0))
+                    (if (pair? es)
+                        (let ((nlbl (string-append ".L_hexp_sec_name_" (number->string idx))))
+                          (emit (string-append "    .quad " nlbl))
+                          (emit (string-append "    .quad " (car es)))
+                          (eloop (cdr es) (+ idx 1)))))
+                  (emit "    .section .rodata")
+                  (let nloop ((es exports) (idx 0))
+                    (if (pair? es)
+                        (let ((nlbl (string-append ".L_hexp_sec_name_" (number->string idx))))
+                          (emit (string-append nlbl ":"))
+                          (emit (string-append "    .asciz \"" (escape-gas-string (car es)) "\""))
+                          (nloop (cdr es) (+ idx 1)))))
+                  (if (not (module-mode?))
+                      (begin
+                        (emit "    .align 8")
+                        (emit "    .globl proteus_host_export_table")
+                        (emit "    .weak proteus_host_export_table")
+                        (emit "proteus_host_export_table:")
+                        (emit "    .quad 0"))))
+                (begin
+                  (emit "    .section .rodata")
+                  (emit "    .align 8")
+                  (emit "    .globl proteus_host_export_table")
+                  (emit "    .weak proteus_host_export_table")
+                  (emit "proteus_host_export_table:")
+                  (emit (string-append "    .quad " (number->string (length exports))))
+                  (let eloop ((es exports) (idx 0))
+                    (if (pair? es)
+                        (let ((nlbl (string-append ".L_hexp_name_" (number->string idx))))
+                          (emit (string-append "    .quad " nlbl))
+                          (emit (string-append "    .quad " (car es)))
+                          (eloop (cdr es) (+ idx 1)))))
+                  (let nloop ((es exports) (idx 0))
+                    (if (pair? es)
+                        (let ((nlbl (string-append ".L_hexp_name_" (number->string idx))))
+                          (emit (string-append nlbl ":"))
+                          (emit (string-append "    .asciz \"" (escape-gas-string (car es)) "\""))
+                          (nloop (cdr es) (+ idx 1))))))))))
     (if (not (cng-jit-slab-mode?))
         (begin
           (emit "    .section .rodata")
@@ -842,7 +880,15 @@
           (emit "    .weak proteus_symtab_bounds")
           (emit "proteus_symtab_bounds:")
           (emit "    .quad 0")
-          (emit "    .quad 0")))
+          (emit "    .quad 0")
+          (if (emit-host-exports?)
+              (begin
+                (emit "    .align 8")
+                (emit "    .globl proteus_hexp_bounds")
+                (emit "    .weak proteus_hexp_bounds")
+                (emit "proteus_hexp_bounds:")
+                (emit "    .quad 0")
+                (emit "    .quad 0")))))
     (emit "    .align 8")
     (emit "    .globl proteus_argc")
     (emit "    .weak proteus_argc")
@@ -992,6 +1038,10 @@
     (emit "    .weak __stop_proteus_globals_sec")
     (emit "    .weak __start_proteus_symtab_sec")
     (emit "    .weak __stop_proteus_symtab_sec")
+    (if (emit-host-exports?)
+        (begin
+          (emit "    .weak __start_proteus_hexp_sec")
+          (emit "    .weak __stop_proteus_hexp_sec")))
     (if (not (cng-jit-slab-mode?))
         (begin
           (emit "    .globl proteus_peek_buf")

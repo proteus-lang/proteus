@@ -852,25 +852,30 @@
 
 (define (cng-load-host-export-map!)
   (or (car *cng-host-export-map-singleton*)
-      (let ((tbl (%get-host-export-table)))
-        (if (= tbl 0)
+      (let* ((bounds-ptr (%get-hexp-bounds))
+             (sec-ptr (if (not (= bounds-ptr 0)) (%raw-load bounds-ptr 0) 0))
+             (sec-cnt (if (not (= bounds-ptr 0)) (%to-fixnum (%raw-load bounds-ptr 8)) 0))
+             (use-sec? (and (not (= sec-ptr 0)) (> sec-cnt 0) (<= sec-cnt 65536)))
+             (tbl (if use-sec? sec-ptr (%get-host-export-table)))
+             (cnt (if use-sec?
+                      sec-cnt
+                      (if (= tbl 0) 0 (%to-fixnum (%raw-load tbl 0)))))
+             (base-off (if use-sec? 0 8)))
+        (if (or (= tbl 0) (<= cnt 0) (> cnt 65536))
             #f
-            (let ((cnt (%to-fixnum (%raw-load tbl 0))))
-              (if (or (<= cnt 0) (> cnt 65536))
-                  #f
-                  (let ((cache (make-symbol-map 512)))
-                    (let loop ((i 0))
-                      (if (< i cnt)
-                          (let* ((off (+ 8 (* i 16)))
-                                 (name-ptr (%raw-load tbl off)))
-                            (if (not (= name-ptr 0))
-                                (let ((addr (%to-fixnum (%raw-load tbl (+ off 8)))))
-                                  (if (not (= addr 0))
-                                      (symbol-map-set! cache (%cng-raw-cstr->string name-ptr) addr))))
-                            (loop (+ i 1)))))
-                    (let ((fn (lambda (sym-str) (symbol-map-get cache sym-str))))
-                      (set-car! *cng-host-export-map-singleton* fn)
-                      fn))))))))
+            (let ((cache (make-symbol-map (if (> cnt 1024) 2048 512))))
+              (let loop ((i 0))
+                (if (< i cnt)
+                    (let* ((off (+ base-off (* i 16)))
+                           (name-ptr (%raw-load tbl off)))
+                      (if (not (= name-ptr 0))
+                          (let ((addr (%to-fixnum (%raw-load tbl (+ off 8)))))
+                            (if (not (= addr 0))
+                                (symbol-map-set! cache (%cng-raw-cstr->string name-ptr) addr))))
+                      (loop (+ i 1)))))
+              (let ((fn (lambda (sym-str) (symbol-map-get cache sym-str))))
+                (set-car! *cng-host-export-map-singleton* fn)
+                fn))))))
 
 (define (cng-seed-r7rs-core! sess)
   (let ((env (%cng-session-env sess))
@@ -1007,84 +1012,8 @@
             bytevector-copy bytevector-append vector-copy vector-append format
             %r7rs-env-mutable? string bytevector-copy! vector-copy!
             sys-open sys-close sys-dup2 sys-chmod sys-unlink
-            ;; (srfi 18) M:1 Green Threads & epoll readiness
-            current-thread thread? make-thread thread-name thread-specific
-            thread-specific-set! thread-start! thread-yield! thread-sleep!
-            thread-terminate! thread-join! make-mutex mutex? mutex-name
-            mutex-specific mutex-specific-set! mutex-state mutex-lock! mutex-unlock!
-            green-wait-fd-readable! green-wait-fd-writable!
-            green-epoll-unregister-fd! green-epoll-stats green-reset-epoll-after-fork!
-            ;; (srfi 19) Time Data Types & UTC Formatting
-            time-utc time-monotonic time-duration time-tai make-time time?
-            time-type time-nanosecond time-second set-time-type! set-time-nanosecond!
-            set-time-second! copy-time current-time time=? time<? time>?
-            time<=? time>=? time-difference add-duration subtract-duration
-            make-date date? date-nanosecond date-second date-minute date-hour
-            date-day date-month date-year date-zone-offset date-week-day
-            date-year-day time-utc->date date->time-utc current-date
-            date->string string->date
-            ;; (srfi 27) Sources of Random Bits
-            default-random-source make-random-source random-source?
-            random-source-state-ref random-source-state-set! random-source-randomize!
-            random-source-pseudo-randomize! random-source-make-integers
-            random-source-make-reals random-integer random-real
-            ;; (srfi 106) Basic Socket Interface
-            *af-unspec* *af-inet* *af-inet6* *sock-stream* *sock-dgram*
-            *ai-passive* *ai-canonname* *ai-numerichost* *ai-v4mapped* *ai-all*
-            *ai-addrconfig* *ai-numericserv* *ipproto-ip* *ipproto-tcp* *ipproto-udp* *so-reuseport* *tcp-nodelay*
-            *shut-rd* *shut-wr* *shut-rdwr* *msg-oob* *msg-peek* *msg-waitall*
-            socket? make-client-socket make-server-socket make-server-socket-reuseport socket-accept
-            socket-recv socket-send socket-shutdown socket-close
-            socket-input-port socket-output-port call-with-socket
-            socket-merge-flags socket-purge-flags socket-local-port
-            socket-set-nonblocking! socket-set-nodelay! socket-set-reuseport! socket-get-reuseport socket-set-wait-hooks!
-            ;; (srfi 170) POSIX API Essential Subset
-            posix-error? posix-error-number posix-error-name posix-error-message
-            file-info file-info? file-info:device file-info:inode file-info:mode
-            file-info:nlinks file-info:uid file-info:gid file-info:rdev
-            file-info:size file-info:blksize file-info:blocks file-info:atime
-            file-info:mtime file-info:ctime file-info:regular? file-info:directory?
-            file-info:symlink? file-info:fifo? file-info:socket? directory-files
-            create-directory delete-directory current-directory pid
-            *sigint* *sigkill* *sigterm* *sigchld* *wnohang*
-            parent-pid process-fork process-waitpid process-kill
-            ;; (proteus process) Subprocess Capture & Safe Filesystem Helpers
-            process-result? process-result-exit-code process-result-stdout process-result-stderr
-            process-result-stdout-bytes process-result-stderr-bytes process-result-timed-out?
-            process-result-truncated? process-result-elapsed-ns
-            process-run process-capture process-run-parallel
-            file-size file-regular? file-directory? file-symlink?
-            create-directory-parents delete-directory-recursive directory-walk make-temp-directory
-            posix-time
-            monotonic-time sleep-nanoseconds
-            ;; (srfi 207) Bytestrings
-            bytestring-error? bytestring make-bytestring make-bytestring!
-            make-bytestring-generator bytestring->list bytevector->hex-string
-            hex-string->bytevector bytevector->base64 base64->bytevector
-            bytestring=? bytestring<? bytestring>? bytestring<=? bytestring>=?
-            bytestring-index bytestring-index-right bytestring-break bytestring-span
-            bytestring-split bytestring-join bytestring-starts-with?
-            bytestring-ends-with? bytestring-contains bytestring-replace
-            bytestring-pad bytestring-pad-right bytestring-trim
-            bytestring-trim-right bytestring-trim-both
-            ;; (scheme json) RFC 8259
-            json-error? json-error-reason json-null? json-nesting-depth-limit
-            json-number-of-character-limit json-read json-write json-generator
-            json-accumulator json-fold json-lines-read json-sequence-read
-            string->json json->string bytes->json json->bytes
-            ;; (scheme bytevector) R6RS Endianness & Multi-byte Operations
-            native-endianness bytevector-s8-ref bytevector-s8-set!
-            bytevector-u16-ref bytevector-s16-ref bytevector-u16-set! bytevector-s16-set!
-            bytevector-u16-native-ref bytevector-s16-native-ref
-            bytevector-u16-native-set! bytevector-s16-native-set!
-            bytevector-u32-ref bytevector-s32-ref bytevector-u32-set! bytevector-s32-set!
-            bytevector-u32-native-ref bytevector-s32-native-ref
-            bytevector-u32-native-set! bytevector-s32-native-set!
-            bytevector-u64-ref bytevector-s64-ref bytevector-u64-set! bytevector-s64-set!
-            bytevector-u64-native-ref bytevector-s64-native-ref
-            bytevector-u64-native-set! bytevector-s64-native-set!
-            bytevector-uint-ref bytevector-sint-ref bytevector-uint-set! bytevector-sint-set!
-            bytevector->u8-list u8-list->bytevector bytevector-fill!
+            ;; Large R7RS/SRFI conditional keep-list (Issue #1184)
+            (proteus-large-static-keep-list)
             ;; (proteus net tcp/http) conditional SSOT keep-list (Issue #1149)
             (proteus-net-static-keep-list)
             ;; (proteus workbench ...) conditional SSOT keep-list (Issue #1151)

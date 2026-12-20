@@ -935,3 +935,32 @@ graph TD
   - `./bootstrap.sh`: **PASS**（`stage2-modular == stage3-modular`, SHA-256 `5a148b3e65380fd4a37310b93509cdfbd9d40f14c8bd0d26bdfbb8bc2d325dd6`, 全 14 モジュール＋`proteus_kernel_stdlib` 完全一致、`bin/proteus-boot` 更新済み）。
   - `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability verify_compiler_kernel_boundary verify_kernel_boundary check_scheme_no_diff`: 全 **PASS**（517 ファイル, 27 テスト, 168 `.sld` + 67 `.scm`, `nm` Net+Workbench `0`, `0 diff` baseline=`aadfd13`）。
   - `make test_fast`: **PASS** / `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS**（15.62s）+ `#1064` PASS / `make test_r7rs_jit_cng`: **923/923 × 4**（`bin/proteus` 6.04s, `bin/proteus-cng` 16.25s, `--no-jit` 7.14s, `bin/proteus-vm` 6.30s）+ `#1063` 4/4 **PASS**。
+
+### Issue #1184 完了後再計測（`bin/proteus`・`bin/proteus-vm` モジュラー GC 分割ビルド ＆ ライブラリプロファイル `minimal` / `standard` / `full` — `2026-12-20`）
+
+- **対象 Issue**: [Issue #1184](../docs/issues/closed/1000-1499/1184-modularize-proteus-interpreter-build-and-add-lib-profiles.md)
+- **主な変更箇所**:
+  - [src/core/helpers.scm](../src/core/helpers.scm) / [src/core/c_driver_module_header.scm](../src/core/c_driver_module_header.scm) / [src/driver/driver.scm](../src/driver/driver.scm) / [src/core/primitives.scm](../src/core/primitives.scm) / [src/lir/129_lir_primitives.scm](../src/lir/129_lir_primitives.scm) / [src/backends/x86_64/140e_x86_runtime_stubs.scm](../src/backends/x86_64/140e_x86_runtime_stubs.scm) / [src/backends/x86_64/144a_x86_assembler.scm](../src/backends/x86_64/144a_x86_assembler.scm) / [src/backends/aarch64/150_backend_aarch64.scm](../src/backends/aarch64/150_backend_aarch64.scm) / [src/backends/c/160_backend_c.scm](../src/backends/c/160_backend_c.scm): `(!emit-host-exports #t)` でゲートされたマルチ `.o` 対応 `proteus_hexp_sec`（`"aR"` `SHF_GNU_RETAIN`）＋ `proteus_hexp_bounds`（`__start_proteus_hexp_sec` / `__stop_proteus_hexp_sec`）を導入（`#f` 既定時は通常 AOT 生成物 0 差分）。
+  - [src/driver/jit.scm](../src/driver/jit.scm) / [src/driver/ucng_cache.scm](../src/driver/ucng_cache.scm) / [src/driver/compile_and_go.scm](../src/driver/compile_and_go.scm) / [src/driver/proteus_large_keep_template.scm](../src/driver/proteus_large_keep_template.scm): `(%get-hexp-bounds)` 優先解決（`<= 65536` 上限ガード）、`*proteus-large-static-embedded*` 条件 keep-list/埋め込み制御、および Tier-1 JIT R7RS 数値・等価述語リライト `%cng-tier1-rewrite-r7rs-prims` を追加（flonum/rational に対する `(number? x)` / `(real? x)` 等の誤判定修正）。
+  - [Makefile](../Makefile) / [mk/sources.mk](../mk/sources.mk) / [mk/build.mk](../mk/build.mk) / [scripts/gen_interp_sbi.scm](../scripts/gen_interp_sbi.scm) / [tests/compiler/test_interp_profiles.sh](../tests/compiler/test_interp_profiles.sh) / [mk/test_compiler.mk](../mk/test_compiler.mk): CWE-20 ホワイトリスト付き `PROTEUS_LIB_PROFILE=minimal|standard|full`（`PROTEUS_STATIC_EMBED=1` で `full` 自動昇格）、18 分割 GC 有効モジュラー並列ビルド（`bin/proteus-vm` と `bin/proteus` で共通 `.o` 共有、`gc_compiler_base_core` のみ `(!emit-host-exports #t)` 付与で `abs` 等 `helpers.scm` シンボルを公開）、および `test_interp_profiles` 自動検証ターゲットを追加。
+- **バイナリサイズ比較（Before モノリシック `standard` vs After モジュラー分割ビルド）**:
+
+| Binary / Profile | Before (モノリシック `standard`) | After (`minimal`) | After (`standard` 既定) | After (`full` / `STATIC_EMBED=1`) | 備考 |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| **`bin/proteus`** | 25,214,776 B | **18,385,816 B (-27.1%)** | **23,166,392 B (-8.1%)** | 23,434,976 B | `proteus_hexp_sec`: `158,288 B` (`9,893` 件, 上限 `65,536`) |
+| **`bin/proteus-vm`** | 8,816,184 B | **4,330,168 B (-50.9%)** | **9,123,128 B** | 9,393,720 B | `minimal`: `nm` `json`/`net`/`workbench` = **0** |
+
+- **ビルド時間比較（4 コア、`make -j4`）**:
+
+| Scenario | Before (モノリシック) | After (モジュラー GC 分割) | 改善率 |
+| :--- | ---: | ---: | ---: |
+| **クリーン並列ビルド (`make -j4 vm jit cng`)** | ~5m47s + VM | **~60 s** | **約 5.8× 高速化** |
+| **`src/driver/jit.scm` 1 ファイル修正後の差分再ビルド (`make -j4 jit`)** | ~347 s | **9.207 s** | **37.7× 高速化** |
+| **`src/driver/vm_main.scm` 1 ファイル修正後の差分再ビルド (`make -j4 vm`)** | — | **0.205 s** | — |
+
+- **品質ゲートサマリー**:
+  - `./bootstrap.sh`: **PASS**（全 14 モジュール・`proteus_kernel_stdlib` `.s`/`.o`・最終 ELF `stage2-modular == stage3-modular`, SHA-256 `ef464a89b7da5b75176495e5622b140af98953721b0917cb9ea632ada0bc5b33`、`bin/proteus-boot` 更新済み）。
+  - `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability verify_compiler_kernel_boundary verify_kernel_boundary check_scheme_no_diff`: 全 **PASS**（518 ファイル, 27 テスト, 168 `.sld` + 67 `.scm`, `nm` Net+Workbench `0`, `0 diff` baseline=`5c0e64e`）。
+  - `make test_interp_profiles`: **PASS**（不正値 CWE-20 拒否、`standard`/`minimal` サイズ、`nm=0`、外部 `(scheme json)` 全 5 モードロード、`standard` 復帰＋`verify_kernel_boundary` PASS）。
+  - `minimal` 外部 `.sld` スモーク: **45/45 PASS**（`scheme json`, `srfi 18/19/27/106/170`, `proteus process`, `proteus net http`, `proteus workbench` × 全 5 モード）、`minimal`/`full` 双方で `test_r7rs_jit_cng` `923/923 × 4` PASS。
+  - `make test_fast`: **PASS**（3/3 層）/ `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS**（12.95s）+ `#1064` PASS / `make test_r7rs_jit_cng`: **923/923 × 4**（`bin/proteus` 6.14s, `bin/proteus-cng` 12.95s, `--no-jit` 6.51s, `bin/proteus-vm` 5.01s）+ `#1063` 4/4 **PASS**。

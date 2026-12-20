@@ -519,6 +519,15 @@ PROTEUS_WORKBENCH_STATIC_SRCS = $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),$(PROTE
 PROTEUS_WORKBENCH_STATIC_REG = $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),build/gen_proteus_workbench_registry.scm,)
 
 _UPDATE_EMBED_MODE := $(shell mkdir -p build; cur=$$(cat build/proteus_static_embed.mode 2>/dev/null || true); if [ "$$cur" != "$(PROTEUS_STATIC_EMBED)" ]; then printf '%s' "$(PROTEUS_STATIC_EMBED)" > build/proteus_static_embed.mode; fi)
+_UPDATE_LIB_PROFILE := $(shell mkdir -p build; cur=$$(cat build/proteus_lib_profile.mode 2>/dev/null || true); if [ "$$cur" != "$(PROTEUS_LIB_PROFILE)" ]; then printf '%s' "$(PROTEUS_LIB_PROFILE)" > build/proteus_lib_profile.mode; fi)
+
+build/gen_proteus_large_keep.scm: build/proteus_lib_profile.mode src/driver/proteus_large_keep_template.scm
+	@mkdir -p build
+	@if [ "$(PROTEUS_LIB_PROFILE)" = "minimal" ]; then \
+		printf '(define *proteus-large-static-embedded* #f)\n(define (proteus-large-static-keep-list) (quote ()))\n' > $@; \
+	else \
+		cp src/driver/proteus_large_keep_template.scm $@; \
+	fi
 
 build/gen_proteus_net_registry.scm: $(PROTEUS_NET_SLDS) $(PROTEUS_NET_LIBS) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
 	@mkdir -p build
@@ -536,34 +545,203 @@ build/gen_proteus_workbench_keep.scm: $(PROTEUS_WORKBENCH_SLDS) $(PROTEUS_WORKBE
 	@mkdir -p build
 	$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=keep-fn --fn-name proteus-workbench-static-keep-list --flag-name '*proteus-workbench-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output $@ $(PROTEUS_WORKBENCH_SLDS)
 
-# --- Unified Native Runtime Binary: bin/proteus & bin/proteus-cng alias (#1028) ---
-build/proteus_jit_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/kernel_abi.scm lib/core/ieee754.scm lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm lib/core/show_unicode.scm lib/core/homovector.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/charset.scm lib/core/json.scm lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm lib/core/green_thread.scm $(PROTEUS_NET_STATIC_SRCS) $(PROTEUS_WORKBENCH_STATIC_SRCS) lib/core/gc.scm lib/core/eval.scm src/driver/interpreter_large_libs.scm $(PROTEUS_NET_STATIC_REG) build/gen_proteus_net_keep.scm $(PROTEUS_WORKBENCH_STATIC_REG) build/gen_proteus_workbench_keep.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/vm/ubc_cache.scm src/driver/cli_common.scm build/compiler_passes.scm src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm src/driver/compile_and_go.scm src/driver/ucng_cache.scm src/driver/jit.scm
-	@mkdir -p build
-	cat $^ > $@
+# --- Modular GC-Enabled Interpreter Build & Library Profiles (Issue #1184) ---
+#   PROTEUS_LIB_PROFILE = minimal  : R7RS-small core + eval/gc/kernel_abi only
+#   PROTEUS_LIB_PROFILE = standard : + INTERP_LARGE_LIBS (Net & Workbench external .sld)
+#   PROTEUS_LIB_PROFILE = full     : + PROTEUS_NET_LIBS + PROTEUS_WORKBENCH_LIBS
+INTERP_LARGE_GC_OBJ = $(if $(filter minimal,$(PROTEUS_LIB_PROFILE)),,build/interp_large_gc.o)
+INTERP_NET_WB_GC_OBJ = $(if $(filter full,$(PROTEUS_LIB_PROFILE)),build/interp_net_wb_gc.o,)
+INTERP_LARGE_SBI_DEP = $(if $(filter minimal,$(PROTEUS_LIB_PROFILE)),,build/meta/interp_large_env.sbi)
+INTERP_NET_WB_SBI_DEP = $(if $(filter full,$(PROTEUS_LIB_PROFILE)),build/meta/interp_net_wb_env.sbi,)
+INTERP_VM_BASE_SRCS = build/gen_proteus_large_keep.scm build/gen_proteus_net_keep.scm build/gen_proteus_workbench_keep.scm \
+                      src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm \
+                      src/vm/ubc_cache.scm src/driver/cli_common.scm
+INTERP_JIT_DRIVER_SRCS = src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm \
+                         src/driver/compile_and_go.scm src/driver/ucng_cache.scm src/driver/jit.scm
 
-build/proteus_jit.s: build/proteus_jit_combined.scm build/compiler.scm
-	@mkdir -p build
-	@if [ -x build/proteus-modular ]; then \
-		echo "=== Compiling unified proteus_jit using build/proteus-modular ==="; \
-		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular < build/proteus_jit_combined.scm > $@; \
-	elif [ -x build/scheme-stage2 ]; then \
-		echo "=== Compiling unified proteus_jit using Stage 2 compiler ==="; \
-		env PROTEUS_GC_PROFILE=compiler ./build/scheme-stage2 < build/proteus_jit_combined.scm > $@; \
-	elif [ -x "$(PROTEUS_BOOT)" ]; then \
-		echo "=== Compiling unified proteus_jit using native seed $(PROTEUS_BOOT) ==="; \
-		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) < build/proteus_jit_combined.scm > $@; \
+# Run scripts with built binary if available, falling back cleanly during bootstrap
+GEN_INTERP_SBI_CMD = if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+                         ./bin/proteus-vm scripts/gen_interp_sbi.scm; \
+                     elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+                         ./bin/proteus scripts/gen_interp_sbi.scm; \
+                     else \
+                         $(RUN_SCHEME) scripts/gen_interp_sbi.scm; \
+                     fi
+
+build/meta/interp_stdlib_env.sbi: $(INTERP_STD_CORE_LIBS) scripts/gen_interp_sbi.scm
+	@mkdir -p build/meta
+	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(INTERP_STD_CORE_LIBS); \
+	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(INTERP_STD_CORE_LIBS); \
 	else \
-		echo "=== Compiling unified proteus_jit with ILisp $(ILISP) ==="; \
-		$(RUN_SCHEME) build/compiler.scm < $< > $@; \
+		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_STD_CORE_LIBS); \
 	fi
 
-build/proteus_jit.o: build/proteus_jit.s
+build/meta/interp_large_env.sbi: $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm scripts/gen_interp_sbi.scm
+	@mkdir -p build/meta
+	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm; \
+	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm; \
+	else \
+		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm; \
+	fi
+
+build/meta/interp_net_wb_env.sbi: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm scripts/gen_interp_sbi.scm
+	@mkdir -p build/meta
+	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm; \
+	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm; \
+	else \
+		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm; \
+	fi
+
+build/meta/interp_vm_env.sbi: $(INTERP_VM_BASE_SRCS) scripts/gen_interp_sbi.scm
+	@mkdir -p build/meta
+	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(INTERP_VM_BASE_SRCS); \
+	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
+		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(INTERP_VM_BASE_SRCS); \
+	else \
+		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_VM_BASE_SRCS); \
+	fi
+
+build/meta/interp_jit_env.sbi: build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
+	@mkdir -p build/meta
+	@cat build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) > $@
+
+build/meta/interp_vm_main_env.sbi: build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
+	@mkdir -p build/meta
+	@cat build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) > $@
+
+# Shared macro: compile GC-enabled interpreter module with build/proteus-modular
+define COMPILE_INTERP_GC_S
+	@if [ -x build/proteus-modular ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular $(3) < $(1) > $(2); \
+	elif [ -x build/scheme-stage2 ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/scheme-stage2 $(3) < $(1) > $(2); \
+	elif [ -x "$(PROTEUS_BOOT)" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) $(3) < $(1) > $(2); \
+	else \
+		$(RUN_SCHEME) build/compiler.scm $(3) < $(1) > $(2); \
+	fi
+endef
+
+build/interp_stdlib_gc_in.scm: $(INTERP_STD_CORE_LIBS)
+	@mkdir -p build
+	@echo '(!gc hybrid) (!module-name interp_stdlib) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints)' > $@
+	@cat $(INTERP_STD_CORE_LIBS) >> $@
+
+build/interp_stdlib_gc.s: build/interp_stdlib_gc_in.scm build/compiler.scm
+	@echo "=== [Interp GC] Compiling interp_stdlib_gc ==="
+	$(call COMPILE_INTERP_GC_S,$<,$@)
+
+build/interp_stdlib_gc.o: build/interp_stdlib_gc.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-bin/proteus: build/proteus_jit.o
+build/interp_large_gc_in.scm: $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm lib/core/stdlib_macros.scm build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi
+	@mkdir -p build
+	@echo '(!gc hybrid) (!module-name interp_large) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi")' > $@
+	@cat lib/core/stdlib_macros.scm $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm >> $@
+
+build/interp_large_gc.s: build/interp_large_gc_in.scm build/compiler.scm
+	@echo "=== [Interp GC] Compiling interp_large_gc ==="
+	$(call COMPILE_INTERP_GC_S,$<,$@)
+
+build/interp_large_gc.o: build/interp_large_gc.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+build/interp_net_wb_gc_in.scm: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_large_env.sbi
+	@mkdir -p build
+	@echo '(!gc hybrid) (!module-name interp_net_wb) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi") (!import-sbi "build/meta/interp_large_env.sbi")' > $@
+	@cat $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm >> $@
+
+build/interp_net_wb_gc.s: build/interp_net_wb_gc_in.scm build/compiler.scm
+	@echo "=== [Interp GC] Compiling interp_net_wb_gc ==="
+	$(call COMPILE_INTERP_GC_S,$<,$@)
+
+build/interp_net_wb_gc.o: build/interp_net_wb_gc.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+build/interp_vm_gc_in.scm: $(INTERP_VM_BASE_SRCS) build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
+	@mkdir -p build
+	@echo '(!gc hybrid) (!module-name interp_vm) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi")' > $@
+	@if [ -n "$(INTERP_LARGE_SBI_DEP)" ]; then echo '(!import-sbi "build/meta/interp_large_env.sbi")' >> $@; fi
+	@if [ -n "$(INTERP_NET_WB_SBI_DEP)" ]; then echo '(!import-sbi "build/meta/interp_net_wb_env.sbi")' >> $@; fi
+	@cat $(INTERP_VM_BASE_SRCS) >> $@
+
+build/interp_vm_gc.s: build/interp_vm_gc_in.scm build/compiler.scm
+	@echo "=== [Interp GC] Compiling interp_vm_gc ==="
+	$(call COMPILE_INTERP_GC_S,$<,$@)
+
+build/interp_vm_gc.o: build/interp_vm_gc.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+build/interp_vm_main_gc_in.scm: src/driver/vm_main.scm build/meta/interp_vm_main_env.sbi
+	@mkdir -p build
+	@echo '(!gc hybrid) (!allow-extern #t) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/interp_vm_main_env.sbi")' > $@
+	@cat src/driver/vm_main.scm >> $@
+
+build/interp_vm_main_gc.s: build/interp_vm_main_gc_in.scm build/compiler.scm
+	@echo "=== [Interp GC] Compiling interp_vm_main_gc ==="
+	$(call COMPILE_INTERP_GC_S,$<,$@,--allow-extern)
+
+build/interp_vm_main_gc.o: build/interp_vm_main_gc.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+# 13 parallel GC-enabled compiler pass modules for bin/proteus (mirrors MODULAR_COMPILER_OBJS)
+GC_COMPILER_PASS_OBJS = build/gc_compiler_base_core.o build/gc_compiler_base_proof.o build/gc_compiler_base_runtime.o \
+                        build/gc_frontend_desugar_passes.o build/gc_frontend_opt_passes.o \
+                        build/gc_lir_passes.o build/gc_lir_ssa_passes.o build/gc_lir_peep_passes.o build/gc_lir_c99_opt_passes.o \
+                        build/gc_backend_x86_codegen.o build/gc_backend_x86_peephole.o build/gc_backend_x86_elf.o build/gc_backend_multi_tools.o
+
+define DEFINE_GC_PASS_MOD
+build/gc_$(1)_in.scm: $$($(2)) build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi
+	@mkdir -p build
+	@echo '(!gc hybrid) (!module-name gc_$(1)) $(3) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi")' > $$@
+	@cat $$($(2)) >> $$@
+
+build/gc_$(1).s: build/gc_$(1)_in.scm build/compiler.scm
+	@echo "=== [Interp GC] Compiling gc_$(1) ==="
+	$$(call COMPILE_INTERP_GC_S,$$<,$$@)
+
+build/gc_$(1).o: build/gc_$(1).s
+	$$(AS) $$(ASFLAGS) $$< -o $$@
+endef
+
+$(eval $(call DEFINE_GC_PASS_MOD,compiler_base_core,COMPILER_BASE_CORE,(!emit-host-exports #t)))
+$(eval $(call DEFINE_GC_PASS_MOD,compiler_base_proof,COMPILER_BASE_PROOF))
+$(eval $(call DEFINE_GC_PASS_MOD,compiler_base_runtime,COMPILER_BASE_RUNTIME))
+$(eval $(call DEFINE_GC_PASS_MOD,frontend_desugar_passes,FRONTEND_DESUGAR_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,frontend_opt_passes,FRONTEND_OPT_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,lir_passes,LIR_CORE_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,lir_ssa_passes,LIR_SSA_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,lir_peep_passes,LIR_PEEP_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,lir_c99_opt_passes,LIR_C99_OPT_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,backend_x86_codegen,BACKEND_X86_CODEGEN_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,backend_x86_peephole,BACKEND_X86_PEEPHOLE_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,backend_x86_elf,BACKEND_X86_ELF_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,backend_multi_tools,BACKEND_MULTI_TOOLS_PASSES))
+
+build/interp_jit_driver_gc_in.scm: $(INTERP_JIT_DRIVER_SRCS) build/meta/interp_jit_env.sbi
+	@mkdir -p build
+	@echo '(!gc hybrid) (!allow-extern #t) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/interp_jit_env.sbi")' > $@
+	@cat $(INTERP_JIT_DRIVER_SRCS) >> $@
+
+build/interp_jit_driver_gc.s: build/interp_jit_driver_gc_in.scm build/compiler.scm
+	@echo "=== [Interp GC] Compiling interp_jit_driver_gc ==="
+	$(call COMPILE_INTERP_GC_S,$<,$@,--allow-extern)
+
+build/interp_jit_driver_gc.o: build/interp_jit_driver_gc.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+# --- Unified Native Runtime Binary: bin/proteus & bin/proteus-cng alias (#1028 / #1184) ---
+bin/proteus: build/interp_stdlib_gc.o $(INTERP_LARGE_GC_OBJ) $(INTERP_NET_WB_GC_OBJ) build/interp_vm_gc.o $(GC_COMPILER_PASS_OBJS) build/interp_jit_driver_gc.o
 	@mkdir -p bin
-	$(LD) $(LDFLAGS) -o $@ $<
-	@echo "Successfully compiled unified native runtime binary: $@"
+	$(LD) $(LDFLAGS) -o $@ $^
+	@echo "Successfully linked modular unified native runtime binary (profile=$(PROTEUS_LIB_PROFILE)): $@"
 
 jit: bin/proteus
 
@@ -575,34 +753,11 @@ bin/proteus-cng: bin/proteus
 
 cng: bin/proteus-cng
 
-# --- Standalone AOT Fast Bytecode VM Binary: bin/proteus-vm (Issue #1014 / DSN-33-43 Phase I5-2) ---
-build/proteus_vm_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/kernel_abi.scm lib/core/ieee754.scm lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm lib/core/show_unicode.scm lib/core/homovector.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/charset.scm lib/core/json.scm lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm lib/core/green_thread.scm $(PROTEUS_NET_STATIC_SRCS) $(PROTEUS_WORKBENCH_STATIC_SRCS) lib/core/gc.scm lib/core/eval.scm src/driver/interpreter_large_libs.scm $(PROTEUS_NET_STATIC_REG) build/gen_proteus_net_keep.scm $(PROTEUS_WORKBENCH_STATIC_REG) build/gen_proteus_workbench_keep.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/vm/ubc_cache.scm src/driver/cli_common.scm src/driver/vm_main.scm
-	@mkdir -p build
-	cat $^ > $@
-
-build/proteus_vm.s: build/proteus_vm_combined.scm build/compiler.scm
-	@mkdir -p build
-	@if [ -x build/proteus-modular ]; then \
-		echo "=== Compiling proteus_vm using build/proteus-modular ==="; \
-		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular < build/proteus_vm_combined.scm > $@; \
-	elif [ -x build/scheme-stage2 ]; then \
-		echo "=== Compiling proteus_vm using Stage 2 compiler ==="; \
-		env PROTEUS_GC_PROFILE=compiler ./build/scheme-stage2 < build/proteus_vm_combined.scm > $@; \
-	elif [ -x "$(PROTEUS_BOOT)" ]; then \
-		echo "=== Compiling proteus_vm using native seed $(PROTEUS_BOOT) ==="; \
-		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) < build/proteus_vm_combined.scm > $@; \
-	else \
-		echo "=== Compiling proteus_vm with ILisp $(ILISP) ==="; \
-		$(RUN_SCHEME) build/compiler.scm < $< > $@; \
-	fi
-
-build/proteus_vm.o: build/proteus_vm.s
-	$(AS) $(ASFLAGS) $< -o $@
-
-bin/proteus-vm: build/proteus_vm.o
+# --- Standalone AOT Fast Bytecode VM Binary: bin/proteus-vm (Issue #1014 / #1184) ---
+bin/proteus-vm: build/interp_stdlib_gc.o $(INTERP_LARGE_GC_OBJ) $(INTERP_NET_WB_GC_OBJ) build/interp_vm_gc.o build/interp_vm_main_gc.o
 	@mkdir -p bin
-	$(LD) $(LDFLAGS) -o $@ $<
-	@echo "Successfully compiled native standalone proteus-vm binary: $@"
+	$(LD) $(LDFLAGS) -o $@ $^
+	@echo "Successfully linked modular standalone proteus-vm binary (profile=$(PROTEUS_LIB_PROFILE)): $@"
 
 vm: bin/proteus-vm
 

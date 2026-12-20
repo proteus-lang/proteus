@@ -369,6 +369,10 @@
 (define (module-mode?) (car *module-mode*))
 (define (set-module-mode! val) (set-car! *module-mode* val))
 
+(define *emit-host-exports-mode* (cons #f '()))
+(define (emit-host-exports?) (car *emit-host-exports-mode*))
+(define (set-emit-host-exports! val) (set-car! *emit-host-exports-mode* (if val #t #f)))
+
 (define *current-module-id* (cons #f '()))
 (define (current-module-id) (car *current-module-id*))
 (define (set-current-module-id! id) (set-car! *current-module-id* id))
