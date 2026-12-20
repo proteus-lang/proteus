@@ -1566,7 +1566,26 @@ test_proteus_net_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler build
 	./build/proteus-modular --target=elf -o build/minimal_http_server_1133_aot examples/http/minimal_http_server.scm
 	./build/proteus-modular --target=elf -o build/concurrent_http_server_1133_aot examples/http/concurrent_http_server.scm
 	$(PYTHON) tests/runtime/test_proteus_net_e2e.py
-	@echo "PASS: test_proteus_net_libs (unit 4 modes+AOT + 3 servers x 5 modes E2E)"
+	@if [ "$(PROTEUS_STATIC_EMBED)" != "1" ]; then \
+		echo "=== Verifying Zero-Embed & Hot-Reload Without Rebuild (#1149) ==="; \
+		cnt_jit=$$(nm bin/proteus | grep -cE "tcp_serve_|http_serve_" || true); \
+		cnt_vm=$$(nm bin/proteus-vm | grep -cE "tcp_serve_|http_serve_" || true); \
+		test "$$cnt_jit" = "0" || { echo "FAIL: bin/proteus still embeds $$cnt_jit tcp_serve_/http_serve_ symbols"; exit 1; }; \
+		test "$$cnt_vm" = "0" || { echo "FAIL: bin/proteus-vm still embeds $$cnt_vm tcp_serve_/http_serve_ symbols"; exit 1; }; \
+		echo "  [PASS] nm zero-embed: bin/proteus=0, bin/proteus-vm=0"; \
+		TMP_HR=$$(mktemp -d /tmp/proteus_hotreload_1149.XXXXXX); \
+		trap 'rm -rf "$$TMP_HR"' EXIT; \
+		mkdir -p "$$TMP_HR/proteus/net"; \
+		cp lib/proteus/net/* "$$TMP_HR/proteus/net/"; \
+		sed -i 's/text\/plain; charset=utf-8/text\/plain; charset=utf-8; x-hr=1149/g' "$$TMP_HR/proteus/net/http_impl.scm"; \
+		for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+			out=$$(PROTEUS_LIB_PATH="$$TMP_HR" $$cmd -e '(import (scheme base) (scheme write) (proteus net tcp) (proteus net http)) (display (utf8->string (vector-ref (http-text 200 "ok") 2))) (newline)' | tail -n 1); \
+			echo "$$out" | grep -q "x-hr=1149" || { echo "FAIL: hot-reload $$cmd -> $$out"; rm -rf "$$TMP_HR"; exit 1; }; \
+			echo "  [PASS] hot-reload $$cmd -> $$out"; \
+		done; \
+		rm -rf "$$TMP_HR"; \
+	fi
+	@echo "PASS: test_proteus_net_libs (unit 5 modes+AOT + 3 servers x 5 modes E2E + zero-embed + hot-reload)"
 
 test_library_search_path: bin/proteus bin/proteus-cng bin/proteus-vm build/proteus-modular build/proteus_stdlib.o build/proteus_stdlib_gc.o
 	@echo "=== Running Library Search Path & CWE-22 Unit Suite (#1148) ==="

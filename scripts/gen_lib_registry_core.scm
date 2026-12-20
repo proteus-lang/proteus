@@ -390,6 +390,49 @@
             (display "\n" p)
             (loop (cdr xs)))))))
 
+(define (gen-lib-safe-ident? s)
+  (and (string? s)
+       (> (string-length s) 0)
+       (<= (string-length s) 128)
+       (let loop ((i 0) (len (string-length s)))
+         (if (>= i len)
+             #t
+             (let* ((c (string-ref s i))
+                    (code (char->integer c)))
+               (if (or (<= code 32)
+                       (>= code 127)
+                       (memv c '(#\( #\) #\[ #\] #\{ #\} #\" #\' #\` #\, #\; #\\ #\|)))
+                   #f
+                   (loop (+ i 1) len)))))))
+
+(define (gen-lib-emit-keep-fn-string fn-name flag-name parsed-libs empty?)
+  (if (not (gen-lib-safe-ident? fn-name))
+      (error "gen_lib_registry: unsafe fn-name identifier" fn-name))
+  (if (not (gen-lib-safe-ident? flag-name))
+      (error "gen_lib_registry: unsafe flag-name identifier" flag-name))
+  (let ((p (open-output-string)))
+    (display ";;; Auto-generated static keep function by scripts/gen_lib_registry.scm -- DO NOT EDIT\n" p)
+    (display "(define " p)
+    (display flag-name p)
+    (display (if empty? " #f)\n" " #t)\n") p)
+    (display "(define (" p)
+    (display fn-name p)
+    (display ")\n" p)
+    (if empty?
+        (display "  '())\n" p)
+        (let ((syms (gen-lib-collect-keep-syms parsed-libs)))
+          (display "  (list\n" p)
+          (let loop ((xs syms))
+            (if (null? xs)
+                (display "))\n" p)
+                (begin
+                  (display "    " p)
+                  (write (car xs) p)
+                  (if (pair? (cdr xs))
+                      (display "\n" p))
+                  (loop (cdr xs)))))))
+    (get-output-string p)))
+
 ;;; -----------------------------------------------------------------------
 ;;; 6. jit.scm keep-list Extractor & SSOT Verifier
 ;;; -----------------------------------------------------------------------

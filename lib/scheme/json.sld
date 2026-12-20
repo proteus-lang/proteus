@@ -22,4 +22,5 @@
     json->string
     bytes->json
     json->bytes)
+  (import (scheme base) (scheme write))
   (include "../core/json.scm"))

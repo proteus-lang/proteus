@@ -1863,28 +1863,31 @@
                                         (raise ex)))
                               (let process-decls ((ds decls) (exports '()))
                                 (if (null? ds)
-                                    (let ((exp-list (reverse exports)))
-                                      (let collect ((es exp-list) (out '()))
-                                        (if (null? es)
-                                            (let ((final-exports (reverse out)))
-                                              (set-car! *eval-loaded-libraries*
-                                                        (cons (cons lib-name final-exports)
-                                                              (car *eval-loaded-libraries*)))
-                                              final-exports)
-                                            (let* ((int-sym (caar es))
-                                                   (ext-sym (cdar es))
-                                                   (macro-tr (%r7rs-env-find-macro lib-env int-sym))
-                                                   (val-cell (%r7rs-env-find-cell lib-env int-sym)))
-                                              (cond
-                                                (macro-tr
-                                                 (collect (cdr es)
-                                                          (cons (cons ext-sym (list '%eval-exported-macro macro-tr))
-                                                                out)))
-                                                (val-cell
-                                                 (collect (cdr es)
-                                                          (cons (cons ext-sym (cdr val-cell)) out)))
-                                                (else
-                                                 (error "define-library: exported identifier is not defined" int-sym lib-name)))))))
+                                    (let ((fin-hk (car *eval-library-finalize-hook*)))
+                                      (if (procedure? fin-hk)
+                                          (fin-hk lib-env))
+                                      (let ((exp-list (reverse exports)))
+                                        (let collect ((es exp-list) (out '()))
+                                          (if (null? es)
+                                              (let ((final-exports (reverse out)))
+                                                (set-car! *eval-loaded-libraries*
+                                                          (cons (cons lib-name final-exports)
+                                                                (car *eval-loaded-libraries*)))
+                                                final-exports)
+                                              (let* ((int-sym (caar es))
+                                                     (ext-sym (cdar es))
+                                                     (macro-tr (%r7rs-env-find-macro lib-env int-sym))
+                                                     (val-cell (%r7rs-env-find-cell lib-env int-sym)))
+                                                (cond
+                                                  (macro-tr
+                                                   (collect (cdr es)
+                                                            (cons (cons ext-sym (list '%eval-exported-macro macro-tr))
+                                                                  out)))
+                                                  (val-cell
+                                                   (collect (cdr es)
+                                                            (cons (cons ext-sym (cdr val-cell)) out)))
+                                                  (else
+                                                   (error "define-library: exported identifier is not defined" int-sym lib-name))))))))
                                     (let ((d (car ds)))
                                       (cond
                                         ((and (pair? d) (eq? (car d) 'export))
@@ -1897,14 +1900,14 @@
                                          (let ((matched (%eval-expand-cond-expand (cdr d))))
                                            (process-decls (append matched (cdr ds)) exports)))
                                         ((and (pair? d) (eq? (car d) 'begin))
-                                         (%eval-sequence (cdr d) '() lib-env)
+                                         (%eval-library-body-forms! (cdr d) lib-env)
                                          (process-decls (cdr ds) exports))
                                         ((and (pair? d) (or (eq? (car d) 'include) (eq? (car d) 'include-ci)))
                                          (let inc-loop ((paths (cdr d)))
                                            (if (pair? paths)
                                                (let* ((inc-path (%eval-normalize-sld-include-path-with-floor sld-path (car paths) root-floor))
                                                       (inc-forms (%eval-read-all-forms inc-path)))
-                                                 (%eval-sequence inc-forms '() lib-env)
+                                                 (%eval-library-body-forms! inc-forms lib-env)
                                                  (inc-loop (cdr paths)))))
                                          (process-decls (cdr ds) exports))
                                         ((and (pair? d) (eq? (car d) 'include-library-declarations))
@@ -2352,6 +2355,22 @@
 
 (define (%eval-set-foreign-apply-hook! fn)
   (set-car! *eval-foreign-apply-hook* fn))
+
+(define *eval-library-body-eval-hook* (cons #f '()))
+
+(define (%eval-set-library-body-eval-hook! fn)
+  (set-car! *eval-library-body-eval-hook* fn))
+
+(define (%eval-library-body-forms! forms lib-env)
+  (let ((hk (car *eval-library-body-eval-hook*)))
+    (if (procedure? hk)
+        (hk forms lib-env)
+        (%eval-sequence forms '() lib-env))))
+
+(define *eval-library-finalize-hook* (cons #f '()))
+
+(define (%eval-set-library-finalize-hook! fn)
+  (set-car! *eval-library-finalize-hook* fn))
 
 (define (%eval-apply-proc proc args)
   (cond

@@ -260,7 +260,7 @@
        (let wait-inflight ((i 0))
          (if (and (> (car *tcp-active-conns*) 0) (< i 50))
              (begin
-               (guard (ex (else #f)) (thread-sleep! 0.01))
+               (guard (ex (else #f)) (%tcp-sleep-ms 10))
                (wait-inflight (+ i 1)))))
        (guard (ex (else #f)) (socket-close srv))
        (guard (ex (else #f)) (sys-close w-sigfd))

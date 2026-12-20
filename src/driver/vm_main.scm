@@ -14,13 +14,31 @@
 (define (%vm-eval-forms-incremental forms glob-env fuel verify-only?)
   (let ((flat (%vm-flatten-top-begins forms)))
     (if (not verify-only?)
-        (%eval-set-foreign-apply-hook!
-         (lambda (proc args)
-           (if (vm-closure? proc)
-               (vm-apply-closure proc args glob-env (cons fuel '()))
-               (error "proteus-vm: not a procedure" proc)))))
+        (begin
+          (%eval-set-foreign-apply-hook!
+           (lambda (proc args)
+             (if (vm-closure? proc)
+                 (vm-apply-closure proc args glob-env (cons fuel '()))
+                 (error "proteus-vm: not a procedure" proc))))
+          (%eval-set-library-finalize-hook! vm-bind-env-closures!)
+          (%eval-set-library-body-eval-hook!
+           (lambda (lib-forms lib-env)
+             (let loop ((fs (%vm-flatten-top-begins lib-forms)) (last-v (if #f #f)))
+               (if (null? fs)
+                   last-v
+                   (let ((f (car fs)))
+                     (if (%vm-uses-dynamic-macro? f lib-env)
+                         (loop (cdr fs) (%eval-core f '() lib-env))
+                         (let ((c (guard (cex (else (list '%vm-lib-fallback cex)))
+                                    (list '%vm-lib-compiled (vm-compile-form f lib-env)))))
+                           (let ((v (if (eq? (car c) '%vm-lib-compiled)
+                                        (vm-run (cadr c) lib-env fuel)
+                                        (%eval-core f '() lib-env))))
+                             (loop (cdr fs) v)))))))))))
     (let ((res
            (guard (ex (else
+                       (%eval-set-library-finalize-hook! #f)
+                       (%eval-set-library-body-eval-hook! #f)
                        (%eval-set-foreign-apply-hook! #f)
                        (raise ex)))
              (let loop ((fs flat) (last-res (if #f #f)))
@@ -41,6 +59,8 @@
                                                 (vm-run (cadr compiled) glob-env fuel)
                                                 (eval f glob-env))))
                                      (loop (cdr fs) v))))))))))))
+      (%eval-set-library-finalize-hook! #f)
+      (%eval-set-library-body-eval-hook! #f)
       (%eval-set-foreign-apply-hook! #f)
       res)))
 

@@ -928,6 +928,32 @@
               #t
               (loop (cdr xs)))))))
 
+(define (%cng-has-ext-import-for-whole-module? forms)
+  (let ((has-imp? #f)
+        (has-dyn? #f))
+    (let scan-top ((fs forms))
+      (if (pair? fs)
+          (let ((f (car fs)))
+            (if (and (pair? f) (eq? (car f) 'import))
+                (let scan-imp ((is (cdr f)))
+                  (if (pair? is)
+                      (begin
+                        (if (not (%cng-r7rs-small-builtin-import? (car is)))
+                            (set! has-imp? #t))
+                        (scan-imp (cdr is))))))
+            (if (let scan-dyn ((x f))
+                  (cond
+                    ((not (pair? x)) #f)
+                    ((eq? (car x) 'quote) #f)
+                    ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules
+                                      eval load environment interaction-environment
+                                      define-library))
+                     #t)
+                    (else (or (scan-dyn (car x)) (scan-dyn (cdr x))))))
+                (set! has-dyn? #t))
+            (scan-top (cdr fs)))))
+    (and has-imp? (not has-dyn?))))
+
 (define (run-cng-execute-opts forms print-result? show-stats? pure-aot?)
   (if (eq? *cng-pc-counter* 'never-prune-stdlib)
       (list (interaction-environment)
@@ -1059,16 +1085,8 @@
             bytevector-u64-native-set! bytevector-s64-native-set!
             bytevector-uint-ref bytevector-sint-ref bytevector-uint-set! bytevector-sint-set!
             bytevector->u8-list u8-list->bytevector bytevector-fill!
-            ;; (proteus net tcp) L4 Transport Layer
-            tcp-active-connections tcp-send-all tcp-recv tcp-for-each-chunk tcp-pipe!
-            tcp-serve-seq tcp-serve-concurrent tcp-serve-concurrent-workers tcp-set-worker-init-hook!
-            run-tcp-seq-cli run-tcp-concurrent-cli
-            ;; (proteus net http) L7 HTTP/1.1 Layer
-            http-serve-seq http-serve-concurrent http-serve-concurrent-workers
-            run-http-server-cli run-http-concurrent-cli
-            http-route http-router http-request-method=? http-request-path=?
-            http-request-path http-request-content-length http-request-body
-            http-response http-response-close http-text http-json get-rfc9110-date-bv
+            ;; (proteus net tcp/http) conditional SSOT keep-list (Issue #1149)
+            (proteus-net-static-keep-list)
             ;; (proteus workbench ...) Stage-Polymorphic & Frame Workbench Libraries
             make-stage-now make-stage-later stage-now? stage-later?
             stage-now-value stage-residual-code stage-const stage-var
@@ -1094,7 +1112,34 @@
           (if (%cng-has-include-form? flat0)
               (cng-flatten-begins (map ast-strip-span-all (expand-includes-in-forms flat0)))
               flat0))
-         (sess (cng-make-session))
+         (wm-res
+          (if (and (not pure-aot?) (%cng-has-ext-import-for-whole-module? flat-forms))
+              (let ((wm-sess (cng-make-session)))
+                (if (%cng-session-fenv wm-sess)
+                    (frontend-env-seed-macros! (%cng-session-fenv wm-sess) *cng-aot-stdlib-macros*))
+                (set-helpers-extra-baked-library-pred! %cng-r7rs-small-builtin-import?)
+                (let ((t0 (%cng-realtime-us))
+                      (compiled (guard (ex (else
+                                            (set-helpers-extra-baked-library-pred! #f)
+                                            (list '%cng-error ex)))
+                                  (cng-compile-whole-module-slab wm-sess flat-forms)))
+                      (t1 (%cng-realtime-us)))
+                  (set-helpers-extra-baked-library-pred! #f)
+                  (if (and (pair? compiled) (not (eq? (car compiled) '%cng-error)))
+                      (list 'ok wm-sess compiled (- t1 t0))
+                      (begin
+                        (cng-close-session! wm-sess)
+                        #f))))
+              #f)))
+    (if (and (pair? wm-res) (eq? (car wm-res) 'ok))
+        (let ((rc (guard (ex (else
+                              (cng-set-host-heap-hooks! #f)
+                              (raise ex)))
+                    (run-cng-whole-module-with-prep!
+                     (cadr wm-res) (caddr wm-res) (cadddr wm-res) print-result? show-stats? #f))))
+          (cng-set-host-heap-hooks! #f)
+          rc)
+        (let* ((sess (cng-make-session))
          (ssot-env-box (cons #f '()))
          (synced-box (cons '() '()))
          (synced-imports-box (cons '() '()))
@@ -1164,7 +1209,7 @@
       (cng-close-session! sess)
       (if err?
           (exit 1)
-          0))))
+          0))))))
 
 (define *ssot-fuel-exhausted-token* (cons '%ssot-fuel-exhausted '()))
 
@@ -1854,6 +1899,8 @@
             ((code) (emit-stats!) (flush-output-port) (exit code)))))
     (let ((eval-res
            (guard (ex (else
+                       (%eval-set-library-finalize-hook! #f)
+                       (%eval-set-library-body-eval-hook! #f)
                        (%eval-set-foreign-apply-hook! #f)
                        (set-car! *vm-tier1-promoter* #f)
                        (set-car! *vm-tier2-promoter* #f)
@@ -1875,6 +1922,21 @@
                         (if (vm-closure? proc)
                             (vm-apply-closure proc args glob-env (cons vm-fuel '()))
                             (error "proteus: not a procedure" proc))))
+                     (%eval-set-library-finalize-hook! vm-bind-env-closures!)
+                     (%eval-set-library-body-eval-hook!
+                      (lambda (lib-forms lib-env)
+                        (let loop ((fs (%tiered-flatten-begins lib-forms)) (last-v (if #f #f)))
+                          (if (null? fs)
+                              last-v
+                              (let ((f (car fs)))
+                                (if (%tiered-uses-dynamic-macro? f lib-env)
+                                    (loop (cdr fs) (%eval-core f '() lib-env))
+                                    (let ((c (guard (cex (else (list '%vm-lib-fallback cex)))
+                                               (list '%vm-lib-compiled (vm-compile-form f lib-env)))))
+                                      (let ((v (if (eq? (car c) '%vm-lib-compiled)
+                                                   (vm-run (cadr c) lib-env vm-fuel)
+                                                   (%eval-core f '() lib-env))))
+                                        (loop (cdr fs) v)))))))))
                      (let loop ((fs flat) (last-val ubc-res))
                        (if (null? fs)
                            last-val
@@ -1890,6 +1952,8 @@
                                                 (vm-run (cadr compiled) glob-env vm-fuel)
                                                 (eval f glob-env))))
                                      (loop (cdr fs) v)))))))))))))
+      (%eval-set-library-finalize-hook! #f)
+      (%eval-set-library-body-eval-hook! #f)
       (%eval-set-foreign-apply-hook! #f)
       (set-car! *vm-tier1-promoter* #f)
       (set-car! *vm-tier2-promoter* #f)

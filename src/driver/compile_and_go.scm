@@ -1016,11 +1016,38 @@
                          (or (null? (cddr iset))
                              (and (null? (cdddr iset))
                                   (memq (caddr iset) '(stage frame)))))
-                    (and (pair? (cddr iset))
+                    (and *proteus-net-static-embedded*
+                         (pair? (cddr iset))
                          (null? (cdddr iset))
                          (eq? (car iset) 'proteus)
                          (eq? (cadr iset) 'net)
                          (memq (caddr iset) '(tcp http))))))))
+
+(define (%cng-try-compile-external-imports! session ext-isets opts)
+  (if (or (not (car *cng-native-exec-enabled*))
+          (car *cng-ssot-session-sticky*)
+          (null? ext-isets))
+      #f
+      (let ((expanded
+             (guard (ex (else
+                         (set-helpers-extra-baked-library-pred! #f)
+                         #f))
+               (set-helpers-extra-baked-library-pred! %cng-r7rs-small-builtin-import?)
+               (let* ((desugared (desugar-libraries-and-imports (list (cons 'import ext-isets))))
+                      (stripped (map ast-strip-span-all desugared)))
+                 (set-helpers-extra-baked-library-pred! #f)
+                 (cng-flatten-begins stripped)))))
+        (set-helpers-extra-baked-library-pred! #f)
+        (if (or (not (list? expanded))
+                (null? expanded)
+                (%cng-requires-ssot-fallback? expanded))
+            #f
+            (let ((res (guard (ex (else (list '%cng-ext-err ex)))
+                         (cng-eval-program! session expanded opts))))
+              (if (or (and (pair? res) (eq? (car res) '%cng-ext-err))
+                      (case-a-error? res))
+                  #f
+                  #t))))))
 
 (define (%cng-begin-has-top-def? forms)
   (and (pair? forms)
@@ -1061,14 +1088,24 @@
                           (iloop (cdr isets))))))
               (if all-small?
                   (%cng-make-stats #t #f 0 'none #f #f)
-                  (if (procedure? (car *cng-ssot-fallback-hook*))
-                      (begin
-                        (set-car! *cng-ssot-session-sticky* #t)
-                        (%cng-make-stats (%cng-invoke-ssot-fallback! session expr (case-a-r7rs-env->alist r7rs-env))
-                                         #f 0 'ssot-fallback #f #f))
-                      (begin
-                        (%eval-import-sets! (cdr expr) (make-interaction-environment))
-                        (%cng-make-stats #t #f 0 'none #f #f)))))
+                  (let ((ext-isets
+                         (let collect-ext ((is (cdr expr)) (acc '()))
+                           (if (null? is)
+                               (reverse acc)
+                               (if (%cng-r7rs-small-builtin-import? (car is))
+                                   (collect-ext (cdr is) acc)
+                                   (collect-ext (cdr is) (cons (car is) acc)))))))
+                    (if (and (pair? ext-isets)
+                             (%cng-try-compile-external-imports! session ext-isets opts))
+                        (%cng-make-stats #t #f 0 'none #f #f)
+                        (if (procedure? (car *cng-ssot-fallback-hook*))
+                            (begin
+                              (set-car! *cng-ssot-session-sticky* #t)
+                              (%cng-make-stats (%cng-invoke-ssot-fallback! session expr (case-a-r7rs-env->alist r7rs-env))
+                                               #f 0 'ssot-fallback #f #f))
+                            (begin
+                              (%eval-import-sets! (cdr expr) (make-interaction-environment))
+                              (%cng-make-stats #t #f 0 'none #f #f)))))))
         (if (and (car *cng-native-exec-enabled*)
                  (procedure? (car *cng-ssot-fallback-hook*))
                  (or (car *cng-ssot-session-sticky*)
@@ -1357,30 +1394,42 @@
         (let ((g (car xs)))
           (loop (cdr xs) (if (memq g acc) acc (cons g acc)))))))
 
-(define (%cng-build-gvar-binds gvar-syms glob-env record?)
-  (if (null? gvar-syms)
-      '()
-      (cond
-        ((not glob-env)
-         (if record? (vm-tier1-record-reject! 9))
-         #f)
-        ((> (length gvar-syms) 12)
-         (if record? (vm-tier1-record-reject! 8))
-         #f)
-        (else
-         (let loop ((gs gvar-syms) (acc '()))
-           (if (null? gs)
-               acc
-               (let* ((g (car gs))
-                      (cell (%r7rs-env-find-cell glob-env g)))
-                 (if (not (pair? cell))
-                     (begin
-                       (if record? (vm-tier1-record-reject! 9))
-                       #f)
-                     (let ((idx (%cng-register-live-cell! cell)))
-                       (loop (cdr gs)
-                             (cons (list g (list 'cdr (list '%cng-env-ref idx)))
-                                   acc)))))))))))
+(define (%cng-find-cell-in-protos-or-env protos glob-env sym)
+  (let loop ((ps protos))
+    (if (pair? ps)
+        (let ((cell (vm-proto-find-gcache-cell (car ps) sym)))
+          (if (pair? cell)
+              cell
+              (loop (cdr ps))))
+        (if glob-env
+            (%r7rs-env-find-cell glob-env sym)
+            #f))))
+
+(define (%cng-build-gvar-binds gvar-syms glob-env record? . opt-protos)
+  (let ((protos (if (pair? opt-protos) (car opt-protos) '())))
+    (if (null? gvar-syms)
+        '()
+        (cond
+          ((and (not glob-env) (null? protos))
+           (if record? (vm-tier1-record-reject! 9))
+           #f)
+          ((> (length gvar-syms) 12)
+           (if record? (vm-tier1-record-reject! 8))
+           #f)
+          (else
+           (let loop ((gs gvar-syms) (acc '()))
+             (if (null? gs)
+                 acc
+                 (let* ((g (car gs))
+                        (cell (%cng-find-cell-in-protos-or-env protos glob-env g)))
+                   (if (not (pair? cell))
+                       (begin
+                         (if record? (vm-tier1-record-reject! 9))
+                         #f)
+                       (let ((idx (%cng-register-live-cell! cell)))
+                         (loop (cdr gs)
+                               (cons (list g (list 'cdr (list '%cng-env-ref idx)))
+                                     acc))))))))))))
 
 (define *cng-tier1-unsafe-host-externs*
   '(eval apply load call/cc call-with-current-continuation dynamic-wind
@@ -1552,9 +1601,10 @@
                (else
                 (cons head rargs)))))))))
 
-(define (%cng-collect-tier1-closure fname params body callees allocs? has-loop? gvars has-upcall? glob-env record?)
+(define (%cng-collect-tier1-closure owner fname params body callees allocs? has-loop? gvars has-upcall? glob-env record?)
   (let ((max-nodes (if has-loop? 480 360))
-        (max-fns (if has-loop? 8 6)))
+        (max-fns (if has-loop? 8 6))
+        (init-protos (if (vm-proto? owner) (list owner) '())))
     (if (null? callees)
         (let ((sz (%cng-ast-size-bounded body max-nodes)))
           (cond
@@ -1570,11 +1620,11 @@
              (if record? (vm-tier1-record-reject! 6))
              #f)
             (else
-             (let ((gvar-binds (%cng-build-gvar-binds gvars glob-env record?)))
+             (let ((gvar-binds (%cng-build-gvar-binds gvars glob-env record? init-protos)))
                (if (not gvar-binds)
                    #f
                    (list allocs? (list (list fname (list 'lambda params body))) gvar-binds '() has-upcall?))))))
-        (if (not glob-env)
+        (if (and (not glob-env) (null? init-protos))
             (begin
               (if record? (vm-tier1-record-reject! 9))
               #f)
@@ -1591,18 +1641,19 @@
                             (any-allocs? allocs?)
                             (all-gvars gvars)
                             (upcall-cells '())
-                            (any-upcall? has-upcall?))
+                            (any-upcall? has-upcall?)
+                            (seen-protos init-protos))
                     (cond
                       ((null? work)
-                       (let ((gvar-binds (%cng-build-gvar-binds all-gvars glob-env record?)))
+                       (let ((gvar-binds (%cng-build-gvar-binds all-gvars glob-env record? seen-protos)))
                          (if (not gvar-binds)
                              #f
                              (list any-allocs? bindings gvar-binds upcall-cells any-upcall?))))
                       ((memq (car work) seen)
-                       (bfs (cdr work) seen bindings fn-count node-count any-allocs? all-gvars upcall-cells any-upcall?))
+                       (bfs (cdr work) seen bindings fn-count node-count any-allocs? all-gvars upcall-cells any-upcall? seen-protos))
                       (else
                        (let* ((c (car work))
-                              (cell (%r7rs-env-find-cell glob-env c))
+                              (cell (%cng-find-cell-in-protos-or-env seen-protos glob-env c))
                               (val (if (pair? cell) (cdr cell) #f)))
                          (if (and (pair? cell)
                                   (vm-closure? val)
@@ -1618,7 +1669,8 @@
                                             #t
                                             all-gvars
                                             (cons (cons c idx) upcall-cells)
-                                            #t))
+                                            #t
+                                            seen-protos))
                                      (begin
                                        (if record? (vm-tier1-record-reject! 7))
                                        #f))
@@ -1639,7 +1691,8 @@
                                                   #t
                                                   all-gvars
                                                   (cons (cons c idx) upcall-cells)
-                                                  #t))
+                                                  #t
+                                                  seen-protos))
                                            (begin
                                              (if record? (vm-tier1-record-reject! 10))
                                              #f))
@@ -1665,7 +1718,8 @@
                                                        #t
                                                        all-gvars
                                                        (cons (cons c idx) upcall-cells)
-                                                       #t))
+                                                       #t
+                                                       seen-protos))
                                                 (begin
                                                   (if record? (vm-tier1-record-reject! 6))
                                                   #f)))
@@ -1680,7 +1734,8 @@
                                                        #t
                                                        all-gvars
                                                        (cons (cons c idx) upcall-cells)
-                                                       #t))
+                                                       #t
+                                                       seen-protos))
                                                 (begin
                                                   (if record? (vm-tier1-record-reject! 8))
                                                   #f)))
@@ -1693,7 +1748,8 @@
                                                  (or any-allocs? calloc? cupcall?)
                                                  next-gvars
                                                  upcall-cells
-                                                 (or any-upcall? cupcall?))))))))
+                                                 (or any-upcall? cupcall?)
+                                                 (cons cproto seen-protos))))))))
                              (if (and (pair? cell) (%cng-tier1-safe-host-extern? c val))
                                  (bfs (cdr work)
                                       (cons c seen)
@@ -1703,7 +1759,8 @@
                                       #t
                                       all-gvars
                                       upcall-cells
-                                      any-upcall?)
+                                      any-upcall?
+                                      seen-protos)
                                  (begin
                                    (if record?
                                        (vm-tier1-record-reject!
@@ -1765,7 +1822,7 @@
                     (begin
                       (if record? (vm-tier1-record-reject! 4))
                       'tier1-disabled)
-                    (let ((closure-res (%cng-collect-tier1-closure fname params body callees allocs? has-loop? gvars has-upcall? glob-env record?)))
+                    (let ((closure-res (%cng-collect-tier1-closure owner fname params body callees allocs? has-loop? gvars has-upcall? glob-env record?)))
                       (if (not closure-res)
                           'tier1-disabled
                           (let* ((raw-allocs? (car closure-res))

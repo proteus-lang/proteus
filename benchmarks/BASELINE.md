@@ -795,3 +795,46 @@ graph TD
   - `build/proteus_vm.s`（`proteus_fn__pctvm_execute_proto_core`, 18,056 行）にて 82 ケース（`case_lbls=82`, `.L_jt_0` `.quad` = 82 エントリ）、および全 140 箇所のライトバリア呼出に対する `jnz .L_wb_slow_*`（`wb_calls=140`, `wb_jnz=140`）のインライン即時値スキップ＋コールド分離を確認（不変パラメータ自己コピーシャッフル消滅）。
   - 3 段階ブートストラップ（`./bootstrap.sh`、コンパイラ本体パス全 14 モジュール＋`proteus_stdlib`）: `stage2-modular == stage3-modular` SHA-256 `3e286a0c588a001900769668e057a9effb506c153a892cfa5ae00517141e701d` 一致。
   - 最終コード編集後の全回帰・品質ゲート: `make verify_zero_gauche`, `make lint_sexpr`（417/417）, `make test_lint_sexpr`（23/23）, `make test_r7rs_traceability`, `make check_scheme_no_diff`（`0 diff`）, `make -j4 jit cng vm`, `make test_bytecode_vm`（4/4, 11/11 静的検証含む）, `bash tests/compiler/test_bootstrap_diagnostics.sh`（Group 1–19 **82/82**）, `make test_tiered_tier1_srfi_promotion`, `make test_gc_hybrid`, `make test_gc_stress`, `make test_exceptions`, `make test_call_cc`, `make test_c`（143/143）, `make test_fast`, `make test_r7rs_jit_cng`（`923/923 × 4` + `#1063` 4/4）すべて PASS。
+
+### Issue #1149 完了後再計測（(proteus net tcp/http) 外部 .sld 分離 — `2026-12-20`）
+
+- **対象 Issue**: [Issue #1149](../docs/issues/closed/1000-1499/1149-decouple-proteus-net-libraries-to-external-sld-with-vm-jit-cng-parity.md)
+- **主な変更箇所**:
+  - [scripts/gen_lib_registry_core.scm](../scripts/gen_lib_registry_core.scm) / [scripts/gen_lib_registry.scm](../scripts/gen_lib_registry.scm): `--mode=keep-fn` を追加し、`build/gen_proteus_net_keep.scm` を SSOT 自動生成化。
+  - [mk/build.mk](../mk/build.mk): 既定 `PROTEUS_STATIC_EMBED=0` 時に `build/proteus_jit_combined.scm` および `build/proteus_vm_combined.scm` から `$(PROTEUS_NET_LIBS)` を除外（`=1` 単一バイナリ互換も維持）。
+  - [lib/core/eval.scm](../lib/core/eval.scm) / [src/vm/bytecode_vm.scm](../src/vm/bytecode_vm.scm) / [src/driver/vm_main.scm](../src/driver/vm_main.scm): `%eval-set-library-body-eval-hook!`・`%eval-set-library-finalize-hook!` および `vm-bind-env-closures!` を追加し、外部 `.sld` のバイトコード実行＋`gcache` 事前束縛＋Tier-1/2 JIT 昇格を実現。
+  - [src/driver/compile_and_go.scm](../src/driver/compile_and_go.scm) / [src/driver/jit.scm](../src/driver/jit.scm) / [src/core/helpers.scm](../src/core/helpers.scm) / [src/frontends/scheme/010_library.scm](../src/frontends/scheme/010_library.scm): 外部インポート時の `cng-compile-whole-module-slab` 自動ルーティング、`*helpers-extra-baked-library-pred*` フック追加。
+  - [lib/proteus/net/http.sld](../lib/proteus/net/http.sld) / [lib/proteus/net/tcp_impl.scm](../lib/proteus/net/tcp_impl.scm) / [lib/scheme/json.sld](../lib/scheme/json.sld) / [lib/srfi/180.sld](../lib/srfi/180.sld): 不足インポート補完と `(%tcp-sleep-ms 10)` への置換による CNG フォールバック解消。
+- **バイナリサイズ比較（既定 `PROTEUS_STATIC_EMBED=0`）**:
+
+| Binary | Before (embedded AOT) | After (`PROTEUS_STATIC_EMBED=0`) | 差分 | `nm` (`tcp_serve_\|http_serve_`) |
+| :--- | ---: | ---: | ---: | :---: |
+| **`bin/proteus`** | 25,184,000 B | **25,034,512 B** | **-149,488 B (-0.59%)** | **0** |
+| **`bin/proteus-vm`** | 8,811,976 B | **8,643,496 B** | **-168,480 B (-1.91%)** | **0** |
+
+  - `PROTEUS_STATIC_EMBED=1` 切替検証（`bin/proteus-vm`）: `nm` = **14**、`test_proteus_net_libs.scm` **PASS**（検証後 `=0` へ復元確認）。
+- **コールド起動時間比較（5 回試行中央値、`(import (scheme base) (proteus net tcp) (proteus net http))`）**:
+
+| Mode | Before (embedded AOT) | After (external `.sld`) | 5 試行 (ms) | #1150 への引き継ぎ所見 |
+| :--- | ---: | ---: | --- | :--- |
+| **`tiered`** | 3.35 ms | **12.44 ms** | `[12.93, 12.43, 13.16, 11.99, 12.44]` | `.ubc` 永続化キャッシュで短縮対象 |
+| **`cng`** | 16.89 ms | **169.61 ms** | `[169.61, 172.5, 174.11, 166.47, 165.18]` | 初回 whole-module スラブ生成（`.ucng` キャッシュ最優先対象） |
+| **`trace`** | 3.44 ms | **8.35 ms** | `[9.68, 8.41, 7.9, 8.35, 8.02]` | 外部 `.sld` パース分（`+4.91 ms`） |
+| **`eval`** | 3.70 ms | **8.58 ms** | `[9.11, 8.58, 8.68, 8.01, 8.5]` | 外部 `.sld` パース分（`+4.88 ms`） |
+| **`vm`** | 1.15 ms | **8.51 ms** | `[8.63, 7.85, 7.88, 8.83, 8.51]` | `.ubc` 永続化キャッシュで短縮対象 |
+
+- **M2 並行 HTTP/1.1 比較（`c=64`, `warmup=300ms`, `duration=1500ms`, `errors=0`）**:
+
+| Mode | Before req/s (embedded AOT) | After req/s (external `.sld`) | Requests | p50 (us) | p95 (us) | p99 (us) | RSS | 備考 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| **`tiered`** | 128,076.1 | **39,506.3** | 59,334 | 1,583.0 | 2,049.8 | 2,636.6 | **25.8 MiB** | 外部バイトコード上の Tier-1 JIT 昇格で `vm` 比 **1.91×** |
+| **`cng`** | 130,996.0 | **118,437.1** | 177,760 | 493.1 | 916.8 | 1,140.4 | **26.5 MiB** | 外部 `.sld` 実行で埋め込み AOT 比 **90.4%** のスループットを達成 |
+| **`vm`** | 128,146.2 | **20,722.0** | 31,158 | 3,112.2 | 3,749.2 | 5,138.4 | **13.7 MiB** | 純バイトコード実行（RSS **-4.7 MiB** vs Before `18.4 MiB`） |
+
+- **品質ゲートサマリー**:
+  - `make test_proteus_net_libs`: PASS（ユニット 5 モード + AOT、3 サーバ × 5 モード E2E、ゼロ埋め込み `nm`: `bin/proteus=0, bin/proteus-vm=0`、無再ビルド 5 モードホットリロード）。
+  - `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability verify_compiler_kernel_boundary check_scheme_no_diff`: 全 PASS（516 ファイル, 27 テスト, 168 `.sld` + 66 `.scm`, `0 diff`）。
+  - `make test_gen_lib_registry test_library_search_path test_proteus_workbench_libs test_tiered_tier1_srfi_promotion test_m2_concurrent_http test_m2_multiworker_http test_eval_fallback_and_fuel`: 全 PASS。
+  - `./bootstrap.sh`: `stage2-modular == stage3-modular`（SHA-256 `ec2604b05b759994eb7e024b39924ca92af332ff9c2c8d53c1f444831dbc5ad8`）。
+  - `make test_fast`: PASS / `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS** / `make test_r7rs_jit_cng`: **923/923 × 4** + `#1063` 4/4 PASS。
+  - 注記: `#1149` 以前の `bin/proteus-vm` / `bin/proteus` は `tcp_impl.scm`・`http_impl.scm` を AOT x86-64 で静的埋め込みしていた。分離後は `vm` が純バイトコード、`tiered` がバイトコード＋Tier-1 JIT、`cng` が whole-module W^X スラブで実行する。コールド起動（特に `cng` の `169.61 ms` および `vm`/`tiered` の `8.5–12.4 ms`）と AOT 分割リンクは後続の [Issue #1150](../docs/issues/1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md)（`.ubc`/`.ucng` キャッシュ）にて解消予定。

@@ -453,6 +453,60 @@
 (define (vm-closure-proto c) (vector-ref c 1))
 (define (vm-closure-env c)   (vector-ref c 2))
 
+(define (vm-bind-proto-globals! proto lib-env)
+  (if (and (vm-proto? proto) (vector? lib-env))
+      (let* ((consts (vm-proto-consts proto))
+             (gcache (vm-proto-gcache proto))
+             (n (if (vector? consts) (vector-length consts) 0)))
+        (let loop ((i 0))
+          (if (< i n)
+              (let ((c (vector-ref consts i)))
+                (cond
+                  ((vm-proto? c)
+                   (vm-bind-proto-globals! c lib-env))
+                  ((and (symbol? c)
+                        (vector? gcache)
+                        (< i (vector-length gcache))
+                        (not (vector-ref gcache i)))
+                   (let ((cell (%r7rs-env-find-cell lib-env c)))
+                     (if (pair? cell)
+                         (vector-set! gcache i cell)))))
+                (loop (+ i 1))))))))
+
+(define (vm-bind-env-closures! lib-env)
+  (if (and (vector? lib-env)
+           (>= (vector-length lib-env) 2)
+           (eq? (vector-ref lib-env 0) 'proteus-env-tag))
+      (let* ((b-box (vector-ref lib-env 1))
+             (bvec (if (vector? b-box) (vector-ref b-box 0) #f))
+             (bn (if (vector? bvec) (vector-length bvec) 0)))
+        (let bloop ((bi 0))
+          (if (< bi bn)
+              (begin
+                (let eloop ((es (vector-ref bvec bi)))
+                  (if (pair? es)
+                      (let ((v (cdar es)))
+                        (if (vm-closure? v)
+                            (vm-bind-proto-globals! (vm-closure-proto v) lib-env))
+                        (eloop (cdr es)))))
+                (bloop (+ bi 1))))))))
+
+(define (vm-proto-find-gcache-cell proto sym)
+  (if (not (vm-proto? proto))
+      #f
+      (let* ((consts (vm-proto-consts proto))
+             (gcache (vm-proto-gcache proto))
+             (n (if (and (vector? consts) (vector? gcache))
+                    (vector-length gcache)
+                    0)))
+        (let loop ((i 0))
+          (if (>= i n)
+              #f
+              (let ((cell (vector-ref gcache i)))
+                (if (and (pair? cell) (eq? (car cell) sym))
+                    cell
+                    (loop (+ i 1)))))))))
+
 ;; -----------------------------------------------------------------------
 ;; Whitelisted Host Primitive Table (aligned 1:1 with *vm-prim-names*)
 ;; -----------------------------------------------------------------------

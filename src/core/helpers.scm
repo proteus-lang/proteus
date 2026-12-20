@@ -2348,6 +2348,15 @@
         (hk)
         (car *helpers-frozen-modules-box*))))
 
+(define *helpers-extra-baked-library-pred* (cons #f '()))
+
+(define (set-helpers-extra-baked-library-pred! fn)
+  (set-car! *helpers-extra-baked-library-pred* fn))
+
+(define (helpers-extra-baked-library? name)
+  (let ((pred (car *helpers-extra-baked-library-pred*)))
+    (and (procedure? pred) (pred name))))
+
 (define (helpers-resolve-include-path-with-root path)
   (let ((hook (car *helpers-include-path-with-root-hook*)))
     (if hook

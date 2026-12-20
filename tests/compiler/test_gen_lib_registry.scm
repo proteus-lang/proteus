@@ -142,16 +142,14 @@
 
 ;; 5. Real jit.scm keep-list SSOT parity & fail-closed drift detection
 (let* ((all-pair (gen-lib-parse-sld-files
-                  '("lib/proteus/net/tcp.sld"
-                    "lib/proteus/net/http.sld"
-                    "lib/proteus/workbench/stage.sld"
+                  '("lib/proteus/workbench/stage.sld"
                     "lib/proteus/workbench/frame.sld"
                     "lib/proteus/workbench.sld")))
        (all-libs (car all-pair))
        (jit-forms (gen-lib-read-all-forms "src/driver/jit.scm"))
        (keep-syms (gen-lib-extract-jit-keep-list jit-forms)))
   (assert-true "extracted non-empty jit.scm keep-list" (and (pair? keep-syms) (> (length keep-syms) 100)))
-  (assert-equal "real jit.scm keep-list matches all 5 .sld SSOTs"
+  (assert-equal "real jit.scm keep-list matches all 3 embedded workbench .sld SSOTs"
                 '()
                 (gen-lib-verify-keep-list keep-syms all-libs))
   (let ((drift (gen-lib-verify-keep-list
@@ -161,13 +159,27 @@
                   '(((demo drift) . nonexistent-drift-sym))
                   drift)))
 
-;; 6. Keep-list emitter smoke check
+;; 6. Keep-list & keep-fn emitter checks
 (let* ((sample '(((demo k) ((foo-int . foo-ext) (bar . bar)) ())))
-       (kl (gen-lib-emit-keep-list-string sample)))
+       (kl (gen-lib-emit-keep-list-string sample))
+       (kf-empty (gen-lib-emit-keep-fn-string "demo-keep" "*demo-flag*" sample #t))
+       (kf-full (gen-lib-emit-keep-fn-string "demo-keep" "*demo-flag*" sample #f)))
   (assert-true "keep-list emitter uses internal symbol names"
                (and (string-contains? kl "foo-int")
                     (string-contains? kl "bar")
-                    (not (string-contains? kl "foo-ext")))))
+                    (not (string-contains? kl "foo-ext"))))
+  (assert-true "keep-fn empty emits #f flag and empty list"
+               (and (string-contains? kf-empty "(define *demo-flag* #f)")
+                    (string-contains? kf-empty "(define (demo-keep)")
+                    (string-contains? kf-empty "'())")))
+  (assert-true "keep-fn full emits #t flag and internal symbols"
+               (and (string-contains? kf-full "(define *demo-flag* #t)")
+                    (string-contains? kf-full "(list")
+                    (string-contains? kf-full "foo-int")
+                    (string-contains? kf-full "bar")
+                    (not (string-contains? kf-full "foo-ext"))))
+  (assert-raises "keep-fn rejects unsafe fn-name"
+                 (lambda () (gen-lib-emit-keep-fn-string "bad name()" "*f*" sample #t))))
 
 (if (= *test-failures* 0)
     (begin

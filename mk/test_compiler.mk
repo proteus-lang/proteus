@@ -473,12 +473,12 @@ test_workbench_cogen: build/compiler.scm build/compiler_passes.scm $(PASS_COMMON
 	@rm -f build/sample_infix.dsl build/sample_infix_out.bin build/sample_infix_out.c build/sample_infix_c_bin build/sample_infix_out.scm build/sample_bad.dsl
 	@echo "[PASS] All Direct Cogen tests, Zero-Gauche ELF64 CLI generation, multi-target execution, and dual-span diagnostics passed."
 
-test_gen_lib_registry: build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm | $(LINT_SEXPR_DEP)
-	@echo "=== Running SSOT .sld Library Registry Generator & Keep-List Tests (Issue #1147) ==="
-	@$(LINT_SEXPR_CMD) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm tests/compiler/test_gen_lib_registry.scm build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm
+test_gen_lib_registry: build/gen_proteus_net_registry.scm build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm | $(LINT_SEXPR_DEP)
+	@echo "=== Running SSOT .sld Library Registry Generator & Keep-List Tests (Issues #1147 / #1149) ==="
+	@$(LINT_SEXPR_CMD) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm tests/compiler/test_gen_lib_registry.scm build/gen_proteus_net_registry.scm build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm
 	@$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm tests/compiler/test_gen_lib_registry.scm
-	@$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=verify-keep-list --keep-file src/driver/jit.scm $(PROTEUS_NET_SLDS) $(PROTEUS_WORKBENCH_SLDS)
-	@echo "[PASS] test_gen_lib_registry passed (unit tests + lint + jit.scm keep-list SSOT parity)."
+	@$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=verify-keep-list --keep-file src/driver/jit.scm $(PROTEUS_WORKBENCH_SLDS)
+	@echo "[PASS] test_gen_lib_registry passed (unit tests + lint + keep-list SSOT parity)."
 
 test_proteus_workbench_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
 	@echo "=== Running (proteus workbench) Unit Suite (#1134) Across All 4 Interpreter Modes ==="

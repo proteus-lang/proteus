@@ -25,6 +25,7 @@
     get-rfc9110-date-bv)
   (import
     (scheme base)
+    (scheme cxr)
     (scheme write)
     (scheme process-context)
     (scheme json)

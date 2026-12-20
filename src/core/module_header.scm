@@ -193,6 +193,8 @@
   set-helpers-frozen-modules-hook!
   helpers-set-frozen-modules!
   helpers-frozen-modules?
+  set-helpers-extra-baked-library-pred!
+  helpers-extra-baked-library?
   helpers-resolve-include-path-with-root
   sys-chmod
   sys-fork
