@@ -158,7 +158,7 @@ build/proteus-fast: build/proteus_kernel_stdlib.o build/proteus_compiler.o
 	@echo "=== Statically Linking Split Objects (proteus_kernel_stdlib.o + proteus_compiler.o) ==="
 	$(LD) $(LDFLAGS) $^ -o $@
 
-test_split_link: build/proteus-fast build/proteus_stdlib.o
+test_split_link: build/proteus-fast build/proteus_stdlib.o build/proteus_kernel_stdlib_gc.o build/proteus_stdlib_gc.o build/meta/compiler_env.sbi
 	@echo "=== Verifying 2-Split Statically Linked Compiler Binary (build/proteus-fast) ==="
 	@echo "(!gc none) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > build/test_split_input.scm
 	@cat lib/core/stdlib_macros.scm >> build/test_split_input.scm
@@ -171,6 +171,36 @@ test_split_link: build/proteus-fast build/proteus_stdlib.o
 	echo "Output: $$res"; \
 	test "$$res" = "Hello from split-linked Proteus!579"
 	@echo "SUCCESS: 2-split static linking verification PASSED!"
+	@echo "=== Verifying Minimal-Kernel + Per-Library .o/.sbi Split Linking (#1150 / #1182) ==="
+	@echo '(%declare-extern-identifiers split-a-add split-a-scale)' > build/test_split_lib_a.sbi
+	@echo '(%declare-extern-identifiers split-b-compute)' > build/test_split_lib_b.sbi
+	@echo '(!gc hybrid) (!module-name test_split_lib_a) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > build/test_split_lib_a_in.scm
+	@echo '(define (split-a-add x y) (+ x y)) (define (split-a-scale x k) (* x k))' >> build/test_split_lib_a_in.scm
+	@echo '(!gc hybrid) (!module-name test_split_lib_b) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/test_split_lib_a.sbi")' > build/test_split_lib_b_in.scm
+	@echo '(define (split-b-compute x y) (split-a-scale (split-a-add x y) 3))' >> build/test_split_lib_b_in.scm
+	@echo '(!gc hybrid) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/test_split_lib_a.sbi") (!import-sbi "build/test_split_lib_b.sbi")' > build/test_split_app_in.scm
+	@echo '(display "SPLIT-OK:") (display (split-b-compute 19 23)) (newline)' >> build/test_split_app_in.scm
+	./build/proteus-modular build/test_split_lib_a_in.scm > build/test_split_lib_a.s
+	$(AS) $(ASFLAGS) build/test_split_lib_a.s -o build/test_split_lib_a.o
+	./build/proteus-modular build/test_split_lib_b_in.scm > build/test_split_lib_b.s
+	$(AS) $(ASFLAGS) build/test_split_lib_b.s -o build/test_split_lib_b.o
+	./build/proteus-modular build/test_split_app_in.scm > build/test_split_app.s
+	$(AS) $(ASFLAGS) build/test_split_app.s -o build/test_split_app.o
+	$(LD) $(LDFLAGS) build/test_split_app.o build/test_split_lib_b.o build/test_split_lib_a.o build/proteus_kernel_stdlib_gc.o -o build/test_split_lib_app
+	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > build/test_split_mono_in.scm
+	@echo '(define (split-a-add x y) (+ x y)) (define (split-a-scale x k) (* x k)) (define (split-b-compute x y) (split-a-scale (split-a-add x y) 3)) (display "SPLIT-OK:") (display (split-b-compute 19 23)) (newline)' >> build/test_split_mono_in.scm
+	./build/proteus-modular build/test_split_mono_in.scm > build/test_split_mono.s
+	$(AS) $(ASFLAGS) build/test_split_mono.s -o build/test_split_mono.o
+	$(LD) $(LDFLAGS) build/test_split_mono.o build/proteus_stdlib_gc.o -o build/test_split_mono_app
+	@r_split=$$(./build/test_split_lib_app | tr -d '\r\n'); \
+	r_mono=$$(./build/test_split_mono_app | tr -d '\r\n'); \
+	sz_split=$$(wc -c < build/test_split_lib_app | tr -d ' '); \
+	sz_mono=$$(wc -c < build/test_split_mono_app | tr -d ' '); \
+	echo "Split output=$$r_split ($$sz_split B), Mono output=$$r_mono ($$sz_mono B)"; \
+	test "$$r_split" = "SPLIT-OK:126"; \
+	test "$$r_split" = "$$r_mono"; \
+	test "$$sz_split" -lt "$$sz_mono"
+	@echo "SUCCESS: Minimal-kernel + per-library .o/.sbi split linking verification PASSED!"
 
 # --- Modular Separate Compilation & Incremental Build (Issue #608 & Issue #778) ---
 # Issue #951: The compiler itself is single-threaded (no task spawning / scheduler use),
@@ -501,7 +531,7 @@ build/gen_proteus_workbench_registry.scm: $(PROTEUS_WORKBENCH_SLDS) $(PROTEUS_WO
 	$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=registry --output $@ $(PROTEUS_WORKBENCH_SLDS)
 
 # --- Unified Native Runtime Binary: bin/proteus & bin/proteus-cng alias (#1028) ---
-build/proteus_jit_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm lib/core/show_unicode.scm lib/core/homovector.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/charset.scm lib/core/json.scm lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm lib/core/green_thread.scm $(PROTEUS_NET_STATIC_SRCS) $(PROTEUS_WORKBENCH_LIBS) lib/core/gc.scm lib/core/eval.scm src/driver/interpreter_large_libs.scm $(PROTEUS_NET_STATIC_REG) build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/driver/cli_common.scm build/compiler_passes.scm src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm src/driver/compile_and_go.scm src/driver/ucng_cache.scm src/driver/jit.scm
+build/proteus_jit_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm lib/core/show_unicode.scm lib/core/homovector.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/charset.scm lib/core/json.scm lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm lib/core/green_thread.scm $(PROTEUS_NET_STATIC_SRCS) $(PROTEUS_WORKBENCH_LIBS) lib/core/gc.scm lib/core/eval.scm src/driver/interpreter_large_libs.scm $(PROTEUS_NET_STATIC_REG) build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/vm/ubc_cache.scm src/driver/cli_common.scm build/compiler_passes.scm src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm src/driver/compile_and_go.scm src/driver/ucng_cache.scm src/driver/jit.scm
 	@mkdir -p build
 	cat $^ > $@
 
@@ -540,7 +570,7 @@ bin/proteus-cng: bin/proteus
 cng: bin/proteus-cng
 
 # --- Standalone AOT Fast Bytecode VM Binary: bin/proteus-vm (Issue #1014 / DSN-33-43 Phase I5-2) ---
-build/proteus_vm_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm lib/core/show_unicode.scm lib/core/homovector.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/charset.scm lib/core/json.scm lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm lib/core/green_thread.scm $(PROTEUS_NET_STATIC_SRCS) $(PROTEUS_WORKBENCH_LIBS) lib/core/gc.scm lib/core/eval.scm src/driver/interpreter_large_libs.scm $(PROTEUS_NET_STATIC_REG) build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/driver/cli_common.scm src/driver/vm_main.scm
+build/proteus_vm_combined.scm: lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/printer.scm lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/bignum.scm lib/core/bitwise.scm lib/core/ieee754.scm lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm lib/core/show_unicode.scm lib/core/homovector.scm lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm lib/core/parameter.scm lib/core/hashtable.scm lib/core/comparator.scm lib/core/format.scm lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm lib/core/charset.scm lib/core/json.scm lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm lib/core/green_thread.scm $(PROTEUS_NET_STATIC_SRCS) $(PROTEUS_WORKBENCH_LIBS) lib/core/gc.scm lib/core/eval.scm src/driver/interpreter_large_libs.scm $(PROTEUS_NET_STATIC_REG) build/gen_proteus_net_keep.scm build/gen_proteus_workbench_registry.scm src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm src/vm/ubc_cache.scm src/driver/cli_common.scm src/driver/vm_main.scm
 	@mkdir -p build
 	cat $^ > $@
 

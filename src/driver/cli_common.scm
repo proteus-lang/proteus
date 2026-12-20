@@ -110,7 +110,7 @@
         #f)))
 
 (define (cli-make-opts input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats?)
-  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512 'default))
+  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512 'default #f #f))
 
 (define (cli-opts-input-mode o) (vector-ref o 0))
 (define (cli-opts-target o) (vector-ref o 1))
@@ -140,6 +140,8 @@
 (define (cli-opts-cng-tier o) (vector-ref o 25))
 (define (cli-opts-tier2-threshold o) (vector-ref o 26))
 (define (cli-opts-frozen-modules o) (vector-ref o 27))
+(define (cli-opts-lib-cache-dir o) (vector-ref o 28))
+(define (cli-opts-no-lib-cache? o) (vector-ref o 29))
 
 (define (cli-opts-set-ubc! o emit-path load-path)
   (vector-set! o 16 emit-path)
@@ -159,6 +161,8 @@
   (vector-set! o 25 (vector-ref cng-box 7))
   (vector-set! o 26 (vector-ref cng-box 8))
   (vector-set! o 27 (vector-ref cng-box 9))
+  (vector-set! o 28 (vector-ref cng-box 10))
+  (vector-set! o 29 (vector-ref cng-box 11))
   o)
 
 (define (cli-parse-interpreter-args args kind default-exec-mode)
@@ -179,6 +183,12 @@
                                  #f))
          (env-ucng-has? (and (string? env-ucng-cache-str) (> (string-length env-ucng-cache-str) 0)))
          (env-ucng-ok? (or (not env-ucng-has?) (cli-safe-path-str? env-ucng-cache-str)))
+         (env-lib-cache-str (get-environment-variable "PROTEUS_LIB_CACHE_DIR"))
+         (env-lib-cache-off? (and (string? env-lib-cache-str) (string=? env-lib-cache-str "off")))
+         (env-lib-cache-has? (and (string? env-lib-cache-str)
+                                  (> (string-length env-lib-cache-str) 0)
+                                  (not env-lib-cache-off?)))
+         (env-lib-cache-ok? (or (not env-lib-cache-has?) (ubc-safe-cache-dir-path? env-lib-cache-str)))
          (env-cng-tier-str (if (eq? kind 'unified)
                                (get-environment-variable "PROTEUS_CNG_TIER")
                                #f))
@@ -192,8 +202,9 @@
                          env-stack-ok?
                          #f))
          (init-ucng-cache (if (and env-ucng-has? env-ucng-ok?) env-ucng-cache-str #f))
+         (init-lib-cache (if (and env-lib-cache-has? env-lib-cache-ok?) env-lib-cache-str #f))
          (ubc-box (vector #f #f))
-         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512 'default))
+         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512 'default init-lib-cache env-lib-cache-off?))
          (mk-err
           (lambda (msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)
             (cli-make-opts 'error msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
@@ -207,6 +218,9 @@
                #f #f default-exec-mode 'default 32 #f #f #f #f))
       ((not env-ucng-ok?)
        (mk-err (string-append prog ": invalid PROTEUS_CNG_CACHE_DIR path")
+               #f #f default-exec-mode 'default 32 #f #f #f #f))
+      ((not env-lib-cache-ok?)
+       (mk-err (string-append prog ": invalid PROTEUS_LIB_CACHE_DIR path")
                #f #f default-exec-mode 'default 32 #f #f #f #f))
       ((not env-cng-tier-ok?)
        (mk-err (string-append prog ": invalid PROTEUS_CNG_TIER (expected fast|opt|auto): " env-cng-tier-str)
@@ -709,6 +723,33 @@
                   (vector-set! cng-box 6 #t)
                   (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
                         rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                 ((cli-str-starts-with? a "--lib-cache=")
+                  (let ((p (substring a 12 (string-length a))))
+                    (if (ubc-safe-cache-dir-path? p)
+                        (begin
+                          (vector-set! cng-box 10 p)
+                          (vector-set! cng-box 11 #f)
+                          (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                                rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                        (mk-err (string-append prog ": invalid --lib-cache directory path")
+                                quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))))
+                 ((string=? a "--lib-cache")
+                  (cond
+                    ((not (pair? (cdr xs)))
+                     (mk-err (string-append prog ": --lib-cache requires a directory path argument")
+                             quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))
+                    ((not (ubc-safe-cache-dir-path? (cadr xs)))
+                     (mk-err (string-append prog ": invalid --lib-cache directory path")
+                             quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))
+                    (else
+                     (vector-set! cng-box 10 (cadr xs))
+                     (vector-set! cng-box 11 #f)
+                     (loop (cddr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                           rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))))
+                 ((string=? a "--no-lib-cache")
+                  (vector-set! cng-box 11 #t)
+                  (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                        rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
                  ((string=? a "--")
                   (if (pair? (cdr xs))
                       (let ((next (cadr xs))
@@ -820,6 +861,8 @@
   (display "  --load-ucng <path>         Verify, relocate and execute precompiled .ucng slab cache\n")
   (display "  --ucng-cache <dir>         Enable content-addressed .ucng slab cache directory\n")
   (display "  --no-ucng-cache            Disable automatic .ucng slab cache (overrides PROTEUS_CNG_CACHE_DIR)\n")
+  (display "  --lib-cache <dir>          Enable per-library .ubc/.ucng cache directory (env: PROTEUS_LIB_CACHE_DIR)\n")
+  (display "  --no-lib-cache             Disable per-library .ubc/.ucng cache (overrides PROTEUS_LIB_CACHE_DIR)\n")
   (display "  --fuel <N|0|unlimited>     Limit evaluation steps (0 or unlimited disables fuel limit)\n")
   (display "  --max-stack <N>            Set VM operand stack size limit (512..1048576, default 16384)\n")
   (display "  -I <path>                  Prepend directory to load/include search path\n")
@@ -855,6 +898,8 @@
   (display "  --load-ucng <path>         Verify, relocate and execute precompiled .ucng slab cache\n")
   (display "  --ucng-cache <dir>         Enable content-addressed .ucng slab cache directory\n")
   (display "  --no-ucng-cache            Disable automatic .ucng slab cache (overrides PROTEUS_CNG_CACHE_DIR)\n")
+  (display "  --lib-cache <dir>          Enable per-library .ubc/.ucng cache directory (env: PROTEUS_LIB_CACHE_DIR)\n")
+  (display "  --no-lib-cache             Disable per-library .ubc/.ucng cache (overrides PROTEUS_LIB_CACHE_DIR)\n")
   (display "  --tier1-threshold <N>      Set Tier-0 VM -> Tier-1 CNG promotion threshold (default 32)\n")
   (display "  --tier2-threshold <N>      Set Tier-1 -> Tier-2 Opt CNG promotion threshold (default 512)\n")
   (display "  --cng-tier=fast|opt|auto   Select CNG codegen tier (default auto: fast baseline + opt Tier-2)\n")

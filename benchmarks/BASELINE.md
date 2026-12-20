@@ -837,4 +837,39 @@ graph TD
   - `make test_gen_lib_registry test_library_search_path test_proteus_workbench_libs test_tiered_tier1_srfi_promotion test_m2_concurrent_http test_m2_multiworker_http test_eval_fallback_and_fuel`: 全 PASS。
   - `./bootstrap.sh`: `stage2-modular == stage3-modular`（SHA-256 `ec2604b05b759994eb7e024b39924ca92af332ff9c2c8d53c1f444831dbc5ad8`）。
   - `make test_fast`: PASS / `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS** / `make test_r7rs_jit_cng`: **923/923 × 4** + `#1063` 4/4 PASS。
-  - 注記: `#1149` 以前の `bin/proteus-vm` / `bin/proteus` は `tcp_impl.scm`・`http_impl.scm` を AOT x86-64 で静的埋め込みしていた。分離後は `vm` が純バイトコード、`tiered` がバイトコード＋Tier-1 JIT、`cng` が whole-module W^X スラブで実行する。コールド起動（特に `cng` の `169.61 ms` および `vm`/`tiered` の `8.5–12.4 ms`）と AOT 分割リンクは後続の [Issue #1150](../docs/issues/1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md)（`.ubc`/`.ucng` キャッシュ）にて解消予定。
+  - 注記: `#1149` 以前の `bin/proteus-vm` / `bin/proteus` は `tcp_impl.scm`・`http_impl.scm` を AOT x86-64 で静的埋め込みしていた。分離後は `vm` が純バイトコード、`tiered` がバイトコード＋Tier-1 JIT、`cng` が whole-module W^X スラブで実行する。コールド起動（特に `cng` の `169.61 ms` および `vm`/`tiered` の `8.5–12.4 ms`）と AOT 分割リンクは後続の [Issue #1150](../docs/issues/closed/1000-1499/1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md)（`.ubc`/`.ucng` キャッシュ）にて解消済み。
+
+### Issue #1150 完了後再計測（外部ライブラリ `.ubc`/`.ucng` キャッシュ ＆ AOT 分割 `.o` リンク — `2026-12-20`）
+
+- **対象 Issue**: [Issue #1150](../docs/issues/closed/1000-1499/1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md)
+- **主な変更箇所**:
+  - [src/vm/ubc_cache.scm](../src/vm/ubc_cache.scm)（新規）: 59-bit fixnum インライン `syntax-rules` SHA-256、`*ubc-sha256-hook*` / `ubc-set-sha256-hook!`、コンパクトバイナリ形式 `UBCLIB02`（84 B 固定ヘッダ + 境界チェック付きバイナリコーデック、全ペイロード SHA-256 先行検証）、CWE-22/59/377 アトミック読み書き、`ubc-make-lib-cache-hooks`。
+  - [lib/core/eval.scm](../lib/core/eval.scm): `*eval-library-cache-hooks*`・`%eval-set-library-cache-hooks!`・`*eval-loaded-lib-keys*` を追加し、ヒット時の `include` パース＆コンパイル完全スキップを実現。
+  - [src/driver/cli_common.scm](../src/driver/cli_common.scm) / [src/driver/vm_main.scm](../src/driver/vm_main.scm): `PROTEUS_LIB_CACHE_DIR`・`--lib-cache`・`--no-lib-cache` 追加（`..`/NUL 拒否、`"off"` 無効化）。
+  - [src/driver/ucng_cache.scm](../src/driver/ucng_cache.scm) / [src/driver/jit.scm](../src/driver/jit.scm): `ucng-collect-include-deps` の外部 `.sld`＋推移的 `include` 収集拡張、`run-cng-execute-opts` 外部インポート経路への `.ucng` 自動キャッシュ接続、`tiered` 向けネイティブ `ucng-sha256-bytevector` フック接続。
+  - [mk/build.mk](../mk/build.mk): `src/vm/ubc_cache.scm` 編入、および `test_split_link` への最小カーネル `build/proteus_kernel_stdlib_gc.o`＋ライブラリ別 `.o`/`.sbi` 分割リンク検証追加。
+- **コールド vs ウォーム起動時間比較（5 回試行中央値、`(import (scheme base) (proteus net tcp) (proteus net http))`）**:
+
+| Mode | Cold (`--no-lib-cache`) | S 式 `.ubc` v1 (途中計測) | Final Warm (`PROTEUS_LIB_CACHE_DIR`) | 改善倍率 / 備考 |
+| :--- | ---: | ---: | ---: | :--- |
+| **`cng`** | 204.96 ms | 25.00 ms | **31.55 ms**（静穏時 **23.39–25.00 ms**） | **`compile-ms=0 ucng-cache=hit`（約 6.5–8.1× 高速化）**, `.ucng` 1 件 `182,909 B` |
+| **`tiered`** | 14.07 ms | 126.62 ms | **12.27 ms** | **コールド比 -12.8% / v1 比 10.3× 高速化**（`ucng-sha256-bytevector` フック有効）, `UBCLIB02` 2 件 `[53,216, 50,860] B` |
+| **`vm`** | 9.46 ms | 125.01 ms | **27.81 ms**（静穏時 **16.44–19.33 ms**） | **v1 比 4.5–7.6× 高速化**（Pure-Scheme SHA-256 の `quotient`/`idiv` コスト支配、下記注記） |
+| **`trace`** | 11.24 ms | — | 11.59 ms | キャッシュ非対象（不変） |
+| **`eval`** | 16.95 ms | — | 10.97 ms | キャッシュ非対象（不変） |
+
+  - 注記: `proteus-vm`（AOT スタンドアロン VM）はコンパイラ非搭載のため Pure-Scheme FIPS 180-4 SHA-256 を維持している。`src/lir/129_lir_primitives.scm` で `bitwise-arithmetic-shift` が未インラインのため、約 144 KB の検証で約 200 万回の `idiv`（`quotient`）が走り、小規模（38 KB）ライブラリではコールドコンパイル（`9.46 ms`）が上回る。一方 `proteus --mode=tiered` は既存ネイティブ SHA-NI/スカラアクセラレータをフックで共用してコールド比 `-12.8%`、`proteus-cng` は `.ucng` により `6.5–8.1×` の大幅短縮を達成した。`proteus-vm` の `sar` 命令インライン化は後続課題とする。
+- **AOT 最小カーネル＋ライブラリ別 `.o`/`.sbi` 分割リンク比較（`make test_split_link`）**:
+
+| Binary | リンク構成 | バイナリサイズ | 差分 | 実行出力 |
+| :--- | :--- | ---: | ---: | :--- |
+| **`build/test_split_mono_app`** | 一括 `build/proteus_stdlib_gc.o` | 2,343,800 B | — | `SPLIT-OK:126` |
+| **`build/test_split_lib_app`** | **`build/proteus_kernel_stdlib_gc.o`** + `lib_a.o` + `lib_b.o` + `app.o` | **1,203,152 B** | **-1,140,648 B (-48.7%)** | `SPLIT-OK:126`（完全一致） |
+
+- **品質ゲートサマリー**:
+  - `make test_split_link`: **PASS**（2-split + 最小カーネル分割リンク `-48.7%`）。
+  - `make test_lib_cache_and_split_aot`: **PASS**（`vm`/`tiered` 選択的無効化、`cng` miss→hit→stale→hit、1 ビット反転拒否、CWE-22 `..` / CWE-59 シンボリックリンク拒否、`--no-lib-cache` 0 ファイル、`PROTEUS_LIB_PATH` 切替 0 誤ヒット）。
+  - `make test_ucng_cache`: **49/49 PASS** / `make test_proteus_net_libs`: **PASS**（5 モード + AOT + 3 サーバ×5 モード + `nm=0` + ホットリロード）。
+  - `make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability verify_compiler_kernel_boundary check_scheme_no_diff test_library_search_path test_gen_lib_registry test_proteus_workbench_libs`: 全 **PASS**（516 ファイル, 27 テスト, 168 `.sld` + 66 `.scm`, `0 diff`, `test_gen_lib_registry` 42/42）。
+  - `./bootstrap.sh`: **PASS**（`stage2-modular == stage3-modular`, SHA-256 `ec2604b05b759994eb7e024b39924ca92af332ff9c2c8d53c1f444831dbc5ad8`）。
+  - `make test_fast`: **PASS** / `make test_verify_regression`: **73/73 PASS** / `make test_r7rs_aot`: **923/923 PASS**（17.66s）/ `make test_r7rs_jit_cng`: **923/923 × 4** + `#1063` 4/4 **PASS**。

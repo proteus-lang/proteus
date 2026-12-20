@@ -21,6 +21,10 @@
                  (vm-apply-closure proc args glob-env (cons fuel '()))
                  (error "proteus-vm: not a procedure" proc))))
           (%eval-set-library-finalize-hook! vm-bind-env-closures!)
+          (let ((lcache (ubc-get-lib-cache-dir)))
+            (if lcache
+                (%eval-set-library-cache-hooks! (ubc-make-lib-cache-hooks lcache fuel))
+                (%eval-set-library-cache-hooks! #f)))
           (%eval-set-library-body-eval-hook!
            (lambda (lib-forms lib-env)
              (let loop ((fs (%vm-flatten-top-begins lib-forms)) (last-v (if #f #f)))
@@ -37,6 +41,7 @@
                              (loop (cdr fs) v)))))))))))
     (let ((res
            (guard (ex (else
+                       (%eval-set-library-cache-hooks! #f)
                        (%eval-set-library-finalize-hook! #f)
                        (%eval-set-library-body-eval-hook! #f)
                        (%eval-set-foreign-apply-hook! #f)
@@ -59,6 +64,7 @@
                                                 (vm-run (cadr compiled) glob-env fuel)
                                                 (eval f glob-env))))
                                      (loop (cdr fs) v))))))))))))
+      (%eval-set-library-cache-hooks! #f)
       (%eval-set-library-finalize-hook! #f)
       (%eval-set-library-body-eval-hook! #f)
       (%eval-set-foreign-apply-hook! #f)
@@ -88,6 +94,10 @@
        (if max-stack
            (vm-set-max-stack-size! max-stack))
        (cli-apply-runtime-env! parsed)
+       (ubc-set-lib-cache-dir!
+        (if (cli-opts-no-lib-cache? parsed)
+            #f
+            (cli-opts-lib-cache-dir parsed)))
        (let* ((action-forms
                (cli-collect-action-forms (cli-opts-actions parsed) %vm-read-all-from-port "proteus-vm"))
               (main-forms

@@ -1378,10 +1378,15 @@
                     (frontend-env-seed-macros! (%cng-session-fenv sess) *cng-aot-stdlib-macros*)
                     #f))
          (t0 (%cng-realtime-us))
-         (out (guard (ex (else
-                          (cng-close-session! sess)
-                          (raise ex)))
-                (cng-compile-whole-module-slab-with-relocs sess flat-forms)))
+         (out (begin
+                (set-helpers-extra-baked-library-pred! %cng-r7rs-small-builtin-import?)
+                (guard (ex (else
+                            (set-helpers-extra-baked-library-pred! #f)
+                            (cng-close-session! sess)
+                            (raise ex)))
+                  (let ((r (cng-compile-whole-module-slab-with-relocs sess flat-forms)))
+                    (set-helpers-extra-baked-library-pred! #f)
+                    r))))
          (t1 (%cng-realtime-us)))
     (if (and (pair? out) (eq? (car out) '%cng-error))
         (%cng-abort-whole-module-error! sess out)
@@ -1899,6 +1904,7 @@
             ((code) (emit-stats!) (flush-output-port) (exit code)))))
     (let ((eval-res
            (guard (ex (else
+                       (%eval-set-library-cache-hooks! #f)
                        (%eval-set-library-finalize-hook! #f)
                        (%eval-set-library-body-eval-hook! #f)
                        (%eval-set-foreign-apply-hook! #f)
@@ -1923,6 +1929,10 @@
                             (vm-apply-closure proc args glob-env (cons vm-fuel '()))
                             (error "proteus: not a procedure" proc))))
                      (%eval-set-library-finalize-hook! vm-bind-env-closures!)
+                     (let ((lcache (ubc-get-lib-cache-dir)))
+                       (if lcache
+                           (%eval-set-library-cache-hooks! (ubc-make-lib-cache-hooks lcache vm-fuel))
+                           (%eval-set-library-cache-hooks! #f)))
                      (%eval-set-library-body-eval-hook!
                       (lambda (lib-forms lib-env)
                         (let loop ((fs (%tiered-flatten-begins lib-forms)) (last-v (if #f #f)))
@@ -1952,6 +1962,7 @@
                                                 (vm-run (cadr compiled) glob-env vm-fuel)
                                                 (eval f glob-env))))
                                      (loop (cdr fs) v)))))))))))))
+      (%eval-set-library-cache-hooks! #f)
       (%eval-set-library-finalize-hook! #f)
       (%eval-set-library-body-eval-hook! #f)
       (%eval-set-foreign-apply-hook! #f)
@@ -2047,12 +2058,17 @@
          (load-ucng (cli-opts-load-ucng parsed))
          (ucng-cache-dir (cli-opts-ucng-cache-dir parsed))
          (no-ucng-cache? (cli-opts-no-ucng-cache? parsed))
+         (lib-cache-dir (cli-opts-lib-cache-dir parsed))
+         (no-lib-cache? (cli-opts-no-lib-cache? parsed))
          (cng-tier-opt (cli-opts-cng-tier parsed))
          (tier2-threshold (cli-opts-tier2-threshold parsed))
          (eff-cng-tier (if (eq? cng-tier-opt 'opt) 'opt 'fast))
-         (eff-ucng-cache (if no-ucng-cache? #f ucng-cache-dir))
+         (eff-lib-cache (if no-lib-cache? #f lib-cache-dir))
+         (eff-ucng-cache (if (or no-ucng-cache? no-lib-cache?) #f (or ucng-cache-dir eff-lib-cache)))
          (ssot-fuel (if (eq? fuel-limit 'default) #f fuel-limit)))
     (set-cng-compile-tier! eff-cng-tier)
+    (ubc-set-lib-cache-dir! eff-lib-cache)
+    (ubc-set-sha256-hook! ucng-sha256-bytevector)
     (cond
       ((eq? input-mode 'help)
        (cli-print-unified-help))
@@ -2096,13 +2112,17 @@
                       (run-cng-whole-module-with-prep!
                        sess compiled comp-us print-result? show-stats? "load"))))))
          ((and eff-ucng-cache
-               (or cng-whole? cng-batch)
+               (or cng-whole? cng-batch (eq? exec-mode 'cng))
                (eq? input-mode 'file)
                (null? (cli-opts-actions parsed))
                (not emit-ucng)
                (not emit-ubc)
                (not load-ubc))
-          (let* ((sres (ucng-compute-source-key-sha256-file-with-tier target (features) eff-cng-tier)))
+          (let* ((env-lp (get-environment-variable "PROTEUS_LIB_PATH"))
+                 (cache-feats (cons (if (proteus-frozen-modules?) '%frozen-on '%frozen-off)
+                                    (cons (string->symbol (string-append "%lp=" (if (string? env-lp) env-lp "")))
+                                          (features))))
+                 (sres (ucng-compute-source-key-sha256-file-with-tier target cache-feats eff-cng-tier)))
             (if (not (eq? (car sres) 'ok))
                 (let ((forms (%cng-read-main-forms input-mode target #f)))
                   (cond
@@ -2114,8 +2134,10 @@
                      (run-aot-compile forms))
                     (cng-batch
                      (run-cng-batch-execute forms cng-batch cng-jobs (if (string? target) target "proteus-cng") show-stats?))
+                    (cng-whole?
+                     (run-cng-whole-module-execute forms print-result? show-stats?))
                     (else
-                     (run-cng-whole-module-execute forms print-result? show-stats?))))
+                     (run-cng-execute forms print-result? show-stats?))))
                 (let ((src-sha (cdr sres)))
                   (%cng-prepare-session-runtime!)
                   (let* ((abi-fp (ucng-host-abi-fingerprint))
@@ -2132,8 +2154,13 @@
                               (run-cng-batch-with-prep!
                                sess compiled comp-us (%cng-load-batch-jobs cng-batch)
                                cng-jobs (if (string? target) target "proteus-cng") show-stats? "hit")
-                              (run-cng-whole-module-with-prep!
-                               sess compiled comp-us print-result? show-stats? "hit")))
+                              (let ((rc (guard (ex (else
+                                                    (cng-set-host-heap-hooks! #f)
+                                                    (raise ex)))
+                                          (run-cng-whole-module-with-prep!
+                                           sess compiled comp-us print-result? show-stats? "hit"))))
+                                (cng-set-host-heap-hooks! #f)
+                                rc)))
                         (let* ((cache-status (if (eq? (car lres) 'stale) "stale" "miss"))
                                (forms (%cng-read-main-forms input-mode target #f)))
                           (cond
@@ -2143,7 +2170,7 @@
                              0)
                             ((is-compile-request? forms)
                              (run-aot-compile forms))
-                            (else
+                            ((or cng-whole? cng-batch (%cng-has-ext-import-for-whole-module? forms))
                              (let* ((prep (%cng-init-whole-module-session-with-relocs forms))
                                     (sess (car prep))
                                     (compiled (cadr prep))
@@ -2154,8 +2181,16 @@
                                    (run-cng-batch-with-prep!
                                     sess compiled comp-us (%cng-load-batch-jobs cng-batch)
                                     cng-jobs (if (string? target) target "proteus-cng") show-stats? cache-status)
-                                   (run-cng-whole-module-with-prep!
-                                    sess compiled comp-us print-result? show-stats? cache-status))))))))))))
+                                   (let ((rc (guard (ex (else
+                                                         (cng-set-host-heap-hooks! #f)
+                                                         (raise ex)))
+                                               (run-cng-whole-module-with-prep!
+                                                sess compiled comp-us print-result? show-stats? cache-status))))
+                                     (cng-set-host-heap-hooks! #f)
+                                     rc))))
+                            (else
+                             (cng-set-host-heap-hooks! #f)
+                             (run-cng-execute forms print-result? show-stats?))))))))))
          (else
           (let* ((action-forms
                   (cli-collect-action-forms (cli-opts-actions parsed) read-all-forms-from-port "proteus"))

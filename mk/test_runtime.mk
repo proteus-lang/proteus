@@ -1600,3 +1600,8 @@ test_library_search_path: bin/proteus bin/proteus-cng bin/proteus-vm build/prote
 	echo "  [PASS] AOT -> PASS"
 	@bash tests/runtime/test_library_search_path_e2e.sh
 	@echo "PASS: test_library_search_path"
+
+test_lib_cache_and_split_aot: bin/proteus bin/proteus-cng bin/proteus-vm test_split_link
+	@echo "=== Running Per-Library .ubc/.ucng Cache & Security E2E Suite (#1150) ==="
+	$(PYTHON) tests/runtime/test_lib_cache_and_split_aot.py
+	@echo "PASS: test_lib_cache_and_split_aot"
