@@ -31,7 +31,7 @@
 | ディレクトリ / ファイル | レイヤー | 依存ライブラリ | 概要 |
 | :--- | :--- | :--- | :--- |
 | [dsl/mini_rules/](dsl/mini_rules/) | **DSL / Workbench** | `(scheme base)`, `(proteus workbench)` | HTTP/TCP 整数フィルタ判定ルール DSL（`rules.peg` / `rules_interp.scm` / `sample.rules`） |
-| [export/](export/) | **C ABI / FFI Export** | `(define-export ...)` | `--target=c-lib` / `--target=shared` による Python / Go / Rust FFI テンプレート |
+| [export/](export/) | **C ABI / FFI Export** | `(define-export ...)` | `--target=c-lib` / `--target=shared` / `--target=wasm-via-c` による Python / Go / Rust / ブラウザ Wasm32 テンプレート |
 | [synapse/embedded_data_plane_dsl.scm](synapse/embedded_data_plane_dsl.scm) | **Synapse / Zero-libc** | `(define-data-plane ...)` | `--enable-synapse-planes` によるアフィン検証・GC 0・Fuel 有界停止組み込み DSL |
 
 ---

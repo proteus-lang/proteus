@@ -322,7 +322,8 @@
   (run-pass-pipeline forms verify-mode trace-mode))
 
 (define (compile-backend lir-ast target gc-mode)
-  (let* ((c-lib-target? (or (eq? target 'c-lib) (eq? target 'shared)))
+  (let* ((c-lib-target? (or (eq? target 'c-lib) (eq? target 'shared)
+                            (eq? target 'wasm-via-c) (eq? target 'wasm32-via-c)))
          (c-target? (or c-lib-target?
                         (eq? target 'c) (eq? target 'c-windows) (eq? target 'c-win)
                         (eq? target 'c-macos) (eq? target 'c-darwin) (eq? target 'c-apple)))
@@ -517,7 +518,7 @@
   (display "  --ld                  Static linker: link multiple ELF64 objects (.o) into executable\n")
   (display "  --target-elf          Emit standalone ELF64 static executable directly\n")
   (display "  -g                    Generate minimal DWARF debug information for GDB / perf\n")
-  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, aarch64, lir, sbi)\n")
+  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, wasm-via-c, aarch64, lir, sbi)\n")
   (display "  --emit-pch            Emit Precompiled Header (.sbi v2) snapshot for parsed forms\n")
   (display "  -include-pch <file>   Load Precompiled Header (.sbi v2) or legacy .sbi snapshot\n")
   (display "  -O0, -O1, -O2         Optimization level (0: minimal, 1: standard, 2: aggressive)\n")
@@ -1235,6 +1236,7 @@
        ((string-ends-with? cli-out-file ".sbi") 'sbi)
        ((string-ends-with? cli-out-file ".so") 'shared)
        ((string-ends-with? cli-out-file ".dylib") 'shared)
+       ((string-ends-with? cli-out-file ".wasm") 'wasm-via-c)
        ((string-ends-with? cli-out-file ".c") 'c)
        (else 'elf)))
     (else directive-target)))
@@ -1259,8 +1261,9 @@
 (define (%driver-export-stem out-path)
   (let* ((s1 (%driver-strip-suffix out-path ".dylib"))
          (s2 (%driver-strip-suffix s1 ".so"))
-         (s3 (%driver-strip-suffix s2 ".c")))
-    s3))
+         (s3 (%driver-strip-suffix s2 ".wasm"))
+         (s4 (%driver-strip-suffix s3 ".c")))
+    s4))
 
 (define (%driver-derive-export-mod-name cli-mod out-path)
   (if (and (string? cli-mod) (> (string-length cli-mod) 0))
@@ -1293,6 +1296,22 @@
       ((file-readable? "/usr/bin/cc") "/usr/bin/cc")
       ((file-readable? "/usr/bin/clang") "/usr/bin/clang")
       (else "cc"))))
+
+(define (%driver-find-wasm-clang)
+  (let ((env-cc (sys-getenv "PROTEUS_WASM_CC")))
+    (cond
+      ((and (string? env-cc) (> (string-length env-cc) 0) (file-readable? env-cc)) env-cc)
+      ((file-readable? "/usr/bin/clang") "/usr/bin/clang")
+      ((file-readable? "/usr/local/bin/clang") "/usr/local/bin/clang")
+      (else "clang"))))
+
+(define (%driver-find-wasm-ld)
+  (let ((env-ld (sys-getenv "PROTEUS_WASM_LD")))
+    (cond
+      ((and (string? env-ld) (> (string-length env-ld) 0) (file-readable? env-ld)) env-ld)
+      ((file-readable? "/usr/bin/wasm-ld") "/usr/bin/wasm-ld")
+      ((file-readable? "/usr/local/bin/wasm-ld") "/usr/local/bin/wasm-ld")
+      (else #f))))
 
 (define (%driver-extract-define-export-forms forms)
   (let ((specs-box (cons '() '()))
@@ -1373,6 +1392,7 @@
   (set-car! *compiler-in-error* #f)
   (set-car! *cli-active-output-file* #f)
   (disable-c-lib-mode!)
+  (disable-c-wasm-mode!)
   (disable-synapse-planes!)
   (set-c-export-specs! '())
   (set-c-export-module-name! "proteus_mod")
@@ -1795,10 +1815,12 @@
                             (register-source-file! src-name)
                             (rewrap-forms-with-locs (caddr actual-directives)))
                           (caddr actual-directives)))
-         (c-lib-target? (or (eq? target 'c-lib) (eq? target 'shared)))
+         (wasm-via-c? (or (eq? target 'wasm-via-c) (eq? target 'wasm32-via-c)))
+         (c-lib-target? (or wasm-via-c? (eq? target 'c-lib) (eq? target 'shared)))
          (forms-pre (if c-lib-target?
                         (begin
                           (enable-c-lib-mode!)
+                          (if wasm-via-c? (enable-c-wasm-mode!))
                           (set-c-export-module-name! (%driver-derive-export-mod-name cli-module-name cli-out-file))
                           (%driver-extract-define-export-forms raw-forms))
                         raw-forms))
@@ -1898,21 +1920,24 @@
                     (elf64-write-binary-file! cli-out-file obj-bv)
                     (if (pipeline-time-passes?)
                         (print-pass-timing-report))))
-                 ((or (eq? target 'c-lib) (eq? target 'shared))
+                 ((or (eq? target 'c-lib) (eq? target 'shared)
+                      (eq? target 'wasm-via-c) (eq? target 'wasm32-via-c))
                   (if (or (not cli-out-file) (string=? cli-out-file "-"))
                       (begin
-                        (display-stderr "proteus: error: --target=c-lib/shared requires -o <output>\n")
+                        (display-stderr "proteus: error: --target=c-lib/shared/wasm-via-c requires -o <output>\n")
                         (compiler-abort-and-cleanup! 1)))
                   (if (not (diagnostic-safe-output-path? cli-out-file))
                       (begin
                         (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " cli-out-file "\n"))
                         (compiler-abort-and-cleanup! 1)))
-                  (let* ((stem (%driver-export-stem cli-out-file))
+                  (let* ((is-wasm? (or (eq? target 'wasm-via-c) (eq? target 'wasm32-via-c)))
+                         (stem (%driver-export-stem cli-out-file))
                          (c-path (if (eq? target 'c-lib)
                                      (if (string-ends-with? cli-out-file ".c")
                                          cli-out-file
                                          (string-append stem ".c"))
                                      (string-append cli-out-file ".tmp.c")))
+                         (obj-path (string-append cli-out-file ".tmp.o"))
                          (h-path (string-append stem ".h"))
                          (mod-name (c-export-module-name))
                          (hdr-str (emit-c-export-header-string mod-name (c-export-specs))))
@@ -1926,17 +1951,48 @@
                       (sys-close out-fd)
                       (compile-backend lir target gc-mode)
                       (flush-output-port))
-                    (if (eq? target 'shared)
-                        (let* ((cc-bin (%driver-find-host-cc))
-                               (rc (process-exec
-                                    (list cc-bin "-fPIC" "-shared" "-fvisibility=hidden"
-                                          "-O2" "-std=c99" "-o" cli-out-file c-path "-lm"))))
-                          (guard (e (else #f)) (delete-file c-path))
-                          (if (not (= rc 0))
-                              (begin
-                                (display-stderr (string-append "proteus: error: shared library build failed (cc rc="
-                                                               (number->string rc) ")\n"))
-                                (compiler-abort-and-cleanup! 1)))))
+                    (cond
+                      ((eq? target 'shared)
+                       (let* ((cc-bin (%driver-find-host-cc))
+                              (rc (process-exec
+                                   (list cc-bin "-fPIC" "-shared" "-fvisibility=hidden"
+                                         "-O2" "-std=c99" "-o" cli-out-file c-path "-lm"))))
+                         (guard (e (else #f)) (delete-file c-path))
+                         (if (not (= rc 0))
+                             (begin
+                               (display-stderr (string-append "proteus: error: shared library build failed (cc rc="
+                                                              (number->string rc) ")\n"))
+                               (compiler-abort-and-cleanup! 1)))))
+                      (is-wasm?
+                       (let* ((clang-bin (%driver-find-wasm-clang))
+                              (rc (process-exec
+                                   (list clang-bin "--target=wasm32-unknown-unknown"
+                                         "-ffreestanding" "-fno-builtin" "-O2"
+                                         "-Wall" "-Wextra" "-Werror"
+                                         "-c" c-path "-o" obj-path))))
+                         (if (not (= rc 0))
+                             (begin
+                               (guard (e (else #f)) (delete-file c-path))
+                               (guard (e (else #f)) (delete-file obj-path))
+                               (display-stderr (string-append "proteus: error: wasm32 C99 compile failed (clang rc="
+                                                              (number->string rc) ")\n"))
+                               (compiler-abort-and-cleanup! 1)))
+                         (let ((wasm-ld-bin (%driver-find-wasm-ld)))
+                           (if wasm-ld-bin
+                               (let ((lrc (process-exec
+                                           (list wasm-ld-bin "--no-entry" "--export-dynamic"
+                                                 "--export-memory" "-o" cli-out-file obj-path))))
+                                 (guard (e (else #f)) (delete-file c-path))
+                                 (guard (e (else #f)) (delete-file obj-path))
+                                 (if (not (= lrc 0))
+                                     (begin
+                                       (display-stderr (string-append "proteus: error: wasm-ld failed (rc="
+                                                                      (number->string lrc) ")\n"))
+                                       (compiler-abort-and-cleanup! 1))))
+                               (begin
+                                 (wasm-link-object-file! obj-path cli-out-file)
+                                 (guard (e (else #f)) (delete-file c-path))
+                                 (guard (e (else #f)) (delete-file obj-path))))))))
                     (if (pipeline-time-passes?)
                         (print-pass-timing-report))))
                  (else

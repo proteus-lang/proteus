@@ -19,4 +19,5 @@ make test_c_lib_ffi_e2e
 - [python/test_ffi.py](python/test_ffi.py): Python `ctypes` + `ThreadPoolExecutor`
 - [go/main.go](go/main.go): Go `cgo` + `sync.WaitGroup`
 - [rust/main.rs](rust/main.rs): Rust `extern "C"` + `std::thread`
+- [wasm/](wasm/): WebAssembly (Wasm32) ブラウザ対話デモ `index.html`・`test_wasm.mjs`・`test_wasi.mjs`（`--target=wasm-via-c`, Issue #1140）
 - 設計仕様: [DSN-33-14](../../docs/designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Proteus Wasm32 Browser Demo (Issue #1140)</title>
+  <style>
+    :root { color-scheme: dark light; font-family: system-ui, -apple-system, sans-serif; }
+    body { max-width: 760px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.5; }
+    h1 { margin-bottom: 0.25rem; }
+    .sub { color: #666; margin-top: 0; }
+    .card { border: 1px solid #8884; border-radius: 10px; padding: 1rem 1.25rem; margin: 1rem 0; }
+    label { display: inline-block; margin-right: 0.75rem; margin-bottom: 0.5rem; }
+    input, select, button { font-size: 1rem; padding: 0.35rem 0.6rem; border-radius: 6px; border: 1px solid #8886; }
+    button { cursor: pointer; font-weight: 600; }
+    pre { background: #111; color: #b9f6ca; padding: 0.85rem; border-radius: 8px; overflow-x: auto; min-height: 3rem; }
+  </style>
+</head>
+<body>
+  <h1>Proteus Wasm32 Browser Demo</h1>
+  <p class="sub">Zero-libc WebAssembly module compiled via <code>proteus export --target=wasm-via-c</code> (Issue #1140)</p>
+
+  <div class="card">
+    <p><strong>Module status:</strong> <span id="status">Loading libdiscount.wasm...</span></p>
+    <p><strong>External imports:</strong> <span id="imports">-</span></p>
+  </div>
+
+  <div class="card">
+    <h2>1. Scalar: <code>discount_eval_discount(ctx, tier, amount)</code></h2>
+    <label>Tier
+      <select id="tier">
+        <option value="0">0 (Standard: 0%)</option>
+        <option value="1">1 (Silver: 10%)</option>
+        <option value="2" selected>2 (Gold: 20%)</option>
+      </select>
+    </label>
+    <label>Amount <input id="amount" type="number" value="1000" /></label>
+    <button id="btn-eval">Evaluate</button>
+    <pre id="out-eval">-</pre>
+  </div>
+
+  <div class="card">
+    <h2>2. Bytes Slice &amp; Echo: <code>discount_checksum_bytes</code> / <code>discount_echo_bytes</code></h2>
+    <label>Payload <input id="payload" type="text" value="proteus-browser-wasm" size="28" /></label>
+    <button id="btn-bytes">Run Checksum + Echo</button>
+    <pre id="out-bytes">-</pre>
+  </div>
+
+  <div class="card">
+    <h2>3. Boundary Safety Checks (CWE-125/400/787)</h2>
+    <button id="btn-bounds">Verify NULL / BUFFER_TOO_SMALL / FUEL_EXHAUSTED</button>
+    <pre id="out-bounds">-</pre>
+  </div>
+
+  <script type="module">
+    const statusEl = document.getElementById("status");
+    const importsEl = document.getElementById("imports");
+    const outEval = document.getElementById("out-eval");
+    const outBytes = document.getElementById("out-bytes");
+    const outBounds = document.getElementById("out-bounds");
+
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+
+    async function loadWasm() {
+      const resp = await fetch("./libdiscount.wasm");
+      const bytes = await resp.arrayBuffer();
+      const mod = await WebAssembly.compile(bytes);
+      const imps = WebAssembly.Module.imports(mod);
+      importsEl.textContent = imps.length === 0 ? "0 (zero libc / standalone)" : JSON.stringify(imps);
+      const inst = await WebAssembly.instantiate(mod, {});
+      const ex = inst.exports;
+      const ctx = ex.discount_ctx_create(65536, 1000n);
+      if (!ctx) throw new Error("discount_ctx_create returned NULL");
+      statusEl.textContent = `Ready (${bytes.byteLength} bytes, ctx=${ctx})`;
+      return { ex, ctx };
+    }
+
+    const { ex, ctx } = await loadWasm().catch((err) => {
+      statusEl.textContent = `Error: ${err.message}`;
+      throw err;
+    });
+
+    document.getElementById("btn-eval").addEventListener("click", () => {
+      ex.discount_ctx_reset(ctx);
+      const tier = BigInt(document.getElementById("tier").value);
+      const amount = BigInt(document.getElementById("amount").value);
+      const res = ex.discount_eval_discount(ctx, tier, amount);
+      outEval.textContent = `discount_eval_discount(ctx, ${tier}, ${amount}) = ${res}`;
+    });
+
+    document.getElementById("btn-bytes").addEventListener("click", () => {
+      ex.discount_wasm_reset();
+      const c = ex.discount_ctx_create(65536, 1000n);
+      const raw = encoder.encode(document.getElementById("payload").value);
+      const inPtr = ex.discount_wasm_alloc(raw.length || 1);
+      const outPtr = ex.discount_wasm_alloc(256);
+      const outLenPtr = ex.discount_wasm_alloc(8);
+      const memU8 = new Uint8Array(ex.memory.buffer);
+      memU8.set(raw, inPtr);
+      const sum = ex.discount_checksum_bytes(c, inPtr, raw.length);
+      const rc = ex.discount_echo_bytes(c, inPtr, raw.length, outPtr, 256, outLenPtr);
+      const dv = new DataView(ex.memory.buffer);
+      const rlen = dv.getUint32(outLenPtr, true);
+      const echoed = decoder.decode(new Uint8Array(ex.memory.buffer, outPtr, rlen));
+      outBytes.textContent = `checksum = ${sum}\necho rc  = ${rc}\necho len = ${rlen}\nechoed   = "${echoed}"`;
+    });
+
+    document.getElementById("btn-bounds").addEventListener("click", () => {
+      ex.discount_wasm_reset();
+      const cNull = ex.discount_eval_discount(0, 2n, 1000n);
+      const cFuel = ex.discount_ctx_create(65536, 1n);
+      const f1 = ex.discount_eval_discount(cFuel, 2n, 1000n);
+      const f2 = ex.discount_eval_discount(cFuel, 2n, 1000n);
+      const raw = encoder.encode("0123456789");
+      const inPtr = ex.discount_wasm_alloc(raw.length);
+      const outPtr = ex.discount_wasm_alloc(4);
+      const outLenPtr = ex.discount_wasm_alloc(8);
+      new Uint8Array(ex.memory.buffer).set(raw, inPtr);
+      const cSmall = ex.discount_echo_bytes(cFuel, inPtr, raw.length, outPtr, 4, outLenPtr);
+      ex.discount_ctx_reset(cFuel);
+      const cSmall2 = ex.discount_echo_bytes(cFuel, inPtr, raw.length, outPtr, 4, outLenPtr);
+      outBounds.textContent = [
+        `NULL ctx          -> ${cNull} (expected -1)`,
+        `Fuel call 1       -> ${f1} (expected 800)`,
+        `Fuel exhausted    -> ${f2} (expected -3)`,
+        `BUFFER_TOO_SMALL  -> ${cSmall2} (expected -5, after reset; prev=${cSmall})`,
+      ].join("\n");
+    });
+  </script>
+</body>
+</html>
