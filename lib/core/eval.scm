@@ -1688,15 +1688,16 @@
                         part
                         (string-append acc "/" part))))))))
 
-(define (%eval-find-library-sld lib-name)
+(define (%eval-find-library-sld-with-root lib-name)
   (let* ((rel (%eval-library-name->rel-sld lib-name))
-         (cand1 (proteus-resolve-load-path rel)))
-    (if (file-exists? cand1)
-        cand1
-        (let ((cand2 (proteus-resolve-load-path (string-append "lib/" rel))))
-          (if (file-exists? cand2)
-              cand2
-              #f)))))
+         (found1 (proteus-resolve-load-path-with-root rel)))
+    (if found1
+        found1
+        (proteus-resolve-load-path-with-root (string-append "lib/" rel)))))
+
+(define (%eval-find-library-sld lib-name)
+  (let ((found (%eval-find-library-sld-with-root lib-name)))
+    (if found (car found) #f)))
 
 (define (%eval-split-slash-segments s)
   (let ((len (string-length s)))
@@ -1741,38 +1742,57 @@
                      #f
                      (loop (+ i 1)))))))))
 
-(define (%eval-normalize-sld-include-path sld-path raw-inc)
+(define (%eval-normalize-sld-include-path-with-floor sld-path raw-inc root-floor)
   (if (not (%eval-safe-string-no-nul-or-bs? raw-inc))
       (error "define-library include: invalid include path (CWE-22)" raw-inc))
   (if (char=? (string-ref raw-inc 0) #\/)
       (error "define-library include: absolute include path rejected (CWE-22)" raw-inc))
-  (let ((base-dir (%eval-dir-of-path sld-path)))
-    (let* ((base-segs (if (= (string-length base-dir) 0) '() (%eval-split-slash-segments base-dir)))
-           (inc-segs (%eval-split-slash-segments raw-inc)))
-      (let loop ((cur (reverse base-segs)) (rem inc-segs))
-        (cond
-          ((null? rem)
-           (let ((rel-joined (%eval-join-slash-segments (reverse cur))))
-             (if (and (pair? cur) (file-exists? rel-joined))
-                 rel-joined
-                 ;; Also allow repo-root-relative paths like "lib/core/hashtable.scm" when safe
-                 (if (let has-dotdot? ((xs inc-segs))
-                       (cond ((null? xs) #f)
-                             ((or (string=? (car xs) "..") (string=? (car xs) ".")) #t)
-                             (else (has-dotdot? (cdr xs)))))
-                     (error "define-library include: path escapes root or does not exist (CWE-22)" raw-inc)
-                     (let ((root-cand (proteus-resolve-load-path raw-inc)))
-                       (if (file-exists? root-cand)
-                           root-cand
-                           (error "define-library include: cannot locate included file" raw-inc)))))))
-          ((string=? (car rem) ".")
-           (loop cur (cdr rem)))
-          ((string=? (car rem) "..")
-           (if (null? cur)
-               (error "define-library include: path traversal outside base rejected (CWE-22)" raw-inc)
-               (loop (cdr cur) (cdr rem))))
-          (else
-           (loop (cons (car rem) cur) (cdr rem))))))))
+  (let* ((base-dir (%eval-dir-of-path sld-path))
+         (is-abs? (and (> (string-length sld-path) 0)
+                       (char=? (string-ref sld-path 0) #\/)))
+         (base-segs (if (= (string-length base-dir) 0) '() (%eval-split-slash-segments base-dir)))
+         (inc-segs (%eval-split-slash-segments raw-inc))
+         (has-dot-or-dotdot?
+          (let check ((xs inc-segs))
+            (cond ((null? xs) #f)
+                  ((or (string=? (car xs) "..") (string=? (car xs) ".")) #t)
+                  (else (check (cdr xs)))))))
+    (let loop ((cur (reverse base-segs)) (rem inc-segs))
+      (cond
+        ((null? rem)
+         (let* ((joined (%eval-join-slash-segments (reverse cur)))
+                (rel-joined (if is-abs?
+                                (if (= (string-length joined) 0)
+                                    "/"
+                                    (string-append "/" joined))
+                                joined)))
+           (if (and (pair? cur) (file-exists? rel-joined))
+               rel-joined
+               (if has-dot-or-dotdot?
+                   (error "define-library include: path escapes root or does not exist (CWE-22)" raw-inc)
+                   (let ((root-cand (proteus-resolve-load-path raw-inc)))
+                     (if (file-exists? root-cand)
+                         root-cand
+                         ;; Compatibility for installed $PREFIX/lib/proteus/ where lib/ prefix is stripped
+                         (if (and (>= (string-length raw-inc) 4)
+                                  (string=? (substring raw-inc 0 4) "lib/"))
+                             (let* ((stripped (substring raw-inc 4 (string-length raw-inc)))
+                                    (stripped-cand (proteus-resolve-load-path stripped)))
+                               (if (file-exists? stripped-cand)
+                                   stripped-cand
+                                   (error "define-library include: cannot locate included file" raw-inc)))
+                             (error "define-library include: cannot locate included file" raw-inc))))))))
+        ((string=? (car rem) ".")
+         (loop cur (cdr rem)))
+        ((string=? (car rem) "..")
+         (if (<= (length cur) root-floor)
+             (error "define-library include: path traversal outside root-floor rejected (CWE-22)" raw-inc)
+             (loop (cdr cur) (cdr rem))))
+        (else
+         (loop (cons (car rem) cur) (cdr rem)))))))
+
+(define (%eval-normalize-sld-include-path sld-path raw-inc)
+  (%eval-normalize-sld-include-path-with-floor sld-path raw-inc 0))
 
 (define (%eval-read-all-forms path)
   (let ((p (open-input-file path)))
@@ -1818,10 +1838,12 @@
               (error "import: circular library dependency detected (CWE-400)" lib-name))
           (if (>= (length (car *eval-loading-libraries*)) *eval-max-import-depth*)
               (error "import: maximum import nesting depth exceeded (CWE-400)" lib-name))
-          (let ((sld-path (%eval-find-library-sld lib-name)))
-            (if (not sld-path)
+          (let ((found (%eval-find-library-sld-with-root lib-name)))
+            (if (not found)
                 (error "environment: unknown library specifier" lib-name))
-            (let ((sld-forms (%eval-read-all-forms sld-path)))
+            (let* ((sld-path (car found))
+                   (root-floor (cdr found))
+                   (sld-forms (%eval-read-all-forms sld-path)))
               (let find-lib ((fs sld-forms))
                 (cond
                   ((null? fs)
@@ -1832,69 +1854,71 @@
                         (equal? (cadar fs) lib-name))
                    (let ((decls (cddar fs))
                          (lib-env (%eval-make-library-eval-env lib-name)))
-                     (dynamic-wind
-                       (lambda ()
-                         (set-car! *eval-loading-libraries*
-                                   (cons lib-name (car *eval-loading-libraries*))))
-                       (lambda ()
-                         (let process-decls ((ds decls) (exports '()))
-                           (if (null? ds)
-                               (let ((exp-list (reverse exports)))
-                                 (let collect ((es exp-list) (out '()))
-                                   (if (null? es)
-                                       (let ((final-exports (reverse out)))
-                                         (set-car! *eval-loaded-libraries*
-                                                   (cons (cons lib-name final-exports)
-                                                         (car *eval-loaded-libraries*)))
-                                         final-exports)
-                                       (let* ((int-sym (caar es))
-                                              (ext-sym (cdar es))
-                                              (macro-tr (%r7rs-env-find-macro lib-env int-sym))
-                                              (val-cell (%r7rs-env-find-cell lib-env int-sym)))
-                                         (cond
-                                           (macro-tr
-                                            (collect (cdr es)
-                                                     (cons (cons ext-sym (list '%eval-exported-macro macro-tr))
-                                                           out)))
-                                           (val-cell
-                                            (collect (cdr es)
-                                                     (cons (cons ext-sym (cdr val-cell)) out)))
-                                           (else
-                                            (error "define-library: exported identifier is not defined" int-sym lib-name)))))))
-                               (let ((d (car ds)))
-                                 (cond
-                                   ((and (pair? d) (eq? (car d) 'export))
-                                    (process-decls (cdr ds)
-                                                   (append (reverse (%eval-parse-export-specs (cdr d))) exports)))
-                                   ((and (pair? d) (eq? (car d) 'import))
-                                    (%eval-import-sets! (cdr d) lib-env)
-                                    (process-decls (cdr ds) exports))
-                                   ((and (pair? d) (eq? (car d) 'cond-expand))
-                                    (let ((matched (%eval-expand-cond-expand (cdr d))))
-                                      (process-decls (append matched (cdr ds)) exports)))
-                                   ((and (pair? d) (eq? (car d) 'begin))
-                                    (%eval-sequence (cdr d) '() lib-env)
-                                    (process-decls (cdr ds) exports))
-                                   ((and (pair? d) (or (eq? (car d) 'include) (eq? (car d) 'include-ci)))
-                                    (let inc-loop ((paths (cdr d)))
-                                      (if (pair? paths)
-                                          (let* ((inc-path (%eval-normalize-sld-include-path sld-path (car paths)))
-                                                 (inc-forms (%eval-read-all-forms inc-path)))
-                                            (%eval-sequence inc-forms '() lib-env)
-                                            (inc-loop (cdr paths)))))
-                                    (process-decls (cdr ds) exports))
-                                   ((and (pair? d) (eq? (car d) 'include-library-declarations))
-                                    (let inc-d ((paths (cdr d)) (acc-decls '()))
-                                      (if (pair? paths)
-                                          (let* ((inc-path (%eval-normalize-sld-include-path sld-path (car paths)))
-                                                 (inc-forms (%eval-read-all-forms inc-path)))
-                                            (inc-d (cdr paths) (append acc-decls inc-forms)))
-                                          (process-decls (append acc-decls (cdr ds)) exports))))
-                                   (else
-                                    (process-decls (cdr ds) exports)))))))
-                       (lambda ()
-                         (set-car! *eval-loading-libraries*
-                                   (cdr (car *eval-loading-libraries*)))))))
+                     (set-car! *eval-loading-libraries*
+                               (cons lib-name (car *eval-loading-libraries*)))
+                     (let ((res
+                            (guard (ex (else
+                                        (set-car! *eval-loading-libraries*
+                                                  (cdr (car *eval-loading-libraries*)))
+                                        (raise ex)))
+                              (let process-decls ((ds decls) (exports '()))
+                                (if (null? ds)
+                                    (let ((exp-list (reverse exports)))
+                                      (let collect ((es exp-list) (out '()))
+                                        (if (null? es)
+                                            (let ((final-exports (reverse out)))
+                                              (set-car! *eval-loaded-libraries*
+                                                        (cons (cons lib-name final-exports)
+                                                              (car *eval-loaded-libraries*)))
+                                              final-exports)
+                                            (let* ((int-sym (caar es))
+                                                   (ext-sym (cdar es))
+                                                   (macro-tr (%r7rs-env-find-macro lib-env int-sym))
+                                                   (val-cell (%r7rs-env-find-cell lib-env int-sym)))
+                                              (cond
+                                                (macro-tr
+                                                 (collect (cdr es)
+                                                          (cons (cons ext-sym (list '%eval-exported-macro macro-tr))
+                                                                out)))
+                                                (val-cell
+                                                 (collect (cdr es)
+                                                          (cons (cons ext-sym (cdr val-cell)) out)))
+                                                (else
+                                                 (error "define-library: exported identifier is not defined" int-sym lib-name)))))))
+                                    (let ((d (car ds)))
+                                      (cond
+                                        ((and (pair? d) (eq? (car d) 'export))
+                                         (process-decls (cdr ds)
+                                                        (append (reverse (%eval-parse-export-specs (cdr d))) exports)))
+                                        ((and (pair? d) (eq? (car d) 'import))
+                                         (%eval-import-sets! (cdr d) lib-env)
+                                         (process-decls (cdr ds) exports))
+                                        ((and (pair? d) (eq? (car d) 'cond-expand))
+                                         (let ((matched (%eval-expand-cond-expand (cdr d))))
+                                           (process-decls (append matched (cdr ds)) exports)))
+                                        ((and (pair? d) (eq? (car d) 'begin))
+                                         (%eval-sequence (cdr d) '() lib-env)
+                                         (process-decls (cdr ds) exports))
+                                        ((and (pair? d) (or (eq? (car d) 'include) (eq? (car d) 'include-ci)))
+                                         (let inc-loop ((paths (cdr d)))
+                                           (if (pair? paths)
+                                               (let* ((inc-path (%eval-normalize-sld-include-path-with-floor sld-path (car paths) root-floor))
+                                                      (inc-forms (%eval-read-all-forms inc-path)))
+                                                 (%eval-sequence inc-forms '() lib-env)
+                                                 (inc-loop (cdr paths)))))
+                                         (process-decls (cdr ds) exports))
+                                        ((and (pair? d) (eq? (car d) 'include-library-declarations))
+                                         (let inc-d ((paths (cdr d)) (acc-decls '()))
+                                           (if (pair? paths)
+                                               (let* ((inc-path (%eval-normalize-sld-include-path-with-floor sld-path (car paths) root-floor))
+                                                      (inc-forms (%eval-read-all-forms inc-path)))
+                                                 (inc-d (cdr paths) (append acc-decls inc-forms)))
+                                               (process-decls (append acc-decls (cdr ds)) exports))))
+                                        (else
+                                         (process-decls (cdr ds) exports)))))))))
+                       (set-car! *eval-loading-libraries*
+                                 (cdr (car *eval-loading-libraries*)))
+                       res)))
                   (else
                    (find-lib (cdr fs)))))))))))
 
@@ -1932,6 +1956,9 @@
      (%build-scheme-load-bindings))
     ((equal? lib-name '(scheme r5rs))
      (append *r7rs-core-syntax-markers* (%build-scheme-r5rs-bindings)))
+    ((and (not (proteus-frozen-modules?))
+          (%eval-find-library-sld lib-name))
+     (%eval-load-dynamic-library lib-name))
     ((or (equal? lib-name '(scheme box)) (equal? lib-name '(srfi 111)))
      (list (cons 'box box) (cons 'box? box?) (cons 'unbox unbox) (cons 'set-box! set-box!)))
     ((or (equal? lib-name '(scheme comparator)) (equal? lib-name '(srfi 128)))

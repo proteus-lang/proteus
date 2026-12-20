@@ -110,7 +110,7 @@
         #f)))
 
 (define (cli-make-opts input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats?)
-  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512))
+  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512 'default))
 
 (define (cli-opts-input-mode o) (vector-ref o 0))
 (define (cli-opts-target o) (vector-ref o 1))
@@ -139,6 +139,7 @@
 (define (cli-opts-no-ucng-cache? o) (vector-ref o 24))
 (define (cli-opts-cng-tier o) (vector-ref o 25))
 (define (cli-opts-tier2-threshold o) (vector-ref o 26))
+(define (cli-opts-frozen-modules o) (vector-ref o 27))
 
 (define (cli-opts-set-ubc! o emit-path load-path)
   (vector-set! o 16 emit-path)
@@ -157,6 +158,7 @@
   (vector-set! o 24 (vector-ref cng-box 6))
   (vector-set! o 25 (vector-ref cng-box 7))
   (vector-set! o 26 (vector-ref cng-box 8))
+  (vector-set! o 27 (vector-ref cng-box 9))
   o)
 
 (define (cli-parse-interpreter-args args kind default-exec-mode)
@@ -191,7 +193,7 @@
                          #f))
          (init-ucng-cache (if (and env-ucng-has? env-ucng-ok?) env-ucng-cache-str #f))
          (ubc-box (vector #f #f))
-         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512))
+         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512 'default))
          (mk-err
           (lambda (msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)
             (cli-make-opts 'error msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
@@ -379,6 +381,30 @@
                                  (cons fspec rev-fops) (+ fop-count 1) print-result? show-stats?)
                            (mk-err (string-append prog ": invalid -F feature identifier: " (cadr xs))
                                    quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))))))
+                 ((string=? a "-X")
+                  (cond
+                    ((not (pair? (cdr xs)))
+                     (mk-err (string-append prog ": -X requires an option argument (e.g. frozen-modules=off)")
+                             quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))
+                    ((string=? (cadr xs) "frozen-modules=off")
+                     (vector-set! cng-box 9 'off)
+                     (loop (cddr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                           rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                    ((string=? (cadr xs) "frozen-modules=on")
+                     (vector-set! cng-box 9 'on)
+                     (loop (cddr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                           rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                    (else
+                     (mk-err (string-append prog ": unknown -X option: " (cadr xs))
+                             quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))))
+                 ((string=? a "-Xfrozen-modules=off")
+                  (vector-set! cng-box 9 'off)
+                  (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                        rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                 ((string=? a "-Xfrozen-modules=on")
+                  (vector-set! cng-box 9 'on)
+                  (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                        rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
                  ((and (eq? kind 'vm) (string=? a "--verify-only"))
                   (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack #t
                         rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
@@ -723,7 +749,25 @@
                    ubc-box
                    cng-box))))))))))
 
+(define (cli-resolve-frozen-modules opt)
+  (cond
+    ((eq? opt 'off) #f)
+    ((eq? opt 'on) #t)
+    (else
+     (let ((env (get-environment-variable "PROTEUS_FROZEN_MODULES")))
+       (if (and (string? env) (> (string-length env) 0))
+           (cond
+             ((or (string=? env "0") (string=? env "off") (string=? env "false")) #f)
+             ((or (string=? env "1") (string=? env "on") (string=? env "true")) #t)
+             (else #t))
+           #t)))))
+
 (define (cli-apply-runtime-env! parsed)
+  ;; MUST capture executable path BEFORE (command-line eff) overwrites argv[0]!
+  (let ((cl (command-line)))
+    (if (pair? cl)
+        (proteus-capture-exe-path! (car cl))))
+  (proteus-set-frozen-modules! (cli-resolve-frozen-modules (cli-opts-frozen-modules parsed)))
   (proteus-set-load-paths-prepend! (cli-opts-prepend-paths parsed))
   (proteus-set-load-paths-append! (cli-opts-append-paths parsed))
   (let loop ((ops (cli-opts-feature-ops parsed)))
@@ -781,6 +825,7 @@
   (display "  -I <path>                  Prepend directory to load/include search path\n")
   (display "  -A <path>                  Append directory to load/include search path\n")
   (display "  -F <feat> | -F -<feat>     Add or remove cond-expand feature identifier\n")
+  (display "  -X frozen-modules=off|on   Disable or enable built-in frozen library tables (env: PROTEUS_FROZEN_MODULES)\n")
   (display "  -l, --load <file>          Load Scheme file prior to script/-e execution (repeatable)\n")
   (display "  -e, --eval <expr>          Evaluate Scheme expression string (repeatable in CLI order)\n")
   (display "  -p, --print-result         Print final expression result to stdout\n")
@@ -818,6 +863,7 @@
   (display "  -I <path>                  Prepend directory to load/include search path\n")
   (display "  -A <path>                  Append directory to load/include search path\n")
   (display "  -F <feat> | -F -<feat>     Add or remove cond-expand feature identifier\n")
+  (display "  -X frozen-modules=off|on   Disable or enable built-in frozen library tables (env: PROTEUS_FROZEN_MODULES)\n")
   (display "  -l, --load <file>          Load Scheme file prior to script/-e execution (repeatable)\n")
   (display "  -e, --eval <expr>          Evaluate Scheme expression string (repeatable in CLI order)\n")
   (display "  -p, --print-result         Print final expression result to stdout\n")

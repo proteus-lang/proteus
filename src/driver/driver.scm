@@ -572,6 +572,7 @@
 (define *cli-cogen-entry-rule* (cons 'entry '()))
 (define *cli-cogen-opt-level* (cons 'O2 '()))
 (define *cli-cogen-emit-scheme-only* (cons #f '()))
+(define *cli-frozen-modules-opt* (cons 'default '()))
 
 (define (parse-cli-arguments args)
   (let loop ((rest args)
@@ -977,6 +978,27 @@
                  (begin
                    (display-stderr "proteus: error: -A requires a directory argument\n")
                    (exit 1))))
+            ((string=? arg "-X")
+             (if (pair? (cdr rest))
+                 (let ((val (cadr rest)))
+                   (cond
+                     ((string=? val "frozen-modules=off")
+                      (set-car! *cli-frozen-modules-opt* 'off))
+                     ((string=? val "frozen-modules=on")
+                      (set-car! *cli-frozen-modules-opt* 'on))
+                     (else
+                      (display-stderr (string-append "proteus: error: unknown -X option: " val "\n"))
+                      (exit 1)))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin
+                   (display-stderr "proteus: error: -X requires an option argument (e.g. frozen-modules=off)\n")
+                   (exit 1))))
+            ((string=? arg "-Xfrozen-modules=off")
+             (set-car! *cli-frozen-modules-opt* 'off)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "-Xfrozen-modules=on")
+             (set-car! *cli-frozen-modules-opt* 'on)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "-")
              (loop (cdr rest) "-" (cons "-" in-files) out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((not (string-starts-with? arg "-"))
@@ -1327,6 +1349,20 @@
                 (loop (cdr rem) (+ idx 1))))))))
 
 ;;; Entry point: CLI parsing and compilation through two-layer pipeline
+(guard (e (else #f))
+  (let ((cl (command-line)))
+    (if (and (pair? cl) (procedure? proteus-capture-exe-path!))
+        (proteus-capture-exe-path! (car cl)))))
+(guard (e (else #f))
+  (if (procedure? proteus-resolve-load-path)
+      (set-helpers-include-path-hook! proteus-resolve-load-path)))
+(guard (e (else #f))
+  (if (procedure? proteus-resolve-load-path-with-root)
+      (set-helpers-include-path-with-root-hook! proteus-resolve-load-path-with-root)))
+(guard (e (else #f))
+  (if (procedure? proteus-frozen-modules?)
+      (set-helpers-frozen-modules-hook! proteus-frozen-modules?)))
+
 (let* ((cmd-args (let ((cl (command-line)))
                    (if (pair? cl)
                        (cdr cl)
@@ -1385,6 +1421,28 @@
           (exit (if (> n 0) 1 0)))))
 
   ;; 1. Setup CLI flags
+  (guard (e (else #f))
+    (if (procedure? proteus-set-load-paths-prepend!)
+        (proteus-set-load-paths-prepend! (car *helpers-prepend-paths*))))
+  (guard (e (else #f))
+    (if (procedure? proteus-set-load-paths-append!)
+        (proteus-set-load-paths-append! (car *helpers-append-paths*))))
+  (let* ((fm-opt (car *cli-frozen-modules-opt*))
+         (fm-env (sys-getenv "PROTEUS_FROZEN_MODULES"))
+         (fm-enabled?
+          (cond
+            ((eq? fm-opt 'off) #f)
+            ((eq? fm-opt 'on) #t)
+            ((and (string? fm-env) (> (string-length fm-env) 0))
+             (cond
+               ((or (string=? fm-env "0") (string=? fm-env "off") (string=? fm-env "false")) #f)
+               ((or (string=? fm-env "1") (string=? fm-env "on") (string=? fm-env "true")) #t)
+               (else #t)))
+            (else #t))))
+    (helpers-set-frozen-modules! fm-enabled?)
+    (guard (e (else #f))
+      (if (procedure? proteus-set-frozen-modules!)
+          (proteus-set-frozen-modules! fm-enabled?))))
   (if cli-opt-level (set-pipeline-opt-level! cli-opt-level))
   (if cli-time-passes (enable-pipeline-time-passes!))
   (if cli-dump-ir (set-pipeline-dump-ir! cli-dump-ir))

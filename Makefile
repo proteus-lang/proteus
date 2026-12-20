@@ -6,7 +6,7 @@
         test_workbench_dwarf test_workbench_cti_ql_e2e test_gen_lib_registry test_proteus_workbench_libs \
         test_peg test_peg_runtime test_peg_compiler test_peg_self_hosting test_peg_emit_scheme test_peg_self_hosting_aot test_peg_cpython_e2e test_peg_grammars test_c99_peg_grammar test_c99_lexer test_c99_preprocessor test_c99_parser test_c99_gnu_ext test_c99_int_lowering test_c99_struct_union_layout test_c99_pointers_and_escape test_c99_funcptr_and_switch_cfg test_c99_stdarg test_c99_setjmp_longjmp test_c99_bounds_sanitizer test_c99_lir_vm_checked test_c99_floating_point test_sse2_xmm_abi test_fuzz_xmm_float test_c99_e2e test_c99_stdlib_headers test_c99_lua_idioms test_c99_pch_opt test_c_ddc_unit test_c_ddc test_elf_static_linker test_emi_csmith_diff test_post_pass_checkers test_axiom_audit test_axiom_trace_refinement test_sysv_abi_fuzz test_sh_sysv_abi_fuzz compile_musl compile_lua test_lua_e2e profile_lua proteus-cc test_proteus_cc_native \
         bootstrap_pure bootstrap_pure_elf bootstrap_pure_tools test_pure_bootstrap \
-        bootstrap_verify_modular bootstrap_verify_monolithic generate_spec_lir test_self_sast self_sast test_proof_dsl proof_check stage0_gate verify_compiler_kernel_boundary test_self_dast_smoke fuzz_self_dast_deep cng test_r7rs_traceability test_verify_r7rs_traceability test_run_r7rs_jit_cng test_r7rs_jit_cng test_r7rs_vm_cng test_r7rs_aot test_r7rs_define_macro_loader test_interpreter_resource_limits test_interpreter_stdout_exit test_interpreter_cli_common test_interpreter_gauche_compat_cli test_interpreter_output_modes test_ucng_cache test_bench_drivers bootstrap_with_proteus_vm bootstrap_with_proteus_jit bootstrap_with_proteus_no_jit bootstrap_with_proteus_cng
+        bootstrap_verify_modular bootstrap_verify_monolithic generate_spec_lir test_self_sast self_sast test_proof_dsl proof_check stage0_gate verify_compiler_kernel_boundary test_self_dast_smoke fuzz_self_dast_deep cng test_r7rs_traceability test_verify_r7rs_traceability test_run_r7rs_jit_cng test_r7rs_jit_cng test_r7rs_vm_cng test_r7rs_aot test_r7rs_define_macro_loader test_interpreter_resource_limits test_interpreter_stdout_exit test_interpreter_cli_common test_interpreter_gauche_compat_cli test_interpreter_output_modes test_ucng_cache test_bench_drivers test_library_search_path install bootstrap_with_proteus_vm bootstrap_with_proteus_jit bootstrap_with_proteus_no_jit bootstrap_with_proteus_cng
 
 .DELETE_ON_ERROR:
 
@@ -36,6 +36,11 @@ BOOTSTRAP_PURE ?= 0
 BOOTSTRAP_IN_MEMORY ?= 0
 BOOTSTRAP_HOST_TOOLS ?= 0
 USE_BUILTIN_TOOLS ?= $(if $(filter 1,$(BOOTSTRAP_HOST_TOOLS)),0,1)
+
+# Installation prefix & static embedding toggle (Issue #1148)
+PREFIX ?= /usr/local
+DESTDIR ?=
+PROTEUS_STATIC_EMBED ?= 0
 
 # AArch64 Cross-Toolchain & QEMU Emulation
 CROSS_AS_AARCH64 ?= aarch64-linux-gnu-as

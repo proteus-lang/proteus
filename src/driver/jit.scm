@@ -1837,7 +1837,10 @@
                           (exit 1)))
                 (%vm-load-ubc-entries load-ubc))
               #f))
-         (flat (%tiered-flatten-begins forms)))
+         (flat0 (%tiered-flatten-begins forms))
+         (flat (if (%cng-has-include-form? flat0)
+                   (%tiered-flatten-begins (map ast-strip-span-all (expand-includes-in-forms flat0)))
+                   flat0)))
     (set-car! *vm-tier1-promoter* promoter)
     (set-car! *vm-tier2-promoter* promoter2)
     (set-car! *vm-osr-promoter* osr-promoter)
@@ -2006,6 +2009,8 @@
        (cli-apply-runtime-env! parsed)
        (set-helpers-feature-hook! (lambda (feat) (if (memq feat (features)) #t #f)))
        (set-helpers-include-path-hook! proteus-resolve-load-path)
+       (set-helpers-include-path-with-root-hook! proteus-resolve-load-path-with-root)
+       (set-helpers-frozen-modules-hook! proteus-frozen-modules?)
        (cond
          (load-ucng
           (let ((lres (%cng-init-ucng-session load-ucng #f #f)))

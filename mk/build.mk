@@ -594,3 +594,18 @@ build/verify_r7rs_traceability: build/verify_r7rs_traceability_input.scm $(COMPI
 	else \
 		echo "ERROR: native compiler binary required for build/verify_r7rs_traceability" >&2; exit 1; \
 	fi
+
+# --- Installation Target (Issue #1148) ---
+install: bin/proteus bin/proteus-cng bin/proteus-vm
+	@echo "=== Installing Proteus to $(DESTDIR)$(PREFIX) (PROTEUS_STATIC_EMBED=$(PROTEUS_STATIC_EMBED)) ==="
+	install -d "$(DESTDIR)$(PREFIX)/bin"
+	install -d "$(DESTDIR)$(PREFIX)/lib/proteus"
+	install -m 755 bin/proteus "$(DESTDIR)$(PREFIX)/bin/proteus"
+	ln -sf proteus "$(DESTDIR)$(PREFIX)/bin/proteus-cng"
+	install -m 755 bin/proteus-vm "$(DESTDIR)$(PREFIX)/bin/proteus-vm"
+	@if [ -x build/proteus-modular ]; then install -m 755 build/proteus-modular "$(DESTDIR)$(PREFIX)/bin/proteus-modular"; fi
+	@if [ -x bin/proteus-cc ]; then install -m 755 bin/proteus-cc "$(DESTDIR)$(PREFIX)/bin/proteus-cc"; fi
+	@cd lib && find . -type f \( -name '*.sld' -o -name '*.scm' \) | while read -r f; do \
+		install -D -m 644 "$$f" "$(DESTDIR)$(PREFIX)/lib/proteus/$$f"; \
+	done
+	@echo "Installed Proteus binaries and libraries to $(DESTDIR)$(PREFIX)"

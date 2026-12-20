@@ -7,6 +7,6 @@
 (define-library (srfi 28)
   (export
     format)
-  (import (scheme base))
+  (import (scheme base) (scheme write))
   (include "lib/core/format.scm"))
 

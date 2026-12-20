@@ -26,7 +26,8 @@
 
 ;;; Libraries whose core implementations are already baked into proteus_stdlib*.o
 (define (aot-stdlib-baked-library-name? name)
-  (and (pair? name)
+  (and (helpers-frozen-modules?)
+       (pair? name)
        (pair? (cdr name))
        (null? (cddr name))
        (or (and (eq? (car name) 'scheme)
@@ -158,6 +159,24 @@
                 (string? (cadr form))))))
 
 (define *include-path-stack* (cons '() '()))
+(define *include-root-floor-stack* (cons '() '()))
+
+(define (current-include-root-floor)
+  (let ((fs (car *include-root-floor-stack*)))
+    (if (pair? fs) (car fs) 0)))
+
+(define (aot-safe-include-str? p)
+  (and (string? p)
+       (let ((len (string-length p)))
+         (and (> len 0)
+              (let loop ((i 0))
+                (if (>= i len)
+                    #t
+                    (let* ((ch (string-ref p i))
+                           (code (char->integer ch)))
+                      (if (or (= code 0) (char=? ch #\\))
+                          #f
+                          (loop (+ i 1))))))))))
 
 (define (member-string? s ls)
   (cond
@@ -174,19 +193,21 @@
        (substring path 0 (+ i 1)))
       (else (loop (- i 1))))))
 
+(define (path-has-dotdot-segment? p)
+  (let loop ((segs (aot-split-slash-segments p)))
+    (cond
+      ((null? segs) #f)
+      ((string=? (car segs) "..") #t)
+      (else (loop (cdr segs))))))
+
 (define (path-traversal? p)
-  (if (string-ends-with? p "stdlib_macros.scm")
-      #f
-      (if (and (> (string-length p) 0) (char=? (string-ref p 0) #\/))
-          #t
-          (let loop ((i 0))
-            (if (>= (+ i 3) (string-length p))
-                #f
-                (if (and (char=? (string-ref p i) #\.)
-                         (char=? (string-ref p (+ i 1)) #\.)
-                         (char=? (string-ref p (+ i 2)) #\/))
-                    #t
-                    (loop (+ i 1))))))))
+  (if (not (aot-safe-include-str? p))
+      #t
+      (if (string-ends-with? p "stdlib_macros.scm")
+          #f
+          (if (char=? (string-ref p 0) #\/)
+              #t
+              (path-has-dotdot-segment? p)))))
 
 (define (find-included-file path)
   (let ((try-file (lambda (p) (if (file-exists? p) p #f)))
@@ -223,47 +244,74 @@
                   (car xs)
                   (string-append acc "/" (car xs)))))))
 
-(define (aot-normalize-relative-join parent-dir rel-path)
-  (if (or (not (string? rel-path))
-          (= (string-length rel-path) 0)
+(define (aot-normalize-relative-join-with-floor parent-dir rel-path root-floor)
+  (if (or (not (aot-safe-include-str? rel-path))
           (char=? (string-ref rel-path 0) #\/))
       #f
-      (let* ((base-segs (aot-split-slash-segments parent-dir))
+      (let* ((is-abs? (and (string? parent-dir)
+                           (> (string-length parent-dir) 0)
+                           (char=? (string-ref parent-dir 0) #\/)))
+             (base-segs (aot-split-slash-segments parent-dir))
              (rel-segs (aot-split-slash-segments rel-path)))
         (let loop ((cur (reverse base-segs)) (rem rel-segs))
           (cond
             ((null? rem)
-             (aot-join-slash-segments (reverse cur)))
+             (let ((joined (aot-join-slash-segments (reverse cur))))
+               (if is-abs?
+                   (if (= (string-length joined) 0)
+                       "/"
+                       (string-append "/" joined))
+                   joined)))
             ((string=? (car rem) ".")
              (loop cur (cdr rem)))
             ((string=? (car rem) "..")
-             (if (null? cur)
+             (if (<= (length cur) root-floor)
                  #f
                  (loop (cdr cur) (cdr rem))))
             (else
              (loop (cons (car rem) cur) (cdr rem))))))))
 
+(define (aot-normalize-relative-join parent-dir rel-path)
+  (aot-normalize-relative-join-with-floor parent-dir rel-path 0))
+
 (define (resolve-include-path path)
-  (let ((stack (car *include-path-stack*)))
-    (if (and (path-traversal? path)
-             (pair? stack)
-             (not (string=? (extract-dir-path (car stack)) "")))
-        (let* ((parent-dir (extract-dir-path (car stack)))
-               (norm (aot-normalize-relative-join parent-dir path)))
-          (if (not norm)
-              (error "include: path traversal outside allowed directory rejected" path)
-              (if (file-exists? norm)
+  (if (not (aot-safe-include-str? path))
+      (error "include: invalid include path (CWE-22)" path))
+  (if (and (char=? (string-ref path 0) #\/)
+           (not (string-ends-with? path "stdlib_macros.scm")))
+      (error "include: absolute include path rejected (CWE-22)" path))
+  (let ((stack (car *include-path-stack*))
+        (floor (current-include-root-floor)))
+    (if (path-traversal? path)
+        (if (and (pair? stack)
+                 (not (string=? (extract-dir-path (car stack)) "")))
+            (let* ((parent-dir (extract-dir-path (car stack)))
+                   (norm (aot-normalize-relative-join-with-floor parent-dir path floor)))
+              (if (and norm (file-exists? norm))
                   norm
-                  (find-included-file norm))))
-        (if (path-traversal? path)
-            (error "include: path traversal outside allowed directory rejected" path)
-            (if (and (pair? stack) (not (string=? (extract-dir-path (car stack)) "")))
-                (let* ((parent-dir (extract-dir-path (car stack)))
-                       (relative-path (string-append parent-dir path)))
-                  (if (file-exists? relative-path)
-                      relative-path
-                      (find-included-file path)))
-                (find-included-file path))))))
+                  (error "include: path traversal outside allowed directory rejected (CWE-22)" path)))
+            (if (string-ends-with? path "stdlib_macros.scm")
+                path
+                (error "include: path traversal outside allowed directory rejected (CWE-22)" path)))
+        (if (and (pair? stack) (not (string=? (extract-dir-path (car stack)) "")))
+            (let* ((parent-dir (extract-dir-path (car stack)))
+                   (relative-path (string-append parent-dir path)))
+              (if (file-exists? relative-path)
+                  relative-path
+                  (let ((cand (find-included-file path)))
+                    (if (file-exists? cand)
+                        cand
+                        (if (string-starts-with? path "lib/")
+                            (let ((cand2 (find-included-file (substring path 4 (string-length path)))))
+                              (if (file-exists? cand2) cand2 cand))
+                            cand)))))
+            (let ((cand (find-included-file path)))
+              (if (file-exists? cand)
+                  cand
+                  (if (string-starts-with? path "lib/")
+                      (let ((cand2 (find-included-file (substring path 4 (string-length path)))))
+                        (if (file-exists? cand2) cand2 cand))
+                      cand)))))))
 
 ;;; Case-Folding helper for include-ci (R7RS Section 4.1.7)
 (define (char-downcase-ascii c)
@@ -368,29 +416,34 @@
                (span (make-source-span path cur-line cur-col end-line end-col #f (next-source-span-id!))))
           (list '%source-span span expr)))))
 
+(define (slurp-resolved-file-with-floor path root-floor case-fold?)
+  (if (member-string? path (car *include-path-stack*))
+      (error "include: circular dependency detected" path)
+      (let ((p (open-input-file path)))
+        (if (not p)
+            (error "include: failed to open source file" path)
+            (begin
+              (set-car! *include-path-stack* (cons path (car *include-path-stack*)))
+              (set-car! *include-root-floor-stack* (cons root-floor (car *include-root-floor-stack*)))
+              (let loop ((acc '()) (line 1))
+                (let ((expr (read-datum-or-source-loc p path line)))
+                  (if (eof-object? expr)
+                      (begin
+                        (close-input-port p)
+                        (set-car! *include-path-stack* (cdr (car *include-path-stack*)))
+                        (set-car! *include-root-floor-stack* (cdr (car *include-root-floor-stack*)))
+                        (let ((expanded (expand-includes-in-forms (reverse acc))))
+                          (if case-fold?
+                              (map fold-case-datum expanded)
+                              expanded)))
+                      (loop (cons expr acc) (+ line 1))))))))))
+
 (define (slurp-single-file raw-path)
   (slurp-single-file-mode raw-path #f))
 
 (define (slurp-single-file-mode raw-path case-fold?)
   (let ((path (resolve-include-path raw-path)))
-    (if (member-string? path (car *include-path-stack*))
-        (error "include: circular dependency detected" path)
-        (let ((p (open-input-file path)))
-          (if (not p)
-              (error "include: failed to open source file" path)
-              (begin
-                (set-car! *include-path-stack* (cons path (car *include-path-stack*)))
-                (let loop ((acc '()) (line 1))
-                  (let ((expr (read-datum-or-source-loc p path line)))
-                    (if (eof-object? expr)
-                        (begin
-                          (close-input-port p)
-                          (set-car! *include-path-stack* (cdr (car *include-path-stack*)))
-                          (let ((expanded (expand-includes-in-forms (reverse acc))))
-                            (if case-fold?
-                                (map fold-case-datum expanded)
-                                expanded)))
-                        (loop (cons expr acc) (+ line 1)))))))))))
+    (slurp-resolved-file-with-floor path (current-include-root-floor) case-fold?)))
 
 ;;; -----------------------------------------------------------------------
 ;;; 3. Import-Set Resolution & Name Mapping
@@ -426,25 +479,29 @@
 ;;; Attempt to locate and parse an external .sld file for lib-name
 (define (try-load-external-library lib-name)
   (let* ((rel-direct (library-name->rel-sld-path lib-name))
-         (cand-direct (find-included-file rel-direct))
-         (resolved
-          (if (file-exists? cand-direct)
-              cand-direct
-              (find-included-file (library-name->sld-path lib-name)))))
-    (if (not (file-exists? resolved))
+         (found-direct (helpers-resolve-include-path-with-root rel-direct))
+         (found (if found-direct
+                    found-direct
+                    (helpers-resolve-include-path-with-root (library-name->sld-path lib-name)))))
+    (if (not found)
         #f
-        (let ((forms (slurp-single-file resolved)))
+        (let* ((resolved (car found))
+               (root-floor (cdr found))
+               (forms (slurp-resolved-file-with-floor resolved root-floor #f)))
           (set-car! *include-path-stack* (cons resolved (car *include-path-stack*)))
+          (set-car! *include-root-floor-stack* (cons root-floor (car *include-root-floor-stack*)))
           (let loop ((fs forms))
             (if (null? fs)
                 (begin
                   (set-car! *include-path-stack* (cdr (car *include-path-stack*)))
+                  (set-car! *include-root-floor-stack* (cdr (car *include-root-floor-stack*)))
                   #f)
                 (let ((f (strip-source-loc (car fs))))
                   (if (and (define-library-form? f)
                            (equal? (cadr f) lib-name))
                       (let ((rec (parse-define-library-form f)))
                         (set-car! *include-path-stack* (cdr (car *include-path-stack*)))
+                        (set-car! *include-root-floor-stack* (cdr (car *include-root-floor-stack*)))
                         rec)
                       (loop (cdr fs))))))))))
 

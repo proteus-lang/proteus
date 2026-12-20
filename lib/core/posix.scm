@@ -728,9 +728,14 @@
         (set-car! *proteus-features-box* (%posix-remove-sym sym (car *proteus-features-box*)))
         (car *proteus-features-box*))))
 
-;; Dynamic R7RS load/include search paths (-I / -A, Issue #1074)
+;; Dynamic R7RS load/include search paths & frozen-modules controls (Issues #1074 / #1148)
 (define *proteus-load-paths-prepend* (cons '() '()))
 (define *proteus-load-paths-append* (cons '() '()))
+(define *proteus-exe-path* (cons #f '()))
+(define *proteus-default-prefix* "/usr/local")
+(define *proteus-frozen-modules* (cons #t '()))
+(define *proteus-max-lib-path-entries* 64)
+(define *proteus-max-path-segment-len* 4096)
 
 (define (proteus-set-load-paths-prepend! dirs)
   (set-car! *proteus-load-paths-prepend* dirs))
@@ -744,6 +749,12 @@
 (define (proteus-get-load-paths-append)
   (car *proteus-load-paths-append*))
 
+(define (proteus-set-frozen-modules! flag)
+  (set-car! *proteus-frozen-modules* (if flag #t #f)))
+
+(define (proteus-frozen-modules?)
+  (car *proteus-frozen-modules*))
+
 (define (%posix-join-dir-file dir filename)
   (let ((len (string-length dir)))
     (cond
@@ -753,26 +764,196 @@
       (else
        (%posix-str-append2 dir (%posix-str-append2 "/" filename))))))
 
+(define (%posix-safe-path-seg? s)
+  (and (string? s)
+       (let ((len (string-length s)))
+         (and (> len 0)
+              (<= len *proteus-max-path-segment-len*)
+              (let loop ((i 0))
+                (if (>= i len)
+                    #t
+                    (let* ((ch (string-ref s i))
+                           (code (char->integer ch)))
+                      (if (or (= code 0) (char=? ch #\\))
+                          #f
+                          (loop (+ i 1))))))))))
+
+(define (%posix-split-slash s)
+  (let ((len (string-length s)))
+    (let loop ((start 0) (i 0) (acc '()))
+      (cond
+        ((>= i len)
+         (let ((seg (%posix-substring s start len)))
+           (%posix-reverse (if (= (string-length seg) 0) acc (cons seg acc)))))
+        ((char=? (string-ref s i) #\/)
+         (let ((seg (%posix-substring s start i)))
+           (loop (+ i 1) (+ i 1) (if (= (string-length seg) 0) acc (cons seg acc)))))
+        (else
+         (loop start (+ i 1) acc))))))
+
+(define (%posix-join-slash segs is-abs?)
+  (let loop ((xs segs) (acc ""))
+    (if (null? xs)
+        (if is-abs?
+            (if (= (string-length acc) 0) "/" (%posix-str-append2 "/" acc))
+            acc)
+        (loop (cdr xs)
+              (if (= (string-length acc) 0)
+                  (car xs)
+                  (%posix-str-append2 acc (%posix-str-append2 "/" (car xs))))))))
+
+(define (%posix-normalize-root-dir dir)
+  (if (not (string? dir))
+      (cons "" 0)
+      (let* ((len (string-length dir))
+             (is-abs? (and (> len 0) (char=? (string-ref dir 0) #\/)))
+             (segs (%posix-split-slash dir)))
+        (let loop ((rem segs) (cur '()))
+          (cond
+            ((null? rem)
+             (cons (%posix-join-slash (%posix-reverse cur) is-abs?)
+                   (length cur)))
+            ((string=? (car rem) ".")
+             (loop (cdr rem) cur))
+            ((string=? (car rem) "..")
+             (cond
+               ((and (pair? cur) (not (string=? (car cur) "..")))
+                (loop (cdr rem) (cdr cur)))
+               (is-abs?
+                (loop (cdr rem) cur))
+               (else
+                (loop (cdr rem) (cons ".." cur)))))
+            (else
+             (loop (cdr rem) (cons (car rem) cur))))))))
+
+(define (%posix-parse-lib-path-env)
+  (let ((env (get-environment-variable "PROTEUS_LIB_PATH")))
+    (if (or (not (string? env)) (= (string-length env) 0))
+        '()
+        (let ((len (string-length env)))
+          (let loop ((start 0) (i 0) (acc '()) (count 0))
+            (cond
+              ((>= count *proteus-max-lib-path-entries*)
+               (%posix-reverse acc))
+              ((>= i len)
+               (let ((seg (%posix-substring env start len)))
+                 (%posix-reverse
+                  (if (%posix-safe-path-seg? seg)
+                      (cons seg acc)
+                      acc))))
+              ((char=? (string-ref env i) #\:)
+               (let ((seg (%posix-substring env start i)))
+                 (if (%posix-safe-path-seg? seg)
+                     (loop (+ i 1) (+ i 1) (cons seg acc) (+ count 1))
+                     (loop (+ i 1) (+ i 1) acc count))))
+              (else
+               (loop start (+ i 1) acc count))))))))
+
+(define (%posix-readlink-self-exe)
+  (let* ((buf (make-bytevector 4096 0))
+         (n (sys-readlinkat *sys-at-fdcwd* "/proc/self/exe" buf 4096)))
+    (if (and (> n 0) (< n 4096))
+        (let ((out (make-string n)))
+          (let copy ((i 0))
+            (if (>= i n)
+                out
+                (begin
+                  (string-set! out i (integer->char (bytevector-u8-ref buf i)))
+                  (copy (+ i 1))))))
+        #f)))
+
+(define (proteus-capture-exe-path! p)
+  (if (and (not (car *proteus-exe-path*))
+           (string? p)
+           (> (string-length p) 0))
+      (let ((slash-idx (%srfi193-last-slash-index p)))
+        (if (>= slash-idx 0)
+            (set-car! *proteus-exe-path* p)
+            (let ((self-exe (%posix-readlink-self-exe)))
+              (set-car! *proteus-exe-path* (if self-exe self-exe p)))))
+      (if (not (car *proteus-exe-path*))
+          (let ((self-exe (%posix-readlink-self-exe)))
+            (if self-exe
+                (set-car! *proteus-exe-path* self-exe)))))
+  (car *proteus-exe-path*))
+
+(define (%posix-exe-lib-dir)
+  (let ((exe (let ((cur (car *proteus-exe-path*)))
+               (if cur cur (%posix-readlink-self-exe)))))
+    (if (and (string? exe) (%posix-safe-path-seg? exe))
+        (let ((slash-idx (%srfi193-last-slash-index exe)))
+          (if (>= slash-idx 0)
+              (let* ((exe-dir (%posix-substring exe 0 (+ slash-idx 1)))
+                     (raw-lib (%posix-join-dir-file exe-dir "../lib/proteus")))
+                (%posix-normalize-root-dir raw-lib))
+              #f))
+        #f)))
+
+(define (%posix-prefix-lib-dir)
+  (let* ((env-prefix (get-environment-variable "PROTEUS_PREFIX"))
+         (prefix (if (and (string? env-prefix) (%posix-safe-path-seg? env-prefix))
+                     env-prefix
+                     *proteus-default-prefix*))
+         (raw-lib (%posix-join-dir-file prefix "lib/proteus")))
+    (%posix-normalize-root-dir raw-lib)))
+
+(define (%posix-try-dir-list dirs filename)
+  (let loop ((ds dirs))
+    (if (not (pair? ds))
+        #f
+        (let ((d (car ds)))
+          (if (%posix-safe-path-seg? d)
+              (let* ((norm (%posix-normalize-root-dir d))
+                     (root-str (car norm))
+                     (floor (cdr norm))
+                     (cand (%posix-join-dir-file root-str filename)))
+                (if (file-exists? cand)
+                    (cons cand floor)
+                    (loop (cdr ds))))
+              (loop (cdr ds)))))))
+
+(define (proteus-resolve-load-path-with-root filename)
+  (if (or (not (string? filename))
+          (= (string-length filename) 0))
+      #f
+      (if (char=? (string-ref filename 0) #\/)
+          (if (file-exists? filename)
+              (cons filename 0)
+              #f)
+          ;; Tier 1: -I <dir>
+          (or (%posix-try-dir-list (car *proteus-load-paths-prepend*) filename)
+              ;; Tier 2: PROTEUS_LIB_PATH
+              (%posix-try-dir-list (%posix-parse-lib-path-env) filename)
+              ;; Tier 3: CWD ./ and ./lib/
+              (if (file-exists? filename)
+                  (cons filename 0)
+                  (let ((lib-cand (%posix-join-dir-file "lib" filename)))
+                    (if (file-exists? lib-cand)
+                        (cons lib-cand 1)
+                        #f)))
+              ;; Tier 4: Installed <exe-dir>/../lib/proteus and $PROTEUS_PREFIX/lib/proteus
+              (let ((exe-dir (%posix-exe-lib-dir)))
+                (if exe-dir
+                    (let ((cand (%posix-join-dir-file (car exe-dir) filename)))
+                      (if (file-exists? cand)
+                          (cons cand (cdr exe-dir))
+                          #f))
+                    #f))
+              (let ((pfx-dir (%posix-prefix-lib-dir)))
+                (let ((cand (%posix-join-dir-file (car pfx-dir) filename)))
+                  (if (file-exists? cand)
+                      (cons cand (cdr pfx-dir))
+                      #f)))
+              ;; Tier 5: -A <dir>
+              (%posix-try-dir-list (car *proteus-load-paths-append*) filename)))))
+
 (define (proteus-resolve-load-path filename)
   (if (or (not (string? filename))
           (= (string-length filename) 0)
           (char=? (string-ref filename 0) #\/))
       filename
-      (let search-prepend ((ds (car *proteus-load-paths-prepend*)))
-        (if (pair? ds)
-            (let ((cand (%posix-join-dir-file (car ds) filename)))
-              (if (file-exists? cand)
-                  cand
-                  (search-prepend (cdr ds))))
-            (if (file-exists? filename)
-                filename
-                (let search-append ((ds (car *proteus-load-paths-append*)))
-                  (if (pair? ds)
-                      (let ((cand (%posix-join-dir-file (car ds) filename)))
-                        (if (file-exists? cand)
-                            cand
-                            (search-append (cdr ds))))
-                      filename)))))))
+      (let ((res (proteus-resolve-load-path-with-root filename)))
+        (if res (car res) filename))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Non-blocking FD readiness check via POSIX poll / ppoll (Issue #849)
@@ -802,6 +983,7 @@
    (define *sys-chdir* 49)
    (define *sys-pipe2* 59)
    (define *sys-getdents64* 61)
+   (define *sys-readlinkat* 78)
    (define *sys-newfstatat* 79)
    (define *sys-fstat* 80)
    (define *sys-nanosleep* 101)
@@ -843,6 +1025,7 @@
    (define *sys-newfstatat* 262)
    (define *sys-unlinkat* 263)
    (define *sys-renameat* 264)
+   (define *sys-readlinkat* 267)
    (define *sys-pipe2* 293)
    (define *sys-getrandom* 318)
    (define *sys-epoll-create1* 291)
@@ -988,6 +1171,11 @@
 
 (define (sys-rename oldpath newpath)
   (sys-renameat *sys-at-fdcwd* oldpath *sys-at-fdcwd* newpath))
+
+(define (sys-readlinkat dirfd path buf bufsiz)
+  (let ((pptr (%posix-path-ptr path))
+        (bptr (%posix-buf-ptr buf)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-readlinkat*) (%to-raw dirfd) pptr bptr (%to-raw bufsiz) 0 0))))
 
 (define (sys-getcwd buf size)
   (let ((bptr (%posix-buf-ptr buf)))

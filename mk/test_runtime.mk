@@ -1567,3 +1567,17 @@ test_proteus_net_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler build
 	./build/proteus-modular --target=elf -o build/concurrent_http_server_1133_aot examples/http/concurrent_http_server.scm
 	$(PYTHON) tests/runtime/test_proteus_net_e2e.py
 	@echo "PASS: test_proteus_net_libs (unit 4 modes+AOT + 3 servers x 5 modes E2E)"
+
+test_library_search_path: bin/proteus bin/proteus-cng bin/proteus-vm build/proteus-modular build/proteus_stdlib.o build/proteus_stdlib_gc.o
+	@echo "=== Running Library Search Path & CWE-22 Unit Suite (#1148) ==="
+	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \
+		out=$$($$cmd tests/runtime/test_library_search_path.scm | tail -n 1); \
+		test "$$out" = "PASS" || { echo "FAIL: $$cmd -> $$out"; exit 1; }; \
+		echo "  [PASS] $$cmd -> PASS"; \
+	done
+	@./build/proteus-modular --target=elf -o build/test_library_search_path_aot tests/runtime/test_library_search_path.scm
+	@out=$$(timeout 15 ./build/test_library_search_path_aot | tail -n 1); \
+	test "$$out" = "PASS" || { echo "FAIL: AOT test_library_search_path_aot -> $$out"; exit 1; }; \
+	echo "  [PASS] AOT -> PASS"
+	@bash tests/runtime/test_library_search_path_e2e.sh
+	@echo "PASS: test_library_search_path"

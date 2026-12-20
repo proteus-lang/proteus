@@ -180,6 +180,20 @@
   get-environment-variable
   get-environment-variables
   command-line
+  proteus-capture-exe-path!
+  proteus-set-load-paths-prepend!
+  proteus-set-load-paths-append!
+  proteus-get-load-paths-prepend
+  proteus-get-load-paths-append
+  proteus-resolve-load-path
+  proteus-resolve-load-path-with-root
+  proteus-set-frozen-modules!
+  proteus-frozen-modules?
+  set-helpers-include-path-with-root-hook!
+  set-helpers-frozen-modules-hook!
+  helpers-set-frozen-modules!
+  helpers-frozen-modules?
+  helpers-resolve-include-path-with-root
   sys-chmod
   sys-fork
   sys-execve

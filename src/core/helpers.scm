@@ -2327,6 +2327,36 @@
 (define (set-helpers-include-path-hook! fn)
   (set-car! *helpers-include-path-hook* fn))
 
+(define *helpers-include-path-with-root-hook* (cons #f '()))
+
+(define (set-helpers-include-path-with-root-hook! fn)
+  (set-car! *helpers-include-path-with-root-hook* fn))
+
+(define *helpers-frozen-modules-hook* (cons #f '()))
+
+(define (set-helpers-frozen-modules-hook! fn)
+  (set-car! *helpers-frozen-modules-hook* fn))
+
+(define *helpers-frozen-modules-box* (cons #t '()))
+
+(define (helpers-set-frozen-modules! flag)
+  (set-car! *helpers-frozen-modules-box* (if flag #t #f)))
+
+(define (helpers-frozen-modules?)
+  (let ((hk (car *helpers-frozen-modules-hook*)))
+    (if hk
+        (hk)
+        (car *helpers-frozen-modules-box*))))
+
+(define (helpers-resolve-include-path-with-root path)
+  (let ((hook (car *helpers-include-path-with-root-hook*)))
+    (if hook
+        (hook path)
+        (let ((p (find-included-file path)))
+          (if (file-exists? p)
+              (cons p 0)
+              #f)))))
+
 (define *helpers-prepend-paths* (cons '() '()))
 (define *helpers-append-paths* (cons '() '()))
 
