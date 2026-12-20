@@ -889,7 +889,7 @@
   (display "  run [OPTIONS] <file> [args...]   Execute Scheme file (default tiered JIT/VM/CNG)\n")
   (display "  build [OPTIONS] <file> -o <out>  Compile Scheme/LIR to native ELF64 (default --target=elf)\n")
   (display "  cogen [OPTIONS]                  Direct Cogen: derive residual code or standalone compiler\n")
-  (display "  verify [OPTIONS]                 Run Self-SAST / Axiom equivalence / proof verification\n")
+  (display "  verify [OPTIONS]                 Run Self-SAST / Axiom equivalence / verify superopt\n")
   (display "  cc [OPTIONS]                     Invoke Proteus C99 compiler (proteus-cc)\n")
   (display "  export [OPTIONS]                 Export C99/external artifacts (default --target=c)\n\n")
   (display "Options:\n")

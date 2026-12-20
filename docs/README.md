@@ -55,7 +55,10 @@ docs/
    - 「30分で検証付き小言語を作る」`examples/dsl/mini_rules/` 最短チュートリアル＆60秒デモ
    - 統一 `proteus <run|build|cogen|verify|cc|export>` サブコマンド体系と後方互換ルール
    - `Now`/`Later` ステージ分離・Tower Collapse・セキュリティ防御（CWE-78/22/20/400）
-2. **[AI・開発者クイックリファレンス](dev_cheatsheet.md)** (`dev_cheatsheet.md`)
+2. **[AI エージェント開発ガイド (`AI_AGENT_GUIDE.md`)](AI_AGENT_GUIDE.md)** (`AI_AGENT_GUIDE.md`)
+   - 統一 S 式診断プロトコル（`phase` / `counterexample` / `fix-hint`）と終了コード規約（`0..4`）
+   - `proteus cogen --verify-oracle` および `proteus verify superopt` 自律修復閉ループ手順
+3. **[AI・開発者クイックリファレンス](dev_cheatsheet.md)** (`dev_cheatsheet.md`)
    - `RUN_SCHEME` 実行コマンド・`MODULAR_MODULES` ビルド依存・`musl`/Lua 環境変数
    - C99 最適化ゲーティング・セルフホスト制約チェックリスト
    - `check_scheme_no_diff` / `test_fast` / `--dump-after` / `--fn` / `--disable-pass` 診断ゲート一覧

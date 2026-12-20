@@ -1625,6 +1625,159 @@
                       residual-src))))))))
 
 ;;; -----------------------------------------------------------------------
+;;; 6c. Automatic Differential Oracle (--verify-oracle, Issue #1137)
+;;; -----------------------------------------------------------------------
+
+(define (%cogen-oracle-clamp-cases n)
+  (cond
+    ((not (and n (integer? n))) 100)
+    ((< n 1) 1)
+    ((> n 1000) 1000)
+    (else n)))
+
+(define (%cogen-host-eval-ast node env depth)
+  (if (> depth *cogen-max-recursion-depth*)
+      (error "cogen-oracle: recursion depth exceeded (CWE-400)" depth)
+      (cond
+        ((number? node) node)
+        ((symbol? node)
+         (let ((hit (assq node env)))
+           (if hit (cdr hit) 0)))
+        ((pair? node)
+         (let ((tag (car node)))
+           (cond
+             ((eq? tag 'not)
+              (if (= (%cogen-host-eval-ast (cadr node) env (+ depth 1)) 0) 1 0))
+             ((eq? tag 'and)
+              (if (= (%cogen-host-eval-ast (cadr node) env (+ depth 1)) 0)
+                  0
+                  (if (= (%cogen-host-eval-ast (caddr node) env (+ depth 1)) 0) 0 1)))
+             ((eq? tag 'or)
+              (if (not (= (%cogen-host-eval-ast (cadr node) env (+ depth 1)) 0))
+                  1
+                  (if (= (%cogen-host-eval-ast (caddr node) env (+ depth 1)) 0) 0 1)))
+             ((eq? tag 'if)
+              (if (not (= (%cogen-host-eval-ast (cadr node) env (+ depth 1)) 0))
+                  (%cogen-host-eval-ast (caddr node) env (+ depth 1))
+                  (%cogen-host-eval-ast (cadddr node) env (+ depth 1))))
+             ((memq tag '(+ - * / % == != < <= > >=))
+              (let ((l (%cogen-host-eval-ast (cadr node) env (+ depth 1)))
+                    (r (%cogen-host-eval-ast (caddr node) env (+ depth 1))))
+                (let ((folded (%cogen-host-fold-binop tag l r)))
+                  (if folded folded 0))))
+             (else 0))))
+        (else 0))))
+
+(define (%cogen-host-eval-spec node env depth)
+  (if (> depth *cogen-max-recursion-depth*)
+      (error "cogen-oracle: spec eval depth exceeded (CWE-400)" depth)
+      (case (car node)
+        ((const) (cadr node))
+        ((var)
+         (let ((hit (assq (cadr node) env)))
+           (if hit (cdr hit) 0)))
+        ((bool)
+         (if (= (%cogen-host-eval-spec (cadr node) env (+ depth 1)) 0) 0 1))
+        ((not)
+         (if (= (%cogen-host-eval-spec (cadr node) env (+ depth 1)) 0) 1 0))
+        ((and)
+         (if (= (%cogen-host-eval-spec (cadr node) env (+ depth 1)) 0)
+             0
+             (if (= (%cogen-host-eval-spec (caddr node) env (+ depth 1)) 0) 0 1)))
+        ((or)
+         (if (not (= (%cogen-host-eval-spec (cadr node) env (+ depth 1)) 0))
+             1
+             (if (= (%cogen-host-eval-spec (caddr node) env (+ depth 1)) 0) 0 1)))
+        ((if)
+         (if (not (= (%cogen-host-eval-spec (cadr node) env (+ depth 1)) 0))
+             (%cogen-host-eval-spec (caddr node) env (+ depth 1))
+             (%cogen-host-eval-spec (cadddr node) env (+ depth 1))))
+        ((binop)
+         (let ((l (%cogen-host-eval-spec (caddr node) env (+ depth 1)))
+               (r (%cogen-host-eval-spec (cadddr node) env (+ depth 1))))
+           (let ((folded (%cogen-host-fold-binop (cadr node) l r)))
+             (if folded folded 0))))
+        (else 0))))
+
+(define *cogen-oracle-boundary-vals*
+  (vector 0 1 -1 22 80 200 201 443 500 503))
+
+(define (%cogen-oracle-lcg-next state-box)
+  (let* ((s (car state-box))
+         (next (modulo (+ (* s 1103515245) 12345) 2147483648)))
+    (set-car! state-box next)
+    next))
+
+(define (%cogen-oracle-gen-cases fields n-cases)
+  (let ((count (%cogen-oracle-clamp-cases n-cases))
+        (nfields (length fields))
+        (bcount (vector-length *cogen-oracle-boundary-vals*))
+        (rng-box (cons 20261220 '())))
+    (let loop ((i 0) (acc '()))
+      (if (>= i count)
+          (reverse acc)
+          (let ((vec (let floop ((j 0) (vals '()))
+                       (if (>= j nfields)
+                           (reverse vals)
+                           (let ((v (if (< i bcount)
+                                        (vector-ref *cogen-oracle-boundary-vals*
+                                                    (modulo (+ i j) bcount))
+                                        (if (= (modulo (%cogen-oracle-lcg-next rng-box) 3) 0)
+                                            (vector-ref *cogen-oracle-boundary-vals*
+                                                        (modulo (%cogen-oracle-lcg-next rng-box) bcount))
+                                            (- (modulo (%cogen-oracle-lcg-next rng-box) 1200) 100)))))
+                             (floop (+ j 1) (cons v vals)))))))
+            (loop (+ i 1) (cons vec acc)))))))
+
+(define (%cogen-oracle-make-env fields vals)
+  (let loop ((fs fields) (vs vals) (acc '()))
+    (if (or (null? fs) (null? vs))
+        (reverse acc)
+        (loop (cdr fs) (cdr vs) (cons (cons (car fs) (car vs)) acc)))))
+
+(define (cogen-run-differential-oracle! input-path output-path is-elf? n-cases)
+  (let* ((count (%cogen-oracle-clamp-cases n-cases))
+         (src-text (cogen-read-file-as-string input-path))
+         (parsed (%cogen-host-parse-guest src-text)))
+    (if (eq? (car parsed) 'err)
+        #f
+        (let* ((ast (cadr parsed))
+               (fields-box (cons '() '()))
+               (spec-ast (%cogen-host-specialize ast fields-box 0))
+               (fields (car fields-box))
+               (cases (%cogen-oracle-gen-cases fields count)))
+          (let loop ((rem cases) (idx 0))
+            (if (null? rem)
+                (begin
+                  (cogen-display-stderr
+                   (string-append "[OK] Differential oracle verified "
+                                  (number->string count) "/" (number->string count)
+                                  " cases (0 mismatches)\n"))
+                  #t)
+                (let* ((vals (car rem))
+                       (env (%cogen-oracle-make-env fields vals))
+                       (ref-raw (%cogen-host-eval-ast ast env 0))
+                       (ref-val (if is-elf? (modulo ref-raw 256) ref-raw))
+                       (cand-val (if is-elf?
+                                     (process-exec (cons output-path (map number->string vals)))
+                                     (%cogen-host-eval-spec spec-ast env 0))))
+                  (if (= ref-val cand-val)
+                      (loop (cdr rem) (+ idx 1))
+                      (let* ((sp (make-source-span input-path 1 1 1 1 #f 0))
+                             (diag (make-diagnostic 'error 'AXIOM-ORACLE-MISMATCH sp
+                                                    (string-append "Differential oracle mismatch on case #"
+                                                                   (number->string idx)))))
+                        (diagnostic-set-phase! diag 'cogen-oracle)
+                        (diagnostic-set-counterexample!
+                         diag
+                         (list (list 'inputs env)
+                               (list 'reference-result ref-val)
+                               (list 'candidate-result cand-val)))
+                        (diagnostic-set-fix-hint! diag '(patch inspect-cogen-specialization))
+                        (report-diagnostic diag)
+                        #f)))))))))
+
+;;; -----------------------------------------------------------------------
 ;;; 6. Unified Cogen CLI Execution Engine (Issue #909, #1134)
 ;;; -----------------------------------------------------------------------
 

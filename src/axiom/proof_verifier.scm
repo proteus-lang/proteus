@@ -75,8 +75,18 @@
         (cons 'c99-bce (vector-ref *proof-stats* 4))
         (cons 'fuel-elided (vector-ref *proof-stats* 5))))
 
+(define *axiom-last-failure-exit-code* (cons 0 '()))
+
+(define (proof-last-failure-exit-code)
+  (car *axiom-last-failure-exit-code*))
+
+(define (proof-set-last-failure-exit-code! code)
+  (set-car! *axiom-last-failure-exit-code* code)
+  code)
+
 (define (reset-proof-state!)
   (set-car! *proof-error-count* 0)
+  (set-car! *axiom-last-failure-exit-code* 0)
   (set-car! *proof-fn-defs* '())
   (set-car! *proof-theorem-env* '())
   (set-car! *proof-rewrite-lemmas* '())
@@ -772,28 +782,39 @@
 
 ;;; Note: %equiv-fuel-tick! and Sections 6.1-6.2 live in axiom/equiv/normalize.scm and symexec.scm.
 
-(define (%equiv-report-counterexample! code form message help-str ast-path fix-hint)
+(define (%equiv-report-structured! code form message help-str phase ast-path cex fix-hint exit-code)
   (set-car! *proof-error-count* (+ (car *proof-error-count*) 1))
+  (proof-set-last-failure-exit-code! exit-code)
   (let* ((sp (%proof-make-span form))
          (diag (make-diagnostic 'error code sp message)))
     (if (and (string? help-str) (> (string-length help-str) 0))
         (diagnostic-add-help! diag help-str))
+    (if phase
+        (diagnostic-set-phase! diag phase))
     (if ast-path
         (diagnostic-set-ast-path! diag ast-path))
+    (if cex
+        (diagnostic-set-counterexample! diag cex))
     (if fix-hint
         (diagnostic-set-fix-hint! diag fix-hint))
     (report-diagnostic diag)
     #f))
 
+(define (%equiv-report-counterexample! code form message help-str ast-path fix-hint)
+  (%equiv-report-structured! code form message help-str 'axiom-kernel ast-path #f fix-hint 2))
+
 (define (proof-format-bv-counterexample-diagnostic! fn-name mp-pair cex-model)
-  (%equiv-report-counterexample!
+  (%equiv-report-structured!
    'AXIOM-EQUIV-CEX
    (list fn-name mp-pair)
    (string-append "Bitvector counterexample found for "
                   (if (symbol? fn-name) (symbol->string fn-name) "target"))
-   "Inspect concrete register/memory assignment in fix-hint and fix candidate optimization."
+   "Inspect concrete register/memory assignment in counterexample and fix candidate optimization."
+   'axiom-bv-solver
    (list 'equiv mp-pair)
-   (list 'counterexample cex-model)))
+   (list 'inputs cex-model)
+   '(patch reject-unsafe-opt)
+   2))
 
 
 
@@ -815,59 +836,67 @@
         (detail (if (pair? (cddr res)) (caddr res) '())))
     (cond
       ((eq? reason 'forged-seal)
+       (proof-set-last-failure-exit-code! 2)
        (if (not (proof-scan-for-forged-seal! opt-insts))
            #f
            (proof-report-forged-seal! opt-insts)))
       ((eq? reason 'budget-exceeded)
-       (%equiv-report-counterexample!
+       (%equiv-report-structured!
         'PROOF-EQUIV-BUDGET orig-insts
         "Symbolic PartialEquiv verification budget exhausted (fail-closed)"
         "Simplify CFG or register rewrite lemmas."
-        '(partial-equiv) '(patch reject-unsafe-opt)))
+        'axiom-kernel '(partial-equiv) #f '(patch reject-unsafe-opt) 4))
       ((eq? reason 'path-mismatch)
-       (%equiv-report-counterexample!
+       (%equiv-report-structured!
         'PROOF-EQUIV-FAIL opt-insts
         "Path count mismatch between original and optimized LIR"
         "Ensure branch structure is preserved or supply matching certificates."
-        '(partial-equiv paths) detail))
+        'axiom-kernel '(partial-equiv paths)
+        (if (null? detail) #f detail) '(patch preserve-branch-structure) 2))
       ((eq? reason 'path-cond-mismatch)
-       (%equiv-report-counterexample!
+       (%equiv-report-structured!
         'PROOF-EQUIV-FAIL opt-insts
         "Path condition mismatch during PartialEquiv verification"
         "Check branch condition equivalence."
-        '(partial-equiv path-cond) detail))
+        'axiom-kernel '(partial-equiv path-cond)
+        (if (null? detail) #f detail) '(patch check-branch-condition) 2))
       ((memq reason '(unknown-obs-spec invalid-obs-spec))
+       (proof-set-last-failure-exit-code! 2)
        (proof-report-error!
         'PROOF-OBS-SPEC-FAIL opt-insts
         "Unknown or invalid ABI obs-spec passed to Axiom kernel"
         "Use sysv-amd64-obs, aapcs64-obs, or a validated define-obs-spec." ))
       ((eq? reason 'unsafe-lir-arity)
-       (%equiv-report-counterexample!
+       (%equiv-report-structured!
         'PROOF-EQUIV-FAIL opt-insts
         "Optimized LIR violates define-lir-op opcode/arity safety invariant"
         "Fix instruction arity before equivalence certification."
-        '(total-equiv safety) opt-insts))
+        'axiom-kernel '(total-equiv safety)
+        (if (null? detail) #f detail) '(patch fix-lir-arity) 2))
       ((eq? reason 'unproved-termination)
-       (%equiv-report-counterexample!
+       (%equiv-report-structured!
         'PROOF-TOTALITY-FAIL opt-insts
         "Cannot certify TotalEquiv on loop without define/total seal or loop certificate"
         "Provide a define-equiv-certificate or define/total termination witness."
-        '(total-equiv termination) fn-name))
+        'axiom-kernel '(total-equiv termination)
+        (if fn-name fn-name #f) '(patch add-termination-witness) 2))
       ((eq? reason 'security-violation)
        (let ((sec-code (if (and (pair? detail) (symbol? (car detail)))
                            (car detail)
                            'AXIOM-SEC-001)))
-         (%equiv-report-counterexample!
+         (%equiv-report-structured!
           sec-code opt-insts
           "L_lir_core security / ABI safety or constant-time invariant violated"
           "Remove below-frame writes, managed opcodes, unauthorized jumps, or :secret-dependent branches/loads."
-          '(total-equiv security) detail)))
+          'axiom-security '(total-equiv security)
+          (if (null? detail) #f detail) '(patch remove-unsafe-or-secret-op) 3)))
       (else
-       (%equiv-report-counterexample!
+       (%equiv-report-structured!
         'PROOF-EQUIV-FAIL opt-insts
         "Observable state mismatch: candidate rewrite is NOT equivalent"
         "Inspect counterexample values and fix rewrite rule."
-        '(partial-equiv obs-eq) detail))))
+        'axiom-kernel '(partial-equiv obs-eq)
+        (if (null? detail) #f detail) '(patch fix-rewrite-rule) 2))))
   res)
 
 (define (proof-verify-partial-equiv orig-insts opt-insts obs-regs unary-facts)
@@ -1114,19 +1143,23 @@
                    e1 " = " e2 " := by decide_or_bv_decide\n")))
 
 (define (proof-verify-equiv-file-audited path export-lean4? audit-axioms? fresh? dump-theorem? model-boundary?)
+  (proof-set-last-failure-exit-code! 0)
   (if (not (diagnostic-safe-output-path? path))
       (begin
+        (proof-set-last-failure-exit-code! 1)
         (display-stderr (string-append "proteus: unsafe --verify-equiv path rejected (CWE-22): " path "\n"))
         #f)
       (let ((p (open-input-file path)))
         (if (not p)
             (begin
+              (proof-set-last-failure-exit-code! 1)
               (display-stderr (string-append "proteus: cannot open --verify-equiv file: " path "\n"))
               #f)
             (let ((bundle (read p)))
               (close-input-port p)
               (if (not (and (pair? bundle) (eq? (car bundle) 'equiv-bundle)))
                   (begin
+                    (proof-set-last-failure-exit-code! 1)
                     (display-stderr "proteus: expected (equiv-bundle (:fn ...) (:orig ...) (:opt ...) ...)\n")
                     #f)
                   (let* ((fields (cdr bundle))
@@ -1148,6 +1181,7 @@
                                           (if (axiom-audit-passed? rep)
                                               #t
                                               (begin
+                                                (proof-set-last-failure-exit-code! 2)
                                                 (display "REJECTED AuditAxioms: ")
                                                 (write rep)
                                                 (newline)
@@ -1167,6 +1201,7 @@
                             (let ((lean-out (proof-export-lean4-obligation fn-name orig opt obs)))
                               (if (and audit-axioms? (proof-lean4-contains-sorry? lean-out))
                                   (begin
+                                    (proof-set-last-failure-exit-code! 2)
                                     (display-stderr "proteus: rejected Lean4 export containing sorry under --audit-axioms\n")
                                     #f)
                                   (begin
@@ -1179,9 +1214,12 @@
                                            (proof-verify-superopt-candidate fn-name orig opt obs cert facts))))
                               (if (and (pair? res) (eq? (car res) 'accepted))
                                   (begin
+                                    (proof-set-last-failure-exit-code! 0)
                                     (display "VERIFIED TotalEquiv: candidate sealed\n")
                                     #t)
                                   (begin
+                                    (if (= (proof-last-failure-exit-code) 0)
+                                        (proof-set-last-failure-exit-code! 2))
                                     (display "REJECTED TotalEquiv: ")
                                     (write res)
                                     (newline)
@@ -1189,6 +1227,37 @@
 
 (define (proof-verify-equiv-file path export-lean4?)
   (proof-verify-equiv-file-audited path export-lean4? #f #f #f #f))
+
+;; Orchestrates: AuditAxioms + Fresh Equivalence -> Optional Benchmark Gate -> Optional Patch Apply
+(define (proof-superopt-verify-file bundle-path bench-gate-path patch-path)
+  (let ((ok? (proof-verify-equiv-file-audited bundle-path #f #t #t #f #f)))
+    (if (not ok?)
+        #f
+        (let ((bench-ok?
+               (if bench-gate-path
+                   (let ((bres (axiom-load-benchmark-gate-file! bench-gate-path)))
+                     (if (and (pair? bres) (eq? (car bres) 'loaded))
+                         #t
+                         (begin
+                           (%equiv-report-structured!
+                            'AXIOM-BENCH-GATE-FAIL bench-gate-path
+                            "Benchmark gate rejected superoptimizer bundle"
+                            "Ensure candidate meets benchmark gate policy."
+                            'axiom-bench-gate '(superopt-verify benchmark-gate)
+                            bres '(patch adjust-candidate-perf) 4)
+                           #f)))
+                   #t)))
+          (if (not bench-ok?)
+              #f
+              (if patch-path
+                  (let ((pok? (proof-apply-verified-patch-file patch-path)))
+                    (if pok?
+                        #t
+                        (begin
+                          (if (= (proof-last-failure-exit-code) 0)
+                              (proof-set-last-failure-exit-code! 2))
+                          #f)))
+                  #t))))))
 
 ;; -----------------------------------------------------------------------
 ;; 6.6 Verified LIR Patch Bundle Loader & Hot Function Exporter (#1043)

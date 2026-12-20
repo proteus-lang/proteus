@@ -29,6 +29,8 @@
 (define *sast-rule-catalog* (cons '() '())) ; ((code cwe-id short-name help-uri) ...)
 (define *diagnostic-meta-table* (cons '() '())) ; ((diag . (ast-path . fix-hint)) ...)
 (define *diagnostic-dual-span-table* (cons '() '())) ; ((diag . dspan) ...)
+(define *diagnostic-phase-table* (cons '() '())) ; ((diag . phase-sym) ...)
+(define *diagnostic-counterexample-table* (cons '() '())) ; ((diag . cex-sexpr) ...)
 
 (define (reset-diagnostic-state!)
   (set-car! *diagnostic-error-count* 0)
@@ -37,7 +39,33 @@
   (set-car! *diagnostic-collected-list* '())
   (set-car! *diagnostic-sarif-emitted* #f)
   (set-car! *diagnostic-meta-table* '())
-  (set-car! *diagnostic-dual-span-table* '()))
+  (set-car! *diagnostic-dual-span-table* '())
+  (set-car! *diagnostic-phase-table* '())
+  (set-car! *diagnostic-counterexample-table* '()))
+
+(define (diagnostic-set-phase! diag phase)
+  (let ((hit (assq diag (car *diagnostic-phase-table*))))
+    (if hit
+        (set-cdr! hit phase)
+        (set-car! *diagnostic-phase-table*
+                  (cons (cons diag phase) (car *diagnostic-phase-table*))))
+    diag))
+
+(define (diagnostic-phase diag)
+  (let ((hit (assq diag (car *diagnostic-phase-table*))))
+    (if hit (cdr hit) #f)))
+
+(define (diagnostic-set-counterexample! diag cex-sexpr)
+  (let ((hit (assq diag (car *diagnostic-counterexample-table*))))
+    (if hit
+        (set-cdr! hit cex-sexpr)
+        (set-car! *diagnostic-counterexample-table*
+                  (cons (cons diag cex-sexpr) (car *diagnostic-counterexample-table*))))
+    diag))
+
+(define (diagnostic-counterexample diag)
+  (let ((hit (assq diag (car *diagnostic-counterexample-table*))))
+    (if hit (cdr hit) #f)))
 
 (define (diagnostic-set-dual-span! diag dspan)
   (let ((hit (assq diag (car *diagnostic-dual-span-table*))))
@@ -682,6 +710,8 @@
          (ast-path (diagnostic-ast-path diag))
          (fix-hint (diagnostic-fix-hint diag))
          (dspan (diagnostic-dual-span diag))
+         (phase (diagnostic-phase diag))
+         (cex (diagnostic-counterexample diag))
          (base-fields (list 'diagnostic
                             (list 'code (if (symbol? code) code (string->symbol (%diag-code-str code))))
                             (list 'cwe cwe)
@@ -694,15 +724,17 @@
                             (list 'notes notes)
                             (list 'help helps)))
          (extra-fields (let* ((e1 (if fix-hint (list (list 'fix-hint fix-hint)) '()))
-                              (e2 (if ast-path (cons (list 'ast-path ast-path) e1) e1))
-                              (e3 (if dspan
+                              (e2 (if cex (cons (list 'counterexample cex) e1) e1))
+                              (e3 (if ast-path (cons (list 'ast-path ast-path) e2) e2))
+                              (e4 (if dspan
                                       (cons (list 'dual-span
                                                   (list 'interp-file (span-interp-file dspan))
                                                   (list 'interp-line (span-interp-line dspan))
                                                   (list 'interp-col (span-interp-col dspan)))
-                                            e2)
-                                      e2)))
-                         e3)))
+                                            e3)
+                                      e3))
+                              (e5 (if phase (cons (list 'phase phase) e4) e4)))
+                         e5)))
     (if (null? extra-fields)
         base-fields
         (append base-fields extra-fields))))

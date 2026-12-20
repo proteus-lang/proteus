@@ -544,6 +544,9 @@
   (display "  --interpreter <file>  Specify guest interpreter definition for --cogen\n")
   (display "  --grammar <file>      Specify guest PEG grammar definition (.peg) for --cogen\n")
   (display "  --input <file>        Specify guest input source for 1st Futamura specialization (--cogen)\n")
+  (display "  --verify-oracle       Run differential oracle (ref AST vs compiled output) for --cogen\n")
+  (display "  --fuzz-cases <N>      Number of differential oracle cases (1..1000, default 100)\n")
+  (display "  --superopt-verify <f> Run audited Axiom equivalence -> optional bench gate -> patch apply\n")
   (display "  --runtime-model <mod> Specify guest runtime model for --cogen (tagging, nanbox)\n")
   (display "  --entry-rule <rule>   Specify entry rule for --cogen\n")
   (display "  --opt-level <lvl>     Specify optimization level for --cogen (O0..O3)\n")
@@ -576,6 +579,9 @@
 (define *cli-cogen-interpreter* (cons #f '()))
 (define *cli-cogen-grammar* (cons #f '()))
 (define *cli-cogen-input* (cons #f '()))
+(define *cli-cogen-verify-oracle* (cons #f '()))
+(define *cli-cogen-fuzz-cases* (cons 100 '()))
+(define *cli-superopt-verify-file* (cons #f '()))
 (define *cli-cogen-runtime-model* (cons 'tagging '()))
 (define *cli-cogen-entry-rule* (cons 'entry '()))
 (define *cli-cogen-opt-level* (cons 'O2 '()))
@@ -610,6 +616,8 @@
                    (display "  --interpreter <path>       Guest interpreter definition (Scheme)\n")
                    (display "  --grammar <path>           Guest PEG grammar definition (.peg)\n")
                    (display "  --input <path>             Guest input program (1st Futamura specialization to residual code/ELF)\n")
+                   (display "  --verify-oracle            Differential oracle: reference AST vs compiled output\n")
+                   (display "  --fuzz-cases <N>           Oracle test count (1..1000, default: 100)\n")
                    (display "  --output, -o <path>        Output standalone ELF64 compiler binary path\n")
                    (display "  --runtime-model <model>    Runtime model: tagging (default) or nanbox\n")
                    (display "  --entry-rule <rule>        PEG entry rule symbol (default: entry)\n")
@@ -660,6 +668,34 @@
                    (exit 1))))
             ((string-starts-with? arg "--input=")
              (set-car! *cli-cogen-input* (substring arg 8 (string-length arg)))
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--verify-oracle")
+             (set-car! *cli-cogen-verify-oracle* #t)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--fuzz-cases")
+             (if (pair? (cdr rest))
+                 (let ((n (string->number (cadr rest))))
+                   (set-car! *cli-cogen-fuzz-cases*
+                             (if (and n (integer? n)) (if (< n 1) 1 (if (> n 1000) 1000 n)) 100))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin
+                   (display-stderr "proteus: error: --fuzz-cases requires an integer argument\n")
+                   (exit 1))))
+            ((string-starts-with? arg "--fuzz-cases=")
+             (let ((n (string->number (substring arg 13 (string-length arg)))))
+               (set-car! *cli-cogen-fuzz-cases*
+                         (if (and n (integer? n)) (if (< n 1) 1 (if (> n 1000) 1000 n)) 100))
+               (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib)))
+            ((string=? arg "--superopt-verify")
+             (if (pair? (cdr rest))
+                 (begin
+                   (set-car! *cli-superopt-verify-file* (cadr rest))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin
+                   (display-stderr "proteus: error: --superopt-verify requires a bundle file argument\n")
+                   (exit 1))))
+            ((string-starts-with? arg "--superopt-verify=")
+             (set-car! *cli-superopt-verify-file* (substring arg 18 (string-length arg)))
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--runtime-model")
              (if (pair? (cdr rest))
@@ -1422,7 +1458,14 @@
         (cli-nostdlib (caddr (cdddr (cddddr (cddddr parsed))))))
 
   (if (and (car *cli-cogen-mode*) (not cogen-prep-src))
-      (exit 0))
+      (if (and (car *cli-cogen-verify-oracle*) (car *cli-cogen-input*) cli-out-file)
+          (let ((ok? (cogen-run-differential-oracle! (car *cli-cogen-input*)
+                                                     cli-out-file
+                                                     #f
+                                                     (car *cli-cogen-fuzz-cases*))))
+            (finalize-diagnostics!)
+            (exit (if ok? 0 2)))
+          (exit 0)))
 
   ;; 0b. Native Batch Self-SAST Audit Mode (Stage 0 / Zero-Python Gate, Issue #995)
   (if (car *cli-audit-only*)
@@ -1440,7 +1483,7 @@
           (display n)
           (display " violation(s).")
           (newline)
-          (exit (if (> n 0) 1 0)))))
+          (exit (if (> n 0) 3 0)))))
 
   ;; 1. Setup CLI flags
   (guard (e (else #f))
@@ -1482,7 +1525,14 @@
         (run-batch-manifest! (car *cli-batch-file*) cli-nostdlib)
         (exit (if (car *compiler-in-error*) 1 0))))
 
-  ;; 1c. Relational Equivalence Verification / Lean 4 Export Mode (Issue #1016 / #1059)
+  ;; 1c. Relational Equivalence Verification / Superopt-Verify / Lean 4 Export Mode (Issue #1016 / #1059 / #1137)
+  (if (car *cli-superopt-verify-file*)
+      (let ((ok? (proof-superopt-verify-file
+                  (car *cli-superopt-verify-file*)
+                  (car *cli-benchmark-gate-file*)
+                  (car *cli-apply-verified-patch-file*))))
+        (finalize-diagnostics!)
+        (exit (if ok? 0 (let ((ec (proof-last-failure-exit-code))) (if (> ec 0) ec 2))))))
   (if (car *cli-verify-equiv-file*)
       (let ((ok? (proof-verify-equiv-file-audited
                   (car *cli-verify-equiv-file*)
@@ -1491,7 +1541,8 @@
                   (car *cli-proof-fresh*)
                   (car *cli-dump-theorem*)
                   (car *cli-model-boundary*))))
-        (exit (if ok? 0 1))))
+        (finalize-diagnostics!)
+        (exit (if ok? 0 (let ((ec (proof-last-failure-exit-code))) (if (> ec 0) ec 2))))))
   (if (car *cli-export-lean4-file*)
       (let ((ok? (proof-verify-equiv-file-audited
                   (car *cli-export-lean4-file*)
@@ -1500,7 +1551,8 @@
                   (car *cli-proof-fresh*)
                   (car *cli-dump-theorem*)
                   (car *cli-model-boundary*))))
-        (exit (if ok? 0 1))))
+        (finalize-diagnostics!)
+        (exit (if ok? 0 (let ((ec (proof-last-failure-exit-code))) (if (> ec 0) ec 2))))))
   (if (car *cli-model-boundary*)
       (begin
         (write (axiom-model-boundary-report))
@@ -1724,5 +1776,16 @@
                 (if (and (procedure? sys-chmod) (not (null? sys-chmod)))
                     (sys-chmod cli-out-file 493)))) ; 0755
           (set-car! *cli-active-output-file* #f)
-          (exit 0))))))
+          (if (and (car *cli-cogen-mode*)
+                   (car *cli-cogen-verify-oracle*)
+                   (car *cli-cogen-input*)
+                   cli-out-file
+                   (eq? target 'elf))
+              (let ((ok? (cogen-run-differential-oracle! (car *cli-cogen-input*)
+                                                         cli-out-file
+                                                         #t
+                                                         (car *cli-cogen-fuzz-cases*))))
+                (finalize-diagnostics!)
+                (exit (if ok? 0 2)))
+              (exit 0)))))))
 
