@@ -604,7 +604,17 @@
          "              ((char=? c #\\!)"
          "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\=))"
          "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op '!= line col) acc))"
-         "                   (list 'err line col (string-append \"Unexpected character '!' at \" (number->string line) \":\" (number->string col)))))"
+         "                   (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op 'not-op line col) acc))))"
+         "              ((char=? c #\\&)"
+         "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\&))"
+         "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op 'and-op line col) acc))"
+         "                   (list 'err line col (string-append \"Unexpected character '&' at \" (number->string line) \":\" (number->string col)))))"
+         "              ((char=? c #\\|)"
+         "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\|))"
+         "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op 'or-op line col) acc))"
+         "                   (list 'err line col (string-append \"Unexpected character '|' at \" (number->string line) \":\" (number->string col)))))"
+         "              ((char=? c #\\?) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'qmark \"?\" line col) acc)))"
+         "              ((char=? c #\\:) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'colon \":\" line col) acc)))"
          "              ((char=? c #\\<)"
          "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\=))"
          "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op '<= line col) acc))"
@@ -726,6 +736,9 @@
          "                                                e-res"
          "                                                (list 'ok (list 'if c-e t-e (cadr e-res)) (caddr e-res)))))))))))))"
          "                 (else (list 'ok v (cdr ts)))))"
+         "              ((and (eq? k 'op) (eq? v 'not-op))"
+         "               (let ((sub (%cg-parse-primary (cdr ts) (+ depth 1))))"
+         "                 (if (eq? (car sub) 'err) sub (list 'ok (list 'not (cadr sub)) (caddr sub)))))"
          "              ((and (eq? k 'op) (eq? v '-))"
          "               (let ((sub (%cg-parse-primary (cdr ts) (+ depth 1))))"
          "                 (if (eq? (car sub) 'err) sub (list 'ok (list '- 0 (cadr sub)) (caddr sub)))))"
@@ -772,16 +785,51 @@
          "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))"
          "                (list 'ok lhs rem)))))))"
          ""
-         "(define (%cg-parse-expr ts depth)"
+         "(define (%cg-parse-and ts depth)"
          "  (let ((lhs-res (%cg-parse-cmp ts depth)))"
          "    (if (eq? (car lhs-res) 'err)"
          "        lhs-res"
          "        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))"
          "          (let ((t (%cg-peek rem)))"
-         "            (if (and t (eq? (%cg-tok-kind t) 'ident) (memq (%cg-tok-val t) '(and or)))"
-         "                (let ((op (%cg-tok-val t)) (rhs-res (%cg-parse-cmp (cdr rem) depth)))"
-         "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))"
+         "            (if (and t (or (and (eq? (%cg-tok-kind t) 'op) (eq? (%cg-tok-val t) 'and-op))"
+         "                           (and (eq? (%cg-tok-kind t) 'ident) (eq? (%cg-tok-val t) 'and))))"
+         "                (let ((rhs-res (%cg-parse-cmp (cdr rem) depth)))"
+         "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list 'and lhs (cadr rhs-res)) (caddr rhs-res))))"
          "                (list 'ok lhs rem)))))))"
+         ""
+         "(define (%cg-parse-or ts depth)"
+         "  (let ((lhs-res (%cg-parse-and ts depth)))"
+         "    (if (eq? (car lhs-res) 'err)"
+         "        lhs-res"
+         "        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))"
+         "          (let ((t (%cg-peek rem)))"
+         "            (if (and t (or (and (eq? (%cg-tok-kind t) 'op) (eq? (%cg-tok-val t) 'or-op))"
+         "                           (and (eq? (%cg-tok-kind t) 'ident) (eq? (%cg-tok-val t) 'or))))"
+         "                (let ((rhs-res (%cg-parse-and (cdr rem) depth)))"
+         "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list 'or lhs (cadr rhs-res)) (caddr rhs-res))))"
+         "                (list 'ok lhs rem)))))))"
+         ""
+         "(define (%cg-parse-expr ts depth)"
+         "  (if (> depth *cogen-cli-max-depth*)"
+         "      (list 'err 1 1 \"Parser recursion depth limit exceeded (CWE-400)\")"
+         "      (let ((cond-res (%cg-parse-or ts (+ depth 1))))"
+         "        (if (eq? (car cond-res) 'err)"
+         "            cond-res"
+         "            (let ((rem (caddr cond-res))"
+         "                  (t (%cg-peek (caddr cond-res))))"
+         "              (if (and t (eq? (%cg-tok-kind t) 'qmark))"
+         "                  (let ((then-res (%cg-parse-expr (cdr rem) (+ depth 1))))"
+         "                    (if (eq? (car then-res) 'err)"
+         "                        then-res"
+         "                        (let ((rem2 (caddr then-res))"
+         "                              (t2 (%cg-peek (caddr then-res))))"
+         "                          (if (and t2 (eq? (%cg-tok-kind t2) 'colon))"
+         "                              (let ((else-res (%cg-parse-expr (cdr rem2) (+ depth 1))))"
+         "                                (if (eq? (car else-res) 'err)"
+         "                                    else-res"
+         "                                    (list 'ok (list 'if (cadr cond-res) (cadr then-res) (cadr else-res)) (caddr else-res))))"
+         "                              (list 'err (%cg-tok-line t) (%cg-tok-col t) \"Expected ':' in ternary expression\")))))"
+         "                  cond-res))))))"
          ""
          "(define (%cg-parse-guest src)"
          "  (let* ((head (%cg-first-nonws-pos src)) (first-ch (vector-ref head 0)))"
@@ -1091,6 +1139,490 @@
          "       (parse-loop (cdr rem) (car rem) out target diag-fmt dump-lir?)))))"
          ""
          "(main (command-line))"))))))
+
+;;; -----------------------------------------------------------------------
+;;; 6b. Host-Side 1st Futamura Specialization (--input <guest-file>, #1135)
+;;; -----------------------------------------------------------------------
+
+(define (%cogen-host-ws? c)
+  (or (char=? c #\space) (char=? c #\tab) (char=? c #\newline) (char=? c #\return)))
+
+(define (%cogen-host-digit? c)
+  (and (char>=? c #\0) (char<=? c #\9)))
+
+(define (%cogen-host-ident-start? c)
+  (or (and (char>=? c #\a) (char<=? c #\z))
+      (and (char>=? c #\A) (char<=? c #\Z))
+      (char=? c #\_)))
+
+(define (%cogen-host-ident-cont? c)
+  (or (%cogen-host-ident-start? c) (%cogen-host-digit? c)))
+
+(define (%cogen-host-mk-tok kind val line col)
+  (vector kind val line col))
+
+(define (%cogen-host-tok-kind t) (vector-ref t 0))
+(define (%cogen-host-tok-val t)  (vector-ref t 1))
+(define (%cogen-host-tok-line t) (vector-ref t 2))
+(define (%cogen-host-tok-col t)  (vector-ref t 3))
+
+(define (%cogen-host-tokenize-infix src)
+  (let ((len (string-length src)))
+    (let loop ((i 0) (line 1) (col 1) (acc '()))
+      (if (>= i len)
+          (list 'ok (reverse acc))
+          (let ((c (string-ref src i)))
+            (cond
+              ((char=? c #\newline) (loop (+ i 1) (+ line 1) 1 acc))
+              ((%cogen-host-ws? c)  (loop (+ i 1) line (+ col 1) acc))
+              ((char=? c #\#)
+               (let skip ((j (+ i 1)))
+                 (if (or (>= j len) (char=? (string-ref src j) #\newline))
+                     (loop j line (+ col (- j i)) acc)
+                     (skip (+ j 1)))))
+              ((char=? c #\() (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'lparen "(" line col) acc)))
+              ((char=? c #\)) (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'rparen ")" line col) acc)))
+              ((char=? c #\?) (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'qmark "?" line col) acc)))
+              ((char=? c #\:) (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'colon ":" line col) acc)))
+              ((char=? c #\+) (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'op '+ line col) acc)))
+              ((char=? c #\-) (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'op '- line col) acc)))
+              ((char=? c #\*) (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'op '* line col) acc)))
+              ((char=? c #\/) (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'op '/ line col) acc)))
+              ((char=? c #\%) (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'op '% line col) acc)))
+              ((char=? c #\=)
+               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\=))
+                   (loop (+ i 2) line (+ col 2) (cons (%cogen-host-mk-tok 'op '== line col) acc))
+                   (list 'err line col "Unexpected '=' in guest rule (did you mean '=='?)")))
+              ((char=? c #\!)
+               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\=))
+                   (loop (+ i 2) line (+ col 2) (cons (%cogen-host-mk-tok 'op '!= line col) acc))
+                   (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'op 'not-op line col) acc))))
+              ((char=? c #\<)
+               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\=))
+                   (loop (+ i 2) line (+ col 2) (cons (%cogen-host-mk-tok 'op '<= line col) acc))
+                   (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'op '< line col) acc))))
+              ((char=? c #\>)
+               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\=))
+                   (loop (+ i 2) line (+ col 2) (cons (%cogen-host-mk-tok 'op '>= line col) acc))
+                   (loop (+ i 1) line (+ col 1) (cons (%cogen-host-mk-tok 'op '> line col) acc))))
+              ((char=? c #\&)
+               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\&))
+                   (loop (+ i 2) line (+ col 2) (cons (%cogen-host-mk-tok 'op 'and-op line col) acc))
+                   (list 'err line col "Unexpected '&' in guest rule (did you mean '&&'?)")))
+              ((char=? c #\|)
+               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\|))
+                   (loop (+ i 2) line (+ col 2) (cons (%cogen-host-mk-tok 'op 'or-op line col) acc))
+                   (list 'err line col "Unexpected '|' in guest rule (did you mean '||'?)")))
+              ((%cogen-host-digit? c)
+               (let nloop ((j (+ i 1)))
+                 (if (and (< j len) (%cogen-host-digit? (string-ref src j)))
+                     (nloop (+ j 1))
+                     (let ((num (string->number (substring src i j))))
+                       (loop j line (+ col (- j i)) (cons (%cogen-host-mk-tok 'num num line col) acc))))))
+              ((%cogen-host-ident-start? c)
+               (let iloop ((j (+ i 1)))
+                 (if (and (< j len) (%cogen-host-ident-cont? (string-ref src j)))
+                     (iloop (+ j 1))
+                     (let ((sym (string->symbol (substring src i j))))
+                       (loop j line (+ col (- j i)) (cons (%cogen-host-mk-tok 'ident sym line col) acc))))))
+              (else
+               (list 'err line col (string-append "Unexpected character in guest rule: " (string c))))))))))
+
+(define (%cogen-host-parse-primary ts depth)
+  (cond
+    ((> depth *cogen-max-recursion-depth*)
+     (list 'err 1 1 "Parser recursion depth limit exceeded (CWE-400)"))
+    ((null? ts)
+     (list 'err 1 1 "Unexpected end of input while parsing primary expression"))
+    (else
+     (let* ((t (car ts))
+            (k (%cogen-host-tok-kind t))
+            (v (%cogen-host-tok-val t)))
+       (cond
+         ((eq? k 'num) (list 'ok v (cdr ts)))
+         ((eq? k 'ident) (list 'ok v (cdr ts)))
+         ((eq? k 'lparen)
+          (let ((sub (%cogen-host-parse-ternary (cdr ts) (+ depth 1))))
+            (if (eq? (car sub) 'err)
+                sub
+                (let ((rem (caddr sub)))
+                  (if (and (pair? rem) (eq? (%cogen-host-tok-kind (car rem)) 'rparen))
+                      (list 'ok (cadr sub) (cdr rem))
+                      (list 'err (%cogen-host-tok-line t) (%cogen-host-tok-col t) "Expected matching ')'"))))))
+         (else
+          (list 'err (%cogen-host-tok-line t) (%cogen-host-tok-col t) "Unexpected token in guest expression")))))))
+
+(define (%cogen-host-parse-unary ts depth)
+  (if (> depth *cogen-max-recursion-depth*)
+      (list 'err 1 1 "Parser recursion depth limit exceeded (CWE-400)")
+      (if (and (pair? ts)
+               (eq? (%cogen-host-tok-kind (car ts)) 'op)
+               (eq? (%cogen-host-tok-val (car ts)) 'not-op))
+          (let ((sub (%cogen-host-parse-unary (cdr ts) (+ depth 1))))
+            (if (eq? (car sub) 'err)
+                sub
+                (list 'ok (list 'not (cadr sub)) (caddr sub))))
+          (if (and (pair? ts)
+                   (eq? (%cogen-host-tok-kind (car ts)) 'op)
+                   (eq? (%cogen-host-tok-val (car ts)) '-))
+              (let ((sub (%cogen-host-parse-unary (cdr ts) (+ depth 1))))
+                (if (eq? (car sub) 'err)
+                    sub
+                    (list 'ok (list '- 0 (cadr sub)) (caddr sub))))
+              (%cogen-host-parse-primary ts (+ depth 1))))))
+
+(define (%cogen-host-parse-mul ts depth)
+  (let ((lhs-res (%cogen-host-parse-unary ts depth)))
+    (if (eq? (car lhs-res) 'err)
+        lhs-res
+        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))
+          (if (and (pair? rem)
+                   (eq? (%cogen-host-tok-kind (car rem)) 'op)
+                   (memq (%cogen-host-tok-val (car rem)) '(* / %)))
+              (let ((op (%cogen-host-tok-val (car rem)))
+                    (rhs-res (%cogen-host-parse-unary (cdr rem) depth)))
+                (if (eq? (car rhs-res) 'err)
+                    rhs-res
+                    (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))
+              (list 'ok lhs rem))))))
+
+(define (%cogen-host-parse-add ts depth)
+  (let ((lhs-res (%cogen-host-parse-mul ts depth)))
+    (if (eq? (car lhs-res) 'err)
+        lhs-res
+        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))
+          (if (and (pair? rem)
+                   (eq? (%cogen-host-tok-kind (car rem)) 'op)
+                   (memq (%cogen-host-tok-val (car rem)) '(+ -)))
+              (let ((op (%cogen-host-tok-val (car rem)))
+                    (rhs-res (%cogen-host-parse-mul (cdr rem) depth)))
+                (if (eq? (car rhs-res) 'err)
+                    rhs-res
+                    (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))
+              (list 'ok lhs rem))))))
+
+(define (%cogen-host-parse-cmp ts depth)
+  (let ((lhs-res (%cogen-host-parse-add ts depth)))
+    (if (eq? (car lhs-res) 'err)
+        lhs-res
+        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))
+          (if (and (pair? rem)
+                   (eq? (%cogen-host-tok-kind (car rem)) 'op)
+                   (memq (%cogen-host-tok-val (car rem)) '(== != < <= > >=)))
+              (let ((op (%cogen-host-tok-val (car rem)))
+                    (rhs-res (%cogen-host-parse-add (cdr rem) depth)))
+                (if (eq? (car rhs-res) 'err)
+                    rhs-res
+                    (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))
+              (list 'ok lhs rem))))))
+
+(define (%cogen-host-parse-and ts depth)
+  (let ((lhs-res (%cogen-host-parse-cmp ts depth)))
+    (if (eq? (car lhs-res) 'err)
+        lhs-res
+        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))
+          (if (and (pair? rem)
+                   (eq? (%cogen-host-tok-kind (car rem)) 'op)
+                   (eq? (%cogen-host-tok-val (car rem)) 'and-op))
+              (let ((rhs-res (%cogen-host-parse-cmp (cdr rem) depth)))
+                (if (eq? (car rhs-res) 'err)
+                    rhs-res
+                    (loop (list 'and lhs (cadr rhs-res)) (caddr rhs-res))))
+              (list 'ok lhs rem))))))
+
+(define (%cogen-host-parse-or ts depth)
+  (let ((lhs-res (%cogen-host-parse-and ts depth)))
+    (if (eq? (car lhs-res) 'err)
+        lhs-res
+        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))
+          (if (and (pair? rem)
+                   (eq? (%cogen-host-tok-kind (car rem)) 'op)
+                   (eq? (%cogen-host-tok-val (car rem)) 'or-op))
+              (let ((rhs-res (%cogen-host-parse-and (cdr rem) depth)))
+                (if (eq? (car rhs-res) 'err)
+                    rhs-res
+                    (loop (list 'or lhs (cadr rhs-res)) (caddr rhs-res))))
+              (list 'ok lhs rem))))))
+
+(define (%cogen-host-parse-ternary ts depth)
+  (if (> depth *cogen-max-recursion-depth*)
+      (list 'err 1 1 "Parser recursion depth limit exceeded (CWE-400)")
+      (let ((cond-res (%cogen-host-parse-or ts (+ depth 1))))
+        (if (eq? (car cond-res) 'err)
+            cond-res
+            (let ((rem (caddr cond-res)))
+              (if (and (pair? rem) (eq? (%cogen-host-tok-kind (car rem)) 'qmark))
+                  (let ((then-res (%cogen-host-parse-ternary (cdr rem) (+ depth 1))))
+                    (if (eq? (car then-res) 'err)
+                        then-res
+                        (let ((rem2 (caddr then-res)))
+                          (if (and (pair? rem2) (eq? (%cogen-host-tok-kind (car rem2)) 'colon))
+                              (let ((else-res (%cogen-host-parse-ternary (cdr rem2) (+ depth 1))))
+                                (if (eq? (car else-res) 'err)
+                                    else-res
+                                    (list 'ok (list 'if (cadr cond-res) (cadr then-res) (cadr else-res))
+                                          (caddr else-res))))
+                              (list 'err (%cogen-host-tok-line (car rem)) (%cogen-host-tok-col (car rem))
+                                    "Expected ':' in ternary expression")))))
+                  cond-res))))))
+
+(define (%cogen-host-parse-guest src)
+  (let ((tok-res (%cogen-host-tokenize-infix src)))
+    (if (eq? (car tok-res) 'err)
+        tok-res
+        (let ((toks (cadr tok-res)))
+          (if (null? toks)
+              (list 'err 1 1 "Empty guest rule file")
+              (let ((p-res (%cogen-host-parse-ternary toks 0)))
+                (if (eq? (car p-res) 'err)
+                    p-res
+                    (if (null? (caddr p-res))
+                        (list 'ok (cadr p-res))
+                        (let ((bad (car (caddr p-res))))
+                          (list 'err (%cogen-host-tok-line bad) (%cogen-host-tok-col bad)
+                                "Unexpected trailing tokens in guest rule"))))))))))
+
+(define (%cogen-record-field! fields-box sym)
+  (let ((cur (car fields-box)))
+    (if (not (memq sym cur))
+        (set-car! fields-box (append cur (list sym))))
+    sym))
+
+(define (%cogen-host-fold-binop op l r)
+  (case op
+    ((+) (+ l r))
+    ((-) (- l r))
+    ((*) (* l r))
+    ((/) (if (= r 0) #f (quotient l r)))
+    ((%) (if (= r 0) #f (modulo l r)))
+    ((==) (if (= l r) 1 0))
+    ((!=) (if (= l r) 0 1))
+    ((<)  (if (< l r) 1 0))
+    ((<=) (if (<= l r) 1 0))
+    ((>)  (if (> l r) 1 0))
+    ((>=) (if (>= l r) 1 0))
+    (else #f)))
+
+;; Now-stage specialization: folds constants, short-circuits static logic/branches,
+;; leaves unbound field references and dynamic ops in clean residual AST.
+(define (%cogen-host-specialize node fields-box depth)
+  (if (> depth *cogen-max-recursion-depth*)
+      (error "cogen-specialize: recursion depth limit exceeded (CWE-400)" depth)
+      (cond
+        ((number? node) (list 'const node))
+        ((symbol? node)
+         (%cogen-record-field! fields-box node)
+         (list 'var node))
+        ((pair? node)
+         (let ((tag (car node)))
+           (cond
+             ((eq? tag 'not)
+              (let ((o (%cogen-host-specialize (cadr node) fields-box (+ depth 1))))
+                (if (eq? (car o) 'const)
+                    (list 'const (if (= (cadr o) 0) 1 0))
+                    (list 'not o))))
+             ((eq? tag 'and)
+              (let ((l (%cogen-host-specialize (cadr node) fields-box (+ depth 1))))
+                (if (and (eq? (car l) 'const) (= (cadr l) 0))
+                    (list 'const 0)
+                    (let ((r (%cogen-host-specialize (caddr node) fields-box (+ depth 1))))
+                      (cond
+                        ((eq? (car l) 'const)
+                         (if (eq? (car r) 'const)
+                             (list 'const (if (= (cadr r) 0) 0 1))
+                             (list 'bool r)))
+                        ((and (eq? (car r) 'const) (= (cadr r) 0))
+                         (list 'const 0))
+                        ((eq? (car r) 'const)
+                         (list 'bool l))
+                        (else
+                         (list 'and l r)))))))
+             ((eq? tag 'or)
+              (let ((l (%cogen-host-specialize (cadr node) fields-box (+ depth 1))))
+                (if (and (eq? (car l) 'const) (not (= (cadr l) 0)))
+                    (list 'const 1)
+                    (let ((r (%cogen-host-specialize (caddr node) fields-box (+ depth 1))))
+                      (cond
+                        ((eq? (car l) 'const)
+                         (if (eq? (car r) 'const)
+                             (list 'const (if (= (cadr r) 0) 0 1))
+                             (list 'bool r)))
+                        ((and (eq? (car r) 'const) (not (= (cadr r) 0)))
+                         (list 'const 1))
+                        ((eq? (car r) 'const)
+                         (list 'bool l))
+                        (else
+                         (list 'or l r)))))))
+             ((eq? tag 'if)
+              (let ((c (%cogen-host-specialize (cadr node) fields-box (+ depth 1))))
+                (if (eq? (car c) 'const)
+                    (if (not (= (cadr c) 0))
+                        (%cogen-host-specialize (caddr node) fields-box (+ depth 1))
+                        (%cogen-host-specialize (cadddr node) fields-box (+ depth 1)))
+                    (list 'if c
+                          (%cogen-host-specialize (caddr node) fields-box (+ depth 1))
+                          (%cogen-host-specialize (cadddr node) fields-box (+ depth 1))))))
+             ((memq tag '(+ - * / % == != < <= > >=))
+              (let ((l (%cogen-host-specialize (cadr node) fields-box (+ depth 1)))
+                    (r (%cogen-host-specialize (caddr node) fields-box (+ depth 1))))
+                (if (and (eq? (car l) 'const) (eq? (car r) 'const))
+                    (let ((folded (%cogen-host-fold-binop tag (cadr l) (cadr r))))
+                      (if folded
+                          (list 'const folded)
+                          (list 'binop tag l r)))
+                    (list 'binop tag l r))))
+             (else
+              (error "cogen-specialize: unsupported AST node" tag)))))
+        (else
+         (error "cogen-specialize: invalid AST node" node)))))
+
+(define (%cogen-host-res->scm-cond n)
+  (case (car n)
+    ((const) (not (= (cadr n) 0)))
+    ((var)   (list 'not (list '= (cadr n) 0)))
+    ((bool)  (%cogen-host-res->scm-cond (cadr n)))
+    ((not)   (list 'not (%cogen-host-res->scm-cond (cadr n))))
+    ((and)   (list 'and (%cogen-host-res->scm-cond (cadr n))
+                        (%cogen-host-res->scm-cond (caddr n))))
+    ((or)    (list 'or (%cogen-host-res->scm-cond (cadr n))
+                       (%cogen-host-res->scm-cond (caddr n))))
+    ((binop)
+     (let ((op (cadr n))
+           (l (%cogen-host-res->scm-val (caddr n)))
+           (r (%cogen-host-res->scm-val (cadddr n))))
+       (case op
+         ((==) (list '= l r))
+         ((!=) (list 'not (list '= l r)))
+         ((< <= > >=) (list op l r))
+         (else (list 'not (list '= (%cogen-host-res->scm-val n) 0))))))
+    (else (list 'not (list '= (%cogen-host-res->scm-val n) 0)))))
+
+(define (%cogen-host-res->scm-val n)
+  (case (car n)
+    ((const) (cadr n))
+    ((var)   (cadr n))
+    ((bool)  (list 'if (%cogen-host-res->scm-cond (cadr n)) 1 0))
+    ((not)   (list 'if (%cogen-host-res->scm-cond (cadr n)) 0 1))
+    ((and)   (list 'if (%cogen-host-res->scm-cond n) 1 0))
+    ((or)    (list 'if (%cogen-host-res->scm-cond n) 1 0))
+    ((if)    (list 'if (%cogen-host-res->scm-cond (cadr n))
+                       (%cogen-host-res->scm-val (caddr n))
+                       (%cogen-host-res->scm-val (cadddr n))))
+    ((binop)
+     (let ((op (cadr n))
+           (l (%cogen-host-res->scm-val (caddr n)))
+           (r (%cogen-host-res->scm-val (cadddr n))))
+       (case op
+         ((+ - *) (list op l r))
+         ((/) (list 'quotient l r))
+         ((%) (list 'modulo l r))
+         ((== != < <= > >=) (list 'if (%cogen-host-res->scm-cond n) 1 0))
+         (else 0))))
+    (else 0)))
+
+(define (%cogen-emit-specialized-program input-path fields residual-expr)
+  (let* ((field-count (length fields))
+         (let-bindings
+          (let loop ((fs fields) (idx 0) (acc '()))
+            (if (null? fs)
+                (reverse acc)
+                (loop (cdr fs) (+ idx 1)
+                      (cons (list (car fs) (list 'vector-ref 'vals idx)) acc)))))
+         (usage-fields
+          (let loop ((fs fields) (s ""))
+            (if (null? fs)
+                s
+                (loop (cdr fs)
+                      (if (= (string-length s) 0)
+                          (symbol->string (car fs))
+                          (string-append s " " (symbol->string (car fs))))))))
+         (body-form
+          (if (null? let-bindings)
+              (list 'exit residual-expr)
+              (list 'let let-bindings (list 'exit residual-expr)))))
+    (%cogen-lines
+     (list
+      (string-append ";;; Tower-Collapsed Residual Rule Program (1st Futamura Projection)")
+      (string-append ";;; Source rule: " input-path)
+      (string-append ";;; Positional integer args: " (if (= (string-length usage-fields) 0) "(none)" usage-fields))
+      ";;; Exit code: 0=ALLOW, 1=DROP, 2=ALERT (64 on invalid/missing arguments)"
+      ""
+      "(define (parse-exact-int s)"
+      "  (let ((n (string->number s)))"
+      "    (if (and n (integer? n) (exact? n)) n #f)))"
+      ""
+      "(define (parse-rule-args raw-args expected-count)"
+      "  (let ((vals (make-vector (if (> expected-count 0) expected-count 1) 0)))"
+      "    (let loop ((xs raw-args) (i 0))"
+      "      (cond"
+      "        ((= i expected-count)"
+      "         (if (null? xs)"
+      "             vals"
+      "             (begin"
+      "               (display \"error: too many arguments\\n\" (current-error-port))"
+      "               (exit 64))))"
+      "        ((null? xs)"
+      "         (display \"error: missing required integer argument(s)\\n\" (current-error-port))"
+      "         (exit 64))"
+      "        (else"
+      "         (let ((n (parse-exact-int (car xs))))"
+      "           (if (not n)"
+      "               (begin"
+      "                 (display \"error: expected exact integer argument, got: \" (current-error-port))"
+      "                 (display (car xs) (current-error-port))"
+      "                 (newline (current-error-port))"
+      "                 (exit 64))"
+      "               (begin"
+      "                 (vector-set! vals i n)"
+      "                 (loop (cdr xs) (+ i 1))))))))))"
+      ""
+      (object->string
+       (list 'let (list (list 'vals (list 'parse-rule-args '(cdr (command-line)) field-count)))
+             body-form))))))
+
+(define (cogen-driver-prepare-with-input! interp-path grammar-path input-path output-path runtime-model entry-rule opt-level emit-scheme-only?)
+  (if (not input-path)
+      (cogen-driver-prepare! interp-path grammar-path output-path runtime-model entry-rule opt-level emit-scheme-only?)
+      (begin
+        (if (not (and interp-path grammar-path output-path))
+            (error "run-cogen-cli: interpreter, --grammar, --input, and -o/--output are required" 'missing-args))
+        (cogen-validate-path interp-path)
+        (cogen-validate-path grammar-path)
+        (cogen-validate-path input-path)
+        (cogen-validate-output-path output-path)
+        (if (not (file-exists? interp-path))
+            (error "run-cogen-cli: interpreter file not found" interp-path))
+        (if (not (file-exists? grammar-path))
+            (error "run-cogen-cli: grammar file not found" grammar-path))
+        (if (not (file-exists? input-path))
+            (error "run-cogen-cli: guest input file not found" input-path))
+        (cogen-display-stderr "=== proteus --cogen: First Futamura Projection (Tower Collapse) ===\n")
+        (cogen-display-stderr (string-append "  [1/4] Reading guest rule from " input-path "...\n"))
+        (let* ((src-text (cogen-read-file-as-string input-path))
+               (parsed (%cogen-host-parse-guest src-text)))
+          (if (eq? (car parsed) 'err)
+              (begin
+                (cogen-display-stderr
+                 (string-append input-path ":" (number->string (cadr parsed)) ":" (number->string (caddr parsed))
+                                ": error[COGEN-PARSE-ERROR]: " (cadddr parsed) "\n"))
+                (exit 1))
+              (let* ((fields-box (cons '() '()))
+                     (spec-ast (%cogen-host-specialize (cadr parsed) fields-box 0))
+                     (residual-expr (%cogen-host-res->scm-val spec-ast))
+                     (fields (car fields-box))
+                     (residual-src (%cogen-emit-specialized-program input-path fields residual-expr)))
+                (cogen-display-stderr (string-append "  [2/4] Parsed AST & folded static subexpressions (Now stage)\n"))
+                (cogen-display-stderr (string-append "  [3/4] Eliminated interpreter dispatch (Tower Collapse, fields="
+                                                     (number->string (length fields)) ")\n"))
+                (if (or emit-scheme-only? (%cogen-ends-with-scm? output-path))
+                    (begin
+                      (cogen-display-stderr (string-append "  [4/4] Emitting residual Scheme program to " output-path "...\n"))
+                      (cogen-write-string-to-file output-path residual-src)
+                      (cogen-display-stderr (string-append "[OK] Residual Scheme program emitted: " output-path "\n"))
+                      #f)
+                    (begin
+                      (cogen-display-stderr (string-append "  [4/4] Compiling standalone ELF64 binary to " output-path "...\n"))
+                      residual-src))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 6. Unified Cogen CLI Execution Engine (Issue #909, #1134)

@@ -1956,8 +1956,181 @@
                   #f)
                 #t))))))
 
+(define (%proteus-exe-dir argv0)
+  (let ((exe (if (and (string? argv0) (> (string-length argv0) 0))
+                 (proteus-capture-exe-path! argv0)
+                 #f)))
+    (if (not (string? exe))
+        "."
+        (let ((len (string-length exe)))
+          (let loop ((i (- len 1)))
+            (cond
+              ((< i 0) ".")
+              ((char=? (string-ref exe i) #\/)
+               (if (= i 0) "/" (substring exe 0 i)))
+              (else (loop (- i 1)))))))))
+
+(define (%proteus-first-existing-bin candidates)
+  (let loop ((cs candidates))
+    (if (null? cs)
+        #f
+        (let ((c (car cs)))
+          (if (and (string? c) (cli-safe-path-str? c) (file-exists? c))
+              c
+              (loop (cdr cs)))))))
+
+(define (%proteus-find-compiler-bin exe-dir)
+  (let ((env-c (get-environment-variable "PROTEUS_COMPILER")))
+    (%proteus-first-existing-bin
+     (list env-c
+           "build/proteus-modular"
+           (string-append exe-dir "/proteus-modular")
+           "bin/proteus-modular"
+           (string-append exe-dir "/proteus-boot")
+           "bin/proteus-boot"))))
+
+(define (%proteus-find-cc-bin exe-dir)
+  (let ((env-cc (get-environment-variable "PROTEUS_CC")))
+    (%proteus-first-existing-bin
+     (list env-cc
+           (string-append exe-dir "/proteus-cc")
+           "bin/proteus-cc"))))
+
+(define (%proteus-has-target-flag? args)
+  (let loop ((xs args))
+    (if (null? xs)
+        #f
+        (let ((a (car xs)))
+          (if (or (string=? a "-b")
+                  (string=? a "-t")
+                  (string=? a "--target")
+                  (string=? a "-S")
+                  (string=? a "-c")
+                  (string=? a "--emit-obj")
+                  (string=? a "--emit-pch")
+                  (string=? a "--as")
+                  (string=? a "--ld")
+                  (cli-str-starts-with? a "--target=")
+                  (cli-str-starts-with? a "--target-"))
+              #t
+              (loop (cdr xs)))))))
+
+(define (%proteus-has-verify-flag? args)
+  (let loop ((xs args))
+    (if (null? xs)
+        #f
+        (let ((a (car xs)))
+          (if (or (string=? a "--audit-only")
+                  (string=? a "--verify-equiv")
+                  (string=? a "--verify-proofs")
+                  (string=? a "--audit-axioms")
+                  (string=? a "--model-boundary")
+                  (string=? a "--apply-verified-patch")
+                  (string=? a "--verify-text")
+                  (string=? a "--safe-skeleton")
+                  (string=? a "--analyze-diff")
+                  (string=? a "--export-lean4")
+                  (string=? a "-h")
+                  (string=? a "--help"))
+              #t
+              (loop (cdr xs)))))))
+
+(define (%proteus-has-help-flag? args)
+  (let loop ((xs args))
+    (if (null? xs)
+        #f
+        (let ((a (car xs)))
+          (if (or (string=? a "-h") (string=? a "--help"))
+              #t
+              (loop (cdr xs)))))))
+
+(define (%proteus-exec-exit! bin args)
+  (let ((rc (process-exec (cons bin args))))
+    (exit (if (< rc 0) 1 rc))))
+
+(define (%proteus-regular-file? path)
+  (if (not (and (string? path) (cli-safe-path-str? path)))
+      #f
+      (let ((buf (make-bytevector 144 0)))
+        (if (< (sys-newfstatat -100 path buf 0) 0)
+            #f
+            (let ((off (cond-expand ((or aarch64 arm64) 16) (else 24))))
+              (let ((mode (+ (bytevector-u8-ref buf off)
+                             (+ (* (bytevector-u8-ref buf (+ off 1)) 256)
+                                (+ (* (bytevector-u8-ref buf (+ off 2)) 65536)
+                                   (* (bytevector-u8-ref buf (+ off 3)) 16777216))))))
+                (= (bitwise-and mode 61440) 32768)))))))
+
+(define (%proteus-dispatch-subcommand argv)
+  (if (or (null? argv)
+          (null? (cdr argv))
+          (cli-str-ends-with? (car argv) "proteus-cng"))
+      #f
+      (let* ((prog (car argv))
+             (sub (cadr argv))
+             (rest (cddr argv)))
+        (if (%proteus-regular-file? sub)
+            #f
+            (cond
+              ((string=? sub "run")
+               (cons 'run (cons prog rest)))
+              ((string=? sub "build")
+               (let ((bin (%proteus-find-compiler-bin (%proteus-exe-dir prog))))
+                 (if (not bin)
+                     (begin
+                       (cli-stderr-line "proteus build: error: cannot locate native compiler (build/proteus-modular or bin/proteus-boot)")
+                       (exit 1)))
+                 (let ((fwd (if (or (null? rest)
+                                    (%proteus-has-help-flag? rest)
+                                    (%proteus-has-target-flag? rest))
+                                rest
+                                (cons "--target=elf" rest))))
+                   (%proteus-exec-exit! bin fwd))))
+              ((string=? sub "cogen")
+               (let ((bin (%proteus-find-compiler-bin (%proteus-exe-dir prog))))
+                 (if (not bin)
+                     (begin
+                       (cli-stderr-line "proteus cogen: error: cannot locate native compiler (build/proteus-modular or bin/proteus-boot)")
+                       (exit 1)))
+                 (%proteus-exec-exit! bin (cons "--cogen" rest))))
+              ((string=? sub "verify")
+               (let ((bin (%proteus-find-compiler-bin (%proteus-exe-dir prog))))
+                 (if (not bin)
+                     (begin
+                       (cli-stderr-line "proteus verify: error: cannot locate native compiler (build/proteus-modular or bin/proteus-boot)")
+                       (exit 1)))
+                 (let ((fwd (cond
+                              ((null? rest) '("--help"))
+                              ((%proteus-has-verify-flag? rest) rest)
+                              (else (cons "--audit-only" rest)))))
+                   (%proteus-exec-exit! bin fwd))))
+              ((string=? sub "cc")
+               (let ((cc-bin (%proteus-find-cc-bin (%proteus-exe-dir prog))))
+                 (if (not cc-bin)
+                     (begin
+                       (cli-stderr-line "proteus cc: error: cannot locate proteus-cc (bin/proteus-cc)")
+                       (exit 1)))
+                 (%proteus-exec-exit! cc-bin rest)))
+              ((string=? sub "export")
+               (let ((bin (%proteus-find-compiler-bin (%proteus-exe-dir prog))))
+                 (if (not bin)
+                     (begin
+                       (cli-stderr-line "proteus export: error: cannot locate native compiler (build/proteus-modular or bin/proteus-boot)")
+                       (exit 1)))
+                 (let ((fwd (if (or (null? rest)
+                                    (%proteus-has-help-flag? rest)
+                                    (%proteus-has-target-flag? rest))
+                                rest
+                                (cons "--target=c" rest))))
+                   (%proteus-exec-exit! bin fwd))))
+              (else #f))))))
+
 (define (main)
-  (let* ((argv (command-line))
+  (let* ((raw-argv (command-line))
+         (sub-res (%proteus-dispatch-subcommand raw-argv))
+         (argv (if (and (pair? sub-res) (eq? (car sub-res) 'run))
+                   (cdr sub-res)
+                   raw-argv))
          (parsed (cli-parse-interpreter-args argv 'unified (cli-default-unified-mode argv)))
          (input-mode (cli-opts-input-mode parsed))
          (target (cli-opts-target parsed))

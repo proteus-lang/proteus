@@ -1,0 +1,20 @@
+# mini_rules: HTTP/TCP Packet & Log Filter Rule DSL
+# Exit codes: 0 = ALLOW, 1 = DROP, 2 = ALERT
+# Data type: signed integers only
+
+rule      = ws ternary ws end
+ternary   = or_expr (ws "?" ws ternary ws ":" ws ternary)?
+or_expr   = and_expr (ws "||" ws and_expr)*
+and_expr  = cmp_expr (ws "&&" ws cmp_expr)*
+cmp_expr  = unary (ws cmp_op ws unary)?
+cmp_op    = "==" / "!=" / "<=" / ">=" / "<" / ">"
+unary     = "!" ws unary
+          / "-" ws unary
+          / primary
+primary   = "(" ws ternary ws ")"
+          / integer
+          / ident
+integer   = [0-9]+
+ident     = [a-zA-Z_][a-zA-Z0-9_]*
+ws        = [ \t\r\n]*
+end       = !.

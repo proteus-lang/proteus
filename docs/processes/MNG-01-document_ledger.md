@@ -90,6 +90,7 @@
 | **`spec_gc_and_memory.md`** (GC & メモリモデル仕様) | [spec_gc_and_memory.md](../spec_gc_and_memory.md) | SPEC (メモリ契約) | 手動管理 | SWD, EMB, PLC | SWD, EMB | タグ規約・GC アルゴリズム変更時 |
 | **`spec_backend.md`** (バックエンド & コード生成仕様) | [spec_backend.md](../spec_backend.md) | SPEC (ABI・コード生成) | 手動管理 | SWD, EMB, PLC | SWD, PLC | ターゲットコード生成・ABI 変更時 |
 | **`dev_cheatsheet.md`** (AI・開発者クイックリファレンス) | [dev_cheatsheet.md](../dev_cheatsheet.md) | GUIDE (開発チートシート) | 手動管理 | 全 16 エージェント, 開発者 | SM, EDU | ビルド/診断コマンド・制約変更時 |
+| **`guide_dsl_workbench.md`** (言語ワークベンチ・DSL 構築ガイド) | [guide_dsl_workbench.md](../guide_dsl_workbench.md) | GUIDE (DSL チュートリアル & CLI) | 手動管理 | 外部利用者, APS, EDU, PLC | APS, EDU | `examples/dsl/`・統一 CLI・ワークベンチ手順改訂時 |
 | **`guide_bootstrap.md`** (3段階ブートストラップ手順) | [guide_bootstrap.md](../guide_bootstrap.md) | GUIDE (自己ホスト検証) | 手動管理 | SM, PLC, AUD | SM, PLC | ブートストラップ経路・固定点手順改訂時 |
 | **`guide_portable_build.md`** (クロスプラットフォームビルド手順) | [guide_portable_build.md](../guide_portable_build.md) | GUIDE (Portable C) | 手動管理 | SWD, SM, EMB | SM, SWD | C99 バックエンド・対象環境拡張時 |
 | **`guide_testing.md`** (テスト・差分検証ガイド) | [guide_testing.md](../guide_testing.md) | GUIDE (テスト運用) | 手動管理 | QA, SWD, SM | QA | テストスイート追加・実行手順改訂時 |

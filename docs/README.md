@@ -51,22 +51,26 @@ docs/
 
 ### 2. 開発・検証・ビルド手順書 (`guide_*.md` / クイックリファレンス)
 
-1. **[AI・開発者クイックリファレンス](dev_cheatsheet.md)** (`dev_cheatsheet.md`)
+1. **[言語ワークベンチ・DSL 構築ガイド (`guide_dsl_workbench.md`)](guide_dsl_workbench.md)** (`guide_dsl_workbench.md`)
+   - 「30分で検証付き小言語を作る」`examples/dsl/mini_rules/` 最短チュートリアル＆60秒デモ
+   - 統一 `proteus <run|build|cogen|verify|cc|export>` サブコマンド体系と後方互換ルール
+   - `Now`/`Later` ステージ分離・Tower Collapse・セキュリティ防御（CWE-78/22/20/400）
+2. **[AI・開発者クイックリファレンス](dev_cheatsheet.md)** (`dev_cheatsheet.md`)
    - `RUN_SCHEME` 実行コマンド・`MODULAR_MODULES` ビルド依存・`musl`/Lua 環境変数
    - C99 最適化ゲーティング・セルフホスト制約チェックリスト
    - `check_scheme_no_diff` / `test_fast` / `--dump-after` / `--fn` / `--disable-pass` 診断ゲート一覧
-2. **[クロスプラットフォーム・コンパイル＆ビルド手順書 (macOS / Linux / BSD)](guide_portable_build.md)** (`guide_portable_build.md`)
+3. **[クロスプラットフォーム・コンパイル＆ビルド手順書 (macOS / Linux / BSD)](guide_portable_build.md)** (`guide_portable_build.md`)
    - Portable C バックエンド (`backend/160_backend_c.scm`) の利用方法
    - macOS (Apple Silicon / Intel Mac) および Linux/BSD でのビルド・実行手順
    - `(!target c)` ディレクティブによる C99 生成と Clang/GCC ネイティブバイナリ作成
-3. **[テストおよび検証ガイド](guide_testing.md)** (`guide_testing.md`)
+4. **[テストおよび検証ガイド](guide_testing.md)** (`guide_testing.md`)
    - パス別単体テスト（`tests/compiler/test_passes.scm`, `tests/passes/`）
    - インクリメンタル E2E テスト（Phase 1〜7 / `tests/runners/test.sh`）
    - 3 段階ブートストラップ不動点検証（`diff stage2.s stage3.s == 0` / `bootstrap.sh`）
    - ファーストクラス継続 & dynamic-wind テスト（`tests/r7rs/test_call_cc.scm`）
    - Mytkowicz バイアス排除 差分テスト（`tools/differential_test_proteus.scm`）
    - 階層化 LIR 単体テスト（`tests/runners/test_lir.sh` & `tests/runners/test_backend.sh`）
-4. **[3-Stage Bootstrap & 不動点自動検証プロトコル仕様書](guide_bootstrap.md)** (`guide_bootstrap.md`)
+5. **[3-Stage Bootstrap & 不動点自動検証プロトコル仕様書](guide_bootstrap.md)** (`guide_bootstrap.md`)
    - META II および不動点理論に基づくコンパイラ自己ホスト性（Self-Hosting）の数学的証明
    - Stage 0（シード）→ Stage 1 → Stage 2 → Stage 3 パイプライン
    - `make bootstrap_verify` ワンコマンド自動検証と bit-for-bit 完全一致判定
