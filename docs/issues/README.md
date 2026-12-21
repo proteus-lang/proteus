@@ -44,6 +44,9 @@
 | **1174** | SRFI 89 省略可能位置引数・名前付き引数構文（`define*` / `lambda*`）の実装 | Feature | New | [1174-implement-srfi-89-optional-positional-and-named-parameters.md](1174-implement-srfi-89-optional-positional-and-named-parameters.md) |
 | **1176** | SRFI 216 SICP 演習前提機能（`runtime` / `parallel-execute` / `stream` 等）の完全実装 | Feature | New | [1176-implement-srfi-216-sicp-prerequisites.md](1176-implement-srfi-216-sicp-prerequisites.md) |
 | **1185** | `bin/proteus-vm` / `bin/proteus` でリスト・ペア内にネストした `%vm-closure` を AOT ホスト手続きへ渡すと `procedure?` が `#f` を返す | Bug | New | [1185-fix-vm-export-arg-nested-vm-closure-in-aot-host-calls.md](1185-fix-vm-export-arg-nested-vm-closure-in-aot-host-calls.md) |
+| **1187** | AI 自己記述ガイド CLI（`proteus guide`）・構造化診断 S 式プロトコル v1.1 規約 ＆ Zero-libc ELF 向け `seccomp-bpf` 自動サンドボックス設計計画 | Feature | In Progress | [1187-add-proteus-guide-cli-diagnostic-spec-and-seccomp-sandbox-design.md](1187-add-proteus-guide-cli-diagnostic-spec-and-seccomp-sandbox-design.md) |
+| **1188** | LIR → Wasm32 ホスト抽象化ターゲット（`--target=wasm-js` / `:wasm-js`）＆ WAT プレビュー出力・共通 JS ホストシム基盤 | Feature | In Progress | [1188-implement-wasm-js-host-abstraction-and-wat-preview-backend.md](1188-implement-wasm-js-host-abstraction-and-wat-preview-backend.md) |
+| **1189** | `proteus-lang.org` 組み込み用 1 ページ・ブラウザ Playground UI（Scheme / PEG DSL 即時実行 ＆ WAT/IR プレビュー）構築 | Feature | In Progress | [1189-build-browser-playground-for-proteus-lang-org-site.md](1189-build-browser-playground-for-proteus-lang-org-site.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
