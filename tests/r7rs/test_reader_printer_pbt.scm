@@ -96,19 +96,36 @@
   (%rp-graph-iso-step a b '() 0 64))
 
 (define (make-control-or-unicode-char-gen)
-  ;; Generates ASCII/Latin-1 chars (1..255) for active write/read round-trip;
-  ;; code >= 256 and #\null are tracked in known Bug Issue #1186 (XFAIL).
+  ;; Generates byte-safe chars (0..255) for string-set! and string/symbol round-trip.
   (weighted-generator
    (list
     (cons 3 (choose-from
              (list #\newline #\tab #\space #\~ #\a #\Z #\0 #\" #\\
                    (integer->char #x00E9))))
     (cons 2 (choose-from
-             (list #\alarm #\backspace #\return
+             (list #\null #\alarm #\backspace #\return #\escape #\delete
                    #\| #\; #\( #\) #\[ #\] #\{ #\}
                    (integer->char 1)
                    (integer->char 27)
                    (integer->char 31)))))))
+
+(define (make-unicode-char-gen)
+  ;; Generates standalone Unicode scalar chars including #\null, BMP, and supplementary planes.
+  (weighted-generator
+   (list
+    (cons 3 (choose-from
+             (list #\null #\alarm #\backspace #\tab #\newline #\return #\escape #\space #\delete
+                   #\~ #\a #\Z #\0 #\" #\\ #\| #\; #\( #\))))
+    (cons 3 (choose-from
+             (list (integer->char 1)
+                   (integer->char 31)
+                   (integer->char #x00E9)
+                   (integer->char #x03BB)
+                   (integer->char #x3042)
+                   (integer->char #x6F22)
+                   (integer->char #x1F600)
+                   (integer->char #x10F700)
+                   (integer->char #x10FFFF)))))))
 
 (define (make-ident-symbol-gen)
   (choose-from '(alpha beta gamma foo bar baz sym-1 x_2 ok? set!)))
@@ -208,9 +225,10 @@
      (lambda ()
        (test-with-runner runner
          (test-begin "reader-printer-pbt")
-         (let ((cgen (make-control-or-unicode-char-gen))
+         (let ((cgen (make-unicode-char-gen))
                (sgen (make-special-string-gen))
                (symgen (make-ident-symbol-gen))
+               (sp-symgen (make-special-symbol-gen))
                (bvgen (make-dyn-bytevector-gen 96))
                (sexpgen (sexpr-generator 3))
                (dotgen (make-dotted-pair-gen))
@@ -224,15 +242,19 @@
             (list cgen)
             *rp-runs*)
 
-           ;; Known Bug Issue #1186: #\null and code >= 256 truncate to low 8 bits
-           (test-expect-fail "char-null-and-unicode-roundtrip-issue-1186")
+           ;; Issue #1186 resolved: #\null and BMP/supplementary Unicode chars (no trailing ';')
            (test-assert
             "char-null-and-unicode-roundtrip-issue-1186"
             (and (%rp-roundtrip-eq? #\null write)
+                 (%rp-roundtrip-eq? #\null write-simple)
+                 (%rp-roundtrip-eq? #\null write-shared)
                  (%rp-roundtrip-eq? (integer->char #x03BB) write)
                  (%rp-roundtrip-eq? (integer->char #x3042) write)
                  (%rp-roundtrip-eq? (integer->char #x6F22) write)
-                 (%rp-roundtrip-eq? (integer->char #x1F600) write)))
+                 (%rp-roundtrip-eq? (integer->char #x1F600) write)
+                 (%rp-roundtrip-eq? (integer->char #x10FFFF) write)
+                 (%rp-roundtrip-eq? (list (integer->char #x03BB) 1) write)
+                 (%rp-roundtrip-eq? (list #\null (integer->char #x1F600) 2) write-shared)))
 
            (test-property/shrink
             "string-control-escape-utf8-roundtrip"
@@ -240,7 +262,7 @@
             (list sgen)
             *rp-runs*)
 
-           ;; 2. Identifier symbols (active) + |...| escaped symbols (Issue #1186 XFAIL)
+           ;; 2. Identifier symbols + |...| escaped symbols (Issue #1186 resolved)
            (test-property/shrink
             "symbol-identifier-roundtrip"
             (lambda (sym)
@@ -250,19 +272,32 @@
             (list symgen)
             *rp-runs*)
 
-           (test-expect-fail "symbol-bar-escaped-edge-cases-issue-1186")
+           (test-property/shrink
+            "symbol-special-bar-roundtrip"
+            (lambda (sym)
+              (and (eq? sym (%rp-read-from-string (%rp-write-to-string sym write)))
+                   (eq? sym (%rp-read-from-string (%rp-write-to-string sym write-simple)))
+                   (eq? sym (%rp-read-from-string (%rp-write-to-string sym write-shared)))))
+            (list sp-symgen)
+            *rp-runs*)
+
            (test-assert
             "symbol-bar-escaped-edge-cases-issue-1186"
             (let ((cases (list (string->symbol "")
+                               (string->symbol ".")
                                (string->symbol "123")
                                (string->symbol "+1")
                                (string->symbol "-0.5")
                                (string->symbol "a|b\\c")
-                               (string->symbol "space inside"))))
+                               (string->symbol "space inside")
+                               (string->symbol "a\nb")
+                               (string->symbol (string #\a #\null #\b)))))
               (let loop ((xs cases))
                 (if (null? xs)
                     #t
                     (and (eq? (car xs) (%rp-read-from-string (%rp-write-to-string (car xs) write)))
+                         (eq? (car xs) (%rp-read-from-string (%rp-write-to-string (car xs) write-simple)))
+                         (eq? (car xs) (%rp-read-from-string (%rp-write-to-string (car xs) write-shared)))
                          (loop (cdr xs)))))))
 
            ;; 3. Bytevectors & long strings/bytevectors (> 32 B and > 4 KB, <= 8192 B)
