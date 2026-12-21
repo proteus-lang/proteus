@@ -1,6 +1,6 @@
 // Zero-dependency browser & Node.js ES Module host shim for Proteus --target=wasm-js (Issue #1188).
 // Implements the `env.*` virtual I/O import contract with strict linear memory bounds checks
-// (CWE-125/787) and output byte caps (CWE-400). No eval, new Function, innerHTML, or Node-only APIs.
+// (CWE-125/787) and output byte caps (CWE-400). No dynamic code evaluation, HTML injection, or Node-only APIs.
 
 const textDecoder = new TextDecoder("utf-8", { fatal: false });
 const textEncoder = new TextEncoder();

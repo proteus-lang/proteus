@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import re
 import sys
 from html.parser import HTMLParser
@@ -11,25 +13,33 @@ from urllib.parse import urlparse
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SITE_DIR = (REPO_ROOT / "site").resolve()
+DEFAULT_SITE_DIR = (REPO_ROOT / "site").resolve()
 
 REQUIRED_FILES = (
     ".nojekyll",
     "index.html",
+    "playground.html",
     "404.html",
     "styles.css",
     "app.js",
+    "playground.js",
+    "playground-worker.js",
+    "proteus-wasm-host.js",
     "favicon.svg",
 )
 
-REQUIRED_CSP_DIRECTIVES = (
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'none'",
-)
+REQUIRED_CSP_DIRECTIVES = {
+    "default-src": ("'self'",),
+    "script-src": ("'self'",),
+    "style-src": ("'self'",),
+    "object-src": ("'none'",),
+    "base-uri": ("'self'",),
+    "form-action": ("'none'",),
+}
+
+PLAYGROUND_REQUIRED_CSP_DIRECTIVES = {
+    "worker-src": ("'self'",),
+}
 
 FORBIDDEN_CSP_TOKENS = (
     "unsafe-inline",
@@ -49,6 +59,19 @@ FORBIDDEN_JS_PATTERNS = (
     ("console.log(", re.compile(r"\bconsole\.log\s*\(")),
     ("localStorage", re.compile(r"\blocalStorage\b")),
 )
+
+
+def parse_csp(csp: str) -> dict[str, list[str]]:
+    directives: dict[str, list[str]] = {}
+    for raw_part in csp.split(";"):
+        part = raw_part.strip()
+        if not part:
+            continue
+        tokens = part.split()
+        name = tokens[0].lower()
+        values = [tok.lower() for tok in tokens[1:]]
+        directives[name] = values
+    return directives
 
 
 class PagesHTMLValidator(HTMLParser):
@@ -199,17 +222,31 @@ def verify_html_files(site_root: Path) -> list[str]:
         if not validator.csp_values:
             errors.append(f"{html_file.name}: missing Content-Security-Policy <meta> tag")
         else:
-            csp = validator.csp_values[0]
-            for directive in REQUIRED_CSP_DIRECTIVES:
-                if directive not in csp:
+            directives = parse_csp(validator.csp_values[0])
+            required = dict(REQUIRED_CSP_DIRECTIVES)
+            if html_file.name == "playground.html":
+                required.update(PLAYGROUND_REQUIRED_CSP_DIRECTIVES)
+
+            for d_name, req_tokens in required.items():
+                if d_name not in directives:
                     errors.append(
-                        f"{html_file.name}: CSP missing required directive '{directive}'"
+                        f"{html_file.name}: CSP missing required directive '{d_name}'"
                     )
-            for forbidden in FORBIDDEN_CSP_TOKENS:
-                if forbidden in csp.lower():
-                    errors.append(
-                        f"{html_file.name}: CSP must not allow '{forbidden}'"
-                    )
+                    continue
+                present = directives[d_name]
+                for tok in req_tokens:
+                    if tok.lower() not in present:
+                        errors.append(
+                            f"{html_file.name}: CSP directive '{d_name}' missing token '{tok}'"
+                        )
+
+            for d_name, tokens in directives.items():
+                for tok in tokens:
+                    normalized = tok.strip("'\"").lower()
+                    if normalized in FORBIDDEN_CSP_TOKENS:
+                        errors.append(
+                            f"{html_file.name}: CSP directive '{d_name}' must not allow '{normalized}'"
+                        )
 
         if not validator.has_todo_security:
             errors.append(
@@ -233,22 +270,73 @@ def verify_css(site_root: Path) -> list[str]:
 
 def verify_js(site_root: Path) -> list[str]:
     errors: list[str] = []
-    js_file = (site_root / "app.js").resolve()
-    if not js_file.is_file():
-        return []
-    js_text = js_file.read_text(encoding="utf-8")
-    for label, pattern in FORBIDDEN_JS_PATTERNS:
-        if pattern.search(js_text):
-            errors.append(f"app.js: forbidden sink or unsafe API '{label}'")
+    js_files = sorted(site_root.glob("*.js"))
+    for js_file in js_files:
+        resolved = js_file.resolve()
+        if not resolved.is_relative_to(site_root):
+            errors.append(f"CWE-22 JS path escape: {js_file.name}")
+            continue
+        js_text = resolved.read_text(encoding="utf-8")
+        for label, pattern in FORBIDDEN_JS_PATTERNS:
+            if pattern.search(js_text):
+                errors.append(f"{js_file.name}: forbidden sink or unsafe API '{label}'")
     return errors
 
 
-def main() -> int:
+def verify_playground_assets(site_root: Path) -> list[str]:
     errors: list[str] = []
-    errors.extend(verify_required_files(SITE_DIR))
-    errors.extend(verify_html_files(SITE_DIR))
-    errors.extend(verify_css(SITE_DIR))
-    errors.extend(verify_js(SITE_DIR))
+    assets_dir = (site_root / "playground-assets").resolve()
+    manifest_path = (assets_dir / "manifest.json").resolve()
+    if not assets_dir.is_dir() or not manifest_path.is_file():
+        return ["missing playground-assets/manifest.json"]
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"playground-assets/manifest.json: invalid JSON ({exc})"]
+
+    presets = manifest.get("presets")
+    if not isinstance(presets, list) or not presets:
+        return ["playground-assets/manifest.json: presets must be a non-empty list"]
+
+    asset_keys = ("wasm", "wat", "lir", "residual", "grammar", "runnerWasm", "runnerWat")
+    for preset in presets:
+        if not isinstance(preset, dict):
+            errors.append("playground-assets/manifest.json: preset entry must be an object")
+            continue
+        pid = preset.get("id", "<unknown>")
+        for key in asset_keys:
+            rel = preset.get(key)
+            if rel is None:
+                continue
+            if not isinstance(rel, str) or not rel or rel.startswith("/"):
+                errors.append(f"manifest preset '{pid}': invalid relative path for '{key}': {rel!r}")
+                continue
+            target = (site_root / rel).resolve()
+            if not target.is_relative_to(assets_dir):
+                errors.append(f"manifest preset '{pid}': CWE-22 path outside playground-assets/: {rel}")
+                continue
+            if not target.is_file() or target.stat().st_size == 0:
+                errors.append(f"manifest preset '{pid}': missing or empty asset '{rel}'")
+    return errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Verify Proteus GitHub Pages static site security.")
+    parser.add_argument(
+        "--site-dir",
+        type=Path,
+        default=DEFAULT_SITE_DIR,
+        help="Path to the static site directory (default: site/)",
+    )
+    args = parser.parse_args(argv)
+    site_root = args.site_dir.resolve()
+
+    errors: list[str] = []
+    errors.extend(verify_required_files(site_root))
+    errors.extend(verify_html_files(site_root))
+    errors.extend(verify_css(site_root))
+    errors.extend(verify_js(site_root))
+    errors.extend(verify_playground_assets(site_root))
 
     if errors:
         print("Pages static verification FAILED:", file=sys.stderr)
@@ -256,9 +344,11 @@ def main() -> int:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
+    js_count = len(list(site_root.glob("*.js")))
+    html_count = len(list(site_root.glob("*.html")))
     print(
-        f"Pages static verification PASSED ({len(list(SITE_DIR.glob('*.html')))} HTML files, "
-        f"{len(REQUIRED_FILES)} required assets verified)."
+        f"Pages static verification PASSED ({html_count} HTML files, {js_count} JS files, "
+        f"{len(REQUIRED_FILES)} required assets, playground manifest verified)."
     )
     return 0
 
