@@ -36,6 +36,7 @@
 (define *sbi-ir-mir* 3)
 (define *sbi-ir-lir* 4)
 (define *sbi-ir-bundle* 5)
+(define *sbi-ir-lib-iface* 6)
 
 ;; DAG Node Type Tags
 (define *sbi-tag-nil* #x00)
@@ -757,7 +758,7 @@
 (define (sbi-ir-kind->code kind)
   (cond
     ((integer? kind)
-     (if (and (>= kind 0) (<= kind 5))
+     (if (and (>= kind 0) (<= kind 6))
          kind
          (sbi-error! "Invalid SBI IR kind code" kind)))
     ((eq? kind 'pch) *sbi-ir-pch*)
@@ -766,6 +767,7 @@
     ((eq? kind 'mir) *sbi-ir-mir*)
     ((eq? kind 'lir) *sbi-ir-lir*)
     ((eq? kind 'bundle) *sbi-ir-bundle*)
+    ((eq? kind 'lib-iface) *sbi-ir-lib-iface*)
     (else (sbi-error! "Unknown SBI IR kind symbol" kind))))
 
 (define (sbi-code->ir-kind code)
@@ -776,6 +778,7 @@
     ((= code *sbi-ir-mir*) 'mir)
     ((= code *sbi-ir-lir*) 'lir)
     ((= code *sbi-ir-bundle*) 'bundle)
+    ((= code *sbi-ir-lib-iface*) 'lib-iface)
     (else (sbi-error! "Unsupported SBI IR kind code in header" code))))
 
 ;;; -----------------------------------------------------------------------
@@ -2078,3 +2081,99 @@
         (sbi-error! "Cannot read source file for SBI warm compilation" src-path)
         (let ((key (string-append (symbol->string ir-kind) "_" (sbi-bytes->hex src-sha))))
           (sbi-warm-load-or-compile cache key ir-kind (list (cons src-path src-sha)) compile-thunk)))))
+
+;;; -----------------------------------------------------------------------
+;;; 12. R7RS Library Interface (.sbi v2) for Incremental Builds (Issue #1146)
+;;; -----------------------------------------------------------------------
+
+(define (sbi-atomic-write-bytes! path bv)
+  (if (not (sbi-safe-dep-path? path))
+      (sbi-error! "Path traversal rejected in SBI atomic write path" path))
+  (let* ((pid (guard (ex (else 0)) (sys-getpid)))
+         (tmp-path (string-append (string-append path ".tmp.") (number->string pid))))
+    (let ((ok? (guard (ex (else #f))
+                 (sbi-write-file-bytes tmp-path bv)
+                 #t)))
+      (if (not ok?)
+          (begin
+            (guard (ex (else #f)) (delete-file tmp-path))
+            (sbi-error! "Failed writing temporary cache file" tmp-path))
+          (let ((rc (sys-rename tmp-path path)))
+            (if (< rc 0)
+                (begin
+                  (guard (ex (else #f)) (delete-file tmp-path))
+                  (sbi-error! "Failed renaming temporary cache file" path))
+                #t))))))
+
+(define (sbi-compute-lib-iface-hash lib-name abi-fp exports exported-syntax-forms direct-dep-hashes)
+  (let* ((canon (sbi-canonical-expr->string
+                 (list 'r7rs-lib-iface-v1
+                       lib-name
+                       abi-fp
+                       exports
+                       exported-syntax-forms
+                       direct-dep-hashes))))
+    (sbi-sha256-hex canon)))
+
+(define (sbi-make-lib-iface lib-name module-id abi-fp sld-path include-deps direct-imports exports exported-syntax-forms obj-sha256)
+  (let ((iface-hash (sbi-compute-lib-iface-hash lib-name abi-fp exports exported-syntax-forms direct-imports)))
+    (list (cons 'schema 1)
+          (cons 'lib-name lib-name)
+          (cons 'module-id module-id)
+          (cons 'abi-fp abi-fp)
+          (cons 'sld-path sld-path)
+          (cons 'include-deps include-deps)
+          (cons 'direct-imports direct-imports)
+          (cons 'exports exports)
+          (cons 'exported-syntax-forms exported-syntax-forms)
+          (cons 'interface-hash iface-hash)
+          (cons 'obj-sha256 obj-sha256))))
+
+(define (sbi-lib-iface-ref iface key default-val)
+  (if (list? iface)
+      (let ((e (assq key iface)))
+        (if e (cdr e) default-val))
+      default-val))
+
+(define (sbi-write-lib-iface! sbi-path iface dep-paths)
+  (let ((bv (sbi-serialize iface 'lib-iface dep-paths)))
+    (sbi-atomic-write-bytes! sbi-path bv)))
+
+(define (sbi-read-lib-iface-validated sbi-path obj-path expected-abi-fp expected-direct-dep-hashes)
+  (if (or (not (sbi-safe-dep-path? sbi-path))
+          (not (sbi-safe-dep-path? obj-path)))
+      (list 'corrupt 'unsafe-path)
+      (if (or (not (file-exists? sbi-path))
+              (not (file-exists? obj-path))
+              (not (sbi-binary-file? sbi-path)))
+          (list 'missing 'not-found)
+          (guard (ex (else (list 'corrupt 'sbi-read-error)))
+            (let* ((meta (sbi-read-file-full sbi-path))
+                   (ir-kind-e (assq 'ir-kind meta))
+                   (deps-e (assq 'deps meta))
+                   (ir-e (assq 'ir meta)))
+              (if (or (not ir-kind-e) (not (eq? (cdr ir-kind-e) 'lib-iface))
+                      (not deps-e) (not ir-e))
+                  (list 'corrupt 'bad-ir-kind)
+                  (let* ((iface (cdr ir-e))
+                         (schema (sbi-lib-iface-ref iface 'schema #f))
+                         (abi-fp (sbi-lib-iface-ref iface 'abi-fp #f))
+                         (direct-imps (sbi-lib-iface-ref iface 'direct-imports #f))
+                         (expected-obj-sha (sbi-lib-iface-ref iface 'obj-sha256 #f)))
+                    (cond
+                      ((not (and (integer? schema) (= schema 1)))
+                       (list 'corrupt 'bad-schema))
+                      ((not (and (string? abi-fp) (string=? abi-fp expected-abi-fp)))
+                       (list 'stale 'abi-mismatch))
+                      ((not (sbi-deps-all-fresh? (cdr deps-e)))
+                       (list 'stale 'source-changed))
+                      ((not (sbi-equal? direct-imps expected-direct-dep-hashes))
+                       (list 'stale 'dep-iface-changed))
+                      ((not (string? expected-obj-sha))
+                       (list 'corrupt 'missing-obj-sha))
+                      (else
+                       (let ((actual-obj-sha-bv (sbi-sha256-file obj-path)))
+                         (if (and actual-obj-sha-bv
+                                  (string=? (sbi-bytes->hex actual-obj-sha-bv) expected-obj-sha))
+                             (list 'ok iface)
+                             (list 'corrupt 'obj-mismatch))))))))))))

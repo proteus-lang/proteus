@@ -197,6 +197,9 @@
   helpers-extra-baked-library?
   helpers-resolve-include-path-with-root
   sys-chmod
+  sys-mkdir
+  sys-rename
+  sys-getpid
   sys-fork
   sys-execve
   sys-wait4
@@ -249,6 +252,10 @@
   *top-level-fns*
   slurp-single-file
   desugar-libraries-and-imports
+  collect-user-library-dag
+  desugar-single-library-with-ifaces
+  desugar-main-with-ifaces
+  library-name->prefix-str
   expand-dsl-forms
   expand-macros-in-forms
   rewrite-top-level
@@ -567,6 +574,14 @@
   sbi-sha256-string
   sbi-sha256-file
   sbi-sha256-hex
+  sbi-bytes->hex
+  sbi-atomic-write-bytes!
+  sbi-compute-lib-iface-hash
+  sbi-make-lib-iface
+  sbi-lib-iface-ref
+  sbi-write-lib-iface!
+  sbi-read-lib-iface-validated
+  sbi-safe-dep-path?
   *pass-analysis-contracts*
   *pass-proc-analysis-contracts*
   *nanopass-pre-pass-analysis-hook*

@@ -944,6 +944,9 @@ verify_kernel_boundary: verify_compiler_kernel_boundary bin/proteus bin/proteus-
 test_interp_profiles:
 	@bash tests/compiler/test_interp_profiles.sh
 
+test_incremental_library_build: build/proteus-modular build/proteus_stdlib_gc.o bin/proteus
+	@bash tests/compiler/test_incremental_library_build.sh
+
 verify_zero_gauche:
 	@echo "=== Checking for unexpected Gauche references in compiler & runner sources ==="
 	@if git grep -n "([g]auche" -- src/core/ src/backends/ src/runtime/ src/driver/ src/workbench/ build/*.scm 2>/dev/null; then \

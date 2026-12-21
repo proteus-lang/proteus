@@ -2065,6 +2065,18 @@
                                    (* (bytevector-u8-ref buf (+ off 3)) 16777216))))))
                 (= (bitwise-and mode 61440) 32768)))))))
 
+(define (%proteus-has-incr-flag? args)
+  (let loop ((xs args))
+    (if (null? xs)
+        #f
+        (let ((a (car xs)))
+          (if (or (string=? a "--incremental")
+                  (string=? a "--separate")
+                  (string=? a "--no-incremental")
+                  (string=? a "--monolithic"))
+              #t
+              (loop (cdr xs)))))))
+
 (define (%proteus-dispatch-subcommand argv)
   (if (or (null? argv)
           (null? (cdr argv))
@@ -2084,11 +2096,15 @@
                      (begin
                        (cli-stderr-line "proteus build: error: cannot locate native compiler (build/proteus-modular or bin/proteus-boot)")
                        (exit 1)))
-                 (let ((fwd (if (or (null? rest)
-                                    (%proteus-has-help-flag? rest)
-                                    (%proteus-has-target-flag? rest))
-                                rest
-                                (cons "--target=elf" rest))))
+                 (let ((fwd (cond
+                              ((or (null? rest) (%proteus-has-help-flag? rest))
+                               rest)
+                              ((%proteus-has-target-flag? rest)
+                               rest)
+                              ((%proteus-has-incr-flag? rest)
+                               (cons "--target=elf" rest))
+                              (else
+                               (cons "--target=elf" (cons "--incremental" rest))))))
                    (%proteus-exec-exit! bin fwd))))
               ((string=? sub "cogen")
                (let ((bin (%proteus-find-compiler-bin (%proteus-exe-dir prog))))

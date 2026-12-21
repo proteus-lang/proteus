@@ -107,6 +107,10 @@
 (include "src/frontends/scheme/029_desugar_dynamic.scm")
 (include "src/frontends/scheme/030_desugar.scm")
 (include "src/frontends/scheme/040_analysis.scm")
+(include "lib/proteus/synapse/passes/pass_helpers.scm")
+(include "lib/proteus/synapse/passes/pass_split_planes.scm")
+(include "lib/proteus/synapse/passes/pass_check_affine.scm")
+(include "lib/proteus/synapse/passes/pass_fbip.scm")
 (include "lib/proteus/synapse/passes/pass_inject_safepoints.scm")
 
 ;; Frontend Optimization Passes
@@ -175,7 +179,11 @@
 (include "src/backends/aarch64/150_backend_aarch64.scm")
 (include "src/backends/aarch64/154a_aarch64_assembler.scm")
 (include "src/backends/aarch64/154_backend_aarch64_elf.scm")
+(include "src/backends/common/wasm_linker.scm")
 (include "src/backends/c/160_backend_c.scm")
+(include "src/backends/wasm/170a_wasm_stackifier.scm")
+(include "src/backends/wasm/170b_wasm_isel.scm")
+(include "src/backends/wasm/170_backend_wasm.scm")
 (include "src/core/verify/verify_text.scm")
 (include "src/core/verify/analyze_diff.scm")
 (include "src/core/verify/peephole_exhaustive_verifier.scm")
