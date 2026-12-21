@@ -550,7 +550,10 @@
     (cons 'green-wait-fd-writable! (lambda (fd) (green-wait-fd-writable! fd)))
     (cons 'green-epoll-unregister-fd! (lambda (fd) (green-epoll-unregister-fd! fd)))
     (cons 'green-epoll-stats (lambda () (green-epoll-stats)))
-    (cons 'green-reset-epoll-after-fork! (lambda () (green-reset-epoll-after-fork!)))))
+    (cons 'green-reset-epoll-after-fork! (lambda () (green-reset-epoll-after-fork!)))
+    (cons 'green-io-backend (lambda () (green-io-backend)))
+    (cons 'green-set-io-backend! (lambda (m) (green-set-io-backend! m)))
+    (cons 'green-io-uring-available? (lambda () (green-io-uring-available?)))))
 
 (%eval-register-library! '(srfi 18) %build-srfi-18-bindings)
 

@@ -29,5 +29,8 @@
     green-wait-fd-writable!
     green-epoll-unregister-fd!
     green-epoll-stats
-    green-reset-epoll-after-fork!)
+    green-reset-epoll-after-fork!
+    green-io-backend
+    green-set-io-backend!
+    green-io-uring-available?)
   (include "../core/green_thread.scm"))

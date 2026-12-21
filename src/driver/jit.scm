@@ -976,7 +976,9 @@
             sys-newfstatat sys-fstat sys-getdents64 sys-mkdir sys-mkdirat
             sys-unlinkat sys-getcwd sys-chdir sys-getpid sys-getppid
             sys-fork sys-wait4 sys-waitpid sys-waitpid-status sys-kill sys-setpgid sys-prctl
-            sys-rt-sigprocmask sys-signalfd4 sys-read-bv sys-write-bv sys-write-bv-offset sys-nanosleep
+            sys-rt-sigprocmask sys-rt-sigaction sys-ignore-sigpipe! sys-signalfd4
+            sys-sendfile sys-lseek sys-io-uring-setup sys-io-uring-enter sys-io-uring-register sys-io-uring-probe
+            sys-read-bv sys-write-bv sys-write-bv-offset sys-nanosleep
             sys-rename sys-renameat process-exec %posix-spawn-with-fds
             sys-pipe sys-pipe2 sys-getrandom sys-epoll-create1 sys-epoll-ctl sys-epoll-pwait
             %posix-set-close-hook!

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -222,15 +223,68 @@ def test_http_server(label: str, cmd: list[str], concurrent: bool) -> None:
         cleanup_proc(proc)
 
 
+def test_resilience_e2e(label: str, cmd: list[str]) -> None:
+    # 1. Chunked POST /echo + CWE-444 CL+TE smuggling rejection
+    proc, port = start_server(cmd, max_conns=2)
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=5.0) as s:
+            s.sendall(
+                b"POST /echo HTTP/1.1\r\nHost: localhost\r\n"
+                b"Transfer-Encoding: chunked\r\n\r\n"
+                b"5\r\nCHUN-\r\n4\r\nKED!\r\n0\r\n\r\n"
+            )
+            h, b, _ = recv_http_response(s)
+            assert "HTTP/1.1 200 OK" in h and b == b"CHUN-KED!", (h, b)
+        with socket.create_connection(("127.0.0.1", port), timeout=5.0) as s2:
+            s2.sendall(
+                b"POST /echo HTTP/1.1\r\nHost: localhost\r\n"
+                b"Content-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+            )
+            h2, _, _ = recv_http_response(s2)
+            assert "400 Bad Request" in h2, h2
+        rc = proc.wait(timeout=10.0)
+        assert rc == 0, f"chunked/smuggling {label} exited rc={rc}"
+    finally:
+        cleanup_proc(proc)
+
+    # 2. SIGINT graceful drain on persistent server (single-worker Data Plane)
+    proc_sig = subprocess.Popen(
+        cmd + ["0"],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+    try:
+        sig_port = wait_listening(proc_sig)
+        with socket.create_connection(("127.0.0.1", sig_port), timeout=5.0) as s:
+            s.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            h, b, _ = recv_http_response(s)
+            assert "HTTP/1.1 200 OK" in h and b == b"OK\n", (h, b)
+            proc_sig.send_signal(signal.SIGINT)
+            time.sleep(0.15)
+            # In-flight Keep-Alive request should complete cleanly
+            s.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            h2, b2, _ = recv_http_response(s)
+            assert "HTTP/1.1 200 OK" in h2 and b2 == b"OK\n", (h2, b2)
+        rc = proc_sig.wait(timeout=10.0)
+        assert rc == 0, f"SIGINT drain {label} exited rc={rc}"
+        print(f"  [PASS] resilience/chunked/CWE-444/SIGINT ({label})", flush=True)
+    finally:
+        cleanup_proc(proc_sig)
+
+
 def main() -> int:
-    print("=== Running (proteus net tcp/http) 5-Mode E2E Suite (#1133) ===", flush=True)
+    print("=== Running (proteus net tcp/http) 5-Mode E2E Suite (#1133 / #1145) ===", flush=True)
     for label, cmd in make_runners(ECHO_SCM, ECHO_AOT):
         test_echo_server(label, cmd)
     for label, cmd in make_runners(HTTP_M1_SCM, HTTP_M1_AOT):
         test_http_server(label, cmd, concurrent=False)
     for label, cmd in make_runners(HTTP_M2_SCM, HTTP_M2_AOT):
         test_http_server(label, cmd, concurrent=True)
-    print("PASS: test_proteus_net_e2e (3 servers x 5 modes)", flush=True)
+        test_resilience_e2e(label, cmd)
+    print("PASS: test_proteus_net_e2e (3 servers x 5 modes + resilience)", flush=True)
     return 0
 
 

@@ -17,9 +17,14 @@
     http-request-path=?
     http-request-path
     http-request-content-length
+    http-request-chunked?
     http-request-body
     http-response
     http-response-close
+    http-response-chunked
+    http-encode-chunked-body
+    http-file-response
+    http-static-handler
     http-text
     http-json
     get-rfc9110-date-bv)
@@ -31,6 +36,7 @@
     (scheme json)
     (srfi 19)
     (srfi 106)
+    (srfi 170)
     (srfi 207)
     (proteus net tcp))
   (include "http_impl.scm"))

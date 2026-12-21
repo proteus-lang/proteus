@@ -9,6 +9,7 @@
     mutex-specific mutex-specific-set! mutex-state mutex-lock! mutex-unlock!
     green-wait-fd-readable! green-wait-fd-writable!
     green-epoll-unregister-fd! green-epoll-stats green-reset-epoll-after-fork!
+    green-io-backend green-set-io-backend! green-io-uring-available?
     ;; (srfi 19) Time Data Types & UTC Formatting
     time-utc time-monotonic time-duration time-tai make-time time?
     time-type time-nanosecond time-second set-time-type! set-time-nanosecond!

@@ -21,6 +21,18 @@
     tcp-serve-concurrent
     tcp-serve-concurrent-workers
     tcp-set-worker-init-hook!
+    tcp-request-shutdown!
+    tcp-shutdown-requested?
+    tcp-reset-shutdown!
+    tcp-sendfile
+    make-tls-stream
+    tls-stream?
+    tls-wrap-connection
+    tcp-set-tls-wrapper!
+    tcp-tls-wrapper
+    tcp-stream-close!
+    tcp-io-backend
+    tcp-set-io-backend!
     run-tcp-seq-cli
     run-tcp-concurrent-cli)
   (import

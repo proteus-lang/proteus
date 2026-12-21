@@ -206,7 +206,15 @@
   sys-getppid
   sys-prctl
   sys-rt-sigprocmask
+  sys-rt-sigaction
+  sys-ignore-sigpipe!
   sys-signalfd4
+  sys-sendfile
+  sys-lseek
+  sys-io-uring-setup
+  sys-io-uring-enter
+  sys-io-uring-register
+  sys-io-uring-probe
   sys-read-bv
   sys-write-bv
   process-exec

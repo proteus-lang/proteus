@@ -1448,17 +1448,19 @@
     thread-terminate! green-wait-fd-readable! green-wait-fd-writable!
     make-mutex mutex-lock! mutex-unlock!
     green-reset-epoll-after-fork!
+    green-io-backend green-set-io-backend! green-io-uring-available?
     process-fork process-waitpid process-kill
     sys-setpgid sys-dup2 process-exec %posix-spawn-with-fds
     process-run process-capture process-run-parallel
     create-directory-parents delete-directory-recursive directory-walk make-temp-directory
     tcp-for-each-chunk tcp-pipe! tcp-serve-seq tcp-serve-concurrent
     tcp-serve-concurrent-workers tcp-set-worker-init-hook!
+    tcp-sendfile tcp-stream-close! tls-wrap-connection tcp-set-tls-wrapper!
     run-tcp-seq-cli run-tcp-concurrent-cli
     socket-accept socket-recv socket-send tcp-recv tcp-send-all
     http-serve-seq http-serve-concurrent http-serve-concurrent-workers
     run-http-server-cli run-http-concurrent-cli
-    http-router http-request-body
+    http-router http-request-body http-file-response http-static-handler
     stage-if stage-let stage-begin stage-verify-tower-collapse
     wb-make-evaluator wb-eval-now wb-specialize))
 

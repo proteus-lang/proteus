@@ -1009,7 +1009,12 @@
    (define *sys-getppid* 173)
    (define *sys-prctl* 167)
    (define *sys-rt-sigprocmask* 135)
+   (define *sys-rt-sigaction* 134)
    (define *sys-signalfd4* 74)
+   (define *sys-sendfile* 71)
+   (define *sys-io-uring-setup* 425)
+   (define *sys-io-uring-enter* 426)
+   (define *sys-io-uring-register* 427)
    (define *sys-setpgid* 154))
   (else
    (define *sys-poll* 7)  ; poll syscall on x86_64
@@ -1048,7 +1053,12 @@
    (define *sys-getppid* 110)
    (define *sys-prctl* 157)
    (define *sys-rt-sigprocmask* 14)
+   (define *sys-rt-sigaction* 13)
    (define *sys-signalfd4* 289)
+   (define *sys-sendfile* 40)
+   (define *sys-io-uring-setup* 425)
+   (define *sys-io-uring-enter* 426)
+   (define *sys-io-uring-register* 427)
    (define *sys-setpgid* 109)))
 
 (define (sys-fd-ready? fd)
@@ -1253,6 +1263,46 @@
 (define (sys-signalfd4 ufd mask-bv sigsetsize flags)
   (let ((mptr (%posix-buf-ptr mask-bv)))
     (%to-fixnum (%raw-syscall (%to-raw *sys-signalfd4*) (%to-raw ufd) mptr (%to-raw sigsetsize) (%to-raw flags) 0 0))))
+
+;;; -----------------------------------------------------------------------
+;;; §6.14 / Issue #1145 Signal Action, Zero-Copy sendfile & io_uring Syscalls
+;;; -----------------------------------------------------------------------
+
+(define (sys-rt-sigaction signum act-bv oldact-bv sigsetsize)
+  (let ((aptr (%posix-buf-ptr act-bv))
+        (optr (%posix-buf-ptr oldact-bv)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-rt-sigaction*) (%to-raw signum) aptr optr (%to-raw sigsetsize) 0 0))))
+
+(define (sys-ignore-sigpipe!)
+  ;; struct sigaction: sa_handler (u64) = SIG_IGN (1), flags/restorer/mask = 0
+  (let ((act (make-bytevector 32 0)))
+    (bytevector-u8-set! act 0 1)
+    (sys-rt-sigaction 13 act #f 8)))
+
+(define (sys-sendfile out-fd in-fd off-bv count)
+  (let ((optr (%posix-buf-ptr off-bv)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-sendfile*) (%to-raw out-fd) (%to-raw in-fd) optr (%to-raw count) 0 0))))
+
+(define (sys-io-uring-setup entries params-bv)
+  (let ((pptr (%posix-buf-ptr params-bv)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-io-uring-setup*) (%to-raw entries) pptr 0 0 0 0))))
+
+(define (sys-io-uring-enter fd to-submit min-complete flags sig-bv sigsz)
+  (let ((sptr (%posix-buf-ptr sig-bv)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-io-uring-enter*) (%to-raw fd) (%to-raw to-submit) (%to-raw min-complete) (%to-raw flags) sptr (%to-raw sigsz)))))
+
+(define (sys-io-uring-register fd opcode arg-bv nr-args)
+  (let ((aptr (%posix-buf-ptr arg-bv)))
+    (%to-fixnum (%raw-syscall (%to-raw *sys-io-uring-register*) (%to-raw fd) (%to-raw opcode) aptr (%to-raw nr-args) 0 0))))
+
+(define (sys-io-uring-probe)
+  (let* ((params (make-bytevector 120 0))
+         (fd (sys-io-uring-setup 8 params)))
+    (if (>= fd 0)
+        (begin
+          (sys-close fd)
+          #t)
+        #f)))
 
 (define (sys-read-bv fd buf count)
   (let ((bptr (%posix-buf-ptr buf)))

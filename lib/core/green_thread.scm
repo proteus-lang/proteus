@@ -729,6 +729,40 @@
         (car *srfi18-epoll-ctl-del-cnt*)
         (car *srfi18-epoll-reg-cnt*)))
 
+;;; -----------------------------------------------------------------------
+;;; I/O Backend Selection: epoll <-> io_uring (Issue #1145 / DSN-38 §5.1)
+;;; Graceful degradation to 'epoll when seccomp/kernel blocks io_uring_setup
+;;; -----------------------------------------------------------------------
+
+(define *srfi18-io-backend* (cons 'epoll '()))
+
+(define (green-io-uring-available?)
+  (guard (ex (else #f))
+    (if (sys-io-uring-probe) #t #f)))
+
+(define (green-io-backend)
+  (car *srfi18-io-backend*))
+
+(define (green-set-io-backend! mode)
+  (cond
+    ((eq? mode 'epoll)
+     (set-car! *srfi18-io-backend* 'epoll)
+     'epoll)
+    ((eq? mode 'io_uring)
+     (if (green-io-uring-available?)
+         (begin
+           (set-car! *srfi18-io-backend* 'io_uring)
+           'io_uring)
+         (begin
+           (set-car! *srfi18-io-backend* 'epoll)
+           'io_uring-fallback-epoll)))
+    ((eq? mode 'auto)
+     (let ((eff (if (green-io-uring-available?) 'io_uring 'epoll)))
+       (set-car! *srfi18-io-backend* eff)
+       eff))
+    (else
+     (error "green-set-io-backend!: expected 'epoll, 'io_uring, or 'auto" mode))))
+
 (define (green-reset-epoll-after-fork!)
   (let ((old-epfd (car *srfi18-epoll-fd*)))
     (%posix-set-close-hook! #f)
