@@ -252,4 +252,66 @@
   (assert-true "6.2b call/cc while trace recording triggers Fail-Closed deopt (>= 1)"
                (>= (cdr (assq 'deopt-count stats)) 1)))
 
+;;; -----------------------------------------------------------------------
+;;; Group 7: Direct Cogen @loop-header / @guard & GFD Deopt Bridge (#1144)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 7: Cogen Guest @loop-header / @guard & GFD Deopt (#1144) ---\n")
+
+;; 7.1 Annotated guest loop compiles to trace + W^X buffer and matches Now mode
+(let* ((gfd (make-guest-frame-descriptor '(n init)))
+       (frame-vec (vector 12 0))
+       (guest-prog
+        '(let loop ((i 0) (acc init))
+           (@loop-header 'guest_sum_loop (list i acc)
+             (if (< i n)
+                 (loop (+ (@guard i 'fixnum) 1)
+                       (+ (@guard acc 'fixnum) i))
+                 acc))))
+       (jit-stats (case-b-eval-guest-with-stats guest-prog gfd frame-vec #t))
+       (now-stats (case-b-eval-guest-with-stats guest-prog gfd frame-vec #f)))
+  (assert-equal "7.1a JIT guest sum(0..11) = 66" 66 (cdr (assq 'result jit-stats)))
+  (assert-equal "7.1b Now vs JIT exact semantic parity"
+                (cdr (assq 'result now-stats))
+                (cdr (assq 'result jit-stats)))
+  (assert-true "7.1c @loop-header hot guest loop reached COMPILED (>= 1 trace)"
+               (>= (cdr (assq 'compiled-traces jit-stats)) 1))
+  (assert-true "7.1d W^X JIT buffer installed for guest loop"
+               (>= (cdr (assq 'jit-buffers jit-stats)) 1))
+  (assert-equal "7.1e untouched GFD frame slot n preserved"
+                12 (vector-ref (cdr (assq 'restored-frame jit-stats)) 0)))
+
+;; 7.2 Mid-loop type switch (fixnum -> flonum) triggers lossless GFD Deopt recovery
+(let* ((gfd (make-guest-frame-descriptor '(limit seed)))
+       (frame-vec (vector 9 0))
+       (poly-guest
+        '(let loop ((i 0) (acc seed))
+           (@loop-header 'guest_poly_loop (list i acc)
+             (if (< i limit)
+                 (loop (+ i 1)
+                       (if (= i 5)
+                           (+ (@guard acc 'fixnum) 0.5)
+                           (+ (@guard acc 'fixnum) 1)))
+                 acc))))
+       (jit-stats (case-b-eval-guest-with-stats poly-guest gfd frame-vec #t))
+       (now-stats (case-b-eval-guest-with-stats poly-guest gfd frame-vec #f)))
+  (assert-equal "7.2a poly guest loop JIT == Now (8.5)"
+                8.5 (cdr (assq 'result jit-stats)))
+  (assert-equal "7.2b poly guest loop exact parity with Now mode"
+                (cdr (assq 'result now-stats))
+                (cdr (assq 'result jit-stats)))
+  (assert-true "7.2c type guard failure triggered Deopt (>= 1)"
+               (>= (cdr (assq 'deopt-count jit-stats)) 1))
+  (assert-equal "7.2d restored GFD frame vector preserves limit=9"
+                9 (vector-ref (cdr (assq 'restored-frame jit-stats)) 0))
+  (assert-equal "7.2e restored GFD frame vector preserves seed=0"
+                0 (vector-ref (cdr (assq 'restored-frame jit-stats)) 1)))
+
+;; 7.3 Direct 2-arg jit-guard-type! inside guest evaluator
+(let* ((gfd (make-guest-frame-descriptor '(v)))
+       (ok-stats (case-b-eval-guest-with-stats '(jit-guard-type! v 'fixnum) gfd (vector 42) #t))
+       (bad-stats (case-b-eval-guest-with-stats '(jit-guard-type! v 'fixnum) gfd (vector "str") #t)))
+  (assert-equal "7.3a 2-arg jit-guard-type! passes fixnum" 42 (cdr (assq 'result ok-stats)))
+  (assert-equal "7.3b 2-arg jit-guard-type! falls back safely on mismatch" "str" (cdr (assq 'result bad-stats)))
+  (assert-true "7.3c mismatch recorded deopt count" (>= (cdr (assq 'deopt-count bad-stats)) 1)))
+
 (assert-report)

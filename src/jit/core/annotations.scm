@@ -137,10 +137,15 @@
          (%jit-merge-point-runtime pc state-env)
          #f))))
 
-;; Macro: (jit-guard-type! val type-sym fail-k)
+;; Macro: (jit-guard-type! val type-sym [fail-k])
 ;; Transparently returns val when type matches, or invokes fail-k on mismatch.
+;; 2-argument form defaults fail-k to 'deopt-bailout (DSN-33-22 §6.1).
 (define-syntax jit-guard-type!
   (syntax-rules ()
+    ((jit-guard-type! val type-sym)
+     (if (jit-enabled?)
+         (%jit-guard-type-runtime val type-sym 'deopt-bailout)
+         val))
     ((jit-guard-type! val type-sym fail-k)
      (if (jit-enabled?)
          (%jit-guard-type-runtime val type-sym fail-k)

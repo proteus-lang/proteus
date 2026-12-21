@@ -214,3 +214,99 @@
     (else
      (cons (lower-guest-env-to-frame (car ast) gfd frame-sym)
            (lower-guest-env-to-frame (cdr ast) gfd frame-sym)))))
+
+;;; -----------------------------------------------------------------------
+;;; 6. Guest Frame <-> Deopt Snapshot Pure-Data Bridge (Issue #1144)
+;;; Conforms to DSN-33-22 §6.1 & DSN-33-23 (zero dependency on jit/deopt.scm)
+;;; -----------------------------------------------------------------------
+
+;; CWE-400 mitigation: hard cap on guest frame slots converted into a snapshot
+(define *gfd-max-snapshot-slots* 1024)
+
+(define (%gfd-check-snapshot-bounds! gfd)
+  (cond
+    ((not (guest-frame-descriptor? gfd))
+     (error "gfd-snapshot: expected <guest-frame-descriptor>" 'invalid-gfd))
+    ((or (< (gfd-num-slots gfd) 0) (> (gfd-num-slots gfd) *gfd-max-snapshot-slots*))
+     (error "gfd-snapshot: slot count exceeds limit (CWE-400)" 'snapshot-slot-limit))
+    (else (gfd-num-slots gfd))))
+
+;;; Converts a concrete runtime guest frame vector into ((slot-name . val) ...)
+(define (gfd-frame-vec->alist gfd vec)
+  (let ((cnt (%gfd-check-snapshot-bounds! gfd)))
+    (cond
+      ((not (integer? cnt)) cnt)
+      ((not (vector? vec))
+       (error "gfd-frame-vec->alist: expected vector frame" 'invalid-frame-vec))
+      ((< (vector-length vec) cnt)
+       (error "gfd-frame-vec->alist: frame vector shorter than descriptor (CWE-125)" 'frame-bounds-error))
+      (else
+       (let ((names (gfd-slot-names gfd)))
+         (let loop ((ns names) (idx 0) (acc '()))
+           (if (null? ns)
+               (reverse acc)
+               (loop (cdr ns) (+ idx 1)
+                     (cons (cons (car ns) (vector-ref vec idx)) acc)))))))))
+
+;;; Restores ((slot-name . val) ...) into a concrete guest frame vector.
+;;; Optional 3rd arg base-vec is shallow-copied so untouched slots are preserved.
+(define (gfd-alist->frame-vec gfd alist . opt-base-vec)
+  (let* ((cnt (%gfd-check-snapshot-bounds! gfd))
+         (base (if (pair? opt-base-vec) (car opt-base-vec) #f)))
+    (cond
+      ((not (integer? cnt)) cnt)
+      ((and base (not (vector? base)))
+       (error "gfd-alist->frame-vec: expected vector base frame" 'invalid-frame-vec))
+      ((not (list? alist))
+       (error "gfd-alist->frame-vec: expected alist" 'invalid-frame-alist))
+      (else
+       (let* ((out-len (if (and base (> (vector-length base) cnt))
+                           (vector-length base)
+                           cnt))
+              (out (make-vector out-len #f)))
+         (if base
+             (let cploop ((i 0) (blen (vector-length base)))
+               (if (< i blen)
+                   (begin
+                     (vector-set! out i (vector-ref base i))
+                     (cploop (+ i 1) blen)))))
+         (let rloop ((xs alist))
+           (if (null? xs)
+               out
+               (let ((entry (car xs)))
+                 (if (and (pair? entry) (symbol? (car entry)))
+                     (let ((idx (gfd-lookup-slot gfd (car entry))))
+                       (if idx
+                           (if (or (< idx 0) (>= idx (vector-length out)))
+                               (error "gfd-alist->frame-vec: slot index out of bounds (CWE-787)" 'frame-bounds-error)
+                               (vector-set! out idx (cdr entry))))))
+                 (rloop (cdr xs))))))))))
+
+;;; Builds a pure-data %deopt-snapshot S-expression from a <guest-frame-descriptor>.
+;;; slot-state may be either a vector frame or an alist of (slot-name . loc-or-val).
+(define (gfd->deopt-snapshot pc gfd slot-state . opt-virtuals)
+  (let* ((cnt (%gfd-check-snapshot-bounds! gfd))
+         (v-defs (if (pair? opt-virtuals) (car opt-virtuals) '())))
+    (if (not (integer? cnt))
+        cnt
+        (let ((frame-vars (cond
+                            ((vector? slot-state) (gfd-frame-vec->alist gfd slot-state))
+                            ((list? slot-state)
+                             (let ((names (gfd-slot-names gfd)))
+                               (let loop ((ns names) (acc '()))
+                                 (if (null? ns)
+                                     (reverse acc)
+                                     (let* ((n (car ns))
+                                            (hit (assq n slot-state)))
+                                       (loop (cdr ns)
+                                             (if hit
+                                                 (cons (cons n (cdr hit)) acc)
+                                                 acc)))))))
+                            (else
+                             (error "gfd->deopt-snapshot: expected vector or alist slot-state" 'invalid-slot-state)))))
+          (if (not (list? frame-vars))
+              frame-vars
+              (list '%deopt-snapshot
+                    (list '%pc pc)
+                    (list '%frame-vars frame-vars)
+                    (list '%virtual-objects v-defs)))))))

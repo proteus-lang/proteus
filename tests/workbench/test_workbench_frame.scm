@@ -214,4 +214,44 @@
              (res-val (eval-residual-anf-expr residual-anf eval-env)))
         (assert-equal "residual code execution with vector frame yields 150" 150 res-val)))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 6: GFD <-> Deopt Snapshot Pure-Data Bridge (Issue #1144)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 6: GFD <-> Deopt Snapshot Pure-Data Bridge (#1144) ---\n")
+
+(let* ((gfd (gfd-empty))
+       (_0 (gfd-add-slot! gfd 'pc 'fixnum))
+       (_1 (gfd-add-slot! gfd 'acc 'fixnum))
+       (_2 (gfd-add-slot! gfd 'extra 'any))
+       (frame-vec (vector 7 120 'tag-ok))
+       (alist (gfd-frame-vec->alist gfd frame-vec))
+       (snap (gfd->deopt-snapshot 'guest_loop_0 gfd frame-vec))
+       (restored (gfd-alist->frame-vec gfd '((acc . 999)) frame-vec)))
+  (assert-equal "gfd-frame-vec->alist matches slot names"
+                '((pc . 7) (acc . 120) (extra . tag-ok)) alist)
+  (assert-equal "gfd->deopt-snapshot emits %deopt-snapshot head"
+                '%deopt-snapshot (car snap))
+  (assert-equal "gfd->deopt-snapshot preserves %pc"
+                'guest_loop_0 (cadr (assq '%pc (cdr snap))))
+  (assert-equal "gfd->deopt-snapshot preserves %frame-vars"
+                '((pc . 7) (acc . 120) (extra . tag-ok))
+                (cadr (assq '%frame-vars (cdr snap))))
+  (assert-equal "gfd-alist->frame-vec updates targeted slot"
+                999 (vector-ref restored 1))
+  (assert-equal "gfd-alist->frame-vec preserves untouched slots"
+                7 (vector-ref restored 0))
+  (assert-equal "gfd-alist->frame-vec preserves trailing slot"
+                'tag-ok (vector-ref restored 2)))
+
+;; CWE-125: short frame vector rejected
+(let ((orig-abort (car *compiler-abort-on-error*))
+      (orig-supp (car *compiler-suppress-diagnostics*)))
+  (set-car! *compiler-abort-on-error* #f)
+  (set-car! *compiler-suppress-diagnostics* #t)
+  (let* ((gfd (make-guest-frame-descriptor '(a b c)))
+         (res (gfd-frame-vec->alist gfd (vector 1 2))))
+    (assert-equal "short frame vector rejected (CWE-125)" 'frame-bounds-error res))
+  (set-car! *compiler-abort-on-error* orig-abort)
+  (set-car! *compiler-suppress-diagnostics* orig-supp))
+
 (display "\n[RESULT] All Language Workbench Guest Frame Descriptor tests PASSED!\n")

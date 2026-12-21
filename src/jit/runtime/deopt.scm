@@ -197,6 +197,13 @@
               (cons 'frame recovered-frame)
               (cons 'blacklisted blacklisted?)))))
 
+;;; Restore a concrete <guest-frame-descriptor> vector frame from a Deopt snapshot (Issue #1144)
+(define (deopt-restore-guest-frame snapshot machine-state gfd . opt-base-vec)
+  (let ((alist (restore-interpreter-frame snapshot machine-state)))
+    (if (pair? opt-base-vec)
+        (gfd-alist->frame-vec gfd alist (car opt-base-vec))
+        (gfd-alist->frame-vec gfd alist))))
+
 ;;; -----------------------------------------------------------------------
 ;;; Snapshot -> Relational Equivalence Predicate Projection (Issue #1061)
 ;;; -----------------------------------------------------------------------

@@ -188,10 +188,50 @@
        (plain-diag (make-diagnostic 'error 'SYNTAX-ERR plain-sp "plain error"))
        (plain-sx (format-diagnostic-sexpr plain-diag)))
   (assert-true "dual-span included in format-diagnostic-sexpr"
-               (string-contains? sx "(dual-span (interp-file \"rules_interp.scm\") (interp-line 42) (interp-col 5))"))
+               (string-contains? sx "(dual-span (guest-file \"sample.dsl\") (guest-line 7) (guest-col 12) (interp-file \"rules_interp.scm\") (interp-line 42) (interp-col 5))"))
   (assert-true "human note still emitted for dual-span"
                (string-contains? sx "evaluator context: rules_interp.scm:42"))
   (assert-false "non-dual diagnostic does NOT emit dual-span"
                 (string-contains? plain-sx "(dual-span")))
+
+;;; -----------------------------------------------------------------------
+;;; Group 7: @loop-header / @guard JIT Annotation Lowering (Issue #1144)
+;;; -----------------------------------------------------------------------
+
+(display "\n--- Group 7: @loop-header / @guard JIT Annotation Lowering (#1144) ---\n")
+
+(let* ((src '(let loop ((i 0))
+               (@loop-header 'guest_hdr (list i)
+                 (if (< i 5)
+                     (loop (+ (@guard i 'fixnum) 1))
+                     (@guard i 'fixnum 'custom-bail)))))
+       (once (cogen-lower-jit-annotations src))
+       (twice (cogen-prepare-jit-evaluator once))
+       (quoted-src '(quote (@loop-header 'x (list 1) (@guard a 'fixnum))))
+       (quoted-out (cogen-lower-jit-annotations quoted-src)))
+  (assert-equal "idempotent lowering (once == twice)" once twice)
+  (assert-equal "quote contents untouched" quoted-src quoted-out)
+  (let ((body (cadddr once)))
+    (assert-equal "@loop-header lowers to begin+jit-merge-point!" 'begin (car body))
+    (assert-equal "merge-point emitted first" 'jit-merge-point! (car (cadr body))))
+  ;; cogen-lower-ast preserves JIT annotation nodes as LIR-CALL
+  (let* ((gfd (gfd-empty))
+         (lir-jmp (cogen-lower-ast '(@loop-header 1 i) '() gfd 'tagging 0))
+         (lir-grd (cogen-lower-ast '(@guard x fixnum) '() gfd 'tagging 0)))
+    (assert-equal "cogen-lower-ast lowers @loop-header to LIR-CALL jit-merge-point!"
+                  'jit-merge-point! (cadr lir-jmp))
+    (assert-equal "cogen-lower-ast lowers @guard to LIR-CALL jit-guard-type!"
+                  'jit-guard-type! (cadr lir-grd)))
+  ;; CWE-400 recursion depth cap enforced
+  (let ((orig-abort (car *compiler-abort-on-error*))
+        (orig-supp (car *compiler-suppress-diagnostics*)))
+    (set-car! *compiler-abort-on-error* #f)
+    (set-car! *compiler-suppress-diagnostics* #t)
+    (let* ((deep (let mk ((n 520) (acc 'x))
+                   (if (= n 0) acc (mk (- n 1) (list '@guard acc 'fixnum)))))
+           (res (cogen-lower-jit-annotations deep)))
+      (assert-equal "excessive @guard nesting rejected (CWE-400)" 'depth-limit-exceeded res))
+    (set-car! *compiler-abort-on-error* orig-abort)
+    (set-car! *compiler-suppress-diagnostics* orig-supp)))
 
 (display "\n[PASS] All Direct Cogen Driver and Compiler CLI Generator tests passed successfully.\n")

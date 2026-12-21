@@ -122,6 +122,71 @@
 ;;; 3. Direct Cogen Specializer: Deriving Compiler from Interpreter Rules
 ;;; -----------------------------------------------------------------------
 
+;;; Lowers workbench JIT annotations into explicit jit-merge-point! / jit-guard-type!
+;;; forms per DSN-33-22 §6.1 & Issue #1144. Idempotent; respects quote; CWE-400 bounded.
+;;;   (@loop-header pc state-expr)            -> (jit-merge-point! pc state-expr)
+;;;   (@loop-header pc state-expr body ...)   -> (begin (jit-merge-point! pc state-expr) body ...)
+;;;   (@guard val type-sym)                   -> (jit-guard-type! val type-sym 'deopt-bailout)
+;;;   (@guard val type-sym fail-k)            -> (jit-guard-type! val type-sym fail-k)
+(define cogen-lower-jit-annotations
+  (case-lambda
+    ((form)
+     (cogen-lower-jit-annotations form 0))
+    ((form depth)
+     (if (> depth *cogen-max-recursion-depth*)
+         (error "cogen-lower-jit-annotations: recursion depth limit exceeded (CWE-400)" 'depth-limit-exceeded)
+         (cond
+           ((not (pair? form)) form)
+           ((eq? (car form) 'quote) form)
+           ((ast-has-span? form)
+            (let* ((span (ast-source-span form))
+                   (inner (ast-strip-span form))
+                   (res (cogen-lower-jit-annotations inner depth)))
+              (cond
+                ((eq? res 'depth-limit-exceeded) 'depth-limit-exceeded)
+                (span (ast-with-span res span))
+                (else res))))
+           ((eq? (car form) '@loop-header)
+            (if (and (pair? (cdr form)) (pair? (cddr form)))
+                (let* ((pc-expr (cogen-lower-jit-annotations (cadr form) (+ depth 1)))
+                       (st-expr (cogen-lower-jit-annotations (caddr form) (+ depth 1))))
+                  (if (or (eq? pc-expr 'depth-limit-exceeded)
+                          (eq? st-expr 'depth-limit-exceeded))
+                      'depth-limit-exceeded
+                      (let* ((jmp (list 'jit-merge-point! pc-expr st-expr))
+                             (body (cdddr form)))
+                        (if (null? body)
+                            jmp
+                            (let ((b-res (map (lambda (e) (cogen-lower-jit-annotations e (+ depth 1))) body)))
+                              (if (memq 'depth-limit-exceeded b-res)
+                                  'depth-limit-exceeded
+                                  (cons 'begin (cons jmp b-res))))))))
+                (error "cogen-lower-jit-annotations: @loop-header requires (pc state-expr [body ...])" form)))
+           ((eq? (car form) '@guard)
+            (if (and (pair? (cdr form)) (pair? (cddr form)))
+                (let* ((val-expr (cogen-lower-jit-annotations (cadr form) (+ depth 1)))
+                       (type-expr (cogen-lower-jit-annotations (caddr form) (+ depth 1)))
+                       (fail-expr (if (pair? (cdddr form))
+                                      (cogen-lower-jit-annotations (cadddr form) (+ depth 1))
+                                      '(quote deopt-bailout))))
+                  (if (or (eq? val-expr 'depth-limit-exceeded)
+                          (eq? type-expr 'depth-limit-exceeded)
+                          (eq? fail-expr 'depth-limit-exceeded))
+                      'depth-limit-exceeded
+                      (list 'jit-guard-type! val-expr type-expr fail-expr)))
+                (error "cogen-lower-jit-annotations: @guard requires (val type-sym [fail-k])" form)))
+           (else
+            (let ((hd (cogen-lower-jit-annotations (car form) (+ depth 1)))
+                  (tl (cogen-lower-jit-annotations (cdr form) (+ depth 1))))
+              (if (or (eq? hd 'depth-limit-exceeded)
+                      (eq? tl 'depth-limit-exceeded))
+                  'depth-limit-exceeded
+                  (cons hd tl)))))))))
+
+;;; Prepares a guest evaluator specification by lowering @loop-header / @guard annotations.
+(define (cogen-prepare-jit-evaluator form)
+  (cogen-lower-jit-annotations form 0))
+
 ;; Compiles a guest AST node into LIR using interpreter semantic rules and GFD.
 ;; Includes recursion depth limit to mitigate CWE-400.
 (define cogen-lower-ast
@@ -258,6 +323,39 @@
                       (if (memq 'depth-limit-exceeded elts)
                           'depth-limit-exceeded
                           (make-lir-seq elts))))
+                   ((@loop-header jit-merge-point jit-merge-point!)
+                    (let* ((pc-lir (if (pair? (cdr node))
+                                       (cogen-lower-ast (cadr node) rules gfd runtime-model (+ depth 1))
+                                       (make-lir-const 'loop)))
+                           (st-lir (if (and (pair? (cdr node)) (pair? (cddr node)))
+                                       (cogen-lower-ast (caddr node) rules gfd runtime-model (+ depth 1))
+                                       (make-lir-const '())))
+                           (jmp-lir (make-lir-call 'jit-merge-point! (list pc-lir st-lir)))
+                           (body-nodes (if (and (pair? (cdr node)) (pair? (cddr node))) (cdddr node) '())))
+                      (if (or (eq? pc-lir 'depth-limit-exceeded) (eq? st-lir 'depth-limit-exceeded))
+                          'depth-limit-exceeded
+                          (if (null? body-nodes)
+                              jmp-lir
+                              (let ((b-lirs (map (lambda (e) (cogen-lower-ast e rules gfd runtime-model (+ depth 1)))
+                                                 body-nodes)))
+                                (if (memq 'depth-limit-exceeded b-lirs)
+                                    'depth-limit-exceeded
+                                    (make-lir-seq (cons jmp-lir b-lirs))))))))
+                   ((@guard jit-guard-type jit-guard-type!)
+                    (let* ((val-lir (if (pair? (cdr node))
+                                        (cogen-lower-ast (cadr node) rules gfd runtime-model (+ depth 1))
+                                        (make-lir-const #f)))
+                           (typ-lir (if (and (pair? (cdr node)) (pair? (cddr node)))
+                                        (cogen-lower-ast (caddr node) rules gfd runtime-model (+ depth 1))
+                                        (make-lir-const 'any)))
+                           (fail-lir (if (and (pair? (cdr node)) (pair? (cddr node)) (pair? (cdddr node)))
+                                         (cogen-lower-ast (cadddr node) rules gfd runtime-model (+ depth 1))
+                                         (make-lir-const 'deopt-bailout))))
+                      (if (or (eq? val-lir 'depth-limit-exceeded)
+                              (eq? typ-lir 'depth-limit-exceeded)
+                              (eq? fail-lir 'depth-limit-exceeded))
+                          'depth-limit-exceeded
+                          (make-lir-call 'jit-guard-type! (list val-lir typ-lir fail-lir)))))
                    (else
                     ;; Generic function call
                     (let ((compiled-args

@@ -127,6 +127,14 @@
   (assert-equal "4.6 Token specifies expected type" 'string (cadr res))
   (assert-equal "4.7 Token holds mismatch value" #(vector) (caddr res)))
 
+;; Test 4.3: 2-argument jit-guard-type! shorthand (DSN-33-22 §6.1 / Issue #1144)
+(assert-equal "4.8 2-arg jit-guard-type! passes matching fixnum" 77 (jit-guard-type! 77 'fixnum))
+(let ((res (jit-guard-type! "bad" 'fixnum)))
+  (assert-true "4.9 2-arg jit-guard-type! emits deopt token on mismatch"
+               (and (pair? res)
+                    (eq? (car res) 'jit-bailout-deopt)
+                    (eq? (cadddr res) 'deopt-bailout))))
+
 ;;; -----------------------------------------------------------------------
 ;;; Group 5: Runaway Trace Length Guard (CWE-400 DoS Protection)
 ;;; -----------------------------------------------------------------------

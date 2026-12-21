@@ -476,21 +476,37 @@
                 (state-vals (%case-b-eval (caddr expr) env (- fuel 1) (- depth 1))))
             (%case-b-handle-merge-point! tag state-vals env)))
 
-         ((jit-guard-type jit-guard-type!)
+         ((@loop-header)
+          (if (and (pair? (cdr expr)) (pair? (cddr expr)))
+              (let* ((tag (%case-b-eval (cadr expr) env (- fuel 1) (- depth 1)))
+                     (state-vals (%case-b-eval (caddr expr) env (- fuel 1) (- depth 1)))
+                     (mres (%case-b-handle-merge-point! tag state-vals env))
+                     (body (cdddr expr)))
+                (if (null? body)
+                    mres
+                    (%case-b-eval-seq body env (- fuel 1) (- depth 1))))
+              (error "Case-B invalid @loop-header syntax" expr)))
+
+         ((@guard jit-guard-type jit-guard-type!)
           (let ((val (%case-b-eval (cadr expr) env (- fuel 1) (- depth 1)))
                 (type-sym (%case-b-eval (caddr expr) env (- fuel 1) (- depth 1)))
-                (fail-k (%case-b-eval (cadddr expr) env (- fuel 1) (- depth 1))))
+                (fail-k (if (pair? (cdddr expr))
+                            (%case-b-eval (cadddr expr) env (- fuel 1) (- depth 1))
+                            'deopt-bailout)))
             (if (%jit-val-matches-type? val type-sym)
                 (%jit-guard-type-runtime val type-sym fail-k)
-                (let ((fail-lbl (if (symbol? fail-k) fail-k (%case-b-next-tmp "guard_fail_")))
-                      (pc (or *current-recording-pc* 'case-b-explicit-guard)))
-                  (register-deopt-snapshot!
-                   fail-lbl
-                   (make-deopt-snapshot pc (%case-b-snapshot-alist env) '()))
+                (let* ((fail-lbl (if (symbol? fail-k) fail-k (%case-b-next-tmp "guard_fail_")))
+                       (pc (or *current-recording-pc* 'case-b-explicit-guard))
+                       (snap-alist (%case-b-snapshot-alist env))
+                       (active-gfd (get-current-guest-frame-descriptor))
+                       (snap (if active-gfd
+                                 (gfd->deopt-snapshot pc active-gfd snap-alist)
+                                 (make-deopt-snapshot pc snap-alist '()))))
+                  (register-deopt-snapshot! fail-lbl snap)
                   (trigger-guard-deopt!
                    pc
                    fail-lbl
-                   (%case-b-snapshot-alist env)
+                   snap-alist
                    (lambda (p l frame blk?)
                      (set-car! *case-b-deopt-count* (+ (car *case-b-deopt-count*) 1))
                      (if (procedure? fail-k)
@@ -541,3 +557,34 @@
   (let* ((env-handle (if (frontend-env? fenv) fenv (make-frontend-env 'aot-static)))
          (core-anf (r7rs-frontend-compile-to-core-anf forms env-handle)))
     (case-b-eval-core-anf core-anf '())))
+
+;;; Evaluates a guest evaluator expression carrying @loop-header / @guard annotations
+;;; with a concrete <guest-frame-descriptor> and initial frame vector (Issue #1144).
+(define (case-b-eval-guest-with-stats expr gfd frame-vec . opt-jit-enabled)
+  (let* ((enable-jit? (if (pair? opt-jit-enabled) (car opt-jit-enabled) #t))
+         (init-alist (gfd-frame-vec->alist gfd frame-vec))
+         (_ (case-b-reset!))
+         (_j (set-jit-enabled! enable-jit?))
+         (lowered (cogen-lower-jit-annotations expr 0))
+         (inst-ast (auto-instrument-form lowered))
+         (eval-env (%case-b-init-env init-alist))
+         (res (with-guest-frame-descriptor
+                gfd
+                (lambda ()
+                  (%case-b-eval inst-ast eval-env *case-b-default-fuel* *case-b-default-depth*))))
+         (restored-frame (if (and (pair? *jit-deopt-snapshots*)
+                                  (> (car *case-b-deopt-count*) 0))
+                             (let* ((last-entry (car *jit-deopt-snapshots*))
+                                    (snap (cdr last-entry))
+                                    (mstate (snapshot-field snap '%frame-vars)))
+                               (deopt-restore-guest-frame snap mstate gfd frame-vec))
+                             (gfd-alist->frame-vec gfd init-alist frame-vec))))
+    (list (cons 'result res)
+          (cons 'lowered lowered)
+          (cons 'instrumented inst-ast)
+          (cons 'compiled-traces (jit-compiled-trace-count))
+          (cons 'optimized-traces (car *case-b-optimized-traces*))
+          (cons 'jit-buffers (length *jit-buffer-table*))
+          (cons 'deopt-count (car *case-b-deopt-count*))
+          (cons 'restored-frame restored-frame)
+          (cons 'state *tracer-state*))))
