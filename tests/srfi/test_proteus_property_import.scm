@@ -64,4 +64,24 @@
   (assert-eq "pass-count" 1 (test-runner-pass-count r))
   (assert-eq "fail-count" 2 (test-runner-fail-count r)))
 
+;; 4. Issue #1185: nested user-defined closures inside list/pair passed to AOT host procs
+(define (my-gen-1185) 42)
+(assert-true "issue-1185-test-property-nested-list"
+             (let ((r (test-runner-null)))
+               (test-with-runner r
+                 (test-begin "i1185-tp")
+                 (let ((ok (test-property "i1185-gen" (lambda (x) (= x 42)) (list my-gen-1185) 5)))
+                   (test-end "i1185-tp")
+                   ok))))
+(assert-true "issue-1185-test-property-shrink-nested-list"
+             (let ((r (test-runner-null)))
+               (test-with-runner r
+                 (test-begin "i1185-tps")
+                 (let ((ok (test-property/shrink "i1185-gen-shrink" (lambda (x) (= x 42)) (list my-gen-1185) 5)))
+                   (test-end "i1185-tps")
+                   ok))))
+(assert-eq "issue-1185-weighted-generator-nested-pair"
+           42
+           ((weighted-generator (list (cons 1 (lambda () 42))))))
+
 (display "PASS\n")

@@ -335,4 +335,20 @@
   (pp-assert-equal "exception prop shrunk to (50)" '(50) (cdr (assq 'counterexample (car saved)))))
 (display "  [PASS] test-property/shrink pass/fail/exception/replay verified.\n")
 
+;; ---------------------------------------------------------------------
+;; Test 5: User-defined closure generators in list/pair (Issue #1185)
+;; ---------------------------------------------------------------------
+(let ((my-gen (lambda () 42))
+      (r (test-runner-null)))
+  (test-with-runner r
+    (test-begin "issue-1185")
+    (pp-assert-true "test-property accepts (list my-gen)"
+                    (test-property "i1185-tp" (lambda (x) (= x 42)) (list my-gen) 5))
+    (pp-assert-true "test-property/shrink accepts (list my-gen)"
+                    (test-property/shrink "i1185-tps" (lambda (x) (= x 42)) (list my-gen) 5))
+    (test-end "issue-1185"))
+  (pp-assert-equal "weighted-generator accepts nested lambda"
+                   42
+                   ((weighted-generator (list (cons 1 (lambda () 42)))))))
+
 (display "PASS: test_proteus_property (all groups passed)\n")

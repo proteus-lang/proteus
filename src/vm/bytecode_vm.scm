@@ -615,38 +615,140 @@
            (vector-set! fvec arity xs))))
       (cons fvec parent-env))))
 
+(define *vm-export-max-depth* 32)
+(define *vm-export-max-nodes* 1024)
+
+(define *vm-shallow-export-syms*
+  '(set-car! set-cdr! vector-set! vector-fill! vector-copy! list-set!
+    eq? eqv? equal?
+    car cdr cons pair? null? list? vector? vector-ref vector-length
+    length reverse append memq memv member assq assv assoc
+    write write-simple write-shared display))
+
+;; Cache: (last-glob-env . resolved-proc-list)
+(define *vm-shallow-export-cache* (cons #f '()))
+
+(define (%vm-build-shallow-export-procs glob-env)
+  (let loop ((syms *vm-shallow-export-syms*) (acc '()))
+    (if (null? syms)
+        acc
+        (let ((cell (%r7rs-env-find-cell glob-env (car syms))))
+          (if (and (pair? cell) (procedure? (cdr cell)))
+              (loop (cdr syms) (cons (cdr cell) acc))
+              (loop (cdr syms) acc))))))
+
+(define (%vm-shallow-export-proc? proc glob-env)
+  (if (or (not proc) (not glob-env))
+      #f
+      (let ((procs (if (eq? (car *vm-shallow-export-cache*) glob-env)
+                       (cdr *vm-shallow-export-cache*)
+                       (let ((built (%vm-build-shallow-export-procs glob-env)))
+                         (set-car! *vm-shallow-export-cache* glob-env)
+                         (set-cdr! *vm-shallow-export-cache* built)
+                         built))))
+        (if (memq proc procs) #t #f))))
+
+(define (%vm-wrap-closure val glob-env fuel-box)
+  (case-lambda
+    (() (vm-apply-closure-0 val glob-env fuel-box))
+    ((a) (vm-apply-closure-1 val a glob-env fuel-box))
+    ((a b) (vm-apply-closure-2 val a b glob-env fuel-box))
+    ((a b c) (vm-apply-closure-3 val a b c glob-env fuel-box))
+    (args (vm-apply-closure val args glob-env fuel-box))))
+
+(define (%vm-export-arg-deep-vec vec glob-env fuel-box depth next-vis budget-box)
+  (let ((len (vector-length vec)))
+    (let loop ((i 0) (copied #f))
+      (if (>= i len)
+          (or copied vec)
+          (let* ((elem (vector-ref vec i))
+                 (ne (%vm-export-arg-deep elem glob-env fuel-box (+ depth 1) next-vis budget-box)))
+            (cond
+              (copied
+               (vector-set! copied i ne)
+               (loop (+ i 1) copied))
+              ((eq? ne elem)
+               (loop (+ i 1) #f))
+              (else
+               (let ((nv (make-vector len)))
+                 (let copy-prev ((j 0))
+                   (if (< j i)
+                       (begin
+                         (vector-set! nv j (vector-ref vec j))
+                         (copy-prev (+ j 1)))))
+                 (vector-set! nv i ne)
+                 (loop (+ i 1) nv)))))))))
+
+(define (%vm-export-arg-deep val glob-env fuel-box depth visiting budget-box)
+  ;; Check vm-closure? BEFORE vector? (a %vm-closure is a 3-element vector),
+  ;; and procedure? BEFORE pair? (GC-mode pair? fast-check matches closure tag 1;
+  ;; procedure? checks strict header word 8, mirroring Issue #1141).
+  (cond
+    ((vm-closure? val)
+     (%vm-wrap-closure val glob-env fuel-box))
+    ((procedure? val)
+     val)
+    ((or (<= (car budget-box) 0) (>= depth *vm-export-max-depth*))
+     val)
+    ((pair? val)
+     (if (memq val visiting)
+         val
+         (begin
+           (set-car! budget-box (- (car budget-box) 1))
+           (let* ((next-vis (cons val visiting))
+                  (a (car val))
+                  (d (cdr val))
+                  (na (%vm-export-arg-deep a glob-env fuel-box (+ depth 1) next-vis budget-box))
+                  (nd (%vm-export-arg-deep d glob-env fuel-box (+ depth 1) next-vis budget-box)))
+             (if (and (eq? na a) (eq? nd d))
+                 val
+                 (cons na nd))))))
+    ((vector? val)
+     (if (or (and (> (vector-length val) 0)
+                  (eq? (vector-ref val 0) '%vm-proto))
+             (memq val visiting))
+         val
+         (begin
+           (set-car! budget-box (- (car budget-box) 1))
+           (%vm-export-arg-deep-vec val glob-env fuel-box depth (cons val visiting) budget-box))))
+    (else val)))
+
+(define (%vm-export-arg-for-proc proc val glob-env fuel-box)
+  (cond
+    ((vm-closure? val)
+     (%vm-wrap-closure val glob-env fuel-box))
+    ((procedure? val)
+     val)
+    ((and (or (pair? val) (vector? val))
+          (not (%vm-shallow-export-proc? proc glob-env)))
+     (%vm-export-arg-deep val glob-env fuel-box 0 '() (cons *vm-export-max-nodes* '())))
+    (else val)))
+
 (define (%vm-export-arg val glob-env fuel-box)
-  (if (vm-closure? val)
-      (case-lambda
-        (() (vm-apply-closure-0 val glob-env fuel-box))
-        ((a) (vm-apply-closure-1 val a glob-env fuel-box))
-        ((a b) (vm-apply-closure-2 val a b glob-env fuel-box))
-        ((a b c) (vm-apply-closure-3 val a b c glob-env fuel-box))
-        (args (vm-apply-closure val args glob-env fuel-box)))
-      val))
+  (%vm-export-arg-for-proc #f val glob-env fuel-box))
 
 (define (%vm-call-host-with-bridge proc argc stack arg-base glob-env fuel-box)
   (cond
     ((= argc 0) (proc))
-    ((= argc 1) (proc (%vm-export-arg (vector-ref stack arg-base) glob-env fuel-box)))
+    ((= argc 1) (proc (%vm-export-arg-for-proc proc (vector-ref stack arg-base) glob-env fuel-box)))
     ((= argc 2)
-     (proc (%vm-export-arg (vector-ref stack arg-base) glob-env fuel-box)
-           (%vm-export-arg (vector-ref stack (+ arg-base 1)) glob-env fuel-box)))
+     (proc (%vm-export-arg-for-proc proc (vector-ref stack arg-base) glob-env fuel-box)
+           (%vm-export-arg-for-proc proc (vector-ref stack (+ arg-base 1)) glob-env fuel-box)))
     ((= argc 3)
-     (proc (%vm-export-arg (vector-ref stack arg-base) glob-env fuel-box)
-           (%vm-export-arg (vector-ref stack (+ arg-base 1)) glob-env fuel-box)
-           (%vm-export-arg (vector-ref stack (+ arg-base 2)) glob-env fuel-box)))
+     (proc (%vm-export-arg-for-proc proc (vector-ref stack arg-base) glob-env fuel-box)
+           (%vm-export-arg-for-proc proc (vector-ref stack (+ arg-base 1)) glob-env fuel-box)
+           (%vm-export-arg-for-proc proc (vector-ref stack (+ arg-base 2)) glob-env fuel-box)))
     ((= argc 4)
-     (proc (%vm-export-arg (vector-ref stack arg-base) glob-env fuel-box)
-           (%vm-export-arg (vector-ref stack (+ arg-base 1)) glob-env fuel-box)
-           (%vm-export-arg (vector-ref stack (+ arg-base 2)) glob-env fuel-box)
-           (%vm-export-arg (vector-ref stack (+ arg-base 3)) glob-env fuel-box)))
+     (proc (%vm-export-arg-for-proc proc (vector-ref stack arg-base) glob-env fuel-box)
+           (%vm-export-arg-for-proc proc (vector-ref stack (+ arg-base 1)) glob-env fuel-box)
+           (%vm-export-arg-for-proc proc (vector-ref stack (+ arg-base 2)) glob-env fuel-box)
+           (%vm-export-arg-for-proc proc (vector-ref stack (+ arg-base 3)) glob-env fuel-box)))
     (else
      (let loop ((i (- argc 1)) (acc '()))
        (if (< i 0)
            (apply proc acc)
            (loop (- i 1)
-                 (cons (%vm-export-arg (vector-ref stack (+ arg-base i)) glob-env fuel-box)
+                 (cons (%vm-export-arg-for-proc proc (vector-ref stack (+ arg-base i)) glob-env fuel-box)
                        acc)))))))
 
 (define (%vm-env-walk-ref env depth slot)
@@ -2019,7 +2121,7 @@
                  ((vm-closure? callee)
                   (vm-apply-closure-1 callee a0 glob-env fuel-box))
                  ((procedure? callee)
-                  (callee (%vm-export-arg a0 glob-env fuel-box)))
+                  (callee (%vm-export-arg-for-proc callee a0 glob-env fuel-box)))
                  (else
                   (error "proteus-vm: attempt to call non-procedure" callee)))))))
       (set-car! *vm-tier1-upcall-depth* d)
@@ -2044,8 +2146,8 @@
                  ((vm-closure? callee)
                   (vm-apply-closure-2 callee a0 a1 glob-env fuel-box))
                  ((procedure? callee)
-                  (callee (%vm-export-arg a0 glob-env fuel-box)
-                          (%vm-export-arg a1 glob-env fuel-box)))
+                  (callee (%vm-export-arg-for-proc callee a0 glob-env fuel-box)
+                          (%vm-export-arg-for-proc callee a1 glob-env fuel-box)))
                  (else
                   (error "proteus-vm: attempt to call non-procedure" callee)))))))
       (set-car! *vm-tier1-upcall-depth* d)
@@ -2070,9 +2172,9 @@
                  ((vm-closure? callee)
                   (vm-apply-closure-3 callee a0 a1 a2 glob-env fuel-box))
                  ((procedure? callee)
-                  (callee (%vm-export-arg a0 glob-env fuel-box)
-                          (%vm-export-arg a1 glob-env fuel-box)
-                          (%vm-export-arg a2 glob-env fuel-box)))
+                  (callee (%vm-export-arg-for-proc callee a0 glob-env fuel-box)
+                          (%vm-export-arg-for-proc callee a1 glob-env fuel-box)
+                          (%vm-export-arg-for-proc callee a2 glob-env fuel-box)))
                  (else
                   (error "proteus-vm: attempt to call non-procedure" callee)))))))
       (set-car! *vm-tier1-upcall-depth* d)
@@ -2225,7 +2327,7 @@
                            (if (null? xs)
                                (reverse acc)
                                (xloop (cdr xs)
-                                      (cons (%vm-export-arg (car xs) glob-env fuel-box)
+                                      (cons (%vm-export-arg-for-proc callee (car xs) glob-env fuel-box)
                                             acc))))))
                  (else
                   (error "proteus-vm: attempt to call non-procedure" callee)))))))
@@ -2234,13 +2336,18 @@
 
 (define (%vm-exec-ubc-entries! entries glob-env fuel verify-only?)
   (if (not verify-only?)
-      (%eval-set-foreign-apply-hook!
-       (lambda (proc args)
-         (if (vm-closure? proc)
-             (vm-apply-closure proc args glob-env (cons fuel '()))
-             (error "proteus-vm: not a procedure" proc)))))
+      (begin
+        (%eval-set-foreign-apply-hook!
+         (lambda (proc args)
+           (if (vm-closure? proc)
+               (vm-apply-closure proc args glob-env (cons fuel '()))
+               (error "proteus-vm: not a procedure" proc))))
+        (%eval-set-foreign-export-arg-hook!
+         (lambda (proc val)
+           (%vm-export-arg-for-proc proc val glob-env (cons fuel '()))))))
   (let ((res
          (guard (ex (else
+                     (%eval-set-foreign-export-arg-hook! #f)
                      (%eval-set-foreign-apply-hook! #f)
                      (raise ex)))
            (let loop ((es entries) (last-res (if #f #f)))
@@ -2253,6 +2360,7 @@
                                     (vm-run (cdr e) glob-env fuel)
                                     (eval (cdr e) glob-env))))
                          (loop (cdr es) v)))))))))
+    (%eval-set-foreign-export-arg-hook! #f)
     (%eval-set-foreign-apply-hook! #f)
     res))
 

@@ -20,6 +20,9 @@
              (if (vm-closure? proc)
                  (vm-apply-closure proc args glob-env (cons fuel '()))
                  (error "proteus-vm: not a procedure" proc))))
+          (%eval-set-foreign-export-arg-hook!
+           (lambda (proc val)
+             (%vm-export-arg-for-proc proc val glob-env (cons fuel '()))))
           (%eval-set-library-finalize-hook! vm-bind-env-closures!)
           (let ((lcache (ubc-get-lib-cache-dir)))
             (if lcache
@@ -44,7 +47,8 @@
                        (%eval-set-library-cache-hooks! #f)
                        (%eval-set-library-finalize-hook! #f)
                        (%eval-set-library-body-eval-hook! #f)
-                       (%eval-set-foreign-apply-hook! #f)
+                       (%eval-set-foreign-export-arg-hook! #f)
+(%eval-set-foreign-apply-hook! #f)
                        (raise ex)))
              (let loop ((fs flat) (last-res (if #f #f)))
                (if (null? fs)
@@ -67,7 +71,8 @@
       (%eval-set-library-cache-hooks! #f)
       (%eval-set-library-finalize-hook! #f)
       (%eval-set-library-body-eval-hook! #f)
-      (%eval-set-foreign-apply-hook! #f)
+      (%eval-set-foreign-export-arg-hook! #f)
+(%eval-set-foreign-apply-hook! #f)
       res)))
 
 (define (vm-main)

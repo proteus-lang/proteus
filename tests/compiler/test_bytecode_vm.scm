@@ -345,4 +345,45 @@
         (case 'k ((j k) => (lambda (v) 'arrow-hit)) (else 'miss))
         ((lambda (a b) (+ a b)) 10 32)))
 
+;; 12. Issue #1185: nested %vm-closure export, mutator/eq? preservation & cycle guard
+(assert-eqv 'issue-1185-nested-closure-list-and-vec
+  '(42 42 43)
+  (let* ((f (lambda () 42))
+         (g (lambda (x) (+ x 1)))
+         (v (vector f g))
+         (xs (list (cons 'a f) v)))
+    (list ((cdr (car xs)))
+          ((vector-ref (cadr xs) 0))
+          ((vector-ref (cadr xs) 1) 42))))
+
+(assert-eqv 'issue-1185-mutator-and-eq-preservation
+  '(#t #t #t 99 77 88)
+  (let* ((p (cons 1 2))
+         (v (vector 10 20))
+         (p2 p)
+         (v2 v))
+    (set-car! p 99)
+    (set-cdr! p 77)
+    (vector-set! v 0 88)
+    (list (eq? p p2)
+          (eq? v v2)
+          (eq? (car (list p)) p2)
+          (car p)
+          (cdr p)
+          (vector-ref v 0))))
+
+(assert-eqv 'issue-1185-cyclic-list-safe
+  '(#t 1 1)
+  (let ((c (list 1)))
+    (set-cdr! c c)
+    (list (eq? c (cdr c))
+          (car c)
+          (list-ref c 0))))
+
+(assert-eqv 'issue-1185-apply-nested-closure
+  '(42 42)
+  (let ((f (lambda () 42)))
+    (list (apply (lambda (fn) (fn)) (list f))
+          (apply (lambda (vec) ((vector-ref vec 0))) (list (vector f))))))
+
 'PASS

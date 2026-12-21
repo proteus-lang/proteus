@@ -2492,6 +2492,11 @@
 (define (%eval-set-foreign-apply-hook! fn)
   (set-car! *eval-foreign-apply-hook* fn))
 
+(define *eval-foreign-export-arg-hook* (cons #f '()))
+
+(define (%eval-set-foreign-export-arg-hook! fn)
+  (set-car! *eval-foreign-export-arg-hook* fn))
+
 (define *eval-library-body-eval-hook* (cons #f '()))
 
 (define (%eval-set-library-body-eval-hook! fn)
@@ -2535,7 +2540,14 @@
     ((%eval-wrapped-proc? proc)
      (proc *eval-apply-sentinel* args))
     ((procedure? proc)
-     (apply proc args))
+     (let ((exp-hk (car *eval-foreign-export-arg-hook*)))
+       (if (and exp-hk (pair? args))
+           (apply proc
+                  (let loop ((xs args) (acc '()))
+                    (if (null? xs)
+                        (reverse acc)
+                        (loop (cdr xs) (cons (exp-hk proc (car xs)) acc)))))
+           (apply proc args))))
     (else
      (let ((hook (car *eval-foreign-apply-hook*)))
        (if hook
