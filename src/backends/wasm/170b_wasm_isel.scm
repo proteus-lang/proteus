@@ -45,6 +45,16 @@
 
 ;; Memory layout constants (initial 32 pages = 2,097,152 bytes)
 (define *wasm-stack-top*         64512)   ; 0x0FC00
+;; :wasm-js I/O scratch buffers sit strictly between stack_top (0x0FC00) and values_buf (0x10000)
+(define *wasm-io-out-buf*        64512)   ; 0x0FC00 (512 bytes stdout buffer)
+(define *wasm-io-out-cap*        512)
+(define *wasm-io-err-buf*        65024)   ; 0x0FE00 (256 bytes stderr buffer)
+(define *wasm-io-err-cap*        256)
+(define *wasm-io-read-byte*      65280)   ; 0x0FF00 (1 byte read scratch)
+(define *wasm-io-peek-byte*      65284)   ; 0x0FF04 (1 byte peek buffer)
+(define *wasm-io-has-peek*       65288)   ; 0x0FF08 (1 byte flag: 0|1)
+(define *wasm-io-out-len*        65292)   ; 0x0FF0C (i32 stdout buffered length)
+(define *wasm-io-err-len*        65296)   ; 0x0FF10 (i32 stderr buffered length)
 (define *wasm-values-buf-addr*   65536)   ; 0x10000 (512 bytes)
 (define *wasm-rodata-start*      66048)   ; 0x10200
 (define *wasm-rodata-limit*      131072)  ; 0x20000
@@ -55,12 +65,23 @@
 (define *wasm-scheme-heap-limit* 2097152) ; 0x200000
 
 ;; Helper function slot indices inside ctx helper-fns vector
-(define *wasm-h-trap*       0)
-(define *wasm-h-memcpy*     1)
-(define *wasm-h-alloc-bump* 2)
-(define *wasm-h-add-ovf*    3)
-(define *wasm-h-sub-ovf*    4)
-(define *wasm-h-mul-ovf*    5)
+(define *wasm-h-trap*         0)
+(define *wasm-h-memcpy*       1)
+(define *wasm-h-alloc-bump*   2)
+(define *wasm-h-add-ovf*      3)
+(define *wasm-h-sub-ovf*      4)
+(define *wasm-h-mul-ovf*      5)
+(define *wasm-h-host-write*   6)
+(define *wasm-h-host-read*    7)
+(define *wasm-h-host-clock*   8)
+(define *wasm-h-host-io*      9)
+(define *wasm-h-emit-byte*    10)
+(define *wasm-h-flush*        11)
+(define *wasm-h-flush-stderr* 12)
+(define *wasm-h-write-char*   13)
+(define *wasm-h-write-string* 14)
+(define *wasm-h-read-char*    15)
+(define *wasm-h-peek-char*    16)
 
 ;; Common type indices in module Type Section
 (define *wasm-ty-v->v*     0) ; () -> ()
@@ -72,6 +93,8 @@
 (define *wasm-ty-i32->v*   6) ; (i32) -> ()
 (define *wasm-ty-3i32->v*  7) ; (i32, i32, i32) -> ()
 (define *wasm-ty-2i64->i64* 8) ; (i64, i64) -> i64
+(define *wasm-ty-3i32->i32* 9) ; (i32, i32, i32) -> i32 (:wasm-js only)
+(define *wasm-ty-4i32->i32* 10) ; (i32, i32, i32, i32) -> i32 (:wasm-js only)
 
 ;;; -----------------------------------------------------------------------
 ;;; 2. Register & Context Helpers
@@ -145,11 +168,12 @@
 ;;  7: return-mode   'void | 'i64-ret
 ;;  8: fn-syms       list of LIR function raw symbols
 ;;  9: data-syms     list of LIR data raw symbols
+;; 10: host-mode     'standalone | 'wasm-js
 
 (define (%wasm-make-ctx fn-idx-map fn-table-map gvar-idx-map data-addr-map helper-fns
-                        label->idx label->params return-mode fn-syms data-syms)
+                        label->idx label->params return-mode fn-syms data-syms host-mode)
   (vector fn-idx-map fn-table-map gvar-idx-map data-addr-map helper-fns
-          label->idx label->params return-mode fn-syms data-syms))
+          label->idx label->params return-mode fn-syms data-syms host-mode))
 
 (define (%wasm-ctx-fn-idx ctx sname)
   (let ((hit (assoc sname (vector-ref ctx 0))))
@@ -181,6 +205,7 @@
 (define (%wasm-ctx-return-mode ctx) (vector-ref ctx 7))
 (define (%wasm-ctx-fn-syms ctx) (vector-ref ctx 8))
 (define (%wasm-ctx-data-syms ctx) (vector-ref ctx 9))
+(define (%wasm-ctx-host-mode ctx) (vector-ref ctx 10))
 
 (define (%wasm-lbl-key lbl)
   (c-sanitize-label lbl))
@@ -1208,6 +1233,121 @@
          (%wasm-emit-sp-adjust! buf (+ frame-shift 8))
          (%wasm-emit-i64-const! buf 1)
          (%wasm-emit-gset! buf *wasm-g-values-count*)))
+
+      ;; Host-abstracted runtime I/O & minimal POSIX syscall virtualization (:wasm-js)
+      ((%c-call %call-foreign)
+       (let* ((func (cadr inst))
+              (frame-shift (if (pair? (cddr inst)) (caddr inst) 0))
+              (fname (if (symbol? func) (symbol->raw-name func) func)))
+         (if (not (eq? (%wasm-ctx-host-mode ctx) 'wasm-js))
+             (error "wasm-backend: %c-call requires --target=wasm-js" func))
+         (let ((slot (cond
+                       ((string=? fname "proteus_write_char")   *wasm-h-write-char*)
+                       ((string=? fname "proteus_write_string") *wasm-h-write-string*)
+                       ((string=? fname "proteus_flush")        *wasm-h-flush*)
+                       ((string=? fname "proteus_flush_stderr") *wasm-h-flush-stderr*)
+                       ((string=? fname "proteus_read_char")    *wasm-h-read-char*)
+                       ((string=? fname "proteus_peek_char")    *wasm-h-peek-char*)
+                       (else (error "wasm-backend: unsupported %c-call target in wasm-js" fname)))))
+           (%wasm-emit-sp-adjust! buf (- 0 (+ frame-shift 8)))
+           (%wasm-emit-call! buf (%wasm-ctx-helper ctx slot))
+           (%wasm-emit-sp-adjust! buf (+ frame-shift 8)))))
+
+      ((%syscall)
+       (if (not (eq? (%wasm-ctx-host-mode ctx) 'wasm-js))
+           (error "wasm-backend: %syscall requires --target=wasm-js"))
+       (let* ((has-si? (pair? (cdr inst)))
+              (si (if has-si? (cadr inst) 0))
+              (load-arg!
+               (lambda (k)
+                 (if has-si?
+                     (begin
+                       (%wasm-emit-addr-offset-i32! buf '%sp (- si (* k 8)))
+                       (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00))
+                     (let ((g (case k
+                                ((0) *wasm-g-ret*)
+                                ((1) *wasm-g-arg0*)
+                                ((2) *wasm-g-arg1*)
+                                ((3) *wasm-g-arg2*)
+                                (else *wasm-g-tmp0*))))
+                       (%wasm-emit-gget! buf g))))))
+         ;; t0 = raw syscall number
+         (load-arg! 0)
+         (%wasm-emit-lset! buf *wasm-loc-t0*)
+         ;; nr == 0 (read): env.proteus_host_read(fd, ptr, len)
+         (%wasm-emit-lget! buf *wasm-loc-t0*)
+         (%wasm-emit-i64-const! buf 0)
+         (%wasm-buf-u8! buf #x51) ; i64.eq
+         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+         (load-arg! 1) (%wasm-buf-u8! buf #xA7)
+         (load-arg! 2) (%wasm-buf-u8! buf #xA7)
+         (load-arg! 3) (%wasm-buf-u8! buf #xA7)
+         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-host-read*))
+         (%wasm-buf-u8! buf #xAC) ; i64.extend_i32_s
+         (%wasm-emit-gset! buf *wasm-g-ret*)
+         (%wasm-buf-u8! buf #x05)
+         ;; nr == 1 (write): env.proteus_host_write(fd, ptr, len)
+         (%wasm-emit-lget! buf *wasm-loc-t0*)
+         (%wasm-emit-i64-const! buf 1)
+         (%wasm-buf-u8! buf #x51)
+         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+         (load-arg! 1) (%wasm-buf-u8! buf #xA7)
+         (load-arg! 2) (%wasm-buf-u8! buf #xA7)
+         (load-arg! 3) (%wasm-buf-u8! buf #xA7)
+         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-host-write*))
+         (%wasm-buf-u8! buf #xAC)
+         (%wasm-emit-gset! buf *wasm-g-ret*)
+         (%wasm-buf-u8! buf #x05)
+         ;; nr == 60 (exit) || nr == 231 (exit_group): flush then trap
+         (%wasm-emit-lget! buf *wasm-loc-t0*)
+         (%wasm-emit-i64-const! buf 60)
+         (%wasm-buf-u8! buf #x51)
+         (%wasm-emit-lget! buf *wasm-loc-t0*)
+         (%wasm-emit-i64-const! buf 231)
+         (%wasm-buf-u8! buf #x51)
+         (%wasm-buf-u8! buf #x72) ; i32.or
+         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-flush*))
+         (%wasm-buf-u8! buf #x00) ; unreachable
+         (%wasm-buf-u8! buf #x05)
+         ;; nr == 228 (clock_gettime): write timespec { sec: i64, nsec: i64 } at a2
+         (%wasm-emit-lget! buf *wasm-loc-t0*)
+         (%wasm-emit-i64-const! buf 228)
+         (%wasm-buf-u8! buf #x51)
+         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-host-clock*))
+         (%wasm-emit-lset! buf *wasm-loc-t1*)
+         (load-arg! 2)
+         (%wasm-buf-u8! buf #xA7)
+         (%wasm-emit-lset! buf *wasm-loc-p0*)
+         (%wasm-emit-lget! buf *wasm-loc-p0*)
+         (%wasm-buf-u8! buf #x45) ; i32.eqz
+         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+         (%wasm-emit-i64-const! buf -14) ; -EFAULT
+         (%wasm-emit-gset! buf *wasm-g-ret*)
+         (%wasm-buf-u8! buf #x05)
+         (%wasm-emit-lget! buf *wasm-loc-p0*)
+         (%wasm-emit-lget! buf *wasm-loc-t1*)
+         (%wasm-emit-i64-const! buf 1000000000)
+         (%wasm-buf-u8! buf #x80) ; i64.div_u
+         (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+         (%wasm-emit-lget! buf *wasm-loc-p0*)
+         (%wasm-emit-i32-const! buf 8)
+         (%wasm-buf-u8! buf #x6A)
+         (%wasm-emit-lget! buf *wasm-loc-t1*)
+         (%wasm-emit-i64-const! buf 1000000000)
+         (%wasm-buf-u8! buf #x82) ; i64.rem_u
+         (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+         (%wasm-emit-i64-const! buf 0)
+         (%wasm-emit-gset! buf *wasm-g-ret*)
+         (%wasm-buf-u8! buf #x0B)
+         (%wasm-buf-u8! buf #x05)
+         ;; Unsupported syscall number: Fail-Closed unreachable trap
+         (%wasm-buf-u8! buf #x00)
+         (%wasm-buf-u8! buf #x0B)
+         (%wasm-buf-u8! buf #x0B)
+         (%wasm-buf-u8! buf #x0B)
+         (%wasm-buf-u8! buf #x0B)))
 
       ;; Exception / continuation stubs under freestanding Wasm
       ((%push-handler %pop-handler) #f)

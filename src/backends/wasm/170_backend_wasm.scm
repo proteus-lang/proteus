@@ -209,6 +209,195 @@
     (%wasm-wrap-func-body (%wasm-encode-locals-list '()) (%wasm-buf->bv b))))
 
 ;;; -----------------------------------------------------------------------
+;;; 2b. :wasm-js Host-Abstracted Standard I/O Stub Bodies (Issue #1188)
+;;; -----------------------------------------------------------------------
+
+(define (%wasm-build-flush-body host-write-fidx fd buf-addr len-addr)
+  ;; () -> ()  [local 0: len (i32)]
+  (let ((b (%wasm-make-buf)))
+    (%wasm-emit-i32-const! b len-addr)
+    (%wasm-buf-u8! b #x28) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00) ; i32.load
+    (%wasm-emit-lset! b 0)
+    (%wasm-emit-lget! b 0)
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-buf-u8! b #x4A) ; i32.gt_s
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-i32-const! b len-addr)
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-buf-u8! b #x36) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00) ; clear len first
+    (%wasm-emit-i32-const! b fd)
+    (%wasm-emit-i32-const! b buf-addr)
+    (%wasm-emit-lget! b 0)
+    (%wasm-emit-call! b host-write-fidx)
+    (%wasm-buf-u8! b #x1A) ; drop
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-i64-const! b 111) ; #t
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7F))) (%wasm-buf->bv b))))
+
+(define (%wasm-build-emit-byte-body flush-fidx)
+  ;; (byte: i32 [0]) -> ()  [local 1: len (i32)]
+  (let ((b (%wasm-make-buf)))
+    (%wasm-emit-i32-const! b *wasm-io-out-len*)
+    (%wasm-buf-u8! b #x28) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-lset! b 1)
+    (%wasm-emit-i32-const! b *wasm-io-out-buf*)
+    (%wasm-emit-lget! b 1)
+    (%wasm-buf-u8! b #x6A) ; i32.add
+    (%wasm-emit-lget! b 0)
+    (%wasm-buf-u8! b #x3A) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00) ; i32.store8
+    (%wasm-emit-lget! b 1)
+    (%wasm-emit-i32-const! b 1)
+    (%wasm-buf-u8! b #x6A)
+    (%wasm-emit-lset! b 1)
+    (%wasm-emit-i32-const! b *wasm-io-out-len*)
+    (%wasm-emit-lget! b 1)
+    (%wasm-buf-u8! b #x36) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00) ; i32.store
+    (%wasm-emit-lget! b 1)
+    (%wasm-emit-i32-const! b *wasm-io-out-cap*)
+    (%wasm-buf-u8! b #x4F) ; i32.ge_u
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-call! b flush-fidx)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7F))) (%wasm-buf->bv b))))
+
+(define (%wasm-build-write-char-body emit-byte-fidx)
+  ;; () -> ()  reads tagged char from %arg0, emits low byte
+  (let ((b (%wasm-make-buf)))
+    (%wasm-emit-gget! b *wasm-g-arg0*)
+    (%wasm-emit-i64-const! b 8)
+    (%wasm-buf-u8! b #x87) ; i64.shr_s
+    (%wasm-buf-u8! b #xA7) ; i32.wrap_i64
+    (%wasm-emit-i32-const! b 255)
+    (%wasm-buf-u8! b #x71) ; i32.and
+    (%wasm-emit-call! b emit-byte-fidx)
+    (%wasm-emit-i64-const! b 111) ; #t
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '()) (%wasm-buf->bv b))))
+
+(define (%wasm-build-write-string-body emit-byte-fidx)
+  ;; () -> ()  reads tagged string from %arg0 (tag 3), writes NUL-terminated bytes
+  ;; local 0: ptr (i32), local 1: ch (i32)
+  (let ((b (%wasm-make-buf)))
+    (%wasm-emit-gget! b *wasm-g-arg0*)
+    (%wasm-emit-i64-const! b 3)
+    (%wasm-buf-u8! b #x7D) ; i64.sub
+    (%wasm-buf-u8! b #xA7) ; i32.wrap_i64
+    (%wasm-emit-lset! b 0)
+    (%wasm-emit-lget! b 0)
+    (%wasm-buf-u8! b #x45) ; i32.eqz
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-i64-const! b 111)
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-buf-u8! b #x0F)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-buf-u8! b #x02) (%wasm-buf-u8! b #x40) ; block done
+    (%wasm-buf-u8! b #x03) (%wasm-buf-u8! b #x40) ; loop L
+    (%wasm-emit-lget! b 0)
+    (%wasm-buf-u8! b #x2D) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00) ; i32.load8_u
+    (%wasm-emit-lset! b 1)
+    (%wasm-emit-lget! b 1)
+    (%wasm-buf-u8! b #x45) ; i32.eqz
+    (%wasm-buf-u8! b #x0D) (%wasm-buf-uleb! b 1) ; br_if done
+    (%wasm-emit-lget! b 1)
+    (%wasm-emit-call! b emit-byte-fidx)
+    (%wasm-emit-lget! b 0)
+    (%wasm-emit-i32-const! b 1)
+    (%wasm-buf-u8! b #x6A)
+    (%wasm-emit-lset! b 0)
+    (%wasm-buf-u8! b #x0C) (%wasm-buf-uleb! b 0) ; br L
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-i64-const! b 111) ; #t
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '((2 . #x7F))) (%wasm-buf->bv b))))
+
+(define (%wasm-build-read-char-body host-read-fidx)
+  ;; () -> ()  reads 1 byte from stdin via peek buffer or env.proteus_host_read
+  ;; local 0: n (i32)
+  (let ((b (%wasm-make-buf)))
+    (%wasm-emit-i32-const! b *wasm-io-has-peek*)
+    (%wasm-buf-u8! b #x2D) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-i32-const! b *wasm-io-has-peek*)
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-buf-u8! b #x3A) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-i32-const! b *wasm-io-peek-byte*)
+    (%wasm-buf-u8! b #x2D) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-buf-u8! b #xAD) ; i64.extend_i32_u
+    (%wasm-emit-i64-const! b 8)
+    (%wasm-buf-u8! b #x86) ; i64.shl
+    (%wasm-emit-i64-const! b 14)
+    (%wasm-buf-u8! b #x84) ; i64.or
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-buf-u8! b #x0F)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-emit-i32-const! b *wasm-io-read-byte*)
+    (%wasm-emit-i32-const! b 1)
+    (%wasm-emit-call! b host-read-fidx)
+    (%wasm-emit-lset! b 0)
+    (%wasm-emit-lget! b 0)
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-buf-u8! b #x4C) ; i32.le_s
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-i64-const! b 79) ; EOF
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-buf-u8! b #x05)
+    (%wasm-emit-i32-const! b *wasm-io-read-byte*)
+    (%wasm-buf-u8! b #x2D) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-buf-u8! b #xAD) ; i64.extend_i32_u
+    (%wasm-emit-i64-const! b 8)
+    (%wasm-buf-u8! b #x86)
+    (%wasm-emit-i64-const! b 14)
+    (%wasm-buf-u8! b #x84)
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7F))) (%wasm-buf->bv b))))
+
+(define (%wasm-build-peek-char-body host-read-fidx)
+  ;; () -> ()  peeks 1 byte from stdin via env.proteus_host_read
+  ;; local 0: n (i32)
+  (let ((b (%wasm-make-buf)))
+    (%wasm-emit-i32-const! b *wasm-io-has-peek*)
+    (%wasm-buf-u8! b #x2D) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-buf-u8! b #x45) ; i32.eqz
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-emit-i32-const! b *wasm-io-peek-byte*)
+    (%wasm-emit-i32-const! b 1)
+    (%wasm-emit-call! b host-read-fidx)
+    (%wasm-emit-lset! b 0)
+    (%wasm-emit-lget! b 0)
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-buf-u8! b #x4C) ; i32.le_s
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-i64-const! b 79) ; EOF
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-buf-u8! b #x0F)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-i32-const! b *wasm-io-has-peek*)
+    (%wasm-emit-i32-const! b 1)
+    (%wasm-buf-u8! b #x3A) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-i32-const! b *wasm-io-peek-byte*)
+    (%wasm-buf-u8! b #x2D) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-buf-u8! b #xAD) ; i64.extend_i32_u
+    (%wasm-emit-i64-const! b 8)
+    (%wasm-buf-u8! b #x86)
+    (%wasm-emit-i64-const! b 14)
+    (%wasm-buf-u8! b #x84)
+    (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7F))) (%wasm-buf->bv b))))
+
+(define (%wasm-encode-func-import mod-name field-name type-idx)
+  (%wasm-bv-concat-list
+   (list (%wasm-encode-name mod-name)
+         (%wasm-encode-name field-name)
+         (%wasm-bytes->bv '(#x00))
+         (%wasm-encode-uleb128 type-idx))))
+
+;;; -----------------------------------------------------------------------
 ;;; 3. C ABI Library Runtime Wrapper Bodies (1:1 Parity with --target=wasm-via-c)
 ;;; -----------------------------------------------------------------------
 
@@ -727,8 +916,10 @@
 (define (%wasm-resolve-export-fn-key fn-sym funcs)
   (%c-export-resolve-fn-label fn-sym funcs))
 
-(define (build-wasm32-module-bv prog gc-mode)
-  (let* ((funcs-clause (assq '%lir-functions (cdr prog)))
+(define (build-wasm32-module-bv-opts prog gc-mode host-mode)
+  (let* ((wasm-js? (eq? host-mode 'wasm-js))
+         (num-imports (if wasm-js? 4 0))
+         (funcs-clause (assq '%lir-functions (cdr prog)))
          (funcs (if funcs-clause (cdr funcs-clause) '()))
          (main-clause (assq '%lir-main (cdr prog)))
          (main-body (if main-clause (cdr (assq 'body (cdr main-clause))) '()))
@@ -749,7 +940,7 @@
          (export-specs (c-export-specs))
          (mod-name (%c-export-sanitize-ident (c-export-module-name)))
          (lib-mode? (pair? export-specs))
-         ;; Dynamic function / table registries
+         ;; Dynamic function / table registries (function index space starts after imports)
          (type-bvs-box (cons '() '()))
          (fn-type-idxs-box (cons '() '()))
          (code-bvs-box (cons '() '()))
@@ -757,7 +948,7 @@
          (fn-table-map-box (cons '() '()))
          (tbl-entries-box (cons '() '()))
          (exports-box (cons '() '()))
-         (next-fidx-box (cons 0 '()))
+         (next-fidx-box (cons num-imports '()))
          (add-type!
           (lambda (params results)
             (let ((idx (length (car type-bvs-box))))
@@ -780,7 +971,7 @@
           (lambda (name kind idx)
             (set-car! exports-box (cons (list name kind idx) (car exports-box))))))
 
-    ;; 1. Fixed type table (indices 0..8)
+    ;; 1. Fixed type table (indices 0..8; plus 9..10 for :wasm-js only)
     (add-type! '() '())                        ; 0: () -> ()
     (add-type! '() '(#x7E))                    ; 1: () -> i64
     (add-type! '(#x7F) '(#x7F))                ; 2: (i32) -> i32
@@ -790,17 +981,43 @@
     (add-type! '(#x7F) '())                    ; 6: (i32) -> ()
     (add-type! '(#x7F #x7F #x7F) '())          ; 7: (i32, i32, i32) -> ()
     (add-type! '(#x7E #x7E) '(#x7E))           ; 8: (i64, i64) -> i64
+    (if wasm-js?
+        (begin
+          (add-type! '(#x7F #x7F #x7F) '(#x7F))       ; 9: (i32, i32, i32) -> i32
+          (add-type! '(#x7F #x7F #x7F #x7F) '(#x7F)))) ; 10: (i32, i32, i32, i32) -> i32
 
-    ;; 2. Reserve internal helper functions (indices 0..5)
-    (let* ((f-trap     (reg-fn! *wasm-ty-v->v*))
-           (f-memcpy   (reg-fn! *wasm-ty-3i32->v*))
-           (f-alloc    (reg-fn! *wasm-ty-2i64->i64*))
-           (f-add-ovf  (reg-fn! *wasm-ty-2i64->i64*))
-           (f-sub-ovf  (reg-fn! *wasm-ty-2i64->i64*))
-           (f-mul-ovf  (reg-fn! *wasm-ty-2i64->i64*))
-           (helper-fns (vector f-trap f-memcpy f-alloc f-add-ovf f-sub-ovf f-mul-ovf)))
+    ;; 2. Reserve internal helper functions (offset by num-imports)
+    (let* ((f-host-write (if wasm-js? 0 #f))
+           (f-host-read  (if wasm-js? 1 #f))
+           (f-host-clock (if wasm-js? 2 #f))
+           (f-host-io    (if wasm-js? 3 #f))
+           (f-trap       (reg-fn! *wasm-ty-v->v*))
+           (f-memcpy     (reg-fn! *wasm-ty-3i32->v*))
+           (f-alloc      (reg-fn! *wasm-ty-2i64->i64*))
+           (f-add-ovf    (reg-fn! *wasm-ty-2i64->i64*))
+           (f-sub-ovf    (reg-fn! *wasm-ty-2i64->i64*))
+           (f-mul-ovf    (reg-fn! *wasm-ty-2i64->i64*))
+           (f-emit-byte  (if wasm-js? (reg-fn! *wasm-ty-i32->v*) #f))
+           (f-flush      (if wasm-js? (reg-fn! *wasm-ty-v->v*) #f))
+           (f-flush-err  (if wasm-js? (reg-fn! *wasm-ty-v->v*) #f))
+           (f-write-char (if wasm-js? (reg-fn! *wasm-ty-v->v*) #f))
+           (f-write-str  (if wasm-js? (reg-fn! *wasm-ty-v->v*) #f))
+           (f-read-char  (if wasm-js? (reg-fn! *wasm-ty-v->v*) #f))
+           (f-peek-char  (if wasm-js? (reg-fn! *wasm-ty-v->v*) #f))
+           (helper-fns (vector f-trap f-memcpy f-alloc f-add-ovf f-sub-ovf f-mul-ovf
+                               f-host-write f-host-read f-host-clock f-host-io
+                               f-emit-byte f-flush f-flush-err f-write-char f-write-str
+                               f-read-char f-peek-char)))
       ;; Table slot 0 = trap
       (reg-table! #f f-trap)
+      (if wasm-js?
+          (begin
+            (set-car! fn-idx-map-box (cons (cons "proteus_flush" f-flush) (car fn-idx-map-box)))
+            (set-car! fn-idx-map-box (cons (cons "proteus_flush_stderr" f-flush-err) (car fn-idx-map-box)))
+            (set-car! fn-idx-map-box (cons (cons "proteus_write_char" f-write-char) (car fn-idx-map-box)))
+            (set-car! fn-idx-map-box (cons (cons "proteus_write_string" f-write-str) (car fn-idx-map-box)))
+            (set-car! fn-idx-map-box (cons (cons "proteus_read_char" f-read-char) (car fn-idx-map-box)))
+            (set-car! fn-idx-map-box (cons (cons "proteus_peek_char" f-peek-char) (car fn-idx-map-box)))))
 
       ;; 3. Pre-register all LIR functions
       (for-each (lambda (fn)
@@ -848,6 +1065,15 @@
             (set-car! code-bvs-box (cons (%wasm-build-add-ovf-body) (car code-bvs-box)))
             (set-car! code-bvs-box (cons (%wasm-build-sub-ovf-body) (car code-bvs-box)))
             (set-car! code-bvs-box (cons (%wasm-build-mul-ovf-body) (car code-bvs-box)))
+            (if wasm-js?
+                (begin
+                  (set-car! code-bvs-box (cons (%wasm-build-emit-byte-body f-flush) (car code-bvs-box)))
+                  (set-car! code-bvs-box (cons (%wasm-build-flush-body f-host-write 1 *wasm-io-out-buf* *wasm-io-out-len*) (car code-bvs-box)))
+                  (set-car! code-bvs-box (cons (%wasm-build-flush-body f-host-write 2 *wasm-io-err-buf* *wasm-io-err-len*) (car code-bvs-box)))
+                  (set-car! code-bvs-box (cons (%wasm-build-write-char-body f-emit-byte) (car code-bvs-box)))
+                  (set-car! code-bvs-box (cons (%wasm-build-write-string-body f-emit-byte) (car code-bvs-box)))
+                  (set-car! code-bvs-box (cons (%wasm-build-read-char-body f-host-read) (car code-bvs-box)))
+                  (set-car! code-bvs-box (cons (%wasm-build-peek-char-body f-host-read) (car code-bvs-box)))))
 
             ;; Emit LIR function bodies
             (for-each
@@ -860,7 +1086,7 @@
                       (l2p (caddr part))
                       (ctx (%wasm-make-ctx (car fn-idx-map-box) (car fn-table-map-box)
                                            gvar-idx-map data-addr-map helper-fns
-                                           l2i l2p 'void fn-syms data-syms))
+                                           l2i l2p 'void fn-syms data-syms host-mode))
                       (fb (%wasm-make-buf)))
                  (%wasm-emit-stackified-body! fb ctx blocks 'void)
                  (set-car! code-bvs-box
@@ -890,7 +1116,7 @@
                    (l2p (caddr part))
                    (ctx (%wasm-make-ctx (car fn-idx-map-box) (car fn-table-map-box)
                                         gvar-idx-map data-addr-map helper-fns
-                                        l2i l2p 'i64-ret fn-syms data-syms))
+                                        l2i l2p 'i64-ret fn-syms data-syms host-mode))
                    (mb (%wasm-make-buf)))
               (%wasm-emit-i64-const! mb *wasm-scheme-heap-base*)
               (%wasm-emit-gset! mb *wasm-g-hp*)
@@ -964,6 +1190,8 @@
                       (pb (%wasm-make-buf)))
                   (%wasm-emit-call! pb f-entry)
                   (%wasm-emit-lset! pb 0)
+                  (if wasm-js?
+                      (%wasm-emit-call! pb f-flush))
                   (%wasm-emit-lget! pb 0) (%wasm-emit-i64-const! pb 3) (%wasm-buf-u8! pb #x83) (%wasm-buf-u8! pb #x50)
                   (%wasm-buf-u8! pb #x04) (%wasm-buf-u8! pb #x7E) ; if (result i64)
                   (%wasm-emit-lget! pb 0) (%wasm-emit-i64-const! pb 2) (%wasm-buf-u8! pb #x87)
@@ -976,8 +1204,16 @@
                   (add-export! "scheme_entry" #x00 f-entry)
                   (add-export! "proteus_main" #x00 f-pmain)))
 
-            ;; 8. Build all Wasm sections in canonical spec order (zero imports)
+            ;; 8. Build all Wasm sections in canonical spec order (Import section only for :wasm-js)
             (let* ((type-sec (%wasm-wrap-section 1 (%wasm-encode-vec (car type-bvs-box))))
+                   (imp-secs (if wasm-js?
+                                 (list (%wasm-wrap-section
+                                        2 (%wasm-encode-vec
+                                           (list (%wasm-encode-func-import "env" "proteus_host_write" *wasm-ty-3i32->i32*)
+                                                 (%wasm-encode-func-import "env" "proteus_host_read" *wasm-ty-3i32->i32*)
+                                                 (%wasm-encode-func-import "env" "proteus_host_clock_ns" *wasm-ty-v->i64*)
+                                                 (%wasm-encode-func-import "env" "proteus_host_io" *wasm-ty-4i32->i32*)))))
+                                 '()))
                    (func-sec (%wasm-wrap-section
                               3 (%wasm-encode-vec
                                  (map %wasm-encode-uleb128 (reverse (car fn-type-idxs-box))))))
@@ -1044,11 +1280,19 @@
                                   '())))
               (%wasm-bv-concat-list
                (append
-                (list (%wasm-bytes->bv '(#x00 #x61 #x73 #x6D #x01 #x00 #x00 #x00))
-                      type-sec func-sec tbl-sec mem-sec glob-sec exp-sec elem-sec code-sec)
-                data-secs)))))))))
+                (cons (%wasm-bytes->bv '(#x00 #x61 #x73 #x6D #x01 #x00 #x00 #x00))
+                      (cons type-sec imp-secs))
+                (append
+                 (list func-sec tbl-sec mem-sec glob-sec exp-sec elem-sec code-sec)
+                 data-secs))))))))))
 
-(define (emit-wasm32-file! prog gc-mode out-path)
-  (let ((bv (build-wasm32-module-bv prog gc-mode)))
+(define (build-wasm32-module-bv prog gc-mode)
+  (build-wasm32-module-bv-opts prog gc-mode 'standalone))
+
+(define (emit-wasm32-file-opts! prog gc-mode host-mode out-path)
+  (let ((bv (build-wasm32-module-bv-opts prog gc-mode host-mode)))
     (elf64-write-binary-file! out-path bv)
     bv))
+
+(define (emit-wasm32-file! prog gc-mode out-path)
+  (emit-wasm32-file-opts! prog gc-mode 'standalone out-path))

@@ -2015,10 +2015,13 @@
                   (string=? a "-c")
                   (string=? a "--emit-obj")
                   (string=? a "--emit-pch")
+                  (string=? a "--emit-wat")
                   (string=? a "--as")
                   (string=? a "--ld")
+                  (cli-str-starts-with? a "--emit-wat=")
                   (cli-str-starts-with? a "--target=")
-                  (cli-str-starts-with? a "--target-"))
+                  (cli-str-starts-with? a "--target-")
+                  (cli-str-ends-with? a ".wat"))
               #t
               (loop (cdr xs)))))))
 

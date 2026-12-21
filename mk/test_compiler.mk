@@ -563,6 +563,10 @@ test_wasm_native_e2e: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Native Wasm32 Backend & Embedded DSL Package Suite (--target=wasm, #1141) ==="
 	@bash tests/backend/test_wasm_native_e2e.sh
 
+test_wasm_js_e2e: bin/proteus compiler build/proteus-modular
+	@echo "=== Running Wasm32 Host-Abstracted (--target=wasm-js), WAT Preview & JS Host Suite (#1188) ==="
+	@bash tests/backend/test_wasm_js_e2e.sh
+
 verify_public_claims:
 	@$(PYTHON) scripts/verify_public_claims.py --check
 
