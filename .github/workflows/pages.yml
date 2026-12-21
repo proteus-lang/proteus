@@ -63,6 +63,7 @@ jobs:
                   "/playground-worker.js",
                   "/proteus-wasm-host.js",
                   "/playground-assets/manifest.json",
+                  "/playground-assets/discount_rules.h",
               ):
                   with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as resp:
                       assert resp.status == 200, f"{path} returned {resp.status}"

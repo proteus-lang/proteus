@@ -298,7 +298,7 @@ def verify_playground_assets(site_root: Path) -> list[str]:
     if not isinstance(presets, list) or not presets:
         return ["playground-assets/manifest.json: presets must be a non-empty list"]
 
-    asset_keys = ("wasm", "wat", "lir", "residual", "grammar", "runnerWasm", "runnerWat")
+    asset_keys = ("wasm", "wat", "lir", "residual", "grammar", "header", "runnerWasm", "runnerWat")
     for preset in presets:
         if not isinstance(preset, dict):
             errors.append("playground-assets/manifest.json: preset entry must be an object")

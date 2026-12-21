@@ -68,6 +68,7 @@
     }
 
     syncToggleControls();
+    document.dispatchEvent(new CustomEvent("proteus:langchange", { detail: { lang: lang } }));
   }
 
   if (themeBtn) {

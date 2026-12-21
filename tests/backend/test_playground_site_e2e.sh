@@ -18,7 +18,13 @@ assert len(manifest["presets"]) == 3
 for p in manifest["presets"]:
     wp = site / p["wasm"]
     assert wp.is_file() and wp.stat().st_size == p["wasmBytes"], f"size mismatch for {p['id']}"
-print("  [PASS] manifest.json & all 3 preset assets match byte sizes")
+    assert isinstance(p.get("descEn"), str) and p["descEn"].strip(), f"missing descEn for {p['id']}"
+    assert isinstance(p.get("descJa"), str) and p["descJa"].strip(), f"missing descJa for {p['id']}"
+discount_p = next(p for p in manifest["presets"] if p["id"] == "discount")
+assert discount_p.get("header") == "playground-assets/discount_rules.h"
+hdr_path = site / discount_p["header"]
+assert hdr_path.is_file() and hdr_path.stat().st_size > 0
+print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + header")
 PY
 
 echo "=== [2/4] Static security & CSP positive/negative verification ==="
@@ -79,7 +85,46 @@ for jsf in playground.js playground-worker.js; do
   echo "  [PASS] innerHTML rejected in $jsf"
 done
 
-echo "=== [3/4] Node.js Wasm execution across all 4 playground modules ==="
+# Negative 5: CWE-22 escape in manifest.json "header" MUST FAIL
+d5="$(make_copy neg_header_traversal)"
+python3 -c '
+import json
+from pathlib import Path
+p = Path("'"$d5"'/playground-assets/manifest.json")
+data = json.loads(p.read_text(encoding="utf-8"))
+for item in data["presets"]:
+    if item["id"] == "discount":
+        item["header"] = "../index.html"
+p.write_text(json.dumps(data), encoding="utf-8")
+'
+if python3 scripts/verify_pages_site.py --site-dir "$d5" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject CWE-22 header traversal in manifest.json" >&2; exit 1
+fi
+echo "  [PASS] manifest.json header traversal (CWE-22) rejected"
+
+# Negative 6: inline style="..." attribute in playground.html MUST FAIL
+d6="$(make_copy neg_inline_style)"
+python3 -c '
+from pathlib import Path
+p = Path("'"$d6"'/playground.html")
+p.write_text(p.read_text().replace("<main id=\"main-content\"", "<main style=\"color:red\" id=\"main-content\""))
+'
+if python3 scripts/verify_pages_site.py --site-dir "$d6" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject inline style attribute in playground.html" >&2; exit 1
+fi
+echo "  [PASS] inline style attribute rejected in playground.html"
+
+echo "=== [3/4] Node.js syntax check, ABI header check & Wasm execution ==="
+node --check site/app.js
+node --input-type=module --check < site/playground.js
+node --input-type=module --check < site/playground-worker.js
+node --input-type=module --check < site/proteus-wasm-host.js
+echo "  [PASS] node --check passed for all 4 site JS files"
+
+grep -q "discount_eval_discount" site/playground-assets/discount_rules.h
+grep -q "PROTEUS_ERR_FUEL_EXHAUSTED" site/playground-assets/discount_rules.h
+echo "  [PASS] discount_rules.h contains expected C ABI symbols"
+
 node --input-type=module -e '
 import fs from "node:fs";
 import assert from "node:assert/strict";
@@ -96,6 +141,7 @@ const schemeMod = await load("site/playground-assets/scheme_eval.wasm");
 for (const [src, expRes, expOut] of [
   ["(+ 1 1)", 2n, "\x1f2"],
   ["(define (fib n) (if (<= n 1) n (+ (fib (- n 1)) (fib (- n 2))))) (display \"fib=\") (display (fib 10)) (newline) (fib 10)", 55n, "fib=55\n\x1f55"],
+  ["(define (make-adder k) (lambda (x) (+ k x))) (define add10 (make-adder 10)) (display \"add10(32) = \") (display (add10 32)) (newline) (add10 32)", 42n, "add10(32) = 42\n\x1f42"],
   ["#!fuel=25\n(let loop ((i 0)) (loop (+ i 1)))", -1n, "\x1fError: fuel limit exceeded"],
 ]) {
   const h = createProteusHost({ stdin: src });
@@ -171,6 +217,7 @@ paths = (
     "/playground-assets/rules_eval.wasm",
     "/playground-assets/mini_rules.wasm",
     "/playground-assets/discount_rules.wasm",
+    "/playground-assets/discount_rules.h",
 )
 try:
     for path in paths:

@@ -37,8 +37,18 @@
   <main id="main-content" class="container pg-main">
     <section class="pg-intro">
       <h1 data-en="Browser Playground (Wasm32)" data-ja="ブラウザ Playground (Wasm32)">ブラウザ Playground (Wasm32)</h1>
-      <p class="pg-subtitle" data-en="Execute Scheme expressions, PEG DSL rules, and zero-import Wasm exports locally in a sandboxed Web Worker — zero server, zero CDN, zero installation." data-ja="インストール・外部サーバー・CDN 一切不要。Web Worker 隔離環境上で Proteus 自身が生成した Wasm32 バイナリを即時実行し、WAT / LIR プレビューを確認できます。">インストール・外部サーバー・CDN 一切不要。Web Worker 隔離環境上で Proteus 自身が生成した Wasm32 バイナリを即時実行し、WAT / LIR プレビューを確認できます。</p>
+      <p class="pg-subtitle" data-en="Execute Scheme expressions, PEG DSL rules, and zero-import Wasm exports locally in a sandboxed Web Worker — zero server, zero CDN, zero installation." data-ja="インストール・外部サーバー・CDN 一切不要。Web Worker 隔離環境上で Proteus 自身が生成した Wasm32 バイナリを即時実行し、WAT / LIR / C ヘッダ プレビューを確認できます。">インストール・外部サーバー・CDN 一切不要。Web Worker 隔離環境上で Proteus 自身が生成した Wasm32 バイナリを即時実行し、WAT / LIR / C ヘッダ プレビューを確認できます。</p>
     </section>
+
+    <nav id="pg-pipeline" class="pg-pipeline" aria-label="Compilation Pipeline">
+      <button class="pg-pipe-btn" type="button" data-pipe-target="editor" data-en="1. Source" data-ja="1. ソース">1. ソース</button>
+      <span class="pg-pipe-arrow" aria-hidden="true">→</span>
+      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-lir" data-en="2. Residual / LIR" data-ja="2. 残余コード / LIR">2. 残余コード / LIR</button>
+      <span class="pg-pipe-arrow" aria-hidden="true">→</span>
+      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-wat" data-en="3. Wasm32 / WAT" data-ja="3. Wasm32 / WAT">3. Wasm32 / WAT</button>
+      <span class="pg-pipe-arrow" aria-hidden="true">→</span>
+      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-abi" data-en="4. ABI &amp; Sandbox" data-ja="4. ABI / サンドボックス">4. ABI / サンドボックス</button>
+    </nav>
 
     <section class="pg-toolbar" aria-label="Playground Controls">
       <div class="pg-controls-left">
@@ -55,12 +65,15 @@
       </div>
     </section>
 
-    <section class="pg-snippets" aria-label="Quick Examples">
-      <button class="btn btn-ghost pg-snippet-btn" type="button" data-snippet="add">(+ 1 1)</button>
-      <button class="btn btn-ghost pg-snippet-btn" type="button" data-snippet="fib">fib(10)</button>
-      <button class="btn btn-ghost pg-snippet-btn" type="button" data-snippet="loop-fuel" data-en="Loop (Fuel Guard)" data-ja="無限ループ (Fuel)">無限ループ (Fuel)</button>
-      <button class="btn btn-ghost pg-snippet-btn" type="button" data-snippet="loop-timeout" data-en="Loop (Timeout)" data-ja="無限ループ (Timeout)">無限ループ (Timeout)</button>
+    <section id="pg-preset-banner" class="pg-banner" aria-label="Preset Overview">
+      <div class="pg-banner-main">
+        <span id="pg-engine-pill" class="pg-mode-pill" data-engine="wasm-js">wasm-js</span>
+        <p id="pg-preset-desc" class="pg-banner-desc"></p>
+      </div>
+      <button id="pg-restore-canonical" class="btn btn-ghost pg-mini-btn" type="button" hidden></button>
     </section>
+
+    <section id="pg-snippets" class="pg-snippets" aria-label="Quick Examples"></section>
 
     <section class="pg-badges" aria-label="Execution Metrics">
       <span id="pg-badge-status" class="pg-badge" data-state="idle">Ready</span>
@@ -72,12 +85,73 @@
     <div class="pg-grid">
       <section class="pg-card pg-editor-card" aria-label="Source Editor">
         <div class="pg-card-head">
-          <h2 id="pg-editor-title" data-en="Source Code" data-ja="ソースコード">ソースコード</h2>
-          <span class="pg-hint" data-en="Ctrl+Enter to run" data-ja="Ctrl+Enter で実行">Ctrl+Enter で実行</span>
+          <div class="pg-head-title-wrap">
+            <h2 id="pg-editor-title" data-en="Source Code" data-ja="ソースコード">ソースコード</h2>
+            <span id="pg-readonly-pill" class="pg-badge pg-readonly-pill" hidden></span>
+          </div>
+          <span class="pg-hint" data-en="Ctrl+Enter to run · Tab indent" data-ja="Ctrl+Enter で実行 · Tab インデント">Ctrl+Enter で実行 · Tab インデント</span>
         </div>
-        <textarea id="pg-source" class="pg-textarea" spellcheck="false" aria-label="Source code"></textarea>
-        <div class="pg-input-row">
-          <label class="pg-label" id="pg-input-label" for="pg-input" data-en="Inputs (stdin / args)" data-ja="入力値 (stdin / args)">入力値 (stdin / args)</label>
+
+        <div id="pg-readonly-banner" class="pg-readonly-banner" hidden></div>
+
+        <div class="pg-editor-wrap">
+          <pre id="pg-gutter" class="pg-gutter" aria-hidden="true">1</pre>
+          <textarea id="pg-source" class="pg-textarea" spellcheck="false" aria-label="Source code"></textarea>
+        </div>
+
+        <div class="pg-editor-foot">
+          <span id="pg-cursor-pos" class="pg-foot-item">Ln 1, Col 1</span>
+          <span id="pg-paren-status" class="pg-foot-item" data-state="ok"></span>
+          <button id="pg-copy-source" class="btn btn-ghost pg-mini-btn" type="button"></button>
+        </div>
+
+        <div id="pg-input-rules" class="pg-structured-inputs" hidden>
+          <div class="pg-field-grid">
+            <label class="pg-field">
+              <span class="pg-label">status</span>
+              <input id="pg-rule-status" class="pg-num-input pg-field-input" type="number" value="503">
+            </label>
+            <label class="pg-field">
+              <span class="pg-label">latency (ms)</span>
+              <input id="pg-rule-latency" class="pg-num-input pg-field-input" type="number" value="250">
+            </label>
+            <label class="pg-field">
+              <span class="pg-label">port</span>
+              <input id="pg-rule-port" class="pg-num-input pg-field-input" type="number" value="443">
+            </label>
+            <label class="pg-field">
+              <span class="pg-label">is_external</span>
+              <select id="pg-rule-ext" class="pg-select pg-field-input">
+                <option value="1">1 (true)</option>
+                <option value="0">0 (false)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div id="pg-input-discount" class="pg-structured-inputs" hidden>
+          <div class="pg-field-grid">
+            <label class="pg-field">
+              <span class="pg-label" id="pg-lbl-dc-tier">tier</span>
+              <select id="pg-dc-tier" class="pg-select pg-field-input">
+                <option value="2">2 (Gold -20%)</option>
+                <option value="1">1 (Silver -10%)</option>
+                <option value="0">0 (Regular 0%)</option>
+              </select>
+            </label>
+            <label class="pg-field">
+              <span class="pg-label" id="pg-lbl-dc-amount">amount</span>
+              <input id="pg-dc-amount" class="pg-num-input pg-field-input" type="number" value="1000">
+            </label>
+            <label class="pg-field pg-field-wide">
+              <span class="pg-label" id="pg-lbl-dc-payload">payload</span>
+              <input id="pg-dc-payload" class="pg-text-input pg-field-input" type="text" spellcheck="false" value="proteus-wasm">
+            </label>
+          </div>
+        </div>
+
+        <div id="pg-input-row" class="pg-input-row" hidden>
+          <label class="pg-label" id="pg-input-label" for="pg-input" data-en="Raw Input" data-ja="生入力">生入力</label>
           <input id="pg-input" class="pg-text-input" type="text" spellcheck="false">
         </div>
       </section>
@@ -88,6 +162,7 @@
             <h2 data-en="Output &amp; Result" data-ja="実行結果">実行結果</h2>
             <span id="pg-mode-label" class="pg-hint"></span>
           </div>
+          <div id="pg-verdict-banner" class="pg-verdict" hidden></div>
           <div class="pg-output-grid">
             <div>
               <div class="pg-sub-label">stdout</div>
@@ -95,8 +170,22 @@
             </div>
             <div>
               <div class="pg-sub-label" data-en="return value / error" data-ja="戻り値 / エラー">戻り値 / エラー</div>
-              <pre id="pg-result" class="pg-pre"></pre>
+              <pre id="pg-result" class="pg-pre" data-state="idle"></pre>
             </div>
+          </div>
+          <div id="pg-bounds-wrap" class="pg-bounds-wrap" hidden>
+            <div id="pg-bounds-title" class="pg-sub-label"></div>
+            <table class="pg-bounds-table">
+              <thead>
+                <tr>
+                  <th id="pg-th-check">Check</th>
+                  <th id="pg-th-actual">Actual</th>
+                  <th id="pg-th-expected">Expected</th>
+                  <th id="pg-th-status">Status</th>
+                </tr>
+              </thead>
+              <tbody id="pg-bounds-body"></tbody>
+            </table>
           </div>
         </section>
 
@@ -104,13 +193,32 @@
           <div class="tab-list pg-tabs" role="tablist" aria-label="Generated artifact preview">
             <button id="pg-tab-wat" class="tab-btn" role="tab" type="button" aria-selected="true" aria-controls="pg-panel-wat" data-tab-target="pg-panel-wat">WAT</button>
             <button id="pg-tab-lir" class="tab-btn" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-lir" data-tab-target="pg-panel-lir">LIR / Residual</button>
+            <button id="pg-tab-abi" class="tab-btn" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-abi" data-tab-target="pg-panel-abi">C Header / JS</button>
             <button id="pg-tab-info" class="tab-btn" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-info" data-tab-target="pg-panel-info">Wasm Info</button>
           </div>
           <div id="pg-panel-wat" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-wat">
+            <div class="pg-wat-bar">
+              <select id="pg-wat-func-select" class="pg-select pg-wat-select" aria-label="Jump to WAT function"></select>
+              <input id="pg-wat-filter" class="pg-text-input pg-wat-filter" type="search" spellcheck="false" aria-label="Filter WAT lines">
+              <button id="pg-wat-toggle-full" class="btn btn-ghost pg-mini-btn" type="button"></button>
+              <button id="pg-copy-wat" class="btn btn-ghost pg-mini-btn" type="button"></button>
+              <a id="pg-dl-wat" class="btn btn-ghost pg-mini-btn" href="./playground-assets/scheme_eval.wat" download="scheme_eval.wat">WAT ↓</a>
+              <a id="pg-dl-wasm" class="btn btn-ghost pg-mini-btn" href="./playground-assets/scheme_eval.wasm" download="scheme_eval.wasm">Wasm ↓</a>
+            </div>
+            <div id="pg-wat-meta" class="pg-sub-label"></div>
             <pre id="pg-preview-wat" class="pg-pre pg-preview-pre"></pre>
           </div>
           <div id="pg-panel-lir" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-lir" hidden>
+            <div class="pg-panel-bar">
+              <button id="pg-copy-lir" class="btn btn-ghost pg-mini-btn" type="button"></button>
+            </div>
             <pre id="pg-preview-lir" class="pg-pre pg-preview-pre"></pre>
+          </div>
+          <div id="pg-panel-abi" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-abi" hidden>
+            <div class="pg-panel-bar">
+              <button id="pg-copy-abi" class="btn btn-ghost pg-mini-btn" type="button"></button>
+            </div>
+            <pre id="pg-preview-abi" class="pg-pre pg-preview-pre"></pre>
           </div>
           <div id="pg-panel-info" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-info" hidden>
             <pre id="pg-preview-info" class="pg-pre pg-preview-pre"></pre>

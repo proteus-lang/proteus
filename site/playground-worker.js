@@ -91,6 +91,7 @@ async function runSchemePreset(msg, presetMeta) {
     wasmBytes: presetMeta.wasmBytes,
     imports: info.imports,
     exports: info.exports,
+    engineKind: "wasm-js",
     mode: "scheme_eval.wasm (:wasm-js)",
     error: isError ? tailVal : "",
   };
@@ -127,6 +128,8 @@ async function runMiniRulesPreset(msg, presetMeta) {
       wasmBytes: presetMeta.wasmBytes,
       imports: info.imports,
       exports: info.exports,
+      engineKind: "specialized",
+      verdict: { code, label: verdictLabel(code) },
       mode: "mini_rules.wasm (Futamura Specialized)",
       error: code < 0 ? `Context error code: ${code}` : "",
     };
@@ -156,6 +159,8 @@ async function runMiniRulesPreset(msg, presetMeta) {
     wasmBytes: presetMeta.runnerWasmBytes,
     imports: info.imports,
     exports: info.exports,
+    engineKind: "live",
+    verdict: isError ? null : { code, label: verdictLabel(code) },
     mode: "rules_eval.wasm (Live PEG Rule)",
     error: isError ? out : "",
   };
@@ -212,6 +217,13 @@ async function runDiscountPreset(msg, presetMeta) {
     wasmBytes: presetMeta.wasmBytes,
     imports: info.imports,
     exports: info.exports,
+    engineKind: "zero-import",
+    checks: [
+      { id: "null_ctx", label: "NULL ctx", actual: Number(nullRc), expected: -1, pass: Number(nullRc) === -1 },
+      { id: "buf_small", label: "BUFFER_TOO_SMALL", actual: Number(smallRc), expected: -5, pass: Number(smallRc) === -5 },
+      { id: "fuel_exhausted", label: "FUEL_EXHAUSTED", actual: Number(fuelRc), expected: -3, pass: Number(fuelRc) === -3 },
+      { id: "zero_imports", label: "Wasm Imports", actual: info.imports.length, expected: 0, pass: info.imports.length === 0 },
+    ],
     mode: "discount_rules.wasm (0-import C ABI)",
     error: "",
   };
