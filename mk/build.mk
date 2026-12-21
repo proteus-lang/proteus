@@ -561,7 +561,8 @@ INTERP_VM_BASE_SRCS = build/gen_proteus_large_keep.scm build/gen_proteus_net_kee
                       src/vm/bytecode_isa.scm src/vm/bytecode_compiler.scm src/vm/bytecode_vm.scm \
                       src/vm/ubc_cache.scm src/driver/cli_common.scm
 INTERP_JIT_DRIVER_SRCS = src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm \
-                         src/driver/compile_and_go.scm src/driver/ucng_cache.scm src/driver/jit.scm
+                         src/driver/compile_and_go.scm src/driver/ucng_cache.scm \
+                         src/driver/guide.scm src/driver/jit.scm
 
 # Run scripts with built binary if available, falling back cleanly during bootstrap
 GEN_INTERP_SBI_CMD = if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \

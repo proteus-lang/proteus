@@ -2093,6 +2093,8 @@
         (if (%proteus-regular-file? sub)
             #f
             (cond
+              ((string=? sub "guide")
+               (exit (proteus-run-guide-cli rest)))
               ((string=? sub "run")
                (cons 'run (cons prog rest)))
               ((string=? sub "build")

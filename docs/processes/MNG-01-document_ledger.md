@@ -76,6 +76,7 @@
 | **[DSN-33-45]** 内蔵 Self-SAST / DAST & 堅牢化 C99 コンパイル | [designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md](../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md) | コンパイラ内蔵静的/動的検査、CWE 防御、境界チェック、ハードニング C99 出力。 | SEC, AUD, PLC, SWD | SEC, SA | SAST/DAST・セキュリティハードニング改訂時 |
 | **[DSN-33-46]** 内蔵証明検証器 (Axiom) & 関係等価性検証 | [designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md](../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md) | Axiom TCB カーネル、BV ソルバ / LRAT チェッカー分離、分離論理・等価性証明検証。 | AUD, SEC, PLC, QA | AUD, SA | Axiom 証明器・TCB 監査仕様改訂時 |
 | **[DSN-33-47]** Gauche C コードベースコンパイル & クロスブートストラップ | [designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md](../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) | `proteus-cc` による Gauche 0.9.15 C コードベースコンパイル検証およびクロスブートストラップ。 | PLC, SWD, SM, STR | PLC, SA | Gauche C99 コンパイル統合改訂時 |
+| **[DSN-33-48]** Zero-libc ELF 向け `seccomp-bpf` 自動サンドボックス設計書 | [designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md](../designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md) | 閉世界静的 syscall 集計、`_start` 直後 cBPF 注入、`AUDIT_ARCH` 検証、Fail-Closed 規約、`audit --sandbox` CLI 仕様、Phase 2 W^X 拡張。 | SEC, EMB, AUD, PLC, SA | SEC, SA | サンドボックス・syscall 監査設計改訂時 |
 | **[DSN-37]** Synapse 二面並行処理ランタイム & AOT パイプライン | [designs/DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md](../designs/DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md) | R7RS 制御面とアフィン計算面の二面分離、M:N ワークスティーリング、`io_uring`/`kqueue` OSAL。 | NET, PLC, SWD, EMB | NET, SA | Synapse 並行ランタイム改訂時 |
 | **[DSN-38]** TCP / HTTP サーバ ＆ Zero-libc ネットワーク基盤アーキテクチャ | [designs/DSN-38-proteus_http_server_and_network_runtime_architecture.md](../designs/DSN-38-proteus_http_server_and_network_runtime_architecture.md) | インタプリタ群 ＆ AOT コンパイラ共通（Single-Source Dual Execution）の L4 TCP / L7 HTTP 分離アーキテクチャ、3 段階ロードマップ（R7RS/SRFI → `epoll`/M:1 ファイバ/TCP・HTTP 層 → 実 `io_uring`/M:N GC・TLS/FFI）、および `examples/tcp/`・`examples/http/` 設計。 | NET, PLC, SWD, SEC, EMB | NET, SA, PM | ネットワーク・SRFI 106/170・TCP/HTTP 基盤改訂時 |
 
@@ -89,6 +90,7 @@
 | **`spec_continuations_and_unwind.md`** (`call/cc` & `dynamic-wind`) | [spec_continuations_and_unwind.md](../spec_continuations_and_unwind.md) | SPEC (ランタイム仕様) | 手動管理 | PLC, SWD, QA | PLC | 継続・コルーチンランタイム変更時 |
 | **`spec_gc_and_memory.md`** (GC & メモリモデル仕様) | [spec_gc_and_memory.md](../spec_gc_and_memory.md) | SPEC (メモリ契約) | 手動管理 | SWD, EMB, PLC | SWD, EMB | タグ規約・GC アルゴリズム変更時 |
 | **`spec_backend.md`** (バックエンド & コード生成仕様) | [spec_backend.md](../spec_backend.md) | SPEC (ABI・コード生成) | 手動管理 | SWD, EMB, PLC | SWD, PLC | ターゲットコード生成・ABI 変更時 |
+| **`spec_diagnostic_protocol.md`** (構造化診断プロトコル v1.0 仕様) | [spec_diagnostic_protocol.md](../spec_diagnostic_protocol.md) | SPEC (診断プロトコル) | 手動管理 | AUD, SEC, APS, AI エージェント | AUD, SA | `(diagnostic ...)` スキーマ・`fix-hint`・`counterexample` 改訂時 |
 | **`dev_cheatsheet.md`** (AI・開発者クイックリファレンス) | [dev_cheatsheet.md](../dev_cheatsheet.md) | GUIDE (開発チートシート) | 手動管理 | 全 16 エージェント, 開発者 | SM, EDU | ビルド/診断コマンド・制約変更時 |
 | **`guide_dsl_workbench.md`** (言語ワークベンチ・DSL 構築ガイド) | [guide_dsl_workbench.md](../guide_dsl_workbench.md) | GUIDE (DSL チュートリアル & CLI) | 手動管理 | 外部利用者, APS, EDU, PLC | APS, EDU | `examples/dsl/`・統一 CLI・ワークベンチ手順改訂時 |
 | **`AI_AGENT_GUIDE.md`** (AI エージェント開発ガイド) | [AI_AGENT_GUIDE.md](../AI_AGENT_GUIDE.md) | GUIDE (AI 修復プロトコル) | 手動管理 | 外部利用者, AI エージェント, AUD, SEC | AUD, APS | S 式診断スキーマ・終了コード規約・`--verify-oracle` 改訂時 |
@@ -120,7 +122,7 @@ flowchart LR
 
     subgraph TrackA_DSN ["系統 A: DSN 層 (High-Level HOW)"]
         D1["DSN-33 (包括総則) / DSN-37 / DSN-38"]
-        D2["DSN-33-11〜47 (サブシステム設計)"]
+        D2["DSN-33-11〜48 (サブシステム設計)"]
     end
 
     subgraph TrackB ["系統 B: 技術仕様・運用・基準 (docs/*.md, benchmarks/)"]

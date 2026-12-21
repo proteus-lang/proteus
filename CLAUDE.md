@@ -6,6 +6,10 @@ This file guides AI coding agents **using** Proteus to build verified DSLs, spec
 ## Quick Commands
 
 ```bash
+# Print compact AI-agent self-description guide (Markdown or S-expression)
+./bin/proteus guide
+./bin/proteus guide --format=sexpr --topic=diagnostics
+
 # Run Scheme / DSL evaluator (tiered JIT/VM/CNG)
 ./bin/proteus run examples/dsl/mini_rules/rules_interp.scm \
   --grammar examples/dsl/mini_rules/rules.peg \
@@ -55,6 +59,8 @@ Always branch on exit code first instead of regex-parsing human stderr messages:
 ## Key References
 
 - Full AI Agent Protocol & Autonomous Repair Loop: [docs/AI_AGENT_GUIDE.md](docs/AI_AGENT_GUIDE.md)
+- Diagnostic Protocol v1.0 Formal Spec: [docs/spec_diagnostic_protocol.md](docs/spec_diagnostic_protocol.md)
+- Zero-libc `seccomp-bpf` Sandbox Design (`DSN-33-48`): [docs/designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md](docs/designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md)
 - 30-Minute Verified DSL Tutorial (`mini_rules`): [docs/guide_dsl_workbench.md](docs/guide_dsl_workbench.md)
 - Verified Public Evidence & Hashes: [benchmarks/VERIFIED_MANIFEST.md](benchmarks/VERIFIED_MANIFEST.md)
 - Architecture Overview (`DSN-33-25`): [docs/designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md](docs/designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)

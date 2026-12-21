@@ -48,6 +48,10 @@ docs/
    - Calling Convention（引数・戻り値・Callee-saved レジスタ）
    - 末尾呼出最適化（TCO: Tail-Call Optimization）と直接ジャンプ変換
    - ベアメタル・システムコール直発行（`%syscall`）と libc 依存ゼロ設計
+7. **[構造化診断プロトコル仕様書 (Protocol v1.0)](spec_diagnostic_protocol.md)** (`spec_diagnostic_protocol.md`)
+   - 統一 S 式診断 `(diagnostic ...)` の必須 7 フィールド・標準拡張フィールド・`schema-version "1.0"`
+   - 型付き `fix-hint` パッチ語彙・再現可能 `counterexample` 形式・終了コード規約（`0..4`）
+   - 段階的カバレッジ拡張ロードマップ（Phase 1〜4）
 
 ### 2. 開発・検証・ビルド手順書 (`guide_*.md` / クイックリファレンス)
 

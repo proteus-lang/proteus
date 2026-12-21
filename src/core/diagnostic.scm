@@ -1,6 +1,7 @@
 ;;; =======================================================================
 ;;; Proteus Compiler Component: Pretty Diagnostic Reporter
-;;; Conforms to DSN-33-02 §3.4, DSN-38 §1/§2 & Issue #833
+;;; Conforms to DSN-33-02 §3.4, DSN-38 §1/§2, Issue #833, and
+;;; docs/spec_diagnostic_protocol.md (Diagnostic Protocol v1.0, Issue #1187).
 ;;; Provides Clang/Rustc-style pretty diagnostics with line snippets,
 ;;; carets, underlines, macro expansion traces, similar symbol help,
 ;;; and configurable ANSI color support (--color=auto|always|never).
