@@ -687,7 +687,7 @@
     (elf64-set-u64-le! bv (+ s 48) align)
     (elf64-set-u64-le! bv (+ s 56) entsize)))
 
-(define (elf64-write-ehdr! bv entry-vaddr shoff shnum shstrndx)
+(define (elf64-write-ehdr-machine! bv entry-vaddr shoff shnum shstrndx e-machine)
   (elf64-set-u8! bv 0 127)
   (elf64-set-u8! bv 1 69)
   (elf64-set-u8! bv 2 76)
@@ -698,7 +698,7 @@
   (elf64-set-u8! bv 7 0)
   (elf64-set-u8! bv 8 0)
   (elf64-set-u16-le! bv 16 2)
-  (elf64-set-u16-le! bv 18 62)
+  (elf64-set-u16-le! bv 18 e-machine)
   (elf64-set-u32-le! bv 20 1)
   (elf64-set-u64-le! bv 24 entry-vaddr)
   (elf64-set-u64-le! bv 32 64)
@@ -710,6 +710,9 @@
   (elf64-set-u16-le! bv 58 64)
   (elf64-set-u16-le! bv 60 shnum)
   (elf64-set-u16-le! bv 62 shstrndx))
+
+(define (elf64-write-ehdr! bv entry-vaddr shoff shnum shstrndx)
+  (elf64-write-ehdr-machine! bv entry-vaddr shoff shnum shstrndx 62))
 
 (define (elf64-write-phdr! bv off flags file-off vaddr filesz memsz)
   (elf64-set-u32-le! bv off 1)
@@ -833,6 +836,12 @@
 
 (define (build-elf64-executable text-bv rodata-bv data-bv bss-size entry-offset)
   (build-elf64-executable-ex text-bv rodata-bv data-bv bss-size entry-offset #f))
+
+;; Standalone AArch64 static ET_EXEC executable builder (e_machine = EM_AARCH64 = 183)
+(define (build-elf64-aarch64-executable text-bv rodata-bv data-bv bss-size entry-offset)
+  (let ((elf-bv (build-elf64-plain text-bv rodata-bv data-bv bss-size entry-offset)))
+    (elf64-set-u16-le! elf-bv 18 183)
+    elf-bv))
 
 ;; -----------------------------------------------------------------------
 ;; Relocatable ELF64 Object (ET_REL) Builder (Issue #783)
@@ -1386,6 +1395,78 @@
 ;; Conforms to DSN-33 Architecture Specification & AMD64 System V ABI
 ;; =======================================================================
 
+(define (elf64-arm64-patch-reloc-word insn r-type S A P)
+  (case r-type
+    ((275) ;; R_AARCH64_ADR_PREL_PG_HI21
+     (let* ((s-page (quotient (+ S A) 4096))
+            (p-page (quotient P 4096))
+            (page-diff (- s-page p-page)))
+       (if (or (< page-diff -1048576) (> page-diff 1048575))
+           (error "AArch64 reloc: R_AARCH64_ADR_PREL_PG_HI21 out of range" page-diff))
+       (let* ((u21 (modulo (if (< page-diff 0) (+ page-diff 2097152) page-diff) 2097152))
+              (immlo (modulo u21 4))
+              (immhi (quotient u21 4))
+              (base (+ (* (quotient insn 2147483648) 2147483648)
+                       (+ 268435456 (modulo insn 32)))))
+         (+ base (+ (* immlo 536870912) (* immhi 32))))))
+    ((277 278) ;; R_AARCH64_ADD_ABS_LO12_NC / LDST8
+     (let* ((imm12 (modulo (+ S A) 4096))
+            (hi (quotient insn 4194304))
+            (lo (modulo insn 1024)))
+       (+ (+ (* hi 4194304) (* imm12 1024)) lo)))
+    ((284) ;; R_AARCH64_LDST16_ABS_LO12_NC
+     (let* ((off12 (modulo (+ S A) 4096))
+            (_c (if (not (= (modulo off12 2) 0))
+                    (error "AArch64 reloc: LDST16 misaligned" off12)))
+            (imm12 (quotient off12 2))
+            (hi (quotient insn 4194304))
+            (lo (modulo insn 1024)))
+       (+ (+ (* hi 4194304) (* imm12 1024)) lo)))
+    ((285) ;; R_AARCH64_LDST32_ABS_LO12_NC
+     (let* ((off12 (modulo (+ S A) 4096))
+            (_c (if (not (= (modulo off12 4) 0))
+                    (error "AArch64 reloc: LDST32 misaligned" off12)))
+            (imm12 (quotient off12 4))
+            (hi (quotient insn 4194304))
+            (lo (modulo insn 1024)))
+       (+ (+ (* hi 4194304) (* imm12 1024)) lo)))
+    ((286) ;; R_AARCH64_LDST64_ABS_LO12_NC
+     (let* ((off12 (modulo (+ S A) 4096))
+            (_c (if (not (= (modulo off12 8) 0))
+                    (error "AArch64 reloc: LDST64 misaligned" off12)))
+            (imm12 (quotient off12 8))
+            (hi (quotient insn 4194304))
+            (lo (modulo insn 1024)))
+       (+ (+ (* hi 4194304) (* imm12 1024)) lo)))
+    ((280) ;; R_AARCH64_CONDBR19
+     (let ((diff (- (+ S A) P)))
+       (if (not (= (modulo diff 4) 0))
+           (error "AArch64 reloc: CONDBR19 misaligned" diff))
+       (let ((imm19 (quotient diff 4)))
+         (if (or (< imm19 -262144) (> imm19 262143))
+             (error "AArch64 reloc: CONDBR19 out of range" imm19))
+         (let* ((u19 (modulo (if (< imm19 0) (+ imm19 524288) imm19) 524288))
+                (hi (quotient insn 16777216))
+                (lo (modulo insn 32)))
+           (+ (+ (* hi 16777216) (* u19 32)) lo)))))
+    ((282 283) ;; R_AARCH64_JUMP26 / CALL26
+     (let ((diff (- (+ S A) P)))
+       (if (not (= (modulo diff 4) 0))
+           (error "AArch64 reloc: BRANCH26 misaligned" diff))
+       (let ((imm26 (quotient diff 4)))
+         (if (or (< imm26 -33554432) (> imm26 33554431))
+             (error "AArch64 reloc: BRANCH26 out of range" imm26))
+         (let* ((u26 (modulo (if (< imm26 0) (+ imm26 67108864) imm26) 67108864))
+                (op (quotient insn 67108864)))
+           (+ (* op 67108864) u26)))))
+    (else
+     (error "AArch64 reloc: unsupported relocation type" r-type))))
+
+(define (build-elf64-relocatable-aarch64 assembled)
+  (let ((elf-bv (build-elf64-relocatable assembled)))
+    (elf64-set-u16-le! elf-bv 18 183)
+    elf-bv))
+
 (define (elf64-get-u8 bv off)
   (bytevector-u8-ref bv off))
 
@@ -1591,11 +1672,13 @@
                   (= (elf64-get-u8 bv 4) 2)    ;; ELFCLASS64
                   (= (elf64-get-u8 bv 5) 1)    ;; ELFDATA2LSB
                   (= (elf64-get-u16-le bv 16) 1)   ;; e_type == ET_REL
-                  (= (elf64-get-u16-le bv 18) 62))) ;; e_machine == EM_X86_64
+                  (let ((em (elf64-get-u16-le bv 18)))
+                    (or (= em 62) (= em 183))))) ;; EM_X86_64 or EM_AARCH64
         (elf64-linker-error! "C99-LNK-003"
-                             (string-append path " is not an x86-64 ELF64 relocatable object (ET_REL)")
+                             (string-append path " is not an x86-64 or AArch64 ELF64 relocatable object (ET_REL)")
                              path))
-    (let* ((e-shoff (elf64-get-u64-le bv 40))
+    (let* ((obj-e-machine (elf64-get-u16-le bv 18))
+           (e-shoff (elf64-get-u64-le bv 40))
            (e-shentsize (elf64-get-u16-le bv 58))
            (e-shnum (elf64-get-u16-le bv 60))
            (e-shstrndx (elf64-get-u16-le bv 62)))
@@ -1694,7 +1777,7 @@
                                                      acc)))
                                       (loop-rela (+ s-idx 1) acc))))
                               (loop-rela (+ s-idx 1) all-relocs)))
-                        (vector path sec-vec sym-vec (reverse all-relocs))))))))))))
+                        (vector path sec-vec sym-vec (reverse all-relocs) obj-e-machine)))))))))))
 
 ;; -----------------------------------------------------------------------
 ;; Unix ar Archive Parser & On-Demand Archive Indexer (CWE-125 Safe)
@@ -2045,7 +2128,7 @@
   (elf64-set-u64-le! bv (+ off 40) memsz)
   (elf64-set-u64-le! bv (+ off 48) align))
 
-(define (elf64-write-ehdr-ex! bv entry-vaddr phoff phnum)
+(define (elf64-write-ehdr-ex-machine! bv entry-vaddr phoff phnum e-machine)
   (elf64-set-u8! bv 0 127)
   (elf64-set-u8! bv 1 69)
   (elf64-set-u8! bv 2 76)
@@ -2056,7 +2139,7 @@
   (elf64-set-u8! bv 7 0)    ;; ELFOSABI_NONE
   (elf64-set-u8! bv 8 0)
   (elf64-set-u16-le! bv 16 2)  ;; e_type = ET_EXEC (2)
-  (elf64-set-u16-le! bv 18 62) ;; e_machine = EM_X86_64 (62)
+  (elf64-set-u16-le! bv 18 e-machine)
   (elf64-set-u32-le! bv 20 1)  ;; e_version = 1
   (elf64-set-u64-le! bv 24 entry-vaddr)
   (elf64-set-u64-le! bv 32 phoff)
@@ -2068,6 +2151,9 @@
   (elf64-set-u16-le! bv 58 64) ;; e_shentsize = 64
   (elf64-set-u16-le! bv 60 0)
   (elf64-set-u16-le! bv 62 0))
+
+(define (elf64-write-ehdr-ex! bv entry-vaddr phoff phnum)
+  (elf64-write-ehdr-ex-machine! bv entry-vaddr phoff phnum 62))
 
 ;; Reachability-based Function & Dead Section GC across parsed ET_REL objects (Issue #987)
 (define (elf64-gc-sort-int-pair-list xs)
@@ -2636,6 +2722,23 @@
       (elf64-linker-error! "C99-LNK-001" "No input object files specified" ""))
   (let* ((parsed-list (elf64-load-and-resolve-inputs obj-paths entry-sym))
          (parsed-vec (list->vector parsed-list))
+         (link-e-machine
+          (let* ((n (vector-length parsed-vec))
+                 (m0 (if (and (> n 0) (> (vector-length (vector-ref parsed-vec 0)) 4))
+                         (vector-ref (vector-ref parsed-vec 0) 4)
+                         62)))
+            (let chk ((i 1))
+              (if (< i n)
+                  (let* ((obj (vector-ref parsed-vec i))
+                         (mi (if (> (vector-length obj) 4) (vector-ref obj 4) 62)))
+                    (if (not (= mi m0))
+                        (elf64-linker-error!
+                         "AARCH64-LNK-001"
+                         (string-append "cannot link mixed architecture objects: e_machine "
+                                        (number->string m0) " vs " (number->string mi))
+                         (vector-ref obj 0)))
+                    (chk (+ i 1)))))
+            m0))
          (_gc (elf64-gc-parsed-objects! parsed-vec entry-sym))
          (obj-count (vector-length parsed-vec))
          ;; Classify all sections once and compute bucket layout offsets
@@ -3141,7 +3244,23 @@
                                              (S (car S-tls))
                                              (S-tls-off (cdr S-tls)))
                                         (cond
-                                          ((= r-type 0) #t) ;; R_X86_64_NONE
+                                          ((= r-type 0) #t) ;; R_X86_64_NONE / R_AARCH64_NONE
+                                          ;; AArch64 relocations (when link-e-machine == EM_AARCH64 = 183)
+                                          ((and (= link-e-machine 183) (= r-type 257)) ;; R_AARCH64_ABS64
+                                           (elf64-set-s64-le! target-bv buf-off (+ S r-addend)))
+                                          ((and (= link-e-machine 183)
+                                                (or (= r-type 275) (= r-type 277) (= r-type 278)
+                                                    (= r-type 280) (= r-type 282) (= r-type 283)
+                                                    (= r-type 284) (= r-type 285) (= r-type 286)))
+                                           (if (or (not (= (modulo r-offset 4) 0))
+                                                   (> (+ buf-off 4) (bytevector-length target-bv)))
+                                               (elf64-linker-error!
+                                                "AARCH64-LNK-002"
+                                                (string-append "Misaligned/OOB AArch64 relocation patch for `" s-name "`")
+                                                path)
+                                               (let* ((old (elf64-get-u32-le target-bv buf-off))
+                                                      (patched (elf64-arm64-patch-reloc-word old r-type S r-addend P)))
+                                                 (elf64-set-u32-le! target-bv buf-off patched))))
                                           ((= r-type 1) ;; R_X86_64_64
                                            (elf64-set-u64-le! target-bv buf-off (+ S r-addend)))
                                           ((or (= r-type 2) (= r-type 4)) ;; R_X86_64_PC32 / PLT32
@@ -3215,7 +3334,7 @@
                                            (string-append "entry point symbol '" entry-name "' not found")
                                            entry-name))))
                     ;; Write ELF64 Header & Program Headers
-                    (elf64-write-ehdr-ex! seg1-bv entry-vaddr 64 phnum)
+                    (elf64-write-ehdr-ex-machine! seg1-bv entry-vaddr 64 phnum link-e-machine)
                     ;; PHDR 0: PT_LOAD RX (flags 5)
                     (elf64-write-phdr-base! seg1-bv 64 1 5 0 base-vaddr)
                     (elf64-write-phdr-sizes! seg1-bv 64 seg1-filesz seg1-memsz 4096)

@@ -2134,6 +2134,13 @@
                                 rest
                                 (cons "--target=c" rest))))
                    (%proteus-exec-exit! bin fwd))))
+              ((%proteus-has-target-flag? (cdr argv))
+               (let ((bin (%proteus-find-compiler-bin (%proteus-exe-dir prog))))
+                 (if (not bin)
+                     (begin
+                       (cli-stderr-line "proteus: error: cannot locate native compiler (build/proteus-modular or bin/proteus-boot)")
+                       (exit 1)))
+                 (%proteus-exec-exit! bin (cdr argv))))
               (else #f))))))
 
 (define (main)

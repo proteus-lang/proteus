@@ -198,4 +198,59 @@
       (assert-equal "weak stub suppressed when runtime defines %synapse-safepoint-poll!" 0
                     (test-aarch64-count-lines lines "proteus_fn__pctsynapse_safepoint_poll_excl:")))))
 
+;; --- Group 7: Built-in AArch64 Assembler & EM_AARCH64 Direct ELF64 (Issue #1143) ---
+(let ((enc1 (lambda (line)
+              (let ((res (assemble-aarch64-lines (list ".text" line))))
+                (elf64-get-u32-le (car res) 0)))))
+  ;; Basic integer & system encodings (ARMv8.1-A)
+  (assert-equal "nop == 0xD503201F" 3573751839 (enc1 "nop"))
+  (assert-equal "ret == 0xD65F03C0" 3596551104 (enc1 "ret"))
+  (assert-equal "svc #0 == 0xD4000001" 3556769793 (enc1 "svc #0"))
+  (assert-equal "dmb ish == 0xD5033BBF" 3573758911 (enc1 "dmb ish"))
+  (assert-equal "mrs x1, tpidr_el0 == 0xD53BD041" 3577466945 (enc1 "mrs x1, tpidr_el0"))
+  (assert-equal "msr tpidr_el0, x0 == 0xD51BD040" 3575369792 (enc1 "msr tpidr_el0, x0"))
+  (assert-equal "mov x0, #42 == 0xD2800540" 3531605312 (enc1 "mov x0, #42"))
+  (assert-equal "add x0, x1, #8 == 0x91002020" 2432704544 (enc1 "add x0, x1, #8"))
+  (assert-equal "sub sp, sp, #16 == 0xD10043FF" 3506455551 (enc1 "sub sp, sp, #16"))
+  (assert-equal "and w0, w0, #0xff == 0x12001C00" 301997056 (enc1 "and w0, w0, #0xff"))
+  (assert-equal "and x0, x0, #~15 == 0x927CEC00" 2457660416 (enc1 "and x0, x0, #~15"))
+  (assert-equal "cset x0, vs == 0x9A9F77E0" 2594142176 (enc1 "cset x0, vs"))
+  (assert-equal "ldarb w9, [x9] == 0x08DFFD29" 148897065 (enc1 "ldarb w9, [x9]"))
+  (assert-equal "casal x0, x1, [x9] == 0xC8E0FD21" 3370188065 (enc1 "casal x0, x1, [x9]"))
+  ;; Floating-point encodings (regression checks for Issue #1143)
+  (assert-equal "fmov d0, d1 == 0x1E604020" 509624352 (enc1 "fmov d0, d1"))
+  (assert-equal "fcvt d0, s1 == 0x1E22C020" 505593888 (enc1 "fcvt d0, s1"))
+  (assert-equal "fcvt s0, d1 == 0x1E624020" 509755424 (enc1 "fcvt s0, d1"))
+  (assert-equal "fcvtzs x0, d0 == 0x9E780000" 2658664448 (enc1 "fcvtzs x0, d0"))
+  (assert-equal "fcvtzu x0, d0 == 0x9E790000" 2658729984 (enc1 "fcvtzu x0, d0"))
+  ;; Direct ELF64 header: ET_EXEC (2), EM_AARCH64 (183)
+  (let ((elf-bv (assemble-and-build-aarch64-elf
+                 '(".text" ".globl _start" "_start:" "mov x0, #42" "mov x8, #93" "svc #0"))))
+    (assert-equal "ELF class 64" 2 (bytevector-u8-ref elf-bv 4))
+    (assert-equal "ELF type ET_EXEC" 2 (elf64-get-u16-le elf-bv 16))
+    (assert-equal "ELF machine EM_AARCH64 (183)" 183 (elf64-get-u16-le elf-bv 18)))
+  ;; Relocatable ET_REL header: ET_REL (1), EM_AARCH64 (183)
+  (let ((obj-bv (assemble-and-build-aarch64-elf-obj
+                 '(".text" ".globl _start" "_start:" "mov x0, #7" "mov x8, #93" "svc #0"))))
+    (assert-equal "OBJ type ET_REL" 1 (elf64-get-u16-le obj-bv 16))
+    (assert-equal "OBJ machine EM_AARCH64 (183)" 183 (elf64-get-u16-le obj-bv 18)))
+  ;; CWE-190/681/400 fail-closed range checks
+  (let ((capture-arm64-err
+         (lambda (thunk)
+           (guard (ex
+                   ((and (pair? ex) (eq? (car ex) 'arm64-err)) #t)
+                   (else #f))
+             (with-arm64-asm-error-handler
+              (lambda (msg detail)
+                (vector-set! *arm64-asm-error-handler* 0 #f)
+                (raise (cons 'arm64-err (cons msg detail))))
+              thunk)
+             #f))))
+    (assert-true "add imm12 overflow rejected (CWE-190/681)"
+                 (capture-arm64-err (lambda () (enc1 "add x0, x0, #5000"))))
+    (assert-true "svc imm16 overflow rejected (CWE-190/681)"
+                 (capture-arm64-err (lambda () (enc1 "svc #70000"))))
+    (assert-true "excessive .p2align rejected (CWE-400)"
+                 (capture-arm64-err (lambda () (assemble-aarch64-lines '(".text" ".p2align 20")))))))
+
 (test-end "AArch64 Backend")

@@ -62,8 +62,10 @@ cd "${PROTEUS_DIR}"
 run_proteus_compiler() {
     if [ -n "${PROTEUS_COMPILER:-}" ]; then
         ${PROTEUS_COMPILER} "$@"
+    elif [ -x "${PROTEUS_DIR}/build/proteus-modular" ]; then
+        env PROTEUS_GC_PROFILE=compiler "${PROTEUS_DIR}/build/proteus-modular" "$@"
     elif command -v gosh >/dev/null 2>&1; then
-        gosh -I "${PROTEUS_DIR}" "${PROTEUS_DIR}/build/compiler.scm" "$@"
+        gosh -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I "${PROTEUS_DIR}" "${PROTEUS_DIR}/build/compiler.scm" "$@"
     elif [ -f "${ROOT_DIR}/.venv/bin/python" ]; then
         PYTHONPATH="${ROOT_DIR}:${PROTEUS_DIR}" "${ROOT_DIR}/.venv/bin/python" -m ilisp "${PROTEUS_DIR}/build/compiler.scm" "$@"
     else

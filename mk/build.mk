@@ -138,7 +138,11 @@ build/proteus_stdlib_aarch64.s: src/driver/entries/stdlib_entry.scm $(PROTEUS_ST
 	@echo "=== Compiling AArch64 Standard Library Module (src/driver/entries/stdlib_entry.scm) ==="
 	@echo "(!gc none) (!module #t) (!disable-pass pass-synapse-inject-safepoints)" > build/stdlib_aarch64_input.scm
 	@cat src/driver/entries/stdlib_entry.scm >> build/stdlib_aarch64_input.scm
-	cd $(ROOT_DIR) && $(RUN_SCHEME) build/compiler.scm --target=aarch64 < build/stdlib_aarch64_input.scm > build/proteus_stdlib_aarch64.s
+	@if [ -x "build/proteus-modular" ]; then \
+		cd $(ROOT_DIR) && env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=aarch64 < build/stdlib_aarch64_input.scm > build/proteus_stdlib_aarch64.s; \
+	else \
+		cd $(ROOT_DIR) && $(RUN_SCHEME) build/compiler.scm --target=aarch64 < build/stdlib_aarch64_input.scm > build/proteus_stdlib_aarch64.s; \
+	fi
 
 build/proteus_stdlib_aarch64.o: build/proteus_stdlib_aarch64.s
 	$(CROSS_AS_AARCH64) -march=armv8.1-a $< -o $@

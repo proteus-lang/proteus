@@ -208,6 +208,10 @@ test_aarch64: build/compiler_passes.scm $(PASS_COMMON)
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/backend/test_backend_aarch64.scm > build/test_aarch64_runner.scm
 	@$(RUN_SCHEME) build/test_aarch64_runner.scm
 
+test_aarch64_elf_e2e: bin/proteus compiler build/proteus-modular
+	@echo "=== Running AArch64 Built-in Assembler & Direct ELF64 E2E Test (Issue #1143) ==="
+	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/backend/test_aarch64_elf_e2e.sh
+
 test_aarch64_env:
 	@CROSS_AS_AARCH64="$(CROSS_AS_AARCH64)" \
 	 CROSS_LD_AARCH64="$(CROSS_LD_AARCH64)" \

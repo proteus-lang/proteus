@@ -158,6 +158,8 @@ BACKEND_X86_ELF_PASSES = src/backends/common/elf64_builder.scm \
                          src/backends/x86_64/144_backend_x86_elf.scm
 
 BACKEND_MULTI_TOOLS_PASSES = src/backends/aarch64/150_backend_aarch64.scm \
+                             src/backends/aarch64/154a_aarch64_assembler.scm \
+                             src/backends/aarch64/154_backend_aarch64_elf.scm \
                              src/backends/common/wasm_linker.scm \
                              src/backends/c/160_backend_c.scm \
                              src/backends/wasm/170a_wasm_stackifier.scm \

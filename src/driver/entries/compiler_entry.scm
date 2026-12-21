@@ -173,6 +173,8 @@
 
 ;; Backend AArch64/C & Verification Tools Passes
 (include "src/backends/aarch64/150_backend_aarch64.scm")
+(include "src/backends/aarch64/154a_aarch64_assembler.scm")
+(include "src/backends/aarch64/154_backend_aarch64_elf.scm")
 (include "src/backends/c/160_backend_c.scm")
 (include "src/core/verify/verify_text.scm")
 (include "src/core/verify/analyze_diff.scm")
