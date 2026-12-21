@@ -43,6 +43,9 @@
 | **1173** | SRFI 88 キーワードオブジェクト（Keyword Objects）の実装 | Feature | New | [1173-implement-srfi-88-keyword-objects.md](1173-implement-srfi-88-keyword-objects.md) |
 | **1174** | SRFI 89 省略可能位置引数・名前付き引数構文（`define*` / `lambda*`）の実装 | Feature | New | [1174-implement-srfi-89-optional-positional-and-named-parameters.md](1174-implement-srfi-89-optional-positional-and-named-parameters.md) |
 | **1176** | SRFI 216 SICP 演習前提機能（`runtime` / `parallel-execute` / `stream` 等）の完全実装 | Feature | New | [1176-implement-srfi-216-sicp-prerequisites.md](1176-implement-srfi-216-sicp-prerequisites.md) |
+| **1191** | Browser Playground Phase 1: UI/UX 刷新（完全バイリンガル追従・プリセット連動構造化入力・エディタ補助・WAT/Cヘッダ インスペクタ強化） | Feature | New | [1191-enhance-playground-uiux-bilingual-editor-and-inspector.md](1191-enhance-playground-uiux-bilingual-editor-and-inspector.md) |
+| **1192** | Browser Playground Phase 2: コンテンツ拡充（二村射影 Tower Collapse 対決ベンチマーク・3 分体験ガイド・URL ハッシュ共有・Scheme ギャラリー＆CLI 再現連携） | Feature | New | [1192-expand-playground-content-tower-collapse-bench-tour-and-share.md](1192-expand-playground-content-tower-collapse-bench-tour-and-share.md) |
+| **1193** | Browser Playground Phase 3 (Stage 2): ブラウザ内 LIR → Wasm32 リアルタイムコンパイラ（`proteus-mini-compiler.wasm`）実装 | Feature | New | [1193-implement-playground-stage2-in-browser-wasm-compiler.md](1193-implement-playground-stage2-in-browser-wasm-compiler.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
