@@ -568,6 +568,7 @@
   (let ((env (make-interaction-environment)))
     (%r7rs-env-define! env '%%make-promise %%make-promise)
     (%r7rs-env-define! env '%eval-make-parameter %eval-make-parameter)
+    (%r7rs-env-define! env '%r7rs-guard-call %r7rs-guard-call)
     env))
 
 ;; -----------------------------------------------------------------------

@@ -362,26 +362,23 @@
     (list 'let loop-var bindings (list 'if stop-test done-form step-form))))
 
 (define (%vm-desugar-guard spec body)
-  (let ((var (car spec))
-        (clauses (cdr spec))
-        (kvar (%vm-gensym "%guardk"))
-        (exnvar (%vm-gensym "%guarde")))
-    (list 'call-with-current-continuation
-          (list 'lambda (list kvar)
-                (list 'with-exception-handler
-                      (list 'lambda (list exnvar)
-                            (list kvar
-                                  (list 'let (list (list var exnvar))
-                                        (cons 'cond
-                                              (let ((has-else? (let chk ((cs clauses))
-                                                                 (and (pair? cs)
-                                                                      (or (eq? (caar cs) 'else)
-                                                                          (chk (cdr cs)))))))
-                                                (if has-else?
-                                                    clauses
-                                                    (append clauses
-                                                            (list (list 'else (list 'raise-continuable exnvar))))))))))
-                      (cons 'lambda (cons '() body)))))))
+  (let* ((var (car spec))
+         (clauses (cdr spec))
+         (exnvar (%vm-gensym "%guarde"))
+         (missvar (%vm-gensym "%guardmiss"))
+         (has-else? (let chk ((cs clauses))
+                      (and (pair? cs)
+                           (or (eq? (caar cs) 'else)
+                               (chk (cdr cs)))))))
+    (list '%r7rs-guard-call
+          (list 'lambda (list exnvar missvar)
+                (list 'let (list (list var exnvar))
+                      (cons 'cond
+                            (if has-else?
+                                clauses
+                                (append clauses
+                                        (list (list 'else (list missvar))))))))
+          (cons 'lambda (cons '() body)))))
 
 (define (%vm-desugar-parameterize bindings body)
   (let loop ((bs bindings) (pvars '()) (pexprs '()) (newexprs '()) (oldvars '()))

@@ -563,6 +563,10 @@ test_wasm_via_c_runtime_e2e: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Wasm32 Runtime Foundation Suite (--target=wasm-js-via-c, #1193) ==="
 	@bash tests/backend/test_wasm_via_c_runtime_e2e.sh
 
+test_proteus_vm_wasm_e2e: wasm-vm tests/backend/test_proteus_vm_wasm_e2e.sh
+	@echo "=== Running Real proteus-vm.wasm E2E Suite (wasm-minimal, #1194) ==="
+	@bash tests/backend/test_proteus_vm_wasm_e2e.sh
+
 test_wasm_native_e2e: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Native Wasm32 Backend & Embedded DSL Package Suite (--target=wasm, #1141) ==="
 	@bash tests/backend/test_wasm_native_e2e.sh

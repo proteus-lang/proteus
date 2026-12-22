@@ -9,7 +9,7 @@ ID: 1195
 
 ## 1. 概要 / Summary
 
-[Issue #1193](closed/1000-1499/1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md) / [Issue #1194](1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md) の基盤上に、**本物の Proteus コンパイラ＋Direct Cogen** をスリム構成 `wasm-compiler` プロファイルとして `--target=wasm-js-via-c` でビルドし、Browser Playground の予約済み Worker 契約 `type: "compile"` を実体化する。
+[Issue #1193](closed/1000-1499/1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md) / [Issue #1194](closed/1000-1499/1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md) の基盤上に、**本物の Proteus コンパイラ＋Direct Cogen** をスリム構成 `wasm-compiler` プロファイルとして `--target=wasm-js-via-c` でビルドし、Browser Playground の予約済み Worker 契約 `type: "compile"` を実体化する。
 
 - `wasm-compiler` プロファイル（軽量 `COMPILER_BASE`＋`src/frontends/scheme/`＋`src/lir/`＋`src/backends/wasm/`＋`src/peg/`＋`src/workbench/cogen.scm`、x86-64/AArch64/C99 バックエンドおよび重厚な Axiom ソルバを除外）を定義し、`site/playground-assets/proteus-compiler.wasm` を生成。
 - ブラウザ内 Web Worker 上で、ユーザーが編集した Scheme コードを**リアルタイムに LIR / WAT / 実行可能 `.wasm` へコンパイル・即実行・ダウンロード**可能にする。
@@ -28,7 +28,7 @@ ID: 1195
   - [#1189 (`proteus-lang.org` 組み込み用 1 ページ・ブラウザ Playground UI 構築)](closed/1000-1499/1189-build-browser-playground-for-proteus-lang-org-site.md)（Closed）
   - [#1192 (Browser Playground Phase 2: コンテンツ拡充)](closed/1000-1499/1192-expand-playground-content-tower-collapse-bench-tour-and-share.md)（Closed）
   - [#1193 (Stage 1: C99 バックエンド `--target=wasm-via-c` 拡張)](closed/1000-1499/1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md)（Closed・前提）
-  - [#1194 (Stage 2: 本物の `proteus-vm.wasm` ビルド ＆ Playground 統合)](1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md)（Open・前提）
+  - [#1194 (Stage 2: 本物の `proteus-vm.wasm` ビルド ＆ Playground 統合)](closed/1000-1499/1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md)（Closed・前提）
   - [#1196 (Stage 4: ネイティブ Wasm32 バックエンド GC/ランタイム拡張)](1196-extend-native-wasm32-backend-gc-runtime-and-zero-toolchain-vm.md)（Open・後続）
 
 ---

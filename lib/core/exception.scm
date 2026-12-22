@@ -56,6 +56,7 @@
 ;;   return secondary-exception semantics (CWE-755).
 ;; ---------------------------------------------------------------------
 (define *r7rs-handler-stack* (cons '() '()))
+(define *r7rs-guard-escape-tag* (cons 'guard-escape '()))
 
 (define (%get-exception-handlers)
   (car *r7rs-handler-stack*))
@@ -67,9 +68,12 @@
   (let* ((saved (car *r7rs-handler-stack*))
          (wrapped-handler
           (lambda (exn)
-            (set-car! *r7rs-handler-stack* saved)
-            (let ((res (handler exn)))
-              (raise (list 'error-object "exception handler returned from non-continuable raise" res))))))
+            (if (and (pair? exn) (eq? (car exn) *r7rs-guard-escape-tag*))
+                (raise exn)
+                (begin
+                  (set-car! *r7rs-handler-stack* saved)
+                  (let ((res (handler exn)))
+                    (raise (list 'error-object "exception handler returned from non-continuable raise" res))))))))
     (dynamic-wind
       (lambda ()
         (set-car! *r7rs-handler-stack* (cons handler saved)))
@@ -77,6 +81,47 @@
         (%with-handler wrapped-handler thunk))
       (lambda ()
         (set-car! *r7rs-handler-stack* saved)))))
+
+;; Wasm32 MVP & native call/cc-free R7RS guard substrate (Issue #1194).
+;; matcher: (lambda (exn miss-proc) ...) returning matched value or (miss-proc).
+(define (%r7rs-guard-call matcher thunk)
+  (let* ((saved (car *r7rs-handler-stack*))
+         (esc-tag (cons 'guard-esc '()))
+         (miss-tag (cons 'guard-miss '()))
+         (handled-box (cons #f '()))
+         (h-box (cons #f '()))
+         (guard-h
+          (lambda (exn)
+            (set-car! *r7rs-handler-stack* saved)
+            (set-car! handled-box #t)
+            (let ((res (matcher exn (lambda () miss-tag))))
+              (if (eq? res miss-tag)
+                  (begin
+                    (set-car! handled-box #f)
+                    (let ((rv (raise-continuable exn)))
+                      (set-car! *r7rs-handler-stack* (cons (car h-box) saved))
+                      rv))
+                  (raise (cons *r7rs-guard-escape-tag* (cons esc-tag res))))))))
+    (set-car! h-box guard-h)
+    (guard (caught
+            ((and (pair? caught) (eq? (car caught) *r7rs-guard-escape-tag*))
+             (if (and (pair? (cdr caught)) (eq? (cadr caught) esc-tag))
+                 (cddr caught)
+                 (begin
+                   (set-car! *r7rs-handler-stack* saved)
+                   (raise caught))))
+            (else
+             (set-car! *r7rs-handler-stack* saved)
+             (if (car handled-box)
+                 (raise caught)
+                 (let ((res (matcher caught (lambda () miss-tag))))
+                   (if (eq? res miss-tag)
+                       (raise caught)
+                       res)))))
+      (set-car! *r7rs-handler-stack* (cons guard-h saved))
+      (let ((res (thunk)))
+        (set-car! *r7rs-handler-stack* saved)
+        res))))
 
 (define (with-exception-handler handler thunk)
   (%r7rs-with-exception-handler handler thunk))

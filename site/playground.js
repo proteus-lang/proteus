@@ -120,7 +120,7 @@ const I18N = {
     parensUnexpected: (ch, ln) => `余剰 '${ch}' (Ln ${ln})`,
     parensMismatch: (got, exp, ln) => `不一致 '${got}' (期待 '${exp}', Ln ${ln})`,
     engineLabels: {
-      "wasm-js": "wasm-js",
+      "wasm-js": "proteus-vm.wasm (:wasm-js)",
       specialized: "二村射影・特化 Wasm (4,385 B)",
       live: "ライブ評価器 (31,242 B)",
       "zero-import": "0-import C ABI",
@@ -169,7 +169,11 @@ const I18N = {
         { id: "closure", label: "クロージャ" },
         { id: "hof", label: "高階関数 (map/filter/fold)" },
         { id: "qsort", label: "クイックソート" },
-        { id: "tak", label: "tak(7,4,2)" },
+        { id: "tak", label: "tak(12,6,0) GC" },
+        { id: "macro", label: "syntax-rules" },
+        { id: "library", label: "define-library" },
+        { id: "tower", label: "数値タワー (50!・有理数)" },
+        { id: "guard", label: "guard / values" },
         { id: "loop-fuel", label: "無限ループ (Fuel)" },
         { id: "loop-timeout", label: "無限ループ (Timeout)" },
       ],
@@ -208,7 +212,7 @@ const I18N = {
     parensUnexpected: (ch, ln) => `Unexpected '${ch}' (Ln ${ln})`,
     parensMismatch: (got, exp, ln) => `Mismatch '${got}' (expected '${exp}', Ln ${ln})`,
     engineLabels: {
-      "wasm-js": "wasm-js",
+      "wasm-js": "proteus-vm.wasm (:wasm-js)",
       specialized: "Futamura Specialized (4,385 B)",
       live: "Live Evaluator (31,242 B)",
       "zero-import": "0-import C ABI",
@@ -257,7 +261,11 @@ const I18N = {
         { id: "closure", label: "Closure" },
         { id: "hof", label: "Higher-Order (map/filter/fold)" },
         { id: "qsort", label: "Quicksort" },
-        { id: "tak", label: "tak(7,4,2)" },
+        { id: "tak", label: "tak(12,6,0) GC" },
+        { id: "macro", label: "syntax-rules" },
+        { id: "library", label: "define-library" },
+        { id: "tower", label: "Numeric Tower (50!/rat)" },
+        { id: "guard", label: "guard / values" },
         { id: "loop-fuel", label: "Loop (Fuel Guard)" },
         { id: "loop-timeout", label: "Loop (Timeout)" },
       ],
@@ -687,7 +695,7 @@ function buildJsHostSnippet(preset) {
     ].join("\n");
   }
   return [
-    "// Minimal :wasm-js host call (scheme_eval.wasm)",
+    "// Minimal :wasm-js host call (proteus-vm.wasm)",
     'import { createProteusHost } from "./proteus-wasm-host.js";',
     'const host = createProteusHost({ stdin: "#!fuel=100000\\n(+ 1 1)" });',
     `const bytes = await (await fetch("./${preset.wasm}")).arrayBuffer();`,
@@ -1263,10 +1271,80 @@ function applySnippet(kind) {
         "           (tak (- y 1) z x)",
         "           (tak (- z 1) x y))))",
         "",
-        '(display "tak(7, 4, 2) = ") (display (tak 7 4 2)) (newline)',
-        "(tak 7 4 2)",
+        '(display "tak(12, 6, 0) = ") (display (tak 12 6 0)) (newline)',
+        "(tak 12 6 0)",
       ].join("\n");
       fuelInput.value = "100000";
+    } else if (kind === "macro") {
+      sourceArea.value = [
+        "(define-syntax my-when",
+        "  (syntax-rules ()",
+        "    ((my-when test body ...)",
+        "     (if test (begin body ...) #f))))",
+        "",
+        "(define-syntax swap!",
+        "  (syntax-rules ()",
+        "    ((swap! a b)",
+        "     (let ((tmp a)) (set! a b) (set! b tmp)))))",
+        "",
+        "(define x 10)",
+        "(define y 32)",
+        "(my-when (< x y)",
+        "  (swap! x y)",
+        '  (display "swapped: x=") (display x) (display " y=") (display y) (newline))',
+        "(+ x y)",
+      ].join("\n");
+      fuelInput.value = "10000";
+    } else if (kind === "library") {
+      sourceArea.value = [
+        "(define-library (demo math)",
+        "  (export square hypot2)",
+        "  (import (scheme base))",
+        "  (begin",
+        "    (define (square n) (* n n))",
+        "    (define (hypot2 a b) (+ (square a) (square b)))))",
+        "",
+        "(import (demo math))",
+        '(display "hypot2(3, 4) = ") (display (hypot2 3 4)) (newline)',
+        "(hypot2 3 4)",
+      ].join("\n");
+      fuelInput.value = "10000";
+    } else if (kind === "tower") {
+      sourceArea.value = [
+        "(define (fact n)",
+        "  (if (<= n 1) 1 (* n (fact (- n 1)))))",
+        "",
+        "(define f50 (fact 50))",
+        "(define r (+ 1/3 1/6))",
+        '(display "50!     = ") (display f50) (newline)',
+        '(display "1/3+1/6 = ") (display r) (newline)',
+        '(display "inexact = ") (display (inexact r)) (newline)',
+        "r",
+      ].join("\n");
+      fuelInput.value = "10000";
+    } else if (kind === "guard") {
+      sourceArea.value = [
+        "(define (div-pair a b)",
+        "  (if (= b 0)",
+        "      (raise (list (quote div-zero) a))",
+        "      (values (quotient a b) (remainder a b))))",
+        "",
+        "(define ok-sum",
+        "  (call-with-values",
+        "    (lambda () (div-pair 17 5))",
+        "    (lambda (q r) (+ q r))))",
+        "",
+        "(define err-val",
+        "  (guard (e",
+        "          ((and (pair? e) (eq? (car e) (quote div-zero))) (quote caught-zero))",
+        "          (else (quote other)))",
+        "    (div-pair 10 0)))",
+        "",
+        '(display "17/5 q+r = ") (display ok-sum) (newline)',
+        '(display "10/0     = ") (display err-val) (newline)',
+        "(list ok-sum err-val)",
+      ].join("\n");
+      fuelInput.value = "10000";
     } else if (kind === "loop-fuel") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "200";

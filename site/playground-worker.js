@@ -92,7 +92,7 @@ async function runSchemePreset(msg, presetMeta) {
     imports: info.imports,
     exports: info.exports,
     engineKind: "wasm-js",
-    mode: "scheme_eval.wasm (:wasm-js)",
+    mode: "proteus-vm.wasm (:wasm-js)",
     error: isError ? tailVal : "",
   };
 }

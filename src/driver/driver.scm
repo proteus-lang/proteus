@@ -2586,9 +2586,10 @@
                                (compiler-abort-and-cleanup! 1)))))
                       (is-wasm?
                        (let* ((clang-bin (%driver-find-wasm-clang))
+                              (opt-flag (if is-wasm-js? "-Os" "-O2"))
                               (rc (process-exec
                                    (list clang-bin "--target=wasm32-unknown-unknown"
-                                         "-ffreestanding" "-fno-builtin" "-O2"
+                                         "-ffreestanding" "-fno-builtin" opt-flag
                                          "-Wall" "-Wextra" "-Werror"
                                          "-c" c-path "-o" obj-path))))
                          (if (not (= rc 0))

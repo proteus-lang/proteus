@@ -42,6 +42,14 @@ INTERP_LARGE_LIBS = lib/core/flonum.scm lib/core/show.scm lib/core/show_color.sc
                     lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm \
                     lib/core/property_ext.scm lib/core/green_thread.scm
 
+# Wasm32 Minimal Bytecode VM Sources (Issue #1194, PROTEUS_LIB_PROFILE=wasm-minimal)
+WASM_VM_STD_LIBS = $(INTERP_STD_CORE_LIBS)
+WASM_VM_SRCS = $(WASM_VM_STD_LIBS) \
+               src/vm/bytecode_isa.scm \
+               src/vm/bytecode_compiler.scm \
+               src/vm/bytecode_vm.scm \
+               src/driver/vm_wasm_main.scm
+
 COMPILER_BASE_CORE = src/core/helpers.scm \
                      src/core/diagnostic.scm \
                      src/core/primitives.scm \

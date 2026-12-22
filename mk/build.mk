@@ -766,6 +766,19 @@ bin/proteus-vm: build/interp_stdlib_gc.o $(INTERP_LARGE_GC_OBJ) $(INTERP_NET_WB_
 
 vm: bin/proteus-vm
 
+# --- Standalone Wasm32 Bytecode VM (Issue #1194, PROTEUS_LIB_PROFILE=wasm-minimal) ---
+build/proteus_vm_wasm_in.scm: $(WASM_VM_SRCS)
+	@mkdir -p build
+	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
+	@cat $(WASM_VM_SRCS) >> $@
+
+build/proteus-vm.wasm: build/proteus_vm_wasm_in.scm bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm VM] Building build/proteus-vm.wasm (profile=wasm-minimal) ==="
+	./bin/proteus build --target=wasm-js-via-c -o $@ $<
+
+wasm-vm: build/proteus-vm.wasm
+
 # --- Standalone AOT S-Expression Linter Binary: build/lint_sexpr (Issue #1109) ---
 build/lint_sexpr_input.scm: lib/core/stdlib_macros.scm scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
 	@mkdir -p build

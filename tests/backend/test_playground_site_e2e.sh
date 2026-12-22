@@ -147,25 +147,37 @@ async function load(path) {
   return WebAssembly.compile(bytes);
 }
 
-// 1. scheme_eval.wasm
-const schemeMod = await load("site/playground-assets/scheme_eval.wasm");
+// 1. proteus-vm.wasm (real proteus-vm, wasm-minimal via --target=wasm-js-via-c)
+const vmWatSize = fs.statSync("site/playground-assets/proteus-vm.wat").size;
+const vmLirSize = fs.statSync("site/playground-assets/proteus-vm.lir.txt").size;
+assert.ok(vmWatSize > 0 && vmWatSize <= 256 * 1024, `proteus-vm.wat out of bounds: ${vmWatSize}`);
+assert.ok(vmLirSize > 0 && vmLirSize <= 128 * 1024, `proteus-vm.lir.txt out of bounds: ${vmLirSize}`);
+const schemeMod = await load("site/playground-assets/proteus-vm.wasm");
 for (const [src, expRes, expOut] of [
-  ["(+ 1 1)", 2n, "\x1f2"],
-  ["(define (fib n) (if (<= n 1) n (+ (fib (- n 1)) (fib (- n 2))))) (display \"fib=\") (display (fib 10)) (newline) (fib 10)", 55n, "fib=55\n\x1f55"],
-  ["(define (make-adder k) (lambda (x) (+ k x))) (define add10 (make-adder 10)) (display \"add10(32) = \") (display (add10 32)) (newline) (add10 32)", 42n, "add10(32) = 42\n\x1f42"],
-  ["(define nums (list 1 2 3 4 5 6 7 8 9 10)) (define evens (filter even? nums)) (define squares (map (lambda (x) (* x x)) evens)) (fold-left (lambda (acc x) (+ acc x)) 0 squares)", 220n, "\x1f220"],
-  ["(define (qsort xs) (if (null? xs) (quote ()) (let* ((p (car xs)) (rest (cdr xs)) (lo (filter (lambda (x) (< x p)) rest)) (hi (filter (lambda (x) (>= x p)) rest))) (append (qsort lo) (list p) (qsort hi))))) (define data (list 3 1 4 1 5 9 2 6)) (display \"sorted = \") (display (qsort data)) (newline) (length (qsort data))", 8n, "sorted = (1 1 2 3 4 5 6 9)\n\x1f8"],
-  ["(define (tak x y z) (if (<= x y) z (tak (tak (- x 1) y z) (tak (- y 1) z x) (tak (- z 1) x y)))) (tak 7 4 2)", 4n, "\x1f4"],
-  ["(list (abs -7) (reverse (list 1 2 3)) (odd? 5))", 0n, "\x1f(7 (3 2 1) #t)"],
-  ["#!fuel=25\n(let loop ((i 0)) (loop (+ i 1)))", -1n, "\x1fError: fuel limit exceeded"],
+  ["(+ 1 1)", 0, "\x1f2"],
+  ["(define (fib n) (if (<= n 1) n (+ (fib (- n 1)) (fib (- n 2))))) (display \"fib=\") (display (fib 10)) (newline) (fib 10)", 0, "fib=55\n\x1f55"],
+  ["(define (make-adder k) (lambda (x) (+ k x))) (define add10 (make-adder 10)) (display \"add10(32) = \") (display (add10 32)) (newline) (add10 32)", 0, "add10(32) = 42\n\x1f42"],
+  ["(define nums (list 1 2 3 4 5 6 7 8 9 10)) (define evens (filter even? nums)) (define squares (map (lambda (x) (* x x)) evens)) (fold-left (lambda (acc x) (+ acc x)) 0 squares)", 0, "\x1f220"],
+  ["(define (qsort xs) (if (null? xs) (quote ()) (let* ((p (car xs)) (rest (cdr xs)) (lo (filter (lambda (x) (< x p)) rest)) (hi (filter (lambda (x) (>= x p)) rest))) (append (qsort lo) (list p) (qsort hi))))) (define data (list 3 1 4 1 5 9 2 6)) (display \"sorted = \") (display (qsort data)) (newline) (length (qsort data))", 0, "sorted = (1 1 2 3 4 5 6 9)\n\x1f8"],
+  ["(define (tak x y z) (if (<= x y) z (tak (tak (- x 1) y z) (tak (- y 1) z x) (tak (- z 1) x y)))) (tak 12 6 0)", 0, "\x1f1"],
+  ["(define-syntax my-when (syntax-rules () ((my-when test body ...) (if test (begin body ...) #f)))) (my-when #t (+ 40 2))", 0, "\x1f42"],
+  ["(define-library (demo math) (export sq) (import (scheme base)) (begin (define (sq x) (* x x)))) (import (demo math)) (sq 9)", 0, "\x1f81"],
+  ["(list (+ 1/3 1/6) (abs -7) (reverse (list 1 2 3)) (odd? 5))", 0, "\x1f(1/2 7 (3 2 1) #t)"],
+  ["(guard (e ((eq? e (quote boom)) (quote ok))) (raise (quote boom)))", 0, "\x1fok"],
+  ["#!fuel=25\n(let loop ((i 0)) (loop (+ i 1)))", -1, "\x1fError: proteus-vm: fuel limit exceeded"],
 ]) {
   const h = createProteusHost({ stdin: src });
   const inst = await WebAssembly.instantiate(schemeMod, h.imports);
   h.setMemory(inst.exports.memory);
-  assert.equal(inst.exports.proteus_main(), expRes);
-  assert.equal(h.getStdout(), expOut);
+  const rc = Number(inst.exports.proteus_main());
+  assert.equal(rc, expRes, `rc mismatch for ${src}`);
+  if (expRes === -1) {
+    assert.ok(h.getStdout().startsWith(expOut), `stdout mismatch for ${src}: ${h.getStdout()}`);
+  } else {
+    assert.equal(h.getStdout(), expOut, `stdout mismatch for ${src}`);
+  }
 }
-console.log("  [PASS] scheme_eval.wasm (+ 1 1, fib(10), fuel guard)");
+console.log(`  [PASS] proteus-vm.wasm (11/11 cases + wat=${vmWatSize} B, lir=${vmLirSize} B)`);
 
 // 2. mini_rules.wasm (Futamura-specialized)
 const mrMod = await load("site/playground-assets/mini_rules.wasm");
@@ -259,7 +271,9 @@ paths = (
     "/", "/playground.html", "/playground.js", "/playground-worker.js",
     "/proteus-wasm-host.js", "/styles.css", "/app.js", "/favicon.svg",
     "/playground-assets/manifest.json",
-    "/playground-assets/scheme_eval.wasm",
+    "/playground-assets/proteus-vm.wasm",
+    "/playground-assets/proteus-vm.wat",
+    "/playground-assets/proteus-vm.lir.txt",
     "/playground-assets/rules_eval.wasm",
     "/playground-assets/mini_rules.wasm",
     "/playground-assets/discount_rules.wasm",

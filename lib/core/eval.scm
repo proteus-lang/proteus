@@ -1187,6 +1187,7 @@
     (cons 'dynamic-wind dynamic-wind)
     ;; Exceptions & Parameters
     (cons 'with-exception-handler with-exception-handler)
+    (cons '%r7rs-guard-call %r7rs-guard-call)
     (cons 'raise %r7rs-raise)
     (cons 'raise-continuable raise-continuable)
     (cons 'error %eval-error)
@@ -3250,16 +3251,12 @@
                  (var (car clause-spec))
                  (cond-clauses (cdr clause-spec))
                  (body (cddr expr)))
-            (call/cc
-              (lambda (k)
-                (with-exception-handler
-                  (lambda (exn)
-                    (let ((handler-env (cons (cons var exn) lex-env)))
-                      (let ((res (%eval-cond-or-miss cond-clauses handler-env dyn-env
-                                                     (lambda () (raise-continuable exn)))))
-                        (k res))))
-                  (lambda ()
-                    (%eval-sequence body lex-env dyn-env)))))))
+            (%r7rs-guard-call
+              (lambda (exn miss-proc)
+                (let ((handler-env (cons (cons var exn) lex-env)))
+                  (%eval-cond-or-miss cond-clauses handler-env dyn-env miss-proc)))
+              (lambda ()
+                (%eval-sequence body lex-env dyn-env)))))
 
          ;; (delay expr) and (delay-force expr)
          ((eq? head 'delay)
