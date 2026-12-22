@@ -194,14 +194,32 @@
           (cdr (%wasm-read-uleb128 bv p1))
           p1))))
 
-;; Fail-closed check: verify Import section contains ZERO function imports (kind=0)
-(define (%wasm-check-no-func-imports! imp-bv)
+(define (%wasm-allowed-host-import? mod-name field-name)
+  (and (string=? mod-name "env")
+       (or (string=? field-name "proteus_host_write")
+           (string=? field-name "proteus_host_read")
+           (string=? field-name "proteus_host_clock_ns")
+           (string=? field-name "proteus_host_io"))))
+
+;; Filter Section 2 (Import) according to host-mode:
+;;   'standalone : reject ALL function imports (kind=0), return #f.
+;;   'wasm-js    : keep ONLY whitelisted env.proteus_host_* function imports (kind=0),
+;;                 reject any non-whitelisted function import fail-closed,
+;;                 strip clang synthetic table/memory/global imports (kinds 1/2/3).
+;; Returns encoded Section 2 payload bytevector when kept count > 0, else #f.
+(define (%wasm-filter-import-section imp-bv host-mode)
   (let* ((cr (%wasm-read-uleb128 imp-bv 0))
-         (cnt (car cr)))
-    (let loop ((i 0) (pos (cdr cr)))
+         (cnt (car cr))
+         (wasm-js? (eq? host-mode 'wasm-js)))
+    (let loop ((i 0) (pos (cdr cr)) (kept '()))
       (if (>= i cnt)
-          #t
-          (let* ((mr (%wasm-read-uleb128 imp-bv pos))
+          (if (null? kept)
+              #f
+              (let ((ord (reverse kept)))
+                (%wasm-bv-concat-list
+                  (cons (%wasm-encode-uleb128 (length ord)) ord))))
+          (let* ((entry-start pos)
+                 (mr (%wasm-read-uleb128 imp-bv pos))
                  (mod-name (%wasm-bv->string imp-bv (cdr mr) (car mr)))
                  (p1 (+ (cdr mr) (car mr)))
                  (fr (%wasm-read-uleb128 imp-bv p1))
@@ -211,19 +229,29 @@
                  (p3 (+ p2 1)))
             (cond
               ((= kind 0)
-               (error (string-append "wasm-linker: unresolved function import (external libc dependency): "
-                                     mod-name "." field-name)))
+               (if (not (and wasm-js? (%wasm-allowed-host-import? mod-name field-name)))
+                   (error (string-append "wasm-linker: unresolved function import (external libc dependency): "
+                                         mod-name "." field-name))
+                   (let* ((tr (%wasm-read-uleb128 imp-bv p3))
+                          (entry-end (cdr tr))
+                          (entry-bv (%wasm-bv-slice imp-bv entry-start (- entry-end entry-start))))
+                     (loop (+ i 1) entry-end (cons entry-bv kept)))))
               ((= kind 1)
                ;; table import: elemtype (1) + limits
-               (loop (+ i 1) (%wasm-skip-limits imp-bv (+ p3 1))))
+               (loop (+ i 1) (%wasm-skip-limits imp-bv (+ p3 1)) kept))
               ((= kind 2)
                ;; memory import: limits
-               (loop (+ i 1) (%wasm-skip-limits imp-bv p3)))
+               (loop (+ i 1) (%wasm-skip-limits imp-bv p3) kept))
               ((= kind 3)
                ;; global import: valtype (1) + mutability (1)
-               (loop (+ i 1) (+ p3 2)))
+               (loop (+ i 1) (+ p3 2) kept))
               (else
                (error "wasm-linker: unsupported import kind" kind))))))))
+
+;; Fail-closed check: verify Import section contains ZERO function imports (kind=0)
+(define (%wasm-check-no-func-imports! imp-bv)
+  (%wasm-filter-import-section imp-bv 'standalone)
+  #t)
 
 (define (%wasm-parse-seg-info sub-bv)
   (let* ((cr (%wasm-read-uleb128 sub-bv 0))
@@ -488,27 +516,41 @@
             (cons (%wasm-encode-uleb128 (length ordered))
                   fn-bvs)))))
 
+(define (%wasm-bv-all-zero? bv start len)
+  (let loop ((i 0))
+    (cond
+      ((>= i len) #t)
+      ((not (= (bytevector-u8-ref bv (+ start i)) 0)) #f)
+      (else (loop (+ i 1))))))
+
+;; Returns (cons emitted-count payload-bv-or-#f).
+;; Skips all-zero segments (.bss) because Wasm linear memory starts zero-filled
+;; (seg-addrs and total-pages still reserve their full address ranges).
 (define (%wasm-build-data-section patched-data-bv segs seg-addrs)
-  (let loop ((ss segs) (as seg-addrs) (parts (list (%wasm-encode-uleb128 (length segs)))))
+  (let loop ((ss segs) (as seg-addrs) (cnt 0) (parts '()))
     (if (null? ss)
-        (%wasm-bv-concat-list (reverse parts))
+        (if (= cnt 0)
+            (cons 0 #f)
+            (cons cnt (%wasm-bv-concat-list (cons (%wasm-encode-uleb128 cnt) (reverse parts)))))
         (let* ((seg (car ss))
                (dstart (cadr seg))
                (dlen (caddr seg))
-               (addr (car as))
-               (bytes (%wasm-bv-slice patched-data-bv dstart dlen))
-               (hdr (%wasm-bv-concat-list
-                      (list (%wasm-bytes->bv '(0 65))
-                            (%wasm-encode-sleb128 addr)
-                            (%wasm-bytes->bv '(11))
-                            (%wasm-encode-uleb128 dlen)))))
-          (loop (cdr ss) (cdr as) (cons bytes (cons hdr parts)))))))
+               (addr (car as)))
+          (if (%wasm-bv-all-zero? patched-data-bv dstart dlen)
+              (loop (cdr ss) (cdr as) cnt parts)
+              (let* ((bytes (%wasm-bv-slice patched-data-bv dstart dlen))
+                     (hdr (%wasm-bv-concat-list
+                            (list (%wasm-bytes->bv '(0 65))
+                                  (%wasm-encode-sleb128 addr)
+                                  (%wasm-bytes->bv '(11))
+                                  (%wasm-encode-uleb128 dlen)))))
+                (loop (cdr ss) (cdr as) (+ cnt 1) (cons bytes (cons hdr parts)))))))))
 
 ;;; -----------------------------------------------------------------------
-;;; 3. Public Entrypoint: wasm-link-object-file!
+;;; 3. Public Entrypoints: wasm-link-object-file-opts! / wasm-link-object-file!
 ;;; -----------------------------------------------------------------------
 
-(define (wasm-link-object-file! in-obj-path out-wasm-path)
+(define (wasm-link-object-file-opts! in-obj-path out-wasm-path host-mode)
   (let* ((obj-bv (sbi-read-file-bytes in-obj-path))
          (items (%wasm-parse-sections obj-bv))
          (b-type (cons #f '()))
@@ -551,8 +593,8 @@
           (cus-link (car b-link))
           (rel-code (car b-rcod))
           (rel-data (car b-rdat)))
-    (if sec-imp (%wasm-check-no-func-imports! sec-imp))
-    (let* ((link-info (if cus-link (%wasm-parse-linking cus-link) (cons '() '())))
+    (let* ((filtered-imp (if sec-imp (%wasm-filter-import-section sec-imp host-mode) #f))
+           (link-info (if cus-link (%wasm-parse-linking cus-link) (cons '() '())))
            (seg-aligns (car link-info))
            (syms (cdr link-info))
            (segs (if sec-data (%wasm-parse-data-segments sec-data) '()))
@@ -581,9 +623,15 @@
                                   (%wasm-encode-sleb128 stack-top)
                                   (%wasm-bytes->bv '(11)))))
              (exp-payload (%wasm-build-export-section sec-exp))
+             (data-res (if (and patched-data (pair? segs))
+                           (%wasm-build-data-section patched-data segs seg-addrs)
+                           (cons 0 #f)))
+             (data-cnt (car data-res))
+             (data-payload (cdr data-res))
              (parts-box (cons (list (%wasm-bytes->bv '(0 97 115 109 1 0 0 0))) '())))
         (let ((push! (lambda (b) (set-car! parts-box (cons b (car parts-box))))))
           (if sec-type (push! (%wasm-wrap-section 1 sec-type)))
+          (if filtered-imp (push! (%wasm-wrap-section 2 filtered-imp)))
           (if sec-func (push! (%wasm-wrap-section 3 sec-func)))
           (push! (%wasm-wrap-section 4 tbl-payload))
           (push! (%wasm-wrap-section 5 mem-payload))
@@ -591,8 +639,12 @@
           (push! (%wasm-wrap-section 7 exp-payload))
           (if (pair? tbl-entries)
               (push! (%wasm-wrap-section 9 (%wasm-build-element-section tbl-entries))))
-          (if sec-dcnt (push! (%wasm-wrap-section 12 sec-dcnt)))
+          (if (and sec-dcnt (> data-cnt 0))
+              (push! (%wasm-wrap-section 12 (%wasm-encode-uleb128 data-cnt))))
           (if patched-code (push! (%wasm-wrap-section 10 patched-code)))
-          (if (and patched-data (pair? segs))
-              (push! (%wasm-wrap-section 11 (%wasm-build-data-section patched-data segs seg-addrs))))
+          (if (> data-cnt 0)
+              (push! (%wasm-wrap-section 11 data-payload)))
           (sbi-write-file-bytes out-wasm-path (%wasm-bv-concat-list (reverse (car parts-box))))))))))
+
+(define (wasm-link-object-file! in-obj-path out-wasm-path)
+  (wasm-link-object-file-opts! in-obj-path out-wasm-path 'standalone))
