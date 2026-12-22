@@ -43,7 +43,10 @@
 | **1173** | SRFI 88 キーワードオブジェクト（Keyword Objects）の実装 | Feature | New | [1173-implement-srfi-88-keyword-objects.md](1173-implement-srfi-88-keyword-objects.md) |
 | **1174** | SRFI 89 省略可能位置引数・名前付き引数構文（`define*` / `lambda*`）の実装 | Feature | New | [1174-implement-srfi-89-optional-positional-and-named-parameters.md](1174-implement-srfi-89-optional-positional-and-named-parameters.md) |
 | **1176** | SRFI 216 SICP 演習前提機能（`runtime` / `parallel-execute` / `stream` 等）の完全実装 | Feature | New | [1176-implement-srfi-216-sicp-prerequisites.md](1176-implement-srfi-216-sicp-prerequisites.md) |
-| **1193** | Browser Playground Phase 3 (Stage 2): ブラウザ内 LIR → Wasm32 リアルタイムコンパイラ（`proteus-mini-compiler.wasm`）実装 | Feature | New | [1193-implement-playground-stage2-in-browser-wasm-compiler.md](1193-implement-playground-stage2-in-browser-wasm-compiler.md) |
+| **1193** | Wasm 化 Stage 1: C99 バックエンド `--target=wasm-via-c` 拡張（Wasm セミスペース GC・`:wasm-js` OSAL/VFS・Host Export テーブル・`wasm_linker.scm` 拡張） | Feature | In Progress | [1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md](1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md) |
+| **1194** | Wasm 化 Stage 2: 本物の `proteus-vm.wasm`（`wasm-minimal` プロファイル）ビルド ＆ Browser Playground 統合 | Feature | New | [1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md](1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md) |
+| **1195** | Wasm 化 Stage 3: 本物の `proteus-compiler.wasm`（`--target=wasm-via-c`）ビルド ＆ Playground リアルタイム Wasm32 / Direct Cogen コンパイル統合 | Feature | New | [1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md](1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md) |
+| **1196** | Wasm 化 Stage 4: ネイティブ Wasm32 バックエンド（`src/backends/wasm/`）動的メモリ・セミスペース GC・ランタイム拡張 ＆ ゼロツールチェーン self-build 移行 | Feature | New | [1196-extend-native-wasm32-backend-gc-runtime-and-zero-toolchain-vm.md](1196-extend-native-wasm32-backend-gc-runtime-and-zero-toolchain-vm.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
