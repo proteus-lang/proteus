@@ -14,6 +14,11 @@ import json
 from pathlib import Path
 site = Path("site")
 manifest = json.loads((site / "playground-assets/manifest.json").read_text(encoding="utf-8"))
+compiler = manifest.get("compiler")
+assert isinstance(compiler, dict), "manifest.json must include compiler object"
+cp = site / compiler["wasm"]
+assert cp.is_file() and cp.stat().st_size == compiler["wasmBytes"], "compiler wasm size mismatch"
+assert isinstance(compiler.get("imports"), list), "compiler.imports must be a list"
 assert len(manifest["presets"]) == 3
 for p in manifest["presets"]:
     wp = site / p["wasm"]
@@ -114,6 +119,21 @@ if python3 scripts/verify_pages_site.py --site-dir "$d6" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject inline style attribute in playground.html" >&2; exit 1
 fi
 echo "  [PASS] inline style attribute rejected in playground.html"
+
+# Negative 7: CWE-22 escape in manifest.json "compiler.wasm" MUST FAIL
+d7="$(make_copy neg_compiler_traversal)"
+python3 -c '
+import json
+from pathlib import Path
+p = Path("'"$d7"'/playground-assets/manifest.json")
+data = json.loads(p.read_text(encoding="utf-8"))
+data["compiler"]["wasm"] = "../index.html"
+p.write_text(json.dumps(data), encoding="utf-8")
+'
+if python3 scripts/verify_pages_site.py --site-dir "$d7" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject CWE-22 compiler.wasm traversal in manifest.json" >&2; exit 1
+fi
+echo "  [PASS] manifest.json compiler.wasm traversal (CWE-22) rejected"
 
 echo "=== [3/4] Node.js syntax check, ABI header check & Wasm execution ==="
 node --check site/app.js
@@ -257,6 +277,40 @@ assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 2, p: "sch
 assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "x".repeat(9000), i: "", f: 1 })), validIds), null);
 assert.equal(decodeShareHash("#pg=!!!not-base64!!!", validIds), null);
 console.log("  [PASS] URL hash share round-trip & CWE-20/CWE-400 guards");
+
+// 6. proteus-compiler.wasm live compile smoke (scheme + cogen)
+const compMod = await load("site/playground-assets/proteus-compiler.wasm");
+for (const [stdin, checkFn] of [
+  ["#!mode=scheme\n(+ 1 1)", async (bytes) => {
+    const m = await WebAssembly.compile(bytes);
+    const h = createProteusHost();
+    const inst = await WebAssembly.instantiate(m, h.imports);
+    h.setMemory(inst.exports.memory);
+    assert.equal(Number(inst.exports.proteus_main()), 2);
+  }],
+  ["#!mode=cogen\n(status == 200) ? 1 : 0", async (bytes, fields) => {
+    assert.equal(fields, "status");
+    const m = await WebAssembly.compile(bytes);
+    const h = createProteusHost();
+    const inst = await WebAssembly.instantiate(m, h.imports);
+    h.setMemory(inst.exports.memory);
+    const ctx = inst.exports.mini_rules_ctx_create(4096, 100n);
+    assert.equal(inst.exports.mini_rules_eval_rule(ctx, 200n), 1n);
+    assert.equal(inst.exports.mini_rules_eval_rule(ctx, 500n), 0n);
+  }],
+]) {
+  const h = createProteusHost({ stdin, maxOutputBytes: 2 * 1024 * 1024 });
+  const inst = await WebAssembly.instantiate(compMod, h.imports);
+  h.setMemory(inst.exports.memory);
+  assert.equal(Number(inst.exports.proteus_main()), 0);
+  const out = h.getStdout();
+  assert.ok(out.startsWith("OK\n"));
+  const [b64, , , , fields] = out.slice(3).split("\x1f");
+  const bytes = Uint8Array.from(Buffer.from(b64, "base64"));
+  assert.ok(WebAssembly.validate(bytes));
+  await checkFn(bytes, fields);
+}
+console.log("  [PASS] proteus-compiler.wasm live compile smoke (scheme + cogen)");
 '
 
 echo "=== [4/4] Local 127.0.0.1 HTTP smoke test ==="
@@ -272,6 +326,7 @@ paths = (
     "/proteus-wasm-host.js", "/styles.css", "/app.js", "/favicon.svg",
     "/playground-assets/manifest.json",
     "/playground-assets/proteus-vm.wasm",
+    "/playground-assets/proteus-compiler.wasm",
     "/playground-assets/proteus-vm.wat",
     "/playground-assets/proteus-vm.lir.txt",
     "/playground-assets/rules_eval.wasm",

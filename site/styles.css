@@ -212,6 +212,17 @@ a:hover {
   filter: brightness(1.07);
 }
 
+.btn-accent {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.btn-accent:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
 .btn-ghost {
   padding: 7px 12px;
   font-size: 0.84rem;
@@ -851,6 +862,16 @@ h1 {
 [data-theme="light"] .pg-mode-pill[data-engine="live"] {
   border-color: #b45309;
   color: #b45309;
+}
+
+.pg-mode-pill[data-engine="compiled"] {
+  border-color: #a855f7;
+  color: #c084fc;
+}
+
+[data-theme="light"] .pg-mode-pill[data-engine="compiled"] {
+  border-color: #7e22ce;
+  color: #7e22ce;
 }
 
 .pg-head-title-wrap {

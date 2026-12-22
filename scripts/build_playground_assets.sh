@@ -19,10 +19,10 @@ fi
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 
-echo "=== [1/5] Syncing shared JS host shim ==="
+echo "=== [1/6] Syncing shared JS host shim ==="
 cp -f examples/export/wasm/proteus-wasm-host.js site/proteus-wasm-host.js
 
-echo "=== [2/5] Building real proteus-vm.wasm (wasm-minimal) + bounded WAT/LIR previews ==="
+echo "=== [2/6] Building real proteus-vm.wasm (wasm-minimal) + bounded WAT/LIR previews ==="
 make wasm-vm
 cp -f build/proteus-vm.wasm "$OUT_DIR/proteus-vm.wasm"
 python3 - "$OUT_DIR/proteus-vm.wasm" "$OUT_DIR/proteus-vm.wat" <<'PY'
@@ -227,13 +227,13 @@ dst.write_bytes(out)
 print(f"  [proteus-vm.lir.txt] {len(out):,} B")
 PY
 
-echo "=== [3/5] Building editable mini_rules DSL evaluator (rules_eval.wasm/.wat) ==="
+echo "=== [3/6] Building editable mini_rules DSL evaluator (rules_eval.wasm/.wat) ==="
 PATH=/nonexistent "$PROTEUS" build --target=wasm-js \
   -o "$OUT_DIR/rules_eval.wasm" \
   --emit-wat "$OUT_DIR/rules_eval.wat" \
   scripts/playground_rules_eval.scm
 
-echo "=== [4/5] Building Futamura-specialized mini_rules package (wasm-js) ==="
+echo "=== [4/6] Building Futamura-specialized mini_rules package (wasm-js) ==="
 "$PROTEUS" cogen examples/dsl/mini_rules/rules_interp.scm \
   --grammar examples/dsl/mini_rules/rules.peg \
   --input examples/dsl/mini_rules/sample.rules \
@@ -262,7 +262,7 @@ PATH=/nonexistent "$PROTEUS" export --target=wasm-js --module-name mini_rules \
   --emit-wat "$OUT_DIR/mini_rules.wat" \
   "$TMP_DIR/mini_rules_export.scm"
 
-echo "=== [5/5] Building 0-import discount_rules export module (discount_rules.wasm/.wat/.lir.txt) ==="
+echo "=== [5/6] Building 0-import discount_rules export module (discount_rules.wasm/.wat/.lir.txt) ==="
 PATH=/nonexistent "$PROTEUS" export --target=wasm --module-name discount \
   -o "$OUT_DIR/discount_rules.wasm" \
   --emit-wat "$OUT_DIR/discount_rules.wat" \
@@ -289,6 +289,10 @@ EOF
 PATH=/nonexistent "$PROTEUS" build --target=lir \
   -o "$OUT_DIR/discount_rules.lir.txt" \
   "$TMP_DIR/discount_lir_src.scm"
+
+echo "=== [6/6] Building real proteus-compiler.wasm (wasm-compiler) ==="
+make wasm-compiler
+cp -f build/proteus-compiler.wasm "$OUT_DIR/proteus-compiler.wasm"
 
 echo "=== Generating manifest.json ==="
 python3 - <<'PY'
@@ -334,6 +338,11 @@ rules_peg = (out / "mini_rules.peg").read_text(encoding="utf-8").strip()
 
 manifest = {
     "schemaVersion": "1.0",
+    "compiler": {
+        "wasm": "playground-assets/proteus-compiler.wasm",
+        "wasmBytes": (out / "proteus-compiler.wasm").stat().st_size,
+        "imports": read_imports(out / "proteus-compiler.wasm"),
+    },
     "presets": [
         {
             "id": "scheme",
@@ -350,7 +359,7 @@ manifest = {
             "defaultSource": "(define (fib n)\n  (if (<= n 1)\n      n\n      (+ (fib (- n 1)) (fib (- n 2)))))\n\n(display \"1 + 1 = \")\n(display (+ 1 1))\n(newline)\n(display \"fib(10) = \")\n(display (fib 10))\n(newline)\n(fib 10)",
             "defaultInput": "",
             "defaultFuel": 100000,
-            "cliCommands": "make wasm-vm\n./bin/proteus-vm -e '(+ 1 1)'\n./bin/proteus guide --format=md --topic=dialect",
+            "cliCommands": "make wasm-vm\nmake wasm-compiler\n./bin/proteus-vm -e '(+ 1 1)'\n./bin/proteus guide --format=md --topic=dialect",
         },
         {
             "id": "mini_rules",

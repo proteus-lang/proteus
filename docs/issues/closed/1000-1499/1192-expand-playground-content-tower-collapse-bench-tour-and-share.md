@@ -30,7 +30,7 @@ ID: 1192
 - 先行・後続 Issue:
   - [#1189 (`proteus-lang.org` 組み込み用 1 ページ・ブラウザ Playground UI 構築)](1189-build-browser-playground-for-proteus-lang-org-site.md)（Closed）
   - [#1191 (Browser Playground Phase 1: UI/UX 刷新)](1191-enhance-playground-uiux-bilingual-editor-and-inspector.md)（Closed）
-  - [#1193 (Wasm 化 Stage 1: C99 バックエンド `--target=wasm-via-c` 拡張)](1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md)（Closed。続けて [#1194](1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md)［Closed］・[#1195](../../1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)・[#1196](../../1196-extend-native-wasm32-backend-gc-runtime-and-zero-toolchain-vm.md)）
+  - [#1193 (Wasm 化 Stage 1: C99 バックエンド `--target=wasm-via-c` 拡張)](1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md)（Closed。続けて [#1194](1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md)［Closed］・[#1195](1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)［Closed］・[#1196](../../1196-extend-native-wasm32-backend-gc-runtime-and-zero-toolchain-vm.md)）
 
 ---
 

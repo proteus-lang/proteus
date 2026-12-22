@@ -779,6 +779,19 @@ build/proteus-vm.wasm: build/proteus_vm_wasm_in.scm bin/proteus
 
 wasm-vm: build/proteus-vm.wasm
 
+# --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195, PROTEUS_LIB_PROFILE=wasm-compiler) ---
+build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS)
+	@mkdir -p build
+	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
+	@cat $(WASM_COMPILER_SRCS) >> $@
+
+build/proteus-compiler.wasm: build/proteus_compiler_wasm_in.scm bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm Compiler] Building build/proteus-compiler.wasm (profile=wasm-compiler) ==="
+	./bin/proteus build --target=wasm-js-via-c -o $@ $<
+
+wasm-compiler: build/proteus-compiler.wasm
+
 # --- Standalone AOT S-Expression Linter Binary: build/lint_sexpr (Issue #1109) ---
 build/lint_sexpr_input.scm: lib/core/stdlib_macros.scm scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
 	@mkdir -p build

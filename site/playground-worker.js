@@ -229,38 +229,232 @@ async function runDiscountPreset(msg, presetMeta) {
   };
 }
 
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function extractRuleArgMap(inputText) {
+  const [status, latency, port, isExt] = parseRuleArgs(inputText);
+  return {
+    status: BigInt(status),
+    latency: BigInt(latency),
+    port: BigInt(port),
+    is_external: BigInt(isExt),
+    nums: [status, latency, port, isExt],
+  };
+}
+
+async function compileAndRun(msg, manifest) {
+  const compilerMeta = manifest.compiler;
+  if (!compilerMeta || !compilerMeta.wasm) {
+    throw new Error("proteus-compiler.wasm is not configured in manifest.json");
+  }
+  if (msg.preset !== "scheme" && msg.preset !== "mini_rules") {
+    throw new Error(`Live compilation is not supported for preset: ${msg.preset}`);
+  }
+  const mode = msg.preset === "mini_rules" ? "cogen" : "scheme";
+  const compInfo = await getModuleInfo(`./${compilerMeta.wasm}`);
+  const stdin = `#!mode=${mode}\n${msg.source || ""}`;
+  const compHost = createProteusHost({ stdin, maxOutputBytes: 2 * 1024 * 1024 });
+
+  const tComp0 = performance.now();
+  const compInst = await WebAssembly.instantiate(compInfo.mod, compHost.imports);
+  compHost.setMemory(compInst.exports.memory);
+  const compRc = Number(compInst.exports.proteus_main());
+  const compileMs = round2(performance.now() - tComp0);
+
+  const rawOut = compHost.getStdout();
+  if (compRc !== 0 || !rawOut.startsWith("OK\n")) {
+    const sepIdx = rawOut.indexOf("\x1f");
+    const errMsg = sepIdx >= 0 ? rawOut.slice(sepIdx + 1) : (rawOut || compHost.getStderr() || "Compilation failed");
+    return {
+      id: msg.id,
+      ok: false,
+      type: "compile",
+      mode,
+      engineKind: "compiled",
+      compileMs,
+      runMs: 0,
+      elapsedMs: compileMs,
+      wasmBytes: 0,
+      imports: [],
+      exports: [],
+      stdout: "",
+      stderr: compHost.getStderr(),
+      result: "",
+      error: errMsg,
+    };
+  }
+
+  const parts = rawOut.slice(3).split("\x1f");
+  if (parts.length !== 5) {
+    throw new Error(`Malformed compiler output protocol (expected 5 fields, got ${parts.length})`);
+  }
+  const [wasmBase64, wat, lir, residual, fieldsStr] = parts;
+  const fieldsList = fieldsStr.trim() ? fieldsStr.trim().split(/\s+/) : [];
+  const wasmBytes = base64ToBytes(wasmBase64);
+  if (!WebAssembly.validate(wasmBytes)) {
+    throw new Error("Generated Wasm32 binary failed WebAssembly.validate");
+  }
+  const userMod = await WebAssembly.compile(wasmBytes);
+  const imports = WebAssembly.Module.imports(userMod).map((i) => ({
+    module: i.module,
+    name: i.name,
+    kind: i.kind,
+  }));
+  const exports = WebAssembly.Module.exports(userMod).map((e) => ({
+    name: e.name,
+    kind: e.kind,
+  }));
+
+  const fuel = Number.isFinite(msg.fuelLimit) && msg.fuelLimit > 0 ? BigInt(Math.floor(msg.fuelLimit)) : 10000n;
+  let stdout = "";
+  let stderr = "";
+  let result = "";
+  let verdict = null;
+  let runMs = 0;
+
+  if (mode === "cogen") {
+    const argMap = extractRuleArgMap(msg.input);
+    const [status, latency, port, isExt] = argMap.nums;
+    const argBigs = fieldsList.map((f) => (Object.prototype.hasOwnProperty.call(argMap, f) ? argMap[f] : 0n));
+    const userHost = createProteusHost({ maxOutputBytes: 64 * 1024 });
+    const tRun0 = performance.now();
+    const userInst = await WebAssembly.instantiate(userMod, userHost.imports);
+    userHost.setMemory(userInst.exports.memory);
+    const ex = userInst.exports;
+    const ctx = ex.mini_rules_ctx_create(8192, fuel);
+    if (!ctx) {
+      throw new Error("mini_rules_ctx_create returned NULL");
+    }
+    const resBig = ex.mini_rules_eval_rule(ctx, ...argBigs);
+    runMs = round2(performance.now() - tRun0);
+    const code = Number(resBig);
+    verdict = { code, label: verdictLabel(code) };
+    stdout = [
+      `Compiled live via proteus-compiler.wasm (Direct Cogen -> ${wasmBytes.byteLength} B Wasm32)`,
+      `Specialized fields: ${fieldsList.length > 0 ? fieldsList.join(", ") : "(none — constant folded)"}`,
+      `Input: status=${status} latency=${latency} port=${port} is_external=${isExt}`,
+      `Verdict: ${code} (${verdictLabel(code)})`,
+    ].join("\n") + "\n";
+    stderr = userHost.getStderr();
+    result = `${code} (${verdictLabel(code)})`;
+  } else {
+    const hasMain = exports.some((e) => e.name === "proteus_main" && e.kind === "function");
+    if (hasMain) {
+      const userHost = createProteusHost({ maxOutputBytes: 256 * 1024 });
+      const importObj = imports.length > 0 ? userHost.imports : {};
+      const tRun0 = performance.now();
+      const userInst = await WebAssembly.instantiate(userMod, importObj);
+      if (userInst.exports.memory) {
+        userHost.setMemory(userInst.exports.memory);
+      }
+      const rawExit = userInst.exports.proteus_main();
+      runMs = round2(performance.now() - tRun0);
+      stdout = userHost.getStdout();
+      stderr = userHost.getStderr();
+      result = String(Number(rawExit));
+    } else {
+      const fnNames = exports.filter((e) => e.kind === "function").map((e) => e.name);
+      stdout = [
+        `Compiled live via proteus-compiler.wasm (${wasmBytes.byteLength} B Wasm32)`,
+        `Imports: ${imports.length}${imports.length === 0 ? " (standalone 0-import library)" : ""}`,
+        `Exports: ${fnNames.join(", ")}`,
+      ].join("\n") + "\n";
+      result = `OK (${fnNames.length} exports)`;
+    }
+  }
+
+  return {
+    id: msg.id,
+    ok: true,
+    type: "compile",
+    mode: mode === "cogen"
+      ? "proteus-compiler.wasm (Live Direct Cogen)"
+      : "proteus-compiler.wasm (Live Scheme -> Wasm32)",
+    engineKind: "compiled",
+    compileMs,
+    runMs,
+    elapsedMs: round2(compileMs + runMs),
+    wasmBytes: wasmBytes.byteLength,
+    wasmBase64,
+    wat,
+    lir,
+    residual,
+    fields: fieldsList,
+    imports,
+    exports,
+    stdout,
+    stderr,
+    result,
+    verdict,
+    error: "",
+  };
+}
+
 async function runTowerBenchmark(msg, presetMeta) {
   const rawIters = Math.floor(Number(msg.iterations) || 2000);
   const iters = Math.min(20000, Math.max(100, rawIters));
   const inputText = (msg.input || "").trim() || "503 250 443 1";
-  const [status, latency, port, isExt] = parseRuleArgs(inputText);
+  const argMap = extractRuleArgMap(inputText);
+  const [status, latency, port, isExt] = argMap.nums;
 
-  const specInfo = await getModuleInfo(`./${presetMeta.wasm}`);
+  const isLiveCompiled = Boolean(msg.compiledWasmBase64 && Array.isArray(msg.compiledFields) && msg.source);
+  let specMod;
+  let specBytes;
+  let specName;
+  let specArgs;
+  let genRuleSrc;
+
+  if (isLiveCompiled) {
+    const liveBytes = base64ToBytes(msg.compiledWasmBase64);
+    if (!WebAssembly.validate(liveBytes)) {
+      throw new Error("Live compiled Wasm failed WebAssembly.validate");
+    }
+    specMod = await WebAssembly.compile(liveBytes);
+    specBytes = liveBytes.byteLength;
+    specName = "live-cogen.wasm";
+    specArgs = msg.compiledFields.map((f) => (Object.prototype.hasOwnProperty.call(argMap, f) ? argMap[f] : 0n));
+    genRuleSrc = msg.source;
+  } else {
+    const specInfo = await getModuleInfo(`./${presetMeta.wasm}`);
+    specMod = specInfo.mod;
+    specBytes = presetMeta.wasmBytes;
+    specName = "mini_rules.wasm";
+    specArgs = [argMap.status, argMap.latency, argMap.port, argMap.is_external];
+    genRuleSrc = presetMeta.canonicalSource;
+  }
+
   const specHost = createProteusHost({ maxOutputBytes: 64 * 1024 });
-  const specInst = await WebAssembly.instantiate(specInfo.mod, specHost.imports);
+  const specInst = await WebAssembly.instantiate(specMod, specHost.imports);
   specHost.setMemory(specInst.exports.memory);
   const ex = specInst.exports;
   const ctx = ex.mini_rules_ctx_create(8192, BigInt(iters + 16));
   if (!ctx) {
     throw new Error("mini_rules_ctx_create returned NULL");
   }
-  const sBig = BigInt(status);
-  const lBig = BigInt(latency);
-  const pBig = BigInt(port);
-  const eBig = BigInt(isExt);
   // Warmup call
-  ex.mini_rules_eval_rule(ctx, sBig, lBig, pBig, eBig);
+  ex.mini_rules_eval_rule(ctx, ...specArgs);
 
   const tSpec0 = performance.now();
   let specRes = 0n;
   for (let i = 0; i < iters; i += 1) {
-    specRes = ex.mini_rules_eval_rule(ctx, sBig, lBig, pBig, eBig);
+    specRes = ex.mini_rules_eval_rule(ctx, ...specArgs);
   }
   const rawSpecMs = performance.now() - tSpec0;
   const specCode = Number(specRes);
 
   const genInfo = await getModuleInfo(`./${presetMeta.runnerWasm}`);
-  const stdin = `#!bench=${iters}\n${status} ${latency} ${port} ${isExt}\n${presetMeta.canonicalSource}`;
+  const stdin = `#!bench=${iters}\n${status} ${latency} ${port} ${isExt}\n${genRuleSrc}`;
   const genHost = createProteusHost({ stdin, maxOutputBytes: 64 * 1024 });
   const genInst = await WebAssembly.instantiate(genInfo.mod, genHost.imports);
   genHost.setMemory(genInst.exports.memory);
@@ -269,14 +463,14 @@ async function runTowerBenchmark(msg, presetMeta) {
   const rawGenMs = performance.now() - tGen0;
   const genCode = Number(genRes);
 
-  const specMs = Math.round(rawSpecMs * 100) / 100;
-  const genMs = Math.round(rawGenMs * 100) / 100;
+  const specMs = round2(rawSpecMs);
+  const genMs = round2(rawGenMs);
   const safeSpecMs = Math.max(0.05, rawSpecMs);
   const safeGenMs = Math.max(0.05, rawGenMs);
   const specOps = Math.round(iters / (safeSpecMs / 1000));
   const genOps = Math.round(iters / (safeGenMs / 1000));
   const verdictMatch = specCode === genCode;
-  const sizeRatio = Math.round((presetMeta.runnerWasmBytes / presetMeta.wasmBytes) * 10) / 10;
+  const sizeRatio = Math.round((presetMeta.runnerWasmBytes / specBytes) * 10) / 10;
   const speedupRatio = Math.round((safeGenMs / safeSpecMs) * 10) / 10;
 
   return {
@@ -286,8 +480,8 @@ async function runTowerBenchmark(msg, presetMeta) {
     iterations: iters,
     verdictMatch,
     specialized: {
-      name: "mini_rules.wasm",
-      bytes: presetMeta.wasmBytes,
+      name: specName,
+      bytes: specBytes,
       elapsedMs: specMs,
       opsPerSec: specOps,
       verdict: specCode,
@@ -325,17 +519,9 @@ self.addEventListener("message", async (event) => {
   const id = msg.id;
   try {
     if (msg.type === "compile") {
-      self.postMessage({
-        id,
-        ok: false,
-        stdout: "",
-        stderr: "",
-        result: "",
-        elapsedMs: 0,
-        wasmBytes: 0,
-        imports: [],
-        error: "Stage 2 in-browser compiler (proteus-mini-compiler.wasm) is reserved for a future release.",
-      });
+      const manifest = await getManifest();
+      const reply = await compileAndRun(msg, manifest);
+      self.postMessage(reply);
       return;
     }
     if (msg.type === "benchmark") {

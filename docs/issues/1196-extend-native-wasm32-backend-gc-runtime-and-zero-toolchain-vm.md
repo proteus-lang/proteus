@@ -9,7 +9,7 @@ ID: 1196
 
 ## 1. 概要 / Summary
 
-Stage 1〜3（[#1193](closed/1000-1499/1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md) / [#1194](closed/1000-1499/1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md) / [#1195](1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)）で `wasm-via-c` 経由にて検証済みの `proteus-vm.wasm` / `proteus-compiler.wasm` を、**`clang` 等の外部ツールチェーン一切なし（`PATH=/nonexistent ./bin/proteus`）で Proteus 自身のネイティブ Wasm32 バックエンドから直接自己生成**できるように拡張・移行する。
+Stage 1〜3（[#1193](closed/1000-1499/1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md) / [#1194](closed/1000-1499/1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md) / [#1195](closed/1000-1499/1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)）で `wasm-via-c` 経由にて検証済みの `proteus-vm.wasm` / `proteus-compiler.wasm` を、**`clang` 等の外部ツールチェーン一切なし（`PATH=/nonexistent ./bin/proteus`）で Proteus 自身のネイティブ Wasm32 バックエンドから直接自己生成**できるように拡張・移行する。
 
 - **動的線形メモリ（`memory.grow`）＆ 可変 `.rodata` レイアウト**: 固定 2 MB ヒープ・64 KB `.rodata` 上限を撤廃し、モジュールデータサイズに応じた動的オフセット配置を実装。
 - **ネイティブ Wasm32 セミスペースコピー GC**: Stage 1 で実証したコピー GC（グローバルレジスタ `0..36`・仮想スタック・`values_buf`・トップレベル変数群のルート走査）をネイティブ Wasm32 ヘルパ関数群として出力。
@@ -29,7 +29,7 @@ Stage 1〜3（[#1193](closed/1000-1499/1193-extend-c99-wasm-via-c-gc-host-osal-a
   - [#1188 (LIR → Wasm32 ホスト抽象化 `--target=wasm-js` ＆ WAT プレビュー出力)](closed/1000-1499/1188-implement-wasm-js-host-abstraction-and-wat-preview-backend.md)（Closed）
   - [#1193 (Stage 1: C99 バックエンド `--target=wasm-via-c` 拡張)](closed/1000-1499/1193-extend-c99-wasm-via-c-gc-host-osal-and-hexp.md)（Closed・前提）
   - [#1194 (Stage 2: 本物の `proteus-vm.wasm` ビルド ＆ Playground 統合)](closed/1000-1499/1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md)（Closed・前提）
-  - [#1195 (Stage 3: 本物の `proteus-compiler.wasm` ＆ リアルタイムコンパイル)](1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)（Open・前提）
+  - [#1195 (Stage 3: 本物の `proteus-compiler.wasm` ＆ リアルタイムコンパイル)](closed/1000-1499/1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)（Closed・前提）
 
 ---
 

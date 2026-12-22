@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# =======================================================================
+# E2E Test Suite: Real proteus-compiler.wasm (wasm-compiler, Issue #1195)
+# Verifies in-browser Wasm32 & Direct Cogen live compilation protocol.
+# =======================================================================
+set -euo pipefail
+
+COMPILER_WASM="${PROTEUS_COMPILER_WASM:-build/proteus-compiler.wasm}"
+
+if [ ! -f "$COMPILER_WASM" ]; then
+  echo "FAIL: $COMPILER_WASM not found (run 'make wasm-compiler')" >&2
+  exit 1
+fi
+
+COMPILER_WASM="$COMPILER_WASM" node --input-type=module -e '
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import { createProteusHost } from "./examples/export/wasm/proteus-wasm-host.js";
+
+const wasmPath = process.env.COMPILER_WASM;
+const compBytes = fs.readFileSync(wasmPath);
+
+// [1/7] Size budget, WebAssembly.validate, allowed :wasm-js imports
+console.log("=== [1/7] Artifact size, validation & import surface ===");
+assert.ok(compBytes.byteLength > 0 && compBytes.byteLength < 10 * 1024 * 1024,
+  `compiler wasm out of budget: ${compBytes.byteLength} bytes (limit 10 MiB)`);
+assert.ok(WebAssembly.validate(compBytes), "proteus-compiler.wasm must validate");
+const compMod = await WebAssembly.compile(compBytes);
+const compImports = WebAssembly.Module.imports(compMod);
+const allowedImports = new Set([
+  "env.proteus_host_write",
+  "env.proteus_host_read",
+  "env.proteus_host_clock_ns",
+  "env.proteus_host_io",
+]);
+for (const i of compImports) {
+  const key = `${i.module}.${i.name}`;
+  assert.ok(allowedImports.has(key), `disallowed import: ${key}`);
+}
+console.log(`  [PASS] ${compBytes.byteLength.toLocaleString()} B (${(compBytes.byteLength / 1048576).toFixed(2)} MiB), imports=${compImports.length}`);
+
+async function runCompiler(stdin) {
+  const host = createProteusHost({ stdin, maxOutputBytes: 2 * 1024 * 1024 });
+  const t0 = performance.now();
+  const inst = await WebAssembly.instantiate(compMod, host.imports);
+  host.setMemory(inst.exports.memory);
+  const rc = Number(inst.exports.proteus_main());
+  const ms = Math.round((performance.now() - t0) * 100) / 100;
+  return { rc, ms, stdout: host.getStdout(), stderr: host.getStderr() };
+}
+
+function parseOk(out) {
+  assert.ok(out.startsWith("OK\n"), `expected OK\\n prefix, got: ${out.slice(0, 120)}`);
+  const parts = out.slice(3).split("\x1f");
+  assert.equal(parts.length, 5, `expected 5 protocol fields, got ${parts.length}`);
+  const [wasmBase64, wat, lir, residual, fields] = parts;
+  const wasmBytes = Uint8Array.from(Buffer.from(wasmBase64, "base64"));
+  assert.ok(wasmBytes.byteLength > 0, "generated wasm must be non-empty");
+  assert.ok(WebAssembly.validate(wasmBytes), "generated wasm must validate");
+  return { wasmBase64, wasmBytes, wat, lir, residual, fields };
+}
+
+async function execWasmJs(wasmBytes) {
+  const m = await WebAssembly.compile(wasmBytes);
+  const h = createProteusHost({ maxOutputBytes: 64 * 1024 });
+  const inst = await WebAssembly.instantiate(m, h.imports);
+  if (inst.exports.memory) {
+    h.setMemory(inst.exports.memory);
+  }
+  const rc = Number(inst.exports.proteus_main());
+  return { rc, stdout: h.getStdout(), stderr: h.getStderr(), exports: inst.exports };
+}
+
+// [2/7] #!mode=scheme compilation & execution
+console.log("=== [2/7] #!mode=scheme compilation & execution ===");
+{
+  const r1 = await runCompiler("#!mode=scheme\n(+ 1 1)");
+  assert.equal(r1.rc, 0, r1.stdout + r1.stderr);
+  const p1 = parseOk(r1.stdout);
+  const e1 = await execWasmJs(p1.wasmBytes);
+  assert.equal(e1.rc, 2, `(+ 1 1) expected 2, got ${e1.rc}`);
+
+  const r2 = await runCompiler("#!mode=scheme\n(define (fib n) (if (<= n 1) n (+ (fib (- n 1)) (fib (- n 2))))) (fib 10)");
+  assert.equal(r2.rc, 0, r2.stdout + r2.stderr);
+  const p2 = parseOk(r2.stdout);
+  const e2 = await execWasmJs(p2.wasmBytes);
+  assert.equal(e2.rc, 55, `fib(10) expected 55, got ${e2.rc}`);
+
+  const r3 = await runCompiler("#!mode=scheme\n(display \"hi\") (display (+ 40 2)) (newline) 0");
+  assert.equal(r3.rc, 0, r3.stdout + r3.stderr);
+  const p3 = parseOk(r3.stdout);
+  const e3 = await execWasmJs(p3.wasmBytes);
+  assert.equal(e3.rc, 0);
+  assert.equal(e3.stdout, "hi42\n");
+  console.log(`  [PASS] (+ 1 1)=2 (${r1.ms}ms, ${p1.wasmBytes.byteLength}B), fib(10)=55 (${r2.ms}ms, ${p2.wasmBytes.byteLength}B), display="hi42\\n" (${r3.ms}ms)`);
+}
+
+// [3/7] #!mode=scheme define-export (0-import)
+console.log("=== [3/7] #!mode=scheme define-export (0-import) ===");
+{
+  const r = await runCompiler("#!mode=scheme\n(define-export (add2 (a i64) (b i64)) -> i64 (+ a b))");
+  assert.equal(r.rc, 0, r.stdout + r.stderr);
+  const p = parseOk(r.stdout);
+  const m = await WebAssembly.compile(p.wasmBytes);
+  assert.equal(WebAssembly.Module.imports(m).length, 0, "define-export module must have 0 imports");
+  const inst = await WebAssembly.instantiate(m, {});
+  const ctx = inst.exports.user_mod_ctx_create(4096, 100n);
+  assert.equal(inst.exports.user_mod_add2(ctx, 19n, 23n), 42n);
+  console.log(`  [PASS] 0-import user_mod_add2(19, 23) = 42 (${p.wasmBytes.byteLength} B, ${r.ms}ms)`);
+}
+
+// [4/7] #!mode=cogen live edited rule & constant folding
+console.log("=== [4/7] #!mode=cogen live Direct Cogen specialization ===");
+{
+  const r1 = await runCompiler("#!mode=cogen\n(status == 200 && latency < 50) ? 0 : (is_external == 1) ? 1 : 2");
+  assert.equal(r1.rc, 0, r1.stdout + r1.stderr);
+  const p1 = parseOk(r1.stdout);
+  assert.equal(p1.fields, "status latency is_external");
+  assert.ok(p1.residual.includes("Tower-Collapsed"), "residual must be present");
+  assert.ok(p1.wat.includes("(module"), "wat must be present");
+  const m1 = await WebAssembly.compile(p1.wasmBytes);
+  const h1 = createProteusHost();
+  const inst1 = await WebAssembly.instantiate(m1, h1.imports);
+  h1.setMemory(inst1.exports.memory);
+  const ctx1 = inst1.exports.mini_rules_ctx_create(4096, 100n);
+  assert.equal(inst1.exports.mini_rules_eval_rule(ctx1, 200n, 120n, 1n), 1n);
+  assert.equal(inst1.exports.mini_rules_eval_rule(ctx1, 200n, 10n, 1n), 0n);
+  assert.equal(inst1.exports.mini_rules_eval_rule(ctx1, 500n, 120n, 0n), 2n);
+
+  const r2 = await runCompiler("#!mode=cogen\n(10 + 32) > 40 ? 9 : 0");
+  assert.equal(r2.rc, 0, r2.stdout + r2.stderr);
+  const p2 = parseOk(r2.stdout);
+  assert.equal(p2.fields, "");
+  const m2 = await WebAssembly.compile(p2.wasmBytes);
+  const h2 = createProteusHost();
+  const inst2 = await WebAssembly.instantiate(m2, h2.imports);
+  h2.setMemory(inst2.exports.memory);
+  const ctx2 = inst2.exports.mini_rules_ctx_create(4096, 100n);
+  assert.equal(inst2.exports.mini_rules_eval_rule(ctx2), 9n);
+  console.log(`  [PASS] edited rule (${p1.wasmBytes.byteLength} B, ${r1.ms}ms) & constant fold -> 9 (${p2.wasmBytes.byteLength} B, ${r2.ms}ms)`);
+}
+
+// [5/7] Error handling & CWE-20/CWE-400 negative cases
+console.log("=== [5/7] Negative & security boundary cases (CWE-20 / CWE-400) ===");
+{
+  const eParse = await runCompiler("#!mode=cogen\n(status ==");
+  assert.equal(eParse.rc, -1);
+  assert.ok(eParse.stdout.includes("COGEN-PARSE-ERROR"), eParse.stdout);
+
+  const eMode = await runCompiler("#!mode=evil\n(+ 1 1)");
+  assert.equal(eMode.rc, -1);
+  assert.ok(eMode.stdout.includes("CWE-20"), eMode.stdout);
+
+  const eSize = await runCompiler("#!mode=scheme\n" + " ".repeat(33000) + "(+ 1 1)");
+  assert.equal(eSize.rc, -1);
+  assert.ok(eSize.stdout.includes("CWE-400"), eSize.stdout);
+
+  const eEmpty = await runCompiler("#!mode=scheme\n");
+  assert.equal(eEmpty.rc, -1);
+  assert.ok(eEmpty.stdout.includes("empty"), eEmpty.stdout);
+  console.log("  [PASS] COGEN-PARSE-ERROR, CWE-20 mode, CWE-400 size, and empty input rejected");
+}
+
+// [6/7] Preview bounding & pure in-memory zero-FS contract
+console.log("=== [6/7] Preview bounding (WAT <= 256 KiB, LIR <= 64 KiB) ===");
+{
+  const r = await runCompiler("#!mode=scheme\n(define (fib n) (if (<= n 1) n (+ (fib (- n 1)) (fib (- n 2))))) (fib 10)");
+  assert.equal(r.rc, 0);
+  const p = parseOk(r.stdout);
+  assert.ok(Buffer.byteLength(p.wat, "utf8") <= 256 * 1024, `wat exceeds 256 KiB: ${Buffer.byteLength(p.wat, "utf8")}`);
+  assert.ok(Buffer.byteLength(p.lir, "utf8") <= 64 * 1024, `lir exceeds 64 KiB: ${Buffer.byteLength(p.lir, "utf8")}`);
+  console.log(`  [PASS] wat=${Buffer.byteLength(p.wat, "utf8")} B, lir=${Buffer.byteLength(p.lir, "utf8")} B`);
+}
+
+// [7/7] Deterministic output check
+console.log("=== [7/7] Determinism check ===");
+{
+  const src = "#!mode=scheme\n(define (sq x) (* x x)) (sq 7)";
+  const a = parseOk((await runCompiler(src)).stdout);
+  const b = parseOk((await runCompiler(src)).stdout);
+  assert.equal(a.wasmBase64, b.wasmBase64, "identical input must yield byte-identical Wasm");
+  const e = await execWasmJs(a.wasmBytes);
+  assert.equal(e.rc, 49);
+  console.log(`  [PASS] deterministic Wasm output (${a.wasmBytes.byteLength} B, sq(7)=49)`);
+}
+
+console.log("PASS: test_proteus_compiler_wasm_e2e (all 7 groups verified)");
+'
+

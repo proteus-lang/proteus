@@ -1,5 +1,14 @@
 {
   "schemaVersion": "1.0",
+  "compiler": {
+    "wasm": "playground-assets/proteus-compiler.wasm",
+    "wasmBytes": 5757770,
+    "imports": [
+      "env.proteus_host_write",
+      "env.proteus_host_read",
+      "env.proteus_host_clock_ns"
+    ]
+  },
   "presets": [
     {
       "id": "scheme",
@@ -20,7 +29,7 @@
       "defaultSource": "(define (fib n)\n  (if (<= n 1)\n      n\n      (+ (fib (- n 1)) (fib (- n 2)))))\n\n(display \"1 + 1 = \")\n(display (+ 1 1))\n(newline)\n(display \"fib(10) = \")\n(display (fib 10))\n(newline)\n(fib 10)",
       "defaultInput": "",
       "defaultFuel": 100000,
-      "cliCommands": "make wasm-vm\n./bin/proteus-vm -e '(+ 1 1)'\n./bin/proteus guide --format=md --topic=dialect"
+      "cliCommands": "make wasm-vm\nmake wasm-compiler\n./bin/proteus-vm -e '(+ 1 1)'\n./bin/proteus guide --format=md --topic=dialect"
     },
     {
       "id": "mini_rules",

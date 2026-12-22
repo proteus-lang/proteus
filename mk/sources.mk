@@ -50,6 +50,61 @@ WASM_VM_SRCS = $(WASM_VM_STD_LIBS) \
                src/vm/bytecode_vm.scm \
                src/driver/vm_wasm_main.scm
 
+# Wasm32 Slim Compiler + Direct Cogen Sources (Issue #1195, PROTEUS_LIB_PROFILE=wasm-compiler)
+# Minimal non-fused compiler pipeline (~33K lines): excludes nanopass_meta, pass_manager,
+# verifier/lir_verifier, sast, sbi, dataflow, value_repr, 015_dsl_expander, fused 030_desugar
+# (replaced by separate 026..029 desugar passes), optional opt passes (050/060/080/090/100/120),
+# Axiom solvers, x86-64/AArch64/C99 backends, C99 MIR SSA/peephole passes, and src/vm/*.
+WASM_COMPILER_BASE_SRCS = src/core/helpers.scm \
+                          src/core/diagnostic.scm \
+                          src/core/primitives.scm \
+                          src/core/nanopass_meta.scm \
+                          src/core/binding.scm \
+                          src/core/scope.scm \
+                          src/core/value_repr.scm \
+                          src/workbench/frame.scm \
+                          src/workbench/value_tagging.scm \
+                          src/workbench/nan_boxing.scm \
+                          src/workbench/cogen.scm \
+                          src/core/calling_convention.scm
+
+WASM_COMPILER_FRONTEND_SRCS = src/frontends/scheme/frontend_lang.scm \
+                              src/frontends/scheme/010_library.scm \
+                              src/frontends/scheme/020_macro_expander.scm \
+                              src/frontends/scheme/025_top_level.scm \
+                              src/frontends/scheme/026_desugar_constructors.scm \
+                              src/frontends/scheme/027_desugar_conditionals.scm \
+                              src/frontends/scheme/028_desugar_bindings.scm \
+                              src/frontends/scheme/029_desugar_dynamic.scm \
+                              src/frontends/scheme/040_analysis.scm \
+                              src/frontends/scheme/070_anf.scm \
+                              src/frontends/scheme/110_closure_convert.scm
+
+WASM_COMPILER_LIR_SRCS = src/lir/lir_lang.scm \
+                         src/lir/lir_parallel_move.scm \
+                         src/lir/123_lir_closures.scm \
+                         src/lir/124_lir_call_abi.scm \
+                         src/lir/125_lir_continuation.scm \
+                         src/lir/126_lir_control.scm \
+                         src/lir/127_lir_runtime.scm \
+                         src/lir/128_lir_branch_fusion.scm \
+                         src/lir/129_lir_primitives.scm \
+                         src/lir/130_lir.scm \
+                         src/lir/131_lower_managed_dialect.scm \
+                         src/lir/131_lir_safepoint.scm
+
+WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
+                     src/driver/wasm_compiler_stubs.scm \
+                     $(WASM_COMPILER_BASE_SRCS) \
+                     $(WASM_COMPILER_FRONTEND_SRCS) \
+                     $(WASM_COMPILER_LIR_SRCS) \
+                     src/backends/common/wasm_linker.scm \
+                     src/backends/wasm/170a_wasm_stackifier.scm \
+                     src/backends/wasm/170b_wasm_isel.scm \
+                     src/backends/wasm/170_backend_wasm.scm \
+                     src/backends/wasm/170c_wasm_wat.scm \
+                     src/driver/wasm_compiler_main.scm
+
 COMPILER_BASE_CORE = src/core/helpers.scm \
                      src/core/diagnostic.scm \
                      src/core/primitives.scm \

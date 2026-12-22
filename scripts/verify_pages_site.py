@@ -294,6 +294,21 @@ def verify_playground_assets(site_root: Path) -> list[str]:
     except json.JSONDecodeError as exc:
         return [f"playground-assets/manifest.json: invalid JSON ({exc})"]
 
+    compiler = manifest.get("compiler")
+    if compiler is not None:
+        if not isinstance(compiler, dict):
+            errors.append("playground-assets/manifest.json: compiler entry must be an object")
+        else:
+            crel = compiler.get("wasm")
+            if not isinstance(crel, str) or not crel or crel.startswith("/"):
+                errors.append(f"manifest compiler: invalid relative path for 'wasm': {crel!r}")
+            else:
+                ctarget = (site_root / crel).resolve()
+                if not ctarget.is_relative_to(assets_dir):
+                    errors.append(f"manifest compiler: CWE-22 path outside playground-assets/: {crel}")
+                elif not ctarget.is_file() or ctarget.stat().st_size == 0:
+                    errors.append(f"manifest compiler: missing or empty asset '{crel}'")
+
     presets = manifest.get("presets")
     if not isinstance(presets, list) or not presets:
         return ["playground-assets/manifest.json: presets must be a non-empty list"]

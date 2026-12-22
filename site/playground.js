@@ -1,5 +1,6 @@
 const presetSelect = document.getElementById("pg-preset");
 const runBtn = document.getElementById("pg-run");
+const compileBtn = document.getElementById("pg-compile");
 const resetBtn = document.getElementById("pg-reset");
 const shareBtn = document.getElementById("pg-share");
 const shareNotice = document.getElementById("pg-share-notice");
@@ -101,6 +102,8 @@ const I18N = {
   ja: {
     ready: "待機中",
     running: "実行中...",
+    compiling: "コンパイル中...",
+    compileBtn: "Wasm へコンパイル",
     ok: "OK",
     error: "エラー",
     timeout: "タイムアウト",
@@ -123,6 +126,7 @@ const I18N = {
       "wasm-js": "proteus-vm.wasm (:wasm-js)",
       specialized: "二村射影・特化 Wasm (4,385 B)",
       live: "ライブ評価器 (31,242 B)",
+      compiled: "ライブ生成 Wasm32 (proteus-compiler.wasm)",
       "zero-import": "0-import C ABI",
     },
     share: "共有",
@@ -193,6 +197,8 @@ const I18N = {
   en: {
     ready: "Ready",
     running: "Running...",
+    compiling: "Compiling...",
+    compileBtn: "Compile → Wasm",
     ok: "OK",
     error: "Error",
     timeout: "Timeout",
@@ -215,6 +221,7 @@ const I18N = {
       "wasm-js": "proteus-vm.wasm (:wasm-js)",
       specialized: "Futamura Specialized (4,385 B)",
       live: "Live Evaluator (31,242 B)",
+      compiled: "Live Compiled Wasm32 (proteus-compiler.wasm)",
       "zero-import": "0-import C ABI",
     },
     share: "Share",
@@ -309,6 +316,9 @@ let currentWatLines = [];
 let currentWatFuncs = [];
 let watShowFull = false;
 let currentAbiText = "";
+let liveWasmBlobUrl = null;
+let liveWatBlobUrl = null;
+let lastLiveCogen = null;
 const completedTourSteps = new Set();
 
 const previewCache = new Map();
@@ -363,10 +373,22 @@ function setEnginePill(kind) {
   enginePill.textContent = t().engineLabels[kind] || kind;
 }
 
-function setRunning(running) {
+function revokeLiveBlobUrls() {
+  if (liveWasmBlobUrl) {
+    URL.revokeObjectURL(liveWasmBlobUrl);
+    liveWasmBlobUrl = null;
+  }
+  if (liveWatBlobUrl) {
+    URL.revokeObjectURL(liveWatBlobUrl);
+    liveWatBlobUrl = null;
+  }
+}
+
+function setRunning(running, statusKey) {
   runBtn.disabled = running;
+  compileBtn.disabled = running || Boolean(getCurrentPreset() && getCurrentPreset().readOnlySource);
   if (running) {
-    setStatus("running", "running");
+    setStatus("running", statusKey || "running");
   }
 }
 
@@ -392,6 +414,10 @@ function spawnWorker() {
     benchRunBtn.disabled = false;
     if (msg.type === "benchmark") {
       renderBenchmarkResult(msg);
+      return;
+    }
+    if (msg.type === "compile") {
+      renderCompileResponse(msg);
       return;
     }
     renderResponse(msg);
@@ -433,6 +459,7 @@ function copyToClipboard(text, button) {
 
 function updateDownloadLinks(preset) {
   if (!preset) return;
+  revokeLiveBlobUrls();
   let wasmRel = preset.wasm;
   let watRel = preset.wat;
   if (preset.id === "mini_rules" && !isMiniRulesCanonical(preset)) {
@@ -443,6 +470,21 @@ function updateDownloadLinks(preset) {
   dlWasmLink.setAttribute("download", basenameOf(wasmRel));
   dlWatLink.setAttribute("href", `./${watRel}`);
   dlWatLink.setAttribute("download", basenameOf(watRel));
+}
+
+function setLiveDownloadLinks(wasmBase64, watText, baseName) {
+  revokeLiveBlobUrls();
+  const bin = atob(wasmBase64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  liveWasmBlobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
+  liveWatBlobUrl = URL.createObjectURL(new Blob([watText || ""], { type: "text/plain;charset=utf-8" }));
+  dlWasmLink.setAttribute("href", liveWasmBlobUrl);
+  dlWasmLink.setAttribute("download", `${baseName}.wasm`);
+  dlWatLink.setAttribute("href", liveWatBlobUrl);
+  dlWatLink.setAttribute("download", `${baseName}.wat`);
 }
 
 function updateLineNumbers() {
@@ -762,9 +804,9 @@ async function loadPresetPreviews(preset) {
       ? preset.imports.map((name) => `  - ${name}`)
       : ["  (none — standalone 0-import Wasm32)"]),
     "",
-    "Stage 2 Worker Protocol:",
-    '  req: { id, type: "run" | "compile", preset, source, input, fuelLimit }',
-    '  res: { id, ok, stdout, stderr, result, elapsedMs, wasmBytes, imports, error }',
+    "Stage 3 Worker Protocol:",
+    '  req: { id, type: "run" | "compile" | "benchmark", preset, source, input, fuelLimit }',
+    '  res: { id, ok, stdout, stderr, result, compileMs, runMs, elapsedMs, wasmBytes, imports, exports, wat, lir, residual, error }',
   ].join("\n");
 }
 
@@ -915,6 +957,81 @@ function renderResponse(msg) {
   }
 }
 
+function renderCompileResponse(msg) {
+  const preset = getCurrentPreset();
+  badgeElapsed.textContent = `Compile ${msg.compileMs} ms · Run ${msg.runMs} ms`;
+  if (msg.wasmBytes > 0) {
+    badgeBytes.textContent = `${msg.wasmBytes.toLocaleString()} B`;
+  }
+  if (Array.isArray(msg.imports)) {
+    badgeImports.textContent = `${msg.imports.length} imports`;
+  }
+  setEnginePill("compiled");
+  if (msg.mode) {
+    modeLabel.textContent = msg.mode;
+  }
+  stdoutPre.textContent = msg.stdout || "";
+  if (msg.ok) {
+    setStatus("ok", "ok");
+    resultPre.setAttribute("data-state", "ok");
+    resultPre.textContent = msg.result || "(void)";
+    renderVerdictBanner(msg.verdict || null);
+    renderBoundsTable(null);
+
+    currentWatRelPath = "__live_compiled__";
+    currentWatLines = (msg.wat || "").split("\n");
+    currentWatFuncs = parseWatFunctions(currentWatLines);
+    watShowFull = false;
+    watToggleFullBtn.textContent = t().watShowFull;
+    populateWatFuncSelect();
+    renderWatView();
+
+    const lirBody = msg.lir || "";
+    if (msg.residual) {
+      lirPre.textContent = `=== Live Residual Scheme (Direct Cogen) ===\n${msg.residual}\n\n=== Lowered LIR ===\n${lirBody}`;
+    } else {
+      lirPre.textContent = lirBody;
+    }
+
+    const baseName = preset && preset.id === "mini_rules" ? "mini_rules_live" : "compiled";
+    setLiveDownloadLinks(msg.wasmBase64, msg.wat, baseName);
+
+    if (preset && preset.id === "mini_rules") {
+      lastLiveCogen = {
+        source: sourceArea.value,
+        wasmBase64: msg.wasmBase64,
+        fields: Array.isArray(msg.fields) ? msg.fields : [],
+        bytes: msg.wasmBytes,
+      };
+    }
+
+    const infoLines = [
+      `Mode: ${msg.mode || ""}`,
+      `Compile time: ${msg.compileMs} ms | Run time: ${msg.runMs} ms`,
+      `Generated Wasm size: ${msg.wasmBytes} bytes`,
+      ...(Array.isArray(msg.fields) && msg.fields.length > 0
+        ? [`Specialized fields: ${msg.fields.join(", ")}`]
+        : []),
+      "",
+      `Imports (${msg.imports.length}):`,
+      ...(msg.imports.length > 0
+        ? msg.imports.map((i) => `  - ${i.module}.${i.name} (${i.kind})`)
+        : ["  (none — standalone 0-import Wasm32)"]),
+      "",
+      `Exports (${msg.exports.length}):`,
+      ...msg.exports.map((e) => `  - ${e.name} (${e.kind})`),
+    ];
+    infoPre.textContent = infoLines.join("\n");
+  } else {
+    lastLiveCogen = null;
+    setStatus("error", "error");
+    resultPre.setAttribute("data-state", "error");
+    resultPre.textContent = msg.error || msg.stderr || "Compilation failed";
+    renderVerdictBanner(null);
+    renderBoundsTable(null);
+  }
+}
+
 function renderPresetOptions() {
   if (!manifest || !Array.isArray(manifest.presets)) return;
   const lang = getLang();
@@ -989,12 +1106,18 @@ function runTowerBenchmark() {
     benchSummaryEl.textContent = `Benchmark timed out after ${timeoutMs} ms (Worker restarted).`;
   }, timeoutMs);
 
-  worker.postMessage({
+  const payload = {
     id: reqId,
     type: "benchmark",
     iterations: iters,
     input: inputField.value,
-  });
+  };
+  if (lastLiveCogen && lastLiveCogen.source === sourceArea.value && lastLiveCogen.wasmBase64) {
+    payload.compiledWasmBase64 = lastLiveCogen.wasmBase64;
+    payload.compiledFields = lastLiveCogen.fields;
+    payload.source = lastLiveCogen.source;
+  }
+  worker.postMessage(payload);
 }
 
 function toBase64Url(str) {
@@ -1088,6 +1211,7 @@ function renderLocalizedUI() {
   }
 
   shareBtn.textContent = dict.share;
+  compileBtn.textContent = dict.compileBtn;
   if (lastShareNoticeKey) {
     shareNotice.hidden = false;
     shareNotice.textContent = dict[lastShareNoticeKey] || "";
@@ -1136,6 +1260,10 @@ function renderLocalizedUI() {
 
 function applyPresetDefaults(preset) {
   const readOnly = Boolean(preset.readOnlySource);
+  lastLiveCogen = null;
+  revokeLiveBlobUrls();
+  compileBtn.hidden = readOnly;
+  compileBtn.disabled = readOnly;
   sourceArea.value = preset.defaultSource || "";
   sourceArea.readOnly = readOnly;
   readOnlyPill.hidden = !readOnly;
@@ -1204,6 +1332,48 @@ function runCurrent() {
   worker.postMessage({
     id: reqId,
     type: "run",
+    preset: preset.id,
+    source: sourceArea.value,
+    input: inputField.value,
+    fuelLimit: fuel,
+  });
+}
+
+function compileCurrent() {
+  const preset = getCurrentPreset();
+  if (!preset || preset.readOnlySource) {
+    return;
+  }
+  if (!worker) {
+    spawnWorker();
+  }
+  clearPendingTimer();
+  const reqId = nextReqId;
+  nextReqId += 1;
+  activeReqId = reqId;
+  const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 0);
+  const timeoutMs = 15000;
+  stdoutPre.textContent = "";
+  resultPre.textContent = "";
+  resultPre.setAttribute("data-state", "idle");
+  setRunning(true, "compiling");
+
+  pendingTimer = window.setTimeout(() => {
+    if (activeReqId !== reqId) {
+      return;
+    }
+    activeReqId = 0;
+    spawnWorker();
+    setRunning(false);
+    setStatus("error", "timeout");
+    badgeElapsed.textContent = `>${timeoutMs} ms`;
+    resultPre.setAttribute("data-state", "error");
+    resultPre.textContent = `Compilation terminated after ${timeoutMs} ms (Web Worker restarted safely).`;
+  }, timeoutMs);
+
+  worker.postMessage({
+    id: reqId,
+    type: "compile",
     preset: preset.id,
     source: sourceArea.value,
     input: inputField.value,
@@ -1489,6 +1659,7 @@ presetSelect.addEventListener("change", () => {
 });
 
 runBtn.addEventListener("click", runCurrent);
+compileBtn.addEventListener("click", compileCurrent);
 
 resetBtn.addEventListener("click", () => {
   const preset = getCurrentPreset();
@@ -1513,6 +1684,7 @@ restoreCanonicalBtn.addEventListener("click", () => {
 });
 
 sourceArea.addEventListener("input", () => {
+  lastLiveCogen = null;
   updateLineNumbers();
   updateCursorAndParens();
   updateMiniRulesEngineState(getCurrentPreset());
@@ -1523,7 +1695,10 @@ sourceArea.addEventListener("scroll", () => {
 sourceArea.addEventListener("click", updateCursorAndParens);
 sourceArea.addEventListener("keyup", updateCursorAndParens);
 sourceArea.addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+  if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key === "Enter") {
+    event.preventDefault();
+    compileCurrent();
+  } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
     runCurrent();
   } else if (event.key === "Tab") {

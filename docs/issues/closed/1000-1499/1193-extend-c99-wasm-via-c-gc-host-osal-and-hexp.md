@@ -11,7 +11,7 @@ ID: 1193
 
 ## 1. 概要 / Summary
 
-本物の `proteus-vm`（[Issue #1194](1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md)）および Proteus コンパイラ本体（[Issue #1195](../../1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)）を WebAssembly 上で稼働させるための Stage 1 基盤として、C99 バックエンド（[160_backend_c.scm](../../../../src/backends/c/160_backend_c.scm)）および単一 TU Wasm リンカ（[wasm_linker.scm](../../../../src/backends/common/wasm_linker.scm)）の `--target=wasm-via-c` 経路を拡張した。
+本物の `proteus-vm`（[Issue #1194](1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md)）および Proteus コンパイラ本体（[Issue #1195](1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)）を WebAssembly 上で稼働させるための Stage 1 基盤として、C99 バックエンド（[160_backend_c.scm](../../../../src/backends/c/160_backend_c.scm)）および単一 TU Wasm リンカ（[wasm_linker.scm](../../../../src/backends/common/wasm_linker.scm)）の `--target=wasm-via-c` 経路を拡張した。
 
 既存の 0-import ライブラリ輸出（`--target=wasm-via-c`, `discount_rules.wasm`）との後方互換性を 100% 維持しつつ、新規モード `--target=wasm-js-via-c`（`wasm32-js-via-c` エイリアス含む）を追加し、以下 6 要素を実装・検証した。
 
@@ -35,7 +35,7 @@ ID: 1193
   - [#1188 (LIR → Wasm32 ホスト抽象化 `--target=wasm-js` ＆ WAT プレビュー出力)](1188-implement-wasm-js-host-abstraction-and-wat-preview-backend.md)（Closed）
   - [#1192 (Browser Playground Phase 2: コンテンツ拡充)](1192-expand-playground-content-tower-collapse-bench-tour-and-share.md)（Closed）
   - [#1194 (Stage 2: 本物の `proteus-vm.wasm` ビルド ＆ Playground 統合)](1194-build-real-proteus-vm-wasm-via-c-and-integrate-playground.md)（Closed・後続）
-  - [#1195 (Stage 3: 本物の `proteus-compiler.wasm` ＆ リアルタイムコンパイル)](../../1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)（Open・後続）
+  - [#1195 (Stage 3: 本物の `proteus-compiler.wasm` ＆ リアルタイムコンパイル)](1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)（Closed・後続）
   - [#1196 (Stage 4: ネイティブ Wasm32 バックエンド GC/ランタイム拡張)](../../1196-extend-native-wasm32-backend-gc-runtime-and-zero-toolchain-vm.md)（Open・後続）
 
 ---
