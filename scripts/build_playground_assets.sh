@@ -22,7 +22,7 @@ mkdir -p "$OUT_DIR"
 echo "=== [1/6] Syncing shared JS host shim ==="
 cp -f examples/export/wasm/proteus-wasm-host.js site/proteus-wasm-host.js
 
-echo "=== [2/6] Building real proteus-vm.wasm (wasm-minimal) + bounded WAT/LIR previews ==="
+echo "=== [2/6] Building proteus-vm.wasm (wasm-minimal, zero-toolchain native Wasm32) + bounded WAT/LIR previews ==="
 make wasm-vm
 cp -f build/proteus-vm.wasm "$OUT_DIR/proteus-vm.wasm"
 python3 - "$OUT_DIR/proteus-vm.wasm" "$OUT_DIR/proteus-vm.wat" <<'PY'
@@ -156,11 +156,11 @@ sec_names = {
 kind_names = {0: "func", 1: "table", 2: "memory", 3: "global"}
 
 lines = [
-    ";; Bounded structural WAT preview of proteus-vm.wasm (Issue #1194)",
+    ";; Bounded structural WAT preview of proteus-vm.wasm (Issue #1196 zero-toolchain native Wasm32)",
     f";; Binary size: {len(data):,} bytes | Defined funcs: {func_count:,} | Code section: {code_bytes:,} bytes | Data section: {data_bytes:,} bytes",
     ";; Full disassembly exceeds browser preview limits; inspect locally via:",
     ";;   llvm-objdump-18 -d build/proteus-vm.wasm",
-    ";;   ./bin/proteus build --target=wasm-js-via-c --emit-wat proteus-vm.full.wat -o build/proteus-vm.wasm build/proteus_vm_wasm_in.scm",
+    ";;   PATH=/nonexistent ./bin/proteus build --target=wasm-js --emit-wat proteus-vm.full.wat -o build/proteus-vm.wasm build/proteus_vm_wasm_in.scm",
     "(module",
     f"  ;; Sections: {', '.join(f'{sec_names.get(sid, sid)}({slen:,}B)' for sid, slen in sec_summary)}",
 ]
@@ -290,7 +290,7 @@ PATH=/nonexistent "$PROTEUS" build --target=lir \
   -o "$OUT_DIR/discount_rules.lir.txt" \
   "$TMP_DIR/discount_lir_src.scm"
 
-echo "=== [6/6] Building real proteus-compiler.wasm (wasm-compiler) ==="
+echo "=== [6/6] Building proteus-compiler.wasm (wasm-compiler, zero-toolchain native Wasm32) ==="
 make wasm-compiler
 cp -f build/proteus-compiler.wasm "$OUT_DIR/proteus-compiler.wasm"
 
@@ -346,10 +346,10 @@ manifest = {
     "presets": [
         {
             "id": "scheme",
-            "titleEn": "Real proteus-vm (R7RS)",
-            "titleJa": "本物の proteus-vm (R7RS)",
-            "descEn": "Run real proteus-vm.wasm (wasm-minimal via --target=wasm-js-via-c): bytecode compiler, VM, syntax-rules, define-library, full numeric tower, copying GC (128 MiB cap), and deterministic fuel isolation.",
-            "descJa": "本物の proteus-vm.wasm（--target=wasm-js-via-c / wasm-minimal）上でバイトコードコンパイラ・VM・syntax-rules・define-library・数値タワー・コピー GC（上限 128 MiB）・Fuel 隔離を実行できます。",
+            "titleEn": "proteus-vm (R7RS)",
+            "titleJa": "proteus-vm (R7RS)",
+            "descEn": "Run proteus-vm.wasm (wasm-minimal, zero-toolchain native --target=wasm-js): bytecode compiler, VM, syntax-rules, define-library, full numeric tower, copying GC (128 MiB cap), and deterministic fuel isolation.",
+            "descJa": "proteus-vm.wasm（ゼロツールチェーン --target=wasm-js / wasm-minimal）上でバイトコードコンパイラ・VM・syntax-rules・define-library・数値タワー・コピー GC（上限 128 MiB）・Fuel 隔離を実行できます。",
             "wasm": "playground-assets/proteus-vm.wasm",
             "wat": "playground-assets/proteus-vm.wat",
             "lir": "playground-assets/proteus-vm.lir.txt",
@@ -389,8 +389,8 @@ manifest = {
             "id": "discount",
             "titleEn": "Export & Bounds (0-import)",
             "titleJa": "輸出 & 境界検査 (0-import)",
-            "descEn": "Pre-compiled standalone 0-import Wasm32 library (5,861 B) with auto-generated C99 ABI header and memory/fuel boundary checks — change the inputs below to test.",
-            "descJa": "事前コンパイル済みの完全 0-import Wasm32 ライブラリ (5,861 B) と自動生成 C99 ABI ヘッダ・境界検査の実証です。下の入力値を変更して実行してください。",
+            "descEn": f"Pre-compiled standalone 0-import Wasm32 library ({(out / 'discount_rules.wasm').stat().st_size:,} B) with auto-generated C99 ABI header and memory/fuel boundary checks — change the inputs below to test.",
+            "descJa": f"事前コンパイル済みの完全 0-import Wasm32 ライブラリ ({(out / 'discount_rules.wasm').stat().st_size:,} B) と自動生成 C99 ABI ヘッダ・境界検査の実証です。下の入力値を変更して実行してください。",
             "header": "playground-assets/discount_rules.h",
             "readOnlySource": True,
             "wasm": "playground-assets/discount_rules.wasm",

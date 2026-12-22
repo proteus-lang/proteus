@@ -34,35 +34,59 @@
 (define *wasm-g-heap-used*    19) ; i32
 (define *wasm-g-values-count* 20) ; i64
 (define *wasm-g-f0-base*      21) ; 21..36: f64 %f0..%f15
-(define *wasm-g-user-base*    37) ; program %global-ref / %global-set! vars
+(define *wasm-g-from-space*   37) ; i64 GC from-space base
+(define *wasm-g-to-space*     38) ; i64 GC to-space base
+(define *wasm-g-semi-size*    39) ; i64 GC semi-space size in bytes
+(define *wasm-g-to-free*      40) ; i64 GC Cheney free cursor
+(define *wasm-g-handler-chain* 41) ; i64 cooperative exception handler chain head
+(define *wasm-g-exn-val*      42) ; i64 active raised exception value
+(define *wasm-g-exn-active*   43) ; i32 1 when unwinding an active exception
+(define *wasm-g-gc-limit*     44) ; i64 GC soft limit (from_space + semi_size - headroom)
+(define *wasm-g-user-base*    45) ; program %global-ref / %global-set! vars
 
 ;; Standard per-function scratch locals
-(define *wasm-loc-pc*  0) ; i32
-(define *wasm-loc-p0*  1) ; i32
-(define *wasm-loc-t0*  2) ; i64
-(define *wasm-loc-t1*  3) ; i64
-(define *wasm-loc-ft0* 4) ; f64
+(define *wasm-loc-pc*       0) ; i32
+(define *wasm-loc-p0*       1) ; i32
+(define *wasm-loc-t0*       2) ; i64
+(define *wasm-loc-t1*       3) ; i64
+(define *wasm-loc-entry-sp* 4) ; i64
+(define *wasm-loc-ft0*      5) ; f64
 
-;; Memory layout constants (initial 32 pages = 2,097,152 bytes)
-(define *wasm-stack-top*         64512)   ; 0x0FC00
-;; :wasm-js I/O scratch buffers sit strictly between stack_top (0x0FC00) and values_buf (0x10000)
-(define *wasm-io-out-buf*        64512)   ; 0x0FC00 (512 bytes stdout buffer)
-(define *wasm-io-out-cap*        512)
-(define *wasm-io-err-buf*        65024)   ; 0x0FE00 (256 bytes stderr buffer)
-(define *wasm-io-err-cap*        256)
-(define *wasm-io-read-byte*      65280)   ; 0x0FF00 (1 byte read scratch)
-(define *wasm-io-peek-byte*      65284)   ; 0x0FF04 (1 byte peek buffer)
-(define *wasm-io-has-peek*       65288)   ; 0x0FF08 (1 byte flag: 0|1)
-(define *wasm-io-out-len*        65292)   ; 0x0FF0C (i32 stdout buffered length)
-(define *wasm-io-err-len*        65296)   ; 0x0FF10 (i32 stderr buffered length)
-(define *wasm-values-buf-addr*   65536)   ; 0x10000 (512 bytes)
-(define *wasm-rodata-start*      66048)   ; 0x10200
-(define *wasm-rodata-limit*      131072)  ; 0x20000
-(define *wasm-heap-base*         131072)  ; 0x20000 (256 KB proteus_wasm_heap)
-(define *wasm-heap-size*         262144)  ; 0x40000
-(define *wasm-scheme-heap-base*  393216)  ; 0x60000
-(define *wasm-initial-pages*     32)      ; 32 * 64KB = 2 MB
-(define *wasm-scheme-heap-limit* 2097152) ; 0x200000
+;; Dynamic linear memory layout (Issue #1196):
+;;   0x00000..0x01000 (4 KiB):   NULL guard region
+;;   0x01000..0x41000 (256 KiB): virtual stack (grows down from 0x41000)
+;;   0x41000..0x42000 (4 KiB):   I/O scratch, values_buf, runtime metadata buffers
+;;   0x42000..rodata_end:        variable .rodata (up to 16 MiB, CWE-400 cap)
+;;   align64k(rodata_end)..:     C ABI heap (256 KiB) / dynamic GC semi-spaces
+(define *wasm-stack-guard*        4096)      ; 0x01000
+(define *wasm-stack-top*          266240)    ; 0x41000 (256 KiB stack)
+(define *wasm-io-out-buf*         266240)    ; 0x41000 (512 bytes stdout buffer)
+(define *wasm-io-out-cap*         512)
+(define *wasm-io-err-buf*         266752)    ; 0x41200 (256 bytes stderr buffer)
+(define *wasm-io-err-cap*         256)
+(define *wasm-io-read-byte*       267008)    ; 0x41300 (1 byte read scratch)
+(define *wasm-io-peek-byte*       267012)    ; 0x41304 (1 byte peek buffer)
+(define *wasm-io-has-peek*        267016)    ; 0x41308 (1 byte flag: 0|1)
+(define *wasm-io-out-len*         267020)    ; 0x4130C (i32 stdout buffered length)
+(define *wasm-io-err-len*         267024)    ; 0x41310 (i32 stderr buffered length)
+(define *wasm-values-buf-addr*    267264)    ; 0x41400 (512 bytes, 64 * i64)
+(define *wasm-rt-gc-state*        267776)    ; 0x41600 (256 bytes, 32 * i64)
+(define *wasm-rt-safepoint-flag*  268032)    ; 0x41700 (8 bytes)
+(define *wasm-rt-environ*         268040)    ; 0x41708 (24 bytes)
+(define *wasm-rt-symtab-bounds*   268064)    ; 0x41720 (16 bytes: [ptr, count])
+(define *wasm-rt-hexp-bounds*     268080)    ; 0x41730 (16 bytes: [ptr, count])
+(define *wasm-rt-hexp-table*      268096)    ; 0x41740 (8 bytes)
+(define *wasm-rt-heap-limit*      268104)    ; 0x41748 (8 bytes)
+(define *wasm-rt-stackmap-table*  268112)    ; 0x41750 (8 bytes)
+(define *wasm-rt-initial-heap*    268120)    ; 0x41758 (8 bytes)
+(define *wasm-rodata-start*       270336)    ; 0x42000
+(define *wasm-rodata-limit*       16777216)  ; 16 MiB CWE-400 cap
+(define *wasm-heap-size*          262144)    ; 256 KiB C ABI proteus_wasm_heap
+(define *wasm-initial-pages*      32)        ; minimum 2 MiB
+(define *wasm-max-heap-bytes*     134217728) ; 128 MiB CWE-400/787 cap
+(define *wasm-max-heap-pages*     2048)      ; 128 MiB / 65536
+(define *wasm-gc-semi-init-bytes* 4194304)   ; 4 MiB default semi-space (64 pages)
+(define *wasm-gc-headroom-bytes*  1048576)   ; 1 MiB margin past %hlim for var-size allocs
 
 ;; Helper function slot indices inside ctx helper-fns vector
 (define *wasm-h-trap*         0)
@@ -82,19 +106,27 @@
 (define *wasm-h-write-string* 14)
 (define *wasm-h-read-char*    15)
 (define *wasm-h-peek-char*    16)
+(define *wasm-h-syscall*      17)
+(define *wasm-h-grow-pages*   18)
+(define *wasm-h-gc-init*      19)
+(define *wasm-h-copy-if-heap* 20)
+(define *wasm-h-gc-collect*   21)
 
 ;; Common type indices in module Type Section
-(define *wasm-ty-v->v*     0) ; () -> ()
-(define *wasm-ty-v->i64*   1) ; () -> i64
-(define *wasm-ty-i32->i32* 2) ; (i32) -> i32
-(define *wasm-ty-v->i32*   3) ; () -> i32
-(define *wasm-ty-i32i64->i32* 4) ; (i32, i64) -> i32
+(define *wasm-ty-v->v*          0)  ; () -> ()
+(define *wasm-ty-v->i64*        1)  ; () -> i64
+(define *wasm-ty-i32->i32*      2)  ; (i32) -> i32
+(define *wasm-ty-v->i32*        3)  ; () -> i32
+(define *wasm-ty-i32i64->i32*   4)  ; (i32, i64) -> i32
 (define *wasm-ty-i32i32i64->i32* 5) ; (i32, i32, i64) -> i32
-(define *wasm-ty-i32->v*   6) ; (i32) -> ()
-(define *wasm-ty-3i32->v*  7) ; (i32, i32, i32) -> ()
-(define *wasm-ty-2i64->i64* 8) ; (i64, i64) -> i64
-(define *wasm-ty-3i32->i32* 9) ; (i32, i32, i32) -> i32 (:wasm-js only)
-(define *wasm-ty-4i32->i32* 10) ; (i32, i32, i32, i32) -> i32 (:wasm-js only)
+(define *wasm-ty-i32->v*        6)  ; (i32) -> ()
+(define *wasm-ty-3i32->v*       7)  ; (i32, i32, i32) -> ()
+(define *wasm-ty-2i64->i64*     8)  ; (i64, i64) -> i64
+(define *wasm-ty-3i32->i32*     9)  ; (i32, i32, i32) -> i32 (:wasm-js only)
+(define *wasm-ty-4i32->i32*     10) ; (i32, i32, i32, i32) -> i32 (:wasm-js only)
+(define *wasm-ty-4i64->i64*     11) ; (i64, i64, i64, i64) -> i64 (:wasm-js only)
+(define *wasm-ty-i64->i64*      12) ; (i64) -> i64 (GC copy_if_heap)
+(define *wasm-ty-i64->v*        13) ; (i64) -> () (GC collect)
 
 ;;; -----------------------------------------------------------------------
 ;;; 2. Register & Context Helpers
@@ -157,39 +189,63 @@
      (%wasm-reg->global-idx (cadr reg)))
     (else #f)))
 
-;; ctx vector:
-;;  0: fn-idx-map    ((sanitized-lbl . func-idx) ...)
-;;  1: fn-table-map  ((sanitized-lbl . table-idx) ...)
-;;  2: gvar-idx-map  ((mangled-var . global-idx) ...)
-;;  3: data-addr-map ((sanitized-lbl . addr-i32) ...)
-;;  4: helper-fns    (vector trap memcpy alloc-bump add-ovf sub-ovf mul-ovf)
-;;  5: label->idx    ((lbl . bb-idx) ...)
-;;  6: label->params ((lbl . params) ...)
-;;  7: return-mode   'void | 'i64-ret
-;;  8: fn-syms       list of LIR function raw symbols
-;;  9: data-syms     list of LIR data raw symbols
-;; 10: host-mode     'standalone | 'wasm-js
+;; O(1) string-keyed hash table (1024 buckets) for large modules (Issue #1196)
+(define (%wasm-str-hash s)
+  (let ((n (string-length s)))
+    (let loop ((i 0) (h 0))
+      (if (>= i n)
+          (modulo h 1024)
+          (loop (+ i 1)
+                (modulo (+ (* h 31) (char->integer (string-ref s i))) 1048576))))))
 
-(define (%wasm-make-ctx fn-idx-map fn-table-map gvar-idx-map data-addr-map helper-fns
-                        label->idx label->params return-mode fn-syms data-syms host-mode)
-  (vector fn-idx-map fn-table-map gvar-idx-map data-addr-map helper-fns
-          label->idx label->params return-mode fn-syms data-syms host-mode))
+(define (%wasm-ht-make)
+  (make-vector 1024 '()))
+
+(define (%wasm-ht-set! ht k v)
+  (let* ((idx (%wasm-str-hash k))
+         (b (vector-ref ht idx)))
+    (vector-set! ht idx (cons (cons k v) b))))
+
+(define (%wasm-ht-get ht k)
+  (let ((hit (assoc k (vector-ref ht (%wasm-str-hash k)))))
+    (if hit (cdr hit) #f)))
+
+;; ctx vector (length 16):
+;;  0: fn-idx-ht       hash table (sanitized-lbl -> func-idx)
+;;  1: fn-table-ht     hash table (sanitized-lbl -> table-idx)
+;;  2: gvar-idx-ht     hash table (mangled-var -> global-idx)
+;;  3: data-addr-ht    hash table (sanitized-lbl -> addr-i32)
+;;  4: helper-fns      vector of helper func indices
+;;  5: label->idx      ((lbl . bb-idx) ...)
+;;  6: label->params   ((lbl . params) ...)
+;;  7: return-mode     'void | 'i64-ret
+;;  8: fn-syms         list of LIR function raw symbols
+;;  9: data-syms       list of LIR data raw symbols
+;; 10: host-mode       'standalone | 'wasm-js
+;; 11: gc-enabled?     boolean
+;; 12: has-exn?        boolean (module uses %push-handler or %raise)
+;; 13: fn-has-handlers boolean (current function uses %push-handler)
+;; 14: frame-size      non-negative integer frame size for GC root scan
+;; 15: is-gc-helper?   boolean
+
+(define (%wasm-make-ctx fn-idx-ht fn-table-ht gvar-idx-ht data-addr-ht helper-fns
+                        label->idx label->params return-mode fn-syms data-syms host-mode
+                        gc-enabled? has-exn? fn-has-handlers? frame-size is-gc-helper?)
+  (vector fn-idx-ht fn-table-ht gvar-idx-ht data-addr-ht helper-fns
+          label->idx label->params return-mode fn-syms data-syms host-mode
+          gc-enabled? has-exn? fn-has-handlers? frame-size is-gc-helper?))
 
 (define (%wasm-ctx-fn-idx ctx sname)
-  (let ((hit (assoc sname (vector-ref ctx 0))))
-    (if hit (cdr hit) #f)))
+  (%wasm-ht-get (vector-ref ctx 0) sname))
 
 (define (%wasm-ctx-fn-table ctx sname)
-  (let ((hit (assoc sname (vector-ref ctx 1))))
-    (if hit (cdr hit) #f)))
+  (%wasm-ht-get (vector-ref ctx 1) sname))
 
 (define (%wasm-ctx-gvar-idx ctx mname)
-  (let ((hit (assoc mname (vector-ref ctx 2))))
-    (if hit (cdr hit) #f)))
+  (%wasm-ht-get (vector-ref ctx 2) mname))
 
 (define (%wasm-ctx-data-addr ctx sname)
-  (let ((hit (assoc sname (vector-ref ctx 3))))
-    (if hit (cdr hit) #f)))
+  (%wasm-ht-get (vector-ref ctx 3) sname))
 
 (define (%wasm-ctx-helper ctx slot)
   (vector-ref (vector-ref ctx 4) slot))
@@ -206,6 +262,15 @@
 (define (%wasm-ctx-fn-syms ctx) (vector-ref ctx 8))
 (define (%wasm-ctx-data-syms ctx) (vector-ref ctx 9))
 (define (%wasm-ctx-host-mode ctx) (vector-ref ctx 10))
+(define (%wasm-ctx-gc-enabled? ctx) (vector-ref ctx 11))
+(define (%wasm-ctx-has-exn? ctx) (vector-ref ctx 12))
+(define (%wasm-ctx-fn-has-handlers? ctx) (vector-ref ctx 13))
+(define (%wasm-ctx-frame-size ctx) (vector-ref ctx 14))
+(define (%wasm-ctx-is-gc-helper? ctx) (vector-ref ctx 15))
+(define (%wasm-ctx-gc-collect-fidx ctx)
+  (if (vector-ref ctx 11)
+      (vector-ref (vector-ref ctx 4) *wasm-h-gc-collect*)
+      #f))
 
 (define (%wasm-lbl-key lbl)
   (c-sanitize-label lbl))
@@ -485,6 +550,59 @@
         (%wasm-emit-i64-const! buf delta)
         (%wasm-buf-u8! buf #x7C) ; i64.add
         (%wasm-emit-gset! buf *wasm-g-sp*))))
+
+(define (%wasm-emit-exn-unwind-check! buf ctx dispatch-depth extra-depth)
+  (if (%wasm-ctx-has-exn? ctx)
+      (begin
+        (%wasm-emit-gget! buf *wasm-g-exn-active*)
+        (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40) ; if (exn_active != 0)
+        (if (and (%wasm-ctx-fn-has-handlers? ctx) dispatch-depth)
+            (begin
+              ;; Check if top handler belongs to this frame (chain != 0 && *(chain+8) == entry_sp)
+              (%wasm-emit-gget! buf *wasm-g-handler-chain*)
+              (%wasm-emit-i64-const! buf 0)
+              (%wasm-buf-u8! buf #x52) ; i64.ne
+              (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+              (%wasm-emit-gget! buf *wasm-g-handler-chain*)
+              (%wasm-buf-u8! buf #xA7) ; i32.wrap_i64
+              (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x08) ; i64.load offset=8
+              (%wasm-emit-lget! buf *wasm-loc-entry-sp*)
+              (%wasm-buf-u8! buf #x51) ; i64.eq
+              (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+              ;; Restore frame and dispatch to catch basic block
+              (%wasm-emit-gget! buf *wasm-g-handler-chain*)
+              (%wasm-emit-lset! buf *wasm-loc-t0*)
+              (%wasm-emit-lget! buf *wasm-loc-entry-sp*)
+              (%wasm-emit-gset! buf *wasm-g-sp*)
+              (%wasm-emit-gget! buf *wasm-g-exn-val*)
+              (%wasm-emit-gset! buf *wasm-g-arg0*)
+              (%wasm-emit-lget! buf *wasm-loc-t0*)
+              (%wasm-buf-u8! buf #xA7)
+              (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x20) ; i64.load offset=32 (handler closure)
+              (%wasm-emit-lset! buf *wasm-loc-t1*)
+              (%wasm-emit-lget! buf *wasm-loc-t1*)
+              (%wasm-emit-gset! buf *wasm-g-ret*)
+              (%wasm-emit-lget! buf *wasm-loc-t1*)
+              (%wasm-emit-gset! buf *wasm-g-tmp0*)
+              (%wasm-emit-lget! buf *wasm-loc-t0*)
+              (%wasm-buf-u8! buf #xA7)
+              (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00) ; i64.load offset=0 (prev chain)
+              (%wasm-emit-gset! buf *wasm-g-handler-chain*)
+              (%wasm-emit-i32-const! buf 0)
+              (%wasm-emit-gset! buf *wasm-g-exn-active*)
+              (%wasm-emit-lget! buf *wasm-loc-t0*)
+              (%wasm-buf-u8! buf #xA7)
+              (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x18) ; i64.load offset=24 (catch bb-idx)
+              (%wasm-buf-u8! buf #xA7) ; i32.wrap_i64
+              (%wasm-emit-lset! buf *wasm-loc-pc*)
+              (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf (+ dispatch-depth (+ extra-depth 3)))
+              (%wasm-buf-u8! buf #x0B)
+              (%wasm-buf-u8! buf #x0B)))
+        ;; Otherwise unwind out to caller
+        (if (eq? (%wasm-ctx-return-mode ctx) 'i64-ret)
+            (%wasm-emit-i64-const! buf 0))
+        (%wasm-buf-u8! buf #x0F)
+        (%wasm-buf-u8! buf #x0B))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 4. Main LIR Instruction Emitter
@@ -1125,7 +1243,8 @@
          (%wasm-emit-gset! buf *wasm-g-tmp0*)
          (%wasm-emit-sp-adjust! buf (- 0 (+ frame-shift 8)))
          (%wasm-emit-call! buf fidx)
-         (%wasm-emit-sp-adjust! buf (+ frame-shift 8))))
+         (%wasm-emit-sp-adjust! buf (+ frame-shift 8))
+         (%wasm-emit-exn-unwind-check! buf ctx dispatch-depth extra-depth)))
 
       ((%call-indirect)
        (let ((target-reg (cadr inst))
@@ -1139,7 +1258,8 @@
          (%wasm-emit-read-opnd! buf target-reg)
          (%wasm-buf-u8! buf #xA7)
          (%wasm-emit-call-indirect-v! buf)
-         (%wasm-emit-sp-adjust! buf (+ frame-shift 8))))
+         (%wasm-emit-sp-adjust! buf (+ frame-shift 8))
+         (%wasm-emit-exn-unwind-check! buf ctx dispatch-depth extra-depth)))
 
       ((%call-closure)
        (let ((frame-shift (cadr inst)))
@@ -1150,7 +1270,8 @@
          (%wasm-emit-gget! buf *wasm-g-tmp1*)
          (%wasm-buf-u8! buf #xA7)
          (%wasm-emit-call-indirect-v! buf)
-         (%wasm-emit-sp-adjust! buf (+ frame-shift 8))))
+         (%wasm-emit-sp-adjust! buf (+ frame-shift 8))
+         (%wasm-emit-exn-unwind-check! buf ctx dispatch-depth extra-depth)))
 
       ;; Multi-values
       ((%set-values-count)
@@ -1179,6 +1300,15 @@
          (%wasm-emit-addr-offset-i32! buf '%tmp0 -1)
          (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
          (%wasm-emit-gset! buf *wasm-g-tmp1*)
+         ;; For single-value returns (values_count == 1), value lives in %ret, not values_buf[0]
+         (%wasm-emit-gget! buf *wasm-g-values-count*)
+         (%wasm-emit-i64-const! buf 1)
+         (%wasm-buf-u8! buf #x51) ; i64.eq
+         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+         (%wasm-emit-i32-const! buf *wasm-values-buf-addr*)
+         (%wasm-emit-gget! buf *wasm-g-ret*)
+         (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+         (%wasm-buf-u8! buf #x0B)
          ;; Copy values_count entries from values_buf into stack slots
          (%wasm-emit-i64-const! buf 0)
          (%wasm-emit-lset! buf *wasm-loc-t0*)
@@ -1232,7 +1362,8 @@
          (%wasm-emit-call-indirect-v! buf)
          (%wasm-emit-sp-adjust! buf (+ frame-shift 8))
          (%wasm-emit-i64-const! buf 1)
-         (%wasm-emit-gset! buf *wasm-g-values-count*)))
+         (%wasm-emit-gset! buf *wasm-g-values-count*)
+         (%wasm-emit-exn-unwind-check! buf ctx dispatch-depth extra-depth)))
 
       ;; Host-abstracted runtime I/O & minimal POSIX syscall virtualization (:wasm-js)
       ((%c-call %call-foreign)
@@ -1271,88 +1402,75 @@
                                 ((3) *wasm-g-arg2*)
                                 (else *wasm-g-tmp0*))))
                        (%wasm-emit-gget! buf g))))))
-         ;; t0 = raw syscall number
          (load-arg! 0)
-         (%wasm-emit-lset! buf *wasm-loc-t0*)
-         ;; nr == 0 (read): env.proteus_host_read(fd, ptr, len)
-         (%wasm-emit-lget! buf *wasm-loc-t0*)
-         (%wasm-emit-i64-const! buf 0)
-         (%wasm-buf-u8! buf #x51) ; i64.eq
-         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
-         (load-arg! 1) (%wasm-buf-u8! buf #xA7)
-         (load-arg! 2) (%wasm-buf-u8! buf #xA7)
-         (load-arg! 3) (%wasm-buf-u8! buf #xA7)
-         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-host-read*))
-         (%wasm-buf-u8! buf #xAC) ; i64.extend_i32_s
-         (%wasm-emit-gset! buf *wasm-g-ret*)
-         (%wasm-buf-u8! buf #x05)
-         ;; nr == 1 (write): env.proteus_host_write(fd, ptr, len)
-         (%wasm-emit-lget! buf *wasm-loc-t0*)
-         (%wasm-emit-i64-const! buf 1)
-         (%wasm-buf-u8! buf #x51)
-         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
-         (load-arg! 1) (%wasm-buf-u8! buf #xA7)
-         (load-arg! 2) (%wasm-buf-u8! buf #xA7)
-         (load-arg! 3) (%wasm-buf-u8! buf #xA7)
-         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-host-write*))
-         (%wasm-buf-u8! buf #xAC)
-         (%wasm-emit-gset! buf *wasm-g-ret*)
-         (%wasm-buf-u8! buf #x05)
-         ;; nr == 60 (exit) || nr == 231 (exit_group): flush then trap
-         (%wasm-emit-lget! buf *wasm-loc-t0*)
-         (%wasm-emit-i64-const! buf 60)
-         (%wasm-buf-u8! buf #x51)
-         (%wasm-emit-lget! buf *wasm-loc-t0*)
-         (%wasm-emit-i64-const! buf 231)
-         (%wasm-buf-u8! buf #x51)
-         (%wasm-buf-u8! buf #x72) ; i32.or
-         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
-         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-flush*))
-         (%wasm-buf-u8! buf #x00) ; unreachable
-         (%wasm-buf-u8! buf #x05)
-         ;; nr == 228 (clock_gettime): write timespec { sec: i64, nsec: i64 } at a2
-         (%wasm-emit-lget! buf *wasm-loc-t0*)
-         (%wasm-emit-i64-const! buf 228)
-         (%wasm-buf-u8! buf #x51)
-         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
-         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-host-clock*))
-         (%wasm-emit-lset! buf *wasm-loc-t1*)
+         (load-arg! 1)
          (load-arg! 2)
-         (%wasm-buf-u8! buf #xA7)
-         (%wasm-emit-lset! buf *wasm-loc-p0*)
-         (%wasm-emit-lget! buf *wasm-loc-p0*)
-         (%wasm-buf-u8! buf #x45) ; i32.eqz
-         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
-         (%wasm-emit-i64-const! buf -14) ; -EFAULT
-         (%wasm-emit-gset! buf *wasm-g-ret*)
-         (%wasm-buf-u8! buf #x05)
-         (%wasm-emit-lget! buf *wasm-loc-p0*)
-         (%wasm-emit-lget! buf *wasm-loc-t1*)
-         (%wasm-emit-i64-const! buf 1000000000)
-         (%wasm-buf-u8! buf #x80) ; i64.div_u
-         (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
-         (%wasm-emit-lget! buf *wasm-loc-p0*)
-         (%wasm-emit-i32-const! buf 8)
-         (%wasm-buf-u8! buf #x6A)
-         (%wasm-emit-lget! buf *wasm-loc-t1*)
-         (%wasm-emit-i64-const! buf 1000000000)
-         (%wasm-buf-u8! buf #x82) ; i64.rem_u
-         (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
-         (%wasm-emit-i64-const! buf 0)
-         (%wasm-emit-gset! buf *wasm-g-ret*)
-         (%wasm-buf-u8! buf #x0B)
-         (%wasm-buf-u8! buf #x05)
-         ;; Unsupported syscall number: Fail-Closed unreachable trap
-         (%wasm-buf-u8! buf #x00)
-         (%wasm-buf-u8! buf #x0B)
-         (%wasm-buf-u8! buf #x0B)
-         (%wasm-buf-u8! buf #x0B)
-         (%wasm-buf-u8! buf #x0B)))
+         (load-arg! 3)
+         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-syscall*))
+         (%wasm-emit-gset! buf *wasm-g-ret*)))
 
-      ;; Exception / continuation stubs under freestanding Wasm
-      ((%push-handler %pop-handler) #f)
-      ((%raise %capture-cc)
-       (%wasm-buf-u8! buf #x00)) ; unreachable (trap)
+      ;; Cooperative Wasm32 MVP exception handling (no setjmp/EH proposal)
+      ((%push-handler)
+       (if (%wasm-ctx-has-exn? ctx)
+           (let* ((catch-lbl (cadr inst))
+                  (frame-si (caddr inst))
+                  (handler-si (cadddr inst))
+                  (catch-idx (%wasm-ctx-lbl-idx ctx catch-lbl)))
+             (if (not catch-idx)
+                 (error "wasm-backend: unresolved %push-handler catch label" catch-lbl))
+             ;; t0 = sp + frame-si
+             (%wasm-emit-gget! buf *wasm-g-sp*)
+             (%wasm-emit-i64-const! buf frame-si)
+             (%wasm-buf-u8! buf #x7C)
+             (%wasm-emit-lset! buf *wasm-loc-t0*)
+             ;; [t0 + 0] = prev handler_chain
+             (%wasm-emit-lget! buf *wasm-loc-t0*) (%wasm-buf-u8! buf #xA7)
+             (%wasm-emit-gget! buf *wasm-g-handler-chain*)
+             (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+             ;; [t0 + 8] = entry_sp
+             (%wasm-emit-lget! buf *wasm-loc-t0*) (%wasm-buf-u8! buf #xA7)
+             (%wasm-emit-lget! buf *wasm-loc-entry-sp*)
+             (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x08)
+             ;; [t0 + 24] = catch basic block index
+             (%wasm-emit-lget! buf *wasm-loc-t0*) (%wasm-buf-u8! buf #xA7)
+             (%wasm-emit-i64-const! buf catch-idx)
+             (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x18)
+             ;; [t0 + 32] = handler closure *(sp + handler-si)
+             (%wasm-emit-lget! buf *wasm-loc-t0*) (%wasm-buf-u8! buf #xA7)
+             (%wasm-emit-addr-offset-i32! buf '%sp handler-si)
+             (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+             (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x20)
+             ;; handler_chain = t0
+             (%wasm-emit-lget! buf *wasm-loc-t0*)
+             (%wasm-emit-gset! buf *wasm-g-handler-chain*))))
+
+      ((%pop-handler)
+       (if (%wasm-ctx-has-exn? ctx)
+           (let ((frame-si (cadr inst)))
+             (%wasm-emit-addr-offset-i32! buf '%sp frame-si)
+             (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+             (%wasm-emit-gset! buf *wasm-g-handler-chain*))))
+
+      ((%raise)
+       (if (%wasm-ctx-has-exn? ctx)
+           (begin
+             ;; Unhandled exception -> trap
+             (%wasm-emit-gget! buf *wasm-g-handler-chain*)
+             (%wasm-emit-i64-const! buf 0)
+             (%wasm-buf-u8! buf #x51) ; i64.eq
+             (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+             (%wasm-buf-u8! buf #x00) ; unreachable
+             (%wasm-buf-u8! buf #x0B)
+             (%wasm-emit-gget! buf *wasm-g-ret*)
+             (%wasm-emit-gset! buf *wasm-g-exn-val*)
+             (%wasm-emit-i32-const! buf 1)
+             (%wasm-emit-gset! buf *wasm-g-exn-active*)
+             (%wasm-emit-exn-unwind-check! buf ctx dispatch-depth extra-depth)
+             (%wasm-buf-u8! buf #x00))
+           (%wasm-buf-u8! buf #x00)))
+
+      ((%capture-cc)
+       (%wasm-buf-u8! buf #x00)) ; unreachable (call/cc not supported in Wasm32 MVP)
 
       ;; Explicit fail-closed rejection for host-only or unsupported opcodes
       (else

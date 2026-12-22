@@ -12,7 +12,7 @@
   (type (;10;) (func (param i32 i32 i32) (result i64)))
   (type (;11;) (func (param i32 i32 i32 i32 i32 i32) (result i32)))
   (table (;0;) 44 funcref)
-  (memory (;0;) 32)
+  (memory (;0;) 35)
   (global (;0;) (mut i64) (i64.const 0))
   (global (;1;) (mut i64) (i64.const 0))
   (global (;2;) (mut i64) (i64.const 0))
@@ -28,7 +28,7 @@
   (global (;12;) (mut i64) (i64.const 0))
   (global (;13;) (mut i64) (i64.const 0))
   (global (;14;) (mut i64) (i64.const 0))
-  (global (;15;) (mut i64) (i64.const 64512))
+  (global (;15;) (mut i64) (i64.const 266240))
   (global (;16;) (mut i64) (i64.const 0))
   (global (;17;) (mut i64) (i64.const 0))
   (global (;18;) (mut i32) (i32.const 0))
@@ -51,6 +51,14 @@
   (global (;35;) (mut f64) (f64.const 0.0))
   (global (;36;) (mut f64) (f64.const 0.0))
   (global (;37;) (mut i64) (i64.const 0))
+  (global (;38;) (mut i64) (i64.const 0))
+  (global (;39;) (mut i64) (i64.const 0))
+  (global (;40;) (mut i64) (i64.const 0))
+  (global (;41;) (mut i64) (i64.const 0))
+  (global (;42;) (mut i64) (i64.const 0))
+  (global (;43;) (mut i32) (i32.const 0))
+  (global (;44;) (mut i64) (i64.const 0))
+  (global (;45;) (mut i64) (i64.const 0))
   (export "memory" (memory 0))
   (export "discount_wasm_alloc" (func 50))
   (export "discount_wasm_reset" (func 51))
@@ -95,8 +103,6 @@
   )
   (func (;2;) (type 8)
     (local i64 i64 i64)
-    global.get 11
-    local.set 2
     local.get 0
     i64.const 7
     i64.add
@@ -109,6 +115,8 @@
     if
       unreachable
     end
+    global.get 11
+    local.set 2
     local.get 2
     local.get 3
     i64.add
@@ -214,7 +222,7 @@
   )
   (func (;6;) (type 0)
     (local i32 i32)
-    (local i64 i64)
+    (local i64 i64 i64)
     (local f64)
     i32.const 0
     local.set 0
@@ -886,7 +894,7 @@
   )
   (func (;7;) (type 0)
     (local i32 i32)
-    (local i64 i64)
+    (local i64 i64 i64)
     (local f64)
     i32.const 0
     local.set 0
@@ -1375,7 +1383,7 @@
   )
   (func (;8;) (type 0)
     (local i32 i32)
-    (local i64 i64)
+    (local i64 i64 i64)
     (local f64)
     global.get 15
     i32.wrap_i64
@@ -1837,14 +1845,24 @@
   )
   (func (;49;) (type 1)
     (local i32 i32)
-    (local i64 i64)
+    (local i64 i64 i64)
     (local f64)
-    i64.const 393216
+    i64.const 589824
     global.set 11
-    i64.const 2097152
+    i64.const 2293760
     global.set 12
-    i64.const 64512
+    i64.const 266240
     global.set 15
+    i64.const 0
+    global.set 41
+    i32.const 0
+    global.set 43
+    i32.const 268064
+    i64.const 270336
+    i64.store
+    i32.const 268072
+    i64.const 0
+    i64.store
     global.get 11
     global.set 7
     global.get 7
@@ -2054,8 +2072,8 @@
     global.get 3
     i64.store
     global.get 0
-    global.set 37
-    global.get 37
+    global.set 45
+    global.get 45
     global.set 0
     global.get 0
     return
@@ -2088,7 +2106,7 @@
       i32.const 0
       return
     end
-    i32.const 131072
+    i32.const 327680
     global.get 19
     i32.add
     local.set 2
@@ -2330,7 +2348,7 @@
     i32.add
     i64.extend_i32_u
     global.set 12
-    i64.const 64512
+    i64.const 266240
     global.set 15
     local.get 1
     i64.const 2
@@ -2469,7 +2487,7 @@
     i32.add
     i64.extend_i32_u
     global.set 12
-    i64.const 64512
+    i64.const 266240
     global.set 15
     local.get 2
     i32.const 7
@@ -2665,7 +2683,7 @@
     i32.add
     i64.extend_i32_u
     global.set 12
-    i64.const 64512
+    i64.const 266240
     global.set 15
     local.get 2
     i32.const 7
@@ -2801,4 +2819,5 @@
     i32.const -1
     return
   )
+  (data (;0;) (i32.const 270336) "\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
 )

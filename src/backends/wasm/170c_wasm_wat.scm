@@ -486,6 +486,14 @@
                (display "call_indirect (type " p) (display (number->string (car tr)) p)
                (display ")\n" p)
                (loop (cdr tblr) depth)))
+            ((= op #x3F) ; memory.size
+             (%wasm-wat-indent p (+ depth 2))
+             (display "memory.size\n" p)
+             (loop (+ pos 2) depth))
+            ((= op #x40) ; memory.grow
+             (%wasm-wat-indent p (+ depth 2))
+             (display "memory.grow\n" p)
+             (loop (+ pos 2) depth))
             ((= op #x41) ; i32.const
              (let ((r (%wasm-read-sleb128 bv (+ pos 1))))
                (%wasm-wat-indent p (+ depth 2))

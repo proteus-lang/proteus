@@ -206,18 +206,117 @@
                           (cloop (cdr cs))))))))
          (else #f))))
 
+(define (%wasm-list-take xs k)
+  (let loop ((cur xs) (i 0) (acc '()))
+    (if (or (>= i k) (null? cur))
+        (reverse acc)
+        (loop (cdr cur) (+ i 1) (cons (car cur) acc)))))
+
+(define (%wasm-list-drop xs k)
+  (let loop ((cur xs) (i 0))
+    (if (or (>= i k) (null? cur))
+        cur
+        (loop (cdr cur) (+ i 1)))))
+
+(define (%wasm-insts-has-handler? insts)
+  (let loop ((xs insts))
+    (if (null? xs)
+        #f
+        (let ((it (car xs)))
+          (if (and (pair? it) (eq? (car it) '%push-handler))
+              #t
+              (loop (cdr xs)))))))
+
 (define (%wasm-single-block-simple? blocks)
   (if (not (= (length blocks) 1))
       #f
       (let* ((b0 (car blocks))
              (lbl (cadr b0))
              (insts (cadddr b0)))
-        (let loop ((xs insts))
-          (if (null? xs)
-              #t
-              (if (%wasm-inst-jumps-to-label? (car xs) lbl)
-                  #f
-                  (loop (cdr xs))))))))
+        (if (%wasm-insts-has-handler? insts)
+            #f
+            (let loop ((xs insts))
+              (if (null? xs)
+                  #t
+                  (if (%wasm-inst-jumps-to-label? (car xs) lbl)
+                      #f
+                      (loop (cdr xs)))))))))
+
+(define (%wasm-match-hp-alloc-bytes xs)
+  ;; Matches (%mov dst %hp) (%add dst tag) (%add %hp aligned) -> aligned | #f
+  (and (pair? xs)
+       (pair? (cdr xs))
+       (pair? (cddr xs))
+       (let ((i0 (car xs))
+             (i1 (cadr xs))
+             (i2 (caddr xs)))
+         (and (pair? i0) (eq? (car i0) '%mov) (eq? (caddr i0) '%hp)
+              (pair? i1) (eq? (car i1) '%add) (equal? (cadr i1) (cadr i0)) (integer? (caddr i1))
+              (pair? i2) (eq? (car i2) '%add) (eq? (cadr i2) '%hp) (integer? (caddr i2)) (> (caddr i2) 0)
+              (caddr i2)))))
+
+(define (%wasm-emit-gc-precheck! buf ctx need-bytes)
+  (let ((gc-fidx (%wasm-ctx-gc-collect-fidx ctx)))
+    (if gc-fidx
+        (begin
+          (%wasm-emit-gget! buf *wasm-g-hp*)
+          (if (> need-bytes 0)
+              (begin
+                (%wasm-emit-i64-const! buf need-bytes)
+                (%wasm-buf-u8! buf #x7C))) ; i64.add
+          (%wasm-emit-gget! buf *wasm-g-gc-limit*)
+          (%wasm-buf-u8! buf #x56) ; i64.gt_u
+          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40) ; if
+          (%wasm-emit-i64-const! buf (%wasm-ctx-frame-size ctx))
+          (%wasm-emit-call! buf gc-fidx)
+          (%wasm-buf-u8! buf #x0B)))))
+
+(define (%wasm-emit-block-insts! buf ctx insts dispatch-depth exit-depth)
+  (let iloop ((xs insts))
+    (if (pair? xs)
+        (begin
+          (if (%wasm-ctx-gc-enabled? ctx)
+              (let ((need (%wasm-match-hp-alloc-bytes xs)))
+                (if need
+                    (%wasm-emit-gc-precheck! buf ctx need))))
+          (%wasm-emit-lir-inst! buf ctx (car xs) dispatch-depth exit-depth 0)
+          (iloop (cdr xs))))))
+
+(define (%wasm-emit-fn-prologue! buf ctx)
+  (if (%wasm-ctx-has-exn? ctx)
+      (begin
+        (%wasm-emit-gget! buf *wasm-g-sp*)
+        (%wasm-emit-lset! buf *wasm-loc-entry-sp*)))
+  (if (and (%wasm-ctx-gc-enabled? ctx)
+           (not (%wasm-ctx-is-gc-helper? ctx)))
+      (%wasm-emit-gc-precheck! buf ctx 0)))
+
+(define (%wasm-emit-dispatch-tree! buf ctx bs lo hi depth total-n)
+  (let ((len (- hi lo)))
+    (if (<= len 1)
+        (let* ((blk (car bs))
+               (insts (cadddr blk)))
+          (%wasm-emit-block-insts! buf ctx insts depth (+ depth 1))
+          (if (not (%wasm-block-ends-with-terminator? insts))
+              (if (< (+ lo 1) total-n)
+                  (begin
+                    (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf (+ lo 1))
+                    (%wasm-buf-u8! buf #x21) (%wasm-buf-uleb! buf 0)
+                    (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf depth))
+                  (begin
+                    (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf (+ depth 1))))))
+        (let* ((half (quotient len 2))
+               (mid (+ lo half))
+               (left (%wasm-list-take bs half))
+               (right (%wasm-list-drop bs half)))
+          (%wasm-buf-u8! buf #x20) (%wasm-buf-uleb! buf 0)
+          (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf mid)
+          (%wasm-buf-u8! buf #x49) ; i32.lt_u
+          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40) ; if
+          (%wasm-emit-dispatch-tree! buf ctx left lo mid (+ depth 1) total-n)
+          (%wasm-buf-u8! buf #x05) ; else
+          (%wasm-emit-dispatch-tree! buf ctx right mid hi (+ depth 1) total-n)
+          (%wasm-buf-u8! buf #x0B)))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 3. Structured Control Flow Emitter (Single-Dispatch State Machine)
@@ -225,67 +324,72 @@
 
 (define (%wasm-emit-stackified-body! buf ctx blocks return-mode)
   (let ((n (length blocks)))
-    (if (%wasm-single-block-simple? blocks)
-        (let* ((b0 (car blocks))
-               (insts (cadddr b0)))
-          (let iloop ((xs insts))
-            (if (pair? xs)
-                (begin
-                  (%wasm-emit-lir-inst! buf ctx (car xs) #f #f 0)
-                  (iloop (cdr xs)))))
-          (if (not (%wasm-block-ends-with-terminator? insts))
-              (if (eq? return-mode 'i64-ret)
-                  (begin
-                    (%wasm-emit-gget! buf *wasm-g-ret*)
-                    (%wasm-buf-u8! buf #x0F)))))
-        (begin
-          ;; local.set $pc = 0
-          (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf 0)
-          (%wasm-buf-u8! buf #x21) (%wasm-buf-uleb! buf 0)
-          ;; block $exit (void)
-          (%wasm-buf-u8! buf #x02) (%wasm-buf-u8! buf #x40)
-          ;; loop $dispatch (void)
-          (%wasm-buf-u8! buf #x03) (%wasm-buf-u8! buf #x40)
-          ;; n nested blocks ($b_{n-1} outer ... $b_0 inner)
-          (let open-loop ((i 0))
-            (if (< i n)
-                (begin
-                  (%wasm-buf-u8! buf #x02) (%wasm-buf-u8! buf #x40)
-                  (open-loop (+ i 1)))))
-          ;; local.get $pc; br_table 0..n-1 default=(n+1)
-          (%wasm-buf-u8! buf #x20) (%wasm-buf-uleb! buf 0)
-          (%wasm-buf-u8! buf #x0E) (%wasm-buf-uleb! buf n)
-          (let tbl-loop ((k 0))
-            (if (< k n)
-                (begin
-                  (%wasm-buf-uleb! buf k)
-                  (tbl-loop (+ k 1)))))
-          (%wasm-buf-uleb! buf (+ n 1))
-          ;; Emit each basic block k = 0 .. n-1
-          (let bb-loop ((bs blocks) (k 0))
-            (if (pair? bs)
-                (let* ((blk (car bs))
-                       (insts (cadddr blk))
-                       (dispatch-depth (- (- n 1) k))
-                       (exit-depth (- n k)))
-                  ;; Close $b_k
-                  (%wasm-buf-u8! buf #x0B)
-                  (let iloop ((xs insts))
-                    (if (pair? xs)
-                        (begin
-                          (%wasm-emit-lir-inst! buf ctx (car xs) dispatch-depth exit-depth 0)
-                          (iloop (cdr xs)))))
-                  (if (not (%wasm-block-ends-with-terminator? insts))
-                      (if (< (+ k 1) n)
-                          (begin
-                            (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf (+ k 1))
-                            (%wasm-buf-u8! buf #x21) (%wasm-buf-uleb! buf 0)
-                            (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf dispatch-depth))
-                          (begin
-                            (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf exit-depth))))
-                  (bb-loop (cdr bs) (+ k 1)))))
-          ;; Close $dispatch and $exit
-          (%wasm-buf-u8! buf #x0B)
-          (%wasm-buf-u8! buf #x0B)
-          (if (eq? return-mode 'i64-ret)
-              (%wasm-emit-gget! buf *wasm-g-ret*))))))
+    (%wasm-emit-fn-prologue! buf ctx)
+    (cond
+      ((%wasm-single-block-simple? blocks)
+       (let* ((b0 (car blocks))
+              (insts (cadddr b0)))
+         (%wasm-emit-block-insts! buf ctx insts #f #f)
+         (if (not (%wasm-block-ends-with-terminator? insts))
+             (if (eq? return-mode 'i64-ret)
+                 (begin
+                   (%wasm-emit-gget! buf *wasm-g-ret*)
+                   (%wasm-buf-u8! buf #x0F))))))
+      ((> n 64)
+       ;; Binary-tree dispatch keeps Wasm nesting depth O(log n) (V8 limit safe)
+       (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf 0)
+       (%wasm-buf-u8! buf #x21) (%wasm-buf-uleb! buf 0)
+       (%wasm-buf-u8! buf #x02) (%wasm-buf-u8! buf #x40) ; block $exit
+       (%wasm-buf-u8! buf #x03) (%wasm-buf-u8! buf #x40) ; loop $dispatch
+       (%wasm-emit-dispatch-tree! buf ctx blocks 0 n 0 n)
+       (%wasm-buf-u8! buf #x0B) ; end $dispatch
+       (%wasm-buf-u8! buf #x0B) ; end $exit
+       (if (eq? return-mode 'i64-ret)
+           (%wasm-emit-gget! buf *wasm-g-ret*)))
+      (else
+       ;; local.set $pc = 0
+       (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf 0)
+       (%wasm-buf-u8! buf #x21) (%wasm-buf-uleb! buf 0)
+       ;; block $exit (void)
+       (%wasm-buf-u8! buf #x02) (%wasm-buf-u8! buf #x40)
+       ;; loop $dispatch (void)
+       (%wasm-buf-u8! buf #x03) (%wasm-buf-u8! buf #x40)
+       ;; n nested blocks ($b_{n-1} outer ... $b_0 inner)
+       (let open-loop ((i 0))
+         (if (< i n)
+             (begin
+               (%wasm-buf-u8! buf #x02) (%wasm-buf-u8! buf #x40)
+               (open-loop (+ i 1)))))
+       ;; local.get $pc; br_table 0..n-1 default=(n+1)
+       (%wasm-buf-u8! buf #x20) (%wasm-buf-uleb! buf 0)
+       (%wasm-buf-u8! buf #x0E) (%wasm-buf-uleb! buf n)
+       (let tbl-loop ((k 0))
+         (if (< k n)
+             (begin
+               (%wasm-buf-uleb! buf k)
+               (tbl-loop (+ k 1)))))
+       (%wasm-buf-uleb! buf (+ n 1))
+       ;; Emit each basic block k = 0 .. n-1
+       (let bb-loop ((bs blocks) (k 0))
+         (if (pair? bs)
+             (let* ((blk (car bs))
+                    (insts (cadddr blk))
+                    (dispatch-depth (- (- n 1) k))
+                    (exit-depth (- n k)))
+               ;; Close $b_k
+               (%wasm-buf-u8! buf #x0B)
+               (%wasm-emit-block-insts! buf ctx insts dispatch-depth exit-depth)
+               (if (not (%wasm-block-ends-with-terminator? insts))
+                   (if (< (+ k 1) n)
+                       (begin
+                         (%wasm-buf-u8! buf #x41) (%wasm-buf-sleb32! buf (+ k 1))
+                         (%wasm-buf-u8! buf #x21) (%wasm-buf-uleb! buf 0)
+                         (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf dispatch-depth))
+                       (begin
+                         (%wasm-buf-u8! buf #x0C) (%wasm-buf-uleb! buf exit-depth))))
+               (bb-loop (cdr bs) (+ k 1)))))
+       ;; Close $dispatch and $exit
+       (%wasm-buf-u8! buf #x0B)
+       (%wasm-buf-u8! buf #x0B)
+       (if (eq? return-mode 'i64-ret)
+           (%wasm-emit-gget! buf *wasm-g-ret*))))))

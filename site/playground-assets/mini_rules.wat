@@ -10,13 +10,16 @@
   (type (;8;) (func (param i64 i64) (result i64)))
   (type (;9;) (func (param i32 i32 i32) (result i32)))
   (type (;10;) (func (param i32 i32 i32 i32) (result i32)))
-  (type (;11;) (func (param i32 i64 i64 i64 i64) (result i64)))
+  (type (;11;) (func (param i64 i64 i64 i64) (result i64)))
+  (type (;12;) (func (param i64) (result i64)))
+  (type (;13;) (func (param i64)))
+  (type (;14;) (func (param i32 i64 i64 i64 i64) (result i64)))
   (import "env" "proteus_host_write" (func (;0;) (type 9)))
   (import "env" "proteus_host_read" (func (;1;) (type 9)))
   (import "env" "proteus_host_clock_ns" (func (;2;) (type 1)))
   (import "env" "proteus_host_io" (func (;3;) (type 10)))
   (table (;0;) 42 funcref)
-  (memory (;0;) 32)
+  (memory (;0;) 35)
   (global (;0;) (mut i64) (i64.const 0))
   (global (;1;) (mut i64) (i64.const 0))
   (global (;2;) (mut i64) (i64.const 0))
@@ -32,7 +35,7 @@
   (global (;12;) (mut i64) (i64.const 0))
   (global (;13;) (mut i64) (i64.const 0))
   (global (;14;) (mut i64) (i64.const 0))
-  (global (;15;) (mut i64) (i64.const 64512))
+  (global (;15;) (mut i64) (i64.const 266240))
   (global (;16;) (mut i64) (i64.const 0))
   (global (;17;) (mut i64) (i64.const 0))
   (global (;18;) (mut i32) (i32.const 0))
@@ -55,17 +58,25 @@
   (global (;35;) (mut f64) (f64.const 0.0))
   (global (;36;) (mut f64) (f64.const 0.0))
   (global (;37;) (mut i64) (i64.const 0))
+  (global (;38;) (mut i64) (i64.const 0))
+  (global (;39;) (mut i64) (i64.const 0))
+  (global (;40;) (mut i64) (i64.const 0))
+  (global (;41;) (mut i64) (i64.const 0))
+  (global (;42;) (mut i64) (i64.const 0))
+  (global (;43;) (mut i32) (i32.const 0))
+  (global (;44;) (mut i64) (i64.const 0))
+  (global (;45;) (mut i64) (i64.const 0))
   (export "memory" (memory 0))
-  (export "mini_rules_wasm_alloc" (func 59))
-  (export "mini_rules_wasm_reset" (func 60))
-  (export "mini_rules_ctx_sizeof" (func 61))
-  (export "mini_rules_ctx_create" (func 62))
-  (export "mini_rules_ctx_init_static" (func 63))
-  (export "mini_rules_ctx_reset" (func 64))
-  (export "mini_rules_ctx_destroy" (func 65))
-  (export "mini_rules_ctx_last_error" (func 66))
-  (export "mini_rules_eval_rule" (func 67))
-  (elem (;0;) (i32.const 0) func 4 17 18 19 20 21 22 23 24 25 26 27 28 29 30 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 31)
+  (export "mini_rules_wasm_alloc" (func 60))
+  (export "mini_rules_wasm_reset" (func 61))
+  (export "mini_rules_ctx_sizeof" (func 62))
+  (export "mini_rules_ctx_create" (func 63))
+  (export "mini_rules_ctx_init_static" (func 64))
+  (export "mini_rules_ctx_reset" (func 65))
+  (export "mini_rules_ctx_destroy" (func 66))
+  (export "mini_rules_ctx_last_error" (func 67))
+  (export "mini_rules_eval_rule" (func 68))
+  (elem (;0;) (i32.const 0) func 4 18 19 20 21 22 23 24 25 26 27 28 29 30 31 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 32)
   (func (;4;) (type 0)
     unreachable
   )
@@ -97,8 +108,6 @@
   )
   (func (;6;) (type 8)
     (local i64 i64 i64)
-    global.get 11
-    local.set 2
     local.get 0
     i64.const 7
     i64.add
@@ -111,6 +120,8 @@
     if
       unreachable
     end
+    global.get 11
+    local.set 2
     local.get 2
     local.get 3
     i64.add
@@ -216,10 +227,10 @@
   )
   (func (;10;) (type 6)
     (local i32)
-    i32.const 65292
+    i32.const 267020
     i32.load
     local.set 1
-    i32.const 64512
+    i32.const 266240
     local.get 1
     i32.add
     local.get 0
@@ -228,7 +239,7 @@
     i32.const 1
     i32.add
     local.set 1
-    i32.const 65292
+    i32.const 267020
     local.get 1
     i32.store
     local.get 1
@@ -240,18 +251,18 @@
   )
   (func (;11;) (type 0)
     (local i32)
-    i32.const 65292
+    i32.const 267020
     i32.load
     local.set 0
     local.get 0
     i32.const 0
     i32.gt_s
     if
-      i32.const 65292
+      i32.const 267020
       i32.const 0
       i32.store
       i32.const 1
-      i32.const 64512
+      i32.const 266240
       local.get 0
       call 0
       drop
@@ -261,18 +272,18 @@
   )
   (func (;12;) (type 0)
     (local i32)
-    i32.const 65296
+    i32.const 267024
     i32.load
     local.set 0
     local.get 0
     i32.const 0
     i32.gt_s
     if
-      i32.const 65296
+      i32.const 267024
       i32.const 0
       i32.store
       i32.const 2
-      i32.const 65024
+      i32.const 266752
       local.get 0
       call 0
       drop
@@ -327,13 +338,13 @@
   )
   (func (;15;) (type 0)
     (local i32)
-    i32.const 65288
+    i32.const 267016
     i32.load8_u
     if
-      i32.const 65288
+      i32.const 267016
       i32.const 0
       i32.store8
-      i32.const 65284
+      i32.const 267012
       i32.load8_u
       i64.extend_i32_u
       i64.const 8
@@ -344,7 +355,7 @@
       return
     end
     i32.const 0
-    i32.const 65280
+    i32.const 267008
     i32.const 1
     call 1
     local.set 0
@@ -355,7 +366,7 @@
       i64.const 79
       global.set 0
     else
-      i32.const 65280
+      i32.const 267008
       i32.load8_u
       i64.extend_i32_u
       i64.const 8
@@ -367,12 +378,12 @@
   )
   (func (;16;) (type 0)
     (local i32)
-    i32.const 65288
+    i32.const 267016
     i32.load8_u
     i32.eqz
     if
       i32.const 0
-      i32.const 65284
+      i32.const 267012
       i32.const 1
       call 1
       local.set 0
@@ -384,11 +395,11 @@
         global.set 0
         return
       end
-      i32.const 65288
+      i32.const 267016
       i32.const 1
       i32.store8
     end
-    i32.const 65284
+    i32.const 267012
     i32.load8_u
     i64.extend_i32_u
     i64.const 8
@@ -397,9 +408,1249 @@
     i64.or
     global.set 0
   )
-  (func (;17;) (type 0)
-    (local i32 i32)
+  (func (;17;) (type 11)
     (local i64 i64)
+    (local i32 i32 i32 i32)
+    memory.size
+    i64.extend_i32_u
+    i64.const 65536
+    i64.mul
+    local.set 4
+    local.get 0
+    i64.const 0
+    i64.eq
+    if
+      local.get 2
+      i64.const 0
+      i64.lt_s
+      local.get 3
+      i64.const 0
+      i64.lt_s
+      i32.or
+      local.get 2
+      local.get 3
+      i64.add
+      local.get 2
+      i64.lt_u
+      i32.or
+      local.get 2
+      local.get 3
+      i64.add
+      local.get 4
+      i64.gt_u
+      i32.or
+      if
+        i64.const -14
+        return
+      end
+      local.get 1
+      i64.const 0
+      i64.eq
+      if
+        local.get 3
+        i64.eqz
+        if
+          i64.const 0
+          return
+        end
+        i32.const 267016
+        i32.load8_u
+        if
+          i32.const 267016
+          i32.const 0
+          i32.store8
+          local.get 2
+          i32.wrap_i64
+          i32.const 267012
+          i32.load8_u
+          i32.store8
+          i64.const 1
+          return
+        end
+        i32.const 0
+        local.get 2
+        i32.wrap_i64
+        local.get 3
+        i32.wrap_i64
+        call 1
+        i64.extend_i32_s
+        return
+      end
+      i64.const -9
+      return
+    end
+    local.get 0
+    i64.const 1
+    i64.eq
+    if
+      local.get 2
+      i64.const 0
+      i64.lt_s
+      local.get 3
+      i64.const 0
+      i64.lt_s
+      i32.or
+      local.get 2
+      local.get 3
+      i64.add
+      local.get 2
+      i64.lt_u
+      i32.or
+      local.get 2
+      local.get 3
+      i64.add
+      local.get 4
+      i64.gt_u
+      i32.or
+      if
+        i64.const -14
+        return
+      end
+      local.get 1
+      i64.const 1
+      i64.eq
+      local.get 1
+      i64.const 2
+      i64.eq
+      i32.or
+      if
+        local.get 1
+        i64.const 1
+        i64.eq
+        if
+          call 11
+        end
+        local.get 1
+        i32.wrap_i64
+        local.get 2
+        i32.wrap_i64
+        local.get 3
+        i32.wrap_i64
+        call 0
+        i64.extend_i32_s
+        return
+      end
+      i64.const -9
+      return
+    end
+    local.get 0
+    i64.const 2
+    i64.eq
+    if
+      local.get 2
+      i64.const 67
+      i64.and
+      i64.const 0
+      i64.ne
+      if
+        i64.const -30
+        return
+      end
+      local.get 1
+      i64.const 0
+      i64.le_s
+      local.get 1
+      local.get 4
+      i64.ge_u
+      i32.or
+      if
+        i64.const -13
+        return
+      end
+      local.get 1
+      i32.wrap_i64
+      local.set 6
+      i32.const 0
+      local.set 8
+      i32.const 0
+      local.set 9
+      block
+        loop
+          local.get 9
+          i32.const 4096
+          i32.ge_s
+          local.get 6
+          i64.extend_i32_u
+          local.get 4
+          i64.ge_u
+          i32.or
+          if
+            i64.const -13
+            return
+          end
+          local.get 6
+          i32.load8_u
+          local.set 7
+          local.get 7
+          i32.eqz
+          br_if 1
+          local.get 7
+          i32.const 92
+          i32.eq
+          if
+            i64.const -13
+            return
+          end
+          local.get 8
+          i32.const 46
+          i32.eq
+          local.get 7
+          i32.const 46
+          i32.eq
+          i32.and
+          if
+            i64.const -13
+            return
+          end
+          local.get 7
+          local.set 8
+          local.get 6
+          i32.const 1
+          i32.add
+          local.set 6
+          local.get 9
+          i32.const 1
+          i32.add
+          local.set 9
+          br 0
+        end
+      end
+      local.get 1
+      i32.wrap_i64
+      local.set 6
+      block
+        loop
+          local.get 6
+          i64.extend_i32_u
+          local.get 4
+          i64.ge_u
+          br_if 1
+          local.get 6
+          i32.load8_u
+          i32.const 47
+          i32.eq
+          if
+            local.get 6
+            i32.const 1
+            i32.add
+            local.set 6
+            br 1
+          end
+          local.get 6
+          i64.extend_i32_u
+          i64.const 2
+          i64.add
+          local.get 4
+          i64.le_u
+          if
+            local.get 6
+            i32.load8_u
+            i32.const 46
+            i32.eq
+            local.get 6
+            i32.const 1
+            i32.add
+            i32.load8_u
+            i32.const 47
+            i32.eq
+            i32.and
+            if
+              local.get 6
+              i32.const 2
+              i32.add
+              local.set 6
+              br 2
+            end
+          end
+        end
+      end
+      local.get 6
+      i64.extend_i32_u
+      i64.const 22
+      i64.add
+      local.get 4
+      i64.le_u
+      if
+        i32.const 1
+        local.set 9
+        local.get 6
+        i32.const 0
+        i32.add
+        i32.load8_u
+        i32.const 112
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 1
+        i32.add
+        i32.load8_u
+        i32.const 114
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 2
+        i32.add
+        i32.load8_u
+        i32.const 111
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 3
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 4
+        i32.add
+        i32.load8_u
+        i32.const 101
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 5
+        i32.add
+        i32.load8_u
+        i32.const 117
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 6
+        i32.add
+        i32.load8_u
+        i32.const 115
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 7
+        i32.add
+        i32.load8_u
+        i32.const 47
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 8
+        i32.add
+        i32.load8_u
+        i32.const 118
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 9
+        i32.add
+        i32.load8_u
+        i32.const 102
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 10
+        i32.add
+        i32.load8_u
+        i32.const 115
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 11
+        i32.add
+        i32.load8_u
+        i32.const 45
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 12
+        i32.add
+        i32.load8_u
+        i32.const 112
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 13
+        i32.add
+        i32.load8_u
+        i32.const 114
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 14
+        i32.add
+        i32.load8_u
+        i32.const 111
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 15
+        i32.add
+        i32.load8_u
+        i32.const 98
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 16
+        i32.add
+        i32.load8_u
+        i32.const 101
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 17
+        i32.add
+        i32.load8_u
+        i32.const 46
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 18
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 19
+        i32.add
+        i32.load8_u
+        i32.const 120
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 20
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 21
+        i32.add
+        i32.load8_u
+        i32.const 0
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 9
+        if
+          i64.const 100
+          return
+        end
+      end
+      i64.const -2
+      return
+    end
+    local.get 0
+    i64.const 3
+    i64.eq
+    if
+      i64.const 0
+      return
+    end
+    local.get 0
+    i64.const 8
+    i64.eq
+    if
+      i64.const -29
+      return
+    end
+    local.get 0
+    i64.const 21
+    i64.eq
+    if
+      local.get 2
+      i64.const 2
+      i64.and
+      i64.const 0
+      i64.ne
+      if
+        i64.const -30
+        return
+      end
+      local.get 1
+      i64.const 0
+      i64.le_s
+      local.get 1
+      local.get 4
+      i64.ge_u
+      i32.or
+      if
+        i64.const -13
+        return
+      end
+      local.get 1
+      i32.wrap_i64
+      local.set 6
+      i32.const 0
+      local.set 8
+      i32.const 0
+      local.set 9
+      block
+        loop
+          local.get 9
+          i32.const 4096
+          i32.ge_s
+          local.get 6
+          i64.extend_i32_u
+          local.get 4
+          i64.ge_u
+          i32.or
+          if
+            i64.const -13
+            return
+          end
+          local.get 6
+          i32.load8_u
+          local.set 7
+          local.get 7
+          i32.eqz
+          br_if 1
+          local.get 7
+          i32.const 92
+          i32.eq
+          if
+            i64.const -13
+            return
+          end
+          local.get 8
+          i32.const 46
+          i32.eq
+          local.get 7
+          i32.const 46
+          i32.eq
+          i32.and
+          if
+            i64.const -13
+            return
+          end
+          local.get 7
+          local.set 8
+          local.get 6
+          i32.const 1
+          i32.add
+          local.set 6
+          local.get 9
+          i32.const 1
+          i32.add
+          local.set 9
+          br 0
+        end
+      end
+      local.get 1
+      i32.wrap_i64
+      local.set 6
+      block
+        loop
+          local.get 6
+          i64.extend_i32_u
+          local.get 4
+          i64.ge_u
+          br_if 1
+          local.get 6
+          i32.load8_u
+          i32.const 47
+          i32.eq
+          if
+            local.get 6
+            i32.const 1
+            i32.add
+            local.set 6
+            br 1
+          end
+          local.get 6
+          i64.extend_i32_u
+          i64.const 2
+          i64.add
+          local.get 4
+          i64.le_u
+          if
+            local.get 6
+            i32.load8_u
+            i32.const 46
+            i32.eq
+            local.get 6
+            i32.const 1
+            i32.add
+            i32.load8_u
+            i32.const 47
+            i32.eq
+            i32.and
+            if
+              local.get 6
+              i32.const 2
+              i32.add
+              local.set 6
+              br 2
+            end
+          end
+        end
+      end
+      local.get 6
+      i64.extend_i32_u
+      i64.const 22
+      i64.add
+      local.get 4
+      i64.le_u
+      if
+        i32.const 1
+        local.set 9
+        local.get 6
+        i32.const 0
+        i32.add
+        i32.load8_u
+        i32.const 112
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 1
+        i32.add
+        i32.load8_u
+        i32.const 114
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 2
+        i32.add
+        i32.load8_u
+        i32.const 111
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 3
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 4
+        i32.add
+        i32.load8_u
+        i32.const 101
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 5
+        i32.add
+        i32.load8_u
+        i32.const 117
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 6
+        i32.add
+        i32.load8_u
+        i32.const 115
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 7
+        i32.add
+        i32.load8_u
+        i32.const 47
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 8
+        i32.add
+        i32.load8_u
+        i32.const 118
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 9
+        i32.add
+        i32.load8_u
+        i32.const 102
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 10
+        i32.add
+        i32.load8_u
+        i32.const 115
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 11
+        i32.add
+        i32.load8_u
+        i32.const 45
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 12
+        i32.add
+        i32.load8_u
+        i32.const 112
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 13
+        i32.add
+        i32.load8_u
+        i32.const 114
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 14
+        i32.add
+        i32.load8_u
+        i32.const 111
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 15
+        i32.add
+        i32.load8_u
+        i32.const 98
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 16
+        i32.add
+        i32.load8_u
+        i32.const 101
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 17
+        i32.add
+        i32.load8_u
+        i32.const 46
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 18
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 19
+        i32.add
+        i32.load8_u
+        i32.const 120
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 20
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 21
+        i32.add
+        i32.load8_u
+        i32.const 0
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 9
+        if
+          i64.const 0
+          return
+        end
+      end
+      i64.const -2
+      return
+    end
+    local.get 0
+    i64.const 60
+    i64.eq
+    local.get 0
+    i64.const 231
+    i64.eq
+    i32.or
+    if
+      call 11
+      unreachable
+    end
+    local.get 0
+    i64.const 228
+    i64.eq
+    if
+      local.get 2
+      i64.const 0
+      i64.lt_s
+      i64.const 16
+      i64.const 0
+      i64.lt_s
+      i32.or
+      local.get 2
+      i64.const 16
+      i64.add
+      local.get 2
+      i64.lt_u
+      i32.or
+      local.get 2
+      i64.const 16
+      i64.add
+      local.get 4
+      i64.gt_u
+      i32.or
+      if
+        i64.const -14
+        return
+      end
+      call 2
+      local.set 5
+      local.get 2
+      i32.wrap_i64
+      local.get 5
+      i64.const 1000000000
+      i64.div_u
+      i64.store
+      local.get 2
+      i32.wrap_i64
+      i32.const 8
+      i32.add
+      local.get 5
+      i64.const 1000000000
+      i64.rem_u
+      i64.store
+      i64.const 0
+      return
+    end
+    local.get 0
+    i64.const 257
+    i64.eq
+    if
+      local.get 3
+      i64.const 67
+      i64.and
+      i64.const 0
+      i64.ne
+      if
+        i64.const -30
+        return
+      end
+      local.get 2
+      i64.const 0
+      i64.le_s
+      local.get 2
+      local.get 4
+      i64.ge_u
+      i32.or
+      if
+        i64.const -13
+        return
+      end
+      local.get 2
+      i32.wrap_i64
+      local.set 6
+      i32.const 0
+      local.set 8
+      i32.const 0
+      local.set 9
+      block
+        loop
+          local.get 9
+          i32.const 4096
+          i32.ge_s
+          local.get 6
+          i64.extend_i32_u
+          local.get 4
+          i64.ge_u
+          i32.or
+          if
+            i64.const -13
+            return
+          end
+          local.get 6
+          i32.load8_u
+          local.set 7
+          local.get 7
+          i32.eqz
+          br_if 1
+          local.get 7
+          i32.const 92
+          i32.eq
+          if
+            i64.const -13
+            return
+          end
+          local.get 8
+          i32.const 46
+          i32.eq
+          local.get 7
+          i32.const 46
+          i32.eq
+          i32.and
+          if
+            i64.const -13
+            return
+          end
+          local.get 7
+          local.set 8
+          local.get 6
+          i32.const 1
+          i32.add
+          local.set 6
+          local.get 9
+          i32.const 1
+          i32.add
+          local.set 9
+          br 0
+        end
+      end
+      local.get 2
+      i32.wrap_i64
+      local.set 6
+      block
+        loop
+          local.get 6
+          i64.extend_i32_u
+          local.get 4
+          i64.ge_u
+          br_if 1
+          local.get 6
+          i32.load8_u
+          i32.const 47
+          i32.eq
+          if
+            local.get 6
+            i32.const 1
+            i32.add
+            local.set 6
+            br 1
+          end
+          local.get 6
+          i64.extend_i32_u
+          i64.const 2
+          i64.add
+          local.get 4
+          i64.le_u
+          if
+            local.get 6
+            i32.load8_u
+            i32.const 46
+            i32.eq
+            local.get 6
+            i32.const 1
+            i32.add
+            i32.load8_u
+            i32.const 47
+            i32.eq
+            i32.and
+            if
+              local.get 6
+              i32.const 2
+              i32.add
+              local.set 6
+              br 2
+            end
+          end
+        end
+      end
+      local.get 6
+      i64.extend_i32_u
+      i64.const 22
+      i64.add
+      local.get 4
+      i64.le_u
+      if
+        i32.const 1
+        local.set 9
+        local.get 6
+        i32.const 0
+        i32.add
+        i32.load8_u
+        i32.const 112
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 1
+        i32.add
+        i32.load8_u
+        i32.const 114
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 2
+        i32.add
+        i32.load8_u
+        i32.const 111
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 3
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 4
+        i32.add
+        i32.load8_u
+        i32.const 101
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 5
+        i32.add
+        i32.load8_u
+        i32.const 117
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 6
+        i32.add
+        i32.load8_u
+        i32.const 115
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 7
+        i32.add
+        i32.load8_u
+        i32.const 47
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 8
+        i32.add
+        i32.load8_u
+        i32.const 118
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 9
+        i32.add
+        i32.load8_u
+        i32.const 102
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 10
+        i32.add
+        i32.load8_u
+        i32.const 115
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 11
+        i32.add
+        i32.load8_u
+        i32.const 45
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 12
+        i32.add
+        i32.load8_u
+        i32.const 112
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 13
+        i32.add
+        i32.load8_u
+        i32.const 114
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 14
+        i32.add
+        i32.load8_u
+        i32.const 111
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 15
+        i32.add
+        i32.load8_u
+        i32.const 98
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 16
+        i32.add
+        i32.load8_u
+        i32.const 101
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 17
+        i32.add
+        i32.load8_u
+        i32.const 46
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 18
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 19
+        i32.add
+        i32.load8_u
+        i32.const 120
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 20
+        i32.add
+        i32.load8_u
+        i32.const 116
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 6
+        i32.const 21
+        i32.add
+        i32.load8_u
+        i32.const 0
+        i32.eq
+        local.get 9
+        i32.and
+        local.set 9
+        local.get 9
+        if
+          i64.const 100
+          return
+        end
+      end
+      i64.const -2
+      return
+    end
+    unreachable
+    i64.const -38
+  )
+  (func (;18;) (type 0)
+    (local i32 i32)
+    (local i64 i64 i64)
     (local f64)
     i32.const 0
     local.set 0
@@ -713,7 +1964,7 @@
               i64.const -64
               i64.add
               global.set 15
-              call 48
+              call 49
               global.get 15
               i64.const 64
               i64.add
@@ -752,7 +2003,7 @@
             i64.const -64
             i64.add
             global.set 15
-            call 46
+            call 47
             global.get 15
             i64.const 64
             i64.add
@@ -775,7 +2026,7 @@
           i64.const -80
           i64.add
           global.set 15
-          call 41
+          call 42
           global.get 15
           i64.const 80
           i64.add
@@ -814,7 +2065,7 @@
         i64.const -80
         i64.add
         global.set 15
-        call 41
+        call 42
         global.get 15
         i64.const 80
         i64.add
@@ -824,9 +2075,6 @@
         br 0
       end
     end
-  )
-  (func (;18;) (type 0)
-    unreachable
   )
   (func (;19;) (type 0)
     unreachable
@@ -865,33 +2113,21 @@
     unreachable
   )
   (func (;31;) (type 0)
+    unreachable
+  )
+  (func (;32;) (type 0)
     global.get 0
     global.set 1
     i64.const 4
     global.set 0
     i64.const 0
     global.set 7
-    call 19
-  )
-  (func (;32;) (type 0)
-    global.get 15
-    i32.wrap_i64
-    i32.const 8
-    i32.add
-    i64.load
-    global.set 1
-    global.get 0
-    global.set 2
-    i64.const 8
-    global.set 0
-    i64.const 0
-    global.set 7
-    call 18
+    call 20
   )
   (func (;33;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -901,12 +2137,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 18
+    call 19
   )
   (func (;34;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -921,7 +2157,7 @@
   (func (;35;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -931,12 +2167,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 19
+    call 20
   )
   (func (;36;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -951,7 +2187,7 @@
   (func (;37;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -961,12 +2197,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 20
+    call 21
   )
   (func (;38;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -981,7 +2217,7 @@
   (func (;39;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -991,12 +2227,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 21
+    call 22
   )
   (func (;40;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1011,7 +2247,7 @@
   (func (;41;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -1021,12 +2257,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 22
+    call 23
   )
   (func (;42;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1041,7 +2277,7 @@
   (func (;43;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -1051,12 +2287,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 23
+    call 24
   )
   (func (;44;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1071,7 +2307,7 @@
   (func (;45;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -1081,12 +2317,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 24
+    call 25
   )
   (func (;46;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1101,7 +2337,7 @@
   (func (;47;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -1111,12 +2347,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 25
+    call 26
   )
   (func (;48;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1131,7 +2367,7 @@
   (func (;49;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -1141,12 +2377,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 26
+    call 27
   )
   (func (;50;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1161,7 +2397,7 @@
   (func (;51;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -1171,12 +2407,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 27
+    call 28
   )
   (func (;52;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1191,7 +2427,7 @@
   (func (;53;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -1201,12 +2437,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 28
+    call 29
   )
   (func (;54;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1221,7 +2457,7 @@
   (func (;55;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 16
+    i32.const 8
     i32.add
     i64.load
     global.set 1
@@ -1231,12 +2467,12 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 29
+    call 30
   )
   (func (;56;) (type 0)
     global.get 15
     i32.wrap_i64
-    i32.const 8
+    i32.const 16
     i32.add
     i64.load
     global.set 1
@@ -1251,6 +2487,21 @@
   (func (;57;) (type 0)
     global.get 15
     i32.wrap_i64
+    i32.const 8
+    i32.add
+    i64.load
+    global.set 1
+    global.get 0
+    global.set 2
+    i64.const 8
+    global.set 0
+    i64.const 0
+    global.set 7
+    call 31
+  )
+  (func (;58;) (type 0)
+    global.get 15
+    i32.wrap_i64
     i32.const 16
     i32.add
     i64.load
@@ -1261,18 +2512,28 @@
     global.set 0
     i64.const 0
     global.set 7
-    call 30
+    call 31
   )
-  (func (;58;) (type 1)
+  (func (;59;) (type 1)
     (local i32 i32)
-    (local i64 i64)
+    (local i64 i64 i64)
     (local f64)
-    i64.const 393216
+    i64.const 589824
     global.set 11
-    i64.const 2097152
+    i64.const 2293760
     global.set 12
-    i64.const 64512
+    i64.const 266240
     global.set 15
+    i64.const 0
+    global.set 41
+    i32.const 0
+    global.set 43
+    i32.const 268064
+    i64.const 270336
+    i64.store
+    i32.const 268072
+    i64.const 0
+    i64.store
     global.get 11
     global.set 7
     global.get 7
@@ -1334,13 +2595,13 @@
     global.get 3
     i64.store
     global.get 0
-    global.set 37
-    global.get 37
+    global.set 45
+    global.get 45
     global.set 0
     global.get 0
     return
   )
-  (func (;59;) (type 2)
+  (func (;60;) (type 2)
     (local i32 i32)
     local.get 0
     i32.const 0
@@ -1368,7 +2629,7 @@
       i32.const 0
       return
     end
-    i32.const 131072
+    i32.const 327680
     global.get 19
     i32.add
     local.set 2
@@ -1378,14 +2639,14 @@
     global.set 19
     local.get 2
   )
-  (func (;60;) (type 0)
+  (func (;61;) (type 0)
     i32.const 0
     global.set 19
   )
-  (func (;61;) (type 3)
+  (func (;62;) (type 3)
     i32.const 40
   )
-  (func (;62;) (type 4)
+  (func (;63;) (type 4)
     (local i32 i32)
     local.get 0
     i32.const 4096
@@ -1395,7 +2656,7 @@
       local.set 0
     end
     i32.const 40
-    call 59
+    call 60
     local.set 2
     local.get 2
     i32.eqz
@@ -1404,7 +2665,7 @@
       return
     end
     local.get 0
-    call 59
+    call 60
     local.set 3
     local.get 3
     i32.eqz
@@ -1447,7 +2708,7 @@
     i32.store
     local.get 2
   )
-  (func (;63;) (type 5)
+  (func (;64;) (type 5)
     (local i32)
     local.get 0
     i32.eqz
@@ -1500,7 +2761,7 @@
     i32.store
     local.get 0
   )
-  (func (;64;) (type 6)
+  (func (;65;) (type 6)
     local.get 0
     i32.eqz
     if
@@ -1522,9 +2783,9 @@
     i32.const 0
     i32.store
   )
-  (func (;65;) (type 6)
+  (func (;66;) (type 6)
   )
-  (func (;66;) (type 2)
+  (func (;67;) (type 2)
     local.get 0
     i32.eqz
     if
@@ -1536,7 +2797,7 @@
     i32.add
     i32.load
   )
-  (func (;67;) (type 11)
+  (func (;68;) (type 14)
     (local i32 i32 i32 i32 i32)
     (local i64 i64)
     local.get 0
@@ -1610,7 +2871,7 @@
     i32.add
     i64.extend_i32_u
     global.set 12
-    i64.const 64512
+    i64.const 266240
     global.set 15
     local.get 1
     i64.const 2
@@ -1630,7 +2891,7 @@
     global.set 4
     i64.const 32
     global.set 7
-    call 17
+    call 18
     global.get 11
     local.get 5
     i64.extend_i32_u
@@ -1656,4 +2917,5 @@
     i64.const 2
     i64.shr_s
   )
+  (data (;0;) (i32.const 270336) "\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
 )

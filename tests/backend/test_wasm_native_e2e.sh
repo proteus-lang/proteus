@@ -136,4 +136,63 @@ for (const [s, l, p, e, exp] of cases) {
 console.log(`  [PASS] mini_rules_pkg Now == ELF == Wasm32 (${bytes.length} B, 5/5 cases)`);
 ' "$PKG_DIR/mini_rules.wasm"
 
-echo "PASS: test_wasm_native_e2e (all 3 groups verified)"
+echo "=== [4/4] Native Wasm32 copying GC, cooperative guard/raise & symtab (PATH=/nonexistent) ==="
+cat >"$TMP_DIR/gc_exn_sym.scm" <<'EOF'
+(!gc hybrid)
+(define (tak x y z)
+  (if (<= x y)
+      z
+      (tak (tak (- x 1) y z)
+           (tak (- y 1) z x)
+           (tak (- z 1) x y))))
+(define (churn n acc)
+  (if (= n 0)
+      acc
+      (let ((p (cons n (cons (+ n 1) '()))))
+        (churn (- n 1) (+ acc (car p))))))
+(define (boom)
+  (raise 'outer))
+(let* ((tak-res (tak 12 6 0))
+       (churn-sum (churn 80000 0))
+       (exn-res (guard (e ((eq? e 'outer) 77) (else 0))
+                  (guard (e2 ((eq? e2 'inner) 1))
+                    (boom))))
+       (sym-ok (if (eq? 'proteus-wasm-ok 'proteus-wasm-ok) 1 0)))
+  (if (and (= tak-res 1) (= churn-sum 3200040000) (= exn-res 77) (= sym-ok 1))
+      42
+      (+ (* tak-res 1000) (+ (* exn-res 10) sym-ok))))
+EOF
+PATH=/nonexistent PROTEUS_WASM_CC=/nonexistent PROTEUS_WASM_LD=/nonexistent \
+  "$PROTEUS" build --target=wasm-js -o "$TMP_DIR/gc_exn_sym.wasm" "$TMP_DIR/gc_exn_sym.scm"
+node --input-type=module -e '
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import { createProteusHost } from "./examples/export/wasm/proteus-wasm-host.js";
+const bytes = fs.readFileSync(process.argv[1]);
+assert.ok(WebAssembly.validate(bytes), "gc_exn_sym.wasm must pass WebAssembly.validate");
+const mod = await WebAssembly.compile(bytes);
+const host = createProteusHost();
+const inst = await WebAssembly.instantiate(mod, host.imports);
+host.setMemory(inst.exports.memory);
+const res = inst.exports.proteus_main();
+assert.equal(res, 42n, `expected 42n (GC+exn+symtab), got ${res}`);
+const pages = inst.exports.memory.buffer.byteLength / 65536;
+assert.ok(pages <= 2048, `memory pages ${pages} exceeded 128 MiB cap (CWE-400)`);
+const dv = new DataView(inst.exports.memory.buffer);
+const mem = new Uint8Array(inst.exports.memory.buffer);
+const symPtr = Number(dv.getBigUint64(0x41720, true));
+const symCount = Number(dv.getBigUint64(0x41728, true));
+assert.ok(symPtr >= 0x42000 && symCount > 0, `invalid proteus_symtab_bounds: ptr=${symPtr}, count=${symCount}`);
+let found = false;
+for (let i = 0; i < symCount; i++) {
+  const sAddr = Number(dv.getBigUint64(symPtr + i * 16 + 8, true));
+  let end = sAddr;
+  while (end < mem.length && mem[end] !== 0) end++;
+  const name = new TextDecoder().decode(mem.subarray(sAddr, end));
+  if (name === "outer") { found = true; break; }
+}
+assert.ok(found, "outer missing from proteus_symtab_bounds");
+console.log(`  [PASS] gc_exn_sym.wasm (${bytes.length} B, pages=${pages}, symtab=${symCount}, tak/churn/guard/symtab=OK)`);
+' "$TMP_DIR/gc_exn_sym.wasm"
+
+echo "PASS: test_wasm_native_e2e (all 4 groups verified)"

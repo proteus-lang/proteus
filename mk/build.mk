@@ -774,12 +774,12 @@ build/proteus_vm_wasm_in.scm: $(WASM_VM_SRCS)
 
 build/proteus-vm.wasm: build/proteus_vm_wasm_in.scm bin/proteus
 	@mkdir -p build
-	@echo "=== [Wasm VM] Building build/proteus-vm.wasm (profile=wasm-minimal) ==="
-	./bin/proteus build --target=wasm-js-via-c -o $@ $<
+	@echo "=== [Wasm VM] Building build/proteus-vm.wasm (profile=wasm-minimal, zero-toolchain native Wasm32) ==="
+	PATH=/nonexistent ./bin/proteus build --target=wasm-js -o $@ $<
 
 wasm-vm: build/proteus-vm.wasm
 
-# --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195, PROTEUS_LIB_PROFILE=wasm-compiler) ---
+# --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195 / #1196, PROTEUS_LIB_PROFILE=wasm-compiler) ---
 build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS)
 	@mkdir -p build
 	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
@@ -787,8 +787,8 @@ build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS)
 
 build/proteus-compiler.wasm: build/proteus_compiler_wasm_in.scm bin/proteus
 	@mkdir -p build
-	@echo "=== [Wasm Compiler] Building build/proteus-compiler.wasm (profile=wasm-compiler) ==="
-	./bin/proteus build --target=wasm-js-via-c -o $@ $<
+	@echo "=== [Wasm Compiler] Building build/proteus-compiler.wasm (profile=wasm-compiler, zero-toolchain native Wasm32) ==="
+	PATH=/nonexistent ./bin/proteus build --target=wasm-js -o $@ $<
 
 wasm-compiler: build/proteus-compiler.wasm
 
