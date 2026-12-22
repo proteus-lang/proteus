@@ -154,13 +154,14 @@ manifest = {
             "defaultSource": "(define (fib n)\n  (if (<= n 1)\n      n\n      (+ (fib (- n 1)) (fib (- n 2)))))\n\n(display \"1 + 1 = \")\n(display (+ 1 1))\n(newline)\n(display \"fib(10) = \")\n(display (fib 10))\n(newline)\n(fib 10)",
             "defaultInput": "",
             "defaultFuel": 100000,
+            "cliCommands": "./bin/proteus build --target=wasm-js -o scheme_eval.wasm --emit-wat scheme_eval.wat scripts/playground_scheme_eval.scm\n./bin/proteus guide --format=md --topic=dialect",
         },
         {
             "id": "mini_rules",
             "titleEn": "PEG + mini_rules DSL",
             "titleJa": "PEG + mini_rules DSL",
-            "descEn": "Direct Cogen (1st Futamura Projection) compiles the canonical PEG rule into a 4,385 B specialized Wasm32 binary; editing the rule switches seamlessly to rules_eval.wasm (26,506 B).",
-            "descJa": "標準ルールは第 1 二村射影により 4,385 B の特化 Wasm32 として直接実行され、ルールを書き換えると 26,506 B のライブ評価器 (rules_eval.wasm) へ自動切替されます。",
+            "descEn": "Direct Cogen (1st Futamura Projection) compiles the canonical PEG rule into a 4,385 B specialized Wasm32 binary; editing the rule switches seamlessly to rules_eval.wasm (31,242 B).",
+            "descJa": "標準ルールは第 1 二村射影により 4,385 B の特化 Wasm32 として直接実行され、ルールを書き換えると 31,242 B のライブ評価器 (rules_eval.wasm) へ自動切替されます。",
             "wasm": "playground-assets/mini_rules.wasm",
             "wat": "playground-assets/mini_rules.wat",
             "residual": "playground-assets/mini_rules_residual.scm",
@@ -177,6 +178,7 @@ manifest = {
             "grammarText": rules_peg,
             "defaultInput": "503 250 443 1",
             "defaultFuel": 1000,
+            "cliCommands": "./bin/proteus cogen examples/dsl/mini_rules/rules_interp.scm --grammar examples/dsl/mini_rules/rules.peg --input examples/dsl/mini_rules/sample.rules --module-name mini_rules --target=wasm-js --emit-embedded-package ./out_pkg\n./bin/proteus build --target=wasm-js -o rules_eval.wasm --emit-wat rules_eval.wat scripts/playground_rules_eval.scm",
         },
         {
             "id": "discount",
@@ -195,6 +197,7 @@ manifest = {
             "defaultSource": "(define-export (eval-discount (tier i64) (amount i64)) -> i64\n  (cond\n    ((= tier 2) (quotient (* amount 80) 100))\n    ((= tier 1) (quotient (* amount 90) 100))\n    (else amount)))\n\n(define-export (checksum-bytes (payload bytes-slice)) -> i64 ...)\n(define-export (echo-bytes (payload bytes-slice) (out bytes-out)) -> status-i32 ...)",
             "defaultInput": "tier=2 amount=1000 payload=proteus-wasm",
             "defaultFuel": 1000,
+            "cliCommands": "./bin/proteus export --target=wasm --module-name discount -o discount_rules.wasm --emit-wat discount_rules.wat examples/export/discount_rules.scm\n./bin/proteus guide --format=md --topic=commands",
         },
     ],
 }

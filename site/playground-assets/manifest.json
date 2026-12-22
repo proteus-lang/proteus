@@ -10,8 +10,8 @@
       "wasm": "playground-assets/scheme_eval.wasm",
       "wat": "playground-assets/scheme_eval.wat",
       "lir": "playground-assets/scheme_eval.lir.txt",
-      "wasmBytes": 91019,
-      "watLines": 45442,
+      "wasmBytes": 102897,
+      "watLines": 51053,
       "imports": [
         "env.proteus_host_write",
         "env.proteus_host_read",
@@ -20,14 +20,15 @@
       ],
       "defaultSource": "(define (fib n)\n  (if (<= n 1)\n      n\n      (+ (fib (- n 1)) (fib (- n 2)))))\n\n(display \"1 + 1 = \")\n(display (+ 1 1))\n(newline)\n(display \"fib(10) = \")\n(display (fib 10))\n(newline)\n(fib 10)",
       "defaultInput": "",
-      "defaultFuel": 100000
+      "defaultFuel": 100000,
+      "cliCommands": "./bin/proteus build --target=wasm-js -o scheme_eval.wasm --emit-wat scheme_eval.wat scripts/playground_scheme_eval.scm\n./bin/proteus guide --format=md --topic=dialect"
     },
     {
       "id": "mini_rules",
       "titleEn": "PEG + mini_rules DSL",
       "titleJa": "PEG + mini_rules DSL",
-      "descEn": "Direct Cogen (1st Futamura Projection) compiles the canonical PEG rule into a 4,385 B specialized Wasm32 binary; editing the rule switches seamlessly to rules_eval.wasm (26,506 B).",
-      "descJa": "\u6a19\u6e96\u30eb\u30fc\u30eb\u306f\u7b2c 1 \u4e8c\u6751\u5c04\u5f71\u306b\u3088\u308a 4,385 B \u306e\u7279\u5316 Wasm32 \u3068\u3057\u3066\u76f4\u63a5\u5b9f\u884c\u3055\u308c\u3001\u30eb\u30fc\u30eb\u3092\u66f8\u304d\u63db\u3048\u308b\u3068 26,506 B \u306e\u30e9\u30a4\u30d6\u8a55\u4fa1\u5668 (rules_eval.wasm) \u3078\u81ea\u52d5\u5207\u66ff\u3055\u308c\u307e\u3059\u3002",
+      "descEn": "Direct Cogen (1st Futamura Projection) compiles the canonical PEG rule into a 4,385 B specialized Wasm32 binary; editing the rule switches seamlessly to rules_eval.wasm (31,242 B).",
+      "descJa": "\u6a19\u6e96\u30eb\u30fc\u30eb\u306f\u7b2c 1 \u4e8c\u6751\u5c04\u5f71\u306b\u3088\u308a 4,385 B \u306e\u7279\u5316 Wasm32 \u3068\u3057\u3066\u76f4\u63a5\u5b9f\u884c\u3055\u308c\u3001\u30eb\u30fc\u30eb\u3092\u66f8\u304d\u63db\u3048\u308b\u3068 31,242 B \u306e\u30e9\u30a4\u30d6\u8a55\u4fa1\u5668 (rules_eval.wasm) \u3078\u81ea\u52d5\u5207\u66ff\u3055\u308c\u307e\u3059\u3002",
       "wasm": "playground-assets/mini_rules.wasm",
       "wat": "playground-assets/mini_rules.wat",
       "residual": "playground-assets/mini_rules_residual.scm",
@@ -35,7 +36,7 @@
       "runnerWasm": "playground-assets/rules_eval.wasm",
       "runnerWat": "playground-assets/rules_eval.wat",
       "wasmBytes": 4385,
-      "runnerWasmBytes": 26506,
+      "runnerWasmBytes": 31242,
       "watLines": 1659,
       "imports": [
         "env.proteus_host_write",
@@ -53,7 +54,8 @@
       "canonicalSource": "(status >= 500 && latency > 200) ? 2 : (port == 22 && is_external == 1) ? 1 : 0",
       "grammarText": "# mini_rules: HTTP/TCP Packet & Log Filter Rule DSL\n# Exit codes: 0 = ALLOW, 1 = DROP, 2 = ALERT\n# Data type: signed integers only\n\nrule      = ws ternary ws end\nternary   = or_expr (ws \"?\" ws ternary ws \":\" ws ternary)?\nor_expr   = and_expr (ws \"||\" ws and_expr)*\nand_expr  = cmp_expr (ws \"&&\" ws cmp_expr)*\ncmp_expr  = unary (ws cmp_op ws unary)?\ncmp_op    = \"==\" / \"!=\" / \"<=\" / \">=\" / \"<\" / \">\"\nunary     = \"!\" ws unary\n          / \"-\" ws unary\n          / primary\nprimary   = \"(\" ws ternary ws \")\"\n          / integer\n          / ident\ninteger   = [0-9]+\nident     = [a-zA-Z_][a-zA-Z0-9_]*\nws        = [ \\t\\r\\n]*\nend       = !.",
       "defaultInput": "503 250 443 1",
-      "defaultFuel": 1000
+      "defaultFuel": 1000,
+      "cliCommands": "./bin/proteus cogen examples/dsl/mini_rules/rules_interp.scm --grammar examples/dsl/mini_rules/rules.peg --input examples/dsl/mini_rules/sample.rules --module-name mini_rules --target=wasm-js --emit-embedded-package ./out_pkg\n./bin/proteus build --target=wasm-js -o rules_eval.wasm --emit-wat rules_eval.wat scripts/playground_rules_eval.scm"
     },
     {
       "id": "discount",
@@ -71,7 +73,8 @@
       "imports": [],
       "defaultSource": "(define-export (eval-discount (tier i64) (amount i64)) -> i64\n  (cond\n    ((= tier 2) (quotient (* amount 80) 100))\n    ((= tier 1) (quotient (* amount 90) 100))\n    (else amount)))\n\n(define-export (checksum-bytes (payload bytes-slice)) -> i64 ...)\n(define-export (echo-bytes (payload bytes-slice) (out bytes-out)) -> status-i32 ...)",
       "defaultInput": "tier=2 amount=1000 payload=proteus-wasm",
-      "defaultFuel": 1000
+      "defaultFuel": 1000,
+      "cliCommands": "./bin/proteus export --target=wasm --module-name discount -o discount_rules.wasm --emit-wat discount_rules.wat examples/export/discount_rules.scm\n./bin/proteus guide --format=md --topic=commands"
     }
   ]
 }

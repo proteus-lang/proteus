@@ -1069,6 +1069,136 @@ h1 {
   margin-bottom: 8px;
 }
 
+.pg-tour,
+.pg-cli-panel {
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  padding: 10px 14px;
+}
+
+.pg-cli-panel {
+  margin-top: 16px;
+}
+
+.pg-tour-summary,
+.pg-cli-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.pg-tour-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pg-tour-btn {
+  padding: 5px 12px;
+  font-size: 0.82rem;
+  font-family: var(--font-mono);
+}
+
+.pg-tour-btn[data-done="true"] {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.pg-share-notice {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.pg-bench-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pg-bench-summary {
+  font-size: 0.86rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.pg-bench-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pg-bench-row {
+  display: grid;
+  grid-template-columns: 125px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.pg-bench-name,
+.pg-bench-val {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.pg-bench-bar {
+  width: 100%;
+  height: 12px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--bg-elevated);
+}
+
+.pg-bench-bar::-webkit-progress-bar {
+  background: var(--bg-elevated);
+  border-radius: 999px;
+}
+
+.pg-bar-spec::-webkit-progress-value {
+  background: var(--success);
+  border-radius: 999px;
+}
+
+.pg-bar-spec::-moz-progress-bar {
+  background: var(--success);
+  border-radius: 999px;
+}
+
+.pg-bar-gen::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.pg-bar-gen::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+@media (max-width: 900px) {
+  .pg-bench-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
 .pg-input-row {
   display: flex;
   flex-wrap: wrap;

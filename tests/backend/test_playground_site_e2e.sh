@@ -20,11 +20,12 @@ for p in manifest["presets"]:
     assert wp.is_file() and wp.stat().st_size == p["wasmBytes"], f"size mismatch for {p['id']}"
     assert isinstance(p.get("descEn"), str) and p["descEn"].strip(), f"missing descEn for {p['id']}"
     assert isinstance(p.get("descJa"), str) and p["descJa"].strip(), f"missing descJa for {p['id']}"
+    assert isinstance(p.get("cliCommands"), str) and p["cliCommands"].strip(), f"missing cliCommands for {p['id']}"
 discount_p = next(p for p in manifest["presets"] if p["id"] == "discount")
 assert discount_p.get("header") == "playground-assets/discount_rules.h"
 hdr_path = site / discount_p["header"]
 assert hdr_path.is_file() and hdr_path.stat().st_size > 0
-print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + header")
+print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + cliCommands + header")
 PY
 
 echo "=== [2/4] Static security & CSP positive/negative verification ==="
@@ -125,6 +126,16 @@ grep -q "discount_eval_discount" site/playground-assets/discount_rules.h
 grep -q "PROTEUS_ERR_FUEL_EXHAUSTED" site/playground-assets/discount_rules.h
 echo "  [PASS] discount_rules.h contains expected C ABI symbols"
 
+python3 - <<'PY'
+import re
+from pathlib import Path
+html_ids = set(re.findall(r'\bid="([^"]+)"', Path("site/playground.html").read_text(encoding="utf-8")))
+js_ids = re.findall(r'document\.getElementById\("([^"]+)"\)', Path("site/playground.js").read_text(encoding="utf-8"))
+missing = [i for i in js_ids if i not in html_ids]
+assert not missing, f"Missing DOM IDs in playground.html: {missing}"
+print(f"  [PASS] DOM ID parity ({len(js_ids)}/{len(js_ids)} matched)")
+PY
+
 node --input-type=module -e '
 import fs from "node:fs";
 import assert from "node:assert/strict";
@@ -142,6 +153,10 @@ for (const [src, expRes, expOut] of [
   ["(+ 1 1)", 2n, "\x1f2"],
   ["(define (fib n) (if (<= n 1) n (+ (fib (- n 1)) (fib (- n 2))))) (display \"fib=\") (display (fib 10)) (newline) (fib 10)", 55n, "fib=55\n\x1f55"],
   ["(define (make-adder k) (lambda (x) (+ k x))) (define add10 (make-adder 10)) (display \"add10(32) = \") (display (add10 32)) (newline) (add10 32)", 42n, "add10(32) = 42\n\x1f42"],
+  ["(define nums (list 1 2 3 4 5 6 7 8 9 10)) (define evens (filter even? nums)) (define squares (map (lambda (x) (* x x)) evens)) (fold-left (lambda (acc x) (+ acc x)) 0 squares)", 220n, "\x1f220"],
+  ["(define (qsort xs) (if (null? xs) (quote ()) (let* ((p (car xs)) (rest (cdr xs)) (lo (filter (lambda (x) (< x p)) rest)) (hi (filter (lambda (x) (>= x p)) rest))) (append (qsort lo) (list p) (qsort hi))))) (define data (list 3 1 4 1 5 9 2 6)) (display \"sorted = \") (display (qsort data)) (newline) (length (qsort data))", 8n, "sorted = (1 1 2 3 4 5 6 9)\n\x1f8"],
+  ["(define (tak x y z) (if (<= x y) z (tak (tak (- x 1) y z) (tak (- y 1) z x) (tak (- z 1) x y)))) (tak 7 4 2)", 4n, "\x1f4"],
+  ["(list (abs -7) (reverse (list 1 2 3)) (odd? 5))", 0n, "\x1f(7 (3 2 1) #t)"],
   ["#!fuel=25\n(let loop ((i 0)) (loop (+ i 1)))", -1n, "\x1fError: fuel limit exceeded"],
 ]) {
   const h = createProteusHost({ stdin: src });
@@ -175,6 +190,7 @@ console.log("  [PASS] mini_rules.wasm (5/5 specialized cases)");
 const reMod = await load("site/playground-assets/rules_eval.wasm");
 for (const [stdin, exp] of [
   ["503 250 443 1\n(status >= 500 && latency > 200) ? 2 : (port == 22 && is_external == 1) ? 1 : 0", 2n],
+  ["#!bench=200\n503 250 443 1\n(status >= 500 && latency > 200) ? 2 : (port == 22 && is_external == 1) ? 1 : 0", 2n],
   ["200 10 80 1\n(status == 200 && port == 80) ? 42 : 0", 42n],
   ["200 10 80 1\n(status ==", -1n],
 ]) {
@@ -199,6 +215,36 @@ assert.equal(WebAssembly.Module.imports(dcMod).length, 0);
   assert.equal(ex.discount_eval_discount(fctx, 2n, 1000n), -3n);
 }
 console.log("  [PASS] discount_rules.wasm (0-import, scalar, NULL, fuel)");
+
+// 5. URL hash Base64URL round-trip & CWE-20/CWE-400 guard check
+const pgSrc = fs.readFileSync("site/playground.js", "utf8");
+const mEnc = pgSrc.match(/function toBase64Url[\s\S]*?\n\}/);
+const mDec = pgSrc.match(/function fromBase64Url[\s\S]*?\n\}/);
+const mDecode = pgSrc.match(/function decodeShareHash[\s\S]*?\n\}/);
+assert.ok(mEnc && mDec && mDecode, "share helpers must exist in playground.js");
+const shareFn = new Function(
+  "SHARE_MAX_HASH", "SHARE_MAX_SOURCE", "SHARE_MAX_INPUT", "SHARE_MAX_FUEL",
+  `${mEnc[0]}\n${mDec[0]}\n${mDecode[0]}\nreturn { toBase64Url, decodeShareHash };`
+);
+const { toBase64Url, decodeShareHash } = shareFn(16384, 8192, 1024, 100000);
+const validIds = ["scheme", "mini_rules", "discount"];
+const okHash = "#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "(+ 1 2) ; 日本語", i: "", f: 5000 }));
+const parsed = decodeShareHash(okHash, validIds);
+assert.equal(parsed.presetId, "scheme");
+assert.equal(parsed.source, "(+ 1 2) ; 日本語");
+assert.equal(parsed.fuel, 5000);
+assert.equal(parsed.clamped, false);
+// fuel=0 must clamp safely (CWE-400)
+const clampHash = "#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "(+ 1 1)", i: "", f: 0 }));
+const clamped = decodeShareHash(clampHash, validIds);
+assert.equal(clamped.fuel, 10000);
+assert.equal(clamped.clamped, true);
+// invalid preset / version / oversized / malformed must return null (CWE-20)
+assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "evil", s: "", i: "", f: 1 })), validIds), null);
+assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 2, p: "scheme", s: "", i: "", f: 1 })), validIds), null);
+assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "x".repeat(9000), i: "", f: 1 })), validIds), null);
+assert.equal(decodeShareHash("#pg=!!!not-base64!!!", validIds), null);
+console.log("  [PASS] URL hash share round-trip & CWE-20/CWE-400 guards");
 '
 
 echo "=== [4/4] Local 127.0.0.1 HTTP smoke test ==="

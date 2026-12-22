@@ -1,12 +1,46 @@
 const presetSelect = document.getElementById("pg-preset");
 const runBtn = document.getElementById("pg-run");
 const resetBtn = document.getElementById("pg-reset");
+const shareBtn = document.getElementById("pg-share");
+const shareNotice = document.getElementById("pg-share-notice");
 const fuelInput = document.getElementById("pg-fuel");
 const timeoutInput = document.getElementById("pg-timeout");
 const presetDesc = document.getElementById("pg-preset-desc");
 const enginePill = document.getElementById("pg-engine-pill");
 const restoreCanonicalBtn = document.getElementById("pg-restore-canonical");
 const snippetsContainer = document.getElementById("pg-snippets");
+
+const tourTitleEl = document.getElementById("pg-tour-title");
+const tourProgressEl = document.getElementById("pg-tour-progress");
+const tourStepBtns = [
+  document.getElementById("pg-tour-s1"),
+  document.getElementById("pg-tour-s2"),
+  document.getElementById("pg-tour-s3"),
+  document.getElementById("pg-tour-s4"),
+];
+
+const benchCard = document.getElementById("pg-bench-card");
+const benchTitleEl = document.getElementById("pg-bench-title");
+const benchParityEl = document.getElementById("pg-bench-parity");
+const benchItersLbl = document.getElementById("pg-bench-iters-lbl");
+const benchItersSelect = document.getElementById("pg-bench-iters");
+const benchRunBtn = document.getElementById("pg-bench-run");
+const benchSummaryEl = document.getElementById("pg-bench-summary");
+const benchBarsWrap = document.getElementById("pg-bench-bars");
+const benchSizeLbl = document.getElementById("pg-bench-size-lbl");
+const benchTimeLbl = document.getElementById("pg-bench-time-lbl");
+const barSizeSpec = document.getElementById("pg-bar-size-spec");
+const barSizeGen = document.getElementById("pg-bar-size-gen");
+const valSizeSpec = document.getElementById("pg-val-size-spec");
+const valSizeGen = document.getElementById("pg-val-size-gen");
+const barTimeSpec = document.getElementById("pg-bar-time-spec");
+const barTimeGen = document.getElementById("pg-bar-time-gen");
+const valTimeSpec = document.getElementById("pg-val-time-spec");
+const valTimeGen = document.getElementById("pg-val-time-gen");
+
+const cliTitleEl = document.getElementById("pg-cli-title");
+const copyCliBtn = document.getElementById("pg-copy-cli");
+const cliCodeEl = document.getElementById("pg-cli-code");
 
 const gutterPre = document.getElementById("pg-gutter");
 const sourceArea = document.getElementById("pg-source");
@@ -88,9 +122,32 @@ const I18N = {
     engineLabels: {
       "wasm-js": "wasm-js",
       specialized: "二村射影・特化 Wasm (4,385 B)",
-      live: "ライブ評価器 (26,506 B)",
+      live: "ライブ評価器 (31,242 B)",
       "zero-import": "0-import C ABI",
     },
+    share: "共有",
+    shareCopied: "リンクコピー済",
+    shareLoaded: "共有リンクから状態を復元しました。",
+    shareFuelClamped: "共有リンクから復元しました（安全のため Fuel を 1..100,000 に制限しました）。",
+    tourTitle: "3 分体験ガイド（Try Next）",
+    tourSteps: [
+      "1. 高階 Scheme 実行",
+      "2. Fuel / Timeout 隔離",
+      "3. 二村射影 対決ベンチ",
+      "4. 0-import C ABI 検査",
+    ],
+    benchTitle: "二村射影 (Tower Collapse) 対決ベンチマーク",
+    benchIters: "反復回数",
+    benchRun: "対決実行",
+    benchSizeLbl: "Wasm32 バイナリサイズ比較（小さいほど優秀）",
+    benchTimeLbl: "実行時間比較（短いほど高速）",
+    benchHint: "同じルールを汎用評価器と二村射影特化 Wasm で連続評価して比較します。",
+    benchRunning: "Web Worker 上でベンチマーク計測中...",
+    benchSummary: (iters, sizeRatio, speedup) =>
+      `${iters.toLocaleString()} 回評価: サイズ ${sizeRatio}× 小型化 · 速度 ${speedup}× 高速化`,
+    benchParityPass: "判定一致 PASS",
+    benchParityFail: "判定不一致 FAIL",
+    cliTitle: "ローカル CLI で再現する（proteus コマンド）",
     watAllOption: "関数ジャンプ (先頭)",
     watFilterPlaceholder: "WAT 検索...",
     watShowFull: "全文表示",
@@ -110,6 +167,9 @@ const I18N = {
         { id: "add", label: "(+ 1 1)" },
         { id: "fib", label: "fib(10)" },
         { id: "closure", label: "クロージャ" },
+        { id: "hof", label: "高階関数 (map/filter/fold)" },
+        { id: "qsort", label: "クイックソート" },
+        { id: "tak", label: "tak(7,4,2)" },
         { id: "loop-fuel", label: "無限ループ (Fuel)" },
         { id: "loop-timeout", label: "無限ループ (Timeout)" },
       ],
@@ -150,9 +210,32 @@ const I18N = {
     engineLabels: {
       "wasm-js": "wasm-js",
       specialized: "Futamura Specialized (4,385 B)",
-      live: "Live Evaluator (26,506 B)",
+      live: "Live Evaluator (31,242 B)",
       "zero-import": "0-import C ABI",
     },
+    share: "Share",
+    shareCopied: "Link Copied",
+    shareLoaded: "Loaded shared playground state from URL hash.",
+    shareFuelClamped: "Loaded from URL hash (fuel clamped to 1..100,000 for safety).",
+    tourTitle: "3-Minute Guided Tour (Try Next)",
+    tourSteps: [
+      "1. Higher-Order Scheme",
+      "2. Fuel / Timeout Sandbox",
+      "3. Tower Collapse Bench",
+      "4. 0-import C ABI Bounds",
+    ],
+    benchTitle: "Tower Collapse Benchmark (1st Futamura Projection)",
+    benchIters: "Iterations",
+    benchRun: "Run Benchmark",
+    benchSizeLbl: "Wasm32 Binary Size (smaller is better)",
+    benchTimeLbl: "Execution Time (shorter is faster)",
+    benchHint: "Evaluates the canonical rule repeatedly on generic vs specialized Wasm32.",
+    benchRunning: "Measuring inside Web Worker...",
+    benchSummary: (iters, sizeRatio, speedup) =>
+      `${iters.toLocaleString()} evals: ${sizeRatio}× smaller binary · ${speedup}× faster execution`,
+    benchParityPass: "Verdict Parity PASS",
+    benchParityFail: "Verdict Mismatch FAIL",
+    cliTitle: "Reproduce Locally with Proteus CLI",
     watAllOption: "Jump to func (top)",
     watFilterPlaceholder: "Filter WAT...",
     watShowFull: "Show full",
@@ -172,6 +255,9 @@ const I18N = {
         { id: "add", label: "(+ 1 1)" },
         { id: "fib", label: "fib(10)" },
         { id: "closure", label: "Closure" },
+        { id: "hof", label: "Higher-Order (map/filter/fold)" },
+        { id: "qsort", label: "Quicksort" },
+        { id: "tak", label: "tak(7,4,2)" },
         { id: "loop-fuel", label: "Loop (Fuel Guard)" },
         { id: "loop-timeout", label: "Loop (Timeout)" },
       ],
@@ -193,6 +279,10 @@ const I18N = {
 const WAT_DEFAULT_WINDOW = 500;
 const WAT_FUNC_WINDOW = 300;
 const WAT_FILTER_CAP = 500;
+const SHARE_MAX_HASH = 16384;
+const SHARE_MAX_SOURCE = 8192;
+const SHARE_MAX_INPUT = 1024;
+const SHARE_MAX_FUEL = 100000;
 
 let manifest = null;
 let worker = null;
@@ -204,11 +294,14 @@ let lastStatusState = "idle";
 let lastEngineKind = "wasm-js";
 let lastVerdict = null;
 let lastChecks = null;
+let lastBenchResult = null;
+let lastShareNoticeKey = "";
 let currentWatRelPath = "";
 let currentWatLines = [];
 let currentWatFuncs = [];
 let watShowFull = false;
 let currentAbiText = "";
+const completedTourSteps = new Set();
 
 const previewCache = new Map();
 
@@ -288,11 +381,17 @@ function spawnWorker() {
     }
     clearPendingTimer();
     setRunning(false);
+    benchRunBtn.disabled = false;
+    if (msg.type === "benchmark") {
+      renderBenchmarkResult(msg);
+      return;
+    }
     renderResponse(msg);
   });
   worker.addEventListener("error", (event) => {
     clearPendingTimer();
     setRunning(false);
+    benchRunBtn.disabled = false;
     setStatus("error", "workerError");
     resultPre.setAttribute("data-state", "error");
     resultPre.textContent = event.message || "Worker execution error";
@@ -825,6 +924,144 @@ function renderPresetOptions() {
   }
 }
 
+function renderBenchmarkResult(msg) {
+  const dict = t();
+  if (!msg.ok) {
+    setStatus("error", "error");
+    benchParityEl.hidden = false;
+    benchParityEl.setAttribute("data-pass", "false");
+    benchParityEl.textContent = dict.benchParityFail;
+    benchSummaryEl.textContent = msg.error || "Benchmark failed";
+    benchBarsWrap.hidden = true;
+    return;
+  }
+  lastBenchResult = msg;
+  setStatus("ok", "ok");
+  badgeElapsed.textContent = `${msg.specialized.elapsedMs} / ${msg.generic.elapsedMs} ms`;
+  benchParityEl.hidden = false;
+  benchParityEl.setAttribute("data-pass", msg.verdictMatch ? "true" : "false");
+  benchParityEl.textContent = msg.verdictMatch ? dict.benchParityPass : dict.benchParityFail;
+  benchSummaryEl.textContent = dict.benchSummary(msg.iterations, msg.sizeRatio, msg.speedupRatio);
+  benchBarsWrap.hidden = false;
+
+  const maxBytes = Math.max(1, msg.specialized.bytes, msg.generic.bytes);
+  barSizeSpec.value = Math.max(2, Math.round((msg.specialized.bytes / maxBytes) * 100));
+  barSizeGen.value = Math.max(2, Math.round((msg.generic.bytes / maxBytes) * 100));
+  valSizeSpec.textContent = `${msg.specialized.bytes.toLocaleString()} B`;
+  valSizeGen.textContent = `${msg.generic.bytes.toLocaleString()} B`;
+
+  const maxMs = Math.max(0.05, msg.specialized.elapsedMs, msg.generic.elapsedMs);
+  barTimeSpec.value = Math.max(2, Math.round((msg.specialized.elapsedMs / maxMs) * 100));
+  barTimeGen.value = Math.max(2, Math.round((msg.generic.elapsedMs / maxMs) * 100));
+  valTimeSpec.textContent = `${msg.specialized.elapsedMs} ms (${msg.specialized.opsPerSec.toLocaleString()} ops/s)`;
+  valTimeGen.textContent = `${msg.generic.elapsedMs} ms (${msg.generic.opsPerSec.toLocaleString()} ops/s)`;
+}
+
+function runTowerBenchmark() {
+  const preset = getCurrentPreset();
+  if (!preset || preset.id !== "mini_rules") return;
+  if (!worker) spawnWorker();
+  clearPendingTimer();
+  const reqId = nextReqId;
+  nextReqId += 1;
+  activeReqId = reqId;
+  const iters = Math.min(20000, Math.max(100, parseInt(benchItersSelect.value, 10) || 2000));
+  const timeoutMs = 8000;
+  setRunning(true);
+  benchRunBtn.disabled = true;
+  benchSummaryEl.textContent = t().benchRunning;
+
+  pendingTimer = window.setTimeout(() => {
+    if (activeReqId !== reqId) return;
+    activeReqId = 0;
+    spawnWorker();
+    setRunning(false);
+    benchRunBtn.disabled = false;
+    setStatus("error", "timeout");
+    benchSummaryEl.textContent = `Benchmark timed out after ${timeoutMs} ms (Worker restarted).`;
+  }, timeoutMs);
+
+  worker.postMessage({
+    id: reqId,
+    type: "benchmark",
+    iterations: iters,
+    input: inputField.value,
+  });
+}
+
+function toBase64Url(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromBase64Url(b64u) {
+  let b64 = b64u.replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4 !== 0) b64 += "=";
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
+function encodeShareState() {
+  const preset = getCurrentPreset();
+  if (!preset) return "";
+  const fuel = Math.min(SHARE_MAX_FUEL, Math.max(1, parseInt(fuelInput.value, 10) || 10000));
+  const payload = {
+    v: 1,
+    p: preset.id,
+    s: sourceArea.value.slice(0, SHARE_MAX_SOURCE),
+    i: inputField.value.slice(0, SHARE_MAX_INPUT),
+    f: fuel,
+  };
+  return `pg=${toBase64Url(JSON.stringify(payload))}`;
+}
+
+function decodeShareHash(rawHash, validPresetIds) {
+  if (!rawHash || rawHash.length > SHARE_MAX_HASH) return null;
+  const hash = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
+  if (!hash.startsWith("pg=")) return null;
+  try {
+    const jsonStr = fromBase64Url(hash.slice(3));
+    const data = JSON.parse(jsonStr);
+    if (!data || typeof data !== "object" || data.v !== 1) return null;
+    if (typeof data.p !== "string" || !validPresetIds.includes(data.p)) return null;
+    if (typeof data.s !== "string" || data.s.length > SHARE_MAX_SOURCE) return null;
+    if (typeof data.i !== "string" || data.i.length > SHARE_MAX_INPUT) return null;
+    const rawFuel = Number(data.f);
+    let fuel = Number.isFinite(rawFuel) ? Math.floor(rawFuel) : 10000;
+    let clamped = false;
+    if (fuel < 1) {
+      fuel = 10000;
+      clamped = true;
+    } else if (fuel > SHARE_MAX_FUEL) {
+      fuel = SHARE_MAX_FUEL;
+      clamped = true;
+    }
+    return { presetId: data.p, source: data.s, input: data.i, fuel, clamped };
+  } catch (_) {
+    return null;
+  }
+}
+
+function renderTourProgress() {
+  const dict = t();
+  tourTitleEl.textContent = dict.tourTitle;
+  tourProgressEl.textContent = `${completedTourSteps.size}/4`;
+  for (let i = 0; i < tourStepBtns.length; i += 1) {
+    const btn = tourStepBtns[i];
+    const done = completedTourSteps.has(i + 1);
+    btn.setAttribute("data-done", done ? "true" : "false");
+    btn.textContent = done ? `${dict.tourSteps[i]} ✓` : dict.tourSteps[i];
+  }
+}
+
 function renderLocalizedUI() {
   const dict = t();
   const lang = getLang();
@@ -834,12 +1071,35 @@ function renderLocalizedUI() {
   if (preset) {
     presetDesc.textContent = lang === "en" ? (preset.descEn || "") : (preset.descJa || "");
     renderPresetSnippets(preset);
+    cliCodeEl.textContent = preset.cliCommands || "";
     if (preset.id === "mini_rules") {
       inputLabel.textContent = dict.rawInputRules;
     } else if (preset.id === "discount") {
       inputLabel.textContent = dict.rawInputDiscount;
     }
   }
+
+  shareBtn.textContent = dict.share;
+  if (lastShareNoticeKey) {
+    shareNotice.hidden = false;
+    shareNotice.textContent = dict[lastShareNoticeKey] || "";
+  } else {
+    shareNotice.hidden = true;
+  }
+  renderTourProgress();
+
+  benchTitleEl.textContent = dict.benchTitle;
+  benchItersLbl.textContent = dict.benchIters;
+  benchRunBtn.textContent = dict.benchRun;
+  benchSizeLbl.textContent = dict.benchSizeLbl;
+  benchTimeLbl.textContent = dict.benchTimeLbl;
+  if (lastBenchResult) {
+    renderBenchmarkResult(lastBenchResult);
+  } else {
+    benchSummaryEl.textContent = dict.benchHint;
+  }
+  cliTitleEl.textContent = dict.cliTitle;
+  copyCliBtn.textContent = dict.copy;
 
   restoreCanonicalBtn.textContent = dict.restoreCanonical;
   readOnlyPill.textContent = dict.readOnlyPill;
@@ -878,6 +1138,12 @@ function applyPresetDefaults(preset) {
   inputRulesWrap.hidden = preset.id !== "mini_rules";
   inputDiscountWrap.hidden = preset.id !== "discount";
   inputRow.hidden = preset.id === "scheme";
+  benchCard.hidden = preset.id !== "mini_rules";
+  if (preset.id !== "mini_rules") {
+    lastBenchResult = null;
+    benchBarsWrap.hidden = true;
+    benchParityEl.hidden = true;
+  }
 
   if (preset.id === "mini_rules") {
     syncRulesFormFromRaw();
@@ -960,6 +1226,47 @@ function applySnippet(kind) {
         "(add10 32)",
       ].join("\n");
       fuelInput.value = "10000";
+    } else if (kind === "hof") {
+      sourceArea.value = [
+        "(define nums (list 1 2 3 4 5 6 7 8 9 10))",
+        "(define evens (filter even? nums))",
+        "(define squares (map (lambda (x) (* x x)) evens))",
+        "(define total (fold-left (lambda (acc x) (+ acc x)) 0 squares))",
+        '(display "evens   = ") (display evens) (newline)',
+        '(display "squares = ") (display squares) (newline)',
+        '(display "sum     = ") (display total) (newline)',
+        "total",
+      ].join("\n");
+      fuelInput.value = "10000";
+    } else if (kind === "qsort") {
+      sourceArea.value = [
+        "(define (qsort xs)",
+        "  (if (null? xs)",
+        "      (quote ())",
+        "      (let* ((p (car xs))",
+        "             (rest (cdr xs))",
+        "             (lo (filter (lambda (x) (< x p)) rest))",
+        "             (hi (filter (lambda (x) (>= x p)) rest)))",
+        "        (append (qsort lo) (list p) (qsort hi)))))",
+        "",
+        "(define data (list 3 1 4 1 5 9 2 6))",
+        '(display "sorted = ") (display (qsort data)) (newline)',
+        "(length (qsort data))",
+      ].join("\n");
+      fuelInput.value = "10000";
+    } else if (kind === "tak") {
+      sourceArea.value = [
+        "(define (tak x y z)",
+        "  (if (<= x y)",
+        "      z",
+        "      (tak (tak (- x 1) y z)",
+        "           (tak (- y 1) z x)",
+        "           (tak (- z 1) x y))))",
+        "",
+        '(display "tak(7, 4, 2) = ") (display (tak 7 4 2)) (newline)',
+        "(tak 7 4 2)",
+      ].join("\n");
+      fuelInput.value = "100000";
     } else if (kind === "loop-fuel") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "200";
@@ -1058,6 +1365,34 @@ async function init() {
   }
   manifest = await resp.json();
   renderPresetOptions();
+  const validIds = manifest.presets.map((p) => p.id);
+  const shared = decodeShareHash(window.location.hash, validIds);
+  if (shared) {
+    presetSelect.value = shared.presetId;
+    const preset = getCurrentPreset();
+    if (preset) {
+      applyPresetDefaults(preset);
+      if (!preset.readOnlySource) {
+        sourceArea.value = shared.source;
+      }
+      inputField.value = shared.input;
+      fuelInput.value = String(shared.fuel);
+      timeoutInput.value = String(Math.min(2000, parseInt(timeoutInput.value, 10) || 2000));
+      if (preset.id === "mini_rules") {
+        syncRulesFormFromRaw();
+        updateMiniRulesEngineState(preset);
+      } else if (preset.id === "discount") {
+        syncDiscountFormFromRaw();
+      }
+      lastShareNoticeKey = shared.clamped ? "shareFuelClamped" : "shareLoaded";
+      shareNotice.hidden = false;
+      shareNotice.textContent = t()[lastShareNoticeKey];
+      updateLineNumbers();
+      updateCursorAndParens();
+      runCurrent();
+      return;
+    }
+  }
   const first = manifest.presets[0];
   if (first) {
     applyPresetDefaults(first);
@@ -1169,6 +1504,66 @@ copySourceBtn.addEventListener("click", () => copyToClipboard(sourceArea.value, 
 copyWatBtn.addEventListener("click", () => copyToClipboard(currentWatLines.join("\n"), copyWatBtn));
 copyLirBtn.addEventListener("click", () => copyToClipboard(lirPre.textContent, copyLirBtn));
 copyAbiBtn.addEventListener("click", () => copyToClipboard(currentAbiText, copyAbiBtn));
+copyCliBtn.addEventListener("click", () => copyToClipboard(cliCodeEl.textContent, copyCliBtn));
+benchRunBtn.addEventListener("click", runTowerBenchmark);
+
+shareBtn.addEventListener("click", () => {
+  const encoded = encodeShareState();
+  if (!encoded) return;
+  window.history.replaceState(null, "", `#${encoded}`);
+  const url = window.location.href;
+  const orig = t().share;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(url).then(
+      () => {
+        shareBtn.textContent = t().shareCopied;
+        window.setTimeout(() => {
+          shareBtn.textContent = t().share;
+        }, 1800);
+      },
+      () => {
+        shareBtn.textContent = t().copyUnavailable;
+        window.setTimeout(() => {
+          shareBtn.textContent = orig;
+        }, 1800);
+      }
+    );
+  }
+});
+
+function runTourStep(step) {
+  if (!manifest) return;
+  completedTourSteps.add(step);
+  renderTourProgress();
+  if (step === 1) {
+    presetSelect.value = "scheme";
+    applyPresetDefaults(getCurrentPreset());
+    applySnippet("hof");
+  } else if (step === 2) {
+    presetSelect.value = "scheme";
+    applyPresetDefaults(getCurrentPreset());
+    applySnippet("loop-fuel");
+  } else if (step === 3) {
+    presetSelect.value = "mini_rules";
+    const mr = getCurrentPreset();
+    applyPresetDefaults(mr);
+    inputField.value = "503 250 443 1";
+    syncRulesFormFromRaw();
+    runTowerBenchmark();
+  } else if (step === 4) {
+    presetSelect.value = "discount";
+    applyPresetDefaults(getCurrentPreset());
+    const abiTab = document.getElementById("pg-tab-abi");
+    if (abiTab) abiTab.click();
+    runCurrent();
+  }
+}
+
+for (let i = 0; i < tourStepBtns.length; i += 1) {
+  const btn = tourStepBtns[i];
+  const stepNum = i + 1;
+  btn.addEventListener("click", () => runTourStep(stepNum));
+}
 
 const pipeBtns = document.querySelectorAll(".pg-pipe-btn[data-pipe-target]");
 for (let i = 0; i < pipeBtns.length; i += 1) {

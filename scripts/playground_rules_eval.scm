@@ -104,6 +104,34 @@
                 (begin (re-get st) (loop (+ (* acc 10) (- c 48))))
                 (if neg? (- 0 acc) acc)))))))
 
+(define (re-parse-bench-header! st)
+  (let ((len (vector-ref st 1))
+        (buf (vector-ref st 0)))
+    (if (and (>= len 9)
+             (= (char->integer (string-ref buf 0)) 35)   ; #
+             (= (char->integer (string-ref buf 1)) 33)   ; !
+             (= (char->integer (string-ref buf 2)) 98)   ; b
+             (= (char->integer (string-ref buf 3)) 101)  ; e
+             (= (char->integer (string-ref buf 4)) 110)  ; n
+             (= (char->integer (string-ref buf 5)) 99)   ; c
+             (= (char->integer (string-ref buf 6)) 104)  ; h
+             (= (char->integer (string-ref buf 7)) 61))  ; =
+        (begin
+          (vector-set! st 2 8)
+          (let loop ((acc 0))
+            (let ((c (re-peek st)))
+              (if (and (>= c 0) (re-digit? c))
+                  (begin
+                    (re-get st)
+                    (loop (if (< acc 1000000) (+ (* acc 10) (- c 48)) acc)))
+                  (begin
+                    (if (= c 10) (re-get st))
+                    (cond
+                      ((< acc 1) 1)
+                      ((> acc 20000) 20000)
+                      (else acc)))))))
+        1)))
+
 (define (re-parse-primary st)
   (re-ws st)
   (let ((c (re-peek st)))
@@ -226,21 +254,29 @@
   (vector-set! st 2 0)
   (vector-set! st 7 0)
   (vector-set! st 8 "")
-  (vector-set! st 3 (re-read-int st))
-  (vector-set! st 4 (re-read-int st))
-  (vector-set! st 5 (re-read-int st))
-  (vector-set! st 6 (re-read-int st))
-  (let ((res (re-parse-ternary st)))
-    (re-ws st)
-    (if (and (= (vector-ref st 7) 0) (< (vector-ref st 2) (vector-ref st 1)))
-        (re-err! st "unexpected trailing token"))
-    (if (= (vector-ref st 7) 1)
-        (begin
-          (write-string "Error: ")
-          (write-string (vector-ref st 8))
-          (flush-output-port)
-          -1)
-        (begin
-          (re-write-int res)
-          (flush-output-port)
-          res))))
+  (let ((iters (re-parse-bench-header! st)))
+    (vector-set! st 3 (re-read-int st))
+    (vector-set! st 4 (re-read-int st))
+    (vector-set! st 5 (re-read-int st))
+    (vector-set! st 6 (re-read-int st))
+    (let ((rule-start (vector-ref st 2)))
+      (let bloop ((i 0) (last 0))
+        (cond
+          ((= (vector-ref st 7) 1)
+           (write-string "Error: ")
+           (write-string (vector-ref st 8))
+           (flush-output-port)
+           -1)
+          ((>= i iters)
+           (re-write-int last)
+           (flush-output-port)
+           last)
+          (else
+           (vector-set! st 2 rule-start)
+           (let ((res (re-parse-ternary st)))
+             (if (= i 0)
+                 (begin
+                   (re-ws st)
+                   (if (and (= (vector-ref st 7) 0) (< (vector-ref st 2) (vector-ref st 1)))
+                       (re-err! st "unexpected trailing token"))))
+             (bloop (+ i 1) res))))))))

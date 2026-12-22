@@ -50,12 +50,26 @@
       <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-abi" data-en="4. ABI &amp; Sandbox" data-ja="4. ABI / サンドボックス">4. ABI / サンドボックス</button>
     </nav>
 
+    <details id="pg-tour" class="pg-tour">
+      <summary class="pg-tour-summary">
+        <span id="pg-tour-title"></span>
+        <span id="pg-tour-progress" class="pg-badge">0/4</span>
+      </summary>
+      <div id="pg-tour-steps" class="pg-tour-steps">
+        <button id="pg-tour-s1" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="1" data-done="false"></button>
+        <button id="pg-tour-s2" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="2" data-done="false"></button>
+        <button id="pg-tour-s3" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="3" data-done="false"></button>
+        <button id="pg-tour-s4" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="4" data-done="false"></button>
+      </div>
+    </details>
+
     <section class="pg-toolbar" aria-label="Playground Controls">
       <div class="pg-controls-left">
         <label class="pg-label" for="pg-preset" data-en="Preset" data-ja="プリセット">プリセット</label>
         <select id="pg-preset" class="pg-select"></select>
         <button id="pg-run" class="btn btn-primary" type="button" data-en="Run" data-ja="実行">実行</button>
         <button id="pg-reset" class="btn" type="button" data-en="Reset" data-ja="リセット">リセット</button>
+        <button id="pg-share" class="btn btn-ghost" type="button"></button>
       </div>
       <div class="pg-controls-right">
         <label class="pg-label" for="pg-fuel">Fuel</label>
@@ -72,6 +86,8 @@
       </div>
       <button id="pg-restore-canonical" class="btn btn-ghost pg-mini-btn" type="button" hidden></button>
     </section>
+
+    <div id="pg-share-notice" class="pg-share-notice" hidden></div>
 
     <section id="pg-snippets" class="pg-snippets" aria-label="Quick Examples"></section>
 
@@ -189,6 +205,48 @@
           </div>
         </section>
 
+        <section id="pg-bench-card" class="pg-card pg-bench-card" aria-label="Tower Collapse Benchmark" hidden>
+          <div class="pg-card-head">
+            <h2 id="pg-bench-title"></h2>
+            <span id="pg-bench-parity" class="pg-pass-badge" data-pass="true" hidden></span>
+          </div>
+          <div class="pg-bench-controls">
+            <label class="pg-label" for="pg-bench-iters" id="pg-bench-iters-lbl"></label>
+            <select id="pg-bench-iters" class="pg-select pg-wat-select">
+              <option value="1000">1,000</option>
+              <option value="2000" selected>2,000</option>
+              <option value="5000">5,000</option>
+              <option value="10000">10,000</option>
+            </select>
+            <button id="pg-bench-run" class="btn btn-primary pg-mini-btn" type="button"></button>
+          </div>
+          <div id="pg-bench-summary" class="pg-bench-summary"></div>
+          <div id="pg-bench-bars" class="pg-bench-bars" hidden>
+            <div id="pg-bench-size-lbl" class="pg-sub-label"></div>
+            <div class="pg-bench-row">
+              <span class="pg-bench-name">mini_rules.wasm</span>
+              <progress id="pg-bar-size-spec" class="pg-bench-bar pg-bar-spec" max="100" value="0"></progress>
+              <span id="pg-val-size-spec" class="pg-bench-val"></span>
+            </div>
+            <div class="pg-bench-row">
+              <span class="pg-bench-name">rules_eval.wasm</span>
+              <progress id="pg-bar-size-gen" class="pg-bench-bar pg-bar-gen" max="100" value="100"></progress>
+              <span id="pg-val-size-gen" class="pg-bench-val"></span>
+            </div>
+            <div id="pg-bench-time-lbl" class="pg-sub-label"></div>
+            <div class="pg-bench-row">
+              <span class="pg-bench-name">mini_rules.wasm</span>
+              <progress id="pg-bar-time-spec" class="pg-bench-bar pg-bar-spec" max="100" value="0"></progress>
+              <span id="pg-val-time-spec" class="pg-bench-val"></span>
+            </div>
+            <div class="pg-bench-row">
+              <span class="pg-bench-name">rules_eval.wasm</span>
+              <progress id="pg-bar-time-gen" class="pg-bench-bar pg-bar-gen" max="100" value="100"></progress>
+              <span id="pg-val-time-gen" class="pg-bench-val"></span>
+            </div>
+          </div>
+        </section>
+
         <section class="pg-card" aria-label="Generated Code Preview">
           <div class="tab-list pg-tabs" role="tablist" aria-label="Generated artifact preview">
             <button id="pg-tab-wat" class="tab-btn" role="tab" type="button" aria-selected="true" aria-controls="pg-panel-wat" data-tab-target="pg-panel-wat">WAT</button>
@@ -226,6 +284,16 @@
         </section>
       </div>
     </div>
+
+    <details id="pg-cli-panel" class="pg-cli-panel">
+      <summary class="pg-cli-summary">
+        <span id="pg-cli-title"></span>
+      </summary>
+      <div class="pg-panel-bar">
+        <button id="pg-copy-cli" class="btn btn-ghost pg-mini-btn" type="button"></button>
+      </div>
+      <pre id="pg-cli-code" class="pg-pre"></pre>
+    </details>
   </main>
 
   <footer class="site-footer">

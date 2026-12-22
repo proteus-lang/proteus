@@ -229,6 +229,84 @@ async function runDiscountPreset(msg, presetMeta) {
   };
 }
 
+async function runTowerBenchmark(msg, presetMeta) {
+  const rawIters = Math.floor(Number(msg.iterations) || 2000);
+  const iters = Math.min(20000, Math.max(100, rawIters));
+  const inputText = (msg.input || "").trim() || "503 250 443 1";
+  const [status, latency, port, isExt] = parseRuleArgs(inputText);
+
+  const specInfo = await getModuleInfo(`./${presetMeta.wasm}`);
+  const specHost = createProteusHost({ maxOutputBytes: 64 * 1024 });
+  const specInst = await WebAssembly.instantiate(specInfo.mod, specHost.imports);
+  specHost.setMemory(specInst.exports.memory);
+  const ex = specInst.exports;
+  const ctx = ex.mini_rules_ctx_create(8192, BigInt(iters + 16));
+  if (!ctx) {
+    throw new Error("mini_rules_ctx_create returned NULL");
+  }
+  const sBig = BigInt(status);
+  const lBig = BigInt(latency);
+  const pBig = BigInt(port);
+  const eBig = BigInt(isExt);
+  // Warmup call
+  ex.mini_rules_eval_rule(ctx, sBig, lBig, pBig, eBig);
+
+  const tSpec0 = performance.now();
+  let specRes = 0n;
+  for (let i = 0; i < iters; i += 1) {
+    specRes = ex.mini_rules_eval_rule(ctx, sBig, lBig, pBig, eBig);
+  }
+  const rawSpecMs = performance.now() - tSpec0;
+  const specCode = Number(specRes);
+
+  const genInfo = await getModuleInfo(`./${presetMeta.runnerWasm}`);
+  const stdin = `#!bench=${iters}\n${status} ${latency} ${port} ${isExt}\n${presetMeta.canonicalSource}`;
+  const genHost = createProteusHost({ stdin, maxOutputBytes: 64 * 1024 });
+  const genInst = await WebAssembly.instantiate(genInfo.mod, genHost.imports);
+  genHost.setMemory(genInst.exports.memory);
+  const tGen0 = performance.now();
+  const genRes = genInst.exports.proteus_main();
+  const rawGenMs = performance.now() - tGen0;
+  const genCode = Number(genRes);
+
+  const specMs = Math.round(rawSpecMs * 100) / 100;
+  const genMs = Math.round(rawGenMs * 100) / 100;
+  const safeSpecMs = Math.max(0.05, rawSpecMs);
+  const safeGenMs = Math.max(0.05, rawGenMs);
+  const specOps = Math.round(iters / (safeSpecMs / 1000));
+  const genOps = Math.round(iters / (safeGenMs / 1000));
+  const verdictMatch = specCode === genCode;
+  const sizeRatio = Math.round((presetMeta.runnerWasmBytes / presetMeta.wasmBytes) * 10) / 10;
+  const speedupRatio = Math.round((safeGenMs / safeSpecMs) * 10) / 10;
+
+  return {
+    id: msg.id,
+    ok: verdictMatch && specCode >= 0 && genCode >= 0,
+    type: "benchmark",
+    iterations: iters,
+    verdictMatch,
+    specialized: {
+      name: "mini_rules.wasm",
+      bytes: presetMeta.wasmBytes,
+      elapsedMs: specMs,
+      opsPerSec: specOps,
+      verdict: specCode,
+      verdictLabel: verdictLabel(specCode),
+    },
+    generic: {
+      name: "rules_eval.wasm",
+      bytes: presetMeta.runnerWasmBytes,
+      elapsedMs: genMs,
+      opsPerSec: genOps,
+      verdict: genCode,
+      verdictLabel: verdictLabel(genCode),
+    },
+    sizeRatio,
+    speedupRatio,
+    error: verdictMatch ? "" : `Verdict mismatch: specialized=${specCode}, generic=${genCode}`,
+  };
+}
+
 let cachedManifest = null;
 
 async function getManifest() {
@@ -258,6 +336,16 @@ self.addEventListener("message", async (event) => {
         imports: [],
         error: "Stage 2 in-browser compiler (proteus-mini-compiler.wasm) is reserved for a future release.",
       });
+      return;
+    }
+    if (msg.type === "benchmark") {
+      const manifest = await getManifest();
+      const presetMeta = manifest.presets.find((p) => p.id === "mini_rules");
+      if (!presetMeta) {
+        throw new Error("mini_rules preset not found in manifest.json");
+      }
+      const reply = await runTowerBenchmark(msg, presetMeta);
+      self.postMessage(reply);
       return;
     }
     if (msg.type !== "run") {
