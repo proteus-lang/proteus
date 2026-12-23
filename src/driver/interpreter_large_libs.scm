@@ -1325,3 +1325,14 @@
     (cons 'string->keyword (lambda (s) (string->keyword s)))))
 
 (%eval-register-library! '(srfi 88) %build-srfi-88-bindings)
+
+;; -----------------------------------------------------------------------
+;; (srfi 89): Optional positional and named parameters (Issue #1174)
+;; -----------------------------------------------------------------------
+
+(define (%build-srfi-89-bindings)
+  (list
+    (cons 'lambda* 'core-syntax)
+    (cons 'define* 'core-syntax)))
+
+(%eval-register-library! '(srfi 89) %build-srfi-89-bindings)

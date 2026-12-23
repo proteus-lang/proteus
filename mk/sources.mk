@@ -6,7 +6,7 @@ PROTEUS_RUNTIME_LIBS = src/runtime/gc.scm src/runtime/io.scm src/runtime/printer
 # Layer 0: Minimal kernel standard library required by the Scheme/C99 compilers,
 # 3-stage self-hosting bootstrap, and standalone AOT tools (Issue #1182).
 PROTEUS_KERNEL_LIBS = lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/bignum.scm lib/core/math.scm \
-                      lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/keyword.scm lib/core/printer.scm lib/core/reader.scm \
+                      lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/keyword.scm lib/core/opt_params.scm lib/core/printer.scm lib/core/reader.scm \
                       lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm lib/core/exception.scm \
                       lib/core/bitwise.scm lib/core/continuation.scm lib/core/kernel_abi.scm
 
@@ -26,7 +26,7 @@ PROTEUS_WORKBENCH_LIBS = lib/proteus/workbench/stage_impl.scm lib/proteus/workbe
 
 # Interpreter modular build source groups (Issue #1184)
 INTERP_STD_CORE_LIBS = lib/core/posix.scm lib/core/list.scm lib/core/predicates.scm lib/core/math.scm \
-                       lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/keyword.scm lib/core/printer.scm \
+                       lib/core/char.scm lib/core/string.scm lib/core/port.scm lib/core/keyword.scm lib/core/opt_params.scm lib/core/printer.scm \
                        lib/core/reader.scm lib/core/equality.scm lib/core/bytevector.scm lib/core/vector.scm \
                        lib/core/bignum.scm lib/core/bitwise.scm lib/core/kernel_abi.scm lib/core/ieee754.scm \
                        lib/core/promise.scm lib/core/exception.scm lib/core/values.scm lib/core/continuation.scm \

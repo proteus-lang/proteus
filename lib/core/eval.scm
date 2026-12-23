@@ -973,6 +973,8 @@
     (cons 'let-values 'core-syntax)
     (cons 'let*-values 'core-syntax)
     (cons 'define 'core-syntax)
+    (cons 'define* 'core-syntax)
+    (cons 'lambda* 'core-syntax)
     (cons 'define-values 'core-syntax)
     (cons 'define-syntax 'core-syntax)
     (cons 'let-syntax 'core-syntax)
@@ -1105,6 +1107,8 @@
     (cons 'keyword? (lambda (x) (keyword? x)))
     (cons 'keyword->string (lambda (k) (keyword->string k)))
     (cons 'string->keyword (lambda (s) (string->keyword s)))
+    (cons '%srfi89-absent? (lambda (x) (%srfi89-absent? x)))
+    (cons '%srfi89-parse-args (lambda (a b c d e f) (%srfi89-parse-args a b c d e f)))
     ;; Characters
     (cons 'char? (lambda (x) (char? x)))
     (cons 'char=? %eval-char=?)
@@ -2873,6 +2877,8 @@
                             (if (null? rest)
                                 sr
                                 (run-seq rest (cdr sr) cur-env))))
+                         ((and allow-defs? (pair? cur) (eq? h 'define*))
+                          (run-seq (cons (%srfi89-expand-define* cur) rest) #t cur-env))
                          ((and allow-defs? (pair? cur) (eq? h 'define))
                           (let ((target (cadr cur)))
                             (if (pair? target)
@@ -3397,6 +3403,12 @@
                    (if dcell
                        (%r7rs-env-define! dyn-env new-id (cons '%eval-alias (%eval-unwrap-alias-cell dcell)))
                        (error "alias: unbound identifier" old-id))))))))
+
+         ;; (lambda* formals body ...) / (define* target body ...) [SRFI 89]
+         ((eq? head 'lambda*)
+          (%eval-core (%srfi89-expand-lambda* expr) lex-env dyn-env))
+         ((eq? head 'define*)
+          (%eval-core (%srfi89-expand-define* expr) lex-env dyn-env))
 
          ;; (define-syntax-parameter name (syntax-rules ...)) [SRFI 139]
          ((eq? head 'define-syntax-parameter)

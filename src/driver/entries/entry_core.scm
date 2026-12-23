@@ -16,6 +16,7 @@
 (include "lib/core/string.scm")
 (include "lib/core/port.scm")
 (include "lib/core/keyword.scm")
+(include "lib/core/opt_params.scm")
 (include "lib/core/printer.scm")
 (include "lib/core/reader.scm")
 (include "lib/core/equality.scm")

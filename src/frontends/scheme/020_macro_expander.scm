@@ -24,7 +24,7 @@
 ;;; Built-in core keywords and primitives that must NOT be renamed during hygienic expansion
 (define (core-form-or-primitive? sym)
   (case sym
-    ((if begin lambda let let* letrec letrec* quote set! define define-values define-syntax syntax-rules syntax-error define-record-type
+    ((if begin lambda lambda* let let* letrec letrec* quote set! define define* define-values define-syntax syntax-rules syntax-error define-record-type
       let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax alias cond-expand include include-ci assume assert
       cond case and or when unless delay delay-force do case-lambda
       receive rec and-let* cut cute <> <...>
@@ -514,8 +514,8 @@
         (cdr res))))
 
 (define (%mac-hygiene-sensitive-sym? sym)
-  (if (memq sym '(if begin lambda let let* letrec letrec* set! quote quasiquote
-                  cond case and or when unless do => else define define-syntax
+  (if (memq sym '(if begin lambda lambda* let let* letrec letrec* set! quote quasiquote
+                  cond case and or when unless do => else define define* define-syntax
                   let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax alias define-values define-record-type))
       #t
       #f))
@@ -972,6 +972,10 @@
                                 (safe-macro-expand-body renamed-body body-mt body-lex)))
                         clause))
                   (cdr expanded))))
+      ((eq? (car expanded) (quote lambda*))
+       (macro-expand-all-lex (%srfi89-expand-lambda* expanded) macro-table lex-env))
+      ((eq? (car expanded) (quote define*))
+       (macro-expand-all-lex (%srfi89-expand-define* expanded) macro-table lex-env))
       ((eq? (car expanded) (quote lambda))
        (if (and (pair? (cdr expanded)) (pair? (cddr expanded)))
            (let* ((formals (cadr expanded))
