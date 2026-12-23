@@ -372,7 +372,7 @@ R7RS-large Yellow Docket は、高度なマクロ展開器、構文制御、多�
 | **SRFI 31** | `(srfi 31)` | Special form REC for recursive evaluation (`rec`) | **◎** | [Pass 028](../src/frontends/scheme/028_desugar_bindings.scm)<br>[Pass 030](../src/frontends/scheme/030_desugar.scm)<br>[lib/srfi/31.sld](../lib/srfi/31.sld) | 自己再帰式束縛構文 (`(rec (f x) ...)` / `(rec name val)`)。`letrec` への完全脱糖 ([Issue #859](issues/closed/0500-0999/859-implement-yellow-docket-macros-srfi-8-26-31-2-and-61.md)) |
 | **SRFI 61** | `(srfi 61)` | A more general `cond` clause (一般化 cond ガード) | **◎** | [Pass 027](../src/frontends/scheme/027_desugar_conditionals.scm)<br>[Pass 030](../src/frontends/scheme/030_desugar.scm)<br>[lib/srfi/61.sld](../lib/srfi/61.sld) | `(<generator> <guard> => <receiver>)` 一般化ガード節の多値・単値完全脱糖 ([Issue #859](issues/closed/0500-0999/859-implement-yellow-docket-macros-srfi-8-26-31-2-and-61.md)) |
 | **SRFI 139** | Syntax Parameters (`define-syntax-parameter`, `syntax-parameterize`) | **◎** | `(srfi 139)` | レキシカルに再束縛可能な構文パラメータ（`lib/core/eval.scm`, `lib/srfi/139.sld`, `tests/srfi/test_srfi_139.scm`） |
-| **SRFI 188** | Splicing `let-syntax` and `letrec-syntax` | **×** | - | 定義文脈で内部定義をスプライシング展開する局所マクロ構文（未実装） |
+| **SRFI 188** | Splicing `let-syntax` and `letrec-syntax` | **◎** | `(srfi 188)` | 定義文脈で内部定義をスプライシング展開する局所マクロ構文（`020_macro_expander.scm`, `lib/core/eval.scm`, `lib/srfi/188.sld`, `tests/srfi/test_srfi_188.scm` 11/11 PASS across 4 modes） |
 | **SRFI 210** | Procedures and syntax for multiple values | **×** | - | `list/mv`, `coalesce`, `with-values`, `case-receive` 等の多値拡張手続き・構文群（未実装） |
 | **SRFI 212** | Identifier Aliasing (`alias`) | **×** | - | 識別子エイリアス束縛構文（未実装） |
 | **SRFI 213** | Identifier Properties | **×** | - | 識別子プロパティ登録・参照メタ構文（未実装） |

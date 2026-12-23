@@ -2202,7 +2202,7 @@
                 (or (and (pair? (car cs))
                          (%vm-uses-dynamic-macro? (cdar cs) glob-env))
                     (cloop (cdr cs)))))))
-    ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules call/cc call-with-current-continuation))
+    ((memq (car x) '(define-syntax let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax syntax-rules call/cc call-with-current-continuation))
      #t)
     ((and (symbol? (car x)) glob-env (%r7rs-env-find-macro glob-env (car x)))
      #t)

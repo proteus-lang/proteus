@@ -25,7 +25,7 @@
 (define (core-form-or-primitive? sym)
   (case sym
     ((if begin lambda let let* letrec letrec* quote set! define define-values define-syntax syntax-rules syntax-error define-record-type
-      let-syntax letrec-syntax cond-expand include include-ci assume assert
+      let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax cond-expand include include-ci assume assert
       cond case and or when unless delay delay-force do case-lambda
       receive rec and-let* cut cute <> <...>
       cons car cdr pair? null? list append not eq? eqv? equal?
@@ -516,7 +516,7 @@
 (define (%mac-hygiene-sensitive-sym? sym)
   (if (memq sym '(if begin lambda let let* letrec letrec* set! quote quasiquote
                   cond case and or when unless do => else define define-syntax
-                  let-syntax letrec-syntax define-values define-record-type))
+                  let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax define-values define-record-type))
       #t
       #f))
 
@@ -679,11 +679,11 @@
           (list 'define-syntax
                 (cadr expr)
                 (%mac-alpha-rename-syntax-rules (caddr expr) rmap)))
-         ((and (memq head '(let-syntax letrec-syntax)) (pair? (cdr expr)) (list? (cadr expr)))
+         ((and (memq head '(let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax)) (pair? (cdr expr)) (list? (cadr expr)))
           (let* ((bs (cadr expr))
                  (mnames (map (lambda (b) (if (pair? b) (car b) b)) bs))
                  (body-rmap (%mac-filter-rmap rmap mnames))
-                 (spec-rmap (if (eq? head 'letrec-syntax) body-rmap rmap))
+                 (spec-rmap (if (memq head '(letrec-syntax splicing-letrec-syntax)) body-rmap rmap))
                  (new-bs (map (lambda (b)
                                 (if (and (pair? b) (pair? (cdr b)))
                                     (list (car b) (%mac-alpha-rename-syntax-rules (cadr b) spec-rmap))
@@ -947,9 +947,11 @@
            expanded))
       ((eq? (car expanded) (quote define-record-type))
        expanded)
-      ((eq? (car expanded) (quote let-syntax))
+      ((or (eq? (car expanded) (quote let-syntax))
+           (eq? (car expanded) (quote splicing-let-syntax)))
        (expand-let-syntax-lex expanded macro-table #f lex-env))
-      ((eq? (car expanded) (quote letrec-syntax))
+      ((or (eq? (car expanded) (quote letrec-syntax))
+           (eq? (car expanded) (quote splicing-letrec-syntax)))
        (expand-let-syntax-lex expanded macro-table #t lex-env))
       ((eq? (car expanded) (quote cond-expand))
        (macro-expand-all-lex (desugar-cond-expand (cdr expanded)) macro-table lex-env))

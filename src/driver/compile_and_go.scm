@@ -86,7 +86,7 @@
 (define *cng-ssot-session-sticky* (cons #f '()))
 
 (define *cng-ssot-fallback-syms*
-  '(define-syntax let-syntax letrec-syntax syntax-rules
+  '(define-syntax let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax syntax-rules
     define-values delay delay-force force
     zero? / numerator denominator file-error?))
 
