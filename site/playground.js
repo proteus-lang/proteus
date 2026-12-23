@@ -106,7 +106,7 @@ const I18N = {
     ready: "待機中",
     running: "実行中...",
     compiling: "コンパイル中...",
-    compileBtn: "Wasm へコンパイル",
+    compileBtn: "Wasm にコンパイル",
     ok: "OK",
     error: "エラー",
     timeout: "タイムアウト",
@@ -116,42 +116,42 @@ const I18N = {
     copy: "コピー",
     copied: "コピー済み",
     copyUnavailable: "コピー不可",
-    restoreCanonical: "特化ルールに戻す",
-    fallbackVmBtn: "proteus-vm (R7RS) で実行",
+    restoreCanonical: "標準ルールに戻す（専用 Wasm を使用）",
+    fallbackVmBtn: "Scheme VM (R7RS) で実行",
     fallbackVmNote: "Wasm コンパイルに失敗しました（Wasm32 MVP 非対応の call/cc や構文・未定義エラー等）。",
-    loopFuelNote: "Fuel は proteus-vm (R7RS) 実行時に適用されます（Wasm コンパイル実行は Timeout で停止）。",
+    loopFuelNote: "最大ステップ数 (Fuel) は VM 実行時に適用されます（Wasm コンパイル実行は Timeout で停止）。",
     readOnlyPill: "参照のみ",
-    readOnlyBanner: "このプリセットは事前コンパイル済みの 0-import Wasm32 バイナリを実行します。下の tier / amount / payload を変更して実行してください。",
-    rawInputRules: "生入力 (status latency port is_external)",
-    rawInputDiscount: "生入力 (tier=... amount=... payload=...)",
+    readOnlyBanner: "このプリセットは事前コンパイル済みの外部依存ゼロ (0-import) Wasm32 ライブラリを実行します。下の tier / amount / payload を変更して実行してください。",
+    rawInputRules: "引数テキスト（直接編集: status latency port is_external）",
+    rawInputDiscount: "引数テキスト（直接編集: tier=... amount=... payload=...）",
     parensOk: "括弧: 均衡 ✓",
     parensUnclosed: (ch, ln) => `未閉鎖 '${ch}' (Ln ${ln})`,
     parensUnexpected: (ch, ln) => `余剰 '${ch}' (Ln ${ln})`,
     parensMismatch: (got, exp, ln) => `不一致 '${got}' (期待 '${exp}', Ln ${ln})`,
     engineLabels: {
-      "wasm-js": "proteus-vm.wasm (:wasm-js)",
-      specialized: "二村射影・特化 Wasm (4,385 B)",
-      live: "ライブ評価器 (31,242 B)",
-      compiled: "ライブ生成 Wasm32 (proteus-compiler.wasm)",
-      "zero-import": "0-import C ABI",
+      "wasm-js": "VM 実行モード (R7RS)",
+      specialized: (sz) => (sz ? `ルール専用 Wasm（事前特化 · ${sz}）` : "ルール専用 Wasm（事前特化）"),
+      live: (sz) => (sz ? `汎用ライブ評価器 (${sz})` : "汎用ライブ評価器"),
+      compiled: "ブラウザ内生成 Wasm32",
+      "zero-import": "外部依存ゼロ (0-import C ABI)",
     },
     share: "共有",
     shareCopied: "リンクコピー済",
     shareLoaded: "共有リンクから状態を復元しました。",
-    shareFuelClamped: "共有リンクから復元しました（安全のため Fuel を 1..100,000 に制限しました）。",
+    shareFuelClamped: "共有リンクから復元しました（安全のため最大ステップ数 (Fuel) を 1..100,000 に制限しました）。",
     tourTitle: "3 分体験ガイド（Try Next）",
     tourSteps: [
-      "1. 高階 Scheme 実行",
-      "2. Fuel / Timeout 隔離",
-      "3. 二村射影 対決ベンチ",
-      "4. 0-import C ABI 検査",
+      "1. 高階関数 Scheme 実行",
+      "2. ステップ上限 / タイムアウト隔離",
+      "3. 専用 Wasm 速度比較ベンチ",
+      "4. 独立ライブラリ & 安全性テスト",
     ],
-    benchTitle: "二村射影 (Tower Collapse) 対決ベンチマーク",
+    benchTitle: "汎用評価器 vs ルール専用 Wasm 速度比較（二村射影）",
     benchIters: "反復回数",
     benchRun: "対決実行",
     benchSizeLbl: "Wasm32 バイナリサイズ比較（小さいほど優秀）",
     benchTimeLbl: "実行時間比較（短いほど高速）",
-    benchHint: "同じルールを汎用評価器と二村射影特化 Wasm で連続評価して比較します。",
+    benchHint: "同じルールを汎用評価器と事前特化（二村射影）済み専用 Wasm で連続評価してサイズ・速度を比較します。",
     benchRunning: "Web Worker 上でベンチマーク計測中...",
     benchSummary: (iters, sizeRatio, speedup) =>
       `${iters.toLocaleString()} 回評価: サイズ ${sizeRatio}× 小型化 · 速度 ${speedup}× 高速化`,
@@ -179,13 +179,13 @@ const I18N = {
         { id: "closure", label: "クロージャ" },
         { id: "hof", label: "高階関数 (map/filter/fold)" },
         { id: "qsort", label: "クイックソート" },
-        { id: "tak", label: "tak(12,6,0) GC" },
-        { id: "macro", label: "syntax-rules" },
-        { id: "library", label: "define-library" },
-        { id: "tower", label: "数値タワー (50!・有理数)" },
-        { id: "guard", label: "guard / values" },
-        { id: "loop-fuel", label: "無限ループ (Fuel)" },
-        { id: "loop-timeout", label: "無限ループ (Timeout)" },
+        { id: "tak", label: "竹内関数 (再帰・GC負荷)" },
+        { id: "macro", label: "衛生的マクロ (syntax-rules)" },
+        { id: "library", label: "モジュール定義 (define-library)" },
+        { id: "tower", label: "多倍長整数・分数 (50!)" },
+        { id: "guard", label: "例外処理と多値 (guard/values)" },
+        { id: "loop-fuel", label: "無限ループ (ステップ上限)" },
+        { id: "loop-timeout", label: "無限ループ (タイムアウト)" },
       ],
       mini_rules: [
         { id: "mr-alert", label: "ALERT (503 / 250ms)" },
@@ -214,42 +214,42 @@ const I18N = {
     copy: "Copy",
     copied: "Copied",
     copyUnavailable: "Unavailable",
-    restoreCanonical: "Restore specialized rule",
-    fallbackVmBtn: "Run in proteus-vm (R7RS)",
+    restoreCanonical: "Restore default specialized rule",
+    fallbackVmBtn: "Run in Scheme VM (R7RS)",
     fallbackVmNote: "Live Wasm compile failed (e.g., Wasm32 MVP unsupported call/cc, syntax, or unbound symbol).",
-    loopFuelNote: "Fuel applies to proteus-vm (R7RS); compiled Wasm execution is bounded by Timeout.",
+    loopFuelNote: "Step Limit (Fuel) applies to VM execution; compiled Wasm execution is bounded by Timeout.",
     readOnlyPill: "Read-only",
-    readOnlyBanner: "This preset runs a pre-compiled 0-import Wasm32 binary. Change tier / amount / payload below to test it.",
-    rawInputRules: "Raw input (status latency port is_external)",
-    rawInputDiscount: "Raw input (tier=... amount=... payload=...)",
+    readOnlyBanner: "This preset runs a pre-compiled standalone Wasm32 library (0 imports). Change tier / amount / payload below to test it.",
+    rawInputRules: "Arguments (Raw: status latency port is_external)",
+    rawInputDiscount: "Arguments (Raw: tier=... amount=... payload=...)",
     parensOk: "Parens: Balanced ✓",
     parensUnclosed: (ch, ln) => `Unclosed '${ch}' (Ln ${ln})`,
     parensUnexpected: (ch, ln) => `Unexpected '${ch}' (Ln ${ln})`,
     parensMismatch: (got, exp, ln) => `Mismatch '${got}' (expected '${exp}', Ln ${ln})`,
     engineLabels: {
-      "wasm-js": "proteus-vm.wasm (:wasm-js)",
-      specialized: "Futamura Specialized (4,385 B)",
-      live: "Live Evaluator (31,242 B)",
-      compiled: "Live Compiled Wasm32 (proteus-compiler.wasm)",
-      "zero-import": "0-import C ABI",
+      "wasm-js": "VM Mode (R7RS)",
+      specialized: (sz) => (sz ? `Specialized Rule Wasm (${sz})` : "Specialized Rule Wasm"),
+      live: (sz) => (sz ? `Live Rule Evaluator (${sz})` : "Live Rule Evaluator"),
+      compiled: "Live-Compiled Wasm32",
+      "zero-import": "Standalone (0-import C ABI)",
     },
     share: "Share",
     shareCopied: "Link Copied",
     shareLoaded: "Loaded shared playground state from URL hash.",
-    shareFuelClamped: "Loaded from URL hash (fuel clamped to 1..100,000 for safety).",
+    shareFuelClamped: "Loaded from URL hash (step limit clamped to 1..100,000 for safety).",
     tourTitle: "3-Minute Guided Tour (Try Next)",
     tourSteps: [
       "1. Higher-Order Scheme",
-      "2. Fuel / Timeout Sandbox",
-      "3. Tower Collapse Bench",
-      "4. 0-import C ABI Bounds",
+      "2. Step Limit / Timeout Sandbox",
+      "3. Specialized Wasm Benchmark",
+      "4. Standalone Library & Safety",
     ],
-    benchTitle: "Tower Collapse Benchmark (1st Futamura Projection)",
+    benchTitle: "Generic Evaluator vs Specialized Wasm Benchmark (1st Futamura)",
     benchIters: "Iterations",
     benchRun: "Run Benchmark",
     benchSizeLbl: "Wasm32 Binary Size (smaller is better)",
     benchTimeLbl: "Execution Time (shorter is faster)",
-    benchHint: "Evaluates the canonical rule repeatedly on generic vs specialized Wasm32.",
+    benchHint: "Evaluates the default rule repeatedly on the generic evaluator vs pre-specialized Wasm32.",
     benchRunning: "Measuring inside Web Worker...",
     benchSummary: (iters, sizeRatio, speedup) =>
       `${iters.toLocaleString()} evals: ${sizeRatio}× smaller binary · ${speedup}× faster execution`,
@@ -277,13 +277,13 @@ const I18N = {
         { id: "closure", label: "Closure" },
         { id: "hof", label: "Higher-Order (map/filter/fold)" },
         { id: "qsort", label: "Quicksort" },
-        { id: "tak", label: "tak(12,6,0) GC" },
-        { id: "macro", label: "syntax-rules" },
-        { id: "library", label: "define-library" },
-        { id: "tower", label: "Numeric Tower (50!/rat)" },
-        { id: "guard", label: "guard / values" },
-        { id: "loop-fuel", label: "Loop (Fuel Guard)" },
-        { id: "loop-timeout", label: "Loop (Timeout)" },
+        { id: "tak", label: "Takeuchi Rec (GC Stress)" },
+        { id: "macro", label: "Hygienic Macro (syntax-rules)" },
+        { id: "library", label: "Module (define-library)" },
+        { id: "tower", label: "Bignum & Rational (50!)" },
+        { id: "guard", label: "Exceptions & Multi-Value" },
+        { id: "loop-fuel", label: "Infinite Loop (Step Limit)" },
+        { id: "loop-timeout", label: "Infinite Loop (Timeout)" },
       ],
       mini_rules: [
         { id: "mr-alert", label: "ALERT (503 / 250ms)" },
@@ -316,6 +316,8 @@ let activeReqId = 0;
 let lastStatusKey = "ready";
 let lastStatusState = "idle";
 let lastEngineKind = "wasm-js";
+let lastWasmBytes = null;
+let lastImportCount = null;
 let lastVerdict = null;
 let lastChecks = null;
 let lastBenchResult = null;
@@ -376,10 +378,63 @@ function setStatus(state, key) {
   badgeStatus.textContent = t()[key] || key;
 }
 
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    return "— B";
+  }
+  const n = Math.floor(bytes);
+  if (n < 1024) {
+    return `${n.toLocaleString()} B`;
+  }
+  if (n < 1048576) {
+    return `${(n / 1024).toFixed(1)} KB (${n.toLocaleString()} B)`;
+  }
+  return `${(n / 1048576).toFixed(2)} MB (${n.toLocaleString()} B)`;
+}
+
+function formatImports(count) {
+  const isEn = getLang() === "en";
+  if (!Number.isFinite(count) || count < 0) {
+    return isEn ? "— imports" : "外部依存: —";
+  }
+  const n = Math.floor(count);
+  if (n === 0) {
+    return isEn ? "0 imports (standalone)" : "外部依存ゼロ (0)";
+  }
+  return isEn ? `${n} imports` : `外部依存: ${n} 件`;
+}
+
+function setMetrics(bytes, importCount) {
+  if (bytes !== undefined && Number.isFinite(bytes) && bytes >= 0) {
+    lastWasmBytes = bytes;
+  }
+  if (importCount !== undefined && Number.isFinite(importCount) && importCount >= 0) {
+    lastImportCount = importCount;
+  }
+  badgeBytes.textContent = formatBytes(lastWasmBytes);
+  badgeImports.textContent = formatImports(lastImportCount);
+}
+
 function setEnginePill(kind) {
   lastEngineKind = kind;
   enginePill.setAttribute("data-engine", kind);
-  enginePill.textContent = t().engineLabels[kind] || kind;
+  const labelDef = t().engineLabels[kind];
+  if (typeof labelDef === "function") {
+    let sizeText = "";
+    const mr = manifest && Array.isArray(manifest.presets)
+      ? manifest.presets.find((p) => p.id === "mini_rules")
+      : null;
+    if (mr) {
+      if (kind === "specialized" && Number.isFinite(mr.wasmBytes)) {
+        sizeText = formatBytes(mr.wasmBytes);
+      } else if (kind === "live" && Number.isFinite(mr.runnerWasmBytes)) {
+        sizeText = formatBytes(mr.runnerWasmBytes);
+      }
+    }
+    enginePill.textContent = labelDef(sizeText);
+  } else {
+    enginePill.textContent = labelDef || kind;
+  }
 }
 
 function revokeLiveBlobUrls() {
@@ -603,7 +658,7 @@ function updateMiniRulesEngineState(preset) {
   restoreCanonicalBtn.hidden = canonical;
   setEnginePill(canonical ? "specialized" : "live");
   updateDownloadLinks(preset);
-  badgeBytes.textContent = `${(canonical ? preset.wasmBytes : preset.runnerWasmBytes).toLocaleString()} B`;
+  setMetrics(canonical ? preset.wasmBytes : preset.runnerWasmBytes, undefined);
   const targetWat = canonical ? preset.wat : (preset.runnerWat || preset.wat);
   if (targetWat !== currentWatRelPath) {
     loadWatPreview(targetWat);
@@ -761,8 +816,7 @@ async function loadPresetPreviews(preset) {
   const activeBytes = preset.id === "mini_rules" && !isMiniRulesCanonical(preset)
     ? preset.runnerWasmBytes
     : preset.wasmBytes;
-  badgeBytes.textContent = `${activeBytes.toLocaleString()} B`;
-  badgeImports.textContent = `${preset.imports.length} imports`;
+  setMetrics(activeBytes, preset.imports.length);
   updateDownloadLinks(preset);
 
   const watTarget = preset.id === "mini_rules" && !isMiniRulesCanonical(preset)
@@ -806,7 +860,7 @@ async function loadPresetPreviews(preset) {
 
   infoPre.textContent = [
     `Preset: ${preset.id}`,
-    `Wasm binary: ./${preset.wasm} (${preset.wasmBytes} B)`,
+    `Wasm binary: ./${preset.wasm} (${formatBytes(preset.wasmBytes)})`,
     `WAT lines: ${preset.watLines}`,
     `Imports (${preset.imports.length}):`,
     ...(preset.imports.length > 0
@@ -923,12 +977,10 @@ function renderBoundsTable(checks) {
 
 function renderResponse(msg) {
   badgeElapsed.textContent = `${msg.elapsedMs} ms`;
-  if (msg.wasmBytes > 0) {
-    badgeBytes.textContent = `${msg.wasmBytes.toLocaleString()} B`;
-  }
-  if (Array.isArray(msg.imports)) {
-    badgeImports.textContent = `${msg.imports.length} imports`;
-  }
+  setMetrics(
+    msg.wasmBytes > 0 ? msg.wasmBytes : undefined,
+    Array.isArray(msg.imports) ? msg.imports.length : undefined
+  );
   if (msg.engineKind) {
     setEnginePill(msg.engineKind);
   }
@@ -953,7 +1005,7 @@ function renderResponse(msg) {
   if (Array.isArray(msg.imports) && Array.isArray(msg.exports)) {
     const lines = [
       `Mode: ${msg.mode || ""}`,
-      `Wasm size: ${msg.wasmBytes} bytes`,
+      `Wasm size: ${formatBytes(msg.wasmBytes)}`,
       "",
       `Imports (${msg.imports.length}):`,
       ...(msg.imports.length > 0
@@ -970,12 +1022,10 @@ function renderResponse(msg) {
 function renderCompileResponse(msg) {
   const preset = getCurrentPreset();
   badgeElapsed.textContent = `Compile ${msg.compileMs} ms · Run ${msg.runMs} ms`;
-  if (msg.wasmBytes > 0) {
-    badgeBytes.textContent = `${msg.wasmBytes.toLocaleString()} B`;
-  }
-  if (Array.isArray(msg.imports)) {
-    badgeImports.textContent = `${msg.imports.length} imports`;
-  }
+  setMetrics(
+    msg.wasmBytes > 0 ? msg.wasmBytes : undefined,
+    Array.isArray(msg.imports) ? msg.imports.length : undefined
+  );
   setEnginePill("compiled");
   if (msg.mode) {
     modeLabel.textContent = msg.mode;
@@ -1019,7 +1069,7 @@ function renderCompileResponse(msg) {
     const infoLines = [
       `Mode: ${msg.mode || ""}`,
       `Compile time: ${msg.compileMs} ms | Run time: ${msg.runMs} ms`,
-      `Generated Wasm size: ${msg.wasmBytes} bytes`,
+      `Generated Wasm size: ${formatBytes(msg.wasmBytes)}`,
       ...(Array.isArray(msg.fields) && msg.fields.length > 0
         ? [`Specialized fields: ${msg.fields.join(", ")}`]
         : []),
@@ -1267,6 +1317,7 @@ function renderLocalizedUI() {
 
   setStatus(lastStatusState, lastStatusKey);
   setEnginePill(lastEngineKind);
+  setMetrics(lastWasmBytes, lastImportCount);
   populateWatFuncSelect();
   renderWatView();
   updateCursorAndParens();

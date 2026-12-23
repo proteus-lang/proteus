@@ -43,11 +43,11 @@
     <nav id="pg-pipeline" class="pg-pipeline" aria-label="Compilation Pipeline">
       <button class="pg-pipe-btn" type="button" data-pipe-target="editor" data-en="1. Source" data-ja="1. ソース">1. ソース</button>
       <span class="pg-pipe-arrow" aria-hidden="true">→</span>
-      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-lir" data-en="2. Residual / LIR" data-ja="2. 残余コード / LIR">2. 残余コード / LIR</button>
+      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-lir" data-en="2. Intermediate / Specialized (LIR)" data-ja="2. 中間表現・最適化 (LIR)">2. 中間表現・最適化 (LIR)</button>
       <span class="pg-pipe-arrow" aria-hidden="true">→</span>
-      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-wat" data-en="3. Wasm32 / WAT" data-ja="3. Wasm32 / WAT">3. Wasm32 / WAT</button>
+      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-wat" data-en="3. Generated Wasm (WAT)" data-ja="3. 生成 Wasm (WAT)">3. 生成 Wasm (WAT)</button>
       <span class="pg-pipe-arrow" aria-hidden="true">→</span>
-      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-abi" data-en="4. ABI &amp; Sandbox" data-ja="4. ABI / サンドボックス">4. ABI / サンドボックス</button>
+      <button class="pg-pipe-btn" type="button" data-pipe-target="pg-tab-abi" data-en="4. C / JS Integration &amp; Safety" data-ja="4. C/JS 連携・安全性">4. C/JS 連携・安全性</button>
     </nav>
 
     <details id="pg-tour" class="pg-tour">
@@ -67,22 +67,22 @@
       <div class="pg-controls-left">
         <label class="pg-label" for="pg-preset" data-en="Preset" data-ja="プリセット">プリセット</label>
         <select id="pg-preset" class="pg-select"></select>
-        <button id="pg-run" class="btn btn-primary" type="button" data-en="Run" data-ja="実行">実行</button>
-        <button id="pg-compile" class="btn btn-accent" type="button" data-en="Compile → Wasm" data-ja="Wasm へコンパイル">Wasm へコンパイル</button>
+        <button id="pg-run" class="btn btn-primary" type="button" data-en="Run" data-ja="即時実行">即時実行</button>
+        <button id="pg-compile" class="btn btn-accent" type="button" data-en="Compile → Wasm" data-ja="Wasm にコンパイル">Wasm にコンパイル</button>
         <button id="pg-reset" class="btn" type="button" data-en="Reset" data-ja="リセット">リセット</button>
         <button id="pg-share" class="btn btn-ghost" type="button"></button>
       </div>
       <div class="pg-controls-right">
-        <label class="pg-label" for="pg-fuel">Fuel</label>
+        <label class="pg-label" for="pg-fuel" data-en="Step Limit (Fuel)" data-ja="最大ステップ数 (Fuel)">最大ステップ数 (Fuel)</label>
         <input id="pg-fuel" class="pg-num-input" type="number" min="0" max="10000000" value="100000">
-        <label class="pg-label" for="pg-timeout">Timeout (ms)</label>
+        <label class="pg-label" for="pg-timeout" data-en="Timeout (ms)" data-ja="タイムアウト (ms)">タイムアウト (ms)</label>
         <input id="pg-timeout" class="pg-num-input" type="number" min="500" max="10000" step="100" value="2000">
       </div>
     </section>
 
     <section id="pg-preset-banner" class="pg-banner" aria-label="Preset Overview">
       <div class="pg-banner-main">
-        <span id="pg-engine-pill" class="pg-mode-pill" data-engine="wasm-js">proteus-vm.wasm (:wasm-js)</span>
+        <span id="pg-engine-pill" class="pg-mode-pill" data-engine="wasm-js">VM 実行モード (R7RS)</span>
         <p id="pg-preset-desc" class="pg-banner-desc"></p>
       </div>
       <button id="pg-restore-canonical" class="btn btn-ghost pg-mini-btn" type="button" hidden></button>
@@ -168,7 +168,7 @@
         </div>
 
         <div id="pg-input-row" class="pg-input-row" hidden>
-          <label class="pg-label" id="pg-input-label" for="pg-input" data-en="Raw Input" data-ja="生入力">生入力</label>
+          <label class="pg-label" id="pg-input-label" for="pg-input" data-en="Arguments (Raw)" data-ja="引数テキスト（直接編集）">引数テキスト（直接編集）</label>
           <input id="pg-input" class="pg-text-input" type="text" spellcheck="false">
         </div>
       </section>
@@ -254,10 +254,10 @@
 
         <section class="pg-card" aria-label="Generated Code Preview">
           <div class="tab-list pg-tabs" role="tablist" aria-label="Generated artifact preview">
-            <button id="pg-tab-wat" class="tab-btn" role="tab" type="button" aria-selected="true" aria-controls="pg-panel-wat" data-tab-target="pg-panel-wat">WAT</button>
-            <button id="pg-tab-lir" class="tab-btn" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-lir" data-tab-target="pg-panel-lir">LIR / Residual</button>
-            <button id="pg-tab-abi" class="tab-btn" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-abi" data-tab-target="pg-panel-abi">C Header / JS</button>
-            <button id="pg-tab-info" class="tab-btn" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-info" data-tab-target="pg-panel-info">Wasm Info</button>
+            <button id="pg-tab-wat" class="tab-button" role="tab" type="button" aria-selected="true" aria-controls="pg-panel-wat" data-tab-target="pg-panel-wat" data-en="WAT" data-ja="WAT">WAT</button>
+            <button id="pg-tab-lir" class="tab-button" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-lir" data-tab-target="pg-panel-lir" data-en="LIR / Specialized" data-ja="LIR / 最適化コード">LIR / 最適化コード</button>
+            <button id="pg-tab-abi" class="tab-button" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-abi" data-tab-target="pg-panel-abi" data-en="C / JS Host" data-ja="C / JS 呼び出し">C / JS 呼び出し</button>
+            <button id="pg-tab-info" class="tab-button" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-info" data-tab-target="pg-panel-info" data-en="Wasm Summary" data-ja="Wasm 概要">Wasm 概要</button>
           </div>
           <div id="pg-panel-wat" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-wat">
             <div class="pg-wat-bar">

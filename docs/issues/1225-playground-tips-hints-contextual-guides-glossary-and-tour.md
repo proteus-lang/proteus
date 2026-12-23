@@ -26,7 +26,7 @@ ID: 1225
   - [DSN-33-14 (外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場)](../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
 - 先行・後続 Issue:
-  - [#1224 (Browser Playground UI/UX 改善 Phase 1: UI バグ修正・サイズ動的同期・用語一般化)](1224-playground-ui-bugfixes-dynamic-sizes-and-general-terminology.md)（前提）
+  - [#1224 (Browser Playground UI/UX 改善 Phase 1: UI バグ修正・サイズ動的同期・用語一般化)](closed/1000-1499/1224-playground-ui-bugfixes-dynamic-sizes-and-general-terminology.md)（Closed・前提）
   - [#1226 (Browser Playground UI/UX 改善 Phase 3: レイアウト・進捗・修復・a11y)](1226-playground-layout-progress-cancel-error-recovery-and-a11y.md)（後続）
   - [#1191 (Browser Playground Phase 1: UI/UX 刷新)](closed/1000-1499/1191-enhance-playground-uiux-bilingual-editor-and-inspector.md)（Closed）
   - [#1192 (Browser Playground Phase 2: コンテンツ拡充)](closed/1000-1499/1192-expand-playground-content-tower-collapse-bench-tour-and-share.md)（Closed）

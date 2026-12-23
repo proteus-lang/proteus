@@ -336,6 +336,10 @@ def read_imports(wasm_path: Path) -> list[str]:
 sample_rule = (out / "sample.rules").read_text(encoding="utf-8").strip()
 rules_peg = (out / "mini_rules.peg").read_text(encoding="utf-8").strip()
 
+mr_spec_bytes = (out / "mini_rules.wasm").stat().st_size
+mr_eval_bytes = (out / "rules_eval.wasm").stat().st_size
+dc_bytes = (out / "discount_rules.wasm").stat().st_size
+
 manifest = {
     "schemaVersion": "1.0",
     "compiler": {
@@ -346,10 +350,10 @@ manifest = {
     "presets": [
         {
             "id": "scheme",
-            "titleEn": "proteus-vm (R7RS)",
-            "titleJa": "proteus-vm (R7RS)",
-            "descEn": "Run proteus-vm.wasm (wasm-minimal, zero-toolchain native --target=wasm-js): bytecode compiler, VM, syntax-rules, define-library, full numeric tower, copying GC (128 MiB cap), and deterministic fuel isolation.",
-            "descJa": "proteus-vm.wasm（ゼロツールチェーン --target=wasm-js / wasm-minimal）上でバイトコードコンパイラ・VM・syntax-rules・define-library・数値タワー・コピー GC（上限 128 MiB）・Fuel 隔離を実行できます。",
+            "titleEn": "Scheme (R7RS VM)",
+            "titleJa": "Scheme 実行環境 (R7RS 準拠 VM)",
+            "descEn": "Run R7RS-small Scheme directly in the browser via proteus-vm.wasm: bytecode compiler, VM, hygienic macros (syntax-rules), modules (define-library), full numeric tower, copying GC (128 MiB cap), and deterministic step-limit (Fuel) isolation.",
+            "descJa": "ブラウザ上の proteus-vm.wasm で R7RS-small Scheme を即時実行できます。バイトコードコンパイラ・VM・衛生的マクロ (syntax-rules)・モジュール (define-library)・多倍長整数/分数・コピー GC（上限 128 MiB）・最大ステップ数 (Fuel) 隔離を備えています。",
             "wasm": "playground-assets/proteus-vm.wasm",
             "wat": "playground-assets/proteus-vm.wat",
             "lir": "playground-assets/proteus-vm.lir.txt",
@@ -363,18 +367,18 @@ manifest = {
         },
         {
             "id": "mini_rules",
-            "titleEn": "PEG + mini_rules DSL",
-            "titleJa": "PEG + mini_rules DSL",
-            "descEn": "Direct Cogen (1st Futamura Projection) compiles the canonical PEG rule into a 4,385 B specialized Wasm32 binary; editing the rule switches seamlessly to rules_eval.wasm (31,242 B).",
-            "descJa": "標準ルールは第 1 二村射影により 4,385 B の特化 Wasm32 として直接実行され、ルールを書き換えると 31,242 B のライブ評価器 (rules_eval.wasm) へ自動切替されます。",
+            "titleEn": "Custom Rule DSL (PEG → Wasm)",
+            "titleJa": "独自ルール言語の高速化 (PEG → Wasm)",
+            "descEn": f"The default rule runs as a pre-specialized {mr_spec_bytes:,} B Wasm32 binary (1st Futamura projection / Direct Cogen); editing the rule switches seamlessly to the general live evaluator ({mr_eval_bytes:,} B).",
+            "descJa": f"標準ルールは事前特化（第 1 二村射影 / Direct Cogen）済みの専用 Wasm32（{mr_spec_bytes:,} B）で高速実行され、ルールを書き換えると汎用ライブ評価器（{mr_eval_bytes:,} B）へ自動切替されます。",
             "wasm": "playground-assets/mini_rules.wasm",
             "wat": "playground-assets/mini_rules.wat",
             "residual": "playground-assets/mini_rules_residual.scm",
             "grammar": "playground-assets/mini_rules.peg",
             "runnerWasm": "playground-assets/rules_eval.wasm",
             "runnerWat": "playground-assets/rules_eval.wat",
-            "wasmBytes": (out / "mini_rules.wasm").stat().st_size,
-            "runnerWasmBytes": (out / "rules_eval.wasm").stat().st_size,
+            "wasmBytes": mr_spec_bytes,
+            "runnerWasmBytes": mr_eval_bytes,
             "watLines": len((out / "mini_rules.wat").read_text(encoding="utf-8").splitlines()),
             "imports": read_imports(out / "mini_rules.wasm"),
             "runnerImports": read_imports(out / "rules_eval.wasm"),
@@ -387,16 +391,16 @@ manifest = {
         },
         {
             "id": "discount",
-            "titleEn": "Export & Bounds (0-import)",
-            "titleJa": "輸出 & 境界検査 (0-import)",
-            "descEn": f"Pre-compiled standalone 0-import Wasm32 library ({(out / 'discount_rules.wasm').stat().st_size:,} B) with auto-generated C99 ABI header and memory/fuel boundary checks — change the inputs below to test.",
-            "descJa": f"事前コンパイル済みの完全 0-import Wasm32 ライブラリ ({(out / 'discount_rules.wasm').stat().st_size:,} B) と自動生成 C99 ABI ヘッダ・境界検査の実証です。下の入力値を変更して実行してください。",
+            "titleEn": "Standalone Wasm Library & Safety Checks",
+            "titleJa": "独立 Wasm ライブラリ & 安全性テスト",
+            "descEn": f"Pre-compiled standalone Wasm32 library with 0 external imports ({dc_bytes:,} B), auto-generated C99 ABI header, and memory/step-limit safety checks — change the inputs below to test.",
+            "descJa": f"外部依存ゼロ（0-import）の事前コンパイル済み独立 Wasm32 ライブラリ（{dc_bytes:,} B）と自動生成 C99 ヘッダ・メモリ／ステップ境界テストの実証です。下の入力値を変更して実行してください。",
             "header": "playground-assets/discount_rules.h",
             "readOnlySource": True,
             "wasm": "playground-assets/discount_rules.wasm",
             "wat": "playground-assets/discount_rules.wat",
             "lir": "playground-assets/discount_rules.lir.txt",
-            "wasmBytes": (out / "discount_rules.wasm").stat().st_size,
+            "wasmBytes": dc_bytes,
             "watLines": len((out / "discount_rules.wat").read_text(encoding="utf-8").splitlines()),
             "imports": read_imports(out / "discount_rules.wasm"),
             "defaultSource": "(define-export (eval-discount (tier i64) (amount i64)) -> i64\n  (cond\n    ((= tier 2) (quotient (* amount 80) 100))\n    ((= tier 1) (quotient (* amount 90) 100))\n    (else amount)))\n\n(define-export (checksum-bytes (payload bytes-slice)) -> i64 ...)\n(define-export (echo-bytes (payload bytes-slice) (out bytes-out)) -> status-i32 ...)",

@@ -30,7 +30,36 @@ discount_p = next(p for p in manifest["presets"] if p["id"] == "discount")
 assert discount_p.get("header") == "playground-assets/discount_rules.h"
 hdr_path = site / discount_p["header"]
 assert hdr_path.is_file() and hdr_path.stat().st_size > 0
-print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + cliCommands + header")
+
+# Phase 1 (#1224): dynamic sizes, no stale hardcoded values, no awkward "輸出", UI bug regression guards
+mr_p = next(p for p in manifest["presets"] if p["id"] == "mini_rules")
+spec_str = f"{mr_p['wasmBytes']:,} B"
+eval_str = f"{mr_p['runnerWasmBytes']:,} B"
+for key in ("descEn", "descJa"):
+    assert spec_str in mr_p[key], f"mini_rules.{key} must include actual {spec_str}"
+    assert eval_str in mr_p[key], f"mini_rules.{key} must include actual {eval_str}"
+
+for path_obj in (
+    site / "playground.html",
+    site / "playground.js",
+    site / "playground-assets/manifest.json",
+    Path("scripts/build_playground_assets.sh"),
+):
+    txt = path_obj.read_text(encoding="utf-8")
+    for stale in ("4,385", "31,242"):
+        assert stale not in txt, f"stale size '{stale}' found in {path_obj}"
+    assert "輸出" not in txt, f"awkward literal '輸出' found in {path_obj}"
+
+pg_html = (site / "playground.html").read_text(encoding="utf-8")
+assert 'class="tab-btn"' not in pg_html, "playground.html must use .tab-button instead of .tab-btn"
+assert pg_html.count('class="tab-button"') == 4, "expected 4 preview tabs with .tab-button"
+
+css_txt = (site / "styles.css").read_text(encoding="utf-8")
+assert "--bg-soft" not in css_txt, "undefined CSS variable --bg-soft must not remain in styles.css"
+assert css_txt.count("{") == css_txt.count("}"), "styles.css braces must remain balanced"
+assert "white-space: pre;" in css_txt, "styles.css .pg-textarea must disable soft wrapping for gutter sync"
+
+print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + cliCommands + header + #1224 UI/terminology checks")
 PY
 
 echo "=== [2/4] Static security & CSP positive/negative verification ==="
