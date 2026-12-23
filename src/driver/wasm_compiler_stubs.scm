@@ -8,6 +8,7 @@
 ;; 1. Axiom Proof & Self-SAST Stubs (12 fns)
 ;; -----------------------------------------------------------------------
 (define (reset-proof-state!) #t)
+(define (frontend-dirty-mask) #f)
 (define (proof-scan-for-forged-seal! forms) #t)
 (define (proof-record-and-seal-form form) form)
 (define (proof-expand-define-total form) form)

@@ -70,6 +70,9 @@ const modeLabel = document.getElementById("pg-mode-label");
 const verdictBanner = document.getElementById("pg-verdict-banner");
 const stdoutPre = document.getElementById("pg-stdout");
 const resultPre = document.getElementById("pg-result");
+const fallbackWrap = document.getElementById("pg-fallback-wrap");
+const fallbackNoteEl = document.getElementById("pg-fallback-note");
+const fallbackVmBtn = document.getElementById("pg-fallback-vm");
 const boundsWrap = document.getElementById("pg-bounds-wrap");
 const boundsTitle = document.getElementById("pg-bounds-title");
 const thCheck = document.getElementById("pg-th-check");
@@ -114,6 +117,9 @@ const I18N = {
     copied: "コピー済み",
     copyUnavailable: "コピー不可",
     restoreCanonical: "特化ルールに戻す",
+    fallbackVmBtn: "proteus-vm (R7RS) で実行",
+    fallbackVmNote: "Wasm コンパイルに失敗しました（Wasm32 MVP 非対応の call/cc や構文・未定義エラー等）。",
+    loopFuelNote: "Fuel は proteus-vm (R7RS) 実行時に適用されます（Wasm コンパイル実行は Timeout で停止）。",
     readOnlyPill: "参照のみ",
     readOnlyBanner: "このプリセットは事前コンパイル済みの 0-import Wasm32 バイナリを実行します。下の tier / amount / payload を変更して実行してください。",
     rawInputRules: "生入力 (status latency port is_external)",
@@ -209,6 +215,9 @@ const I18N = {
     copied: "Copied",
     copyUnavailable: "Unavailable",
     restoreCanonical: "Restore specialized rule",
+    fallbackVmBtn: "Run in proteus-vm (R7RS)",
+    fallbackVmNote: "Live Wasm compile failed (e.g., Wasm32 MVP unsupported call/cc, syntax, or unbound symbol).",
+    loopFuelNote: "Fuel applies to proteus-vm (R7RS); compiled Wasm execution is bounded by Timeout.",
     readOnlyPill: "Read-only",
     readOnlyBanner: "This preset runs a pre-compiled 0-import Wasm32 binary. Change tier / amount / payload below to test it.",
     rawInputRules: "Raw input (status latency port is_external)",
@@ -927,6 +936,7 @@ function renderResponse(msg) {
     modeLabel.textContent = msg.mode;
   }
   stdoutPre.textContent = msg.stdout || "";
+  if (fallbackWrap) fallbackWrap.hidden = true;
   if (msg.ok) {
     setStatus("ok", "ok");
     resultPre.setAttribute("data-state", "ok");
@@ -972,6 +982,7 @@ function renderCompileResponse(msg) {
   }
   stdoutPre.textContent = msg.stdout || "";
   if (msg.ok) {
+    if (fallbackWrap) fallbackWrap.hidden = true;
     setStatus("ok", "ok");
     resultPre.setAttribute("data-state", "ok");
     resultPre.textContent = msg.result || "(void)";
@@ -1026,7 +1037,13 @@ function renderCompileResponse(msg) {
     lastLiveCogen = null;
     setStatus("error", "error");
     resultPre.setAttribute("data-state", "error");
-    resultPre.textContent = msg.error || msg.stderr || "Compilation failed";
+    const rawErr = msg.error || msg.stderr || "Compilation failed";
+    resultPre.textContent = rawErr.replace(/\b([A-Za-z_][A-Za-z0-9_?!*+\-/]*)\$\d+\b/g, "$1");
+    if (fallbackWrap && fallbackNoteEl && fallbackVmBtn) {
+      fallbackNoteEl.textContent = t().fallbackVmNote;
+      fallbackVmBtn.textContent = t().fallbackVmBtn;
+      fallbackWrap.hidden = false;
+    }
     renderVerdictBanner(null);
     renderBoundsTable(null);
   }
@@ -1518,10 +1535,12 @@ function applySnippet(kind) {
     } else if (kind === "loop-fuel") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "200";
+      modeLabel.textContent = t().loopFuelNote;
     } else if (kind === "loop-timeout") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "0";
       timeoutInput.value = "1000";
+      modeLabel.textContent = t().loopFuelNote;
     }
   } else if (preset.id === "mini_rules") {
     if (kind === "mr-alert") {
@@ -1832,6 +1851,13 @@ for (let i = 0; i < pipeBtns.length; i += 1) {
         tab.focus();
       }
     }
+  });
+}
+
+if (fallbackVmBtn) {
+  fallbackVmBtn.addEventListener("click", () => {
+    fallbackWrap.hidden = true;
+    runCurrent();
   });
 }
 

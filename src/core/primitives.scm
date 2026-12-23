@@ -277,7 +277,7 @@
        (else #f))
      1)
     ((case op
-       ((append equal? memq assq memv assv string=?
+       ((equal? memq assq memv assv string=?
          string-append2 bytevector-append2 list-ref list-tail
          modulo floor/ floor-quotient floor-remainder
          truncate/ truncate-quotient truncate-remainder)
@@ -288,7 +288,7 @@
 
 (define (builtin-min-arity op)
   (cond
-    ((case op ((list vector string-append string) #t) (else #f)) 0)
+    ((case op ((append list vector string-append string) #t) (else #f)) 0)
     ((case op
        ((string<=? string>=? string<? string>?
          string-ci=? string-ci<? string-ci>? string-ci<=? string-ci>=?

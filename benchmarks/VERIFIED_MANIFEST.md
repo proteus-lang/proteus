@@ -6,11 +6,11 @@
 
 | 項目 | 値 |
 | :--- | :--- |
-| **Commit** | `c729e92d81cf` |
+| **Commit** | `b7c7fd38c6c3` |
 | **Generated (UTC)** | `2026-12-22` |
 | **Baseline Environment** | `Linux x86_64 / 11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz` (GCC / Linux x86-64) |
-| **`bin/proteus-boot` Size** | `10,464,632 B` |
-| **`bin/proteus-boot` SHA-256** | `08e7a99c043fc0f77d40e2e6fefad1d8f356f86f5a01f9de668964f9a74756b5` |
+| **`bin/proteus-boot` Size** | `10,792,792 B` |
+| **`bin/proteus-boot` SHA-256** | `0736373a606bcc3eb1ff2cb8a9949537721c494d2e4e99a367d04b87178732be` |
 
 ---
 

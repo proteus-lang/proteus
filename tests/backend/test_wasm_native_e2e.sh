@@ -195,4 +195,34 @@ assert.ok(found, "outer missing from proteus_symtab_bounds");
 console.log(`  [PASS] gc_exn_sym.wasm (${bytes.length} B, pages=${pages}, symtab=${symCount}, tak/churn/guard/symtab=OK)`);
 ' "$TMP_DIR/gc_exn_sym.wasm"
 
+# CLI zero-toolchain canonical lib/core stdlib tree-shaker verification (Issue #1197)
+cat >"$TMP_DIR/r7rs_shaker.scm" <<'EOF'
+(define nums (list 1 2 3 4 5 6 7 8 9 10))
+(define evens (filter even? nums))
+(define squares (map (lambda (x) (* x x)) evens))
+(define total (fold-left (lambda (acc x) (+ acc x)) 0 squares))
+(define joined (append (list 1 2) (list 3) (list 4 5)))
+(if (and (= total 220)
+         (= (length joined) 5)
+         (string=? (symbol->string 'proteus-ssot) "proteus-ssot"))
+    total
+    -1)
+EOF
+PATH=/nonexistent PROTEUS_WASM_CC=/nonexistent PROTEUS_WASM_LD=/nonexistent \
+  "$PROTEUS" build --target=wasm-js -o "$TMP_DIR/r7rs_shaker.wasm" "$TMP_DIR/r7rs_shaker.scm"
+node --input-type=module -e '
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import { createProteusHost } from "./examples/export/wasm/proteus-wasm-host.js";
+const bytes = fs.readFileSync(process.argv[1]);
+assert.ok(WebAssembly.validate(bytes), "r7rs_shaker.wasm must validate");
+const mod = await WebAssembly.compile(bytes);
+const host = createProteusHost();
+const inst = await WebAssembly.instantiate(mod, host.imports);
+host.setMemory(inst.exports.memory);
+const res = inst.exports.proteus_main();
+assert.equal(res, 220n, `expected 220n from CLI tree-shaken R7RS Wasm, got ${res}`);
+console.log(`  [PASS] r7rs_shaker.wasm (${bytes.length} B, filter/even?/map/fold-left/3-arg append/symbol->string=220)`);
+' "$TMP_DIR/r7rs_shaker.wasm"
+
 echo "PASS: test_wasm_native_e2e (all 4 groups verified)"

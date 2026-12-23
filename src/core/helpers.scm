@@ -215,9 +215,10 @@
         (loop (cdr l) (cons (car l) acc)))))
 
 (define (append l1 l2)
-  (if (null? l1)
-      l2
-      (cons (car l1) (append (cdr l1) l2))))
+  (let loop ((xs (reverse l1)) (acc l2))
+    (if (null? xs)
+        acc
+        (loop (cdr xs) (cons (car xs) acc)))))
 
 (define (map f ls)
   (let loop ((cur ls) (acc '()))

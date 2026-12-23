@@ -77,21 +77,6 @@
             (reverse acc)
             (loop (cons form acc)))))))
 
-(define (%vm-wasm-fold-left proc init . lists)
-  (if (null? (cdr lists))
-      (let loop ((acc init) (xs (car lists)))
-        (if (null? xs)
-            acc
-            (loop (proc acc (car xs)) (cdr xs))))
-      (let loop ((acc init) (lss lists))
-        (let any-null ((ls lss))
-          (cond
-            ((null? ls)
-             (loop (apply proc (cons acc (map (lambda (l) (car l)) lss)))
-                   (map (lambda (l) (cdr l)) lss)))
-            ((null? (car ls)) acc)
-            (else (any-null (cdr ls))))))))
-
 (define (%vm-wasm-format-exn ex)
   (cond
     ((string? ex) ex)
@@ -132,7 +117,7 @@
 (define (%vm-wasm-make-env)
   (let ((env (%vm-make-global-env)))
     (%r7rs-env-define! env 'filter filter)
-    (%r7rs-env-define! env 'fold-left %vm-wasm-fold-left)
+    (%r7rs-env-define! env 'fold-left fold-left)
     env))
 
 (define (%vm-wasm-clear-hooks!)

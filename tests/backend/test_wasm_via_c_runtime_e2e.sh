@@ -62,7 +62,9 @@ h.setMemory(inst.exports.memory);
 const res = inst.exports.proteus_main();
 assert.equal(res, 1n);
 assert.equal(h.getStdout(), "gc=3200040000,tak=1\n");
-assert.ok(bytes.length < 65536, `expected compact wasm after BSS strip, got ${bytes.length}`);
+// With canonical lib/core/ display/newline via SSOT tree-shaker (#1197), BSS-stripped
+// wasm stays well under 512 KiB (far smaller than multi-MiB unstripped semi-space).
+assert.ok(bytes.length < 512 * 1024, `expected compact wasm after BSS strip, got ${bytes.length}`);
 console.log(`  [PASS] gc_stress.wasm (${bytes.length} B, imports=${imps.length}, mem=${inst.exports.memory.buffer.byteLength} B, tak=1)`);
 ' "$TMP_DIR/gc_stress.wasm"
 test -s "$TMP_DIR/gc_stress.wat"

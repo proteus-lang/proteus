@@ -817,5 +817,25 @@
          ((elt= key (caar l)) (loop (cdr l) acc))
          (else (loop (cdr l) (cons (car l) acc))))))))
 
+;; ---------------------------------------------------------------------
+;; §6.4 Pairs and lists / SRFI-1: fold-left (canonical SSOT)
+;; ---------------------------------------------------------------------
+(define (fold-left proc init . lists)
+  (if (null? lists)
+      init
+      (if (null? (cdr lists))
+          (let loop ((acc init) (xs (car lists)))
+            (if (null? xs)
+                acc
+                (loop (proc acc (car xs)) (cdr xs))))
+          (let loop ((acc init) (lss lists))
+            (let any-null ((ls lss))
+              (cond
+                ((null? ls)
+                 (loop (apply proc (cons acc (map (lambda (l) (car l)) lss)))
+                       (map (lambda (l) (cdr l)) lss)))
+                ((null? (car ls)) acc)
+                (else (any-null (cdr ls)))))))))
+
 
 

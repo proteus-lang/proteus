@@ -14,6 +14,7 @@ fi
 
 COMPILER_WASM="$COMPILER_WASM" node --input-type=module -e '
 import fs from "node:fs";
+import vm from "node:vm";
 import assert from "node:assert/strict";
 import { createProteusHost } from "./examples/export/wasm/proteus-wasm-host.js";
 
@@ -40,7 +41,7 @@ for (const i of compImports) {
 console.log(`  [PASS] ${compBytes.byteLength.toLocaleString()} B (${(compBytes.byteLength / 1048576).toFixed(2)} MiB), imports=${compImports.length}`);
 
 async function runCompiler(stdin) {
-  const host = createProteusHost({ stdin, maxOutputBytes: 2 * 1024 * 1024 });
+  const host = createProteusHost({ stdin, maxOutputBytes: 4 * 1024 * 1024 });
   const t0 = performance.now();
   const inst = await WebAssembly.instantiate(compMod, host.imports);
   host.setMemory(inst.exports.memory);
@@ -184,6 +185,73 @@ console.log("=== [7/7] Determinism check ===");
   console.log(`  [PASS] deterministic Wasm output (${a.wasmBytes.byteLength} B, sq(7)=49)`);
 }
 
-console.log("PASS: test_proteus_compiler_wasm_e2e (all 7 groups verified)");
+// [8/8] Full 10-snippet Playground compile vs proteus-vm.wasm parity (Issue #1197)
+const vmWasmPath = process.env.PROTEUS_VM_WASM || "build/proteus-vm.wasm";
+if (fs.existsSync(vmWasmPath)) {
+  console.log("=== [8/8] Full 10-snippet Playground parity (compiler vs VM) ===");
+  const vmMod = await WebAssembly.compile(fs.readFileSync(vmWasmPath));
+  const pgJs = fs.readFileSync("site/playground.js", "utf8");
+  const manifest = JSON.parse(fs.readFileSync("site/playground-assets/manifest.json", "utf8"));
+  const schemeDefault = manifest.presets.find((p) => p.id === "scheme").defaultSource;
+  const snippets = [];
+  const re = /(?:if|else if)\s*\(kind === "([^"]+)"\)\s*\{\s*sourceArea\.value = (preset\.defaultSource|\[[\s\S]*?\]\.join\("\\n"\)|"[^"]+");/g;
+  let mm;
+  while ((mm = re.exec(pgJs)) !== null) {
+    const id = mm[1];
+    if (id.startsWith("mr-") || id.startsWith("dc-") || id.startsWith("loop-")) continue;
+    const src = mm[2] === "preset.defaultSource"
+      ? schemeDefault
+      : vm.runInNewContext(`(${mm[2]})`, Object.create(null));
+    snippets.push([id, Array.isArray(src) ? src.join("\n") : src]);
+  }
+  assert.equal(snippets.length, 10, `expected 10 non-infinite Scheme snippets, found ${snippets.length}`);
+
+  function formatVal(rawVal, inst, host) {
+    const v = BigInt(rawVal);
+    if ((v & 3n) === 0n) return (v >> 2n).toString();
+    if (v === 111n) return "#t";
+    if (v === 47n) return "#f";
+    if (v === 63n) return "()";
+    if (v === 31n || v === 15n) return "(void)";
+    if ((v & 255n) === 14n) return `#\\${String.fromCodePoint(Number(v >> 8n))}`;
+    if (typeof inst.exports.proteus_print_val === "function") {
+      const baseLen = host.getStdout().length;
+      inst.exports.proteus_print_val(v);
+      return host.getStdout().slice(baseLen);
+    }
+    return "#<value>";
+  }
+
+  for (const [id, src] of snippets) {
+    // 1. Run in proteus-vm.wasm
+    const vh = createProteusHost({ stdin: `#!fuel=100000\n${src}`, maxOutputBytes: 256 * 1024 });
+    const vinst = await WebAssembly.instantiate(vmMod, vh.imports);
+    vh.setMemory(vinst.exports.memory);
+    const vrc = Number(vinst.exports.proteus_main());
+    assert.equal(vrc, 0, `VM failed on snippet ${id}: ${vh.getStdout()}`);
+    const voutFull = vh.getStdout();
+    const sep = voutFull.indexOf("\x1f");
+    const vStdout = sep >= 0 ? voutFull.slice(0, sep) : voutFull;
+    const vResult = sep >= 0 ? voutFull.slice(sep + 1) : "";
+
+    // 2. Compile in proteus-compiler.wasm and run generated Wasm
+    const cr = await runCompiler(`#!mode=scheme\n${src}`);
+    assert.equal(cr.rc, 0, `compiler failed on snippet ${id}: ${cr.stdout} ${cr.stderr}`);
+    const cp = parseOk(cr.stdout);
+    const cm = await WebAssembly.compile(cp.wasmBytes);
+    const ch = createProteusHost({ maxOutputBytes: 256 * 1024 });
+    const cinst = await WebAssembly.instantiate(cm, ch.imports);
+    ch.setMemory(cinst.exports.memory);
+    const rawVal = cinst.exports.scheme_entry();
+    const cStdout = ch.getStdout();
+    const cResult = formatVal(rawVal, cinst, ch);
+
+    assert.equal(cStdout, vStdout, `stdout mismatch on ${id}: comp=${JSON.stringify(cStdout)} vs vm=${JSON.stringify(vStdout)}`);
+    assert.equal(cResult, vResult, `result mismatch on ${id}: comp=${JSON.stringify(cResult)} vs vm=${JSON.stringify(vResult)}`);
+    console.log(`  [PASS] snippet ${id.padEnd(8)} (${cp.wasmBytes.byteLength} B, ${cr.ms} ms, result=${cResult})`);
+  }
+}
+
+console.log("PASS: test_proteus_compiler_wasm_e2e (all 8 groups verified)");
 '
 

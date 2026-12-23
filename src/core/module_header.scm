@@ -582,6 +582,10 @@
   sbi-write-lib-iface!
   sbi-read-lib-iface-validated
   sbi-safe-dep-path?
+  *proteus-stdlib-bundle-blob*
+  *proteus-stdlib-bundle-index*
+  extract-define-export-forms
+  stdlib-link-reachable-forms
   *pass-analysis-contracts*
   *pass-proc-analysis-contracts*
   *nanopass-pre-pass-analysis-hook*

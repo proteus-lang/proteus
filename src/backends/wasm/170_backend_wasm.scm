@@ -1973,12 +1973,22 @@
                          (add-export! exp-name #x00 w-fidx)))
                      export-specs))
                   ;; Mode B: Standalone
-                  (let ((f-pmain (reg-fn! *wasm-ty-v->i64*))
-                        (pb (%wasm-make-buf)))
-                    (%wasm-emit-call! pb f-entry)
+                  (let* ((f-sentry (if wasm-js?
+                                       (let ((fs (reg-fn! *wasm-ty-v->i64*))
+                                             (sb (%wasm-make-buf)))
+                                         (%wasm-emit-call! sb f-entry)
+                                         (%wasm-emit-lset! sb 0)
+                                         (%wasm-emit-call! sb f-flush)
+                                         (%wasm-emit-lget! sb 0)
+                                         (set-car! code-bvs-box
+                                                   (cons (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7E))) (%wasm-buf->bv sb))
+                                                         (car code-bvs-box)))
+                                         fs)
+                                       f-entry))
+                         (f-pmain (reg-fn! *wasm-ty-v->i64*))
+                         (pb (%wasm-make-buf)))
+                    (%wasm-emit-call! pb f-sentry)
                     (%wasm-emit-lset! pb 0)
-                    (if wasm-js?
-                        (%wasm-emit-call! pb f-flush))
                     (%wasm-emit-lget! pb 0) (%wasm-emit-i64-const! pb 3) (%wasm-buf-u8! pb #x83) (%wasm-buf-u8! pb #x50)
                     (%wasm-buf-u8! pb #x04) (%wasm-buf-u8! pb #x7E) ; if (result i64)
                     (%wasm-emit-lget! pb 0) (%wasm-emit-i64-const! pb 2) (%wasm-buf-u8! pb #x87)
@@ -1988,8 +1998,27 @@
                     (set-car! code-bvs-box
                               (cons (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7E))) (%wasm-buf->bv pb))
                                     (car code-bvs-box)))
-                    (add-export! "scheme_entry" #x00 f-entry)
-                    (add-export! "proteus_main" #x00 f-pmain)))
+                    (add-export! "scheme_entry" #x00 f-sentry)
+                    (add-export! "proteus_main" #x00 f-pmain)
+                    ;; Zero-duplication result formatter reusing canonical lib/core/printer.scm
+                    (if wasm-js?
+                        (let ((pf (or (%wasm-ht-get fn-idx-ht "proteus_fn_write")
+                                      (%wasm-ht-get fn-idx-ht "proteus_fn_display"))))
+                          (if pf
+                              (let ((f-pv (reg-fn! *wasm-ty-i64->v*))
+                                    (vb (%wasm-make-buf)))
+                                (%wasm-emit-lget! vb 0)
+                                (%wasm-emit-gset! vb *wasm-g-arg0*)
+                                (%wasm-emit-i64-const! vb 4) ; 1 arg (fixnum 1)
+                                (%wasm-emit-gset! vb *wasm-g-ret*)
+                                (%wasm-emit-i64-const! vb 0)
+                                (%wasm-emit-gset! vb *wasm-g-env*)
+                                (%wasm-emit-call! vb pf)
+                                (%wasm-emit-call! vb f-flush)
+                                (set-car! code-bvs-box
+                                          (cons (%wasm-wrap-func-body (%wasm-encode-locals-list '()) (%wasm-buf->bv vb))
+                                                (car code-bvs-box)))
+                                (add-export! "proteus_print_val" #x00 f-pv)))))))
 
               ;; 8. Build all Wasm sections in canonical spec order (Import section only for :wasm-js)
               (let* ((type-sec (%wasm-wrap-section 1 (%wasm-encode-vec (reverse (car type-bvs-box)))))

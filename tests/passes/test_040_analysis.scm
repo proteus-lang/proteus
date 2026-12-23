@@ -76,10 +76,10 @@
 (check-arity-all '(car 1 2))
 (assert-equal "car with 2 args triggers arity error" '(car 1 2) *last-error-val*)
 
-;; (append 1 2 3) -> 2-arg builtin called with 3 args
+;; (append 1 2 3) -> variadic R7RS §6.4 builtin (min-arity 0, Issue #1197)
 (set! *last-error-val* 'none)
 (check-arity-all '(append 1 2 3))
-(assert-equal "append with 3 args triggers arity error" '(append 1 2 3) *last-error-val*)
+(assert-equal "append with 3 args allowed (R7RS variadic)" 'none *last-error-val*)
 
 ;; (cons 1) -> 2-arg primitive called with 1 arg
 (set! *last-error-val* 'none)

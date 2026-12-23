@@ -65,8 +65,8 @@
   (global (;43;) (mut i32) (i32.const 0))
   (global (;44;) (mut i64) (i64.const 0))
   (export "memory" (memory 0))
-  (export "scheme_entry" (func 84))
-  (export "proteus_main" (func 85))
+  (export "scheme_entry" (func 85))
+  (export "proteus_main" (func 86))
   (elem (;0;) (i32.const 0) func 4 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 57)
   (func (;4;) (type 0)
     unreachable
@@ -18634,6 +18634,12 @@
     call 84
     local.set 0
     call 11
+    local.get 0
+  )
+  (func (;86;) (type 1)
+    (local i64)
+    call 85
+    local.set 0
     local.get 0
     i64.const 3
     i64.and

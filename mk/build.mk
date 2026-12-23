@@ -3,6 +3,10 @@
 
 compiler: build/compiler.scm
 
+build/stdlib_bundle.scm: $(WASM_STDLIB_SRCS) scripts/gen_stdlib_bundle.py
+	@mkdir -p build
+	python3 scripts/gen_stdlib_bundle.py -o $@ $(WASM_STDLIB_SRCS)
+
 build/compiler.scm: $(PASSES) | $(LINT_SEXPR_DEP)
 	@if [ "$(BOOTSTRAP_PURE)" != "1" ]; then $(LINT_SEXPR_CMD) $(PASSES); fi
 	cat $(PASSES) > $@
@@ -240,7 +244,7 @@ build/compiler_base_proof.s: build/compiler_base_proof_in.scm build/meta/compile
 build/compiler_base_proof.o: build/compiler_base_proof.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-build/compiler_base_runtime_in.scm: $(COMPILER_BASE_RUNTIME) build/meta/compiler_env.sbi
+build/compiler_base_runtime_in.scm: $(COMPILER_BASE_RUNTIME) build/meta/compiler_env.sbi build/stdlib_bundle.scm
 	@mkdir -p build
 	@echo '(!gc none) (!module-name compiler_base_runtime) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > $@
 	@cat $(COMPILER_BASE_RUNTIME) >> $@
@@ -780,7 +784,7 @@ build/proteus-vm.wasm: build/proteus_vm_wasm_in.scm bin/proteus
 wasm-vm: build/proteus-vm.wasm
 
 # --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195 / #1196, PROTEUS_LIB_PROFILE=wasm-compiler) ---
-build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS)
+build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS) build/stdlib_bundle.scm
 	@mkdir -p build
 	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
 	@cat $(WASM_COMPILER_SRCS) >> $@

@@ -664,6 +664,11 @@
                             (collect-expr-referenced-symbols! val fn-buckets visited-buckets worklist-box)))))
                 defs)
               (cc-mark-reachable-fn! '%synapse-safepoint-poll! fn-buckets visited-buckets worklist-box)
+              (for-each
+                (lambda (num-fn)
+                  (cc-mark-reachable-fn! num-fn fn-buckets visited-buckets worklist-box))
+                '(num+ num- num* num/ num= num< num<= num> num>=
+                  num-quotient num-modulo num-bitwise-and num-bitwise-ior))
               ;; 3. Drain worklist for transitive call/reference closure
               (let loop ()
                 (if (pair? (car worklist-box))

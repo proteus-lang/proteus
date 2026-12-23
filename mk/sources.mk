@@ -42,6 +42,9 @@ INTERP_LARGE_LIBS = lib/core/flonum.scm lib/core/show.scm lib/core/show_color.sc
                     lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm \
                     lib/core/property_ext.scm lib/core/green_thread.scm
 
+# Wasm32 Canonical Stdlib Sources for Definition-Level Tree-Shaking (Issue #1197 / SSOT)
+WASM_STDLIB_SRCS = $(PROTEUS_KERNEL_LIBS) lib/core/values.scm
+
 # Wasm32 Minimal Bytecode VM Sources (Issue #1194, PROTEUS_LIB_PROFILE=wasm-minimal)
 WASM_VM_STD_LIBS = $(INTERP_STD_CORE_LIBS)
 WASM_VM_SRCS = $(WASM_VM_STD_LIBS) \
@@ -78,6 +81,7 @@ WASM_COMPILER_FRONTEND_SRCS = src/frontends/scheme/frontend_lang.scm \
                               src/frontends/scheme/029_desugar_dynamic.scm \
                               src/frontends/scheme/040_analysis.scm \
                               src/frontends/scheme/070_anf.scm \
+                              src/frontends/scheme/100_contify.scm \
                               src/frontends/scheme/110_closure_convert.scm
 
 WASM_COMPILER_LIR_SRCS = src/lir/lir_lang.scm \
@@ -94,6 +98,8 @@ WASM_COMPILER_LIR_SRCS = src/lir/lir_lang.scm \
                          src/lir/131_lir_safepoint.scm
 
 WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
+                     build/stdlib_bundle.scm \
+                     src/core/stdlib_shaker.scm \
                      src/driver/wasm_compiler_stubs.scm \
                      $(WASM_COMPILER_BASE_SRCS) \
                      $(WASM_COMPILER_FRONTEND_SRCS) \
@@ -141,7 +147,9 @@ COMPILER_BASE_RUNTIME = src/core/dataflow.scm \
                         src/workbench/nan_boxing.scm \
                         src/workbench/cogen.scm \
                         src/core/calling_convention.scm \
-                        src/core/sbi.scm
+                        src/core/sbi.scm \
+                        build/stdlib_bundle.scm \
+                        src/core/stdlib_shaker.scm
 
 COMPILER_BASE = $(COMPILER_BASE_CORE) $(COMPILER_BASE_PROOF) $(COMPILER_BASE_RUNTIME)
 

@@ -264,7 +264,7 @@ async function compileAndRun(msg, manifest) {
   const mode = msg.preset === "mini_rules" ? "cogen" : "scheme";
   const compInfo = await getModuleInfo(`./${compilerMeta.wasm}`);
   const stdin = `#!mode=${mode}\n${msg.source || ""}`;
-  const compHost = createProteusHost({ stdin, maxOutputBytes: 2 * 1024 * 1024 });
+  const compHost = createProteusHost({ stdin, maxOutputBytes: 4 * 1024 * 1024 });
 
   const tComp0 = performance.now();
   const compInst = await WebAssembly.instantiate(compInfo.mod, compHost.imports);
@@ -349,8 +349,9 @@ async function compileAndRun(msg, manifest) {
     stderr = userHost.getStderr();
     result = `${code} (${verdictLabel(code)})`;
   } else {
+    const hasEntry = exports.some((e) => e.name === "scheme_entry" && e.kind === "function");
     const hasMain = exports.some((e) => e.name === "proteus_main" && e.kind === "function");
-    if (hasMain) {
+    if (hasEntry || hasMain) {
       const userHost = createProteusHost({ maxOutputBytes: 256 * 1024 });
       const importObj = imports.length > 0 ? userHost.imports : {};
       const tRun0 = performance.now();
@@ -358,11 +359,38 @@ async function compileAndRun(msg, manifest) {
       if (userInst.exports.memory) {
         userHost.setMemory(userInst.exports.memory);
       }
-      const rawExit = userInst.exports.proteus_main();
-      runMs = round2(performance.now() - tRun0);
+      const rawVal = hasEntry
+        ? userInst.exports.scheme_entry()
+        : userInst.exports.proteus_main();
       stdout = userHost.getStdout();
+      if (hasEntry) {
+        const v = BigInt(rawVal);
+        if ((v & 3n) === 0n) {
+          result = (v >> 2n).toString();
+        } else if (v === 111n) {
+          result = "#t";
+        } else if (v === 47n) {
+          result = "#f";
+        } else if (v === 63n) {
+          result = "()";
+        } else if (v === 31n || v === 15n) {
+          result = "(void)";
+        } else if ((v & 255n) === 14n) {
+          const code = Number(v >> 8n);
+          result = `#\\${String.fromCodePoint(code)}`;
+        } else if (typeof userInst.exports.proteus_print_val === "function") {
+          const baseLen = stdout.length;
+          userInst.exports.proteus_print_val(v);
+          const after = userHost.getStdout();
+          result = after.slice(baseLen) || "#<value>";
+        } else {
+          result = "#<value>";
+        }
+      } else {
+        result = String(Number(rawVal));
+      }
+      runMs = round2(performance.now() - tRun0);
       stderr = userHost.getStderr();
-      result = String(Number(rawExit));
     } else {
       const fnNames = exports.filter((e) => e.kind === "function").map((e) => e.name);
       stdout = [
