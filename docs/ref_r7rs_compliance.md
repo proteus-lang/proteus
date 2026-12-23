@@ -403,7 +403,7 @@ R7RS-large の Orange Docket および Hypnos Docket で審議・策定が進め
 | **SRFI 223** | Generalized Binary Search (汎用二分探索) | **◎** | `(srfi 223)` | オーバーフロー安全な中点計算による汎用二分探索・ベクタ特化版・公式全 4 手続き完備（`lib/core/bisect.scm`, `lib/srfi/223.sld`, `tests/srfi/test_srfi_223.scm` 29/29 PASS across 4 modes） |
 | **SRFI 224** | Integer Mappings (整数マップ) | **◎** | `(srfi 224)` | 永続サイズ付き平衡二分探索木（Adams Split/Join）による整数キー連想マップ・SRFI 128 比較器連携・`/combinator` 集合演算・区間抽出・`fxmapping-split`・昇順/降順ジェネレータ（全 67 手続き、`lib/core/fxmapping.scm`, `lib/srfi/224.sld`, `tests/srfi/test_srfi_224.scm` 83/83 PASS across 4 modes） |
 | **SRFI 225** | Generic Dictionary Operations (汎用辞書インターフェース) | **◎** | `(srfi 225)` | センチネルシンボル識別子による AOT 安全 DTO ディスパッチ（`make-dto`）・デフォルト導出機構・組込み DTO（`{eq,eqv,equal}-alist-dto` / `hash-table-dto` / `fxmapping-dto`、全 42 シンボル、`lib/core/dictionary.scm`, `lib/srfi/225.sld`, `tests/srfi/test_srfi_225.scm` 94/94 PASS across 4 modes。`mapping-dto` は `(scheme mapping)` 空 `(begin)` 修正後に追加推奨） |
-| **SRFI 228** | Composing Comparators (合成比較器) | **×** | - | 複数フィールドの辞書式比較器自動合成（未実装） |
+| **SRFI 228** | Composing Comparators (合成比較器) | **◎** | `(srfi 228)` | SRFI 128 基盤上のラッパー・直積（辞書式）・直和・単位元/零元比較器・公式全 5 シンボル完備（`lib/core/comparator_srfi228.scm`, `lib/srfi/228.sld`, `tests/srfi/test_srfi_228.scm` 37/37 PASS across 4 modes） |
 
 ---
 
