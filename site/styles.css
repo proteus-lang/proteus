@@ -1515,3 +1515,180 @@ h1 {
 .pg-fallback-wrap[hidden] {
   display: none;
 }
+
+/* --- Browser Playground Phase 2 (#1225): Tooltips, Guides, Try Next & Glossary --- */
+.pg-intro-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.pg-glossary-jump {
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pg-tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.pg-tip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pg-tip-btn:hover,
+.pg-tip-btn:focus-visible,
+.pg-tip-wrap.is-open .pg-tip-btn {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pg-tip-pop {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 8px);
+  transform: translateX(-50%);
+  width: min(300px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  z-index: 40;
+}
+
+.pg-tip-wrap:hover .pg-tip-pop,
+.pg-tip-wrap:focus-within .pg-tip-pop,
+.pg-tip-wrap.is-open .pg-tip-pop {
+  display: block;
+}
+
+.pg-try-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--accent);
+  background: var(--bg-card);
+  font-size: 0.84rem;
+}
+
+.pg-try-next[hidden] {
+  display: none;
+}
+
+.pg-try-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  flex: 1 1 280px;
+}
+
+.pg-try-point {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.pg-try-action {
+  color: var(--text-muted);
+}
+
+.pg-tab-guide {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.pg-tour-callout {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.pg-glossary {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  padding: 10px 14px;
+}
+
+.pg-glossary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 12px 0 4px;
+}
+
+.pg-glossary-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.pg-glossary-item dt {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.pg-glossary-item dd {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .pg-glossary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pg-tip-pop {
+    left: 0;
+    transform: none;
+  }
+}

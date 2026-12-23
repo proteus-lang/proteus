@@ -36,7 +36,10 @@
 
   <main id="main-content" class="container pg-main">
     <section class="pg-intro">
-      <h1 data-en="Browser Playground (Wasm32)" data-ja="ブラウザ Playground (Wasm32)">ブラウザ Playground (Wasm32)</h1>
+      <div class="pg-intro-head">
+        <h1 data-en="Browser Playground (Wasm32)" data-ja="ブラウザ Playground (Wasm32)">ブラウザ Playground (Wasm32)</h1>
+        <a id="pg-glossary-link" class="pg-glossary-jump" href="#pg-glossary" data-en="Glossary &amp; Concepts ↓" data-ja="用語解説を見る ↓">用語解説を見る ↓</a>
+      </div>
       <p class="pg-subtitle" data-en="Execute Scheme expressions, PEG DSL rules, and zero-import Wasm exports locally in a sandboxed Web Worker — zero server, zero CDN, zero installation." data-ja="インストール・外部サーバー・CDN 一切不要。Web Worker 隔離環境上で Proteus 自身が生成した Wasm32 バイナリを即時実行し、WAT / LIR / C ヘッダ プレビューを確認できます。">インストール・外部サーバー・CDN 一切不要。Web Worker 隔離環境上で Proteus 自身が生成した Wasm32 バイナリを即時実行し、WAT / LIR / C ヘッダ プレビューを確認できます。</p>
     </section>
 
@@ -53,14 +56,16 @@
     <details id="pg-tour" class="pg-tour">
       <summary class="pg-tour-summary">
         <span id="pg-tour-title"></span>
-        <span id="pg-tour-progress" class="pg-badge">0/4</span>
+        <span id="pg-tour-progress" class="pg-badge">0/5</span>
       </summary>
       <div id="pg-tour-steps" class="pg-tour-steps">
         <button id="pg-tour-s1" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="1" data-done="false"></button>
         <button id="pg-tour-s2" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="2" data-done="false"></button>
         <button id="pg-tour-s3" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="3" data-done="false"></button>
         <button id="pg-tour-s4" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="4" data-done="false"></button>
+        <button id="pg-tour-s5" class="btn btn-ghost pg-tour-btn" type="button" data-tour-step="5" data-done="false"></button>
       </div>
+      <div id="pg-tour-callout" class="pg-tour-callout" hidden></div>
     </details>
 
     <section class="pg-toolbar" aria-label="Playground Controls">
@@ -69,14 +74,26 @@
         <select id="pg-preset" class="pg-select"></select>
         <button id="pg-run" class="btn btn-primary" type="button" data-en="Run" data-ja="即時実行">即時実行</button>
         <button id="pg-compile" class="btn btn-accent" type="button" data-en="Compile → Wasm" data-ja="Wasm にコンパイル">Wasm にコンパイル</button>
+        <span class="pg-tip-wrap">
+          <button id="pg-tip-btn-actions" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-actions" aria-describedby="pg-tip-actions" aria-label="実行モードの違い">?</button>
+          <span id="pg-tip-actions" class="pg-tip-pop" role="tooltip"></span>
+        </span>
         <button id="pg-reset" class="btn" type="button" data-en="Reset" data-ja="リセット">リセット</button>
         <button id="pg-share" class="btn btn-ghost" type="button"></button>
       </div>
       <div class="pg-controls-right">
         <label class="pg-label" for="pg-fuel" data-en="Step Limit (Fuel)" data-ja="最大ステップ数 (Fuel)">最大ステップ数 (Fuel)</label>
         <input id="pg-fuel" class="pg-num-input" type="number" min="0" max="10000000" value="100000">
+        <span class="pg-tip-wrap">
+          <button id="pg-tip-btn-fuel" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-fuel" aria-describedby="pg-tip-fuel" aria-label="最大ステップ数の説明">?</button>
+          <span id="pg-tip-fuel" class="pg-tip-pop" role="tooltip"></span>
+        </span>
         <label class="pg-label" for="pg-timeout" data-en="Timeout (ms)" data-ja="タイムアウト (ms)">タイムアウト (ms)</label>
         <input id="pg-timeout" class="pg-num-input" type="number" min="500" max="10000" step="100" value="2000">
+        <span class="pg-tip-wrap">
+          <button id="pg-tip-btn-timeout" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-timeout" aria-describedby="pg-tip-timeout" aria-label="タイムアウトの説明">?</button>
+          <span id="pg-tip-timeout" class="pg-tip-pop" role="tooltip"></span>
+        </span>
       </div>
     </section>
 
@@ -88,6 +105,14 @@
       <button id="pg-restore-canonical" class="btn btn-ghost pg-mini-btn" type="button" hidden></button>
     </section>
 
+    <aside id="pg-try-next" class="pg-try-next" aria-label="Try Next Hint" hidden>
+      <div class="pg-try-body">
+        <strong id="pg-try-point" class="pg-try-point"></strong>
+        <span id="pg-try-action" class="pg-try-action"></span>
+      </div>
+      <button id="pg-try-cta" class="btn btn-accent pg-mini-btn" type="button" hidden></button>
+    </aside>
+
     <div id="pg-share-notice" class="pg-share-notice" hidden></div>
 
     <section id="pg-snippets" class="pg-snippets" aria-label="Quick Examples"></section>
@@ -97,6 +122,10 @@
       <span id="pg-badge-elapsed" class="pg-badge">0 ms</span>
       <span id="pg-badge-bytes" class="pg-badge">— B</span>
       <span id="pg-badge-imports" class="pg-badge">— imports</span>
+      <span class="pg-tip-wrap">
+        <button id="pg-tip-btn-imports" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-imports" aria-describedby="pg-tip-imports" aria-label="外部依存の説明">?</button>
+        <span id="pg-tip-imports" class="pg-tip-pop" role="tooltip"></span>
+      </span>
     </section>
 
     <div class="pg-grid">
@@ -260,6 +289,7 @@
             <button id="pg-tab-info" class="tab-button" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="pg-panel-info" data-tab-target="pg-panel-info" data-en="Wasm Summary" data-ja="Wasm 概要">Wasm 概要</button>
           </div>
           <div id="pg-panel-wat" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-wat">
+            <p id="pg-guide-wat" class="pg-tab-guide"></p>
             <div class="pg-wat-bar">
               <select id="pg-wat-func-select" class="pg-select pg-wat-select" aria-label="Jump to WAT function"></select>
               <input id="pg-wat-filter" class="pg-text-input pg-wat-filter" type="search" spellcheck="false" aria-label="Filter WAT lines">
@@ -272,18 +302,21 @@
             <pre id="pg-preview-wat" class="pg-pre pg-preview-pre"></pre>
           </div>
           <div id="pg-panel-lir" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-lir" hidden>
+            <p id="pg-guide-lir" class="pg-tab-guide"></p>
             <div class="pg-panel-bar">
               <button id="pg-copy-lir" class="btn btn-ghost pg-mini-btn" type="button"></button>
             </div>
             <pre id="pg-preview-lir" class="pg-pre pg-preview-pre"></pre>
           </div>
           <div id="pg-panel-abi" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-abi" hidden>
+            <p id="pg-guide-abi" class="pg-tab-guide"></p>
             <div class="pg-panel-bar">
               <button id="pg-copy-abi" class="btn btn-ghost pg-mini-btn" type="button"></button>
             </div>
             <pre id="pg-preview-abi" class="pg-pre pg-preview-pre"></pre>
           </div>
           <div id="pg-panel-info" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-info" hidden>
+            <p id="pg-guide-info" class="pg-tab-guide"></p>
             <pre id="pg-preview-info" class="pg-pre pg-preview-pre"></pre>
           </div>
         </section>
@@ -298,6 +331,13 @@
         <button id="pg-copy-cli" class="btn btn-ghost pg-mini-btn" type="button"></button>
       </div>
       <pre id="pg-cli-code" class="pg-pre"></pre>
+    </details>
+
+    <details id="pg-glossary" class="pg-glossary">
+      <summary class="pg-cli-summary">
+        <span id="pg-glossary-title"></span>
+      </summary>
+      <dl id="pg-glossary-list" class="pg-glossary-grid"></dl>
     </details>
   </main>
 

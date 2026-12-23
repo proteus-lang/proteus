@@ -59,7 +59,26 @@ assert "--bg-soft" not in css_txt, "undefined CSS variable --bg-soft must not re
 assert css_txt.count("{") == css_txt.count("}"), "styles.css braces must remain balanced"
 assert "white-space: pre;" in css_txt, "styles.css .pg-textarea must disable soft wrapping for gutter sync"
 
-print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + cliCommands + header + #1224 UI/terminology checks")
+# Phase 2 (#1225): tooltips, tab guides, Try Next hint card, 5-step tour & glossary
+for marker in (
+    'id="pg-glossary"',
+    'id="pg-tour-s5"',
+    'id="pg-tour-callout"',
+    'id="pg-try-next"',
+    'id="pg-try-cta"',
+    'id="pg-guide-wat"',
+    'id="pg-guide-lir"',
+    'id="pg-guide-abi"',
+    'id="pg-guide-info"',
+):
+    assert marker in pg_html, f"missing #1225 element {marker} in playground.html"
+assert pg_html.count('role="tooltip"') >= 4, "expected at least 4 tooltips in playground.html"
+
+pg_js = (site / "playground.js").read_text(encoding="utf-8")
+for sym in ("tourCallouts", "snippetHints", "tabGuides", "glossary", "mini_rules_edited"):
+    assert sym in pg_js, f"missing #1225 symbol '{sym}' in playground.js"
+
+print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + cliCommands + header + #1224/#1225 checks")
 PY
 
 echo "=== [2/4] Static security & CSP positive/negative verification ==="

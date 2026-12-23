@@ -38,7 +38,7 @@ Browser Playground のレイアウト密度、大容量 Wasm 読込時の待機�
   - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
 - 先行 Issue:
   - [#1224 (Browser Playground UI/UX 改善 Phase 1: UI バグ修正・サイズ動的同期・用語一般化)](closed/1000-1499/1224-playground-ui-bugfixes-dynamic-sizes-and-general-terminology.md)（Closed）
-  - [#1225 (Browser Playground UI/UX 改善 Phase 2: Tip/Hint・解説・用語集・Tour)](1225-playground-tips-hints-contextual-guides-glossary-and-tour.md)
+  - [#1225 (Browser Playground UI/UX 改善 Phase 2: Tip/Hint・解説・用語集・Tour)](closed/1000-1499/1225-playground-tips-hints-contextual-guides-glossary-and-tour.md)（Closed）
   - [#1191 (Browser Playground Phase 1: UI/UX 刷新)](closed/1000-1499/1191-enhance-playground-uiux-bilingual-editor-and-inspector.md)（Closed）
   - [#1192 (Browser Playground Phase 2: コンテンツ拡充)](closed/1000-1499/1192-expand-playground-content-tower-collapse-bench-tour-and-share.md)（Closed）
   - [#1195 (proteus-compiler.wasm ＆ ライブコンパイル統合)](closed/1000-1499/1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)（Closed）

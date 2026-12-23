@@ -11,14 +11,41 @@ const enginePill = document.getElementById("pg-engine-pill");
 const restoreCanonicalBtn = document.getElementById("pg-restore-canonical");
 const snippetsContainer = document.getElementById("pg-snippets");
 
+const tourDetails = document.getElementById("pg-tour");
 const tourTitleEl = document.getElementById("pg-tour-title");
 const tourProgressEl = document.getElementById("pg-tour-progress");
+const tourCalloutEl = document.getElementById("pg-tour-callout");
 const tourStepBtns = [
   document.getElementById("pg-tour-s1"),
   document.getElementById("pg-tour-s2"),
   document.getElementById("pg-tour-s3"),
   document.getElementById("pg-tour-s4"),
+  document.getElementById("pg-tour-s5"),
 ];
+
+const tryNextWrap = document.getElementById("pg-try-next");
+const tryPointEl = document.getElementById("pg-try-point");
+const tryActionEl = document.getElementById("pg-try-action");
+const tryCtaBtn = document.getElementById("pg-try-cta");
+
+const guideWatEl = document.getElementById("pg-guide-wat");
+const guideLirEl = document.getElementById("pg-guide-lir");
+const guideAbiEl = document.getElementById("pg-guide-abi");
+const guideInfoEl = document.getElementById("pg-guide-info");
+
+const tipBtnActions = document.getElementById("pg-tip-btn-actions");
+const tipActionsEl = document.getElementById("pg-tip-actions");
+const tipBtnFuel = document.getElementById("pg-tip-btn-fuel");
+const tipFuelEl = document.getElementById("pg-tip-fuel");
+const tipBtnTimeout = document.getElementById("pg-tip-btn-timeout");
+const tipTimeoutEl = document.getElementById("pg-tip-timeout");
+const tipBtnImports = document.getElementById("pg-tip-btn-imports");
+const tipImportsEl = document.getElementById("pg-tip-imports");
+
+const glossaryLinkEl = document.getElementById("pg-glossary-link");
+const glossaryDetails = document.getElementById("pg-glossary");
+const glossaryTitleEl = document.getElementById("pg-glossary-title");
+const glossaryListEl = document.getElementById("pg-glossary-list");
 
 const benchCard = document.getElementById("pg-bench-card");
 const benchTitleEl = document.getElementById("pg-bench-title");
@@ -145,6 +172,159 @@ const I18N = {
       "2. ステップ上限 / タイムアウト隔離",
       "3. 専用 Wasm 速度比較ベンチ",
       "4. 独立ライブラリ & 安全性テスト",
+      "5. ブラウザ内 Wasm ライブコンパイル",
+    ],
+    tourCallouts: [
+      "注目ポイント: map / filter / fold-left などの高階関数が、ブラウザ上の R7RS VM (proteus-vm.wasm) でそのまま動作しています。結果（220）と stdout を確認してください。",
+      "注目ポイント: 無限ループでも最大ステップ数 (Fuel = 200) で安全に停止します。Fuel を 5000 に変えるか、タイムアウト例に切り替えて挙動を比べてみてください。",
+      "注目ポイント: 同じルールを「汎用ライブ評価器」と「事前特化 Wasm」で連続評価し、判定一致 PASS のままサイズ縮小と速度倍率を実測しています。",
+      "注目ポイント: 外部依存ゼロ (0-import) の独立 Wasm ライブラリを実行しています。C / JS 呼び出しタブのヘッダと境界安全性 PASS 表を確認してください。",
+      "注目ポイント: ブラウザ内の proteus-compiler.wasm があなたの Scheme コードをその場で Wasm32 バイナリへコンパイルしています。WAT タブで生成コードを確認し、「Wasm ↓」で保存もできます。",
+    ],
+    tips: {
+      actions: "「即時実行」はブラウザ上の VM (proteus-vm.wasm) で高速に実行し、最大ステップ数 (Fuel) が有効です。「Wasm にコンパイル」は内蔵コンパイラ (初回約 8.8 MB 読込) で新しい Wasm32 バイナリを生成し、WAT 確認・ダウンロードできます。",
+      fuel: "VM 実行時の最大ステップ数です。無限ループを確実に停止させます。0 を指定すると無制限になり、代わりにタイムアウトで停止します。",
+      timeout: "Web Worker の強制停止までの時間（ミリ秒）です。超過時は Worker を安全に破棄・再起動してブラウザのフリーズを防ぎます。",
+      imports: "この Wasm バイナリがホスト環境（JS / OS）から必要とする関数の数です。0 件なら外部ランタイム不要でどこでも単体動作します。",
+    },
+    tipAria: {
+      actions: "実行モードの違いの説明",
+      fuel: "最大ステップ数の説明",
+      timeout: "タイムアウトの説明",
+      imports: "外部依存の説明",
+    },
+    tabGuides: {
+      wat: "WAT は Wasm バイナリを人間が読めるテキスト形式にしたものです。関数ジャンプや検索で生成ロジックを確認でき、「Wasm ↓」で保存できます。",
+      lir: "ソースコードを最適化・特化した中間表現（LIR）や PEG 文法・残余コードを表示しています。不要な抽象化が削ぎ落とされる過程が見られます。",
+      abi: "生成された Wasm を C や JavaScript から呼び出すためのヘッダ定義・最小コード例です。そのままプロジェクトへ組み込めます。",
+      info: "バイナリサイズ・外部依存（imports）・公開関数（exports）の一覧です。0-import なら外部依存なしで動作します。",
+    },
+    snippetHints: {
+      scheme: {
+        point: "ポイント: ブラウザ内の R7RS Scheme VM 上でコードを実行できます。",
+        next: "別のスニペットを選ぶか、コードを書き換えて「Wasm にコンパイル」も試してみましょう。",
+      },
+      mini_rules: {
+        point: "ポイント: 標準ルールは事前特化済みの専用 Wasm で高速動作します。",
+        next: "下の status / latency などの値を変えて判定（ALLOW / DROP / ALERT）を試すか、ルール文自体を編集してみてください。",
+      },
+      mini_rules_edited: {
+        point: "ルールが編集されたため汎用ライブ評価器に切り替わりました。",
+        next: "右のボタンで書き換えたルール専用の超小型 Wasm をその場で生成できます。",
+        ctaLabel: "Wasm にコンパイルして特化する",
+      },
+      discount: {
+        point: "ポイント: 外部依存ゼロ (0-import) の独立 Wasm ライブラリを実行中です。",
+        next: "tier / amount / payload を変えて再実行し、下の安全性チェックがすべて PASS することを確認してください。",
+      },
+      add: {
+        point: "ポイント: 最小の式評価。まず起動と応答速度を確かめられます。",
+        next: "「Wasm にコンパイル」を押して、生成される最小 Wasm のサイズと WAT を確認してみましょう。",
+      },
+      fib: {
+        point: "ポイント: 再帰関数と標準出力（display / newline）の基本例です。",
+        next: "(fib 10) を (fib 15) に変えて実行するか、「Wasm にコンパイル」でネイティブ Wasm 化を試してみてください。",
+      },
+      closure: {
+        point: "ポイント: 自由変数 k を捕捉するクロージャ（make-adder）の例です。",
+        next: "「Wasm にコンパイル」でクロージャがどのように Wasm 関数と環境データへ変換されるか WAT タブで見てみましょう。",
+      },
+      hof: {
+        point: "ポイント: filter / map / fold-left を組み合わせた関数型パイプラインです。",
+        next: "条件を even? から odd? に変えて結果（合計値）の変化を試してみましょう。",
+      },
+      qsort: {
+        point: "ポイント: リスト再帰と filter / append によるクイックソートです。",
+        next: "data のリストに好きな数値を追加してソート結果を確かめてみてください。",
+      },
+      tak: {
+        point: "ポイント: 大量の再帰呼び出しでコピー GC（ガベージコレクション）を鍛える竹内関数です。",
+        next: "tak(12, 6, 0) の引数を少し変えて実行時間の変化を観察してみましょう。",
+      },
+      macro: {
+        point: "ポイント: R7RS の衛生的マクロ（syntax-rules）で独自制御構文 my-when と swap! を定義しています。",
+        next: "新しいマクロ（例: unless）を追加して試してみてください。",
+      },
+      library: {
+        point: "ポイント: define-library と import によるモジュール分離をブラウザ単体で実行しています。",
+        next: "export に新しい計算関数を追加して呼び出してみましょう。",
+      },
+      tower: {
+        point: "ポイント: 任意精度整数（50!）と正確な有理数（1/3 + 1/6 = 1/2）を扱えます。",
+        next: "(fact 50) を (fact 100) に変えて桁数あふれゼロを確認してみましょう。",
+      },
+      guard: {
+        point: "ポイント: guard / raise による構造化例外処理と values / call-with-values の多値返却です。",
+        next: "(div-pair 10 0) の引数を変えて正常経路と例外経路の両方を試してみてください。",
+      },
+      "loop-fuel": {
+        point: "ポイント: 無限ループでも最大ステップ数 (Fuel = 200) により決定論的に停止します。",
+        next: "Fuel を 5000 に増やして再実行し、ステップ上限で確実に守られることを確かめましょう。",
+      },
+      "loop-timeout": {
+        point: "ポイント: Fuel = 0（無制限）の無限ループを Web Worker タイムアウトで強制終了・安全再起動します。",
+        next: "タイムアウト時間 (ms) を変えて再実行してみてください。",
+      },
+      "mr-alert": {
+        point: "ポイント: 5xx かつ高遅延のため ALERT (2) と判定される標準ケースです。",
+        next: "下のベンチマークで汎用評価器との速度差も計測してみましょう。",
+      },
+      "mr-drop": {
+        point: "ポイント: 外部からの SSH（port=22）アクセスのため DROP (1) と判定されます。",
+        next: "is_external を 0（内部通信）に変えて ALLOW へ切り替わるか試してみてください。",
+      },
+      "mr-allow": {
+        point: "ポイント: 正常応答・低遅延・内部通信のため ALLOW (0) と判定されます。",
+        next: "status を 503、latency を 250 に上げて ALERT になるか確認してみましょう。",
+      },
+      "mr-live": {
+        point: "ルールが編集されたため汎用ライブ評価器に切り替わりました。",
+        next: "右のボタンで書き換えたルール専用の超小型 Wasm をその場で生成できます。",
+        ctaLabel: "Wasm にコンパイルして特化する",
+      },
+      "dc-gold": {
+        point: "ポイント: Gold 会員（tier=2）は 20% 割引（1000 → 800）になります。",
+        next: "下の安全性チェック（NULL・バッファ不足・Fuel 超過・外部依存ゼロ）が全 PASS かも確認してください。",
+      },
+      "dc-silver": {
+        point: "ポイント: Silver 会員（tier=1）は 10% 割引（1000 → 900）になります。",
+        next: "amount を変えたり payload 文字列を書き換えてチェックサムの変化を見てみましょう。",
+      },
+      "dc-regular": {
+        point: "ポイント: 通常会員（tier=0）は割引なし（1000 → 1000）になります。",
+        next: "「C / JS 呼び出し」タブで自動生成された C99 ABI ヘッダと最小 JS コードを確認できます。",
+      },
+    },
+    glossaryTitle: "ミニ用語集（WebAssembly / Proteus の基本概念）",
+    glossary: [
+      {
+        term: "WebAssembly (Wasm) / WAT",
+        desc: "ブラウザやエッジ環境で高速・安全に動くバイナリ形式（Wasm）と、それを人間が読めるようにしたテキスト表現（WAT）です。",
+      },
+      {
+        term: "R7RS Scheme",
+        desc: "標準化された簡潔な Lisp 方言です。衛生的マクロ・多倍長整数・高階関数・モジュール機能を小型の仕様に備えています。",
+      },
+      {
+        term: "PEG / DSL",
+        desc: "PEG（解析表現文法）は曖昧さのない文法定義方式です。これを使って業務ルールなどの特化言語（DSL）を短く記述できます。",
+      },
+      {
+        term: "事前特化コンパイル（第 1 二村射影 / Direct Cogen）",
+        desc: "評価器とルールを事前に組み合わせて最適化し、ルール解析のオーバーヘッドを消去した専用バイナリを直接生成する技術です。",
+      },
+      {
+        term: "LIR（低レベル中間表現）",
+        desc: "ソースコードを最適化し、Wasm や機械語へ変換する直前に使われるコンパクトな中間コードです。",
+      },
+      {
+        term: "0-import / C ABI",
+        desc: "外部関数への依存（imports）がゼロで単体動作する Wasm と、C 言語や他言語から安全に呼べる共通の呼び出し規約（ABI）です。",
+      },
+      {
+        term: "最大ステップ数 (Fuel) サンドボックス",
+        desc: "プログラムが実行できるステップ数に上限を設ける安全機構です。無限ループや過剰なリソース消費を決定論的に防ぎます。",
+      },
     ],
     benchTitle: "汎用評価器 vs ルール専用 Wasm 速度比較（二村射影）",
     benchIters: "反復回数",
@@ -243,6 +423,159 @@ const I18N = {
       "2. Step Limit / Timeout Sandbox",
       "3. Specialized Wasm Benchmark",
       "4. Standalone Library & Safety",
+      "5. Live In-Browser Wasm Compile",
+    ],
+    tourCallouts: [
+      "What to notice: Higher-order functions (map / filter / fold-left) run directly in the browser's R7RS VM (proteus-vm.wasm). Check result 220 and stdout.",
+      "What to notice: Even an infinite loop halts safely at Step Limit (Fuel = 200). Try raising Fuel to 5000 or switching to the Timeout example.",
+      "What to notice: Evaluates the same rule on the generic evaluator vs pre-specialized Wasm, verifying Verdict Parity PASS alongside binary size and speed ratios.",
+      "What to notice: Runs a standalone 0-import Wasm library. Check the C / JS Host tab for the generated header and the safety checks table below.",
+      "What to notice: proteus-compiler.wasm inside your browser compiled your Scheme code live into Wasm32. Inspect the WAT tab or download via 'Wasm ↓'.",
+    ],
+    tips: {
+      actions: "'Run' executes quickly in the browser VM (proteus-vm.wasm) with Step Limit (Fuel). 'Compile → Wasm' uses the built-in compiler (~8.8 MB first load) to emit a brand-new Wasm32 binary you can inspect and download.",
+      fuel: "Maximum execution steps for the VM. Guarantees termination of infinite loops. Set to 0 for unlimited steps (guarded by Timeout instead).",
+      timeout: "Milliseconds before the Web Worker is forcibly terminated and safely restarted to prevent browser freezes.",
+      imports: "Number of external host functions this Wasm binary requires. 0 means completely standalone with zero external runtime.",
+    },
+    tipAria: {
+      actions: "Explain execution modes",
+      fuel: "Explain step limit",
+      timeout: "Explain timeout",
+      imports: "Explain external imports",
+    },
+    tabGuides: {
+      wat: "WAT is the human-readable text format of Wasm binary code. Jump to functions, filter lines, or click 'Wasm ↓' to download the binary.",
+      lir: "Shows the lowered/specialized Intermediate Representation (LIR), PEG grammar, and residual code after optimization passes.",
+      abi: "Generated C header and minimal JavaScript host snippet showing how to embed this Wasm module in your own project.",
+      info: "Summary of binary size, external imports, and exported functions. 0 imports means fully standalone execution.",
+    },
+    snippetHints: {
+      scheme: {
+        point: "Tip: Runs R7RS-small Scheme directly inside the browser VM.",
+        next: "Pick another example or edit the code and try 'Compile → Wasm'.",
+      },
+      mini_rules: {
+        point: "Tip: The default rule runs as a pre-specialized, compact Wasm binary.",
+        next: "Tweak status / latency below to test verdicts (ALLOW / DROP / ALERT), or edit the rule expression itself.",
+      },
+      mini_rules_edited: {
+        point: "Rule edited — switched to the general live evaluator.",
+        next: "Click the button to live-compile a dedicated, tiny Wasm binary for your custom rule.",
+        ctaLabel: "Compile to Specialized Wasm",
+      },
+      discount: {
+        point: "Tip: Runs a standalone Wasm library with 0 external imports.",
+        next: "Change tier / amount / payload and verify all safety checks stay PASS.",
+      },
+      add: {
+        point: "Tip: Minimal expression to check startup and response speed.",
+        next: "Click 'Compile → Wasm' to inspect the smallest generated Wasm and WAT.",
+      },
+      fib: {
+        point: "Tip: Classic recursive function with stdout (display / newline).",
+        next: "Try changing (fib 10) to (fib 15) or compiling it live to Wasm.",
+      },
+      closure: {
+        point: "Tip: Lexical closure (make-adder) capturing variable k.",
+        next: "Click 'Compile → Wasm' and inspect how closures lower in the WAT tab.",
+      },
+      hof: {
+        point: "Tip: Functional pipeline combining filter, map, and fold-left.",
+        next: "Change even? to odd? and observe how the final sum changes.",
+      },
+      qsort: {
+        point: "Tip: Quicksort implemented with list recursion, filter, and append.",
+        next: "Add more numbers to data and re-run to verify sorting.",
+      },
+      tak: {
+        point: "Tip: Takeuchi recursion stressing the copying GC under heavy calls.",
+        next: "Adjust the arguments to tak slightly and watch the elapsed time.",
+      },
+      macro: {
+        point: "Tip: R7RS hygienic macros (syntax-rules) defining my-when and swap!.",
+        next: "Try adding your own macro such as unless.",
+      },
+      library: {
+        point: "Tip: Module isolation via define-library and import inside the browser.",
+        next: "Export another helper function and call it from the main expression.",
+      },
+      tower: {
+        point: "Tip: Arbitrary-precision integers (50!) and exact rationals (1/3 + 1/6 = 1/2).",
+        next: "Change (fact 50) to (fact 100) to see exact arithmetic with zero overflow.",
+      },
+      guard: {
+        point: "Tip: Structured exceptions (guard / raise) and multiple return values (values).",
+        next: "Change (div-pair 10 0) to test both the normal and exception paths.",
+      },
+      "loop-fuel": {
+        point: "Tip: Infinite loop deterministically halted by Step Limit (Fuel = 200).",
+        next: "Try raising Fuel to 5000 and re-run to observe deterministic bounding.",
+      },
+      "loop-timeout": {
+        point: "Tip: With Fuel = 0 (unlimited), the Web Worker timeout safely stops and restarts the worker.",
+        next: "Change Timeout (ms) and re-run to see the safeguard in action.",
+      },
+      "mr-alert": {
+        point: "Tip: 5xx status with high latency triggers ALERT (2).",
+        next: "Run the benchmark card below to compare generic vs specialized speed.",
+      },
+      "mr-drop": {
+        point: "Tip: External SSH access (port=22) triggers DROP (1).",
+        next: "Switch is_external to 0 (internal) to see it become ALLOW.",
+      },
+      "mr-allow": {
+        point: "Tip: Healthy internal traffic results in ALLOW (0).",
+        next: "Set status to 503 and latency to 250 to trigger ALERT.",
+      },
+      "mr-live": {
+        point: "Rule edited — switched to the general live evaluator.",
+        next: "Click the button to live-compile a dedicated, tiny Wasm binary for your custom rule.",
+        ctaLabel: "Compile to Specialized Wasm",
+      },
+      "dc-gold": {
+        point: "Tip: Gold tier (2) applies a 20% discount (1000 → 800).",
+        next: "Verify all 4 safety checks (NULL, buffer-too-small, fuel, 0 imports) remain PASS.",
+      },
+      "dc-silver": {
+        point: "Tip: Silver tier (1) applies a 10% discount (1000 → 900).",
+        next: "Modify amount or payload to watch the discounted price and checksum update.",
+      },
+      "dc-regular": {
+        point: "Tip: Regular tier (0) applies no discount (1000 → 1000).",
+        next: "Open the 'C / JS Host' tab to inspect the generated C99 header and JS snippet.",
+      },
+    },
+    glossaryTitle: "Mini Glossary (WebAssembly & Proteus Concepts)",
+    glossary: [
+      {
+        term: "WebAssembly (Wasm) / WAT",
+        desc: "Fast, sandboxed binary format (Wasm) for browsers/edge runtimes, and its human-readable text form (WAT).",
+      },
+      {
+        term: "R7RS Scheme",
+        desc: "Standardized minimalist Lisp dialect offering hygienic macros, bignums, higher-order functions, and modules.",
+      },
+      {
+        term: "PEG / DSL",
+        desc: "Parsing Expression Grammar (PEG) enables unambiguous grammars for defining concise domain-specific rule languages (DSLs).",
+      },
+      {
+        term: "Pre-Specialization (1st Futamura Projection / Direct Cogen)",
+        desc: "Combines an evaluator and a rule ahead of time to eliminate interpreter overhead and emit a tiny specialized binary.",
+      },
+      {
+        term: "LIR (Low-Level IR)",
+        desc: "Compact intermediate code produced by optimization passes right before lowering to Wasm or machine code.",
+      },
+      {
+        term: "0-import / C ABI",
+        desc: "Standalone Wasm needing zero external host imports, paired with a standard C calling interface (ABI) for safe embedding.",
+      },
+      {
+        term: "Step Limit (Fuel) Sandbox",
+        desc: "Deterministic execution cap preventing infinite loops and runaway resource consumption.",
+      },
     ],
     benchTitle: "Generic Evaluator vs Specialized Wasm Benchmark (1st Futamura)",
     benchIters: "Iterations",
@@ -330,6 +663,8 @@ let currentAbiText = "";
 let liveWasmBlobUrl = null;
 let liveWatBlobUrl = null;
 let lastLiveCogen = null;
+let lastHintKey = "scheme";
+let lastTourStep = 0;
 const completedTourSteps = new Set();
 
 const previewCache = new Map();
@@ -657,6 +992,7 @@ function updateMiniRulesEngineState(preset) {
   const canonical = isMiniRulesCanonical(preset);
   restoreCanonicalBtn.hidden = canonical;
   setEnginePill(canonical ? "specialized" : "live");
+  renderTryNext(canonical ? "mini_rules" : "mini_rules_edited");
   updateDownloadLinks(preset);
   setMetrics(canonical ? preset.wasmBytes : preset.runnerWasmBytes, undefined);
   const targetWat = canonical ? preset.wat : (preset.runnerWat || preset.wat);
@@ -1248,12 +1584,110 @@ function decodeShareHash(rawHash, validPresetIds) {
   }
 }
 
+function setupTooltips() {
+  const wraps = Array.prototype.slice.call(document.querySelectorAll(".pg-tip-wrap"));
+  function closeAll(exceptWrap) {
+    for (let i = 0; i < wraps.length; i += 1) {
+      const w = wraps[i];
+      if (w === exceptWrap) continue;
+      w.classList.remove("is-open");
+      const b = w.querySelector(".pg-tip-btn");
+      if (b) b.setAttribute("aria-expanded", "false");
+    }
+  }
+  for (let i = 0; i < wraps.length; i += 1) {
+    const wrap = wraps[i];
+    const btn = wrap.querySelector(".pg-tip-btn");
+    if (!btn) continue;
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const willOpen = !wrap.classList.contains("is-open");
+      closeAll(willOpen ? wrap : null);
+      wrap.classList.toggle("is-open", willOpen);
+      btn.setAttribute("aria-expanded", String(willOpen));
+    });
+  }
+  document.addEventListener("click", () => closeAll(null));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeAll(null);
+    }
+  });
+}
+
+function renderTooltipsAndGuides() {
+  const dict = t();
+  tipActionsEl.textContent = dict.tips.actions;
+  tipFuelEl.textContent = dict.tips.fuel;
+  tipTimeoutEl.textContent = dict.tips.timeout;
+  tipImportsEl.textContent = dict.tips.imports;
+  tipBtnActions.setAttribute("aria-label", dict.tipAria.actions);
+  tipBtnFuel.setAttribute("aria-label", dict.tipAria.fuel);
+  tipBtnTimeout.setAttribute("aria-label", dict.tipAria.timeout);
+  tipBtnImports.setAttribute("aria-label", dict.tipAria.imports);
+  guideWatEl.textContent = dict.tabGuides.wat;
+  guideLirEl.textContent = dict.tabGuides.lir;
+  guideAbiEl.textContent = dict.tabGuides.abi;
+  guideInfoEl.textContent = dict.tabGuides.info;
+}
+
+function renderTryNext(hintKey) {
+  if (hintKey) {
+    lastHintKey = hintKey;
+  }
+  const hints = t().snippetHints || {};
+  const info = hints[lastHintKey];
+  if (!info) {
+    tryNextWrap.hidden = true;
+    return;
+  }
+  tryNextWrap.hidden = false;
+  tryPointEl.textContent = info.point || "";
+  tryActionEl.textContent = info.next || "";
+  if (info.ctaLabel) {
+    tryCtaBtn.textContent = info.ctaLabel;
+    tryCtaBtn.hidden = false;
+  } else {
+    tryCtaBtn.hidden = true;
+  }
+}
+
+function renderTourCallout() {
+  const callouts = t().tourCallouts || [];
+  if (lastTourStep >= 1 && lastTourStep <= callouts.length) {
+    tourCalloutEl.textContent = callouts[lastTourStep - 1];
+    tourCalloutEl.hidden = false;
+  } else {
+    tourCalloutEl.hidden = true;
+  }
+}
+
+function renderGlossary() {
+  const dict = t();
+  glossaryTitleEl.textContent = dict.glossaryTitle || "";
+  glossaryListEl.textContent = "";
+  const items = dict.glossary || [];
+  for (let i = 0; i < items.length; i += 1) {
+    const entry = items[i];
+    const box = document.createElement("div");
+    box.className = "pg-glossary-item";
+    const dt = document.createElement("dt");
+    dt.textContent = entry.term;
+    const dd = document.createElement("dd");
+    dd.textContent = entry.desc;
+    box.appendChild(dt);
+    box.appendChild(dd);
+    glossaryListEl.appendChild(box);
+  }
+}
+
 function renderTourProgress() {
   const dict = t();
   tourTitleEl.textContent = dict.tourTitle;
-  tourProgressEl.textContent = `${completedTourSteps.size}/4`;
+  tourProgressEl.textContent = `${completedTourSteps.size}/${tourStepBtns.length}`;
   for (let i = 0; i < tourStepBtns.length; i += 1) {
     const btn = tourStepBtns[i];
+    if (!btn) continue;
     const done = completedTourSteps.has(i + 1);
     btn.setAttribute("data-done", done ? "true" : "false");
     btn.textContent = done ? `${dict.tourSteps[i]} ✓` : dict.tourSteps[i];
@@ -1286,6 +1720,10 @@ function renderLocalizedUI() {
     shareNotice.hidden = true;
   }
   renderTourProgress();
+  renderTourCallout();
+  renderTooltipsAndGuides();
+  renderTryNext(lastHintKey);
+  renderGlossary();
 
   benchTitleEl.textContent = dict.benchTitle;
   benchItersLbl.textContent = dict.benchIters;
@@ -1356,6 +1794,7 @@ function applyPresetDefaults(preset) {
   }
 
   restoreCanonicalBtn.hidden = true;
+  lastHintKey = preset.id;
   renderVerdictBanner(null);
   renderBoundsTable(null);
   setEnginePill(computeEngineKind(preset));
@@ -1622,6 +2061,7 @@ function applySnippet(kind) {
 
   updateLineNumbers();
   updateCursorAndParens();
+  renderTryNext(kind === "mr-live" ? "mini_rules_edited" : kind);
   runCurrent();
 }
 
@@ -1673,6 +2113,7 @@ function handleTabIndent(event) {
 }
 
 async function init() {
+  setupTooltips();
   spawnWorker();
   const resp = await fetch("./playground-assets/manifest.json");
   if (!resp.ok) {
@@ -1713,6 +2154,9 @@ async function init() {
   }
   const first = manifest.presets[0];
   if (first) {
+    if (tourDetails) {
+      tourDetails.open = true;
+    }
     applyPresetDefaults(first);
     runCurrent();
   }
@@ -1857,7 +2301,9 @@ shareBtn.addEventListener("click", () => {
 function runTourStep(step) {
   if (!manifest) return;
   completedTourSteps.add(step);
+  lastTourStep = step;
   renderTourProgress();
+  renderTourCallout();
   if (step === 1) {
     presetSelect.value = "scheme";
     applyPresetDefaults(getCurrentPreset());
@@ -1879,8 +2325,35 @@ function runTourStep(step) {
     const abiTab = document.getElementById("pg-tab-abi");
     if (abiTab) abiTab.click();
     runCurrent();
+  } else if (step === 5) {
+    presetSelect.value = "scheme";
+    const sch = getCurrentPreset();
+    applyPresetDefaults(sch);
+    sourceArea.value = [
+      "(define (make-adder k)",
+      "  (lambda (x) (+ k x)))",
+      "",
+      "(define add10 (make-adder 10))",
+      "(add10 32)",
+    ].join("\n");
+    updateLineNumbers();
+    updateCursorAndParens();
+    renderTryNext("closure");
+    const watTab = document.getElementById("pg-tab-wat");
+    if (watTab) watTab.click();
+    compileCurrent();
   }
 }
+
+tryCtaBtn.addEventListener("click", () => {
+  compileCurrent();
+});
+
+glossaryLinkEl.addEventListener("click", () => {
+  if (glossaryDetails) {
+    glossaryDetails.open = true;
+  }
+});
 
 for (let i = 0; i < tourStepBtns.length; i += 1) {
   const btn = tourStepBtns[i];
