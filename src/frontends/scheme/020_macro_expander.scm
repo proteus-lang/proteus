@@ -24,8 +24,8 @@
 ;;; Built-in core keywords and primitives that must NOT be renamed during hygienic expansion
 (define (core-form-or-primitive? sym)
   (case sym
-    ((if begin lambda lambda* let let* letrec letrec* quote set! define define* define-values define-syntax syntax-rules syntax-error define-record-type
-      let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax alias cond-expand include include-ci assume assert
+    ((if begin lambda lambda* let let* letrec letrec* quote set! define define* define-values define-syntax define-syntax-parameter syntax-rules syntax-error define-record-type
+      let-syntax letrec-syntax syntax-parameterize splicing-let-syntax splicing-letrec-syntax alias cond-expand include include-ci assume assert
       cond case and or when unless delay delay-force do case-lambda
       receive rec and-let* cut cute <> <...>
       cons car cdr pair? null? list append not eq? eqv? equal?
@@ -357,7 +357,8 @@
 
 (define (macro-def? form)
   (and (pair? form)
-       (eq? (car form) 'define-syntax)))
+       (or (eq? (car form) 'define-syntax)
+           (eq? (car form) 'define-syntax-parameter))))
 
 (define (%parse-syntax-rules-spec name sr-spec)
   (let* ((has-custom? (and (pair? (cdr sr-spec)) (symbol? (cadr sr-spec)) (pair? (cddr sr-spec))))
@@ -377,7 +378,7 @@
            (eq? (car (caddr form)) 'syntax-rules)
            (pair? (cdr (caddr form))))
       (%parse-syntax-rules-spec (cadr form) (caddr form))
-      (error "parse-syntax-rules-def [R7RS §5.4]: invalid define-syntax syntax" form)))
+      (error "parse-syntax-rules-def [R7RS §5.4]: invalid define-syntax/define-syntax-parameter syntax" form)))
 
 (define (rename-symbol-in-tree tree old-sym new-sym)
   (cond
@@ -515,8 +516,8 @@
 
 (define (%mac-hygiene-sensitive-sym? sym)
   (if (memq sym '(if begin lambda lambda* let let* letrec letrec* set! quote quasiquote
-                  cond case and or when unless do => else define define* define-syntax
-                  let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax alias define-values define-record-type))
+                  cond case and or when unless do => else define define* define-syntax define-syntax-parameter
+                  let-syntax letrec-syntax syntax-parameterize splicing-let-syntax splicing-letrec-syntax alias define-values define-record-type))
       #t
       #f))
 
@@ -675,11 +676,11 @@
                      (cdr expr))))
          ((and (eq? head 'syntax-rules) (pair? (cdr expr)))
           (%mac-alpha-rename-syntax-rules expr rmap))
-         ((and (eq? head 'define-syntax) (pair? (cdr expr)) (pair? (cddr expr)))
-          (list 'define-syntax
+         ((and (or (eq? head 'define-syntax) (eq? head 'define-syntax-parameter)) (pair? (cdr expr)) (pair? (cddr expr)))
+          (list head
                 (cadr expr)
                 (%mac-alpha-rename-syntax-rules (caddr expr) rmap)))
-         ((and (memq head '(let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax)) (pair? (cdr expr)) (list? (cadr expr)))
+         ((and (memq head '(let-syntax letrec-syntax syntax-parameterize splicing-let-syntax splicing-letrec-syntax)) (pair? (cdr expr)) (list? (cadr expr)))
           (let* ((bs (cadr expr))
                  (mnames (map (lambda (b) (if (pair? b) (car b) b)) bs))
                  (body-rmap (%mac-filter-rmap rmap mnames))
@@ -742,6 +743,7 @@
   (and (pair? forms)
        (or (and (pair? (car forms))
                 (or (eq? (caar forms) 'define-syntax)
+                    (eq? (caar forms) 'define-syntax-parameter)
                     (and (eq? (caar forms) 'begin)
                          (%mac-contains-define-syntax? (cdar forms)))))
            (%mac-contains-define-syntax? (cdr forms)))))
@@ -771,7 +773,7 @@
       (else
        (let ((head-exp (macro-expand-top-expr (car cur) cur-mt)))
          (cond
-           ((and (pair? head-exp) (eq? (car head-exp) 'define-syntax))
+           ((macro-def? head-exp)
             (let* ((macro-desc (parse-syntax-rules-def head-exp))
                    (name (macro-name macro-desc)))
               (loop (cdr cur) (cons (cons name macro-desc) cur-mt) acc)))
@@ -933,7 +935,8 @@
            (%mac-expand-quoted-keywords (cadr expanded))
            expanded))
       ((or (eq? (car expanded) (quote syntax-rules))
-           (eq? (car expanded) (quote define-syntax)))
+           (eq? (car expanded) (quote define-syntax))
+           (eq? (car expanded) (quote define-syntax-parameter)))
        expanded)
       ((and (eq? (car expanded) (quote quasiquote)) (pair? (cdr expanded)) (null? (cddr expanded)))
        (list (quote quasiquote)
@@ -1016,6 +1019,7 @@
       ((eq? (car expanded) (quote define-record-type))
        expanded)
       ((or (eq? (car expanded) (quote let-syntax))
+           (eq? (car expanded) (quote syntax-parameterize))
            (eq? (car expanded) (quote splicing-let-syntax)))
        (expand-let-syntax-lex expanded macro-table #f lex-env))
       ((or (eq? (car expanded) (quote letrec-syntax))

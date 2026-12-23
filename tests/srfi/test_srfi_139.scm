@@ -3,6 +3,8 @@
 ;;; Path: tests/srfi/test_srfi_139.scm
 ;;; =======================================================================
 
+(import (scheme base) (scheme write) (scheme process-context) (srfi 139))
+
 (define *srfi139-pass* 0)
 (define *srfi139-fail* 0)
 
@@ -63,6 +65,57 @@
 
 (srfi139-check "anaphoric aif true" (aif 42 (+ (it) 1) 0) 43)
 (srfi139-check "anaphoric aif false" (aif #f (+ (it) 1) 99) 99)
+
+;; 6. Indirect macro reading rebound syntax-parameter
+(define-syntax get-current-tag
+  (syntax-rules ()
+    ((_) (current-tag))))
+
+(srfi139-check "indirect macro default" (get-current-tag) 'default)
+(srfi139-check "indirect macro rebound"
+               (syntax-parameterize
+                   ((current-tag (syntax-rules () ((_) 'indirect))))
+                 (get-current-tag))
+               'indirect)
+
+;; 7. Rebinding in terms of outer syntax-parameter binding (non-recursive)
+(define-syntax-parameter base-val
+  (syntax-rules ()
+    ((_) 10)))
+
+(srfi139-check "rebind using outer binding"
+               (syntax-parameterize
+                   ((base-val (syntax-rules () ((_) (+ (base-val) 5)))))
+                 (base-val))
+               15)
+(srfi139-check "outer binding preserved" (base-val) 10)
+
+;; 8. Lexical variable shadowing hygiene inside let + syntax-parameterize
+(srfi139-check "lexical shadowing hygiene"
+               (let ((val 100))
+                 (aif 7 (+ val (it)) 0))
+               107)
+
+;; 9. Multi-expression body inside syntax-parameterize
+(srfi139-check "multi-expression body"
+               (let ((acc 0))
+                 (syntax-parameterize
+                     ((base-val (syntax-rules () ((_) 21))))
+                   (set! acc (base-val))
+                   (+ acc (base-val))))
+               42)
+
+;; 10. Local define-syntax-parameter inside let body
+(srfi139-check "local define-syntax-parameter"
+               (let ()
+                 (define-syntax-parameter local-p
+                   (syntax-rules () ((_) 'local-default)))
+                 (list (local-p)
+                       (syntax-parameterize
+                           ((local-p (syntax-rules () ((_) 'local-rebound))))
+                         (local-p))
+                       (local-p)))
+               '(local-default local-rebound local-default))
 
 (display "SRFI 139: ")
 (display *srfi139-pass*)

@@ -4755,7 +4755,7 @@
   (cond
     ((not (pair? x)) #f)
     ((eq? (car x) 'quote) #f)
-    ((memq (car x) '(lambda* define* define-syntax let-syntax letrec-syntax syntax-rules define-record-type
+    ((memq (car x) '(lambda* define* define-syntax define-syntax-parameter let-syntax letrec-syntax syntax-parameterize syntax-rules define-record-type
                       delay delay-force with-exception-handler raise raise-continuable
                       guard rationalize %%make-promise))
      #t)
@@ -4778,8 +4778,8 @@
       (if (or (not (and (vector? env) (>= (vector-length env) 5) (vector-ref env 4)))
               (and (pair? expr)
                    (memq (car expr)
-                         '(define define* lambda* define-syntax define-values define-record-type
-                            alias splicing-let-syntax splicing-letrec-syntax
+                         '(define define* lambda* define-syntax define-syntax-parameter define-values define-record-type
+                            alias syntax-parameterize splicing-let-syntax splicing-letrec-syntax
                             set! import define-library include include-ci load
                             lambda case-lambda)))
               (%case-a-expr-has-dynamic-macro? expr))
