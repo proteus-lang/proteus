@@ -261,7 +261,7 @@
     (%wasm-emit-call! b host-write-fidx)
     (%wasm-buf-u8! b #x1A) ; drop
     (%wasm-buf-u8! b #x0B)
-    (%wasm-emit-i64-const! b 111) ; #t
+    (%wasm-emit-i64-const! b *wasm-val-true*) ; #t
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7F))) (%wasm-buf->bv b))))
 
@@ -301,7 +301,7 @@
     (%wasm-emit-i32-const! b 255)
     (%wasm-buf-u8! b #x71) ; i32.and
     (%wasm-emit-call! b emit-byte-fidx)
-    (%wasm-emit-i64-const! b 111) ; #t
+    (%wasm-emit-i64-const! b *wasm-val-true*) ; #t
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-wrap-func-body (%wasm-encode-locals-list '()) (%wasm-buf->bv b))))
 
@@ -310,14 +310,14 @@
   ;; local 0: ptr (i32), local 1: ch (i32)
   (let ((b (%wasm-make-buf)))
     (%wasm-emit-gget! b *wasm-g-arg0*)
-    (%wasm-emit-i64-const! b 3)
+    (%wasm-emit-i64-const! b *wasm-tag-string*)
     (%wasm-buf-u8! b #x7D) ; i64.sub
     (%wasm-buf-u8! b #xA7) ; i32.wrap_i64
     (%wasm-emit-lset! b 0)
     (%wasm-emit-lget! b 0)
     (%wasm-buf-u8! b #x45) ; i32.eqz
     (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
-    (%wasm-emit-i64-const! b 111)
+    (%wasm-emit-i64-const! b *wasm-val-true*)
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-buf-u8! b #x0F)
     (%wasm-buf-u8! b #x0B)
@@ -338,7 +338,7 @@
     (%wasm-buf-u8! b #x0C) (%wasm-buf-uleb! b 0) ; br L
     (%wasm-buf-u8! b #x0B)
     (%wasm-buf-u8! b #x0B)
-    (%wasm-emit-i64-const! b 111) ; #t
+    (%wasm-emit-i64-const! b *wasm-val-true*) ; #t
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-wrap-func-body (%wasm-encode-locals-list '((2 . #x7F))) (%wasm-buf->bv b))))
 
@@ -357,7 +357,7 @@
     (%wasm-buf-u8! b #xAD) ; i64.extend_i32_u
     (%wasm-emit-i64-const! b 8)
     (%wasm-buf-u8! b #x86) ; i64.shl
-    (%wasm-emit-i64-const! b 14)
+    (%wasm-emit-i64-const! b *wasm-tag-char*)
     (%wasm-buf-u8! b #x84) ; i64.or
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-buf-u8! b #x0F)
@@ -371,7 +371,7 @@
     (%wasm-emit-i32-const! b 0)
     (%wasm-buf-u8! b #x4C) ; i32.le_s
     (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
-    (%wasm-emit-i64-const! b 79) ; EOF
+    (%wasm-emit-i64-const! b *wasm-val-eof*) ; EOF
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-buf-u8! b #x05)
     (%wasm-emit-i32-const! b *wasm-io-read-byte*)
@@ -379,7 +379,7 @@
     (%wasm-buf-u8! b #xAD) ; i64.extend_i32_u
     (%wasm-emit-i64-const! b 8)
     (%wasm-buf-u8! b #x86)
-    (%wasm-emit-i64-const! b 14)
+    (%wasm-emit-i64-const! b *wasm-tag-char*)
     (%wasm-buf-u8! b #x84)
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-buf-u8! b #x0B)
@@ -402,7 +402,7 @@
     (%wasm-emit-i32-const! b 0)
     (%wasm-buf-u8! b #x4C) ; i32.le_s
     (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
-    (%wasm-emit-i64-const! b 79) ; EOF
+    (%wasm-emit-i64-const! b *wasm-val-eof*) ; EOF
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-buf-u8! b #x0F)
     (%wasm-buf-u8! b #x0B)
@@ -415,7 +415,7 @@
     (%wasm-buf-u8! b #xAD) ; i64.extend_i32_u
     (%wasm-emit-i64-const! b 8)
     (%wasm-buf-u8! b #x86)
-    (%wasm-emit-i64-const! b 14)
+    (%wasm-emit-i64-const! b *wasm-tag-char*)
     (%wasm-buf-u8! b #x84)
     (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7F))) (%wasm-buf->bv b))))
@@ -1032,16 +1032,16 @@
     (%wasm-emit-lget! b 0) (%wasm-emit-i64-const! b 0) (%wasm-buf-u8! b #x57)
     (%wasm-emit-gget! b *wasm-g-from-space*) (%wasm-buf-u8! b #x50) (%wasm-buf-u8! b #x72)
     (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
-    (%wasm-emit-i64-const! b 47) (%wasm-emit-gset! b *wasm-g-ret*) (%wasm-buf-u8! b #x0F)
+    (%wasm-emit-i64-const! b *wasm-val-false*) (%wasm-emit-gset! b *wasm-g-ret*) (%wasm-buf-u8! b #x0F)
     (%wasm-buf-u8! b #x0B)
     (%wasm-emit-gget! b *wasm-g-hp*) (%wasm-emit-gget! b *wasm-g-from-space*) (%wasm-buf-u8! b #x7D)
     (%wasm-emit-lget! b 0) (%wasm-emit-i64-const! b 1048576) (%wasm-buf-u8! b #x7E)
     (%wasm-buf-u8! b #x54)
     (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
-    (%wasm-emit-i64-const! b 47) (%wasm-emit-gset! b *wasm-g-ret*) (%wasm-buf-u8! b #x0F)
+    (%wasm-emit-i64-const! b *wasm-val-false*) (%wasm-emit-gset! b *wasm-g-ret*) (%wasm-buf-u8! b #x0F)
     (%wasm-buf-u8! b #x0B)
     (%wasm-emit-i64-const! b 0) (%wasm-emit-call! b gc-collect-fidx)
-    (%wasm-emit-i64-const! b 111) (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-emit-i64-const! b *wasm-val-true*) (%wasm-emit-gset! b *wasm-g-ret*)
     (%wasm-wrap-func-body (%wasm-encode-locals-list '((1 . #x7E))) (%wasm-buf->bv b))))
 
 (define (%wasm-encode-func-import mod-name field-name type-idx)
@@ -1317,8 +1317,8 @@
           (let ((pt (cadar ps)))
             (cond
               ((eq? pt 'bool)
-               (%wasm-emit-i64-const! b 111)
-               (%wasm-emit-i64-const! b 47)
+               (%wasm-emit-i64-const! b *wasm-val-true*)
+               (%wasm-emit-i64-const! b *wasm-val-false*)
                (%wasm-emit-lget! b li)
                (%wasm-buf-u8! b #x1B)
                (%wasm-emit-gset! b (+ *wasm-g-arg0* ai))
@@ -1419,7 +1419,7 @@
       ((eq? rt 'bool)
        (%wasm-emit-i32-const! b 0)
        (%wasm-emit-i32-const! b 1)
-       (%wasm-emit-gget! b *wasm-g-ret*) (%wasm-emit-i64-const! b 47) (%wasm-buf-u8! b #x51)
+       (%wasm-emit-gget! b *wasm-g-ret*) (%wasm-emit-i64-const! b *wasm-val-false*) (%wasm-buf-u8! b #x51)
        (%wasm-emit-gget! b *wasm-g-ret*) (%wasm-buf-u8! b #x50)
        (%wasm-buf-u8! b #x72)
        (%wasm-buf-u8! b #x1B))
@@ -2898,8 +2898,8 @@
             (let ((ef (%wasm-ht-get live-fn-idx-ht entry-fn-key)))
               (if ef
                   (%wasm-emit-call! mb ef)
-                  (%wasm-emit-i64-const! mb 31)))
-            (%wasm-emit-i64-const! mb 31))
+                  (%wasm-emit-i64-const! mb *wasm-val-void*)))
+            (%wasm-emit-i64-const! mb *wasm-val-void*))
         (set-car! code-bvs-box
                   (cons (%wasm-wrap-func-body (%wasm-encode-locals-list '()) (%wasm-buf->bv mb))
                         (car code-bvs-box)))

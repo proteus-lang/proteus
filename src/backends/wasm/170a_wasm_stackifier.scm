@@ -17,6 +17,14 @@
 (define *wasm-u64-mod* 18446744073709551616)
 (define *wasm-i64-half* 9223372036854775808)
 
+;; Proteus Scheme immediate / heap value tags (SSOT for Wasm32 backend)
+(define *wasm-val-true*   111)
+(define *wasm-val-false*  47)
+(define *wasm-val-eof*    79)
+(define *wasm-val-void*   31)
+(define *wasm-tag-char*   14)
+(define *wasm-tag-string* 3)
+
 (define (%wasm-normalize-i32 n)
   (let ((u (modulo n *wasm-u32-mod*)))
     (if (>= u *wasm-i32-half*)

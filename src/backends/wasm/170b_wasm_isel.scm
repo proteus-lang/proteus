@@ -746,7 +746,7 @@
              (lbl (caddr inst))
              (args (if (pair? (cdddr inst)) (cadddr inst) '())))
          (%wasm-emit-read-opnd! buf reg)
-         (%wasm-emit-i64-const! buf 47) ; #f
+         (%wasm-emit-i64-const! buf *wasm-val-false*) ; #f
          (%wasm-buf-u8! buf #x51)       ; i64.eq
          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40) ; if
          (%wasm-emit-branch-to-target! buf lbl args ctx dispatch-depth (+ extra-depth 1))
@@ -777,7 +777,7 @@
               (else-lbl (car rest-else))
               (else-args (cadr rest-else)))
          (%wasm-emit-read-opnd! buf reg)
-         (%wasm-emit-i64-const! buf 47)
+         (%wasm-emit-i64-const! buf *wasm-val-false*)
          (%wasm-buf-u8! buf #x52) ; i64.ne
          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
          (%wasm-emit-branch-to-target! buf then-lbl then-args ctx dispatch-depth (+ extra-depth 1))
@@ -1084,8 +1084,8 @@
       ((%set-boolean)
        (let ((dst (cadr inst)) (cc (caddr inst)))
          (%wasm-emit-dst-begin! buf dst)
-         (%wasm-emit-i64-const! buf 111) ; #t
-         (%wasm-emit-i64-const! buf 47)  ; #f
+         (%wasm-emit-i64-const! buf *wasm-val-true*) ; #t
+         (%wasm-emit-i64-const! buf *wasm-val-false*)  ; #f
          (%wasm-emit-cond-i32! buf cc)
          (%wasm-buf-u8! buf #x1B)        ; select
          (%wasm-emit-dst-end! buf dst)))
@@ -1325,7 +1325,7 @@
              (let ((addr (%wasm-ctx-data-addr ctx key)))
                (if (not addr)
                    (error "wasm-backend: unresolved %str-ref label" lbl))
-               (%wasm-emit-i64-const! buf (+ addr 3))))
+               (%wasm-emit-i64-const! buf (+ addr *wasm-tag-string*))))
          (%wasm-emit-dst-end! buf dst)))
 
       ((%global-ref)
