@@ -422,6 +422,13 @@
             (string-set! res i (car cs))
             (loop (+ i 1) (cdr cs)))))))
 
+(define (%proteus-read-symbol-or-keyword p tok)
+  (let* ((s (if (%proteus-port-fold-case? p) (string-foldcase tok) tok))
+         (len (string-length s)))
+    (if (and (> len 1) (proteus-char=? (string-ref s (- len 1)) #\:))
+        (string->keyword (substring s 0 (- len 1)))
+        (string->symbol s))))
+
 ;;; Read the rest of a symbol whose leading '.' has already been consumed
 (define (proteus-read-dot-symbol p)
   (let loop ((acc (list #\.)))
@@ -431,7 +438,7 @@
                  (n (string->number-core tok 10 #f)))
             (if n
                 n
-                (string->symbol (if (%proteus-port-fold-case? p) (string-foldcase tok) tok))))
+                (%proteus-read-symbol-or-keyword p tok)))
           (begin
             (port-read-char p)
             (loop (cons next acc)))))))
@@ -955,11 +962,11 @@
                            (n (string->number-core num-str 10 #f)))
                       (if n
                           n
-                          (string->symbol (if (%proteus-port-fold-case? p) (string-foldcase num-str) num-str)))))
-                   ;; Otherwise, Symbol
+                          (%proteus-read-symbol-or-keyword p num-str))))
+                   ;; Otherwise, Symbol or Keyword (SRFI 88)
                    (else
                     (let ((tok (proteus-chars->string chars)))
-                      (string->symbol (if (%proteus-port-fold-case? p) (string-foldcase tok) tok))))))
+                      (%proteus-read-symbol-or-keyword p tok)))))
                (begin
                  (port-read-char p)
                  (read-token (cons next acc))))))))))

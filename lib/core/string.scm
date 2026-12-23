@@ -744,7 +744,7 @@
     (case-lambda . "case-lambda")
     (error . "error")
     (error-object? . "error-object?")
-    (base: . "base:")
+    (|base:| . "base:")
     (include . "include")
     (include-ci . "include-ci")
     (include-library-declarations . "include-library-declarations")

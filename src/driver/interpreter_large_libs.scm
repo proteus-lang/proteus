@@ -1313,3 +1313,15 @@
       (cons 'test-property/shrink (lambda args (apply test-property/shrink args))))))
 
 (%eval-register-library! '(proteus property) %build-proteus-property-bindings)
+
+;; -----------------------------------------------------------------------
+;; (srfi 88): Keyword objects (Issue #1173)
+;; -----------------------------------------------------------------------
+
+(define (%build-srfi-88-bindings)
+  (list
+    (cons 'keyword? (lambda (x) (keyword? x)))
+    (cons 'keyword->string (lambda (k) (keyword->string k)))
+    (cons 'string->keyword (lambda (s) (string->keyword s)))))
+
+(%eval-register-library! '(srfi 88) %build-srfi-88-bindings)

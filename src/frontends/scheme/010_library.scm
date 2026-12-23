@@ -34,7 +34,7 @@
            (or (and (eq? (car name) 'scheme)
                     (memq (cadr name) '(hash-table list comparator format sort bitwise box ephemeron)))
                (and (eq? (car name) 'srfi)
-                    (memq (cadr name) '(1 28 48 64 69 95 111 124 125 128 132 151)))))))
+                    (memq (cadr name) '(1 28 48 64 69 88 95 111 124 125 128 132 151)))))))
 
 ;;; Convert library name list e.g. (math matrix) to prefix string "math_matrix__"
 (define (library-name->prefix-str lib-name)
@@ -525,6 +525,13 @@
         (cdr entry)
         (try-load-external-library lib-name))))
 
+(define (%import-prefix->string p)
+  (if (and (vector? p)
+           (= (vector-length p) 2)
+           (eq? (vector-ref p 0) '%proteus-keyword-tag))
+      (string-append (vector-ref p 1) ":")
+      (symbol->string p)))
+
 ;;; Given an import-set and the library registry alist:
 ;;; Returns (cons <library-name> <symbol-mapping>)
 ;;; where symbol-mapping is ((<exported-name> . <local-bound-name>) ...)
@@ -557,7 +564,7 @@
             (lib-name (car sub))
             (sub-map (cdr sub))
             (pfx-sym (caddr iset))
-            (pfx-str (symbol->string pfx-sym)))
+            (pfx-str (%import-prefix->string pfx-sym)))
        (cons lib-name
              (map (lambda (entry)
                     (let* ((exp-name (car entry))
@@ -1155,7 +1162,7 @@
        (cons (car sub) (filter (lambda (e) (not (memq (car e) except-ids))) (cdr sub)))))
     ((eq? (car iset) 'prefix)
      (let* ((sub (resolve-import-set-with-ifaces (cadr iset) iface-map))
-            (pfx-str (symbol->string (caddr iset))))
+            (pfx-str (%import-prefix->string (caddr iset))))
        (cons (car sub)
              (map (lambda (e)
                     (cons (car e) (string->symbol (string-append pfx-str (symbol->string (cdr e))))))

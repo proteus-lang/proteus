@@ -877,23 +877,61 @@
 (define (%macro-expand-quasiquote-datum datum macro-table depth)
   (%macro-expand-quasiquote-datum-lex datum macro-table depth '()))
 
+(define (%mac-keyword-datum? x)
+  (and (vector? x)
+       (= (vector-length x) 2)
+       (eq? (vector-ref x 0) '%proteus-keyword-tag)))
+
+(define (%mac-contains-keyword? x)
+  (cond
+    ((%mac-keyword-datum? x) #t)
+    ((pair? x) (or (%mac-contains-keyword? (car x))
+                   (%mac-contains-keyword? (cdr x))))
+    ((vector? x)
+     (let ((len (vector-length x)))
+       (let loop ((i 0))
+         (if (= i len)
+             #f
+             (if (%mac-contains-keyword? (vector-ref x i))
+                 #t
+                 (loop (+ i 1)))))))
+    (else #f)))
+
+(define (%mac-expand-quoted-keywords x)
+  (cond
+    ((%mac-keyword-datum? x)
+     (list 'string->keyword (vector-ref x 1)))
+    ((pair? x)
+     (list 'cons
+           (%mac-expand-quoted-keywords (car x))
+           (%mac-expand-quoted-keywords (cdr x))))
+    ((vector? x)
+     (cons 'vector (map %mac-expand-quoted-keywords (vector->list x))))
+    (else
+     (list 'quote x))))
+
 (define (macro-expand-all-lex expr macro-table lex-env)
   (let ((expanded (macro-expand-top-expr expr macro-table)))
     (cond
       ((not (pair? expanded))
-       (if (vector? expanded)
-           (cons (quote vector)
-                 (map (lambda (x)
-                        (cond
-                          ((or (symbol? x) (pair? x) (null? x))
-                           (list (quote quote) x))
-                          ((vector? x)
-                           (macro-expand-all-lex x macro-table lex-env))
-                          (else x)))
-                      (vector->list expanded)))
-           expanded))
+       (cond
+         ((%mac-keyword-datum? expanded)
+          (list 'string->keyword (vector-ref expanded 1)))
+         ((vector? expanded)
+          (cons (quote vector)
+                (map (lambda (x)
+                       (cond
+                         ((or (symbol? x) (pair? x) (null? x))
+                          (list (quote quote) x))
+                         ((vector? x)
+                          (macro-expand-all-lex x macro-table lex-env))
+                         (else x)))
+                     (vector->list expanded))))
+         (else expanded)))
       ((eq? (car expanded) (quote quote))
-       expanded)
+       (if (and (pair? (cdr expanded)) (%mac-contains-keyword? (cadr expanded)))
+           (%mac-expand-quoted-keywords (cadr expanded))
+           expanded))
       ((or (eq? (car expanded) (quote syntax-rules))
            (eq? (car expanded) (quote define-syntax)))
        expanded)
