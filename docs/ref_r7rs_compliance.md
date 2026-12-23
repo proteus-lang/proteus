@@ -375,7 +375,7 @@ R7RS-large Yellow Docket は、高度なマクロ展開器、構文制御、多�
 | **SRFI 188** | Splicing `let-syntax` and `letrec-syntax` | **◎** | `(srfi 188)` | 定義文脈で内部定義をスプライシング展開する局所マクロ構文（`020_macro_expander.scm`, `lib/core/eval.scm`, `lib/srfi/188.sld`, `tests/srfi/test_srfi_188.scm` 11/11 PASS across 4 modes） |
 | **SRFI 210** | Procedures and syntax for multiple values | **◎** | `(srfi 210)` | `apply/mv`, `call/mv`, `list/mv`, `vector/mv`, `box/mv`, `value/mv`, `coarity`, `set!-values`, `with-values`, `case-receive`, `bind/mv` 等の多値拡張手続き・構文群（`lib/core/mv_srfi210.scm`, `lib/srfi/210.sld`, `tests/srfi/test_srfi_210.scm` 27/27 PASS across 4 modes） |
 | **SRFI 212** | Identifier Aliasing (`alias`) | **◎** | `(srfi 212)` | 識別子エイリアス束縛構文（`020_macro_expander.scm`, `lib/core/eval.scm`, `eval_in_language.scm`, `bytecode_compiler.scm`, `compile_and_go.scm`, `jit.scm`, `lib/srfi/212.sld`, `tests/srfi/test_srfi_212.scm` 8/8 PASS across 4 modes） |
-| **SRFI 213** | Identifier Properties | **×** | - | 識別子プロパティ登録・参照メタ構文（未実装） |
+| **SRFI 213** | Identifier Properties | **◎** | `(srfi 213)` | 識別子プロパティ登録・参照メタ構文（`lib/core/id_props.scm`, `lib/srfi/213.sld`, `tests/srfi/test_srfi_213.scm` 18/18 PASS across 4 modes） |
 | **SRFI 219** | Define higher-order lambda (`(define ((f x) y) ...)`) | **◎** | [Pass 028](../src/frontends/scheme/028_desugar_bindings.scm)<br>[Pass 030](../src/frontends/scheme/030_desugar.scm) | カリー化手続き定義の短縮記法。Pass 028/030 で完全脱糖サポート済 ([Issue #592](issues/closed/0500-0999/592-implement-r7rs-internal-definition-desugaring.md)) |
 | **R6RS Syntax** | `syntax-case` & `syntax` | **×** | - | 低レベルパターン照合・手続き型衛生マクロシステム（現行 Proteus は `syntax-rules` 完備型） |
 
