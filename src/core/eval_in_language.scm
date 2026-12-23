@@ -4226,7 +4226,7 @@
           (let ((head (car expr)))
             (cond
               ((eq? head 'quote) #t)
-              ((memq head '(define define-values define-syntax))
+              ((memq head '(define define* define-values define-syntax define-syntax-parameter alias))
                (make-case-a-error 'immutable-environment
                                   "cannot define or define-syntax in immutable environment"
                                   (if (pair? (cdr expr)) (cadr expr) expr)))
@@ -4755,7 +4755,7 @@
   (cond
     ((not (pair? x)) #f)
     ((eq? (car x) 'quote) #f)
-    ((memq (car x) '(lambda* define* define-syntax define-syntax-parameter let-syntax letrec-syntax syntax-parameterize syntax-rules define-record-type
+    ((memq (car x) '(lambda* define* define-syntax define-syntax-parameter let-syntax letrec-syntax syntax-parameterize splicing-let-syntax splicing-letrec-syntax alias syntax-rules define-record-type
                       delay delay-force with-exception-handler raise raise-continuable
                       guard rationalize %%make-promise))
      #t)

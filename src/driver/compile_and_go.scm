@@ -86,7 +86,7 @@
 (define *cng-ssot-session-sticky* (cons #f '()))
 
 (define *cng-ssot-fallback-syms*
-  '(define-syntax define-syntax-parameter let-syntax letrec-syntax syntax-parameterize splicing-let-syntax splicing-letrec-syntax alias syntax-rules
+  '(lambda* define* define-syntax define-syntax-parameter let-syntax letrec-syntax syntax-parameterize splicing-let-syntax splicing-letrec-syntax alias syntax-rules
     define-values delay delay-force force
     zero? / numerator denominator file-error?))
 
@@ -1060,7 +1060,7 @@
   (and (pair? forms)
        (let ((f (car forms)))
          (or (and (pair? f)
-                  (or (memq (car f) '(define define-syntax define-values define-record-type))
+                  (or (memq (car f) '(define define* define-syntax define-syntax-parameter splicing-let-syntax splicing-letrec-syntax alias define-values define-record-type))
                       (and (eq? (car f) 'begin)
                            (%cng-begin-has-top-def? (cdr f)))))
              (%cng-begin-has-top-def? (cdr forms))))))
@@ -1119,7 +1119,7 @@
                      (%cng-requires-ssot-fallback? expr)))
             (begin
               (if (and (pair? expr)
-                       (memq (car expr) '(define define-syntax set! define-values define-record-type)))
+                       (memq (car expr) '(define define* define-syntax define-syntax-parameter splicing-let-syntax splicing-letrec-syntax alias set! define-values define-record-type)))
                   (set-car! *cng-ssot-session-sticky* #t))
               (%cng-make-stats (%cng-invoke-ssot-fallback! session expr (case-a-r7rs-env->alist r7rs-env))
                                #f 0 'ssot-fallback #f #f))

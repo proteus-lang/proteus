@@ -181,4 +181,93 @@
   (assert-false "5.6 CWE-22: frontend-validate-forms-imports! rejects path traversal import"
                 ok?))
 
+;;; -----------------------------------------------------------------------
+;;; Group 6: SRFI 89/139/188/212 Fallback Parity, Sticky Session & Mutability (#1214)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 6: SRFI 89/139/188/212 Fallback Parity & Sticky Session (#1214) ---\n")
+
+(cond-expand
+  (gauche
+   (define (compnum? x) (and (complex? x) (not (real? x))))
+   (define (ratnum? x) (and (rational? x) (not (exact-integer? x)))))
+  (else))
+
+(let ((core-11 '(lambda* define* define-syntax define-syntax-parameter
+                 let-syntax letrec-syntax syntax-parameterize
+                 splicing-let-syntax splicing-letrec-syntax alias syntax-rules)))
+  (let loop ((syms core-11))
+    (if (pair? syms)
+        (begin
+          (assert-true "6.1 *cng-ssot-fallback-syms* contains core syntax"
+                       (pair? (memq (car syms) *cng-ssot-fallback-syms*)))
+          (loop (cdr syms))))))
+
+(assert-true "6.2a %cng-requires-ssot-fallback? detects define*"
+             (%cng-requires-ssot-fallback? '(define* (f (x 10)) (+ x 1))))
+(assert-true "6.2b %cng-requires-ssot-fallback? detects lambda*"
+             (%cng-requires-ssot-fallback? '((lambda* ((a: a 10)) a) a: 5)))
+
+(assert-true "6.3a %case-a-expr-has-dynamic-macro? detects nested splicing-let-syntax"
+             (%case-a-expr-has-dynamic-macro?
+              '(+ 1 (splicing-let-syntax ((m (syntax-rules () ((m v) v)))) (m 2)))))
+(assert-true "6.3b %case-a-expr-has-dynamic-macro? detects nested splicing-letrec-syntax"
+             (%case-a-expr-has-dynamic-macro?
+              '(let () (splicing-letrec-syntax ((m (syntax-rules () ((m v) v)))) (m 3)))))
+(assert-true "6.3c %case-a-expr-has-dynamic-macro? detects nested alias"
+             (%case-a-expr-has-dynamic-macro?
+              '(let () (define a 1) (alias b a) b)))
+(assert-true "6.3d %case-a-expr-has-dynamic-macro? detects nested lambda*"
+             (%case-a-expr-has-dynamic-macro? '(+ 1 ((lambda* ((x 2)) x)))))
+(assert-true "6.3e %case-a-expr-has-dynamic-macro? detects nested define*"
+             (%case-a-expr-has-dynamic-macro? '(let () (define* (g (x 2)) x) (g))))
+(assert-true "6.3f %case-a-expr-has-dynamic-macro? detects nested define-syntax-parameter"
+             (%case-a-expr-has-dynamic-macro? '(let () (define-syntax-parameter p (syntax-rules () ((_) 1))) (p))))
+(assert-true "6.3g %case-a-expr-has-dynamic-macro? detects nested syntax-parameterize"
+             (%case-a-expr-has-dynamic-macro? '(+ 1 (syntax-parameterize () 2))))
+
+(assert-true "6.4a %cng-begin-has-top-def? detects define*"
+             (%cng-begin-has-top-def? '((define* (f x) x))))
+(assert-true "6.4b %cng-begin-has-top-def? detects define-syntax-parameter"
+             (%cng-begin-has-top-def? '((define-syntax-parameter p (syntax-rules () ((_) 1))))))
+(assert-true "6.4c %cng-begin-has-top-def? detects splicing-let-syntax"
+             (%cng-begin-has-top-def? '((splicing-let-syntax () (define x 1)))))
+(assert-true "6.4d %cng-begin-has-top-def? detects splicing-letrec-syntax"
+             (%cng-begin-has-top-def? '((splicing-letrec-syntax () (define x 1)))))
+(assert-true "6.4e %cng-begin-has-top-def? detects alias"
+             (%cng-begin-has-top-def? '((alias b a))))
+
+(let ((imm-env (case-a-make-r7rs-env '() #f 'immutable-test)))
+  (let ((r1 (case-a-r7rs-env-validate-mutability! '(define* (f x) x) '() imm-env))
+        (r2 (case-a-r7rs-env-validate-mutability! '(define-syntax-parameter p (syntax-rules () ((_) 1))) '() imm-env))
+        (r3 (case-a-r7rs-env-validate-mutability! '(alias b a) '() imm-env)))
+    (assert-true "6.5a immutable env rejects define*"
+                 (and (case-a-error? r1) (eq? (case-a-error-code r1) 'immutable-environment)))
+    (assert-true "6.5b immutable env rejects define-syntax-parameter"
+                 (and (case-a-error? r2) (eq? (case-a-error-code r2) 'immutable-environment)))
+    (assert-true "6.5c immutable env rejects alias"
+                 (and (case-a-error? r3) (eq? (case-a-error-code r3) 'immutable-environment)))))
+
+(let ((orig-native (car *cng-native-exec-enabled*))
+      (orig-hook (car *cng-ssot-fallback-hook*))
+      (orig-sticky (car *cng-ssot-session-sticky*))
+      (sess (cng-make-session))
+      (forms '((define* (f (x 1)) x)
+               (alias y x)
+               (splicing-let-syntax () (define z 1))
+               (splicing-letrec-syntax () (define w 1))
+               (define-syntax-parameter p (syntax-rules () ((_) 1))))))
+  (set-car! *cng-native-exec-enabled* #t)
+  (set-car! *cng-ssot-fallback-hook* (lambda (s e env) 'mock-ok))
+  (let loop ((fs forms))
+    (if (pair? fs)
+        (begin
+          (set-car! *cng-ssot-session-sticky* #f)
+          (let ((st (cng-eval-with-stats sess (car fs))))
+            (assert-equal "6.6a sticky fallback invoked" 'mock-ok (cdr (assq 'result st)))
+            (assert-true "6.6b sticky flag enabled" (car *cng-ssot-session-sticky*)))
+          (loop (cdr fs)))))
+  (set-car! *cng-native-exec-enabled* orig-native)
+  (set-car! *cng-ssot-fallback-hook* orig-hook)
+  (set-car! *cng-ssot-session-sticky* orig-sticky))
+
 (assert-report)
