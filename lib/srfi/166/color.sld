@@ -1,6 +1,7 @@
 ;;; =======================================================================
 ;;; SRFI Standard Library: (srfi 166 color)
 ;;; Re-exports SRFI 159 color + SRFI 166 color/style extensions
+;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
 
 (define-library (srfi 166 color)

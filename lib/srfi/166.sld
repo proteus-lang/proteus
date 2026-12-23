@@ -1,6 +1,7 @@
 ;;; =======================================================================
 ;;; SRFI Standard Library: (srfi 166)
 ;;; Re-exports (srfi 166 show)
+;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
 
 (define-library (srfi 166)

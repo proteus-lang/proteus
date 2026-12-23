@@ -1,6 +1,7 @@
 ;;; =======================================================================
 ;;; SRFI Standard Library: (srfi 178)
 ;;; Conforms to SRFI 178: Bitvector library
+;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
 
 (define-library (srfi 178)

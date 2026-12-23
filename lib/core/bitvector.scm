@@ -4,10 +4,11 @@
 ;;; Packed bytevector + bit-length representation:
 ;;;   (vector 'srfi178-bitvector len buf)
 ;;; Pure (scheme base) subset: 2-arg +/*, car/cdr only, no first-class prims.
+;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
 
 ;;; -----------------------------------------------------------------------
-;;; 1. Internal Helpers & Bit Conversions
+;;; §1. Internal Helpers & Bit Conversions
 ;;; -----------------------------------------------------------------------
 
 (define *bv-pow2-table* '#(1 2 4 8 16 32 64 128))
@@ -96,7 +97,7 @@
          (cons s e))))))
 
 ;;; -----------------------------------------------------------------------
-;;; 2. Constructors
+;;; §2. Constructors
 ;;; -----------------------------------------------------------------------
 
 (define (make-bitvector len . rest)
@@ -180,7 +181,7 @@
   (bitvector-concatenate bvs))
 
 ;;; -----------------------------------------------------------------------
-;;; 3. Predicates, Selectors & Mutators
+;;; §3. Predicates, Selectors & Mutators
 ;;; -----------------------------------------------------------------------
 
 (define (bitvector-length bv)
@@ -294,7 +295,7 @@
             (loop (+ i 1)))))))
 
 ;;; -----------------------------------------------------------------------
-;;; 4. Conversions
+;;; §4. Conversions
 ;;; -----------------------------------------------------------------------
 
 (define (bitvector->list/int bv . rest)
@@ -440,7 +441,7 @@
               (loop (+ i 1) (quotient x 2))))))))
 
 ;;; -----------------------------------------------------------------------
-;;; 5. Higher-Order, Scanning, Bitwise & Field Operations
+;;; §5. Higher-Order, Scanning, Bitwise & Field Operations
 ;;; -----------------------------------------------------------------------
 
 (define (%bv-min-length bvs who)

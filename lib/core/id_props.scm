@@ -2,7 +2,10 @@
 ;;; Proteus Core Library: SRFI 213 (Identifier Properties)
 ;;; Path: lib/core/id_props.scm
 ;;; Provides identifier property registry for (srfi 213).
+;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
+
+;; §1 Identifier Property Registry & Mutator
 
 (define *srfi213-prop-table* (cons '() '()))
 
@@ -21,6 +24,8 @@
         (set-car! *srfi213-prop-table*
                   (cons (cons id (list (cons key val))) tbl)))
     val))
+
+;; §2 Property Query Procedures
 
 (define (identifier-property id key . default)
   (let* ((id-entry (assq id (car *srfi213-prop-table*)))

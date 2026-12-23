@@ -1,3 +1,9 @@
+;;; =======================================================================
+;;; Library: (srfi 210)
+;;; Specification: SRFI 210 (Procedures and Syntax for Multiple Values)
+;;; Traceability: docs/ref_r7rs_compliance.md
+;;; =======================================================================
+
 (define-library (srfi 210)
   (export
     ;; Syntax

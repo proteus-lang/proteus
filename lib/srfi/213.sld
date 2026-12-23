@@ -1,3 +1,9 @@
+;;; =======================================================================
+;;; Library: (srfi 213)
+;;; Specification: SRFI 213 (Identifier Properties)
+;;; Traceability: docs/ref_r7rs_compliance.md
+;;; =======================================================================
+
 (define-library (srfi 213)
   (export
     define-property

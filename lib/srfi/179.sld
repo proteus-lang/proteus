@@ -1,3 +1,9 @@
+;;; =======================================================================
+;;; Library: (srfi 179)
+;;; Specification: SRFI 179 (Nonempty Intervals and Arrays)
+;;; Traceability: docs/ref_r7rs_compliance.md
+;;; =======================================================================
+
 (define-library (srfi 179)
   (export
     ;; Intervals

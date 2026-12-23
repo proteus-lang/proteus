@@ -3,7 +3,10 @@
 ;;; Path: lib/core/mv_srfi210.scm
 ;;; Provides runtime procedures for SRFI 210. Hygienic syntax macros are
 ;;; exported by lib/srfi/210.sld.
+;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
+
+;; §1 Internal Multiple-Value Helpers
 
 (define (%mv-apply-values lst)
   (if (null? lst)
@@ -39,6 +42,8 @@
       (box (car vals))
       (cons '%mv-box vals)))
 
+;; §2 Value Extraction & Selection Procedures
+
 (define (list-values lst)
   (%mv-apply-values lst))
 
@@ -57,6 +62,8 @@
 
 (define (identity . objs)
   (%mv-apply-values objs))
+
+;; §3 Composition, Mapping & Binding Procedures
 
 (define (compose-left . procs)
   (if (null? procs)

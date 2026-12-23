@@ -1,6 +1,7 @@
 ;;; =======================================================================
 ;;; SRFI Standard Library: (srfi 166 show)
 ;;; Unified SRFI 166 Monadic Formatting entry library
+;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
 
 (define-library (srfi 166 show)

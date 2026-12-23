@@ -3,10 +3,11 @@
 ;;; Path: lib/core/array.scm
 ;;; Provides nonempty intervals, storage classes (generic + SRFI 160),
 ;;; general/specialized multidimensional arrays, views, and conversions.
+;;; Traceability: docs/ref_r7rs_compliance.md
 ;;; =======================================================================
 
 ;;; -----------------------------------------------------------------------
-;;; 1. Internal Utilities
+;;; §1. Internal Utilities
 ;;; -----------------------------------------------------------------------
 
 (define (%arr-every pred xs)
@@ -68,7 +69,7 @@
           v))))
 
 ;;; -----------------------------------------------------------------------
-;;; 2. Nonempty Intervals
+;;; §2. Nonempty Intervals
 ;;; Representation: (vector 'srfi179-interval lower-vec upper-vec)
 ;;; -----------------------------------------------------------------------
 
@@ -358,7 +359,7 @@
               (vector 'srfi179-interval rlb rub)))))
 
 ;;; -----------------------------------------------------------------------
-;;; 3. Storage Classes (Generic + SRFI 160 Integration)
+;;; §3. Storage Classes (Generic + SRFI 160 Integration)
 ;;; Representation:
 ;;;   (vector 'srfi179-storage getter setter checker maker copier length default)
 ;;; -----------------------------------------------------------------------
@@ -410,7 +411,7 @@
    0))
 
 ;;; -----------------------------------------------------------------------
-;;; 4. Arrays (General & Specialized)
+;;; §4. Arrays (General & Specialized)
 ;;; Representation:
 ;;;   (vector 'srfi179-array domain getter setter storage-class body indexer safe?)
 ;;; -----------------------------------------------------------------------
@@ -529,7 +530,7 @@
     res))
 
 ;;; -----------------------------------------------------------------------
-;;; 5. Views, Transformations, Mapping, Folding & Conversions
+;;; §5. Views, Transformations, Mapping, Folding & Conversions
 ;;; -----------------------------------------------------------------------
 
 (define (array-translate arr translation)
