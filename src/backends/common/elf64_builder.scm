@@ -911,15 +911,6 @@
   (elf64-set-u16-le! bv 60 shnum)
   (elf64-set-u16-le! bv 62 shstrndx))
 
-(define (elf64-set-s64-le! bv off val)
-  (if (< val 0)
-      (let* ((pos (- 0 (+ val 1)))
-             (lo (modulo pos 4294967296))
-             (hi (quotient pos 4294967296)))
-        (elf64-set-u32-le! bv off (- 4294967295 lo))
-        (elf64-set-u32-le! bv (+ off 4) (- 4294967295 hi)))
-      (elf64-set-u64-le! bv off val)))
-
 (define (elf64-build-rel-symtab-with-sections sym-table globl-syms weak-syms sym-types reloc-records extra-sections)
   ;; Collect unique named symbols using O(1) hash maps while preserving exact symbol order
   (let* ((num-content-secs (+ 7 (length extra-sections)))
