@@ -15,7 +15,7 @@ Because Proteus is a self-hosting compiler, the repository currently includes a 
 
 - **Tracked Seed SHA-256 (`bin/proteus-boot`)**:
   ```text
-  a042429ef8990590d53fc449e7eb4fb232ae9b7e24d4872862ca41ec7665912d  bin/proteus-boot
+  c894670b856f260ce5688e3b5d9c6e55a007315f71dcf4c9b7e4cccd095498c0  bin/proteus-boot
   ```
   Verified continuously against [benchmarks/VERIFIED_MANIFEST.md](benchmarks/VERIFIED_MANIFEST.md) via `python3 scripts/verify_public_claims.py --check`.
 

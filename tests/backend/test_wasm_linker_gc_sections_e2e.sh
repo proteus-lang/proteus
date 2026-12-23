@@ -15,7 +15,7 @@ if [ ! -x "$PROTEUS" ]; then
   exit 1
 fi
 
-echo "=== [1/6] Zero-toolchain proteus_stdlib.wasm.o rebuild + multi-TU --wasm-ld link ==="
+echo "=== [1/7] Zero-toolchain proteus_stdlib.wasm.o rebuild + multi-TU --wasm-ld link ==="
 test -f "$STDLIB_OBJ"
 PATH=/nonexistent "$PROTEUS" build --target=wasm-js-obj --module-mode --nostdlib -o "$TMP_DIR/stdlib_zt.wasm.o" build/wasm_stdlib_input.scm
 test -f "$TMP_DIR/stdlib_zt.wasm.o"
@@ -59,7 +59,7 @@ assert.equal(out, exp, `stdout mismatch: ${JSON.stringify(out)}`);
 console.log(`  [PASS] hof.wasm (${buf.byteLength} B): rc=220, exact stdout`);
 '
 
-echo "=== [2/6] --gc-sections dead-code & size check (+ 1 1 < 16 KiB) ==="
+echo "=== [2/7] --gc-sections dead-code & size check (+ 1 1 < 16 KiB) ==="
 cat > "$TMP_DIR/add.scm" <<'EOF'
 (+ 1 1)
 EOF
@@ -121,7 +121,7 @@ const deadObjFns = countDefinedFuncs(deadObjBuf);
 console.log(`  [PASS] add.wasm=${addBuf.byteLength} B (< 16384 B, ${addFns} funcs); dead.wasm=${deadBuf.byteLength} B (obj had ${deadObjFns} user funcs)`);
 '
 
-echo "=== [3/6] Strong user symbol shadows weak stdlib symbol & ginit ordering ==="
+echo "=== [3/7] Strong user symbol shadows weak stdlib symbol & ginit ordering ==="
 cat > "$TMP_DIR/shadow.scm" <<'EOF'
 (define (even? x) (= x 42))
 (define base-list (list 10 20 30))
@@ -147,14 +147,14 @@ assert.equal(h.getStdout(), "(42)|(11 21 31)\n");
 console.log("  [PASS] strong even? overrode weak stdlib even?, ginit order intact");
 '
 
-echo "=== [4/6] Determinism (SHA-256 across 2 independent link runs) ==="
+echo "=== [4/7] Determinism (SHA-256 across 2 independent link runs) ==="
 PATH=/nonexistent "$PROTEUS" --wasm-ld "$TMP_DIR/hof.wasm.o" "$STDLIB_OBJ" -o "$TMP_DIR/hof2.wasm"
 H1=$(sha256sum "$TMP_DIR/hof.wasm" | awk '{print $1}')
 H2=$(sha256sum "$TMP_DIR/hof2.wasm" | awk '{print $1}')
 test "$H1" = "$H2"
 echo "  [PASS] SHA-256 identical: $H1"
 
-echo "=== [5/6] Negative fail-closed security tests (CWE-20/22/125/787) ==="
+echo "=== [5/7] Negative fail-closed security tests (CWE-20/22/125/787) ==="
 # 5a. CWE-22 path traversal
 if PATH=/nonexistent "$PROTEUS" --wasm-ld "../escape.wasm.o" -o "$TMP_DIR/bad.wasm" >/dev/null 2>&1; then
   echo "FAIL: CWE-22 traversal input was not rejected" >&2
@@ -246,7 +246,7 @@ if PATH=/nonexistent "$PROTEUS" build --target=wasm -o "$TMP_DIR/io_bad.wasm" "$
 fi
 echo "  [PASS] 5e I/O helper rejected in standalone --target=wasm"
 
-echo "=== [6/6] CLI compile-time benchmark: --wasm-stdlib-mode=obj vs source ==="
+echo "=== [6/7] CLI compile-time benchmark: --wasm-stdlib-mode=obj vs source ==="
 T_OBJ=$(TMP_DIR="$TMP_DIR" PROTEUS="$PROTEUS" node -e '
 const { execFileSync } = require("node:child_process");
 const t0 = performance.now();
@@ -262,4 +262,33 @@ console.log((performance.now() - t0).toFixed(1));
 RATIO=$(node -e "console.log((${T_SRC} / ${T_OBJ}).toFixed(2))")
 echo "  [PASS] CLI hof compile: obj=${T_OBJ} ms vs source=${T_SRC} ms (${RATIO}x faster)"
 
-echo "PASS: test_wasm_linker_gc_sections_e2e (all 6 groups verified)"
+echo "=== [7/7] Single-TU --gc-sections slow-path numeric trampoline regression (#1201) ==="
+cat > "$TMP_DIR/slownum_single.scm" <<'EOF'
+(define (dead-unused-helper n) (+ n 99999))
+(define (num+ a b) (+ (car a) b))
+(define (num- a) (- 0 (car a)))
+(define p1 (cons 40 0))
+(define p2 (cons 10 0))
+(+ (+ p1 2) (- p2))
+EOF
+PATH=/nonexistent "$PROTEUS" build --target=wasm-js-obj --nostdlib -o "$TMP_DIR/slownum_single.wasm.o" "$TMP_DIR/slownum_single.scm"
+PATH=/nonexistent "$PROTEUS" --wasm-ld --gc-sections "$TMP_DIR/slownum_single.wasm.o" -o "$TMP_DIR/slownum_single.wasm"
+TMP_DIR="$TMP_DIR" node --input-type=module -e '
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import { createProteusHost } from "./examples/export/wasm/proteus-wasm-host.js";
+const objBytes = fs.readFileSync(process.env.TMP_DIR + "/slownum_single.wasm.o");
+const b = fs.readFileSync(process.env.TMP_DIR + "/slownum_single.wasm");
+assert.ok(WebAssembly.validate(b));
+assert.ok(b.byteLength < 16384, `expected compact slownum wasm (< 16 KiB): ${b.byteLength}`);
+assert.ok(!b.includes(Buffer.from("dead_unused_helper")), "dead-unused-helper should be stripped");
+const m = await WebAssembly.compile(b);
+const h = createProteusHost({ maxOutputBytes: 65536 });
+const inst = await WebAssembly.instantiate(m, h.imports);
+h.setMemory(inst.exports.memory);
+const rc = Number(inst.exports.proteus_main());
+assert.equal(rc, 32, `expected proteus_main() === 32, got ${rc}`);
+console.log(`  [PASS] single-TU --gc-sections slownum (${objBytes.byteLength} B obj -> ${b.byteLength} B wasm): rc=32, 0 traps`);
+'
+
+echo "PASS: test_wasm_linker_gc_sections_e2e (all 7 groups verified)"

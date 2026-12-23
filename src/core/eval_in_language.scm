@@ -118,84 +118,8 @@
     (if entry (cdr entry) #f)))
 
 ;;; -----------------------------------------------------------------------
-;;; Portable Bitwise Arithmetic Helpers (Zero External Dependency)
+;;; Portable Bitwise Arithmetic Helpers (SSOT moved to src/core/helpers.scm, Issue #1201)
 ;;; -----------------------------------------------------------------------
-
-(define (ctfe-bitwise-bound a b)
-  (let ((ma (if (< a 0) (- 0 a) a))
-        (mb (if (< b 0) (- 0 b) b)))
-    (let loop ((p 1) (pows '()))
-      (if (and (> p ma) (> p mb))
-          (cons p pows)
-          (loop (+ p p) (cons p pows))))))
-
-(define (ctfe-bitwise-and a b)
-  (cond
-    ((or (= a 0) (= b 0)) 0)
-    ((= a -1) b)
-    ((= b -1) a)
-    (else
-     (let* ((bound (ctfe-bitwise-bound a b))
-            (P (car bound))
-            (pows (cdr bound))
-            (ua (if (< a 0) (+ a P) a))
-            (ub (if (< b 0) (+ b P) b)))
-       (let loop ((ps pows) (ra ua) (rb ub) (acc 0))
-         (if (null? ps)
-             (if (and (< a 0) (< b 0)) (- acc P) acc)
-             (let* ((bit (car ps))
-                    (ha (>= ra bit))
-                    (hb (>= rb bit))
-                    (ra2 (if ha (- ra bit) ra))
-                    (rb2 (if hb (- rb bit) rb))
-                    (acc2 (if (and ha hb) (+ acc bit) acc)))
-               (loop (cdr ps) ra2 rb2 acc2))))))))
-
-(define (ctfe-bitwise-ior a b)
-  (cond
-    ((= a 0) b)
-    ((= b 0) a)
-    ((or (= a -1) (= b -1)) -1)
-    (else
-     (let* ((bound (ctfe-bitwise-bound a b))
-            (P (car bound))
-            (pows (cdr bound))
-            (ua (if (< a 0) (+ a P) a))
-            (ub (if (< b 0) (+ b P) b)))
-       (let loop ((ps pows) (ra ua) (rb ub) (acc 0))
-         (if (null? ps)
-             (if (or (< a 0) (< b 0)) (- acc P) acc)
-             (let* ((bit (car ps))
-                    (ha (>= ra bit))
-                    (hb (>= rb bit))
-                    (ra2 (if ha (- ra bit) ra))
-                    (rb2 (if hb (- rb bit) rb))
-                    (acc2 (if (or ha hb) (+ acc bit) acc)))
-               (loop (cdr ps) ra2 rb2 acc2))))))))
-
-(define (ctfe-bitwise-not n)
-  (- -1 n))
-
-(define (ctfe-bitwise-xor a b)
-  (- (ctfe-bitwise-ior a b) (ctfe-bitwise-and a b)))
-
-(define (ctfe-arithmetic-shift n count)
-  (cond
-    ((= count 0) n)
-    ((> count 0)
-     (let loop ((val n) (c count))
-       (if (<= c 0) val (loop (* val 2) (- c 1)))))
-    (else
-     (let loop ((val n) (c (- count)))
-       (if (<= c 0)
-           val
-           (let ((next (if (>= val 0)
-                           (quotient val 2)
-                           (let ((q (quotient val 2)))
-                             (if (= (* q 2) val)
-                                 q
-                                 (- q 1))))))
-             (loop next (- c 1))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Primitive Operator Evaluation

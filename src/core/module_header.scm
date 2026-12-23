@@ -993,6 +993,12 @@
   *ctfe-fuel-elided-active*
   *ctfe-elided-steps*
   ctfe-step-fuel
+  ctfe-bitwise-bound
+  ctfe-bitwise-and
+  ctfe-bitwise-ior
+  ctfe-bitwise-not
+  ctfe-bitwise-xor
+  ctfe-arithmetic-shift
   mix-eval-direct
   mix-specialize-and-eval
   ;; Cross-LIR-Unit Exports (#1000 Split)

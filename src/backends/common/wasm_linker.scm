@@ -1209,7 +1209,20 @@
            (live-glbs-box (cons '() '()))
            (q-box (cons '() '()))
            (tus-vec (list->vector tus))
-           (used-num-slow-box (cons #f '()))
+           (mark-user-fn!
+            (lambda (name)
+              (if (not (%wasm-link-ht-get live-fn-ht name))
+                  (let ((def (%wasm-link-ht-get def-ht (string-append "func:" name))))
+                    (if def
+                        (begin
+                          (%wasm-link-ht-set! live-fn-ht name def)
+                          (set-car! live-fns-box (cons def (car live-fns-box)))
+                          (set-car! q-box (cons (cons 'func def) (car q-box))))
+                        (if (string-starts-with? name "proteus_fn_num_")
+                            (%wasm-link-ht-set! live-fn-ht name 'rt-trap)
+                            (if (string=? name "proteus_fn_gc_reclaim_if_over_excl")
+                                (%wasm-link-ht-set! live-fn-ht name 'rt)
+                                (error "wasm-linker: unresolved function symbol" name))))))))
            (mark-fn!
             (lambda (name)
               (cond
@@ -1217,21 +1230,30 @@
                 ((%wasm-link-rt-helper-sym? name)
                  (if (and (not wasm-js?) (%wasm-link-io-helper-sym? name))
                      (error "wasm-linker: I/O or syscall requires --target=wasm-js" name))
-                 (if (string-starts-with? name "__proteus_slow_proteus_fn_num_")
-                     (set-car! used-num-slow-box #t))
-                 (%wasm-link-ht-set! live-fn-ht name 'rt))
+                 (%wasm-link-ht-set! live-fn-ht name 'rt)
+                 ;; Slow-path trampolines call proteus_fn_num_* directly; keep strong
+                 ;; (single-TU / user) targets live so --gc-sections cannot strip them
+                 ;; into traps, while weak stdlib numeric-tower defs stay gated by
+                 ;; needs-numeric-tower? (#1201).
+                 (cond
+                   ((string=? name "__proteus_slow_neg")
+                    (let ((tdef (%wasm-link-ht-get def-ht "func:proteus_fn_num_")))
+                      (if (and tdef (not (vector-ref tdef 5)))
+                          (mark-user-fn! "proteus_fn_num_"))))
+                   ((string-starts-with? name "__proteus_slow_proteus_fn_num_")
+                    (let* ((len (string-length name))
+                           (tname (cond
+                                    ((and (> len 19) (string=? (substring name (- len 4) len) "_a16"))
+                                     (substring name 15 (- len 4)))
+                                    ((and (> len 18) (string=? (substring name (- len 3) len) "_a8"))
+                                     (substring name 15 (- len 3)))
+                                    (else #f))))
+                      (if tname
+                          (let ((tdef (%wasm-link-ht-get def-ht (string-append "func:" tname))))
+                            (if (and tdef (not (vector-ref tdef 5)))
+                                (mark-user-fn! tname))))))))
                 (else
-                 (let ((def (%wasm-link-ht-get def-ht (string-append "func:" name))))
-                   (if def
-                       (begin
-                         (%wasm-link-ht-set! live-fn-ht name def)
-                         (set-car! live-fns-box (cons def (car live-fns-box)))
-                         (set-car! q-box (cons (cons 'func def) (car q-box))))
-                       (if (string-starts-with? name "proteus_fn_num_")
-                           (%wasm-link-ht-set! live-fn-ht name 'rt-trap)
-                           (if (string=? name "proteus_fn_gc_reclaim_if_over_excl")
-                               (%wasm-link-ht-set! live-fn-ht name 'rt)
-                               (error "wasm-linker: unresolved function symbol" name)))))))))
+                 (mark-user-fn! name)))))
            (mark-data!
             (lambda (name)
               (if (not (%wasm-link-ht-get live-data-ht name))

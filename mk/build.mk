@@ -800,23 +800,33 @@ build/proteus_vm_wasm_in.scm: $(WASM_VM_SRCS)
 	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
 	@cat $(WASM_VM_SRCS) >> $@
 
-build/proteus-vm.wasm: build/proteus_vm_wasm_in.scm bin/proteus
+build/proteus_vm.wasm.o: build/proteus_vm_wasm_in.scm bin/proteus
 	@mkdir -p build
-	@echo "=== [Wasm VM] Building build/proteus-vm.wasm (profile=wasm-minimal, zero-toolchain native Wasm32) ==="
-	PATH=/nonexistent ./bin/proteus build --target=wasm-js -o $@ $<
+	@echo "=== [Wasm VM] Compiling build/proteus_vm.wasm.o (profile=wasm-minimal, zero-toolchain native Wasm32) ==="
+	PATH=/nonexistent ./bin/proteus build --target=wasm-js-obj -o $@ $<
+
+build/proteus-vm.wasm: build/proteus_vm.wasm.o bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm VM] Linking build/proteus-vm.wasm (--wasm-ld --gc-sections) ==="
+	PATH=/nonexistent ./bin/proteus --wasm-ld --gc-sections $< -o $@
 
 wasm-vm: build/proteus-vm.wasm
 
-# --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195 / #1196 / #1198, PROTEUS_LIB_PROFILE=wasm-compiler) ---
+# --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195 / #1196 / #1198 / #1201, PROTEUS_LIB_PROFILE=wasm-compiler) ---
 build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS) build/wasm_stdlib_macros.scm build/proteus_stdlib_wasm_obj.scm
 	@mkdir -p build
 	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
 	@cat $(WASM_COMPILER_SRCS) >> $@
 
-build/proteus-compiler.wasm: build/proteus_compiler_wasm_in.scm bin/proteus
+build/proteus_compiler.wasm.o: build/proteus_compiler_wasm_in.scm bin/proteus
 	@mkdir -p build
-	@echo "=== [Wasm Compiler] Building build/proteus-compiler.wasm (profile=wasm-compiler, zero-toolchain native Wasm32) ==="
-	PATH=/nonexistent ./bin/proteus build --target=wasm-js -o $@ $<
+	@echo "=== [Wasm Compiler] Compiling build/proteus_compiler.wasm.o (profile=wasm-compiler, zero-toolchain native Wasm32) ==="
+	PATH=/nonexistent ./bin/proteus build --target=wasm-js-obj -o $@ $<
+
+build/proteus-compiler.wasm: build/proteus_compiler.wasm.o bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm Compiler] Linking build/proteus-compiler.wasm (--wasm-ld --gc-sections) ==="
+	PATH=/nonexistent ./bin/proteus --wasm-ld --gc-sections $< -o $@
 
 wasm-compiler: build/proteus-compiler.wasm
 

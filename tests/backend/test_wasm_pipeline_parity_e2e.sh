@@ -85,12 +85,14 @@ for fs_sym in (
 
 print(f"  [PASS] wasm_compiler_main.scm={wc_lines} lines (0 duplicated calls); 170d_wasm_pipeline.scm=0 FS calls")
 
-# Issue #1200 SSOT contract checks on wasm_compiler_stubs.scm, export_abi.scm, and 029b_desugar_boxing.scm
+# Issue #1200 / #1201 SSOT & --gc-sections contract checks
 stubs_path = Path("src/driver/wasm_compiler_stubs.scm")
 stubs_src = stubs_path.read_text(encoding="utf-8")
 stubs_lines = len(stubs_src.splitlines())
-assert stubs_lines < 160, f"wasm_compiler_stubs.scm too large: {stubs_lines} lines"
+assert stubs_lines <= 45, f"wasm_compiler_stubs.scm too large: {stubs_lines} lines (budget <= 45)"
 stubs_code = strip_comments(stubs_src)
+stub_defs = re.findall(r'\(define\s+\(?([A-Za-z0-9_!?*+/<>=-]+)', stubs_code)
+assert len(stub_defs) <= 20, f"too many stub defs: {len(stub_defs)} (budget <= 20): {stub_defs}"
 for sym in (
     "c-param-location",
     "c99-flatten-data-chunks",
@@ -111,8 +113,31 @@ for sym in (
     "%wc-desugar-box-mutated-locals",
     "%wc-desugar-once",
     "%wc-desugar-all",
+    "lir-peephole-optimize",
+    "mir-ssa-sccp-optimize",
+    "display-stderr",
+    "inline-asm-extract-clauses",
+    "ctfe-arithmetic-shift",
+    "ctfe-bitwise-and",
+    "ctfe-bitwise-ior",
+    "sbi-read-file-bytes",
+    "sbi-write-file-bytes",
+    "lir-op-defines-reg?",
+    "lir-op-memory-barrier?",
+    "bta-annotate-ast-recursive",
+    "reset-proof-state!",
 ):
-    assert sym not in stubs_code, f"duplicated symbol still in wasm_compiler_stubs.scm: {sym}"
+    assert sym not in stubs_code, f"removed/duplicated symbol still in wasm_compiler_stubs.scm: {sym}"
+
+sources_mk = Path("mk/sources.mk").read_text(encoding="utf-8")
+assert "BACKEND_WASM_PASSES =" in sources_mk, "mk/sources.mk must define BACKEND_WASM_PASSES"
+for var in ("WASM_COMPILER_BASE_SRCS", "WASM_COMPILER_FRONTEND_SRCS", "WASM_COMPILER_LIR_SRCS"):
+    assert re.search(rf"^{var}\s*=\s*\$\(filter-out ", sources_mk, re.M), f"{var} must be derived via $(filter-out ...)"
+
+build_mk = Path("mk/build.mk").read_text(encoding="utf-8")
+assert "build/proteus-compiler.wasm: build/proteus_compiler.wasm.o" in build_mk
+assert "build/proteus-vm.wasm: build/proteus_vm.wasm.o" in build_mk
+assert build_mk.count("--wasm-ld --gc-sections") >= 2, "mk/build.mk must link both Wasm binaries with --wasm-ld --gc-sections"
 
 assert "desugar-nonfused-all" in wc_code, "wasm_compiler_main.scm must pass desugar-nonfused-all"
 assert "%wc-desugar-all" not in wc_code, "wasm_compiler_main.scm must not reference %wc-desugar-all"
@@ -133,7 +158,7 @@ desugar030_code = strip_comments(Path("src/frontends/scheme/030_desugar.scm").re
 for dup_def in ("(define (desugar-box-mutated-locals ", "(define (%desugar-box-walk "):
     assert dup_def not in desugar030_code, f"duplicate definition still in 030_desugar.scm: {dup_def}"
 
-print(f"  [PASS] wasm_compiler_stubs.scm={stubs_lines} lines (0 duplicated ABI/boxing helpers); SSOT modules verified")
+print(f"  [PASS] wasm_compiler_stubs.scm={stubs_lines} lines / {len(stub_defs)} defs (0 dead/duplicate stubs); declarative sources.mk & --gc-sections verified")
 PY
 
 echo "=== [2/4] CLI (--target=wasm-js) vs proteus-compiler.wasm Scheme parity ==="
@@ -213,7 +238,16 @@ import assert from "node:assert/strict";
 import { createProteusHost } from "./examples/export/wasm/proteus-wasm-host.js";
 
 const tmp = process.env.TMP_DIR;
-const compMod = await WebAssembly.compile(fs.readFileSync(process.env.COMPILER_WASM));
+const compBytes = fs.readFileSync(process.env.COMPILER_WASM);
+assert.ok(compBytes.byteLength < 10 * 1024 * 1024, `proteus-compiler.wasm exceeds 10 MiB: ${compBytes.byteLength}`);
+const compMod = await WebAssembly.compile(compBytes);
+assert.equal(WebAssembly.Module.imports(compMod).length, 4, "proteus-compiler.wasm must have strictly 4 imports");
+if (fs.existsSync("build/proteus-vm.wasm")) {
+  const vmBytes = fs.readFileSync("build/proteus-vm.wasm");
+  assert.ok(vmBytes.byteLength <= Math.floor(3.15 * 1024 * 1024), `proteus-vm.wasm exceeds 3.15 MiB: ${vmBytes.byteLength}`);
+  const vmMod = await WebAssembly.compile(vmBytes);
+  assert.equal(WebAssembly.Module.imports(vmMod).length, 4, "proteus-vm.wasm must have strictly 4 imports");
+}
 
 async function compileWasm(stdin) {
   const h = createProteusHost({ stdin, maxOutputBytes: 4 * 1024 * 1024 });
