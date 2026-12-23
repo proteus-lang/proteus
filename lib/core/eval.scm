@@ -968,6 +968,8 @@
     (cons 'define-values 'core-syntax)
     (cons 'define-syntax 'core-syntax)
     (cons 'let-syntax 'core-syntax)
+    (cons 'define-syntax-parameter 'core-syntax)
+    (cons 'syntax-parameterize 'core-syntax)
     (cons 'letrec-syntax 'core-syntax)
     (cons 'syntax-rules 'core-syntax)
     (cons 'do 'core-syntax)
@@ -3275,6 +3277,33 @@
                                       (%eval-compile-syntax-rules spec lex-env dyn-env)
                                       (%eval-core spec lex-env dyn-env))))
                 (%r7rs-env-define-macro! dyn-env name transformer))))
+
+         ;; (define-syntax-parameter name (syntax-rules ...)) [SRFI 139]
+         ((eq? head 'define-syntax-parameter)
+          (if (not (%r7rs-env-mutable? dyn-env))
+              (error "define-syntax-parameter: cannot define in immutable environment" (cadr expr))
+              (let* ((name (cadr expr))
+                     (spec (caddr expr))
+                     (transformer (if (and (pair? spec) (eq? (car spec) 'syntax-rules))
+                                      (%eval-compile-syntax-rules spec lex-env dyn-env)
+                                      (%eval-core spec lex-env dyn-env))))
+                (%r7rs-env-define-macro! dyn-env name transformer))))
+
+         ;; (syntax-parameterize ((name transformer-spec) ...) body ...) [SRFI 139]
+         ((eq? head 'syntax-parameterize)
+          (let* ((bindings (cadr expr))
+                 (body (cddr expr))
+                 (new-pairs
+                  (map (lambda (b)
+                         (let* ((name (car b))
+                                (spec (cadr b))
+                                (trans (if (and (pair? spec) (eq? (car spec) 'syntax-rules))
+                                           (%eval-compile-syntax-rules spec lex-env dyn-env)
+                                           (%eval-core spec lex-env dyn-env))))
+                           (cons name (cons '%eval-local-macro trans))))
+                       bindings))
+                 (new-lex-env (append new-pairs lex-env)))
+            (%eval-body body new-lex-env dyn-env)))
 
          ;; (let-syntax ((name transformer-spec) ...) body ...)
          ((eq? head 'let-syntax)
