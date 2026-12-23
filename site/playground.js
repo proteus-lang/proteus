@@ -1,3 +1,18 @@
+const shellEl = document.getElementById("pg-shell");
+const topProgressEl = document.getElementById("pg-top-progress");
+const drawerBackdropEl = document.getElementById("pg-drawer-backdrop");
+const tooltipEl = document.getElementById("pg-tooltip");
+const statusHintEl = document.getElementById("pg-status-hint");
+
+const toggleLeftBtn = document.getElementById("pg-toggle-left");
+const leftCloseBtn = document.getElementById("pg-left-close");
+const toggleRightBtn = document.getElementById("pg-toggle-right");
+const rightCloseBtn = document.getElementById("pg-right-close");
+const toggleFocusBtn = document.getElementById("pg-toggle-focus");
+const toggleTopBtn = document.getElementById("pg-toggle-top");
+const modeBadgeEl = document.getElementById("pg-mode-badge");
+const valuePillBtn = document.getElementById("pg-value-pill");
+
 const modeTabBtns = [
   document.getElementById("pg-mode-scheme"),
   document.getElementById("pg-mode-mini-rules"),
@@ -10,16 +25,34 @@ const cancelBtn = document.getElementById("pg-cancel");
 const resetBtn = document.getElementById("pg-reset");
 const shareBtn = document.getElementById("pg-share");
 const shareNotice = document.getElementById("pg-share-notice");
-const limitsPanel = document.getElementById("pg-limits-panel");
-const limitsSummaryEl = document.getElementById("pg-limits-summary");
-const fuelInput = document.getElementById("pg-fuel");
-const timeoutInput = document.getElementById("pg-timeout");
+const shareTextEl = document.getElementById("pg-share-text");
+const shareDismissBtn = document.getElementById("pg-share-dismiss");
+
+const leftPanelEl = document.getElementById("pg-left-panel");
+const leftTitleEl = document.getElementById("pg-left-title");
 const presetDesc = document.getElementById("pg-preset-desc");
 const enginePill = document.getElementById("pg-engine-pill");
 const restoreCanonicalBtn = document.getElementById("pg-restore-canonical");
+const snippetsTitleEl = document.getElementById("pg-snippets-title");
 const snippetsContainer = document.getElementById("pg-snippets");
-const snippetMoreSelect = document.getElementById("pg-snippet-more");
 
+const limitsTitleEl = document.getElementById("pg-limits-title");
+const fuelLabelEl = document.getElementById("pg-fuel-label");
+const timeoutLabelEl = document.getElementById("pg-timeout-label");
+const fuelInput = document.getElementById("pg-fuel");
+const timeoutInput = document.getElementById("pg-timeout");
+const limitsHelpEl = document.getElementById("pg-limits-help");
+const limitsJumpBtn = document.getElementById("pg-limits-jump-btn");
+const fuelPresetBtns = [
+  document.getElementById("pg-fuel-preset-200"),
+  document.getElementById("pg-fuel-preset-10k"),
+  document.getElementById("pg-fuel-preset-100k"),
+  document.getElementById("pg-fuel-preset-inf"),
+];
+
+const tourLaunchBtn = document.getElementById("pg-tour-launch");
+const tourLaunchLabelEl = document.getElementById("pg-tour-launch-label");
+const tourPillCountEl = document.getElementById("pg-tour-pill-count");
 const tourDetails = document.getElementById("pg-tour");
 const tourTitleEl = document.getElementById("pg-tour-title");
 const tourProgressEl = document.getElementById("pg-tour-progress");
@@ -31,49 +64,6 @@ const tourStepBtns = [
   document.getElementById("pg-tour-s4"),
   document.getElementById("pg-tour-s5"),
 ];
-
-const tryNextWrap = document.getElementById("pg-try-next");
-const tryPointEl = document.getElementById("pg-try-point");
-const tryActionEl = document.getElementById("pg-try-action");
-const tryCtaBtn = document.getElementById("pg-try-cta");
-
-const guideWatEl = document.getElementById("pg-guide-wat");
-const guideLirEl = document.getElementById("pg-guide-lir");
-const guideAbiEl = document.getElementById("pg-guide-abi");
-const guideInfoEl = document.getElementById("pg-guide-info");
-
-const tipBtnActions = document.getElementById("pg-tip-btn-actions");
-const tipActionsEl = document.getElementById("pg-tip-actions");
-const tipBtnFuel = document.getElementById("pg-tip-btn-fuel");
-const tipFuelEl = document.getElementById("pg-tip-fuel");
-const tipBtnTimeout = document.getElementById("pg-tip-btn-timeout");
-const tipTimeoutEl = document.getElementById("pg-tip-timeout");
-const tipBtnImports = document.getElementById("pg-tip-btn-imports");
-const tipImportsEl = document.getElementById("pg-tip-imports");
-
-const glossaryLinkEl = document.getElementById("pg-glossary-link");
-const glossaryDetails = document.getElementById("pg-glossary");
-const glossaryTitleEl = document.getElementById("pg-glossary-title");
-const glossaryListEl = document.getElementById("pg-glossary-list");
-
-const benchCard = document.getElementById("pg-bench-card");
-const benchTitleEl = document.getElementById("pg-bench-title");
-const benchParityEl = document.getElementById("pg-bench-parity");
-const benchItersLbl = document.getElementById("pg-bench-iters-lbl");
-const benchItersSelect = document.getElementById("pg-bench-iters");
-const benchRunBtn = document.getElementById("pg-bench-run");
-const benchSummaryEl = document.getElementById("pg-bench-summary");
-const benchBarsWrap = document.getElementById("pg-bench-bars");
-const benchSizeLbl = document.getElementById("pg-bench-size-lbl");
-const benchTimeLbl = document.getElementById("pg-bench-time-lbl");
-const barSizeSpec = document.getElementById("pg-bar-size-spec");
-const barSizeGen = document.getElementById("pg-bar-size-gen");
-const valSizeSpec = document.getElementById("pg-val-size-spec");
-const valSizeGen = document.getElementById("pg-val-size-gen");
-const barTimeSpec = document.getElementById("pg-bar-time-spec");
-const barTimeGen = document.getElementById("pg-bar-time-gen");
-const valTimeSpec = document.getElementById("pg-val-time-spec");
-const valTimeGen = document.getElementById("pg-val-time-gen");
 
 const cliTitleEl = document.getElementById("pg-cli-title");
 const copyCliBtn = document.getElementById("pg-copy-cli");
@@ -89,6 +79,12 @@ const cursorPosEl = document.getElementById("pg-cursor-pos");
 const parenStatusEl = document.getElementById("pg-paren-status");
 const copySourceBtn = document.getElementById("pg-copy-source");
 
+const tryNextWrap = document.getElementById("pg-try-next");
+const tryPointEl = document.getElementById("pg-try-point");
+const tryActionEl = document.getElementById("pg-try-action");
+const tryCtaBtn = document.getElementById("pg-try-cta");
+
+const inputDockEl = document.getElementById("pg-input-dock");
 const inputRulesWrap = document.getElementById("pg-input-rules");
 const ruleStatusEl = document.getElementById("pg-rule-status");
 const ruleLatencyEl = document.getElementById("pg-rule-latency");
@@ -102,9 +98,15 @@ const dcPayloadEl = document.getElementById("pg-dc-payload");
 
 const rawInputWrap = document.getElementById("pg-raw-input-wrap");
 const rawInputSummaryEl = document.getElementById("pg-raw-input-summary");
-const inputRow = document.getElementById("pg-input-row");
 const inputField = document.getElementById("pg-input");
 const inputLabel = document.getElementById("pg-input-label");
+
+const rightPanelEl = document.getElementById("pg-right-panel");
+const viewOutputBtn = document.getElementById("pg-view-output");
+const viewBenchBtn = document.getElementById("pg-view-bench");
+const splitToggleBtn = document.getElementById("pg-split-toggle");
+const outputPaneEl = document.getElementById("pg-output-pane");
+const benchCard = document.getElementById("pg-bench-card");
 
 const dirtyPill = document.getElementById("pg-dirty-pill");
 const progressBanner = document.getElementById("pg-progress-banner");
@@ -125,6 +127,30 @@ const thActual = document.getElementById("pg-th-actual");
 const thExpected = document.getElementById("pg-th-expected");
 const thStatus = document.getElementById("pg-th-status");
 const boundsBody = document.getElementById("pg-bounds-body");
+
+const benchTitleEl = document.getElementById("pg-bench-title");
+const benchParityEl = document.getElementById("pg-bench-parity");
+const benchItersLbl = document.getElementById("pg-bench-iters-lbl");
+const benchItersSelect = document.getElementById("pg-bench-iters");
+const benchRunBtn = document.getElementById("pg-bench-run");
+const benchSummaryEl = document.getElementById("pg-bench-summary");
+const benchBarsWrap = document.getElementById("pg-bench-bars");
+const benchSizeLbl = document.getElementById("pg-bench-size-lbl");
+const benchTimeLbl = document.getElementById("pg-bench-time-lbl");
+const barSizeSpec = document.getElementById("pg-bar-size-spec");
+const barSizeGen = document.getElementById("pg-bar-size-gen");
+const valSizeSpec = document.getElementById("pg-val-size-spec");
+const valSizeGen = document.getElementById("pg-val-size-gen");
+const barTimeSpec = document.getElementById("pg-bar-time-spec");
+const barTimeGen = document.getElementById("pg-bar-time-gen");
+const valTimeSpec = document.getElementById("pg-val-time-spec");
+const valTimeGen = document.getElementById("pg-val-time-gen");
+
+const guideWatTextEl = document.getElementById("pg-guide-wat-text");
+const guideWatCtaBtn = document.getElementById("pg-guide-wat-cta");
+const guideLirEl = document.getElementById("pg-guide-lir");
+const guideAbiEl = document.getElementById("pg-guide-abi");
+const guideInfoEl = document.getElementById("pg-guide-info");
 
 const watFuncSelect = document.getElementById("pg-wat-func-select");
 const watFilterInput = document.getElementById("pg-wat-filter");
@@ -155,13 +181,37 @@ const I18N = {
     compiling: "コンパイル中...",
     cancelled: "中止",
     cancelledNote: "実行を中止しました（Web Worker を安全に再起動済み）。",
-    dirtyPill: "編集済み（未反映）",
+    dirtyPill: "未反映",
+    runBtn: "▶ VM 実行",
+    compileBtn: "⚙ Wasm 生成",
     cancelBtn: "中止",
-    limitsSummary: (fuel, timeoutMs) => {
+    valuePill: "⚡ Browser Wasm32 · サーバー不要",
+    tourLaunch: "🧭 3分ツアー",
+    leftTitle: "サンプル・設定",
+    snippetsTitle: "サンプルコード",
+    limitsTitle: "実行制限 (サンドボックス)",
+    fuelLabel: "Fuel (ステップ上限)",
+    timeoutLabel: "タイムアウト (ms)",
+    limitsHelp: "無限ループは Fuel または Timeout で確実に停止します（0 = 無制限）。",
+    limitsJump: (fuel, timeoutMs) => {
       const f = fuel === 0 ? "∞" : (fuel >= 1000 ? `${Math.round(fuel / 100) / 10}k` : String(fuel));
-      return `制限: Fuel ${f} · ${(timeoutMs / 1000).toFixed(1)}s`;
+      return `Fuel ${f} · ${(timeoutMs / 1000).toFixed(1)}s`;
     },
-    snippetMorePlaceholder: "その他の例...",
+    toggleLeftLabel: "☰ 例",
+    toggleRightLabel: "出力",
+    toggleFocusEnter: "集中",
+    toggleFocusExit: "集中モード解除",
+    viewOutput: "実行結果",
+    viewBench: "⚡ 速度・サイズ比較",
+    modeLabelsShort: {
+      scheme: "R7RS Scheme",
+      mini_rules: "DSL 特化 (Cogen)",
+      discount: "0-import 出力",
+    },
+    starterComment: [
+      ";; Proteus Browser Playground — 100% ブラウザ内 Wasm32 (サーバー不要・Web Worker 隔離)",
+      ";; [VM 実行] で R7RS VM 即時実行 / [Wasm 生成] でこのコード専用の Wasm32 へライブ変換",
+    ].join("\n"),
     snippetCategories: {
       basics: "基本",
       algo: "アルゴリズム・GC",
@@ -169,14 +219,14 @@ const I18N = {
       sandbox: "安全性・制限",
     },
     shortcutHint: (isMac) => (isMac
-      ? "⌘+Enter 実行 · ⌘+Shift+Enter コンパイル · Tab インデント"
-      : "Ctrl+Enter 実行 · Ctrl+Shift+Enter コンパイル · Tab インデント"),
+      ? "⌘+Enter 実行 · ⌘+Shift+Enter 生成 · ⌘+B 左"
+      : "Ctrl+Enter 実行 · Ctrl+Shift+Enter 生成 · Ctrl+B 左"),
     rawInputSummary: "詳細: 引数テキストを直接編集",
     progressText: (msg) => {
       const asset = msg.asset || "Wasm";
       if (msg.stage === "downloading") {
         const sz = msg.bytes > 0 ? ` (${(msg.bytes / 1048576).toFixed(1)} MB)` : "";
-        return `読込中: ${asset}${sz} — 初回のみダウンロードされ、以降はブラウザ内でキャッシュされます...`;
+        return `読込中: ${asset}${sz} — 初回のみダウンロードされ、以降はキャッシュされます...`;
       }
       if (msg.stage === "compiling") {
         return `コンパイル中: ${asset} を準備・変換しています...`;
@@ -193,7 +243,6 @@ const I18N = {
       sandbox: "メモリ上限 / 隔離",
     },
     infoProtocolTitle: "開発者向け詳細（内部 Worker プロトコル・生データ）",
-    compileBtn: "Wasm にコンパイル",
     ok: "OK",
     error: "エラー",
     timeout: "タイムアウト",
@@ -203,209 +252,228 @@ const I18N = {
     copy: "コピー",
     copied: "コピー済み",
     copyUnavailable: "コピー不可",
-    restoreCanonical: "標準ルールに戻す（専用 Wasm を使用）",
-    fallbackVmBtn: "Scheme VM (R7RS) で実行",
-    fallbackVmNote: "Wasm コンパイルに失敗しました（Wasm32 MVP 非対応の call/cc や構文・未定義エラー等）。",
-    loopFuelNote: "最大ステップ数 (Fuel) は VM 実行時に適用されます（Wasm コンパイル実行は Timeout で停止）。",
+    restoreCanonical: "標準ルールに戻す（専用 Wasm）",
+    fallbackVmBtn: "Scheme VM で実行",
+    fallbackVmNote: "Wasm コンパイルに失敗しました（MVP 非対応構文や未定義識別子等）。",
+    loopFuelNote: "Fuel は VM 実行時のみ有効（Wasm 生成実行は Timeout で停止）。",
     readOnlyPill: "参照のみ",
-    readOnlyBanner: "このプリセットは事前コンパイル済みの外部依存ゼロ (0-import) Wasm32 ライブラリを実行します。下の tier / amount / payload を変更して実行してください。",
-    rawInputRules: "引数テキスト（直接編集: status latency port is_external）",
-    rawInputDiscount: "引数テキスト（直接編集: tier=... amount=... payload=...）",
+    readOnlyBanner: "事前コンパイル済み 0-import Wasm32 ライブラリです。下の入力値でテストできます。",
+    rawInputRules: "引数 (status latency port is_external)",
+    rawInputDiscount: "引数 (tier=... amount=... payload=...)",
     parensOk: "括弧: 均衡 ✓",
     parensUnclosed: (ch, ln) => `未閉鎖 '${ch}' (Ln ${ln})`,
     parensUnexpected: (ch, ln) => `余剰 '${ch}' (Ln ${ln})`,
     parensMismatch: (got, exp, ln) => `不一致 '${got}' (期待 '${exp}', Ln ${ln})`,
     engineLabels: {
       "wasm-js": "VM 実行モード (R7RS)",
-      specialized: (sz) => (sz ? `ルール専用 Wasm（事前特化 · ${sz}）` : "ルール専用 Wasm（事前特化）"),
+      specialized: (sz) => (sz ? `専用 Wasm (特化 · ${sz})` : "専用 Wasm (事前特化)"),
       live: (sz) => (sz ? `汎用ライブ評価器 (${sz})` : "汎用ライブ評価器"),
-      compiled: "ブラウザ内生成 Wasm32",
-      "zero-import": "外部依存ゼロ (0-import C ABI)",
+      compiled: "ライブ生成 Wasm32",
+      "zero-import": "外部依存ゼロ (0-import)",
     },
     share: "共有",
-    shareCopied: "リンクコピー済",
+    shareCopied: "コピー済",
     shareLoaded: "共有リンクから状態を復元しました。",
-    shareFuelClamped: "共有リンクから復元しました（安全のため最大ステップ数 (Fuel) を 1..100,000 に制限しました）。",
-    tourTitle: "3 分体験ガイド（Try Next）",
+    shareFuelClamped: "共有リンクから復元（安全のため Fuel を 1..100,000 に制限）。",
+    tourTitle: "3 分体験ツアー",
     tourSteps: [
       "1. 高階関数 Scheme 実行",
       "2. ステップ上限 / タイムアウト隔離",
       "3. 専用 Wasm 速度比較ベンチ",
       "4. 独立ライブラリ & 安全性テスト",
-      "5. ブラウザ内 Wasm ライブコンパイル",
+      "5. ブラウザ内 Wasm ライブ生成",
     ],
     tourCallouts: [
-      "注目ポイント: map / filter / fold-left などの高階関数が、ブラウザ上の R7RS VM (proteus-vm.wasm) でそのまま動作しています。結果（220）と stdout を確認してください。",
-      "注目ポイント: 無限ループでも最大ステップ数 (Fuel = 200) で安全に停止します。Fuel を 5000 に変えるか、タイムアウト例に切り替えて挙動を比べてみてください。",
-      "注目ポイント: 同じルールを「汎用ライブ評価器」と「事前特化 Wasm」で連続評価し、判定一致 PASS のままサイズ縮小と速度倍率を実測しています。",
-      "注目ポイント: 外部依存ゼロ (0-import) の独立 Wasm ライブラリを実行しています。C / JS 呼び出しタブのヘッダと境界安全性 PASS 表を確認してください。",
-      "注目ポイント: ブラウザ内の proteus-compiler.wasm があなたの Scheme コードをその場で Wasm32 バイナリへコンパイルしています。WAT タブで生成コードを確認し、「Wasm ↓」で保存もできます。",
+      "注目: map / filter / fold-left がブラウザ上の R7RS VM (proteus-vm.wasm) でそのまま動作しています。",
+      "注目: 無限ループも Fuel = 200 で決定論的に停止します。Timeout 例と比較してみてください。",
+      "注目: 汎用評価器と事前特化 Wasm を連続評価し、判定一致 PASS のままサイズ縮小と速度倍率を実測します。",
+      "注目: 外部依存ゼロ (0-import) の独立 Wasm と C99 ABI ヘッダ・境界安全性全 PASS を確認できます。",
+      "注目: proteus-compiler.wasm があなたのコードをその場で Wasm32 へ変換し、WAT 確認・保存できます。",
     ],
-    tips: {
-      actions: "「即時実行」はブラウザ上の VM (proteus-vm.wasm) で高速に実行し、最大ステップ数 (Fuel) が有効です。「Wasm にコンパイル」は内蔵コンパイラ (初回約 8.8 MB 読込) で新しい Wasm32 バイナリを生成し、WAT 確認・ダウンロードできます。",
-      fuel: "VM 実行時の最大ステップ数です。無限ループを確実に停止させます。0 を指定すると無制限になり、代わりにタイムアウトで停止します。",
-      timeout: "Web Worker の強制停止までの時間（ミリ秒）です。超過時は Worker を安全に破棄・再起動してブラウザのフリーズを防ぎます。",
-      imports: "この Wasm バイナリがホスト環境（JS / OS）から必要とする関数の数です。0 件なら外部ランタイム不要でどこでも単体動作します。",
-    },
-    tipAria: {
-      actions: "実行モードの違いの説明",
-      fuel: "最大ステップ数の説明",
-      timeout: "タイムアウトの説明",
-      imports: "外部依存の説明",
-    },
     tabGuides: {
-      wat: "WAT は Wasm バイナリを人間が読めるテキスト形式にしたものです。関数ジャンプや検索で生成ロジックを確認でき、「Wasm ↓」で保存できます。",
-      lir: "ソースコードを最適化・特化した中間表現（LIR）や PEG 文法・残余コードを表示しています。不要な抽象化が削ぎ落とされる過程が見られます。",
-      abi: "生成された Wasm を C や JavaScript から呼び出すためのヘッダ定義・最小コード例です。そのままプロジェクトへ組み込めます。",
-      info: "バイナリサイズ・外部依存（imports）・公開関数（exports）の一覧です。0-import なら外部依存なしで動作します。",
+      watVm: (sz) => `表示中: VM 本体 (${sz} 構造サマリー)。「Wasm 生成」であなたのコード専用 WAT へ置換されます。`,
+      watLive: (sz) => `表示中: ライブ生成 Wasm（このコード専用 · ${sz}）。「Wasm ↓」でそのまま保存できます。`,
+      watPreset: (sz) => `WAT は Wasm のテキスト表現です（${sz}）。関数ジャンプ・検索・「Wasm ↓」で検証できます。`,
+      watCta: "⚙ このコード専用 WAT を生成",
+      lir: "LIR (低レベル最適化IR) と PEG 文法・残余コードを表示。抽象化が削ぎ落とされる過程を確認できます。",
+      abi: "生成 Wasm を C / JavaScript から呼び出す自動生成ヘッダと最小ホストコード例です。",
+      info: "バイナリサイズ・外部依存 (imports)・公開関数 (exports) の概要です。0-import は単体動作可能。",
     },
     snippetHints: {
-      scheme: {
-        point: "ポイント: ブラウザ内の R7RS Scheme VM 上でコードを実行できます。",
-        next: "別のスニペットを選ぶか、コードを書き換えて「Wasm にコンパイル」も試してみましょう。",
+      scheme_vm_done: {
+        point: "次の一手 ①:",
+        next: "このコードをブラウザ内コンパイラで専用 Wasm32 へライブ変換",
+        ctaLabel: "⚙ Wasm 生成を試す",
+        ctaAction: "compile",
       },
-      mini_rules: {
-        point: "ポイント: 標準ルールは事前特化済みの専用 Wasm で高速動作します。",
-        next: "下の status / latency などの値を変えて判定（ALLOW / DROP / ALERT）を試すか、ルール文自体を編集してみてください。",
+      scheme_compiled: {
+        point: "次の一手 ②:",
+        next: "DSL の Tower Collapse (85KB→6.7KB) 速度対決を体験",
+        ctaLabel: "🚀 Direct Cogen 対決へ",
+        ctaAction: "bench",
+      },
+      mini_rules_benched: {
+        point: "次の一手 ③:",
+        next: "外部依存ゼロ (0-import) の独立 Wasm と C99 ABI を確認",
+        ctaLabel: "🔒 0-import 出力へ",
+        ctaAction: "standalone",
       },
       mini_rules_edited: {
-        point: "ルールが編集されたため汎用ライブ評価器に切り替わりました。",
-        next: "右のボタンで書き換えたルール専用の超小型 Wasm をその場で生成できます。",
-        ctaLabel: "Wasm にコンパイルして特化する",
+        point: "編集済:",
+        next: "汎用ライブ評価器で実行中。専用 Wasm に特化できます。",
+        ctaLabel: "⚙ Wasm に特化する",
+        ctaAction: "compile",
+      },
+      scheme: {
+        point: "Tip:",
+        next: "左のサンプルを選ぶか書き換えて「Wasm 生成」を試しましょう。",
+      },
+      mini_rules: {
+        point: "Tip:",
+        next: "下の入力値やルール文を変えて、上段の「⚡ 速度・サイズ比較」も実行してみてください。",
       },
       discount: {
-        point: "ポイント: 外部依存ゼロ (0-import) の独立 Wasm ライブラリを実行中です。",
-        next: "tier / amount / payload を変えて再実行し、下の安全性チェックがすべて PASS することを確認してください。",
+        point: "Tip:",
+        next: "tier / amount / payload を変え、右の安全性チェック全 PASS を確認してください。",
       },
-      add: {
-        point: "ポイント: 最小の式評価。まず起動と応答速度を確かめられます。",
-        next: "「Wasm にコンパイル」を押して、生成される最小 Wasm のサイズと WAT を確認してみましょう。",
-      },
-      fib: {
-        point: "ポイント: 再帰関数と標準出力（display / newline）の基本例です。",
-        next: "(fib 10) を (fib 15) に変えて実行するか、「Wasm にコンパイル」でネイティブ Wasm 化を試してみてください。",
-      },
-      closure: {
-        point: "ポイント: 自由変数 k を捕捉するクロージャ（make-adder）の例です。",
-        next: "「Wasm にコンパイル」でクロージャがどのように Wasm 関数と環境データへ変換されるか WAT タブで見てみましょう。",
-      },
-      hof: {
-        point: "ポイント: filter / map / fold-left を組み合わせた関数型パイプラインです。",
-        next: "条件を even? から odd? に変えて結果（合計値）の変化を試してみましょう。",
-      },
-      qsort: {
-        point: "ポイント: リスト再帰と filter / append によるクイックソートです。",
-        next: "data のリストに好きな数値を追加してソート結果を確かめてみてください。",
-      },
-      tak: {
-        point: "ポイント: 大量の再帰呼び出しでコピー GC（ガベージコレクション）を鍛える竹内関数です。",
-        next: "tak(12, 6, 0) の引数を少し変えて実行時間の変化を観察してみましょう。",
-      },
-      macro: {
-        point: "ポイント: R7RS の衛生的マクロ（syntax-rules）で独自制御構文 my-when と swap! を定義しています。",
-        next: "新しいマクロ（例: unless）を追加して試してみてください。",
-      },
-      library: {
-        point: "ポイント: define-library と import によるモジュール分離をブラウザ単体で実行しています。",
-        next: "export に新しい計算関数を追加して呼び出してみましょう。",
-      },
-      tower: {
-        point: "ポイント: 任意精度整数（50!）と正確な有理数（1/3 + 1/6 = 1/2）を扱えます。",
-        next: "(fact 50) を (fact 100) に変えて桁数あふれゼロを確認してみましょう。",
-      },
-      guard: {
-        point: "ポイント: guard / raise による構造化例外処理と values / call-with-values の多値返却です。",
-        next: "(div-pair 10 0) の引数を変えて正常経路と例外経路の両方を試してみてください。",
-      },
-      "loop-fuel": {
-        point: "ポイント: 無限ループでも最大ステップ数 (Fuel = 200) により決定論的に停止します。",
-        next: "Fuel を 5000 に増やして再実行し、ステップ上限で確実に守られることを確かめましょう。",
-      },
-      "loop-timeout": {
-        point: "ポイント: Fuel = 0（無制限）の無限ループを Web Worker タイムアウトで強制終了・安全再起動します。",
-        next: "タイムアウト時間 (ms) を変えて再実行してみてください。",
-      },
-      "mr-alert": {
-        point: "ポイント: 5xx かつ高遅延のため ALERT (2) と判定される標準ケースです。",
-        next: "下のベンチマークで汎用評価器との速度差も計測してみましょう。",
-      },
-      "mr-drop": {
-        point: "ポイント: 外部からの SSH（port=22）アクセスのため DROP (1) と判定されます。",
-        next: "is_external を 0（内部通信）に変えて ALLOW へ切り替わるか試してみてください。",
-      },
-      "mr-allow": {
-        point: "ポイント: 正常応答・低遅延・内部通信のため ALLOW (0) と判定されます。",
-        next: "status を 503、latency を 250 に上げて ALERT になるか確認してみましょう。",
-      },
+      add: { point: "最小式:", next: "「Wasm 生成」で最小 Wasm サイズと WAT を確認できます。" },
+      fib: { point: "再帰:", next: "(fib 15) に変えて実行するか「Wasm 生成」を試してください。" },
+      closure: { point: "クロージャ:", next: "「Wasm 生成」で自由変数の変換先を WAT で確認できます。" },
+      hof: { point: "高階関数:", next: "even? を odd? に変えて合計値の変化を試してください。" },
+      qsort: { point: "ソート:", next: "data リストに数値を追加して結果を確かめてください。" },
+      tak: { point: "GC 負荷:", next: "竹内関数の引数を変えて実行時間の変化を観察してください。" },
+      macro: { point: "マクロ:", next: "syntax-rules で unless などの新構文を追加してみてください。" },
+      library: { point: "モジュール:", next: "define-library の export に関数を追加してみましょう。" },
+      tower: { point: "数値タワー:", next: "(fact 100) に変えて任意精度計算を確認できます。" },
+      guard: { point: "例外/多値:", next: "div-pair の第 2 引数を変えて正常・例外両経路を試せます。" },
+      "loop-fuel": { point: "Fuel 隔離:", next: "左パネルまたはフッターから Fuel を変えて再実行できます。" },
+      "loop-timeout": { point: "Timeout:", next: "Fuel=0 でも Worker タイムアウトで安全停止・再起動します。" },
+      "mr-alert": { point: "ALERT (2):", next: "5xx かつ高遅延。右上の「⚡ 速度・サイズ比較」で差を計測できます。" },
+      "mr-drop": { point: "DROP (1):", next: "is_external を 0 にすると ALLOW (0) へ変わります。" },
+      "mr-allow": { point: "ALLOW (0):", next: "status を 503・latency を 250 にすると ALERT になります。" },
       "mr-live": {
-        point: "ルールが編集されたため汎用ライブ評価器に切り替わりました。",
-        next: "右のボタンで書き換えたルール専用の超小型 Wasm をその場で生成できます。",
-        ctaLabel: "Wasm にコンパイルして特化する",
+        point: "編集済:",
+        next: "汎用ライブ評価器で実行中。専用 Wasm に特化できます。",
+        ctaLabel: "⚙ Wasm に特化する",
+        ctaAction: "compile",
       },
-      "dc-gold": {
-        point: "ポイント: Gold 会員（tier=2）は 20% 割引（1000 → 800）になります。",
-        next: "下の安全性チェック（NULL・バッファ不足・Fuel 超過・外部依存ゼロ）が全 PASS かも確認してください。",
-      },
-      "dc-silver": {
-        point: "ポイント: Silver 会員（tier=1）は 10% 割引（1000 → 900）になります。",
-        next: "amount を変えたり payload 文字列を書き換えてチェックサムの変化を見てみましょう。",
-      },
-      "dc-regular": {
-        point: "ポイント: 通常会員（tier=0）は割引なし（1000 → 1000）になります。",
-        next: "「C / JS 呼び出し」タブで自動生成された C99 ABI ヘッダと最小 JS コードを確認できます。",
-      },
+      "dc-gold": { point: "Gold:", next: "20% 割引 (1000→800)。安全性検査 4 件 PASS を確認してください。" },
+      "dc-silver": { point: "Silver:", next: "10% 割引 (1000→900)。payload を変えてチェックサムも確認。" },
+      "dc-regular": { point: "Regular:", next: "割引なし (1000→1000)。「C / JS 連携」タブで ABI を確認。" },
     },
-    glossaryTitle: "ミニ用語集（WebAssembly / Proteus の基本概念）",
-    glossary: [
-      {
-        term: "WebAssembly (Wasm) / WAT",
-        desc: "ブラウザやエッジ環境で高速・安全に動くバイナリ形式（Wasm）と、それを人間が読めるようにしたテキスト表現（WAT）です。",
-      },
-      {
-        term: "R7RS Scheme",
-        desc: "標準化された簡潔な Lisp 方言です。衛生的マクロ・多倍長整数・高階関数・モジュール機能を小型の仕様に備えています。",
-      },
-      {
-        term: "PEG / DSL",
-        desc: "PEG（解析表現文法）は曖昧さのない文法定義方式です。これを使って業務ルールなどの特化言語（DSL）を短く記述できます。",
-      },
-      {
-        term: "事前特化コンパイル（第 1 二村射影 / Direct Cogen）",
-        desc: "評価器とルールを事前に組み合わせて最適化し、ルール解析のオーバーヘッドを消去した専用バイナリを直接生成する技術です。",
-      },
-      {
-        term: "LIR（低レベル中間表現）",
-        desc: "ソースコードを最適化し、Wasm や機械語へ変換する直前に使われるコンパクトな中間コードです。",
-      },
-      {
-        term: "0-import / C ABI",
-        desc: "外部関数への依存（imports）がゼロで単体動作する Wasm と、C 言語や他言語から安全に呼べる共通の呼び出し規約（ABI）です。",
-      },
-      {
-        term: "最大ステップ数 (Fuel) サンドボックス",
-        desc: "プログラムが実行できるステップ数に上限を設ける安全機構です。無限ループや過剰なリソース消費を決定論的に防ぎます。",
-      },
-    ],
-    benchTitle: "汎用評価器 vs ルール専用 Wasm 速度比較（二村射影）",
-    benchIters: "反復回数",
+    tips: {
+      toggleLeft: "サンプル・実行制限・ツアーの左パネルを開閉します (Ctrl/⌘+B)。",
+      modeBadge: "現在の実行モードです。トップバーを展開すると切替できます。",
+      valuePill: "サーバー・CDN 不要。Web Worker 隔離内の Wasm32 VM と内蔵コンパイラで動作します（クリックで概要）。",
+      modeScheme: "ブラウザ内 R7RS Scheme VM で実行し、そのまま専用 Wasm32 へライブ生成できます。",
+      modeRules: "PEG + Direct Cogen（第1二村射影）で汎用評価器 85KB → 専用 Wasm 6.7KB へ高速化します。",
+      modeStandalone: "外部依存ゼロ (0-import) の独立 Wasm と自動生成 C99 ABI・境界安全性テストを試します。",
+      runBtn: "ブラウザ内 VM (proteus-vm.wasm) で高速実行します。Fuel 上限が有効 (Ctrl/⌘+Enter)。",
+      compileBtn: "内蔵コンパイラ（初回 ~8.8 MB 読込・以降キャッシュ）で専用 Wasm32 を生成 (Ctrl/⌘+Shift+Enter)。",
+      cancelBtn: "実行中・コンパイル中の Web Worker を安全に中断・再起動します。",
+      badgeStatus: "現在の Worker 実行状態（待機中 / 実行中 / OK / エラー）です。",
+      badgeElapsed: "直近の実行時間（コンパイル時は生成時間と実行時間）を表示します。",
+      tourLaunch: "3 分で 4 大価値を体験できるガイド付きツアーを左パネルで開きます。",
+      resetBtn: "現在のモードのソースコードと入力値を初期状態へ戻します。",
+      shareBtn: "現在のモード・コード・入力値・Fuel を URL ハッシュに格納しリンクをコピーします。",
+      toggleRight: "実行結果と成果物インスペクタの右パネルを開閉します (Ctrl/⌘+Alt+J)。",
+      toggleFocus: "上下・左右のパネルを閉じエディタに集中します。再クリックで直前状態へ復元 (Ctrl/⌘+Alt+Z)。",
+      toggleTop: "横トップメニューをスリム表示に折りたたみます (Ctrl/⌘+Alt+T)。",
+      enginePill: "現在のバックエンド種別（R7RS VM / 事前特化 / 汎用評価器 / ライブ生成 / 0-import）です。",
+      restoreCanonical: "編集したルールを標準ルールに戻し、事前特化済み専用 Wasm に切り替えます。",
+      fuelInput: "VM 実行時の最大ステップ数。無限ループを決定論的に停止します（0 = 無制限）。",
+      timeoutInput: "Web Worker を強制停止・再起動する制限時間 (500〜10,000 ms) です。",
+      fuelPreset200: "Fuel を 200 に設定し、無限ループが即座に停止する挙動を確認できます。",
+      fuelPreset10k: "通常の小〜中規模 Scheme 評価に適したステップ上限 (10,000) です。",
+      fuelPreset100k: "再帰や GC 負荷テスト向けの標準上限 (100,000) です。",
+      fuelPresetInf: "Fuel 上限を解除 (0 = 無制限) し、代わりに Timeout で安全停止させます。",
+      tourStep1: "高階関数 (map / filter / fold-left) を R7RS VM で実行します。",
+      tourStep2: "無限ループを Fuel = 200 で決定論的に停止する隔離機能を体験します。",
+      tourStep3: "汎用評価器 vs 事前特化 Wasm の速度・サイズ比較ベンチを実行します。",
+      tourStep4: "0-import 独立 Wasm ライブラリと C99 ABI・境界安全性表を確認します。",
+      tourStep5: "ブラウザ内コンパイラでクロージャを Wasm32 へライブ変換します。",
+      copyCli: "同じ処理をローカル CLI で再現するコマンドをコピーします。",
+      copySource: "現在のソースコードをクリップボードへコピーします。",
+      shareDismiss: "共有リンク復元通知バーを閉じます。",
+      tryCta: "表示中の次ステップ（ライブ Wasm 生成 / 速度比較 / 0-import 確認）を実行します。",
+      cursorPos: "エディタ上の現在カーソル位置（行, 列）です。",
+      parenStatus: "括弧の対応チェック結果。エラー時はクリックで該当行へジャンプします。",
+      ruleStatus: "HTTP ステータスコード (例: 200 / 503) を指定してルール判定します。",
+      ruleLatency: "応答レイテンシ (ms) を指定してルール判定します。",
+      rulePort: "宛先ポート番号 (例: 22 / 80 / 443) を指定します。",
+      ruleExt: "外部通信フラグ (1 = true / 0 = false) を指定します。",
+      dcTier: "会員ランク (2 = Gold 20%引 / 1 = Silver 10%引 / 0 = 通常) を選びます。",
+      dcAmount: "割引計算の対象金額（整数）を入力します。",
+      dcPayload: "bytes-slice チェックサム・エコー検査へ渡す文字列です。",
+      rawInput: "全引数をテキスト形式で直接編集できます（構造化フォームと双方向同期）。",
+      viewOutput: "stdout・戻り値・エラー修復・境界安全性テーブルを表示します。",
+      viewBench: "汎用評価器 (85.2 KB) と専用 Wasm (6.7 KB) のサイズ・速度を対決計測します。",
+      dirtyPill: "前回実行後にソースが編集されています。実行または生成で最新結果に更新されます。",
+      splitToggle: "右パネルの上下比率（標準 42/58 → 出力拡大 → インスペクタ拡大）を切り替えます。",
+      fallbackVm: "Wasm 生成が失敗したため、同じコードを R7RS VM で実行して確認します。",
+      recoverFuel: "Fuel 上限を 100,000 に引き上げて同じコードをすぐ再実行します。",
+      benchIters: "ベンチマークで各 Wasm を反復評価する回数を選びます。",
+      benchRun: "Web Worker 上で汎用評価器と専用 Wasm の判定一致・速度倍率を計測します。",
+      tabWat: "Wasm バイナリの人間可読テキスト形式 (WAT) を表示・検索・保存します。",
+      tabLir: "最適化前後の低レベル中間表現 (LIR) や PEG 文法・残余コードを表示します。",
+      tabAbi: "生成 Wasm を C / JavaScript から呼ぶ C99 ヘッダと最小ホストコード例です。",
+      tabInfo: "バイナリサイズ・外部依存 (imports)・公開関数 (exports) のサマリーです。",
+      watGuideCta: "VM 本体ではなく、あなたのコード専用の Wasm/WAT をその場で生成します。",
+      watFunc: "WAT 内の関数定義 (func) の先頭行へ即座にジャンプします。",
+      watFilter: "キーワードで WAT 行をリアルタイム検索（最大 500 行）します。",
+      watToggleFull: "高速な省略表示と WAT 全文表示を切り替えます。",
+      copyWat: "現在読み込まれている WAT テキスト全体をコピーします。",
+      dlWat: "現在の WAT テキストファイルをダウンロードします。",
+      dlWasm: "現在の Wasm32 バイナリ（生成直後ならライブ版）を保存します。",
+      copyLir: "LIR / 残余コードプレビューをコピーします。",
+      copyAbi: "C99 ABI ヘッダと JS ホストコード例をコピーします。",
+      limitsJump: "現在の制限値です。クリックで左パネルを開き Fuel 設定欄へ移動します。",
+      badgeBytes: "現在選択・生成中の Wasm32 バイナリサイズです。",
+      badgeImports: "ホストから必要な外部関数数。0 件なら外部ランタイム不要で単体動作します。",
+      pipe1: "ソースエディタへフォーカスします。",
+      pipe2: "LIR / 最適化IR タブを開きます。",
+      pipe3: "WAT プレビュータブを開きます。",
+      pipe4: "C / JS 連携 (ABI) タブを開きます。",
+      snip_add: "最小式 (+ 1 1)。起動とライブ Wasm 最小サイズの確認に。",
+      snip_fib: "再帰フィボナッチ数列と標準出力 (display) の基本例。",
+      snip_closure: "自由変数 k を捕捉するレキシカルクロージャの例。",
+      snip_hof: "filter / map / fold-left の関数型パイプライン例。",
+      snip_qsort: "リスト再帰によるクイックソート実装例。",
+      snip_tak: "大量再帰でコピー GC を鍛える竹内関数ベンチ。",
+      snip_macro: "syntax-rules による衛生的マクロ定義例。",
+      snip_library: "define-library / import によるモジュール分離例。",
+      snip_tower: "多倍長整数 (50!) と正確な有理数 (1/3 + 1/6) の例。",
+      snip_guard: "guard / raise 例外処理と values 多値返却の例。",
+      "snip_loop-fuel": "無限ループが Fuel = 200 で決定論的に停止する例。",
+      "snip_loop-timeout": "Fuel = 0 無制限ループを Timeout で強制停止する例。",
+      "snip_mr-alert": "5xx かつ高遅延のため ALERT (2) と判定される標準例。",
+      "snip_mr-drop": "外部 SSH (port=22) のため DROP (1) と判定される例。",
+      "snip_mr-allow": "正常な内部通信のため ALLOW (0) と判定される例。",
+      "snip_mr-live": "改変ルールで汎用ライブ評価器・特化生成を試す例。",
+      "snip_dc-gold": "Gold 会員 (tier=2, 20% 引) と境界安全性検査。",
+      "snip_dc-silver": "Silver 会員 (tier=1, 10% 引) の計算例。",
+      "snip_dc-regular": "通常会員 (tier=0, 割引なし) の計算例。",
+    },
+    benchTitle: "汎用評価器 vs 専用 Wasm 速度比較",
+    benchIters: "反復",
     benchRun: "対決実行",
     benchSizeLbl: "Wasm32 バイナリサイズ比較（小さいほど優秀）",
     benchTimeLbl: "実行時間比較（短いほど高速）",
-    benchHint: "同じルールを汎用評価器と事前特化（二村射影）済み専用 Wasm で連続評価してサイズ・速度を比較します。",
-    benchRunning: "Web Worker 上でベンチマーク計測中...",
+    benchHint: "同じルールを汎用評価器 (85.2 KB) と事前特化 Wasm (6.7 KB) で連続評価します。",
+    benchRunning: "Web Worker 上で計測中...",
     benchSummary: (iters, sizeRatio, speedup) =>
-      `${iters.toLocaleString()} 回評価: サイズ ${sizeRatio}× 小型化 · 速度 ${speedup}× 高速化`,
+      `${iters.toLocaleString()} 回: サイズ ${sizeRatio}× 小型化 · 速度 ${speedup}× 高速化`,
     benchParityPass: "判定一致 PASS",
     benchParityFail: "判定不一致 FAIL",
-    cliTitle: "ローカル CLI で再現する（proteus コマンド）",
-    watAllOption: "関数ジャンプ (先頭)",
+    cliTitle: "ローカル CLI で再現する",
+    watAllOption: "関数ジャンプ",
     watFilterPlaceholder: "WAT 検索...",
-    watShowFull: "全文表示",
-    watShowWindow: "省略表示",
-    watMetaWindow: (shown, total) => `表示中: 先頭 ${shown.toLocaleString()} / ${total.toLocaleString()} 行 (UI 保護のため省略)`,
-    watMetaFunc: (start, end, total, label) => `表示中: ${label} — Ln ${start}–${end} / ${total.toLocaleString()} 行`,
-    watMetaFilter: (matched, shown, total, q) => `フィルタ "${q}": ${matched.toLocaleString()} 行一致 (${shown.toLocaleString()} / ${total.toLocaleString()} 行表示)`,
-    watMetaFull: (total) => `表示中: 全 ${total.toLocaleString()} 行`,
+    watShowFull: "全文",
+    watShowWindow: "省略",
+    watMetaWindow: (shown, total) => `先頭 ${shown.toLocaleString()} / ${total.toLocaleString()} 行 (高速表示)`,
+    watMetaFunc: (start, end, total, label) => `${label} — Ln ${start}–${end} / ${total.toLocaleString()} 行`,
+    watMetaFilter: (matched, shown, total, q) => `"${q}": ${matched.toLocaleString()} 件 (${shown.toLocaleString()} / ${total.toLocaleString()} 行)`,
+    watMetaFull: (total) => `全 ${total.toLocaleString()} 行`,
     boundsTitle: "境界・サンドボックス検査",
     thCheck: "検査項目",
     thActual: "実測値",
@@ -414,18 +482,18 @@ const I18N = {
     verdictPrefix: "判定:",
     snippets: {
       scheme: [
-        { id: "add", label: "(+ 1 1)" },
-        { id: "fib", label: "fib(10)" },
-        { id: "closure", label: "クロージャ" },
-        { id: "hof", label: "高階関数 (map/filter/fold)" },
-        { id: "qsort", label: "クイックソート" },
-        { id: "tak", label: "竹内関数 (再帰・GC負荷)" },
-        { id: "macro", label: "衛生的マクロ (syntax-rules)" },
-        { id: "library", label: "モジュール定義 (define-library)" },
-        { id: "tower", label: "多倍長整数・分数 (50!)" },
-        { id: "guard", label: "例外処理と多値 (guard/values)" },
-        { id: "loop-fuel", label: "無限ループ (ステップ上限)" },
-        { id: "loop-timeout", label: "無限ループ (タイムアウト)" },
+        { id: "add", label: "(+ 1 1)", cat: "basics" },
+        { id: "fib", label: "fib(10)", cat: "basics" },
+        { id: "closure", label: "クロージャ", cat: "basics" },
+        { id: "hof", label: "高階関数 (map/filter/fold)", cat: "algo" },
+        { id: "qsort", label: "クイックソート", cat: "algo" },
+        { id: "tak", label: "竹内関数 (GC負荷)", cat: "algo" },
+        { id: "macro", label: "衛生的マクロ (syntax-rules)", cat: "lang" },
+        { id: "library", label: "モジュール (define-library)", cat: "lang" },
+        { id: "tower", label: "多倍長整数・分数 (50!)", cat: "lang" },
+        { id: "guard", label: "例外と多値 (guard/values)", cat: "lang" },
+        { id: "loop-fuel", label: "無限ループ (Fuel上限)", cat: "sandbox" },
+        { id: "loop-timeout", label: "無限ループ (Timeout)", cat: "sandbox" },
       ],
       mini_rules: [
         { id: "mr-alert", label: "ALERT (503 / 250ms)" },
@@ -446,13 +514,37 @@ const I18N = {
     compiling: "Compiling...",
     cancelled: "Cancelled",
     cancelledNote: "Execution cancelled (Web Worker safely restarted).",
-    dirtyPill: "Edited (not run)",
+    dirtyPill: "Edited",
+    runBtn: "▶ Run VM",
+    compileBtn: "⚙ Compile → Wasm",
     cancelBtn: "Cancel",
-    limitsSummary: (fuel, timeoutMs) => {
+    valuePill: "⚡ In-Browser Wasm32 · Zero Server",
+    tourLaunch: "🧭 3-Min Tour",
+    leftTitle: "Examples & Settings",
+    snippetsTitle: "Examples",
+    limitsTitle: "Sandbox Limits",
+    fuelLabel: "Fuel (Step Limit)",
+    timeoutLabel: "Timeout (ms)",
+    limitsHelp: "Infinite loops halt via Fuel or Timeout (0 = unlimited steps).",
+    limitsJump: (fuel, timeoutMs) => {
       const f = fuel === 0 ? "∞" : (fuel >= 1000 ? `${Math.round(fuel / 100) / 10}k` : String(fuel));
-      return `Limits: Fuel ${f} · ${(timeoutMs / 1000).toFixed(1)}s`;
+      return `Fuel ${f} · ${(timeoutMs / 1000).toFixed(1)}s`;
     },
-    snippetMorePlaceholder: "More examples...",
+    toggleLeftLabel: "☰ Examples",
+    toggleRightLabel: "Output",
+    toggleFocusEnter: "Focus",
+    toggleFocusExit: "Exit Focus",
+    viewOutput: "Output",
+    viewBench: "⚡ Speed & Size",
+    modeLabelsShort: {
+      scheme: "R7RS Scheme",
+      mini_rules: "Rule DSL · Cogen",
+      discount: "0-Import Lib",
+    },
+    starterComment: [
+      ";; Proteus Browser Playground — 100% In-Browser Wasm32 (Zero Server, Web Worker Sandbox)",
+      ";; [Run VM] executes in R7RS VM / [Compile -> Wasm] builds a dedicated Wasm32 binary live",
+    ].join("\n"),
     snippetCategories: {
       basics: "Basics",
       algo: "Algorithms & GC",
@@ -460,19 +552,19 @@ const I18N = {
       sandbox: "Safety & Limits",
     },
     shortcutHint: (isMac) => (isMac
-      ? "⌘+Enter run · ⌘+Shift+Enter compile · Tab indent"
-      : "Ctrl+Enter run · Ctrl+Shift+Enter compile · Tab indent"),
+      ? "⌘+Enter run · ⌘+Shift+Enter compile · ⌘+B left"
+      : "Ctrl+Enter run · Ctrl+Shift+Enter compile · Ctrl+B left"),
     rawInputSummary: "Advanced: Edit raw argument text",
     progressText: (msg) => {
       const asset = msg.asset || "Wasm";
       if (msg.stage === "downloading") {
         const sz = msg.bytes > 0 ? ` (${(msg.bytes / 1048576).toFixed(1)} MB)` : "";
-        return `Downloading ${asset}${sz} — cached locally after the first load...`;
+        return `Downloading ${asset}${sz} — cached locally after first load...`;
       }
       if (msg.stage === "compiling") {
         return `Compiling / preparing ${asset}...`;
       }
-      return `Running ${asset} inside Web Worker sandbox...`;
+      return `Running ${asset} in Web Worker sandbox...`;
     },
     fuelRecoverNote: "Execution hit the Step Limit (Fuel).",
     fuelRecoverBtn: "Raise Fuel to 100,000 & re-run",
@@ -484,7 +576,6 @@ const I18N = {
       sandbox: "Sandbox Memory",
     },
     infoProtocolTitle: "Developer details (internal Worker protocol & raw list)",
-    compileBtn: "Compile → Wasm",
     ok: "OK",
     error: "Error",
     timeout: "Timeout",
@@ -495,29 +586,29 @@ const I18N = {
     copied: "Copied",
     copyUnavailable: "Unavailable",
     restoreCanonical: "Restore default specialized rule",
-    fallbackVmBtn: "Run in Scheme VM (R7RS)",
-    fallbackVmNote: "Live Wasm compile failed (e.g., Wasm32 MVP unsupported call/cc, syntax, or unbound symbol).",
-    loopFuelNote: "Step Limit (Fuel) applies to VM execution; compiled Wasm execution is bounded by Timeout.",
+    fallbackVmBtn: "Run in Scheme VM",
+    fallbackVmNote: "Live Wasm compile failed (e.g., unsupported MVP syntax or unbound symbol).",
+    loopFuelNote: "Fuel applies to VM execution; compiled Wasm is bounded by Timeout.",
     readOnlyPill: "Read-only",
-    readOnlyBanner: "This preset runs a pre-compiled standalone Wasm32 library (0 imports). Change tier / amount / payload below to test it.",
-    rawInputRules: "Arguments (Raw: status latency port is_external)",
-    rawInputDiscount: "Arguments (Raw: tier=... amount=... payload=...)",
+    readOnlyBanner: "Pre-compiled 0-import Wasm32 library. Adjust inputs below to test.",
+    rawInputRules: "Args (status latency port is_external)",
+    rawInputDiscount: "Args (tier=... amount=... payload=...)",
     parensOk: "Parens: Balanced ✓",
     parensUnclosed: (ch, ln) => `Unclosed '${ch}' (Ln ${ln})`,
     parensUnexpected: (ch, ln) => `Unexpected '${ch}' (Ln ${ln})`,
     parensMismatch: (got, exp, ln) => `Mismatch '${got}' (expected '${exp}', Ln ${ln})`,
     engineLabels: {
       "wasm-js": "VM Mode (R7RS)",
-      specialized: (sz) => (sz ? `Specialized Rule Wasm (${sz})` : "Specialized Rule Wasm"),
+      specialized: (sz) => (sz ? `Specialized Wasm (${sz})` : "Specialized Wasm"),
       live: (sz) => (sz ? `Live Rule Evaluator (${sz})` : "Live Rule Evaluator"),
       compiled: "Live-Compiled Wasm32",
-      "zero-import": "Standalone (0-import C ABI)",
+      "zero-import": "Standalone (0-import)",
     },
     share: "Share",
-    shareCopied: "Link Copied",
-    shareLoaded: "Loaded shared playground state from URL hash.",
-    shareFuelClamped: "Loaded from URL hash (step limit clamped to 1..100,000 for safety).",
-    tourTitle: "3-Minute Guided Tour (Try Next)",
+    shareCopied: "Copied",
+    shareLoaded: "Loaded shared state from URL hash.",
+    shareFuelClamped: "Loaded from URL hash (Fuel clamped to 1..100,000 for safety).",
+    tourTitle: "3-Min Guided Tour",
     tourSteps: [
       "1. Higher-Order Scheme",
       "2. Step Limit / Timeout Sandbox",
@@ -526,177 +617,196 @@ const I18N = {
       "5. Live In-Browser Wasm Compile",
     ],
     tourCallouts: [
-      "What to notice: Higher-order functions (map / filter / fold-left) run directly in the browser's R7RS VM (proteus-vm.wasm). Check result 220 and stdout.",
-      "What to notice: Even an infinite loop halts safely at Step Limit (Fuel = 200). Try raising Fuel to 5000 or switching to the Timeout example.",
-      "What to notice: Evaluates the same rule on the generic evaluator vs pre-specialized Wasm, verifying Verdict Parity PASS alongside binary size and speed ratios.",
-      "What to notice: Runs a standalone 0-import Wasm library. Check the C / JS Host tab for the generated header and the safety checks table below.",
-      "What to notice: proteus-compiler.wasm inside your browser compiled your Scheme code live into Wasm32. Inspect the WAT tab or download via 'Wasm ↓'.",
+      "Notice: Higher-order functions (map / filter / fold-left) run directly in the browser's R7RS VM (proteus-vm.wasm).",
+      "Notice: Infinite loops halt deterministically at Fuel = 200. Compare with the Timeout example.",
+      "Notice: Evaluates the same rule on the generic evaluator vs pre-specialized Wasm, checking Verdict Parity PASS.",
+      "Notice: Standalone 0-import Wasm with generated C99 ABI header and all boundary safety checks PASS.",
+      "Notice: proteus-compiler.wasm compiles your Scheme live into Wasm32 — inspect WAT or download it.",
     ],
-    tips: {
-      actions: "'Run' executes quickly in the browser VM (proteus-vm.wasm) with Step Limit (Fuel). 'Compile → Wasm' uses the built-in compiler (~8.8 MB first load) to emit a brand-new Wasm32 binary you can inspect and download.",
-      fuel: "Maximum execution steps for the VM. Guarantees termination of infinite loops. Set to 0 for unlimited steps (guarded by Timeout instead).",
-      timeout: "Milliseconds before the Web Worker is forcibly terminated and safely restarted to prevent browser freezes.",
-      imports: "Number of external host functions this Wasm binary requires. 0 means completely standalone with zero external runtime.",
-    },
-    tipAria: {
-      actions: "Explain execution modes",
-      fuel: "Explain step limit",
-      timeout: "Explain timeout",
-      imports: "Explain external imports",
-    },
     tabGuides: {
-      wat: "WAT is the human-readable text format of Wasm binary code. Jump to functions, filter lines, or click 'Wasm ↓' to download the binary.",
-      lir: "Shows the lowered/specialized Intermediate Representation (LIR), PEG grammar, and residual code after optimization passes.",
-      abi: "Generated C header and minimal JavaScript host snippet showing how to embed this Wasm module in your own project.",
-      info: "Summary of binary size, external imports, and exported functions. 0 imports means fully standalone execution.",
+      watVm: (sz) => `Showing VM runtime summary (${sz}). Click 'Compile → Wasm' to replace with your code's WAT.`,
+      watLive: (sz) => `Showing live-compiled Wasm (your code · ${sz}). Click 'Wasm ↓' to download.`,
+      watPreset: (sz) => `WAT is human-readable Wasm text (${sz}). Jump to functions, filter, or download.`,
+      watCta: "⚙ Generate WAT for this code",
+      lir: "Lowered/specialized IR (LIR), PEG grammar, and residual code after optimization passes.",
+      abi: "Auto-generated C99 ABI header and minimal JavaScript host snippet for embedding this Wasm.",
+      info: "Summary of binary size, external imports, and exports. 0 imports means fully standalone.",
     },
     snippetHints: {
-      scheme: {
-        point: "Tip: Runs R7RS-small Scheme directly inside the browser VM.",
-        next: "Pick another example or edit the code and try 'Compile → Wasm'.",
+      scheme_vm_done: {
+        point: "Next (1/3):",
+        next: "Live-compile this code into a dedicated Wasm32 binary in-browser",
+        ctaLabel: "⚙ Compile → Wasm",
+        ctaAction: "compile",
       },
-      mini_rules: {
-        point: "Tip: The default rule runs as a pre-specialized, compact Wasm binary.",
-        next: "Tweak status / latency below to test verdicts (ALLOW / DROP / ALERT), or edit the rule expression itself.",
+      scheme_compiled: {
+        point: "Next (2/3):",
+        next: "See Direct Cogen collapse a rule DSL (85KB→6.7KB)",
+        ctaLabel: "🚀 Run Cogen Bench",
+        ctaAction: "bench",
+      },
+      mini_rules_benched: {
+        point: "Next (3/3):",
+        next: "Inspect a standalone 0-import Wasm library & C99 ABI",
+        ctaLabel: "🔒 0-Import Lib",
+        ctaAction: "standalone",
       },
       mini_rules_edited: {
-        point: "Rule edited — switched to the general live evaluator.",
-        next: "Click the button to live-compile a dedicated, tiny Wasm binary for your custom rule.",
-        ctaLabel: "Compile to Specialized Wasm",
+        point: "Edited:",
+        next: "Running on generic live evaluator. Specialize into Wasm now.",
+        ctaLabel: "⚙ Specialize Wasm",
+        ctaAction: "compile",
+      },
+      scheme: {
+        point: "Tip:",
+        next: "Pick an example on the left or edit and click 'Compile → Wasm'.",
+      },
+      mini_rules: {
+        point: "Tip:",
+        next: "Tweak inputs or rule code, then run '⚡ Speed & Size' in the right pane.",
       },
       discount: {
-        point: "Tip: Runs a standalone Wasm library with 0 external imports.",
+        point: "Tip:",
         next: "Change tier / amount / payload and verify all safety checks stay PASS.",
       },
-      add: {
-        point: "Tip: Minimal expression to check startup and response speed.",
-        next: "Click 'Compile → Wasm' to inspect the smallest generated Wasm and WAT.",
-      },
-      fib: {
-        point: "Tip: Classic recursive function with stdout (display / newline).",
-        next: "Try changing (fib 10) to (fib 15) or compiling it live to Wasm.",
-      },
-      closure: {
-        point: "Tip: Lexical closure (make-adder) capturing variable k.",
-        next: "Click 'Compile → Wasm' and inspect how closures lower in the WAT tab.",
-      },
-      hof: {
-        point: "Tip: Functional pipeline combining filter, map, and fold-left.",
-        next: "Change even? to odd? and observe how the final sum changes.",
-      },
-      qsort: {
-        point: "Tip: Quicksort implemented with list recursion, filter, and append.",
-        next: "Add more numbers to data and re-run to verify sorting.",
-      },
-      tak: {
-        point: "Tip: Takeuchi recursion stressing the copying GC under heavy calls.",
-        next: "Adjust the arguments to tak slightly and watch the elapsed time.",
-      },
-      macro: {
-        point: "Tip: R7RS hygienic macros (syntax-rules) defining my-when and swap!.",
-        next: "Try adding your own macro such as unless.",
-      },
-      library: {
-        point: "Tip: Module isolation via define-library and import inside the browser.",
-        next: "Export another helper function and call it from the main expression.",
-      },
-      tower: {
-        point: "Tip: Arbitrary-precision integers (50!) and exact rationals (1/3 + 1/6 = 1/2).",
-        next: "Change (fact 50) to (fact 100) to see exact arithmetic with zero overflow.",
-      },
-      guard: {
-        point: "Tip: Structured exceptions (guard / raise) and multiple return values (values).",
-        next: "Change (div-pair 10 0) to test both the normal and exception paths.",
-      },
-      "loop-fuel": {
-        point: "Tip: Infinite loop deterministically halted by Step Limit (Fuel = 200).",
-        next: "Try raising Fuel to 5000 and re-run to observe deterministic bounding.",
-      },
-      "loop-timeout": {
-        point: "Tip: With Fuel = 0 (unlimited), the Web Worker timeout safely stops and restarts the worker.",
-        next: "Change Timeout (ms) and re-run to see the safeguard in action.",
-      },
-      "mr-alert": {
-        point: "Tip: 5xx status with high latency triggers ALERT (2).",
-        next: "Run the benchmark card below to compare generic vs specialized speed.",
-      },
-      "mr-drop": {
-        point: "Tip: External SSH access (port=22) triggers DROP (1).",
-        next: "Switch is_external to 0 (internal) to see it become ALLOW.",
-      },
-      "mr-allow": {
-        point: "Tip: Healthy internal traffic results in ALLOW (0).",
-        next: "Set status to 503 and latency to 250 to trigger ALERT.",
-      },
+      add: { point: "Minimal:", next: "Click 'Compile → Wasm' to inspect the smallest generated Wasm." },
+      fib: { point: "Recursion:", next: "Try (fib 15) or click 'Compile → Wasm'." },
+      closure: { point: "Closure:", next: "Compile to Wasm and see how captured variables lower in WAT." },
+      hof: { point: "HOF:", next: "Change even? to odd? and observe the updated sum." },
+      qsort: { point: "Quicksort:", next: "Add numbers to data and re-run to verify sorting." },
+      tak: { point: "GC Stress:", next: "Adjust tak arguments and watch elapsed time." },
+      macro: { point: "Macro:", next: "Try adding your own hygienic macro like unless." },
+      library: { point: "Module:", next: "Export another helper from define-library." },
+      tower: { point: "Numerics:", next: "Try (fact 100) for exact arbitrary-precision arithmetic." },
+      guard: { point: "Exceptions:", next: "Change div-pair's divisor to test normal and error paths." },
+      "loop-fuel": { point: "Fuel Cap:", next: "Adjust Fuel in the left panel or footer bar and re-run." },
+      "loop-timeout": { point: "Timeout:", next: "With Fuel=0, the Worker timeout safely halts and restarts." },
+      "mr-alert": { point: "ALERT (2):", next: "5xx + high latency. Run '⚡ Speed & Size' to compare speed." },
+      "mr-drop": { point: "DROP (1):", next: "Switch is_external to 0 to see ALLOW (0)." },
+      "mr-allow": { point: "ALLOW (0):", next: "Set status 503 and latency 250 to trigger ALERT." },
       "mr-live": {
-        point: "Rule edited — switched to the general live evaluator.",
-        next: "Click the button to live-compile a dedicated, tiny Wasm binary for your custom rule.",
-        ctaLabel: "Compile to Specialized Wasm",
+        point: "Edited:",
+        next: "Running on generic live evaluator. Specialize into Wasm now.",
+        ctaLabel: "⚙ Specialize Wasm",
+        ctaAction: "compile",
       },
-      "dc-gold": {
-        point: "Tip: Gold tier (2) applies a 20% discount (1000 → 800).",
-        next: "Verify all 4 safety checks (NULL, buffer-too-small, fuel, 0 imports) remain PASS.",
-      },
-      "dc-silver": {
-        point: "Tip: Silver tier (1) applies a 10% discount (1000 → 900).",
-        next: "Modify amount or payload to watch the discounted price and checksum update.",
-      },
-      "dc-regular": {
-        point: "Tip: Regular tier (0) applies no discount (1000 → 1000).",
-        next: "Open the 'C / JS Host' tab to inspect the generated C99 header and JS snippet.",
-      },
+      "dc-gold": { point: "Gold:", next: "20% off (1000→800). Verify all 4 safety checks stay PASS." },
+      "dc-silver": { point: "Silver:", next: "10% off (1000→900). Change payload to check checksum." },
+      "dc-regular": { point: "Regular:", next: "No discount (1000→1000). Check 'C / JS' tab for ABI." },
     },
-    glossaryTitle: "Mini Glossary (WebAssembly & Proteus Concepts)",
-    glossary: [
-      {
-        term: "WebAssembly (Wasm) / WAT",
-        desc: "Fast, sandboxed binary format (Wasm) for browsers/edge runtimes, and its human-readable text form (WAT).",
-      },
-      {
-        term: "R7RS Scheme",
-        desc: "Standardized minimalist Lisp dialect offering hygienic macros, bignums, higher-order functions, and modules.",
-      },
-      {
-        term: "PEG / DSL",
-        desc: "Parsing Expression Grammar (PEG) enables unambiguous grammars for defining concise domain-specific rule languages (DSLs).",
-      },
-      {
-        term: "Pre-Specialization (1st Futamura Projection / Direct Cogen)",
-        desc: "Combines an evaluator and a rule ahead of time to eliminate interpreter overhead and emit a tiny specialized binary.",
-      },
-      {
-        term: "LIR (Low-Level IR)",
-        desc: "Compact intermediate code produced by optimization passes right before lowering to Wasm or machine code.",
-      },
-      {
-        term: "0-import / C ABI",
-        desc: "Standalone Wasm needing zero external host imports, paired with a standard C calling interface (ABI) for safe embedding.",
-      },
-      {
-        term: "Step Limit (Fuel) Sandbox",
-        desc: "Deterministic execution cap preventing infinite loops and runaway resource consumption.",
-      },
-    ],
-    benchTitle: "Generic Evaluator vs Specialized Wasm Benchmark (1st Futamura)",
-    benchIters: "Iterations",
-    benchRun: "Run Benchmark",
+    tips: {
+      toggleLeft: "Toggle left panel with examples, limits, and tour (Ctrl/⌘+B).",
+      modeBadge: "Active mode. Expand the top bar to switch modes.",
+      valuePill: "Zero server or CDN. Runs in-browser Wasm32 VM & self-hosted compiler in a Web Worker (click for summary).",
+      modeScheme: "Run R7RS Scheme in the browser VM and live-compile to dedicated Wasm32.",
+      modeRules: "PEG + Direct Cogen (1st Futamura) collapses 85KB evaluator into 6.7KB Wasm.",
+      modeStandalone: "Test a 0-import standalone Wasm library with C99 ABI and safety checks.",
+      runBtn: "Execute fast in browser VM (proteus-vm.wasm) with Fuel limit (Ctrl/⌘+Enter).",
+      compileBtn: "Live-compile to Wasm32 via built-in compiler (~8.8 MB first load, cached) (Ctrl/⌘+Shift+Enter).",
+      cancelBtn: "Safely terminate and restart the running Web Worker.",
+      badgeStatus: "Current Web Worker status (Ready / Running / OK / Error).",
+      badgeElapsed: "Latest elapsed time (compile + run time when live-compiling).",
+      tourLaunch: "Open the 3-minute guided tour in the left panel.",
+      resetBtn: "Reset source code and inputs for the current mode.",
+      shareBtn: "Encode mode, code, input, and Fuel into URL hash and copy link.",
+      toggleRight: "Toggle right output and inspector panel (Ctrl/⌘+Alt+J).",
+      toggleFocus: "Collapse top, left, and right panels to focus on code; click again to restore (Ctrl/⌘+Alt+Z).",
+      toggleTop: "Collapse the top horizontal bar to a slim 34px strip (Ctrl/⌘+Alt+T).",
+      enginePill: "Active backend kind (R7RS VM / specialized / generic / live-compiled / 0-import).",
+      restoreCanonical: "Restore the default rule to switch back to pre-specialized Wasm.",
+      fuelInput: "Max VM execution steps. Deterministically halts infinite loops (0 = unlimited).",
+      timeoutInput: "Milliseconds before the Web Worker is forcibly stopped and restarted (500–10,000).",
+      fuelPreset200: "Set Fuel to 200 to verify instant deterministic loop halting.",
+      fuelPreset10k: "Balanced step limit (10,000) for typical small Scheme snippets.",
+      fuelPreset100k: "Standard limit (100,000) for recursion and GC stress examples.",
+      fuelPresetInf: "Disable step limit (0 = unlimited); guarded by Timeout instead.",
+      tourStep1: "Run higher-order functions (map / filter / fold-left) in R7RS VM.",
+      tourStep2: "See an infinite loop halt deterministically at Fuel = 200.",
+      tourStep3: "Benchmark generic evaluator vs pre-specialized Wasm32.",
+      tourStep4: "Inspect a 0-import standalone Wasm, C99 ABI, and safety checks.",
+      tourStep5: "Live-compile a lexical closure into Wasm32 in your browser.",
+      copyCli: "Copy local CLI commands reproducing this preset.",
+      copySource: "Copy the current editor source code.",
+      shareDismiss: "Dismiss the shared-link notice bar.",
+      tryCta: "Trigger the suggested next step (live compile / benchmark / 0-import).",
+      cursorPos: "Current editor cursor position (Line, Column).",
+      parenStatus: "Bracket balance check. Click on error to jump to the offending line.",
+      ruleStatus: "HTTP status code (e.g., 200 / 503) for rule evaluation.",
+      ruleLatency: "Response latency in ms for rule evaluation.",
+      rulePort: "Destination port number (e.g., 22 / 80 / 443).",
+      ruleExt: "External traffic flag (1 = true / 0 = false).",
+      dcTier: "Membership tier (2 = Gold 20% off / 1 = Silver 10% off / 0 = Regular).",
+      dcAmount: "Integer purchase amount for discount calculation.",
+      dcPayload: "Input string passed to bytes-slice checksum and echo checks.",
+      rawInput: "Directly edit raw arguments (synced bidirectionally with form fields).",
+      viewOutput: "Show stdout, return value, error recovery, and boundary checks.",
+      viewBench: "Compare generic evaluator (85.2 KB) vs specialized Wasm (6.7 KB).",
+      dirtyPill: "Source changed since last run. Run or compile to refresh results.",
+      splitToggle: "Cycle right pane split (42/58 → output large → inspector large).",
+      fallbackVm: "Compile failed — run the same code in the R7RS VM instead.",
+      recoverFuel: "Raise Fuel to 100,000 and re-run immediately.",
+      benchIters: "Select iteration count for each Wasm benchmark run.",
+      benchRun: "Measure parity, size ratio, and speedup inside the Web Worker.",
+      tabWat: "Inspect, jump to functions, filter, and download WAT text.",
+      tabLir: "Inspect lowered IR (LIR), PEG grammar, and residual code.",
+      tabAbi: "Auto-generated C99 ABI header and minimal JS host snippet.",
+      tabInfo: "Summary of binary size, external imports, and exports.",
+      watGuideCta: "Generate dedicated Wasm/WAT for your code instead of the VM summary.",
+      watFunc: "Jump straight to a (func) definition inside WAT.",
+      watFilter: "Filter WAT lines live (capped at 500 matches).",
+      watToggleFull: "Toggle between fast windowed view and full WAT.",
+      copyWat: "Copy the full loaded WAT text.",
+      dlWat: "Download the current WAT text file.",
+      dlWasm: "Download the current Wasm32 binary (live if compiled).",
+      copyLir: "Copy the LIR / residual preview text.",
+      copyAbi: "Copy the C99 header and JS host example.",
+      limitsJump: "Current sandbox limits. Click to open left panel and focus Fuel.",
+      badgeBytes: "Size of the active or live-compiled Wasm32 binary.",
+      badgeImports: "Required external host functions (0 = fully standalone).",
+      pipe1: "Focus the source editor.",
+      pipe2: "Open the LIR / IR inspector tab.",
+      pipe3: "Open the WAT inspector tab.",
+      pipe4: "Open the C / JS ABI inspector tab.",
+      snip_add: "Minimal (+ 1 1) expression to check startup and live Wasm size.",
+      snip_fib: "Recursive Fibonacci with stdout display.",
+      snip_closure: "Lexical closure capturing free variable k.",
+      snip_hof: "Higher-order filter / map / fold-left pipeline.",
+      snip_qsort: "Recursive list quicksort example.",
+      snip_tak: "Takeuchi recursion stressing the copying GC.",
+      snip_macro: "Hygienic macros defined with syntax-rules.",
+      snip_library: "Module isolation with define-library and import.",
+      snip_tower: "Arbitrary-precision bignums (50!) and exact rationals.",
+      snip_guard: "Structured exceptions (guard/raise) and multiple values.",
+      "snip_loop-fuel": "Infinite loop halted deterministically at Fuel = 200.",
+      "snip_loop-timeout": "Fuel = 0 infinite loop stopped safely by Timeout.",
+      "snip_mr-alert": "5xx + high latency triggering ALERT (2).",
+      "snip_mr-drop": "External SSH (port=22) triggering DROP (1).",
+      "snip_mr-allow": "Healthy internal traffic resulting in ALLOW (0).",
+      "snip_mr-live": "Edited rule demonstrating live evaluation and specialization.",
+      "snip_dc-gold": "Gold tier (20% off) with boundary safety checks.",
+      "snip_dc-silver": "Silver tier (10% off) discount calculation.",
+      "snip_dc-regular": "Regular tier (no discount) calculation.",
+    },
+    benchTitle: "Generic Evaluator vs Specialized Wasm",
+    benchIters: "Iters",
+    benchRun: "Run Bench",
     benchSizeLbl: "Wasm32 Binary Size (smaller is better)",
     benchTimeLbl: "Execution Time (shorter is faster)",
-    benchHint: "Evaluates the default rule repeatedly on the generic evaluator vs pre-specialized Wasm32.",
-    benchRunning: "Measuring inside Web Worker...",
+    benchHint: "Evaluates the rule on generic evaluator (85.2 KB) vs specialized Wasm (6.7 KB).",
+    benchRunning: "Measuring in Web Worker...",
     benchSummary: (iters, sizeRatio, speedup) =>
-      `${iters.toLocaleString()} evals: ${sizeRatio}× smaller binary · ${speedup}× faster execution`,
+      `${iters.toLocaleString()} evals: ${sizeRatio}× smaller · ${speedup}× faster`,
     benchParityPass: "Verdict Parity PASS",
     benchParityFail: "Verdict Mismatch FAIL",
-    cliTitle: "Reproduce Locally with Proteus CLI",
-    watAllOption: "Jump to func (top)",
+    cliTitle: "Reproduce Locally with CLI",
+    watAllOption: "Jump to func",
     watFilterPlaceholder: "Filter WAT...",
-    watShowFull: "Show full",
-    watShowWindow: "Windowed",
-    watMetaWindow: (shown, total) => `Showing first ${shown.toLocaleString()} / ${total.toLocaleString()} lines (windowed for UI speed)`,
-    watMetaFunc: (start, end, total, label) => `Showing ${label} — Ln ${start}–${end} / ${total.toLocaleString()} lines`,
-    watMetaFilter: (matched, shown, total, q) => `Filter "${q}": ${matched.toLocaleString()} matches (showing ${shown.toLocaleString()} / ${total.toLocaleString()} lines)`,
-    watMetaFull: (total) => `Showing all ${total.toLocaleString()} lines`,
+    watShowFull: "Full",
+    watShowWindow: "Window",
+    watMetaWindow: (shown, total) => `First ${shown.toLocaleString()} / ${total.toLocaleString()} lines (windowed)`,
+    watMetaFunc: (start, end, total, label) => `${label} — Ln ${start}–${end} / ${total.toLocaleString()}`,
+    watMetaFilter: (matched, shown, total, q) => `"${q}": ${matched.toLocaleString()} matches (${shown.toLocaleString()} / ${total.toLocaleString()})`,
+    watMetaFull: (total) => `All ${total.toLocaleString()} lines`,
     boundsTitle: "Boundary & Sandbox Checks",
     thCheck: "Check",
     thActual: "Actual",
@@ -705,18 +815,18 @@ const I18N = {
     verdictPrefix: "Verdict:",
     snippets: {
       scheme: [
-        { id: "add", label: "(+ 1 1)" },
-        { id: "fib", label: "fib(10)" },
-        { id: "closure", label: "Closure" },
-        { id: "hof", label: "Higher-Order (map/filter/fold)" },
-        { id: "qsort", label: "Quicksort" },
-        { id: "tak", label: "Takeuchi Rec (GC Stress)" },
-        { id: "macro", label: "Hygienic Macro (syntax-rules)" },
-        { id: "library", label: "Module (define-library)" },
-        { id: "tower", label: "Bignum & Rational (50!)" },
-        { id: "guard", label: "Exceptions & Multi-Value" },
-        { id: "loop-fuel", label: "Infinite Loop (Step Limit)" },
-        { id: "loop-timeout", label: "Infinite Loop (Timeout)" },
+        { id: "add", label: "(+ 1 1)", cat: "basics" },
+        { id: "fib", label: "fib(10)", cat: "basics" },
+        { id: "closure", label: "Closure", cat: "basics" },
+        { id: "hof", label: "Higher-Order (map/filter/fold)", cat: "algo" },
+        { id: "qsort", label: "Quicksort", cat: "algo" },
+        { id: "tak", label: "Takeuchi (GC Stress)", cat: "algo" },
+        { id: "macro", label: "Hygienic Macro (syntax-rules)", cat: "lang" },
+        { id: "library", label: "Module (define-library)", cat: "lang" },
+        { id: "tower", label: "Bignum & Rational (50!)", cat: "lang" },
+        { id: "guard", label: "Exceptions & Multi-Value", cat: "lang" },
+        { id: "loop-fuel", label: "Infinite Loop (Fuel Cap)", cat: "sandbox" },
+        { id: "loop-timeout", label: "Infinite Loop (Timeout)", cat: "sandbox" },
       ],
       mini_rules: [
         { id: "mr-alert", label: "ALERT (503 / 250ms)" },
@@ -758,7 +868,6 @@ let lastEngineKind = "wasm-js";
 let lastWasmBytes = null;
 let lastImportCount = null;
 let lastVerdict = null;
-let lastChecks = null;
 let lastBenchResult = null;
 let lastShareNoticeKey = "";
 let currentWatRelPath = "";
@@ -770,8 +879,22 @@ let liveWasmBlobUrl = null;
 let liveWatBlobUrl = null;
 let lastLiveCogen = null;
 let lastHintKey = "scheme";
+let lastCtaAction = "";
+let lastSnippetId = "fib";
 let lastTourStep = 0;
+let usingStarterDefault = false;
+let activeRightView = "output";
+let rightSplitIndex = 0;
+const RIGHT_SPLITS = ["balanced", "output", "inspector"];
 const completedTourSteps = new Set();
+
+const panelState = {
+  top: "expanded",
+  left: window.innerWidth <= 1279 ? "closed" : "open",
+  right: "open",
+  focus: false,
+};
+let preFocusState = null;
 
 const previewCache = new Map();
 
@@ -812,6 +935,14 @@ function basenameOf(relPath) {
   return parts[parts.length - 1] || "artifact";
 }
 
+function getStarterSource(preset) {
+  if (!preset) return "";
+  if (preset.id === "scheme") {
+    return `${t().starterComment}\n${preset.defaultSource || ""}`;
+  }
+  return preset.defaultSource || "";
+}
+
 function setStatus(state, key) {
   lastStatusState = state;
   lastStatusKey = key;
@@ -828,9 +959,9 @@ function formatBytes(bytes) {
     return `${n.toLocaleString()} B`;
   }
   if (n < 1048576) {
-    return `${(n / 1024).toFixed(1)} KB (${n.toLocaleString()} B)`;
+    return `${(n / 1024).toFixed(1)} KB`;
   }
-  return `${(n / 1048576).toFixed(2)} MB (${n.toLocaleString()} B)`;
+  return `${(n / 1048576).toFixed(2)} MB`;
 }
 
 function formatImports(count) {
@@ -840,9 +971,9 @@ function formatImports(count) {
   }
   const n = Math.floor(count);
   if (n === 0) {
-    return isEn ? "0 imports (standalone)" : "外部依存ゼロ (0)";
+    return isEn ? "0 imports" : "外部依存 0";
   }
-  return isEn ? `${n} imports` : `外部依存: ${n} 件`;
+  return isEn ? `${n} imports` : `外部依存 ${n}`;
 }
 
 function setMetrics(bytes, importCount) {
@@ -911,11 +1042,281 @@ function setRunning(running, statusKey) {
   if (cancelBtn) {
     cancelBtn.hidden = !running;
   }
+  if (topProgressEl) {
+    topProgressEl.setAttribute("data-active", running ? "true" : "false");
+  }
   if (running) {
     setStatus("running", statusKey || "running");
   }
 }
 
+/* --- Panel Collapse, Focus Mode, Drawer & inert Focus Evacuation --- */
+function syncPanelInert(panelEl, isClosed, fallbackBtn) {
+  if (!panelEl) return;
+  if (isClosed) {
+    if (panelEl.contains(document.activeElement)) {
+      const target = fallbackBtn || sourceArea;
+      if (target && typeof target.focus === "function") {
+        target.focus();
+      }
+    }
+    panelEl.inert = true;
+    panelEl.setAttribute("aria-hidden", "true");
+  } else {
+    panelEl.inert = false;
+    panelEl.setAttribute("aria-hidden", "false");
+  }
+}
+
+function applyPanelState() {
+  if (!shellEl) return;
+  shellEl.setAttribute("data-panel-top", panelState.top);
+  shellEl.setAttribute("data-panel-left", panelState.left);
+  shellEl.setAttribute("data-panel-right", panelState.right);
+  shellEl.setAttribute("data-focus", panelState.focus ? "true" : "false");
+
+  syncPanelInert(leftPanelEl, panelState.left === "closed", toggleLeftBtn);
+  syncPanelInert(rightPanelEl, panelState.right === "closed", toggleRightBtn);
+
+  if (toggleLeftBtn) toggleLeftBtn.setAttribute("aria-expanded", String(panelState.left === "open"));
+  if (toggleRightBtn) toggleRightBtn.setAttribute("aria-expanded", String(panelState.right === "open"));
+  if (toggleTopBtn) {
+    toggleTopBtn.setAttribute("aria-expanded", String(panelState.top === "expanded"));
+    toggleTopBtn.textContent = panelState.top === "expanded" ? "▴" : "▾";
+  }
+  if (toggleFocusBtn) {
+    toggleFocusBtn.setAttribute("aria-pressed", String(panelState.focus));
+    toggleFocusBtn.textContent = panelState.focus ? t().toggleFocusExit : t().toggleFocusEnter;
+  }
+  if (drawerBackdropEl) {
+    drawerBackdropEl.hidden = !(window.innerWidth <= 1024 && panelState.left === "open");
+  }
+}
+
+function setPanelState(partial) {
+  Object.assign(panelState, partial);
+  panelState.focus = panelState.top === "collapsed" && panelState.left === "closed" && panelState.right === "closed";
+  if (!panelState.focus) {
+    preFocusState = null;
+  }
+  applyPanelState();
+}
+
+function toggleFocusMode() {
+  if (panelState.focus) {
+    const restore = preFocusState || { top: "expanded", left: window.innerWidth <= 1279 ? "closed" : "open", right: "open" };
+    preFocusState = null;
+    panelState.top = restore.top;
+    panelState.left = restore.left;
+    panelState.right = restore.right;
+    panelState.focus = false;
+  } else {
+    preFocusState = { top: panelState.top, left: panelState.left, right: panelState.right };
+    panelState.top = "collapsed";
+    panelState.left = "closed";
+    panelState.right = "closed";
+    panelState.focus = true;
+  }
+  applyPanelState();
+}
+
+function setRightView(view) {
+  activeRightView = view === "bench" ? "bench" : "output";
+  const isBench = activeRightView === "bench";
+  if (viewOutputBtn) viewOutputBtn.setAttribute("aria-pressed", String(!isBench));
+  if (viewBenchBtn) viewBenchBtn.setAttribute("aria-pressed", String(isBench));
+  if (outputPaneEl) outputPaneEl.hidden = isBench;
+  if (benchCard) benchCard.hidden = !isBench;
+}
+
+function flashLimitsJump() {
+  if (!limitsJumpBtn) return;
+  limitsJumpBtn.setAttribute("data-flash", "true");
+  window.setTimeout(() => {
+    limitsJumpBtn.removeAttribute("data-flash");
+  }, 1400);
+}
+
+/* --- Single Fixed Portal Tooltip (WCAG 2.1 SC 1.4.13) --- */
+let tipOpenTimer = null;
+let tipHideTimer = null;
+let tipActiveTarget = null;
+let tipSuppressedTarget = null;
+
+function clearTipTimers() {
+  if (tipOpenTimer !== null) {
+    window.clearTimeout(tipOpenTimer);
+    tipOpenTimer = null;
+  }
+  if (tipHideTimer !== null) {
+    window.clearTimeout(tipHideTimer);
+    tipHideTimer = null;
+  }
+}
+
+function resolveTipText(key) {
+  if (!key) return "";
+  const tips = t().tips || {};
+  return tips[key] || "";
+}
+
+function echoStatusHint(text) {
+  if (!statusHintEl) return;
+  statusHintEl.textContent = text || "";
+}
+
+function hidePortalTooltip() {
+  clearTipTimers();
+  if (tipActiveTarget) {
+    tipActiveTarget.removeAttribute("aria-describedby");
+    tipActiveTarget = null;
+  }
+  if (tooltipEl) {
+    tooltipEl.hidden = true;
+    tooltipEl.removeAttribute("data-placement");
+  }
+}
+
+function positionPortalTooltip(target, preferSide) {
+  if (!tooltipEl || !target) return;
+  const rect = target.getBoundingClientRect();
+  tooltipEl.hidden = false;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const tw = tooltipEl.offsetWidth || 220;
+  const th = tooltipEl.offsetHeight || 44;
+  const gap = 8;
+  let x = rect.left + (rect.width - tw) / 2;
+  let y = rect.bottom + gap;
+  let placement = "bottom";
+
+  if (preferSide === "right" && rect.right + gap + tw + 8 <= vw) {
+    x = rect.right + gap;
+    y = rect.top + (rect.height - th) / 2;
+    placement = "right";
+  } else if (rect.bottom + gap + th + 8 > vh && rect.top - gap - th >= 8) {
+    y = rect.top - gap - th;
+    placement = "top";
+  }
+
+  x = Math.max(8, Math.min(vw - tw - 8, x));
+  y = Math.max(8, Math.min(vh - th - 8, y));
+  tooltipEl.style.setProperty("--tip-x", `${Math.round(x)}px`);
+  tooltipEl.style.setProperty("--tip-y", `${Math.round(y)}px`);
+  tooltipEl.setAttribute("data-placement", placement);
+}
+
+function showPortalTooltip(target, preferSide) {
+  if (!tooltipEl || !target) return;
+  if (target === tipSuppressedTarget) return;
+  const key = target.getAttribute("data-tip-key");
+  const text = resolveTipText(key);
+  if (!text) return;
+  if (tipActiveTarget && tipActiveTarget !== target) {
+    tipActiveTarget.removeAttribute("aria-describedby");
+  }
+  tipActiveTarget = target;
+  tooltipEl.textContent = text;
+  positionPortalTooltip(target, preferSide);
+  target.setAttribute("aria-describedby", "pg-tooltip");
+}
+
+function setupPortalTooltips() {
+  if (!tooltipEl) return;
+
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const raw = event.target;
+    if (!(raw instanceof Element)) return;
+    if (tooltipEl.contains(raw)) {
+      if (tipHideTimer !== null) {
+        window.clearTimeout(tipHideTimer);
+        tipHideTimer = null;
+      }
+      return;
+    }
+    const trigger = raw.closest("[data-tip-key]");
+    if (!trigger) return;
+    if (trigger === tipActiveTarget) {
+      if (tipHideTimer !== null) {
+        window.clearTimeout(tipHideTimer);
+        tipHideTimer = null;
+      }
+      return;
+    }
+    if (trigger === tipSuppressedTarget) return;
+    const text = resolveTipText(trigger.getAttribute("data-tip-key"));
+    echoStatusHint(text);
+    clearTipTimers();
+    const inSnippets = Boolean(snippetsContainer && snippetsContainer.contains(trigger));
+    const delay = inSnippets ? 320 : 260;
+    const side = inSnippets ? "right" : "auto";
+    tipOpenTimer = window.setTimeout(() => {
+      showPortalTooltip(trigger, side);
+    }, delay);
+  });
+
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const raw = event.target;
+    if (!(raw instanceof Element)) return;
+    const trigger = raw.closest("[data-tip-key]");
+    const related = event.relatedTarget instanceof Element ? event.relatedTarget : null;
+    if (trigger && (!related || !trigger.contains(related))) {
+      if (tipSuppressedTarget === trigger) {
+        tipSuppressedTarget = null;
+      }
+      if (tipOpenTimer !== null) {
+        window.clearTimeout(tipOpenTimer);
+        tipOpenTimer = null;
+      }
+      echoStatusHint("");
+      if (related && tooltipEl.contains(related)) return;
+      tipHideTimer = window.setTimeout(hidePortalTooltip, 120);
+    } else if (tooltipEl.contains(raw) && (!related || !tooltipEl.contains(related))) {
+      tipHideTimer = window.setTimeout(hidePortalTooltip, 120);
+    }
+  });
+
+  tooltipEl.addEventListener("pointerenter", () => {
+    if (tipHideTimer !== null) {
+      window.clearTimeout(tipHideTimer);
+      tipHideTimer = null;
+    }
+  });
+
+  tooltipEl.addEventListener("pointerleave", () => {
+    tipHideTimer = window.setTimeout(hidePortalTooltip, 120);
+  });
+
+  document.addEventListener("focusin", (event) => {
+    const raw = event.target;
+    if (!(raw instanceof Element)) return;
+    const trigger = raw.closest("[data-tip-key]");
+    if (!trigger) return;
+    const text = resolveTipText(trigger.getAttribute("data-tip-key"));
+    echoStatusHint(text);
+    if (!trigger.matches(":focus-visible")) return;
+    clearTipTimers();
+    const inSnippets = Boolean(snippetsContainer && snippetsContainer.contains(trigger));
+    tipOpenTimer = window.setTimeout(() => {
+      showPortalTooltip(trigger, inSnippets ? "right" : "auto");
+    }, 150);
+  });
+
+  document.addEventListener("focusout", (event) => {
+    const raw = event.target;
+    if (raw instanceof Element && raw.closest("[data-tip-key]") === tipSuppressedTarget) {
+      tipSuppressedTarget = null;
+    }
+    echoStatusHint("");
+    hidePortalTooltip();
+  });
+
+  window.addEventListener("scroll", hidePortalTooltip, true);
+}
+
+/* --- Worker Management --- */
 function renderProgress(msg) {
   if (!progressBanner) return;
   progressBanner.textContent = t().progressText(msg);
@@ -1041,6 +1442,7 @@ function setLiveDownloadLinks(wasmBase64, watText, baseName) {
   dlWatLink.setAttribute("download", `${baseName}.wat`);
 }
 
+/* --- Syntax Highlighting (CSP-safe DOM nodes, 32,768 char cap) --- */
 const SCHEME_KEYWORDS = new Set([
   "define", "define-syntax", "syntax-rules", "define-library", "export", "import", "begin",
   "lambda", "let", "let*", "letrec", "if", "cond", "else", "case", "and", "or", "not",
@@ -1174,9 +1576,7 @@ function analyzeParens(text, presetId) {
       escaped = false;
       continue;
     }
-    if (inComment) {
-      continue;
-    }
+    if (inComment) continue;
     if (inString) {
       if (escaped) {
         escaped = false;
@@ -1224,9 +1624,7 @@ function updateCursorAndParens() {
   const pos = sourceArea.selectionStart || 0;
   const before = sourceArea.value.slice(0, pos);
   const lines = before.split("\n");
-  const ln = lines.length;
-  const col = lines[lines.length - 1].length + 1;
-  cursorPosEl.textContent = `Ln ${ln}, Col ${col}`;
+  cursorPosEl.textContent = `Ln ${lines.length}, Col ${lines[lines.length - 1].length + 1}`;
 
   const preset = getCurrentPreset();
   const res = analyzeParens(sourceArea.value, preset ? preset.id : "scheme");
@@ -1264,6 +1662,7 @@ function updateMiniRulesEngineState(preset) {
   }
 }
 
+/* --- WAT / Preview Inspector --- */
 function parseWatFunctions(lines) {
   const funcs = [];
   const re = /^\s*\(func\b(?:\s+(\$[^\s()]+))?/;
@@ -1337,13 +1736,26 @@ function renderWatView() {
   }
 }
 
+function updateWatGuide(isLiveCompiled, bytes) {
+  const dict = t();
+  const preset = getCurrentPreset();
+  const sz = formatBytes(bytes !== undefined ? bytes : (preset ? preset.wasmBytes : null));
+  if (isLiveCompiled) {
+    guideWatTextEl.textContent = dict.tabGuides.watLive(sz);
+    guideWatCtaBtn.hidden = true;
+  } else if (preset && preset.id === "scheme") {
+    guideWatTextEl.textContent = dict.tabGuides.watVm(sz);
+    guideWatCtaBtn.textContent = dict.tabGuides.watCta;
+    guideWatCtaBtn.hidden = false;
+  } else {
+    guideWatTextEl.textContent = dict.tabGuides.watPreset(sz);
+    guideWatCtaBtn.hidden = true;
+  }
+}
+
 async function fetchFullText(relPath) {
-  if (!relPath) {
-    return "";
-  }
-  if (previewCache.has(relPath)) {
-    return previewCache.get(relPath);
-  }
+  if (!relPath) return "";
+  if (previewCache.has(relPath)) return previewCache.get(relPath);
   const resp = await fetch(`./${relPath}`);
   if (!resp.ok) {
     throw new Error(`Failed to load ./${relPath}: HTTP ${resp.status}`);
@@ -1358,15 +1770,18 @@ async function loadWatPreview(relPath) {
   watPre.textContent = "Loading WAT preview...";
   try {
     const full = await fetchFullText(relPath);
-    if (currentWatRelPath !== relPath) {
-      return;
-    }
+    if (currentWatRelPath !== relPath) return;
     currentWatLines = full.split("\n");
     currentWatFuncs = parseWatFunctions(currentWatLines);
     watShowFull = false;
     watToggleFullBtn.textContent = t().watShowFull;
     populateWatFuncSelect();
     renderWatView();
+    const preset = getCurrentPreset();
+    const activeBytes = preset && preset.id === "mini_rules" && !isMiniRulesCanonical(preset)
+      ? preset.runnerWasmBytes
+      : (preset ? preset.wasmBytes : null);
+    updateWatGuide(false, activeBytes);
   } catch (err) {
     currentWatLines = [];
     currentWatFuncs = [];
@@ -1427,7 +1842,7 @@ async function loadPresetPreviews(preset) {
   lirPre.textContent = "Loading IR / Residual preview...";
   abiPre.textContent = "Loading C Header / JS host preview...";
 
-  const tasks = [
+  await Promise.all([
     loadWatPreview(watTarget),
     fetchFullText(preset.residual || preset.lir).then((txt) => {
       const clipped = txt.length > 40000
@@ -1453,9 +1868,7 @@ async function loadPresetPreviews(preset) {
       }
       abiPre.textContent = currentAbiText;
     })(),
-  ];
-
-  await Promise.all(tasks);
+  ]);
 
   infoPre.textContent = [
     `Preset: ${preset.id}`,
@@ -1471,7 +1884,7 @@ async function loadPresetPreviews(preset) {
     '  res: { id, ok, stdout, stderr, result, compileMs, runMs, elapsedMs, wasmBytes, imports, exports, wat, lir, residual, error }',
   ].join("\n");
   renderInfoSummary({
-    mode: t().engineLabels[computeEngineKind(preset)] && typeof t().engineLabels[computeEngineKind(preset)] === "string"
+    mode: typeof t().engineLabels[computeEngineKind(preset)] === "string"
       ? t().engineLabels[computeEngineKind(preset)]
       : preset.id,
     bytes: activeBytes,
@@ -1482,9 +1895,7 @@ async function loadPresetPreviews(preset) {
 }
 
 function renderInfoSummary(summary) {
-  if (summary) {
-    lastInfoSummary = summary;
-  }
+  if (summary) lastInfoSummary = summary;
   if (!infoSummaryEl || !lastInfoSummary) return;
   const dict = t();
   infoSummaryEl.textContent = "";
@@ -1508,82 +1919,73 @@ function renderInfoSummary(summary) {
   }
 }
 
-function renderPresetSnippets(preset) {
-  snippetsContainer.textContent = "";
-  if (snippetMoreSelect) {
-    snippetMoreSelect.textContent = "";
-    snippetMoreSelect.hidden = true;
+/* --- Categorized 1-Column Snippet List --- */
+function syncActiveSnippetMark() {
+  if (!snippetsContainer) return;
+  const btns = snippetsContainer.querySelectorAll(".pg-snippet-btn");
+  for (let i = 0; i < btns.length; i += 1) {
+    const active = btns[i].getAttribute("data-snippet") === lastSnippetId;
+    btns[i].setAttribute("aria-current", active ? "true" : "false");
   }
+}
+
+function renderPresetSnippets(preset) {
+  if (!snippetsContainer) return;
+  snippetsContainer.textContent = "";
   if (!preset) return;
-  const list = t().snippets[preset.id] || [];
-  if (preset.id !== "scheme" || !snippetMoreSelect) {
-    for (let i = 0; i < list.length; i += 1) {
-      const item = list[i];
-      const btn = document.createElement("button");
-      btn.className = "btn btn-ghost pg-snippet-btn";
-      btn.type = "button";
-      btn.textContent = item.label;
-      btn.setAttribute("data-snippet", item.id);
-      btn.addEventListener("click", () => {
-        applySnippet(item.id);
-      });
-      snippetsContainer.appendChild(btn);
+  const dict = t();
+  const list = dict.snippets[preset.id] || [];
+  if (preset.id === "scheme") {
+    const order = ["basics", "algo", "lang", "sandbox"];
+    for (let g = 0; g < order.length; g += 1) {
+      const cat = order[g];
+      const items = list.filter((s) => s.cat === cat);
+      if (items.length === 0) continue;
+      const head = document.createElement("div");
+      head.className = "pg-snippet-cat";
+      head.textContent = dict.snippetCategories[cat] || cat;
+      snippetsContainer.appendChild(head);
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        const btn = document.createElement("button");
+        btn.className = "btn btn-ghost pg-snippet-btn";
+        btn.type = "button";
+        btn.textContent = item.label;
+        btn.setAttribute("data-snippet", item.id);
+        btn.setAttribute("data-tip-key", `snip_${item.id}`);
+        btn.setAttribute("aria-current", item.id === lastSnippetId ? "true" : "false");
+        btn.addEventListener("click", () => {
+          applySnippet(item.id);
+          if (window.innerWidth <= 1024) {
+            setPanelState({ left: "closed" });
+          }
+        });
+        snippetsContainer.appendChild(btn);
+      }
     }
     return;
   }
 
-  const featuredIds = new Set(["fib", "hof", "macro", "tower", "loop-fuel"]);
-  const catMap = {
-    add: "basics",
-    closure: "basics",
-    qsort: "algo",
-    tak: "algo",
-    library: "lang",
-    guard: "sandbox",
-    "loop-timeout": "sandbox",
-  };
-  const byId = new Map(list.map((s) => [s.id, s]));
   for (let i = 0; i < list.length; i += 1) {
     const item = list[i];
-    if (!featuredIds.has(item.id)) continue;
     const btn = document.createElement("button");
     btn.className = "btn btn-ghost pg-snippet-btn";
     btn.type = "button";
     btn.textContent = item.label;
     btn.setAttribute("data-snippet", item.id);
+    btn.setAttribute("data-tip-key", `snip_${item.id}`);
+    btn.setAttribute("aria-current", item.id === lastSnippetId ? "true" : "false");
     btn.addEventListener("click", () => {
       applySnippet(item.id);
+      if (window.innerWidth <= 1024) {
+        setPanelState({ left: "closed" });
+      }
     });
     snippetsContainer.appendChild(btn);
   }
-
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = t().snippetMorePlaceholder;
-  snippetMoreSelect.appendChild(placeholder);
-
-  const cats = t().snippetCategories;
-  const groups = ["basics", "algo", "lang", "sandbox"];
-  for (let g = 0; g < groups.length; g += 1) {
-    const gk = groups[g];
-    const optgroup = document.createElement("optgroup");
-    optgroup.label = cats[gk];
-    for (const [sid, cat] of Object.entries(catMap)) {
-      if (cat !== gk) continue;
-      const item = byId.get(sid);
-      if (!item) continue;
-      const opt = document.createElement("option");
-      opt.value = item.id;
-      opt.textContent = item.label;
-      optgroup.appendChild(opt);
-    }
-    if (optgroup.children.length > 0) {
-      snippetMoreSelect.appendChild(optgroup);
-    }
-  }
-  snippetMoreSelect.hidden = false;
 }
 
+/* --- Structured Inputs --- */
 function syncRulesFormFromRaw() {
   const nums = (inputField.value || "").trim().match(/-?\d+/g);
   if (!nums || nums.length < 4) return;
@@ -1630,7 +2032,6 @@ function renderVerdictBanner(verdict) {
 }
 
 function renderBoundsTable(checks) {
-  lastChecks = checks;
   if (!Array.isArray(checks) || checks.length === 0) {
     boundsWrap.hidden = true;
     boundsBody.textContent = "";
@@ -1644,15 +2045,12 @@ function renderBoundsTable(checks) {
 
     const tdLabel = document.createElement("td");
     tdLabel.textContent = chk.label;
-
     const tdActual = document.createElement("td");
     tdActual.className = "pg-mono-cell";
     tdActual.textContent = String(chk.actual);
-
     const tdExpected = document.createElement("td");
     tdExpected.className = "pg-mono-cell";
     tdExpected.textContent = String(chk.expected);
-
     const tdStatus = document.createElement("td");
     const badge = document.createElement("span");
     badge.className = "pg-pass-badge";
@@ -1668,18 +2066,16 @@ function renderBoundsTable(checks) {
   }
 }
 
+/* --- Responses --- */
 function renderResponse(msg) {
+  const preset = getCurrentPreset();
   badgeElapsed.textContent = `${msg.elapsedMs} ms`;
   setMetrics(
     msg.wasmBytes > 0 ? msg.wasmBytes : undefined,
     Array.isArray(msg.imports) ? msg.imports.length : undefined
   );
-  if (msg.engineKind) {
-    setEnginePill(msg.engineKind);
-  }
-  if (msg.mode) {
-    modeLabel.textContent = msg.mode;
-  }
+  if (msg.engineKind) setEnginePill(msg.engineKind);
+  if (msg.mode) modeLabel.textContent = msg.mode;
   stdoutPre.textContent = msg.stdout || "";
   if (fallbackWrap) fallbackWrap.hidden = true;
   if (errorActionsWrap) errorActionsWrap.hidden = true;
@@ -1690,6 +2086,8 @@ function renderResponse(msg) {
     resultPre.textContent = msg.result || "(void)";
     if (msg.engineKind === "zero-import") {
       setActivePipelineStep("pg-tab-abi");
+    } else if (preset && preset.id === "scheme" && (lastHintKey === "scheme" || lastHintKey === "fib")) {
+      renderTryNext("scheme_vm_done");
     }
   } else {
     setStatus("error", "error");
@@ -1707,7 +2105,7 @@ function renderResponse(msg) {
   renderBoundsTable(msg.checks || null);
 
   if (Array.isArray(msg.imports) && Array.isArray(msg.exports)) {
-    const lines = [
+    infoPre.textContent = [
       `Mode: ${msg.mode || ""}`,
       `Wasm size: ${formatBytes(msg.wasmBytes)}`,
       "",
@@ -1718,8 +2116,7 @@ function renderResponse(msg) {
       "",
       `Exports (${msg.exports.length}):`,
       ...msg.exports.map((e) => `  - ${e.name} (${e.kind})`),
-    ];
-    infoPre.textContent = lines.join("\n");
+    ].join("\n");
     renderInfoSummary({
       mode: msg.mode || "",
       bytes: msg.wasmBytes,
@@ -1732,15 +2129,13 @@ function renderResponse(msg) {
 
 function renderCompileResponse(msg) {
   const preset = getCurrentPreset();
-  badgeElapsed.textContent = `Compile ${msg.compileMs} ms · Run ${msg.runMs} ms`;
+  badgeElapsed.textContent = `C ${msg.compileMs}ms · R ${msg.runMs}ms`;
   setMetrics(
     msg.wasmBytes > 0 ? msg.wasmBytes : undefined,
     Array.isArray(msg.imports) ? msg.imports.length : undefined
   );
   setEnginePill("compiled");
-  if (msg.mode) {
-    modeLabel.textContent = msg.mode;
-  }
+  if (msg.mode) modeLabel.textContent = msg.mode;
   stdoutPre.textContent = msg.stdout || "";
   if (msg.ok) {
     if (fallbackWrap) fallbackWrap.hidden = true;
@@ -1757,6 +2152,7 @@ function renderCompileResponse(msg) {
     watToggleFullBtn.textContent = t().watShowFull;
     populateWatFuncSelect();
     renderWatView();
+    updateWatGuide(true, msg.wasmBytes);
 
     const lirBody = msg.lir || "";
     if (msg.residual) {
@@ -1777,7 +2173,7 @@ function renderCompileResponse(msg) {
       };
     }
 
-    const infoLines = [
+    infoPre.textContent = [
       `Mode: ${msg.mode || ""}`,
       `Compile time: ${msg.compileMs} ms | Run time: ${msg.runMs} ms`,
       `Generated Wasm size: ${formatBytes(msg.wasmBytes)}`,
@@ -1792,8 +2188,7 @@ function renderCompileResponse(msg) {
       "",
       `Exports (${msg.exports.length}):`,
       ...msg.exports.map((e) => `  - ${e.name} (${e.kind})`),
-    ];
-    infoPre.textContent = infoLines.join("\n");
+    ].join("\n");
     renderInfoSummary({
       mode: msg.mode || "",
       bytes: msg.wasmBytes,
@@ -1803,6 +2198,11 @@ function renderCompileResponse(msg) {
     });
     setSourceDirty(false);
     setActivePipelineStep("pg-tab-wat");
+    if (preset && preset.id === "scheme") {
+      renderTryNext("scheme_compiled");
+    }
+    const watTab = document.getElementById("pg-tab-wat");
+    if (watTab) watTab.click();
   } else {
     lastLiveCogen = null;
     if (errorActionsWrap) errorActionsWrap.hidden = true;
@@ -1823,26 +2223,24 @@ function renderCompileResponse(msg) {
 
 function syncModeTabs() {
   const activeId = presetSelect.value || "scheme";
-  const lang = getLang();
-  const shortLabels = {
-    scheme: lang === "en" ? "Scheme (R7RS)" : "Scheme (R7RS)",
-    mini_rules: lang === "en" ? "Rule DSL" : "独自ルール DSL",
-    discount: lang === "en" ? "Standalone Lib" : "独立ライブラリ",
-  };
+  const labels = t().modeLabelsShort;
   for (let i = 0; i < modeTabBtns.length; i += 1) {
     const btn = modeTabBtns[i];
     if (!btn) continue;
     const pid = btn.getAttribute("data-preset");
     btn.setAttribute("aria-pressed", String(pid === activeId));
-    btn.textContent = shortLabels[pid] || pid;
+    btn.textContent = labels[pid] || pid;
+  }
+  if (modeBadgeEl) {
+    modeBadgeEl.textContent = labels[activeId] || activeId;
   }
 }
 
 function updateLimitsSummary() {
-  if (!limitsSummaryEl) return;
+  if (!limitsJumpBtn) return;
   const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 0);
   const timeoutMs = Math.min(10000, Math.max(500, parseInt(timeoutInput.value, 10) || 2000));
-  limitsSummaryEl.textContent = t().limitsSummary(fuel, timeoutMs);
+  limitsJumpBtn.textContent = t().limitsJump(fuel, timeoutMs);
 }
 
 function scheduleStructuredAutoRun() {
@@ -1904,6 +2302,7 @@ function renderBenchmarkResult(msg) {
   barTimeGen.value = Math.max(2, Math.round((msg.generic.elapsedMs / maxMs) * 100));
   valTimeSpec.textContent = `${msg.specialized.elapsedMs} ms (${msg.specialized.opsPerSec.toLocaleString()} ops/s)`;
   valTimeGen.textContent = `${msg.generic.elapsedMs} ms (${msg.generic.opsPerSec.toLocaleString()} ops/s)`;
+  renderTryNext("mini_rules_benched");
 }
 
 function runTowerBenchmark() {
@@ -1911,6 +2310,7 @@ function runTowerBenchmark() {
   if (!preset || preset.id !== "mini_rules") return;
   if (!worker) spawnWorker();
   clearPendingTimer();
+  setRightView("bench");
   const reqId = nextReqId;
   nextReqId += 1;
   activeReqId = reqId;
@@ -1944,6 +2344,7 @@ function runTowerBenchmark() {
   worker.postMessage(payload);
 }
 
+/* --- URL Hash Share (CWE-20 / CWE-400) --- */
 function toBase64Url(str) {
   const bytes = new TextEncoder().encode(str);
   let bin = "";
@@ -2005,70 +2406,34 @@ function decodeShareHash(rawHash, validPresetIds) {
   }
 }
 
-function setupTooltips() {
-  const wraps = Array.prototype.slice.call(document.querySelectorAll(".pg-tip-wrap"));
-  function closeAll(exceptWrap) {
-    for (let i = 0; i < wraps.length; i += 1) {
-      const w = wraps[i];
-      if (w === exceptWrap) continue;
-      w.classList.remove("is-open");
-      const b = w.querySelector(".pg-tip-btn");
-      if (b) b.setAttribute("aria-expanded", "false");
-    }
-  }
-  for (let i = 0; i < wraps.length; i += 1) {
-    const wrap = wraps[i];
-    const btn = wrap.querySelector(".pg-tip-btn");
-    if (!btn) continue;
-    btn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const willOpen = !wrap.classList.contains("is-open");
-      closeAll(willOpen ? wrap : null);
-      wrap.classList.toggle("is-open", willOpen);
-      btn.setAttribute("aria-expanded", String(willOpen));
-    });
-  }
-  document.addEventListener("click", () => closeAll(null));
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closeAll(null);
-    }
-  });
-}
-
-function renderTooltipsAndGuides() {
+/* --- Guides, Try Next Aha! Relay & Tour --- */
+function renderGuides() {
   const dict = t();
-  tipActionsEl.textContent = dict.tips.actions;
-  tipFuelEl.textContent = dict.tips.fuel;
-  tipTimeoutEl.textContent = dict.tips.timeout;
-  tipImportsEl.textContent = dict.tips.imports;
-  tipBtnActions.setAttribute("aria-label", dict.tipAria.actions);
-  tipBtnFuel.setAttribute("aria-label", dict.tipAria.fuel);
-  tipBtnTimeout.setAttribute("aria-label", dict.tipAria.timeout);
-  tipBtnImports.setAttribute("aria-label", dict.tipAria.imports);
-  guideWatEl.textContent = dict.tabGuides.wat;
+  const isLive = currentWatRelPath === "__live_compiled__";
+  updateWatGuide(isLive, isLive ? lastWasmBytes : undefined);
   guideLirEl.textContent = dict.tabGuides.lir;
   guideAbiEl.textContent = dict.tabGuides.abi;
   guideInfoEl.textContent = dict.tabGuides.info;
 }
 
 function renderTryNext(hintKey) {
-  if (hintKey) {
-    lastHintKey = hintKey;
-  }
+  if (hintKey) lastHintKey = hintKey;
   const hints = t().snippetHints || {};
   const info = hints[lastHintKey];
   if (!info) {
     tryNextWrap.hidden = true;
+    lastCtaAction = "";
     return;
   }
   tryNextWrap.hidden = false;
   tryPointEl.textContent = info.point || "";
   tryActionEl.textContent = info.next || "";
-  if (info.ctaLabel) {
+  if (info.ctaLabel && info.ctaAction) {
     tryCtaBtn.textContent = info.ctaLabel;
+    lastCtaAction = info.ctaAction;
     tryCtaBtn.hidden = false;
   } else {
+    lastCtaAction = "";
     tryCtaBtn.hidden = true;
   }
 }
@@ -2083,34 +2448,26 @@ function renderTourCallout() {
   }
 }
 
-function renderGlossary() {
-  const dict = t();
-  glossaryTitleEl.textContent = dict.glossaryTitle || "";
-  glossaryListEl.textContent = "";
-  const items = dict.glossary || [];
-  for (let i = 0; i < items.length; i += 1) {
-    const entry = items[i];
-    const box = document.createElement("div");
-    box.className = "pg-glossary-item";
-    const dt = document.createElement("dt");
-    dt.textContent = entry.term;
-    const dd = document.createElement("dd");
-    dd.textContent = entry.desc;
-    box.appendChild(dt);
-    box.appendChild(dd);
-    glossaryListEl.appendChild(box);
-  }
-}
-
 function renderTourProgress() {
   const dict = t();
+  const progressStr = `${completedTourSteps.size}/${tourStepBtns.length}`;
   tourTitleEl.textContent = dict.tourTitle;
-  tourProgressEl.textContent = `${completedTourSteps.size}/${tourStepBtns.length}`;
+  tourProgressEl.textContent = progressStr;
+  if (tourLaunchLabelEl) tourLaunchLabelEl.textContent = dict.tourLaunch;
+  if (tourPillCountEl) tourPillCountEl.textContent = progressStr;
+  let nextIdx = -1;
+  for (let i = 0; i < tourStepBtns.length; i += 1) {
+    if (!completedTourSteps.has(i + 1)) {
+      nextIdx = i;
+      break;
+    }
+  }
   for (let i = 0; i < tourStepBtns.length; i += 1) {
     const btn = tourStepBtns[i];
     if (!btn) continue;
     const done = completedTourSteps.has(i + 1);
     btn.setAttribute("data-done", done ? "true" : "false");
+    btn.setAttribute("data-next", i === nextIdx ? "true" : "false");
     btn.textContent = done ? `${dict.tourSteps[i]} ✓` : dict.tourSteps[i];
   }
 }
@@ -2122,6 +2479,10 @@ function renderLocalizedUI() {
 
   renderPresetOptions();
   if (preset) {
+    if (usingStarterDefault && preset.id === "scheme" && !isSourceDirty) {
+      sourceArea.value = getStarterSource(preset);
+      updateLineNumbers();
+    }
     presetDesc.textContent = lang === "en" ? (preset.descEn || "") : (preset.descJa || "");
     renderPresetSnippets(preset);
     cliCodeEl.textContent = preset.cliCommands || "";
@@ -2132,8 +2493,22 @@ function renderLocalizedUI() {
     }
   }
 
-  shareBtn.textContent = dict.share;
+  toggleLeftBtn.textContent = dict.toggleLeftLabel;
+  toggleRightBtn.textContent = dict.toggleRightLabel;
+  toggleFocusBtn.textContent = panelState.focus ? dict.toggleFocusExit : dict.toggleFocusEnter;
+  valuePillBtn.textContent = dict.valuePill;
+  leftTitleEl.textContent = dict.leftTitle;
+  snippetsTitleEl.textContent = dict.snippetsTitle;
+  limitsTitleEl.textContent = dict.limitsTitle;
+  fuelLabelEl.textContent = dict.fuelLabel;
+  timeoutLabelEl.textContent = dict.timeoutLabel;
+  limitsHelpEl.textContent = dict.limitsHelp;
+  viewOutputBtn.textContent = dict.viewOutput;
+  viewBenchBtn.textContent = dict.viewBench;
+
+  runBtn.textContent = dict.runBtn;
   compileBtn.textContent = dict.compileBtn;
+  shareBtn.textContent = dict.share;
   if (cancelBtn) cancelBtn.textContent = dict.cancelBtn;
   if (shortcutHintEl) shortcutHintEl.textContent = dict.shortcutHint(isMacOs);
   if (rawInputSummaryEl) rawInputSummaryEl.textContent = dict.rawInputSummary;
@@ -2141,17 +2516,16 @@ function renderLocalizedUI() {
   setSourceDirty(isSourceDirty);
   updateLimitsSummary();
   renderInfoSummary(null);
-  if (lastShareNoticeKey) {
+  if (lastShareNoticeKey && shareTextEl) {
     shareNotice.hidden = false;
-    shareNotice.textContent = dict[lastShareNoticeKey] || "";
+    shareTextEl.textContent = dict[lastShareNoticeKey] || "";
   } else {
     shareNotice.hidden = true;
   }
   renderTourProgress();
   renderTourCallout();
-  renderTooltipsAndGuides();
+  renderGuides();
   renderTryNext(lastHintKey);
-  renderGlossary();
 
   benchTitleEl.textContent = dict.benchTitle;
   benchItersLbl.textContent = dict.benchIters;
@@ -2187,8 +2561,11 @@ function renderLocalizedUI() {
   populateWatFuncSelect();
   renderWatView();
   updateCursorAndParens();
-  if (lastVerdict) {
-    renderVerdictBanner(lastVerdict);
+  if (lastVerdict) renderVerdictBanner(lastVerdict);
+  if (tipActiveTarget) {
+    const txt = resolveTipText(tipActiveTarget.getAttribute("data-tip-key"));
+    if (tooltipEl) tooltipEl.textContent = txt;
+    echoStatusHint(txt);
   }
 }
 
@@ -2202,15 +2579,21 @@ function applyPresetDefaults(preset) {
   revokeLiveBlobUrls();
   compileBtn.hidden = readOnly;
   compileBtn.disabled = readOnly;
-  sourceArea.value = preset.defaultSource || "";
+  usingStarterDefault = preset.id === "scheme";
+  sourceArea.value = getStarterSource(preset);
   sourceArea.readOnly = readOnly;
   readOnlyPill.hidden = !readOnly;
   readOnlyBanner.hidden = !readOnly;
   inputField.value = preset.defaultInput || "";
   fuelInput.value = String(preset.defaultFuel || 100000);
 
+  if (preset.id === "scheme") lastSnippetId = "fib";
+  else if (preset.id === "mini_rules") lastSnippetId = "mr-alert";
+  else if (preset.id === "discount") lastSnippetId = "dc-gold";
+
   inputRulesWrap.hidden = preset.id !== "mini_rules";
   inputDiscountWrap.hidden = preset.id !== "discount";
+  if (inputDockEl) inputDockEl.hidden = preset.id === "scheme";
   if (rawInputWrap) {
     rawInputWrap.hidden = preset.id === "scheme";
     rawInputWrap.open = false;
@@ -2219,18 +2602,16 @@ function applyPresetDefaults(preset) {
   if (progressBanner) progressBanner.hidden = true;
   setSourceDirty(false);
   setActivePipelineStep("editor");
-  benchCard.hidden = preset.id !== "mini_rules";
+  if (viewBenchBtn) viewBenchBtn.hidden = preset.id !== "mini_rules";
+  setRightView("output");
   if (preset.id !== "mini_rules") {
     lastBenchResult = null;
     benchBarsWrap.hidden = true;
     benchParityEl.hidden = true;
   }
 
-  if (preset.id === "mini_rules") {
-    syncRulesFormFromRaw();
-  } else if (preset.id === "discount") {
-    syncDiscountFormFromRaw();
-  }
+  if (preset.id === "mini_rules") syncRulesFormFromRaw();
+  else if (preset.id === "discount") syncDiscountFormFromRaw();
 
   restoreCanonicalBtn.hidden = true;
   lastHintKey = preset.id;
@@ -2245,13 +2626,10 @@ function applyPresetDefaults(preset) {
 
 function runCurrent() {
   const preset = getCurrentPreset();
-  if (!preset) {
-    return;
-  }
-  if (!worker) {
-    spawnWorker();
-  }
+  if (!preset) return;
+  if (!worker) spawnWorker();
   clearPendingTimer();
+  setRightView("output");
   const reqId = nextReqId;
   nextReqId += 1;
   activeReqId = reqId;
@@ -2265,9 +2643,7 @@ function runCurrent() {
   setRunning(true);
 
   pendingTimer = window.setTimeout(() => {
-    if (activeReqId !== reqId) {
-      return;
-    }
+    if (activeReqId !== reqId) return;
     activeReqId = 0;
     spawnWorker();
     setRunning(false);
@@ -2289,13 +2665,10 @@ function runCurrent() {
 
 function compileCurrent() {
   const preset = getCurrentPreset();
-  if (!preset || preset.readOnlySource) {
-    return;
-  }
-  if (!worker) {
-    spawnWorker();
-  }
+  if (!preset || preset.readOnlySource) return;
+  if (!worker) spawnWorker();
   clearPendingTimer();
+  setRightView("output");
   const reqId = nextReqId;
   nextReqId += 1;
   activeReqId = reqId;
@@ -2309,9 +2682,7 @@ function compileCurrent() {
   setRunning(true, "compiling");
 
   pendingTimer = window.setTimeout(() => {
-    if (activeReqId !== reqId) {
-      return;
-    }
+    if (activeReqId !== reqId) return;
     activeReqId = 0;
     spawnWorker();
     setRunning(false);
@@ -2334,13 +2705,16 @@ function compileCurrent() {
 function applySnippet(kind) {
   const preset = getCurrentPreset();
   if (!preset) return;
+  lastSnippetId = kind;
+  usingStarterDefault = false;
 
   if (preset.id === "scheme") {
     if (kind === "add") {
       sourceArea.value = "(+ 1 1)";
       fuelInput.value = "10000";
     } else if (kind === "fib") {
-      sourceArea.value = preset.defaultSource;
+      usingStarterDefault = true;
+      sourceArea.value = getStarterSource(preset);
       fuelInput.value = "100000";
     } else if (kind === "closure") {
       sourceArea.value = [
@@ -2468,15 +2842,15 @@ function applySnippet(kind) {
     } else if (kind === "loop-fuel") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "200";
-      if (limitsPanel) limitsPanel.open = true;
       updateLimitsSummary();
+      flashLimitsJump();
       modeLabel.textContent = t().loopFuelNote;
     } else if (kind === "loop-timeout") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "0";
       timeoutInput.value = "1000";
-      if (limitsPanel) limitsPanel.open = true;
       updateLimitsSummary();
+      flashLimitsJump();
       modeLabel.textContent = t().loopFuelNote;
     }
   } else if (preset.id === "mini_rules") {
@@ -2506,6 +2880,8 @@ function applySnippet(kind) {
     syncDiscountFormFromRaw();
   }
 
+  syncActiveSnippetMark();
+  updateLimitsSummary();
   updateLineNumbers();
   updateCursorAndParens();
   renderTryNext(kind === "mr-live" ? "mini_rules_edited" : kind);
@@ -2554,14 +2930,64 @@ function handleTabIndent(event) {
     sourceArea.selectionStart = Math.max(lineStart, start + deltaStart);
     sourceArea.selectionEnd = Math.max(sourceArea.selectionStart, end + deltaTotal);
   }
+  usingStarterDefault = false;
   updateLineNumbers();
   updateCursorAndParens();
   setSourceDirty(true);
   updateMiniRulesEngineState(getCurrentPreset());
 }
 
+function runTourStep(step) {
+  if (!manifest) return;
+  completedTourSteps.add(step);
+  lastTourStep = step;
+  renderTourProgress();
+  renderTourCallout();
+  if (step === 1) {
+    presetSelect.value = "scheme";
+    applyPresetDefaults(getCurrentPreset());
+    applySnippet("hof");
+  } else if (step === 2) {
+    presetSelect.value = "scheme";
+    applyPresetDefaults(getCurrentPreset());
+    applySnippet("loop-fuel");
+  } else if (step === 3) {
+    presetSelect.value = "mini_rules";
+    applyPresetDefaults(getCurrentPreset());
+    inputField.value = "503 250 443 1";
+    syncRulesFormFromRaw();
+    runTowerBenchmark();
+  } else if (step === 4) {
+    presetSelect.value = "discount";
+    applyPresetDefaults(getCurrentPreset());
+    const abiTab = document.getElementById("pg-tab-abi");
+    if (abiTab) abiTab.click();
+    runCurrent();
+  } else if (step === 5) {
+    presetSelect.value = "scheme";
+    applyPresetDefaults(getCurrentPreset());
+    usingStarterDefault = false;
+    sourceArea.value = [
+      "(define (make-adder k)",
+      "  (lambda (x) (+ k x)))",
+      "",
+      "(define add10 (make-adder 10))",
+      "(add10 32)",
+    ].join("\n");
+    lastSnippetId = "closure";
+    syncActiveSnippetMark();
+    updateLineNumbers();
+    updateCursorAndParens();
+    renderTryNext("closure");
+    const watTab = document.getElementById("pg-tab-wat");
+    if (watTab) watTab.click();
+    compileCurrent();
+  }
+}
+
 async function init() {
-  setupTooltips();
+  applyPanelState();
+  setupPortalTooltips();
   spawnWorker();
   const resp = await fetch("./playground-assets/manifest.json");
   if (!resp.ok) {
@@ -2580,6 +3006,7 @@ async function init() {
     if (preset) {
       applyPresetDefaults(preset);
       if (!preset.readOnlySource) {
+        usingStarterDefault = false;
         sourceArea.value = shared.source;
       }
       inputField.value = shared.input;
@@ -2592,8 +3019,9 @@ async function init() {
         syncDiscountFormFromRaw();
       }
       lastShareNoticeKey = shared.clamped ? "shareFuelClamped" : "shareLoaded";
+      if (shareTextEl) shareTextEl.textContent = t()[lastShareNoticeKey];
       shareNotice.hidden = false;
-      shareNotice.textContent = t()[lastShareNoticeKey];
+      updateLimitsSummary();
       updateLineNumbers();
       updateCursorAndParens();
       runCurrent();
@@ -2602,15 +3030,153 @@ async function init() {
   }
   const first = manifest.presets[0];
   if (first) {
-    if (tourDetails) {
-      tourDetails.open = true;
-    }
     applyPresetDefaults(first);
     runCurrent();
   }
 }
 
+/* --- Event Bindings --- */
 document.addEventListener("proteus:langchange", renderLocalizedUI);
+
+if (toggleLeftBtn) {
+  toggleLeftBtn.addEventListener("click", () => {
+    setPanelState({ left: panelState.left === "open" ? "closed" : "open" });
+  });
+}
+if (leftCloseBtn) {
+  leftCloseBtn.addEventListener("click", () => setPanelState({ left: "closed" }));
+}
+if (toggleRightBtn) {
+  toggleRightBtn.addEventListener("click", () => {
+    setPanelState({ right: panelState.right === "open" ? "closed" : "open" });
+  });
+}
+if (rightCloseBtn) {
+  rightCloseBtn.addEventListener("click", () => setPanelState({ right: "closed" }));
+}
+if (toggleTopBtn) {
+  toggleTopBtn.addEventListener("click", () => {
+    setPanelState({ top: panelState.top === "expanded" ? "collapsed" : "expanded" });
+  });
+}
+if (toggleFocusBtn) {
+  toggleFocusBtn.addEventListener("click", toggleFocusMode);
+}
+if (drawerBackdropEl) {
+  drawerBackdropEl.addEventListener("click", () => setPanelState({ left: "closed" }));
+}
+
+if (valuePillBtn) {
+  valuePillBtn.addEventListener("click", () => {
+    setPanelState({ right: "open" });
+    const infoTab = document.getElementById("pg-tab-info");
+    if (infoTab) infoTab.click();
+  });
+}
+
+if (tourLaunchBtn) {
+  tourLaunchBtn.addEventListener("click", () => {
+    setPanelState({ left: "open" });
+    if (tourDetails) tourDetails.open = true;
+    renderTourProgress();
+    if (tourDetails) tourDetails.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+}
+
+if (splitToggleBtn && rightPanelEl) {
+  splitToggleBtn.addEventListener("click", () => {
+    rightSplitIndex = (rightSplitIndex + 1) % RIGHT_SPLITS.length;
+    rightPanelEl.setAttribute("data-right-split", RIGHT_SPLITS[rightSplitIndex]);
+  });
+}
+
+if (viewOutputBtn) viewOutputBtn.addEventListener("click", () => setRightView("output"));
+if (viewBenchBtn) {
+  viewBenchBtn.addEventListener("click", () => {
+    setRightView("bench");
+    if (!lastBenchResult) runTowerBenchmark();
+  });
+}
+
+if (limitsJumpBtn) {
+  limitsJumpBtn.addEventListener("click", () => {
+    setPanelState({ left: "open" });
+    if (fuelInput) {
+      fuelInput.focus();
+      fuelInput.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  });
+}
+
+for (let i = 0; i < fuelPresetBtns.length; i += 1) {
+  const btn = fuelPresetBtns[i];
+  if (!btn) continue;
+  btn.addEventListener("click", () => {
+    const val = btn.getAttribute("data-fuel");
+    if (val !== null) {
+      fuelInput.value = val;
+      updateLimitsSummary();
+    }
+  });
+}
+
+if (shareDismissBtn) {
+  shareDismissBtn.addEventListener("click", () => {
+    lastShareNoticeKey = "";
+    shareNotice.hidden = true;
+  });
+}
+
+if (guideWatCtaBtn) {
+  guideWatCtaBtn.addEventListener("click", compileCurrent);
+}
+
+/* Global Non-Colliding IDE Shortcuts & Esc Priority */
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (tooltipEl && !tooltipEl.hidden) {
+      tipSuppressedTarget = tipActiveTarget;
+      hidePortalTooltip();
+      echoStatusHint("");
+      return;
+    }
+    if (window.innerWidth <= 1024 && panelState.left === "open") {
+      setPanelState({ left: "closed" });
+      return;
+    }
+    if (panelState.focus && document.activeElement !== sourceArea) {
+      toggleFocusMode();
+    }
+    return;
+  }
+
+  const active = document.activeElement;
+  if (active && (active.tagName === "INPUT" || active.tagName === "SELECT")) {
+    return;
+  }
+  const mod = event.ctrlKey || event.metaKey;
+  if (!mod) return;
+  const key = event.key.toLowerCase();
+  if (!event.altKey && !event.shiftKey && key === "b") {
+    event.preventDefault();
+    setPanelState({ left: panelState.left === "open" ? "closed" : "open" });
+  } else if (event.altKey && key === "j") {
+    event.preventDefault();
+    setPanelState({ right: panelState.right === "open" ? "closed" : "open" });
+  } else if (event.altKey && key === "t") {
+    event.preventDefault();
+    setPanelState({ top: panelState.top === "expanded" ? "collapsed" : "expanded" });
+  } else if (event.altKey && key === "z") {
+    event.preventDefault();
+    toggleFocusMode();
+  }
+});
+
+window.addEventListener("resize", () => {
+  if (drawerBackdropEl) {
+    drawerBackdropEl.hidden = !(window.innerWidth <= 1024 && panelState.left === "open");
+  }
+});
 
 presetSelect.addEventListener("change", () => {
   const preset = getCurrentPreset();
@@ -2622,9 +3188,7 @@ presetSelect.addEventListener("change", () => {
 
 runBtn.addEventListener("click", runCurrent);
 compileBtn.addEventListener("click", compileCurrent);
-if (cancelBtn) {
-  cancelBtn.addEventListener("click", cancelCurrent);
-}
+if (cancelBtn) cancelBtn.addEventListener("click", cancelCurrent);
 if (recoverFuelBtn) {
   recoverFuelBtn.addEventListener("click", () => {
     fuelInput.value = String(SHARE_MAX_FUEL);
@@ -2633,15 +3197,7 @@ if (recoverFuelBtn) {
     runCurrent();
   });
 }
-if (snippetMoreSelect) {
-  snippetMoreSelect.addEventListener("change", () => {
-    const val = snippetMoreSelect.value;
-    if (val) {
-      applySnippet(val);
-      snippetMoreSelect.value = "";
-    }
-  });
-}
+
 for (let i = 0; i < modeTabBtns.length; i += 1) {
   const btn = modeTabBtns[i];
   if (!btn) continue;
@@ -2656,6 +3212,7 @@ for (let i = 0; i < modeTabBtns.length; i += 1) {
     }
   });
 }
+
 fuelInput.addEventListener("input", updateLimitsSummary);
 fuelInput.addEventListener("change", updateLimitsSummary);
 timeoutInput.addEventListener("input", updateLimitsSummary);
@@ -2697,6 +3254,7 @@ restoreCanonicalBtn.addEventListener("click", () => {
 
 sourceArea.addEventListener("input", () => {
   lastLiveCogen = null;
+  usingStarterDefault = false;
   setSourceDirty(true);
   setActivePipelineStep("editor");
   updateLineNumbers();
@@ -2763,11 +3321,8 @@ for (let i = 0; i < dcFields.length; i += 1) {
 inputField.addEventListener("input", () => {
   const preset = getCurrentPreset();
   if (!preset) return;
-  if (preset.id === "mini_rules") {
-    syncRulesFormFromRaw();
-  } else if (preset.id === "discount") {
-    syncDiscountFormFromRaw();
-  }
+  if (preset.id === "mini_rules") syncRulesFormFromRaw();
+  else if (preset.id === "discount") syncDiscountFormFromRaw();
 });
 
 watFuncSelect.addEventListener("change", () => {
@@ -2814,60 +3369,22 @@ shareBtn.addEventListener("click", () => {
   }
 });
 
-function runTourStep(step) {
-  if (!manifest) return;
-  completedTourSteps.add(step);
-  lastTourStep = step;
-  renderTourProgress();
-  renderTourCallout();
-  if (step === 1) {
-    presetSelect.value = "scheme";
-    applyPresetDefaults(getCurrentPreset());
-    applySnippet("hof");
-  } else if (step === 2) {
-    presetSelect.value = "scheme";
-    applyPresetDefaults(getCurrentPreset());
-    applySnippet("loop-fuel");
-  } else if (step === 3) {
+/* 3-Stage Aha! Relay CTA */
+tryCtaBtn.addEventListener("click", () => {
+  if (lastCtaAction === "compile") {
+    compileCurrent();
+  } else if (lastCtaAction === "bench") {
     presetSelect.value = "mini_rules";
-    const mr = getCurrentPreset();
-    applyPresetDefaults(mr);
+    applyPresetDefaults(getCurrentPreset());
     inputField.value = "503 250 443 1";
     syncRulesFormFromRaw();
     runTowerBenchmark();
-  } else if (step === 4) {
+  } else if (lastCtaAction === "standalone") {
     presetSelect.value = "discount";
     applyPresetDefaults(getCurrentPreset());
     const abiTab = document.getElementById("pg-tab-abi");
     if (abiTab) abiTab.click();
     runCurrent();
-  } else if (step === 5) {
-    presetSelect.value = "scheme";
-    const sch = getCurrentPreset();
-    applyPresetDefaults(sch);
-    sourceArea.value = [
-      "(define (make-adder k)",
-      "  (lambda (x) (+ k x)))",
-      "",
-      "(define add10 (make-adder 10))",
-      "(add10 32)",
-    ].join("\n");
-    updateLineNumbers();
-    updateCursorAndParens();
-    renderTryNext("closure");
-    const watTab = document.getElementById("pg-tab-wat");
-    if (watTab) watTab.click();
-    compileCurrent();
-  }
-}
-
-tryCtaBtn.addEventListener("click", () => {
-  compileCurrent();
-});
-
-glossaryLinkEl.addEventListener("click", () => {
-  if (glossaryDetails) {
-    glossaryDetails.open = true;
   }
 });
 
@@ -2884,8 +3401,8 @@ for (let i = 0; i < pipeBtns.length; i += 1) {
     if (target) setActivePipelineStep(target);
     if (target === "editor") {
       sourceArea.focus();
-      sourceArea.scrollIntoView({ behavior: "smooth", block: "center" });
     } else if (target) {
+      setPanelState({ right: "open" });
       const tab = document.getElementById(target);
       if (tab) {
         tab.click();

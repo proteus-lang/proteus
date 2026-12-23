@@ -59,50 +59,95 @@ assert "--bg-soft" not in css_txt, "undefined CSS variable --bg-soft must not re
 assert css_txt.count("{") == css_txt.count("}"), "styles.css braces must remain balanced"
 assert "white-space: pre;" in css_txt, "styles.css .pg-textarea must disable soft wrapping for gutter sync"
 
-# Phase 2 (#1225): tooltips, tab guides, Try Next hint card, 5-step tour & glossary
+# Phase 2/3 & Workbench Redesign (#1225/#1226/#1227): IDE workbench, portal tooltip, header parity, glossary removal, app.js contract
+pg_js = (site / "playground.js").read_text(encoding="utf-8")
+index_html = (site / "index.html").read_text(encoding="utf-8")
+
+# Absence guards (removed legacy UI elements)
+for gone in ("pg-glossary", "pg-glossary-link", "pg-mobile-home", "pg-intro", "pg-tip-btn-", "pg-snippet-more", "pg-limits-panel"):
+    assert gone not in pg_html, f"removed element '{gone}' must not remain in playground.html"
+for gone_js in ("renderGlossary", "glossaryTitle", "glossaryListEl", "glossaryLinkEl"):
+    assert gone_js not in pg_js, f"removed symbol '{gone_js}' must not remain in playground.js"
+for gone_css in (".pg-glossary", ".pg-tip-pop", ".pg-tip-btn", ".pg-mobile-home"):
+    assert gone_css not in css_txt, f"removed selector '{gone_css}' must not remain in styles.css"
+
+# Header parity with index.html
+assert "MIT · Verified Workbench" in pg_html, "playground.html header must match index.html brand badge"
+for nav_href in ("./#features", "./#architecture", "./#benchmarks", "./#quickstart", "./#docs", "./playground.html"):
+    assert f'href="{nav_href}"' in pg_html, f"playground.html header missing link {nav_href}"
+assert 'href="./playground.html" aria-current="page"' in pg_html, "playground.html nav must mark current page"
+assert "MIT · Verified Workbench" in index_html, "index.html brand badge changed unexpectedly"
+
+# Strict site/app.js contract: exactly 4 [role=tab] and 4 [role=tabpanel], no child tags in [data-en][data-ja]
+import re as _re
+assert len(_re.findall(r'role="tab"', pg_html)) == 4, "expected strictly 4 role='tab' (inspector only)"
+assert len(_re.findall(r'role="tabpanel"', pg_html)) == 4, "expected strictly 4 role='tabpanel' (inspector only)"
+for group_id in ("pg-mode-tabs", "pg-right-view-tabs"):
+    seg = pg_html.split(f'id="{group_id}"', 1)[1].split("</div>", 1)[0]
+    assert 'role="tab"' not in seg, f"#{group_id} must NOT use role='tab' (conflicts with app.js)"
+    assert 'aria-pressed=' in seg, f"#{group_id} must use aria-pressed"
+for m in _re.finditer(r'<([a-z0-9]+)\b[^>]*\bdata-en="[^"]*"[^>]*\bdata-ja="[^"]*"[^>]*>(.*?)</\1>', pg_html, _re.S):
+    assert "<" not in m.group(2), f"[data-en][data-ja] element <{m.group(1)}> must contain plain text only: {m.group(2)!r}"
+
+# Required #1227 workbench IDs & portal tooltip
 for marker in (
-    'id="pg-glossary"',
+    'id="pg-shell"',
+    'id="pg-top-bar"',
+    'id="pg-top-progress"',
+    'id="pg-left-panel"',
+    'id="pg-center-panel"',
+    'id="pg-right-panel"',
+    'id="pg-value-pill"',
+    'id="pg-tour-launch"',
     'id="pg-tour-s5"',
     'id="pg-tour-callout"',
+    'id="pg-toggle-left"',
+    'id="pg-toggle-right"',
+    'id="pg-toggle-focus"',
+    'id="pg-toggle-top"',
+    'id="pg-split-toggle"',
+    'id="pg-limits-jump-btn"',
+    'id="pg-status-hint"',
     'id="pg-try-next"',
     'id="pg-try-cta"',
-    'id="pg-guide-wat"',
+    'id="pg-guide-wat-text"',
+    'id="pg-guide-wat-cta"',
     'id="pg-guide-lir"',
     'id="pg-guide-abi"',
     'id="pg-guide-info"',
-):
-    assert marker in pg_html, f"missing #1225 element {marker} in playground.html"
-assert pg_html.count('role="tooltip"') >= 4, "expected at least 4 tooltips in playground.html"
-
-pg_js = (site / "playground.js").read_text(encoding="utf-8")
-for sym in ("tourCallouts", "snippetHints", "tabGuides", "glossary", "mini_rules_edited"):
-    assert sym in pg_js, f"missing #1225 symbol '{sym}' in playground.js"
-
-# Phase 3 (#1226): mode tabs without role=tab conflict, aria-live, progress/cancel, syntax highlight, info summary
-m_modes = pg_html.split('id="pg-mode-tabs"', 1)[1].split("</div>", 1)[0]
-assert 'role="tab"' not in m_modes, "#pg-mode-tabs must NOT use role='tab' (conflicts with app.js)"
-assert pg_html.count('aria-live="polite"') >= 4, "expected >= 4 aria-live='polite' regions"
-for marker in (
     'id="pg-cancel"',
     'id="pg-dirty-pill"',
     'id="pg-progress-banner"',
     'id="pg-error-actions"',
     'id="pg-recover-fuel"',
     'id="pg-highlight-layer"',
-    'id="pg-limits-panel"',
-    'id="pg-snippet-more"',
     'id="pg-info-summary"',
     'id="pg-info-protocol"',
-    'pg-mobile-home',
+    'id="pg-drawer-backdrop"',
+    'id="pg-tooltip"',
 ):
-    assert marker in pg_html, f"missing #1226 element {marker} in playground.html"
+    assert marker in pg_html, f"missing #1227 element {marker} in playground.html"
+
+assert pg_html.count('role="tooltip"') == 1, "expected exactly 1 portal tooltip role='tooltip'"
+assert pg_html.count('aria-live="polite"') >= 4, "expected >= 4 aria-live='polite' regions"
+
+static_tip_keys = set(_re.findall(r'\bdata-tip-key="([^"]+)"', pg_html))
+assert len(static_tip_keys) >= 40, f"expected >= 40 static data-tip-key values, got {len(static_tip_keys)}"
 
 pg_worker = (site / "playground-worker.js").read_text(encoding="utf-8")
 assert 'type: "progress"' in pg_worker, "playground-worker.js must emit staged progress messages"
-for sym in ("renderSyntaxHighlight", "cancelCurrent", "32768"):
-    assert sym in pg_js, f"missing #1226 symbol '{sym}' in playground.js"
+for sym in ("tourCallouts", "snippetHints", "tabGuides", "mini_rules_edited", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips", "toggleFocusMode"):
+    assert sym in pg_js, f"missing #1227 symbol '{sym}' in playground.js"
 
-print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + cliCommands + header + #1224/#1225/#1226 checks")
+# Tour must start closed in init()
+init_body = pg_js.split("async function init()", 1)[1].split("document.addEventListener(", 1)[0]
+assert "tourDetails.open = true" not in init_body, "init() must NOT auto-open #pg-tour"
+
+# WCAG AA tokens & reduced motion
+for css_tok in ("#8496ae", "--success-text: #047857", "--danger-text: #b91c1c", "prefers-reduced-motion"):
+    assert css_tok in css_txt, f"missing WCAG/A11y token '{css_tok}' in styles.css"
+
+print(f"  [PASS] manifest.json, #1224-#1227 workbench, header parity, app.js contract & {len(static_tip_keys)} static tip keys verified")
 PY
 
 echo "=== [2/4] Static security & CSP positive/negative verification ==="
@@ -383,6 +428,47 @@ for (const [stdin, checkFn] of [
   await checkFn(bytes, fields);
 }
 console.log("  [PASS] proteus-compiler.wasm live compile smoke (scheme + cogen)");
+
+// 7. I18N JA/EN tips & data-tip-key 100% parity + starter comment VM/Compiler check
+const htmlSrc = fs.readFileSync("site/playground.html", "utf8");
+const staticKeys = [...new Set([...htmlSrc.matchAll(/\bdata-tip-key="([^"]+)"/g)].map((m) => m[1]))];
+const i18nMatch = pgSrc.match(/const I18N = (\{[\s\S]*?\n\});\n/);
+assert.ok(i18nMatch, "I18N object must exist in playground.js");
+const I18N = new Function(`return (${i18nMatch[1]});`)();
+const jaTipKeys = Object.keys(I18N.ja.tips).sort();
+const enTipKeys = Object.keys(I18N.en.tips).sort();
+assert.deepEqual(jaTipKeys, enTipKeys, "I18N.ja.tips and I18N.en.tips keys must match exactly");
+for (const k of staticKeys) {
+  assert.ok(I18N.ja.tips[k], `missing I18N.ja.tips.${k}`);
+  assert.ok(I18N.en.tips[k], `missing I18N.en.tips.${k}`);
+}
+for (const [presetId, items] of Object.entries(I18N.ja.snippets)) {
+  for (const item of items) {
+    const sk = `snip_${item.id}`;
+    assert.ok(I18N.ja.tips[sk], `missing ja tip for ${presetId}:${sk}`);
+    assert.ok(I18N.en.tips[sk], `missing en tip for ${presetId}:${sk}`);
+  }
+}
+const manifestObj = JSON.parse(fs.readFileSync("site/playground-assets/manifest.json", "utf8"));
+const schemeDefault = manifestObj.presets.find((p) => p.id === "scheme").defaultSource;
+for (const lang of ["ja", "en"]) {
+  const starter = `${I18N[lang].starterComment}\n${schemeDefault}`;
+  const hv = createProteusHost({ stdin: starter });
+  const iv = await WebAssembly.instantiate(schemeMod, hv.imports);
+  hv.setMemory(iv.exports.memory);
+  assert.equal(Number(iv.exports.proteus_main()), 0, `VM failed for ${lang} starter`);
+  assert.ok(hv.getStdout().includes("fib(10) = 55"), `VM output mismatch for ${lang} starter`);
+
+  const hc = createProteusHost({ stdin: `#!mode=scheme\n${starter}`, maxOutputBytes: 4 * 1024 * 1024 });
+  const ic = await WebAssembly.instantiate(compMod, hc.imports);
+  hc.setMemory(ic.exports.memory);
+  assert.equal(Number(ic.exports.proteus_main()), 0, `Compiler failed for ${lang} starter`);
+  const cout = hc.getStdout();
+  assert.ok(cout.startsWith("OK\n"), `Compiler returned non-OK for ${lang} starter`);
+  const [b64] = cout.slice(3).split("\x1f");
+  assert.ok(WebAssembly.validate(Uint8Array.from(Buffer.from(b64, "base64"))), `Invalid Wasm for ${lang} starter`);
+}
+console.log(`  [PASS] I18N tips parity (${jaTipKeys.length} keys, ${staticKeys.length} static) & JA/EN starter comments (VM + Compiler)`);
 '
 
 echo "=== [4/4] Local 127.0.0.1 HTTP smoke test ==="
