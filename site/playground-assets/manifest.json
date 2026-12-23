@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "compiler": {
     "wasm": "playground-assets/proteus-compiler.wasm",
-    "wasmBytes": 8830374,
+    "wasmBytes": 8869931,
     "imports": [
       "env.proteus_host_write",
       "env.proteus_host_read",
@@ -20,7 +20,7 @@
       "wasm": "playground-assets/proteus-vm.wasm",
       "wat": "playground-assets/proteus-vm.wat",
       "lir": "playground-assets/proteus-vm.lir.txt",
-      "wasmBytes": 3143650,
+      "wasmBytes": 3143735,
       "watLines": 21,
       "imports": [
         "env.proteus_host_write",
@@ -46,7 +46,7 @@
       "runnerWasm": "playground-assets/rules_eval.wasm",
       "runnerWat": "playground-assets/rules_eval.wat",
       "wasmBytes": 6684,
-      "runnerWasmBytes": 84964,
+      "runnerWasmBytes": 85219,
       "watLines": 2921,
       "imports": [
         "env.proteus_host_write",

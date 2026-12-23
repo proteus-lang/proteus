@@ -1173,4 +1173,15 @@
   proteus-jit-hint-rejections
   proteus-clear-jit-hint-state!)
 
+;; Unified in-memory Wasm32 compile pipeline (Issue #1199)
+(%declare-extern-identifiers
+  wasm-pipeline-read-all-forms
+  wasm-obj-needs-extern-tu?
+  wasm-pipeline-prepare-scheme-forms
+  wasm-pipeline-emit-scheme-bv
+  wasm-pipeline-slim-compile-to-lir
+  wasm-pipeline-compile-scheme-forms
+  wasm-pipeline-specialize-guest-source
+  wasm-pipeline-compile-cogen-source)
+
 

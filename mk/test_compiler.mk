@@ -583,6 +583,10 @@ test_wasm_linker_gc_sections_e2e: bin/proteus compiler build/proteus-modular was
 	@echo "=== Running Precompiled stdlib.wasm.o & Pure-Scheme Wasm Linker --gc-sections E2E Suite (#1198) ==="
 	@bash tests/backend/test_wasm_linker_gc_sections_e2e.sh
 
+test_wasm_pipeline_parity_e2e: bin/proteus compiler build/proteus-modular wasm-stdlib wasm-compiler tests/backend/test_wasm_pipeline_parity_e2e.sh
+	@echo "=== Running Unified Wasm32 Compile Pipeline Parity & Contract Suite (#1199) ==="
+	@bash tests/backend/test_wasm_pipeline_parity_e2e.sh
+
 test_playground_site_e2e: bin/proteus tests/backend/test_playground_site_e2e.sh
 	@echo "=== Running Browser Playground UI, Assets & CSP Suite (#1189) ==="
 	@bash tests/backend/test_playground_site_e2e.sh

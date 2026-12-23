@@ -20845,6 +20845,51 @@
                                                                                                     i64.and
                                                                                                     global.set 0
                                                                                                     global.get 0
+                                                                                                    i64.const 16
+                                                                                                    i64.add
+                                                                                                    local.set 2
+                                                                                                    global.get 11
+                                                                                                    local.get 2
+                                                                                                    i64.add
+                                                                                                    global.get 11
+                                                                                                    i64.lt_u
+                                                                                                    global.get 11
+                                                                                                    local.get 2
+                                                                                                    i64.add
+                                                                                                    global.get 44
+                                                                                                    i64.gt_u
+                                                                                                    i32.or
+                                                                                                    if
+                                                                                                      i32.const 268128
+                                                                                                      local.get 2
+                                                                                                      i64.store
+                                                                                                      i64.const 232
+                                                                                                      call 21
+                                                                                                      i32.const 268128
+                                                                                                      i64.const 0
+                                                                                                      i64.store
+                                                                                                      global.get 0
+                                                                                                      i64.const 16
+                                                                                                      i64.add
+                                                                                                      local.set 2
+                                                                                                      global.get 11
+                                                                                                      local.get 2
+                                                                                                      i64.add
+                                                                                                      global.get 11
+                                                                                                      i64.lt_u
+                                                                                                      global.get 11
+                                                                                                      local.get 2
+                                                                                                      i64.add
+                                                                                                      global.get 37
+                                                                                                      global.get 39
+                                                                                                      i64.add
+                                                                                                      i64.gt_u
+                                                                                                      i32.or
+                                                                                                      if
+                                                                                                        unreachable
+                                                                                                      end
+                                                                                                    end
+                                                                                                    global.get 0
                                                                                                     global.set 3
                                                                                                     global.get 3
                                                                                                     i64.const 16
@@ -22833,6 +22878,51 @@
             i64.and
             global.set 0
             global.get 0
+            i64.const 16
+            i64.add
+            local.set 2
+            global.get 11
+            local.get 2
+            i64.add
+            global.get 11
+            i64.lt_u
+            global.get 11
+            local.get 2
+            i64.add
+            global.get 44
+            i64.gt_u
+            i32.or
+            if
+              i32.const 268128
+              local.get 2
+              i64.store
+              i64.const 88
+              call 21
+              i32.const 268128
+              i64.const 0
+              i64.store
+              global.get 0
+              i64.const 16
+              i64.add
+              local.set 2
+              global.get 11
+              local.get 2
+              i64.add
+              global.get 11
+              i64.lt_u
+              global.get 11
+              local.get 2
+              i64.add
+              global.get 37
+              global.get 39
+              i64.add
+              i64.gt_u
+              i32.or
+              if
+                unreachable
+              end
+            end
+            global.get 0
             global.set 3
             global.get 3
             i64.const 16
@@ -23376,6 +23466,51 @@
                                 i64.const -8
                                 i64.and
                                 global.set 0
+                                global.get 0
+                                i64.const 16
+                                i64.add
+                                local.set 2
+                                global.get 11
+                                local.get 2
+                                i64.add
+                                global.get 11
+                                i64.lt_u
+                                global.get 11
+                                local.get 2
+                                i64.add
+                                global.get 44
+                                i64.gt_u
+                                i32.or
+                                if
+                                  i32.const 268128
+                                  local.get 2
+                                  i64.store
+                                  i64.const 200
+                                  call 21
+                                  i32.const 268128
+                                  i64.const 0
+                                  i64.store
+                                  global.get 0
+                                  i64.const 16
+                                  i64.add
+                                  local.set 2
+                                  global.get 11
+                                  local.get 2
+                                  i64.add
+                                  global.get 11
+                                  i64.lt_u
+                                  global.get 11
+                                  local.get 2
+                                  i64.add
+                                  global.get 37
+                                  global.get 39
+                                  i64.add
+                                  i64.gt_u
+                                  i32.or
+                                  if
+                                    unreachable
+                                  end
+                                end
                                 global.get 0
                                 global.set 3
                                 global.get 3

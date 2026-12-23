@@ -2061,17 +2061,19 @@
               (guard (e (else #f)) (sys-chmod elf-path 493))
               ;; 3. Compile native Wasm32 (.wasm + .h) in-memory (zero external toolchain)
               (reset-compiler-session-state!)
-              (set-allow-extern-symbols! #f)
-              (set-stdlib-enabled! #f)
-              (set-current-target-arch! 'wasm)
-              (set-c-export-module-name! pkg-name)
-              (let* ((w-raw (read-all-forms-from-string wasm-src))
-                     (w-forms (extract-define-export-forms w-raw))
-                     (w-lir (compile-to-lir w-forms #f #f))
-                     (w-host-mode (if (or (eq? cli-target-0 'wasm-js) (eq? cli-target-0 'wasm32-js))
+              (let* ((w-host-mode (if (or (eq? cli-target-0 'wasm-js) (eq? cli-target-0 'wasm32-js))
                                       'wasm-js
                                       'standalone))
-                     (w-bv (build-wasm32-module-bv-opts w-lir 'none w-host-mode)))
+                     (w-raw (wasm-pipeline-read-all-forms wasm-src))
+                     (w-res (wasm-pipeline-compile-scheme-forms
+                             w-raw
+                             (lambda (fs) (compile-to-lir fs #f #f))
+                             (list (cons 'module-name pkg-name)
+                                   (cons 'host-mode w-host-mode)
+                                   (cons 'gc-mode 'none)
+                                   (cons 'stdlib-mode 'none)
+                                   (cons 'auto-export-standalone? #f))))
+                     (w-bv (vector-ref w-res 0)))
                 (enable-c-wasm-mode!)
                 (let ((hdr-str (emit-c-export-header-string pkg-name (c-export-specs))))
                   (disable-c-wasm-mode!)
@@ -2339,6 +2341,21 @@
          (wasm-use-precompiled?
           (and wasm-js? (not wasm-obj?) (not raw-is-lir?) (not cli-nostdlib)
                wasm-stdlib-obj-path))
+         (wasm-stdlib-mode
+          (if (or wasm-obj? raw-is-lir? cli-nostdlib (not wasm-js?))
+              'none
+              (if wasm-use-precompiled? 'obj 'source)))
+         (wasm-prep
+          (if (and wasm-native? (not raw-is-lir?))
+              (wasm-pipeline-prepare-scheme-forms
+               raw-forms
+               (list (cons 'host-mode wasm-host-mode)
+                     (cons 'stdlib-mode wasm-stdlib-mode)
+                     (cons 'module-name (%driver-derive-export-mod-name cli-module-name cli-out-file))
+                     (cons 'module-mode? (car *cli-wasm-module-mode*))
+                     (cons 'wasm-obj? wasm-obj?)
+                     (cons 'macros-thunk %driver-read-wasm-stdlib-macro-forms)))
+              #f))
          (wasm-via-c? (%driver-wasm-via-c-target? target))
          (wasm-via-c-js? (%driver-wasm-via-c-js? target))
          (c-lib-target? (or wasm-via-c? (eq? target 'c-lib) (eq? target 'shared)))
@@ -2358,23 +2375,7 @@
                            (if (and wasm-via-c-js? (not raw-is-lir?) (not cli-nostdlib) (null? (c-export-specs)))
                                (stdlib-link-reachable-forms ex)
                                ex))))
-                      (wasm-native?
-                       (begin
-                         (set-c-export-module-name! (%driver-derive-export-mod-name cli-module-name cli-out-file))
-                         (if (car *cli-wasm-module-mode*)
-                             (begin
-                               (set-module-mode! #t)
-                               (set-wasm-per-global-inits! #t)))
-                         (let ((ex (extract-define-export-forms raw-forms)))
-                           (if (and wasm-js? (not wasm-obj?) (not raw-is-lir?) (not cli-nostdlib) (null? (c-export-specs)))
-                               (if wasm-use-precompiled?
-                                   (begin
-                                     (set-allow-extern-symbols! #t)
-                                     (let* ((raw-macros (%driver-read-wasm-stdlib-macro-forms))
-                                            (macros (stdlib-filter-unshadowed-macros ex raw-macros)))
-                                       (if (pair? macros) (append macros ex) ex)))
-                                   (stdlib-link-reachable-forms ex))
-                               ex))))
+                      (wasm-prep (vector-ref wasm-prep 0))
                       (else raw-forms)))
          (forms (if (and (not raw-is-lir?)
                          (or (synapse-planes-enabled?)
@@ -2530,39 +2531,39 @@
                         (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " cli-out-file "\n"))
                         (compiler-abort-and-cleanup! 1)))
                   (set-car! *cli-active-output-file* cli-out-file)
-                  (cond
-                    (wasm-obj?
-                     (let* ((is-mod? (car *cli-wasm-module-mode*))
-                            (opts (list (cons 'weak-defs? is-mod?)
-                                        (cons 'module? is-mod?)
-                                        (cons 'host-mode wasm-host-mode)
-                                        (cons 'gc-mode gc-mode))))
-                       (emit-wasm32-obj-file-opts! lir opts cli-out-file)))
-                    ((and wasm-use-precompiled? (null? (c-export-specs)))
-                     (let* ((needs-num? (forms-need-numeric-tower? forms))
-                            (user-obj (build-wasm32-obj-bv-opts
-                                       lir
-                                       (list (cons 'weak-defs? #f)
-                                             (cons 'module? #f)
-                                             (cons 'host-mode wasm-host-mode)
-                                             (cons 'gc-mode gc-mode)
-                                             (cons 'needs-numeric-tower? needs-num?))))
-                            (std-obj (sbi-read-file-bytes wasm-stdlib-obj-path))
-                            (linked (wasm-link-objects-bv
-                                     (list user-obj std-obj)
-                                     (list (cons 'host-mode wasm-host-mode)
-                                           (cons 'gc-mode gc-mode))))
-                            (wat-path (car *cli-emit-wat-path*)))
-                       (elf64-write-binary-file! cli-out-file linked)
-                       (if (and (string? wat-path) (> (string-length wat-path) 0))
-                           (begin
-                             (if (not (diagnostic-safe-output-path? wat-path))
-                                 (begin
-                                   (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " wat-path "\n"))
-                                   (compiler-abort-and-cleanup! 1)))
-                             (%driver-write-text-file wat-path (wasm32-bv->wat-string linked))))))
-                    (else
-                     (%driver-emit-wasm-and-wat! lir gc-mode wasm-host-mode target cli-out-file)))
+                  (let* ((bv (wasm-pipeline-emit-scheme-bv
+                              lir
+                              wasm-prep
+                              (list (cons 'host-mode wasm-host-mode)
+                                    (cons 'gc-mode gc-mode)
+                                    (cons 'stdlib-mode wasm-stdlib-mode)
+                                    (cons 'module-mode? (car *cli-wasm-module-mode*))
+                                    (cons 'wasm-obj? wasm-obj?)
+                                    (cons 'stdlib-obj-thunk
+                                          (if wasm-stdlib-obj-path
+                                              (lambda () (sbi-read-file-bytes wasm-stdlib-obj-path))
+                                              #f)))))
+                         (wat-only? (or (eq? target 'wat) (string-ends-with? cli-out-file ".wat")))
+                         (wat-path (car *cli-emit-wat-path*)))
+                    (if wat-only?
+                        (%driver-write-text-file cli-out-file (wasm32-bv->wat-string bv))
+                        (begin
+                          (elf64-write-binary-file! cli-out-file bv)
+                          (if (and (not wasm-obj?) (pair? (c-export-specs)))
+                              (let* ((stem (%driver-export-stem cli-out-file))
+                                     (h-path (string-append stem ".h"))
+                                     (mod-name (c-export-module-name)))
+                                (enable-c-wasm-mode!)
+                                (let ((hdr-str (emit-c-export-header-string mod-name (c-export-specs))))
+                                  (disable-c-wasm-mode!)
+                                  (%driver-write-text-file h-path hdr-str))))
+                          (if (and (not wasm-obj?) (string? wat-path) (> (string-length wat-path) 0))
+                              (begin
+                                (if (not (diagnostic-safe-output-path? wat-path))
+                                    (begin
+                                      (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " wat-path "\n"))
+                                      (compiler-abort-and-cleanup! 1)))
+                                (%driver-write-text-file wat-path (wasm32-bv->wat-string bv)))))))
                   (if (pipeline-time-passes?)
                       (print-pass-timing-report)))
                  ((or (eq? target 'c-lib) (eq? target 'shared)

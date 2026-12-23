@@ -1973,20 +1973,14 @@
   (if (not (file-exists? input-path))
       (error "cogen: guest input file not found" input-path))
   (let* ((src-text (cogen-read-file-as-string input-path))
-         (parsed (%cogen-host-parse-guest src-text)))
-    (if (eq? (car parsed) 'err)
+         (spec (wasm-pipeline-specialize-guest-source input-path src-text)))
+    (if (eq? (car spec) 'err)
         (begin
           (cogen-display-stderr
-           (string-append input-path ":" (number->string (cadr parsed)) ":" (number->string (caddr parsed))
-                          ": error[COGEN-PARSE-ERROR]: " (cadddr parsed) "\n"))
+           (string-append input-path ":" (number->string (cadr spec)) ":" (number->string (caddr spec))
+                          ": error[COGEN-PARSE-ERROR]: " (cadddr spec) "\n"))
           (exit 1))
-        (let* ((fields-box (cons '() '()))
-               (spec-ast (%cogen-host-specialize (cadr parsed) fields-box 0))
-               (residual-expr (%cogen-host-res->scm-val spec-ast))
-               (fields (car fields-box))
-               (residual-src (%cogen-emit-specialized-program input-path fields residual-expr))
-               (wasm-src (%cogen-emit-wasm-export-program input-path fields residual-expr)))
-          (list pkg-name fields residual-src wasm-src)))))
+        (list pkg-name (cadr spec) (caddr spec) (cadddr spec)))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 6c. Automatic Differential Oracle (--verify-oracle, Issue #1137)
