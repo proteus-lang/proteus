@@ -53,6 +53,9 @@
 | **1221** | SRFI 128 `default-comparator` の新規 SRFI 型（SRFI 88/209/222 等）対応拡張 | Feature | New | [1221-extend-srfi-128-default-comparator-for-new-srfi-types.md](1221-extend-srfi-128-default-comparator-for-new-srfi-types.md) |
 | **1222** | SRFI 225 汎用辞書インターフェースへの SRFI 146 マッピング DTO アダプタ追加 | Feature | New | [1222-add-srfi-146-mapping-dto-adapters-to-srfi-225-dictionaries.md](1222-add-srfi-146-mapping-dto-adapters-to-srfi-225-dictionaries.md) |
 | **1223** | AOT コンパイラのネスト内部可変長 `define` における `%cont-call:` アリティ不一致の根本修正 | Bug | New | [1223-fix-aot-nested-variadic-internal-define-cont-call-arity.md](1223-fix-aot-nested-variadic-internal-define-cont-call-arity.md) |
+| **1224** | Browser Playground UI/UX 改善 Phase 1: 既存 UI バグ修正・Wasm サイズ表記の動的同期・専門用語の一般化（日英） | Feature | In Progress | [1224-playground-ui-bugfixes-dynamic-sizes-and-general-terminology.md](1224-playground-ui-bugfixes-dynamic-sizes-and-general-terminology.md) |
+| **1225** | Browser Playground UI/UX 改善 Phase 2: Tip/Hint ツールチップ・タブ解説・スニペット連動ガイド・ミニ用語集および 3 分体験ツアー拡充 | Feature | In Progress | [1225-playground-tips-hints-contextual-guides-glossary-and-tour.md](1225-playground-tips-hints-contextual-guides-glossary-and-tour.md) |
+| **1226** | Browser Playground UI/UX 改善 Phase 3: ファーストビュー最適化・段階プログレス＆中断・エラー修復ガイド・軽量シンタックスハイライトおよびアクセシビリティ強化 | Feature | In Progress | [1226-playground-layout-progress-cancel-error-recovery-and-a11y.md](1226-playground-layout-progress-cancel-error-recovery-and-a11y.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
