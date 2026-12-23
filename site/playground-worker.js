@@ -4,13 +4,24 @@ const moduleCache = new Map();
 const importListCache = new Map();
 const exportListCache = new Map();
 
-async function getModuleInfo(url) {
+function emitProgress(id, stage, extra) {
+  self.postMessage({ id, type: "progress", stage, ...(extra || {}) });
+}
+
+async function getModuleInfo(url, progressCtx) {
   if (moduleCache.has(url)) {
     return {
       mod: moduleCache.get(url),
       imports: importListCache.get(url),
       exports: exportListCache.get(url),
     };
+  }
+  if (progressCtx) {
+    emitProgress(progressCtx.id, "downloading", {
+      asset: progressCtx.asset || url,
+      bytes: progressCtx.bytes || 0,
+      cached: false,
+    });
   }
   const resp = await fetch(url);
   if (!resp.ok) {
@@ -20,6 +31,12 @@ async function getModuleInfo(url) {
   const bytes = new Uint8Array(buf);
   if (!WebAssembly.validate(bytes)) {
     throw new Error(`WebAssembly validation failed for ${url}`);
+  }
+  if (progressCtx) {
+    emitProgress(progressCtx.id, "compiling", {
+      asset: progressCtx.asset || url,
+      bytes: bytes.byteLength,
+    });
   }
   const mod = await WebAssembly.compile(bytes);
   const imps = WebAssembly.Module.imports(mod).map((i) => ({
@@ -65,7 +82,8 @@ function parseDiscountInput(inputText) {
 
 async function runSchemePreset(msg, presetMeta) {
   const url = `./${presetMeta.wasm}`;
-  const info = await getModuleInfo(url);
+  const info = await getModuleInfo(url, { id: msg.id, asset: "proteus-vm.wasm", bytes: presetMeta.wasmBytes });
+  emitProgress(msg.id, "running", { asset: "proteus-vm.wasm" });
   const fuel = Number.isFinite(msg.fuelLimit) && msg.fuelLimit >= 0 ? Math.floor(msg.fuelLimit) : 100000;
   const stdin = `#!fuel=${fuel}\n${msg.source || ""}`;
   const host = createProteusHost({ stdin, maxOutputBytes: 256 * 1024 });
@@ -104,7 +122,8 @@ async function runMiniRulesPreset(msg, presetMeta) {
 
   if (src === canonical) {
     const url = `./${presetMeta.wasm}`;
-    const info = await getModuleInfo(url);
+    const info = await getModuleInfo(url, { id: msg.id, asset: "mini_rules.wasm", bytes: presetMeta.wasmBytes });
+    emitProgress(msg.id, "running", { asset: "mini_rules.wasm" });
     const host = createProteusHost({ maxOutputBytes: 64 * 1024 });
     const t0 = performance.now();
     const inst = await WebAssembly.instantiate(info.mod, host.imports);
@@ -136,7 +155,8 @@ async function runMiniRulesPreset(msg, presetMeta) {
   }
 
   const url = `./${presetMeta.runnerWasm}`;
-  const info = await getModuleInfo(url);
+  const info = await getModuleInfo(url, { id: msg.id, asset: "rules_eval.wasm", bytes: presetMeta.runnerWasmBytes });
+  emitProgress(msg.id, "running", { asset: "rules_eval.wasm" });
   const stdin = `${status} ${latency} ${port} ${isExt}\n${src}`;
   const host = createProteusHost({ stdin, maxOutputBytes: 64 * 1024 });
   const t0 = performance.now();
@@ -169,7 +189,8 @@ async function runMiniRulesPreset(msg, presetMeta) {
 async function runDiscountPreset(msg, presetMeta) {
   const { tier, amount, payload } = parseDiscountInput(msg.input);
   const url = `./${presetMeta.wasm}`;
-  const info = await getModuleInfo(url);
+  const info = await getModuleInfo(url, { id: msg.id, asset: "discount_rules.wasm", bytes: presetMeta.wasmBytes });
+  emitProgress(msg.id, "running", { asset: "discount_rules.wasm" });
   const t0 = performance.now();
   const inst = await WebAssembly.instantiate(info.mod, {});
   const ex = inst.exports;
@@ -262,7 +283,12 @@ async function compileAndRun(msg, manifest) {
     throw new Error(`Live compilation is not supported for preset: ${msg.preset}`);
   }
   const mode = msg.preset === "mini_rules" ? "cogen" : "scheme";
-  const compInfo = await getModuleInfo(`./${compilerMeta.wasm}`);
+  const compInfo = await getModuleInfo(`./${compilerMeta.wasm}`, {
+    id: msg.id,
+    asset: "proteus-compiler.wasm",
+    bytes: compilerMeta.wasmBytes,
+  });
+  emitProgress(msg.id, "compiling", { asset: "proteus-compiler.wasm", bytes: compilerMeta.wasmBytes });
   const stdin = `#!mode=${mode}\n${msg.source || ""}`;
   const compHost = createProteusHost({ stdin, maxOutputBytes: 4 * 1024 * 1024 });
 
@@ -454,13 +480,19 @@ async function runTowerBenchmark(msg, presetMeta) {
     specArgs = msg.compiledFields.map((f) => (Object.prototype.hasOwnProperty.call(argMap, f) ? argMap[f] : 0n));
     genRuleSrc = msg.source;
   } else {
-    const specInfo = await getModuleInfo(`./${presetMeta.wasm}`);
+    const specInfo = await getModuleInfo(`./${presetMeta.wasm}`, {
+      id: msg.id,
+      asset: "mini_rules.wasm",
+      bytes: presetMeta.wasmBytes,
+    });
     specMod = specInfo.mod;
     specBytes = presetMeta.wasmBytes;
     specName = "mini_rules.wasm";
     specArgs = [argMap.status, argMap.latency, argMap.port, argMap.is_external];
     genRuleSrc = presetMeta.canonicalSource;
   }
+
+  emitProgress(msg.id, "running", { asset: specName });
 
   const specHost = createProteusHost({ maxOutputBytes: 64 * 1024 });
   const specInst = await WebAssembly.instantiate(specMod, specHost.imports);
@@ -481,7 +513,12 @@ async function runTowerBenchmark(msg, presetMeta) {
   const rawSpecMs = performance.now() - tSpec0;
   const specCode = Number(specRes);
 
-  const genInfo = await getModuleInfo(`./${presetMeta.runnerWasm}`);
+  const genInfo = await getModuleInfo(`./${presetMeta.runnerWasm}`, {
+    id: msg.id,
+    asset: "rules_eval.wasm",
+    bytes: presetMeta.runnerWasmBytes,
+  });
+  emitProgress(msg.id, "running", { asset: "rules_eval.wasm" });
   const stdin = `#!bench=${iters}\n${status} ${latency} ${port} ${isExt}\n${genRuleSrc}`;
   const genHost = createProteusHost({ stdin, maxOutputBytes: 64 * 1024 });
   const genInst = await WebAssembly.instantiate(genInfo.mod, genHost.imports);

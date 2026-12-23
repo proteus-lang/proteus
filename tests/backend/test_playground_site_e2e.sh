@@ -78,7 +78,31 @@ pg_js = (site / "playground.js").read_text(encoding="utf-8")
 for sym in ("tourCallouts", "snippetHints", "tabGuides", "glossary", "mini_rules_edited"):
     assert sym in pg_js, f"missing #1225 symbol '{sym}' in playground.js"
 
-print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + cliCommands + header + #1224/#1225 checks")
+# Phase 3 (#1226): mode tabs without role=tab conflict, aria-live, progress/cancel, syntax highlight, info summary
+m_modes = pg_html.split('id="pg-mode-tabs"', 1)[1].split("</div>", 1)[0]
+assert 'role="tab"' not in m_modes, "#pg-mode-tabs must NOT use role='tab' (conflicts with app.js)"
+assert pg_html.count('aria-live="polite"') >= 4, "expected >= 4 aria-live='polite' regions"
+for marker in (
+    'id="pg-cancel"',
+    'id="pg-dirty-pill"',
+    'id="pg-progress-banner"',
+    'id="pg-error-actions"',
+    'id="pg-recover-fuel"',
+    'id="pg-highlight-layer"',
+    'id="pg-limits-panel"',
+    'id="pg-snippet-more"',
+    'id="pg-info-summary"',
+    'id="pg-info-protocol"',
+    'pg-mobile-home',
+):
+    assert marker in pg_html, f"missing #1226 element {marker} in playground.html"
+
+pg_worker = (site / "playground-worker.js").read_text(encoding="utf-8")
+assert 'type: "progress"' in pg_worker, "playground-worker.js must emit staged progress messages"
+for sym in ("renderSyntaxHighlight", "cancelCurrent", "32768"):
+    assert sym in pg_js, f"missing #1226 symbol '{sym}' in playground.js"
+
+print("  [PASS] manifest.json & all 3 preset assets match byte sizes + bilingual descriptions + cliCommands + header + #1224/#1225/#1226 checks")
 PY
 
 echo "=== [2/4] Static security & CSP positive/negative verification ==="

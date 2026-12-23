@@ -27,6 +27,7 @@
         <a href="./playground.html" aria-current="page" data-en="Playground" data-ja="Playground">Playground</a>
       </nav>
       <div class="header-actions">
+        <a class="btn btn-ghost pg-mobile-home" href="./" data-en="Home" data-ja="ホーム">ホーム</a>
         <button id="lang-toggle" class="btn btn-ghost" type="button" aria-label="英語に切り替え">EN</button>
         <button id="theme-toggle" class="btn btn-ghost" type="button" aria-label="ライトテーマに切り替え">ライト</button>
         <a class="btn btn-primary" href="https://github.com/proteus-lang/proteus" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -70,31 +71,44 @@
 
     <section class="pg-toolbar" aria-label="Playground Controls">
       <div class="pg-controls-left">
-        <label class="pg-label" for="pg-preset" data-en="Preset" data-ja="プリセット">プリセット</label>
-        <select id="pg-preset" class="pg-select"></select>
+        <div id="pg-mode-tabs" class="pg-mode-tabs" role="group" aria-label="Playground Mode">
+          <button id="pg-mode-scheme" class="pg-mode-tab" type="button" data-preset="scheme" aria-pressed="true">Scheme</button>
+          <button id="pg-mode-mini-rules" class="pg-mode-tab" type="button" data-preset="mini_rules" aria-pressed="false">Rule DSL</button>
+          <button id="pg-mode-discount" class="pg-mode-tab" type="button" data-preset="discount" aria-pressed="false">Standalone</button>
+        </div>
+        <label class="pg-preset-sr" for="pg-preset" data-en="Preset" data-ja="プリセット">プリセット</label>
+        <select id="pg-preset" class="pg-select pg-preset-sr" aria-label="Preset"></select>
         <button id="pg-run" class="btn btn-primary" type="button" data-en="Run" data-ja="即時実行">即時実行</button>
         <button id="pg-compile" class="btn btn-accent" type="button" data-en="Compile → Wasm" data-ja="Wasm にコンパイル">Wasm にコンパイル</button>
         <span class="pg-tip-wrap">
           <button id="pg-tip-btn-actions" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-actions" aria-describedby="pg-tip-actions" aria-label="実行モードの違い">?</button>
           <span id="pg-tip-actions" class="pg-tip-pop" role="tooltip"></span>
         </span>
+        <button id="pg-cancel" class="btn btn-danger pg-mini-btn" type="button" data-en="Cancel" data-ja="中止" hidden>中止</button>
         <button id="pg-reset" class="btn" type="button" data-en="Reset" data-ja="リセット">リセット</button>
         <button id="pg-share" class="btn btn-ghost" type="button"></button>
       </div>
-      <div class="pg-controls-right">
-        <label class="pg-label" for="pg-fuel" data-en="Step Limit (Fuel)" data-ja="最大ステップ数 (Fuel)">最大ステップ数 (Fuel)</label>
-        <input id="pg-fuel" class="pg-num-input" type="number" min="0" max="10000000" value="100000">
-        <span class="pg-tip-wrap">
-          <button id="pg-tip-btn-fuel" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-fuel" aria-describedby="pg-tip-fuel" aria-label="最大ステップ数の説明">?</button>
-          <span id="pg-tip-fuel" class="pg-tip-pop" role="tooltip"></span>
-        </span>
-        <label class="pg-label" for="pg-timeout" data-en="Timeout (ms)" data-ja="タイムアウト (ms)">タイムアウト (ms)</label>
-        <input id="pg-timeout" class="pg-num-input" type="number" min="500" max="10000" step="100" value="2000">
-        <span class="pg-tip-wrap">
-          <button id="pg-tip-btn-timeout" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-timeout" aria-describedby="pg-tip-timeout" aria-label="タイムアウトの説明">?</button>
-          <span id="pg-tip-timeout" class="pg-tip-pop" role="tooltip"></span>
-        </span>
-      </div>
+      <details id="pg-limits-panel" class="pg-limits-pop">
+        <summary id="pg-limits-summary" class="btn btn-ghost pg-limits-summary">Fuel 100k · 2.0s</summary>
+        <div class="pg-limits-body">
+          <div class="pg-limit-item">
+            <label class="pg-label" for="pg-fuel" data-en="Step Limit (Fuel)" data-ja="最大ステップ数 (Fuel)">最大ステップ数 (Fuel)</label>
+            <input id="pg-fuel" class="pg-num-input" type="number" min="0" max="10000000" value="100000">
+            <span class="pg-tip-wrap">
+              <button id="pg-tip-btn-fuel" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-fuel" aria-describedby="pg-tip-fuel" aria-label="最大ステップ数の説明">?</button>
+              <span id="pg-tip-fuel" class="pg-tip-pop" role="tooltip"></span>
+            </span>
+          </div>
+          <div class="pg-limit-item">
+            <label class="pg-label" for="pg-timeout" data-en="Timeout (ms)" data-ja="タイムアウト (ms)">タイムアウト (ms)</label>
+            <input id="pg-timeout" class="pg-num-input" type="number" min="500" max="10000" step="100" value="2000">
+            <span class="pg-tip-wrap">
+              <button id="pg-tip-btn-timeout" class="pg-tip-btn" type="button" aria-expanded="false" aria-controls="pg-tip-timeout" aria-describedby="pg-tip-timeout" aria-label="タイムアウトの説明">?</button>
+              <span id="pg-tip-timeout" class="pg-tip-pop" role="tooltip"></span>
+            </span>
+          </div>
+        </div>
+      </details>
     </section>
 
     <section id="pg-preset-banner" class="pg-banner" aria-label="Preset Overview">
@@ -115,10 +129,13 @@
 
     <div id="pg-share-notice" class="pg-share-notice" hidden></div>
 
-    <section id="pg-snippets" class="pg-snippets" aria-label="Quick Examples"></section>
+    <section class="pg-snippets-bar" aria-label="Quick Examples">
+      <div id="pg-snippets" class="pg-snippets"></div>
+      <select id="pg-snippet-more" class="pg-select pg-snippet-more" aria-label="More examples" hidden></select>
+    </section>
 
     <section class="pg-badges" aria-label="Execution Metrics">
-      <span id="pg-badge-status" class="pg-badge" data-state="idle">Ready</span>
+      <span id="pg-badge-status" class="pg-badge" data-state="idle" aria-live="polite">Ready</span>
       <span id="pg-badge-elapsed" class="pg-badge">0 ms</span>
       <span id="pg-badge-bytes" class="pg-badge">— B</span>
       <span id="pg-badge-imports" class="pg-badge">— imports</span>
@@ -135,19 +152,22 @@
             <h2 id="pg-editor-title" data-en="Source Code" data-ja="ソースコード">ソースコード</h2>
             <span id="pg-readonly-pill" class="pg-badge pg-readonly-pill" hidden></span>
           </div>
-          <span class="pg-hint" data-en="Ctrl+Enter to run · Tab indent" data-ja="Ctrl+Enter で実行 · Tab インデント">Ctrl+Enter で実行 · Tab インデント</span>
+          <span id="pg-shortcut-hint" class="pg-hint" data-en="Ctrl+Enter run · Ctrl+Shift+Enter compile · Tab indent" data-ja="Ctrl+Enter 実行 · Ctrl+Shift+Enter コンパイル · Tab インデント">Ctrl+Enter 実行 · Ctrl+Shift+Enter コンパイル · Tab インデント</span>
         </div>
 
         <div id="pg-readonly-banner" class="pg-readonly-banner" hidden></div>
 
         <div class="pg-editor-wrap">
           <pre id="pg-gutter" class="pg-gutter" aria-hidden="true">1</pre>
-          <textarea id="pg-source" class="pg-textarea" spellcheck="false" aria-label="Source code"></textarea>
+          <div id="pg-highlight-wrap" class="pg-highlight-wrap">
+            <pre id="pg-highlight-layer" class="pg-highlight-layer" aria-hidden="true"></pre>
+            <textarea id="pg-source" class="pg-textarea" spellcheck="false" aria-label="Source code"></textarea>
+          </div>
         </div>
 
         <div class="pg-editor-foot">
           <span id="pg-cursor-pos" class="pg-foot-item">Ln 1, Col 1</span>
-          <span id="pg-paren-status" class="pg-foot-item" data-state="ok"></span>
+          <button id="pg-paren-status" class="pg-foot-item pg-paren-btn" type="button" data-state="ok"></button>
           <button id="pg-copy-source" class="btn btn-ghost pg-mini-btn" type="button"></button>
         </div>
 
@@ -196,19 +216,26 @@
           </div>
         </div>
 
-        <div id="pg-input-row" class="pg-input-row" hidden>
-          <label class="pg-label" id="pg-input-label" for="pg-input" data-en="Arguments (Raw)" data-ja="引数テキスト（直接編集）">引数テキスト（直接編集）</label>
-          <input id="pg-input" class="pg-text-input" type="text" spellcheck="false">
-        </div>
+        <details id="pg-raw-input-wrap" class="pg-raw-input-wrap" hidden>
+          <summary id="pg-raw-input-summary" class="pg-raw-summary"></summary>
+          <div id="pg-input-row" class="pg-input-row">
+            <label class="pg-label" id="pg-input-label" for="pg-input" data-en="Arguments (Raw)" data-ja="引数テキスト（直接編集）">引数テキスト（直接編集）</label>
+            <input id="pg-input" class="pg-text-input" type="text" spellcheck="false">
+          </div>
+        </details>
       </section>
 
       <div class="pg-right-col">
         <section class="pg-card" aria-label="Execution Output">
           <div class="pg-card-head">
-            <h2 data-en="Output &amp; Result" data-ja="実行結果">実行結果</h2>
+            <div class="pg-head-title-wrap">
+              <h2 data-en="Output &amp; Result" data-ja="実行結果">実行結果</h2>
+              <span id="pg-dirty-pill" class="pg-badge pg-dirty-pill" hidden></span>
+            </div>
             <span id="pg-mode-label" class="pg-hint"></span>
           </div>
-          <div id="pg-verdict-banner" class="pg-verdict" hidden></div>
+          <div id="pg-progress-banner" class="pg-progress-banner" aria-live="polite" hidden></div>
+          <div id="pg-verdict-banner" class="pg-verdict" aria-live="polite" hidden></div>
           <div class="pg-output-grid">
             <div>
               <div class="pg-sub-label">stdout</div>
@@ -216,10 +243,14 @@
             </div>
             <div>
               <div class="pg-sub-label" data-en="return value / error" data-ja="戻り値 / エラー">戻り値 / エラー</div>
-              <pre id="pg-result" class="pg-pre" data-state="idle"></pre>
+              <pre id="pg-result" class="pg-pre" data-state="idle" aria-live="polite"></pre>
               <div id="pg-fallback-wrap" class="pg-fallback-wrap" hidden>
                 <span id="pg-fallback-note" class="pg-hint"></span>
                 <button id="pg-fallback-vm" class="btn btn-primary pg-mini-btn" type="button"></button>
+              </div>
+              <div id="pg-error-actions" class="pg-fallback-wrap" hidden>
+                <span id="pg-error-recover-note" class="pg-hint"></span>
+                <button id="pg-recover-fuel" class="btn btn-primary pg-mini-btn" type="button"></button>
               </div>
             </div>
           </div>
@@ -317,7 +348,11 @@
           </div>
           <div id="pg-panel-info" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-info" hidden>
             <p id="pg-guide-info" class="pg-tab-guide"></p>
-            <pre id="pg-preview-info" class="pg-pre pg-preview-pre"></pre>
+            <dl id="pg-info-summary" class="pg-info-summary"></dl>
+            <details id="pg-info-protocol" class="pg-info-protocol">
+              <summary id="pg-info-protocol-title" class="pg-raw-summary"></summary>
+              <pre id="pg-preview-info" class="pg-pre pg-preview-pre"></pre>
+            </details>
           </div>
         </section>
       </div>

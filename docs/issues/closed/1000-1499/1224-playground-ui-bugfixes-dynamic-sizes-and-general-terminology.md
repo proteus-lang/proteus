@@ -46,7 +46,7 @@ ID: 1224
   - [#1195 (proteus-compiler.wasm ＆ ライブコンパイル統合)](1195-build-proteus-compiler-wasm-and-enable-live-playground-compile.md)（Closed）
   - [#1196 (ネイティブ Wasm32 バックエンド拡張)](1196-extend-native-wasm32-backend-gc-runtime-and-zero-toolchain-vm.md)（Closed）
   - [#1225 (Browser Playground UI/UX 改善 Phase 2: Tip/Hint・解説・用語集・Tour)](1225-playground-tips-hints-contextual-guides-glossary-and-tour.md)（Closed・後続）
-  - [#1226 (Browser Playground UI/UX 改善 Phase 3: レイアウト・進捗・修復・a11y)](../../1226-playground-layout-progress-cancel-error-recovery-and-a11y.md)（後続）
+  - [#1226 (Browser Playground UI/UX 改善 Phase 3: レイアウト・進捗・修復・a11y)](1226-playground-layout-progress-cancel-error-recovery-and-a11y.md)（Closed・後続）
 
 ---
 

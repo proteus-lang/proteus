@@ -1,15 +1,24 @@
+const modeTabBtns = [
+  document.getElementById("pg-mode-scheme"),
+  document.getElementById("pg-mode-mini-rules"),
+  document.getElementById("pg-mode-discount"),
+];
 const presetSelect = document.getElementById("pg-preset");
 const runBtn = document.getElementById("pg-run");
 const compileBtn = document.getElementById("pg-compile");
+const cancelBtn = document.getElementById("pg-cancel");
 const resetBtn = document.getElementById("pg-reset");
 const shareBtn = document.getElementById("pg-share");
 const shareNotice = document.getElementById("pg-share-notice");
+const limitsPanel = document.getElementById("pg-limits-panel");
+const limitsSummaryEl = document.getElementById("pg-limits-summary");
 const fuelInput = document.getElementById("pg-fuel");
 const timeoutInput = document.getElementById("pg-timeout");
 const presetDesc = document.getElementById("pg-preset-desc");
 const enginePill = document.getElementById("pg-engine-pill");
 const restoreCanonicalBtn = document.getElementById("pg-restore-canonical");
 const snippetsContainer = document.getElementById("pg-snippets");
+const snippetMoreSelect = document.getElementById("pg-snippet-more");
 
 const tourDetails = document.getElementById("pg-tour");
 const tourTitleEl = document.getElementById("pg-tour-title");
@@ -71,7 +80,9 @@ const copyCliBtn = document.getElementById("pg-copy-cli");
 const cliCodeEl = document.getElementById("pg-cli-code");
 
 const gutterPre = document.getElementById("pg-gutter");
+const highlightLayer = document.getElementById("pg-highlight-layer");
 const sourceArea = document.getElementById("pg-source");
+const shortcutHintEl = document.getElementById("pg-shortcut-hint");
 const readOnlyPill = document.getElementById("pg-readonly-pill");
 const readOnlyBanner = document.getElementById("pg-readonly-banner");
 const cursorPosEl = document.getElementById("pg-cursor-pos");
@@ -89,10 +100,14 @@ const dcTierEl = document.getElementById("pg-dc-tier");
 const dcAmountEl = document.getElementById("pg-dc-amount");
 const dcPayloadEl = document.getElementById("pg-dc-payload");
 
+const rawInputWrap = document.getElementById("pg-raw-input-wrap");
+const rawInputSummaryEl = document.getElementById("pg-raw-input-summary");
 const inputRow = document.getElementById("pg-input-row");
 const inputField = document.getElementById("pg-input");
 const inputLabel = document.getElementById("pg-input-label");
 
+const dirtyPill = document.getElementById("pg-dirty-pill");
+const progressBanner = document.getElementById("pg-progress-banner");
 const modeLabel = document.getElementById("pg-mode-label");
 const verdictBanner = document.getElementById("pg-verdict-banner");
 const stdoutPre = document.getElementById("pg-stdout");
@@ -100,6 +115,9 @@ const resultPre = document.getElementById("pg-result");
 const fallbackWrap = document.getElementById("pg-fallback-wrap");
 const fallbackNoteEl = document.getElementById("pg-fallback-note");
 const fallbackVmBtn = document.getElementById("pg-fallback-vm");
+const errorActionsWrap = document.getElementById("pg-error-actions");
+const errorRecoverNoteEl = document.getElementById("pg-error-recover-note");
+const recoverFuelBtn = document.getElementById("pg-recover-fuel");
 const boundsWrap = document.getElementById("pg-bounds-wrap");
 const boundsTitle = document.getElementById("pg-bounds-title");
 const thCheck = document.getElementById("pg-th-check");
@@ -121,6 +139,8 @@ const copyLirBtn = document.getElementById("pg-copy-lir");
 const lirPre = document.getElementById("pg-preview-lir");
 const copyAbiBtn = document.getElementById("pg-copy-abi");
 const abiPre = document.getElementById("pg-preview-abi");
+const infoSummaryEl = document.getElementById("pg-info-summary");
+const infoProtocolTitleEl = document.getElementById("pg-info-protocol-title");
 const infoPre = document.getElementById("pg-preview-info");
 
 const badgeStatus = document.getElementById("pg-badge-status");
@@ -133,6 +153,46 @@ const I18N = {
     ready: "待機中",
     running: "実行中...",
     compiling: "コンパイル中...",
+    cancelled: "中止",
+    cancelledNote: "実行を中止しました（Web Worker を安全に再起動済み）。",
+    dirtyPill: "編集済み（未反映）",
+    cancelBtn: "中止",
+    limitsSummary: (fuel, timeoutMs) => {
+      const f = fuel === 0 ? "∞" : (fuel >= 1000 ? `${Math.round(fuel / 100) / 10}k` : String(fuel));
+      return `制限: Fuel ${f} · ${(timeoutMs / 1000).toFixed(1)}s`;
+    },
+    snippetMorePlaceholder: "その他の例...",
+    snippetCategories: {
+      basics: "基本",
+      algo: "アルゴリズム・GC",
+      lang: "言語機能",
+      sandbox: "安全性・制限",
+    },
+    shortcutHint: (isMac) => (isMac
+      ? "⌘+Enter 実行 · ⌘+Shift+Enter コンパイル · Tab インデント"
+      : "Ctrl+Enter 実行 · Ctrl+Shift+Enter コンパイル · Tab インデント"),
+    rawInputSummary: "詳細: 引数テキストを直接編集",
+    progressText: (msg) => {
+      const asset = msg.asset || "Wasm";
+      if (msg.stage === "downloading") {
+        const sz = msg.bytes > 0 ? ` (${(msg.bytes / 1048576).toFixed(1)} MB)` : "";
+        return `読込中: ${asset}${sz} — 初回のみダウンロードされ、以降はブラウザ内でキャッシュされます...`;
+      }
+      if (msg.stage === "compiling") {
+        return `コンパイル中: ${asset} を準備・変換しています...`;
+      }
+      return `実行中: ${asset} (Web Worker サンドボックス)...`;
+    },
+    fuelRecoverNote: "最大ステップ数 (Fuel) の上限に達しました。",
+    fuelRecoverBtn: "Fuel を 100,000 にして再実行",
+    infoLabels: {
+      mode: "実行モード",
+      size: "バイナリサイズ",
+      imports: "外部依存 (imports)",
+      exports: "公開関数 (exports)",
+      sandbox: "メモリ上限 / 隔離",
+    },
+    infoProtocolTitle: "開発者向け詳細（内部 Worker プロトコル・生データ）",
     compileBtn: "Wasm にコンパイル",
     ok: "OK",
     error: "エラー",
@@ -384,6 +444,46 @@ const I18N = {
     ready: "Ready",
     running: "Running...",
     compiling: "Compiling...",
+    cancelled: "Cancelled",
+    cancelledNote: "Execution cancelled (Web Worker safely restarted).",
+    dirtyPill: "Edited (not run)",
+    cancelBtn: "Cancel",
+    limitsSummary: (fuel, timeoutMs) => {
+      const f = fuel === 0 ? "∞" : (fuel >= 1000 ? `${Math.round(fuel / 100) / 10}k` : String(fuel));
+      return `Limits: Fuel ${f} · ${(timeoutMs / 1000).toFixed(1)}s`;
+    },
+    snippetMorePlaceholder: "More examples...",
+    snippetCategories: {
+      basics: "Basics",
+      algo: "Algorithms & GC",
+      lang: "Language Features",
+      sandbox: "Safety & Limits",
+    },
+    shortcutHint: (isMac) => (isMac
+      ? "⌘+Enter run · ⌘+Shift+Enter compile · Tab indent"
+      : "Ctrl+Enter run · Ctrl+Shift+Enter compile · Tab indent"),
+    rawInputSummary: "Advanced: Edit raw argument text",
+    progressText: (msg) => {
+      const asset = msg.asset || "Wasm";
+      if (msg.stage === "downloading") {
+        const sz = msg.bytes > 0 ? ` (${(msg.bytes / 1048576).toFixed(1)} MB)` : "";
+        return `Downloading ${asset}${sz} — cached locally after the first load...`;
+      }
+      if (msg.stage === "compiling") {
+        return `Compiling / preparing ${asset}...`;
+      }
+      return `Running ${asset} inside Web Worker sandbox...`;
+    },
+    fuelRecoverNote: "Execution hit the Step Limit (Fuel).",
+    fuelRecoverBtn: "Raise Fuel to 100,000 & re-run",
+    infoLabels: {
+      mode: "Mode",
+      size: "Binary Size",
+      imports: "External Imports",
+      exports: "Exports",
+      sandbox: "Sandbox Memory",
+    },
+    infoProtocolTitle: "Developer details (internal Worker protocol & raw list)",
     compileBtn: "Compile → Wasm",
     ok: "OK",
     error: "Error",
@@ -640,12 +740,18 @@ const SHARE_MAX_HASH = 16384;
 const SHARE_MAX_SOURCE = 8192;
 const SHARE_MAX_INPUT = 1024;
 const SHARE_MAX_FUEL = 100000;
+const HIGHLIGHT_MAX_CHARS = 32768;
+const isMacOs = /Mac|iPhone|iPad|iPod/i.test((navigator.platform || navigator.userAgent || ""));
 
 let manifest = null;
 let worker = null;
 let nextReqId = 1;
 let pendingTimer = null;
 let activeReqId = 0;
+let isSourceDirty = false;
+let lastParenErrorLine = 0;
+let structuredDebounceTimer = null;
+let lastInfoSummary = null;
 let lastStatusKey = "ready";
 let lastStatusState = "idle";
 let lastEngineKind = "wasm-js";
@@ -783,12 +889,37 @@ function revokeLiveBlobUrls() {
   }
 }
 
+function setSourceDirty(dirty) {
+  isSourceDirty = Boolean(dirty);
+  if (dirtyPill) {
+    dirtyPill.hidden = !isSourceDirty;
+    dirtyPill.textContent = t().dirtyPill;
+  }
+}
+
+function setActivePipelineStep(targetId) {
+  const btns = document.querySelectorAll(".pg-pipe-btn[data-pipe-target]");
+  for (let i = 0; i < btns.length; i += 1) {
+    const match = btns[i].getAttribute("data-pipe-target") === targetId;
+    btns[i].setAttribute("data-active", match ? "true" : "false");
+  }
+}
+
 function setRunning(running, statusKey) {
   runBtn.disabled = running;
   compileBtn.disabled = running || Boolean(getCurrentPreset() && getCurrentPreset().readOnlySource);
+  if (cancelBtn) {
+    cancelBtn.hidden = !running;
+  }
   if (running) {
     setStatus("running", statusKey || "running");
   }
+}
+
+function renderProgress(msg) {
+  if (!progressBanner) return;
+  progressBanner.textContent = t().progressText(msg);
+  progressBanner.hidden = false;
 }
 
 function clearPendingTimer() {
@@ -808,7 +939,14 @@ function spawnWorker() {
     if (msg.id !== activeReqId) {
       return;
     }
+    if (msg.type === "progress") {
+      renderProgress(msg);
+      return;
+    }
     clearPendingTimer();
+    if (progressBanner) {
+      progressBanner.hidden = true;
+    }
     setRunning(false);
     benchRunBtn.disabled = false;
     if (msg.type === "benchmark") {
@@ -823,12 +961,29 @@ function spawnWorker() {
   });
   worker.addEventListener("error", (event) => {
     clearPendingTimer();
+    if (progressBanner) {
+      progressBanner.hidden = true;
+    }
     setRunning(false);
     benchRunBtn.disabled = false;
     setStatus("error", "workerError");
     resultPre.setAttribute("data-state", "error");
     resultPre.textContent = event.message || "Worker execution error";
   });
+}
+
+function cancelCurrent() {
+  clearPendingTimer();
+  activeReqId = 0;
+  spawnWorker();
+  if (progressBanner) {
+    progressBanner.hidden = true;
+  }
+  setRunning(false);
+  benchRunBtn.disabled = false;
+  setStatus("idle", "cancelled");
+  resultPre.setAttribute("data-state", "idle");
+  resultPre.textContent = t().cancelledNote;
 }
 
 function copyToClipboard(text, button) {
@@ -886,6 +1041,111 @@ function setLiveDownloadLinks(wasmBase64, watText, baseName) {
   dlWatLink.setAttribute("download", `${baseName}.wat`);
 }
 
+const SCHEME_KEYWORDS = new Set([
+  "define", "define-syntax", "syntax-rules", "define-library", "export", "import", "begin",
+  "lambda", "let", "let*", "letrec", "if", "cond", "else", "case", "and", "or", "not",
+  "quote", "set!", "guard", "raise", "values", "call-with-values", "define-export",
+  "display", "newline", "map", "filter", "fold-left", "list", "append", "reverse", "length",
+  "car", "cdr", "null?", "pair?", "eq?", "equal?", "even?", "odd?", "quotient", "remainder",
+]);
+
+const RULE_KEYWORDS = new Set(["status", "latency", "port", "is_external", "tier", "amount", "payload"]);
+
+function appendTokSpan(parent, cls, text) {
+  if (!text) return;
+  if (!cls) {
+    parent.appendChild(document.createTextNode(text));
+    return;
+  }
+  const sp = document.createElement("span");
+  sp.className = cls;
+  sp.textContent = text;
+  parent.appendChild(sp);
+}
+
+function renderSyntaxHighlight(text, presetId) {
+  if (!highlightLayer) return;
+  const src = String(text || "");
+  highlightLayer.textContent = "";
+  if (src.length > HIGHLIGHT_MAX_CHARS) {
+    highlightLayer.textContent = `${src}\n`;
+    return;
+  }
+  const isScheme = presetId === "scheme" || presetId === "discount";
+  const kwSet = isScheme ? SCHEME_KEYWORDS : RULE_KEYWORDS;
+  const frag = document.createDocumentFragment();
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    if ((isScheme && ch === ";") || (!isScheme && ch === "#")) {
+      let j = i;
+      while (j < n && src[j] !== "\n") j += 1;
+      appendTokSpan(frag, "tok-comment", src.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (ch === "\"") {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === "\\" && j + 1 < n) {
+          j += 2;
+          continue;
+        }
+        if (src[j] === "\"") {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      appendTokSpan(frag, "tok-string", src.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (ch === "(" || ch === ")" || ch === "[" || ch === "]") {
+      appendTokSpan(frag, "tok-paren", ch);
+      i += 1;
+      continue;
+    }
+    if (ch >= "0" && ch <= "9") {
+      let j = i;
+      while (j < n && /[0-9./xXa-fA-F]/.test(src[j])) j += 1;
+      appendTokSpan(frag, "tok-number", src.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (/[A-Za-z_?!+\-*/<>=]/.test(ch)) {
+      let j = i;
+      while (j < n && /[A-Za-z0-9_?!+\-*/<>=:]/.test(src[j])) j += 1;
+      const word = src.slice(i, j);
+      if (word === "#t" || word === "#f") {
+        appendTokSpan(frag, "tok-number", word);
+      } else if (kwSet.has(word)) {
+        appendTokSpan(frag, "tok-keyword", word);
+      } else {
+        appendTokSpan(frag, "", word);
+      }
+      i = j;
+      continue;
+    }
+    if (ch === "#" && isScheme && i + 1 < n && (src[i + 1] === "t" || src[i + 1] === "f")) {
+      appendTokSpan(frag, "tok-number", src.slice(i, i + 2));
+      i += 2;
+      continue;
+    }
+    let j = i + 1;
+    while (j < n && !/[;"()[\]0-9A-Za-z_?!+\-*/<>=#]/.test(src[j])) j += 1;
+    appendTokSpan(frag, "", src.slice(i, j));
+    i = j;
+  }
+  if (src.endsWith("\n")) {
+    frag.appendChild(document.createTextNode("\n"));
+  }
+  highlightLayer.appendChild(frag);
+  highlightLayer.scrollTop = sourceArea.scrollTop;
+  highlightLayer.scrollLeft = sourceArea.scrollLeft;
+}
+
 function updateLineNumbers() {
   const count = Math.max(1, sourceArea.value.split("\n").length);
   const nums = new Array(count);
@@ -894,6 +1154,8 @@ function updateLineNumbers() {
   }
   gutterPre.textContent = nums.join("\n");
   gutterPre.scrollTop = sourceArea.scrollTop;
+  const preset = getCurrentPreset();
+  renderSyntaxHighlight(sourceArea.value, preset ? preset.id : "scheme");
 }
 
 function analyzeParens(text, presetId) {
@@ -968,6 +1230,7 @@ function updateCursorAndParens() {
 
   const preset = getCurrentPreset();
   const res = analyzeParens(sourceArea.value, preset ? preset.id : "scheme");
+  lastParenErrorLine = res.ok ? 0 : (res.line || 0);
   const dict = t();
   if (res.ok) {
     parenStatusEl.setAttribute("data-state", "ok");
@@ -1207,14 +1470,82 @@ async function loadPresetPreviews(preset) {
     '  req: { id, type: "run" | "compile" | "benchmark", preset, source, input, fuelLimit }',
     '  res: { id, ok, stdout, stderr, result, compileMs, runMs, elapsedMs, wasmBytes, imports, exports, wat, lir, residual, error }',
   ].join("\n");
+  renderInfoSummary({
+    mode: t().engineLabels[computeEngineKind(preset)] && typeof t().engineLabels[computeEngineKind(preset)] === "string"
+      ? t().engineLabels[computeEngineKind(preset)]
+      : preset.id,
+    bytes: activeBytes,
+    imports: preset.imports.length,
+    exports: "—",
+    sandbox: preset.id === "scheme" ? "GC 128 MiB cap" : "Linear arena",
+  });
+}
+
+function renderInfoSummary(summary) {
+  if (summary) {
+    lastInfoSummary = summary;
+  }
+  if (!infoSummaryEl || !lastInfoSummary) return;
+  const dict = t();
+  infoSummaryEl.textContent = "";
+  const rows = [
+    [dict.infoLabels.mode, lastInfoSummary.mode],
+    [dict.infoLabels.size, formatBytes(lastInfoSummary.bytes)],
+    [dict.infoLabels.imports, formatImports(lastInfoSummary.imports)],
+    [dict.infoLabels.exports, String(lastInfoSummary.exports)],
+    [dict.infoLabels.sandbox, lastInfoSummary.sandbox],
+  ];
+  for (let i = 0; i < rows.length; i += 1) {
+    const box = document.createElement("div");
+    box.className = "pg-info-summary-item";
+    const dt = document.createElement("dt");
+    dt.textContent = rows[i][0];
+    const dd = document.createElement("dd");
+    dd.textContent = rows[i][1];
+    box.appendChild(dt);
+    box.appendChild(dd);
+    infoSummaryEl.appendChild(box);
+  }
 }
 
 function renderPresetSnippets(preset) {
   snippetsContainer.textContent = "";
+  if (snippetMoreSelect) {
+    snippetMoreSelect.textContent = "";
+    snippetMoreSelect.hidden = true;
+  }
   if (!preset) return;
   const list = t().snippets[preset.id] || [];
+  if (preset.id !== "scheme" || !snippetMoreSelect) {
+    for (let i = 0; i < list.length; i += 1) {
+      const item = list[i];
+      const btn = document.createElement("button");
+      btn.className = "btn btn-ghost pg-snippet-btn";
+      btn.type = "button";
+      btn.textContent = item.label;
+      btn.setAttribute("data-snippet", item.id);
+      btn.addEventListener("click", () => {
+        applySnippet(item.id);
+      });
+      snippetsContainer.appendChild(btn);
+    }
+    return;
+  }
+
+  const featuredIds = new Set(["fib", "hof", "macro", "tower", "loop-fuel"]);
+  const catMap = {
+    add: "basics",
+    closure: "basics",
+    qsort: "algo",
+    tak: "algo",
+    library: "lang",
+    guard: "sandbox",
+    "loop-timeout": "sandbox",
+  };
+  const byId = new Map(list.map((s) => [s.id, s]));
   for (let i = 0; i < list.length; i += 1) {
     const item = list[i];
+    if (!featuredIds.has(item.id)) continue;
     const btn = document.createElement("button");
     btn.className = "btn btn-ghost pg-snippet-btn";
     btn.type = "button";
@@ -1225,6 +1556,32 @@ function renderPresetSnippets(preset) {
     });
     snippetsContainer.appendChild(btn);
   }
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = t().snippetMorePlaceholder;
+  snippetMoreSelect.appendChild(placeholder);
+
+  const cats = t().snippetCategories;
+  const groups = ["basics", "algo", "lang", "sandbox"];
+  for (let g = 0; g < groups.length; g += 1) {
+    const gk = groups[g];
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = cats[gk];
+    for (const [sid, cat] of Object.entries(catMap)) {
+      if (cat !== gk) continue;
+      const item = byId.get(sid);
+      if (!item) continue;
+      const opt = document.createElement("option");
+      opt.value = item.id;
+      opt.textContent = item.label;
+      optgroup.appendChild(opt);
+    }
+    if (optgroup.children.length > 0) {
+      snippetMoreSelect.appendChild(optgroup);
+    }
+  }
+  snippetMoreSelect.hidden = false;
 }
 
 function syncRulesFormFromRaw() {
@@ -1325,14 +1682,25 @@ function renderResponse(msg) {
   }
   stdoutPre.textContent = msg.stdout || "";
   if (fallbackWrap) fallbackWrap.hidden = true;
+  if (errorActionsWrap) errorActionsWrap.hidden = true;
+  setSourceDirty(false);
   if (msg.ok) {
     setStatus("ok", "ok");
     resultPre.setAttribute("data-state", "ok");
     resultPre.textContent = msg.result || "(void)";
+    if (msg.engineKind === "zero-import") {
+      setActivePipelineStep("pg-tab-abi");
+    }
   } else {
     setStatus("error", "error");
     resultPre.setAttribute("data-state", "error");
-    resultPre.textContent = msg.error || msg.stderr || "Execution failed";
+    const errText = msg.error || msg.stderr || "Execution failed";
+    resultPre.textContent = errText;
+    if (errorActionsWrap && errorRecoverNoteEl && recoverFuelBtn && /fuel limit exceeded/i.test(errText)) {
+      errorRecoverNoteEl.textContent = t().fuelRecoverNote;
+      recoverFuelBtn.textContent = t().fuelRecoverBtn;
+      errorActionsWrap.hidden = false;
+    }
   }
 
   renderVerdictBanner(msg.verdict || null);
@@ -1352,6 +1720,13 @@ function renderResponse(msg) {
       ...msg.exports.map((e) => `  - ${e.name} (${e.kind})`),
     ];
     infoPre.textContent = lines.join("\n");
+    renderInfoSummary({
+      mode: msg.mode || "",
+      bytes: msg.wasmBytes,
+      imports: msg.imports.length,
+      exports: msg.exports.length,
+      sandbox: msg.engineKind === "wasm-js" ? "GC 128 MiB cap" : "Linear arena",
+    });
   }
 }
 
@@ -1419,8 +1794,19 @@ function renderCompileResponse(msg) {
       ...msg.exports.map((e) => `  - ${e.name} (${e.kind})`),
     ];
     infoPre.textContent = infoLines.join("\n");
+    renderInfoSummary({
+      mode: msg.mode || "",
+      bytes: msg.wasmBytes,
+      imports: msg.imports.length,
+      exports: msg.exports.length,
+      sandbox: "Live Wasm32",
+    });
+    setSourceDirty(false);
+    setActivePipelineStep("pg-tab-wat");
   } else {
     lastLiveCogen = null;
+    if (errorActionsWrap) errorActionsWrap.hidden = true;
+    setSourceDirty(false);
     setStatus("error", "error");
     resultPre.setAttribute("data-state", "error");
     const rawErr = msg.error || msg.stderr || "Compilation failed";
@@ -1433,6 +1819,40 @@ function renderCompileResponse(msg) {
     renderVerdictBanner(null);
     renderBoundsTable(null);
   }
+}
+
+function syncModeTabs() {
+  const activeId = presetSelect.value || "scheme";
+  const lang = getLang();
+  const shortLabels = {
+    scheme: lang === "en" ? "Scheme (R7RS)" : "Scheme (R7RS)",
+    mini_rules: lang === "en" ? "Rule DSL" : "独自ルール DSL",
+    discount: lang === "en" ? "Standalone Lib" : "独立ライブラリ",
+  };
+  for (let i = 0; i < modeTabBtns.length; i += 1) {
+    const btn = modeTabBtns[i];
+    if (!btn) continue;
+    const pid = btn.getAttribute("data-preset");
+    btn.setAttribute("aria-pressed", String(pid === activeId));
+    btn.textContent = shortLabels[pid] || pid;
+  }
+}
+
+function updateLimitsSummary() {
+  if (!limitsSummaryEl) return;
+  const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 0);
+  const timeoutMs = Math.min(10000, Math.max(500, parseInt(timeoutInput.value, 10) || 2000));
+  limitsSummaryEl.textContent = t().limitsSummary(fuel, timeoutMs);
+}
+
+function scheduleStructuredAutoRun() {
+  if (structuredDebounceTimer !== null) {
+    window.clearTimeout(structuredDebounceTimer);
+  }
+  structuredDebounceTimer = window.setTimeout(() => {
+    structuredDebounceTimer = null;
+    runCurrent();
+  }, 250);
 }
 
 function renderPresetOptions() {
@@ -1450,6 +1870,7 @@ function renderPresetOptions() {
   if (prevId && manifest.presets.some((p) => p.id === prevId)) {
     presetSelect.value = prevId;
   }
+  syncModeTabs();
 }
 
 function renderBenchmarkResult(msg) {
@@ -1713,6 +2134,13 @@ function renderLocalizedUI() {
 
   shareBtn.textContent = dict.share;
   compileBtn.textContent = dict.compileBtn;
+  if (cancelBtn) cancelBtn.textContent = dict.cancelBtn;
+  if (shortcutHintEl) shortcutHintEl.textContent = dict.shortcutHint(isMacOs);
+  if (rawInputSummaryEl) rawInputSummaryEl.textContent = dict.rawInputSummary;
+  if (infoProtocolTitleEl) infoProtocolTitleEl.textContent = dict.infoProtocolTitle;
+  setSourceDirty(isSourceDirty);
+  updateLimitsSummary();
+  renderInfoSummary(null);
   if (lastShareNoticeKey) {
     shareNotice.hidden = false;
     shareNotice.textContent = dict[lastShareNoticeKey] || "";
@@ -1765,6 +2193,10 @@ function renderLocalizedUI() {
 }
 
 function applyPresetDefaults(preset) {
+  if (structuredDebounceTimer !== null) {
+    window.clearTimeout(structuredDebounceTimer);
+    structuredDebounceTimer = null;
+  }
   const readOnly = Boolean(preset.readOnlySource);
   lastLiveCogen = null;
   revokeLiveBlobUrls();
@@ -1779,7 +2211,14 @@ function applyPresetDefaults(preset) {
 
   inputRulesWrap.hidden = preset.id !== "mini_rules";
   inputDiscountWrap.hidden = preset.id !== "discount";
-  inputRow.hidden = preset.id === "scheme";
+  if (rawInputWrap) {
+    rawInputWrap.hidden = preset.id === "scheme";
+    rawInputWrap.open = false;
+  }
+  if (errorActionsWrap) errorActionsWrap.hidden = true;
+  if (progressBanner) progressBanner.hidden = true;
+  setSourceDirty(false);
+  setActivePipelineStep("editor");
   benchCard.hidden = preset.id !== "mini_rules";
   if (preset.id !== "mini_rules") {
     lastBenchResult = null;
@@ -1821,6 +2260,8 @@ function runCurrent() {
   stdoutPre.textContent = "";
   resultPre.textContent = "";
   resultPre.setAttribute("data-state", "idle");
+  if (errorActionsWrap) errorActionsWrap.hidden = true;
+  setSourceDirty(false);
   setRunning(true);
 
   pendingTimer = window.setTimeout(() => {
@@ -1863,6 +2304,8 @@ function compileCurrent() {
   stdoutPre.textContent = "";
   resultPre.textContent = "";
   resultPre.setAttribute("data-state", "idle");
+  if (errorActionsWrap) errorActionsWrap.hidden = true;
+  setSourceDirty(false);
   setRunning(true, "compiling");
 
   pendingTimer = window.setTimeout(() => {
@@ -2025,11 +2468,15 @@ function applySnippet(kind) {
     } else if (kind === "loop-fuel") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "200";
+      if (limitsPanel) limitsPanel.open = true;
+      updateLimitsSummary();
       modeLabel.textContent = t().loopFuelNote;
     } else if (kind === "loop-timeout") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "0";
       timeoutInput.value = "1000";
+      if (limitsPanel) limitsPanel.open = true;
+      updateLimitsSummary();
       modeLabel.textContent = t().loopFuelNote;
     }
   } else if (preset.id === "mini_rules") {
@@ -2109,6 +2556,7 @@ function handleTabIndent(event) {
   }
   updateLineNumbers();
   updateCursorAndParens();
+  setSourceDirty(true);
   updateMiniRulesEngineState(getCurrentPreset());
 }
 
@@ -2174,6 +2622,56 @@ presetSelect.addEventListener("change", () => {
 
 runBtn.addEventListener("click", runCurrent);
 compileBtn.addEventListener("click", compileCurrent);
+if (cancelBtn) {
+  cancelBtn.addEventListener("click", cancelCurrent);
+}
+if (recoverFuelBtn) {
+  recoverFuelBtn.addEventListener("click", () => {
+    fuelInput.value = String(SHARE_MAX_FUEL);
+    updateLimitsSummary();
+    if (errorActionsWrap) errorActionsWrap.hidden = true;
+    runCurrent();
+  });
+}
+if (snippetMoreSelect) {
+  snippetMoreSelect.addEventListener("change", () => {
+    const val = snippetMoreSelect.value;
+    if (val) {
+      applySnippet(val);
+      snippetMoreSelect.value = "";
+    }
+  });
+}
+for (let i = 0; i < modeTabBtns.length; i += 1) {
+  const btn = modeTabBtns[i];
+  if (!btn) continue;
+  btn.addEventListener("click", () => {
+    const pid = btn.getAttribute("data-preset");
+    if (!pid || presetSelect.value === pid) return;
+    presetSelect.value = pid;
+    const preset = getCurrentPreset();
+    if (preset) {
+      applyPresetDefaults(preset);
+      runCurrent();
+    }
+  });
+}
+fuelInput.addEventListener("input", updateLimitsSummary);
+fuelInput.addEventListener("change", updateLimitsSummary);
+timeoutInput.addEventListener("input", updateLimitsSummary);
+timeoutInput.addEventListener("change", updateLimitsSummary);
+parenStatusEl.addEventListener("click", () => {
+  if (lastParenErrorLine <= 0) return;
+  const lines = sourceArea.value.split("\n");
+  let offset = 0;
+  for (let i = 0; i < Math.min(lastParenErrorLine - 1, lines.length); i += 1) {
+    offset += lines[i].length + 1;
+  }
+  sourceArea.focus();
+  sourceArea.selectionStart = offset;
+  sourceArea.selectionEnd = offset;
+  updateCursorAndParens();
+});
 
 resetBtn.addEventListener("click", () => {
   const preset = getCurrentPreset();
@@ -2199,12 +2697,18 @@ restoreCanonicalBtn.addEventListener("click", () => {
 
 sourceArea.addEventListener("input", () => {
   lastLiveCogen = null;
+  setSourceDirty(true);
+  setActivePipelineStep("editor");
   updateLineNumbers();
   updateCursorAndParens();
   updateMiniRulesEngineState(getCurrentPreset());
 });
 sourceArea.addEventListener("scroll", () => {
   gutterPre.scrollTop = sourceArea.scrollTop;
+  if (highlightLayer) {
+    highlightLayer.scrollTop = sourceArea.scrollTop;
+    highlightLayer.scrollLeft = sourceArea.scrollLeft;
+  }
 });
 sourceArea.addEventListener("click", updateCursorAndParens);
 sourceArea.addEventListener("keyup", updateCursorAndParens);
@@ -2222,8 +2726,14 @@ sourceArea.addEventListener("keydown", (event) => {
 
 const ruleFields = [ruleStatusEl, ruleLatencyEl, rulePortEl, ruleExtEl];
 for (let i = 0; i < ruleFields.length; i += 1) {
-  ruleFields[i].addEventListener("change", syncRawFromRulesForm);
-  ruleFields[i].addEventListener("input", syncRawFromRulesForm);
+  ruleFields[i].addEventListener("change", () => {
+    syncRawFromRulesForm();
+    scheduleStructuredAutoRun();
+  });
+  ruleFields[i].addEventListener("input", () => {
+    syncRawFromRulesForm();
+    scheduleStructuredAutoRun();
+  });
   ruleFields[i].addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       syncRawFromRulesForm();
@@ -2234,8 +2744,14 @@ for (let i = 0; i < ruleFields.length; i += 1) {
 
 const dcFields = [dcTierEl, dcAmountEl, dcPayloadEl];
 for (let i = 0; i < dcFields.length; i += 1) {
-  dcFields[i].addEventListener("change", syncRawFromDiscountForm);
-  dcFields[i].addEventListener("input", syncRawFromDiscountForm);
+  dcFields[i].addEventListener("change", () => {
+    syncRawFromDiscountForm();
+    scheduleStructuredAutoRun();
+  });
+  dcFields[i].addEventListener("input", () => {
+    syncRawFromDiscountForm();
+    scheduleStructuredAutoRun();
+  });
   dcFields[i].addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       syncRawFromDiscountForm();
@@ -2365,6 +2881,7 @@ const pipeBtns = document.querySelectorAll(".pg-pipe-btn[data-pipe-target]");
 for (let i = 0; i < pipeBtns.length; i += 1) {
   pipeBtns[i].addEventListener("click", () => {
     const target = pipeBtns[i].getAttribute("data-pipe-target");
+    if (target) setActivePipelineStep(target);
     if (target === "editor") {
       sourceArea.focus();
       sourceArea.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2375,6 +2892,13 @@ for (let i = 0; i < pipeBtns.length; i += 1) {
         tab.focus();
       }
     }
+  });
+}
+
+const previewTabs = document.querySelectorAll(".pg-tabs [role='tab']");
+for (let i = 0; i < previewTabs.length; i += 1) {
+  previewTabs[i].addEventListener("click", () => {
+    setActivePipelineStep(previewTabs[i].id);
   });
 }
 
