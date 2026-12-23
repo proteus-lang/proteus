@@ -188,14 +188,14 @@
          (dim (vector-length lb)))
     (if (= dim 0)
         (f)
-        (let rec ((axis 0) (acc-rev '()))
+        (let axis-loop ((axis 0) (acc-rev '()))
           (if (= axis dim)
               (apply f (reverse acc-rev))
               (let ((hi (vector-ref ub axis)))
                 (let loop ((k (vector-ref lb axis)))
                   (if (< k hi)
                       (begin
-                        (rec (+ axis 1) (cons k acc-rev))
+                        (axis-loop (+ axis 1) (cons k acc-rev))
                         (loop (+ k 1)))))))))))
 
 (define (interval-translate iv translation)
