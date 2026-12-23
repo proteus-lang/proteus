@@ -401,7 +401,7 @@ R7RS-large の Orange Docket および Hypnos Docket で審議・策定が進め
 | **SRFI 217** | Integer Sets (整数集合) | **◎** | `(srfi 217)` | 永続サイズ付き平衡二分探索木（Adams Split/Join）による符号付き任意精度整数集合・集合代数・区間抽出・カーソル走査（全 68 手続き、`lib/core/iset.scm`, `lib/srfi/217.sld`, `tests/srfi/test_srfi_217.scm` 84/84 PASS across 4 modes） |
 | **SRFI 222** | Compound Objects (複合オブジェクト) | **◎** | `(srfi 222)` | `<compound>` ディスジョイントレコード型・自動平坦化コンストラクタ・非 compound 単一要素扱い規約・公式全 10 手続き完備（`lib/core/compound.scm`, `lib/srfi/222.sld`, `tests/srfi/test_srfi_222.scm` 32/32 PASS across 4 modes） |
 | **SRFI 223** | Generalized Binary Search (汎用二分探索) | **◎** | `(srfi 223)` | オーバーフロー安全な中点計算による汎用二分探索・ベクタ特化版・公式全 4 手続き完備（`lib/core/bisect.scm`, `lib/srfi/223.sld`, `tests/srfi/test_srfi_223.scm` 29/29 PASS across 4 modes） |
-| **SRFI 224** | Integer Mappings (整数マップ) | **×** | - | 非負整数をキーとする高速 Trie マップ（未実装） |
+| **SRFI 224** | Integer Mappings (整数マップ) | **◎** | `(srfi 224)` | 永続サイズ付き平衡二分探索木（Adams Split/Join）による整数キー連想マップ・SRFI 128 比較器連携・`/combinator` 集合演算・区間抽出・`fxmapping-split`・昇順/降順ジェネレータ（全 67 手続き、`lib/core/fxmapping.scm`, `lib/srfi/224.sld`, `tests/srfi/test_srfi_224.scm` 83/83 PASS across 4 modes） |
 | **SRFI 225** | Generic Dictionary Operations (汎用辞書インターフェース) | **×** | - | ハッシュテーブル・連想リスト・木マップに対する統一的ディクショナリアクセス（未実装） |
 | **SRFI 228** | Composing Comparators (合成比較器) | **×** | - | 複数フィールドの辞書式比較器自動合成（未実装） |
 
