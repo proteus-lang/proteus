@@ -194,12 +194,12 @@ if (fs.existsSync(vmWasmPath)) {
   const manifest = JSON.parse(fs.readFileSync("site/playground-assets/manifest.json", "utf8"));
   const schemeDefault = manifest.presets.find((p) => p.id === "scheme").defaultSource;
   const snippets = [];
-  const re = /(?:if|else if)\s*\(kind === "([^"]+)"\)\s*\{\s*sourceArea\.value = (preset\.defaultSource|\[[\s\S]*?\]\.join\("\\n"\)|"[^"]+");/g;
+  const re = /(?:if|else if)\s*\(kind === "([^"]+)"\)\s*\{\s*(?:usingStarterDefault = true;\s*)?sourceArea\.value = (preset\.defaultSource|getStarterSource\(preset\)|\[[\s\S]*?\]\.join\("\\n"\)|"[^"]+");/g;
   let mm;
   while ((mm = re.exec(pgJs)) !== null) {
     const id = mm[1];
     if (id.startsWith("mr-") || id.startsWith("dc-") || id.startsWith("loop-")) continue;
-    const src = mm[2] === "preset.defaultSource"
+    const src = (mm[2] === "preset.defaultSource" || mm[2] === "getStarterSource(preset)")
       ? schemeDefault
       : vm.runInNewContext(`(${mm[2]})`, Object.create(null));
     snippets.push([id, Array.isArray(src) ? src.join("\n") : src]);

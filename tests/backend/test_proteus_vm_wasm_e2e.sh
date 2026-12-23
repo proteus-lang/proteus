@@ -167,5 +167,21 @@ console.log("  [PASS] Group 6: call-with-values, guard/raise, nested re-raise, u
 }
 console.log("  [PASS] Group 7: fuel exhaustion, CWE-22 VFS guard, and -EROFS write block");
 
-console.log("PASS: test_proteus_vm_wasm_e2e (all 7 groups verified)");
+// Group 8: SRFI 88 (disjoint 0x0A keywords), SRFI 89 (define*/lambda*), SRFI 139 (syntax-parameterize)
+{
+  const r1 = await runVm('(let ((k (string->keyword "alpha"))) (list (keyword? foo:) (keyword? k) (vector? foo:) (symbol? foo:) (keyword->string foo:) (eq? k alpha:)))');
+  assert.equal(r1.rc, 0, `SRFI 88 failed: ${r1.out}`);
+  assert.equal(r1.out, '\x1f(#t #t #f #f "foo" #t)');
+
+  const r2 = await runVm('(define* (greet name (punct "!") (loud: loud #f)) (string-append (if loud "HI " "hi ") name punct)) (list (greet "w") (greet "w" "?") (greet "w" loud: #t))');
+  assert.equal(r2.rc, 0, `SRFI 89 failed: ${r2.out}`);
+  assert.equal(r2.out, '\x1f("hi w!" "hi w?" "HI w!")');
+
+  const r3 = await runVm('(define-syntax-parameter it (syntax-rules () ((it) (quote default)))) (define-syntax with-it (syntax-rules () ((with-it v body ...) (syntax-parameterize ((it (syntax-rules () ((it) v)))) body ...)))) (list (it) (with-it 42 (it)) (it))');
+  assert.equal(r3.rc, 0, `SRFI 139 failed: ${r3.out}`);
+  assert.equal(r3.out, '\x1f(default 42 default)');
+}
+console.log("  [PASS] Group 8: SRFI 88 disjoint keywords, SRFI 89 define*, SRFI 139 syntax-parameterize");
+
+console.log("PASS: test_proteus_vm_wasm_e2e (all 8 groups verified)");
 MJS
