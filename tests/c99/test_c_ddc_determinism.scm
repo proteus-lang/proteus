@@ -200,9 +200,12 @@
                       (= (list-ref bytes1 1) 69)
                       (= (list-ref bytes1 2) 76)
                       (= (list-ref bytes1 3) 70)))
-    (assert-equal "5.3 ET_REL e_ident[7..15] zero-padded"
-                  '(0 0 0 0 0 0 0 0 0)
-                  (let loop ((i 7) (acc '()))
+    (assert-equal "5.3a ET_REL e_ident[7] is ELFOSABI_GNU (3, SHF_GNU_RETAIN)"
+                  3
+                  (list-ref start-bytes 7))
+    (assert-equal "5.3b ET_REL e_ident[8..15] (EI_ABIVERSION + EI_PAD) zero-padded"
+                  '(0 0 0 0 0 0 0 0)
+                  (let loop ((i 8) (acc '()))
                     (if (>= i 16) (reverse acc) (loop (+ i 1) (cons (list-ref start-bytes i) acc)))))))
 
 ;; -----------------------------------------------------------------------
