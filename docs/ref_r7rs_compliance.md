@@ -357,7 +357,7 @@ Scheme Working Group 2 (WG2) が主導する **R7RS-large** は、Scheme コミ�
 | **R6RS / WG2** | `(scheme bytevector)` | R6RS Bytevector Operations (包括的バイトベクタ操作) | **◎** | [lib/core/bytevector_r6rs.scm](../lib/core/bytevector_r6rs.scm)<br>[lib/scheme/bytevector.sld](../lib/scheme/bytevector.sld) | `endianness`, `native-endianness`, `s8`/`u16`/`s16`/`u32`/`s32`/`u64`/`s64`/`uint`/`sint` エンディアン指定数値読み書き・`u8-list` 変換完備 ([Issue #1118](issues/closed/1000-1499/1118-implement-srfi-207-bytestrings-and-scheme-bytevector.md)) |
 | **Tangerine Tower** | - | R6RS 準拠完全数値塔 (Full Numeric Tower) | **◎** | [lib/bignum.scm](../lib/core/bignum.scm)<br>[lib/math.scm](../lib/core/math.scm)<br>[lib/predicates.scm](../lib/core/predicates.scm)<br>[lib/reader.scm](../lib/core/reader.scm)<br>[proteus/lir/129_lir_primitives.scm](../src/lir/129_lir_primitives.scm) | Fixnum (62-bit) / Bignum (2^30 基数任意長整数) / Ratnum (任意長有理数) / Flonum / Complex の完全数値塔。演算オーバーフロー時の自動昇格・降格、S式リーダ/プリンタ、`exact-integer?` 完備 ([Issue #832](issues/closed/0500-0999/832-implement-pure-scheme-bignum-and-ieee-754-conversion-libraries.md), [Issue #861](issues/closed/0500-0999/861-integrate-bignum-arithmetic-into-native-aot-compiler-and-runtime.md)) |
 | **SRFI 138** | - | Compiling Scheme Programs (コンパイル規約) | **◎** | [compiler/driver.scm](../src/driver/driver.scm) | AOT 静的コンパイル・バッチ処理に完全適合 |
-| **SRFI 179** | - | Nonempty Intervals and Arrays (多次元配列) | **×** | - | 任意次元の多次元配列・間隔演算ライブラリ（未実装） |
+| **SRFI 179** | - | Nonempty Intervals and Arrays (多次元配列) | **◎** | `(srfi 179)` | 任意次元の多次元配列・間隔演算・ストレージクラス（`lib/core/array.scm`, `tests/srfi/test_srfi_179.scm` 33/33 PASS） |
 
 ---
 
