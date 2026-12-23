@@ -43,6 +43,7 @@
 | **1173** | SRFI 88 キーワードオブジェクト（Keyword Objects）の実装 | Feature | New | [1173-implement-srfi-88-keyword-objects.md](1173-implement-srfi-88-keyword-objects.md) |
 | **1174** | SRFI 89 省略可能位置引数・名前付き引数構文（`define*` / `lambda*`）の実装 | Feature | New | [1174-implement-srfi-89-optional-positional-and-named-parameters.md](1174-implement-srfi-89-optional-positional-and-named-parameters.md) |
 | **1176** | SRFI 216 SICP 演習前提機能（`runtime` / `parallel-execute` / `stream` 等）の完全実装 | Feature | New | [1176-implement-srfi-216-sicp-prerequisites.md](1176-implement-srfi-216-sicp-prerequisites.md) |
+| **1198** | 事前コンパイル済み Wasm32 標準ライブラリオブジェクト（`stdlib.wasm.o`）＆ 純 Scheme Wasm リンカ関数単位 `--gc-sections` 実装 | Feature | New | [1198-precompiled-stdlib-wasm-object-and-linker-gc-sections.md](1198-precompiled-stdlib-wasm-object-and-linker-gc-sections.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
