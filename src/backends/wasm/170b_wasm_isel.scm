@@ -79,6 +79,7 @@
 (define *wasm-rt-heap-limit*      268104)    ; 0x41748 (8 bytes)
 (define *wasm-rt-stackmap-table*  268112)    ; 0x41750 (8 bytes)
 (define *wasm-rt-initial-heap*    268120)    ; 0x41758 (8 bytes)
+(define *wasm-rt-gc-need*         268128)    ; 0x41760 (8 bytes: requested bytes for dynamic GC growth)
 (define *wasm-rodata-start*       270336)    ; 0x42000
 (define *wasm-rodata-limit*       16777216)  ; 16 MiB CWE-400 cap
 (define *wasm-heap-size*          262144)    ; 256 KiB C ABI proteus_wasm_heap
@@ -210,7 +211,7 @@
   (let ((hit (assoc k (vector-ref ht (%wasm-str-hash k)))))
     (if hit (cdr hit) #f)))
 
-;; ctx vector (length 16):
+;; ctx vector (length 17):
 ;;  0: fn-idx-ht       hash table (sanitized-lbl -> func-idx)
 ;;  1: fn-table-ht     hash table (sanitized-lbl -> table-idx)
 ;;  2: gvar-idx-ht     hash table (mangled-var -> global-idx)
@@ -227,13 +228,136 @@
 ;; 13: fn-has-handlers boolean (current function uses %push-handler)
 ;; 14: frame-size      non-negative integer frame size for GC root scan
 ;; 15: is-gc-helper?   boolean
+;; 16: reloc-rec       #f (direct module) or #(sym-ht rev-syms-box sym-cnt-box cur-relocs-box)
+
+(define (%wasm-make-ctx-reloc fn-idx-ht fn-table-ht gvar-idx-ht data-addr-ht helper-fns
+                              label->idx label->params return-mode fn-syms data-syms host-mode
+                              gc-enabled? has-exn? fn-has-handlers? frame-size is-gc-helper? reloc-rec)
+  (vector fn-idx-ht fn-table-ht gvar-idx-ht data-addr-ht helper-fns
+          label->idx label->params return-mode fn-syms data-syms host-mode
+          gc-enabled? has-exn? fn-has-handlers? frame-size is-gc-helper? reloc-rec))
 
 (define (%wasm-make-ctx fn-idx-ht fn-table-ht gvar-idx-ht data-addr-ht helper-fns
                         label->idx label->params return-mode fn-syms data-syms host-mode
                         gc-enabled? has-exn? fn-has-handlers? frame-size is-gc-helper?)
-  (vector fn-idx-ht fn-table-ht gvar-idx-ht data-addr-ht helper-fns
-          label->idx label->params return-mode fn-syms data-syms host-mode
-          gc-enabled? has-exn? fn-has-handlers? frame-size is-gc-helper?))
+  (%wasm-make-ctx-reloc fn-idx-ht fn-table-ht gvar-idx-ht data-addr-ht helper-fns
+                        label->idx label->params return-mode fn-syms data-syms host-mode
+                        gc-enabled? has-exn? fn-has-handlers? frame-size is-gc-helper? #f))
+
+(define (%wasm-ctx-reloc-rec ctx)
+  (vector-ref ctx 16))
+
+(define (%wasm-reloc-intern-sym! rec key kind)
+  ;; key: string, kind: 'func | 'data | 'global
+  ;; Returns sym-idx (integer)
+  (let* ((sym-ht (vector-ref rec 0))
+         (full-key (string-append (symbol->string kind) ":" key))
+         (hit (%wasm-ht-get sym-ht full-key)))
+    (if hit
+        hit
+        (let ((idx (car (vector-ref rec 2))))
+          (set-car! (vector-ref rec 2) (+ idx 1))
+          (%wasm-ht-set! sym-ht full-key idx)
+          (set-car! (vector-ref rec 1) (cons (list idx kind key) (car (vector-ref rec 1))))
+          idx))))
+
+(define (%wasm-reloc-record! rec rt off sym-idx addend)
+  (set-car! (vector-ref rec 3) (cons (list rt off sym-idx addend) (car (vector-ref rec 3)))))
+
+(define (%wasm-helper-slot->sym-name h-slot)
+  (cond
+    ((= h-slot *wasm-h-trap*)         "__proteus_rt_trap")
+    ((= h-slot *wasm-h-memcpy*)       "__proteus_rt_memcpy")
+    ((= h-slot *wasm-h-alloc-bump*)   "__proteus_rt_alloc_bump")
+    ((= h-slot *wasm-h-add-ovf*)      "__proteus_rt_add_ovf")
+    ((= h-slot *wasm-h-sub-ovf*)      "__proteus_rt_sub_ovf")
+    ((= h-slot *wasm-h-mul-ovf*)      "__proteus_rt_mul_ovf")
+    ((= h-slot *wasm-h-flush*)        "__proteus_rt_flush")
+    ((= h-slot *wasm-h-flush-stderr*) "__proteus_rt_flush_stderr")
+    ((= h-slot *wasm-h-write-char*)   "__proteus_rt_write_char")
+    ((= h-slot *wasm-h-write-string*) "__proteus_rt_write_string")
+    ((= h-slot *wasm-h-read-char*)    "__proteus_rt_read_char")
+    ((= h-slot *wasm-h-peek-char*)    "__proteus_rt_peek_char")
+    ((= h-slot *wasm-h-syscall*)      "__proteus_rt_syscall")
+    ((= h-slot *wasm-h-gc-collect*)   "__proteus_rt_gc_collect")
+    (else (error "wasm-backend: unknown helper slot for relocation" h-slot))))
+
+(define (%wasm-rt-meta-addr key)
+  (cond
+    ((string=? key "proteus_gc_state")          *wasm-rt-gc-state*)
+    ((string=? key "proteus_safepoint_flag")    *wasm-rt-safepoint-flag*)
+    ((string=? key "proteus_environ")           *wasm-rt-environ*)
+    ((string=? key "proteus_symtab_bounds")     *wasm-rt-symtab-bounds*)
+    ((string=? key "proteus_hexp_bounds")       *wasm-rt-hexp-bounds*)
+    ((string=? key "proteus_host_export_table") *wasm-rt-hexp-table*)
+    ((string=? key "proteus_heap_limit")        *wasm-rt-heap-limit*)
+    ((string=? key "__proteus_stackmap_table")  *wasm-rt-stackmap-table*)
+    ((string=? key "proteus_initial_heap")      *wasm-rt-initial-heap*)
+    (else #f)))
+
+(define (%wasm-emit-call-sym! buf ctx sym-name)
+  (let ((rec (%wasm-ctx-reloc-rec ctx)))
+    (if rec
+        (let ((sidx (%wasm-reloc-intern-sym! rec sym-name 'func)))
+          (%wasm-buf-u8! buf #x10)
+          (%wasm-reloc-record! rec 0 (%wasm-buf-len buf) sidx 0)
+          (%wasm-buf-uleb5! buf 0))
+        (let ((fidx (%wasm-ctx-fn-idx ctx sym-name)))
+          (if (not fidx)
+              (error "wasm-backend: unresolved call target" sym-name))
+          (%wasm-emit-call! buf fidx)))))
+
+(define (%wasm-emit-helper-call! buf ctx h-slot)
+  (let ((rec (%wasm-ctx-reloc-rec ctx)))
+    (if rec
+        (%wasm-emit-call-sym! buf ctx (%wasm-helper-slot->sym-name h-slot))
+        (%wasm-emit-call! buf (%wasm-ctx-helper ctx h-slot)))))
+
+(define (%wasm-emit-gget-sym! buf ctx gname)
+  (let ((rec (%wasm-ctx-reloc-rec ctx)))
+    (if rec
+        (let ((sidx (%wasm-reloc-intern-sym! rec gname 'global)))
+          (%wasm-buf-u8! buf #x23)
+          (%wasm-reloc-record! rec 7 (%wasm-buf-len buf) sidx 0)
+          (%wasm-buf-uleb5! buf 0))
+        (let ((gidx (%wasm-ctx-gvar-idx ctx gname)))
+          (if (not gidx)
+              (error "wasm-backend: unresolved %global-ref" gname))
+          (%wasm-emit-gget! buf gidx)))))
+
+(define (%wasm-emit-gset-sym! buf ctx gname)
+  (let ((rec (%wasm-ctx-reloc-rec ctx)))
+    (if rec
+        (let ((sidx (%wasm-reloc-intern-sym! rec gname 'global)))
+          (%wasm-buf-u8! buf #x24)
+          (%wasm-reloc-record! rec 7 (%wasm-buf-len buf) sidx 0)
+          (%wasm-buf-uleb5! buf 0))
+        (let ((gidx (%wasm-ctx-gvar-idx ctx gname)))
+          (if (not gidx)
+              (error "wasm-backend: unresolved %global-set!" gname))
+          (%wasm-emit-gset! buf gidx)))))
+
+(define (%wasm-emit-i64-reloc! buf ctx rt sym-name sym-kind addend)
+  (let* ((rec (%wasm-ctx-reloc-rec ctx))
+         (sidx (%wasm-reloc-intern-sym! rec sym-name sym-kind)))
+    (%wasm-buf-u8! buf #x42)
+    (%wasm-reloc-record! rec rt (%wasm-buf-len buf) sidx addend)
+    (%wasm-buf-sleb64-10! buf 0)))
+
+(define (%wasm-emit-fn-table-or-data-ref! buf ctx key tag-off rt-data rt-func)
+  (cond
+    ((%wasm-rt-meta-addr key)
+     (%wasm-emit-i64-const! buf (+ (%wasm-rt-meta-addr key) tag-off)))
+    ((%wasm-ctx-data-addr ctx key)
+     (%wasm-emit-i64-reloc! buf ctx rt-data key 'data tag-off))
+    ((and (or (string-starts-with? key ".L_qpair_")
+              (string-starts-with? key "proteus_L_qpair_")
+              (string-starts-with? key ".L_qvec_")
+              (string-starts-with? key "proteus_L_qvec_"))
+          (not (%wasm-ctx-fn-idx ctx key)))
+     (%wasm-emit-i64-reloc! buf ctx rt-data key 'data tag-off))
+    (else
+     (%wasm-emit-i64-reloc! buf ctx rt-func key 'func 0))))
 
 (define (%wasm-ctx-fn-idx ctx sname)
   (%wasm-ht-get (vector-ref ctx 0) sname))
@@ -533,12 +657,10 @@
        (%wasm-buf-u8! buf #x0C)
        (%wasm-buf-uleb! buf (+ dispatch-depth extra-depth)))
       (else
-       (let ((fidx (%wasm-ctx-fn-idx ctx (%wasm-lbl-key lbl))))
-         (if (not fidx)
-             (error "wasm-backend: unresolved jump/call target label" lbl))
+       (let ((key (%wasm-lbl-key lbl)))
          (%wasm-emit-i64-const! buf 0)
          (%wasm-emit-gset! buf *wasm-g-tmp0*)
-         (%wasm-emit-call! buf fidx)
+         (%wasm-emit-call-sym! buf ctx key)
          (if (eq? (%wasm-ctx-return-mode ctx) 'i64-ret)
              (%wasm-emit-gget! buf *wasm-g-ret*))
          (%wasm-buf-u8! buf #x0F))))))
@@ -926,7 +1048,7 @@
          (%wasm-emit-dst-begin! buf dst-flag)
          (%wasm-emit-lget! buf *wasm-loc-t0*)
          (%wasm-emit-lget! buf *wasm-loc-t1*)
-         (%wasm-emit-call! buf (%wasm-ctx-helper ctx h-slot))
+         (%wasm-emit-helper-call! buf ctx h-slot)
          (%wasm-emit-dst-end! buf dst-flag)
          (%wasm-emit-dst-begin! buf dst-val)
          (%wasm-emit-lget! buf *wasm-loc-t0*)
@@ -1159,7 +1281,7 @@
          (%wasm-emit-dst-begin! buf dst)
          (%wasm-emit-i64-const! buf bytes)
          (%wasm-emit-i64-const! buf tag)
-         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-alloc-bump*))
+         (%wasm-emit-helper-call! buf ctx *wasm-h-alloc-bump*)
          (%wasm-emit-dst-end! buf dst)))
 
       ((%alloc-stack)
@@ -1179,70 +1301,77 @@
                          ((string-starts-with? raw-str ".L_qpair_") 9)
                          ((string-starts-with? raw-str ".L_qvec_") 13)
                          (else 0)))
-              (tbl-idx (%wasm-ctx-fn-table ctx key))
-              (data-addr (%wasm-ctx-data-addr ctx key))
-              (val (cond
-                     (tbl-idx tbl-idx)
-                     (data-addr (+ data-addr tag-off))
-                     (else (error "wasm-backend: unresolved %code-ref label" lbl)))))
+              (rec (%wasm-ctx-reloc-rec ctx)))
          (%wasm-emit-dst-begin! buf dst)
-         (%wasm-emit-i64-const! buf val)
+         (if rec
+             (%wasm-emit-fn-table-or-data-ref! buf ctx key tag-off 14 18)
+             (let* ((tbl-idx (%wasm-ctx-fn-table ctx key))
+                    (data-addr (%wasm-ctx-data-addr ctx key))
+                    (val (cond
+                           (tbl-idx tbl-idx)
+                           (data-addr (+ data-addr tag-off))
+                           (else (error "wasm-backend: unresolved %code-ref label" lbl)))))
+               (%wasm-emit-i64-const! buf val)))
          (%wasm-emit-dst-end! buf dst)))
 
       ((%str-ref)
        (let* ((dst (cadr inst))
               (lbl (caddr inst))
               (key (%wasm-lbl-key lbl))
-              (addr (%wasm-ctx-data-addr ctx key)))
-         (if (not addr)
-             (error "wasm-backend: unresolved %str-ref label" lbl))
+              (rec (%wasm-ctx-reloc-rec ctx)))
          (%wasm-emit-dst-begin! buf dst)
-         (%wasm-emit-i64-const! buf (+ addr 3))
+         (if rec
+             (%wasm-emit-i64-reloc! buf ctx 14 key 'data 3)
+             (let ((addr (%wasm-ctx-data-addr ctx key)))
+               (if (not addr)
+                   (error "wasm-backend: unresolved %str-ref label" lbl))
+               (%wasm-emit-i64-const! buf (+ addr 3))))
          (%wasm-emit-dst-end! buf dst)))
 
       ((%global-ref)
        (let* ((reg (cadr inst))
-              (gname (mangle-gvar-label (caddr inst)))
-              (gidx (%wasm-ctx-gvar-idx ctx gname)))
-         (if (not gidx)
-             (error "wasm-backend: unresolved %global-ref" (caddr inst)))
+              (gname (mangle-gvar-label (caddr inst))))
          (%wasm-emit-dst-begin! buf reg)
-         (%wasm-emit-gget! buf gidx)
+         (%wasm-emit-gget-sym! buf ctx gname)
          (%wasm-emit-dst-end! buf reg)))
 
       ((%global-set!)
        (let* ((gname (mangle-gvar-label (cadr inst)))
-              (reg (caddr inst))
-              (gidx (%wasm-ctx-gvar-idx ctx gname)))
-         (if (not gidx)
-             (error "wasm-backend: unresolved %global-set!" (cadr inst)))
+              (reg (caddr inst)))
          (%wasm-emit-read-opnd! buf reg)
-         (%wasm-emit-gset! buf gidx)))
+         (%wasm-emit-gset-sym! buf ctx gname)))
 
       ((%global-addr)
        (let* ((dst (cadr inst))
               (var (caddr inst))
               (key (%wasm-lbl-key var))
-              (daddr (%wasm-ctx-data-addr ctx key))
-              (tidx (%wasm-ctx-fn-table ctx key))
-              (val (or daddr tidx)))
-         (if (not val)
-             (error "wasm-backend: unresolved %global-addr" var))
+              (rec (%wasm-ctx-reloc-rec ctx)))
          (%wasm-emit-dst-begin! buf dst)
-         (%wasm-emit-i64-const! buf val)
+         (if rec
+             (let ((rt-meta (%wasm-rt-meta-addr key)))
+               (cond
+                 (rt-meta (%wasm-emit-i64-const! buf rt-meta))
+                 ((%wasm-ctx-data-addr ctx key)
+                  (%wasm-emit-i64-reloc! buf ctx 14 key 'data 0))
+                 (else
+                  (%wasm-emit-i64-reloc! buf ctx 18 key 'func 0))))
+             (let* ((daddr (%wasm-ctx-data-addr ctx key))
+                    (tidx (%wasm-ctx-fn-table ctx key))
+                    (val (or daddr tidx)))
+               (if (not val)
+                   (error "wasm-backend: unresolved %global-addr" var))
+               (%wasm-emit-i64-const! buf val)))
          (%wasm-emit-dst-end! buf dst)))
 
       ;; Calls
       ((%direct-call)
        (let* ((lbl (cadr inst))
               (frame-shift (caddr inst))
-              (fidx (%wasm-ctx-fn-idx ctx (%wasm-lbl-key lbl))))
-         (if (not fidx)
-             (error "wasm-backend: unresolved %direct-call target" lbl))
+              (key (%wasm-lbl-key lbl)))
          (%wasm-emit-i64-const! buf 0)
          (%wasm-emit-gset! buf *wasm-g-tmp0*)
          (%wasm-emit-sp-adjust! buf (- 0 (+ frame-shift 8)))
-         (%wasm-emit-call! buf fidx)
+         (%wasm-emit-call-sym! buf ctx key)
          (%wasm-emit-sp-adjust! buf (+ frame-shift 8))
          (%wasm-emit-exn-unwind-check! buf ctx dispatch-depth extra-depth)))
 
@@ -1381,7 +1510,7 @@
                        ((string=? fname "proteus_peek_char")    *wasm-h-peek-char*)
                        (else (error "wasm-backend: unsupported %c-call target in wasm-js" fname)))))
            (%wasm-emit-sp-adjust! buf (- 0 (+ frame-shift 8)))
-           (%wasm-emit-call! buf (%wasm-ctx-helper ctx slot))
+           (%wasm-emit-helper-call! buf ctx slot)
            (%wasm-emit-sp-adjust! buf (+ frame-shift 8)))))
 
       ((%syscall)
@@ -1406,7 +1535,7 @@
          (load-arg! 1)
          (load-arg! 2)
          (load-arg! 3)
-         (%wasm-emit-call! buf (%wasm-ctx-helper ctx *wasm-h-syscall*))
+         (%wasm-emit-helper-call! buf ctx *wasm-h-syscall*)
          (%wasm-emit-gset! buf *wasm-g-ret*)))
 
       ;; Cooperative Wasm32 MVP exception handling (no setjmp/EH proposal)

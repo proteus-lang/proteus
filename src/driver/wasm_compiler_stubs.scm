@@ -4,6 +4,10 @@
 ;;; backends, C99-only MIR SSA/peephole passes, and eval_in_language.
 ;;; =======================================================================
 
+;; Empty stdlib source bundle stubs (Issue #1198 uses precompiled stdlib.wasm.o)
+(define *proteus-stdlib-bundle-blob* "")
+(define *proteus-stdlib-bundle-index* '())
+
 ;; -----------------------------------------------------------------------
 ;; 1. Axiom Proof & Self-SAST Stubs (12 fns)
 ;; -----------------------------------------------------------------------

@@ -579,6 +579,10 @@ test_wasm_js_e2e: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Wasm32 Host-Abstracted (--target=wasm-js), WAT Preview & JS Host Suite (#1188) ==="
 	@bash tests/backend/test_wasm_js_e2e.sh
 
+test_wasm_linker_gc_sections_e2e: bin/proteus compiler build/proteus-modular wasm-stdlib tests/backend/test_wasm_linker_gc_sections_e2e.sh
+	@echo "=== Running Precompiled stdlib.wasm.o & Pure-Scheme Wasm Linker --gc-sections E2E Suite (#1198) ==="
+	@bash tests/backend/test_wasm_linker_gc_sections_e2e.sh
+
 test_playground_site_e2e: bin/proteus tests/backend/test_playground_site_e2e.sh
 	@echo "=== Running Browser Playground UI, Assets & CSP Suite (#1189) ==="
 	@bash tests/backend/test_playground_site_e2e.sh

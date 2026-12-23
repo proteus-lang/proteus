@@ -377,3 +377,30 @@
                                        (form (read (open-input-string src))))
                                   (rloop (cdr es) (cons form acc)))))))
                     (append pulled-forms user-forms))))))))
+
+;; -----------------------------------------------------------------------
+;; 7. Helpers for Precompiled stdlib.wasm.o Integration (Issue #1198)
+;; -----------------------------------------------------------------------
+(define (forms-need-numeric-tower? user-forms)
+  (let ((user-ht (%shaker-ht-make))
+        (seed-seen-ht (%shaker-ht-make))
+        (seed-box (cons '() '()))
+        (num-flag-box (cons #f '())))
+    (%shaker-collect-user-defs! user-forms user-ht)
+    (%shaker-collect-seeds! user-forms user-ht seed-box seed-seen-ht num-flag-box)
+    (car num-flag-box)))
+
+(define (stdlib-filter-unshadowed-macros user-forms macro-forms)
+  (if (or (null? macro-forms) (null? user-forms))
+      macro-forms
+      (let ((user-ht (%shaker-ht-make)))
+        (%shaker-collect-user-defs! user-forms user-ht)
+        (let loop ((ms macro-forms) (acc '()))
+          (if (null? ms)
+              (reverse acc)
+              (let ((m (car ms)))
+                (if (and (pair? m) (eq? (car m) 'define-syntax)
+                         (pair? (cdr m)) (symbol? (cadr m))
+                         (%shaker-ht-get user-ht (symbol->string (cadr m))))
+                    (loop (cdr ms) acc)
+                    (loop (cdr ms) (cons m acc)))))))))

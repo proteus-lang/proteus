@@ -15,6 +15,129 @@
 (define *wc-b64-alphabet*
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
 
+(define *wc-b64-dec-table*
+  (let ((tbl (make-vector 256 -1)))
+    (let loop ((i 0))
+      (if (< i 64)
+          (begin
+            (vector-set! tbl (char->integer (string-ref *wc-b64-alphabet* i)) i)
+            (loop (+ i 1)))
+          tbl))))
+
+(define *wc-stdlib-obj-cache* (cons #f '()))
+(define *wc-stdlib-macros-cache* (cons #f '()))
+
+(define (%wc-b64-vec->bv src)
+  (let* ((chunks (if (vector? src) src (vector src)))
+         (n-chunks (vector-length chunks))
+         (tbl *wc-b64-dec-table*)
+         (total-chars
+          (let cloop ((ci 0) (acc 0))
+            (if (>= ci n-chunks)
+                acc
+                (cloop (+ ci 1) (+ acc (string-length (vector-ref chunks ci)))))))
+         (pad-info
+          (let ploop ((ci (- n-chunks 1)) (seen 0) (pad 0))
+            (if (or (< ci 0) (>= seen 2))
+                pad
+                (let* ((s (vector-ref chunks ci))
+                       (sl (string-length s)))
+                  (let sloop ((j (- sl 1)) (sn seen) (pd pad))
+                    (if (or (< j 0) (>= sn 2))
+                        (ploop (- ci 1) sn pd)
+                        (let ((ch (string-ref s j)))
+                          (sloop (- j 1)
+                                 (+ sn 1)
+                                 (if (char=? ch #\=) (+ pd 1) pd)))))))))
+         (out-len (- (* (quotient total-chars 4) 3) pad-info))
+         (out (make-bytevector out-len 0)))
+    (let cloop ((ci 0) (pos 0))
+      (if (< ci n-chunks)
+          (let* ((s (vector-ref chunks ci))
+                 (sl (string-length s))
+                 (last-chunk? (= ci (- n-chunks 1)))
+                 (fast-end (if last-chunk? (- sl 4) sl)))
+            (let sloop ((j 0) (p pos))
+              (if (< j fast-end)
+                  (let ((q0 (vector-ref tbl (char->integer (string-ref s j))))
+                        (q1 (vector-ref tbl (char->integer (string-ref s (+ j 1)))))
+                        (q2 (vector-ref tbl (char->integer (string-ref s (+ j 2)))))
+                        (q3 (vector-ref tbl (char->integer (string-ref s (+ j 3))))))
+                    (bytevector-u8-set! out p (+ (* q0 4) (quotient q1 16)))
+                    (bytevector-u8-set! out (+ p 1) (+ (* (modulo q1 16) 16) (quotient q2 4)))
+                    (bytevector-u8-set! out (+ p 2) (+ (* (modulo q2 4) 64) q3))
+                    (sloop (+ j 4) (+ p 3)))
+                  (let tloop ((jj j) (pp p))
+                    (if (< jj sl)
+                        (let ((q0 (vector-ref tbl (char->integer (string-ref s jj))))
+                              (q1 (vector-ref tbl (char->integer (string-ref s (+ jj 1)))))
+                              (q2 (vector-ref tbl (char->integer (string-ref s (+ jj 2)))))
+                              (q3 (vector-ref tbl (char->integer (string-ref s (+ jj 3))))))
+                          (bytevector-u8-set! out pp (+ (* q0 4) (quotient q1 16)))
+                          (if (>= q2 0)
+                              (begin
+                                (bytevector-u8-set! out (+ pp 1) (+ (* (modulo q1 16) 16) (quotient q2 4)))
+                                (if (>= q3 0)
+                                    (begin
+                                      (bytevector-u8-set! out (+ pp 2) (+ (* (modulo q2 4) 64) q3))
+                                      (tloop (+ jj 4) (+ pp 3)))
+                                    (tloop (+ jj 4) (+ pp 2))))
+                              (tloop (+ jj 4) (+ pp 1))))
+                        (cloop (+ ci 1) pp))))))))
+    out))
+
+(define (%wc-obj-needs-extern-tu? obj-bv)
+  (let ((total (bytevector-length obj-bv)))
+    (let loop ((pos 8))
+      (if (>= pos total)
+          #f
+          (let* ((sid (bytevector-u8-ref obj-bv pos))
+                 (lr (%wasm-read-uleb128 obj-bv (+ pos 1)))
+                 (slen (car lr))
+                 (sstart (cdr lr)))
+            (if (= sid 2)
+                (let* ((cr (%wasm-read-uleb128 obj-bv sstart))
+                       (cnt (car cr)))
+                  (let iloop ((i 0) (p (cdr cr)))
+                    (if (>= i cnt)
+                        #f
+                        (let* ((mr (%wasm-read-uleb128 obj-bv p))
+                               (p1 (+ (cdr mr) (car mr)))
+                               (fr (%wasm-read-uleb128 obj-bv p1))
+                               (fname (%wasm-bv->string obj-bv (cdr fr) (car fr)))
+                               (p2 (+ (cdr fr) (car fr)))
+                               (kind (bytevector-u8-ref obj-bv p2))
+                               (p3 (+ p2 1))
+                               (rt-only?
+                                (or (%wc-starts-with? fname "__proteus_rt_")
+                                    (%wc-starts-with? fname "__proteus_slow_")
+                                    (string=? fname "proteus_fn_gc_reclaim_if_over_excl"))))
+                          (if (not rt-only?)
+                              #t
+                              (cond
+                                ((= kind 0) (iloop (+ i 1) (cdr (%wasm-read-uleb128 obj-bv p3))))
+                                ((= kind 1) (iloop (+ i 1) (%wasm-skip-limits obj-bv (+ p3 1))))
+                                ((= kind 2) (iloop (+ i 1) (%wasm-skip-limits obj-bv p3)))
+                                ((= kind 3) (iloop (+ i 1) (+ p3 2)))
+                                (else #t)))))))
+                (loop (+ sstart slen))))))))
+
+(define (%wc-get-stdlib-obj-bv)
+  (let ((cached (car *wc-stdlib-obj-cache*)))
+    (if cached
+        cached
+        (let ((bv (%wc-b64-vec->bv *proteus-stdlib-wasm-obj-b64*)))
+          (set-car! *wc-stdlib-obj-cache* bv)
+          bv))))
+
+(define (%wc-get-stdlib-macro-forms)
+  (let ((cached (car *wc-stdlib-macros-cache*)))
+    (if cached
+        cached
+        (let ((forms (%wc-read-all-forms (%shaker-materialize *proteus-stdlib-macros-src*))))
+          (set-car! *wc-stdlib-macros-cache* forms)
+          forms))))
+
 (define (%wc-read-stdin-bounded max-len)
   (let ((out (open-output-string)))
     (let loop ((count 0))
@@ -225,21 +348,44 @@
         (error "empty Scheme input"))
     (%wc-reset-compiler! "user_mod")
     (let* ((extracted (extract-define-export-forms raw-forms))
-           (has-exports? (pair? (c-export-specs)))
-           (forms (if has-exports?
-                      extracted
-                      (stdlib-link-reachable-forms extracted)))
-           (lir (%wc-compile-to-lir forms)))
-      (if (car *compiler-in-error*)
-          (error "Scheme compilation failed"))
-      (let* ((host-mode (if has-exports? 'standalone 'wasm-js))
-             (gc-mode (if has-exports? 'none 'hybrid))
-             (bv (build-wasm32-module-bv-opts lir gc-mode host-mode))
-             (wat (%wc-truncate (wasm32-bv->wat-string-bounded bv *wc-max-wat-bytes*)
-                                *wc-max-wat-bytes*
-                                "\n  ;; ... truncated at 256 KiB for browser preview ...\n)\n"))
-             (lir-str (%wc-lir->string lir)))
-        (%wc-emit-success! bv wat lir-str "" "")))))
+           (has-exports? (pair? (c-export-specs))))
+      (if has-exports?
+          (let ((lir (%wc-compile-to-lir extracted)))
+            (if (car *compiler-in-error*)
+                (error "Scheme compilation failed"))
+            (let* ((bv (build-wasm32-module-bv-opts lir 'none 'standalone))
+                   (wat (%wc-truncate (wasm32-bv->wat-string-bounded bv *wc-max-wat-bytes*)
+                                      *wc-max-wat-bytes*
+                                      "\n  ;; ... truncated at 256 KiB for browser preview ...\n)\n"))
+                   (lir-str (%wc-lir->string lir)))
+              (%wc-emit-success! bv wat lir-str "" "")))
+          (let* ((macro-forms (%wc-get-stdlib-macro-forms))
+                 (unshadowed (stdlib-filter-unshadowed-macros extracted macro-forms))
+                 (user-forms (append unshadowed extracted))
+                 (needs-num? (forms-need-numeric-tower? extracted)))
+            (set-allow-extern-symbols! #t)
+            (let ((lir (%wc-compile-to-lir user-forms)))
+              (if (car *compiler-in-error*)
+                  (error "Scheme compilation failed"))
+              (let* ((user-obj-bv (build-wasm32-obj-bv-opts
+                                   lir
+                                   (list (cons 'weak-defs? #f)
+                                         (cons 'module? #f)
+                                         (cons 'host-mode 'wasm-js)
+                                         (cons 'gc-mode 'hybrid)
+                                         (cons 'needs-numeric-tower? needs-num?))))
+                     (obj-list (if (or needs-num? (%wc-obj-needs-extern-tu? user-obj-bv))
+                                   (list user-obj-bv (%wc-get-stdlib-obj-bv))
+                                   (list user-obj-bv)))
+                     (bv (wasm-link-objects-bv
+                          obj-list
+                          (list (cons 'host-mode 'wasm-js)
+                                (cons 'gc-mode 'hybrid))))
+                     (wat (%wc-truncate (wasm32-bv->wat-string-bounded bv *wc-max-wat-bytes*)
+                                        *wc-max-wat-bytes*
+                                        "\n  ;; ... truncated at 256 KiB for browser preview ...\n)\n"))
+                     (lir-str (%wc-lir->string lir)))
+                (%wc-emit-success! bv wat lir-str "" ""))))))))
 
 (define (%wc-compile-cogen! src)
   (let ((parsed (%cogen-host-parse-guest src)))

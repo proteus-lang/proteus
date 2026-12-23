@@ -586,6 +586,18 @@
   *proteus-stdlib-bundle-index*
   extract-define-export-forms
   stdlib-link-reachable-forms
+  wasm-per-global-inits?
+  set-wasm-per-global-inits!
+  wasm-ginit-table
+  reset-wasm-ginit-table!
+  add-wasm-ginit!
+  build-wasm32-obj-bv-opts
+  emit-wasm32-obj-file-opts!
+  wasm-link-objects-bv
+  wasm-link-objects-files!
+  wasm-gc-sections-module-bv
+  forms-need-numeric-tower?
+  stdlib-filter-unshadowed-macros
   *pass-analysis-contracts*
   *pass-proc-analysis-contracts*
   *nanopass-pre-pass-analysis-hook*

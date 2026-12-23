@@ -370,6 +370,16 @@
 (define (module-mode?) (car *module-mode*))
 (define (set-module-mode! val) (set-car! *module-mode* val))
 
+(define *wasm-per-global-inits* (cons #f '()))
+(define (wasm-per-global-inits?) (car *wasm-per-global-inits*))
+(define (set-wasm-per-global-inits! val) (set-car! *wasm-per-global-inits* (if val #t #f)))
+
+(define *wasm-ginit-table* (cons '() '()))
+(define (wasm-ginit-table) (reverse (car *wasm-ginit-table*)))
+(define (reset-wasm-ginit-table!) (set-car! *wasm-ginit-table* '()))
+(define (add-wasm-ginit! gvar-mangled fn-label)
+  (set-car! *wasm-ginit-table* (cons (cons gvar-mangled fn-label) (car *wasm-ginit-table*))))
+
 (define *emit-host-exports-mode* (cons #f '()))
 (define (emit-host-exports?) (car *emit-host-exports-mode*))
 (define (set-emit-host-exports! val) (set-car! *emit-host-exports-mode* (if val #t #f)))
@@ -1018,6 +1028,7 @@
   (set-car! *current-source-col* 0)
   (set-car! *compiler-in-error* #f)
   (set-car! *current-ast-span* #f)
+  (reset-wasm-ginit-table!)
   (reset-call-stack!))
 
 ;;; Safe AST truncation for diagnostics (prevents memory blowup / circular structures)

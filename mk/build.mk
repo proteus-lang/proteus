@@ -7,6 +7,30 @@ build/stdlib_bundle.scm: $(WASM_STDLIB_SRCS) scripts/gen_stdlib_bundle.py
 	@mkdir -p build
 	python3 scripts/gen_stdlib_bundle.py -o $@ $(WASM_STDLIB_SRCS)
 
+build/wasm_stdlib_macros.scm: $(WASM_STDLIB_SRCS) scripts/gen_stdlib_bundle.py
+	@mkdir -p build
+	python3 scripts/gen_stdlib_bundle.py --macros-only -o $@ $(WASM_STDLIB_SRCS)
+
+build/wasm_stdlib_macros_raw.scm: $(WASM_STDLIB_SRCS) scripts/gen_stdlib_bundle.py
+	@mkdir -p build
+	python3 scripts/gen_stdlib_bundle.py --macros-raw -o $@ $(WASM_STDLIB_SRCS)
+
+build/wasm_stdlib_input.scm: $(WASM_STDLIB_SRCS)
+	@mkdir -p build
+	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
+	@cat $(WASM_STDLIB_SRCS) >> $@
+
+build/proteus_stdlib.wasm.o: build/wasm_stdlib_input.scm build/wasm_stdlib_macros_raw.scm bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm Stdlib] Building build/proteus_stdlib.wasm.o (zero-toolchain native Wasm32) ==="
+	PATH=/nonexistent ./bin/proteus build --target=wasm-js-obj --module-mode --nostdlib -o $@ $<
+
+build/proteus_stdlib_wasm_obj.scm: build/proteus_stdlib.wasm.o scripts/gen_stdlib_bundle.py
+	@mkdir -p build
+	python3 scripts/gen_stdlib_bundle.py --embed-binary $< -o $@ --symbol '*proteus-stdlib-wasm-obj-b64*'
+
+wasm-stdlib: build/proteus_stdlib.wasm.o build/wasm_stdlib_macros_raw.scm
+
 build/compiler.scm: $(PASSES) | $(LINT_SEXPR_DEP)
 	@if [ "$(BOOTSTRAP_PURE)" != "1" ]; then $(LINT_SEXPR_CMD) $(PASSES); fi
 	cat $(PASSES) > $@
@@ -783,8 +807,8 @@ build/proteus-vm.wasm: build/proteus_vm_wasm_in.scm bin/proteus
 
 wasm-vm: build/proteus-vm.wasm
 
-# --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195 / #1196, PROTEUS_LIB_PROFILE=wasm-compiler) ---
-build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS) build/stdlib_bundle.scm
+# --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195 / #1196 / #1198, PROTEUS_LIB_PROFILE=wasm-compiler) ---
+build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS) build/wasm_stdlib_macros.scm build/proteus_stdlib_wasm_obj.scm
 	@mkdir -p build
 	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
 	@cat $(WASM_COMPILER_SRCS) >> $@

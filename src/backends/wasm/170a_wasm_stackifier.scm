@@ -45,19 +45,23 @@
   (%wasm-bv-concat-list
    (cons (%wasm-encode-uleb128 (length bvs)) bvs)))
 
-;; Growable buffer: (cons rev-chunks rev-pending-bytes)
+;; Growable buffer: #(rev-chunks rev-pending-bytes byte-len)
 (define (%wasm-make-buf)
-  (cons '() '()))
+  (vector '() '() 0))
+
+(define (%wasm-buf-len buf)
+  (vector-ref buf 2))
 
 (define (%wasm-buf-flush-pending! buf)
-  (let ((pend (cdr buf)))
+  (let ((pend (vector-ref buf 1)))
     (if (pair? pend)
         (begin
-          (set-car! buf (cons (%wasm-bytes->bv (reverse pend)) (car buf)))
-          (set-cdr! buf '())))))
+          (vector-set! buf 0 (cons (%wasm-bytes->bv (reverse pend)) (vector-ref buf 0)))
+          (vector-set! buf 1 '())))))
 
 (define (%wasm-buf-u8! buf b)
-  (set-cdr! buf (cons (modulo b 256) (cdr buf))))
+  (vector-set! buf 1 (cons (modulo b 256) (vector-ref buf 1)))
+  (vector-set! buf 2 (+ (vector-ref buf 2) 1)))
 
 (define (%wasm-buf-bytes! buf xs)
   (let loop ((rs xs))
@@ -67,15 +71,35 @@
           (loop (cdr rs))))))
 
 (define (%wasm-buf-bv! buf bv)
-  (if (> (bytevector-length bv) 0)
-      (begin
-        (%wasm-buf-flush-pending! buf)
-        (set-car! buf (cons bv (car buf))))))
+  (let ((n (bytevector-length bv)))
+    (if (> n 0)
+        (begin
+          (%wasm-buf-flush-pending! buf)
+          (vector-set! buf 0 (cons bv (vector-ref buf 0)))
+          (vector-set! buf 2 (+ (vector-ref buf 2) n))))))
 
 (define (%wasm-buf-uleb! buf n)
   (if (< n 0)
       (error "wasm-backend: negative value passed to uleb128 encoder (CWE-190)" n)
       (%wasm-buf-bv! buf (%wasm-encode-uleb128 n))))
+
+(define (%wasm-buf-uleb5! buf n)
+  (let loop ((v (if (< n 0) 0 n)) (i 0))
+    (if (= i 4)
+        (%wasm-buf-u8! buf (modulo v 128))
+        (begin
+          (%wasm-buf-u8! buf (+ (modulo v 128) 128))
+          (loop (quotient v 128) (+ i 1))))))
+
+(define (%wasm-buf-sleb64-10! buf n)
+  (let ((u (modulo n *wasm-u64-mod*)))
+    (let loop ((v u) (i 0))
+      (if (= i 9)
+          (%wasm-buf-u8! buf (let ((top (modulo v 2)))
+                               (if (< (%wasm-normalize-i64 n) 0) (+ top 126) top)))
+          (begin
+            (%wasm-buf-u8! buf (+ (modulo v 128) 128))
+            (loop (quotient v 128) (+ i 1)))))))
 
 (define (%wasm-buf-sleb32! buf n)
   (%wasm-buf-bv! buf (%wasm-encode-sleb128-i32 n)))
@@ -97,7 +121,7 @@
 
 (define (%wasm-buf->bv buf)
   (%wasm-buf-flush-pending! buf)
-  (%wasm-bv-concat-list (reverse (car buf))))
+  (%wasm-bv-concat-list (reverse (vector-ref buf 0))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 2. LIR CFG Flattening & Basic Block Extraction
@@ -256,20 +280,91 @@
               (caddr i2)))))
 
 (define (%wasm-emit-gc-precheck! buf ctx need-bytes)
-  (let ((gc-fidx (%wasm-ctx-gc-collect-fidx ctx)))
-    (if gc-fidx
-        (begin
-          (%wasm-emit-gget! buf *wasm-g-hp*)
-          (if (> need-bytes 0)
-              (begin
-                (%wasm-emit-i64-const! buf need-bytes)
-                (%wasm-buf-u8! buf #x7C))) ; i64.add
-          (%wasm-emit-gget! buf *wasm-g-gc-limit*)
-          (%wasm-buf-u8! buf #x56) ; i64.gt_u
-          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40) ; if
-          (%wasm-emit-i64-const! buf (%wasm-ctx-frame-size ctx))
-          (%wasm-emit-call! buf gc-fidx)
-          (%wasm-buf-u8! buf #x0B)))))
+  (if (%wasm-ctx-gc-enabled? ctx)
+      (begin
+        (%wasm-emit-gget! buf *wasm-g-hp*)
+        (if (> need-bytes 0)
+            (begin
+              (%wasm-emit-i64-const! buf need-bytes)
+              (%wasm-buf-u8! buf #x7C))) ; i64.add
+        (%wasm-emit-gget! buf *wasm-g-gc-limit*)
+        (%wasm-buf-u8! buf #x56) ; i64.gt_u
+        (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40) ; if
+        (%wasm-emit-i64-const! buf (%wasm-ctx-frame-size ctx))
+        (%wasm-emit-helper-call! buf ctx *wasm-h-gc-collect*)
+        (%wasm-buf-u8! buf #x0B))))
+
+(define (%wasm-match-dynamic-hp-alloc xs)
+  ;; Matches make-string (3), make-bytevector (4), make-vector (5) header emit:
+  ;; (%mov %arg2 %ret) (%shl %arg2 16) (%bit-or %arg2 T) (%shl %arg2 2) (%store %hp 0 %arg2)
+  (and (pair? xs)
+       (pair? (cdr xs))
+       (pair? (cddr xs))
+       (pair? (cdddr xs))
+       (pair? (cddddr xs))
+       (let ((i0 (list-ref xs 0))
+             (i1 (list-ref xs 1))
+             (i2 (list-ref xs 2))
+             (i3 (list-ref xs 3))
+             (i4 (list-ref xs 4)))
+         (and (equal? i0 '(%mov %arg2 %ret))
+              (equal? i1 '(%shl %arg2 16))
+              (pair? i2) (eq? (car i2) '%bit-or) (eq? (cadr i2) '%arg2)
+              (integer? (caddr i2)) (memv (caddr i2) '(3 4 5))
+              (equal? i3 '(%shl %arg2 2))
+              (equal? i4 '(%store %hp 0 %arg2))))))
+
+(define (%wasm-emit-gc-dynamic-precheck! buf ctx)
+  (if (%wasm-ctx-gc-enabled? ctx)
+      (begin
+        ;; need = %ret + 16 (covers header + payload)
+        (%wasm-emit-gget! buf *wasm-g-ret*)
+        (%wasm-emit-i64-const! buf 16)
+        (%wasm-buf-u8! buf #x7C) ; i64.add
+        (%wasm-emit-lset! buf *wasm-loc-t0*)
+        ;; If (hp + need < hp) || (hp + need > gc_limit), collect/grow with *wasm-rt-gc-need*
+        (%wasm-emit-gget! buf *wasm-g-hp*)
+        (%wasm-emit-lget! buf *wasm-loc-t0*)
+        (%wasm-buf-u8! buf #x7C)
+        (%wasm-emit-gget! buf *wasm-g-hp*)
+        (%wasm-buf-u8! buf #x54) ; i64.lt_u (wrap)
+        (%wasm-emit-gget! buf *wasm-g-hp*)
+        (%wasm-emit-lget! buf *wasm-loc-t0*)
+        (%wasm-buf-u8! buf #x7C)
+        (%wasm-emit-gget! buf *wasm-g-gc-limit*)
+        (%wasm-buf-u8! buf #x56) ; i64.gt_u
+        (%wasm-buf-u8! buf #x72) ; i32.or
+        (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40) ; if
+        (%wasm-emit-i32-const! buf *wasm-rt-gc-need*)
+        (%wasm-emit-lget! buf *wasm-loc-t0*)
+        (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00) ; i64.store
+        (%wasm-emit-i64-const! buf (%wasm-ctx-frame-size ctx))
+        (%wasm-emit-helper-call! buf ctx *wasm-h-gc-collect*)
+        (%wasm-emit-i32-const! buf *wasm-rt-gc-need*)
+        (%wasm-emit-i64-const! buf 0)
+        (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00) ; clear
+        ;; Fail-closed OOM guard (CWE-400/787)
+        (%wasm-emit-gget! buf *wasm-g-ret*)
+        (%wasm-emit-i64-const! buf 16)
+        (%wasm-buf-u8! buf #x7C)
+        (%wasm-emit-lset! buf *wasm-loc-t0*)
+        (%wasm-emit-gget! buf *wasm-g-hp*)
+        (%wasm-emit-lget! buf *wasm-loc-t0*)
+        (%wasm-buf-u8! buf #x7C)
+        (%wasm-emit-gget! buf *wasm-g-hp*)
+        (%wasm-buf-u8! buf #x54) ; end2 < hp
+        (%wasm-emit-gget! buf *wasm-g-hp*)
+        (%wasm-emit-lget! buf *wasm-loc-t0*)
+        (%wasm-buf-u8! buf #x7C)
+        (%wasm-emit-gget! buf *wasm-g-from-space*)
+        (%wasm-emit-gget! buf *wasm-g-semi-size*)
+        (%wasm-buf-u8! buf #x7C)
+        (%wasm-buf-u8! buf #x56) ; end2 > from_space + semi_size
+        (%wasm-buf-u8! buf #x72)
+        (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+        (%wasm-buf-u8! buf #x00) ; unreachable
+        (%wasm-buf-u8! buf #x0B)
+        (%wasm-buf-u8! buf #x0B))))
 
 (define (%wasm-emit-block-insts! buf ctx insts dispatch-depth exit-depth)
   (let iloop ((xs insts))
@@ -278,7 +373,9 @@
           (if (%wasm-ctx-gc-enabled? ctx)
               (let ((need (%wasm-match-hp-alloc-bytes xs)))
                 (if need
-                    (%wasm-emit-gc-precheck! buf ctx need))))
+                    (%wasm-emit-gc-precheck! buf ctx need)
+                    (if (%wasm-match-dynamic-hp-alloc xs)
+                        (%wasm-emit-gc-dynamic-precheck! buf ctx)))))
           (%wasm-emit-lir-inst! buf ctx (car xs) dispatch-depth exit-depth 0)
           (iloop (cdr xs))))))
 

@@ -98,7 +98,8 @@ WASM_COMPILER_LIR_SRCS = src/lir/lir_lang.scm \
                          src/lir/131_lir_safepoint.scm
 
 WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
-                     build/stdlib_bundle.scm \
+                     build/wasm_stdlib_macros.scm \
+                     build/proteus_stdlib_wasm_obj.scm \
                      src/core/stdlib_shaker.scm \
                      src/driver/wasm_compiler_stubs.scm \
                      $(WASM_COMPILER_BASE_SRCS) \
