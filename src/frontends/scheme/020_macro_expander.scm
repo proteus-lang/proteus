@@ -25,7 +25,7 @@
 (define (core-form-or-primitive? sym)
   (case sym
     ((if begin lambda let let* letrec letrec* quote set! define define-values define-syntax syntax-rules syntax-error define-record-type
-      let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax cond-expand include include-ci assume assert
+      let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax alias cond-expand include include-ci assume assert
       cond case and or when unless delay delay-force do case-lambda
       receive rec and-let* cut cute <> <...>
       cons car cdr pair? null? list append not eq? eqv? equal?
@@ -516,7 +516,7 @@
 (define (%mac-hygiene-sensitive-sym? sym)
   (if (memq sym '(if begin lambda let let* letrec letrec* set! quote quasiquote
                   cond case and or when unless do => else define define-syntax
-                  let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax define-values define-record-type))
+                  let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax alias define-values define-record-type))
       #t
       #f))
 
@@ -746,6 +746,22 @@
                          (%mac-contains-define-syntax? (cdar forms)))))
            (%mac-contains-define-syntax? (cdr forms)))))
 
+(define (%mac-alias-form? form)
+  (and (pair? form) (eq? (car form) 'alias)))
+
+(define (%mac-parse-alias form)
+  (if (and (pair? (cdr form))
+           (symbol? (cadr form))
+           (pair? (cddr form))
+           (symbol? (caddr form))
+           (null? (cdddr form)))
+      (let ((new-id (cadr form))
+            (old-id (caddr form)))
+        (if (eq? new-id old-id)
+            (error "alias [SRFI 212]: self-aliasing is not allowed" form)
+            (cons new-id old-id)))
+      (error "alias [SRFI 212]: invalid alias syntax" form)))
+
 (define (safe-macro-expand-body forms macro-table lex-env)
   (let loop ((cur forms) (cur-mt macro-table) (acc '()))
     (cond
@@ -759,6 +775,16 @@
             (let* ((macro-desc (parse-syntax-rules-def head-exp))
                    (name (macro-name macro-desc)))
               (loop (cdr cur) (cons (cons name macro-desc) cur-mt) acc)))
+           ((and (pair? head-exp) (eq? (car head-exp) 'alias))
+            (let* ((pair-ids (%mac-parse-alias head-exp))
+                   (new-id (car pair-ids))
+                   (old-id (cdr pair-ids))
+                   (macro-hit (assq old-id cur-mt)))
+              (if macro-hit
+                  (loop (cdr cur) (cons (cons new-id (cdr macro-hit)) cur-mt) acc)
+                  (loop (%mac-alpha-rename-list (cdr cur) (list (cons new-id old-id)))
+                        (%mac-strip-macro-table cur-mt (list new-id))
+                        acc))))
            ((and (pair? head-exp)
                  (eq? (car head-exp) 'begin)
                  (pair? (cdr head-exp))
@@ -1075,27 +1101,61 @@
             ((ast-has-span? f)
              (let* ((span (ast-source-span f))
                     (inner (ast-strip-span f)))
-               (if (macro-def? inner)
-                   (let* ((macro-desc (parse-syntax-rules-def inner))
-                          (name (macro-name macro-desc)))
-                     (loop (cdr fs) (cons (cons name macro-desc) macro-table) res))
-                   (let ((exp-f (macro-expand-all inner macro-table)))
-                     (loop (cdr fs) macro-table (cons (ast-with-span exp-f span) res))))))
+               (cond
+                 ((macro-def? inner)
+                  (let* ((macro-desc (parse-syntax-rules-def inner))
+                         (name (macro-name macro-desc)))
+                    (loop (cdr fs) (cons (cons name macro-desc) macro-table) res)))
+                 ((%mac-alias-form? inner)
+                  (let* ((pair-ids (%mac-parse-alias inner))
+                         (new-id (car pair-ids))
+                         (old-id (cdr pair-ids))
+                         (macro-hit (assq old-id macro-table)))
+                    (if macro-hit
+                        (loop (cdr fs) (cons (cons new-id (cdr macro-hit)) macro-table) res)
+                        (loop (%mac-alpha-rename-list (cdr fs) (list (cons new-id old-id)))
+                              (%mac-strip-macro-table macro-table (list new-id))
+                              res))))
+                 (else
+                  (let ((exp-f (macro-expand-all inner macro-table)))
+                    (loop (cdr fs) macro-table (cons (ast-with-span exp-f span) res)))))))
             ((source-loc? f)
              (let* ((file (source-loc-file f))
                     (line (source-loc-line f))
                     (col (source-loc-col f))
                     (inner (source-loc-form f)))
-               (if (macro-def? inner)
-                   (let* ((macro-desc (parse-syntax-rules-def inner))
-                          (name (macro-name macro-desc)))
-                     (loop (cdr fs) (cons (cons name macro-desc) macro-table) res))
-                   (let ((exp-f (macro-expand-all inner macro-table)))
-                     (loop (cdr fs) macro-table (cons (list '%source-loc file line col exp-f) res))))))
+               (cond
+                 ((macro-def? inner)
+                  (let* ((macro-desc (parse-syntax-rules-def inner))
+                         (name (macro-name macro-desc)))
+                    (loop (cdr fs) (cons (cons name macro-desc) macro-table) res)))
+                 ((%mac-alias-form? inner)
+                  (let* ((pair-ids (%mac-parse-alias inner))
+                         (new-id (car pair-ids))
+                         (old-id (cdr pair-ids))
+                         (macro-hit (assq old-id macro-table)))
+                    (if macro-hit
+                        (loop (cdr fs) (cons (cons new-id (cdr macro-hit)) macro-table) res)
+                        (loop (%mac-alpha-rename-list (cdr fs) (list (cons new-id old-id)))
+                              (%mac-strip-macro-table macro-table (list new-id))
+                              res))))
+                 (else
+                  (let ((exp-f (macro-expand-all inner macro-table)))
+                    (loop (cdr fs) macro-table (cons (list '%source-loc file line col exp-f) res)))))))
             ((macro-def? f)
              (let* ((macro-desc (parse-syntax-rules-def f))
                     (name (macro-name macro-desc)))
                (loop (cdr fs) (cons (cons name macro-desc) macro-table) res)))
+            ((%mac-alias-form? f)
+             (let* ((pair-ids (%mac-parse-alias f))
+                    (new-id (car pair-ids))
+                    (old-id (cdr pair-ids))
+                    (macro-hit (assq old-id macro-table)))
+               (if macro-hit
+                   (loop (cdr fs) (cons (cons new-id (cdr macro-hit)) macro-table) res)
+                   (loop (%mac-alpha-rename-list (cdr fs) (list (cons new-id old-id)))
+                         (%mac-strip-macro-table macro-table (list new-id))
+                         res))))
             (else
              (let ((exp-f (macro-expand-all f macro-table)))
                (loop (cdr fs) macro-table (cons exp-f res)))))))))

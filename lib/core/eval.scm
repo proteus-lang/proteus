@@ -68,6 +68,14 @@
 (define (%r7rs-env-macros env)
   (vector-ref (%r7rs-env-macros-box env) 0))
 
+(define (%eval-alias-cell? x)
+  (and (pair? x) (eq? (car x) '%eval-alias)))
+
+(define (%eval-unwrap-alias-cell cell)
+  (if (and (pair? cell) (%eval-alias-cell? (cdr cell)))
+      (%eval-unwrap-alias-cell (cdr (cdr cell)))
+      cell))
+
 (define (%r7rs-env-find-cell env sym)
   (let ((idx (%r7rs-sym-bucket sym)))
     (let loop ((cur env))
@@ -75,7 +83,7 @@
           #f
           (let ((cell (assq sym (vector-ref (%r7rs-env-bindings cur) idx))))
             (if cell
-                cell
+                (%eval-unwrap-alias-cell cell)
                 (loop (%r7rs-env-parent cur))))))))
 
 (define (%r7rs-env-bound? env sym)
@@ -973,6 +981,7 @@
     (cons 'letrec-syntax 'core-syntax)
     (cons 'splicing-let-syntax 'core-syntax)
     (cons 'splicing-letrec-syntax 'core-syntax)
+    (cons 'alias 'core-syntax)
     (cons 'syntax-rules 'core-syntax)
     (cons 'do 'core-syntax)
     (cons 'when 'core-syntax)
@@ -2602,6 +2611,7 @@
                          (%hyg-letrec-syntax . letrec-syntax)
                          (%hyg-splicing-let-syntax . splicing-let-syntax)
                          (%hyg-splicing-letrec-syntax . splicing-letrec-syntax)
+                         (%hyg-alias . alias)
                          (%hyg-define-record-type . define-record-type)
                          (%hyg-cond-expand . cond-expand)
                          (%hyg-delay . delay)
@@ -2781,7 +2791,7 @@
                      (let ((h (or (and (symbol? (car first)) (%eval-unhyg-head (car first)))
                                   (car first))))
                        (or (memq h '(define define-values define-syntax define-record-type cond-expand
-                                     splicing-let-syntax splicing-letrec-syntax))
+                                     splicing-let-syntax splicing-letrec-syntax alias))
                            (%eval-resolve-macro-call first lex-env dyn-env)))))
             (let* ((body-env (cons (cons '%eval-body-sentinel #f) lex-env))
                    (insert-local!
@@ -2885,6 +2895,30 @@
                                             (%eval-compile-syntax-rules spec cur-env dyn-env)
                                             (%eval-core spec cur-env dyn-env))))
                             (insert-local! name (cons '%eval-local-macro trans)))
+                          (if (null? rest) (cons (if #f #f) #t) (run-seq rest #t cur-env)))
+                         ((and allow-defs? (pair? cur) (eq? h 'alias))
+                          (if (not (and (pair? (cdr cur)) (symbol? (cadr cur))
+                                        (pair? (cddr cur)) (symbol? (caddr cur))
+                                        (null? (cdddr cur))))
+                              (error "alias [SRFI 212]: invalid alias syntax" cur))
+                          (let ((new-id (cadr cur))
+                                (old-id (caddr cur)))
+                            (if (eq? new-id old-id)
+                                (error "alias [SRFI 212]: self-aliasing is not allowed" cur))
+                            (let* ((lex-cell (assq old-id cur-env))
+                                   (dyn-mac (%r7rs-env-find-macro dyn-env old-id)))
+                              (cond
+                                ((and lex-cell (pair? (cdr lex-cell)) (eq? (cadr lex-cell) '%eval-local-macro))
+                                 (insert-local! new-id (cdr lex-cell)))
+                                (dyn-mac
+                                 (insert-local! new-id (cons '%eval-local-macro dyn-mac)))
+                                (lex-cell
+                                 (insert-local! new-id (cons '%eval-alias (%eval-unwrap-alias-cell lex-cell))))
+                                (else
+                                 (let ((dcell (%r7rs-env-find-cell dyn-env old-id)))
+                                   (if dcell
+                                       (insert-local! new-id (cons '%eval-alias (%eval-unwrap-alias-cell dcell)))
+                                       (error "alias: unbound identifier" old-id)))))))
                           (if (null? rest) (cons (if #f #f) #t) (run-seq rest #t cur-env)))
                          ((and allow-defs? (pair? cur) (eq? h 'define-record-type))
                           (let ((rec-pairs (%eval-make-record-bindings (cadr cur) (caddr cur) (cadddr cur) (cddddr cur))))
@@ -3004,8 +3038,12 @@
     ((symbol? expr)
      (let ((cell (assq expr lex-env)))
        (if cell
-           (cdr cell)
-           (%r7rs-env-lookup dyn-env expr))))
+           (let ((real (%eval-unwrap-alias-cell cell)))
+             (cdr real))
+           (let ((v (%r7rs-env-lookup dyn-env expr)))
+             (if (%eval-alias-cell? v)
+                 (cdr (%eval-unwrap-alias-cell (cdr v)))
+                 v)))))
     ;; 2b. Hygienic lexical cell reference
     ((%eval-hyg-cell? expr)
      (cdr (cdr expr)))
@@ -3023,7 +3061,7 @@
            (lambda ()
              (%eval-core ((cdr raw-head) expr) lex-env dyn-env))))
          (lex-head-cell
-          (let ((lval (cdr lex-head-cell)))
+          (let ((lval (cdr (%eval-unwrap-alias-cell lex-head-cell))))
             (if (and (pair? lval) (eq? (car lval) '%eval-local-macro))
                 (%eval-with-macro-depth
                  raw-head
@@ -3059,8 +3097,15 @@
                 (begin (set-cdr! (cdr target) val) val)
                 (let ((cell (assq target lex-env)))
                   (if cell
-                      (begin (set-cdr! cell val) val)
-                      (%r7rs-env-set! dyn-env target val))))))
+                      (let ((real (%eval-unwrap-alias-cell cell)))
+                        (set-cdr! real val)
+                        val)
+                      (let ((dcell (%r7rs-env-find-cell dyn-env target)))
+                        (if (and dcell (%eval-alias-cell? (cdr dcell)))
+                            (let ((real (%eval-unwrap-alias-cell (cdr dcell))))
+                              (set-cdr! real val)
+                              val)
+                            (%r7rs-env-set! dyn-env target val))))))))
 
          ;; (define var val) or (define (f . args) body ...)
          ((eq? head 'define)
@@ -3320,6 +3365,33 @@
                                       (%eval-core spec lex-env dyn-env))))
                 (%r7rs-env-define-macro! dyn-env name transformer))))
 
+         ;; (alias new-id old-id) [SRFI 212]
+         ((eq? head 'alias)
+          (if (not (and (pair? (cdr expr)) (symbol? (cadr expr))
+                        (pair? (cddr expr)) (symbol? (caddr expr))
+                        (null? (cdddr expr))))
+              (error "alias [SRFI 212]: invalid alias syntax" expr))
+          (let ((new-id (cadr expr))
+                (old-id (caddr expr)))
+            (if (eq? new-id old-id)
+                (error "alias [SRFI 212]: self-aliasing is not allowed" expr))
+            (if (not (%r7rs-env-mutable? dyn-env))
+                (error "alias: cannot define in immutable environment" new-id))
+            (let* ((lex-cell (assq old-id lex-env))
+                   (dyn-mac (%r7rs-env-find-macro dyn-env old-id)))
+              (cond
+                ((and lex-cell (pair? (cdr lex-cell)) (eq? (cadr lex-cell) '%eval-local-macro))
+                 (%r7rs-env-define-macro! dyn-env new-id (cddr lex-cell)))
+                (dyn-mac
+                 (%r7rs-env-define-macro! dyn-env new-id dyn-mac))
+                (lex-cell
+                 (%r7rs-env-define! dyn-env new-id (cons '%eval-alias (%eval-unwrap-alias-cell lex-cell))))
+                (else
+                 (let ((dcell (%r7rs-env-find-cell dyn-env old-id)))
+                   (if dcell
+                       (%r7rs-env-define! dyn-env new-id (cons '%eval-alias (%eval-unwrap-alias-cell dcell)))
+                       (error "alias: unbound identifier" old-id))))))))
+
          ;; (define-syntax-parameter name (syntax-rules ...)) [SRFI 139]
          ((eq? head 'define-syntax-parameter)
           (if (not (%r7rs-env-mutable? dyn-env))
@@ -3494,6 +3566,7 @@
     (letrec-syntax . %hyg-letrec-syntax)
     (splicing-let-syntax . %hyg-splicing-let-syntax)
     (splicing-letrec-syntax . %hyg-splicing-letrec-syntax)
+    (alias . %hyg-alias)
     (define-record-type . %hyg-define-record-type)
     (cond-expand . %hyg-cond-expand)
     (delay . %hyg-delay)

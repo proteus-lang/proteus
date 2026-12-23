@@ -4779,6 +4779,7 @@
               (and (pair? expr)
                    (memq (car expr)
                          '(define define-syntax define-values define-record-type
+                            alias splicing-let-syntax splicing-letrec-syntax
                             set! import define-library include include-ci load
                             lambda case-lambda)))
               (%case-a-expr-has-dynamic-macro? expr))

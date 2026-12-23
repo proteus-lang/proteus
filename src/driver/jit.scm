@@ -1149,7 +1149,7 @@
   (cond
     ((not (pair? x)) #f)
     ((eq? (car x) 'quote) #f)
-    ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules
+    ((memq (car x) '(define-syntax let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax alias syntax-rules
                       define-library delay delay-force rationalize))
      #t)
     ((and (eq? (car x) 'import) (list? (cdr x)))
@@ -1704,7 +1704,7 @@
                 (or (and (pair? (car cs))
                          (%tiered-uses-dynamic-macro? (cdar cs) glob-env))
                     (cloop (cdr cs)))))))
-    ((memq (car x) '(define-syntax let-syntax letrec-syntax syntax-rules
+    ((memq (car x) '(define-syntax let-syntax letrec-syntax splicing-let-syntax splicing-letrec-syntax alias syntax-rules
                       delay delay-force rationalize call/cc call-with-current-continuation))
      #t)
     ((and (symbol? (car x)) glob-env (%r7rs-env-find-macro glob-env (car x)))
