@@ -398,7 +398,7 @@ R7RS-large の Orange Docket および Hypnos Docket で審議・策定が進め
 | **SRFI 207** | Bytestrings (バイト文字列) | **◎** | [lib/core/bytestring.scm](../lib/core/bytestring.scm)<br>[lib/srfi/207.sld](../lib/srfi/207.sld) | `O(n)` バイトベクタ文字列操作・比較・検索・分割・結合・Hex/RFC 4648 Base64・`bytestring-error?` 完備 ([Issue #1118](issues/closed/1000-1499/1118-implement-srfi-207-bytestrings-and-scheme-bytevector.md)) |
 | **SRFI 209** | Enums and Enum Sets (列挙型・列挙集合) | **◎** | `(srfi 209)` | `<enum-type>` / `<enum>` / `<enum-set>` レコード型・任意長 `bytevector` ビット集合演算・SRFI 128 比較器連携・`define-enum` / `define-enumeration` マクロ（公開 77 シンボル、`lib/core/enum.scm`, `lib/srfi/209.sld`, `tests/srfi/test_srfi_209.scm` 80/80 PASS across 4 modes） |
 | **SRFI 214** | Flexvectors (可変長動的ベクタ) | **◎** | [lib/flexvector.scm](../lib/core/flexvector.scm)<br>[lib/srfi/214.sld](../lib/srfi/214.sld)<br>[lib/scheme/flexvector.sld](../lib/scheme/flexvector.sld) | 動的可変長配列・幾何学的倍加 $O(1)$ 償却挿入削除・探索・高階反復完備 ([Issue #863](issues/closed/0500-0999/863-implement-srfi-214-flexvectors.md)) |
-| **SRFI 217** | Integer Sets (整数集合) | **×** | - | 非負整数の高速ビットマップ集合（未実装） |
+| **SRFI 217** | Integer Sets (整数集合) | **◎** | `(srfi 217)` | 永続サイズ付き平衡二分探索木（Adams Split/Join）による符号付き任意精度整数集合・集合代数・区間抽出・カーソル走査（全 68 手続き、`lib/core/iset.scm`, `lib/srfi/217.sld`, `tests/srfi/test_srfi_217.scm` 84/84 PASS across 4 modes） |
 | **SRFI 222** | Compound Objects (複合オブジェクト) | **×** | - | 複数オブジェクトの直和的ラップ型（未実装） |
 | **SRFI 223** | Generalized Binary Search (汎用二分探索) | **×** | - | シーケンスに対する汎用二分探索アルゴリズム（未実装） |
 | **SRFI 224** | Integer Mappings (整数マップ) | **×** | - | 非負整数をキーとする高速 Trie マップ（未実装） |
