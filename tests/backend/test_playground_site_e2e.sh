@@ -52,23 +52,28 @@ for path_obj in (
 
 pg_html = (site / "playground.html").read_text(encoding="utf-8")
 assert 'class="tab-btn"' not in pg_html, "playground.html must use .tab-button instead of .tab-btn"
-assert pg_html.count('class="tab-button"') == 4, "expected 4 preview tabs with .tab-button"
+assert pg_html.count('class="tab-button"') == 6, "expected 6 unified right tabs with .tab-button"
 
 css_txt = (site / "styles.css").read_text(encoding="utf-8")
 assert "--bg-soft" not in css_txt, "undefined CSS variable --bg-soft must not remain in styles.css"
 assert css_txt.count("{") == css_txt.count("}"), "styles.css braces must remain balanced"
 assert "white-space: pre;" in css_txt, "styles.css .pg-textarea must disable soft wrapping for gutter sync"
 
-# Phase 2/3 & Workbench Redesign (#1225/#1226/#1227): IDE workbench, portal tooltip, header parity, glossary removal, app.js contract
+# Phase 2/3 & Plan A Clean Collapsible IDE (#1225/#1226/#1227/#1228)
 pg_js = (site / "playground.js").read_text(encoding="utf-8")
 index_html = (site / "index.html").read_text(encoding="utf-8")
 
-# Absence guards (removed legacy UI elements)
-for gone in ("pg-glossary", "pg-glossary-link", "pg-mobile-home", "pg-intro", "pg-tip-btn-", "pg-snippet-more", "pg-limits-panel"):
+# Absence guards (removed legacy/clutter UI elements & old left/top-collapse chrome)
+for gone in (
+    "pg-glossary", "pg-glossary-link", "pg-try-next", "pg-value-pill", "pg-tour-launch",
+    "pg-pipeline", "pg-status-hint", "pg-split-toggle", "pg-guide-wat-cta",
+    "pg-mobile-home", "pg-intro", "pg-tip-btn-", "pg-snippet-more", "pg-limits-panel",
+    "pg-toggle-top", "pg-left-panel", "pg-toggle-left", "pg-drawer-backdrop", "pg-mode-tabs",
+):
     assert gone not in pg_html, f"removed element '{gone}' must not remain in playground.html"
-for gone_js in ("renderGlossary", "glossaryTitle", "glossaryListEl", "glossaryLinkEl"):
+for gone_js in ("renderGlossary", "glossaryTitle", "glossaryListEl", "glossaryLinkEl", "starterComment", "renderTryNext", "echoStatusHint"):
     assert gone_js not in pg_js, f"removed symbol '{gone_js}' must not remain in playground.js"
-for gone_css in (".pg-glossary", ".pg-tip-pop", ".pg-tip-btn", ".pg-mobile-home"):
+for gone_css in (".pg-glossary", ".pg-tip-pop", ".pg-tip-btn", ".pg-mobile-home", ".pg-try-next", ".pg-pipeline"):
     assert gone_css not in css_txt, f"removed selector '{gone_css}' must not remain in styles.css"
 
 # Header parity with index.html
@@ -78,43 +83,49 @@ for nav_href in ("./#features", "./#architecture", "./#benchmarks", "./#quicksta
 assert 'href="./playground.html" aria-current="page"' in pg_html, "playground.html nav must mark current page"
 assert "MIT · Verified Workbench" in index_html, "index.html brand badge changed unexpectedly"
 
-# Strict site/app.js contract: exactly 4 [role=tab] and 4 [role=tabpanel], no child tags in [data-en][data-ja]
+# Default clean 2-pane state (no top-collapse or left sidebar)
+assert 'data-panel-right="open"' in pg_html, "Plan A must start with data-panel-right='open'"
+assert "data-panel-top=" not in pg_html, "Plan A must remove data-panel-top attribute"
+assert "data-panel-left=" not in pg_html, "Plan A must remove data-panel-left attribute"
+
+# Strict site/app.js contract: single right tablist with 6 [role=tab] and 6 [role=tabpanel]
 import re as _re
-assert len(_re.findall(r'role="tab"', pg_html)) == 4, "expected strictly 4 role='tab' (inspector only)"
-assert len(_re.findall(r'role="tabpanel"', pg_html)) == 4, "expected strictly 4 role='tabpanel' (inspector only)"
-for group_id in ("pg-mode-tabs", "pg-right-view-tabs"):
-    seg = pg_html.split(f'id="{group_id}"', 1)[1].split("</div>", 1)[0]
-    assert 'role="tab"' not in seg, f"#{group_id} must NOT use role='tab' (conflicts with app.js)"
-    assert 'aria-pressed=' in seg, f"#{group_id} must use aria-pressed"
+assert len(_re.findall(r'role="tab"', pg_html)) == 6, "expected 6 role='tab' in unified right pane"
+assert len(_re.findall(r'role="tabpanel"', pg_html)) == 6, "expected 6 role='tabpanel' in unified right pane"
 for m in _re.finditer(r'<([a-z0-9]+)\b[^>]*\bdata-en="[^"]*"[^>]*\bdata-ja="[^"]*"[^>]*>(.*?)</\1>', pg_html, _re.S):
     assert "<" not in m.group(2), f"[data-en][data-ja] element <{m.group(1)}> must contain plain text only: {m.group(2)!r}"
 
-# Required #1227 workbench IDs & portal tooltip
+# Google Docs-style menubar, cascading submenus, visual SVG pane toggles & native dialogs
 for marker in (
     'id="pg-shell"',
     'id="pg-top-bar"',
+    'id="pg-menubar"',
+    'role="menubar"',
+    'id="pg-menu-btn-mode"',
+    'id="pg-menu-btn-examples"',
+    'id="pg-menu-btn-code"',
+    'id="pg-menu-btn-run"',
+    'id="pg-menu-btn-view"',
+    'id="pg-menu-btn-guide"',
+    'class="pg-submenu-wrap"',
     'id="pg-top-progress"',
-    'id="pg-left-panel"',
     'id="pg-center-panel"',
     'id="pg-right-panel"',
-    'id="pg-value-pill"',
-    'id="pg-tour-launch"',
+    'id="pg-settings-dialog"',
+    'id="pg-cli-dialog"',
     'id="pg-tour-s5"',
     'id="pg-tour-callout"',
-    'id="pg-toggle-left"',
     'id="pg-toggle-right"',
-    'id="pg-toggle-focus"',
-    'id="pg-toggle-top"',
-    'id="pg-split-toggle"',
-    'id="pg-limits-jump-btn"',
-    'id="pg-status-hint"',
-    'id="pg-try-next"',
-    'id="pg-try-cta"',
-    'id="pg-guide-wat-text"',
-    'id="pg-guide-wat-cta"',
-    'id="pg-guide-lir"',
-    'id="pg-guide-abi"',
-    'id="pg-guide-info"',
+    'id="pg-right-close"',
+    'id="pg-reopen-right"',
+    '<svg ',
+    'id="pg-tab-output"',
+    'id="pg-tab-wat"',
+    'id="pg-tab-lir"',
+    'id="pg-tab-abi"',
+    'id="pg-tab-info"',
+    'id="pg-tab-bench"',
+    'id="pg-compile-notice"',
     'id="pg-cancel"',
     'id="pg-dirty-pill"',
     'id="pg-progress-banner"',
@@ -123,31 +134,41 @@ for marker in (
     'id="pg-highlight-layer"',
     'id="pg-info-summary"',
     'id="pg-info-protocol"',
-    'id="pg-drawer-backdrop"',
     'id="pg-tooltip"',
 ):
-    assert marker in pg_html, f"missing #1227 element {marker} in playground.html"
+    assert marker in pg_html, f"missing #1228 element {marker} in playground.html"
 
 assert pg_html.count('role="tooltip"') == 1, "expected exactly 1 portal tooltip role='tooltip'"
 assert pg_html.count('aria-live="polite"') >= 4, "expected >= 4 aria-live='polite' regions"
 
 static_tip_keys = set(_re.findall(r'\bdata-tip-key="([^"]+)"', pg_html))
-assert len(static_tip_keys) >= 40, f"expected >= 40 static data-tip-key values, got {len(static_tip_keys)}"
+assert 12 <= len(static_tip_keys) <= 28, f"expected 12..28 targeted data-tip-key values, got {len(static_tip_keys)}"
 
 pg_worker = (site / "playground-worker.js").read_text(encoding="utf-8")
 assert 'type: "progress"' in pg_worker, "playground-worker.js must emit staged progress messages"
-for sym in ("tourCallouts", "snippetHints", "tabGuides", "mini_rules_edited", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips", "toggleFocusMode"):
-    assert sym in pg_js, f"missing #1227 symbol '{sym}' in playground.js"
-
-# Tour must start closed in init()
-init_body = pg_js.split("async function init()", 1)[1].split("document.addEventListener(", 1)[0]
-assert "tourDetails.open = true" not in init_body, "init() must NOT auto-open #pg-tour"
+for sym in ("setupMenuBar", "bindSubmenuWrap", "syncMenuChecks", "tourCallouts", "tabGuides", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips"):
+    assert sym in pg_js, f"missing #1228 symbol '{sym}' in playground.js"
 
 # WCAG AA tokens & reduced motion
 for css_tok in ("#8496ae", "--success-text: #047857", "--danger-text: #b91c1c", "prefers-reduced-motion"):
     assert css_tok in css_txt, f"missing WCAG/A11y token '{css_tok}' in styles.css"
 
-print(f"  [PASS] manifest.json, #1224-#1227 workbench, header parity, app.js contract & {len(static_tip_keys)} static tip keys verified")
+# Layout stability (zero button jitter) & tab border anti-clipping regressions
+assert pg_html.index('class="pg-menubar-status"') < pg_html.index('class="pg-menubar-actions"'), (
+    "pg-menubar-status must appear before pg-menubar-actions so variable status text never shifts buttons"
+)
+cancel_tag = _re.search(r'<button[^>]*id="pg-cancel"[^>]*>', pg_html)
+assert cancel_tag and "disabled" in cancel_tag.group(0) and "hidden" not in cancel_tag.group(0), (
+    "#pg-cancel must stay mounted with disabled (not hidden) to prevent layout shift"
+)
+pg_tabs_block = css_txt.split(".pg-tabs {", 1)[1].split("}", 1)[0]
+for req_css in ("border-bottom: 0;", "flex-wrap: nowrap;", "padding: 4px 4px;"):
+    assert req_css in pg_tabs_block, f".pg-tabs must override inherited .tab-list with '{req_css}'"
+assert "body.pg-workbench .btn:hover" in css_txt and "transform: none;" in css_txt, (
+    "body.pg-workbench .btn:hover must disable vertical translateY hop"
+)
+
+print(f"  [PASS] manifest.json, #1228 Google Docs menu IDE, header parity, app.js contract & {len(static_tip_keys)} targeted tip keys verified")
 PY
 
 echo "=== [2/4] Static security & CSP positive/negative verification ==="
@@ -429,7 +450,7 @@ for (const [stdin, checkFn] of [
 }
 console.log("  [PASS] proteus-compiler.wasm live compile smoke (scheme + cogen)");
 
-// 7. I18N JA/EN tips & data-tip-key 100% parity + starter comment VM/Compiler check
+// 7. Targeted I18N JA/EN tips & data-tip-key 100% parity
 const htmlSrc = fs.readFileSync("site/playground.html", "utf8");
 const staticKeys = [...new Set([...htmlSrc.matchAll(/\bdata-tip-key="([^"]+)"/g)].map((m) => m[1]))];
 const i18nMatch = pgSrc.match(/const I18N = (\{[\s\S]*?\n\});\n/);
@@ -442,33 +463,7 @@ for (const k of staticKeys) {
   assert.ok(I18N.ja.tips[k], `missing I18N.ja.tips.${k}`);
   assert.ok(I18N.en.tips[k], `missing I18N.en.tips.${k}`);
 }
-for (const [presetId, items] of Object.entries(I18N.ja.snippets)) {
-  for (const item of items) {
-    const sk = `snip_${item.id}`;
-    assert.ok(I18N.ja.tips[sk], `missing ja tip for ${presetId}:${sk}`);
-    assert.ok(I18N.en.tips[sk], `missing en tip for ${presetId}:${sk}`);
-  }
-}
-const manifestObj = JSON.parse(fs.readFileSync("site/playground-assets/manifest.json", "utf8"));
-const schemeDefault = manifestObj.presets.find((p) => p.id === "scheme").defaultSource;
-for (const lang of ["ja", "en"]) {
-  const starter = `${I18N[lang].starterComment}\n${schemeDefault}`;
-  const hv = createProteusHost({ stdin: starter });
-  const iv = await WebAssembly.instantiate(schemeMod, hv.imports);
-  hv.setMemory(iv.exports.memory);
-  assert.equal(Number(iv.exports.proteus_main()), 0, `VM failed for ${lang} starter`);
-  assert.ok(hv.getStdout().includes("fib(10) = 55"), `VM output mismatch for ${lang} starter`);
-
-  const hc = createProteusHost({ stdin: `#!mode=scheme\n${starter}`, maxOutputBytes: 4 * 1024 * 1024 });
-  const ic = await WebAssembly.instantiate(compMod, hc.imports);
-  hc.setMemory(ic.exports.memory);
-  assert.equal(Number(ic.exports.proteus_main()), 0, `Compiler failed for ${lang} starter`);
-  const cout = hc.getStdout();
-  assert.ok(cout.startsWith("OK\n"), `Compiler returned non-OK for ${lang} starter`);
-  const [b64] = cout.slice(3).split("\x1f");
-  assert.ok(WebAssembly.validate(Uint8Array.from(Buffer.from(b64, "base64"))), `Invalid Wasm for ${lang} starter`);
-}
-console.log(`  [PASS] I18N tips parity (${jaTipKeys.length} keys, ${staticKeys.length} static) & JA/EN starter comments (VM + Compiler)`);
+console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${staticKeys.length} static)`);
 '
 
 echo "=== [4/4] Local 127.0.0.1 HTTP smoke test ==="

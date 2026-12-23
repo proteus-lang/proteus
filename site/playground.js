@@ -1,62 +1,100 @@
 const shellEl = document.getElementById("pg-shell");
 const topProgressEl = document.getElementById("pg-top-progress");
-const drawerBackdropEl = document.getElementById("pg-drawer-backdrop");
 const tooltipEl = document.getElementById("pg-tooltip");
-const statusHintEl = document.getElementById("pg-status-hint");
+const menubarEl = document.getElementById("pg-menubar");
 
-const toggleLeftBtn = document.getElementById("pg-toggle-left");
-const leftCloseBtn = document.getElementById("pg-left-close");
-const toggleRightBtn = document.getElementById("pg-toggle-right");
-const rightCloseBtn = document.getElementById("pg-right-close");
-const toggleFocusBtn = document.getElementById("pg-toggle-focus");
-const toggleTopBtn = document.getElementById("pg-toggle-top");
-const modeBadgeEl = document.getElementById("pg-mode-badge");
-const valuePillBtn = document.getElementById("pg-value-pill");
-
-const modeTabBtns = [
-  document.getElementById("pg-mode-scheme"),
-  document.getElementById("pg-mode-mini-rules"),
-  document.getElementById("pg-mode-discount"),
+const menuTriggers = [
+  document.getElementById("pg-menu-btn-mode"),
+  document.getElementById("pg-menu-btn-examples"),
+  document.getElementById("pg-menu-btn-code"),
+  document.getElementById("pg-menu-btn-run"),
+  document.getElementById("pg-menu-btn-view"),
+  document.getElementById("pg-menu-btn-guide"),
 ];
+
+const modeMenuItems = [
+  document.getElementById("pg-mi-mode-scheme"),
+  document.getElementById("pg-mi-mode-mini-rules"),
+  document.getElementById("pg-mi-mode-discount"),
+];
+
+const examplesMenuPopup = document.getElementById("pg-menu-examples");
 const presetSelect = document.getElementById("pg-preset");
-const runBtn = document.getElementById("pg-run");
-const compileBtn = document.getElementById("pg-compile");
-const cancelBtn = document.getElementById("pg-cancel");
+
+const miCopySource = document.getElementById("pg-mi-copy-source");
 const resetBtn = document.getElementById("pg-reset");
 const shareBtn = document.getElementById("pg-share");
+const miDlTrigger = document.getElementById("pg-mi-dl-trigger");
+const miDlWasmLink = document.getElementById("pg-mi-dl-wasm");
+const miDlWatLink = document.getElementById("pg-mi-dl-wat");
+const miOpenCli = document.getElementById("pg-mi-open-cli");
+
+const miRun = document.getElementById("pg-mi-run");
+const miCompile = document.getElementById("pg-mi-compile");
+const miCancel = document.getElementById("pg-mi-cancel");
+const miFuelTrigger = document.getElementById("pg-mi-fuel-trigger");
+const miFuelItems = [
+  document.getElementById("pg-mi-fuel-200"),
+  document.getElementById("pg-mi-fuel-10k"),
+  document.getElementById("pg-mi-fuel-100k"),
+  document.getElementById("pg-mi-fuel-0"),
+];
+const miOpenSettings = document.getElementById("pg-mi-open-settings");
+const miToTrigger = document.getElementById("pg-mi-to-trigger");
+const miToItems = [
+  document.getElementById("pg-mi-to-1000"),
+  document.getElementById("pg-mi-to-2000"),
+  document.getElementById("pg-mi-to-5000"),
+  document.getElementById("pg-mi-to-10000"),
+];
+
+const miToggleRight = document.getElementById("pg-mi-toggle-right");
+const miViewItems = {
+  output: document.getElementById("pg-mi-view-output"),
+  wat: document.getElementById("pg-mi-view-wat"),
+  lir: document.getElementById("pg-mi-view-lir"),
+  abi: document.getElementById("pg-mi-view-abi"),
+  info: document.getElementById("pg-mi-view-info"),
+  bench: document.getElementById("pg-mi-view-bench"),
+};
+
+const runBtn = document.getElementById("pg-run");
+const runLabelEl = document.getElementById("pg-run-label");
+const compileBtn = document.getElementById("pg-compile");
+const cancelBtn = document.getElementById("pg-cancel");
+const toggleRightBtn = document.getElementById("pg-toggle-right");
+const rightCloseBtn = document.getElementById("pg-right-close");
+const reopenRightBtn = document.getElementById("pg-reopen-right");
+
 const shareNotice = document.getElementById("pg-share-notice");
 const shareTextEl = document.getElementById("pg-share-text");
 const shareDismissBtn = document.getElementById("pg-share-dismiss");
 
-const leftPanelEl = document.getElementById("pg-left-panel");
-const leftTitleEl = document.getElementById("pg-left-title");
-const presetDesc = document.getElementById("pg-preset-desc");
+const contextLabelEl = document.getElementById("pg-context-label");
 const enginePill = document.getElementById("pg-engine-pill");
 const restoreCanonicalBtn = document.getElementById("pg-restore-canonical");
-const snippetsTitleEl = document.getElementById("pg-snippets-title");
-const snippetsContainer = document.getElementById("pg-snippets");
 
-const limitsTitleEl = document.getElementById("pg-limits-title");
+const settingsDialog = document.getElementById("pg-settings-dialog");
+const settingsTitleEl = document.getElementById("pg-settings-title");
+const settingsCloseBtn = document.getElementById("pg-settings-close");
+const settingsDoneBtn = document.getElementById("pg-settings-done");
+const presetDesc = document.getElementById("pg-preset-desc");
 const fuelLabelEl = document.getElementById("pg-fuel-label");
 const timeoutLabelEl = document.getElementById("pg-timeout-label");
 const fuelInput = document.getElementById("pg-fuel");
 const timeoutInput = document.getElementById("pg-timeout");
-const limitsHelpEl = document.getElementById("pg-limits-help");
-const limitsJumpBtn = document.getElementById("pg-limits-jump-btn");
-const fuelPresetBtns = [
-  document.getElementById("pg-fuel-preset-200"),
-  document.getElementById("pg-fuel-preset-10k"),
-  document.getElementById("pg-fuel-preset-100k"),
-  document.getElementById("pg-fuel-preset-inf"),
-];
 
-const tourLaunchBtn = document.getElementById("pg-tour-launch");
-const tourLaunchLabelEl = document.getElementById("pg-tour-launch-label");
-const tourPillCountEl = document.getElementById("pg-tour-pill-count");
-const tourDetails = document.getElementById("pg-tour");
+const cliDialog = document.getElementById("pg-cli-dialog");
+const cliTitleEl = document.getElementById("pg-cli-title");
+const cliCloseBtn = document.getElementById("pg-cli-close");
+const copyCliBtn = document.getElementById("pg-copy-cli");
+const cliCodeEl = document.getElementById("pg-cli-code");
+
 const tourTitleEl = document.getElementById("pg-tour-title");
 const tourProgressEl = document.getElementById("pg-tour-progress");
 const tourCalloutEl = document.getElementById("pg-tour-callout");
+const tourCalloutTextEl = document.getElementById("pg-tour-callout-text");
+const tourCalloutCloseBtn = document.getElementById("pg-tour-callout-close");
 const tourStepBtns = [
   document.getElementById("pg-tour-s1"),
   document.getElementById("pg-tour-s2"),
@@ -64,10 +102,6 @@ const tourStepBtns = [
   document.getElementById("pg-tour-s4"),
   document.getElementById("pg-tour-s5"),
 ];
-
-const cliTitleEl = document.getElementById("pg-cli-title");
-const copyCliBtn = document.getElementById("pg-copy-cli");
-const cliCodeEl = document.getElementById("pg-cli-code");
 
 const gutterPre = document.getElementById("pg-gutter");
 const highlightLayer = document.getElementById("pg-highlight-layer");
@@ -78,11 +112,6 @@ const readOnlyBanner = document.getElementById("pg-readonly-banner");
 const cursorPosEl = document.getElementById("pg-cursor-pos");
 const parenStatusEl = document.getElementById("pg-paren-status");
 const copySourceBtn = document.getElementById("pg-copy-source");
-
-const tryNextWrap = document.getElementById("pg-try-next");
-const tryPointEl = document.getElementById("pg-try-point");
-const tryActionEl = document.getElementById("pg-try-action");
-const tryCtaBtn = document.getElementById("pg-try-cta");
 
 const inputDockEl = document.getElementById("pg-input-dock");
 const inputRulesWrap = document.getElementById("pg-input-rules");
@@ -102,14 +131,22 @@ const inputField = document.getElementById("pg-input");
 const inputLabel = document.getElementById("pg-input-label");
 
 const rightPanelEl = document.getElementById("pg-right-panel");
-const viewOutputBtn = document.getElementById("pg-view-output");
-const viewBenchBtn = document.getElementById("pg-view-bench");
-const splitToggleBtn = document.getElementById("pg-split-toggle");
-const outputPaneEl = document.getElementById("pg-output-pane");
-const benchCard = document.getElementById("pg-bench-card");
+const tabBtns = {
+  output: document.getElementById("pg-tab-output"),
+  wat: document.getElementById("pg-tab-wat"),
+  lir: document.getElementById("pg-tab-lir"),
+  abi: document.getElementById("pg-tab-abi"),
+  info: document.getElementById("pg-tab-info"),
+  bench: document.getElementById("pg-tab-bench"),
+};
+const tabOutputBtn = tabBtns.output;
+const tabWatBtn = tabBtns.wat;
+const tabAbiBtn = tabBtns.abi;
+const tabBenchBtn = tabBtns.bench;
 
 const dirtyPill = document.getElementById("pg-dirty-pill");
 const progressBanner = document.getElementById("pg-progress-banner");
+const compileNoticeEl = document.getElementById("pg-compile-notice");
 const modeLabel = document.getElementById("pg-mode-label");
 const verdictBanner = document.getElementById("pg-verdict-banner");
 const stdoutPre = document.getElementById("pg-stdout");
@@ -146,8 +183,7 @@ const barTimeGen = document.getElementById("pg-bar-time-gen");
 const valTimeSpec = document.getElementById("pg-val-time-spec");
 const valTimeGen = document.getElementById("pg-val-time-gen");
 
-const guideWatTextEl = document.getElementById("pg-guide-wat-text");
-const guideWatCtaBtn = document.getElementById("pg-guide-wat-cta");
+const guideWatEl = document.getElementById("pg-guide-wat");
 const guideLirEl = document.getElementById("pg-guide-lir");
 const guideAbiEl = document.getElementById("pg-guide-abi");
 const guideInfoEl = document.getElementById("pg-guide-info");
@@ -178,71 +214,91 @@ const I18N = {
   ja: {
     ready: "待機中",
     running: "実行中...",
-    compiling: "コンパイル中...",
+    compiling: "生成中...",
     cancelled: "中止",
-    cancelledNote: "実行を中止しました（Web Worker を安全に再起動済み）。",
-    dirtyPill: "未反映",
-    runBtn: "▶ VM 実行",
-    compileBtn: "⚙ Wasm 生成",
+    cancelledNote: "実行を中止しました（Worker 再起動済み）。",
+    dirtyPill: "未実行",
+    runBtn: "実行",
+    compileBtn: "Wasm 生成",
     cancelBtn: "中止",
-    valuePill: "⚡ Browser Wasm32 · サーバー不要",
-    tourLaunch: "🧭 3分ツアー",
-    leftTitle: "サンプル・設定",
-    snippetsTitle: "サンプルコード",
-    limitsTitle: "実行制限 (サンドボックス)",
-    fuelLabel: "Fuel (ステップ上限)",
-    timeoutLabel: "タイムアウト (ms)",
-    limitsHelp: "無限ループは Fuel または Timeout で確実に停止します（0 = 無制限）。",
-    limitsJump: (fuel, timeoutMs) => {
-      const f = fuel === 0 ? "∞" : (fuel >= 1000 ? `${Math.round(fuel / 100) / 10}k` : String(fuel));
-      return `Fuel ${f} · ${(timeoutMs / 1000).toFixed(1)}s`;
+    menus: {
+      mode: "モード",
+      examples: "サンプル",
+      code: "コード",
+      run: "実行",
+      view: "表示",
+      guide: "ガイド",
     },
-    toggleLeftLabel: "☰ 例",
-    toggleRightLabel: "出力",
-    toggleFocusEnter: "集中",
-    toggleFocusExit: "集中モード解除",
-    viewOutput: "実行結果",
-    viewBench: "⚡ 速度・サイズ比較",
+    menuItems: {
+      modeScheme: "Scheme (R7RS VM)",
+      modeMiniRules: "Rule DSL (PEG)",
+      modeDiscount: "0-import ライブラリ",
+      restoreCanonical: "標準ルールに戻す",
+      copySource: "ソースをコピー",
+      reset: "初期状態にリセット",
+      share: "共有リンクをコピー",
+      download: "ダウンロード",
+      dlWasm: "Wasm バイナリ (.wasm)",
+      dlWat: "WAT テキスト (.wat)",
+      openCli: "CLI で再現...",
+      run: "実行",
+      compile: "Wasm 生成",
+      cancel: "中止",
+      fuel: "ステップ上限 (Fuel)",
+      fuelUnlimited: "無制限 (0)",
+      openSettings: "詳細設定...",
+      timeout: "タイムアウト",
+      toggleRight: "右パネルを表示",
+      viewOutput: "実行結果",
+      viewWat: "WAT",
+      viewLir: "LIR",
+      viewAbi: "C / JS",
+      viewInfo: "概要",
+      viewBench: "速度比較",
+    },
+    settingsTitle: "実行詳細設定",
+    settingsDone: "完了",
+    fuelLabel: "Fuel (上限)",
+    timeoutLabel: "Timeout (ms)",
+    ariaToggleRight: "右パネルを開閉",
+    ariaCloseRight: "右パネルを閉じる",
+    ariaOpenRight: "右パネルを開く",
+    ariaCopySource: "ソースコードをコピー",
+    compileNotice: (sz) => `Wasm 生成完了 (${sz}) — WAT タブで確認・保存できます。`,
     modeLabelsShort: {
-      scheme: "R7RS Scheme",
-      mini_rules: "DSL 特化 (Cogen)",
-      discount: "0-import 出力",
+      scheme: "Scheme",
+      mini_rules: "Rule DSL",
+      discount: "0-import",
     },
-    starterComment: [
-      ";; Proteus Browser Playground — 100% ブラウザ内 Wasm32 (サーバー不要・Web Worker 隔離)",
-      ";; [VM 実行] で R7RS VM 即時実行 / [Wasm 生成] でこのコード専用の Wasm32 へライブ変換",
-    ].join("\n"),
     snippetCategories: {
       basics: "基本",
       algo: "アルゴリズム・GC",
       lang: "言語機能",
       sandbox: "安全性・制限",
     },
-    shortcutHint: (isMac) => (isMac
-      ? "⌘+Enter 実行 · ⌘+Shift+Enter 生成 · ⌘+B 左"
-      : "Ctrl+Enter 実行 · Ctrl+Shift+Enter 生成 · Ctrl+B 左"),
-    rawInputSummary: "詳細: 引数テキストを直接編集",
+    shortcutHint: (isMac) => (isMac ? "⌘+Enter 実行 · ⌘+⌥+J 結果開閉" : "Ctrl+Enter 実行 · Ctrl+Alt+J 結果開閉"),
+    rawInputSummary: "引数テキストを直接編集",
     progressText: (msg) => {
       const asset = msg.asset || "Wasm";
       if (msg.stage === "downloading") {
         const sz = msg.bytes > 0 ? ` (${(msg.bytes / 1048576).toFixed(1)} MB)` : "";
-        return `読込中: ${asset}${sz} — 初回のみダウンロードされ、以降はキャッシュされます...`;
+        return `読込中: ${asset}${sz} — 初回のみダウンロードされます...`;
       }
       if (msg.stage === "compiling") {
-        return `コンパイル中: ${asset} を準備・変換しています...`;
+        return `コンパイル中: ${asset}...`;
       }
-      return `実行中: ${asset} (Web Worker サンドボックス)...`;
+      return `実行中: ${asset}...`;
     },
     fuelRecoverNote: "最大ステップ数 (Fuel) の上限に達しました。",
-    fuelRecoverBtn: "Fuel を 100,000 にして再実行",
+    fuelRecoverBtn: "Fuel 100,000 で再実行",
     infoLabels: {
       mode: "実行モード",
       size: "バイナリサイズ",
       imports: "外部依存 (imports)",
       exports: "公開関数 (exports)",
-      sandbox: "メモリ上限 / 隔離",
+      sandbox: "メモリ上限",
     },
-    infoProtocolTitle: "開発者向け詳細（内部 Worker プロトコル・生データ）",
+    infoProtocolTitle: "内部プロトコル・生データ",
     ok: "OK",
     error: "エラー",
     timeout: "タイムアウト",
@@ -250,229 +306,96 @@ const I18N = {
     loadError: "読込エラー",
     initError: "初期化エラー",
     copy: "コピー",
-    copied: "コピー済み",
-    copyUnavailable: "コピー不可",
-    restoreCanonical: "標準ルールに戻す（専用 Wasm）",
-    fallbackVmBtn: "Scheme VM で実行",
-    fallbackVmNote: "Wasm コンパイルに失敗しました（MVP 非対応構文や未定義識別子等）。",
-    loopFuelNote: "Fuel は VM 実行時のみ有効（Wasm 生成実行は Timeout で停止）。",
+    copied: "コピー済",
+    copyUnavailable: "不可",
+    fallbackVmBtn: "VM で実行",
+    fallbackVmNote: "Wasm 生成に失敗しました。",
+    loopFuelNote: "Fuel は VM 実行時のみ有効",
     readOnlyPill: "参照のみ",
-    readOnlyBanner: "事前コンパイル済み 0-import Wasm32 ライブラリです。下の入力値でテストできます。",
+    readOnlyBanner: "事前コンパイル済み 0-import Wasm ライブラリです。下の入力値で実行できます。",
     rawInputRules: "引数 (status latency port is_external)",
     rawInputDiscount: "引数 (tier=... amount=... payload=...)",
-    parensOk: "括弧: 均衡 ✓",
+    parensOk: "括弧 OK",
     parensUnclosed: (ch, ln) => `未閉鎖 '${ch}' (Ln ${ln})`,
     parensUnexpected: (ch, ln) => `余剰 '${ch}' (Ln ${ln})`,
-    parensMismatch: (got, exp, ln) => `不一致 '${got}' (期待 '${exp}', Ln ${ln})`,
+    parensMismatch: (got, exp, ln) => `不一致 '${got}' (Ln ${ln})`,
     engineLabels: {
-      "wasm-js": "VM 実行モード (R7RS)",
-      specialized: (sz) => (sz ? `専用 Wasm (特化 · ${sz})` : "専用 Wasm (事前特化)"),
-      live: (sz) => (sz ? `汎用ライブ評価器 (${sz})` : "汎用ライブ評価器"),
+      "wasm-js": "VM (R7RS)",
+      specialized: (sz) => (sz ? `専用 Wasm (${sz})` : "専用 Wasm"),
+      live: (sz) => (sz ? `汎用評価器 (${sz})` : "汎用評価器"),
       compiled: "ライブ生成 Wasm32",
-      "zero-import": "外部依存ゼロ (0-import)",
+      "zero-import": "0-import",
     },
-    share: "共有",
-    shareCopied: "コピー済",
-    shareLoaded: "共有リンクから状態を復元しました。",
-    shareFuelClamped: "共有リンクから復元（安全のため Fuel を 1..100,000 に制限）。",
-    tourTitle: "3 分体験ツアー",
+    shareLoaded: "共有リンクから復元しました。",
+    shareFuelClamped: "共有リンクから復元（Fuel を 1..100,000 に制限）。",
+    shareCopiedToast: "共有リンクをコピーしました。",
+    copySourceToast: "ソースコードをコピーしました。",
+    tourTitle: "3 分ツアー",
     tourSteps: [
-      "1. 高階関数 Scheme 実行",
-      "2. ステップ上限 / タイムアウト隔離",
-      "3. 専用 Wasm 速度比較ベンチ",
-      "4. 独立ライブラリ & 安全性テスト",
-      "5. ブラウザ内 Wasm ライブ生成",
+      "1. 高階関数 Scheme",
+      "2. ステップ上限隔離",
+      "3. 専用 Wasm 速度比較",
+      "4. 0-import 安全性検査",
+      "5. ライブ Wasm 生成",
     ],
     tourCallouts: [
-      "注目: map / filter / fold-left がブラウザ上の R7RS VM (proteus-vm.wasm) でそのまま動作しています。",
-      "注目: 無限ループも Fuel = 200 で決定論的に停止します。Timeout 例と比較してみてください。",
-      "注目: 汎用評価器と事前特化 Wasm を連続評価し、判定一致 PASS のままサイズ縮小と速度倍率を実測します。",
-      "注目: 外部依存ゼロ (0-import) の独立 Wasm と C99 ABI ヘッダ・境界安全性全 PASS を確認できます。",
-      "注目: proteus-compiler.wasm があなたのコードをその場で Wasm32 へ変換し、WAT 確認・保存できます。",
+      "map / filter / fold-left がブラウザ内 R7RS VM で動作しています。",
+      "無限ループも Fuel = 200 で安全に停止します。",
+      "汎用評価器と事前特化 Wasm の判定一致・速度差を計測します。",
+      "外部依存ゼロ (0-import) の Wasm と C99 ABI・境界検査を確認できます。",
+      "ブラウザ内コンパイラがコードをその場で Wasm32 へ変換します。",
     ],
     tabGuides: {
-      watVm: (sz) => `表示中: VM 本体 (${sz} 構造サマリー)。「Wasm 生成」であなたのコード専用 WAT へ置換されます。`,
-      watLive: (sz) => `表示中: ライブ生成 Wasm（このコード専用 · ${sz}）。「Wasm ↓」でそのまま保存できます。`,
-      watPreset: (sz) => `WAT は Wasm のテキスト表現です（${sz}）。関数ジャンプ・検索・「Wasm ↓」で検証できます。`,
-      watCta: "⚙ このコード専用 WAT を生成",
-      lir: "LIR (低レベル最適化IR) と PEG 文法・残余コードを表示。抽象化が削ぎ落とされる過程を確認できます。",
-      abi: "生成 Wasm を C / JavaScript から呼び出す自動生成ヘッダと最小ホストコード例です。",
-      info: "バイナリサイズ・外部依存 (imports)・公開関数 (exports) の概要です。0-import は単体動作可能。",
-    },
-    snippetHints: {
-      scheme_vm_done: {
-        point: "次の一手 ①:",
-        next: "このコードをブラウザ内コンパイラで専用 Wasm32 へライブ変換",
-        ctaLabel: "⚙ Wasm 生成を試す",
-        ctaAction: "compile",
-      },
-      scheme_compiled: {
-        point: "次の一手 ②:",
-        next: "DSL の Tower Collapse (85KB→6.7KB) 速度対決を体験",
-        ctaLabel: "🚀 Direct Cogen 対決へ",
-        ctaAction: "bench",
-      },
-      mini_rules_benched: {
-        point: "次の一手 ③:",
-        next: "外部依存ゼロ (0-import) の独立 Wasm と C99 ABI を確認",
-        ctaLabel: "🔒 0-import 出力へ",
-        ctaAction: "standalone",
-      },
-      mini_rules_edited: {
-        point: "編集済:",
-        next: "汎用ライブ評価器で実行中。専用 Wasm に特化できます。",
-        ctaLabel: "⚙ Wasm に特化する",
-        ctaAction: "compile",
-      },
-      scheme: {
-        point: "Tip:",
-        next: "左のサンプルを選ぶか書き換えて「Wasm 生成」を試しましょう。",
-      },
-      mini_rules: {
-        point: "Tip:",
-        next: "下の入力値やルール文を変えて、上段の「⚡ 速度・サイズ比較」も実行してみてください。",
-      },
-      discount: {
-        point: "Tip:",
-        next: "tier / amount / payload を変え、右の安全性チェック全 PASS を確認してください。",
-      },
-      add: { point: "最小式:", next: "「Wasm 生成」で最小 Wasm サイズと WAT を確認できます。" },
-      fib: { point: "再帰:", next: "(fib 15) に変えて実行するか「Wasm 生成」を試してください。" },
-      closure: { point: "クロージャ:", next: "「Wasm 生成」で自由変数の変換先を WAT で確認できます。" },
-      hof: { point: "高階関数:", next: "even? を odd? に変えて合計値の変化を試してください。" },
-      qsort: { point: "ソート:", next: "data リストに数値を追加して結果を確かめてください。" },
-      tak: { point: "GC 負荷:", next: "竹内関数の引数を変えて実行時間の変化を観察してください。" },
-      macro: { point: "マクロ:", next: "syntax-rules で unless などの新構文を追加してみてください。" },
-      library: { point: "モジュール:", next: "define-library の export に関数を追加してみましょう。" },
-      tower: { point: "数値タワー:", next: "(fact 100) に変えて任意精度計算を確認できます。" },
-      guard: { point: "例外/多値:", next: "div-pair の第 2 引数を変えて正常・例外両経路を試せます。" },
-      "loop-fuel": { point: "Fuel 隔離:", next: "左パネルまたはフッターから Fuel を変えて再実行できます。" },
-      "loop-timeout": { point: "Timeout:", next: "Fuel=0 でも Worker タイムアウトで安全停止・再起動します。" },
-      "mr-alert": { point: "ALERT (2):", next: "5xx かつ高遅延。右上の「⚡ 速度・サイズ比較」で差を計測できます。" },
-      "mr-drop": { point: "DROP (1):", next: "is_external を 0 にすると ALLOW (0) へ変わります。" },
-      "mr-allow": { point: "ALLOW (0):", next: "status を 503・latency を 250 にすると ALERT になります。" },
-      "mr-live": {
-        point: "編集済:",
-        next: "汎用ライブ評価器で実行中。専用 Wasm に特化できます。",
-        ctaLabel: "⚙ Wasm に特化する",
-        ctaAction: "compile",
-      },
-      "dc-gold": { point: "Gold:", next: "20% 割引 (1000→800)。安全性検査 4 件 PASS を確認してください。" },
-      "dc-silver": { point: "Silver:", next: "10% 割引 (1000→900)。payload を変えてチェックサムも確認。" },
-      "dc-regular": { point: "Regular:", next: "割引なし (1000→1000)。「C / JS 連携」タブで ABI を確認。" },
+      watVm: (sz) => `VM 本体 (${sz}) の構造サマリー。Wasm 生成でコード専用 WAT に置き換わります。`,
+      watLive: (sz) => `ライブ生成 Wasm (${sz}) の WAT テキストです。`,
+      watPreset: (sz) => `Wasm のテキスト表現 (${sz}) です。`,
+      lir: "最適化・特化後の中間表現 (LIR) や PEG 文法を表示します。",
+      abi: "自動生成 C99 ヘッダと最小 JS 呼び出し例です。",
+      info: "バイナリサイズ・外部依存・公開関数の概要です。",
     },
     tips: {
-      toggleLeft: "サンプル・実行制限・ツアーの左パネルを開閉します (Ctrl/⌘+B)。",
-      modeBadge: "現在の実行モードです。トップバーを展開すると切替できます。",
-      valuePill: "サーバー・CDN 不要。Web Worker 隔離内の Wasm32 VM と内蔵コンパイラで動作します（クリックで概要）。",
-      modeScheme: "ブラウザ内 R7RS Scheme VM で実行し、そのまま専用 Wasm32 へライブ生成できます。",
-      modeRules: "PEG + Direct Cogen（第1二村射影）で汎用評価器 85KB → 専用 Wasm 6.7KB へ高速化します。",
-      modeStandalone: "外部依存ゼロ (0-import) の独立 Wasm と自動生成 C99 ABI・境界安全性テストを試します。",
-      runBtn: "ブラウザ内 VM (proteus-vm.wasm) で高速実行します。Fuel 上限が有効 (Ctrl/⌘+Enter)。",
-      compileBtn: "内蔵コンパイラ（初回 ~8.8 MB 読込・以降キャッシュ）で専用 Wasm32 を生成 (Ctrl/⌘+Shift+Enter)。",
-      cancelBtn: "実行中・コンパイル中の Web Worker を安全に中断・再起動します。",
-      badgeStatus: "現在の Worker 実行状態（待機中 / 実行中 / OK / エラー）です。",
-      badgeElapsed: "直近の実行時間（コンパイル時は生成時間と実行時間）を表示します。",
-      tourLaunch: "3 分で 4 大価値を体験できるガイド付きツアーを左パネルで開きます。",
-      resetBtn: "現在のモードのソースコードと入力値を初期状態へ戻します。",
-      shareBtn: "現在のモード・コード・入力値・Fuel を URL ハッシュに格納しリンクをコピーします。",
-      toggleRight: "実行結果と成果物インスペクタの右パネルを開閉します (Ctrl/⌘+Alt+J)。",
-      toggleFocus: "上下・左右のパネルを閉じエディタに集中します。再クリックで直前状態へ復元 (Ctrl/⌘+Alt+Z)。",
-      toggleTop: "横トップメニューをスリム表示に折りたたみます (Ctrl/⌘+Alt+T)。",
-      enginePill: "現在のバックエンド種別（R7RS VM / 事前特化 / 汎用評価器 / ライブ生成 / 0-import）です。",
-      restoreCanonical: "編集したルールを標準ルールに戻し、事前特化済み専用 Wasm に切り替えます。",
-      fuelInput: "VM 実行時の最大ステップ数。無限ループを決定論的に停止します（0 = 無制限）。",
-      timeoutInput: "Web Worker を強制停止・再起動する制限時間 (500〜10,000 ms) です。",
-      fuelPreset200: "Fuel を 200 に設定し、無限ループが即座に停止する挙動を確認できます。",
-      fuelPreset10k: "通常の小〜中規模 Scheme 評価に適したステップ上限 (10,000) です。",
-      fuelPreset100k: "再帰や GC 負荷テスト向けの標準上限 (100,000) です。",
-      fuelPresetInf: "Fuel 上限を解除 (0 = 無制限) し、代わりに Timeout で安全停止させます。",
-      tourStep1: "高階関数 (map / filter / fold-left) を R7RS VM で実行します。",
-      tourStep2: "無限ループを Fuel = 200 で決定論的に停止する隔離機能を体験します。",
-      tourStep3: "汎用評価器 vs 事前特化 Wasm の速度・サイズ比較ベンチを実行します。",
-      tourStep4: "0-import 独立 Wasm ライブラリと C99 ABI・境界安全性表を確認します。",
-      tourStep5: "ブラウザ内コンパイラでクロージャを Wasm32 へライブ変換します。",
-      copyCli: "同じ処理をローカル CLI で再現するコマンドをコピーします。",
-      copySource: "現在のソースコードをクリップボードへコピーします。",
-      shareDismiss: "共有リンク復元通知バーを閉じます。",
-      tryCta: "表示中の次ステップ（ライブ Wasm 生成 / 速度比較 / 0-import 確認）を実行します。",
-      cursorPos: "エディタ上の現在カーソル位置（行, 列）です。",
-      parenStatus: "括弧の対応チェック結果。エラー時はクリックで該当行へジャンプします。",
-      ruleStatus: "HTTP ステータスコード (例: 200 / 503) を指定してルール判定します。",
-      ruleLatency: "応答レイテンシ (ms) を指定してルール判定します。",
-      rulePort: "宛先ポート番号 (例: 22 / 80 / 443) を指定します。",
-      ruleExt: "外部通信フラグ (1 = true / 0 = false) を指定します。",
-      dcTier: "会員ランク (2 = Gold 20%引 / 1 = Silver 10%引 / 0 = 通常) を選びます。",
-      dcAmount: "割引計算の対象金額（整数）を入力します。",
-      dcPayload: "bytes-slice チェックサム・エコー検査へ渡す文字列です。",
-      rawInput: "全引数をテキスト形式で直接編集できます（構造化フォームと双方向同期）。",
-      viewOutput: "stdout・戻り値・エラー修復・境界安全性テーブルを表示します。",
-      viewBench: "汎用評価器 (85.2 KB) と専用 Wasm (6.7 KB) のサイズ・速度を対決計測します。",
-      dirtyPill: "前回実行後にソースが編集されています。実行または生成で最新結果に更新されます。",
-      splitToggle: "右パネルの上下比率（標準 42/58 → 出力拡大 → インスペクタ拡大）を切り替えます。",
-      fallbackVm: "Wasm 生成が失敗したため、同じコードを R7RS VM で実行して確認します。",
-      recoverFuel: "Fuel 上限を 100,000 に引き上げて同じコードをすぐ再実行します。",
-      benchIters: "ベンチマークで各 Wasm を反復評価する回数を選びます。",
-      benchRun: "Web Worker 上で汎用評価器と専用 Wasm の判定一致・速度倍率を計測します。",
-      tabWat: "Wasm バイナリの人間可読テキスト形式 (WAT) を表示・検索・保存します。",
-      tabLir: "最適化前後の低レベル中間表現 (LIR) や PEG 文法・残余コードを表示します。",
-      tabAbi: "生成 Wasm を C / JavaScript から呼ぶ C99 ヘッダと最小ホストコード例です。",
-      tabInfo: "バイナリサイズ・外部依存 (imports)・公開関数 (exports) のサマリーです。",
-      watGuideCta: "VM 本体ではなく、あなたのコード専用の Wasm/WAT をその場で生成します。",
-      watFunc: "WAT 内の関数定義 (func) の先頭行へ即座にジャンプします。",
-      watFilter: "キーワードで WAT 行をリアルタイム検索（最大 500 行）します。",
-      watToggleFull: "高速な省略表示と WAT 全文表示を切り替えます。",
-      copyWat: "現在読み込まれている WAT テキスト全体をコピーします。",
-      dlWat: "現在の WAT テキストファイルをダウンロードします。",
-      dlWasm: "現在の Wasm32 バイナリ（生成直後ならライブ版）を保存します。",
-      copyLir: "LIR / 残余コードプレビューをコピーします。",
-      copyAbi: "C99 ABI ヘッダと JS ホストコード例をコピーします。",
-      limitsJump: "現在の制限値です。クリックで左パネルを開き Fuel 設定欄へ移動します。",
-      badgeBytes: "現在選択・生成中の Wasm32 バイナリサイズです。",
-      badgeImports: "ホストから必要な外部関数数。0 件なら外部ランタイム不要で単体動作します。",
-      pipe1: "ソースエディタへフォーカスします。",
-      pipe2: "LIR / 最適化IR タブを開きます。",
-      pipe3: "WAT プレビュータブを開きます。",
-      pipe4: "C / JS 連携 (ABI) タブを開きます。",
-      snip_add: "最小式 (+ 1 1)。起動とライブ Wasm 最小サイズの確認に。",
-      snip_fib: "再帰フィボナッチ数列と標準出力 (display) の基本例。",
-      snip_closure: "自由変数 k を捕捉するレキシカルクロージャの例。",
-      snip_hof: "filter / map / fold-left の関数型パイプライン例。",
-      snip_qsort: "リスト再帰によるクイックソート実装例。",
-      snip_tak: "大量再帰でコピー GC を鍛える竹内関数ベンチ。",
-      snip_macro: "syntax-rules による衛生的マクロ定義例。",
-      snip_library: "define-library / import によるモジュール分離例。",
-      snip_tower: "多倍長整数 (50!) と正確な有理数 (1/3 + 1/6) の例。",
-      snip_guard: "guard / raise 例外処理と values 多値返却の例。",
-      "snip_loop-fuel": "無限ループが Fuel = 200 で決定論的に停止する例。",
-      "snip_loop-timeout": "Fuel = 0 無制限ループを Timeout で強制停止する例。",
-      "snip_mr-alert": "5xx かつ高遅延のため ALERT (2) と判定される標準例。",
-      "snip_mr-drop": "外部 SSH (port=22) のため DROP (1) と判定される例。",
-      "snip_mr-allow": "正常な内部通信のため ALLOW (0) と判定される例。",
-      "snip_mr-live": "改変ルールで汎用ライブ評価器・特化生成を試す例。",
-      "snip_dc-gold": "Gold 会員 (tier=2, 20% 引) と境界安全性検査。",
-      "snip_dc-silver": "Silver 会員 (tier=1, 10% 引) の計算例。",
-      "snip_dc-regular": "通常会員 (tier=0, 割引なし) の計算例。",
+      runBtn: "ブラウザ内 VM で即時実行します (Ctrl/⌘+Enter)。",
+      compileBtn: "内蔵コンパイラで Wasm32 を生成します (初回約 8.9 MB)。",
+      cancelBtn: "実行中の Web Worker を中断して再起動します。",
+      toggleRight: "右側の結果・インスペクタを開閉します (Ctrl/⌘+Alt+J)。",
+      closeRight: "右パネルを折りたたんでエディタを広げます。",
+      openRight: "右側の結果・インスペクタを開きます。",
+      copySource: "エディタ内のソースコードをクリップボードにコピーします。",
+      resetBtn: "コードと入力値を初期状態に戻します。",
+      shareBtn: "現在のコードと設定を共有 URL としてコピーします。",
+      restoreCanonical: "編集したルールを事前特化済みの標準ルールに戻します。",
+      dlWasm: "現在の Wasm32 バイナリをダウンロードします。",
+      parenStatus: "括弧の対応状態。エラー時はクリックで該当行へ移動します。",
+      fuelInput: "VM 実行時の最大ステップ数 (0 で無制限)。",
+      timeoutInput: "Worker 強制停止までの時間 (500〜10,000 ms)。",
+      tabOutput: "標準出力・戻り値・エラーを表示します。",
+      tabWat: "Wasm のテキスト形式 (WAT) を確認・保存します。",
+      tabLir: "最適化後の中間表現 (LIR) を表示します。",
+      tabAbi: "C / JavaScript からの呼び出し例を表示します。",
+      tabInfo: "サイズ・外部依存・公開関数の概要です。",
+      tabBench: "汎用評価器と専用 Wasm のサイズ・速度を比較します。",
+      benchRun: "Web Worker 上でベンチマークを実行します。",
+      badgeImports: "ホスト環境から必要な外部関数数 (0 = 単体動作)。",
     },
-    benchTitle: "汎用評価器 vs 専用 Wasm 速度比較",
-    benchIters: "反復",
-    benchRun: "対決実行",
-    benchSizeLbl: "Wasm32 バイナリサイズ比較（小さいほど優秀）",
+    benchTitle: "汎用評価器 vs 専用 Wasm",
+    benchIters: "反復回数",
+    benchRun: "計測実行",
+    benchSizeLbl: "バイナリサイズ比較（小さいほど優秀）",
     benchTimeLbl: "実行時間比較（短いほど高速）",
-    benchHint: "同じルールを汎用評価器 (85.2 KB) と事前特化 Wasm (6.7 KB) で連続評価します。",
-    benchRunning: "Web Worker 上で計測中...",
+    benchHint: "同じルールを汎用評価器と事前特化 Wasm で比較します。",
+    benchRunning: "計測中...",
     benchSummary: (iters, sizeRatio, speedup) =>
       `${iters.toLocaleString()} 回: サイズ ${sizeRatio}× 小型化 · 速度 ${speedup}× 高速化`,
     benchParityPass: "判定一致 PASS",
     benchParityFail: "判定不一致 FAIL",
-    cliTitle: "ローカル CLI で再現する",
+    cliTitle: "CLI で再現",
     watAllOption: "関数ジャンプ",
-    watFilterPlaceholder: "WAT 検索...",
+    watFilterPlaceholder: "検索...",
     watShowFull: "全文",
     watShowWindow: "省略",
-    watMetaWindow: (shown, total) => `先頭 ${shown.toLocaleString()} / ${total.toLocaleString()} 行 (高速表示)`,
-    watMetaFunc: (start, end, total, label) => `${label} — Ln ${start}–${end} / ${total.toLocaleString()} 行`,
-    watMetaFilter: (matched, shown, total, q) => `"${q}": ${matched.toLocaleString()} 件 (${shown.toLocaleString()} / ${total.toLocaleString()} 行)`,
+    watMetaWindow: (shown, total) => `${shown.toLocaleString()} / ${total.toLocaleString()} 行 (省略表示)`,
+    watMetaFunc: (start, end, total, label) => `${label} — Ln ${start}–${end} / ${total.toLocaleString()}`,
+    watMetaFilter: (matched, shown, total, q) => `"${q}": ${matched.toLocaleString()} 件 (${shown.toLocaleString()} / ${total.toLocaleString()})`,
     watMetaFull: (total) => `全 ${total.toLocaleString()} 行`,
     boundsTitle: "境界・サンドボックス検査",
     thCheck: "検査項目",
@@ -487,19 +410,19 @@ const I18N = {
         { id: "closure", label: "クロージャ", cat: "basics" },
         { id: "hof", label: "高階関数 (map/filter/fold)", cat: "algo" },
         { id: "qsort", label: "クイックソート", cat: "algo" },
-        { id: "tak", label: "竹内関数 (GC負荷)", cat: "algo" },
-        { id: "macro", label: "衛生的マクロ (syntax-rules)", cat: "lang" },
-        { id: "library", label: "モジュール (define-library)", cat: "lang" },
-        { id: "tower", label: "多倍長整数・分数 (50!)", cat: "lang" },
-        { id: "guard", label: "例外と多値 (guard/values)", cat: "lang" },
-        { id: "loop-fuel", label: "無限ループ (Fuel上限)", cat: "sandbox" },
+        { id: "tak", label: "竹内関数 (GC)", cat: "algo" },
+        { id: "macro", label: "衛生的マクロ", cat: "lang" },
+        { id: "library", label: "モジュール", cat: "lang" },
+        { id: "tower", label: "多倍長整数・分数", cat: "lang" },
+        { id: "guard", label: "例外・多値", cat: "lang" },
+        { id: "loop-fuel", label: "無限ループ (Fuel)", cat: "sandbox" },
         { id: "loop-timeout", label: "無限ループ (Timeout)", cat: "sandbox" },
       ],
       mini_rules: [
         { id: "mr-alert", label: "ALERT (503 / 250ms)" },
         { id: "mr-drop", label: "DROP (SSH 22 外部)" },
         { id: "mr-allow", label: "ALLOW (200 / 10ms)" },
-        { id: "mr-live", label: "ルール改変 (ライブ評価)" },
+        { id: "mr-live", label: "ルール改変" },
       ],
       discount: [
         { id: "dc-gold", label: "Gold (tier=2, 1000)" },
@@ -513,69 +436,89 @@ const I18N = {
     running: "Running...",
     compiling: "Compiling...",
     cancelled: "Cancelled",
-    cancelledNote: "Execution cancelled (Web Worker safely restarted).",
+    cancelledNote: "Execution cancelled (Worker restarted).",
     dirtyPill: "Edited",
-    runBtn: "▶ Run VM",
-    compileBtn: "⚙ Compile → Wasm",
+    runBtn: "Run",
+    compileBtn: "Compile Wasm",
     cancelBtn: "Cancel",
-    valuePill: "⚡ In-Browser Wasm32 · Zero Server",
-    tourLaunch: "🧭 3-Min Tour",
-    leftTitle: "Examples & Settings",
-    snippetsTitle: "Examples",
-    limitsTitle: "Sandbox Limits",
-    fuelLabel: "Fuel (Step Limit)",
+    menus: {
+      mode: "Mode",
+      examples: "Examples",
+      code: "Code",
+      run: "Run",
+      view: "View",
+      guide: "Guide",
+    },
+    menuItems: {
+      modeScheme: "Scheme (R7RS VM)",
+      modeMiniRules: "Rule DSL (PEG)",
+      modeDiscount: "0-import Library",
+      restoreCanonical: "Restore default rule",
+      copySource: "Copy source",
+      reset: "Reset to default",
+      share: "Copy share link",
+      download: "Download",
+      dlWasm: "Wasm binary (.wasm)",
+      dlWat: "WAT text (.wat)",
+      openCli: "Reproduce via CLI...",
+      run: "Run",
+      compile: "Compile Wasm",
+      cancel: "Cancel",
+      fuel: "Step limit (Fuel)",
+      fuelUnlimited: "Unlimited (0)",
+      openSettings: "More settings...",
+      timeout: "Timeout",
+      toggleRight: "Show right panel",
+      viewOutput: "Output",
+      viewWat: "WAT",
+      viewLir: "LIR",
+      viewAbi: "C / JS",
+      viewInfo: "Info",
+      viewBench: "Benchmark",
+    },
+    settingsTitle: "Execution Settings",
+    settingsDone: "Done",
+    fuelLabel: "Fuel (Limit)",
     timeoutLabel: "Timeout (ms)",
-    limitsHelp: "Infinite loops halt via Fuel or Timeout (0 = unlimited steps).",
-    limitsJump: (fuel, timeoutMs) => {
-      const f = fuel === 0 ? "∞" : (fuel >= 1000 ? `${Math.round(fuel / 100) / 10}k` : String(fuel));
-      return `Fuel ${f} · ${(timeoutMs / 1000).toFixed(1)}s`;
-    },
-    toggleLeftLabel: "☰ Examples",
-    toggleRightLabel: "Output",
-    toggleFocusEnter: "Focus",
-    toggleFocusExit: "Exit Focus",
-    viewOutput: "Output",
-    viewBench: "⚡ Speed & Size",
+    ariaToggleRight: "Toggle right panel",
+    ariaCloseRight: "Close right panel",
+    ariaOpenRight: "Open right panel",
+    ariaCopySource: "Copy source code",
+    compileNotice: (sz) => `Compiled Wasm (${sz}) — inspect or download in the WAT tab.`,
     modeLabelsShort: {
-      scheme: "R7RS Scheme",
-      mini_rules: "Rule DSL · Cogen",
-      discount: "0-Import Lib",
+      scheme: "Scheme",
+      mini_rules: "Rule DSL",
+      discount: "0-import",
     },
-    starterComment: [
-      ";; Proteus Browser Playground — 100% In-Browser Wasm32 (Zero Server, Web Worker Sandbox)",
-      ";; [Run VM] executes in R7RS VM / [Compile -> Wasm] builds a dedicated Wasm32 binary live",
-    ].join("\n"),
     snippetCategories: {
       basics: "Basics",
       algo: "Algorithms & GC",
       lang: "Language Features",
       sandbox: "Safety & Limits",
     },
-    shortcutHint: (isMac) => (isMac
-      ? "⌘+Enter run · ⌘+Shift+Enter compile · ⌘+B left"
-      : "Ctrl+Enter run · Ctrl+Shift+Enter compile · Ctrl+B left"),
-    rawInputSummary: "Advanced: Edit raw argument text",
+    shortcutHint: (isMac) => (isMac ? "⌘+Enter Run · ⌘+⌥+J Output" : "Ctrl+Enter Run · Ctrl+Alt+J Output"),
+    rawInputSummary: "Edit raw arguments",
     progressText: (msg) => {
       const asset = msg.asset || "Wasm";
       if (msg.stage === "downloading") {
         const sz = msg.bytes > 0 ? ` (${(msg.bytes / 1048576).toFixed(1)} MB)` : "";
-        return `Downloading ${asset}${sz} — cached locally after first load...`;
+        return `Loading ${asset}${sz} — downloaded once and cached...`;
       }
       if (msg.stage === "compiling") {
-        return `Compiling / preparing ${asset}...`;
+        return `Compiling ${asset}...`;
       }
-      return `Running ${asset} in Web Worker sandbox...`;
+      return `Running ${asset}...`;
     },
     fuelRecoverNote: "Execution hit the Step Limit (Fuel).",
-    fuelRecoverBtn: "Raise Fuel to 100,000 & re-run",
+    fuelRecoverBtn: "Re-run with Fuel 100,000",
     infoLabels: {
       mode: "Mode",
       size: "Binary Size",
-      imports: "External Imports",
+      imports: "Imports",
       exports: "Exports",
-      sandbox: "Sandbox Memory",
+      sandbox: "Memory",
     },
-    infoProtocolTitle: "Developer details (internal Worker protocol & raw list)",
+    infoProtocolTitle: "Internal protocol & raw list",
     ok: "OK",
     error: "Error",
     timeout: "Timeout",
@@ -584,226 +527,93 @@ const I18N = {
     initError: "Init Error",
     copy: "Copy",
     copied: "Copied",
-    copyUnavailable: "Unavailable",
-    restoreCanonical: "Restore default specialized rule",
-    fallbackVmBtn: "Run in Scheme VM",
-    fallbackVmNote: "Live Wasm compile failed (e.g., unsupported MVP syntax or unbound symbol).",
-    loopFuelNote: "Fuel applies to VM execution; compiled Wasm is bounded by Timeout.",
+    copyUnavailable: "N/A",
+    fallbackVmBtn: "Run in VM",
+    fallbackVmNote: "Wasm compilation failed.",
+    loopFuelNote: "Fuel applies to VM runs only",
     readOnlyPill: "Read-only",
-    readOnlyBanner: "Pre-compiled 0-import Wasm32 library. Adjust inputs below to test.",
+    readOnlyBanner: "Pre-compiled 0-import Wasm library. Adjust inputs below to test.",
     rawInputRules: "Args (status latency port is_external)",
     rawInputDiscount: "Args (tier=... amount=... payload=...)",
-    parensOk: "Parens: Balanced ✓",
+    parensOk: "Parens OK",
     parensUnclosed: (ch, ln) => `Unclosed '${ch}' (Ln ${ln})`,
     parensUnexpected: (ch, ln) => `Unexpected '${ch}' (Ln ${ln})`,
-    parensMismatch: (got, exp, ln) => `Mismatch '${got}' (expected '${exp}', Ln ${ln})`,
+    parensMismatch: (got, exp, ln) => `Mismatch '${got}' (Ln ${ln})`,
     engineLabels: {
-      "wasm-js": "VM Mode (R7RS)",
-      specialized: (sz) => (sz ? `Specialized Wasm (${sz})` : "Specialized Wasm"),
-      live: (sz) => (sz ? `Live Rule Evaluator (${sz})` : "Live Rule Evaluator"),
-      compiled: "Live-Compiled Wasm32",
-      "zero-import": "Standalone (0-import)",
+      "wasm-js": "VM (R7RS)",
+      specialized: (sz) => (sz ? `Specialized (${sz})` : "Specialized Wasm"),
+      live: (sz) => (sz ? `Generic (${sz})` : "Generic Evaluator"),
+      compiled: "Live Wasm32",
+      "zero-import": "0-import",
     },
-    share: "Share",
-    shareCopied: "Copied",
-    shareLoaded: "Loaded shared state from URL hash.",
-    shareFuelClamped: "Loaded from URL hash (Fuel clamped to 1..100,000 for safety).",
-    tourTitle: "3-Min Guided Tour",
+    shareLoaded: "Restored from shared link.",
+    shareFuelClamped: "Restored from link (Fuel clamped to 1..100,000).",
+    shareCopiedToast: "Share link copied to clipboard.",
+    copySourceToast: "Source code copied to clipboard.",
+    tourTitle: "3-Min Tour",
     tourSteps: [
       "1. Higher-Order Scheme",
-      "2. Step Limit / Timeout Sandbox",
-      "3. Specialized Wasm Benchmark",
-      "4. Standalone Library & Safety",
-      "5. Live In-Browser Wasm Compile",
+      "2. Step Limit Sandbox",
+      "3. Specialized Wasm Bench",
+      "4. 0-Import Safety Checks",
+      "5. Live Wasm Compile",
     ],
     tourCallouts: [
-      "Notice: Higher-order functions (map / filter / fold-left) run directly in the browser's R7RS VM (proteus-vm.wasm).",
-      "Notice: Infinite loops halt deterministically at Fuel = 200. Compare with the Timeout example.",
-      "Notice: Evaluates the same rule on the generic evaluator vs pre-specialized Wasm, checking Verdict Parity PASS.",
-      "Notice: Standalone 0-import Wasm with generated C99 ABI header and all boundary safety checks PASS.",
-      "Notice: proteus-compiler.wasm compiles your Scheme live into Wasm32 — inspect WAT or download it.",
+      "map / filter / fold-left run directly inside the browser R7RS VM.",
+      "Infinite loops halt deterministically at Fuel = 200.",
+      "Compare generic evaluator vs pre-specialized Wasm speed and size.",
+      "Inspect a 0-import standalone Wasm, C99 ABI, and safety checks.",
+      "The in-browser compiler lowers your code live to Wasm32.",
     ],
     tabGuides: {
-      watVm: (sz) => `Showing VM runtime summary (${sz}). Click 'Compile → Wasm' to replace with your code's WAT.`,
-      watLive: (sz) => `Showing live-compiled Wasm (your code · ${sz}). Click 'Wasm ↓' to download.`,
-      watPreset: (sz) => `WAT is human-readable Wasm text (${sz}). Jump to functions, filter, or download.`,
-      watCta: "⚙ Generate WAT for this code",
-      lir: "Lowered/specialized IR (LIR), PEG grammar, and residual code after optimization passes.",
-      abi: "Auto-generated C99 ABI header and minimal JavaScript host snippet for embedding this Wasm.",
-      info: "Summary of binary size, external imports, and exports. 0 imports means fully standalone.",
-    },
-    snippetHints: {
-      scheme_vm_done: {
-        point: "Next (1/3):",
-        next: "Live-compile this code into a dedicated Wasm32 binary in-browser",
-        ctaLabel: "⚙ Compile → Wasm",
-        ctaAction: "compile",
-      },
-      scheme_compiled: {
-        point: "Next (2/3):",
-        next: "See Direct Cogen collapse a rule DSL (85KB→6.7KB)",
-        ctaLabel: "🚀 Run Cogen Bench",
-        ctaAction: "bench",
-      },
-      mini_rules_benched: {
-        point: "Next (3/3):",
-        next: "Inspect a standalone 0-import Wasm library & C99 ABI",
-        ctaLabel: "🔒 0-Import Lib",
-        ctaAction: "standalone",
-      },
-      mini_rules_edited: {
-        point: "Edited:",
-        next: "Running on generic live evaluator. Specialize into Wasm now.",
-        ctaLabel: "⚙ Specialize Wasm",
-        ctaAction: "compile",
-      },
-      scheme: {
-        point: "Tip:",
-        next: "Pick an example on the left or edit and click 'Compile → Wasm'.",
-      },
-      mini_rules: {
-        point: "Tip:",
-        next: "Tweak inputs or rule code, then run '⚡ Speed & Size' in the right pane.",
-      },
-      discount: {
-        point: "Tip:",
-        next: "Change tier / amount / payload and verify all safety checks stay PASS.",
-      },
-      add: { point: "Minimal:", next: "Click 'Compile → Wasm' to inspect the smallest generated Wasm." },
-      fib: { point: "Recursion:", next: "Try (fib 15) or click 'Compile → Wasm'." },
-      closure: { point: "Closure:", next: "Compile to Wasm and see how captured variables lower in WAT." },
-      hof: { point: "HOF:", next: "Change even? to odd? and observe the updated sum." },
-      qsort: { point: "Quicksort:", next: "Add numbers to data and re-run to verify sorting." },
-      tak: { point: "GC Stress:", next: "Adjust tak arguments and watch elapsed time." },
-      macro: { point: "Macro:", next: "Try adding your own hygienic macro like unless." },
-      library: { point: "Module:", next: "Export another helper from define-library." },
-      tower: { point: "Numerics:", next: "Try (fact 100) for exact arbitrary-precision arithmetic." },
-      guard: { point: "Exceptions:", next: "Change div-pair's divisor to test normal and error paths." },
-      "loop-fuel": { point: "Fuel Cap:", next: "Adjust Fuel in the left panel or footer bar and re-run." },
-      "loop-timeout": { point: "Timeout:", next: "With Fuel=0, the Worker timeout safely halts and restarts." },
-      "mr-alert": { point: "ALERT (2):", next: "5xx + high latency. Run '⚡ Speed & Size' to compare speed." },
-      "mr-drop": { point: "DROP (1):", next: "Switch is_external to 0 to see ALLOW (0)." },
-      "mr-allow": { point: "ALLOW (0):", next: "Set status 503 and latency 250 to trigger ALERT." },
-      "mr-live": {
-        point: "Edited:",
-        next: "Running on generic live evaluator. Specialize into Wasm now.",
-        ctaLabel: "⚙ Specialize Wasm",
-        ctaAction: "compile",
-      },
-      "dc-gold": { point: "Gold:", next: "20% off (1000→800). Verify all 4 safety checks stay PASS." },
-      "dc-silver": { point: "Silver:", next: "10% off (1000→900). Change payload to check checksum." },
-      "dc-regular": { point: "Regular:", next: "No discount (1000→1000). Check 'C / JS' tab for ABI." },
+      watVm: (sz) => `VM runtime summary (${sz}). Click Compile Wasm to inspect your own WAT.`,
+      watLive: (sz) => `WAT text for your live-compiled Wasm (${sz}).`,
+      watPreset: (sz) => `Human-readable Wasm text (${sz}).`,
+      lir: "Lowered/specialized IR (LIR) and PEG grammar.",
+      abi: "Auto-generated C99 header and minimal JS host example.",
+      info: "Binary size, external imports, and exported functions.",
     },
     tips: {
-      toggleLeft: "Toggle left panel with examples, limits, and tour (Ctrl/⌘+B).",
-      modeBadge: "Active mode. Expand the top bar to switch modes.",
-      valuePill: "Zero server or CDN. Runs in-browser Wasm32 VM & self-hosted compiler in a Web Worker (click for summary).",
-      modeScheme: "Run R7RS Scheme in the browser VM and live-compile to dedicated Wasm32.",
-      modeRules: "PEG + Direct Cogen (1st Futamura) collapses 85KB evaluator into 6.7KB Wasm.",
-      modeStandalone: "Test a 0-import standalone Wasm library with C99 ABI and safety checks.",
-      runBtn: "Execute fast in browser VM (proteus-vm.wasm) with Fuel limit (Ctrl/⌘+Enter).",
-      compileBtn: "Live-compile to Wasm32 via built-in compiler (~8.8 MB first load, cached) (Ctrl/⌘+Shift+Enter).",
-      cancelBtn: "Safely terminate and restart the running Web Worker.",
-      badgeStatus: "Current Web Worker status (Ready / Running / OK / Error).",
-      badgeElapsed: "Latest elapsed time (compile + run time when live-compiling).",
-      tourLaunch: "Open the 3-minute guided tour in the left panel.",
-      resetBtn: "Reset source code and inputs for the current mode.",
-      shareBtn: "Encode mode, code, input, and Fuel into URL hash and copy link.",
-      toggleRight: "Toggle right output and inspector panel (Ctrl/⌘+Alt+J).",
-      toggleFocus: "Collapse top, left, and right panels to focus on code; click again to restore (Ctrl/⌘+Alt+Z).",
-      toggleTop: "Collapse the top horizontal bar to a slim 34px strip (Ctrl/⌘+Alt+T).",
-      enginePill: "Active backend kind (R7RS VM / specialized / generic / live-compiled / 0-import).",
-      restoreCanonical: "Restore the default rule to switch back to pre-specialized Wasm.",
-      fuelInput: "Max VM execution steps. Deterministically halts infinite loops (0 = unlimited).",
-      timeoutInput: "Milliseconds before the Web Worker is forcibly stopped and restarted (500–10,000).",
-      fuelPreset200: "Set Fuel to 200 to verify instant deterministic loop halting.",
-      fuelPreset10k: "Balanced step limit (10,000) for typical small Scheme snippets.",
-      fuelPreset100k: "Standard limit (100,000) for recursion and GC stress examples.",
-      fuelPresetInf: "Disable step limit (0 = unlimited); guarded by Timeout instead.",
-      tourStep1: "Run higher-order functions (map / filter / fold-left) in R7RS VM.",
-      tourStep2: "See an infinite loop halt deterministically at Fuel = 200.",
-      tourStep3: "Benchmark generic evaluator vs pre-specialized Wasm32.",
-      tourStep4: "Inspect a 0-import standalone Wasm, C99 ABI, and safety checks.",
-      tourStep5: "Live-compile a lexical closure into Wasm32 in your browser.",
-      copyCli: "Copy local CLI commands reproducing this preset.",
-      copySource: "Copy the current editor source code.",
-      shareDismiss: "Dismiss the shared-link notice bar.",
-      tryCta: "Trigger the suggested next step (live compile / benchmark / 0-import).",
-      cursorPos: "Current editor cursor position (Line, Column).",
-      parenStatus: "Bracket balance check. Click on error to jump to the offending line.",
-      ruleStatus: "HTTP status code (e.g., 200 / 503) for rule evaluation.",
-      ruleLatency: "Response latency in ms for rule evaluation.",
-      rulePort: "Destination port number (e.g., 22 / 80 / 443).",
-      ruleExt: "External traffic flag (1 = true / 0 = false).",
-      dcTier: "Membership tier (2 = Gold 20% off / 1 = Silver 10% off / 0 = Regular).",
-      dcAmount: "Integer purchase amount for discount calculation.",
-      dcPayload: "Input string passed to bytes-slice checksum and echo checks.",
-      rawInput: "Directly edit raw arguments (synced bidirectionally with form fields).",
-      viewOutput: "Show stdout, return value, error recovery, and boundary checks.",
-      viewBench: "Compare generic evaluator (85.2 KB) vs specialized Wasm (6.7 KB).",
-      dirtyPill: "Source changed since last run. Run or compile to refresh results.",
-      splitToggle: "Cycle right pane split (42/58 → output large → inspector large).",
-      fallbackVm: "Compile failed — run the same code in the R7RS VM instead.",
-      recoverFuel: "Raise Fuel to 100,000 and re-run immediately.",
-      benchIters: "Select iteration count for each Wasm benchmark run.",
-      benchRun: "Measure parity, size ratio, and speedup inside the Web Worker.",
-      tabWat: "Inspect, jump to functions, filter, and download WAT text.",
-      tabLir: "Inspect lowered IR (LIR), PEG grammar, and residual code.",
-      tabAbi: "Auto-generated C99 ABI header and minimal JS host snippet.",
-      tabInfo: "Summary of binary size, external imports, and exports.",
-      watGuideCta: "Generate dedicated Wasm/WAT for your code instead of the VM summary.",
-      watFunc: "Jump straight to a (func) definition inside WAT.",
-      watFilter: "Filter WAT lines live (capped at 500 matches).",
-      watToggleFull: "Toggle between fast windowed view and full WAT.",
-      copyWat: "Copy the full loaded WAT text.",
-      dlWat: "Download the current WAT text file.",
-      dlWasm: "Download the current Wasm32 binary (live if compiled).",
-      copyLir: "Copy the LIR / residual preview text.",
-      copyAbi: "Copy the C99 header and JS host example.",
-      limitsJump: "Current sandbox limits. Click to open left panel and focus Fuel.",
-      badgeBytes: "Size of the active or live-compiled Wasm32 binary.",
-      badgeImports: "Required external host functions (0 = fully standalone).",
-      pipe1: "Focus the source editor.",
-      pipe2: "Open the LIR / IR inspector tab.",
-      pipe3: "Open the WAT inspector tab.",
-      pipe4: "Open the C / JS ABI inspector tab.",
-      snip_add: "Minimal (+ 1 1) expression to check startup and live Wasm size.",
-      snip_fib: "Recursive Fibonacci with stdout display.",
-      snip_closure: "Lexical closure capturing free variable k.",
-      snip_hof: "Higher-order filter / map / fold-left pipeline.",
-      snip_qsort: "Recursive list quicksort example.",
-      snip_tak: "Takeuchi recursion stressing the copying GC.",
-      snip_macro: "Hygienic macros defined with syntax-rules.",
-      snip_library: "Module isolation with define-library and import.",
-      snip_tower: "Arbitrary-precision bignums (50!) and exact rationals.",
-      snip_guard: "Structured exceptions (guard/raise) and multiple values.",
-      "snip_loop-fuel": "Infinite loop halted deterministically at Fuel = 200.",
-      "snip_loop-timeout": "Fuel = 0 infinite loop stopped safely by Timeout.",
-      "snip_mr-alert": "5xx + high latency triggering ALERT (2).",
-      "snip_mr-drop": "External SSH (port=22) triggering DROP (1).",
-      "snip_mr-allow": "Healthy internal traffic resulting in ALLOW (0).",
-      "snip_mr-live": "Edited rule demonstrating live evaluation and specialization.",
-      "snip_dc-gold": "Gold tier (20% off) with boundary safety checks.",
-      "snip_dc-silver": "Silver tier (10% off) discount calculation.",
-      "snip_dc-regular": "Regular tier (no discount) calculation.",
+      runBtn: "Run immediately in browser VM (Ctrl/⌘+Enter).",
+      compileBtn: "Compile to Wasm32 in-browser (~8.9 MB first load).",
+      cancelBtn: "Stop and restart the running Web Worker.",
+      toggleRight: "Toggle output and inspector panel (Ctrl/⌘+Alt+J).",
+      closeRight: "Collapse the right panel to widen the editor.",
+      openRight: "Open the output and inspector panel.",
+      copySource: "Copy editor source code to clipboard.",
+      resetBtn: "Reset code and inputs to defaults.",
+      shareBtn: "Copy a shareable link with current code and settings.",
+      restoreCanonical: "Restore the default pre-specialized rule.",
+      dlWasm: "Download the current Wasm32 binary.",
+      parenStatus: "Bracket balance. Click on error to jump to the line.",
+      fuelInput: "Max VM execution steps (0 = unlimited).",
+      timeoutInput: "Worker stop timeout in ms (500–10,000).",
+      tabOutput: "Show stdout, return value, and errors.",
+      tabWat: "Inspect and download WAT text.",
+      tabLir: "Inspect lowered IR (LIR).",
+      tabAbi: "Show C / JavaScript host call examples.",
+      tabInfo: "Summary of size, imports, and exports.",
+      tabBench: "Compare generic evaluator vs specialized Wasm.",
+      benchRun: "Run benchmark inside Web Worker.",
+      badgeImports: "Required external host functions (0 = standalone).",
     },
-    benchTitle: "Generic Evaluator vs Specialized Wasm",
-    benchIters: "Iters",
-    benchRun: "Run Bench",
-    benchSizeLbl: "Wasm32 Binary Size (smaller is better)",
+    benchTitle: "Generic vs Specialized Wasm",
+    benchIters: "Iterations",
+    benchRun: "Run",
+    benchSizeLbl: "Binary Size (smaller is better)",
     benchTimeLbl: "Execution Time (shorter is faster)",
-    benchHint: "Evaluates the rule on generic evaluator (85.2 KB) vs specialized Wasm (6.7 KB).",
-    benchRunning: "Measuring in Web Worker...",
+    benchHint: "Compare generic evaluator vs pre-specialized Wasm on the same rule.",
+    benchRunning: "Measuring...",
     benchSummary: (iters, sizeRatio, speedup) =>
       `${iters.toLocaleString()} evals: ${sizeRatio}× smaller · ${speedup}× faster`,
-    benchParityPass: "Verdict Parity PASS",
-    benchParityFail: "Verdict Mismatch FAIL",
-    cliTitle: "Reproduce Locally with CLI",
+    benchParityPass: "Parity PASS",
+    benchParityFail: "Parity FAIL",
+    cliTitle: "Reproduce via CLI",
     watAllOption: "Jump to func",
-    watFilterPlaceholder: "Filter WAT...",
+    watFilterPlaceholder: "Filter...",
     watShowFull: "Full",
     watShowWindow: "Window",
-    watMetaWindow: (shown, total) => `First ${shown.toLocaleString()} / ${total.toLocaleString()} lines (windowed)`,
+    watMetaWindow: (shown, total) => `${shown.toLocaleString()} / ${total.toLocaleString()} lines (windowed)`,
     watMetaFunc: (start, end, total, label) => `${label} — Ln ${start}–${end} / ${total.toLocaleString()}`,
     watMetaFilter: (matched, shown, total, q) => `"${q}": ${matched.toLocaleString()} matches (${shown.toLocaleString()} / ${total.toLocaleString()})`,
     watMetaFull: (total) => `All ${total.toLocaleString()} lines`,
@@ -820,12 +630,12 @@ const I18N = {
         { id: "closure", label: "Closure", cat: "basics" },
         { id: "hof", label: "Higher-Order (map/filter/fold)", cat: "algo" },
         { id: "qsort", label: "Quicksort", cat: "algo" },
-        { id: "tak", label: "Takeuchi (GC Stress)", cat: "algo" },
-        { id: "macro", label: "Hygienic Macro (syntax-rules)", cat: "lang" },
-        { id: "library", label: "Module (define-library)", cat: "lang" },
-        { id: "tower", label: "Bignum & Rational (50!)", cat: "lang" },
+        { id: "tak", label: "Takeuchi (GC)", cat: "algo" },
+        { id: "macro", label: "Hygienic Macro", cat: "lang" },
+        { id: "library", label: "Module", cat: "lang" },
+        { id: "tower", label: "Bignum & Rational", cat: "lang" },
         { id: "guard", label: "Exceptions & Multi-Value", cat: "lang" },
-        { id: "loop-fuel", label: "Infinite Loop (Fuel Cap)", cat: "sandbox" },
+        { id: "loop-fuel", label: "Infinite Loop (Fuel)", cat: "sandbox" },
         { id: "loop-timeout", label: "Infinite Loop (Timeout)", cat: "sandbox" },
       ],
       mini_rules: [
@@ -858,6 +668,7 @@ let worker = null;
 let nextReqId = 1;
 let pendingTimer = null;
 let activeReqId = 0;
+let isRunningNow = false;
 let isSourceDirty = false;
 let lastParenErrorLine = 0;
 let structuredDebounceTimer = null;
@@ -870,6 +681,7 @@ let lastImportCount = null;
 let lastVerdict = null;
 let lastBenchResult = null;
 let lastShareNoticeKey = "";
+let lastCompileNoticeBytes = null;
 let currentWatRelPath = "";
 let currentWatLines = [];
 let currentWatFuncs = [];
@@ -878,23 +690,16 @@ let currentAbiText = "";
 let liveWasmBlobUrl = null;
 let liveWatBlobUrl = null;
 let lastLiveCogen = null;
-let lastHintKey = "scheme";
-let lastCtaAction = "";
 let lastSnippetId = "fib";
 let lastTourStep = 0;
-let usingStarterDefault = false;
-let activeRightView = "output";
-let rightSplitIndex = 0;
-const RIGHT_SPLITS = ["balanced", "output", "inspector"];
+let activeRightTabKey = "output";
+let openMenuTrigger = null;
+let openSubmenuWrap = null;
 const completedTourSteps = new Set();
 
 const panelState = {
-  top: "expanded",
-  left: window.innerWidth <= 1279 ? "closed" : "open",
   right: "open",
-  focus: false,
 };
-let preFocusState = null;
 
 const previewCache = new Map();
 
@@ -906,41 +711,33 @@ function t() {
   return I18N[getLang()];
 }
 
+function setMenuEntryLabel(el, text) {
+  if (!el) return;
+  const lbl = el.querySelector(".pg-menu-label");
+  if (lbl) lbl.textContent = text;
+}
+
 function getCurrentPreset() {
-  if (!manifest || !Array.isArray(manifest.presets)) {
-    return null;
-  }
+  if (!manifest || !Array.isArray(manifest.presets)) return null;
   const id = presetSelect.value;
   return manifest.presets.find((p) => p.id === id) || manifest.presets[0];
 }
 
 function isMiniRulesCanonical(preset) {
-  if (!preset || preset.id !== "mini_rules") {
-    return true;
-  }
+  if (!preset || preset.id !== "mini_rules") return true;
   return sourceArea.value.trim() === (preset.canonicalSource || "").trim();
 }
 
 function computeEngineKind(preset) {
   if (!preset) return "wasm-js";
   if (preset.id === "discount") return "zero-import";
-  if (preset.id === "mini_rules") {
-    return isMiniRulesCanonical(preset) ? "specialized" : "live";
-  }
+  if (preset.id === "mini_rules") return isMiniRulesCanonical(preset) ? "specialized" : "live";
   return "wasm-js";
 }
 
 function basenameOf(relPath) {
   const parts = String(relPath || "").split("/");
   return parts[parts.length - 1] || "artifact";
-}
-
-function getStarterSource(preset) {
-  if (!preset) return "";
-  if (preset.id === "scheme") {
-    return `${t().starterComment}\n${preset.defaultSource || ""}`;
-  }
-  return preset.defaultSource || "";
 }
 
 function setStatus(state, key) {
@@ -951,38 +748,24 @@ function setStatus(state, key) {
 }
 
 function formatBytes(bytes) {
-  if (!Number.isFinite(bytes) || bytes < 0) {
-    return "— B";
-  }
+  if (!Number.isFinite(bytes) || bytes < 0) return "— B";
   const n = Math.floor(bytes);
-  if (n < 1024) {
-    return `${n.toLocaleString()} B`;
-  }
-  if (n < 1048576) {
-    return `${(n / 1024).toFixed(1)} KB`;
-  }
+  if (n < 1024) return `${n.toLocaleString()} B`;
+  if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1048576).toFixed(2)} MB`;
 }
 
 function formatImports(count) {
   const isEn = getLang() === "en";
-  if (!Number.isFinite(count) || count < 0) {
-    return isEn ? "— imports" : "外部依存: —";
-  }
+  if (!Number.isFinite(count) || count < 0) return isEn ? "— imports" : "外部依存 —";
   const n = Math.floor(count);
-  if (n === 0) {
-    return isEn ? "0 imports" : "外部依存 0";
-  }
+  if (n === 0) return isEn ? "0 imports" : "外部依存 0";
   return isEn ? `${n} imports` : `外部依存 ${n}`;
 }
 
 function setMetrics(bytes, importCount) {
-  if (bytes !== undefined && Number.isFinite(bytes) && bytes >= 0) {
-    lastWasmBytes = bytes;
-  }
-  if (importCount !== undefined && Number.isFinite(importCount) && importCount >= 0) {
-    lastImportCount = importCount;
-  }
+  if (bytes !== undefined && Number.isFinite(bytes) && bytes >= 0) lastWasmBytes = bytes;
+  if (importCount !== undefined && Number.isFinite(importCount) && importCount >= 0) lastImportCount = importCount;
   badgeBytes.textContent = formatBytes(lastWasmBytes);
   badgeImports.textContent = formatImports(lastImportCount);
 }
@@ -997,15 +780,31 @@ function setEnginePill(kind) {
       ? manifest.presets.find((p) => p.id === "mini_rules")
       : null;
     if (mr) {
-      if (kind === "specialized" && Number.isFinite(mr.wasmBytes)) {
-        sizeText = formatBytes(mr.wasmBytes);
-      } else if (kind === "live" && Number.isFinite(mr.runnerWasmBytes)) {
-        sizeText = formatBytes(mr.runnerWasmBytes);
-      }
+      if (kind === "specialized" && Number.isFinite(mr.wasmBytes)) sizeText = formatBytes(mr.wasmBytes);
+      else if (kind === "live" && Number.isFinite(mr.runnerWasmBytes)) sizeText = formatBytes(mr.runnerWasmBytes);
     }
     enginePill.textContent = labelDef(sizeText);
   } else {
     enginePill.textContent = labelDef || kind;
+  }
+}
+
+function updateContextLabel() {
+  if (!contextLabelEl) return;
+  const preset = getCurrentPreset();
+  const modeId = preset ? preset.id : "scheme";
+  const dict = t();
+  const modeShort = dict.modeLabelsShort[modeId] || modeId;
+  const snippets = dict.snippets[modeId] || [];
+  const item = snippets.find((s) => s.id === lastSnippetId);
+  contextLabelEl.textContent = item ? `${modeShort} / ${item.label}` : modeShort;
+}
+
+function showShareNotice(key) {
+  lastShareNoticeKey = key;
+  if (shareNotice && shareTextEl) {
+    shareTextEl.textContent = t()[key] || "";
+    shareNotice.hidden = !key;
   }
 }
 
@@ -1028,37 +827,65 @@ function setSourceDirty(dirty) {
   }
 }
 
-function setActivePipelineStep(targetId) {
-  const btns = document.querySelectorAll(".pg-pipe-btn[data-pipe-target]");
-  for (let i = 0; i < btns.length; i += 1) {
-    const match = btns[i].getAttribute("data-pipe-target") === targetId;
-    btns[i].setAttribute("data-active", match ? "true" : "false");
+function syncMenuChecks() {
+  const activeMode = presetSelect.value || "scheme";
+  for (let i = 0; i < modeMenuItems.length; i += 1) {
+    const item = modeMenuItems[i];
+    if (!item) continue;
+    item.setAttribute("aria-checked", String(item.getAttribute("data-preset") === activeMode));
   }
+
+  const curFuel = String(parseInt(fuelInput.value, 10) || 0);
+  for (let i = 0; i < miFuelItems.length; i += 1) {
+    const item = miFuelItems[i];
+    if (!item) continue;
+    item.setAttribute("aria-checked", String(item.getAttribute("data-fuel") === curFuel));
+  }
+
+  const curTo = String(parseInt(timeoutInput.value, 10) || 2000);
+  for (let i = 0; i < miToItems.length; i += 1) {
+    const item = miToItems[i];
+    if (!item) continue;
+    item.setAttribute("aria-checked", String(item.getAttribute("data-timeout") === curTo));
+  }
+
+  if (miToggleRight) {
+    miToggleRight.setAttribute("aria-checked", String(panelState.right === "open"));
+  }
+
+  Object.keys(miViewItems).forEach((k) => {
+    const item = miViewItems[k];
+    if (!item) return;
+    item.setAttribute("aria-checked", String(activeRightTabKey === k));
+    if (k === "bench") item.hidden = activeMode !== "mini_rules";
+  });
+
+  const preset = getCurrentPreset();
+  const readOnly = Boolean(preset && preset.readOnlySource);
+  if (miRun) miRun.disabled = isRunningNow;
+  if (miCompile) miCompile.disabled = isRunningNow || readOnly;
+  if (miCancel) miCancel.disabled = !isRunningNow;
+
+  syncActiveSnippetMark();
 }
 
 function setRunning(running, statusKey) {
-  runBtn.disabled = running;
-  compileBtn.disabled = running || Boolean(getCurrentPreset() && getCurrentPreset().readOnlySource);
-  if (cancelBtn) {
-    cancelBtn.hidden = !running;
-  }
-  if (topProgressEl) {
-    topProgressEl.setAttribute("data-active", running ? "true" : "false");
-  }
-  if (running) {
-    setStatus("running", statusKey || "running");
-  }
+  isRunningNow = Boolean(running);
+  runBtn.disabled = isRunningNow;
+  compileBtn.disabled = isRunningNow || Boolean(getCurrentPreset() && getCurrentPreset().readOnlySource);
+  if (cancelBtn) cancelBtn.disabled = !isRunningNow;
+  if (topProgressEl) topProgressEl.setAttribute("data-active", isRunningNow ? "true" : "false");
+  syncMenuChecks();
+  if (isRunningNow) setStatus("running", statusKey || "running");
 }
 
-/* --- Panel Collapse, Focus Mode, Drawer & inert Focus Evacuation --- */
+/* --- Right Panel Toggle & inert Focus Evacuation --- */
 function syncPanelInert(panelEl, isClosed, fallbackBtn) {
   if (!panelEl) return;
   if (isClosed) {
     if (panelEl.contains(document.activeElement)) {
       const target = fallbackBtn || sourceArea;
-      if (target && typeof target.focus === "function") {
-        target.focus();
-      }
+      if (target && typeof target.focus === "function") target.focus();
     }
     panelEl.inert = true;
     panelEl.setAttribute("aria-hidden", "true");
@@ -1070,74 +897,252 @@ function syncPanelInert(panelEl, isClosed, fallbackBtn) {
 
 function applyPanelState() {
   if (!shellEl) return;
-  shellEl.setAttribute("data-panel-top", panelState.top);
-  shellEl.setAttribute("data-panel-left", panelState.left);
   shellEl.setAttribute("data-panel-right", panelState.right);
-  shellEl.setAttribute("data-focus", panelState.focus ? "true" : "false");
-
-  syncPanelInert(leftPanelEl, panelState.left === "closed", toggleLeftBtn);
-  syncPanelInert(rightPanelEl, panelState.right === "closed", toggleRightBtn);
-
-  if (toggleLeftBtn) toggleLeftBtn.setAttribute("aria-expanded", String(panelState.left === "open"));
-  if (toggleRightBtn) toggleRightBtn.setAttribute("aria-expanded", String(panelState.right === "open"));
-  if (toggleTopBtn) {
-    toggleTopBtn.setAttribute("aria-expanded", String(panelState.top === "expanded"));
-    toggleTopBtn.textContent = panelState.top === "expanded" ? "▴" : "▾";
-  }
-  if (toggleFocusBtn) {
-    toggleFocusBtn.setAttribute("aria-pressed", String(panelState.focus));
-    toggleFocusBtn.textContent = panelState.focus ? t().toggleFocusExit : t().toggleFocusEnter;
-  }
-  if (drawerBackdropEl) {
-    drawerBackdropEl.hidden = !(window.innerWidth <= 1024 && panelState.left === "open");
-  }
+  const isOpen = panelState.right === "open";
+  syncPanelInert(rightPanelEl, !isOpen, toggleRightBtn);
+  if (toggleRightBtn) toggleRightBtn.setAttribute("aria-pressed", String(isOpen));
+  syncMenuChecks();
 }
 
 function setPanelState(partial) {
   Object.assign(panelState, partial);
-  panelState.focus = panelState.top === "collapsed" && panelState.left === "closed" && panelState.right === "closed";
-  if (!panelState.focus) {
-    preFocusState = null;
-  }
   applyPanelState();
 }
 
-function toggleFocusMode() {
-  if (panelState.focus) {
-    const restore = preFocusState || { top: "expanded", left: window.innerWidth <= 1279 ? "closed" : "open", right: "open" };
-    preFocusState = null;
-    panelState.top = restore.top;
-    panelState.left = restore.left;
-    panelState.right = restore.right;
-    panelState.focus = false;
-  } else {
-    preFocusState = { top: panelState.top, left: panelState.left, right: panelState.right };
-    panelState.top = "collapsed";
-    panelState.left = "closed";
-    panelState.right = "closed";
-    panelState.focus = true;
+function toggleRightPanel() {
+  setPanelState({ right: panelState.right === "open" ? "closed" : "open" });
+}
+
+/* --- Google Docs-style Menu Bar & Cascading Submenus --- */
+function getVisibleMenuItems(container) {
+  if (!container) return [];
+  const list = container.querySelectorAll(":scope > [role^='menuitem'], :scope > .pg-submenu-wrap > [role^='menuitem']");
+  const out = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const el = list[i];
+    if (!el.hidden && !el.disabled) out.push(el);
   }
-  applyPanelState();
+  return out;
 }
 
-function setRightView(view) {
-  activeRightView = view === "bench" ? "bench" : "output";
-  const isBench = activeRightView === "bench";
-  if (viewOutputBtn) viewOutputBtn.setAttribute("aria-pressed", String(!isBench));
-  if (viewBenchBtn) viewBenchBtn.setAttribute("aria-pressed", String(isBench));
-  if (outputPaneEl) outputPaneEl.hidden = isBench;
-  if (benchCard) benchCard.hidden = !isBench;
+function closeSubmenu() {
+  if (!openSubmenuWrap) return;
+  const trigger = openSubmenuWrap.querySelector(":scope > .pg-submenu-trigger");
+  const popup = openSubmenuWrap.querySelector(":scope > .pg-submenu-popup");
+  if (trigger) trigger.setAttribute("aria-expanded", "false");
+  if (popup) {
+    popup.hidden = true;
+    popup.removeAttribute("data-flip");
+  }
+  openSubmenuWrap = null;
 }
 
-function flashLimitsJump() {
-  if (!limitsJumpBtn) return;
-  limitsJumpBtn.setAttribute("data-flash", "true");
-  window.setTimeout(() => {
-    limitsJumpBtn.removeAttribute("data-flash");
-  }, 1400);
+function openSubmenu(wrap) {
+  if (!wrap) return;
+  if (openSubmenuWrap && openSubmenuWrap !== wrap) closeSubmenu();
+  const trigger = wrap.querySelector(":scope > .pg-submenu-trigger");
+  const popup = wrap.querySelector(":scope > .pg-submenu-popup");
+  if (!trigger || !popup) return;
+  openSubmenuWrap = wrap;
+  trigger.setAttribute("aria-expanded", "true");
+  popup.hidden = false;
+  popup.removeAttribute("data-flip");
+  if (window.innerWidth > 768) {
+    const rect = popup.getBoundingClientRect();
+    if (rect.right > window.innerWidth - 8) {
+      popup.setAttribute("data-flip", "left");
+    }
+  }
 }
 
-/* --- Single Fixed Portal Tooltip (WCAG 2.1 SC 1.4.13) --- */
+function closeAllMenus(restoreFocus) {
+  closeSubmenu();
+  if (!openMenuTrigger) return;
+  const prevTrigger = openMenuTrigger;
+  const popupId = prevTrigger.getAttribute("aria-controls");
+  const popup = popupId ? document.getElementById(popupId) : null;
+  prevTrigger.setAttribute("aria-expanded", "false");
+  if (popup) popup.hidden = true;
+  openMenuTrigger = null;
+  if (restoreFocus && typeof prevTrigger.focus === "function") prevTrigger.focus();
+}
+
+function openMenu(trigger, focusFirst) {
+  if (!trigger) return;
+  hidePortalTooltip();
+  if (openMenuTrigger && openMenuTrigger !== trigger) closeAllMenus(false);
+  const popupId = trigger.getAttribute("aria-controls");
+  const popup = popupId ? document.getElementById(popupId) : null;
+  if (!popup) return;
+  openMenuTrigger = trigger;
+  trigger.setAttribute("aria-expanded", "true");
+  popup.hidden = false;
+  syncMenuChecks();
+  if (focusFirst) {
+    const items = getVisibleMenuItems(popup);
+    if (items.length > 0) items[0].focus();
+  }
+}
+
+function bindSubmenuWrap(wrap) {
+  if (!wrap) return;
+  const trigger = wrap.querySelector(":scope > .pg-submenu-trigger");
+  const popup = wrap.querySelector(":scope > .pg-submenu-popup");
+  if (!trigger || !popup) return;
+
+  wrap.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse" && window.innerWidth > 768) openSubmenu(wrap);
+  });
+  wrap.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse" && window.innerWidth > 768 && openSubmenuWrap === wrap) {
+      const related = event.relatedTarget instanceof Element ? event.relatedTarget : null;
+      if (!related || !wrap.contains(related)) closeSubmenu();
+    }
+  });
+  trigger.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (openSubmenuWrap === wrap) closeSubmenu();
+    else openSubmenu(wrap);
+  });
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      openSubmenu(wrap);
+      const items = getVisibleMenuItems(popup);
+      if (items.length > 0) items[0].focus();
+    }
+  });
+  popup.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft" || event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeSubmenu();
+      trigger.focus();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      const items = getVisibleMenuItems(popup);
+      if (items.length === 0) return;
+      const idx = items.indexOf(document.activeElement);
+      const next = event.key === "ArrowDown"
+        ? (idx + 1) % items.length
+        : (idx - 1 + items.length) % items.length;
+      items[next].focus();
+    }
+  });
+}
+
+function setupMenuBar() {
+  if (!menubarEl) return;
+
+  for (let i = 0; i < menuTriggers.length; i += 1) {
+    const trig = menuTriggers[i];
+    if (!trig) continue;
+    const popupId = trig.getAttribute("aria-controls");
+    const popup = popupId ? document.getElementById(popupId) : null;
+
+    trig.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (openMenuTrigger === trig) closeAllMenus(false);
+      else openMenu(trig, false);
+    });
+
+    trig.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse" && openMenuTrigger && openMenuTrigger !== trig) {
+        openMenu(trig, false);
+      }
+    });
+
+    trig.addEventListener("keydown", (event) => {
+      const idx = menuTriggers.indexOf(trig);
+      if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openMenu(trig, true);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        const next = menuTriggers[(idx + 1) % menuTriggers.length];
+        if (next) next.focus();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        const prev = menuTriggers[(idx - 1 + menuTriggers.length) % menuTriggers.length];
+        if (prev) prev.focus();
+      }
+    });
+
+    if (popup) {
+      popup.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const items = getVisibleMenuItems(popup);
+          if (items.length === 0) return;
+          const idx = items.indexOf(document.activeElement);
+          const next = event.key === "ArrowDown"
+            ? (idx + 1) % items.length
+            : (idx - 1 + items.length) % items.length;
+          items[next].focus();
+        } else if (event.key === "ArrowRight") {
+          const idx = menuTriggers.indexOf(openMenuTrigger);
+          if (idx >= 0) {
+            event.preventDefault();
+            const next = menuTriggers[(idx + 1) % menuTriggers.length];
+            openMenu(next, true);
+          }
+        } else if (event.key === "ArrowLeft") {
+          const idx = menuTriggers.indexOf(openMenuTrigger);
+          if (idx >= 0) {
+            event.preventDefault();
+            const prev = menuTriggers[(idx - 1 + menuTriggers.length) % menuTriggers.length];
+            openMenu(prev, true);
+          }
+        }
+      });
+
+      const directEntries = popup.querySelectorAll(":scope > .pg-menu-entry:not(.pg-submenu-trigger)");
+      for (let j = 0; j < directEntries.length; j += 1) {
+        directEntries[j].addEventListener("pointerenter", (event) => {
+          if (event.pointerType === "mouse" && openSubmenuWrap && popup.contains(openSubmenuWrap)) {
+            closeSubmenu();
+          }
+        });
+      }
+    }
+  }
+
+  const staticSubmenus = menubarEl.querySelectorAll(".pg-submenu-wrap");
+  for (let i = 0; i < staticSubmenus.length; i += 1) {
+    bindSubmenuWrap(staticSubmenus[i]);
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!openMenuTrigger) return;
+    const raw = event.target;
+    if (raw instanceof Element && menubarEl.contains(raw)) return;
+    closeAllMenus(false);
+  });
+}
+
+/* --- Native Dialog Helpers --- */
+function openModalDialog(dialog) {
+  if (!dialog) return;
+  closeAllMenus(false);
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "open");
+}
+
+function closeModalDialog(dialog) {
+  if (!dialog) return;
+  if (typeof dialog.close === "function") dialog.close();
+  else dialog.removeAttribute("open");
+}
+
+function bindDialogBackdropClose(dialog) {
+  if (!dialog) return;
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) closeModalDialog(dialog);
+  });
+}
+
+/* --- Calm Single Fixed Portal Tooltip (380ms delay, WCAG 1.4.13) --- */
 let tipOpenTimer = null;
 let tipHideTimer = null;
 let tipActiveTarget = null;
@@ -1156,13 +1161,7 @@ function clearTipTimers() {
 
 function resolveTipText(key) {
   if (!key) return "";
-  const tips = t().tips || {};
-  return tips[key] || "";
-}
-
-function echoStatusHint(text) {
-  if (!statusHintEl) return;
-  statusHintEl.textContent = text || "";
+  return (t().tips || {})[key] || "";
 }
 
 function hidePortalTooltip() {
@@ -1177,28 +1176,23 @@ function hidePortalTooltip() {
   }
 }
 
-function positionPortalTooltip(target, preferSide) {
+function positionPortalTooltip(target) {
   if (!tooltipEl || !target) return;
   const rect = target.getBoundingClientRect();
   tooltipEl.hidden = false;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const tw = tooltipEl.offsetWidth || 220;
-  const th = tooltipEl.offsetHeight || 44;
+  const tw = tooltipEl.offsetWidth || 200;
+  const th = tooltipEl.offsetHeight || 36;
   const gap = 8;
   let x = rect.left + (rect.width - tw) / 2;
   let y = rect.bottom + gap;
   let placement = "bottom";
 
-  if (preferSide === "right" && rect.right + gap + tw + 8 <= vw) {
-    x = rect.right + gap;
-    y = rect.top + (rect.height - th) / 2;
-    placement = "right";
-  } else if (rect.bottom + gap + th + 8 > vh && rect.top - gap - th >= 8) {
+  if (rect.bottom + gap + th + 8 > vh && rect.top - gap - th >= 8) {
     y = rect.top - gap - th;
     placement = "top";
   }
-
   x = Math.max(8, Math.min(vw - tw - 8, x));
   y = Math.max(8, Math.min(vh - th - 8, y));
   tooltipEl.style.setProperty("--tip-x", `${Math.round(x)}px`);
@@ -1206,18 +1200,16 @@ function positionPortalTooltip(target, preferSide) {
   tooltipEl.setAttribute("data-placement", placement);
 }
 
-function showPortalTooltip(target, preferSide) {
-  if (!tooltipEl || !target) return;
-  if (target === tipSuppressedTarget) return;
-  const key = target.getAttribute("data-tip-key");
-  const text = resolveTipText(key);
+function showPortalTooltip(target) {
+  if (!tooltipEl || !target || target === tipSuppressedTarget) return;
+  const text = resolveTipText(target.getAttribute("data-tip-key"));
   if (!text) return;
   if (tipActiveTarget && tipActiveTarget !== target) {
     tipActiveTarget.removeAttribute("aria-describedby");
   }
   tipActiveTarget = target;
   tooltipEl.textContent = text;
-  positionPortalTooltip(target, preferSide);
+  positionPortalTooltip(target);
   target.setAttribute("aria-describedby", "pg-tooltip");
 }
 
@@ -1236,7 +1228,7 @@ function setupPortalTooltips() {
       return;
     }
     const trigger = raw.closest("[data-tip-key]");
-    if (!trigger) return;
+    if (!trigger || trigger === tipSuppressedTarget) return;
     if (trigger === tipActiveTarget) {
       if (tipHideTimer !== null) {
         window.clearTimeout(tipHideTimer);
@@ -1244,16 +1236,8 @@ function setupPortalTooltips() {
       }
       return;
     }
-    if (trigger === tipSuppressedTarget) return;
-    const text = resolveTipText(trigger.getAttribute("data-tip-key"));
-    echoStatusHint(text);
     clearTipTimers();
-    const inSnippets = Boolean(snippetsContainer && snippetsContainer.contains(trigger));
-    const delay = inSnippets ? 320 : 260;
-    const side = inSnippets ? "right" : "auto";
-    tipOpenTimer = window.setTimeout(() => {
-      showPortalTooltip(trigger, side);
-    }, delay);
+    tipOpenTimer = window.setTimeout(() => showPortalTooltip(trigger), 380);
   });
 
   document.addEventListener("pointerout", (event) => {
@@ -1263,14 +1247,11 @@ function setupPortalTooltips() {
     const trigger = raw.closest("[data-tip-key]");
     const related = event.relatedTarget instanceof Element ? event.relatedTarget : null;
     if (trigger && (!related || !trigger.contains(related))) {
-      if (tipSuppressedTarget === trigger) {
-        tipSuppressedTarget = null;
-      }
+      if (tipSuppressedTarget === trigger) tipSuppressedTarget = null;
       if (tipOpenTimer !== null) {
         window.clearTimeout(tipOpenTimer);
         tipOpenTimer = null;
       }
-      echoStatusHint("");
       if (related && tooltipEl.contains(related)) return;
       tipHideTimer = window.setTimeout(hidePortalTooltip, 120);
     } else if (tooltipEl.contains(raw) && (!related || !tooltipEl.contains(related))) {
@@ -1293,15 +1274,9 @@ function setupPortalTooltips() {
     const raw = event.target;
     if (!(raw instanceof Element)) return;
     const trigger = raw.closest("[data-tip-key]");
-    if (!trigger) return;
-    const text = resolveTipText(trigger.getAttribute("data-tip-key"));
-    echoStatusHint(text);
-    if (!trigger.matches(":focus-visible")) return;
+    if (!trigger || !trigger.matches(":focus-visible")) return;
     clearTipTimers();
-    const inSnippets = Boolean(snippetsContainer && snippetsContainer.contains(trigger));
-    tipOpenTimer = window.setTimeout(() => {
-      showPortalTooltip(trigger, inSnippets ? "right" : "auto");
-    }, 150);
+    tipOpenTimer = window.setTimeout(() => showPortalTooltip(trigger), 200);
   });
 
   document.addEventListener("focusout", (event) => {
@@ -1309,7 +1284,6 @@ function setupPortalTooltips() {
     if (raw instanceof Element && raw.closest("[data-tip-key]") === tipSuppressedTarget) {
       tipSuppressedTarget = null;
     }
-    echoStatusHint("");
     hidePortalTooltip();
   });
 
@@ -1331,23 +1305,17 @@ function clearPendingTimer() {
 }
 
 function spawnWorker() {
-  if (worker) {
-    worker.terminate();
-  }
+  if (worker) worker.terminate();
   worker = new Worker("./playground-worker.js", { type: "module" });
   worker.addEventListener("message", (event) => {
     const msg = event.data || {};
-    if (msg.id !== activeReqId) {
-      return;
-    }
+    if (msg.id !== activeReqId) return;
     if (msg.type === "progress") {
       renderProgress(msg);
       return;
     }
     clearPendingTimer();
-    if (progressBanner) {
-      progressBanner.hidden = true;
-    }
+    if (progressBanner) progressBanner.hidden = true;
     setRunning(false);
     benchRunBtn.disabled = false;
     if (msg.type === "benchmark") {
@@ -1362,9 +1330,7 @@ function spawnWorker() {
   });
   worker.addEventListener("error", (event) => {
     clearPendingTimer();
-    if (progressBanner) {
-      progressBanner.hidden = true;
-    }
+    if (progressBanner) progressBanner.hidden = true;
     setRunning(false);
     benchRunBtn.disabled = false;
     setStatus("error", "workerError");
@@ -1377,9 +1343,7 @@ function cancelCurrent() {
   clearPendingTimer();
   activeReqId = 0;
   spawnWorker();
-  if (progressBanner) {
-    progressBanner.hidden = true;
-  }
+  if (progressBanner) progressBanner.hidden = true;
   setRunning(false);
   benchRunBtn.disabled = false;
   setStatus("idle", "cancelled");
@@ -1389,26 +1353,29 @@ function cancelCurrent() {
 
 function copyToClipboard(text, button) {
   const dict = t();
+  if (!button) return;
   if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
     button.textContent = dict.copyUnavailable;
-    window.setTimeout(() => {
-      button.textContent = t().copy;
-    }, 1800);
+    window.setTimeout(() => { button.textContent = t().copy; }, 1600);
     return;
   }
   navigator.clipboard.writeText(text || "").then(
     () => {
       button.textContent = t().copied;
-      window.setTimeout(() => {
-        button.textContent = t().copy;
-      }, 1800);
+      window.setTimeout(() => { button.textContent = t().copy; }, 1600);
     },
     () => {
       button.textContent = t().copyUnavailable;
-      window.setTimeout(() => {
-        button.textContent = t().copy;
-      }, 1800);
+      window.setTimeout(() => { button.textContent = t().copy; }, 1600);
     }
+  );
+}
+
+function copySourceText() {
+  if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") return;
+  navigator.clipboard.writeText(sourceArea.value || "").then(
+    () => showShareNotice("copySourceToast"),
+    () => {}
   );
 }
 
@@ -1421,25 +1388,29 @@ function updateDownloadLinks(preset) {
     wasmRel = preset.runnerWasm || preset.wasm;
     watRel = preset.runnerWat || preset.wat;
   }
-  dlWasmLink.setAttribute("href", `./${wasmRel}`);
-  dlWasmLink.setAttribute("download", basenameOf(wasmRel));
-  dlWatLink.setAttribute("href", `./${watRel}`);
-  dlWatLink.setAttribute("download", basenameOf(watRel));
+  const wasmUrl = `./${wasmRel}`;
+  const watUrl = `./${watRel}`;
+  const wasmName = basenameOf(wasmRel);
+  const watName = basenameOf(watRel);
+  if (dlWasmLink) { dlWasmLink.setAttribute("href", wasmUrl); dlWasmLink.setAttribute("download", wasmName); }
+  if (dlWatLink) { dlWatLink.setAttribute("href", watUrl); dlWatLink.setAttribute("download", watName); }
+  if (miDlWasmLink) { miDlWasmLink.setAttribute("href", wasmUrl); miDlWasmLink.setAttribute("download", wasmName); }
+  if (miDlWatLink) { miDlWatLink.setAttribute("href", watUrl); miDlWatLink.setAttribute("download", watName); }
 }
 
 function setLiveDownloadLinks(wasmBase64, watText, baseName) {
   revokeLiveBlobUrls();
   const bin = atob(wasmBase64);
   const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    bytes[i] = bin.charCodeAt(i);
-  }
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
   liveWasmBlobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
   liveWatBlobUrl = URL.createObjectURL(new Blob([watText || ""], { type: "text/plain;charset=utf-8" }));
-  dlWasmLink.setAttribute("href", liveWasmBlobUrl);
-  dlWasmLink.setAttribute("download", `${baseName}.wasm`);
-  dlWatLink.setAttribute("href", liveWatBlobUrl);
-  dlWatLink.setAttribute("download", `${baseName}.wat`);
+  const wasmName = `${baseName}.wasm`;
+  const watName = `${baseName}.wat`;
+  if (dlWasmLink) { dlWasmLink.setAttribute("href", liveWasmBlobUrl); dlWasmLink.setAttribute("download", wasmName); }
+  if (dlWatLink) { dlWatLink.setAttribute("href", liveWatBlobUrl); dlWatLink.setAttribute("download", watName); }
+  if (miDlWasmLink) { miDlWasmLink.setAttribute("href", liveWasmBlobUrl); miDlWasmLink.setAttribute("download", wasmName); }
+  if (miDlWatLink) { miDlWatLink.setAttribute("href", liveWatBlobUrl); miDlWatLink.setAttribute("download", watName); }
 }
 
 /* --- Syntax Highlighting (CSP-safe DOM nodes, 32,768 char cap) --- */
@@ -1490,14 +1461,8 @@ function renderSyntaxHighlight(text, presetId) {
     if (ch === "\"") {
       let j = i + 1;
       while (j < n) {
-        if (src[j] === "\\" && j + 1 < n) {
-          j += 2;
-          continue;
-        }
-        if (src[j] === "\"") {
-          j += 1;
-          break;
-        }
+        if (src[j] === "\\" && j + 1 < n) { j += 2; continue; }
+        if (src[j] === "\"") { j += 1; break; }
         j += 1;
       }
       appendTokSpan(frag, "tok-string", src.slice(i, j));
@@ -1520,13 +1485,9 @@ function renderSyntaxHighlight(text, presetId) {
       let j = i;
       while (j < n && /[A-Za-z0-9_?!+\-*/<>=:]/.test(src[j])) j += 1;
       const word = src.slice(i, j);
-      if (word === "#t" || word === "#f") {
-        appendTokSpan(frag, "tok-number", word);
-      } else if (kwSet.has(word)) {
-        appendTokSpan(frag, "tok-keyword", word);
-      } else {
-        appendTokSpan(frag, "", word);
-      }
+      if (word === "#t" || word === "#f") appendTokSpan(frag, "tok-number", word);
+      else if (kwSet.has(word)) appendTokSpan(frag, "tok-keyword", word);
+      else appendTokSpan(frag, "", word);
       i = j;
       continue;
     }
@@ -1540,9 +1501,7 @@ function renderSyntaxHighlight(text, presetId) {
     appendTokSpan(frag, "", src.slice(i, j));
     i = j;
   }
-  if (src.endsWith("\n")) {
-    frag.appendChild(document.createTextNode("\n"));
-  }
+  if (src.endsWith("\n")) frag.appendChild(document.createTextNode("\n"));
   highlightLayer.appendChild(frag);
   highlightLayer.scrollTop = sourceArea.scrollTop;
   highlightLayer.scrollLeft = sourceArea.scrollLeft;
@@ -1551,9 +1510,7 @@ function renderSyntaxHighlight(text, presetId) {
 function updateLineNumbers() {
   const count = Math.max(1, sourceArea.value.split("\n").length);
   const nums = new Array(count);
-  for (let i = 0; i < count; i += 1) {
-    nums[i] = String(i + 1);
-  }
+  for (let i = 0; i < count; i += 1) nums[i] = String(i + 1);
   gutterPre.textContent = nums.join("\n");
   gutterPre.scrollTop = sourceArea.scrollTop;
   const preset = getCurrentPreset();
@@ -1578,38 +1535,22 @@ function analyzeParens(text, presetId) {
     }
     if (inComment) continue;
     if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === "\\") {
-        escaped = true;
-      } else if (ch === "\"") {
-        inString = false;
-      }
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === "\"") inString = false;
       continue;
     }
-    if (presetId === "scheme" && ch === ";") {
-      inComment = true;
-      continue;
-    }
-    if (presetId !== "scheme" && ch === "#") {
-      inComment = true;
-      continue;
-    }
-    if (ch === "\"") {
-      inString = true;
-      continue;
-    }
+    if (presetId === "scheme" && ch === ";") { inComment = true; continue; }
+    if (presetId !== "scheme" && ch === "#") { inComment = true; continue; }
+    if (ch === "\"") { inString = true; continue; }
     if (ch === "(" || (checkBrackets && ch === "[")) {
       stack.push({ ch, line });
     } else if (ch === ")" || (checkBrackets && ch === "]")) {
       const expectedOpen = ch === ")" ? "(" : "[";
-      if (stack.length === 0) {
-        return { ok: false, kind: "unexpected", ch, line };
-      }
+      if (stack.length === 0) return { ok: false, kind: "unexpected", ch, line };
       const top = stack.pop();
       if (top.ch !== expectedOpen) {
-        const expectedClose = top.ch === "(" ? ")" : "]";
-        return { ok: false, kind: "mismatch", ch, expected: expectedClose, line };
+        return { ok: false, kind: "mismatch", ch, expected: top.ch === "(" ? ")" : "]", line };
       }
     }
   }
@@ -1635,13 +1576,9 @@ function updateCursorAndParens() {
     parenStatusEl.textContent = dict.parensOk;
   } else {
     parenStatusEl.setAttribute("data-state", "error");
-    if (res.kind === "unclosed") {
-      parenStatusEl.textContent = dict.parensUnclosed(res.ch, res.line);
-    } else if (res.kind === "unexpected") {
-      parenStatusEl.textContent = dict.parensUnexpected(res.ch, res.line);
-    } else {
-      parenStatusEl.textContent = dict.parensMismatch(res.ch, res.expected, res.line);
-    }
+    if (res.kind === "unclosed") parenStatusEl.textContent = dict.parensUnclosed(res.ch, res.line);
+    else if (res.kind === "unexpected") parenStatusEl.textContent = dict.parensUnexpected(res.ch, res.line);
+    else parenStatusEl.textContent = dict.parensMismatch(res.ch, res.expected, res.line);
   }
 }
 
@@ -1653,24 +1590,20 @@ function updateMiniRulesEngineState(preset) {
   const canonical = isMiniRulesCanonical(preset);
   restoreCanonicalBtn.hidden = canonical;
   setEnginePill(canonical ? "specialized" : "live");
-  renderTryNext(canonical ? "mini_rules" : "mini_rules_edited");
   updateDownloadLinks(preset);
   setMetrics(canonical ? preset.wasmBytes : preset.runnerWasmBytes, undefined);
   const targetWat = canonical ? preset.wat : (preset.runnerWat || preset.wat);
-  if (targetWat !== currentWatRelPath) {
-    loadWatPreview(targetWat);
-  }
+  if (targetWat !== currentWatRelPath) loadWatPreview(targetWat);
 }
 
-/* --- WAT / Preview Inspector --- */
+/* --- WAT & Artifact Inspector --- */
 function parseWatFunctions(lines) {
   const funcs = [];
   const re = /^\s*\(func\b(?:\s+(\$[^\s()]+))?/;
   for (let i = 0; i < lines.length; i += 1) {
     const m = lines[i].match(re);
     if (m) {
-      const name = m[1] || `(func #${funcs.length})`;
-      funcs.push({ line: i + 1, label: `${name} (Ln ${i + 1})` });
+      funcs.push({ line: i + 1, label: `${m[1] || `(func #${funcs.length})`} (Ln ${i + 1})` });
     }
   }
   return funcs;
@@ -1690,9 +1623,7 @@ function populateWatFuncSelect() {
     opt.textContent = fn.label;
     watFuncSelect.appendChild(opt);
   }
-  if (prevVal) {
-    watFuncSelect.value = prevVal;
-  }
+  if (prevVal) watFuncSelect.value = prevVal;
 }
 
 function renderWatView() {
@@ -1740,26 +1671,16 @@ function updateWatGuide(isLiveCompiled, bytes) {
   const dict = t();
   const preset = getCurrentPreset();
   const sz = formatBytes(bytes !== undefined ? bytes : (preset ? preset.wasmBytes : null));
-  if (isLiveCompiled) {
-    guideWatTextEl.textContent = dict.tabGuides.watLive(sz);
-    guideWatCtaBtn.hidden = true;
-  } else if (preset && preset.id === "scheme") {
-    guideWatTextEl.textContent = dict.tabGuides.watVm(sz);
-    guideWatCtaBtn.textContent = dict.tabGuides.watCta;
-    guideWatCtaBtn.hidden = false;
-  } else {
-    guideWatTextEl.textContent = dict.tabGuides.watPreset(sz);
-    guideWatCtaBtn.hidden = true;
-  }
+  if (isLiveCompiled) guideWatEl.textContent = dict.tabGuides.watLive(sz);
+  else if (preset && preset.id === "scheme") guideWatEl.textContent = dict.tabGuides.watVm(sz);
+  else guideWatEl.textContent = dict.tabGuides.watPreset(sz);
 }
 
 async function fetchFullText(relPath) {
   if (!relPath) return "";
   if (previewCache.has(relPath)) return previewCache.get(relPath);
   const resp = await fetch(`./${relPath}`);
-  if (!resp.ok) {
-    throw new Error(`Failed to load ./${relPath}: HTTP ${resp.status}`);
-  }
+  if (!resp.ok) throw new Error(`Failed to load ./${relPath}: HTTP ${resp.status}`);
   const full = await resp.text();
   previewCache.set(relPath, full);
   return full;
@@ -1794,7 +1715,7 @@ async function loadWatPreview(relPath) {
 function buildJsHostSnippet(preset) {
   if (preset.id === "discount") {
     return [
-      "// Minimal 0-import Wasm32 host call (no external runtime)",
+      "// Minimal 0-import Wasm32 host call",
       `const bytes = await (await fetch("./${preset.wasm}")).arrayBuffer();`,
       "const { instance } = await WebAssembly.instantiate(bytes, {});",
       "const ex = instance.exports;",
@@ -1804,14 +1725,14 @@ function buildJsHostSnippet(preset) {
   }
   if (preset.id === "mini_rules") {
     return [
-      "// Minimal :wasm-js host call (Futamura-specialized mini_rules.wasm)",
+      "// Minimal :wasm-js host call (mini_rules.wasm)",
       'import { createProteusHost } from "./proteus-wasm-host.js";',
       "const host = createProteusHost({ maxOutputBytes: 64 * 1024 });",
       `const bytes = await (await fetch("./${preset.wasm}")).arrayBuffer();`,
       "const { instance } = await WebAssembly.instantiate(bytes, host.imports);",
       "host.setMemory(instance.exports.memory);",
       "const ctx = instance.exports.mini_rules_ctx_create(8192, 1000n);",
-      "const verdict = instance.exports.mini_rules_eval_rule(ctx, 503n, 250n, 443n, 1n); // 2n (ALERT)",
+      "const verdict = instance.exports.mini_rules_eval_rule(ctx, 503n, 250n, 443n, 1n);",
     ].join("\n");
   }
   return [
@@ -1838,9 +1759,8 @@ async function loadPresetPreviews(preset) {
     : preset.wat;
   watFuncSelect.value = "";
   watFilterInput.value = "";
-
-  lirPre.textContent = "Loading IR / Residual preview...";
-  abiPre.textContent = "Loading C Header / JS host preview...";
+  lirPre.textContent = "Loading IR preview...";
+  abiPre.textContent = "Loading C / JS preview...";
 
   await Promise.all([
     loadWatPreview(watTarget),
@@ -1849,7 +1769,7 @@ async function loadPresetPreviews(preset) {
         ? `${txt.slice(0, 40000)}\n\n... (truncated at 40000 chars of ${txt.length} total)`
         : txt;
       lirPre.textContent = preset.grammarText
-        ? `=== PEG Grammar (rules.peg) ===\n${preset.grammarText}\n\n=== Residual Scheme (Direct Cogen) ===\n${clipped}`
+        ? `=== PEG Grammar (rules.peg) ===\n${preset.grammarText}\n\n=== Residual Scheme ===\n${clipped}`
         : clipped;
     }).catch((err) => {
       lirPre.textContent = err instanceof Error ? err.message : String(err);
@@ -1859,12 +1779,12 @@ async function loadPresetPreviews(preset) {
       if (preset.header) {
         try {
           const hdr = await fetchFullText(preset.header);
-          currentAbiText = `/* === ${basenameOf(preset.header)} (auto-generated C99 ABI) === */\n${hdr}\n/* === Minimal JavaScript Host Call === */\n${jsSnippet}`;
+          currentAbiText = `/* === ${basenameOf(preset.header)} === */\n${hdr}\n/* === Minimal JavaScript Host Call === */\n${jsSnippet}`;
         } catch (err) {
           currentAbiText = `${err instanceof Error ? err.message : String(err)}\n\n${jsSnippet}`;
         }
       } else {
-        currentAbiText = `// No C header for this preset (use --target=c-lib or export).\n\n${jsSnippet}`;
+        currentAbiText = `// No C header for this preset.\n\n${jsSnippet}`;
       }
       abiPre.textContent = currentAbiText;
     })(),
@@ -1872,16 +1792,13 @@ async function loadPresetPreviews(preset) {
 
   infoPre.textContent = [
     `Preset: ${preset.id}`,
-    `Wasm binary: ./${preset.wasm} (${formatBytes(preset.wasmBytes)})`,
+    `Wasm: ./${preset.wasm} (${formatBytes(preset.wasmBytes)})`,
     `WAT lines: ${preset.watLines}`,
     `Imports (${preset.imports.length}):`,
-    ...(preset.imports.length > 0
-      ? preset.imports.map((name) => `  - ${name}`)
-      : ["  (none — standalone 0-import Wasm32)"]),
+    ...(preset.imports.length > 0 ? preset.imports.map((n) => `  - ${n}`) : ["  (none — 0-import)"]),
     "",
-    "Stage 3 Worker Protocol:",
+    "Worker Protocol:",
     '  req: { id, type: "run" | "compile" | "benchmark", preset, source, input, fuelLimit }',
-    '  res: { id, ok, stdout, stderr, result, compileMs, runMs, elapsedMs, wasmBytes, imports, exports, wat, lir, residual, error }',
   ].join("\n");
   renderInfoSummary({
     mode: typeof t().engineLabels[computeEngineKind(preset)] === "string"
@@ -1890,7 +1807,7 @@ async function loadPresetPreviews(preset) {
     bytes: activeBytes,
     imports: preset.imports.length,
     exports: "—",
-    sandbox: preset.id === "scheme" ? "GC 128 MiB cap" : "Linear arena",
+    sandbox: preset.id === "scheme" ? "GC 128 MiB" : "Linear arena",
   });
 }
 
@@ -1919,69 +1836,96 @@ function renderInfoSummary(summary) {
   }
 }
 
-/* --- Categorized 1-Column Snippet List --- */
+/* --- Examples Menu with Cascading Submenus --- */
 function syncActiveSnippetMark() {
-  if (!snippetsContainer) return;
-  const btns = snippetsContainer.querySelectorAll(".pg-snippet-btn");
-  for (let i = 0; i < btns.length; i += 1) {
-    const active = btns[i].getAttribute("data-snippet") === lastSnippetId;
-    btns[i].setAttribute("aria-current", active ? "true" : "false");
+  if (!examplesMenuPopup) return;
+  const items = examplesMenuPopup.querySelectorAll("[data-snippet]");
+  for (let i = 0; i < items.length; i += 1) {
+    items[i].setAttribute("aria-checked", String(items[i].getAttribute("data-snippet") === lastSnippetId));
   }
 }
 
+function createMenuEntryButton(item) {
+  const btn = document.createElement("button");
+  btn.className = "pg-menu-entry";
+  btn.type = "button";
+  btn.setAttribute("role", "menuitemradio");
+  btn.setAttribute("data-snippet", item.id);
+  btn.setAttribute("aria-checked", String(item.id === lastSnippetId));
+
+  const check = document.createElement("span");
+  check.className = "pg-menu-check";
+  check.setAttribute("aria-hidden", "true");
+  const label = document.createElement("span");
+  label.className = "pg-menu-label";
+  label.textContent = item.label;
+  btn.appendChild(check);
+  btn.appendChild(label);
+
+  btn.addEventListener("click", () => {
+    closeAllMenus(false);
+    applySnippet(item.id);
+  });
+  return btn;
+}
+
 function renderPresetSnippets(preset) {
-  if (!snippetsContainer) return;
-  snippetsContainer.textContent = "";
+  if (!examplesMenuPopup) return;
+  examplesMenuPopup.textContent = "";
   if (!preset) return;
   const dict = t();
   const list = dict.snippets[preset.id] || [];
+
   if (preset.id === "scheme") {
     const order = ["basics", "algo", "lang", "sandbox"];
     for (let g = 0; g < order.length; g += 1) {
       const cat = order[g];
       const items = list.filter((s) => s.cat === cat);
       if (items.length === 0) continue;
-      const head = document.createElement("div");
-      head.className = "pg-snippet-cat";
-      head.textContent = dict.snippetCategories[cat] || cat;
-      snippetsContainer.appendChild(head);
+      const wrap = document.createElement("div");
+      wrap.className = "pg-submenu-wrap";
+
+      const trig = document.createElement("button");
+      trig.className = "pg-menu-entry pg-submenu-trigger";
+      trig.type = "button";
+      trig.setAttribute("role", "menuitem");
+      trig.setAttribute("aria-haspopup", "menu");
+      trig.setAttribute("aria-expanded", "false");
+      trig.setAttribute("aria-controls", `pg-submenu-ex-${cat}`);
+
+      const check = document.createElement("span");
+      check.className = "pg-menu-check";
+      check.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.className = "pg-menu-label";
+      label.textContent = dict.snippetCategories[cat] || cat;
+      const arrow = document.createElement("span");
+      arrow.className = "pg-menu-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "▸";
+      trig.appendChild(check);
+      trig.appendChild(label);
+      trig.appendChild(arrow);
+
+      const subPopup = document.createElement("div");
+      subPopup.id = `pg-submenu-ex-${cat}`;
+      subPopup.className = "pg-submenu-popup";
+      subPopup.setAttribute("role", "menu");
+      subPopup.hidden = true;
       for (let i = 0; i < items.length; i += 1) {
-        const item = items[i];
-        const btn = document.createElement("button");
-        btn.className = "btn btn-ghost pg-snippet-btn";
-        btn.type = "button";
-        btn.textContent = item.label;
-        btn.setAttribute("data-snippet", item.id);
-        btn.setAttribute("data-tip-key", `snip_${item.id}`);
-        btn.setAttribute("aria-current", item.id === lastSnippetId ? "true" : "false");
-        btn.addEventListener("click", () => {
-          applySnippet(item.id);
-          if (window.innerWidth <= 1024) {
-            setPanelState({ left: "closed" });
-          }
-        });
-        snippetsContainer.appendChild(btn);
+        subPopup.appendChild(createMenuEntryButton(items[i]));
       }
+
+      wrap.appendChild(trig);
+      wrap.appendChild(subPopup);
+      bindSubmenuWrap(wrap);
+      examplesMenuPopup.appendChild(wrap);
     }
     return;
   }
 
   for (let i = 0; i < list.length; i += 1) {
-    const item = list[i];
-    const btn = document.createElement("button");
-    btn.className = "btn btn-ghost pg-snippet-btn";
-    btn.type = "button";
-    btn.textContent = item.label;
-    btn.setAttribute("data-snippet", item.id);
-    btn.setAttribute("data-tip-key", `snip_${item.id}`);
-    btn.setAttribute("aria-current", item.id === lastSnippetId ? "true" : "false");
-    btn.addEventListener("click", () => {
-      applySnippet(item.id);
-      if (window.innerWidth <= 1024) {
-        setPanelState({ left: "closed" });
-      }
-    });
-    snippetsContainer.appendChild(btn);
+    examplesMenuPopup.appendChild(createMenuEntryButton(list[i]));
   }
 }
 
@@ -2042,7 +1986,6 @@ function renderBoundsTable(checks) {
   for (let i = 0; i < checks.length; i += 1) {
     const chk = checks[i];
     const tr = document.createElement("tr");
-
     const tdLabel = document.createElement("td");
     tdLabel.textContent = chk.label;
     const tdActual = document.createElement("td");
@@ -2057,7 +2000,6 @@ function renderBoundsTable(checks) {
     badge.setAttribute("data-pass", chk.pass ? "true" : "false");
     badge.textContent = chk.pass ? "PASS" : "FAIL";
     tdStatus.appendChild(badge);
-
     tr.appendChild(tdLabel);
     tr.appendChild(tdActual);
     tr.appendChild(tdExpected);
@@ -2068,7 +2010,6 @@ function renderBoundsTable(checks) {
 
 /* --- Responses --- */
 function renderResponse(msg) {
-  const preset = getCurrentPreset();
   badgeElapsed.textContent = `${msg.elapsedMs} ms`;
   setMetrics(
     msg.wasmBytes > 0 ? msg.wasmBytes : undefined,
@@ -2079,16 +2020,13 @@ function renderResponse(msg) {
   stdoutPre.textContent = msg.stdout || "";
   if (fallbackWrap) fallbackWrap.hidden = true;
   if (errorActionsWrap) errorActionsWrap.hidden = true;
+  lastCompileNoticeBytes = null;
+  if (compileNoticeEl) compileNoticeEl.hidden = true;
   setSourceDirty(false);
   if (msg.ok) {
     setStatus("ok", "ok");
     resultPre.setAttribute("data-state", "ok");
     resultPre.textContent = msg.result || "(void)";
-    if (msg.engineKind === "zero-import") {
-      setActivePipelineStep("pg-tab-abi");
-    } else if (preset && preset.id === "scheme" && (lastHintKey === "scheme" || lastHintKey === "fib")) {
-      renderTryNext("scheme_vm_done");
-    }
   } else {
     setStatus("error", "error");
     resultPre.setAttribute("data-state", "error");
@@ -2100,19 +2038,15 @@ function renderResponse(msg) {
       errorActionsWrap.hidden = false;
     }
   }
-
   renderVerdictBanner(msg.verdict || null);
   renderBoundsTable(msg.checks || null);
-
   if (Array.isArray(msg.imports) && Array.isArray(msg.exports)) {
     infoPre.textContent = [
       `Mode: ${msg.mode || ""}`,
-      `Wasm size: ${formatBytes(msg.wasmBytes)}`,
+      `Wasm: ${formatBytes(msg.wasmBytes)}`,
       "",
       `Imports (${msg.imports.length}):`,
-      ...(msg.imports.length > 0
-        ? msg.imports.map((i) => `  - ${i.module}.${i.name} (${i.kind})`)
-        : ["  (none — standalone 0-import Wasm32)"]),
+      ...(msg.imports.length > 0 ? msg.imports.map((i) => `  - ${i.module}.${i.name} (${i.kind})`) : ["  (none — 0-import)"]),
       "",
       `Exports (${msg.exports.length}):`,
       ...msg.exports.map((e) => `  - ${e.name} (${e.kind})`),
@@ -2122,14 +2056,14 @@ function renderResponse(msg) {
       bytes: msg.wasmBytes,
       imports: msg.imports.length,
       exports: msg.exports.length,
-      sandbox: msg.engineKind === "wasm-js" ? "GC 128 MiB cap" : "Linear arena",
+      sandbox: msg.engineKind === "wasm-js" ? "GC 128 MiB" : "Linear arena",
     });
   }
 }
 
 function renderCompileResponse(msg) {
   const preset = getCurrentPreset();
-  badgeElapsed.textContent = `C ${msg.compileMs}ms · R ${msg.runMs}ms`;
+  badgeElapsed.textContent = `${msg.compileMs + msg.runMs} ms`;
   setMetrics(
     msg.wasmBytes > 0 ? msg.wasmBytes : undefined,
     Array.isArray(msg.imports) ? msg.imports.length : undefined
@@ -2145,6 +2079,12 @@ function renderCompileResponse(msg) {
     renderVerdictBanner(msg.verdict || null);
     renderBoundsTable(null);
 
+    lastCompileNoticeBytes = msg.wasmBytes;
+    if (compileNoticeEl) {
+      compileNoticeEl.textContent = t().compileNotice(formatBytes(msg.wasmBytes));
+      compileNoticeEl.hidden = false;
+    }
+
     currentWatRelPath = "__live_compiled__";
     currentWatLines = (msg.wat || "").split("\n");
     currentWatFuncs = parseWatFunctions(currentWatLines);
@@ -2155,14 +2095,11 @@ function renderCompileResponse(msg) {
     updateWatGuide(true, msg.wasmBytes);
 
     const lirBody = msg.lir || "";
-    if (msg.residual) {
-      lirPre.textContent = `=== Live Residual Scheme (Direct Cogen) ===\n${msg.residual}\n\n=== Lowered LIR ===\n${lirBody}`;
-    } else {
-      lirPre.textContent = lirBody;
-    }
+    lirPre.textContent = msg.residual
+      ? `=== Residual Scheme ===\n${msg.residual}\n\n=== Lowered LIR ===\n${lirBody}`
+      : lirBody;
 
-    const baseName = preset && preset.id === "mini_rules" ? "mini_rules_live" : "compiled";
-    setLiveDownloadLinks(msg.wasmBase64, msg.wat, baseName);
+    setLiveDownloadLinks(msg.wasmBase64, msg.wat, preset && preset.id === "mini_rules" ? "mini_rules_live" : "compiled");
 
     if (preset && preset.id === "mini_rules") {
       lastLiveCogen = {
@@ -2175,16 +2112,11 @@ function renderCompileResponse(msg) {
 
     infoPre.textContent = [
       `Mode: ${msg.mode || ""}`,
-      `Compile time: ${msg.compileMs} ms | Run time: ${msg.runMs} ms`,
-      `Generated Wasm size: ${formatBytes(msg.wasmBytes)}`,
-      ...(Array.isArray(msg.fields) && msg.fields.length > 0
-        ? [`Specialized fields: ${msg.fields.join(", ")}`]
-        : []),
+      `Compile: ${msg.compileMs} ms | Run: ${msg.runMs} ms`,
+      `Wasm: ${formatBytes(msg.wasmBytes)}`,
       "",
       `Imports (${msg.imports.length}):`,
-      ...(msg.imports.length > 0
-        ? msg.imports.map((i) => `  - ${i.module}.${i.name} (${i.kind})`)
-        : ["  (none — standalone 0-import Wasm32)"]),
+      ...(msg.imports.length > 0 ? msg.imports.map((i) => `  - ${i.module}.${i.name} (${i.kind})`) : ["  (none — 0-import)"]),
       "",
       `Exports (${msg.exports.length}):`,
       ...msg.exports.map((e) => `  - ${e.name} (${e.kind})`),
@@ -2197,14 +2129,10 @@ function renderCompileResponse(msg) {
       sandbox: "Live Wasm32",
     });
     setSourceDirty(false);
-    setActivePipelineStep("pg-tab-wat");
-    if (preset && preset.id === "scheme") {
-      renderTryNext("scheme_compiled");
-    }
-    const watTab = document.getElementById("pg-tab-wat");
-    if (watTab) watTab.click();
   } else {
     lastLiveCogen = null;
+    lastCompileNoticeBytes = null;
+    if (compileNoticeEl) compileNoticeEl.hidden = true;
     if (errorActionsWrap) errorActionsWrap.hidden = true;
     setSourceDirty(false);
     setStatus("error", "error");
@@ -2221,32 +2149,8 @@ function renderCompileResponse(msg) {
   }
 }
 
-function syncModeTabs() {
-  const activeId = presetSelect.value || "scheme";
-  const labels = t().modeLabelsShort;
-  for (let i = 0; i < modeTabBtns.length; i += 1) {
-    const btn = modeTabBtns[i];
-    if (!btn) continue;
-    const pid = btn.getAttribute("data-preset");
-    btn.setAttribute("aria-pressed", String(pid === activeId));
-    btn.textContent = labels[pid] || pid;
-  }
-  if (modeBadgeEl) {
-    modeBadgeEl.textContent = labels[activeId] || activeId;
-  }
-}
-
-function updateLimitsSummary() {
-  if (!limitsJumpBtn) return;
-  const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 0);
-  const timeoutMs = Math.min(10000, Math.max(500, parseInt(timeoutInput.value, 10) || 2000));
-  limitsJumpBtn.textContent = t().limitsJump(fuel, timeoutMs);
-}
-
 function scheduleStructuredAutoRun() {
-  if (structuredDebounceTimer !== null) {
-    window.clearTimeout(structuredDebounceTimer);
-  }
+  if (structuredDebounceTimer !== null) window.clearTimeout(structuredDebounceTimer);
   structuredDebounceTimer = window.setTimeout(() => {
     structuredDebounceTimer = null;
     runCurrent();
@@ -2265,10 +2169,8 @@ function renderPresetOptions() {
     opt.textContent = lang === "en" ? p.titleEn : p.titleJa;
     presetSelect.appendChild(opt);
   }
-  if (prevId && manifest.presets.some((p) => p.id === prevId)) {
-    presetSelect.value = prevId;
-  }
-  syncModeTabs();
+  if (prevId && manifest.presets.some((p) => p.id === prevId)) presetSelect.value = prevId;
+  syncMenuChecks();
 }
 
 function renderBenchmarkResult(msg) {
@@ -2302,7 +2204,6 @@ function renderBenchmarkResult(msg) {
   barTimeGen.value = Math.max(2, Math.round((msg.generic.elapsedMs / maxMs) * 100));
   valTimeSpec.textContent = `${msg.specialized.elapsedMs} ms (${msg.specialized.opsPerSec.toLocaleString()} ops/s)`;
   valTimeGen.textContent = `${msg.generic.elapsedMs} ms (${msg.generic.opsPerSec.toLocaleString()} ops/s)`;
-  renderTryNext("mini_rules_benched");
 }
 
 function runTowerBenchmark() {
@@ -2310,7 +2211,6 @@ function runTowerBenchmark() {
   if (!preset || preset.id !== "mini_rules") return;
   if (!worker) spawnWorker();
   clearPendingTimer();
-  setRightView("bench");
   const reqId = nextReqId;
   nextReqId += 1;
   activeReqId = reqId;
@@ -2327,15 +2227,10 @@ function runTowerBenchmark() {
     setRunning(false);
     benchRunBtn.disabled = false;
     setStatus("error", "timeout");
-    benchSummaryEl.textContent = `Benchmark timed out after ${timeoutMs} ms (Worker restarted).`;
+    benchSummaryEl.textContent = `Benchmark timed out after ${timeoutMs} ms.`;
   }, timeoutMs);
 
-  const payload = {
-    id: reqId,
-    type: "benchmark",
-    iterations: iters,
-    input: inputField.value,
-  };
+  const payload = { id: reqId, type: "benchmark", iterations: iters, input: inputField.value };
   if (lastLiveCogen && lastLiveCogen.source === sourceArea.value && lastLiveCogen.wasmBase64) {
     payload.compiledWasmBase64 = lastLiveCogen.wasmBase64;
     payload.compiledFields = lastLiveCogen.fields;
@@ -2348,9 +2243,7 @@ function runTowerBenchmark() {
 function toBase64Url(str) {
   const bytes = new TextEncoder().encode(str);
   let bin = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    bin += String.fromCharCode(bytes[i]);
-  }
+  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
@@ -2359,9 +2252,7 @@ function fromBase64Url(b64u) {
   while (b64.length % 4 !== 0) b64 += "=";
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    bytes[i] = bin.charCodeAt(i);
-  }
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
@@ -2384,8 +2275,7 @@ function decodeShareHash(rawHash, validPresetIds) {
   const hash = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
   if (!hash.startsWith("pg=")) return null;
   try {
-    const jsonStr = fromBase64Url(hash.slice(3));
-    const data = JSON.parse(jsonStr);
+    const data = JSON.parse(fromBase64Url(hash.slice(3)));
     if (!data || typeof data !== "object" || data.v !== 1) return null;
     if (typeof data.p !== "string" || !validPresetIds.includes(data.p)) return null;
     if (typeof data.s !== "string" || data.s.length > SHARE_MAX_SOURCE) return null;
@@ -2393,20 +2283,15 @@ function decodeShareHash(rawHash, validPresetIds) {
     const rawFuel = Number(data.f);
     let fuel = Number.isFinite(rawFuel) ? Math.floor(rawFuel) : 10000;
     let clamped = false;
-    if (fuel < 1) {
-      fuel = 10000;
-      clamped = true;
-    } else if (fuel > SHARE_MAX_FUEL) {
-      fuel = SHARE_MAX_FUEL;
-      clamped = true;
-    }
+    if (fuel < 1) { fuel = 10000; clamped = true; }
+    else if (fuel > SHARE_MAX_FUEL) { fuel = SHARE_MAX_FUEL; clamped = true; }
     return { presetId: data.p, source: data.s, input: data.i, fuel, clamped };
   } catch (_) {
     return null;
   }
 }
 
-/* --- Guides, Try Next Aha! Relay & Tour --- */
+/* --- Guides & Tour --- */
 function renderGuides() {
   const dict = t();
   const isLive = currentWatRelPath === "__live_compiled__";
@@ -2416,32 +2301,10 @@ function renderGuides() {
   guideInfoEl.textContent = dict.tabGuides.info;
 }
 
-function renderTryNext(hintKey) {
-  if (hintKey) lastHintKey = hintKey;
-  const hints = t().snippetHints || {};
-  const info = hints[lastHintKey];
-  if (!info) {
-    tryNextWrap.hidden = true;
-    lastCtaAction = "";
-    return;
-  }
-  tryNextWrap.hidden = false;
-  tryPointEl.textContent = info.point || "";
-  tryActionEl.textContent = info.next || "";
-  if (info.ctaLabel && info.ctaAction) {
-    tryCtaBtn.textContent = info.ctaLabel;
-    lastCtaAction = info.ctaAction;
-    tryCtaBtn.hidden = false;
-  } else {
-    lastCtaAction = "";
-    tryCtaBtn.hidden = true;
-  }
-}
-
 function renderTourCallout() {
   const callouts = t().tourCallouts || [];
-  if (lastTourStep >= 1 && lastTourStep <= callouts.length) {
-    tourCalloutEl.textContent = callouts[lastTourStep - 1];
+  if (lastTourStep >= 1 && lastTourStep <= callouts.length && tourCalloutTextEl) {
+    tourCalloutTextEl.textContent = callouts[lastTourStep - 1];
     tourCalloutEl.hidden = false;
   } else {
     tourCalloutEl.hidden = true;
@@ -2450,25 +2313,14 @@ function renderTourCallout() {
 
 function renderTourProgress() {
   const dict = t();
-  const progressStr = `${completedTourSteps.size}/${tourStepBtns.length}`;
   tourTitleEl.textContent = dict.tourTitle;
-  tourProgressEl.textContent = progressStr;
-  if (tourLaunchLabelEl) tourLaunchLabelEl.textContent = dict.tourLaunch;
-  if (tourPillCountEl) tourPillCountEl.textContent = progressStr;
-  let nextIdx = -1;
-  for (let i = 0; i < tourStepBtns.length; i += 1) {
-    if (!completedTourSteps.has(i + 1)) {
-      nextIdx = i;
-      break;
-    }
-  }
+  tourProgressEl.textContent = `${completedTourSteps.size}/${tourStepBtns.length}`;
   for (let i = 0; i < tourStepBtns.length; i += 1) {
     const btn = tourStepBtns[i];
     if (!btn) continue;
     const done = completedTourSteps.has(i + 1);
-    btn.setAttribute("data-done", done ? "true" : "false");
-    btn.setAttribute("data-next", i === nextIdx ? "true" : "false");
-    btn.textContent = done ? `${dict.tourSteps[i]} ✓` : dict.tourSteps[i];
+    btn.setAttribute("aria-checked", String(done));
+    setMenuEntryLabel(btn, dict.tourSteps[i]);
   }
 }
 
@@ -2479,43 +2331,70 @@ function renderLocalizedUI() {
 
   renderPresetOptions();
   if (preset) {
-    if (usingStarterDefault && preset.id === "scheme" && !isSourceDirty) {
-      sourceArea.value = getStarterSource(preset);
-      updateLineNumbers();
-    }
     presetDesc.textContent = lang === "en" ? (preset.descEn || "") : (preset.descJa || "");
     renderPresetSnippets(preset);
     cliCodeEl.textContent = preset.cliCommands || "";
-    if (preset.id === "mini_rules") {
-      inputLabel.textContent = dict.rawInputRules;
-    } else if (preset.id === "discount") {
-      inputLabel.textContent = dict.rawInputDiscount;
-    }
+    if (preset.id === "mini_rules") inputLabel.textContent = dict.rawInputRules;
+    else if (preset.id === "discount") inputLabel.textContent = dict.rawInputDiscount;
   }
 
-  toggleLeftBtn.textContent = dict.toggleLeftLabel;
-  toggleRightBtn.textContent = dict.toggleRightLabel;
-  toggleFocusBtn.textContent = panelState.focus ? dict.toggleFocusExit : dict.toggleFocusEnter;
-  valuePillBtn.textContent = dict.valuePill;
-  leftTitleEl.textContent = dict.leftTitle;
-  snippetsTitleEl.textContent = dict.snippetsTitle;
-  limitsTitleEl.textContent = dict.limitsTitle;
+  if (menuTriggers[0]) menuTriggers[0].textContent = dict.menus.mode;
+  if (menuTriggers[1]) menuTriggers[1].textContent = dict.menus.examples;
+  if (menuTriggers[2]) menuTriggers[2].textContent = dict.menus.code;
+  if (menuTriggers[3]) menuTriggers[3].textContent = dict.menus.run;
+  if (menuTriggers[4]) menuTriggers[4].textContent = dict.menus.view;
+  if (menuTriggers[5]) menuTriggers[5].textContent = dict.menus.guide;
+
+  setMenuEntryLabel(modeMenuItems[0], dict.menuItems.modeScheme);
+  setMenuEntryLabel(modeMenuItems[1], dict.menuItems.modeMiniRules);
+  setMenuEntryLabel(modeMenuItems[2], dict.menuItems.modeDiscount);
+  setMenuEntryLabel(restoreCanonicalBtn, dict.menuItems.restoreCanonical);
+  setMenuEntryLabel(miCopySource, dict.menuItems.copySource);
+  setMenuEntryLabel(resetBtn, dict.menuItems.reset);
+  setMenuEntryLabel(shareBtn, dict.menuItems.share);
+  setMenuEntryLabel(miDlTrigger, dict.menuItems.download);
+  setMenuEntryLabel(miDlWasmLink, dict.menuItems.dlWasm);
+  setMenuEntryLabel(miDlWatLink, dict.menuItems.dlWat);
+  setMenuEntryLabel(miOpenCli, dict.menuItems.openCli);
+  setMenuEntryLabel(miRun, dict.menuItems.run);
+  setMenuEntryLabel(miCompile, dict.menuItems.compile);
+  setMenuEntryLabel(miCancel, dict.menuItems.cancel);
+  setMenuEntryLabel(miFuelTrigger, dict.menuItems.fuel);
+  setMenuEntryLabel(miFuelItems[3], dict.menuItems.fuelUnlimited);
+  setMenuEntryLabel(miOpenSettings, dict.menuItems.openSettings);
+  setMenuEntryLabel(miToTrigger, dict.menuItems.timeout);
+  setMenuEntryLabel(miToggleRight, dict.menuItems.toggleRight);
+  setMenuEntryLabel(miViewItems.output, dict.menuItems.viewOutput);
+  setMenuEntryLabel(miViewItems.wat, dict.menuItems.viewWat);
+  setMenuEntryLabel(miViewItems.lir, dict.menuItems.viewLir);
+  setMenuEntryLabel(miViewItems.abi, dict.menuItems.viewAbi);
+  setMenuEntryLabel(miViewItems.info, dict.menuItems.viewInfo);
+  setMenuEntryLabel(miViewItems.bench, dict.menuItems.viewBench);
+
+  if (toggleRightBtn) toggleRightBtn.setAttribute("aria-label", dict.ariaToggleRight);
+  if (rightCloseBtn) rightCloseBtn.setAttribute("aria-label", dict.ariaCloseRight);
+  if (reopenRightBtn) reopenRightBtn.setAttribute("aria-label", dict.ariaOpenRight);
+  if (copySourceBtn) copySourceBtn.setAttribute("aria-label", dict.ariaCopySource);
+
+  settingsTitleEl.textContent = dict.settingsTitle;
+  settingsDoneBtn.textContent = dict.settingsDone;
   fuelLabelEl.textContent = dict.fuelLabel;
   timeoutLabelEl.textContent = dict.timeoutLabel;
-  limitsHelpEl.textContent = dict.limitsHelp;
-  viewOutputBtn.textContent = dict.viewOutput;
-  viewBenchBtn.textContent = dict.viewBench;
 
-  runBtn.textContent = dict.runBtn;
+  if (runLabelEl) runLabelEl.textContent = dict.runBtn;
   compileBtn.textContent = dict.compileBtn;
-  shareBtn.textContent = dict.share;
   if (cancelBtn) cancelBtn.textContent = dict.cancelBtn;
   if (shortcutHintEl) shortcutHintEl.textContent = dict.shortcutHint(isMacOs);
   if (rawInputSummaryEl) rawInputSummaryEl.textContent = dict.rawInputSummary;
   if (infoProtocolTitleEl) infoProtocolTitleEl.textContent = dict.infoProtocolTitle;
   setSourceDirty(isSourceDirty);
-  updateLimitsSummary();
   renderInfoSummary(null);
+  updateContextLabel();
+
+  if (lastCompileNoticeBytes !== null && compileNoticeEl) {
+    compileNoticeEl.textContent = dict.compileNotice(formatBytes(lastCompileNoticeBytes));
+    compileNoticeEl.hidden = false;
+  }
   if (lastShareNoticeKey && shareTextEl) {
     shareNotice.hidden = false;
     shareTextEl.textContent = dict[lastShareNoticeKey] || "";
@@ -2525,25 +2404,19 @@ function renderLocalizedUI() {
   renderTourProgress();
   renderTourCallout();
   renderGuides();
-  renderTryNext(lastHintKey);
 
   benchTitleEl.textContent = dict.benchTitle;
   benchItersLbl.textContent = dict.benchIters;
   benchRunBtn.textContent = dict.benchRun;
   benchSizeLbl.textContent = dict.benchSizeLbl;
   benchTimeLbl.textContent = dict.benchTimeLbl;
-  if (lastBenchResult) {
-    renderBenchmarkResult(lastBenchResult);
-  } else {
-    benchSummaryEl.textContent = dict.benchHint;
-  }
+  if (lastBenchResult) renderBenchmarkResult(lastBenchResult);
+  else benchSummaryEl.textContent = dict.benchHint;
+
   cliTitleEl.textContent = dict.cliTitle;
   copyCliBtn.textContent = dict.copy;
-
-  restoreCanonicalBtn.textContent = dict.restoreCanonical;
   readOnlyPill.textContent = dict.readOnlyPill;
   readOnlyBanner.textContent = dict.readOnlyBanner;
-  copySourceBtn.textContent = dict.copy;
   copyWatBtn.textContent = dict.copy;
   copyLirBtn.textContent = dict.copy;
   copyAbiBtn.textContent = dict.copy;
@@ -2561,11 +2434,10 @@ function renderLocalizedUI() {
   populateWatFuncSelect();
   renderWatView();
   updateCursorAndParens();
+  syncMenuChecks();
   if (lastVerdict) renderVerdictBanner(lastVerdict);
-  if (tipActiveTarget) {
-    const txt = resolveTipText(tipActiveTarget.getAttribute("data-tip-key"));
-    if (tooltipEl) tooltipEl.textContent = txt;
-    echoStatusHint(txt);
+  if (tipActiveTarget && tooltipEl) {
+    tooltipEl.textContent = resolveTipText(tipActiveTarget.getAttribute("data-tip-key"));
   }
 }
 
@@ -2576,11 +2448,12 @@ function applyPresetDefaults(preset) {
   }
   const readOnly = Boolean(preset.readOnlySource);
   lastLiveCogen = null;
+  lastCompileNoticeBytes = null;
+  if (compileNoticeEl) compileNoticeEl.hidden = true;
   revokeLiveBlobUrls();
   compileBtn.hidden = readOnly;
   compileBtn.disabled = readOnly;
-  usingStarterDefault = preset.id === "scheme";
-  sourceArea.value = getStarterSource(preset);
+  sourceArea.value = preset.defaultSource || "";
   sourceArea.readOnly = readOnly;
   readOnlyPill.hidden = !readOnly;
   readOnlyBanner.hidden = !readOnly;
@@ -2601,20 +2474,22 @@ function applyPresetDefaults(preset) {
   if (errorActionsWrap) errorActionsWrap.hidden = true;
   if (progressBanner) progressBanner.hidden = true;
   setSourceDirty(false);
-  setActivePipelineStep("editor");
-  if (viewBenchBtn) viewBenchBtn.hidden = preset.id !== "mini_rules";
-  setRightView("output");
+
+  if (tabBenchBtn) {
+    tabBenchBtn.hidden = preset.id !== "mini_rules";
+    if (preset.id !== "mini_rules" && tabBenchBtn.getAttribute("aria-selected") === "true" && tabOutputBtn) {
+      tabOutputBtn.click();
+    }
+  }
   if (preset.id !== "mini_rules") {
     lastBenchResult = null;
     benchBarsWrap.hidden = true;
     benchParityEl.hidden = true;
   }
-
   if (preset.id === "mini_rules") syncRulesFormFromRaw();
   else if (preset.id === "discount") syncDiscountFormFromRaw();
 
   restoreCanonicalBtn.hidden = true;
-  lastHintKey = preset.id;
   renderVerdictBanner(null);
   renderBoundsTable(null);
   setEnginePill(computeEngineKind(preset));
@@ -2629,7 +2504,7 @@ function runCurrent() {
   if (!preset) return;
   if (!worker) spawnWorker();
   clearPendingTimer();
-  setRightView("output");
+  if (tabOutputBtn) tabOutputBtn.click();
   const reqId = nextReqId;
   nextReqId += 1;
   activeReqId = reqId;
@@ -2650,7 +2525,7 @@ function runCurrent() {
     setStatus("error", "timeout");
     badgeElapsed.textContent = `>${timeoutMs} ms`;
     resultPre.setAttribute("data-state", "error");
-    resultPre.textContent = `Execution terminated after ${timeoutMs} ms (Web Worker restarted safely).`;
+    resultPre.textContent = `Execution terminated after ${timeoutMs} ms.`;
   }, timeoutMs);
 
   worker.postMessage({
@@ -2668,7 +2543,7 @@ function compileCurrent() {
   if (!preset || preset.readOnlySource) return;
   if (!worker) spawnWorker();
   clearPendingTimer();
-  setRightView("output");
+  if (tabOutputBtn) tabOutputBtn.click();
   const reqId = nextReqId;
   nextReqId += 1;
   activeReqId = reqId;
@@ -2689,7 +2564,7 @@ function compileCurrent() {
     setStatus("error", "timeout");
     badgeElapsed.textContent = `>${timeoutMs} ms`;
     resultPre.setAttribute("data-state", "error");
-    resultPre.textContent = `Compilation terminated after ${timeoutMs} ms (Web Worker restarted safely).`;
+    resultPre.textContent = `Compilation terminated after ${timeoutMs} ms.`;
   }, timeoutMs);
 
   worker.postMessage({
@@ -2706,15 +2581,13 @@ function applySnippet(kind) {
   const preset = getCurrentPreset();
   if (!preset) return;
   lastSnippetId = kind;
-  usingStarterDefault = false;
 
   if (preset.id === "scheme") {
     if (kind === "add") {
       sourceArea.value = "(+ 1 1)";
       fuelInput.value = "10000";
     } else if (kind === "fib") {
-      usingStarterDefault = true;
-      sourceArea.value = getStarterSource(preset);
+      sourceArea.value = preset.defaultSource;
       fuelInput.value = "100000";
     } else if (kind === "closure") {
       sourceArea.value = [
@@ -2842,15 +2715,11 @@ function applySnippet(kind) {
     } else if (kind === "loop-fuel") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "200";
-      updateLimitsSummary();
-      flashLimitsJump();
       modeLabel.textContent = t().loopFuelNote;
     } else if (kind === "loop-timeout") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "0";
       timeoutInput.value = "1000";
-      updateLimitsSummary();
-      flashLimitsJump();
       modeLabel.textContent = t().loopFuelNote;
     }
   } else if (preset.id === "mini_rules") {
@@ -2870,21 +2739,16 @@ function applySnippet(kind) {
     syncRulesFormFromRaw();
     updateMiniRulesEngineState(preset);
   } else if (preset.id === "discount") {
-    if (kind === "dc-gold") {
-      inputField.value = "tier=2 amount=1000 payload=proteus-wasm";
-    } else if (kind === "dc-silver") {
-      inputField.value = "tier=1 amount=1000 payload=proteus-wasm";
-    } else if (kind === "dc-regular") {
-      inputField.value = "tier=0 amount=1000 payload=proteus-wasm";
-    }
+    if (kind === "dc-gold") inputField.value = "tier=2 amount=1000 payload=proteus-wasm";
+    else if (kind === "dc-silver") inputField.value = "tier=1 amount=1000 payload=proteus-wasm";
+    else if (kind === "dc-regular") inputField.value = "tier=0 amount=1000 payload=proteus-wasm";
     syncDiscountFormFromRaw();
   }
 
-  syncActiveSnippetMark();
-  updateLimitsSummary();
+  updateContextLabel();
+  syncMenuChecks();
   updateLineNumbers();
   updateCursorAndParens();
-  renderTryNext(kind === "mr-live" ? "mini_rules_edited" : kind);
   runCurrent();
 }
 
@@ -2906,31 +2770,20 @@ function handleTabIndent(event) {
     const lines = val.slice(lineStart, sliceEnd).split("\n");
     let deltaStart = 0;
     let deltaTotal = 0;
-
     const updated = lines.map((ln, idx) => {
       if (event.shiftKey) {
-        if (ln.startsWith("  ")) {
-          if (idx === 0) deltaStart = -2;
-          deltaTotal -= 2;
-          return ln.slice(2);
-        }
-        if (ln.startsWith(" ")) {
-          if (idx === 0) deltaStart = -1;
-          deltaTotal -= 1;
-          return ln.slice(1);
-        }
+        if (ln.startsWith("  ")) { if (idx === 0) deltaStart = -2; deltaTotal -= 2; return ln.slice(2); }
+        if (ln.startsWith(" ")) { if (idx === 0) deltaStart = -1; deltaTotal -= 1; return ln.slice(1); }
         return ln;
       }
       if (idx === 0) deltaStart = 2;
       deltaTotal += 2;
       return "  " + ln;
     });
-
     sourceArea.value = val.slice(0, lineStart) + updated.join("\n") + val.slice(sliceEnd);
     sourceArea.selectionStart = Math.max(lineStart, start + deltaStart);
     sourceArea.selectionEnd = Math.max(sourceArea.selectionStart, end + deltaTotal);
   }
-  usingStarterDefault = false;
   updateLineNumbers();
   updateCursorAndParens();
   setSourceDirty(true);
@@ -2943,6 +2796,7 @@ function runTourStep(step) {
   lastTourStep = step;
   renderTourProgress();
   renderTourCallout();
+  setPanelState({ right: "open" });
   if (step === 1) {
     presetSelect.value = "scheme";
     applyPresetDefaults(getCurrentPreset());
@@ -2956,17 +2810,16 @@ function runTourStep(step) {
     applyPresetDefaults(getCurrentPreset());
     inputField.value = "503 250 443 1";
     syncRulesFormFromRaw();
+    if (tabBenchBtn) tabBenchBtn.click();
     runTowerBenchmark();
   } else if (step === 4) {
     presetSelect.value = "discount";
     applyPresetDefaults(getCurrentPreset());
-    const abiTab = document.getElementById("pg-tab-abi");
-    if (abiTab) abiTab.click();
+    if (tabAbiBtn) tabAbiBtn.click();
     runCurrent();
   } else if (step === 5) {
     presetSelect.value = "scheme";
     applyPresetDefaults(getCurrentPreset());
-    usingStarterDefault = false;
     sourceArea.value = [
       "(define (make-adder k)",
       "  (lambda (x) (+ k x)))",
@@ -2975,19 +2828,21 @@ function runTourStep(step) {
       "(add10 32)",
     ].join("\n");
     lastSnippetId = "closure";
-    syncActiveSnippetMark();
+    updateContextLabel();
+    syncMenuChecks();
     updateLineNumbers();
     updateCursorAndParens();
-    renderTryNext("closure");
-    const watTab = document.getElementById("pg-tab-wat");
-    if (watTab) watTab.click();
+    if (tabWatBtn) tabWatBtn.click();
     compileCurrent();
   }
 }
 
 async function init() {
   applyPanelState();
+  setupMenuBar();
   setupPortalTooltips();
+  bindDialogBackdropClose(settingsDialog);
+  bindDialogBackdropClose(cliDialog);
   spawnWorker();
   const resp = await fetch("./playground-assets/manifest.json");
   if (!resp.ok) {
@@ -3005,10 +2860,7 @@ async function init() {
     const preset = getCurrentPreset();
     if (preset) {
       applyPresetDefaults(preset);
-      if (!preset.readOnlySource) {
-        usingStarterDefault = false;
-        sourceArea.value = shared.source;
-      }
+      if (!preset.readOnlySource) sourceArea.value = shared.source;
       inputField.value = shared.input;
       fuelInput.value = String(shared.fuel);
       timeoutInput.value = String(Math.min(2000, parseInt(timeoutInput.value, 10) || 2000));
@@ -3018,12 +2870,10 @@ async function init() {
       } else if (preset.id === "discount") {
         syncDiscountFormFromRaw();
       }
-      lastShareNoticeKey = shared.clamped ? "shareFuelClamped" : "shareLoaded";
-      if (shareTextEl) shareTextEl.textContent = t()[lastShareNoticeKey];
-      shareNotice.hidden = false;
-      updateLimitsSummary();
+      showShareNotice(shared.clamped ? "shareFuelClamped" : "shareLoaded");
       updateLineNumbers();
       updateCursorAndParens();
+      syncMenuChecks();
       runCurrent();
       return;
     }
@@ -3038,87 +2888,76 @@ async function init() {
 /* --- Event Bindings --- */
 document.addEventListener("proteus:langchange", renderLocalizedUI);
 
-if (toggleLeftBtn) {
-  toggleLeftBtn.addEventListener("click", () => {
-    setPanelState({ left: panelState.left === "open" ? "closed" : "open" });
-  });
-}
-if (leftCloseBtn) {
-  leftCloseBtn.addEventListener("click", () => setPanelState({ left: "closed" }));
-}
-if (toggleRightBtn) {
-  toggleRightBtn.addEventListener("click", () => {
-    setPanelState({ right: panelState.right === "open" ? "closed" : "open" });
-  });
-}
-if (rightCloseBtn) {
-  rightCloseBtn.addEventListener("click", () => setPanelState({ right: "closed" }));
-}
-if (toggleTopBtn) {
-  toggleTopBtn.addEventListener("click", () => {
-    setPanelState({ top: panelState.top === "expanded" ? "collapsed" : "expanded" });
-  });
-}
-if (toggleFocusBtn) {
-  toggleFocusBtn.addEventListener("click", toggleFocusMode);
-}
-if (drawerBackdropEl) {
-  drawerBackdropEl.addEventListener("click", () => setPanelState({ left: "closed" }));
-}
-
-if (valuePillBtn) {
-  valuePillBtn.addEventListener("click", () => {
-    setPanelState({ right: "open" });
-    const infoTab = document.getElementById("pg-tab-info");
-    if (infoTab) infoTab.click();
+if (toggleRightBtn) toggleRightBtn.addEventListener("click", toggleRightPanel);
+if (rightCloseBtn) rightCloseBtn.addEventListener("click", toggleRightPanel);
+if (reopenRightBtn) reopenRightBtn.addEventListener("click", () => setPanelState({ right: "open" }));
+if (miToggleRight) {
+  miToggleRight.addEventListener("click", () => {
+    closeAllMenus(false);
+    toggleRightPanel();
   });
 }
 
-if (tourLaunchBtn) {
-  tourLaunchBtn.addEventListener("click", () => {
-    setPanelState({ left: "open" });
-    if (tourDetails) tourDetails.open = true;
-    renderTourProgress();
-    if (tourDetails) tourDetails.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  });
-}
-
-if (splitToggleBtn && rightPanelEl) {
-  splitToggleBtn.addEventListener("click", () => {
-    rightSplitIndex = (rightSplitIndex + 1) % RIGHT_SPLITS.length;
-    rightPanelEl.setAttribute("data-right-split", RIGHT_SPLITS[rightSplitIndex]);
-  });
-}
-
-if (viewOutputBtn) viewOutputBtn.addEventListener("click", () => setRightView("output"));
-if (viewBenchBtn) {
-  viewBenchBtn.addEventListener("click", () => {
-    setRightView("bench");
-    if (!lastBenchResult) runTowerBenchmark();
-  });
-}
-
-if (limitsJumpBtn) {
-  limitsJumpBtn.addEventListener("click", () => {
-    setPanelState({ left: "open" });
-    if (fuelInput) {
-      fuelInput.focus();
-      fuelInput.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  });
-}
-
-for (let i = 0; i < fuelPresetBtns.length; i += 1) {
-  const btn = fuelPresetBtns[i];
-  if (!btn) continue;
+Object.keys(tabBtns).forEach((key) => {
+  const btn = tabBtns[key];
+  if (!btn) return;
   btn.addEventListener("click", () => {
-    const val = btn.getAttribute("data-fuel");
-    if (val !== null) {
-      fuelInput.value = val;
-      updateLimitsSummary();
-    }
+    activeRightTabKey = key;
+    syncMenuChecks();
+    if (key === "bench" && !lastBenchResult) runTowerBenchmark();
+  });
+});
+
+Object.keys(miViewItems).forEach((key) => {
+  const item = miViewItems[key];
+  if (!item) return;
+  item.addEventListener("click", () => {
+    closeAllMenus(false);
+    setPanelState({ right: "open" });
+    const btn = tabBtns[key];
+    if (btn && !btn.hidden) btn.click();
+  });
+});
+
+if (miRun) miRun.addEventListener("click", () => { closeAllMenus(false); runCurrent(); });
+if (miCompile) miCompile.addEventListener("click", () => { closeAllMenus(false); compileCurrent(); });
+if (miCancel) miCancel.addEventListener("click", () => { closeAllMenus(false); cancelCurrent(); });
+
+for (let i = 0; i < miFuelItems.length; i += 1) {
+  const item = miFuelItems[i];
+  if (!item) continue;
+  item.addEventListener("click", () => {
+    const val = item.getAttribute("data-fuel");
+    if (val !== null) fuelInput.value = val;
+    closeAllMenus(false);
+    syncMenuChecks();
   });
 }
+
+for (let i = 0; i < miToItems.length; i += 1) {
+  const item = miToItems[i];
+  if (!item) continue;
+  item.addEventListener("click", () => {
+    const val = item.getAttribute("data-timeout");
+    if (val !== null) timeoutInput.value = val;
+    closeAllMenus(false);
+    syncMenuChecks();
+  });
+}
+
+if (miOpenSettings) miOpenSettings.addEventListener("click", () => openModalDialog(settingsDialog));
+if (settingsCloseBtn) settingsCloseBtn.addEventListener("click", () => closeModalDialog(settingsDialog));
+if (settingsDoneBtn) settingsDoneBtn.addEventListener("click", () => { syncMenuChecks(); closeModalDialog(settingsDialog); });
+
+if (miOpenCli) miOpenCli.addEventListener("click", () => openModalDialog(cliDialog));
+if (cliCloseBtn) cliCloseBtn.addEventListener("click", () => closeModalDialog(cliDialog));
+
+if (miCopySource) miCopySource.addEventListener("click", () => { closeAllMenus(false); copySourceText(); });
+if (miDlWasmLink) miDlWasmLink.addEventListener("click", () => closeAllMenus(false));
+if (miDlWatLink) miDlWatLink.addEventListener("click", () => closeAllMenus(false));
+
+if (fuelInput) fuelInput.addEventListener("input", syncMenuChecks);
+if (timeoutInput) timeoutInput.addEventListener("input", syncMenuChecks);
 
 if (shareDismissBtn) {
   shareDismissBtn.addEventListener("click", () => {
@@ -3127,54 +2966,34 @@ if (shareDismissBtn) {
   });
 }
 
-if (guideWatCtaBtn) {
-  guideWatCtaBtn.addEventListener("click", compileCurrent);
+if (tourCalloutCloseBtn) {
+  tourCalloutCloseBtn.addEventListener("click", () => {
+    lastTourStep = 0;
+    tourCalloutEl.hidden = true;
+  });
 }
 
-/* Global Non-Colliding IDE Shortcuts & Esc Priority */
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (tooltipEl && !tooltipEl.hidden) {
       tipSuppressedTarget = tipActiveTarget;
       hidePortalTooltip();
-      echoStatusHint("");
       return;
     }
-    if (window.innerWidth <= 1024 && panelState.left === "open") {
-      setPanelState({ left: "closed" });
+    if (openMenuTrigger) {
+      closeAllMenus(true);
       return;
-    }
-    if (panelState.focus && document.activeElement !== sourceArea) {
-      toggleFocusMode();
     }
     return;
   }
-
   const active = document.activeElement;
-  if (active && (active.tagName === "INPUT" || active.tagName === "SELECT")) {
-    return;
-  }
+  if (active && (active.tagName === "INPUT" || active.tagName === "SELECT")) return;
   const mod = event.ctrlKey || event.metaKey;
   if (!mod) return;
   const key = event.key.toLowerCase();
-  if (!event.altKey && !event.shiftKey && key === "b") {
+  if (event.altKey && key === "j") {
     event.preventDefault();
-    setPanelState({ left: panelState.left === "open" ? "closed" : "open" });
-  } else if (event.altKey && key === "j") {
-    event.preventDefault();
-    setPanelState({ right: panelState.right === "open" ? "closed" : "open" });
-  } else if (event.altKey && key === "t") {
-    event.preventDefault();
-    setPanelState({ top: panelState.top === "expanded" ? "collapsed" : "expanded" });
-  } else if (event.altKey && key === "z") {
-    event.preventDefault();
-    toggleFocusMode();
-  }
-});
-
-window.addEventListener("resize", () => {
-  if (drawerBackdropEl) {
-    drawerBackdropEl.hidden = !(window.innerWidth <= 1024 && panelState.left === "open");
+    toggleRightPanel();
   }
 });
 
@@ -3192,17 +3011,18 @@ if (cancelBtn) cancelBtn.addEventListener("click", cancelCurrent);
 if (recoverFuelBtn) {
   recoverFuelBtn.addEventListener("click", () => {
     fuelInput.value = String(SHARE_MAX_FUEL);
-    updateLimitsSummary();
+    syncMenuChecks();
     if (errorActionsWrap) errorActionsWrap.hidden = true;
     runCurrent();
   });
 }
 
-for (let i = 0; i < modeTabBtns.length; i += 1) {
-  const btn = modeTabBtns[i];
-  if (!btn) continue;
-  btn.addEventListener("click", () => {
-    const pid = btn.getAttribute("data-preset");
+for (let i = 0; i < modeMenuItems.length; i += 1) {
+  const item = modeMenuItems[i];
+  if (!item) continue;
+  item.addEventListener("click", () => {
+    const pid = item.getAttribute("data-preset");
+    closeAllMenus(false);
     if (!pid || presetSelect.value === pid) return;
     presetSelect.value = pid;
     const preset = getCurrentPreset();
@@ -3213,17 +3033,11 @@ for (let i = 0; i < modeTabBtns.length; i += 1) {
   });
 }
 
-fuelInput.addEventListener("input", updateLimitsSummary);
-fuelInput.addEventListener("change", updateLimitsSummary);
-timeoutInput.addEventListener("input", updateLimitsSummary);
-timeoutInput.addEventListener("change", updateLimitsSummary);
 parenStatusEl.addEventListener("click", () => {
   if (lastParenErrorLine <= 0) return;
   const lines = sourceArea.value.split("\n");
   let offset = 0;
-  for (let i = 0; i < Math.min(lastParenErrorLine - 1, lines.length); i += 1) {
-    offset += lines[i].length + 1;
-  }
+  for (let i = 0; i < Math.min(lastParenErrorLine - 1, lines.length); i += 1) offset += lines[i].length + 1;
   sourceArea.focus();
   sourceArea.selectionStart = offset;
   sourceArea.selectionEnd = offset;
@@ -3231,6 +3045,7 @@ parenStatusEl.addEventListener("click", () => {
 });
 
 resetBtn.addEventListener("click", () => {
+  closeAllMenus(false);
   const preset = getCurrentPreset();
   if (preset) {
     applyPresetDefaults(preset);
@@ -3242,6 +3057,7 @@ resetBtn.addEventListener("click", () => {
 });
 
 restoreCanonicalBtn.addEventListener("click", () => {
+  closeAllMenus(false);
   const preset = getCurrentPreset();
   if (preset && preset.id === "mini_rules") {
     sourceArea.value = preset.canonicalSource || "";
@@ -3254,9 +3070,7 @@ restoreCanonicalBtn.addEventListener("click", () => {
 
 sourceArea.addEventListener("input", () => {
   lastLiveCogen = null;
-  usingStarterDefault = false;
   setSourceDirty(true);
-  setActivePipelineStep("editor");
   updateLineNumbers();
   updateCursorAndParens();
   updateMiniRulesEngineState(getCurrentPreset());
@@ -3284,38 +3098,16 @@ sourceArea.addEventListener("keydown", (event) => {
 
 const ruleFields = [ruleStatusEl, ruleLatencyEl, rulePortEl, ruleExtEl];
 for (let i = 0; i < ruleFields.length; i += 1) {
-  ruleFields[i].addEventListener("change", () => {
-    syncRawFromRulesForm();
-    scheduleStructuredAutoRun();
-  });
-  ruleFields[i].addEventListener("input", () => {
-    syncRawFromRulesForm();
-    scheduleStructuredAutoRun();
-  });
-  ruleFields[i].addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      syncRawFromRulesForm();
-      runCurrent();
-    }
-  });
+  ruleFields[i].addEventListener("change", () => { syncRawFromRulesForm(); scheduleStructuredAutoRun(); });
+  ruleFields[i].addEventListener("input", () => { syncRawFromRulesForm(); scheduleStructuredAutoRun(); });
+  ruleFields[i].addEventListener("keydown", (e) => { if (e.key === "Enter") { syncRawFromRulesForm(); runCurrent(); } });
 }
 
 const dcFields = [dcTierEl, dcAmountEl, dcPayloadEl];
 for (let i = 0; i < dcFields.length; i += 1) {
-  dcFields[i].addEventListener("change", () => {
-    syncRawFromDiscountForm();
-    scheduleStructuredAutoRun();
-  });
-  dcFields[i].addEventListener("input", () => {
-    syncRawFromDiscountForm();
-    scheduleStructuredAutoRun();
-  });
-  dcFields[i].addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      syncRawFromDiscountForm();
-      runCurrent();
-    }
-  });
+  dcFields[i].addEventListener("change", () => { syncRawFromDiscountForm(); scheduleStructuredAutoRun(); });
+  dcFields[i].addEventListener("input", () => { syncRawFromDiscountForm(); scheduleStructuredAutoRun(); });
+  dcFields[i].addEventListener("keydown", (e) => { if (e.key === "Enter") { syncRawFromDiscountForm(); runCurrent(); } });
 }
 
 inputField.addEventListener("input", () => {
@@ -3325,10 +3117,7 @@ inputField.addEventListener("input", () => {
   else if (preset.id === "discount") syncDiscountFormFromRaw();
 });
 
-watFuncSelect.addEventListener("change", () => {
-  watFilterInput.value = "";
-  renderWatView();
-});
+watFuncSelect.addEventListener("change", () => { watFilterInput.value = ""; renderWatView(); });
 watFilterInput.addEventListener("input", renderWatView);
 watToggleFullBtn.addEventListener("click", () => {
   watShowFull = !watShowFull;
@@ -3338,7 +3127,7 @@ watToggleFullBtn.addEventListener("click", () => {
   renderWatView();
 });
 
-copySourceBtn.addEventListener("click", () => copyToClipboard(sourceArea.value, copySourceBtn));
+copySourceBtn.addEventListener("click", copySourceText);
 copyWatBtn.addEventListener("click", () => copyToClipboard(currentWatLines.join("\n"), copyWatBtn));
 copyLirBtn.addEventListener("click", () => copyToClipboard(lirPre.textContent, copyLirBtn));
 copyAbiBtn.addEventListener("click", () => copyToClipboard(currentAbiText, copyAbiBtn));
@@ -3346,76 +3135,24 @@ copyCliBtn.addEventListener("click", () => copyToClipboard(cliCodeEl.textContent
 benchRunBtn.addEventListener("click", runTowerBenchmark);
 
 shareBtn.addEventListener("click", () => {
+  closeAllMenus(false);
   const encoded = encodeShareState();
   if (!encoded) return;
   window.history.replaceState(null, "", `#${encoded}`);
   const url = window.location.href;
-  const orig = t().share;
   if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     navigator.clipboard.writeText(url).then(
-      () => {
-        shareBtn.textContent = t().shareCopied;
-        window.setTimeout(() => {
-          shareBtn.textContent = t().share;
-        }, 1800);
-      },
-      () => {
-        shareBtn.textContent = t().copyUnavailable;
-        window.setTimeout(() => {
-          shareBtn.textContent = orig;
-        }, 1800);
-      }
+      () => showShareNotice("shareCopiedToast"),
+      () => {}
     );
   }
 });
 
-/* 3-Stage Aha! Relay CTA */
-tryCtaBtn.addEventListener("click", () => {
-  if (lastCtaAction === "compile") {
-    compileCurrent();
-  } else if (lastCtaAction === "bench") {
-    presetSelect.value = "mini_rules";
-    applyPresetDefaults(getCurrentPreset());
-    inputField.value = "503 250 443 1";
-    syncRulesFormFromRaw();
-    runTowerBenchmark();
-  } else if (lastCtaAction === "standalone") {
-    presetSelect.value = "discount";
-    applyPresetDefaults(getCurrentPreset());
-    const abiTab = document.getElementById("pg-tab-abi");
-    if (abiTab) abiTab.click();
-    runCurrent();
-  }
-});
-
 for (let i = 0; i < tourStepBtns.length; i += 1) {
-  const btn = tourStepBtns[i];
   const stepNum = i + 1;
-  btn.addEventListener("click", () => runTourStep(stepNum));
-}
-
-const pipeBtns = document.querySelectorAll(".pg-pipe-btn[data-pipe-target]");
-for (let i = 0; i < pipeBtns.length; i += 1) {
-  pipeBtns[i].addEventListener("click", () => {
-    const target = pipeBtns[i].getAttribute("data-pipe-target");
-    if (target) setActivePipelineStep(target);
-    if (target === "editor") {
-      sourceArea.focus();
-    } else if (target) {
-      setPanelState({ right: "open" });
-      const tab = document.getElementById(target);
-      if (tab) {
-        tab.click();
-        tab.focus();
-      }
-    }
-  });
-}
-
-const previewTabs = document.querySelectorAll(".pg-tabs [role='tab']");
-for (let i = 0; i < previewTabs.length; i += 1) {
-  previewTabs[i].addEventListener("click", () => {
-    setActivePipelineStep(previewTabs[i].id);
+  tourStepBtns[i].addEventListener("click", () => {
+    closeAllMenus(false);
+    runTourStep(stepNum);
   });
 }
 
