@@ -14,41 +14,14 @@
 (define (%vm-eval-forms-incremental forms glob-env fuel verify-only?)
   (let ((flat (%vm-flatten-top-begins forms)))
     (if (not verify-only?)
-        (begin
-          (%eval-set-foreign-apply-hook!
-           (lambda (proc args)
-             (if (vm-closure? proc)
-                 (vm-apply-closure proc args glob-env (cons fuel '()))
-                 (error "proteus-vm: not a procedure" proc))))
-          (%eval-set-foreign-export-arg-hook!
-           (lambda (proc val)
-             (%vm-export-arg-for-proc proc val glob-env (cons fuel '()))))
-          (%eval-set-library-finalize-hook! vm-bind-env-closures!)
-          (let ((lcache (ubc-get-lib-cache-dir)))
-            (if lcache
-                (%eval-set-library-cache-hooks! (ubc-make-lib-cache-hooks lcache fuel))
-                (%eval-set-library-cache-hooks! #f)))
-          (%eval-set-library-body-eval-hook!
-           (lambda (lib-forms lib-env)
-             (let loop ((fs (%vm-flatten-top-begins lib-forms)) (last-v (if #f #f)))
-               (if (null? fs)
-                   last-v
-                   (let ((f (car fs)))
-                     (if (%vm-uses-dynamic-macro? f lib-env)
-                         (loop (cdr fs) (%eval-core f '() lib-env))
-                         (let ((c (guard (cex (else (list '%vm-lib-fallback cex)))
-                                    (list '%vm-lib-compiled (vm-compile-form f lib-env)))))
-                           (let ((v (if (eq? (car c) '%vm-lib-compiled)
-                                        (vm-run (cadr c) lib-env fuel)
-                                        (%eval-core f '() lib-env))))
-                             (loop (cdr fs) v)))))))))))
+        (let ((lcache (ubc-get-lib-cache-dir)))
+          (%vm-install-eval-hooks!
+           glob-env
+           fuel
+           (if lcache (ubc-make-lib-cache-hooks lcache fuel) #f))))
     (let ((res
            (guard (ex (else
-                       (%eval-set-library-cache-hooks! #f)
-                       (%eval-set-library-finalize-hook! #f)
-                       (%eval-set-library-body-eval-hook! #f)
-                       (%eval-set-foreign-export-arg-hook! #f)
-(%eval-set-foreign-apply-hook! #f)
+                       (%vm-clear-eval-hooks!)
                        (raise ex)))
              (let loop ((fs flat) (last-res (if #f #f)))
                (if (null? fs)
@@ -60,19 +33,8 @@
                          (if verify-only?
                              (let ((proto (vm-compile-form f glob-env)))
                                (loop (cdr fs) 'VERIFIED))
-                             (if (%vm-uses-dynamic-macro? f glob-env)
-                                 (loop (cdr fs) (eval f glob-env))
-                                 (let ((compiled (guard (ex (else (list '%vm-compile-fallback ex)))
-                                                   (list '%vm-compiled (vm-compile-form f glob-env)))))
-                                   (let ((v (if (eq? (car compiled) '%vm-compiled)
-                                                (vm-run (cadr compiled) glob-env fuel)
-                                                (eval f glob-env))))
-                                     (loop (cdr fs) v))))))))))))
-      (%eval-set-library-cache-hooks! #f)
-      (%eval-set-library-finalize-hook! #f)
-      (%eval-set-library-body-eval-hook! #f)
-      (%eval-set-foreign-export-arg-hook! #f)
-(%eval-set-foreign-apply-hook! #f)
+                             (loop (cdr fs) (%vm-eval-form-with-fallback f glob-env fuel))))))))))
+      (%vm-clear-eval-hooks!)
       res)))
 
 (define (vm-main)

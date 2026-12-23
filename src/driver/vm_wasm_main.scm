@@ -120,13 +120,6 @@
     (%r7rs-env-define! env 'fold-left fold-left)
     env))
 
-(define (%vm-wasm-clear-hooks!)
-  (%eval-set-library-cache-hooks! #f)
-  (%eval-set-library-finalize-hook! #f)
-  (%eval-set-library-body-eval-hook! #f)
-  (%eval-set-foreign-export-arg-hook! #f)
-  (%eval-set-foreign-apply-hook! #f))
-
 (define (%vm-wasm-define-library! lib-name decls fuel)
   (if (not (and (pair? lib-name) (list? lib-name)))
       (error "define-library: invalid library name" lib-name))
@@ -180,49 +173,19 @@
             (else
              (let ((cur-vals
                     (call-with-values
-                      (lambda ()
-                        (if (%vm-uses-dynamic-macro? f env)
-                            (eval f env)
-                            (let ((compiled (guard (ex (else (list '%vm-compile-fallback ex)))
-                                              (list '%vm-compiled (vm-compile-form f env)))))
-                              (if (eq? (car compiled) '%vm-compiled)
-                                  (vm-run (cadr compiled) env fuel)
-                                  (eval f env)))))
+                      (lambda () (%vm-eval-form-with-fallback f env fuel))
                       (lambda vs vs))))
                (loop (cdr fs) cur-vals))))))))
 
 (define (%vm-wasm-eval-forms forms glob-env fuel)
   (let ((flat (%vm-flatten-top-begins forms)))
-    (%eval-set-foreign-apply-hook!
-     (lambda (proc args)
-       (if (vm-closure? proc)
-           (vm-apply-closure proc args glob-env (cons fuel '()))
-           (error "proteus-vm: not a procedure" proc))))
-    (%eval-set-foreign-export-arg-hook!
-     (lambda (proc val)
-       (%vm-export-arg-for-proc proc val glob-env (cons fuel '()))))
-    (%eval-set-library-finalize-hook! vm-bind-env-closures!)
-    (%eval-set-library-cache-hooks! #f)
-    (%eval-set-library-body-eval-hook!
-     (lambda (lib-forms lib-env)
-       (let loop ((fs (%vm-flatten-top-begins lib-forms)) (last-v (if #f #f)))
-         (if (null? fs)
-             last-v
-             (let ((f (car fs)))
-               (if (%vm-uses-dynamic-macro? f lib-env)
-                   (loop (cdr fs) (%eval-core f '() lib-env))
-                   (let ((c (guard (cex (else (list '%vm-lib-fallback cex)))
-                              (list '%vm-lib-compiled (vm-compile-form f lib-env)))))
-                     (let ((v (if (eq? (car c) '%vm-lib-compiled)
-                                  (vm-run (cadr c) lib-env fuel)
-                                  (%eval-core f '() lib-env))))
-                       (loop (cdr fs) v)))))))))
+    (%vm-install-eval-hooks! glob-env fuel #f)
     (let ((vals
            (guard (ex (else
-                       (%vm-wasm-clear-hooks!)
+                       (%vm-clear-eval-hooks!)
                        (raise ex)))
              (%vm-wasm-eval-body flat glob-env fuel))))
-      (%vm-wasm-clear-hooks!)
+      (%vm-clear-eval-hooks!)
       vals)))
 
 (define (vm-wasm-main)
