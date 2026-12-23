@@ -388,12 +388,12 @@
 
 (define generic-storage-class
   (make-storage-class
-   vector-ref
-   vector-set!
+   (lambda (v i) (vector-ref v i))
+   (lambda (v i x) (vector-set! v i x))
    (lambda (x) #t)
-   make-vector
+   (lambda (n init) (make-vector n init))
    %arr-generic-copier
-   vector-length
+   (lambda (v) (vector-length v))
    #f))
 
 (define (%arr-make-u8-copier to at from start end)
@@ -401,12 +401,12 @@
 
 (define u8-storage-class
   (make-storage-class
-   bytevector-u8-ref
-   bytevector-u8-set!
+   (lambda (bv i) (bytevector-u8-ref bv i))
+   (lambda (bv i x) (bytevector-u8-set! bv i x))
    (lambda (x) (and (integer? x) (exact? x) (>= x 0) (<= x 255)))
-   make-bytevector
+   (lambda (n init) (make-bytevector n init))
    %arr-make-u8-copier
-   bytevector-length
+   (lambda (bv) (bytevector-length bv))
    0))
 
 ;;; -----------------------------------------------------------------------
