@@ -388,7 +388,7 @@ R7RS-large の Orange Docket および Hypnos Docket で審議・策定が進め
 | 仕様番号 / SRFI | 名称・対象機能 | ステータス | 内部実装ファイル | 備考・技術仕様 |
 | :--- | :--- | :---: | :--- | :--- |
 | **SRFI 48** | Intermediate Format Strings (中級フォーマット: `format`) | **◎** | [lib/format.scm](../lib/core/format.scm)<br>[lib/srfi/48.sld](../lib/srfi/48.sld)<br>[lib/scheme/format.sld](../lib/scheme/format.sld) | `~a`, `~s`, `~%`, `~d`, `~x`, `~o`, `~b`, `~c`, `~w`, `~y`, `~?`, `~F`, `~t`, `~&`, `~_`, `~h` 中級書式指定子完備 ([Issue #864](issues/closed/0500-0999/864-implement-srfi-48-intermediate-format-strings.md)) |
-| **SRFI 166** | Monadic / Combinator Formatting | **×** | - | 高機能コンビネータ書式化出力エンジン（未実装） |
+| **SRFI 166** | Monadic / Combinator Formatting | **◎** | `(srfi 166)` | SRFI 159 SSOT 再輸出＋SRFI 166 拡張（`lib/core/show_srfi166.scm`, `lib/srfi/166.sld`, `lib/srfi/166/{base,color,columnar,unicode,pretty,show}.sld`, `tests/srfi/test_srfi_166.scm` 28/28 PASS across 4 modes） |
 | **SRFI 175** | ASCII Character Library | **◎** | [lib/char.scm](../lib/core/char.scm) | ASCII コードポイント検査・分類述語群完備 ([Issue #612](issues/closed/0500-0999/612-implement-r7rs-char-ascii-predicates-and-conversions.md)) |
 | **SRFI 178** | Bitvectors (ビットベクタ) | **×** | - | 1 ビット単位の論理配列型およびビットフィールド走査演算（未実装） |
 | **SRFI 180** | JSON (JSON パース・シリアライズ) | **◎** | [lib/json.scm](../lib/core/json.scm)<br>[lib/srfi/180.sld](../lib/srfi/180.sld)<br>[lib/scheme/json.sld](../lib/scheme/json.sld) | RFC 8259 準拠 JSON パーサ・ジェネレータ・シリアライザ完備 ([Issue #862](issues/closed/0500-0999/862-implement-srfi-180-json-parser-and-serializer.md)) |
