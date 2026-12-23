@@ -128,19 +128,8 @@
                     (write-char ch out)
                     (loop next)))))))))
 
-(define (%wc-starts-with? s prefix)
-  (let ((sn (string-length s))
-        (pn (string-length prefix)))
-    (if (< sn pn)
-        #f
-        (let loop ((i 0))
-          (cond
-            ((>= i pn) #t)
-            ((not (char=? (string-ref s i) (string-ref prefix i))) #f)
-            (else (loop (+ i 1))))))))
-
 (define (%wc-parse-header raw)
-  (if (not (%wc-starts-with? raw "#!mode="))
+  (if (not (string-starts-with? raw "#!mode="))
       (cons 'scheme raw)
       (let* ((len (string-length raw))
              (nl (let find ((i 7))

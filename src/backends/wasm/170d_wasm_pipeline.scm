@@ -19,17 +19,6 @@
   (let ((hit (assq key opts)))
     (if hit (cdr hit) default-val)))
 
-(define (%wp-starts-with? s prefix)
-  (let ((sn (string-length s))
-        (pn (string-length prefix)))
-    (if (< sn pn)
-        #f
-        (let loop ((i 0))
-          (cond
-            ((>= i pn) #t)
-            ((not (char=? (string-ref s i) (string-ref prefix i))) #f)
-            (else (loop (+ i 1))))))))
-
 (define (%wp-validate-host-mode! mode)
   (if (or (eq? mode 'wasm-js) (eq? mode 'standalone))
       mode
@@ -113,8 +102,8 @@
                                    (kind (bytevector-u8-ref obj-bv p2))
                                    (p3 (+ p2 1))
                                    (rt-only?
-                                    (or (%wp-starts-with? fname "__proteus_rt_")
-                                        (%wp-starts-with? fname "__proteus_slow_")
+                                    (or (string-starts-with? fname "__proteus_rt_")
+                                        (string-starts-with? fname "__proteus_slow_")
                                         (string=? fname "proteus_fn_gc_reclaim_if_over_excl"))))
                               (if (not rt-only?)
                                   #t
