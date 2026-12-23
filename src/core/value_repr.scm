@@ -231,7 +231,10 @@
           (:char-mask     255)
           (:symbol-shift  6)
           (:symbol-tag    2)
-          (:symbol-mask   255))
+          (:symbol-mask   255)
+          (:keyword-shift 6)
+          (:keyword-tag   10)
+          (:keyword-mask  255))
         (:pointer
           (:align 8)
           (:tag-bits 0)
@@ -575,6 +578,21 @@
   (case-lambda
     (() (value-repr-prop (current-value-repr) 'immediates ':symbol-mask 255))
     ((opt-repr) (value-repr-prop (get-value-repr opt-repr) 'immediates ':symbol-mask 255))))
+
+(define repr-keyword-shift
+  (case-lambda
+    (() (value-repr-prop (current-value-repr) 'immediates ':keyword-shift 6))
+    ((opt-repr) (value-repr-prop (get-value-repr opt-repr) 'immediates ':keyword-shift 6))))
+
+(define repr-keyword-tag
+  (case-lambda
+    (() (value-repr-prop (current-value-repr) 'immediates ':keyword-tag 10))
+    ((opt-repr) (value-repr-prop (get-value-repr opt-repr) 'immediates ':keyword-tag 10))))
+
+(define repr-keyword-mask
+  (case-lambda
+    (() (value-repr-prop (current-value-repr) 'immediates ':keyword-mask 255))
+    ((opt-repr) (value-repr-prop (get-value-repr opt-repr) 'immediates ':keyword-mask 255))))
 
 (define (repr-encode-immediate-with expr r)
   (cond
@@ -970,6 +988,12 @@
                                     (value-repr-prop r 'fixnum ':shift 2)))
                       (sym-id (repr-arithmetic-shift val (- sym-shift))))
                  (string-append "#<symbol-" (number->string sym-id) ">")))
+              ((= (ctfe-bitwise-and val (value-repr-prop r 'immediates ':keyword-mask 255))
+                  (value-repr-prop r 'immediates ':keyword-tag 10))
+               (let* ((kw-shift (+ (value-repr-prop r 'immediates ':keyword-shift 6)
+                                   (value-repr-prop r 'fixnum ':shift 2)))
+                      (kw-id (repr-arithmetic-shift val (- kw-shift))))
+                 (string-append "#<keyword-" (number->string kw-id) ">")))
               (else
                (let ((ptag (ctfe-bitwise-and val ptr-mask))
                      (untagged (repr-untag-pointer-with val r)))
@@ -992,6 +1016,9 @@
          (ptr-mask (value-repr-prop r 'pointer ':tag-mask 7))
          (sym-shift (value-repr-prop r 'immediates ':symbol-full-shift
                                      (+ (value-repr-prop r 'immediates ':symbol-shift 6)
+                                        fx-shift)))
+         (kw-shift  (value-repr-prop r 'immediates ':keyword-full-shift
+                                     (+ (value-repr-prop r 'immediates ':keyword-shift 6)
                                         fx-shift))))
     (list
       (cons '*fixnum-mask*     fx-mask)
@@ -1011,6 +1038,9 @@
       (cons '*symbol-mask*     (value-repr-prop r 'immediates ':symbol-mask 255))
       (cons '*symbol-tag*      (value-repr-prop r 'immediates ':symbol-tag 2))
       (cons '*symbol-shift*    sym-shift)
+      (cons '*keyword-mask*    (value-repr-prop r 'immediates ':keyword-mask 255))
+      (cons '*keyword-tag*     (value-repr-prop r 'immediates ':keyword-tag 10))
+      (cons '*keyword-shift*   kw-shift)
       (cons '*bool-false*      (value-repr-prop r 'immediates ':boolean-false 47))
       (cons '*bool-true*       (value-repr-prop r 'immediates ':boolean-true 111))
       (cons '*empty-list*      (value-repr-prop r 'immediates ':null 63))

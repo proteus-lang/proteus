@@ -22,7 +22,11 @@
        (or (and (eq? (car name) 'scheme)
                 (memq (cadr name) '(base write read time file process-context cxr inexact complex char lazy case-lambda eval repl r5rs load)))
            (and (eq? (car name) 'proteus)
-                (memq (cadr name) '(base core native proof))))))
+                (memq (cadr name) '(base core native proof)))
+           (and (eq? (car name) 'srfi)
+                (pair? (cdr name))
+                (null? (cddr name))
+                (memq (cadr name) '(88 89))))))
 
 ;;; Libraries whose core implementations are already baked into proteus_stdlib*.o
 (define (aot-stdlib-baked-library-name? name)
@@ -526,10 +530,8 @@
         (try-load-external-library lib-name))))
 
 (define (%import-prefix->string p)
-  (if (and (vector? p)
-           (= (vector-length p) 2)
-           (eq? (vector-ref p 0) '%proteus-keyword-tag))
-      (string-append (vector-ref p 1) ":")
+  (if (keyword? p)
+      (string-append (keyword->string p) ":")
       (symbol->string p)))
 
 ;;; Given an import-set and the library registry alist:

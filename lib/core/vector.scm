@@ -20,6 +20,8 @@
 ;; §6.8 Vectors: vector-copy-range / vector-copy-range!
 ;; ---------------------------------------------------------------------
 (define (vector-copy-range vec start end)
+  (if (not (vector? vec))
+      (error "vector-copy: expected a vector" vec))
   (let* ((count (- end start))
          (new-v (%make-vector count)))
     (let loop ((i 0))
@@ -30,6 +32,10 @@
           new-v))))
 
 (define (vector-copy-range! to at from start end)
+  (if (not (vector? to))
+      (error "vector-copy!: expected a vector" to))
+  (if (not (vector? from))
+      (error "vector-copy!: expected a vector" from))
   (let ((count (- end start)))
     (if (and (eq? to from) (> at start))
         ;; Backward copy to handle overlapping regions
@@ -51,6 +57,8 @@
 ;; §6.8 Vectors: vector-fill-range!
 ;; ---------------------------------------------------------------------
 (define (vector-fill-range! vec fill start end)
+  (if (not (vector? vec))
+      (error "vector-fill!: expected a vector" vec))
   (let loop ((i start))
     (if (< i end)
         (begin
@@ -62,6 +70,10 @@
 ;; §6.8 Vectors: vector-append2 / vector-append
 ;; ---------------------------------------------------------------------
 (define (vector-append2 v1 v2)
+  (if (not (vector? v1))
+      (error "vector-append: expected a vector" v1))
+  (if (not (vector? v2))
+      (error "vector-append: expected a vector" v2))
   (let* ((len1 (vector-length v1))
          (len2 (vector-length v2))
          (res (%make-vector (+ len1 len2))))
@@ -118,6 +130,8 @@
   (vector->list-range vec 0 (vector-length vec)))
 
 (define (vector->list-range vec start end)
+  (if (not (vector? vec))
+      (error "vector->list: expected a vector" vec))
   (let loop ((i (- end 1)) (acc '()))
     (if (< i start)
         acc
@@ -141,6 +155,8 @@
 (define vector-map
   (case-lambda
     ((proc vec)
+     (if (not (vector? vec))
+         (error "vector-map: expected a vector" vec))
      (let* ((len (vector-length vec))
             (res (%make-vector len)))
        (let loop ((i 0))
@@ -150,6 +166,10 @@
                (loop (+ i 1)))
              res))))
     ((proc v1 v2)
+     (if (not (vector? v1))
+         (error "vector-map: expected a vector" v1))
+     (if (not (vector? v2))
+         (error "vector-map: expected a vector" v2))
      (let* ((l1 (vector-length v1))
             (l2 (vector-length v2))
             (len (if (< l1 l2) l1 l2))
@@ -162,11 +182,14 @@
              res))))
     ((proc v1 v2 . rest)
      (let* ((vecs (cons v1 (cons v2 rest)))
-            (len (let min-loop ((xs (cdr vecs)) (m (vector-length (car vecs))))
+            (len (let min-loop ((xs vecs) (m #f))
                    (if (null? xs)
                        m
-                       (let ((l (vector-length (car xs))))
-                         (min-loop (cdr xs) (if (< l m) l m))))))
+                       (let ((xv (car xs)))
+                         (if (not (vector? xv))
+                             (error "vector-map: expected a vector" xv))
+                         (let ((l (vector-length xv)))
+                           (min-loop (cdr xs) (if (or (not m) (< l m)) l m)))))))
             (res (%make-vector len)))
        (let loop ((i 0))
          (if (< i len)
@@ -181,6 +204,8 @@
 (define vector-for-each
   (case-lambda
     ((proc vec)
+     (if (not (vector? vec))
+         (error "vector-for-each: expected a vector" vec))
      (let ((len (vector-length vec)))
        (let loop ((i 0))
          (if (< i len)
@@ -189,6 +214,10 @@
                (loop (+ i 1)))
              63))))
     ((proc v1 v2)
+     (if (not (vector? v1))
+         (error "vector-for-each: expected a vector" v1))
+     (if (not (vector? v2))
+         (error "vector-for-each: expected a vector" v2))
      (let* ((l1 (vector-length v1))
             (l2 (vector-length v2))
             (len (if (< l1 l2) l1 l2)))
@@ -200,11 +229,14 @@
              63))))
     ((proc v1 v2 . rest)
      (let* ((vecs (cons v1 (cons v2 rest)))
-            (len (let min-loop ((xs (cdr vecs)) (m (vector-length (car vecs))))
+            (len (let min-loop ((xs vecs) (m #f))
                    (if (null? xs)
                        m
-                       (let ((l (vector-length (car xs))))
-                         (min-loop (cdr xs) (if (< l m) l m)))))))
+                       (let ((xv (car xs)))
+                         (if (not (vector? xv))
+                             (error "vector-for-each: expected a vector" xv))
+                         (let ((l (vector-length xv)))
+                           (min-loop (cdr xs) (if (or (not m) (< l m)) l m))))))))
        (let loop ((i 0))
          (if (< i len)
              (let ((vals (let collect ((xs vecs))
@@ -219,6 +251,8 @@
 ;; §6.8 Vectors: vector->string-range
 ;; ---------------------------------------------------------------------
 (define (vector->string-range vec start end)
+  (if (not (vector? vec))
+      (error "vector->string: expected a vector" vec))
   (let* ((count (- end start))
          (s (make-string count)))
     (let loop ((i 0))

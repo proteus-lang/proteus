@@ -552,6 +552,9 @@
     ((symbol? x)
      (%ubc-bw-u8! bw 6)
      (%ubc-bw-str! bw (symbol->string x)))
+    ((keyword? x)
+     (%ubc-bw-u8! bw 14)
+     (%ubc-bw-str! bw (keyword->string x)))
     ((string? x)
      (%ubc-bw-u8! bw 7)
      (%ubc-bw-bytes! bw (string->utf8-range x 0 (string-length x))))
@@ -728,6 +731,7 @@
        (let ((num (string->number (%ubc-br-str! br))))
          (if (not num) (error "ubc-lib: invalid number literal"))
          num))
+      ((= tag 14) (string->keyword (%ubc-br-str! br)))
       (else (error "ubc-lib: unknown binary datum tag" tag)))))
 
 ;;; -----------------------------------------------------------------------

@@ -880,9 +880,7 @@
   (%macro-expand-quasiquote-datum-lex datum macro-table depth '()))
 
 (define (%mac-keyword-datum? x)
-  (and (vector? x)
-       (= (vector-length x) 2)
-       (eq? (vector-ref x 0) '%proteus-keyword-tag)))
+  (keyword? x))
 
 (define (%mac-contains-keyword? x)
   (cond
@@ -902,7 +900,7 @@
 (define (%mac-expand-quoted-keywords x)
   (cond
     ((%mac-keyword-datum? x)
-     (list 'string->keyword (vector-ref x 1)))
+     (list 'string->keyword (keyword->string x)))
     ((pair? x)
      (list 'cons
            (%mac-expand-quoted-keywords (car x))
@@ -918,7 +916,7 @@
       ((not (pair? expanded))
        (cond
          ((%mac-keyword-datum? expanded)
-          (list 'string->keyword (vector-ref expanded 1)))
+          (list 'string->keyword (keyword->string expanded)))
          ((vector? expanded)
           (cons (quote vector)
                 (map (lambda (x)

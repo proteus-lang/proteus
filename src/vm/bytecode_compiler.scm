@@ -1592,7 +1592,7 @@
   (cond
     ;; Self-evaluating literals
     ((or (number? expr) (boolean? expr) (char? expr) (string? expr)
-         (vector? expr) (bytevector? expr) (null? expr))
+         (vector? expr) (bytevector? expr) (keyword? expr) (null? expr))
      (%vm-emit-const! cs expr))
 
     ;; Variable reference
@@ -2263,6 +2263,7 @@
     ((bytevector? x) x)
     ((char? x) (list 'k (char->integer x)))
     ((symbol? x) (list 's (symbol->string x)))
+    ((keyword? x) (list 'w (keyword->string x)))
     ((vm-proto? x) (%ubc-encode-proto x (+ depth 1)))
     ((vector? x)
      (let ((len (vector-length x)))
@@ -2329,6 +2330,8 @@
           (integer->char (cadr d)))
          ((and (eq? tag 's) (pair? (cdr d)) (null? (cddr d)) (string? (cadr d)))
           (string->symbol (cadr d)))
+         ((and (eq? tag 'w) (pair? (cdr d)) (null? (cddr d)) (string? (cadr d)))
+          (string->keyword (cadr d)))
          ((eq? tag 'p)
           (%ubc-decode-proto d depth))
          ((eq? tag 'v)

@@ -1286,35 +1286,39 @@
       iset))
 
 (define (%ucng-skip-baked-import? lib-name)
-  (and (proteus-frozen-modules?)
-       (pair? lib-name)
-       (or (and (eq? (car lib-name) 'scheme)
+  (and (pair? lib-name)
+       (or (and (eq? (car lib-name) 'srfi)
                 (pair? (cdr lib-name))
                 (null? (cddr lib-name))
-                (or (memq (cadr lib-name)
-                          '(base write read time file process-context cxr
-                            inexact complex char lazy case-lambda eval repl r5rs load
-                            box comparator hash-table set ilist ideque rbtree
-                            sort division fixnum bitwise generator list mapping
-                            stream ephem))
-                    (and *proteus-large-static-embedded*
-                         (memq (cadr lib-name)
-                               '(charset json regex text flonum bytevector show vector)))))
-           (and (eq? (car lib-name) 'srfi)
-                (pair? (cdr lib-name))
-                (null? (cddr lib-name))
-                (or (memq (cadr lib-name)
-                          '(1 2 8 9 11 13 16 17 23 26 28 31 39 41 42
-                            43 45 48 60 69 95 111 113 116 117 124 125
-                            127 128 130 132 133 134 141 143 145 146 151
-                            152 158 171 173 175))
-                    (and *proteus-large-static-embedded*
-                         (memq (cadr lib-name)
-                               '(14 18 19 27 64 106 115 135 144 159 160 170 180 194 207 214 252)))))
-           (and *proteus-workbench-static-embedded*
-                (eq? (car lib-name) 'proteus)
-                (pair? (cdr lib-name))
-                (eq? (cadr lib-name) 'workbench)))))
+                (memq (cadr lib-name) '(88 89)))
+           (and (proteus-frozen-modules?)
+                (or (and (eq? (car lib-name) 'scheme)
+                         (pair? (cdr lib-name))
+                         (null? (cddr lib-name))
+                         (or (memq (cadr lib-name)
+                                   '(base write read time file process-context cxr
+                                     inexact complex char lazy case-lambda eval repl r5rs load
+                                     box comparator hash-table set ilist ideque rbtree
+                                     sort division fixnum bitwise generator list mapping
+                                     stream ephem))
+                             (and *proteus-large-static-embedded*
+                                  (memq (cadr lib-name)
+                                        '(charset json regex text flonum bytevector show vector)))))
+                    (and (eq? (car lib-name) 'srfi)
+                         (pair? (cdr lib-name))
+                         (null? (cddr lib-name))
+                         (or (memq (cadr lib-name)
+                                   '(1 2 8 9 11 13 16 17 23 26 28 31 39 41 42
+                                     43 45 48 60 69 95 111 113 116 117 124 125
+                                     127 128 130 132 133 134 141 143 145 146 151
+                                     152 158 171 173 175))
+                             (and *proteus-large-static-embedded*
+                                  (memq (cadr lib-name)
+                                        '(14 18 19 27 64 106 115 135 144 159 160 170 180 194 207 214 252)))))
+                    (and *proteus-workbench-static-embedded*
+                         (eq? (car lib-name) 'proteus)
+                         (pair? (cdr lib-name))
+                         (eq? (cadr lib-name) 'workbench)))))))
 
 (define (%ucng-dep-add-and-walk! resolved depth is-sld? deps-box cnt-box read-all-fn)
   (if (and (string? resolved)

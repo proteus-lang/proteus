@@ -105,6 +105,12 @@
      (sys-write-fixnum (quotient val 256))
      (sys-write-char #\>))
 
+    ;; Keyword (repr:scheme-64bit-tagged :keyword-mask 255, :keyword-tag 10; bootstrap-safe for Stage 0)
+    ((= (bitwise-and val 255) 10)
+     (sys-write-string "#<keyword-")
+     (sys-write-fixnum (quotient val 256))
+     (sys-write-char #\>))
+
     ;; Unknown
     (else
      (sys-write-string "#<unknown: ")

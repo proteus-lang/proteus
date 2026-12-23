@@ -557,6 +557,8 @@
           (list 'cons
                 (desugar-quasiquote-datum head depth)
                 (desugar-quasiquote-datum (cdr datum) depth))))))
+    ((keyword? datum)
+     (list 'string->keyword (keyword->string datum)))
     ((vector? datum)
      (list 'list->vector (desugar-quasiquote-datum (vector->list datum) depth)))
     (else

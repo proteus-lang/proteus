@@ -527,9 +527,18 @@
                (lambda (a b) (eq? a b))
                (lambda (a b) (eqv? a b))
                %eval-equal?
-               (lambda (v i) (vector-ref v i))
-               (lambda (v i x) (vector-set! v i x))
-               (lambda (v) (vector-length v))
+               (lambda (v i)
+                 (if (not (vector? v))
+                     (error "vector-ref: expected a vector" v))
+                 (vector-ref v i))
+               (lambda (v i x)
+                 (if (not (vector? v))
+                     (error "vector-set!: expected a vector" v))
+                 (vector-set! v i x))
+               (lambda (v)
+                 (if (not (vector? v))
+                     (error "vector-length: expected a vector" v))
+                 (vector-length v))
                (case-lambda
                  ((k) (make-vector k #f))
                  ((k fill) (make-vector k fill)))
@@ -1689,15 +1698,20 @@
                                    (assq (vector-ref stack sp1) val0))))
                           ;; 44: VECTOR-REF
                           ((44)
-                           (let ((sp1 (- sp 1)))
+                           (let* ((sp1 (- sp 1))
+                                  (v (vector-ref stack sp1)))
+                             (if (not (vector? v))
+                                 (error "vector-ref: expected a vector" v))
                              (loop sp1 fp stack code loc-base consts gcache (+ pc 1)
-                                   (vector-ref (vector-ref stack sp1) val0))))
+                                   (vector-ref v val0))))
                           ;; 45: VECTOR-SET!
                           ((45)
                            (let* ((sp1 (- sp 1))
                                   (sp2 (- sp 2))
                                   (i (vector-ref stack sp1))
                                   (v (vector-ref stack sp2)))
+                             (if (not (vector? v))
+                                 (error "vector-set!: expected a vector" v))
                              (vector-set! v i val0)
                              (loop sp2 fp stack code loc-base consts gcache (+ pc 1) (if #f #f))))
                           ;; 46: STRING=?
@@ -1774,6 +1788,8 @@
                                    (bitwise-ior (vector-ref stack sp1) val0))))
                           ;; 59: VECTOR-LENGTH
                           ((59)
+                           (if (not (vector? val0))
+                               (error "vector-length: expected a vector" val0))
                            (loop sp fp stack code loc-base consts gcache (+ pc 1) (vector-length val0)))
                           ;; 60: ASSV
                           ((60)

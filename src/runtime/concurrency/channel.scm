@@ -2548,7 +2548,7 @@
 (define (channel-deep-copy val)
   (declare (no-safepoints))
   (cond
-    ((or (fixnum? val) (null? val) (boolean? val) (symbol? val) (char? val) (eof-object? val))
+    ((or (fixnum? val) (null? val) (boolean? val) (symbol? val) (keyword? val) (char? val) (eof-object? val))
      val)
     ((vector? val)
      (let* ((len (vector-length val))

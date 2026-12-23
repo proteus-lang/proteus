@@ -505,14 +505,23 @@
      (%eval-check-range 'string-fill! (string-length s) start end)
      (string-fill-range! s fill start end))))
 
+(define (%eval-check-vector who v)
+  (if (not (vector? v))
+      (error (string-append who ": expected a vector") v)
+      v))
+
 (define %eval-vector->list
   (case-lambda
-    ((v) (vector->list-range v 0 (vector-length v)))
+    ((v)
+     (%eval-check-vector "vector->list" v)
+     (vector->list-range v 0 (vector-length v)))
     ((v start)
+     (%eval-check-vector "vector->list" v)
      (let ((len (vector-length v)))
        (%eval-check-range 'vector->list len start len)
        (vector->list-range v start len)))
     ((v start end)
+     (%eval-check-vector "vector->list" v)
      (%eval-check-range 'vector->list (vector-length v) start end)
      (vector->list-range v start end))))
 
@@ -529,59 +538,86 @@
 
 (define %eval-vector->string
   (case-lambda
-    ((v) (vector->string-range v 0 (vector-length v)))
+    ((v)
+     (%eval-check-vector "vector->string" v)
+     (vector->string-range v 0 (vector-length v)))
     ((v start)
+     (%eval-check-vector "vector->string" v)
      (let ((len (vector-length v)))
        (%eval-check-range 'vector->string len start len)
        (vector->string-range v start len)))
     ((v start end)
+     (%eval-check-vector "vector->string" v)
      (%eval-check-range 'vector->string (vector-length v) start end)
      (vector->string-range v start end))))
 
 (define %eval-vector-copy
   (case-lambda
-    ((v) (vector-copy-range v 0 (vector-length v)))
+    ((v)
+     (%eval-check-vector "vector-copy" v)
+     (vector-copy-range v 0 (vector-length v)))
     ((v start)
+     (%eval-check-vector "vector-copy" v)
      (let ((len (vector-length v)))
        (%eval-check-range 'vector-copy len start len)
        (vector-copy-range v start len)))
     ((v start end)
+     (%eval-check-vector "vector-copy" v)
      (%eval-check-range 'vector-copy (vector-length v) start end)
      (vector-copy-range v start end))))
 
 (define %eval-vector-copy!
   (case-lambda
     ((to at from)
+     (%eval-check-vector "vector-copy!" to)
+     (%eval-check-vector "vector-copy!" from)
      (let ((slen (vector-length from)))
        (%eval-check-copy! 'vector-copy! (vector-length to) at slen 0 slen)
        (vector-copy-range! to at from 0 slen)))
     ((to at from start)
+     (%eval-check-vector "vector-copy!" to)
+     (%eval-check-vector "vector-copy!" from)
      (let ((slen (vector-length from)))
        (%eval-check-copy! 'vector-copy! (vector-length to) at slen start slen)
        (vector-copy-range! to at from start slen)))
     ((to at from start end)
+     (%eval-check-vector "vector-copy!" to)
+     (%eval-check-vector "vector-copy!" from)
      (%eval-check-copy! 'vector-copy! (vector-length to) at (vector-length from) start end)
      (vector-copy-range! to at from start end))))
 
 (define %eval-vector-append
   (case-lambda
     (() (%make-vector 0))
-    ((v) (vector-copy-range v 0 (vector-length v)))
-    ((v1 v2) (vector-append2 v1 v2))
+    ((v)
+     (%eval-check-vector "vector-append" v)
+     (vector-copy-range v 0 (vector-length v)))
+    ((v1 v2)
+     (%eval-check-vector "vector-append" v1)
+     (%eval-check-vector "vector-append" v2)
+     (vector-append2 v1 v2))
     ((v1 v2 . rest)
+     (%eval-check-vector "vector-append" v1)
+     (%eval-check-vector "vector-append" v2)
      (let loop ((acc (vector-append2 v1 v2)) (rs rest))
        (if (null? rs)
            acc
-           (loop (vector-append2 acc (car rs)) (cdr rs)))))))
+           (begin
+             (%eval-check-vector "vector-append" (car rs))
+             (loop (vector-append2 acc (car rs)) (cdr rs))))))))
 
 (define %eval-vector-fill!
   (case-lambda
-    ((v fill) (vector-fill-range! v fill 0 (vector-length v)))
+    ((v fill)
+     (%eval-check-vector "vector-fill!" v)
+     (vector-fill-range! v fill 0 (vector-length v)))
     ((v fill start)
+     (%eval-check-vector "vector-fill!" v)
      (let ((len (vector-length v)))
        (%eval-check-range 'vector-fill! len start len)
        (vector-fill-range! v fill start len)))
     ((v fill start end)
+     (%eval-check-vector "vector-fill!" v)
      (%eval-check-range 'vector-fill! (vector-length v) start end)
      (vector-fill-range! v fill start end))))
 
@@ -761,10 +797,10 @@
              63))))))
 
 (define (%eval-vectors-min-len vecs)
-  (let loop ((cur (cdr vecs)) (m (vector-length (car vecs))))
+  (let loop ((cur (cdr vecs)) (m (vector-length (%eval-check-vector "vector-map/for-each" (car vecs)))))
     (if (null? cur)
         m
-        (let ((l (vector-length (car cur))))
+        (let ((l (vector-length (%eval-check-vector "vector-map/for-each" (car cur)))))
           (loop (cdr cur) (if (< l m) l m))))))
 
 (define (%eval-vectors-ref-args vecs i)
@@ -775,6 +811,7 @@
 (define %eval-vector-map
   (case-lambda
     ((proc v)
+     (%eval-check-vector "vector-map" v)
      (let* ((len (vector-length v))
             (res (%make-vector len)))
        (let loop ((i 0))
@@ -782,6 +819,8 @@
              (begin (vector-set! res i (proc (vector-ref v i))) (loop (+ i 1)))
              res))))
     ((proc v1 v2)
+     (%eval-check-vector "vector-map" v1)
+     (%eval-check-vector "vector-map" v2)
      (let* ((l1 (vector-length v1))
             (l2 (vector-length v2))
             (len (if (< l1 l2) l1 l2))
@@ -804,12 +843,15 @@
 (define %eval-vector-for-each
   (case-lambda
     ((proc v)
+     (%eval-check-vector "vector-for-each" v)
      (let ((len (vector-length v)))
        (let loop ((i 0))
          (if (< i len)
              (begin (proc (vector-ref v i)) (loop (+ i 1)))
              63))))
     ((proc v1 v2)
+     (%eval-check-vector "vector-for-each" v1)
+     (%eval-check-vector "vector-for-each" v2)
      (let* ((l1 (vector-length v1))
             (l2 (vector-length v2))
             (len (if (< l1 l2) l1 l2)))
@@ -1156,9 +1198,18 @@
              (if (< k 0) (error "make-vector: negative length" k))
              (make-vector k fill))))
     (cons 'vector %eval-vector)
-    (cons 'vector-length (lambda (v) (vector-length v)))
-    (cons 'vector-ref (lambda (v i) (vector-ref v i)))
-    (cons 'vector-set! (lambda (v i x) (vector-set! v i x)))
+    (cons 'vector-length
+          (lambda (v)
+            (%eval-check-vector "vector-length" v)
+            (vector-length v)))
+    (cons 'vector-ref
+          (lambda (v i)
+            (%eval-check-vector "vector-ref" v)
+            (vector-ref v i)))
+    (cons 'vector-set!
+          (lambda (v i x)
+            (%eval-check-vector "vector-set!" v)
+            (vector-set! v i x)))
     (cons 'vector->list %eval-vector->list)
     (cons 'list->vector list->vector)
     (cons 'vector->string %eval-vector->string)
@@ -3066,7 +3117,7 @@
                   (set-car! *proteus-fuel-limit* nrf))))))
   (cond
     ;; 1. Self-evaluating literals
-    ((or (number? expr) (boolean? expr) (char? expr) (string? expr) (bytevector? expr) (vector? expr) (null? expr))
+    ((or (number? expr) (boolean? expr) (char? expr) (string? expr) (bytevector? expr) (vector? expr) (keyword? expr) (null? expr))
      expr)
     ;; 2. Identifiers (Variable reference)
     ((symbol? expr)

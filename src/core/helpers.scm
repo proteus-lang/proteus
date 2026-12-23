@@ -2505,7 +2505,11 @@
        (or (and (eq? (car name) 'scheme)
                 (memq (cadr name) '(base write read time file process-context cxr inexact complex char lazy case-lambda eval repl r5rs load)))
            (and (eq? (car name) 'proteus)
-                (memq (cadr name) '(base core native proof))))))
+                (memq (cadr name) '(base core native proof)))
+           (and (eq? (car name) 'srfi)
+                (pair? (cdr name))
+                (null? (cddr name))
+                (memq (cadr name) '(88 89))))))
 
 (define (library-name->sld-path lib-name)
   (let loop ((rest lib-name) (acc "lib"))

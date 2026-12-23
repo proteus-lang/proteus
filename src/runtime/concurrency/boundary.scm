@@ -22,7 +22,8 @@
       (boolean? x)
       (char? x)
       (null? x)
-      (symbol? x)))
+      (symbol? x)
+      (keyword? x)))
 
 ;; -----------------------------------------------------------------------
 ;; 2. Cycle Detection & Helper Procedures
