@@ -32,4 +32,5 @@
     array-reduce array-any array-every
     array->list list->array array->vector vector->array
     array-assign!)
-  (import (scheme base)))
+  (import (scheme base))
+  (include "../core/array.scm"))

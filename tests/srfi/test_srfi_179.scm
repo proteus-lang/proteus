@@ -3,6 +3,8 @@
 ;;; Path: tests/srfi/test_srfi_179.scm
 ;;; =======================================================================
 
+(import (scheme base) (scheme write) (scheme process-context) (srfi 179))
+
 (define *srfi179-pass* 0)
 (define *srfi179-fail* 0)
 
@@ -44,7 +46,16 @@
   (call-with-values (lambda () (interval-projections iv2 1))
     (lambda (l r)
       (srfi179-check "interval-projections left" (interval-upper-bounds->list l) '(4))
-      (srfi179-check "interval-projections right" (interval-upper-bounds->list r) '(5)))))
+      (srfi179-check "interval-projections right" (interval-upper-bounds->list r) '(5))))
+  (srfi179-check "interval-lower-bounds->vector" (interval-lower-bounds->vector iv2) '#(1 2))
+  (srfi179-check "interval-upper-bounds->vector" (interval-upper-bounds->vector iv2) '#(4 5))
+  (let ((dil (interval-dilate iv1 '#(-1 0) '#(1 2))))
+    (srfi179-check "interval-dilate lower" (interval-lower-bounds->list dil) '(-1 0))
+    (srfi179-check "interval-dilate upper" (interval-upper-bounds->list dil) '(3 5)))
+  (let ((sc-exact (interval-scale (make-interval '#(0 0) '#(4 6)) '#(2 3)))
+        (sc-ceil  (interval-scale (make-interval '#(0 0) '#(5 7)) '#(2 3))))
+    (srfi179-check "interval-scale exact" (interval-upper-bounds->list sc-exact) '(2 2))
+    (srfi179-check "interval-scale ceil" (interval-upper-bounds->list sc-ceil) '(3 3))))
 
 ;; 2. Arrays (General & Specialized)
 (let* ((dom (make-interval '#(2 3)))
@@ -68,7 +79,33 @@
   (srfi179-check "array-map" (array->list (array-map (lambda (x) (* x 2)) (list->array dom '(1 2 3 4 5 6)))) '(2 4 6 8 10 12))
   (srfi179-check "array-permute" (array-ref (array-permute gen '#(1 0)) 2 1) 12)
   (srfi179-check "array-translate" (array-ref (array-translate gen '#(5 5)) 6 7) 12)
-  (srfi179-check "array-extract" (array->list (array-extract gen (make-interval '#(1 1) '#(2 3)))) '(11 12)))
+  (srfi179-check "array-extract" (array->list (array-extract gen (make-interval '#(1 1) '#(2 3)))) '(11 12))
+  ;; 3. Storage classes & defaults
+  (srfi179-check "storage-class? generic" (storage-class? generic-storage-class) #t)
+  (srfi179-check "storage-class? u8" (storage-class? u8-storage-class) #t)
+  (srfi179-check "storage-class? non-sc" (storage-class? dom) #f)
+  (srfi179-check "default-safe? initial" (specialized-array-default-safe?) #f)
+  (specialized-array-default-safe? #t)
+  (srfi179-check "default-safe? toggled" (specialized-array-default-safe?) #t)
+  (specialized-array-default-safe? #f)
+  (srfi179-check "default-mutable? initial" (specialized-array-default-mutable?) #t)
+  (specialized-array-default-mutable? #f)
+  (srfi179-check "default-mutable? toggled" (specialized-array-default-mutable?) #f)
+  (specialized-array-default-mutable? #t)
+  ;; 4. Copy, assign, fold-right, vector conversions, for-each
+  (let* ((src (list->array dom '(10 20 30 40 50 60)))
+         (cpy (array-copy src))
+         (dst (make-specialized-array dom generic-storage-class 0))
+         (va  (vector->array dom '#(2 4 6 8 10 12)))
+         (sum-box (cons 0 '())))
+    (srfi179-check "array-copy" (array->list cpy) '(10 20 30 40 50 60))
+    (array-assign! dst src)
+    (srfi179-check "array-assign!" (array->list dst) '(10 20 30 40 50 60))
+    (srfi179-check "array-fold-right" (array-fold-right cons '() src) '(10 20 30 40 50 60))
+    (srfi179-check "array->vector" (array->vector src) '#(10 20 30 40 50 60))
+    (srfi179-check "vector->array" (array->list va) '(2 4 6 8 10 12))
+    (array-for-each (lambda (x) (set-car! sum-box (+ (car sum-box) x))) va)
+    (srfi179-check "array-for-each" (car sum-box) 42)))
 
 (display "SRFI 179: ")
 (display *srfi179-pass*)
