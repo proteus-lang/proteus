@@ -79,6 +79,7 @@ WASM_COMPILER_FRONTEND_SRCS = src/frontends/scheme/frontend_lang.scm \
                               src/frontends/scheme/027_desugar_conditionals.scm \
                               src/frontends/scheme/028_desugar_bindings.scm \
                               src/frontends/scheme/029_desugar_dynamic.scm \
+                              src/frontends/scheme/029b_desugar_boxing.scm \
                               src/frontends/scheme/040_analysis.scm \
                               src/frontends/scheme/070_anf.scm \
                               src/frontends/scheme/100_contify.scm \
@@ -105,6 +106,7 @@ WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
                      $(WASM_COMPILER_BASE_SRCS) \
                      $(WASM_COMPILER_FRONTEND_SRCS) \
                      $(WASM_COMPILER_LIR_SRCS) \
+                     src/backends/common/export_abi.scm \
                      src/backends/common/wasm_linker.scm \
                      src/backends/wasm/170a_wasm_stackifier.scm \
                      src/backends/wasm/170b_wasm_isel.scm \
@@ -164,6 +166,7 @@ FRONTEND_DESUGAR_PASSES = src/frontends/scheme/frontend_lang.scm \
                           src/frontends/scheme/027_desugar_conditionals.scm \
                           src/frontends/scheme/028_desugar_bindings.scm \
                           src/frontends/scheme/029_desugar_dynamic.scm \
+                          src/frontends/scheme/029b_desugar_boxing.scm \
                           src/frontends/scheme/030_desugar.scm \
                           src/frontends/scheme/040_analysis.scm \
                           lib/proteus/synapse/passes/pass_helpers.scm \
@@ -233,6 +236,7 @@ BACKEND_X86_ELF_PASSES = src/backends/common/elf64_builder.scm \
 BACKEND_MULTI_TOOLS_PASSES = src/backends/aarch64/150_backend_aarch64.scm \
                              src/backends/aarch64/154a_aarch64_assembler.scm \
                              src/backends/aarch64/154_backend_aarch64_elf.scm \
+                             src/backends/common/export_abi.scm \
                              src/backends/common/wasm_linker.scm \
                              src/backends/c/160_backend_c.scm \
                              src/backends/wasm/170a_wasm_stackifier.scm \

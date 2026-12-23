@@ -84,6 +84,56 @@ for fs_sym in (
     assert fs_sym not in wp_code, f"forbidden host FS call in 170d_wasm_pipeline.scm: {fs_sym}"
 
 print(f"  [PASS] wasm_compiler_main.scm={wc_lines} lines (0 duplicated calls); 170d_wasm_pipeline.scm=0 FS calls")
+
+# Issue #1200 SSOT contract checks on wasm_compiler_stubs.scm, export_abi.scm, and 029b_desugar_boxing.scm
+stubs_path = Path("src/driver/wasm_compiler_stubs.scm")
+stubs_src = stubs_path.read_text(encoding="utf-8")
+stubs_lines = len(stubs_src.splitlines())
+assert stubs_lines < 160, f"wasm_compiler_stubs.scm too large: {stubs_lines} lines"
+stubs_code = strip_comments(stubs_src)
+for sym in (
+    "c-param-location",
+    "c99-flatten-data-chunks",
+    "*c-export-specs*",
+    "*c-export-module-name*",
+    "set-c-export-specs!",
+    "c-export-specs",
+    "set-c-export-module-name!",
+    "c-export-module-name",
+    "%c-export-sanitize-ident",
+    "c-sanitize-label",
+    "c-backend-fn-label",
+    "%c-export-resolve-fn-label",
+    "%wc-formals->syms",
+    "%wc-sym-diff",
+    "%wc-collect-set-targets",
+    "%wc-box-walk",
+    "%wc-desugar-box-mutated-locals",
+    "%wc-desugar-once",
+    "%wc-desugar-all",
+):
+    assert sym not in stubs_code, f"duplicated symbol still in wasm_compiler_stubs.scm: {sym}"
+
+assert "desugar-nonfused-all" in wc_code, "wasm_compiler_main.scm must pass desugar-nonfused-all"
+assert "%wc-desugar-all" not in wc_code, "wasm_compiler_main.scm must not reference %wc-desugar-all"
+
+export_abi_code = strip_comments(Path("src/backends/common/export_abi.scm").read_text(encoding="utf-8"))
+assert "(define (c-sanitize-label " in export_abi_code
+assert "(define (%c-export-resolve-fn-label " in export_abi_code
+
+backend_c_code = strip_comments(Path("src/backends/c/160_backend_c.scm").read_text(encoding="utf-8"))
+for dup_def in ("(define (c-sanitize-label ", "(define (c-param-location ", "(define (c99-flatten-data-chunks "):
+    assert dup_def not in backend_c_code, f"duplicate definition still in 160_backend_c.scm: {dup_def}"
+
+boxing_code = strip_comments(Path("src/frontends/scheme/029b_desugar_boxing.scm").read_text(encoding="utf-8"))
+assert "(define (desugar-box-mutated-locals " in boxing_code
+assert "(define (desugar-nonfused-all " in boxing_code
+
+desugar030_code = strip_comments(Path("src/frontends/scheme/030_desugar.scm").read_text(encoding="utf-8"))
+for dup_def in ("(define (desugar-box-mutated-locals ", "(define (%desugar-box-walk "):
+    assert dup_def not in desugar030_code, f"duplicate definition still in 030_desugar.scm: {dup_def}"
+
+print(f"  [PASS] wasm_compiler_stubs.scm={stubs_lines} lines (0 duplicated ABI/boxing helpers); SSOT modules verified")
 PY
 
 echo "=== [2/4] CLI (--target=wasm-js) vs proteus-compiler.wasm Scheme parity ==="
@@ -119,11 +169,35 @@ EOF
 cat > "$TMP_DIR/export.scm" <<'EOF'
 (define-export (add2 (a i64) (b i64)) -> i64 (+ a b))
 EOF
+cat > "$TMP_DIR/setbox.scm" <<'EOF'
+(define (make-counter start)
+  (let ((n start))
+    (lambda (step)
+      (set! n (+ n step))
+      n)))
+(define (mut-param x)
+  (let ((get (lambda () x)))
+    (set! x (+ x 10))
+    (+ x (get))))
+(define (letrec-box)
+  (letrec ((acc 1)
+           (bump (lambda (k) (set! acc (+ acc k)) acc)))
+    (bump 4)
+    (bump 5)))
+(define c (make-counter 3))
+(define r1 (c 2))
+(define r2 (c 7))
+(define r3 (mut-param 5))
+(define r4 (letrec-box))
+(display (list r1 r2 r3 r4)) (newline)
+(+ (+ r1 r2) (+ r3 r4))
+EOF
 
 PATH=/nonexistent "$PROTEUS" build --target=wasm-js -o "$TMP_DIR/add_cli.wasm" "$TMP_DIR/add.scm"
 PATH=/nonexistent "$PROTEUS" build --target=wasm-js -o "$TMP_DIR/hof_cli.wasm" "$TMP_DIR/hof.scm"
 PATH=/nonexistent "$PROTEUS" build --target=wasm-js -o "$TMP_DIR/tower_cli.wasm" "$TMP_DIR/tower.scm"
 PATH=/nonexistent "$PROTEUS" build --target=wasm-js -o "$TMP_DIR/guard_cli.wasm" "$TMP_DIR/guard.scm"
+PATH=/nonexistent "$PROTEUS" build --target=wasm-js -o "$TMP_DIR/setbox_cli.wasm" "$TMP_DIR/setbox.scm"
 PATH=/nonexistent "$PROTEUS" export --target=wasm --module-name user_mod -o "$TMP_DIR/export_cli.wasm" "$TMP_DIR/export.scm"
 
 echo "=== [3/4] Direct Cogen CLI vs proteus-compiler.wasm (#!mode=cogen) parity ==="
@@ -180,7 +254,7 @@ async function execScheme(bytes) {
 await compileWasm("#!mode=scheme\n(display \"w\") 0");
 
 let hofMs = Infinity;
-for (const name of ["add", "hof", "tower", "guard"]) {
+for (const name of ["add", "hof", "tower", "guard", "setbox"]) {
   const src = fs.readFileSync(`${tmp}/${name}.scm`, "utf8");
   const cliBytes = fs.readFileSync(`${tmp}/${name}_cli.wasm`);
   const cr = await compileWasm(`#!mode=scheme\n${src}`);

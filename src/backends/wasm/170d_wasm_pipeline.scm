@@ -212,7 +212,7 @@
 ;;; 3. Unified Slim & Full Entrypoints (Scheme & Direct Cogen)
 ;;; -----------------------------------------------------------------------
 
-;; Accepts desugar-fn hook so Issue #1200 can swap %wc-desugar-all cleanly.
+;; Accepts desugar-fn hook (e.g. desugar-nonfused-all from 029b_desugar_boxing.scm).
 (define (wasm-pipeline-slim-compile-to-lir forms desugar-fn)
   (let* ((s1 (desugar-libraries-and-imports forms))
          (s2 (expand-macros-in-forms s1))

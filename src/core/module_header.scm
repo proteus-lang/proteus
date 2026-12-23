@@ -259,6 +259,8 @@
   expand-dsl-forms
   expand-macros-in-forms
   rewrite-top-level
+  desugar-box-mutated-locals
+  desugar-nonfused-all
   desugar-all
   fold-const-op-boxed
   cp0-fold-expr-boxed

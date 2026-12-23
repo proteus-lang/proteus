@@ -254,7 +254,7 @@
     0))
 
 (define (%wc-slim-lir forms)
-  (wasm-pipeline-slim-compile-to-lir forms %wc-desugar-all))
+  (wasm-pipeline-slim-compile-to-lir forms desugar-nonfused-all))
 
 (define (%wc-compile-scheme! src)
   (let ((res (wasm-pipeline-compile-scheme-forms
