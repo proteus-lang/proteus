@@ -1211,13 +1211,6 @@
                       s))
                 "pass")))))
 
-;; Stderr print wrappers
-(define (display-stderr msg)
-  (display msg (get-compiler-error-port)))
-
-(define (newline-stderr)
-  (newline (get-compiler-error-port)))
-
 (define (print-pass-timing-report)
   (let* ((timings (car *pass-timings*))
          (total-us (let loop ((ts timings) (acc 0))
