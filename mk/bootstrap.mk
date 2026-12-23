@@ -2,7 +2,7 @@
 
 
 # Stage 0 Native Pure Self-SAST & Proof Gate (Issues #993, #994, #995 — zero Python/Gauche)
-stage0_gate:
+stage0_gate: build/stdlib_bundle.scm
 	@if [ -x "$(PROTEUS_BOOT)" ]; then \
 		echo "=== [0/3] Stage 0a: Native Self-SAST Audit Gate ($(PROTEUS_BOOT) --self-sast --audit-only) ==="; \
 		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --self-sast --audit-only $(PASSES); \
