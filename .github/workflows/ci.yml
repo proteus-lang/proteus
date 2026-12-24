@@ -21,15 +21,16 @@ jobs:
         env:
           GIT_DEFAULT_HASH: sha256
 
-      - name: Install System Dependencies (gcc, binutils, gauche)
+      - name: Install System Dependencies (gcc, binutils, gauche, clang, lld)
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc binutils python3
+          sudo apt-get install -y gcc binutils python3 clang lld
+          command -v node >/dev/null 2>&1 || sudo apt-get install -y nodejs
           curl -sL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz | sudo tar -xz -C /
 
       - name: Static, R7RS Traceability, Regression & Pre-Commit Gates
         run: |
-          make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability test_verify_regression
+          make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability verify_wasm_stubs_parity test_verify_regression
           python3 scripts/verify_public_claims.py --check
           python3 scripts/verify_pages_site.py
           bash .githooks/pre-commit
@@ -69,6 +70,9 @@ jobs:
           test "$(./bin/proteus-cng -p -e '(+ 20 22)')" = "42"
           test "$(./bin/proteus-vm -p -e '(+ 20 22)')" = "42"
 
+      - name: Extended SRFI 21 Suites (6 Interpreter Modes + AOT ELF)
+        run: make -j4 test_srfi_extended
+
       - name: Nanopass, Synapse, Axiom, Workbench, VM, R7RS & Backend Test Suites
         run: |
           make test_passes test_r7rs_bytevector_ports
@@ -79,3 +83,6 @@ jobs:
         run: |
           make test_c
           make check_scheme_no_diff
+
+      - name: Wasm32 & Browser Playground E2E Gates
+        run: make test_wasm_e2e

@@ -1628,3 +1628,23 @@ test_lib_cache_and_split_aot: bin/proteus bin/proteus-cng bin/proteus-vm test_sp
 	@echo "=== Running Per-Library .ubc/.ucng Cache & Security E2E Suite (#1150) ==="
 	$(PYTHON) tests/runtime/test_lib_cache_and_split_aot.py
 	@echo "PASS: test_lib_cache_and_split_aot"
+
+# --- Extended SRFI 21 Suites (6 interpreter modes + AOT ELF, Issue #1216) ---
+define RUN_SRFI_IMPORT_TEST
+	@mkdir -p build
+	@echo "=== Running $(1) across 6 interpreter modes + AOT ELF (#1216) ==="
+	@for cmd in "./bin/proteus" "./bin/proteus --no-jit" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-cng -X frozen-modules=off" "./bin/proteus-vm"; do \
+		out=$$(timeout 15 $$cmd $(2) 2>&1) || { echo "$$out"; echo "FAIL: $$cmd $(2)"; exit 1; }; \
+	done
+	@out=$$(timeout 30 ./build/proteus-modular --target=elf -o build/$(1)_aot $(2) 2>&1) || { echo "$$out"; echo "FAIL: AOT compile $(2)"; exit 1; }
+	@out=$$(timeout 15 ./build/$(1)_aot 2>&1) || { echo "$$out"; echo "FAIL: AOT run build/$(1)_aot"; exit 1; }
+	@echo "PASS: $(1) (6 interpreter modes + AOT ELF)"
+endef
+
+SRFI_EXTENDED_TESTS = test_srfi_35 test_srfi_88 test_srfi_89 test_srfi_139 test_srfi_166 test_srfi_178 test_srfi_179 test_srfi_188 test_srfi_190 test_srfi_196 test_srfi_209 test_srfi_210 test_srfi_212 test_srfi_213 test_srfi_216 test_srfi_217 test_srfi_222 test_srfi_223 test_srfi_224 test_srfi_225 test_srfi_228
+
+$(SRFI_EXTENDED_TESTS): $(COMPILER_DEP) bin/proteus bin/proteus-cng bin/proteus-vm build/proteus-modular
+	$(call RUN_SRFI_IMPORT_TEST,$@,tests/srfi/$@.scm)
+
+test_srfi_extended: $(SRFI_EXTENDED_TESTS)
+	@echo "[PASS] test_srfi_extended completed (21 SRFI suites x 6 interpreter modes + AOT ELF)."
