@@ -205,24 +205,29 @@
       (list 'cons (car syms) (symbols->cons-expr (cdr syms)))))
 
 (define (build-cl-rest-expr n-sym k num-params params)
-  (let ((sub-params (let loop ((ps params) (i 0))
-                      (cond
-                        ((null? ps) '())
-                        ((< i k) (loop (cdr ps) (+ i 1)))
-                        (else ps)))))
-    (let loop ((i 0))
-      (let ((actual-cnt (+ k i)))
-        (if (>= actual-cnt num-params)
-            (list 'if (list '> n-sym num-params)
-                  (list 'error "variadic procedure: maximum supported arity exceeded" n-sym)
-                  (symbols->cons-expr sub-params))
-            (let ((slice (let take-loop ((ps sub-params) (cnt 0) (acc '()))
-                           (if (or (null? ps) (>= cnt i))
-                               (reverse acc)
-                               (take-loop (cdr ps) (+ cnt 1) (cons (car ps) acc))))))
-              (list 'if (list '= n-sym actual-cnt)
-                    (symbols->cons-expr slice)
-                    (loop (+ i 1)))))))))
+  (let* ((sub-params (let loop ((ps params) (i 0))
+                       (cond
+                         ((null? ps) '())
+                         ((< i k) (loop (cdr ps) (+ i 1)))
+                         (else ps))))
+         (chain
+          (if (null? sub-params)
+              ''()
+              (let* ((init-sym (unique-symbol "cl_r_"))
+                     (body
+                      (let build ((rps (reverse sub-params)) (idx num-params) (cur-sym init-sym))
+                        (if (null? rps)
+                            cur-sym
+                            (let ((next-sym (unique-symbol "cl_r_")))
+                              (list 'let (list (list next-sym
+                                                     (list 'if (list '>= n-sym idx)
+                                                           (list 'cons (car rps) cur-sym)
+                                                           cur-sym)))
+                                    (build (cdr rps) (- idx 1) next-sym)))))))
+                (list 'let (list (list init-sym ''())) body)))))
+    (list 'if (list '> n-sym num-params)
+          (list 'error "variadic procedure: maximum supported arity exceeded" n-sym)
+          chain)))
 
 (define (desugar-case-lambda-clause clause n-sym num-params params)
   (if (or (not (pair? clause)) (null? (cdr clause)))

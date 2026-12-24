@@ -252,6 +252,38 @@ if (fs.existsSync(vmWasmPath)) {
   }
 }
 
-console.log("PASS: test_proteus_compiler_wasm_e2e (all 8 groups verified)");
+console.log("=== [9/9] Issues #1223, #1231, #1232, #1233 Wasm32 codegen regressions ===");
+{
+  const cases = [
+    ["#1223 nested variadic 8 args",
+     "(define (f) (define (g . xs) xs) (g 1 2 3 4 5 6 7 8)) (display (f))",
+     "(1 2 3 4 5 6 7 8)"],
+    ["#1231 7+ arg variadic call",
+     "(define (v a b . r) (cons (+ a b) r)) (display (v 10 20 3 4 5 6 7 8))",
+     "(30 3 4 5 6 7 8)"],
+    ["#1232 5/8-value & nested call-with-values",
+     "(display (list (call-with-values (lambda () (values 1 2 3 4 5)) (lambda xs xs)) (call-with-values (lambda () (values 1 2 3 4 5 6 7 8)) (lambda xs xs)) (call-with-values (lambda () (call-with-values (lambda () (values 10 20 30)) (lambda (a b c) (values a b c (+ a b) (+ b c))))) (lambda (a b c d e) (list a b c d e)))))",
+     "((1 2 3 4 5) (1 2 3 4 5 6 7 8) (10 20 30 30 50))"],
+    ["#1233 bare & nested #u8(...) literals",
+     "(let* ((a #u8(9)) (c (quote (#u8(1 2) #(#u8(3 4))))) (bv1 (car c)) (bv2 (vector-ref (car (cdr c)) 0))) (display (+ (bytevector-u8-ref a 0) (+ (+ (bytevector-u8-ref bv1 0) (bytevector-u8-ref bv1 1)) (+ (bytevector-u8-ref bv2 0) (bytevector-u8-ref bv2 1))))))",
+     "19"],
+  ];
+
+  for (const [label, src, expected] of cases) {
+    const cr = await runCompiler(`#!mode=scheme\n${src}`);
+    assert.equal(cr.rc, 0, `${label}: compiler failed: ${cr.stdout} ${cr.stderr}`);
+    const cp = parseOk(cr.stdout);
+    const cm = await WebAssembly.compile(cp.wasmBytes);
+    const ch = createProteusHost({ maxOutputBytes: 256 * 1024 });
+    const cinst = await WebAssembly.instantiate(cm, ch.imports);
+    ch.setMemory(cinst.exports.memory);
+    cinst.exports.scheme_entry();
+    const got = ch.getStdout();
+    assert.equal(got, expected, `${label}: expected ${expected}, got ${got}`);
+    console.log(`  [PASS] ${label} (${cp.wasmBytes.byteLength} B, ${cr.ms} ms, result=${got})`);
+  }
+}
+
+console.log("PASS: test_proteus_compiler_wasm_e2e (all 9 groups verified)");
 '
 

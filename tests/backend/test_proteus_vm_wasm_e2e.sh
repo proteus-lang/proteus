@@ -183,5 +183,25 @@ console.log("  [PASS] Group 7: fuel exhaustion, CWE-22 VFS guard, and -EROFS wri
 }
 console.log("  [PASS] Group 8: SRFI 88 disjoint keywords, SRFI 89 define*, SRFI 139 syntax-parameterize");
 
-console.log("PASS: test_proteus_vm_wasm_e2e (all 8 groups verified)");
+// Group 9: Issues #1217, #1230, #1231, #1232, #1233 regressions in Wasm32 VM
+{
+  const r1 = await runVm('(list (cond-expand (srfi-88 (quote ok)) (else (quote no))) (if (memq (quote srfi-225) (features)) #t #f))');
+  assert.equal(r1.rc, 0, `#1217 cond-expand/features failed: ${r1.out}`);
+  assert.equal(r1.out, "\x1f(ok #t)");
+
+  const r2 = await runVm('(guard (e ((file-error? e) (quote file-err)) (else (quote other))) (open-input-file "../etc/passwd"))');
+  assert.equal(r2.rc, 0, `#1230 VFS file-error? failed: ${r2.out}`);
+  assert.equal(r2.out, "\x1ffile-err");
+
+  const r3 = await runVm('(list (call-with-values (lambda () (values 1 2 3 4 5 6 7 8)) (lambda xs xs)) (call-with-values (lambda () (call-with-values (lambda () (values 10 20 30)) (lambda (a b c) (values a b c (+ a b) (+ b c))))) (lambda (a b c d e) (list a b c d e))))');
+  assert.equal(r3.rc, 0, `#1231/#1232 multi-value failed: ${r3.out}`);
+  assert.equal(r3.out, "\x1f((1 2 3 4 5 6 7 8) (10 20 30 30 50))");
+
+  const r4 = await runVm('(list (equal? #u8(0 1 255) (bytevector 0 1 255)) (quote (#u8(1 2) #(#u8(3 4)))))');
+  assert.equal(r4.rc, 0, `#1233 #u8(...) literal failed: ${r4.out}`);
+  assert.equal(r4.out, "\x1f(#t (#u8(1 2) #(#u8(3 4))))");
+}
+console.log("  [PASS] Group 9: #1217 cond-expand/features, #1230 VFS file-error?, #1231/#1232 8-value & nested values, #1233 #u8(...)");
+
+console.log("PASS: test_proteus_vm_wasm_e2e (all 9 groups verified)");
 MJS
