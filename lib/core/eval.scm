@@ -1259,6 +1259,8 @@
     ;; Exceptions & Parameters
     (cons 'with-exception-handler with-exception-handler)
     (cons '%r7rs-guard-call %r7rs-guard-call)
+    (cons '%r7rs-raw-error-object? %r7rs-raw-error-object?)
+    (cons '%r7rs-register-condition-bridge! %r7rs-register-condition-bridge!)
     (cons 'raise %r7rs-raise)
     (cons 'raise-continuable raise-continuable)
     (cons 'error %eval-error)

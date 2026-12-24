@@ -5,30 +5,73 @@
 ;;; =======================================================================
 
 ;; ---------------------------------------------------------------------
-;; §6.11 Exceptions: error-object?
+;; §6.11 Exceptions: SRFI 35 condition bridge & raw R7RS error predicate
 ;; ---------------------------------------------------------------------
-(define (error-object? obj)
+(define *r7rs-condition-bridges* (cons '() '()))
+
+(define (%r7rs-register-condition-bridge! err-pred msg-fn irr-fn)
+  (if (and (procedure? err-pred) (procedure? msg-fn) (procedure? irr-fn))
+      (let ((cur (car *r7rs-condition-bridges*)))
+        (if (not (let dup? ((xs cur))
+                   (cond
+                     ((null? xs) #f)
+                     ((eq? (vector-ref (car xs) 0) err-pred) #t)
+                     (else (dup? (cdr xs))))))
+            (let ((trimmed
+                   (let trim ((xs cur) (n 0) (acc '()))
+                     (if (or (null? xs) (>= n 31))
+                         (reverse acc)
+                         (trim (cdr xs) (+ n 1) (cons (car xs) acc))))))
+              (set-car! *r7rs-condition-bridges*
+                        (cons (vector err-pred msg-fn irr-fn) trimmed)))))
+      (raise (list 'error-object "%r7rs-register-condition-bridge!: expected three procedures"))))
+
+(define (%r7rs-find-condition-bridge obj)
+  (let loop ((bs (car *r7rs-condition-bridges*)))
+    (if (null? bs)
+        #f
+        (let ((entry (car bs)))
+          (if ((vector-ref entry 0) obj)
+              entry
+              (loop (cdr bs)))))))
+
+(define (%r7rs-raw-error-object? obj)
   (and (pair? obj)
+       (pair? (cdr obj))
        (or (eq? (car obj) 'error-object)
            (eq? (car obj) 'read-error)
            (eq? (car obj) 'file-error)
            (eq? (car obj) 'json-error))))
 
 ;; ---------------------------------------------------------------------
+;; §6.11 Exceptions: error-object?
+;; ---------------------------------------------------------------------
+(define (error-object? obj)
+  (if (%r7rs-raw-error-object? obj)
+      #t
+      (if (%r7rs-find-condition-bridge obj) #t #f)))
+
+;; ---------------------------------------------------------------------
 ;; §6.11 Exceptions: error-object-message
 ;; ---------------------------------------------------------------------
 (define (error-object-message obj)
-  (if (error-object? obj)
+  (if (%r7rs-raw-error-object? obj)
       (cadr obj)
-      (raise (list 'error-object "error-object-message: expected error-object" obj))))
+      (let ((entry (%r7rs-find-condition-bridge obj)))
+        (if entry
+            ((vector-ref entry 1) obj)
+            (raise (list 'error-object "error-object-message: expected error-object" obj))))))
 
 ;; ---------------------------------------------------------------------
 ;; §6.11 Exceptions: error-object-irritants
 ;; ---------------------------------------------------------------------
 (define (error-object-irritants obj)
-  (if (error-object? obj)
+  (if (%r7rs-raw-error-object? obj)
       (cddr obj)
-      (raise (list 'error-object "error-object-irritants: expected error-object" obj))))
+      (let ((entry (%r7rs-find-condition-bridge obj)))
+        (if entry
+            ((vector-ref entry 2) obj)
+            (raise (list 'error-object "error-object-irritants: expected error-object" obj))))))
 
 ;; ---------------------------------------------------------------------
 ;; §6.11 Exceptions: error-object-traceback (Issue #604)
@@ -40,13 +83,14 @@
 ;; §6.11 Exceptions: file-error?
 ;; ---------------------------------------------------------------------
 (define (file-error? obj)
-  (and (pair? obj) (eq? (car obj) 'file-error)))
+  (and (pair? obj) (pair? (cdr obj)) (eq? (car obj) 'file-error)))
 
 ;; ---------------------------------------------------------------------
 ;; §6.11 Exceptions: read-error?
 ;; ---------------------------------------------------------------------
 (define (read-error? obj)
   (and (pair? obj)
+       (pair? (cdr obj))
        (or (eq? (car obj) 'read-error)
            (eq? (car obj) 'json-error))))
 

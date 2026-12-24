@@ -24,8 +24,12 @@
   %compound-cond?
   (components %cc-components))
 
-(define (condition? obj)
+(define (%srfi35-native-condition? obj)
   (or (%simple-cond? obj) (%compound-cond? obj)))
+
+(define (condition? obj)
+  (or (%srfi35-native-condition? obj)
+      (%r7rs-raw-error-object? obj)))
 
 ;; §2 Subtype & Field Validation Helpers
 
@@ -35,10 +39,16 @@
     ((eq? ct target) #t)
     (else (%condition-subtype? (%ct-parent ct) target))))
 
+(define (%r7rs-error->components obj)
+  (list (%make-simple-cond &error '())
+        (%make-simple-cond &message (list (cons 'message (error-object-message obj))))))
+
 (define (%condition-components c)
-  (if (%simple-cond? c)
-      (list c)
-      (%cc-components c)))
+  (cond
+    ((%simple-cond? c) (list c))
+    ((%compound-cond? c) (%cc-components c))
+    ((%r7rs-raw-error-object? c) (%r7rs-error->components c))
+    (else '())))
 
 (define (%condition-check-type who ct)
   (if (not (condition-type? ct))
@@ -108,12 +118,10 @@
               (%make-compound-cond flat)))
         (let ((c (car xs)))
           (%condition-check-cond "make-compound-condition" c)
-          (if (%compound-cond? c)
-              (let inner ((cs (%cc-components c)) (acc rev))
-                (if (null? cs)
-                    (loop (cdr xs) acc)
-                    (inner (cdr cs) (cons (car cs) acc))))
-              (loop (cdr xs) (cons c rev)))))))
+          (let inner ((cs (%condition-components c)) (acc rev))
+            (if (null? cs)
+                (loop (cdr xs) acc)
+                (inner (cdr cs) (cons (car cs) acc))))))))
 
 (define (make-compound-condition c1 . rest)
   (%make-compound-condition-list (cons c1 rest)))
@@ -180,3 +188,22 @@
 
 (define (error? obj)
   (and (condition? obj) (condition-has-type? obj &error)))
+
+;; §6 R7RS Exception Bridge Registration
+
+(define (%srfi35-native-error? obj)
+  (and (%srfi35-native-condition? obj)
+       (condition-has-type? obj &error)))
+
+(define (%srfi35-native-error-message obj)
+  (if (condition-has-type? obj &message)
+      (condition-message obj)
+      ""))
+
+(define (%srfi35-native-error-irritants obj)
+  '())
+
+(%r7rs-register-condition-bridge!
+ %srfi35-native-error?
+ %srfi35-native-error-message
+ %srfi35-native-error-irritants)

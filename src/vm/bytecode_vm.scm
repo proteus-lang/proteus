@@ -578,6 +578,8 @@
     (%r7rs-env-define! env '%%make-promise %%make-promise)
     (%r7rs-env-define! env '%eval-make-parameter %eval-make-parameter)
     (%r7rs-env-define! env '%r7rs-guard-call %r7rs-guard-call)
+    (%r7rs-env-define! env '%r7rs-raw-error-object? %r7rs-raw-error-object?)
+    (%r7rs-env-define! env '%r7rs-register-condition-bridge! %r7rs-register-condition-bridge!)
     env))
 
 ;; -----------------------------------------------------------------------
