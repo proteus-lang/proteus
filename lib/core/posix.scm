@@ -700,10 +700,10 @@
 (cond-expand
   ((or aarch64 arm64)
    (define *proteus-features-box*
-     (cons '(r7rs proteus exact-closed ieee-float full-unicode little-endian aarch64 arm64 lp64 posix linux unix gnu-linux srfi-14 srfi-64 srfi-78 srfi-116 srfi-117 srfi-127 srfi-134 srfi-146 srfi-193 srfi-194 srfi-252) '())))
+     (cons '(r7rs proteus exact-closed ieee-float full-unicode little-endian aarch64 arm64 lp64 posix linux unix gnu-linux srfi-14 srfi-35 srfi-64 srfi-78 srfi-88 srfi-89 srfi-116 srfi-117 srfi-127 srfi-134 srfi-139 srfi-146 srfi-166 srfi-178 srfi-179 srfi-188 srfi-190 srfi-193 srfi-194 srfi-196 srfi-209 srfi-210 srfi-212 srfi-213 srfi-216 srfi-217 srfi-222 srfi-223 srfi-224 srfi-225 srfi-228 srfi-252) '())))
   (else
    (define *proteus-features-box*
-     (cons '(r7rs proteus exact-closed ieee-float full-unicode little-endian x86-64 lp64 posix linux unix gnu-linux srfi-14 srfi-64 srfi-78 srfi-116 srfi-117 srfi-127 srfi-134 srfi-146 srfi-193 srfi-194 srfi-252) '()))))
+     (cons '(r7rs proteus exact-closed ieee-float full-unicode little-endian x86-64 lp64 posix linux unix gnu-linux srfi-14 srfi-35 srfi-64 srfi-78 srfi-88 srfi-89 srfi-116 srfi-117 srfi-127 srfi-134 srfi-139 srfi-146 srfi-166 srfi-178 srfi-179 srfi-188 srfi-190 srfi-193 srfi-194 srfi-196 srfi-209 srfi-210 srfi-212 srfi-213 srfi-216 srfi-217 srfi-222 srfi-223 srfi-224 srfi-225 srfi-228 srfi-252) '()))))
 
 (define (features)
   (car *proteus-features-box*))

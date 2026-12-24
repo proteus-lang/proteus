@@ -147,3 +147,49 @@
   (script-file #f)
   (command-line orig-cmd))
 
+;;; --- Test 8: 21 New SRFI Feature Identifiers (Issue #1217) ---
+(write-string "--- Test 8: 21 New SRFI Feature Identifiers (#1217) ---\n")
+(let ((feats (features))
+      (new-srfis '(srfi-35 srfi-88 srfi-89 srfi-139 srfi-166 srfi-178 srfi-179
+                   srfi-188 srfi-190 srfi-196 srfi-209 srfi-210 srfi-212
+                   srfi-213 srfi-216 srfi-217 srfi-222 srfi-223 srfi-224
+                   srfi-225 srfi-228)))
+  (let loop ((xs new-srfis))
+    (if (null? xs)
+        #t
+        (let ((s (car xs)))
+          (test (string-append "features contains " (symbol->string s))
+                #t (if (memq s feats) #t #f))
+          (loop (cdr xs)))))
+  (test "features omits srfi-9999" #f (if (memq 'srfi-9999 feats) #t #f)))
+
+(test "cond-expand srfi-35"  #t (cond-expand (srfi-35 #t) (else #f)))
+(test "cond-expand srfi-88"  #t (cond-expand (srfi-88 #t) (else #f)))
+(test "cond-expand srfi-89"  #t (cond-expand (srfi-89 #t) (else #f)))
+(test "cond-expand srfi-139" #t (cond-expand (srfi-139 #t) (else #f)))
+(test "cond-expand srfi-166" #t (cond-expand (srfi-166 #t) (else #f)))
+(test "cond-expand srfi-178" #t (cond-expand (srfi-178 #t) (else #f)))
+(test "cond-expand srfi-179" #t (cond-expand (srfi-179 #t) (else #f)))
+(test "cond-expand srfi-188" #t (cond-expand (srfi-188 #t) (else #f)))
+(test "cond-expand srfi-190" #t (cond-expand (srfi-190 #t) (else #f)))
+(test "cond-expand srfi-196" #t (cond-expand (srfi-196 #t) (else #f)))
+(test "cond-expand srfi-209" #t (cond-expand (srfi-209 #t) (else #f)))
+(test "cond-expand srfi-210" #t (cond-expand (srfi-210 #t) (else #f)))
+(test "cond-expand srfi-212" #t (cond-expand (srfi-212 #t) (else #f)))
+(test "cond-expand srfi-213" #t (cond-expand (srfi-213 #t) (else #f)))
+(test "cond-expand srfi-216" #t (cond-expand (srfi-216 #t) (else #f)))
+(test "cond-expand srfi-217" #t (cond-expand (srfi-217 #t) (else #f)))
+(test "cond-expand srfi-222" #t (cond-expand (srfi-222 #t) (else #f)))
+(test "cond-expand srfi-223" #t (cond-expand (srfi-223 #t) (else #f)))
+(test "cond-expand srfi-224" #t (cond-expand (srfi-224 #t) (else #f)))
+(test "cond-expand srfi-225" #t (cond-expand (srfi-225 #t) (else #f)))
+(test "cond-expand srfi-228" #t (cond-expand (srfi-228 #t) (else #f)))
+(test "cond-expand combined 21 srfis" #t
+      (cond-expand
+        ((and srfi-35 srfi-88 srfi-89 srfi-139 srfi-166 srfi-178 srfi-179
+              srfi-188 srfi-190 srfi-196 srfi-209 srfi-210 srfi-212
+              srfi-213 srfi-216 srfi-217 srfi-222 srfi-223 srfi-224
+              srfi-225 srfi-228) #t)
+        (else #f)))
+(test "cond-expand negative srfi-9999" #f (cond-expand (srfi-9999 #t) (else #f)))
+

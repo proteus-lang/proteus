@@ -2496,7 +2496,7 @@
           ((memq feat '(x86-64 x86_64))
            (let ((tgt (current-target-arch)))
              (or (eq? tgt 'x86_64) (eq? tgt 'x86-64) (eq? tgt 'elf) (eq? tgt 'asm) (eq? tgt 'obj) (eq? tgt 'elf-obj))))
-          ((memq feat '(proteus r7rs exact-closed little-endian posix linux unix srfi-14 srfi-64 srfi-78 srfi-116 srfi-117 srfi-127 srfi-134 srfi-146 srfi-193 srfi-194 srfi-252))
+          ((memq feat '(proteus r7rs exact-closed little-endian posix linux unix srfi-14 srfi-35 srfi-64 srfi-78 srfi-88 srfi-89 srfi-116 srfi-117 srfi-127 srfi-134 srfi-139 srfi-146 srfi-166 srfi-178 srfi-179 srfi-188 srfi-190 srfi-193 srfi-194 srfi-196 srfi-209 srfi-210 srfi-212 srfi-213 srfi-216 srfi-217 srfi-222 srfi-223 srfi-224 srfi-225 srfi-228 srfi-252))
            #t)
           (else #f)))))
 

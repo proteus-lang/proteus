@@ -496,13 +496,23 @@ test_eval_load_repl: $(COMPILER_DEP)
 	$(LD) $(LDFLAGS) build/test_eval_load_repl.o -o build/test_eval_load_repl
 	./build/test_eval_load_repl
 
-test_r7rs_cond_expand: $(COMPILER_DEP)
+test_r7rs_cond_expand: $(COMPILER_DEP) bin/proteus bin/proteus-cng bin/proteus-vm build/proteus-modular
 	@mkdir -p build
 	cat $(PROTEUS_STD_LIBS) tests/r7rs/test_r7rs_cond_expand.scm > build/test_r7rs_cond_expand_input.scm
 	$(PROTEUS_COMPILER) build/test_r7rs_cond_expand_input.scm > build/test_r7rs_cond_expand.s
 	$(AS) $(ASFLAGS) build/test_r7rs_cond_expand.s -o build/test_r7rs_cond_expand.o
 	$(LD) $(LDFLAGS) build/test_r7rs_cond_expand.o -o build/test_r7rs_cond_expand
 	./build/test_r7rs_cond_expand
+	@echo "=== Running SRFI 21 Feature Identifiers (#1217) across 6 interpreter modes + AOT ELF ==="
+	@for cmd in "./bin/proteus" "./bin/proteus --no-jit" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-cng -X frozen-modules=off" "./bin/proteus-vm"; do \
+		out=$$(timeout 15 $$cmd tests/r7rs/test_r7rs_features_srfi.scm 2>&1) || { echo "$$out"; echo "FAIL: $$cmd tests/r7rs/test_r7rs_features_srfi.scm"; exit 1; }; \
+		echo "  [PASS] $$cmd -> $$(echo "$$out" | tail -n 1)"; \
+	done
+	./build/proteus-modular --target=elf -o build/test_r7rs_features_srfi_aot tests/r7rs/test_r7rs_features_srfi.scm
+	@out=$$(timeout 15 ./build/test_r7rs_features_srfi_aot 2>&1) || { echo "$$out"; echo "FAIL: AOT test_r7rs_features_srfi_aot"; exit 1; }; \
+	echo "  [PASS] AOT ELF -> $$(echo "$$out" | tail -n 1)"
+	@./bin/proteus -F -srfi-88 -e '(cond-expand (srfi-88 (exit 1)) (else (if (memq (quote srfi-88) (features)) (exit 1) (exit 0))))'
+	@echo "  [PASS] CLI dynamic negation -F -srfi-88"
 
 test_r7rs_include_ci: $(COMPILER_DEP)
 	@mkdir -p build
