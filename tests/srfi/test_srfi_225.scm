@@ -4,7 +4,7 @@
 ;;; =======================================================================
 
 (import (scheme base) (scheme write) (scheme process-context)
-        (srfi 128) (srfi 125) (srfi 224) (srfi 225))
+        (srfi 128) (srfi 125) (srfi 146) (srfi 146 hash) (srfi 224) (srfi 225))
 
 (define *srfi225-pass* 0)
 (define *srfi225-fail* 0)
@@ -68,6 +68,80 @@
 (run-dict-suite "eq-alist" eq-alist-dto '() 'x 'y 'z)
 (run-dict-suite "hash-table" hash-table-dto (make-hash-table equal?) 'a 'b 'c)
 (run-dict-suite "fxmapping" fxmapping-dto (fxmapping) 1 2 3)
+(run-dict-suite "mapping" mapping-dto (mapping symbol-comparator) 'a 'b 'c)
+(run-dict-suite "hashmap" hashmap-dto (hashmap symbol-comparator) 'a 'b 'c)
+
+;; SRFI 146 mapping-dto & hashmap-dto specific checks (#1222)
+(let ((m0 (mapping symbol-comparator))
+      (hm0 (hashmap symbol-comparator)))
+  (srfi225-check "mapping-dto dto?" (dto? mapping-dto) #t)
+  (srfi225-check "hashmap-dto dto?" (dto? hashmap-dto) #t)
+  (srfi225-check "mapping-dto pure?" (dict-pure? mapping-dto m0) #t)
+  (srfi225-check "hashmap-dto pure?" (dict-pure? hashmap-dto hm0) #t)
+  (srfi225-check "mapping-dto comparator" (eq? (dict-comparator mapping-dto m0) symbol-comparator) #t)
+  (srfi225-check "hashmap-dto comparator" (eq? (dict-comparator hashmap-dto hm0) symbol-comparator) #t)
+
+  ;; Disjointness
+  (srfi225-check "mapping-dto rejects hashmap" (dictionary? mapping-dto hm0) #f)
+  (srfi225-check "hashmap-dto rejects mapping" (dictionary? hashmap-dto m0) #f)
+
+  ;; CWE-20 / Fail-Closed cross-type errors
+  (let ((caught #f))
+    (guard (e ((dictionary-error? e) (set! caught #t)))
+      (dict-size mapping-dto hm0))
+    (srfi225-check "mapping-dto size rejects hashmap" caught #t))
+  (let ((caught #f))
+    (guard (e ((dictionary-error? e) (set! caught #t)))
+      (dict-size hashmap-dto m0))
+    (srfi225-check "hashmap-dto size rejects mapping" caught #t))
+
+  ;; Empty pop raises dictionary-error
+  (let ((caught #f))
+    (guard (e ((dictionary-error? e) (set! caught #t)))
+      (dict-pop! mapping-dto m0))
+    (srfi225-check "mapping-dto pop! empty errors" caught #t))
+  (let ((caught #f))
+    (guard (e ((dictionary-error? e) (set! caught #t)))
+      (dict-pop! hashmap-dto hm0))
+    (srfi225-check "hashmap-dto pop! empty errors" caught #t))
+
+  ;; Persistence / immutability & ordered key preservation
+  (let* ((m1 (dict-set! mapping-dto m0 'c 3 'a 1 'b 2))
+         (m2 (dict-delete! mapping-dto m1 'b))
+         (m3 (dict-update! mapping-dto m1 'a (lambda (v) (+ v 10)))))
+    (srfi225-check "mapping m0 remains empty" (dict-empty? mapping-dto m0) #t)
+    (srfi225-check "mapping m1 unchanged" (dict-size mapping-dto m1) 3)
+    (srfi225-check "mapping m2 size" (dict-size mapping-dto m2) 2)
+    (srfi225-check "mapping m3 updated" (dict-ref mapping-dto m3 'a) 11)
+    (srfi225-check "mapping m1 orig val" (dict-ref mapping-dto m1 'a) 1)
+    (srfi225-check "mapping ordered keys" (dict-keys mapping-dto m1) '(a b c))
+    (srfi225-check "mapping ordered alist" (dict->alist mapping-dto m1) '((a . 1) (b . 2) (c . 3)))
+    (srfi225-check "mapping dict=? true"
+                   (dict=? mapping-dto = m1 (alist->mapping symbol-comparator '((b . 2) (c . 3) (a . 1))))
+                   #t)
+    (srfi225-check "mapping dict=? false" (dict=? mapping-dto = m1 m2) #f)
+    (call-with-values (lambda () (dict-intern! mapping-dto m1 'd (lambda () 4)))
+      (lambda (m4 v)
+        (srfi225-check "mapping intern val" v 4)
+        (srfi225-check "mapping intern size" (dict-size mapping-dto m4) 4)
+        (srfi225-check "mapping intern pure" (dict-size mapping-dto m1) 3)))
+    ;; First-class mapping-split procedure smoke check
+    (srfi225-check "mapping-split is procedure" (procedure? mapping-split) #t))
+
+  (let* ((hm1 (dict-set! hashmap-dto hm0 'c 3 'a 1 'b 2))
+         (hm2 (dict-delete! hashmap-dto hm1 'b)))
+    (srfi225-check "hashmap hm0 remains empty" (dict-empty? hashmap-dto hm0) #t)
+    (srfi225-check "hashmap hm1 unchanged" (dict-size hashmap-dto hm1) 3)
+    (srfi225-check "hashmap hm2 size" (dict-size hashmap-dto hm2) 2)
+    (srfi225-check "hashmap dict=? true"
+                   (dict=? hashmap-dto = hm1 (alist->hashmap symbol-comparator '((b . 2) (c . 3) (a . 1))))
+                   #t)
+    (srfi225-check "hashmap dict=? false" (dict=? hashmap-dto = hm1 hm2) #f)
+    (call-with-values (lambda () (dict-intern! hashmap-dto hm1 'd (lambda () 4)))
+      (lambda (hm3 v)
+        (srfi225-check "hashmap intern val" v 4)
+        (srfi225-check "hashmap intern size" (dict-size hashmap-dto hm3) 4)
+        (srfi225-check "hashmap intern pure" (dict-size hashmap-dto hm1) 3)))))
 
 ;; Custom user-defined DTO using procedure keys via sentinel dispatch
 (define (make-box-dict) (cons '() '()))

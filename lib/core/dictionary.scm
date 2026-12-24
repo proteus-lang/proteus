@@ -766,3 +766,117 @@
     (cons 'dict-for-each (lambda (_dto proc fm) (fxmapping-for-each proc fm)))
     (cons 'dict-map (lambda (_dto proc fm) (fxmapping-map proc fm)))
     (cons 'dict->alist (lambda (_dto fm) (fxmapping->alist fm))))))
+
+;; §6 Built-in DTO: Ordered Mappings & Hashmaps (SRFI 146)
+
+(define (%dict-check-mapping who m)
+  (if (not (mapping? m))
+      (%dict-error (string-append who ": expected a mapping") m)))
+
+(define (%dict-check-hashmap who hm)
+  (if (not (hashmap? hm))
+      (%dict-error (string-append who ": expected a hashmap") hm)))
+
+(define mapping-dto
+  (%make-dto-alist
+   (list
+    (cons 'dictionary? (lambda (_dto obj) (mapping? obj)))
+    (cons 'dict-pure? (lambda (_dto _m) #t))
+    (cons 'dict-comparator
+          (lambda (_dto m)
+            (%dict-check-mapping "dict-comparator" m)
+            (mapping-key-comparator m)))
+    (cons 'dict-size
+          (lambda (_dto m)
+            (%dict-check-mapping "dict-size" m)
+            (mapping-size m)))
+    (cons 'dict-empty?
+          (lambda (_dto m)
+            (%dict-check-mapping "dict-empty?" m)
+            (mapping-empty? m)))
+    (cons 'dict-contains?
+          (lambda (_dto m k)
+            (%dict-check-mapping "dict-contains?" m)
+            (mapping-contains? m k)))
+    (cons 'dict-find-update!
+          (lambda (_dto m key failure success)
+            (%dict-check-mapping "dict-find-update!" m)
+            (mapping-search m key failure success)))
+    (cons 'dict-for-each
+          (lambda (_dto proc m)
+            (%dict-check-mapping "dict-for-each" m)
+            (mapping-for-each proc m)))
+    (cons 'dict-map
+          (lambda (_dto proc m)
+            (%dict-check-mapping "dict-map" m)
+            (mapping-map (lambda (k v) (values k (proc k v)))
+                         (mapping-key-comparator m)
+                         m)))
+    (cons 'dict-filter
+          (lambda (_dto pred m)
+            (%dict-check-mapping "dict-filter" m)
+            (mapping-filter pred m)))
+    (cons 'dict-remove
+          (lambda (_dto pred m)
+            (%dict-check-mapping "dict-remove" m)
+            (mapping-remove pred m)))
+    (cons 'dict->alist
+          (lambda (_dto m)
+            (%dict-check-mapping "dict->alist" m)
+            (mapping->alist m)))
+    (cons 'dict-pop!
+          (lambda (_dto m)
+            (%dict-check-mapping "dict-pop!" m)
+            (mapping-pop m (lambda () (%dict-error "dict-pop!: empty mapping"))))))))
+
+(define hashmap-dto
+  (%make-dto-alist
+   (list
+    (cons 'dictionary? (lambda (_dto obj) (hashmap? obj)))
+    (cons 'dict-pure? (lambda (_dto _hm) #t))
+    (cons 'dict-comparator
+          (lambda (_dto hm)
+            (%dict-check-hashmap "dict-comparator" hm)
+            (hashmap-key-comparator hm)))
+    (cons 'dict-size
+          (lambda (_dto hm)
+            (%dict-check-hashmap "dict-size" hm)
+            (hashmap-size hm)))
+    (cons 'dict-empty?
+          (lambda (_dto hm)
+            (%dict-check-hashmap "dict-empty?" hm)
+            (hashmap-empty? hm)))
+    (cons 'dict-contains?
+          (lambda (_dto hm k)
+            (%dict-check-hashmap "dict-contains?" hm)
+            (hashmap-contains? hm k)))
+    (cons 'dict-find-update!
+          (lambda (_dto hm key failure success)
+            (%dict-check-hashmap "dict-find-update!" hm)
+            (hashmap-search hm key failure success)))
+    (cons 'dict-for-each
+          (lambda (_dto proc hm)
+            (%dict-check-hashmap "dict-for-each" hm)
+            (hashmap-for-each proc hm)))
+    (cons 'dict-map
+          (lambda (_dto proc hm)
+            (%dict-check-hashmap "dict-map" hm)
+            (hashmap-map (lambda (k v) (values k (proc k v)))
+                         (hashmap-key-comparator hm)
+                         hm)))
+    (cons 'dict-filter
+          (lambda (_dto pred hm)
+            (%dict-check-hashmap "dict-filter" hm)
+            (hashmap-filter pred hm)))
+    (cons 'dict-remove
+          (lambda (_dto pred hm)
+            (%dict-check-hashmap "dict-remove" hm)
+            (hashmap-remove pred hm)))
+    (cons 'dict->alist
+          (lambda (_dto hm)
+            (%dict-check-hashmap "dict->alist" hm)
+            (hashmap->alist hm)))
+    (cons 'dict-pop!
+          (lambda (_dto hm)
+            (%dict-check-hashmap "dict-pop!" hm)
+            (hashmap-pop hm (lambda () (%dict-error "dict-pop!: empty hashmap"))))))))

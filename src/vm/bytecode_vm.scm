@@ -473,6 +473,33 @@
                          (vector-set! gcache i cell)))))
                 (loop (+ i 1))))))))
 
+(define (%vm-bind-value-closures! val lib-env depth)
+  (if (> depth 0)
+      (cond
+        ((vm-closure? val)
+         (vm-bind-proto-globals! (vm-closure-proto val) lib-env))
+        ((or (procedure? val) (number? val) (string? val) (bytevector? val))
+         #f)
+        ((pair? val)
+         (let loop ((cur val) (steps 0))
+           (if (and (pair? cur) (< steps 256))
+               (begin
+                 (%vm-bind-value-closures! (car cur) lib-env (- depth 1))
+                 (loop (cdr cur) (+ steps 1)))
+               (if (and (not (null? cur)) (< steps 256))
+                   (%vm-bind-value-closures! cur lib-env (- depth 1))))))
+        ((vector? val)
+         (let ((len (vector-length val)))
+           (if (and (> len 0)
+                    (<= len 16)
+                    (not (eq? (vector-ref val 0) '%vm-proto))
+                    (not (eq? (vector-ref val 0) 'proteus-env-tag)))
+               (let loop ((i 0))
+                 (if (< i len)
+                     (begin
+                       (%vm-bind-value-closures! (vector-ref val i) lib-env (- depth 1))
+                       (loop (+ i 1)))))))))))
+
 (define (vm-bind-env-closures! lib-env)
   (if (and (vector? lib-env)
            (>= (vector-length lib-env) 2)
@@ -486,8 +513,7 @@
                 (let eloop ((es (vector-ref bvec bi)))
                   (if (pair? es)
                       (let ((v (cdar es)))
-                        (if (vm-closure? v)
-                            (vm-bind-proto-globals! (vm-closure-proto v) lib-env))
+                        (%vm-bind-value-closures! v lib-env 4)
                         (eloop (cdr es)))))
                 (bloop (+ bi 1))))))))
 

@@ -22,10 +22,12 @@
     dict-fold dict-map->list dict->alist dict-for-each dict->generator
     ;; Built-in DTOs
     make-alist-dto eq-alist-dto eqv-alist-dto equal-alist-dto
-    hash-table-dto fxmapping-dto)
+    hash-table-dto fxmapping-dto mapping-dto hashmap-dto)
   (import
     (scheme base)
     (srfi 128)
     (srfi 125)
+    (srfi 146)
+    (srfi 146 hash)
     (srfi 224))
   (include "../core/dictionary.scm"))

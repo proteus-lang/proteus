@@ -756,14 +756,12 @@
 (define mapping-range>! mapping-range>)
 (define mapping-range>=! mapping-range>=)
 
-(define-syntax mapping-split
-  (syntax-rules ()
-    ((_ m obj)
-     (values (mapping-range< m obj)
-             (mapping-range<= m obj)
-             (mapping-range= m obj)
-             (mapping-range>= m obj)
-             (mapping-range> m obj)))))
+(define (mapping-split m obj)
+  (values (mapping-range< m obj)
+          (mapping-range<= m obj)
+          (mapping-range= m obj)
+          (mapping-range>= m obj)
+          (mapping-range> m obj)))
 
 (define (mapping-catenate comparator m1 key val m2)
   (let ((u (%mapping-union-2 (%make-raw-map 'ordered comparator (%map-entries m1)) m2)))

@@ -6,7 +6,7 @@
 ;;; =======================================================================
 
 (define-library (scheme mapping)
-  (import (scheme base))
+  (import (scheme mapping core))
   (export
     ;; Constructors
     mapping mapping-unfold

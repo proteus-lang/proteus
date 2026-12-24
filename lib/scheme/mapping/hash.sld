@@ -6,7 +6,7 @@
 ;;; =======================================================================
 
 (define-library (scheme mapping hash)
-  (import (scheme base))
+  (import (scheme mapping core))
   (export
     ;; Constructors
     hashmap hashmap-unfold
