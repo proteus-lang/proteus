@@ -4,6 +4,12 @@
 | :---: | --- | :--- | :---: | :---: |
 | **1022** | Gauche 0.9.15 Phase G0 ベースライン確立・`proteus-cc` ギャップ実測および Phase G1 統合計画 | Feature | New | [1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md](1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md) |
 | **1066** | R6RS `syntax-case` / 手続き的マクロ基盤の実装 ＆ 処理系標準構文としての `define-macro` サポート | Feature | New | [1066-implement-r6rs-syntax-case-and-native-define-macro.md](1066-implement-r6rs-syntax-case-and-native-define-macro.md) |
+| **1234** | Playground: 未使用の旧ミニ評価器 `playground_scheme_eval.scm` 削除および `proteus-vm.wasm` への純粋計算系ライブラリ追加 | Feature | New | [1234-playground-cleanup-legacy-eval-and-add-pure-vm-libs.md](1234-playground-cleanup-legacy-eval-and-add-pure-vm-libs.md) |
+| **1235** | Playground: Direct Cogen による事前特化 DSL バイナリのライブ生成体験強化 | Feature | New | [1235-playground-live-direct-cogen-dsl-specialization.md](1235-playground-live-direct-cogen-dsl-specialization.md) |
+| **1236** | Playground: x86-64 / AArch64 / C バックエンドのコード生成プレビュー追加（遅延ロード Wasm 分離） | Feature | New | [1236-playground-multi-target-codegen-preview-x86-aarch64-c.md](1236-playground-multi-target-codegen-preview-x86-aarch64-c.md) |
+| **1237** | Playground: C99 コンパイラ（`proteus-cc.wasm`）および LIR VM 実行環境の追加 | Feature | New | [1237-playground-c99-compiler-and-lir-vm-execution.md](1237-playground-c99-compiler-and-lir-vm-execution.md) |
+| **1238** | Playground: 仮想ループバックによる TCP / HTTP サーバ（`(proteus net tcp)` / `(proteus net http)`）体験機能の追加 | Feature | New | [1238-playground-virtual-loopback-tcp-http-server.md](1238-playground-virtual-loopback-tcp-http-server.md) |
+| **1239** | Playground: Service Worker 連携による仮想 HTTP サーバの `fetch` / `iframe` ライブプレビュー | Feature | New | [1239-playground-service-worker-live-http-preview.md](1239-playground-service-worker-live-http-preview.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
