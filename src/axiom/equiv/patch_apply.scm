@@ -163,7 +163,7 @@
       (list 'rejected 'AXIOM-BENCH-PATH path)
       (if (not (file-exists? path))
           (list 'rejected 'AXIOM-BENCH-MISSING path)
-          (let ((p (open-input-file path)))
+          (let ((p (guard (ex (else #f)) (open-input-file path))))
             (if (not p)
                 (list 'rejected 'AXIOM-BENCH-IO path)
                 (let ((form (read p)))

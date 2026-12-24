@@ -281,6 +281,36 @@
 (aot-check "#1223 nested multi-binding variadic + fixed tail loop"
            (equal? '(15 1 2 3 4 5 6 7 8) (aot-nested-multi-binding 5)))
 
+;; 12. #1230: R7RS §6.13.1 file-error parity for input file procedures
+(aot-check "#1230 open-input-file raises file-error?"
+           (guard (ex ((file-error? ex) #t) (else #f))
+             (open-input-file "/nonexistent/proteus_1230_missing.txt")
+             #f))
+(aot-check "#1230 open-binary-input-file raises file-error?"
+           (guard (ex ((file-error? ex) #t) (else #f))
+             (open-binary-input-file "/nonexistent/proteus_1230_missing.bin")
+             #f))
+(aot-check "#1230 call-with-input-file raises file-error?"
+           (guard (ex ((file-error? ex) #t) (else #f))
+             (call-with-input-file "/nonexistent/proteus_1230_missing.txt" (lambda (p) p))
+             #f))
+(aot-check "#1230 with-input-from-file raises file-error?"
+           (guard (ex ((file-error? ex) #t) (else #f))
+             (with-input-from-file "/nonexistent/proteus_1230_missing.txt" (lambda () 1))
+             #f))
+(aot-check "#1230 first-class apply open-input-file raises file-error?"
+           (guard (ex ((file-error? ex) #t) (else #f))
+             (apply open-input-file '("/nonexistent/proteus_1230_missing.txt"))
+             #f))
+(aot-check "#1230 non-string open-input-file raises file-error?"
+           (guard (ex ((file-error? ex) #t) (else #f))
+             (open-input-file 123)
+             #f))
+(aot-check "#1230 non-string open-binary-input-file raises file-error?"
+           (guard (ex ((file-error? ex) #t) (else #f))
+             (open-binary-input-file 123)
+             #f))
+
 (if (= *aot-fail-count* 0)
     'PASS
     'FAIL)

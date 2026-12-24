@@ -797,9 +797,6 @@
      (define-syntax with-exception-handler
        (syntax-rules ()
          ((_ h t) (%r7rs-with-exception-handler h t))))
-     (define-syntax open-input-file
-       (syntax-rules ()
-         ((_ fn) (%r7rs-open-input-file fn))))
      (define-syntax string-length
        (syntax-rules ()
          ((_ s) (%utf8-string-length s))))
@@ -1004,7 +1001,7 @@
             %r7rs-with-exception-handler raise-continuable file-error? %r7rs-open-input-file
             exact-integer-sqrt digit-value nan? infinite? finite?
             make-polar make-rectangular real-part imag-part magnitude angle rationalize square
-            port-display-string open-output-file open-binary-input-file open-binary-output-file
+            port-display-string open-input-file open-output-file open-binary-input-file open-binary-output-file
             call-with-port close-port close-input-port close-output-port delete-file
             vector->list list->vector list->string
             caaaar caaadr caadar caaddr cadaar cadadr caddar
@@ -1438,7 +1435,7 @@
       (begin
         (cli-stderr-line (string-append "proteus-cng: batch manifest not found: " manifest-path))
         (exit 1)))
-  (let ((p (open-input-file manifest-path)))
+  (let ((p (guard (ex (else #f)) (open-input-file manifest-path))))
     (if (not p)
         (begin
           (cli-stderr-line (string-append "proteus-cng: failed to open batch manifest: " manifest-path))
@@ -1915,7 +1912,7 @@
   (cond
     ((eq? input-mode 'actions) '())
     ((eq? input-mode 'file)
-     (let ((p (open-input-file target)))
+     (let ((p (guard (ex (else #f)) (open-input-file target))))
        (if (not p)
            (begin
              (cli-stderr-line (string-append "proteus: failed to open file: " target))

@@ -1422,15 +1422,9 @@
     (cons 'call-with-output-file call-with-output-file)
     (cons 'delete-file delete-file)
     (cons 'file-exists? file-exists?)
-    (cons 'open-binary-input-file
-          (lambda (fn)
-            (or (open-binary-input-file fn)
-                (raise (list 'file-error "open-binary-input-file: failed to open file" fn)))))
+    (cons 'open-binary-input-file open-binary-input-file)
     (cons 'open-binary-output-file open-binary-output-file)
-    (cons 'open-input-file
-          (lambda (fn)
-            (or (open-input-file fn)
-                (raise (list 'file-error "open-input-file: failed to open file" fn)))))
+    (cons 'open-input-file open-input-file)
     (cons 'open-output-file open-output-file)
     (cons 'with-input-from-file with-input-from-file)
     (cons 'with-output-to-file with-output-to-file)))
@@ -1869,7 +1863,7 @@
   (%eval-normalize-sld-include-path-with-floor sld-path raw-inc 0))
 
 (define (%eval-read-all-forms path)
-  (let ((p (open-input-file path)))
+  (let ((p (guard (ex (else #f)) (open-input-file path))))
     (if (not p)
         (error "import: unable to open file" path)
         (dynamic-wind
@@ -4079,7 +4073,7 @@
          (if (not (environment? env))
              (error "load: expected environment specifier" env)
              (let* ((resolved (proteus-resolve-load-path filename))
-                    (port (open-input-file resolved)))
+                    (port (guard (ex (else #f)) (open-input-file resolved))))
                (if (not port)
                    (error "load: unable to open file" filename)
                    (dynamic-wind

@@ -374,7 +374,7 @@
 (define (r7rs-dm-load-file path env dump?)
   (if (or (not (string? path)) (string=? path ""))
       (error "r7rs-define-macro-loader: empty target path" path))
-  (let ((port (open-input-file path)))
+  (let ((port (guard (ex (else #f)) (open-input-file path))))
     (if (not port)
         (error "r7rs-define-macro-loader: cannot open input file" path))
     (let ((forms

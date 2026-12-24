@@ -2416,7 +2416,7 @@
       0)))
 
 (define (%vm-load-ubc-entries ubc-path)
-  (let ((p (open-input-file ubc-path)))
+  (let ((p (guard (ex (else #f)) (open-input-file ubc-path))))
     (if (not p)
         (begin
           (display (string-append "proteus-vm: failed to open .ubc file: " ubc-path "\n")

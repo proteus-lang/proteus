@@ -217,5 +217,53 @@
 (if (file-exists? test-file-1)
     (delete-file test-file-1))
 
+;;; -----------------------------------------------------------------------
+;;; Group 7: R7RS §6.13.1 file-error Parity, First-Class & Fail-Closed (#1230)
+;;; -----------------------------------------------------------------------
+(write-string "--- Group 7: R7RS file-error Parity (Issue #1230) ---")
+(write-char #\newline)
+
+(let ((missing "/nonexistent-proteus-1230-file-port-test"))
+  (assert-true "open-input-file raises file-error?"
+               (guard (e ((file-error? e) (error-object? e)) (else #f))
+                 (open-input-file missing)
+                 #f))
+  (assert-true "open-binary-input-file raises file-error?"
+               (guard (e ((file-error? e) (error-object? e)) (else #f))
+                 (open-binary-input-file missing)
+                 #f))
+  (assert-true "call-with-input-file raises file-error?"
+               (guard (e ((file-error? e) (error-object? e)) (else #f))
+                 (call-with-input-file missing (lambda (p) p))
+                 #f))
+  (assert-true "with-input-from-file raises file-error?"
+               (guard (e ((file-error? e) (error-object? e)) (else #f))
+                 (with-input-from-file missing (lambda () 1))
+                 #f))
+  (assert-true "first-class apply open-input-file raises file-error?"
+               (guard (e ((file-error? e) (error-object? e)) (else #f))
+                 (apply open-input-file (list missing))
+                 #f))
+  (assert-true "first-class alias open-binary-input-file raises file-error?"
+               (guard (e ((file-error? e) (error-object? e)) (else #f))
+                 (let ((f open-binary-input-file)) (f missing))
+                 #f))
+  (assert-true "open-input-file non-string (123) fails closed with file-error?"
+               (guard (e ((file-error? e) #t) (else #f))
+                 (open-input-file 123)
+                 #f))
+  (assert-true "open-input-file non-string (#f) fails closed with file-error?"
+               (guard (e ((file-error? e) #t) (else #f))
+                 (open-input-file #f)
+                 #f))
+  (assert-true "open-binary-input-file non-string (123) fails closed with file-error?"
+               (guard (e ((file-error? e) #t) (else #f))
+                 (open-binary-input-file 123)
+                 #f))
+  (assert-true "open-binary-input-file non-string (#f) fails closed with file-error?"
+               (guard (e ((file-error? e) #t) (else #f))
+                 (open-binary-input-file #f)
+                 #f)))
+
 (test-end "file-port")
 

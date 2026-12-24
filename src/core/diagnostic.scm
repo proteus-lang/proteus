@@ -432,7 +432,7 @@
                     (string=? clean "-")
                     (not (file-exists? clean)))
                 #f
-                (let ((p (open-input-file clean)))
+                (let ((p (guard (ex (else #f)) (open-input-file clean))))
                   (if (not p)
                       #f
                       (guard (ex (else

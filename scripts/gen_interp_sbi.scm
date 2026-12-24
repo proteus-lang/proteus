@@ -5,7 +5,7 @@
 ;;; =======================================================================
 
 (define (%gis-read-all path)
-  (let ((p (open-input-file path)))
+  (let ((p (guard (ex (else #f)) (open-input-file path))))
     (if (not p)
         (begin
           (display (string-append "gen_interp_sbi: cannot open " path "\n") (current-error-port))

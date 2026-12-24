@@ -1332,7 +1332,7 @@
           (if (eq? (car rd) 'ok)
               (let* ((fbytes (cdr rd))
                      (sha (ucng-sha256-bytevector fbytes))
-                     (port (open-input-file resolved)))
+                     (port (guard (ex (else #f)) (open-input-file resolved))))
                 (set-car! deps-box (cons (cons resolved sha) (car deps-box)))
                 (set-car! cnt-box (+ (car cnt-box) 1))
                 (if port

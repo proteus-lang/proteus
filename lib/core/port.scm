@@ -240,38 +240,41 @@
   (list '%bytevector-input-port (cons 1 '()) bv (cons 0 '()) (bytevector-length bv)))
 
 (define (open-input-file filename)
-  (let ((fd (sys-open filename 0 0)))
-    (if (< fd 0)
-        #f
-        (let ((buf (make-string 4096)))
-          (list '%file-input-port
-                fd
-                (cons buf '())
-                (cons 0 '())        ; read pos
-                (cons 0 '())        ; buffer len
-                (cons 1 '())        ; line (1-indexed)
-                (cons 1 '())        ; col (1-indexed)
-                filename
-                #f)))))             ; binary? #f
+  (if (not (string? filename))
+      (raise (list 'file-error "open-input-file: filename must be a string" filename))
+      (let ((fd (sys-open filename 0 0)))
+        (if (< fd 0)
+            (raise (list 'file-error "open-input-file: failed to open file" filename))
+            (let ((buf (make-string 4096)))
+              (list '%file-input-port
+                    fd
+                    (cons buf '())
+                    (cons 0 '())        ; read pos
+                    (cons 0 '())        ; buffer len
+                    (cons 1 '())        ; line (1-indexed)
+                    (cons 1 '())        ; col (1-indexed)
+                    filename
+                    #f))))))            ; binary? #f
 
 (define (%r7rs-open-input-file filename)
-  (let ((p (open-input-file filename)))
-    (or p (raise (list 'file-error "open-input-file: cannot open file" filename)))))
+  (open-input-file filename))
 
 (define (open-binary-input-file filename)
-  (let ((fd (sys-open filename 0 0)))
-    (if (< fd 0)
-        #f
-        (let ((buf (make-string 4096)))
-          (list '%file-input-port
-                fd
-                (cons buf '())
-                (cons 0 '())        ; read pos
-                (cons 0 '())        ; buffer len
-                (cons 1 '())        ; line (1-indexed)
-                (cons 1 '())        ; col (1-indexed)
-                filename
-                #t)))))             ; binary? #t
+  (if (not (string? filename))
+      (raise (list 'file-error "open-binary-input-file: filename must be a string" filename))
+      (let ((fd (sys-open filename 0 0)))
+        (if (< fd 0)
+            (raise (list 'file-error "open-binary-input-file: failed to open file" filename))
+            (let ((buf (make-string 4096)))
+              (list '%file-input-port
+                    fd
+                    (cons buf '())
+                    (cons 0 '())        ; read pos
+                    (cons 0 '())        ; buffer len
+                    (cons 1 '())        ; line (1-indexed)
+                    (cons 1 '())        ; col (1-indexed)
+                    filename
+                    #t))))))            ; binary? #t
 
 ;; O_WRONLY(1) | O_CREAT(64) | O_TRUNC(512) = 577, mode = 0666 (438)
 (define (open-output-file filename)
@@ -285,10 +288,6 @@
                 (cons 0 '())        ; write len
                 filename
                 #f)))))             ; binary? #f
-
-(define (%r7rs-open-input-file filename)
-  (let ((p (open-input-file filename)))
-    (or p (raise (list 'file-error "open-input-file: cannot open file" filename)))))
 
 (define (open-binary-output-file filename)
   (let ((fd (sys-open filename 577 438)))
@@ -627,28 +626,23 @@
       ans)))
 
 (define (call-with-input-file filename proc)
-  (let ((p (open-input-file filename)))
-    (if (not p)
-        (error "call-with-input-file: failed to open file" filename)
-        (call-with-port p proc))))
+  (call-with-port (open-input-file filename) proc))
 
 (define (call-with-output-file filename proc)
   (call-with-port (open-output-file filename) proc))
 
 (define (with-input-from-file filename thunk)
   (let ((p (open-input-file filename)))
-    (if (not p)
-        (error "with-input-from-file: failed to open file" filename)
-        (let ((old-p (current-input-port)))
-          (current-input-port p)
-          (guard (exc (else
-                       (current-input-port old-p)
-                       (close-port p)
-                       (raise exc)))
-            (let ((ans (thunk)))
-              (current-input-port old-p)
-              (close-port p)
-              ans))))))
+    (let ((old-p (current-input-port)))
+      (current-input-port p)
+      (guard (exc (else
+                   (current-input-port old-p)
+                   (close-port p)
+                   (raise exc)))
+        (let ((ans (thunk)))
+          (current-input-port old-p)
+          (close-port p)
+          ans)))))
 
 (define (with-output-to-file filename thunk)
   (let ((p (open-output-file filename)))

@@ -172,6 +172,27 @@
               (equal? (condition-message r7rs-file-err) (error-object-message r7rs-file-err))
               #t)
 
+;; 7b. Issue #1230: open-input-file & open-binary-input-file bridge to SRFI 35 conditions
+(define r7rs-open-in-err
+  (guard (e (else e))
+    (open-input-file "/nonexistent-proteus-srfi35-open-in")))
+(srfi35-check "open-in-err file-error?" (file-error? r7rs-open-in-err) #t)
+(srfi35-check "open-in-err error-object?" (error-object? r7rs-open-in-err) #t)
+(srfi35-check "open-in-err condition?" (condition? r7rs-open-in-err) #t)
+(srfi35-check "open-in-err error?" (error? r7rs-open-in-err) #t)
+(srfi35-check "open-in-err serious?" (serious-condition? r7rs-open-in-err) #t)
+(srfi35-check "open-in-err message?" (message-condition? r7rs-open-in-err) #t)
+
+(define r7rs-open-bin-in-err
+  (guard (e (else e))
+    (open-binary-input-file "/nonexistent-proteus-srfi35-open-bin-in")))
+(srfi35-check "open-bin-in-err file-error?" (file-error? r7rs-open-bin-in-err) #t)
+(srfi35-check "open-bin-in-err error-object?" (error-object? r7rs-open-bin-in-err) #t)
+(srfi35-check "open-bin-in-err condition?" (condition? r7rs-open-bin-in-err) #t)
+(srfi35-check "open-bin-in-err error?" (error? r7rs-open-bin-in-err) #t)
+(srfi35-check "open-bin-in-err serious?" (serious-condition? r7rs-open-bin-in-err) #t)
+(srfi35-check "open-bin-in-err message?" (message-condition? r7rs-open-bin-in-err) #t)
+
 ;; 8. Compounding R7RS error object with custom SRFI 35 conditions
 (define cc-r7rs
   (make-compound-condition r7rs-err (make-condition &io 'path "/tmp/z")))

@@ -434,7 +434,7 @@
 (define (slurp-resolved-file-with-floor path root-floor case-fold?)
   (if (member-string? path (car *include-path-stack*))
       (error "include: circular dependency detected" path)
-      (let ((p (open-input-file path)))
+      (let ((p (guard (ex (else #f)) (open-input-file path))))
         (if (not p)
             (error "include: failed to open source file" path)
             (begin

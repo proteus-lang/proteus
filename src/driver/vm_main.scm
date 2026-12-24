@@ -71,7 +71,7 @@
                (cond
                  ((eq? mode 'actions) '())
                  ((eq? mode 'file)
-                  (let ((p (open-input-file target)))
+                  (let ((p (guard (ex (else #f)) (open-input-file target))))
                     (if (not p)
                         (begin
                           (cli-stderr-line (string-append "proteus-vm: failed to open file: " target))

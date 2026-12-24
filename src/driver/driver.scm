@@ -1438,7 +1438,7 @@
                 ((file-readable? rel-m) rel-m)
                 (else #f)))))
     (if mp
-        (let ((p (open-input-file mp)))
+        (let ((p (guard (ex (else #f)) (open-input-file mp))))
           (if p
               (let loop ((acc '()))
                 (let ((f (read p)))

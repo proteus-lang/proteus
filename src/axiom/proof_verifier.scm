@@ -1149,7 +1149,7 @@
         (proof-set-last-failure-exit-code! 1)
         (display-stderr (string-append "proteus: unsafe --verify-equiv path rejected (CWE-22): " path "\n"))
         #f)
-      (let ((p (open-input-file path)))
+      (let ((p (guard (ex (else #f)) (open-input-file path))))
         (if (not p)
             (begin
               (proof-set-last-failure-exit-code! 1)
@@ -1292,7 +1292,7 @@
                         (if (string? path) path "<non-string>"))
          "Provide a normalized relative or clean path without '..' or shell metacharacters.")
         #f)
-      (let ((p (open-input-file path)))
+      (let ((p (guard (ex (else #f)) (open-input-file path))))
         (if (not p)
             (begin
               (proof-report-error!

@@ -840,7 +840,7 @@
                (loop (cdr xs) (cons fs rev-chunks))))
             ((eq? kind 'load)
              (let* ((resolved (proteus-resolve-load-path arg))
-                    (p (open-input-file resolved)))
+                    (p (guard (ex (else #f)) (open-input-file resolved))))
                (if (not p)
                    (begin
                      (cli-stderr-line (string-append prog ": failed to open -l file: " arg))
