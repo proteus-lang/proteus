@@ -423,6 +423,29 @@
                          (lambda (a b c d e) (values (* a 10) (* b 10) (* c 10) (* d 10) (* e 10)))))
                      (lambda (v1 v2 v3 v4 v5) (list v1 v2 v3 v4 v5)))))
 
+;; Section 15: Issue #1233 — Bytevector literals #u8(...)
+(aot-check "#1233 empty #u8() literal"
+           (and (bytevector? #u8())
+                (= (bytevector-length #u8()) 0)))
+(aot-check "#1233 single #u8(9) literal"
+           (equal? #u8(9) (bytevector 9)))
+(aot-check "#1233 multi #u8(0 1 127 255) literal"
+           (equal? #u8(0 1 127 255) (bytevector 0 1 127 255)))
+(aot-check "#1233 quoted '#u8(0 1 255) literal"
+           (equal? '#u8(0 1 255) (bytevector 0 1 255)))
+(aot-check "#1233 nested quoted '(#u8(1 2) #(#u8(3 4)))"
+           (let ((x '(#u8(1 2) #(#u8(3 4)))))
+             (and (equal? (car x) (bytevector 1 2))
+                  (equal? (vector-ref (cadr x) 0) (bytevector 3 4)))))
+(aot-check "#1233 quasiquote `(#u8(5 6) ,#u8(7 8))"
+           (let ((q `(#u8(5 6) ,#u8(7 8))))
+             (and (equal? (car q) (bytevector 5 6))
+                  (equal? (cadr q) (bytevector 7 8)))))
+(aot-check "#1233 bytevector literal eq? identity"
+           (let ((b #u8(1 2 3)))
+             (and (eq? b b)
+                  (= (bytevector-u8-ref b 2) 3))))
+
 (if (= *aot-fail-count* 0)
     'PASS
     'FAIL)

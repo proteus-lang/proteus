@@ -3852,9 +3852,13 @@
        ((and ell (eq? (car tmpl) ell) (pair? (cdr tmpl)) (null? (cddr tmpl)))
         (%eval-syntax-rules-expand (cadr tmpl) bindings #f literals rename-map def-lex-env in-quote?))
        ;; Preserve quoted data structure while substituting pattern vars & escaped ellipses
-       ((and (not in-quote?) (eq? (car tmpl) 'quote) (pair? (cdr tmpl)))
-        (list (let ((qkw (assq 'quote def-lex-env)))
-                (if qkw (cons '%eval-hyg-cell qkw) '%hyg-quote))
+       ((and (not in-quote?)
+             (or (eq? (car tmpl) 'quote) (eq? (car tmpl) '%hyg-quote))
+             (pair? (cdr tmpl)))
+        (list (if (eq? (car tmpl) '%hyg-quote)
+                  '%hyg-quote
+                  (let ((qkw (assq 'quote def-lex-env)))
+                    (if qkw (cons '%eval-hyg-cell qkw) '%hyg-quote)))
               (%eval-syntax-rules-expand (cadr tmpl) bindings ell literals '() '() #t)))
        ;; Nested syntax-rules: keep inner pattern/literals unrenamed (substitute outer pat-vars only)
        ((and (not in-quote?) (eq? (car tmpl) 'syntax-rules) (pair? (cdr tmpl)))

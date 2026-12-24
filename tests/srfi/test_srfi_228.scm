@@ -109,7 +109,7 @@
 (srfi228-check "default kw compare 0" (comparator-compare default-comparator alpha: alpha:) 0)
 (srfi228-check "default kw compare 1" (comparator-compare default-comparator beta: alpha:) 1)
 (srfi228-check "default sym < kw" (<? default-comparator 'z alpha:) #t)
-(srfi228-check "default bv < kw" (<? default-comparator (bytevector 9) alpha:) #t)
+(srfi228-check "default bv < kw" (<? default-comparator #u8(9) alpha:) #t)
 (srfi228-check "default kw hash exact" (exact-integer? (comparator-hash default-comparator alpha:)) #t)
 (srfi228-check "default kw hash eq"
                (= (comparator-hash default-comparator alpha:)
@@ -152,6 +152,20 @@
 (srfi228-check "default enum-set hash eq"
                (= (comparator-hash default-comparator cs1)
                   (comparator-hash default-comparator cs1b))
+               #t)
+
+;; Issue #1233: define-enum followed directly by top-level define
+(define-enum traffic (stop yield go) traffic-set)
+(define t-stop (traffic stop))
+(define t-go (traffic go))
+(define ts1 (traffic-set stop))
+(define ts2 (traffic-set stop go))
+(srfi228-check "default define-enum <?" (<? default-comparator t-stop t-go) #t)
+(srfi228-check "default define-enum-set =?" (=? default-comparator ts1 (traffic-set stop)) #t)
+(srfi228-check "default define-enum-set <?" (<? default-comparator ts1 ts2) #t)
+(srfi228-check "default define-enum-set hash eq"
+               (= (comparator-hash default-comparator ts1)
+                  (comparator-hash default-comparator (traffic-set stop)))
                #t)
 
 ;; Nested list & vector containing SRFI 88 / 209

@@ -50,7 +50,8 @@
       (syntax-rules ()
         ((define-enum type-name (elem ...) constructor)
          (begin
-           (%enum-register-type! 'type-name '(elem ...))
+           (define-values ()
+             (begin (%enum-register-type! 'type-name '(elem ...)) (values)))
            (define-syntax type-name
              (syntax-rules ()
                ((_ sym) (%enum-lookup-or-error (%enum-get-registered-type 'type-name) 'sym))))

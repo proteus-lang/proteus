@@ -356,4 +356,25 @@
                (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%load) (eq? (caddr i) '%sp) (equal? (cadddr i) 16))) fn8-body))))
 
 (newline)
+;;; Test Group 12: Bytevector Literal Lowering (Issue #1233)
+(display "--- Group 12: Bytevector Literal Lowering (Issue #1233) ---")
+(newline)
+
+(let* ((lir-empty (generate-lir '(%program () #u8())))
+       (main-empty (cdr (assq 'body (cdr (assq '%lir-main (cdr lir-empty))))))
+       (lir-single (generate-lir '(%program () #u8(9))))
+       (main-single (cdr (assq 'body (cdr (assq '%lir-main (cdr lir-single))))))
+       (lir-quoted (generate-lir '(%program () (quote #u8(0 1 255)))))
+       (main-quoted (cdr (assq 'body (cdr (assq '%lir-main (cdr lir-quoted))))))
+       (lir-nested (generate-lir '(%program () (quote (#u8(1 2) #(#u8(3 4)))))))
+       (main-nested (cdr (assq 'body (cdr (assq '%lir-main (cdr lir-nested)))))))
+  (assert-true "#u8() lowers to non-empty LIR without error" (pair? main-empty))
+  (assert-true "#u8(9) emits %store-byte"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%store-byte))) main-single)))
+  (assert-true "'#u8(0 1 255) emits 3 %store-byte instructions"
+               (= 3 (length (filter (lambda (i) (and (pair? i) (eq? (car i) '%store-byte))) main-quoted))))
+  (assert-true "nested '(#u8(1 2) #(#u8(3 4))) emits 4 %store-byte instructions"
+               (= 4 (length (filter (lambda (i) (and (pair? i) (eq? (car i) '%store-byte))) main-nested)))))
+
+(newline)
 (test-end "Pass 130 (Block Arguments SSA & Braun LIR)")

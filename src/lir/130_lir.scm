@@ -138,6 +138,13 @@
             (else
              (error "Invalid binding format in LIR:" binding)))))))
 
+(define (%lir-bytevector->list bv)
+  (let ((len (bytevector-length bv)))
+    (let loop ((i (- len 1)) (acc '()))
+      (if (< i 0)
+          acc
+          (loop (- i 1) (cons (bytevector-u8-ref bv i) acc))))))
+
 (define (lir-compile-expr expr si env tail?)
   (cond
     ((ast-has-span? expr)
@@ -161,6 +168,8 @@
        ((number? expr)
         (lir-compile-expr (list 'string->number-core (number->string expr) 10 #f) si env tail?))
        ((vector? expr)
+        (lir-compile-expr (list 'quote expr) si env tail?))
+       ((bytevector? expr)
         (lir-compile-expr (list 'quote expr) si env tail?))
        ((symbol? expr)
         (lir-compile-variable expr env))
@@ -389,6 +398,9 @@
                (lir-compile-expr (desugar-vector
                                   (map (lambda (x) (list 'quote x))
                                        (vector->list datum)))
+                                 si env #f))
+              ((bytevector? datum)
+               (lir-compile-expr (desugar-bytevector (%lir-bytevector->list datum))
                                  si env #f))
               (else
                (error "Invalid quoted datum in LIR:" datum)))))
