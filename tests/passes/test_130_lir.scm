@@ -342,4 +342,18 @@
                (has-prefix? c-lines "static uint64_t proteus_L_qvec_")))
 
 (newline)
+;;; Test Group 11: Ascending Stack Parameter Offsets (Issue #1231)
+(display "--- Group 11: Ascending Stack Parameter Offsets (Issue #1231) ---")
+(newline)
+
+(let* ((prog-fn8 '(%program ((%function L_fn8 (a0 a1 a2 a3 a4 a5 a6 a7) (cons a6 a7))) 0))
+       (lir-fn8 (generate-lir prog-fn8))
+       (fn8-entry (assq 'L_fn8 (map cdr (cdr (assq '%lir-functions (cdr lir-fn8))))))
+       (fn8-body (cdr (assq 'body (cdr fn8-entry)))))
+  (assert-true "L_fn8 loads arg 6 (a6) from [sp + 8]"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%load) (eq? (caddr i) '%sp) (equal? (cadddr i) 8))) fn8-body)))
+  (assert-true "L_fn8 loads arg 7 (a7) from [sp + 16]"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%load) (eq? (caddr i) '%sp) (equal? (cadddr i) 16))) fn8-body))))
+
+(newline)
 (test-end "Pass 130 (Block Arguments SSA & Braun LIR)")

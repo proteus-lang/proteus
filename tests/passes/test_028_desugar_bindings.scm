@@ -106,6 +106,18 @@
   (assert-equal "desugar-case-lambda params count" 8 (length (cadr res)))
   (assert-true "desugar-case-lambda body has let" (and (pair? (caddr res)) (eq? (car (caddr res)) 'let))))
 
+;; 15b. has-rest? desugar-case-lambda supports 12 args and fails closed >12 (Issue #1231)
+(let ((res (desugar-case-lambda '(((c . args) (cons c args)))))
+      (has-str? (letrec ((walk (lambda (target x)
+                                 (cond
+                                   ((string? x) (string=? x target))
+                                   ((pair? x) (or (walk target (car x)) (walk target (cdr x))))
+                                   (else #f)))))
+                  walk)))
+  (assert-equal "desugar-case-lambda rest params count is 12" 12 (length (cadr res)))
+  (assert-true "desugar-case-lambda rest body contains Fail-Closed error"
+               (has-str? "variadic procedure: maximum supported arity exceeded" res)))
+
 ;; 16. desugar-bindings on case-lambda
 (let ((res (desugar-bindings '(case-lambda ((x) x) ((x y) (+ x y))))))
   (assert-equal "desugar-bindings on case-lambda produces lambda" 'lambda (car res)))

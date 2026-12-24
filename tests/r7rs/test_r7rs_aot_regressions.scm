@@ -311,6 +311,59 @@
              (open-binary-input-file 123)
              #f))
 
+;; 13. #1231: Variadic 7..12-arg ascending stack ABI, TCO safety & Fail-Closed >12
+(define (aot-var-c c . args) (cons c args))
+(define (aot-var-all . args) args)
+(define (aot-fixed-8 a0 a1 a2 a3 a4 a5 a6 a7) (list a0 a1 a2 a3 a4 a5 a6 a7))
+(define (aot-fixed-10 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9) (list a0 a1 a2 a3 a4 a5 a6 a7 a8 a9))
+(define (aot-fixed-8-tco n a1 a2 a3 a4 a5 a6 acc)
+  (if (= n 0)
+      (list a1 a2 a3 a4 a5 a6 acc)
+      (aot-fixed-8-tco (- n 1) a1 a2 a3 a4 a5 a6 (+ acc n))))
+(define (aot-var-tail-to-fixed-8 . args)
+  (if (null? args)
+      'empty
+      (aot-fixed-8 10 20 30 40 50 60 70 80)))
+(define (aot-var-caller-check)
+  (let ((sentinel 777)
+        (r (aot-var-tail-to-fixed-8 1)))
+    (list sentinel r)))
+(define (aot-call-clos fn) (fn 'x 1 2 3 4 5 6))
+(define (aot-call-clos9 fn) (fn 'x 1 2 3 4 5 6 7 8))
+(define (aot-call-clos12 fn) (fn 'x 1 2 3 4 5 6 7 8 9 10 11))
+
+(aot-check "#1231 variadic 7-arg direct"
+           (equal? '(x 1 2 3 4 5 6) (aot-var-c 'x 1 2 3 4 5 6)))
+(aot-check "#1231 variadic 8-arg direct"
+           (equal? '(x 1 2 3 4 5 6 7) (aot-var-c 'x 1 2 3 4 5 6 7)))
+(aot-check "#1231 variadic 9-arg direct"
+           (equal? '(x 1 2 3 4 5 6 7 8) (aot-var-c 'x 1 2 3 4 5 6 7 8)))
+(aot-check "#1231 variadic 10-arg direct"
+           (equal? '(x 1 2 3 4 5 6 7 8 9) (aot-var-c 'x 1 2 3 4 5 6 7 8 9)))
+(aot-check "#1231 variadic 12-arg direct"
+           (equal? '(x 1 2 3 4 5 6 7 8 9 10 11) (aot-var-c 'x 1 2 3 4 5 6 7 8 9 10 11)))
+(aot-check "#1231 rest-only 7-arg and 12-arg"
+           (equal? '((1 2 3 4 5 6 7) (1 2 3 4 5 6 7 8 9 10 11 12))
+                   (list (aot-var-all 1 2 3 4 5 6 7)
+                         (aot-var-all 1 2 3 4 5 6 7 8 9 10 11 12))))
+(aot-check "#1231 variadic closure 7/9/12-arg"
+           (equal? '((x 1 2 3 4 5 6) (x 1 2 3 4 5 6 7 8) (x 1 2 3 4 5 6 7 8 9 10 11))
+                   (list (aot-call-clos aot-var-c)
+                         (aot-call-clos9 aot-var-c)
+                         (aot-call-clos12 aot-var-c))))
+(aot-check "#1231 fixed 8-arg and 10-arg"
+           (equal? '((1 2 3 4 5 6 7 8) (1 2 3 4 5 6 7 8 9 10))
+                   (list (aot-fixed-8 1 2 3 4 5 6 7 8)
+                         (aot-fixed-10 1 2 3 4 5 6 7 8 9 10))))
+(aot-check "#1231 fixed 8-arg TCO recursion"
+           (equal? '(1 2 3 4 5 6 55) (aot-fixed-8-tco 10 1 2 3 4 5 6 0)))
+(aot-check "#1231 variadic 1-arg calling 8-arg tail does not corrupt caller stack"
+           (equal? '(777 (10 20 30 40 50 60 70 80)) (aot-var-caller-check)))
+(aot-check "#1231 variadic 13-arg fails closed with error-object?"
+           (guard (ex ((error-object? ex) #t) (else #f))
+             (aot-var-all 1 2 3 4 5 6 7 8 9 10 11 12 13)
+             #f))
+
 (if (= *aot-fail-count* 0)
     'PASS
     'FAIL)

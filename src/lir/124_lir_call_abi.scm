@@ -10,17 +10,43 @@
 
 (define *arg-registers* '(%arg0 %arg1 %arg2 %arg3 %arg4 %arg5))
 
+;; Issue #1231: Reverse stack-passed argument slice (args 6..num-args-1) in-place
+;; so that callee always observes arg i (i >= 6) at [callee_sp + 8 * (i - 5)].
+;; Uses %tmp1 and %ret only (preserving %tmp0 closure pointer).
+(define (lir-emit-reverse-stack-args! frame-shift num-stack-args)
+  (let loop ((lo 0) (hi (- num-stack-args 1)))
+    (if (< lo hi)
+        (let ((off-lo (- (* lo 8) frame-shift))
+              (off-hi (- (* hi 8) frame-shift)))
+          (emit-lir! (list '%load '%tmp1 '%sp off-lo))
+          (emit-lir! (list '%load '%ret '%sp off-hi))
+          (emit-lir! (list '%store '%sp off-lo '%ret))
+          (emit-lir! (list '%store '%sp off-hi '%tmp1))
+          (loop (+ lo 1) (- hi 1))))))
+
+;; Match compute-stackmap-bitmap slot order after reversing stack args (indices 6+).
+(define (lir-reorder-stack-args-for-bitmap args)
+  (if (<= (length args) 6)
+      args
+      (let split ((xs args) (i 0) (head '()))
+        (if (< i 6)
+            (split (cdr xs) (+ i 1) (cons (car xs) head))
+            (append (reverse head) (reverse xs))))))
+
 (define (lir-compile-call proc args si env tail?)
   (let* ((num-args (length args))
          (cur-params-entry (assq '%num-params env))
          (cur-num-params (if cur-params-entry (cdr cur-params-entry) #f))
+         (variadic-entry (assq '%variadic-fn env))
+         (is-variadic? (and variadic-entry (cdr variadic-entry)))
          (stack-vars (get-stack-vars env))
          (is-stack-closure? (and (symbol? proc) (memq proc stack-vars)))
          (can-tco? (and tail?
                         (not is-stack-closure?)
                         (if cur-num-params
-                            (or (= cur-num-params num-args)
-                                (and (<= cur-num-params 6) (<= num-args 6)))
+                            (or (and (not is-variadic?) (= cur-num-params num-args))
+                                (and (<= cur-num-params 6) (<= num-args 6))
+                                (and is-variadic? (<= num-args 6)))
                             #f)))
          (frame-shift (align-frame-shift (if (= num-args 0)
                                              (- 0 si)
@@ -54,7 +80,7 @@
                         (emit-lir! (list '%load reg '%sp temp-offset))
                         (loop (+ i 1)))
                       (let ((temp-offset (- aligned-si (* i 8)))
-                            (param-offset (* 8 (- num-args i))))
+                            (param-offset (* 8 (- i 5))))
                         (emit-lir! (list '%load '%tmp1 '%sp temp-offset))
                         (emit-lir! (list '%store '%sp param-offset '%tmp1))
                         (loop (+ i 1))))))
@@ -63,7 +89,8 @@
             (emit-lir! '(%jump %tmp1)))
 
           ;; --- NON-TAIL CALL ---
-          (let* ((bitmap (compute-stackmap-bitmap frame-shift aligned-si args env))
+          (let* ((bitmap-args (lir-reorder-stack-args-for-bitmap args))
+                 (bitmap (compute-stackmap-bitmap frame-shift aligned-si bitmap-args env))
                  (safepoint-lbl (new-safepoint-label!)))
             (record-safepoint! safepoint-lbl frame-shift bitmap)
             ;; Load register arguments (0..min(num-args, 6)-1)
@@ -73,6 +100,8 @@
                         (reg (list-ref *arg-registers* i)))
                     (emit-lir! (list '%load reg '%sp temp-offset))
                     (loop (+ i 1)))))
+            (if (> num-args 6)
+                (lir-emit-reverse-stack-args! frame-shift (- num-args 6)))
             (emit-lir! (list '%mov '%ret (* num-args 4)))
             (emit-lir! (list '%call-closure frame-shift safepoint-lbl)))))))
 
@@ -115,10 +144,13 @@
   (let* ((num-args (length args))
          (cur-params-entry (assq '%num-params env))
          (cur-num-params (if cur-params-entry (cdr cur-params-entry) #f))
+         (variadic-entry (assq '%variadic-fn env))
+         (is-variadic? (and variadic-entry (cdr variadic-entry)))
          (can-tco? (and tail?
                         (if cur-num-params
-                            (or (= cur-num-params num-args)
-                                (and (<= cur-num-params 6) (<= num-args 6)))
+                            (or (and (not is-variadic?) (= cur-num-params num-args))
+                                (and (<= cur-num-params 6) (<= num-args 6))
+                                (and is-variadic? (<= num-args 6)))
                             #f)))
          (cur-fn-entry (assq '%current-func env))
          (is-self-call (and cur-fn-entry (eq? (cdr cur-fn-entry) label)))
@@ -134,7 +166,7 @@
                   (emit-direct-simple-arg! (car as) (list-ref *arg-registers* i) env)
                   (loop (cdr as) (+ i 1)))))
           (if can-tco?
-              (if (and self-loop-head (= cur-num-params num-args))
+              (if (and self-loop-head (not is-variadic?) (= cur-num-params num-args))
                   (emit-lir! (list '%jump self-loop-head))
                   (begin
                     (if (not (unboxed-fn? label))
@@ -175,11 +207,11 @@
                             (emit-lir! (list '%load reg '%sp temp-offset))
                             (loop (+ i 1)))
                           (let ((temp-offset (- aligned-si (* i 8)))
-                                (param-offset (* 8 (- num-args i))))
+                                (param-offset (* 8 (- i 5))))
                             (emit-lir! (list '%load '%tmp1 '%sp temp-offset))
                             (emit-lir! (list '%store '%sp param-offset '%tmp1))
                             (loop (+ i 1))))))
-                (if (and self-loop-head (= cur-num-params num-args))
+                (if (and self-loop-head (not is-variadic?) (= cur-num-params num-args))
                     (emit-lir! (list '%jump self-loop-head))
                     (begin
                       (if (not (unboxed-fn? label))
@@ -189,7 +221,8 @@
               ;; --- NON-TAIL DIRECT CALL ---
               (let ((is-unboxed? (unboxed-fn? label)))
                 (if (not is-unboxed?)
-                    (let* ((bitmap (compute-stackmap-bitmap frame-shift aligned-si args env))
+                    (let* ((bitmap-args (lir-reorder-stack-args-for-bitmap args))
+                           (bitmap (compute-stackmap-bitmap frame-shift aligned-si bitmap-args env))
                            (safepoint-lbl (new-safepoint-label!)))
                       (record-safepoint! safepoint-lbl frame-shift bitmap)
                       ;; Load register arguments (0..min(num-args, 6)-1)
@@ -199,6 +232,8 @@
                                   (reg (list-ref *arg-registers* i)))
                               (emit-lir! (list '%load reg '%sp temp-offset))
                               (loop (+ i 1)))))
+                      (if (> num-args 6)
+                          (lir-emit-reverse-stack-args! frame-shift (- num-args 6)))
                       (emit-lir! (list '%mov '%ret (* num-args 4)))
                       (emit-lir! (list '%direct-call label frame-shift safepoint-lbl)))
                     (begin
@@ -209,6 +244,8 @@
                                   (reg (list-ref *arg-registers* i)))
                               (emit-lir! (list '%load reg '%sp temp-offset))
                               (loop (+ i 1)))))
+                      (if (> num-args 6)
+                          (lir-emit-reverse-stack-args! frame-shift (- num-args 6)))
                       (emit-lir! (list '%direct-call label frame-shift))))))))))
 
 ;;; -----------------------------------------------------------------------

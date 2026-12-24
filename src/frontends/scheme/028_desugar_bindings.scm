@@ -213,7 +213,9 @@
     (let loop ((i 0))
       (let ((actual-cnt (+ k i)))
         (if (>= actual-cnt num-params)
-            (symbols->cons-expr sub-params)
+            (list 'if (list '> n-sym num-params)
+                  (list 'error "variadic procedure: maximum supported arity exceeded" n-sym)
+                  (symbols->cons-expr sub-params))
             (let ((slice (let take-loop ((ps sub-params) (cnt 0) (acc '()))
                            (if (or (null? ps) (>= cnt i))
                                (reverse acc)
@@ -275,10 +277,12 @@
                           m
                           (let ((k (cadar infos)))
                             (loop (cdr infos) (if (> k m) k m))))))
-             (num-params (let ((target (if has-rest? (+ max-k 4) max-k)))
-                           (if (or has-rest? (<= target 6))
-                               (if (> target 8) target 8)
-                               target)))
+             (num-params (cond
+                           (has-rest?
+                            (let ((target (+ max-k 4)))
+                              (if (> target 12) target 12)))
+                           ((<= max-k 6) 8)
+                           (else max-k)))
              (params (make-cl-params num-params))
              (n-sym (unique-symbol "cl_n_"))
              (dispatch-expr

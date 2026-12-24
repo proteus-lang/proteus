@@ -212,6 +212,15 @@
     (dict-pop! equal-alist-dto '()))
   (srfi225-check "dict-pop! empty raises dictionary-error" caught #t))
 
+;; Issue #1231: Direct 7-arg (mapping ...) and (hashmap ...) variadic calls
+(let* ((cmp (make-default-comparator))
+       (m7 (mapping cmp 'a 1 'b 2 'c 3))
+       (hm7 (hashmap cmp 'a 1 'b 2 'c 3)))
+  (srfi225-check "7-arg mapping key 'c preserved" (mapping-ref/default m7 'c #f) 3)
+  (srfi225-check "7-arg mapping size" (mapping-size m7) 3)
+  (srfi225-check "7-arg hashmap key 'c preserved" (hashmap-ref/default hm7 'c #f) 3)
+  (srfi225-check "7-arg hashmap size" (hashmap-size hm7) 3))
+
 (display "SRFI 225 tests: ")
 (display *srfi225-pass*)
 (display " passed, ")

@@ -55,4 +55,43 @@
   (assert-true "fn7: loads arg 5 to %r9"
                (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%load) (eq? (cadr i) '%arg5))) insts))))
 
+;; Test 5: 8-arg non-tail direct call reverses stack args slice (Issue #1231)
+(reset-lir!)
+(lir-compile-direct-call 'fn8 '(a b c d e f g h) -72 '((a . -8) (b . -16) (c . -24) (d . -32) (e . -40) (f . -48) (g . -56) (h . -64)) #f)
+(let ((insts (reverse (car *lir-instructions*))))
+  (assert-true "fn8 non-tail: swaps stack arg slice via %tmp1"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%load) (eq? (cadr i) '%tmp1))) insts)))
+  (assert-true "fn8 non-tail: emits %direct-call"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%direct-call) (eq? (cadr i) 'fn8))) insts))))
+
+;; Test 6: Fixed 7-arg and 8-arg TCO store ascending [sp + 8], [sp + 16] (Issue #1231)
+(reset-lir!)
+(lir-compile-direct-call 'fn7 '(a b c d e f g) -72 '((%num-params . 7) (a . -8) (b . -16) (c . -24) (d . -32) (e . -40) (f . -48) (g . -56)) #t)
+(let ((insts (reverse (car *lir-instructions*))))
+  (assert-true "fn7 TCO: stores arg 6 at [sp + 8]"
+               (pair? (filter (lambda (i) (equal? i '(%store %sp 8 %tmp1))) insts))))
+
+(reset-lir!)
+(lir-compile-direct-call 'fn8 '(a b c d e f g h) -80 '((%num-params . 8) (a . -8) (b . -16) (c . -24) (d . -32) (e . -40) (f . -48) (g . -56) (h . -64)) #t)
+(let ((insts (reverse (car *lir-instructions*))))
+  (assert-true "fn8 TCO: stores arg 6 at [sp + 8]"
+               (pair? (filter (lambda (i) (equal? i '(%store %sp 8 %tmp1))) insts)))
+  (assert-true "fn8 TCO: stores arg 7 at [sp + 16]"
+               (pair? (filter (lambda (i) (equal? i '(%store %sp 16 %tmp1))) insts))))
+
+;; Test 7: Variadic callee must NOT TCO 8-arg tail calls (CWE-787), may TCO <=6-arg tail calls (Issue #1231)
+(reset-lir!)
+(lir-compile-direct-call 'fn8 '(a b c d e f g h) -80 '((%num-params . 8) (%variadic-fn . #t) (a . -8) (b . -16) (c . -24) (d . -32) (e . -40) (f . -48) (g . -56) (h . -64)) #t)
+(let ((insts (reverse (car *lir-instructions*))))
+  (assert-false "variadic 8-arg tail call forbids %direct-jump"
+                (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%direct-jump))) insts)))
+  (assert-true "variadic 8-arg tail call emits %direct-call"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%direct-call) (eq? (cadr i) 'fn8))) insts))))
+
+(reset-lir!)
+(lir-compile-direct-call 'fn2 '(a b) -24 '((%num-params . 8) (%variadic-fn . #t) (a . -8) (b . -16)) #t)
+(let ((insts (reverse (car *lir-instructions*))))
+  (assert-true "variadic 2-arg tail call still emits %direct-jump"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%direct-jump) (eq? (cadr i) 'fn2))) insts))))
+
 (test-end "Pass 124 (LIR Call ABI & Tail Jump)")

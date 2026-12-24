@@ -538,7 +538,7 @@
         ;; %self at [rsp - 8] (only spilled & rooted when body references %self)
         ;; %num-args at [rsp - 16] (only spilled when body references %num-args)
         ;; params 0..5 in registers spilled to [rsp - 24 - 8*i]
-        ;; params 6+ at [rsp + 8 * (num-params - i)]
+        ;; params 6+ at [rsp + 8 * (i - 5)] (ascending, independent of num-args/num-params; Issue #1231)
         (let* ((self-env (if uses-self?
                              (list (cons '%self (cons 'self -8)))
                              '()))
@@ -549,13 +549,14 @@
                           (let ((slot (- -24 (* 8 i))))
                             (loop (cdr ps) (+ i 1)
                                   (cons (cons (car ps) slot) acc)))
-                          (let ((offset (* 8 (- num-params i))))
+                          (let ((offset (* 8 (- i 5))))
                             (loop (cdr ps) (+ i 1)
                                   (cons (cons (car ps) (cons 'param offset)) acc)))))))
                (callee-env (cons (cons '%num-params num-params)
-                                 (cons (cons '%raw-vars initial-raw-vars)
-                                       (cons (cons '%stack-vars '())
-                                             (append self-env param-env)))))
+                                 (cons (cons '%variadic-fn uses-num-args?)
+                                       (cons (cons '%raw-vars initial-raw-vars)
+                                             (cons (cons '%stack-vars '())
+                                                   (append self-env param-env))))))
                (callee-si (- -24 (* 8 num-reg-params))))
           (track-lir-si! -8)
           (track-lir-si! -16)
