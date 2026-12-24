@@ -101,4 +101,47 @@
 (set-car! *compiler-abort-on-error* #t)
 (set-car! *compiler-suppress-diagnostics* #f)
 
+;;; --- Group 3: Contification Guards & Arity Matching (Issue #1223) ---
+(display "--- Group 3: Contification Guards & Arity Matching (Issue #1223) ---") (newline)
+
+(assert-true "fixed-arity tail-recursive loop is contifiable"
+             (contifiable-binding?
+              'loop
+              '(lambda (n acc) (if (= n 0) acc (loop (- n 1) (+ acc n))))
+              '(loop 10 0)))
+
+(let ((desugared-variadic
+       '(lambda (p0 p1 p2 p3 p4 p5 p6 p7)
+          (let ((n (%num-args)))
+            (list n p0 p1 p2 p3 p4 p5 p6 p7)))))
+  (assert-false "variadic %num-args lambda rejected with 0-arg call"
+                (contifiable-binding? 'inner desugared-variadic '(inner)))
+  (assert-false "variadic %num-args lambda rejected even with matching 8-arg call"
+                (contifiable-binding? 'inner desugared-variadic '(inner 1 2 3 4 5 6 7 8))))
+
+(assert-false "raw symbol-formals variadic lambda rejected"
+              (contifiable-binding? 'inner '(lambda args args) '(inner)))
+
+(assert-false "raw dotted-formals variadic lambda rejected"
+              (contifiable-binding? 'inner '(lambda (a . rest) (cons a rest)) '(inner 1 2)))
+
+(assert-false "fixed-arity mismatch call rejected"
+              (contifiable-binding?
+               'f
+               '(lambda (a b) (+ a b))
+               '(f 1)))
+
+(assert-true "contify-arities-match? ignores %cont-fun parameter list matching var"
+             (contify-arities-match?
+              'f 2
+              '(%cont-fun inner (f x) (f 1) (f 1 2))))
+
+(assert-true "contify-arities-match? respects lambda shadowing (including dotted formals)"
+             (and (contify-arities-match? 'f 2 '(lambda (f) (f 1)))
+                  (contify-arities-match? 'f 2 '(lambda (x . f) (f 1)))
+                  (contify-arities-match? 'f 2 '(lambda f (f 1)))))
+
+(assert-false "contify-arities-match? checks all expressions in lambda body list"
+              (contify-arities-match? 'f 2 '(lambda (x) (f 1) (f 1 2))))
+
 (test-end "Pass 040 (Scope Analysis)")

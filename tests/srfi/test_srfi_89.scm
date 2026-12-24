@@ -122,6 +122,27 @@
 (check "nested lambda* in default" 16 (outer-nested-def 5))
 (check "nested lambda* override" 110 (outer-nested-def 5 6 (lambda* ((z 10)) (+ 100 z))))
 
+;; 9b. Internal variadic / optional / keyword define* in tail position (Issue #1223)
+(define (outer-opt-var x)
+  (define* (inner a (b 10) (k: k 1) . rest)
+    (list x a b k rest))
+  (inner 2))
+(define (outer-kw-var x)
+  (define* (inner a (b 10) (k: k 1) . rest)
+    (list x a b k rest))
+  (inner 2 3 k: 9 4 5))
+(define (outer-rest-var x)
+  (define* (inner . args) args)
+  (inner x 2 3))
+(define (outer-rest-var-empty x)
+  (define* (inner . args) args)
+  (inner))
+
+(check "internal define* opt/kw/rest default" '(5 2 10 1 ()) (outer-opt-var 5))
+(check "internal define* opt/kw/rest full" '(5 2 3 9 (4 5)) (outer-kw-var 5))
+(check "internal define* rest-only 3 args" '(7 2 3) (outer-rest-var 7))
+(check "internal define* rest-only 0 args" '() (outer-rest-var-empty 7))
+
 ;; 10. Keyword passed as positional value when NO named parameters exist
 (define* (k-pos (x 0)) x)
 (check "kw as pos value (no named)" #t (eq? (k-pos foo:) foo:))

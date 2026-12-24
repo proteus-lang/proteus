@@ -204,6 +204,83 @@
                   (proteus (define a 19) (define b 23) (+ a b))
                   (else 0)))))
 
+;; 11. #1223: Nested variadic internal define & case-lambda contification safety
+(define (aot-nested-var-0 x)
+  (define (inner . args) args)
+  (inner))
+(define (aot-nested-var-dotted x)
+  (define (inner a . rest) (cons a rest))
+  (inner x 2 3))
+(define (aot-nested-var-8 x)
+  (define (inner . args) args)
+  (inner 1 2 3 4 5 6 7 8))
+(define (aot-nested-case-lambda n)
+  (define inner
+    (case-lambda
+      (() 'zero)
+      ((a) (list 'one a))
+      ((a b) (list 'two a b))
+      ((a b c) (list 'three a b c))))
+  (cond
+    ((= n 0) (inner))
+    ((= n 1) (inner 10))
+    ((= n 2) (inner 10 20))
+    (else (inner 10 20 30))))
+(define (aot-nested-rec-variadic n)
+  (define (inner acc . rest)
+    (if (null? rest)
+        acc
+        (apply inner (cons (+ acc (car rest)) (cdr rest)))))
+  (inner n 1 2 3 4))
+(define (aot-nested-mutual-variadic n)
+  (define (even-sum acc . rest)
+    (if (null? rest)
+        acc
+        (apply odd-sum (cons (+ acc (car rest)) (cdr rest)))))
+  (define (odd-sum acc . rest)
+    (if (null? rest)
+        (- acc)
+        (apply even-sum (cons (- acc (car rest)) (cdr rest)))))
+  (even-sum n 1 2 3))
+(define (aot-nested-prefix-begin x)
+  (define (inner . args) args)
+  (begin
+    (let ((unused (inner x 2)))
+      unused)
+    (inner 1 2 3 4 5 6 7 8)))
+(define (aot-nested-prefix-let x)
+  (define (inner . args) args)
+  (let ((r (inner x 9)))
+    (cons 'ok r)))
+(define (aot-nested-multi-binding n)
+  (define (pack . args) args)
+  (define (loop i acc)
+    (if (= i 0) acc (loop (- i 1) (+ acc i))))
+  (cons (loop n 0) (pack 1 2 3 4 5 6 7 8)))
+
+(aot-check "#1223 nested variadic internal define 0-arg"
+           (equal? '() (aot-nested-var-0 99)))
+(aot-check "#1223 nested dotted variadic internal define"
+           (equal? '(10 2 3) (aot-nested-var-dotted 10)))
+(aot-check "#1223 nested variadic 8-arg no silent corruption"
+           (equal? '(1 2 3 4 5 6 7 8) (aot-nested-var-8 99)))
+(aot-check "#1223 nested internal case-lambda 0/1/2/3 args"
+           (equal? '(zero (one 10) (two 10 20) (three 10 20 30))
+                   (list (aot-nested-case-lambda 0)
+                         (aot-nested-case-lambda 1)
+                         (aot-nested-case-lambda 2)
+                         (aot-nested-case-lambda 3))))
+(aot-check "#1223 nested recursive variadic internal define"
+           (= 110 (aot-nested-rec-variadic 100)))
+(aot-check "#1223 nested mutually recursive variadic internal define"
+           (= -12 (aot-nested-mutual-variadic 10)))
+(aot-check "#1223 nested prefix begin variadic internal define"
+           (equal? '(1 2 3 4 5 6 7 8) (aot-nested-prefix-begin 5)))
+(aot-check "#1223 nested prefix let RHS variadic internal define"
+           (equal? '(ok 5 9) (aot-nested-prefix-let 5)))
+(aot-check "#1223 nested multi-binding variadic + fixed tail loop"
+           (equal? '(15 1 2 3 4 5 6 7 8) (aot-nested-multi-binding 5)))
+
 (if (= *aot-fail-count* 0)
     'PASS
     'FAIL)

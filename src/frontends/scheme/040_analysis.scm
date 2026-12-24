@@ -229,22 +229,6 @@
 (define (tail-calls-only? var expr)
   (tail-calls-only-impl expr var #t))
 
-;;; Checks whether a binding `(var val)` in `(letrec ... body)` is contifiable.
-(define (contifiable-binding? var val body)
-  (and (pair? val)
-       (eq? (car val) 'lambda)
-       (pair? (cdr val))
-       (pair? (cddr val))
-       (not (escapes? var body))
-       (not (escapes? var (caddr val)))
-       (tail-calls-only? var body)
-       (tail-calls-only? var (caddr val))))
-
-;;; -----------------------------------------------------------------------
-;;; Static Arity Checker (Issue #629)
-;;; Validates call sites against builtin primitives and known procedures.
-;;; -----------------------------------------------------------------------
-
 (define (ast-contains-num-args? expr)
   (cond
     ((not (pair? expr)) #f)
@@ -252,6 +236,137 @@
     (else
      (or (ast-contains-num-args? (car expr))
          (ast-contains-num-args? (cdr expr))))))
+
+(define (contify-proper-symbol-list? xs)
+  (cond
+    ((null? xs) #t)
+    ((pair? xs) (and (symbol? (car xs)) (contify-proper-symbol-list? (cdr xs))))
+    (else #f)))
+
+(define (contify-bindings-shadow? bs var)
+  (let loop ((cur bs))
+    (cond
+      ((null? cur) #f)
+      ((and (pair? (car cur)) (eq? (caar cur) var)) #t)
+      (else (loop (cdr cur))))))
+
+(define (contify-formals-shadow? formals var)
+  (cond
+    ((null? formals) #f)
+    ((symbol? formals) (eq? formals var))
+    ((pair? formals)
+     (or (eq? (car formals) var)
+         (contify-formals-shadow? (cdr formals) var)))
+    (else #f)))
+
+(define (contify-arities-match? var arity expr)
+  (cond
+    ((not (pair? expr)) #t)
+    ((or (eq? (car expr) 'quote) (eq? (car expr) 'declare)) #t)
+    ((eq? (car expr) 'lambda)
+     (if (and (pair? (cdr expr)) (contify-formals-shadow? (cadr expr) var))
+         #t
+         (if (pair? (cdr expr))
+             (let loop ((xs (cddr expr)))
+               (cond
+                 ((null? xs) #t)
+                 ((pair? xs)
+                  (and (contify-arities-match? var arity (car xs))
+                       (loop (cdr xs))))
+                 (else #t)))
+             #t)))
+    ((eq? (car expr) 'let)
+     (let ((bs (cadr expr))
+           (body (caddr expr)))
+       (and (let loop ((xs bs))
+              (cond
+                ((null? xs) #t)
+                ((pair? xs)
+                 (and (pair? (car xs))
+                      (pair? (cdr (car xs)))
+                      (contify-arities-match? var arity (cadr (car xs)))
+                      (loop (cdr xs))))
+                (else #t)))
+            (if (contify-bindings-shadow? bs var)
+                #t
+                (contify-arities-match? var arity body)))))
+    ((eq? (car expr) 'letrec)
+     (let ((bs (cadr expr)))
+       (if (contify-bindings-shadow? bs var)
+           #t
+           (and (let loop ((xs bs))
+                  (cond
+                    ((null? xs) #t)
+                    ((pair? xs)
+                     (and (pair? (car xs))
+                          (pair? (cdr (car xs)))
+                          (contify-arities-match? var arity (cadr (car xs)))
+                          (loop (cdr xs))))
+                    (else #t)))
+                (contify-arities-match? var arity (caddr expr))))))
+    ((eq? (car expr) '%cont-fun)
+     (if (and (pair? (cdr expr))
+              (pair? (cddr expr))
+              (pair? (cdddr expr))
+              (pair? (cdddr (cdr expr))))
+         (let ((fname (cadr expr))
+               (ps (caddr expr))
+               (fbody (cadddr expr))
+               (inbody (cadddr (cdr expr))))
+           (if (eq? fname var)
+               #t
+               (and (if (contify-formals-shadow? ps var)
+                        #t
+                        (contify-arities-match? var arity fbody))
+                    (contify-arities-match? var arity inbody))))
+         #t))
+    ((eq? (car expr) '%cont-call)
+     (if (and (pair? (cdr expr)) (pair? (cddr expr)))
+         (let loop ((xs (cddr expr)))
+           (cond
+             ((null? xs) #t)
+             ((pair? xs)
+              (and (contify-arities-match? var arity (car xs))
+                   (loop (cdr xs))))
+             (else #t)))
+         #t))
+    ((eq? (car expr) var)
+     (and (list? (cdr expr))
+          (= (length (cdr expr)) arity)
+          (let loop ((xs (cdr expr)))
+            (or (null? xs)
+                (and (contify-arities-match? var arity (car xs))
+                     (loop (cdr xs)))))))
+    (else
+     (let loop ((xs expr))
+       (cond
+         ((null? xs) #t)
+         ((pair? xs)
+          (and (contify-arities-match? var arity (car xs))
+               (loop (cdr xs))))
+         (else #t))))))
+
+;;; Checks whether a binding `(var val)` in `(letrec ... body)` is contifiable.
+(define (contifiable-binding? var val body)
+  (and (pair? val)
+       (eq? (car val) 'lambda)
+       (pair? (cdr val))
+       (pair? (cddr val))
+       (null? (cdddr val))
+       (contify-proper-symbol-list? (cadr val))
+       (not (ast-contains-num-args? (caddr val)))
+       (not (escapes? var body))
+       (not (escapes? var (caddr val)))
+       (tail-calls-only? var body)
+       (tail-calls-only? var (caddr val))
+       (let ((arity (length (cadr val))))
+         (and (contify-arities-match? var arity body)
+              (contify-arities-match? var arity (caddr val))))))
+
+;;; -----------------------------------------------------------------------
+;;; Static Arity Checker (Issue #629)
+;;; Validates call sites against builtin primitives and known procedures.
+;;; -----------------------------------------------------------------------
 
 (define (formal-params-arity params)
   (cond

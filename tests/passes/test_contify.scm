@@ -208,4 +208,75 @@
   (assert-true "escaping mutual letrec is preserved as letrec"
                (occurs-in? 'letrec contified)))
 
+;;; Test Group 8: Variadic / %num-args & Arity-Mismatch Safety (Issue #1223)
+(display "--- Group 8: Variadic / %num-args & Arity-Mismatch Safety (Issue #1223) ---")
+(newline)
+
+;; 1. Desugared %num-args lambda must NOT be contified for 0, 3, or matching 8 args
+(let ((vlam '(lambda (p0 p1 p2 p3 p4 p5 p6 p7)
+               (let ((n (%num-args)))
+                 (if (= n 0) '() p0)))))
+  (assert-true "%num-args 0-arg call stays letrec"
+               (eq? 'letrec (car (contify-all (list 'letrec (list (list 'inner vlam)) '(inner))))))
+  (assert-true "%num-args 3-arg call stays letrec"
+               (eq? 'letrec (car (contify-all (list 'letrec (list (list 'inner vlam)) '(inner 1 2 3))))))
+  (assert-true "%num-args matching 8-arg call stays letrec (prevents silent corruption)"
+               (eq? 'letrec (car (contify-all (list 'letrec (list (list 'inner vlam)) '(inner 1 2 3 4 5 6 7 8)))))))
+
+;; 2. Undesugared symbol / dotted formals must NOT be contified
+(assert-true "bare symbol formals stays letrec"
+             (eq? 'letrec (car (contify-all '(letrec ((inner (lambda args args))) (inner))))))
+(assert-true "dotted formals stays letrec"
+             (eq? 'letrec (car (contify-all '(letrec ((inner (lambda (a . rest) (cons a rest)))) (inner 1 2 3))))))
+
+;; 3. Fixed-arity mismatch must NOT be contified
+(assert-true "fixed-arity mismatch stays letrec"
+             (eq? 'letrec (car (contify-all '(letrec ((f (lambda (a b) (+ a b)))) (f 1))))))
+
+;; 4. Prefix candidates (begin / let RHS) with %num-args or arity mismatch must NOT be contified
+(let ((vlam '(lambda (p0 p1 p2 p3 p4 p5 p6 p7)
+               (let ((n (%num-args))) n))))
+  (assert-true "prefix begin with %num-args stays letrec"
+               (eq? 'letrec (car (contify-all (list 'letrec (list (list 'inner vlam)) '(begin (inner) 1))))))
+  (assert-true "prefix let RHS with %num-args stays letrec"
+               (eq? 'letrec (car (contify-all (list 'letrec (list (list 'inner vlam)) '(let ((r (inner))) r))))))
+  (assert-true "prefix begin with %num-args (8-arg match) stays letrec"
+               (eq? 'letrec (car (contify-all (list 'letrec (list (list 'inner vlam)) '(begin (inner 1 2 3 4 5 6 7 8) 1)))))))
+(assert-true "prefix begin with arity mismatch stays letrec"
+             (eq? 'letrec (car (contify-all '(letrec ((f (lambda (a b) (+ a b)))) (begin (f 1) 2))))))
+
+;; 5. Multi-binding peel target & mutual recursion with %num-args must NOT be contified
+(assert-false "peeled %num-args binding in multi-binding letrec is not %cont-fun"
+              (eq? '%cont-fun
+                   (car (contify-all
+                         (list 'letrec
+                               (list (list 'helper '(lambda (p0 p1 p2 p3 p4 p5 p6 p7)
+                                                      (let ((n (%num-args))) n)))
+                                     (list 'rec '(lambda (x) (if (= x 0) 0 (rec (- x 1))))))
+                               '(begin (helper 1 2 3 4 5 6 7 8) (rec 3)))))))
+(assert-true "mutual recursion with %num-args stays letrec"
+             (eq? 'letrec
+                  (car (contify-all
+                        (list 'letrec
+                              (list (list 'm1 '(lambda (p0 p1 p2 p3 p4 p5 p6 p7)
+                                                 (let ((n (%num-args)))
+                                                   (if (= n 0) 0 (m2 1 2 3 4 5 6 7 8)))))
+                                    (list 'm2 '(lambda (p0 p1 p2 p3 p4 p5 p6 p7)
+                                                 (let ((n (%num-args)))
+                                                   (if (= n 0) 1 (m1 1 2 3 4 5 6 7 8))))))
+                              '(m1 1 2 3 4 5 6 7 8))))))
+
+;; 6. Positive test: inner %cont-fun param named same as outer loop still contifies outer
+(let ((res (contify-all
+            '(letrec ((outer (lambda (n)
+                               (if (= n 0)
+                                   0
+                                   (letrec ((inner (lambda (outer) outer)))
+                                     (inner n))))))
+               (outer 5)))))
+  (assert-true "outer loop still contifies when inner %cont-fun param shadows outer name"
+               (and (pair? res)
+                    (eq? (car res) '%cont-fun)
+                    (eq? (cadr res) 'outer))))
+
 (test-end "Pass 100 (Contification)")
