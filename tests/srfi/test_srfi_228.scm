@@ -4,7 +4,7 @@
 ;;; =======================================================================
 
 (import (scheme base) (scheme write) (scheme process-context)
-        (srfi 128) (srfi 228))
+        (srfi 88) (srfi 128) (srfi 209) (srfi 222) (srfi 228))
 
 (define *srfi228-pass* 0)
 (define *srfi228-fail* 0)
@@ -100,6 +100,128 @@
 (srfi228-check "product unhashable prop" (comparator-hashable? prod-unord) #f)
 (srfi228-check "sum unordered prop" (comparator-ordered? sum-unord) #f)
 (srfi228-check "sum unhashable prop" (comparator-hashable? sum-unord) #f)
+
+;; 5. default-comparator integration with SRFI 88 / 209 / 222 (#1221)
+;; 5a. SRFI 88 keywords (rank 9)
+(srfi228-check "default kw =?" (=? default-comparator alpha: alpha:) #t)
+(srfi228-check "default kw !=?" (=? default-comparator alpha: beta:) #f)
+(srfi228-check "default kw compare -1" (comparator-compare default-comparator alpha: beta:) -1)
+(srfi228-check "default kw compare 0" (comparator-compare default-comparator alpha: alpha:) 0)
+(srfi228-check "default kw compare 1" (comparator-compare default-comparator beta: alpha:) 1)
+(srfi228-check "default sym < kw" (<? default-comparator 'z alpha:) #t)
+(srfi228-check "default bv < kw" (<? default-comparator (bytevector 9) alpha:) #t)
+(srfi228-check "default kw hash exact" (exact-integer? (comparator-hash default-comparator alpha:)) #t)
+(srfi228-check "default kw hash eq"
+               (= (comparator-hash default-comparator alpha:)
+                  (comparator-hash default-comparator (string->keyword "alpha")))
+               #t)
+
+;; 5b. SRFI 209 <enum> and <enum-set> (cycle-free total order, no SIGSEGV)
+(define color-et (make-enum-type '(red green blue)))
+(define shape-et (make-enum-type '(circle square)))
+(define c-red (enum-name->enum color-et 'red))
+(define c-green (enum-name->enum color-et 'green))
+(define c-blue (enum-name->enum color-et 'blue))
+(define s-circle (enum-name->enum shape-et 'circle))
+
+(srfi228-check "default enum same =?" (=? default-comparator c-red c-red) #t)
+(srfi228-check "default enum same !=?" (=? default-comparator c-red c-green) #f)
+(srfi228-check "default enum same <?" (<? default-comparator c-red c-green) #t)
+(srfi228-check "default enum same <?" (<? default-comparator c-green c-blue) #t)
+(srfi228-check "default enum same >?" (>? default-comparator c-blue c-red) #t)
+(srfi228-check "default enum hash eq"
+               (= (comparator-hash default-comparator c-green)
+                  (comparator-hash default-comparator c-green))
+               #t)
+(srfi228-check "default enum cross-type -1"
+               (comparator-compare default-comparator c-red s-circle)
+               -1)
+(srfi228-check "default enum cross-type 1"
+               (comparator-compare default-comparator s-circle c-red)
+               1)
+(srfi228-check "default enum cross-type !=?"
+               (=? default-comparator c-red s-circle)
+               #f)
+
+(define cs1 (enum-set color-et c-red))
+(define cs1b (enum-set color-et c-red))
+(define cs2 (enum-set color-et c-red c-blue))
+(srfi228-check "default enum-set =?" (=? default-comparator cs1 cs1b) #t)
+(srfi228-check "default enum-set !=?" (=? default-comparator cs1 cs2) #f)
+(srfi228-check "default enum-set <?" (<? default-comparator cs1 cs2) #t)
+(srfi228-check "default enum-set hash eq"
+               (= (comparator-hash default-comparator cs1)
+                  (comparator-hash default-comparator cs1b))
+               #t)
+
+;; Nested list & vector containing SRFI 88 / 209
+(srfi228-check "default nested list =?"
+               (=? default-comparator (list c-red alpha:) (list c-red alpha:))
+               #t)
+(srfi228-check "default nested list <?"
+               (<? default-comparator (list c-red alpha:) (list c-green alpha:))
+               #t)
+(srfi228-check "default nested list hash eq"
+               (= (comparator-hash default-comparator (list c-red alpha:))
+                  (comparator-hash default-comparator (list c-red alpha:)))
+               #t)
+(srfi228-check "default nested vec hash eq"
+               (= (comparator-hash default-comparator (vector c-red))
+                  (comparator-hash default-comparator (vector c-red)))
+               #t)
+
+;; 5c. SRFI 222 <compound> (disjoint from plain vector)
+(define cmpd-a (make-compound 1 "a"))
+(define cmpd-ab (make-compound 1 "a"))
+(define cmpd-b (make-compound 1 "b"))
+(define cmpd-long (make-compound 1 2 3))
+
+(srfi228-check "default compound =?" (=? default-comparator cmpd-a cmpd-ab) #t)
+(srfi228-check "default compound !=?" (=? default-comparator cmpd-a cmpd-b) #f)
+(srfi228-check "default compound <? elem" (<? default-comparator cmpd-a cmpd-b) #t)
+(srfi228-check "default compound <? len" (<? default-comparator cmpd-a cmpd-long) #t)
+(srfi228-check "default compound >?" (>? default-comparator cmpd-b cmpd-a) #t)
+(srfi228-check "default compound hash eq"
+               (= (comparator-hash default-comparator cmpd-a)
+                  (comparator-hash default-comparator cmpd-ab))
+               #t)
+(srfi228-check "default compound disjoint vec =?"
+               (=? default-comparator #(1 2) (make-compound 1 2))
+               #f)
+(srfi228-check "default vec < compound"
+               (<? default-comparator #(1 2) (make-compound 1 2))
+               #t)
+(srfi228-check "default compound with kw+enum <?"
+               (<? default-comparator
+                   (make-compound alpha: c-red)
+                   (make-compound alpha: c-green))
+               #t)
+(srfi228-check "default compound with kw+enum hash eq"
+               (= (comparator-hash default-comparator (make-compound alpha: c-red))
+                  (comparator-hash default-comparator (make-compound alpha: c-red)))
+               #t)
+
+;; 5d. SRFI 228 composition with SRFI 88 / 209 / 222
+(define tagged-item-cmp
+  (make-product-comparator
+   (make-wrapper-comparator pair? (lambda (p) (car p)) default-comparator)
+   (make-wrapper-comparator pair? (lambda (p) (cdr p)) default-comparator)))
+(srfi228-check "srfi228 product kw+enum <?"
+               (<? tagged-item-cmp (cons alpha: c-red) (cons alpha: c-green))
+               #t)
+(srfi228-check "srfi228 product kw+enum hash eq"
+               (= (comparator-hash tagged-item-cmp (cons alpha: c-red))
+                  (comparator-hash tagged-item-cmp (cons alpha: c-red)))
+               #t)
+
+(define enum-or-str-cmp
+  (make-sum-comparator (make-enum-comparator color-et) string-comparator))
+(srfi228-check "srfi228 sum enum < str"
+               (<? enum-or-str-cmp c-blue "aaa")
+               #t)
+(srfi228-check "srfi228 sum enum hash exact"
+               (exact-integer? (comparator-hash enum-or-str-cmp c-blue))
+               #t)
 
 (display "SRFI 228 tests: ")
 (display *srfi228-pass*)

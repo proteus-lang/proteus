@@ -129,3 +129,65 @@
       #t
       (<? default-comparator (make-point 1 9) (make-point 2 0)))
 
+;;; --- Test 6: SRFI 88 Keyword Rank, Total Order & Hashing (#1221) ---
+(write-string "--- Test 6: SRFI 88 Keywords (#1221) ---\n")
+(let ((ka (string->keyword "alpha"))
+      (kb (string->keyword "beta"))
+      (kz (string->keyword "z")))
+  (test "keyword equal?" #t (=? default-comparator ka (string->keyword "alpha")))
+  (test "keyword not equal diff" #f (=? default-comparator ka kb))
+  (test "keyword ordering alpha < beta" -1 (comparator-compare default-comparator ka kb))
+  (test "keyword ordering beta > alpha" 1 (comparator-compare default-comparator kb ka))
+  (test "keyword ordering equal" 0 (comparator-compare default-comparator ka ka))
+  (test "cross-type vector < bytevector" #t (<? default-comparator (vector 1 2) (bytevector 0)))
+  (test "cross-type bytevector < keyword" #t (<? default-comparator (bytevector 9) ka))
+  (test "cross-type keyword < registered" #t (<? default-comparator kz (make-point 0 0)))
+  (test "keyword default-hash deterministic"
+        #t
+        (= (default-hash ka) (default-hash (string->keyword "alpha"))))
+  (test "keyword hash-by-identity matches"
+        #t
+        (= (hash-by-identity ka (hash-bound))
+           (hash-by-identity (string->keyword "alpha") (hash-bound))))
+  (test "keyword hash-by-identity differs from fallback 1013"
+        #f
+        (= (hash-by-identity ka (hash-bound)) 1013)))
+
+;;; --- Test 7: Registered Record Shadowing Fix & Dedup (#1221) ---
+(write-string "--- Test 7: Registered Record Priority & Dedup (#1221) ---\n")
+(define-record-type <rev-box>
+  (make-rev-box val)
+  rev-box?
+  (val rev-box-val))
+
+(define rev-box-comparator
+  (make-comparator
+   rev-box?
+   (lambda (a b) (= (rev-box-val a) (rev-box-val b)))
+   (lambda (a b) (> (rev-box-val a) (rev-box-val b)))
+   (lambda (x) (modulo (+ 7000 (rev-box-val x)) (hash-bound)))))
+
+(comparator-register-default! rev-box-comparator)
+(comparator-register-default! rev-box-comparator) ; idempotent duplicate registration
+
+(test "rev-box custom descending order overrides vector?"
+      #t
+      (<? default-comparator (make-rev-box 10) (make-rev-box 5)))
+(test "rev-box custom hash invoked"
+      7042
+      (comparator-hash default-comparator (make-rev-box 42)))
+(test "plain vector < registered rev-box"
+      #t
+      (<? default-comparator (vector 1 2) (make-rev-box 1)))
+(test "keyword < registered rev-box"
+      #t
+      (<? default-comparator (string->keyword "z") (make-rev-box 1)))
+(test "nested list hash uses custom rev-box hash"
+      #t
+      (= (comparator-hash default-comparator (list (make-rev-box 42)))
+         (comparator-hash default-comparator (list (make-rev-box 42)))))
+(test "nested list hash distinguishes rev-box values"
+      #f
+      (= (comparator-hash default-comparator (list (make-rev-box 42)))
+         (comparator-hash default-comparator (list (make-rev-box 43)))))
+

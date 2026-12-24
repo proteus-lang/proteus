@@ -16,5 +16,5 @@
     compound-filter
     compound-predicate
     compound-access)
-  (import (scheme base))
+  (import (scheme base) (srfi 128))
   (include "../core/compound.scm"))

@@ -96,6 +96,7 @@
      (cond
        ((number? obj) (number-hash obj bound))
        ((symbol? obj) (symbol-hash obj bound))
+       ((keyword? obj) (modulo (+ 577 (string-hash (keyword->string obj) %ht-hash-modulus)) bound))
        ((char? obj) (modulo (+ 137 (char->integer obj)) bound))
        ((boolean? obj) (if obj (modulo 271 bound) (modulo 277 bound)))
        ((null? obj) (modulo 283 bound))

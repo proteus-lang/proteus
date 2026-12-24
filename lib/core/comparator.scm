@@ -297,11 +297,17 @@
 
 (define *registered-comparators* (cons '() '()))
 
+(define *registered-comparators-limit* 128)
+
 (define (comparator-register-default! comp)
   (if (not (comparator? comp))
       (error "comparator-register-default!: expected a comparator" comp)
-      (set-car! *registered-comparators*
-                (append (car *registered-comparators*) (list comp)))))
+      (let ((cur (car *registered-comparators*)))
+        (if (not (memq comp cur))
+            (if (>= (length cur) *registered-comparators-limit*)
+                (error "comparator-register-default!: registry limit exceeded" *registered-comparators-limit*)
+                (set-car! *registered-comparators*
+                          (append cur (list comp))))))))
 
 (define (%find-registered-comparator obj)
   (let loop ((ls (car *registered-comparators*)) (idx 0))
@@ -322,7 +328,8 @@
 ;; 6: number
 ;; 7: vector
 ;; 8: bytevector
-;; 9 + idx: registered custom comparators
+;; 9: keyword (SRFI 88)
+;; 10 + idx: registered custom comparators (checked before plain vector?)
 ;; 1000: fallback other objects
 (define (%default-type-rank obj)
   (cond
@@ -333,12 +340,17 @@
     ((string? obj) 4)
     ((symbol? obj) 5)
     ((number? obj) 6)
-    ((vector? obj) 7)
     ((bytevector? obj) 8)
+    ((keyword? obj) 9)
+    ((vector? obj)
+     (let ((reg (%find-registered-comparator obj)))
+       (if reg
+           (+ 10 (car reg))
+           7)))
     (else
      (let ((reg (%find-registered-comparator obj)))
        (if reg
-           (+ 9 (car reg))
+           (+ 10 (car reg))
            1000)))))
 
 (define (%bytevector-less? a b)
@@ -386,6 +398,7 @@
                            (loop (+ i 1)))
                           (else #f))))))
               ((= ra 8) (bytevector=? a b))
+              ((= ra 9) (eq? a b))
               ((< ra 1000)
                (let ((reg (%find-registered-comparator a)))
                  (if reg
@@ -425,6 +438,7 @@
                 ((%default-less? (vector-ref b i) (vector-ref a i)) #f)
                 (else (loop (+ i 1)))))))))
       ((= ra 8) (%bytevector-less? a b))
+      ((= ra 9) (string<? (keyword->string a) (keyword->string b)))
       ((< ra 1000)
        (let ((reg (%find-registered-comparator a)))
          (if (and reg (comparator-ordered? (cdr reg)))
@@ -432,14 +446,36 @@
              #f)))
       (else #f))))
 
+(define (%default-hash-depth obj depth)
+  (if (<= depth 0)
+      (modulo 431 %ht-hash-modulus)
+      (let ((r (%default-type-rank obj)))
+        (cond
+          ((= r 1)
+           (let ((h1 (%default-hash-depth (car obj) (- depth 1)))
+                 (h2 (%default-hash-depth (cdr obj) (- depth 1))))
+             (modulo (+ (* (modulo h1 450000) 37) h2) %ht-hash-modulus)))
+          ((= r 7)
+           (let ((len (vector-length obj)))
+             (if (= len 0)
+                 (modulo 521 %ht-hash-modulus)
+                 (let loop ((i 0) (h (modulo len %ht-hash-modulus)))
+                   (if (or (= i len) (>= i 8))
+                       (modulo h %ht-hash-modulus)
+                       (loop (+ i 1)
+                             (modulo (+ (* (modulo h 500000) 31)
+                                        (%default-hash-depth (vector-ref obj i) (- depth 1)))
+                                     %ht-hash-modulus)))))))
+          ((and (>= r 10) (< r 1000))
+           (let ((reg (%find-registered-comparator obj)))
+             (if (and reg (comparator-hashable? (cdr reg)))
+                 (comparator-hash (cdr reg) obj)
+                 (default-hash obj))))
+          (else
+           (default-hash obj))))))
+
 (define (%default-hash-dispatch obj)
-  (let ((r (%default-type-rank obj)))
-    (if (and (>= r 9) (< r 1000))
-        (let ((reg (%find-registered-comparator obj)))
-          (if (and reg (comparator-hashable? (cdr reg)))
-              (comparator-hash (cdr reg) obj)
-              (default-hash obj)))
-        (default-hash obj))))
+  (%default-hash-depth obj 8))
 
 (define (make-default-comparator)
   (make-comparator

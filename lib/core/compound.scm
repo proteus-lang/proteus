@@ -109,3 +109,48 @@
         (if (pred obj)
             (accessor obj)
             default))))
+
+;; §4 SRFI 128 Default Comparator Registration
+
+(define %compound-default-comparator
+  (make-comparator
+   compound?
+   (lambda (a b)
+     (let* ((va (%compound-vec a))
+            (vb (%compound-vec b))
+            (la (vector-length va))
+            (lb (vector-length vb)))
+       (and (= la lb)
+            (let loop ((i 0))
+              (cond
+                ((>= i la) #t)
+                ((=? default-comparator (vector-ref va i) (vector-ref vb i))
+                 (loop (+ i 1)))
+                (else #f))))))
+   (lambda (a b)
+     (let* ((va (%compound-vec a))
+            (vb (%compound-vec b))
+            (la (vector-length va))
+            (lb (vector-length vb)))
+       (cond
+         ((< la lb) #t)
+         ((> la lb) #f)
+         (else
+          (let loop ((i 0))
+            (cond
+              ((>= i la) #f)
+              ((<? default-comparator (vector-ref va i) (vector-ref vb i)) #t)
+              ((<? default-comparator (vector-ref vb i) (vector-ref va i)) #f)
+              (else (loop (+ i 1)))))))))
+   (lambda (c)
+     (let* ((v (%compound-vec c))
+            (len (vector-length v))
+            (bound (hash-bound)))
+       (let loop ((i 0) (h (modulo (+ 641 len) bound)))
+         (if (>= i len)
+             (modulo h bound)
+             (let ((eh (comparator-hash default-comparator (vector-ref v i))))
+               (loop (+ i 1)
+                     (modulo (+ (* (modulo h 500000) 31) eh) bound)))))))))
+
+(comparator-register-default! %compound-default-comparator)

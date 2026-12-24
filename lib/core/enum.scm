@@ -105,9 +105,12 @@
 
 ;; §2 Core Record Types
 
+(define *enum-type-next-id* (cons 0 '()))
+
 (define-record-type <enum-type>
-  (%make-enum-type vec alist)
+  (%make-enum-type id vec alist)
   enum-type?
+  (id %enum-type-id)
   (vec %enum-type-vec %set-enum-type-vec!)
   (alist %enum-type-alist %set-enum-type-alist!))
 
@@ -159,7 +162,9 @@
       (error "make-enum-type: expected a list" lst))
   (let* ((len (length lst))
          (vec (make-vector len))
-         (et (%make-enum-type vec '())))
+         (tid (car *enum-type-next-id*))
+         (et (%make-enum-type tid vec '())))
+    (set-car! *enum-type-next-id* (+ tid 1))
     (let loop ((xs lst) (i 0) (alist '()))
       (if (null? xs)
           (begin
@@ -702,3 +707,80 @@
   (list->enum-set
    et
    (map (lambda (s) (%enum-lookup-or-error et s)) syms)))
+
+;; §11 SRFI 128 Default Comparator Registration
+
+(define (%enum-bv=? a b)
+  (let ((la (bytevector-length a))
+        (lb (bytevector-length b)))
+    (and (= la lb)
+         (let loop ((i 0))
+           (cond
+             ((>= i la) #t)
+             ((= (bytevector-u8-ref a i) (bytevector-u8-ref b i))
+              (loop (+ i 1)))
+             (else #f))))))
+
+(define (%enum-bv<? a b)
+  (let ((la (bytevector-length a))
+        (lb (bytevector-length b)))
+    (cond
+      ((< la lb) #t)
+      ((> la lb) #f)
+      (else
+       (let loop ((i 0))
+         (if (>= i la)
+             #f
+             (let ((ba (bytevector-u8-ref a i))
+                   (bb (bytevector-u8-ref b i)))
+               (cond
+                 ((< ba bb) #t)
+                 ((> ba bb) #f)
+                 (else (loop (+ i 1)))))))))))
+
+(define (%enum-bv-hash bv bound)
+  (let ((len (bytevector-length bv)))
+    (let loop ((i 0) (h (modulo (+ 593 len) bound)))
+      (if (>= i len)
+          (modulo h bound)
+          (loop (+ i 1)
+                (modulo (+ (* (modulo h 500000) 33) (bytevector-u8-ref bv i)) bound))))))
+
+(define %enum-default-comparator
+  (make-comparator
+   enum?
+   (lambda (a b)
+     (and (eq? (enum-type a) (enum-type b))
+          (= (enum-ordinal a) (enum-ordinal b))))
+   (lambda (a b)
+     (let ((ta (%enum-type-id (enum-type a)))
+           (tb (%enum-type-id (enum-type b))))
+       (if (= ta tb)
+           (< (enum-ordinal a) (enum-ordinal b))
+           (< ta tb))))
+   (lambda (e)
+     (let ((bound (hash-bound)))
+       (modulo (+ (* (modulo (%enum-type-id (enum-type e)) 100000) 131)
+                  (+ (enum-ordinal e) 613))
+               bound)))))
+
+(define %enum-set-default-comparator
+  (make-comparator
+   enum-set?
+   (lambda (a b)
+     (and (eq? (enum-set-type a) (enum-set-type b))
+          (%enum-bv=? (%enum-set-bits a) (%enum-set-bits b))))
+   (lambda (a b)
+     (let ((ta (%enum-type-id (enum-set-type a)))
+           (tb (%enum-type-id (enum-set-type b))))
+       (if (= ta tb)
+           (%enum-bv<? (%enum-set-bits a) (%enum-set-bits b))
+           (< ta tb))))
+   (lambda (es)
+     (let ((bound (hash-bound)))
+       (modulo (+ (* (modulo (%enum-type-id (enum-set-type es)) 100000) 137)
+                  (%enum-bv-hash (%enum-set-bits es) bound))
+               bound)))))
+
+(comparator-register-default! %enum-default-comparator)
+(comparator-register-default! %enum-set-default-comparator)
