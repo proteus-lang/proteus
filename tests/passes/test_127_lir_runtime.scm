@@ -21,9 +21,29 @@
 ;; Test 2: lir-compile-call-with-values lowers consumer and producer
 (reset-lir!)
 (lir-compile-call-with-values 'prod 'cons -32 '((prod . -8) (cons . -16)) #f)
-(let ((insts (reverse (car *lir-instructions*))))
+(let* ((insts (reverse (car *lir-instructions*)))
+       (dc (filter (lambda (i) (and (pair? i) (eq? (car i) '%dispatch-consumer))) insts)))
   (assert-true "call-with-values: emits %dispatch-consumer"
-               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%dispatch-consumer))) insts))))
+               (pair? dc))
+  (assert-true "call-with-values: dispatch frame-shift reserves >= 464 bytes for 64 values (Issue #1232)"
+               (and (pair? dc) (>= (cadddr (car dc)) 464))))
+
+;; Test 2b: lir-compile-values emits 5-value and 8-value %set-values-count (Issue #1232)
+(reset-lir!)
+(lir-compile-values '(1 2 3 4 5) -24 '())
+(let ((insts (reverse (car *lir-instructions*))))
+  (assert-true "values(5): sets values count to 5"
+               (pair? (filter (lambda (i) (equal? i '(%set-values-count 5))) insts)))
+  (assert-true "values(5): emits %store-values-buf with count 5"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%store-values-buf) (equal? (caddr i) 5))) insts))))
+
+(reset-lir!)
+(lir-compile-values '(1 2 3 4 5 6 7 8) -24 '())
+(let ((insts (reverse (car *lir-instructions*))))
+  (assert-true "values(8): sets values count to 8"
+               (pair? (filter (lambda (i) (equal? i '(%set-values-count 8))) insts)))
+  (assert-true "values(8): emits %store-values-buf with count 8"
+               (pair? (filter (lambda (i) (and (pair? i) (eq? (car i) '%store-values-buf) (equal? (caddr i) 8))) insts))))
 
 ;; Test 3: lir-compile-with-handler sets up and tears down exception frame
 (reset-lir!)

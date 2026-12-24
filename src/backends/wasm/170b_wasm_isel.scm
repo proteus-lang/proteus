@@ -1422,6 +1422,18 @@
        (let ((consumer-si (cadr inst))
              (aligned-si (caddr inst))
              (frame-shift (cadddr inst)))
+         ;; Save & reset values_count BEFORE calling consumer (Issue #1232) and clamp <= 64
+         (%wasm-emit-gget! buf *wasm-g-values-count*)
+         (%wasm-emit-lset! buf *wasm-loc-t1*)
+         (%wasm-emit-i64-const! buf 1)
+         (%wasm-emit-gset! buf *wasm-g-values-count*)
+         (%wasm-emit-lget! buf *wasm-loc-t1*)
+         (%wasm-emit-i64-const! buf 64)
+         (%wasm-buf-u8! buf #x57) ; i64.gt_u
+         (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+         (%wasm-emit-i64-const! buf 64)
+         (%wasm-emit-lset! buf *wasm-loc-t1*)
+         (%wasm-buf-u8! buf #x0B)
          ;; Load closure & code index
          (%wasm-emit-addr-offset-i32! buf '%sp consumer-si)
          (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
@@ -1431,6 +1443,8 @@
          (%wasm-emit-gset! buf *wasm-g-tmp1*)
          ;; For single-value returns (values_count == 1), value lives in %ret, not values_buf[0]
          (%wasm-emit-gget! buf *wasm-g-values-count*)
+         ;; For single-value returns (vc == 1), value lives in %ret, not values_buf[0]
+         (%wasm-emit-lget! buf *wasm-loc-t1*)
          (%wasm-emit-i64-const! buf 1)
          (%wasm-buf-u8! buf #x51) ; i64.eq
          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
@@ -1440,19 +1454,25 @@
          (%wasm-buf-u8! buf #x0B)
          ;; Copy values_count entries from values_buf into stack slots
          (%wasm-emit-i64-const! buf 0)
+         ;; Copy values_buf[6..vc-1] in ascending order into [%sp + aligned_si + (vi - 6)*8]
+         (%wasm-emit-i64-const! buf 6)
          (%wasm-emit-lset! buf *wasm-loc-t0*)
          (%wasm-buf-u8! buf #x02) (%wasm-buf-u8! buf #x40) ; block done
          (%wasm-buf-u8! buf #x03) (%wasm-buf-u8! buf #x40) ; loop vi
          (%wasm-emit-lget! buf *wasm-loc-t0*)
          (%wasm-emit-gget! buf *wasm-g-values-count*)
+         (%wasm-emit-lget! buf *wasm-loc-t1*)
          (%wasm-buf-u8! buf #x59) ; i64.ge_s
          (%wasm-buf-u8! buf #x0D) (%wasm-buf-uleb! buf 1) ; br_if done
          (%wasm-emit-addr-offset-i32! buf '%sp aligned-si)
          (%wasm-emit-lget! buf *wasm-loc-t0*)
+         (%wasm-emit-i64-const! buf 6)
+         (%wasm-buf-u8! buf #x7D) ; i64.sub
          (%wasm-buf-u8! buf #xA7)
          (%wasm-emit-i32-const! buf 8)
          (%wasm-buf-u8! buf #x6C)
          (%wasm-buf-u8! buf #x6B) ; i32.sub
+         (%wasm-buf-u8! buf #x6A) ; i32.add (ascending!)
          (%wasm-emit-i32-const! buf *wasm-values-buf-addr*)
          (%wasm-emit-lget! buf *wasm-loc-t0*)
          (%wasm-buf-u8! buf #xA7)
@@ -1473,6 +1493,7 @@
            (if (< k 6)
                (begin
                  (%wasm-emit-gget! buf *wasm-g-values-count*)
+                 (%wasm-emit-lget! buf *wasm-loc-t1*)
                  (%wasm-emit-i64-const! buf k)
                  (%wasm-buf-u8! buf #x55) ; i64.gt_s
                  (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
@@ -1482,6 +1503,7 @@
                  (%wasm-buf-u8! buf #x0B)
                  (aloop (+ k 1)))))
          (%wasm-emit-gget! buf *wasm-g-values-count*)
+         (%wasm-emit-lget! buf *wasm-loc-t1*)
          (%wasm-emit-i64-const! buf 4)
          (%wasm-buf-u8! buf #x7E)
          (%wasm-emit-gset! buf *wasm-g-ret*)

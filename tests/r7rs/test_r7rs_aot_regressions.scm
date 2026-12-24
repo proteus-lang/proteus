@@ -364,6 +364,65 @@
              (aot-var-all 1 2 3 4 5 6 7 8 9 10 11 12 13)
              #f))
 
+;; 14. #1232: Multiple values ABI 5..12 values, first-class values & nested call-with-values
+(define (aot-mv-0) (values))
+(define (aot-mv-1) (values 42))
+(define (aot-mv-5) (values 1 2 3 4 5))
+(define (aot-mv-6) (values 1 2 3 4 5 6))
+(define (aot-mv-7) (values 1 2 3 4 5 6 7))
+(define (aot-mv-8) (values 1 2 3 4 5 6 7 8))
+(define (aot-mv-10) (values 1 2 3 4 5 6 7 8 9 10))
+(define (aot-mv-12) (values 1 2 3 4 5 6 7 8 9 10 11 12))
+(define (aot-mv-collect prod) (call-with-values prod (lambda xs xs)))
+
+(aot-check "#1232 mv 0/1/5/6/7/8/10/12 variadic consumer"
+           (equal? '(() (42) (1 2 3 4 5) (1 2 3 4 5 6)
+                     (1 2 3 4 5 6 7) (1 2 3 4 5 6 7 8)
+                     (1 2 3 4 5 6 7 8 9 10)
+                     (1 2 3 4 5 6 7 8 9 10 11 12))
+                   (list (aot-mv-collect aot-mv-0)
+                         (aot-mv-collect aot-mv-1)
+                         (aot-mv-collect aot-mv-5)
+                         (aot-mv-collect aot-mv-6)
+                         (aot-mv-collect aot-mv-7)
+                         (aot-mv-collect aot-mv-8)
+                         (aot-mv-collect aot-mv-10)
+                         (aot-mv-collect aot-mv-12))))
+(aot-check "#1232 mv 5/7/8/12 fixed-arity consumers"
+           (equal? '((1 2 3 4 5)
+                     (1 2 3 4 5 6 7)
+                     (1 2 3 4 5 6 7 8)
+                     (1 2 3 4 5 6 7 8 9 10 11 12))
+                   (list (call-with-values aot-mv-5 (lambda (a b c d e) (list a b c d e)))
+                         (call-with-values aot-mv-7 (lambda (a b c d e f g) (list a b c d e f g)))
+                         (call-with-values aot-mv-8 (lambda (a b c d e f g h) (list a b c d e f g h)))
+                         (call-with-values aot-mv-12 (lambda (a b c d e f g h i j k l) (list a b c d e f g h i j k l))))))
+(aot-check "#1232 first-class apply values 5 and 12"
+           (equal? '((1 2 3 4 5) (1 2 3 4 5 6 7 8 9 10 11 12))
+                   (list (call-with-values (lambda () (apply values '(1 2 3 4 5))) (lambda xs xs))
+                         (call-with-values (lambda () (apply values '(1 2 3 4 5 6 7 8 9 10 11 12))) (lambda xs xs)))))
+(aot-check "#1232 first-class values binding (6 values)"
+           (let ((v values))
+             (equal? '(1 2 3 4 5 6)
+                     (call-with-values (lambda () (v 1 2 3 4 5 6)) (lambda xs xs)))))
+(aot-check "#1232 values-list 0/5/8/12 and 13 Fail-Closed"
+           (and (equal? '() (call-with-values (lambda () (values-list '())) (lambda xs xs)))
+                (equal? '(1 2 3 4 5) (call-with-values (lambda () (values-list '(1 2 3 4 5))) (lambda xs xs)))
+                (equal? '(1 2 3 4 5 6 7 8) (call-with-values (lambda () (values-list '(1 2 3 4 5 6 7 8))) (lambda xs xs)))
+                (equal? '(1 2 3 4 5 6 7 8 9 10 11 12)
+                        (call-with-values (lambda () (values-list '(1 2 3 4 5 6 7 8 9 10 11 12))) (lambda xs xs)))
+                (guard (ex ((error-object? ex) #t) (else #f))
+                  (values-list '(1 2 3 4 5 6 7 8 9 10 11 12 13))
+                  #f)))
+(aot-check "#1232 nested call-with-values consumer returning 5 values"
+           (equal? '(10 20 30 40 50)
+                   (call-with-values
+                     (lambda ()
+                       (call-with-values
+                         (lambda () (values 1 2 3 4 5))
+                         (lambda (a b c d e) (values (* a 10) (* b 10) (* c 10) (* d 10) (* e 10)))))
+                     (lambda (v1 v2 v3 v4 v5) (list v1 v2 v3 v4 v5)))))
+
 (if (= *aot-fail-count* 0)
     'PASS
     'FAIL)

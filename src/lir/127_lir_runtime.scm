@@ -57,6 +57,8 @@
 
 (define (lir-compile-values args si env)
   (let ((count (length args)))
+    (if (> count 64)
+        (error "values: maximum supported values count (64) exceeded" count))
     (cond
       ((= count 0)
        (emit-lir! (list '%set-values-count 0))
@@ -104,11 +106,12 @@
       (emit-lir! (list '%mov '%ret 0))
       (emit-lir! (list '%call-closure frame-shift safepoint-lbl)))
     ;; 4. Dispatch to consumer based on proteus_values_count
-    (let* ((frame-shift (align-frame-shift (- 0 call-si)))
-           (aligned-si (- 0 frame-shift)))
-      (track-lir-si! aligned-si)
-      (track-lir-si! (- aligned-si 32))
-      (emit-lir! (list '%dispatch-consumer consumer-si aligned-si frame-shift)))))
+    ;; Reserve 58 extra stack slots (6 reg + 58 stack = 64 values max; Issue #1232)
+    ;; without altering producer call safepoint frame-shift.
+    (let* ((dispatch-frame-shift (align-frame-shift (+ (- 0 call-si) 464)))
+           (dispatch-aligned-si (- 0 dispatch-frame-shift)))
+      (track-lir-si! dispatch-aligned-si)
+      (emit-lir! (list '%dispatch-consumer consumer-si dispatch-aligned-si dispatch-frame-shift)))))
 
 (define (lir-compile-raw-call-cc proc-expr si env tail?)
   (let* ((proc-si si)

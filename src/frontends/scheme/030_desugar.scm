@@ -117,6 +117,8 @@
     ((eq? sym '-) (%desugar-eta-variadic-sub-div '-))
     ((eq? sym '/) (%desugar-eta-variadic-sub-div '/))
     ((eq? sym 'list) (%desugar-all-rules '(lambda %eta-args %eta-args)))
+    ((eq? sym 'values) (%desugar-all-rules '(lambda %eta-vargs (values-list %eta-vargs))))
+    ((eq? sym 'call-with-values) '(lambda (%eta-p %eta-c) (%call-with-values %eta-p %eta-c)))
     ((memq sym '(= < > <= >=)) (%desugar-eta-variadic-cmp sym))
     (else #f)))
 

@@ -125,8 +125,15 @@
         (srfi225-check "mapping intern val" v 4)
         (srfi225-check "mapping intern size" (dict-size mapping-dto m4) 4)
         (srfi225-check "mapping intern pure" (dict-size mapping-dto m1) 3)))
-    ;; First-class mapping-split procedure smoke check
-    (srfi225-check "mapping-split is procedure" (procedure? mapping-split) #t))
+    ;; First-class mapping-split 5-value return check (Issue #1232)
+    (srfi225-check "mapping-split is procedure" (procedure? mapping-split) #t)
+    (call-with-values (lambda () (mapping-split m1 'b))
+      (lambda (lt le eqv ge gt)
+        (srfi225-check "mapping-split lt keys" (mapping-keys lt) '(a))
+        (srfi225-check "mapping-split le keys" (mapping-keys le) '(a b))
+        (srfi225-check "mapping-split eq keys" (mapping-keys eqv) '(b))
+        (srfi225-check "mapping-split ge keys" (mapping-keys ge) '(b c))
+        (srfi225-check "mapping-split gt keys" (mapping-keys gt) '(c)))))
 
   (let* ((hm1 (dict-set! hashmap-dto hm0 'c 3 'a 1 'b 2))
          (hm2 (dict-delete! hashmap-dto hm1 'b)))

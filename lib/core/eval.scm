@@ -357,7 +357,9 @@
     ((a b) (values a b))
     ((a b c) (values a b c))
     ((a b c d) (values a b c d))
-    ((a b c d e) (values a b c d e))))
+    ((a b c d e) (values a b c d e))
+    ((a b c d e f) (values a b c d e f))
+    (args (values-list args))))
 
 (define %eval-error
   (%eval-wrap-callable
