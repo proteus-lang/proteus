@@ -9,7 +9,7 @@
 (define *c99-jmp-buf-align* 8)
 
 (define *c99-setjmp-fn-names*
-  '(setjmp _setjmp sigsetjmp __proteus_setjmp))
+  '(setjmp _setjmp sigsetjmp __sigsetjmp __proteus_setjmp))
 
 (define *c99-longjmp-fn-names*
   '(longjmp _longjmp siglongjmp __proteus_longjmp))

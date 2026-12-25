@@ -50,7 +50,7 @@ declaration_specifiers:
 # Explicit (non-typedef-name) specifiers allow optional typedef_name ONLY as a declarator name
 # (e.g. "typedef int T; void f(int T);") because a typedef_name cannot combine with builtin/struct types.
 explicit_declaration_specifiers:
-    | (decl_prefix ws)* (builtin_type_specifier (ws (decl_prefix | builtin_type_specifier))* | (aggregate_or_enum_specifier | typeof_specifier) (ws decl_prefix)*) ws
+    | (decl_prefix ws)* (builtin_type_specifier (ws (decl_prefix | builtin_type_specifier))* | (aggregate_or_enum_specifier | typeof_specifier | atomic_type_specifier) (ws decl_prefix)*) ws
 
 typedef_declaration_specifiers:
     | (decl_prefix ws)* typedef_name (ws decl_prefix)* ws
@@ -64,6 +64,9 @@ decl_prefix:
 
 typeof_specifier:
     | ('__typeof__' | '__typeof' | 'typeof') !ident_cont ws '(' ws (type_name | expr) ')' ws
+
+atomic_type_specifier:
+    | '_Atomic' !ident_cont ws '(' ws type_name ')' ws
 
 gnu_attribute:
     | ('__attribute__' | '__attribute') !ident_cont ws '(' ws '(' ws attr_arg_list? ')' ws ')' ws
@@ -122,6 +125,7 @@ builtin_type_specifier:
 
 type_qualifier:
     | ('__const__' | '__const' | 'const' | '__restrict__' | '__restrict' | 'restrict' | '__volatile__' | '__volatile' | 'volatile') !ident_cont
+    | '_Atomic' !ident_cont !(ws '(')
 
 function_specifier:
     | ('__inline__' | '__inline' | 'inline') !ident_cont
@@ -144,7 +148,7 @@ struct_declaration:
     | specifier_qualifier_list struct_declarator_list? ';' ws
 
 specifier_qualifier_list:
-    | (type_qualifier ws | gnu_attribute)* (builtin_type_specifier (ws (type_qualifier | builtin_type_specifier | gnu_attribute))* | (aggregate_or_enum_specifier | typeof_specifier) (ws (type_qualifier | gnu_attribute))* | typedef_name (ws (type_qualifier | gnu_attribute))*) ws
+    | (type_qualifier ws | gnu_attribute)* (builtin_type_specifier (ws (type_qualifier | builtin_type_specifier | gnu_attribute))* | (aggregate_or_enum_specifier | typeof_specifier | atomic_type_specifier) (ws (type_qualifier | gnu_attribute))* | typedef_name (ws (type_qualifier | gnu_attribute))*) ws
     | (type_qualifier | gnu_attribute) (ws (type_qualifier | gnu_attribute))* ws
 
 struct_declarator_list:
@@ -445,7 +449,7 @@ ident_cont:
     | [a-zA-Z0-9_]
 
 c99_keyword:
-    | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '__builtin_offsetof' | '__builtin_va_arg' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont
+    | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Atomic' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '__builtin_offsetof' | '__builtin_va_arg' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont
 
 constant:
     | float_constant

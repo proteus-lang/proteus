@@ -5,5 +5,6 @@
 ;;; Conforms strictly to scripts/lint_sexpr.scm rules.
 ;;; =======================================================================
 
+;; §6.2.6 Numerical operations
 (define (abs x)
   (%math-abs x))

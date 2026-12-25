@@ -89,11 +89,22 @@
   (cond
     ((symbol? tree) (lir-abstract-reg->x86 tree))
     ((pair? tree)
-     (let ((a (%lir-rewrite-abstract-tree (car tree)))
-           (d (%lir-rewrite-abstract-tree (cdr tree))))
-       (if (and (eq? a (car tree)) (eq? d (cdr tree)))
-           tree
-           (cons a d))))
+     (let loop ((cur tree) (rev '()) (changed? #f))
+       (cond
+         ((pair? cur)
+          (let* ((orig (car cur))
+                 (a (%lir-rewrite-abstract-tree orig)))
+            (loop (cdr cur)
+                  (cons a rev)
+                  (or changed? (not (eq? a orig))))))
+         (else
+          (let ((tail (%lir-rewrite-abstract-tree cur)))
+            (if (and (not changed?) (eq? tail cur))
+                tree
+                (let rev-loop ((r rev) (acc tail))
+                  (if (null? r)
+                      acc
+                      (rev-loop (cdr r) (cons (car r) acc))))))))))
     (else tree)))
 
 (define (%lir-lower-fn-abstract-to-x86 fn)
@@ -306,6 +317,13 @@
     (%memory-fence)
     (%safepoint-poll)
     (%atomic-cas! reg1 reg2 reg3)
+    (%c-atomic-load mty reg1 reg2)
+    (%c-atomic-store mty reg1 reg2 n)
+    (%c-atomic-xchg mty reg1 reg2 reg3)
+    (%c-atomic-cmpxchg mty reg1 reg2 reg3 reg4)
+    (%c-atomic-fetch-op cond_op mty reg1 reg2 reg3)
+    (%c-alloca reg1 reg2)
+    (%c-sp-adjust n)
     (%inline-asm str asm_clause ...))
   (StringEntry (se)
     (lbl str)

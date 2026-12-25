@@ -280,6 +280,9 @@
     ((and (memq op '(%shr)) (= len 3)) '(1))
     ((and (memq op '(%neg %inc)) (= len 2)) '(1))
     ((and (eq? op '%atomic-cas!) (= len 4)) '(1))
+    ((and (eq? op '%c-alloca) (= len 3)) '(1))
+    ((and (memq op '(%c-atomic-load %c-atomic-xchg %c-atomic-cmpxchg)) (>= len 4)) '(2))
+    ((and (eq? op '%c-atomic-fetch-op) (= len 6)) '(3))
     (else '())))
 
 (define (%mir-subst-vregs-with-spills inst vreg-map orig-inst)

@@ -142,7 +142,9 @@
                           %managed-safepoint-poll %safepoint-poll %managed-write-barrier
                           %managed-box %managed-unbox %capture-cc %push-handler %pop-handler
                           %raise %set-values-count %store-values-buf %call-closure
-                          %dispatch-consumer %inline-asm %atomic-cas! %push %pop))
+                          %dispatch-consumer %inline-asm %atomic-cas! %push %pop
+                          %c-atomic-load %c-atomic-store %c-atomic-xchg
+                          %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust))
                   (%c99-m2r-tree-has? inst '%stack)
                   (%c99-m2r-tree-has? inst '%disp)
                   (%c99-m2r-tree-has? inst '%mem))

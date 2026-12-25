@@ -656,6 +656,81 @@
                #t
                (lir-report-error "%atomic-cas! format must be (%atomic-cas! <dst-reg> <box-reg> <new-reg>)" inst)))
 
+          ((%c-atomic-load)
+           (if (and (= (length inst) 4)
+                    (memq (cadr inst) '(u8 u16 u32 u64))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst)))
+                    (lir-valid-register? (cadddr inst))
+                    (not (lir-float-register? (cadddr inst))))
+               #t
+               (lir-report-error "%c-atomic-load format must be (%c-atomic-load <u8|u16|u32|u64> <dst-reg> <ptr-reg>)" inst)))
+
+          ((%c-atomic-store)
+           (if (and (= (length inst) 5)
+                    (memq (cadr inst) '(u8 u16 u32 u64))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst)))
+                    (lir-valid-register? (cadddr inst))
+                    (not (lir-float-register? (cadddr inst)))
+                    (integer? (list-ref inst 4)))
+               #t
+               (lir-report-error "%c-atomic-store format must be (%c-atomic-store <u8|u16|u32|u64> <ptr-reg> <val-reg> <order>)" inst)))
+
+          ((%c-atomic-xchg)
+           (if (and (= (length inst) 5)
+                    (memq (cadr inst) '(u8 u16 u32 u64))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst)))
+                    (lir-valid-register? (cadddr inst))
+                    (not (lir-float-register? (cadddr inst)))
+                    (lir-valid-register? (list-ref inst 4))
+                    (not (lir-float-register? (list-ref inst 4))))
+               #t
+               (lir-report-error "%c-atomic-xchg format must be (%c-atomic-xchg <u8|u16|u32|u64> <dst-reg> <ptr-reg> <val-reg>)" inst)))
+
+          ((%c-atomic-cmpxchg)
+           (if (and (= (length inst) 6)
+                    (memq (cadr inst) '(u8 u16 u32 u64))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst)))
+                    (lir-valid-register? (cadddr inst))
+                    (not (lir-float-register? (cadddr inst)))
+                    (lir-valid-register? (list-ref inst 4))
+                    (not (lir-float-register? (list-ref inst 4)))
+                    (lir-valid-register? (list-ref inst 5))
+                    (not (lir-float-register? (list-ref inst 5))))
+               #t
+               (lir-report-error "%c-atomic-cmpxchg format must be (%c-atomic-cmpxchg <u8|u16|u32|u64> <dst-reg> <ptr-reg> <exp-ptr-reg> <desired-reg>)" inst)))
+
+          ((%c-atomic-fetch-op)
+           (if (and (= (length inst) 6)
+                    (memq (cadr inst) '(add sub or and xor))
+                    (memq (caddr inst) '(u8 u16 u32 u64))
+                    (lir-valid-register? (cadddr inst))
+                    (not (lir-float-register? (cadddr inst)))
+                    (lir-valid-register? (list-ref inst 4))
+                    (not (lir-float-register? (list-ref inst 4)))
+                    (lir-valid-register? (list-ref inst 5))
+                    (not (lir-float-register? (list-ref inst 5))))
+               #t
+               (lir-report-error "%c-atomic-fetch-op format must be (%c-atomic-fetch-op <add|sub|or|and|xor> <u8|u16|u32|u64> <dst-reg> <ptr-reg> <val-reg>)" inst)))
+
+          ((%c-alloca)
+           (if (and (= (length inst) 3)
+                    (lir-valid-register? (cadr inst))
+                    (not (lir-float-register? (cadr inst)))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst))))
+               #t
+               (lir-report-error "%c-alloca format must be (%c-alloca <dst-reg> <size-reg>)" inst)))
+
+          ((%c-sp-adjust)
+           (if (and (= (length inst) 2)
+                    (integer? (cadr inst)))
+               #t
+               (lir-report-error "%c-sp-adjust format must be (%c-sp-adjust <int-delta>)" inst)))
+
           ((%inline-asm)
            (lir-verify-inline-asm inst))
 

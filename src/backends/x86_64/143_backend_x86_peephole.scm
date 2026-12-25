@@ -1300,7 +1300,17 @@
                   (else (loop r0 (cons i0 acc) changed?)))))))))
 
 
+(define (x86-c-tu-insts-over-limit? insts limit)
+  (let chk-big ((xs insts) (k 0))
+    (cond
+      ((null? xs) #f)
+      ((> k limit) #t)
+      (else (chk-big (cdr xs) (+ k 1))))))
+
 (define (x86-post-peephole-insts insts)
+  (if (and (eq? (car *backend-gc-mode*) 'c-tu)
+           (x86-c-tu-insts-over-limit? insts 800))
+      (x86-align-hot-labels-insts insts)
   (x86-align-hot-labels-insts
    (x86-strip-dead-internal-labels-insts
     (x86-invert-simple-loops-insts
@@ -1366,11 +1376,12 @@
                              (x86-coalesce-postinc-and-lea-insts
                               (x86-thread-jumps-insts
                                (x86-strip-dead-internal-labels-insts
-                                (x86-thread-const-cond-jumps-insts insts)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                                (x86-thread-const-cond-jumps-insts insts))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 ;;; Transparent backwards-compatible wrappers
 (define (x86-post-cleanup-outline-insts insts)
-  (if (eq? (car *backend-gc-mode*) 'c-tu)
+  (if (and (eq? (car *backend-gc-mode*) 'c-tu)
+           (not (x86-c-tu-insts-over-limit? insts 800)))
       (x86-elim-short-mov-relay-insts
        (x86-strip-dead-internal-labels-insts
         (x86-outline-cold-calls-extra-insts

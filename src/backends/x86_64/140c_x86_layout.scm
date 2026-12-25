@@ -434,7 +434,9 @@
                                 %managed-alloc %managed-alloc-stack %syscall
                                 %capture-cc %push-handler %pop-handler %raise
                                 %store-values-buf %dispatch-consumer %call-closure
-                                %atomic-cas!))
+                                %atomic-cas! %c-atomic-load %c-atomic-store
+                                %c-atomic-xchg %c-atomic-cmpxchg %c-atomic-fetch-op
+                                %c-alloca %c-sp-adjust))
                      #f)
                     ((memq op '(%jump %direct-jump))
                      (let* ((lbl (cadr inst))
@@ -996,6 +998,17 @@
         res
         (loop (cdr cur) (cons (car cur) res)))))
 
+(define (x86-body-has-c-alloca? body)
+  (let loop ((xs body))
+    (cond
+      ((null? xs) #f)
+      ((not (pair? (car xs))) (loop (cdr xs)))
+      ((memq (caar xs) '(%c-alloca %c-sp-adjust)) #t)
+      ((eq? (caar xs) '%block)
+       (or (x86-body-has-c-alloca? (cdddr (car xs)))
+           (loop (cdr xs))))
+      (else (loop (cdr xs))))))
+
 (define (select-instructions-function fn)
   (let* ((c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
          (label (cadr fn))
@@ -1007,9 +1020,15 @@
          (params-entry (assq 'params (cddr fn)))
          (params (if params-entry (cadr params-entry) '()))
          (body (cdr (assq 'body (cddr fn))))
+         (has-alloca? (and c-tu? (x86-body-has-c-alloca? body)))
+         (alloca-frame (if has-alloca?
+                           (let ((raw (if (> frame-size 16) frame-size 16)))
+                             (let ((rem (modulo raw 16)))
+                               (if (= rem 0) raw (+ raw (- 16 rem)))))
+                           0))
          (is-unboxed-fn? (or (unboxed-fn? label)
                              (and (string? label) (unboxed-fn? (string->symbol label)))))
-         (hoist-plan (if (or c-tu? is-unboxed-fn?) (c-tu-analyze-hoist-frame body) #f))
+         (hoist-plan (if (and (not has-alloca?) (or c-tu? is-unboxed-fn?)) (c-tu-analyze-hoist-frame body) #f))
          (hoist-f (if hoist-plan (car hoist-plan) 0))
          (delta-ords (if hoist-plan (cadr hoist-plan) '()))
          (push-regs (if hoist-plan (caddr hoist-plan) '()))
@@ -1042,6 +1061,7 @@
     (set-car! *x86-c-tu-push-regs* push-regs)
     (set-car! *x86-c-tu-delta-calls* delta-ords)
     (set-car! *x86-c-tu-call-ordinal* 0)
+    (set-car! *x86-c-tu-has-alloca* has-alloca?)
     (set-car! *x86-cold-asm-insts* '())
     (scan-x86-blocks! opt-body)
     (let* ((guard-insts
@@ -1078,9 +1098,15 @@
               (if (null? ps)
                   pacc
                   (ploop (cdr ps) (cons (list 'push (lower-lir-opnd (car ps))) pacc)))))
-           (hoist-base-acc (if (> hoist-f 0)
-                               (cons (list 'sub 'rsp (list '%imm hoist-f)) push-base-acc)
-                               push-base-acc)))
+           (hoist-base-acc
+            (cond
+              (has-alloca?
+               (cons (list 'sub 'rsp (list '%imm alloca-frame))
+                     (cons (list 'mov 'rbp 'rsp)
+                           (cons (list 'push 'rbp) base-acc))))
+              ((> hoist-f 0)
+               (cons (list 'sub 'rsp (list '%imm hoist-f)) push-base-acc))
+              (else push-base-acc))))
       (let loop ((rest opt-body) (acc hoist-base-acc))
         (if (null? rest)
             (let* ((cold-raw (car *x86-cold-asm-insts*))
@@ -1099,6 +1125,7 @@
               (set-car! *x86-c-tu-push-regs* '())
               (set-car! *x86-c-tu-delta-calls* '())
               (set-car! *x86-c-tu-call-ordinal* 0)
+              (set-car! *x86-c-tu-has-alloca* #f)
               (list '%asm-function label (list 'frame-size out-frame-size) (cons 'body final-insts)))
             (let ((match-alloc (x86-match-lowered-bump-alloc rest)))
               (if match-alloc

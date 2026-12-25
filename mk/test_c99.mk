@@ -144,6 +144,14 @@ test_c99_gauche_g1_compat: build/compiler_passes.scm src/vm/lir_interpreter.scm 
 	@chmod +x tests/c99/test_c99_gauche_g1_compat.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_gauche_g1_compat.sh
 
+test_c99_gauche_g2_features: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm bin/proteus-cc tests/c99/test_c99_gauche_g2_features.scm tests/c99/test_c99_gauche_g2_features.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/preprocessor.scm src/frontends/c99/parser.scm src/frontends/c99/type_layout.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/lower_to_lir.scm src/lir/lir_lang.scm tests/c99/test_c99_gauche_g2_features.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_gauche_g2_features.scm > build/test_c99_gauche_g2_features_runner.scm
+	@$(RUN_SCHEME) build/test_c99_gauche_g2_features_runner.scm
+	@chmod +x tests/c99/test_c99_gauche_g2_features.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_gauche_g2_features.sh
+
 test_c99_lua_idioms: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_lua_idioms.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm)

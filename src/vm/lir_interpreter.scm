@@ -1696,6 +1696,101 @@
           ((%safepoint-poll %managed-safepoint-poll %memory-fence)
            #t) ; Safepoint poll / fence no-op in interpreter stepping
 
+          ((%c-atomic-load)
+           (let* ((mty (cadr inst))
+                  (dst (caddr inst))
+                  (ptr (vm-eval-operand vm (cadddr inst)))
+                  (val (case mty
+                         ((u8) (vm-mem-read-u8 vm ptr))
+                         ((u16) (vm-mem-read-u16 vm ptr))
+                         ((u32) (vm-mem-read-u32 vm ptr))
+                         (else (vm-mem-read-i64 vm ptr)))))
+             (vm-set-location! vm dst val)))
+
+          ((%c-atomic-store)
+           (let* ((mty (cadr inst))
+                  (ptr (vm-eval-operand vm (caddr inst)))
+                  (val (vm-eval-operand vm (cadddr inst))))
+             (case mty
+               ((u8) (vm-mem-write-u8! vm ptr val))
+               ((u16) (vm-mem-write-u16! vm ptr val))
+               ((u32) (vm-mem-write-u32! vm ptr val))
+               (else (vm-mem-write-i64! vm ptr val)))))
+
+          ((%c-atomic-xchg)
+           (let* ((mty (cadr inst))
+                  (dst (caddr inst))
+                  (ptr (vm-eval-operand vm (cadddr inst)))
+                  (val (vm-eval-operand vm (list-ref inst 4)))
+                  (old (case mty
+                         ((u8) (vm-mem-read-u8 vm ptr))
+                         ((u16) (vm-mem-read-u16 vm ptr))
+                         ((u32) (vm-mem-read-u32 vm ptr))
+                         (else (vm-mem-read-i64 vm ptr)))))
+             (case mty
+               ((u8) (vm-mem-write-u8! vm ptr val))
+               ((u16) (vm-mem-write-u16! vm ptr val))
+               ((u32) (vm-mem-write-u32! vm ptr val))
+               (else (vm-mem-write-i64! vm ptr val)))
+             (vm-set-location! vm dst old)))
+
+          ((%c-atomic-cmpxchg)
+           (let* ((mty (cadr inst))
+                  (dst (caddr inst))
+                  (ptr (vm-eval-operand vm (cadddr inst)))
+                  (exp-ptr (vm-eval-operand vm (list-ref inst 4)))
+                  (des (vm-eval-operand vm (list-ref inst 5)))
+                  (mask (case mty ((u8) #xff) ((u16) #xffff) ((u32) #xffffffff) (else #xffffffffffffffff)))
+                  (rd (lambda (a)
+                        (case mty
+                          ((u8) (vm-mem-read-u8 vm a))
+                          ((u16) (vm-mem-read-u16 vm a))
+                          ((u32) (vm-mem-read-u32 vm a))
+                          (else (vm-mem-read-i64 vm a)))))
+                  (wr (lambda (a v)
+                        (case mty
+                          ((u8) (vm-mem-write-u8! vm a v))
+                          ((u16) (vm-mem-write-u16! vm a v))
+                          ((u32) (vm-mem-write-u32! vm a v))
+                          (else (vm-mem-write-i64! vm a v)))))
+                  (cur (bitwise-and (rd ptr) mask))
+                  (exp (bitwise-and (rd exp-ptr) mask)))
+             (if (= cur exp)
+                 (begin (wr ptr des) (vm-set-location! vm dst 1))
+                 (begin (wr exp-ptr cur) (vm-set-location! vm dst 0)))))
+
+          ((%c-atomic-fetch-op)
+           (let* ((aop (cadr inst))
+                  (mty (caddr inst))
+                  (dst (cadddr inst))
+                  (ptr (vm-eval-operand vm (list-ref inst 4)))
+                  (arg (vm-eval-operand vm (list-ref inst 5)))
+                  (mask (case mty ((u8) #xff) ((u16) #xffff) ((u32) #xffffffff) (else #xffffffffffffffff)))
+                  (old (bitwise-and
+                        (case mty
+                          ((u8) (vm-mem-read-u8 vm ptr))
+                          ((u16) (vm-mem-read-u16 vm ptr))
+                          ((u32) (vm-mem-read-u32 vm ptr))
+                          (else (vm-mem-read-i64 vm ptr)))
+                        mask))
+                  (nxt (bitwise-and
+                        (case aop
+                          ((add) (+ old arg))
+                          ((sub) (- old arg))
+                          ((or) (bitwise-ior old arg))
+                          ((and) (bitwise-and old arg))
+                          ((xor) (bitwise-xor old arg)))
+                        mask)))
+             (case mty
+               ((u8) (vm-mem-write-u8! vm ptr nxt))
+               ((u16) (vm-mem-write-u16! vm ptr nxt))
+               ((u32) (vm-mem-write-u32! vm ptr nxt))
+               (else (vm-mem-write-i64! vm ptr nxt)))
+             (vm-set-location! vm dst old)))
+
+          ((%c-alloca %c-sp-adjust)
+           #t)
+
           ;; --- Data Movement & Memory ---
           ((%mov)
            (let ((dst (cadr inst))

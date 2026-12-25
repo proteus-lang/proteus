@@ -9,13 +9,14 @@
 ;;; -----------------------------------------------------------------------
 
 (define-record-type <parse-context>
-  (%make-parse-context text length max-pos expected memo lr-detected in-progress touched-lr depth max-depth res-val cut?)
+  (%make-parse-context text length max-pos expected memo memo-gen lr-detected in-progress touched-lr depth max-depth res-val cut?)
   parse-context?
   (text         parse-ctx-text)
   (length       parse-ctx-length)
   (max-pos      parse-ctx-max-pos      parse-ctx-max-pos-set!)
   (expected     parse-ctx-expected     parse-ctx-expected-set!)
   (memo         parse-ctx-memo         parse-ctx-raw-memo-set!)
+  (memo-gen     parse-ctx-memo-gen     parse-ctx-memo-gen-set!)
   (lr-detected  parse-ctx-lr-detected  parse-ctx-lr-detected-set!)
   (in-progress  parse-ctx-in-progress  parse-ctx-in-progress-set!)
   (touched-lr   parse-ctx-touched-lr   parse-ctx-touched-lr-set!)
@@ -24,10 +25,16 @@
   (res-val      parse-ctx-res-val      parse-ctx-res-val-set!)
   (cut?         parse-ctx-cut?         parse-ctx-cut?-set!))
 
+(define *peg-memo-buckets* 1024)
+(define *peg-memo-mask* 1023)
+
 (define (make-parse-context text . maybe-max-depth)
   (let ((len (string-length text))
         (max-d (if (pair? maybe-max-depth) (car maybe-max-depth) 10000)))
-    (%make-parse-context text len 0 '() (make-vector (+ len 1) '()) '() '() '() 0 max-d #f #f)))
+    (%make-parse-context text len 0 '() (make-vector *peg-memo-buckets* #f) 0 '() '() '() 0 max-d #f #f)))
+
+(define (parse-ctx-reset-memo! ctx)
+  (parse-ctx-memo-gen-set! ctx (+ (parse-ctx-memo-gen ctx) 1)))
 
 (define-record-type <memo-entry>
   (%make-memo-entry status val end-pos growing? lr-deps)
@@ -60,18 +67,32 @@
 
 (define (parse-ctx-memo-ref-rp ctx rule pos)
   (let* ((vec (parse-ctx-memo ctx))
-         (bucket (vector-ref vec pos)))
-    (cond
-      ((assq rule bucket) => cdr)
-      (else #f))))
+         (gen (parse-ctx-memo-gen ctx))
+         (idx (bitwise-and pos *peg-memo-mask*))
+         (slot (vector-ref vec idx)))
+    (if (and (pair? slot) (= (car slot) gen))
+        (let loop ((xs (cdr slot)))
+          (cond
+            ((null? xs) #f)
+            ((and (= (caar xs) pos) (eq? (cadar xs) rule))
+             (cddar xs))
+            (else (loop (cdr xs)))))
+        #f)))
 
 (define (parse-ctx-memo-set-rp! ctx rule pos entry)
   (let* ((vec (parse-ctx-memo ctx))
-         (bucket (vector-ref vec pos))
-         (slot (assq rule bucket)))
-    (if slot
-        (set-cdr! slot entry)
-        (vector-set! vec pos (cons (cons rule entry) bucket)))))
+         (gen (parse-ctx-memo-gen ctx))
+         (idx (bitwise-and pos *peg-memo-mask*))
+         (slot (vector-ref vec idx)))
+    (if (and (pair? slot) (= (car slot) gen))
+        (let loop ((xs (cdr slot)))
+          (cond
+            ((null? xs)
+             (set-cdr! slot (cons (cons pos (cons rule entry)) (cdr slot))))
+            ((and (= (caar xs) pos) (eq? (cadar xs) rule))
+             (set-cdr! (cdar xs) entry))
+            (else (loop (cdr xs)))))
+        (vector-set! vec idx (cons gen (list (cons pos (cons rule entry))))))))
 
 (define (parse-ctx-memo-ref ctx key)
   (parse-ctx-memo-ref-rp ctx (car key) (cdr key)))
@@ -140,20 +161,25 @@
 (define (parse-ctx-clear-lr-dependent-memo! ctx pos current-key)
   ;; Only clear memo entries at pos that actually depended on an active left-recursive seed
   (let* ((vec (parse-ctx-memo ctx))
+         (gen (parse-ctx-memo-gen ctx))
          (curr-rule (car current-key))
-         (bucket (vector-ref vec pos))
-         (filtered
-          (let loop ((lst bucket) (acc '()))
-            (if (null? lst)
-                acc
-                (let* ((pair (car lst))
-                       (rname (car pair))
-                       (entry (cdr pair)))
-                  (if (and (not (eq? rname curr-rule))
-                           (pair? (memo-entry-lr-deps entry)))
-                      (loop (cdr lst) acc)
-                      (loop (cdr lst) (cons pair acc))))))))
-    (vector-set! vec pos filtered)))
+         (idx (bitwise-and pos *peg-memo-mask*))
+         (slot (vector-ref vec idx)))
+    (if (and (pair? slot) (= (car slot) gen))
+        (let ((filtered
+               (let loop ((lst (cdr slot)) (acc '()))
+                 (if (null? lst)
+                     acc
+                     (let* ((item (car lst))
+                            (ipos (car item))
+                            (rname (cadr item))
+                            (entry (cddr item)))
+                       (if (and (= ipos pos)
+                                (not (eq? rname curr-rule))
+                                (pair? (memo-entry-lr-deps entry)))
+                           (loop (cdr lst) acc)
+                           (loop (cdr lst) (cons item acc))))))))
+          (set-cdr! slot filtered)))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 3. Character Class Helper

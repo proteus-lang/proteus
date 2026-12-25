@@ -1646,6 +1646,76 @@
   (:mem-effect 'barrier)
   (:summary "アトミック Compare-And-Swap（`%rax`/`%rdx`/`%r10` 破壊＋バリア）"))
 
+(define-lir-op %c-atomic-load
+  (:category 'runtime-gc)
+  (:syntax "(%c-atomic-load <mty> <dst> <ptr-reg>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'op2)
+  (:clobbers 'none)
+  (:mem-effect 'barrier)
+  (:summary "C11/GCC アトミックロード（1/2/4/8B）"))
+
+(define-lir-op %c-atomic-store
+  (:category 'runtime-gc)
+  (:syntax "(%c-atomic-store <mty> <ptr-reg> <val-reg> <order>)")
+  (:arity '(5 5))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers '(%tmp1))
+  (:mem-effect 'barrier)
+  (:summary "C11/GCC アトミックストア（SEQ_CST は `xchg`）"))
+
+(define-lir-op %c-atomic-xchg
+  (:category 'runtime-gc)
+  (:syntax "(%c-atomic-xchg <mty> <dst> <ptr-reg> <val-reg>)")
+  (:arity '(5 5))
+  (:flags-effect 'none)
+  (:writes 'op2)
+  (:clobbers '(%tmp1))
+  (:mem-effect 'barrier)
+  (:summary "C11/GCC アトミックエクスチェンジ（`xchg`）"))
+
+(define-lir-op %c-atomic-cmpxchg
+  (:category 'runtime-gc)
+  (:syntax "(%c-atomic-cmpxchg <mty> <dst> <ptr-reg> <exp-ptr-reg> <desired-reg>)")
+  (:arity '(6 6))
+  (:flags-effect 'clobber-all)
+  (:writes 'op2)
+  (:clobbers '(%ret %arg2 %tmp0 %tmp1))
+  (:mem-effect 'barrier)
+  (:summary "C11/GCC アトミック CAS（`lock cmpxchg`）"))
+
+(define-lir-op %c-atomic-fetch-op
+  (:category 'runtime-gc)
+  (:syntax "(%c-atomic-fetch-op <op> <mty> <dst> <ptr-reg> <val-reg>)")
+  (:arity '(6 6))
+  (:flags-effect 'clobber-all)
+  (:writes 'op3)
+  (:clobbers '(%ret %tmp0 %tmp1))
+  (:mem-effect 'barrier)
+  (:summary "C11/GCC アトミック RMW（`lock xadd` / `lock cmpxchg` ループ）"))
+
+(define-lir-op %c-alloca
+  (:category 'runtime-gc)
+  (:syntax "(%c-alloca <dst> <size-reg>)")
+  (:arity '(3 3))
+  (:flags-effect 'clobber-all)
+  (:writes 'op1)
+  (:clobbers '(%tmp1 %sp))
+  (:mem-effect 'barrier)
+  (:summary "C `__builtin_alloca` 動的スタック割当（16B アライン）"))
+
+(define-lir-op %c-sp-adjust
+  (:category 'runtime-gc)
+  (:syntax "(%c-sp-adjust <int-delta>)")
+  (:arity '(2 2))
+  (:flags-effect 'clobber-all)
+  (:writes 'none)
+  (:clobbers '(%sp))
+  (:mem-effect 'barrier)
+  (:summary "C `alloca` 関数内の動的送信引数スタック調整"))
+
 (define-lir-op %inline-asm
   (:category 'runtime-gc)
   (:syntax "(%inline-asm <template> <clause> ...)")

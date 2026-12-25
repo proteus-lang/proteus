@@ -192,6 +192,8 @@
                   (not (eq? (cadddr inst) '%sp)))
              (case op
                ((%unbox-flonum %unbox-fixnum %atomic-cas!
+                 %c-atomic-load %c-atomic-store %c-atomic-xchg
+                 %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
                  %managed-unbox %managed-write-barrier
                  %box-flonum %managed-box)
                 #t)

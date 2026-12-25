@@ -714,6 +714,8 @@
                                          '(%store %store-byte %store-typed %global-set!
                                            %direct-call %c-call %call-foreign %call-indirect %call-closure
                                            %syscall %atomic-cas! %inline-asm %alloc %managed-alloc
+                                           %c-atomic-load %c-atomic-store %c-atomic-xchg
+                                           %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
                                            %alloc-stack %managed-alloc-stack %store-values-buf
                                            %dispatch-consumer %push %pop)))
                               (set-car! has-mem-writes-box #t))
@@ -1231,6 +1233,8 @@
                             (memq op '(%store %store-byte %store-typed %global-set!
                                        %direct-call %c-call %call-foreign %call-indirect %call-closure
                                        %syscall %atomic-cas! %inline-asm %alloc %managed-alloc
+                                       %c-atomic-load %c-atomic-store %c-atomic-xchg
+                                       %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
                                        %store-values-buf %dispatch-consumer)))
                        (iloop (cdr is) et ld (fresh-epoch!) (cons inst acc)))
                       ;; Copy propagation (%mov dst src) for single-def dst -> leader

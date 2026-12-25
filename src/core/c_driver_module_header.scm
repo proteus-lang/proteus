@@ -363,6 +363,7 @@
   parse-ctx-update-max-pos!
   parse-ctx-memo-ref-rp
   parse-ctx-memo-set-rp!
+  parse-ctx-reset-memo!
   parse-ctx-memo-ref
   parse-ctx-memo-set!
   parse-ctx-in-progress-rp?
@@ -586,6 +587,10 @@
   c-type-u64
   c-type-f32
   c-type-f64
+  c-type-cf32
+  c-type-cf64
+  c-complex-type?
+  c-complex-elem-type
   make-c-ptr-type
   make-c-array-type
   make-c-struct-type
@@ -3107,6 +3112,7 @@
   *x86-c-tu-push-regs*
   *x86-c-tu-delta-calls*
   *x86-c-tu-call-ordinal*
+  *x86-c-tu-has-alloca*
   x86-align-frame-16k+8
   x86-int-memq?
   x86-int-remove

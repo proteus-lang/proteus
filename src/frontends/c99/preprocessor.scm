@@ -696,12 +696,12 @@
   "#ifndef _PROTEUS_DLFCN_H\n#define _PROTEUS_DLFCN_H\n#define RTLD_LOCAL 0x0\n#define RTLD_LAZY 0x1\n#define RTLD_NOW 0x2\n#define RTLD_GLOBAL 0x100\nvoid *dlopen(const char *filename, int flags);\nint dlclose(void *handle);\nvoid *dlsym(void *handle, const char *symbol);\nchar *dlerror(void);\n#endif\n")
 
 (define *c99-builtin-alloca-h*
-  "#ifndef _PROTEUS_ALLOCA_H\n#define _PROTEUS_ALLOCA_H\n#include <stddef.h>\nextern void *alloca(size_t size);\n#endif\n")
+  "#ifndef _PROTEUS_ALLOCA_H\n#define _PROTEUS_ALLOCA_H\n#include <stddef.h>\nextern void *__builtin_alloca(size_t size);\n#undef alloca\n#define alloca(size) __builtin_alloca(size)\n#endif\n")
 
 (define *c99-builtin-stdatomic-h*
   (string-append
    "#ifndef _PROTEUS_STDATOMIC_H\n#define _PROTEUS_STDATOMIC_H\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n"
-   "typedef enum memory_order { memory_order_relaxed = 0, memory_order_consume = 1, memory_order_acquire = 2, memory_order_release = 3, memory_order_acq_rel = 4, memory_order_seq_cst = 5 } memory_order;\n"
+   "typedef enum memory_order { memory_order_relaxed = __ATOMIC_RELAXED, memory_order_consume = __ATOMIC_CONSUME, memory_order_acquire = __ATOMIC_ACQUIRE, memory_order_release = __ATOMIC_RELEASE, memory_order_acq_rel = __ATOMIC_ACQ_REL, memory_order_seq_cst = __ATOMIC_SEQ_CST } memory_order;\n"
    "typedef bool atomic_bool;\ntypedef char atomic_char;\ntypedef signed char atomic_schar;\ntypedef unsigned char atomic_uchar;\n"
    "typedef short atomic_short;\ntypedef unsigned short atomic_ushort;\ntypedef int atomic_int;\ntypedef unsigned int atomic_uint;\n"
    "typedef long atomic_long;\ntypedef unsigned long atomic_ulong;\ntypedef long long atomic_llong;\ntypedef unsigned long long atomic_ullong;\n"
@@ -709,34 +709,33 @@
    "typedef intmax_t atomic_intmax_t;\ntypedef uintmax_t atomic_uintmax_t;\n"
    "typedef struct atomic_flag { unsigned char __val; } atomic_flag;\n"
    "#define ATOMIC_VAR_INIT(value) (value)\n#define ATOMIC_FLAG_INIT { 0 }\n"
-   "#define atomic_init(obj, value) (*(obj) = (value))\n#define atomic_thread_fence(order) ((void)(order))\n#define atomic_signal_fence(order) ((void)(order))\n"
-   "#define atomic_load(obj) (*(obj))\n#define atomic_load_explicit(obj, order) ((void)(order), *(obj))\n"
-   "#define atomic_store(obj, val) (*(obj) = (val))\n#define atomic_store_explicit(obj, val, order) ((void)(order), (*(obj) = (val)))\n"
-   "extern int __proteus_atomic_exchange_i32(int *obj, int val, int order);\n"
-   "extern int __proteus_atomic_compare_exchange_i32(int *obj, int *expected, int desired, int succ, int fail);\n"
-   "extern int __proteus_atomic_fetch_add_i32(int *obj, int arg, int order);\n"
-   "extern int __proteus_atomic_fetch_sub_i32(int *obj, int arg, int order);\n"
-   "extern int __proteus_atomic_fetch_or_i32(int *obj, int arg, int order);\n"
-   "extern int __proteus_atomic_fetch_and_i32(int *obj, int arg, int order);\n"
-   "extern int __proteus_atomic_fetch_xor_i32(int *obj, int arg, int order);\n"
-   "#define atomic_exchange_explicit(obj, val, order) __proteus_atomic_exchange_i32((int *)(obj), (int)(val), (int)(order))\n"
+   "#define atomic_init(obj, value) (*(obj) = (value))\n"
+   "#define atomic_thread_fence(order) __atomic_thread_fence(order)\n"
+   "#define atomic_signal_fence(order) __atomic_signal_fence(order)\n"
+   "#define atomic_load_explicit(obj, order) __atomic_load_n((obj), (order))\n"
+   "#define atomic_load(obj) atomic_load_explicit((obj), memory_order_seq_cst)\n"
+   "#define atomic_store_explicit(obj, val, order) __atomic_store_n((obj), (val), (order))\n"
+   "#define atomic_store(obj, val) atomic_store_explicit((obj), (val), memory_order_seq_cst)\n"
+   "#define atomic_exchange_explicit(obj, val, order) __atomic_exchange_n((obj), (val), (order))\n"
    "#define atomic_exchange(obj, val) atomic_exchange_explicit((obj), (val), memory_order_seq_cst)\n"
-   "#define atomic_compare_exchange_strong_explicit(obj, expected, desired, succ, fail) __proteus_atomic_compare_exchange_i32((int *)(obj), (int *)(expected), (int)(desired), (int)(succ), (int)(fail))\n"
+   "#define atomic_compare_exchange_strong_explicit(obj, expected, desired, succ, fail) __atomic_compare_exchange_n((obj), (expected), (desired), 0, (succ), (fail))\n"
    "#define atomic_compare_exchange_strong(obj, expected, desired) atomic_compare_exchange_strong_explicit((obj), (expected), (desired), memory_order_seq_cst, memory_order_seq_cst)\n"
-   "#define atomic_compare_exchange_weak_explicit(obj, expected, desired, succ, fail) atomic_compare_exchange_strong_explicit((obj), (expected), (desired), (succ), (fail))\n"
-   "#define atomic_compare_exchange_weak(obj, expected, desired) atomic_compare_exchange_strong((obj), (expected), (desired))\n"
-   "#define atomic_fetch_add_explicit(obj, arg, order) __proteus_atomic_fetch_add_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_compare_exchange_weak_explicit(obj, expected, desired, succ, fail) __atomic_compare_exchange_n((obj), (expected), (desired), 1, (succ), (fail))\n"
+   "#define atomic_compare_exchange_weak(obj, expected, desired) atomic_compare_exchange_weak_explicit((obj), (expected), (desired), memory_order_seq_cst, memory_order_seq_cst)\n"
+   "#define atomic_fetch_add_explicit(obj, arg, order) __atomic_fetch_add((obj), (arg), (order))\n"
    "#define atomic_fetch_add(obj, arg) atomic_fetch_add_explicit((obj), (arg), memory_order_seq_cst)\n"
-   "#define atomic_fetch_sub_explicit(obj, arg, order) __proteus_atomic_fetch_sub_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_sub_explicit(obj, arg, order) __atomic_fetch_sub((obj), (arg), (order))\n"
    "#define atomic_fetch_sub(obj, arg) atomic_fetch_sub_explicit((obj), (arg), memory_order_seq_cst)\n"
-   "#define atomic_fetch_or_explicit(obj, arg, order) __proteus_atomic_fetch_or_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_or_explicit(obj, arg, order) __atomic_fetch_or((obj), (arg), (order))\n"
    "#define atomic_fetch_or(obj, arg) atomic_fetch_or_explicit((obj), (arg), memory_order_seq_cst)\n"
-   "#define atomic_fetch_and_explicit(obj, arg, order) __proteus_atomic_fetch_and_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_and_explicit(obj, arg, order) __atomic_fetch_and((obj), (arg), (order))\n"
    "#define atomic_fetch_and(obj, arg) atomic_fetch_and_explicit((obj), (arg), memory_order_seq_cst)\n"
-   "#define atomic_fetch_xor_explicit(obj, arg, order) __proteus_atomic_fetch_xor_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_xor_explicit(obj, arg, order) __atomic_fetch_xor((obj), (arg), (order))\n"
    "#define atomic_fetch_xor(obj, arg) atomic_fetch_xor_explicit((obj), (arg), memory_order_seq_cst)\n"
-   "bool atomic_flag_test_and_set(volatile atomic_flag *obj);\nbool atomic_flag_test_and_set_explicit(volatile atomic_flag *obj, memory_order order);\n"
-   "void atomic_flag_clear(volatile atomic_flag *obj);\nvoid atomic_flag_clear_explicit(volatile atomic_flag *obj, memory_order order);\n#endif\n"))
+   "#define atomic_flag_test_and_set_explicit(obj, order) (__atomic_exchange_n(&((obj)->__val), 1, (order)) != 0)\n"
+   "#define atomic_flag_test_and_set(obj) atomic_flag_test_and_set_explicit((obj), memory_order_seq_cst)\n"
+   "#define atomic_flag_clear_explicit(obj, order) __atomic_store_n(&((obj)->__val), 0, (order))\n"
+   "#define atomic_flag_clear(obj) atomic_flag_clear_explicit((obj), memory_order_seq_cst)\n#endif\n"))
 
 (define *c99-builtin-sys-stat-h*
   (string-append
@@ -837,6 +836,12 @@
     (cpp-define-string! ctx "__STDC__" "1")
     (cpp-define-string! ctx "__STDC_HOSTED__" "1")
     (cpp-define-string! ctx "__STDC_VERSION__" "199901L")
+    (cpp-define-string! ctx "__ATOMIC_RELAXED" "0")
+    (cpp-define-string! ctx "__ATOMIC_CONSUME" "1")
+    (cpp-define-string! ctx "__ATOMIC_ACQUIRE" "2")
+    (cpp-define-string! ctx "__ATOMIC_RELEASE" "3")
+    (cpp-define-string! ctx "__ATOMIC_ACQ_REL" "4")
+    (cpp-define-string! ctx "__ATOMIC_SEQ_CST" "5")
     (cpp-define-string! ctx "__linux__" "1")
     (cpp-define-string! ctx "__unix__" "1")
     (cpp-define-string! ctx "__ELF__" "1")
@@ -854,6 +859,22 @@
     (cpp-define-string! ctx "__SIZEOF_SHORT__" "2")
     (cpp-define-string! ctx "__SIZEOF_SIZE_T__" "8")
     (cpp-define-string! ctx "__SIZEOF_LONG_LONG__" "8")
+    (cpp-define-string! ctx "__SIZE_TYPE__" "long unsigned int")
+    (cpp-define-string! ctx "__PTRDIFF_TYPE__" "long int")
+    (cpp-define-string! ctx "__WCHAR_TYPE__" "int")
+    (cpp-define-string! ctx "__WINT_TYPE__" "unsigned int")
+    (cpp-define-string! ctx "__INTMAX_TYPE__" "long int")
+    (cpp-define-string! ctx "__UINTMAX_TYPE__" "long unsigned int")
+    (cpp-define-string! ctx "__INTPTR_TYPE__" "long int")
+    (cpp-define-string! ctx "__UINTPTR_TYPE__" "long unsigned int")
+    (cpp-define-string! ctx "__INT8_TYPE__" "signed char")
+    (cpp-define-string! ctx "__INT16_TYPE__" "short int")
+    (cpp-define-string! ctx "__INT32_TYPE__" "int")
+    (cpp-define-string! ctx "__INT64_TYPE__" "long int")
+    (cpp-define-string! ctx "__UINT8_TYPE__" "unsigned char")
+    (cpp-define-string! ctx "__UINT16_TYPE__" "short unsigned int")
+    (cpp-define-string! ctx "__UINT32_TYPE__" "unsigned int")
+    (cpp-define-string! ctx "__UINT64_TYPE__" "long unsigned int")
     (cpp-define-string! ctx "__FLT_EVAL_METHOD__" "0")
     (cpp-define-string! ctx "__LONG_MAX__" "9223372036854775807L")
     (cpp-define-string! ctx "__INT_MAX__" "2147483647")
@@ -1004,7 +1025,7 @@
 (define (%cpp-is-paste-op? tok)
   (c-token-is-punct? tok "##"))
 
-(define (%cpp-subst-body ctx body call-tok raw-env)
+(define (%cpp-subst-body-painted ctx body call-tok raw-env add-hs)
   (let ((call-span (c-token-span call-tok))
         (expanded-cache-box (cons '() '())))
     (define (get-expanded sym raw-toks)
@@ -1014,85 +1035,98 @@
             (let ((exp (%cpp-expand-stream ctx raw-toks)))
               (set-car! expanded-cache-box (cons (cons sym exp) (car expanded-cache-box)))
               exp))))
-    (let loop ((rest body) (prev-paste? #f) (items '()))
-      (if (null? rest)
-          (%cpp-reduce-pastes (reverse items))
-          (let ((tok (car rest))
-                (tail (cdr rest)))
-            (cond
-              ;; Special extension: , ## __VA_ARGS__
-              ((and (c-token-is-punct? tok ",")
-                    (>= (length rest) 3)
-                    (%cpp-is-paste-op? (cadr rest))
-                    (%cpp-ident-token? (caddr rest))
-                    (eq? (c-token-value (caddr rest)) '__VA_ARGS__)
-                    (assq '__VA_ARGS__ raw-env))
-               => (lambda (va-slot)
-                    (let ((va-raw (cdr va-slot)))
-                      (if (null? va-raw)
-                          ;; Drop comma and ## __VA_ARGS__
-                          (loop (cdddr rest) #f items)
-                          ;; Preserve comma and emit expanded __VA_ARGS__
-                          (let* ((va-exp (get-expanded '__VA_ARGS__ va-raw))
-                                 (orig-tok (c-token-clone-with-span
-                                            tok (%cpp-attach-origin (c-token-span tok) call-span)))
-                                 (items1 (cons orig-tok items))
-                                 (items2 (let append-rev ((xs va-exp) (acc items1))
-                                           (if (null? xs)
-                                               acc
-                                               (append-rev (cdr xs)
-                                                           (cons (c-token-clone-with-span
-                                                                  (car xs)
-                                                                  (%cpp-attach-origin (c-token-span (car xs)) call-span))
-                                                                 acc))))))
-                            (loop (cdddr rest) #f items2))))))
+    (define (paint-tok t first? inherit-bol? inherit-sp?)
+      (let ((hs (if (null? add-hs)
+                    (c-token-hide-set t)
+                    (%hide-set-union (c-token-hide-set t) add-hs))))
+        (make-c-token (c-token-kind t)
+                      (c-token-lexeme t)
+                      (c-token-value t)
+                      call-span
+                      (if first? inherit-bol? (c-token-at-bol? t))
+                      (if first? inherit-sp? (c-token-has-leading-space? t))
+                      hs)))
+    (let ((raw-items
+           (let loop ((rest body) (prev-paste? #f) (items '()))
+             (if (null? rest)
+                 (reverse items)
+                 (let ((tok (car rest))
+                       (tail (cdr rest)))
+                   (cond
+                     ;; Special extension: , ## __VA_ARGS__ (or GNU named variadic arg)
+                     ((and (c-token-is-punct? tok ",")
+                           (>= (length rest) 3)
+                           (%cpp-is-paste-op? (cadr rest))
+                           (%cpp-ident-token? (caddr rest))
+                           (assq (c-token-value (caddr rest)) raw-env)
+                           (let ((va-nm (c-token-value (caddr rest))))
+                             (or (eq? va-nm '__VA_ARGS__)
+                                 (and (assq '__proteus_va_name__ raw-env)
+                                      (eq? va-nm (cdr (assq '__proteus_va_name__ raw-env)))))))
+                      => (lambda (ok)
+                           (let* ((va-nm (c-token-value (caddr rest)))
+                                  (va-slot (assq va-nm raw-env))
+                                  (va-raw (cdr va-slot)))
+                             (if (null? va-raw)
+                                 (loop (cdddr rest) #f items)
+                                 (let* ((va-exp (get-expanded va-nm va-raw))
+                                        (items1 (cons tok items))
+                                        (items2 (let append-rev ((xs va-exp) (acc items1))
+                                                  (if (null? xs)
+                                                      acc
+                                                      (append-rev (cdr xs) (cons (car xs) acc))))))
+                                   (loop (cdddr rest) #f items2))))))
 
-              ;; Stringification: #param
-              ((and (c-token-is-punct? tok "#")
-                    (pair? tail)
-                    (%cpp-ident-token? (car tail))
-                    (assq (c-token-value (car tail)) raw-env))
-               => (lambda (p-slot)
-                    (let ((s-tok (%cpp-stringify-tokens (cdr p-slot) call-span call-tok)))
-                      (loop (cdr tail) #f (cons s-tok items)))))
+                     ;; Stringification: #param
+                     ((and (c-token-is-punct? tok "#")
+                           (pair? tail)
+                           (%cpp-ident-token? (car tail))
+                           (assq (c-token-value (car tail)) raw-env))
+                      => (lambda (p-slot)
+                           (let ((s-tok (%cpp-stringify-tokens (cdr p-slot) call-span call-tok)))
+                             (loop (cdr tail) #f (cons s-tok items)))))
 
-              ;; Token paste operator ##
-              ((%cpp-is-paste-op? tok)
-               (if (or (null? items) (null? tail))
-                   (%cpp-raise-error "C99-CPP-005" call-span
-                                     "Misplaced '##' operator in macro body")
-                   (loop tail #t (cons (list '%cpp-paste call-span) items))))
+                     ;; Token paste operator ##
+                     ((%cpp-is-paste-op? tok)
+                      (if (or (null? items) (null? tail))
+                          (%cpp-raise-error "C99-CPP-005" call-span
+                                            "Misplaced '##' operator in macro body")
+                          (loop tail #t (cons (list '%cpp-paste call-span) items))))
 
-              ;; Parameter reference
-              ((and (%cpp-ident-token? tok)
-                    (assq (c-token-value tok) raw-env))
-               => (lambda (p-slot)
-                    (let* ((psym (car p-slot))
-                           (raw-arg (cdr p-slot))
-                           (next-paste? (and (pair? tail) (%cpp-is-paste-op? (car tail))))
-                           (arg-raw (if (or prev-paste? next-paste?)
-                                        (%cpp-tokens-attach-origin raw-arg call-span)
-                                        (%cpp-tokens-attach-origin (get-expanded psym raw-arg) call-span)))
-                           (arg-toks (if prev-paste?
-                                         arg-raw
-                                         (%cpp-inherit-leading-flags arg-raw tok))))
-                      (if (null? arg-toks)
-                          (if (or prev-paste? next-paste?)
-                              (loop tail #f (cons (list '%cpp-empty) items))
-                              (loop tail #f items))
-                          (let ((items2
-                                 (let append-rev ((xs arg-toks) (acc items))
-                                   (if (null? xs)
-                                       acc
-                                       (append-rev (cdr xs) (cons (car xs) acc))))))
-                            (loop tail #f items2))))))
+                     ;; Parameter reference
+                     ((and (%cpp-ident-token? tok)
+                           (assq (c-token-value tok) raw-env))
+                      => (lambda (p-slot)
+                           (let* ((psym (car p-slot))
+                                  (raw-arg (cdr p-slot))
+                                  (next-paste? (and (pair? tail) (%cpp-is-paste-op? (car tail))))
+                                  (arg-raw (if (or prev-paste? next-paste?)
+                                               raw-arg
+                                               (%cpp-inherit-leading-flags (get-expanded psym raw-arg) tok))))
+                             (if (null? arg-raw)
+                                 (if (or prev-paste? next-paste?)
+                                     (loop tail #f (cons (list '%cpp-empty) items))
+                                     (loop tail #f items))
+                                 (let ((items2
+                                        (let append-rev ((xs arg-raw) (acc items))
+                                          (if (null? xs)
+                                              acc
+                                              (append-rev (cdr xs) (cons (car xs) acc))))))
+                                   (loop tail #f items2))))))
 
-              ;; Normal body token
-              (else
-               (let ((t-with-origin
-                      (c-token-clone-with-span
-                       tok (%cpp-attach-origin (c-token-span tok) call-span))))
-                 (loop tail #f (cons t-with-origin items))))))))))
+                     ;; Normal body token (reuse token object; paint once after paste reduction)
+                     (else
+                      (loop tail #f (cons tok items)))))))))
+      (let* ((reduced (%cpp-reduce-pastes raw-items))
+             (bol? (c-token-at-bol? call-tok))
+             (sp? (c-token-has-leading-space? call-tok)))
+        (let ploop ((xs reduced) (first? #t) (acc '()))
+          (if (null? xs)
+              (reverse acc)
+              (ploop (cdr xs) #f (cons (paint-tok (car xs) first? bol? sp?) acc))))))))
+
+(define (%cpp-subst-body ctx body call-tok raw-env)
+  (%cpp-subst-body-painted ctx body call-tok raw-env '()))
 
 (define (%cpp-collect-macro-args ctx tokens-after-lparen macro-name call-span)
   (let loop ((rest tokens-after-lparen) (depth 0) (curr '()) (args '()))
@@ -1128,7 +1162,8 @@
                              (or (= param-cnt 1) (and (= param-cnt 0) variadic?)))
                         '(())
                         raw-args))
-         (arg-cnt (length norm-args)))
+         (arg-cnt (length norm-args))
+         (va-sym (if (symbol? variadic?) variadic? '__VA_ARGS__)))
     (if variadic?
         (if (< arg-cnt param-cnt)
             (%cpp-raise-error "C99-CPP-005" call-span
@@ -1148,7 +1183,9 @@
                                       (acc2 (let rev-push ((ts (car va-list)) (a acc1))
                                               (if (null? ts) a (rev-push (cdr ts) (cons (car ts) a))))))
                                  (join-va (cdr va-list) #f acc2))))))
-                    (cons (cons '__VA_ARGS__ va-toks) env))
+                    (if (symbol? variadic?)
+                        (cons (cons va-sym va-toks) (cons (cons '__proteus_va_name__ va-sym) env))
+                        (cons (cons va-sym va-toks) env)))
                   (loop (cdr ps) (cdr as) (cons (cons (car ps) (car as)) env)))))
         (if (not (= arg-cnt param-cnt))
             (%cpp-raise-error "C99-CPP-005" call-span
@@ -1186,10 +1223,24 @@
                         (loop tail (cons (bproc ctx tok) out))))
                   ((not (cpp-macro-function-like? mac))
                    (%cpp-inc-expansion-step! ctx (c-token-span tok))
-                   (let* ((new-hs (%hide-set-add (c-token-hide-set tok) sym))
-                          (subst (%cpp-subst-body ctx (cpp-macro-body mac) tok '()))
-                          (painted (%cpp-inherit-leading-flags (%tokens-add-hide-set subst new-hs) tok)))
-                     (loop (append painted tail) out)))
+                   (let* ((body (cpp-macro-body mac))
+                          (new-hs (%hide-set-add (c-token-hide-set tok) sym)))
+                     (if (and (pair? body)
+                              (null? (cdr body))
+                              (let ((bt (car body)))
+                                (not (or (c-token-is-punct? bt "##")
+                                         (c-token-is-punct? bt "#")))))
+                         (let* ((bt (car body))
+                                (nt (make-c-token (c-token-kind bt)
+                                                  (c-token-lexeme bt)
+                                                  (c-token-value bt)
+                                                  (c-token-span tok)
+                                                  (c-token-at-bol? tok)
+                                                  (c-token-has-leading-space? tok)
+                                                  (%hide-set-union (c-token-hide-set bt) new-hs))))
+                           (loop (cons nt tail) out))
+                         (let ((painted (%cpp-subst-body-painted ctx body tok '() new-hs)))
+                           (loop (append painted tail) out)))))
                   (else
                    ;; Function-like macro: only expand if followed by '(' (skipping non-eof)
                    (if (and (pair? tail) (c-token-is-punct? (car tail) "("))
@@ -1209,9 +1260,7 @@
                                            (c-token-hide-set tok)
                                            (c-token-hide-set rparen-tok))
                                           sym))
-                                (subst (%cpp-subst-body ctx (cpp-macro-body mac) tok raw-env))
-                                (painted (%cpp-inherit-leading-flags
-                                          (%tokens-add-hide-set subst call-hs) tok)))
+                                (painted (%cpp-subst-body-painted ctx (cpp-macro-body mac) tok raw-env call-hs)))
                            (loop (append painted after-call) out)))
                        (loop tail (cons tok out)))))))))))
 
@@ -1464,14 +1513,17 @@
 ;;; -----------------------------------------------------------------------
 
 (define (%cpp-split-logical-lines tokens)
-  (let ((body (%cpp-strip-eof tokens)))
-    (let loop ((rest body) (curr '()) (lines '()))
-      (if (null? rest)
-          (reverse (if (null? curr) lines (cons (reverse curr) lines)))
-          (let ((t (car rest)))
-            (if (and (c-token-at-bol? t) (pair? curr))
-                (loop (cdr rest) (list t) (cons (reverse curr) lines))
-                (loop (cdr rest) (cons t curr) lines)))))))
+  (let loop ((rest tokens) (curr '()) (lines '()))
+    (if (null? rest)
+        (reverse (if (null? curr) lines (cons (reverse curr) lines)))
+        (let ((t (car rest)))
+          (cond
+            ((eq? (c-token-kind t) 'eof)
+             (loop (cdr rest) curr lines))
+            ((and (c-token-at-bol? t) (pair? curr))
+             (loop (cdr rest) (list t) (cons (reverse curr) lines)))
+            (else
+             (loop (cdr rest) (cons t curr) lines)))))))
 
 (define (%cpp-detect-include-guard lines)
   (if (< (length lines) 3)
@@ -1603,6 +1655,11 @@
                       (cpp-define-function! ctx name-sym (reverse (cons pname params)) #f (cdr after-p) dir-span))
                      ((c-token-is-punct? (car after-p) ",")
                       (loop (cdr after-p) (cons pname params) #t))
+                     ((c-token-is-punct? (car after-p) "...")
+                      (if (and (pair? (cdr after-p)) (c-token-is-punct? (cadr after-p) ")"))
+                          (cpp-define-function! ctx name-sym (reverse params) pname (cddr after-p) dir-span)
+                          (%cpp-raise-error "C99-CPP-003" (c-token-span (car after-p))
+                                            "'...' must be the last parameter in #define")))
                      (else
                       (%cpp-raise-error "C99-CPP-003" (c-token-span (car after-p))
                                         "Expected ',' or ')' in macro parameter list")))))
@@ -1616,10 +1673,39 @@
   (or (null? cond-stack)
       (caddr (car cond-stack))))
 
-(define (%cpp-process-lines ctx lines current-file)
-  (let* ((norm-cur (%cpp-normalize-path current-file))
+(define (%cpp-pending-ends-with-fn-macro? ctx pending)
+  (and (pair? pending)
+       (%cpp-ident-token? (car pending))
+       (let ((m (cpp-lookup-macro ctx (c-token-value (car pending)))))
+         (and m (cpp-macro-function-like? m)))))
+
+(define (%cpp-update-paren-depth ln depth)
+  (let loop ((xs ln) (d depth))
+    (if (null? xs)
+        d
+        (let ((t (car xs)))
+          (cond
+            ((c-token-is-punct? t "(") (loop (cdr xs) (+ d 1)))
+            ((c-token-is-punct? t ")") (loop (cdr xs) (if (> d 0) (- d 1) 0)))
+            (else (loop (cdr xs) d)))))))
+
+(define (%cpp-line-has-macro? ctx ln)
+  (let loop ((xs ln))
+    (cond
+      ((null? xs) #f)
+      ((let ((t (car xs)))
+         (and (%cpp-ident-token? t) (cpp-lookup-macro ctx (c-token-value t))))
+       #t)
+      (else (loop (cdr xs))))))
+
+(define (%cpp-process-lines ctx lines current-file . maybe-eof-tok)
+  (let* ((eof-tok (if (pair? maybe-eof-tok) (car maybe-eof-tok) #f))
+         (norm-cur (%cpp-normalize-path current-file))
+         (depth-box (cons 0 '()))
+         (line-cnt-box (cons 0 '()))
          (flush-normal
           (lambda (pending out)
+            (set-car! line-cnt-box 0)
             (if (null? pending)
                 out
                 (let ((exp (%cpp-expand-stream ctx (reverse pending))))
@@ -1630,20 +1716,28 @@
           (if (pair? cond-stack)
               (%cpp-raise-error "C99-CPP-003" (list-ref (car cond-stack) 4)
                                 "Unterminated #if / #ifdef / #ifndef directive before EOF")
-              (reverse (flush-normal pending out)))
+              (let ((final-out (flush-normal pending out)))
+                (reverse (if eof-tok (cons eof-tok final-out) final-out))))
           (let* ((ln (car rest-lines))
                  (next-lines (cdr rest-lines))
                  (active? (%cpp-active? cond-stack)))
             (if (and (pair? ln)
                      (c-token-at-bol? (car ln))
                      (c-token-is-punct? (car ln) "#"))
-                ;; Preprocessing directive line
-                (let* ((out1 (flush-normal pending out))
+                ;; Preprocessing directive line.
+                ;; Do NOT flush `pending` inside an open macro call (paren-depth > 0 or
+                ;; trailing function-like macro name) so multiline macro calls containing
+                ;; `#line` (e.g. Gauche liblist.c SCM_FOR_EACH) or `#ifdef` stay intact.
+                (let* ((can-flush? (and (= (car depth-box) 0)
+                                        (pair? pending)
+                                        (not (%cpp-pending-ends-with-fn-macro? ctx pending))))
+                       (out (if can-flush? (flush-normal pending out) out))
+                       (pending (if can-flush? '() pending))
                        (hash-tok (car ln))
                        (after-hash (cdr ln)))
                   (if (null? after-hash)
                       ;; Null directive '#'
-                      (loop next-lines cond-stack '() out1)
+                      (loop next-lines cond-stack pending out)
                       (let* ((dir-tok (car after-hash))
                              (dir-args (cdr after-hash))
                              (dir-sp (c-token-span hash-tok))
@@ -1654,7 +1748,7 @@
                           ;; Conditional directives run in both active & inactive modes
                           ((memq dir-sym '(if ifdef ifndef))
                            (if (not active?)
-                               (loop next-lines (cons (list #f #t #f #f dir-sp) cond-stack) '() out1)
+                               (loop next-lines (cons (list #f #t #f #f dir-sp) cond-stack) pending out)
                                (let ((taken?
                                       (case dir-sym
                                         ((ifdef)
@@ -1667,7 +1761,7 @@
                                              (%cpp-raise-error "C99-CPP-003" dir-sp "#ifndef expects a single identifier")))
                                         ((if)
                                          (not (= (%cpp-eval-const-expr ctx dir-args dir-sp) 0))))))
-                                 (loop next-lines (cons (list #t taken? taken? #f dir-sp) cond-stack) '() out1))))
+                                 (loop next-lines (cons (list #t taken? taken? #f dir-sp) cond-stack) pending out))))
 
                           ((eq? dir-sym 'elif)
                            (if (null? cond-stack)
@@ -1680,10 +1774,10 @@
                                      (%cpp-raise-error "C99-CPP-003" dir-sp "#elif directive after #else")
                                      (if (or (not parent-act?) any-taken?)
                                          (loop next-lines (cons (list parent-act? any-taken? #f #f dir-sp)
-                                                                (cdr cond-stack)) '() out1)
+                                                                (cdr cond-stack)) pending out)
                                          (let ((taken? (not (= (%cpp-eval-const-expr ctx dir-args dir-sp) 0))))
                                            (loop next-lines (cons (list #t taken? taken? #f dir-sp)
-                                                                  (cdr cond-stack)) '() out1)))))))
+                                                                  (cdr cond-stack)) pending out)))))))
 
                           ((eq? dir-sym 'else)
                            (if (null? cond-stack)
@@ -1696,30 +1790,32 @@
                                      (%cpp-raise-error "C99-CPP-003" dir-sp "Duplicate #else directive")
                                      (let ((cur-act? (and parent-act? (not any-taken?))))
                                        (loop next-lines (cons (list parent-act? #t cur-act? #t dir-sp)
-                                                              (cdr cond-stack)) '() out1))))))
+                                                              (cdr cond-stack)) pending out))))))
 
                           ((eq? dir-sym 'endif)
                            (if (null? cond-stack)
                                (%cpp-raise-error "C99-CPP-003" dir-sp "Unexpected #endif without matching #if")
-                               (loop next-lines (cdr cond-stack) '() out1)))
+                               (loop next-lines (cdr cond-stack) pending out)))
 
                           ;; All other directives are skipped if inactive
                           ((not active?)
-                           (loop next-lines cond-stack '() out1))
+                           (loop next-lines cond-stack pending out))
 
                           ((eq? dir-sym 'define)
-                           (%cpp-parse-define! ctx dir-args dir-sp)
-                           (loop next-lines cond-stack '() out1))
+                           (let ((out1 (flush-normal pending out)))
+                             (%cpp-parse-define! ctx dir-args dir-sp)
+                             (loop next-lines cond-stack '() out1)))
 
                           ((eq? dir-sym 'undef)
                            (if (and (= (length dir-args) 1) (%cpp-ident-token? (car dir-args)))
-                               (begin
+                               (let ((out1 (flush-normal pending out)))
                                  (cpp-undef! ctx (c-token-value (car dir-args)))
                                  (loop next-lines cond-stack '() out1))
                                (%cpp-raise-error "C99-CPP-003" dir-sp "#undef requires an identifier")))
 
                           ((eq? dir-sym 'error)
-                           (let ((msg (apply string-append
+                           (let ((out1 (flush-normal pending out))
+                                 (msg (apply string-append
                                              (map (lambda (t) (string-append (c-token-lexeme t) " ")) dir-args))))
                              (%cpp-raise-error "C99-CPP-002" dir-sp
                                                (string-append "#error " msg))))
@@ -1730,61 +1826,76 @@
                                (if (not (member norm-cur (cpp-ctx-pragma-once-files ctx)))
                                    (cpp-ctx-pragma-once-files-set!
                                     ctx (cons norm-cur (cpp-ctx-pragma-once-files ctx)))))
-                           (loop next-lines cond-stack '() out1))
+                           (loop next-lines cond-stack pending out))
 
                           ((eq? dir-sym 'line)
-                           (loop next-lines cond-stack '() out1))
+                           (loop next-lines cond-stack pending out))
 
                           ((eq? dir-sym 'include)
-                           (if (>= (cpp-ctx-include-depth ctx) (cpp-ctx-max-include-depth ctx))
-                               (%cpp-raise-error "C99-CPP-001" dir-sp
-                                                 "Maximum #include nesting depth exceeded")
-                               (let* ((tgt (%cpp-parse-include-target ctx dir-args dir-sp))
-                                      (tgt-name (car tgt))
-                                      (is-sys?  (cdr tgt))
-                                      (resolved (%cpp-resolve-include-file
-                                                 ctx tgt-name is-sys? norm-cur dir-sp))
-                                      (inc-path (car resolved))
-                                      (inc-text (cdr resolved))
-                                      (guard-entry (assoc inc-path (cpp-ctx-include-guard-cache ctx))))
-                                 (cond
-                                   ((member inc-path (cpp-ctx-pragma-once-files ctx))
-                                    (%cpp-inc-skip-count!)
-                                    (loop next-lines cond-stack '() out1))
-                                   ((and guard-entry (cpp-lookup-macro ctx (cdr guard-entry)))
-                                    (%cpp-inc-skip-count!)
-                                    (loop next-lines cond-stack '() out1))
-                                   (else
-                                    (let* ((inc-toks (c-tokenize-string inc-text inc-path))
-                                           (inc-lines (%cpp-split-logical-lines inc-toks))
-                                           (detected-guard (%cpp-detect-include-guard inc-lines)))
-                                      (if detected-guard
-                                          (cpp-ctx-include-guard-cache-set!
-                                           ctx (cons (cons inc-path detected-guard)
-                                                     (cpp-ctx-include-guard-cache ctx))))
-                                      (cpp-ctx-include-depth-set! ctx (+ (cpp-ctx-include-depth ctx) 1))
-                                      (let ((inc-out
-                                             (guard (ex (else
-                                                         (cpp-ctx-include-depth-set!
-                                                          ctx (- (cpp-ctx-include-depth ctx) 1))
-                                                         (raise ex)))
-                                               (let ((r (%cpp-process-lines ctx inc-lines inc-path)))
-                                                 (cpp-ctx-include-depth-set!
-                                                  ctx (- (cpp-ctx-include-depth ctx) 1))
-                                                 r))))
-                                        (let ((out2 (let push-rev ((xs inc-out) (acc out1))
-                                                      (if (null? xs) acc (push-rev (cdr xs) (cons (car xs) acc))))))
-                                          (loop next-lines cond-stack '() out2)))))))))
+                           (let ((out1 (flush-normal pending out)))
+                             (if (>= (cpp-ctx-include-depth ctx) (cpp-ctx-max-include-depth ctx))
+                                 (%cpp-raise-error "C99-CPP-001" dir-sp
+                                                   "Maximum #include nesting depth exceeded")
+                                 (let* ((tgt (%cpp-parse-include-target ctx dir-args dir-sp))
+                                        (tgt-name (car tgt))
+                                        (is-sys?  (cdr tgt))
+                                        (resolved (%cpp-resolve-include-file
+                                                   ctx tgt-name is-sys? norm-cur dir-sp))
+                                        (inc-path (car resolved))
+                                        (inc-text (cdr resolved))
+                                        (guard-entry (assoc inc-path (cpp-ctx-include-guard-cache ctx))))
+                                   (cond
+                                     ((member inc-path (cpp-ctx-pragma-once-files ctx))
+                                      (%cpp-inc-skip-count!)
+                                      (loop next-lines cond-stack '() out1))
+                                     ((and guard-entry (cpp-lookup-macro ctx (cdr guard-entry)))
+                                      (%cpp-inc-skip-count!)
+                                      (loop next-lines cond-stack '() out1))
+                                     (else
+                                      (let* ((inc-toks (c-tokenize-string inc-text inc-path))
+                                             (inc-lines (%cpp-split-logical-lines inc-toks))
+                                             (detected-guard (%cpp-detect-include-guard inc-lines)))
+                                        (if detected-guard
+                                            (cpp-ctx-include-guard-cache-set!
+                                             ctx (cons (cons inc-path detected-guard)
+                                                       (cpp-ctx-include-guard-cache ctx))))
+                                        (cpp-ctx-include-depth-set! ctx (+ (cpp-ctx-include-depth ctx) 1))
+                                        (let ((inc-out
+                                               (guard (ex (else
+                                                           (cpp-ctx-include-depth-set!
+                                                            ctx (- (cpp-ctx-include-depth ctx) 1))
+                                                           (raise ex)))
+                                                 (let ((r (%cpp-process-lines ctx inc-lines inc-path)))
+                                                   (cpp-ctx-include-depth-set!
+                                                    ctx (- (cpp-ctx-include-depth ctx) 1))
+                                                   r))))
+                                          (let ((out2 (let push-rev ((xs inc-out) (acc out1))
+                                                        (if (null? xs) acc (push-rev (cdr xs) (cons (car xs) acc))))))
+                                            (loop next-lines cond-stack '() out2))))))))))
 
                           (else
                            (%cpp-raise-error "C99-CPP-003" dir-sp
                                              (string-append "Unknown preprocessor directive #"
                                                             (c-token-lexeme dir-tok))))))))
-                ;; Non-directive line: buffer onto pending when active
+                ;; Non-directive line: fast-path macro-free top-level lines directly onto out
                 (if active?
-                    (let ((pending2 (let push-rev ((xs ln) (acc pending))
+                    (if (and (= (car depth-box) 0)
+                             (null? pending)
+                             (not (%cpp-line-has-macro? ctx ln)))
+                        (let ((out2 (let push-rev ((xs ln) (acc out))
                                       (if (null? xs) acc (push-rev (cdr xs) (cons (car xs) acc))))))
-                      (loop next-lines cond-stack pending2 out))
+                          (loop next-lines cond-stack '() out2))
+                        (let ((pending2 (let push-rev ((xs ln) (acc pending))
+                                          (if (null? xs) acc (push-rev (cdr xs) (cons (car xs) acc)))))
+                              (nd (%cpp-update-paren-depth ln (car depth-box)))
+                              (lc (+ (car line-cnt-box) 1)))
+                          (set-car! depth-box nd)
+                          (set-car! line-cnt-box lc)
+                          (if (and (>= lc 256)
+                                   (= nd 0)
+                                   (not (%cpp-pending-ends-with-fn-macro? ctx pending2)))
+                              (loop next-lines cond-stack '() (flush-normal pending2 out))
+                              (loop next-lines cond-stack pending2 out))))
                     (loop next-lines cond-stack pending out))))))))
 
 ;;; -----------------------------------------------------------------------
@@ -1807,9 +1918,8 @@
                         (span-file (c-token-span (car tokens)))
                         "<c99-input>")))
          (lines (%cpp-split-logical-lines tokens))
-         (expanded (%cpp-process-lines ctx lines fname))
          (eof-tok (%cpp-last-or-synth-eof tokens fname)))
-    (append expanded (list eof-tok))))
+    (%cpp-process-lines ctx lines fname eof-tok)))
 
 (define (cpp-preprocess-string src-text . rest)
   (let* ((fname (if (pair? rest) (car rest) "<c99-input>"))

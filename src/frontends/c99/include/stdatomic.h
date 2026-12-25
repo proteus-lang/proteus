@@ -1,4 +1,4 @@
-/* Proteus Built-in <stdatomic.h> (Minimal C11 Atomics for Phase G1) */
+/* Proteus Built-in <stdatomic.h> (Phase G2: C11 Atomics lowered to __atomic_*) */
 #ifndef _PROTEUS_STDATOMIC_H
 #define _PROTEUS_STDATOMIC_H
 
@@ -7,12 +7,12 @@
 #include <stdbool.h>
 
 typedef enum memory_order {
-  memory_order_relaxed = 0,
-  memory_order_consume = 1,
-  memory_order_acquire = 2,
-  memory_order_release = 3,
-  memory_order_acq_rel = 4,
-  memory_order_seq_cst = 5
+  memory_order_relaxed = __ATOMIC_RELAXED,
+  memory_order_consume = __ATOMIC_CONSUME,
+  memory_order_acquire = __ATOMIC_ACQUIRE,
+  memory_order_release = __ATOMIC_RELEASE,
+  memory_order_acq_rel = __ATOMIC_ACQ_REL,
+  memory_order_seq_cst = __ATOMIC_SEQ_CST
 } memory_order;
 
 typedef bool               atomic_bool;
@@ -42,64 +42,48 @@ typedef struct atomic_flag {
 #define ATOMIC_FLAG_INIT { 0 }
 
 #define atomic_init(obj, value) (*(obj) = (value))
-#define atomic_thread_fence(order) ((void)(order))
-#define atomic_signal_fence(order) ((void)(order))
+#define atomic_thread_fence(order) __atomic_thread_fence(order)
+#define atomic_signal_fence(order) __atomic_signal_fence(order)
 
-#define atomic_load(obj) (*(obj))
-#define atomic_load_explicit(obj, order) ((void)(order), *(obj))
-#define atomic_store(obj, val) (*(obj) = (val))
-#define atomic_store_explicit(obj, val, order) ((void)(order), (*(obj) = (val)))
+#define atomic_load_explicit(obj, order) __atomic_load_n((obj), (order))
+#define atomic_load(obj) atomic_load_explicit((obj), memory_order_seq_cst)
+#define atomic_store_explicit(obj, val, order) __atomic_store_n((obj), (val), (order))
+#define atomic_store(obj, val) atomic_store_explicit((obj), (val), memory_order_seq_cst)
 
-extern int __proteus_atomic_exchange_i32(int *obj, int val, int order);
-extern int __proteus_atomic_compare_exchange_i32(int *obj, int *expected, int desired, int succ, int fail);
-extern int __proteus_atomic_fetch_add_i32(int *obj, int arg, int order);
-extern int __proteus_atomic_fetch_sub_i32(int *obj, int arg, int order);
-extern int __proteus_atomic_fetch_or_i32(int *obj, int arg, int order);
-extern int __proteus_atomic_fetch_and_i32(int *obj, int arg, int order);
-extern int __proteus_atomic_fetch_xor_i32(int *obj, int arg, int order);
-
-#define atomic_exchange_explicit(obj, val, order) \
-  __proteus_atomic_exchange_i32((int *)(obj), (int)(val), (int)(order))
-#define atomic_exchange(obj, val) \
-  atomic_exchange_explicit((obj), (val), memory_order_seq_cst)
+#define atomic_exchange_explicit(obj, val, order) __atomic_exchange_n((obj), (val), (order))
+#define atomic_exchange(obj, val) atomic_exchange_explicit((obj), (val), memory_order_seq_cst)
 
 #define atomic_compare_exchange_strong_explicit(obj, expected, desired, succ, fail) \
-  __proteus_atomic_compare_exchange_i32((int *)(obj), (int *)(expected), (int)(desired), (int)(succ), (int)(fail))
+  __atomic_compare_exchange_n((obj), (expected), (desired), 0, (succ), (fail))
 #define atomic_compare_exchange_strong(obj, expected, desired) \
   atomic_compare_exchange_strong_explicit((obj), (expected), (desired), memory_order_seq_cst, memory_order_seq_cst)
 #define atomic_compare_exchange_weak_explicit(obj, expected, desired, succ, fail) \
-  atomic_compare_exchange_strong_explicit((obj), (expected), (desired), (succ), (fail))
+  __atomic_compare_exchange_n((obj), (expected), (desired), 1, (succ), (fail))
 #define atomic_compare_exchange_weak(obj, expected, desired) \
-  atomic_compare_exchange_strong((obj), (expected), (desired))
+  atomic_compare_exchange_weak_explicit((obj), (expected), (desired), memory_order_seq_cst, memory_order_seq_cst)
 
-#define atomic_fetch_add_explicit(obj, arg, order) \
-  __proteus_atomic_fetch_add_i32((int *)(obj), (int)(arg), (int)(order))
-#define atomic_fetch_add(obj, arg) \
-  atomic_fetch_add_explicit((obj), (arg), memory_order_seq_cst)
+#define atomic_fetch_add_explicit(obj, arg, order) __atomic_fetch_add((obj), (arg), (order))
+#define atomic_fetch_add(obj, arg) atomic_fetch_add_explicit((obj), (arg), memory_order_seq_cst)
 
-#define atomic_fetch_sub_explicit(obj, arg, order) \
-  __proteus_atomic_fetch_sub_i32((int *)(obj), (int)(arg), (int)(order))
-#define atomic_fetch_sub(obj, arg) \
-  atomic_fetch_sub_explicit((obj), (arg), memory_order_seq_cst)
+#define atomic_fetch_sub_explicit(obj, arg, order) __atomic_fetch_sub((obj), (arg), (order))
+#define atomic_fetch_sub(obj, arg) atomic_fetch_sub_explicit((obj), (arg), memory_order_seq_cst)
 
-#define atomic_fetch_or_explicit(obj, arg, order) \
-  __proteus_atomic_fetch_or_i32((int *)(obj), (int)(arg), (int)(order))
-#define atomic_fetch_or(obj, arg) \
-  atomic_fetch_or_explicit((obj), (arg), memory_order_seq_cst)
+#define atomic_fetch_or_explicit(obj, arg, order) __atomic_fetch_or((obj), (arg), (order))
+#define atomic_fetch_or(obj, arg) atomic_fetch_or_explicit((obj), (arg), memory_order_seq_cst)
 
-#define atomic_fetch_and_explicit(obj, arg, order) \
-  __proteus_atomic_fetch_and_i32((int *)(obj), (int)(arg), (int)(order))
-#define atomic_fetch_and(obj, arg) \
-  atomic_fetch_and_explicit((obj), (arg), memory_order_seq_cst)
+#define atomic_fetch_and_explicit(obj, arg, order) __atomic_fetch_and((obj), (arg), (order))
+#define atomic_fetch_and(obj, arg) atomic_fetch_and_explicit((obj), (arg), memory_order_seq_cst)
 
-#define atomic_fetch_xor_explicit(obj, arg, order) \
-  __proteus_atomic_fetch_xor_i32((int *)(obj), (int)(arg), (int)(order))
-#define atomic_fetch_xor(obj, arg) \
-  atomic_fetch_xor_explicit((obj), (arg), memory_order_seq_cst)
+#define atomic_fetch_xor_explicit(obj, arg, order) __atomic_fetch_xor((obj), (arg), (order))
+#define atomic_fetch_xor(obj, arg) atomic_fetch_xor_explicit((obj), (arg), memory_order_seq_cst)
 
-bool atomic_flag_test_and_set(volatile atomic_flag *obj);
-bool atomic_flag_test_and_set_explicit(volatile atomic_flag *obj, memory_order order);
-void atomic_flag_clear(volatile atomic_flag *obj);
-void atomic_flag_clear_explicit(volatile atomic_flag *obj, memory_order order);
+#define atomic_flag_test_and_set_explicit(obj, order) \
+  (__atomic_exchange_n(&((obj)->__val), 1, (order)) != 0)
+#define atomic_flag_test_and_set(obj) \
+  atomic_flag_test_and_set_explicit((obj), memory_order_seq_cst)
+#define atomic_flag_clear_explicit(obj, order) \
+  __atomic_store_n(&((obj)->__val), 0, (order))
+#define atomic_flag_clear(obj) \
+  atomic_flag_clear_explicit((obj), memory_order_seq_cst)
 
 #endif /* _PROTEUS_STDATOMIC_H */

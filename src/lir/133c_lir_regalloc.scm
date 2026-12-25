@@ -25,6 +25,8 @@
        (or (lir-inst-memory-barrier? inst)
            (case (car inst)
              ((%alloc %managed-alloc %box-flonum %inline-asm %atomic-cas!
+               %c-atomic-load %c-atomic-store %c-atomic-xchg
+               %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
                %managed-write-barrier %managed-box %managed-unbox
                %store-values-buf %set-values-count %dispatch-consumer
                %push-handler %pop-handler %capture-cc %syscall)
@@ -1734,7 +1736,12 @@
 (define (lir-regalloc-global-callfree insts unsafe-ivs)
   ;; Promotes whole-function call-free intervals (across branches & leaf loops) into scratch regs.
   (let ((n (length insts)))
-    (if (< n 2)
+    (if (or (< n 2)
+            (let check-alloca ((xs insts))
+              (and (pair? xs)
+                   (or (and (pair? (car xs))
+                            (memq (caar xs) '(%c-alloca %c-sp-adjust)))
+                       (check-alloca (cdr xs))))))
         insts
         (let* ((c99-pre0? (not (lir-body-scheme-lir? insts)))
                (x86-pre0? (and c99-pre0?

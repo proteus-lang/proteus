@@ -789,6 +789,8 @@
                   %jump-if %switch %return %ret %raise
                   %direct-call %c-call %call-foreign %call-indirect
                   %inline-asm %raw-asm %push %pop %memory-fence %capture-cc
+                  %c-atomic-load %c-atomic-store %c-atomic-xchg
+                  %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
                   %store-values-buf %push-handler %pop-handler %dispatch-consumer
                   %syscall %safepoint-poll %managed-safepoint-poll
                   %cqo %idiv %udiv %urem %add-overflow %sub-overflow %mul-overflow))

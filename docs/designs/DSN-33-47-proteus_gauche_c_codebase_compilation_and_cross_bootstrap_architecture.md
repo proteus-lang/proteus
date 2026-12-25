@@ -235,7 +235,7 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 | Issue ID | フェーズ | タイトル | 優先度 | 状態 | 詳細リンク |
 | :---: | :---: | :--- | :---: | :---: | :--- |
 | **#1022** | **G0 / G1** | Gauche 0.9.15 Phase G0 ベースライン確立・ギャップ実測および Phase G1 統合基盤 | High | Closed | [1022](../issues/closed/1000-1499/1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md) |
-| **#1241** | **G2** | コア 91 TU 全コンパイル（Atomics・alloca・`_Complex` ABI・巨大 TU 高速化）および `src/gosh` 起動 | High | In Progress | [1241](../issues/1241-gauche-phase-g2-core-91-tu-and-gosh-boot.md) |
+| **#1241** | **G2** | コア 91 TU 全コンパイル（Atomics・alloca・`_Complex` ABI・巨大 TU 高速化）および `src/gosh` 起動 | High | Closed | [1241](../issues/closed/1000-1499/1241-gauche-phase-g2-core-91-tu-and-gosh-boot.md) |
 | **#1242** | **G3** | `make -C src check` 51 スイート完全通過およびクロス・ブートストラップ DDC 実証 | High | In Progress | [1242](../issues/1242-gauche-phase-g3-core-check-and-cross-bootstrap-ddc.md) |
 | **#1243** | **G4** | Boehm GC 8.2.4 自前コンパイルによる外部 `libgc` 依存撤廃 | Medium | In Progress | [1243](../issues/1243-gauche-phase-g4-boehm-gc-self-compilation.md) |
 | **#1244** | **G5** | `-fPIC`（`GOTPCREL`）・`-shared` 拡張および `libgauche-0.98.so` / `ext/*.so` 完全ビルド | Medium | In Progress | [1244](../issues/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) |

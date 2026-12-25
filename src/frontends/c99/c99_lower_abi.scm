@@ -166,6 +166,25 @@
       (and (null? (c-fn-params fty)) (pair? arg-nodes))))
 
 (define *c99-zero-stack-calls* (cons '() '()))
+(define *c99-lower-has-alloca?* (cons #f '()))
+
+(define (%c99-tree-has-alloca? x)
+  (and (pair? x)
+       (or (eq? (car x) 'c-alloca)
+           (%c99-tree-has-alloca? (car x))
+           (%c99-tree-has-alloca? (cdr x)))))
+
+(define (%c99-rewrite-sp-to-fp x)
+  (cond
+    ((eq? x '%sp) '%fp)
+    ((eq? x '%out-sp) '%sp)
+    ((pair? x)
+     (let ((a (%c99-rewrite-sp-to-fp (car x)))
+           (d (%c99-rewrite-sp-to-fp (cdr x))))
+       (if (and (eq? a (car x)) (eq? d (cdr x)))
+           x
+           (cons a d))))
+    (else x)))
 
 (define (%c99-emit-call-inst! ctx inst zero-stack?)
   (%c99-lower-emit! ctx inst)
@@ -392,24 +411,27 @@
                 (or (and (pair? maybe-dst-ptr-si) (pair? (cdr maybe-dst-ptr-si)) (cadr maybe-dst-ptr-si))
                     (c-typed-span fn-node)
                     (and (pair? arg-nodes) (c-typed-span (car arg-nodes))))))
-          (if direct-fn-sym
-              (let* ((resolved-fn-sym (%c99-lower-resolve-runtime-fn! ctx direct-fn-sym))
-                     (internal? (or (memq resolved-fn-sym (lower-ctx-internal-fns ctx))
-                                    (c99-builtin-weak-fn-sym? resolved-fn-sym)))
-                     (needs-al? (%c99-call-needs-al? fty arg-nodes))
-                     (al-arg (if needs-al? (min 8 xmm-used) #f))
-                     (abi-info (+ (+ gpr-used (if (and internal? needs-al?) 16 0)) (* (min 8 xmm-used) 32))))
-                (%c99-record-fn-gpr-args! resolved-fn-sym gpr-used needs-al? #t)
-                (if internal?
-                    (begin
-                      (if needs-al?
-                          (%c99-lower-emit! ctx (list '%mov '%ret (min 8 xmm-used))))
-                      (%c99-emit-call-inst! ctx (list '%direct-call resolved-fn-sym shift #f abi-info) #t))
-                    (%c99-emit-call-inst! ctx (list '%c-call (symbol->string resolved-fn-sym) shift al-arg abi-info) #t)))
-              (begin
-                (if (eq? (car fn-ptr-loc) 'slot)
-                    (%c99-lower-emit! ctx (list '%load '%tmp1 '%sp (cdr fn-ptr-loc))))
-                (%c99-emit-call-inst! ctx (list '%call-indirect '%tmp1 shift (min 8 xmm-used) (+ gpr-used (* (min 8 xmm-used) 32))) #t)))
+          (let ((has-alloca? (car *c99-lower-has-alloca?*)))
+            (let ((eff-shift (if has-alloca? 0 shift))
+                  (eff-zero-stk? (not has-alloca?)))
+              (if direct-fn-sym
+                  (let* ((resolved-fn-sym (%c99-lower-resolve-runtime-fn! ctx direct-fn-sym))
+                         (internal? (or (memq resolved-fn-sym (lower-ctx-internal-fns ctx))
+                                        (c99-builtin-weak-fn-sym? resolved-fn-sym)))
+                         (needs-al? (%c99-call-needs-al? fty arg-nodes))
+                         (al-arg (if needs-al? (min 8 xmm-used) #f))
+                         (abi-info (+ (+ gpr-used (if (and internal? needs-al?) 16 0)) (* (min 8 xmm-used) 32))))
+                    (%c99-record-fn-gpr-args! resolved-fn-sym gpr-used needs-al? eff-zero-stk?)
+                    (if internal?
+                        (begin
+                          (if needs-al?
+                              (%c99-lower-emit! ctx (list '%mov '%ret (min 8 xmm-used))))
+                          (%c99-emit-call-inst! ctx (list '%direct-call resolved-fn-sym eff-shift #f abi-info) eff-zero-stk?))
+                        (%c99-emit-call-inst! ctx (list '%c-call (symbol->string resolved-fn-sym) eff-shift al-arg abi-info) eff-zero-stk?)))
+                  (begin
+                    (if (eq? (car fn-ptr-loc) 'slot)
+                        (%c99-lower-emit! ctx (list '%load '%tmp1 '%sp (cdr fn-ptr-loc))))
+                    (%c99-emit-call-inst! ctx (list '%call-indirect '%tmp1 eff-shift (min 8 xmm-used) (+ gpr-used (* (min 8 xmm-used) 32))) eff-zero-stk?)))))
           (if (and (not (eq? call-ret-ty 'void)) (not (c-float-type? call-ret-ty)))
               (%c99-lower-emit-cast! ctx call-ret-ty))
           (lower-ctx-next-si-set! ctx saved-si)
@@ -453,61 +475,71 @@
                         (%c99-lower-emit! ctx (list '%store '%sp slot-si '%ret))))
                      slot-si))
                  arg-nodes all-param-tys))
+               (has-alloca? (car *c99-lower-has-alloca?*))
+               (call-shift (if (and has-alloca? (> stack-arg-bytes 0))
+                               (c-type-align-up stack-arg-bytes 16)
+                               0))
                (min-after-args (lower-ctx-next-si ctx))
                (needed (+ (- 0 min-after-args) stack-arg-bytes))
-               (shift (align-frame-shift needed))
+               (shift (if has-alloca? 0 (align-frame-shift needed)))
                (min-touch (- 0 shift)))
-          (if (< min-touch (lower-ctx-min-si ctx))
-              (lower-ctx-min-si-set! ctx min-touch))
-          ;; Copy stack-passed arguments first
-          (%c99-for-each2
-           (lambda (plan slot-si)
-             (if (eq? (car plan) 'stack)
-                 (let ((st-off (cadr plan))
-                       (psz (caddr plan)))
-                   (%c99-lower-memcpy-regs! ctx '%sp (+ (- 0 shift) st-off) '%sp slot-si psz))))
-           param-plans arg-slots)
-          ;; Load register-passed arguments
-          (%c99-for-each2
-           (lambda (plan slot-si)
-             (if (eq? (car plan) 'regs)
-                 (for-each
-                  (lambda (pc)
-                    (let ((kind (list-ref pc 0))
-                          (reg (list-ref pc 1))
-                          (off (list-ref pc 2))
-                          (csz (list-ref pc 3)))
-                      (if (eq? kind 'gpr)
-                          (%c99-lower-load-chunk-gpr! ctx reg '%sp (+ slot-si off) csz)
-                          (%c99-lower-emit! ctx (list '%load-typed (if (<= csz 4) 'f32 'f64) reg '%sp (+ slot-si off))))))
-                  (cadr plan))))
-           param-plans arg-slots)
-          ;; Hidden sret argument passed in %rdi
-          (if (eq? (car ret-plan) 'sret)
-              (%c99-lower-emit! ctx (list '%load '%arg0 '%sp sret-ptr-si)))
-          (if (and direct-fn-sym (lower-ctx-sanitize-bounds? ctx))
-              (%c99-san-check-call! ctx direct-fn-sym arg-nodes
-                (or (and (pair? maybe-dst-ptr-si) (pair? (cdr maybe-dst-ptr-si)) (cadr maybe-dst-ptr-si))
-                    (c-typed-span fn-node)
-                    (and (pair? arg-nodes) (c-typed-span (car arg-nodes))))))
-          (let ((zero-stk? (= stack-arg-bytes 0)))
-            (if direct-fn-sym
-                (let* ((resolved-fn-sym (%c99-lower-resolve-runtime-fn! ctx direct-fn-sym))
-                       (internal? (or (memq resolved-fn-sym (lower-ctx-internal-fns ctx))
-                                      (c99-builtin-weak-fn-sym? resolved-fn-sym)))
-                       (needs-al? (%c99-call-needs-al? fty arg-nodes))
-                       (al-arg (if needs-al? (min 8 xmm-used) #f))
-                       (abi-info (+ (+ gpr-used (if (and internal? needs-al?) 16 0)) (* (min 8 xmm-used) 32))))
-                  (%c99-record-fn-gpr-args! resolved-fn-sym gpr-used needs-al? zero-stk?)
-                  (if internal?
-                      (begin
-                        (if needs-al?
-                            (%c99-lower-emit! ctx (list '%mov '%ret (min 8 xmm-used))))
-                        (%c99-emit-call-inst! ctx (list '%direct-call resolved-fn-sym shift #f abi-info) zero-stk?))
-                      (%c99-emit-call-inst! ctx (list '%c-call (symbol->string resolved-fn-sym) shift al-arg abi-info) zero-stk?)))
-                (begin
-                  (%c99-lower-emit! ctx (list '%load '%tmp1 '%sp fn-ptr-si))
-                  (%c99-emit-call-inst! ctx (list '%call-indirect '%tmp1 shift (min 8 xmm-used) (+ gpr-used (* (min 8 xmm-used) 32))) zero-stk?))))
+            (if (and (not has-alloca?) (< min-touch (lower-ctx-min-si ctx)))
+                (lower-ctx-min-si-set! ctx min-touch))
+            (if (> call-shift 0)
+                (%c99-lower-emit! ctx (list '%c-sp-adjust (- 0 call-shift))))
+            ;; Copy stack-passed arguments first
+            (%c99-for-each2
+             (lambda (plan slot-si)
+               (if (eq? (car plan) 'stack)
+                   (let ((st-off (cadr plan))
+                         (psz (caddr plan)))
+                     (if has-alloca?
+                         (%c99-lower-memcpy-regs! ctx '%out-sp st-off '%sp slot-si psz)
+                         (%c99-lower-memcpy-regs! ctx '%sp (+ (- 0 shift) st-off) '%sp slot-si psz)))))
+             param-plans arg-slots)
+            ;; Load register-passed arguments
+            (%c99-for-each2
+             (lambda (plan slot-si)
+               (if (eq? (car plan) 'regs)
+                   (for-each
+                    (lambda (pc)
+                      (let ((kind (list-ref pc 0))
+                            (reg (list-ref pc 1))
+                            (off (list-ref pc 2))
+                            (csz (list-ref pc 3)))
+                        (if (eq? kind 'gpr)
+                            (%c99-lower-load-chunk-gpr! ctx reg '%sp (+ slot-si off) csz)
+                            (%c99-lower-emit! ctx (list '%load-typed (if (<= csz 4) 'f32 'f64) reg '%sp (+ slot-si off))))))
+                    (cadr plan))))
+             param-plans arg-slots)
+            ;; Hidden sret argument passed in %rdi
+            (if (eq? (car ret-plan) 'sret)
+                (%c99-lower-emit! ctx (list '%load '%arg0 '%sp sret-ptr-si)))
+            (if (and direct-fn-sym (lower-ctx-sanitize-bounds? ctx))
+                (%c99-san-check-call! ctx direct-fn-sym arg-nodes
+                  (or (and (pair? maybe-dst-ptr-si) (pair? (cdr maybe-dst-ptr-si)) (cadr maybe-dst-ptr-si))
+                      (c-typed-span fn-node)
+                      (and (pair? arg-nodes) (c-typed-span (car arg-nodes))))))
+            (let ((zero-stk? (and (not has-alloca?) (= stack-arg-bytes 0))))
+              (if direct-fn-sym
+                  (let* ((resolved-fn-sym (%c99-lower-resolve-runtime-fn! ctx direct-fn-sym))
+                         (internal? (or (memq resolved-fn-sym (lower-ctx-internal-fns ctx))
+                                        (c99-builtin-weak-fn-sym? resolved-fn-sym)))
+                         (needs-al? (%c99-call-needs-al? fty arg-nodes))
+                         (al-arg (if needs-al? (min 8 xmm-used) #f))
+                         (abi-info (+ (+ gpr-used (if (and internal? needs-al?) 16 0)) (* (min 8 xmm-used) 32))))
+                    (%c99-record-fn-gpr-args! resolved-fn-sym gpr-used needs-al? zero-stk?)
+                    (if internal?
+                        (begin
+                          (if needs-al?
+                              (%c99-lower-emit! ctx (list '%mov '%ret (min 8 xmm-used))))
+                          (%c99-emit-call-inst! ctx (list '%direct-call resolved-fn-sym shift #f abi-info) zero-stk?))
+                        (%c99-emit-call-inst! ctx (list '%c-call (symbol->string resolved-fn-sym) shift al-arg abi-info) zero-stk?)))
+                  (begin
+                    (%c99-lower-emit! ctx (list '%load '%tmp1 '%sp fn-ptr-si))
+                    (%c99-emit-call-inst! ctx (list '%call-indirect '%tmp1 shift (min 8 xmm-used) (+ gpr-used (* (min 8 xmm-used) 32))) zero-stk?))))
+            (if (> call-shift 0)
+                (%c99-lower-emit! ctx (list '%c-sp-adjust call-shift)))
           ;; Handle aggregate or scalar return value
           (cond
             ((and (%c99-lower-aggregate-like? call-ret-ty)
@@ -775,7 +807,9 @@
          (param-plans (cadr abi))
          (named-stack-bytes (caddr abi))
          (escaped-vars (c99-collect-escaped-bindings fn-node))
+         (has-alloca? (%c99-tree-has-alloca? body))
          (ret-lbl (%c99-lower-new-label ctx "ret")))
+    (set-car! *c99-lower-has-alloca?* has-alloca?)
     (if (list? (car *c99-ret-rdx-fns*))
         (let ((rmask (if (eq? (car ret-plan) 'regs)
                          (let rloop ((ps (cadr ret-plan)) (m 0))
@@ -853,7 +887,7 @@
            (list rsa-si
                  (* 8 (min 6 used-gpr))
                  (+ *sysv-va-fp-base* (* 16 (min 8 used-xmm)))
-                 (+ 8 named-stack-bytes)))))
+                 (+ (if has-alloca? 16 8) named-stack-bytes)))))
     ;; Save hidden sret pointer if returning >16B struct
     (if (eq? (car ret-plan) 'sret)
         (let ((s-si (%c99-lower-alloc-slot! ctx)))
@@ -893,7 +927,7 @@
            (if (eq? (car plan) 'stack)
                (let ((st-off (cadr plan))
                      (psz (caddr plan)))
-                 (%c99-lower-memcpy-regs! ctx '%sp si '%sp (+ 8 st-off) psz)))))
+                 (%c99-lower-memcpy-regs! ctx '%sp si '%sp (+ (if has-alloca? 16 8) st-off) psz)))))
        param-slots))
     (%c99-lower-stmt! ctx body)
     (if (and (pair? (lower-ctx-insts ctx))
@@ -907,9 +941,11 @@
            (final-shift (align-frame-shift (+ (max 16 used) 8)))
            (frame-sz (c-type-align-up (max 16 used) 16))
            (param-names (map cadr params))
-           (_ (for-each (lambda (c) (set-car! (cddr c) final-shift))
-                        (car *c99-zero-stack-calls*)))
+           (_ (if (not has-alloca?)
+                  (for-each (lambda (c) (set-car! (cddr c) final-shift))
+                            (car *c99-zero-stack-calls*))))
            (_2 (set-car! *c99-zero-stack-calls* '()))
+           (_3 (set-car! *c99-lower-has-alloca?* #f))
            (meta-inits
             (if (lower-ctx-sanitize-bounds? ctx)
                 (let mloop ((ms (lower-ctx-san-ptr-meta ctx)) (acc '()))
@@ -933,9 +969,12 @@
            (body-core (if (null? meta-inits)
                           (reverse (lower-ctx-insts ctx))
                           (append meta-inits (reverse (lower-ctx-insts ctx)))))
-           (full-body (if (null? cold)
-                          body-core
-                          (append body-core (reverse cold)))))
+           (full-body (let ((fb (if (null? cold)
+                                    body-core
+                                    (append body-core (reverse cold)))))
+                        (if has-alloca?
+                            (%c99-rewrite-sp-to-fp fb)
+                            fb))))
       (list '%lir-function
             fn-sym
             (list 'params param-names)

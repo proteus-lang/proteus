@@ -46,6 +46,7 @@
         (set-car! *x86-c-tu-push-regs* '())
         (set-car! *x86-c-tu-delta-calls* '())
         (set-car! *x86-c-tu-call-ordinal* 0)
+        (set-car! *x86-c-tu-has-alloca* #f)
         (set-car! *c-tu-weak-fns* '())
         (set-car! *c-tu-weak-data* '())
         (set-car! *c-tu-globals* '())

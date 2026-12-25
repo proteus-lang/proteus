@@ -23,6 +23,8 @@
 (define (c-type-u64)  'u64)
 (define (c-type-f32)  'f32)
 (define (c-type-f64)  'f64)
+(define (c-type-cf32) 'cf32)
+(define (c-type-cf64) 'cf64)
 
 (define (make-c-ptr-type target)
   (list 'ptr target))
@@ -71,8 +73,17 @@
 (define (c-float-type? t)
   (if (memq t '(f32 f64)) #t #f))
 
+(define (c-complex-type? t)
+  (if (memq t '(cf32 cf64)) #t #f))
+
+(define (c-complex-elem-type t)
+  (case t
+    ((cf32) 'f32)
+    ((cf64) 'f64)
+    (else #f)))
+
 (define (c-arithmetic-type? t)
-  (or (c-integer-type? t) (c-float-type? t)))
+  (or (c-integer-type? t) (c-float-type? t) (c-complex-type? t)))
 
 (define (c-pointer-type? t)
   (and (pair? t) (eq? (car t) 'ptr)))
@@ -171,7 +182,8 @@
     ((memq t '(bool i8 u8)) 1)
     ((memq t '(i16 u16)) 2)
     ((memq t '(i32 u32 f32)) 4)
-    ((memq t '(i64 u64 f64)) 8)
+    ((memq t '(i64 u64 f64 cf32)) 8)
+    ((eq? t 'cf64) 16)
     ((c-enum-type? t) 4)
     ((c-pointer-type? t) 8)
     ((c-function-type? t) 8)
@@ -203,8 +215,8 @@
     ((eq? t 'void) 1)
     ((memq t '(bool i8 u8)) 1)
     ((memq t '(i16 u16)) 2)
-    ((memq t '(i32 u32 f32)) 4)
-    ((memq t '(i64 u64 f64)) 8)
+    ((memq t '(i32 u32 f32 cf32)) 4)
+    ((memq t '(i64 u64 f64 cf64)) 8)
     ((c-enum-type? t) 4)
     ((c-pointer-type? t) 8)
     ((c-function-type? t) 8)
@@ -225,6 +237,8 @@
     ((memq t '(i64 u64)) 5)
     ((eq? t 'f32) 6)
     ((eq? t 'f64) 7)
+    ((eq? t 'cf32) 8)
+    ((eq? t 'cf64) 9)
     (else 0)))
 
 (define (c-type->signed-counterpart t)
@@ -309,6 +323,8 @@
 
 (define (c-type->string t)
   (cond
+    ((eq? t 'cf32) "float _Complex")
+    ((eq? t 'cf64) "double _Complex")
     ((symbol? t) (symbol->string t))
     ((and (c-pointer-type? t) (c-function-type? (c-ptr-target t)))
      (let* ((ft (c-ptr-target t))
@@ -362,7 +378,7 @@
       ((boolean? raw) '())
       ((and (string? raw) (string=? raw "")) '())
       ((symbol? raw) (list raw))
-      ((and (pair? raw) (memq (car raw) '(c-struct c-union c-enum c-typedef-name c-typeof c-attr c-reg-decl)))
+      ((and (pair? raw) (memq (car raw) '(c-struct c-union c-enum c-typedef-name c-typeof c-atomic-type c-attr c-reg-decl)))
        (list raw))
       ((pair? raw)
        (append (%c-flatten-raw-specs (car raw))
@@ -376,13 +392,16 @@
                (signedness #f)
                (long-count 0)
                (short? #f)
+               (complex? #f)
                (base #f))
       (if (null? xs)
           (let ((final-ty
                  (cond
                    ((or (and base (not (symbol? base)))
-                        (memq base '(i8 u8 i16 u16 i32 u32 i64 u64 f32 f64)))
+                        (memq base '(i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 cf32 cf64)))
                     base)
+                   (complex?
+                    (if (eq? base 'float) 'cf32 'cf64))
                    ((eq? base 'void) 'void)
                    ((eq? base 'bool) 'bool)
                    ((eq? base 'float) 'f32)
@@ -399,44 +418,46 @@
           (let ((it (car xs)))
             (cond
               ((memq it '(typedef extern static auto register))
-               (loop (cdr xs) it signedness long-count short? base))
-              ((memq it '(const restrict volatile inline))
-               (loop (cdr xs) storage signedness long-count short? base))
+               (loop (cdr xs) it signedness long-count short? complex? base))
+              ((memq it '(const restrict volatile inline _Atomic))
+               (loop (cdr xs) storage signedness long-count short? complex? base))
+              ((memq it '(_Complex _Imaginary))
+               (loop (cdr xs) storage signedness long-count short? #t base))
               ((eq? it 'signed)
-               (loop (cdr xs) storage 'signed long-count short? base))
+               (loop (cdr xs) storage 'signed long-count short? complex? base))
               ((eq? it 'unsigned)
-               (loop (cdr xs) storage 'unsigned long-count short? base))
+               (loop (cdr xs) storage 'unsigned long-count short? complex? base))
               ((eq? it 'long)
-               (loop (cdr xs) storage signedness (+ long-count 1) short? base))
+               (loop (cdr xs) storage signedness (+ long-count 1) short? complex? base))
               ((eq? it 'short)
-               (loop (cdr xs) storage signedness long-count #t base))
+               (loop (cdr xs) storage signedness long-count #t complex? base))
               ((eq? it 'void)
-               (loop (cdr xs) storage signedness long-count short? 'void))
+               (loop (cdr xs) storage signedness long-count short? complex? 'void))
               ((eq? it '_Bool)
-               (loop (cdr xs) storage signedness long-count short? 'bool))
+               (loop (cdr xs) storage signedness long-count short? complex? 'bool))
               ((eq? it 'char)
-               (loop (cdr xs) storage signedness long-count short? 'char))
+               (loop (cdr xs) storage signedness long-count short? complex? 'char))
               ((eq? it 'int)
-               (loop (cdr xs) storage signedness long-count short? (or base 'int)))
+               (loop (cdr xs) storage signedness long-count short? complex? (or base 'int)))
               ((eq? it 'float)
-               (loop (cdr xs) storage signedness long-count short? 'float))
+               (loop (cdr xs) storage signedness long-count short? complex? 'float))
               ((eq? it 'double)
-               (loop (cdr xs) storage signedness long-count short? 'double))
+               (loop (cdr xs) storage signedness long-count short? complex? 'double))
               ((and (pair? it) (eq? (car it) 'c-typedef-name))
                (let* ((td-sym (cadr it))
                       (resolved (and typedef-lookup (typedef-lookup td-sym))))
-                 (loop (cdr xs) storage signedness long-count short? (or resolved 'i64))))
+                 (loop (cdr xs) storage signedness long-count short? complex? (or resolved 'i64))))
               ((and (pair? it) (eq? (car it) 'c-enum))
-               (loop (cdr xs) storage signedness long-count short?
+               (loop (cdr xs) storage signedness long-count short? complex?
                      (make-c-enum-type (cadr it))))
               ((and (pair? it) (eq? (car it) 'c-struct))
-               (loop (cdr xs) storage signedness long-count short?
+               (loop (cdr xs) storage signedness long-count short? complex?
                      (make-c-struct-type (cadr it) '())))
               ((and (pair? it) (eq? (car it) 'c-union))
-               (loop (cdr xs) storage signedness long-count short?
+               (loop (cdr xs) storage signedness long-count short? complex?
                      (make-c-union-type (cadr it) '())))
               (else
-               (loop (cdr xs) storage signedness long-count short? base))))))))
+               (loop (cdr xs) storage signedness long-count short? complex? base))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 4. Nanopass Language Definitions: L_c_ast & L_c_typed (Issue #915/#916)
