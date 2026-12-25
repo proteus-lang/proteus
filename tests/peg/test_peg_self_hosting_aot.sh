@@ -6,29 +6,30 @@ AS="${AS:-as}"
 ASFLAGS="${ASFLAGS:---64}"
 LD="${LD:-ld}"
 LDFLAGS="${LDFLAGS:--m elf_x86_64 -static}"
-RUN_SCHEME="${RUN_SCHEME:-gosh -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I . -I ..}"
-PYTHON="${PYTHON:-python3}"
 
 echo "=== [Test Suite: PEG Self-Hosting & Native AOT Verification (Issue #948)] ==="
 
-# 1. Verify Stage 1 == Stage 2 SHA-256 identical fixed-point
+# 1. Verify Stage 1 == Stage 2 == committed generated_meta_parser.scm SHA-256 identical fixed-point
 SHA1=$(sha256sum build/peg_meta_stage1.scm | awk '{print $1}')
 SHA2=$(sha256sum build/peg_meta_stage2.scm | awk '{print $1}')
+SHAC=$(sha256sum src/peg/compiler/generated_meta_parser.scm | awk '{print $1}')
 echo "Stage 1 SHA-256: ${SHA1}"
 echo "Stage 2 SHA-256: ${SHA2}"
-if [ "${SHA1}" != "${SHA2}" ]; then
-  echo "[FAIL] Stage 1 .scm != Stage 2 .scm"
+echo "Commit  SHA-256: ${SHAC}"
+if [ "${SHA1}" != "${SHA2}" ] || [ "${SHA1}" != "${SHAC}" ]; then
+  echo "[FAIL] Stage 1 / Stage 2 / generated_meta_parser.scm SHA-256 mismatch" >&2
   exit 1
 fi
-echo "[PASS] Stage 1 .scm == Stage 2 .scm SHA-256 byte-identical fixed point verified."
+echo "[PASS] Stage 1 == Stage 2 == generated_meta_parser.scm SHA-256 byte-identical fixed point verified."
 
-# 2. Verify S-expression structural lint on Stage 1/2 and all 14 emitted grammars
+# 2. Verify S-expression structural lint on Stage 1/2 and all emitted grammars (native, fail-closed)
 if [ -x build/lint_sexpr ]; then
   ./build/lint_sexpr build/peg_meta_stage1.scm build/peg_meta_stage2.scm build/test_emit_scm/*.peg.scm
 elif [ -x bin/proteus ]; then
   ./bin/proteus -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm build/peg_meta_stage1.scm build/peg_meta_stage2.scm build/test_emit_scm/*.peg.scm
 else
-  ${RUN_SCHEME} -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm build/peg_meta_stage1.scm build/peg_meta_stage2.scm build/test_emit_scm/*.peg.scm
+  echo "[FAIL] Neither build/lint_sexpr nor bin/proteus found (fail-closed gate)." >&2
+  exit 1
 fi
 echo "[PASS] lint_sexpr passed for Stage 1, Stage 2, and all 14 emitted grammar .scm files."
 

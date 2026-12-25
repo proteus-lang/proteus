@@ -79,6 +79,10 @@ jobs:
           make test_pass_split_planes test_pass_check_affine test_pass_fbip test_pass_inline_hotpath test_pass_inject_safepoints
           make test_bytecode_vm test_call_cc test_lir test_backend test_axiom_kernel test_workbench_cogen
 
+      - name: PEG Self-Hosting, Freshness & Native AOT Gate
+        run: |
+          make test_peg_meta_parser_freshness test_peg_self_hosting test_peg_self_hosting_aot
+
       - name: Portable C99 Backend Tests & Scheme Zero-Diff Gate
         run: |
           make test_c

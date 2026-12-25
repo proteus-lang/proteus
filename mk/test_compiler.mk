@@ -651,14 +651,14 @@ test_workbench_cti_ql_e2e: build/compiler.scm build/compiler_passes.scm $(PASS_C
 generate_peg_meta_parser: $(PEG_SOURCES) scripts/generate_peg_meta_parser.scm $(ROOT_DIR)/src/peg/grammars/peg_meta.peg | $(LINT_SEXPR_DEP)
 	@mkdir -p build
 	cat $(PEG_SOURCES) scripts/generate_peg_meta_parser.scm > build/gen_peg_meta_parser_runner.scm
-	@$(RUN_SCHEME) build/gen_peg_meta_parser_runner.scm
+	@$(RUN_PROTEUS_SCRIPT) build/gen_peg_meta_parser_runner.scm
 	@$(LINT_SEXPR_CMD) src/peg/compiler/generated_meta_parser.scm
 
 test_peg_meta_parser_freshness: $(PEG_SOURCES) scripts/generate_peg_meta_parser.scm $(ROOT_DIR)/src/peg/grammars/peg_meta.peg src/peg/compiler/generated_meta_parser.scm | $(LINT_SEXPR_DEP)
 	@mkdir -p build
 	cp src/peg/compiler/generated_meta_parser.scm build/generated_meta_parser.bak.scm
 	cat $(PEG_SOURCES) scripts/generate_peg_meta_parser.scm > build/gen_peg_meta_parser_runner.scm
-	@$(RUN_SCHEME) build/gen_peg_meta_parser_runner.scm
+	@$(RUN_PROTEUS_SCRIPT) build/gen_peg_meta_parser_runner.scm
 	diff -u build/generated_meta_parser.bak.scm src/peg/compiler/generated_meta_parser.scm && rm -f build/generated_meta_parser.bak.scm
 	@$(LINT_SEXPR_CMD) src/peg/compiler/generated_meta_parser.scm
 	@if grep -qE 'peg:(seq|alt|star|plus|opt|and|not|gather|rule)|rule-cells|\(set! ' src/peg/compiler/generated_meta_parser.scm; then \
@@ -689,8 +689,8 @@ test_peg_emit_scheme: $(PASS_COMMON) $(PEG_SOURCES)
 	cat $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_emit_scheme.scm > build/test_peg_emit_scheme_runner.scm
 	@$(RUN_SCHEME) build/test_peg_emit_scheme_runner.scm
 
-test_peg_self_hosting_aot: $(COMPILER_DEP) build/proteus_stdlib.o test_peg_self_hosting test_peg_emit_scheme tests/peg/test_peg_self_hosting_aot.sh
-	@PROTEUS_COMPILER_CMD="$(PROTEUS_COMPILER)" AS="$(AS)" ASFLAGS="$(ASFLAGS)" LD="$(LD)" LDFLAGS="$(LDFLAGS)" RUN_SCHEME="$(RUN_SCHEME)" PYTHON="$(PYTHON)" bash tests/peg/test_peg_self_hosting_aot.sh
+test_peg_self_hosting_aot: $(COMPILER_DEP) build/proteus_stdlib.o test_peg_self_hosting test_peg_emit_scheme tests/peg/test_peg_self_hosting_aot.sh | $(LINT_SEXPR_DEP)
+	@PROTEUS_COMPILER_CMD="$(PROTEUS_COMPILER)" AS="$(AS)" ASFLAGS="$(ASFLAGS)" LD="$(LD)" LDFLAGS="$(LDFLAGS)" bash tests/peg/test_peg_self_hosting_aot.sh
 
 test_peg_cpython_e2e: $(PASS_COMMON) $(PEG_SOURCES)
 	@mkdir -p build
@@ -1030,10 +1030,10 @@ test_incremental_library_build: build/proteus-modular build/proteus_stdlib_gc.o 
 
 verify_zero_gauche:
 	@echo "=== Checking for unexpected Gauche references in compiler & runner sources ==="
-	@if git grep -n "([g]auche" -- src/core/ src/backends/ src/runtime/ src/driver/ src/workbench/ build/*.scm 2>/dev/null; then \
+	@if git grep -n "([g]auche" -- src/core/ src/backends/ src/runtime/ src/driver/ src/workbench/ src/peg/ build/*.scm 2>/dev/null; then \
 		echo "ERROR: Unexpected Gauche branch found in compiler/runner sources!" && exit 1; \
 	fi
-	@if git grep -n "[g]osh" -- bin/proteus-cogen src/workbench/cogen.scm 2>/dev/null; then \
-		echo "ERROR: Unexpected gosh reference found in Direct Cogen!" && exit 1; \
+	@if git grep -n "[g]osh" -- bin/proteus-cogen src/workbench/cogen.scm src/peg/ tests/peg/test_peg_self_hosting_aot.sh 2>/dev/null; then \
+		echo "ERROR: Unexpected gosh reference found in Direct Cogen or PEG sources!" && exit 1; \
 	fi
 	@echo "[PASS] Zero Gauche dependency check passed."
