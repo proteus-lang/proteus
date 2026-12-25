@@ -24,6 +24,7 @@ REQUIRED_FILES = (
     "app.js",
     "playground.js",
     "playground-worker.js",
+    "playground-sw.js",
     "proteus-wasm-host.js",
     "favicon.svg",
 )
@@ -39,6 +40,7 @@ REQUIRED_CSP_DIRECTIVES = {
 
 PLAYGROUND_REQUIRED_CSP_DIRECTIVES = {
     "worker-src": ("'self'",),
+    "frame-src": ("'self'",),
 }
 
 FORBIDDEN_CSP_TOKENS = (
@@ -118,6 +120,15 @@ class PagesHTMLValidator(HTMLParser):
         elif tag.lower() == "style":
             self._in_style = True
             self.errors.append(f"{self.file_path.name}: inline <style> block is forbidden")
+        elif tag.lower() == "iframe":
+            if "sandbox" not in attr_map:
+                self.errors.append(
+                    f"{self.file_path.name}: <iframe> must specify strict empty sandbox=\"\" (Issue #1239)"
+                )
+            elif attr_map["sandbox"].strip() != "":
+                self.errors.append(
+                    f"{self.file_path.name}: <iframe> sandbox must be empty (forbidden token(s): '{attr_map['sandbox'].strip()}')"
+                )
         elif tag.lower() == "meta":
             if attr_map.get("http-equiv", "").strip().lower() == "content-security-policy":
                 content = attr_map.get("content", "").strip()
@@ -294,20 +305,22 @@ def verify_playground_assets(site_root: Path) -> list[str]:
     except json.JSONDecodeError as exc:
         return [f"playground-assets/manifest.json: invalid JSON ({exc})"]
 
-    compiler = manifest.get("compiler")
-    if compiler is not None:
-        if not isinstance(compiler, dict):
-            errors.append("playground-assets/manifest.json: compiler entry must be an object")
+    for top_key in ("compiler", "codegenPreview"):
+        entry = manifest.get(top_key)
+        if entry is None:
+            continue
+        if not isinstance(entry, dict):
+            errors.append(f"playground-assets/manifest.json: {top_key} entry must be an object")
         else:
-            crel = compiler.get("wasm")
+            crel = entry.get("wasm")
             if not isinstance(crel, str) or not crel or crel.startswith("/"):
-                errors.append(f"manifest compiler: invalid relative path for 'wasm': {crel!r}")
+                errors.append(f"manifest {top_key}: invalid relative path for 'wasm': {crel!r}")
             else:
                 ctarget = (site_root / crel).resolve()
                 if not ctarget.is_relative_to(assets_dir):
-                    errors.append(f"manifest compiler: CWE-22 path outside playground-assets/: {crel}")
+                    errors.append(f"manifest {top_key}: CWE-22 path outside playground-assets/: {crel}")
                 elif not ctarget.is_file() or ctarget.stat().st_size == 0:
-                    errors.append(f"manifest compiler: missing or empty asset '{crel}'")
+                    errors.append(f"manifest {top_key}: missing or empty asset '{crel}'")
 
     presets = manifest.get("presets")
     if not isinstance(presets, list) or not presets:

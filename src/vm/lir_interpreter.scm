@@ -36,6 +36,12 @@
 (define *lir-vm-shadow-freed*     253) ; 0xFD: Freed heap allocation (UAF / double-free trap)
 (define *lir-vm-redzone-bytes*    16)  ; 16-byte pre/post redzone around each heap chunk
 
+;; Opt-in stdout capture sink for embedded/browser execution (Issue #1237).
+;; Defaults to #f so CLI and translation-validation behavior stays invariant.
+(define *lir-vm-stdout-sink* (cons #f '()))
+(define (set-lir-vm-stdout-sink! sink)
+  (set-car! *lir-vm-stdout-sink* sink))
+
 (define (lir-vm-u64 n)
   (if (or (lir-poison? n) (lir-ub? n))
       n
@@ -4501,13 +4507,36 @@
                                   (else (loop (+ mid 1) hi)))))))))
 
                       ((putchar)
-                       (let ((c (bitwise-and (vm-get-reg vm '%rdi) #xff)))
+                       (let ((c (bitwise-and (vm-get-reg vm '%rdi) #xff))
+                             (sink (car *lir-vm-stdout-sink*)))
+                         (if sink (sink (string (integer->char c))))
                          (vm-set-reg! vm '%rax c)))
 
-                      ((puts printf)
-                       (vm-set-reg! vm '%rax 0))
+                      ((puts)
+                       (let ((sink (car *lir-vm-stdout-sink*)))
+                         (if sink
+                             (let* ((addr (lir-vm-u64 (vm-get-reg vm '%rdi)))
+                                    (s (vm-libc-read-cstr-limit vm addr 65536)))
+                               (if (not (eq? (vm-status vm) 'trapped))
+                                   (begin
+                                     (sink (string-append s "\n"))
+                                     (vm-set-reg! vm '%rax 0))))
+                             (vm-set-reg! vm '%rax 0))))
+
+                      ((printf)
+                       (let ((sink (car *lir-vm-stdout-sink*)))
+                         (if sink
+                             (let* ((fmt (lir-vm-u64 (vm-get-reg vm '%rdi)))
+                                    (caller-rsp-out (- (vm-get-reg vm '%rsp) shift))
+                                    (formatted (vm-libc-format-to-string vm fmt #f 1 caller-rsp-out)))
+                               (if (not (eq? (vm-status vm) 'trapped))
+                                   (begin
+                                     (sink formatted)
+                                     (vm-set-reg! vm '%rax (string-length formatted)))))
+                             (vm-set-reg! vm '%rax 0))))
 
                       ((exit)
+                       (vm-set-reg! vm '%rax (lir-vm-s32 (vm-get-reg vm '%rdi)))
                        (vm-set-status! vm 'halted))
 
                       ;; IEEE 754 libm double-precision built-ins

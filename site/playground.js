@@ -16,6 +16,8 @@ const modeMenuItems = [
   document.getElementById("pg-mi-mode-scheme"),
   document.getElementById("pg-mi-mode-mini-rules"),
   document.getElementById("pg-mi-mode-discount"),
+  document.getElementById("pg-mi-mode-net"),
+  document.getElementById("pg-mi-mode-c99"),
 ];
 
 const examplesMenuPopup = document.getElementById("pg-menu-examples");
@@ -52,6 +54,7 @@ const miToggleRight = document.getElementById("pg-mi-toggle-right");
 const miViewItems = {
   output: document.getElementById("pg-mi-view-output"),
   wat: document.getElementById("pg-mi-view-wat"),
+  codegen: document.getElementById("pg-mi-view-codegen"),
   lir: document.getElementById("pg-mi-view-lir"),
   abi: document.getElementById("pg-mi-view-abi"),
   info: document.getElementById("pg-mi-view-info"),
@@ -125,6 +128,24 @@ const dcTierEl = document.getElementById("pg-dc-tier");
 const dcAmountEl = document.getElementById("pg-dc-amount");
 const dcPayloadEl = document.getElementById("pg-dc-payload");
 
+const inputNetWrap = document.getElementById("pg-input-net");
+const netProtoEl = document.getElementById("pg-net-proto");
+const netMethodWrap = document.getElementById("pg-net-method-wrap");
+const netMethodEl = document.getElementById("pg-net-method");
+const netPathWrap = document.getElementById("pg-net-path-wrap");
+const netPathEl = document.getElementById("pg-net-path");
+const netBodyEl = document.getElementById("pg-net-body");
+const netResultWrap = document.getElementById("pg-net-result-wrap");
+const netResultTitleEl = document.getElementById("pg-net-result-title");
+const netStatusBadgeEl = document.getElementById("pg-net-status-badge");
+const netWirePre = document.getElementById("pg-net-wire");
+const netPreviewWrap = document.getElementById("pg-net-preview-wrap");
+const netPreviewLabelEl = document.getElementById("pg-net-preview-label");
+const netPreviewUrlEl = document.getElementById("pg-net-preview-url");
+const netPreviewReloadBtn = document.getElementById("pg-net-preview-reload");
+const netPreviewStatusEl = document.getElementById("pg-net-preview-status");
+const netPreviewFrameEl = document.getElementById("pg-net-preview-frame");
+
 const rawInputWrap = document.getElementById("pg-raw-input-wrap");
 const rawInputSummaryEl = document.getElementById("pg-raw-input-summary");
 const inputField = document.getElementById("pg-input");
@@ -134,6 +155,7 @@ const rightPanelEl = document.getElementById("pg-right-panel");
 const tabBtns = {
   output: document.getElementById("pg-tab-output"),
   wat: document.getElementById("pg-tab-wat"),
+  codegen: document.getElementById("pg-tab-codegen"),
   lir: document.getElementById("pg-tab-lir"),
   abi: document.getElementById("pg-tab-abi"),
   info: document.getElementById("pg-tab-info"),
@@ -147,6 +169,9 @@ const tabBenchBtn = tabBtns.bench;
 const dirtyPill = document.getElementById("pg-dirty-pill");
 const progressBanner = document.getElementById("pg-progress-banner");
 const compileNoticeEl = document.getElementById("pg-compile-notice");
+const compileNoticeTextEl = document.getElementById("pg-compile-notice-text");
+const compileCopyResBtn = document.getElementById("pg-compile-copy-res-btn");
+const compileBenchBtn = document.getElementById("pg-compile-bench-btn");
 const modeLabel = document.getElementById("pg-mode-label");
 const verdictBanner = document.getElementById("pg-verdict-banner");
 const stdoutPre = document.getElementById("pg-stdout");
@@ -174,6 +199,8 @@ const benchSummaryEl = document.getElementById("pg-bench-summary");
 const benchBarsWrap = document.getElementById("pg-bench-bars");
 const benchSizeLbl = document.getElementById("pg-bench-size-lbl");
 const benchTimeLbl = document.getElementById("pg-bench-time-lbl");
+const benchSpecSizeNameEl = document.getElementById("pg-bench-spec-size-name");
+const benchSpecTimeNameEl = document.getElementById("pg-bench-spec-time-name");
 const barSizeSpec = document.getElementById("pg-bar-size-spec");
 const barSizeGen = document.getElementById("pg-bar-size-gen");
 const valSizeSpec = document.getElementById("pg-val-size-spec");
@@ -184,9 +211,20 @@ const valTimeSpec = document.getElementById("pg-val-time-spec");
 const valTimeGen = document.getElementById("pg-val-time-gen");
 
 const guideWatEl = document.getElementById("pg-guide-wat");
+const guideCodegenEl = document.getElementById("pg-guide-codegen");
 const guideLirEl = document.getElementById("pg-guide-lir");
 const guideAbiEl = document.getElementById("pg-guide-abi");
 const guideInfoEl = document.getElementById("pg-guide-info");
+
+const codegenTargetSelect = document.getElementById("pg-codegen-target");
+const codegenRunBtn = document.getElementById("pg-codegen-run");
+const codegenFuncSelect = document.getElementById("pg-codegen-func-select");
+const codegenFilterInput = document.getElementById("pg-codegen-filter");
+const codegenToggleFullBtn = document.getElementById("pg-codegen-toggle-full");
+const copyCodegenBtn = document.getElementById("pg-copy-codegen");
+const dlCodegenLink = document.getElementById("pg-dl-codegen");
+const codegenMeta = document.getElementById("pg-codegen-meta");
+const codegenPre = document.getElementById("pg-preview-codegen");
 
 const watFuncSelect = document.getElementById("pg-wat-func-select");
 const watFilterInput = document.getElementById("pg-wat-filter");
@@ -220,6 +258,10 @@ const I18N = {
     dirtyPill: "未実行",
     runBtn: "実行",
     compileBtn: "Wasm 生成",
+    compileBtnCogen: "特化 Wasm 生成",
+    compileCopyRes: "残余 Scheme コピー",
+    compileCopyResDone: "コピー済",
+    compileBenchJump: "速度比較",
     cancelBtn: "中止",
     menus: {
       mode: "モード",
@@ -233,6 +275,8 @@ const I18N = {
       modeScheme: "Scheme (R7RS VM)",
       modeMiniRules: "Rule DSL (PEG)",
       modeDiscount: "0-import ライブラリ",
+      modeNet: "TCP / HTTP サーバ",
+      modeC99: "C99 コンパイラ (LIR VM)",
       restoreCanonical: "標準ルールに戻す",
       copySource: "ソースをコピー",
       reset: "初期状態にリセット",
@@ -251,6 +295,7 @@ const I18N = {
       toggleRight: "右パネルを表示",
       viewOutput: "実行結果",
       viewWat: "WAT",
+      viewCodegen: "ASM / C",
       viewLir: "LIR",
       viewAbi: "C / JS",
       viewInfo: "概要",
@@ -265,10 +310,17 @@ const I18N = {
     ariaOpenRight: "右パネルを開く",
     ariaCopySource: "ソースコードをコピー",
     compileNotice: (sz) => `Wasm 生成完了 (${sz}) — WAT タブで確認・保存できます。`,
+    compileNoticeCogen: (sz, ms, kept, elim) => {
+      const keptTxt = kept.length > 0 ? kept.join(", ") : "0 (定数畳み込み)";
+      const elimTxt = elim.length > 0 ? elim.join(", ") : "なし";
+      return `特化 Wasm 生成完了 (${sz}, ${ms} ms) — 残存引数: ${keptTxt} / 消去: ${elimTxt}`;
+    },
     modeLabelsShort: {
       scheme: "Scheme",
       mini_rules: "Rule DSL",
       discount: "0-import",
+      net: "TCP/HTTP",
+      c99: "C99",
     },
     snippetCategories: {
       basics: "基本",
@@ -321,6 +373,8 @@ const I18N = {
     parensMismatch: (got, exp, ln) => `不一致 '${got}' (Ln ${ln})`,
     engineLabels: {
       "wasm-js": "VM (R7RS)",
+      "net-vm": "Net VM (ループバック)",
+      "c99-vm": "C99 LIR VM",
       specialized: (sz) => (sz ? `専用 Wasm (${sz})` : "専用 Wasm"),
       live: (sz) => (sz ? `汎用評価器 (${sz})` : "汎用評価器"),
       compiled: "ライブ生成 Wasm32",
@@ -349,10 +403,17 @@ const I18N = {
       watVm: (sz) => `VM 本体 (${sz}) の構造サマリー。Wasm 生成でコード専用 WAT に置き換わります。`,
       watLive: (sz) => `ライブ生成 Wasm (${sz}) の WAT テキストです。`,
       watPreset: (sz) => `Wasm のテキスト表現 (${sz}) です。`,
+      codegen: (sz) => `遅延ロード専用モジュール (${sz || "~6.4 MB"}) で x86-64 / AArch64 アセンブリと Portable C99 をインメモリ生成します。`,
       lir: "最適化・特化後の中間表現 (LIR) や PEG 文法を表示します。",
       abi: "自動生成 C99 ヘッダと最小 JS 呼び出し例です。",
       info: "バイナリサイズ・外部依存・公開関数の概要です。",
     },
+    codegenRunBtn: "生成",
+    codegenGenerating: "コード生成中...",
+    codegenIdle: "「生成」を押すかターゲットを選ぶと x86-64 / AArch64 / C99 コードを生成します。",
+    codegenMetaSummary: (target, bytes, ms, truncated) =>
+      `${target} — ${formatBytes(bytes)}${ms !== null ? ` · ${ms} ms` : ""}${truncated ? " (256 KiB で省略)" : ""}`,
+    codegenDlLabel: (ext) => `${ext} ↓`,
     tips: {
       runBtn: "ブラウザ内 VM で即時実行します (Ctrl/⌘+Enter)。",
       compileBtn: "内蔵コンパイラで Wasm32 を生成します (初回約 8.9 MB)。",
@@ -370,6 +431,7 @@ const I18N = {
       timeoutInput: "Worker 強制停止までの時間 (500〜10,000 ms)。",
       tabOutput: "標準出力・戻り値・エラーを表示します。",
       tabWat: "Wasm のテキスト形式 (WAT) を確認・保存します。",
+      tabCodegen: "遅延ロード Wasm で x86-64 / AArch64 / Portable C99 生成コードを表示します。",
       tabLir: "最適化後の中間表現 (LIR) を表示します。",
       tabAbi: "C / JavaScript からの呼び出し例を表示します。",
       tabInfo: "サイズ・外部依存・公開関数の概要です。",
@@ -384,6 +446,7 @@ const I18N = {
     benchTimeLbl: "実行時間比較（短いほど高速）",
     benchHint: "同じルールを汎用評価器と事前特化 Wasm で比較します。",
     benchRunning: "計測中...",
+    benchSpecCompiling: "編集ルールをライブ特化中...",
     benchSummary: (iters, sizeRatio, speedup) =>
       `${iters.toLocaleString()} 回: サイズ ${sizeRatio}× 小型化 · 速度 ${speedup}× 高速化`,
     benchParityPass: "判定一致 PASS",
@@ -415,6 +478,8 @@ const I18N = {
         { id: "library", label: "モジュール", cat: "lang" },
         { id: "tower", label: "多倍長整数・分数", cat: "lang" },
         { id: "guard", label: "例外・多値", cat: "lang" },
+        { id: "vm-json-regex", label: "JSON・正規表現 (VM)", cat: "lang" },
+        { id: "vm-srfi-pure", label: "SRFI データ・書式・乱数 (VM)", cat: "lang" },
         { id: "loop-fuel", label: "無限ループ (Fuel)", cat: "sandbox" },
         { id: "loop-timeout", label: "無限ループ (Timeout)", cat: "sandbox" },
       ],
@@ -422,12 +487,28 @@ const I18N = {
         { id: "mr-alert", label: "ALERT (503 / 250ms)" },
         { id: "mr-drop", label: "DROP (SSH 22 外部)" },
         { id: "mr-allow", label: "ALLOW (200 / 10ms)" },
+        { id: "mr-constfold", label: "定数畳み込み (0引数特化)" },
+        { id: "mr-custom-sla", label: "SLA ルール (2引数消去)" },
         { id: "mr-live", label: "ルール改変" },
       ],
       discount: [
         { id: "dc-gold", label: "Gold (tier=2, 1000)" },
         { id: "dc-silver", label: "Silver (tier=1, 1000)" },
         { id: "dc-regular", label: "Regular (tier=0, 1000)" },
+      ],
+      net: [
+        { id: "net-http-minimal", label: "Minimal HTTP/1.1 (/json)" },
+        { id: "net-http-health", label: "HTTP /health" },
+        { id: "net-http-html", label: "HTML Live Preview (/page)" },
+        { id: "net-http-bad", label: "HTTP 400 Test" },
+        { id: "net-tcp-echo", label: "TCP Echo Server" },
+      ],
+      c99: [
+        { id: "c99-hello", label: "Hello + fib(10) (printf/puts)" },
+        { id: "c99-struct-ptr", label: "構造体・malloc・qsort" },
+        { id: "c99-math-float", label: "浮動小数点 (<math.h>)" },
+        { id: "c99-bounds-trap", label: "UAF 安全トラップ (Shadow Memory)" },
+        { id: "c99-fuel-loop", label: "無限ループ (Fuel 隔離)" },
       ],
     },
   },
@@ -440,6 +521,10 @@ const I18N = {
     dirtyPill: "Edited",
     runBtn: "Run",
     compileBtn: "Compile Wasm",
+    compileBtnCogen: "Specialize Wasm",
+    compileCopyRes: "Copy Residual",
+    compileCopyResDone: "Copied",
+    compileBenchJump: "Benchmark",
     cancelBtn: "Cancel",
     menus: {
       mode: "Mode",
@@ -453,6 +538,8 @@ const I18N = {
       modeScheme: "Scheme (R7RS VM)",
       modeMiniRules: "Rule DSL (PEG)",
       modeDiscount: "0-import Library",
+      modeNet: "TCP / HTTP Server",
+      modeC99: "C99 Compiler (LIR VM)",
       restoreCanonical: "Restore default rule",
       copySource: "Copy source",
       reset: "Reset to default",
@@ -471,6 +558,7 @@ const I18N = {
       toggleRight: "Show right panel",
       viewOutput: "Output",
       viewWat: "WAT",
+      viewCodegen: "ASM / C",
       viewLir: "LIR",
       viewAbi: "C / JS",
       viewInfo: "Info",
@@ -485,10 +573,17 @@ const I18N = {
     ariaOpenRight: "Open right panel",
     ariaCopySource: "Copy source code",
     compileNotice: (sz) => `Compiled Wasm (${sz}) — inspect or download in the WAT tab.`,
+    compileNoticeCogen: (sz, ms, kept, elim) => {
+      const keptTxt = kept.length > 0 ? kept.join(", ") : "0 (constant folded)";
+      const elimTxt = elim.length > 0 ? elim.join(", ") : "none";
+      return `Specialized Wasm (${sz}, ${ms} ms) — Active args: ${keptTxt} / Eliminated: ${elimTxt}`;
+    },
     modeLabelsShort: {
       scheme: "Scheme",
       mini_rules: "Rule DSL",
       discount: "0-import",
+      net: "TCP/HTTP",
+      c99: "C99",
     },
     snippetCategories: {
       basics: "Basics",
@@ -541,6 +636,8 @@ const I18N = {
     parensMismatch: (got, exp, ln) => `Mismatch '${got}' (Ln ${ln})`,
     engineLabels: {
       "wasm-js": "VM (R7RS)",
+      "net-vm": "Net VM (Loopback)",
+      "c99-vm": "C99 LIR VM",
       specialized: (sz) => (sz ? `Specialized (${sz})` : "Specialized Wasm"),
       live: (sz) => (sz ? `Generic (${sz})` : "Generic Evaluator"),
       compiled: "Live Wasm32",
@@ -569,10 +666,17 @@ const I18N = {
       watVm: (sz) => `VM runtime summary (${sz}). Click Compile Wasm to inspect your own WAT.`,
       watLive: (sz) => `WAT text for your live-compiled Wasm (${sz}).`,
       watPreset: (sz) => `Human-readable Wasm text (${sz}).`,
+      codegen: (sz) => `Lazy-loaded preview engine (${sz || "~6.4 MB"}) generates x86-64 / AArch64 assembly and Portable C99 in-memory.`,
       lir: "Lowered/specialized IR (LIR) and PEG grammar.",
       abi: "Auto-generated C99 header and minimal JS host example.",
       info: "Binary size, external imports, and exported functions.",
     },
+    codegenRunBtn: "Generate",
+    codegenGenerating: "Generating code...",
+    codegenIdle: "Select a target or click Generate to preview x86-64 / AArch64 / C99 output.",
+    codegenMetaSummary: (target, bytes, ms, truncated) =>
+      `${target} — ${formatBytes(bytes)}${ms !== null ? ` · ${ms} ms` : ""}${truncated ? " (truncated at 256 KiB)" : ""}`,
+    codegenDlLabel: (ext) => `${ext} ↓`,
     tips: {
       runBtn: "Run immediately in browser VM (Ctrl/⌘+Enter).",
       compileBtn: "Compile to Wasm32 in-browser (~8.9 MB first load).",
@@ -590,6 +694,7 @@ const I18N = {
       timeoutInput: "Worker stop timeout in ms (500–10,000).",
       tabOutput: "Show stdout, return value, and errors.",
       tabWat: "Inspect and download WAT text.",
+      tabCodegen: "Preview x86-64 / AArch64 / Portable C99 output via lazy-loaded Wasm.",
       tabLir: "Inspect lowered IR (LIR).",
       tabAbi: "Show C / JavaScript host call examples.",
       tabInfo: "Summary of size, imports, and exports.",
@@ -604,6 +709,7 @@ const I18N = {
     benchTimeLbl: "Execution Time (shorter is faster)",
     benchHint: "Compare generic evaluator vs pre-specialized Wasm on the same rule.",
     benchRunning: "Measuring...",
+    benchSpecCompiling: "Specializing edited rule live...",
     benchSummary: (iters, sizeRatio, speedup) =>
       `${iters.toLocaleString()} evals: ${sizeRatio}× smaller · ${speedup}× faster`,
     benchParityPass: "Parity PASS",
@@ -635,6 +741,8 @@ const I18N = {
         { id: "library", label: "Module", cat: "lang" },
         { id: "tower", label: "Bignum & Rational", cat: "lang" },
         { id: "guard", label: "Exceptions & Multi-Value", cat: "lang" },
+        { id: "vm-json-regex", label: "JSON & Regex (VM)", cat: "lang" },
+        { id: "vm-srfi-pure", label: "SRFI Data, Show & Random (VM)", cat: "lang" },
         { id: "loop-fuel", label: "Infinite Loop (Fuel)", cat: "sandbox" },
         { id: "loop-timeout", label: "Infinite Loop (Timeout)", cat: "sandbox" },
       ],
@@ -642,12 +750,28 @@ const I18N = {
         { id: "mr-alert", label: "ALERT (503 / 250ms)" },
         { id: "mr-drop", label: "DROP (SSH 22 ext)" },
         { id: "mr-allow", label: "ALLOW (200 / 10ms)" },
+        { id: "mr-constfold", label: "Constant Fold (0-arg)" },
+        { id: "mr-custom-sla", label: "Custom SLA (2 args elim)" },
         { id: "mr-live", label: "Live Edited Rule" },
       ],
       discount: [
         { id: "dc-gold", label: "Gold (tier=2, 1000)" },
         { id: "dc-silver", label: "Silver (tier=1, 1000)" },
         { id: "dc-regular", label: "Regular (tier=0, 1000)" },
+      ],
+      net: [
+        { id: "net-http-minimal", label: "Minimal HTTP/1.1 (/json)" },
+        { id: "net-http-health", label: "HTTP /health" },
+        { id: "net-http-html", label: "HTML Live Preview (/page)" },
+        { id: "net-http-bad", label: "HTTP 400 Test" },
+        { id: "net-tcp-echo", label: "TCP Echo Server" },
+      ],
+      c99: [
+        { id: "c99-hello", label: "Hello + fib(10) (printf/puts)" },
+        { id: "c99-struct-ptr", label: "Structs, malloc & qsort" },
+        { id: "c99-math-float", label: "Floating-Point (<math.h>)" },
+        { id: "c99-bounds-trap", label: "UAF Safety Trap (Shadow Memory)" },
+        { id: "c99-fuel-loop", label: "Infinite Loop (Fuel Limit)" },
       ],
     },
   },
@@ -661,6 +785,7 @@ const SHARE_MAX_SOURCE = 8192;
 const SHARE_MAX_INPUT = 1024;
 const SHARE_MAX_FUEL = 100000;
 const HIGHLIGHT_MAX_CHARS = 32768;
+const MINI_RULES_ALL_FIELDS = ["status", "latency", "port", "is_external"];
 const isMacOs = /Mac|iPhone|iPad|iPod/i.test((navigator.platform || navigator.userAgent || ""));
 
 let manifest = null;
@@ -681,7 +806,8 @@ let lastImportCount = null;
 let lastVerdict = null;
 let lastBenchResult = null;
 let lastShareNoticeKey = "";
-let lastCompileNoticeBytes = null;
+let lastCompileNoticeMeta = null;
+let lastResidualScheme = "";
 let currentWatRelPath = "";
 let currentWatLines = [];
 let currentWatFuncs = [];
@@ -731,7 +857,12 @@ function isMiniRulesCanonical(preset) {
 function computeEngineKind(preset) {
   if (!preset) return "wasm-js";
   if (preset.id === "discount") return "zero-import";
-  if (preset.id === "mini_rules") return isMiniRulesCanonical(preset) ? "specialized" : "live";
+  if (preset.id === "net") return "net-vm";
+  if (preset.id === "c99") return "c99-vm";
+  if (preset.id === "mini_rules") {
+    if (lastLiveCogen && lastLiveCogen.source === sourceArea.value) return "compiled";
+    return isMiniRulesCanonical(preset) ? "specialized" : "live";
+  }
   return "wasm-js";
 }
 
@@ -808,6 +939,16 @@ function showShareNotice(key) {
   }
 }
 
+const CODEGEN_CACHE_MAX = 8;
+const codegenPreviewCache = new Map();
+let currentCodegenLines = [];
+let currentCodegenFuncs = [];
+let currentCodegenTarget = "x86-64";
+let currentCodegenCacheKey = "";
+let codegenShowFull = false;
+let codegenBlobUrl = null;
+let lastCodegenMeta = null;
+
 function revokeLiveBlobUrls() {
   if (liveWasmBlobUrl) {
     URL.revokeObjectURL(liveWasmBlobUrl);
@@ -816,6 +957,10 @@ function revokeLiveBlobUrls() {
   if (liveWatBlobUrl) {
     URL.revokeObjectURL(liveWatBlobUrl);
     liveWatBlobUrl = null;
+  }
+  if (codegenBlobUrl) {
+    URL.revokeObjectURL(codegenBlobUrl);
+    codegenBlobUrl = null;
   }
 }
 
@@ -873,6 +1018,7 @@ function setRunning(running, statusKey) {
   isRunningNow = Boolean(running);
   runBtn.disabled = isRunningNow;
   compileBtn.disabled = isRunningNow || Boolean(getCurrentPreset() && getCurrentPreset().readOnlySource);
+  if (codegenRunBtn) codegenRunBtn.disabled = isRunningNow;
   if (cancelBtn) cancelBtn.disabled = !isRunningNow;
   if (topProgressEl) topProgressEl.setAttribute("data-active", isRunningNow ? "true" : "false");
   syncMenuChecks();
@@ -1304,6 +1450,120 @@ function clearPendingTimer() {
   }
 }
 
+const swPending = new Map();
+let swReady = false;
+let swInitAttempted = false;
+let swWorker = null;
+
+function ensureSwWorker() {
+  if (!swWorker) {
+    swWorker = new Worker("./playground-worker.js", { type: "module" });
+    swWorker.addEventListener("message", (event) => {
+      const msg = event.data || {};
+      if (msg.type === "progress") return;
+      const resolver = swPending.get(msg.id);
+      if (resolver) {
+        swPending.delete(msg.id);
+        resolver(msg);
+      }
+    });
+  }
+  return swWorker;
+}
+
+function handleSwVirtualHttp(event) {
+  const data = event.data || {};
+  if (data.type !== "virtual-http-request" || !event.ports || !event.ports[0]) {
+    return;
+  }
+  const port = event.ports[0];
+  const reqId = nextReqId;
+  nextReqId += 1;
+  const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 500000);
+  const w = ensureSwWorker();
+  const timer = window.setTimeout(() => {
+    if (swPending.has(reqId)) {
+      swPending.delete(reqId);
+      port.postMessage({ status: 504, headers: [{ name: "content-type", value: "text/plain; charset=utf-8" }], bodyBytes: "Timed out" });
+    }
+  }, 2800);
+  swPending.set(reqId, (reply) => {
+    window.clearTimeout(timer);
+    if (!reply || !reply.ok || !Array.isArray(reply.exchanges) || reply.exchanges.length === 0) {
+      port.postMessage({
+        status: 502,
+        headers: [{ name: "content-type", value: "text/plain; charset=utf-8" }],
+        bodyBytes: (reply && reply.error) ? reply.error : "Bad Gateway",
+      });
+      return;
+    }
+    const ex = reply.exchanges[0];
+    const parsed = ex.parsed || { statusCode: 200, headers: [] };
+    port.postMessage({
+      status: parsed.statusCode > 0 ? parsed.statusCode : 200,
+      headers: parsed.headers || [],
+      bodyBytes: ex.bodyBytes || new Uint8Array(0),
+    });
+  });
+  w.postMessage({
+    id: reqId,
+    type: "sw-http",
+    source: sourceArea.value,
+    netMethod: data.method || "GET",
+    netPath: data.path || "/",
+    netBody: data.body || "",
+    fuelLimit: fuel,
+  });
+}
+
+function updateNetPreviewFallbackText() {
+  if (!netPreviewStatusEl) return;
+  const isEn = getLang() === "en";
+  if (swReady) {
+    netPreviewStatusEl.textContent = isEn ? "SW active (sandbox)" : "SW 有効 (sandbox)";
+  } else {
+    netPreviewStatusEl.textContent = isEn ? "Fallback: wire trace only (SW unavailable)" : "フォールバック: ワイヤトレースのみ (SW 非対応)";
+  }
+}
+
+function ensureNetServiceWorker() {
+  if (swInitAttempted) {
+    updateNetPreviewFallbackText();
+    return;
+  }
+  swInitAttempted = true;
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) {
+    swReady = false;
+    updateNetPreviewFallbackText();
+    return;
+  }
+  navigator.serviceWorker.addEventListener("message", handleSwVirtualHttp);
+  navigator.serviceWorker.register("./playground-sw.js").then(
+    () => {
+      swReady = true;
+      updateNetPreviewFallbackText();
+    },
+    () => {
+      swReady = false;
+      updateNetPreviewFallbackText();
+    }
+  );
+}
+
+function loadNetPreviewFrame(rawPath) {
+  if (!netPreviewFrameEl || !netPreviewUrlEl) return;
+  const clean = (rawPath || "/").trim();
+  const rel = clean.startsWith("/") ? clean.slice(1) : clean;
+  netPreviewUrlEl.value = `/${rel}`;
+  if (swReady) {
+    netPreviewFrameEl.hidden = false;
+    netPreviewFrameEl.setAttribute("src", `./__virtual-http__/${rel}`);
+  } else {
+    netPreviewFrameEl.hidden = true;
+  }
+  updateNetPreviewFallbackText();
+}
+
 function spawnWorker() {
   if (worker) worker.terminate();
   worker = new Worker("./playground-worker.js", { type: "module" });
@@ -1324,6 +1584,10 @@ function spawnWorker() {
     }
     if (msg.type === "compile") {
       renderCompileResponse(msg);
+      return;
+    }
+    if (msg.type === "codegen-preview") {
+      renderCodegenResponse(msg);
       return;
     }
     renderResponse(msg);
@@ -1589,6 +1853,11 @@ function updateMiniRulesEngineState(preset) {
   }
   const canonical = isMiniRulesCanonical(preset);
   restoreCanonicalBtn.hidden = canonical;
+  if (lastLiveCogen && lastLiveCogen.source === sourceArea.value) {
+    setEnginePill("compiled");
+    setMetrics(lastLiveCogen.bytes, undefined);
+    return;
+  }
   setEnginePill(canonical ? "specialized" : "live");
   updateDownloadLinks(preset);
   setMetrics(canonical ? preset.wasmBytes : preset.runnerWasmBytes, undefined);
@@ -2020,8 +2289,11 @@ function renderResponse(msg) {
   stdoutPre.textContent = msg.stdout || "";
   if (fallbackWrap) fallbackWrap.hidden = true;
   if (errorActionsWrap) errorActionsWrap.hidden = true;
-  lastCompileNoticeBytes = null;
-  if (compileNoticeEl) compileNoticeEl.hidden = true;
+  if (msg.engineKind !== "compiled") {
+    lastCompileNoticeMeta = null;
+    lastResidualScheme = "";
+    renderCompileNotice();
+  }
   setSourceDirty(false);
   if (msg.ok) {
     setStatus("ok", "ok");
@@ -2032,14 +2304,53 @@ function renderResponse(msg) {
     resultPre.setAttribute("data-state", "error");
     const errText = msg.error || msg.stderr || "Execution failed";
     resultPre.textContent = errText;
-    if (errorActionsWrap && errorRecoverNoteEl && recoverFuelBtn && /fuel limit exceeded/i.test(errText)) {
+    if (errorActionsWrap && errorRecoverNoteEl && recoverFuelBtn && /fuel limit exceeded|out-of-fuel/i.test(errText)) {
       errorRecoverNoteEl.textContent = t().fuelRecoverNote;
       recoverFuelBtn.textContent = t().fuelRecoverBtn;
       errorActionsWrap.hidden = false;
     }
   }
+  if (typeof msg.lir === "string" && msg.lir.length > 0 && lirPre) {
+    lirPre.textContent = msg.lir;
+  }
   renderVerdictBanner(msg.verdict || null);
   renderBoundsTable(msg.checks || null);
+  if (netResultWrap && netWirePre && netStatusBadgeEl) {
+    if (Array.isArray(msg.exchanges) && msg.exchanges.length > 0) {
+      const ex = msg.exchanges[0];
+      netResultWrap.hidden = false;
+      if (netResultTitleEl) {
+        netResultTitleEl.textContent = getLang() === "en" ? "Virtual Loopback Wire Trace" : "仮想ループバック送受信トレース";
+      }
+      if (ex.parsed && ex.parsed.statusCode > 0) {
+        netStatusBadgeEl.hidden = false;
+        netStatusBadgeEl.setAttribute("data-pass", String(ex.parsed.statusCode < 400));
+        netStatusBadgeEl.textContent = ex.parsed.statusLine;
+      } else {
+        netStatusBadgeEl.hidden = true;
+      }
+      netWirePre.textContent = `>>> REQUEST (${ex.reqText.length} B)\n${ex.reqText}\n\n<<< RESPONSE (${ex.resText.length} B)\n${ex.resText}`;
+      if (netPreviewWrap) {
+        if (msg.netProto === "http") {
+          netPreviewWrap.hidden = false;
+          if (netPreviewLabelEl) {
+            netPreviewLabelEl.textContent = getLang() === "en" ? "Live Preview (SW)" : "ライブプレビュー (SW)";
+          }
+          if (netPreviewReloadBtn) {
+            netPreviewReloadBtn.textContent = getLang() === "en" ? "Reload" : "再読込";
+          }
+          loadNetPreviewFrame(netPathEl ? netPathEl.value : "/");
+        } else {
+          netPreviewWrap.hidden = true;
+        }
+      }
+    } else {
+      netResultWrap.hidden = true;
+      if (netPreviewWrap) netPreviewWrap.hidden = true;
+      netWirePre.textContent = "";
+      netStatusBadgeEl.hidden = true;
+    }
+  }
   if (Array.isArray(msg.imports) && Array.isArray(msg.exports)) {
     infoPre.textContent = [
       `Mode: ${msg.mode || ""}`,
@@ -2061,6 +2372,131 @@ function renderResponse(msg) {
   }
 }
 
+function renderCompileNotice() {
+  if (!compileNoticeEl) return;
+  const dict = t();
+  if (!lastCompileNoticeMeta) {
+    compileNoticeEl.hidden = true;
+    if (compileNoticeTextEl) compileNoticeTextEl.textContent = "";
+    if (compileCopyResBtn) compileCopyResBtn.hidden = true;
+    if (compileBenchBtn) compileBenchBtn.hidden = true;
+    return;
+  }
+  const sz = formatBytes(lastCompileNoticeMeta.wasmBytes);
+  if (lastCompileNoticeMeta.kind === "cogen") {
+    if (compileNoticeTextEl) {
+      compileNoticeTextEl.textContent = dict.compileNoticeCogen(
+        sz,
+        lastCompileNoticeMeta.compileMs,
+        lastCompileNoticeMeta.keptFields,
+        lastCompileNoticeMeta.elimFields
+      );
+    }
+    if (compileCopyResBtn) {
+      compileCopyResBtn.textContent = dict.compileCopyRes;
+      compileCopyResBtn.hidden = !lastResidualScheme;
+    }
+    if (compileBenchBtn) {
+      compileBenchBtn.textContent = dict.compileBenchJump;
+      compileBenchBtn.hidden = false;
+    }
+  } else {
+    if (compileNoticeTextEl) {
+      compileNoticeTextEl.textContent = dict.compileNotice(sz);
+    }
+    if (compileCopyResBtn) compileCopyResBtn.hidden = true;
+    if (compileBenchBtn) compileBenchBtn.hidden = true;
+  }
+  compileNoticeEl.hidden = false;
+}
+
+function clearLiveCogenState() {
+  lastLiveCogen = null;
+  lastCompileNoticeMeta = null;
+  lastResidualScheme = "";
+  renderCompileNotice();
+}
+
+function syncLiveCompileArtifacts(msg, preset, ruleSource) {
+  const isCogen = Boolean(preset && preset.id === "mini_rules");
+  const rawFields = Array.isArray(msg.fields) ? msg.fields : [];
+  const keptFields = isCogen
+    ? rawFields.filter((f) => MINI_RULES_ALL_FIELDS.includes(f))
+    : [];
+  const elimFields = isCogen
+    ? MINI_RULES_ALL_FIELDS.filter((f) => !keptFields.includes(f))
+    : [];
+
+  lastResidualScheme = msg.residual || "";
+  lastCompileNoticeMeta = {
+    kind: isCogen ? "cogen" : "scheme",
+    wasmBytes: msg.wasmBytes,
+    compileMs: msg.compileMs,
+    keptFields,
+    elimFields,
+  };
+  renderCompileNotice();
+
+  currentWatRelPath = "__live_compiled__";
+  currentWatLines = (msg.wat || "").split("\n");
+  currentWatFuncs = parseWatFunctions(currentWatLines);
+  watShowFull = false;
+  watToggleFullBtn.textContent = t().watShowFull;
+  populateWatFuncSelect();
+  renderWatView();
+  updateWatGuide(true, msg.wasmBytes);
+
+  const lirBody = msg.lir || "";
+  if (msg.residual) {
+    const keptText = keptFields.length > 0 ? keptFields.join(", ") : "(none — constant folded)";
+    const elimText = elimFields.length > 0 ? elimFields.join(", ") : "(none)";
+    const header = isCogen
+      ? `=== Specialization Summary ===\nSpecialized fields (${keptFields.length}): ${keptText}\nEliminated fields (${elimFields.length}): ${elimText}\n\n`
+      : "";
+    lirPre.textContent = `${header}=== Residual Scheme ===\n${msg.residual}\n\n=== Lowered LIR ===\n${lirBody}`;
+  } else {
+    lirPre.textContent = lirBody;
+  }
+
+  setLiveDownloadLinks(msg.wasmBase64, msg.wat, isCogen ? "mini_rules_live" : "compiled");
+
+  if (isCogen) {
+    lastLiveCogen = {
+      source: ruleSource,
+      wasmBase64: msg.wasmBase64,
+      fields: keptFields,
+      bytes: msg.wasmBytes,
+    };
+  }
+
+  const importsList = Array.isArray(msg.imports) ? msg.imports : [];
+  const exportsList = Array.isArray(msg.exports) ? msg.exports : [];
+  infoPre.textContent = [
+    `Mode: ${msg.mode || ""}`,
+    `Compile: ${msg.compileMs} ms | Run: ${msg.runMs} ms`,
+    `Wasm: ${formatBytes(msg.wasmBytes)}`,
+    ...(isCogen
+      ? [
+        `Specialized fields: ${keptFields.length > 0 ? keptFields.join(", ") : "(none — constant folded)"}`,
+        `Eliminated fields: ${elimFields.length > 0 ? elimFields.join(", ") : "(none)"}`,
+      ]
+      : []),
+    "",
+    `Imports (${importsList.length}):`,
+    ...(importsList.length > 0 ? importsList.map((i) => `  - ${i.module}.${i.name} (${i.kind})`) : ["  (none — 0-import)"]),
+    "",
+    `Exports (${exportsList.length}):`,
+    ...exportsList.map((e) => `  - ${e.name} (${e.kind})`),
+  ].join("\n");
+  renderInfoSummary({
+    mode: msg.mode || "",
+    bytes: msg.wasmBytes,
+    imports: importsList.length,
+    exports: exportsList.length,
+    sandbox: "Live Wasm32",
+  });
+}
+
 function renderCompileResponse(msg) {
   const preset = getCurrentPreset();
   badgeElapsed.textContent = `${msg.compileMs + msg.runMs} ms`;
@@ -2079,60 +2515,10 @@ function renderCompileResponse(msg) {
     renderVerdictBanner(msg.verdict || null);
     renderBoundsTable(null);
 
-    lastCompileNoticeBytes = msg.wasmBytes;
-    if (compileNoticeEl) {
-      compileNoticeEl.textContent = t().compileNotice(formatBytes(msg.wasmBytes));
-      compileNoticeEl.hidden = false;
-    }
-
-    currentWatRelPath = "__live_compiled__";
-    currentWatLines = (msg.wat || "").split("\n");
-    currentWatFuncs = parseWatFunctions(currentWatLines);
-    watShowFull = false;
-    watToggleFullBtn.textContent = t().watShowFull;
-    populateWatFuncSelect();
-    renderWatView();
-    updateWatGuide(true, msg.wasmBytes);
-
-    const lirBody = msg.lir || "";
-    lirPre.textContent = msg.residual
-      ? `=== Residual Scheme ===\n${msg.residual}\n\n=== Lowered LIR ===\n${lirBody}`
-      : lirBody;
-
-    setLiveDownloadLinks(msg.wasmBase64, msg.wat, preset && preset.id === "mini_rules" ? "mini_rules_live" : "compiled");
-
-    if (preset && preset.id === "mini_rules") {
-      lastLiveCogen = {
-        source: sourceArea.value,
-        wasmBase64: msg.wasmBase64,
-        fields: Array.isArray(msg.fields) ? msg.fields : [],
-        bytes: msg.wasmBytes,
-      };
-    }
-
-    infoPre.textContent = [
-      `Mode: ${msg.mode || ""}`,
-      `Compile: ${msg.compileMs} ms | Run: ${msg.runMs} ms`,
-      `Wasm: ${formatBytes(msg.wasmBytes)}`,
-      "",
-      `Imports (${msg.imports.length}):`,
-      ...(msg.imports.length > 0 ? msg.imports.map((i) => `  - ${i.module}.${i.name} (${i.kind})`) : ["  (none — 0-import)"]),
-      "",
-      `Exports (${msg.exports.length}):`,
-      ...msg.exports.map((e) => `  - ${e.name} (${e.kind})`),
-    ].join("\n");
-    renderInfoSummary({
-      mode: msg.mode || "",
-      bytes: msg.wasmBytes,
-      imports: msg.imports.length,
-      exports: msg.exports.length,
-      sandbox: "Live Wasm32",
-    });
+    syncLiveCompileArtifacts(msg, preset, sourceArea.value);
     setSourceDirty(false);
   } else {
-    lastLiveCogen = null;
-    lastCompileNoticeBytes = null;
-    if (compileNoticeEl) compileNoticeEl.hidden = true;
+    clearLiveCogenState();
     if (errorActionsWrap) errorActionsWrap.hidden = true;
     setSourceDirty(false);
     setStatus("error", "error");
@@ -2193,6 +2579,18 @@ function renderBenchmarkResult(msg) {
   benchSummaryEl.textContent = dict.benchSummary(msg.iterations, msg.sizeRatio, msg.speedupRatio);
   benchBarsWrap.hidden = false;
 
+  if (benchSpecSizeNameEl) benchSpecSizeNameEl.textContent = msg.specialized.name;
+  if (benchSpecTimeNameEl) benchSpecTimeNameEl.textContent = msg.specialized.name;
+
+  if (msg.compiled && msg.compiled.ok && (!lastLiveCogen || lastLiveCogen.wasmBase64 !== msg.compiled.wasmBase64)) {
+    syncLiveCompileArtifacts(msg.compiled, getCurrentPreset(), msg.compiled.source || sourceArea.value);
+    setEnginePill("compiled");
+    setMetrics(
+      msg.compiled.wasmBytes,
+      Array.isArray(msg.compiled.imports) ? msg.compiled.imports.length : undefined
+    );
+  }
+
   const maxBytes = Math.max(1, msg.specialized.bytes, msg.generic.bytes);
   barSizeSpec.value = Math.max(2, Math.round((msg.specialized.bytes / maxBytes) * 100));
   barSizeGen.value = Math.max(2, Math.round((msg.generic.bytes / maxBytes) * 100));
@@ -2215,10 +2613,12 @@ function runTowerBenchmark() {
   nextReqId += 1;
   activeReqId = reqId;
   const iters = Math.min(20000, Math.max(100, parseInt(benchItersSelect.value, 10) || 2000));
-  const timeoutMs = 8000;
+  const hasCompiled = Boolean(lastLiveCogen && lastLiveCogen.source === sourceArea.value && lastLiveCogen.wasmBase64);
+  const needsAutoCompile = !isMiniRulesCanonical(preset) && !hasCompiled;
+  const timeoutMs = needsAutoCompile ? 20000 : 8000;
   setRunning(true);
   benchRunBtn.disabled = true;
-  benchSummaryEl.textContent = t().benchRunning;
+  benchSummaryEl.textContent = needsAutoCompile ? t().benchSpecCompiling : t().benchRunning;
 
   pendingTimer = window.setTimeout(() => {
     if (activeReqId !== reqId) return;
@@ -2230,11 +2630,16 @@ function runTowerBenchmark() {
     benchSummaryEl.textContent = `Benchmark timed out after ${timeoutMs} ms.`;
   }, timeoutMs);
 
-  const payload = { id: reqId, type: "benchmark", iterations: iters, input: inputField.value };
-  if (lastLiveCogen && lastLiveCogen.source === sourceArea.value && lastLiveCogen.wasmBase64) {
+  const payload = {
+    id: reqId,
+    type: "benchmark",
+    iterations: iters,
+    input: inputField.value,
+    source: sourceArea.value,
+  };
+  if (hasCompiled) {
     payload.compiledWasmBase64 = lastLiveCogen.wasmBase64;
     payload.compiledFields = lastLiveCogen.fields;
-    payload.source = lastLiveCogen.source;
   }
   worker.postMessage(payload);
 }
@@ -2292,10 +2697,227 @@ function decodeShareHash(rawHash, validPresetIds) {
 }
 
 /* --- Guides & Tour --- */
+function parseCodegenFunctions(lines, target) {
+  const funcs = [];
+  if (target === "c") {
+    const reC = /^(?:static\s+)?(?:uint64_t|int64_t|int32_t|void|double)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/;
+    for (let i = 0; i < lines.length; i += 1) {
+      const m = lines[i].match(reC);
+      if (m && !lines[i].trimEnd().endsWith(";")) {
+        funcs.push({ line: i + 1, label: `${m[1]} (Ln ${i + 1})` });
+      }
+    }
+    return funcs;
+  }
+  const reAsm = /^([A-Za-z_.$][A-Za-z0-9_.$]*):/;
+  const preferred = [];
+  const other = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = lines[i].match(reAsm);
+    if (!m) continue;
+    const sym = m[1];
+    if (sym.startsWith(".L")) continue;
+    const item = { line: i + 1, label: `${sym} (Ln ${i + 1})` };
+    if (/^(scheme_entry|proteus_fn_|mini_rules_|_start|main)/.test(sym)) {
+      preferred.push(item);
+    } else {
+      other.push(item);
+    }
+  }
+  return preferred.concat(other);
+}
+
+function populateCodegenFuncSelect() {
+  if (!codegenFuncSelect) return;
+  const prevVal = codegenFuncSelect.value;
+  codegenFuncSelect.textContent = "";
+  const allOpt = document.createElement("option");
+  allOpt.value = "";
+  allOpt.textContent = t().watAllOption;
+  codegenFuncSelect.appendChild(allOpt);
+  for (let i = 0; i < currentCodegenFuncs.length; i += 1) {
+    const fn = currentCodegenFuncs[i];
+    const opt = document.createElement("option");
+    opt.value = String(fn.line);
+    opt.textContent = fn.label;
+    codegenFuncSelect.appendChild(opt);
+  }
+  if (prevVal) codegenFuncSelect.value = prevVal;
+}
+
+function renderCodegenView() {
+  if (!codegenPre || !codegenMeta) return;
+  const dict = t();
+  const total = currentCodegenLines.length;
+  if (total === 0) {
+    codegenMeta.textContent = lastCodegenMeta && lastCodegenMeta.error ? lastCodegenMeta.error : "";
+    return;
+  }
+  const prefix = lastCodegenMeta
+    ? `${dict.codegenMetaSummary(lastCodegenMeta.target, lastCodegenMeta.totalBytes, lastCodegenMeta.compileMs, lastCodegenMeta.truncated)} · `
+    : "";
+  const query = codegenFilterInput ? (codegenFilterInput.value || "").trim().toLowerCase() : "";
+  if (query) {
+    const matches = [];
+    let matchedCount = 0;
+    for (let i = 0; i < total; i += 1) {
+      if (currentCodegenLines[i].toLowerCase().includes(query)) {
+        matchedCount += 1;
+        if (matches.length < WAT_FILTER_CAP) {
+          matches.push(`${String(i + 1).padStart(5, " ")}: ${currentCodegenLines[i]}`);
+        }
+      }
+    }
+    codegenPre.textContent = matches.join("\n") || "(no matching lines)";
+    codegenMeta.textContent = prefix + dict.watMetaFilter(matchedCount, matches.length, total, query);
+    return;
+  }
+  const selectedLine = codegenFuncSelect ? parseInt(codegenFuncSelect.value, 10) : 0;
+  if (Number.isFinite(selectedLine) && selectedLine > 0) {
+    const startIdx = Math.max(0, selectedLine - 1);
+    const endIdx = Math.min(total, startIdx + WAT_FUNC_WINDOW);
+    const fnObj = currentCodegenFuncs.find((f) => f.line === selectedLine);
+    codegenPre.textContent = currentCodegenLines.slice(startIdx, endIdx).join("\n");
+    codegenMeta.textContent = prefix + dict.watMetaFunc(startIdx + 1, endIdx, total, fnObj ? fnObj.label : `Ln ${selectedLine}`);
+    return;
+  }
+  if (codegenShowFull || total <= WAT_DEFAULT_WINDOW) {
+    codegenPre.textContent = currentCodegenLines.join("\n");
+    codegenMeta.textContent = prefix + dict.watMetaFull(total);
+  } else {
+    codegenPre.textContent = currentCodegenLines.slice(0, WAT_DEFAULT_WINDOW).join("\n");
+    codegenMeta.textContent = prefix + dict.watMetaWindow(WAT_DEFAULT_WINDOW, total);
+  }
+}
+
+function updateCodegenDownloadLink(target, text) {
+  if (!dlCodegenLink) return;
+  if (codegenBlobUrl) {
+    URL.revokeObjectURL(codegenBlobUrl);
+    codegenBlobUrl = null;
+  }
+  if (!text) {
+    dlCodegenLink.hidden = true;
+    dlCodegenLink.setAttribute("href", "#");
+    return;
+  }
+  const ext = target === "c" ? ".c" : ".s";
+  const safeTarget = target.replace(/[^a-z0-9]/gi, "_");
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  codegenBlobUrl = URL.createObjectURL(blob);
+  dlCodegenLink.setAttribute("href", codegenBlobUrl);
+  dlCodegenLink.setAttribute("download", `preview_${safeTarget}${ext}`);
+  dlCodegenLink.textContent = t().codegenDlLabel(ext);
+  dlCodegenLink.hidden = false;
+}
+
+function resetCodegenPreview(showIdle) {
+  currentCodegenLines = [];
+  currentCodegenFuncs = [];
+  currentCodegenCacheKey = "";
+  lastCodegenMeta = null;
+  codegenShowFull = false;
+  if (codegenFuncSelect) codegenFuncSelect.value = "";
+  if (codegenFilterInput) codegenFilterInput.value = "";
+  if (codegenToggleFullBtn) codegenToggleFullBtn.textContent = t().watShowFull;
+  populateCodegenFuncSelect();
+  updateCodegenDownloadLink(currentCodegenTarget, "");
+  if (codegenMeta) codegenMeta.textContent = "";
+  if (codegenPre) codegenPre.textContent = showIdle ? t().codegenIdle : "";
+}
+
+function applyCodegenSuccess(msg, cacheKey) {
+  currentCodegenTarget = msg.target;
+  currentCodegenCacheKey = cacheKey;
+  lastCodegenMeta = {
+    target: msg.target,
+    totalBytes: msg.totalBytes,
+    compileMs: msg.compileMs,
+    truncated: Boolean(msg.truncated),
+    error: "",
+  };
+  currentCodegenLines = (msg.text || "").split("\n");
+  currentCodegenFuncs = parseCodegenFunctions(currentCodegenLines, msg.target);
+  codegenShowFull = false;
+  if (codegenToggleFullBtn) codegenToggleFullBtn.textContent = t().watShowFull;
+  if (codegenFuncSelect) codegenFuncSelect.value = "";
+  populateCodegenFuncSelect();
+  renderCodegenView();
+  updateCodegenDownloadLink(msg.target, msg.text || "");
+  setStatus("ok", "ok");
+  badgeElapsed.textContent = `${msg.compileMs} ms`;
+}
+
+function renderCodegenResponse(msg) {
+  if (!msg.ok) {
+    setStatus("error", "error");
+    currentCodegenLines = [];
+    currentCodegenFuncs = [];
+    currentCodegenCacheKey = "";
+    lastCodegenMeta = { error: msg.error || "Codegen preview failed" };
+    populateCodegenFuncSelect();
+    updateCodegenDownloadLink(msg.target || currentCodegenTarget, "");
+    if (codegenMeta) codegenMeta.textContent = lastCodegenMeta.error;
+    if (codegenPre) codegenPre.textContent = lastCodegenMeta.error;
+    return;
+  }
+  const preset = getCurrentPreset();
+  const cacheKey = `${preset ? preset.id : "scheme"}|${msg.target}|${sourceArea.value}`;
+  if (codegenPreviewCache.size >= CODEGEN_CACHE_MAX) {
+    const oldest = codegenPreviewCache.keys().next().value;
+    if (oldest !== undefined) codegenPreviewCache.delete(oldest);
+  }
+  codegenPreviewCache.set(cacheKey, msg);
+  applyCodegenSuccess(msg, cacheKey);
+}
+
+function runCodegenPreview(force) {
+  const preset = getCurrentPreset();
+  if (!preset || (preset.id !== "scheme" && preset.id !== "mini_rules" && preset.id !== "c99")) return;
+  const target = codegenTargetSelect ? codegenTargetSelect.value : "x86-64";
+  const cacheKey = `${preset.id}|${target}|${sourceArea.value}`;
+  if (!force && codegenPreviewCache.has(cacheKey)) {
+    applyCodegenSuccess(codegenPreviewCache.get(cacheKey), cacheKey);
+    return;
+  }
+  if (!worker) spawnWorker();
+  clearPendingTimer();
+  const reqId = nextReqId;
+  nextReqId += 1;
+  activeReqId = reqId;
+  const timeoutMs = 15000;
+  setRunning(true, "compiling");
+  if (codegenMeta) codegenMeta.textContent = t().codegenGenerating;
+  if (codegenPre && currentCodegenCacheKey !== cacheKey) {
+    codegenPre.textContent = t().codegenGenerating;
+  }
+
+  pendingTimer = window.setTimeout(() => {
+    if (activeReqId !== reqId) return;
+    activeReqId = 0;
+    spawnWorker();
+    setRunning(false);
+    setStatus("error", "timeout");
+    if (codegenMeta) codegenMeta.textContent = `Codegen preview timed out after ${timeoutMs} ms.`;
+  }, timeoutMs);
+
+  worker.postMessage({
+    id: reqId,
+    type: "codegen-preview",
+    preset: preset.id,
+    target,
+    source: sourceArea.value,
+  });
+}
+
 function renderGuides() {
   const dict = t();
   const isLive = currentWatRelPath === "__live_compiled__";
   updateWatGuide(isLive, isLive ? lastWasmBytes : undefined);
+  if (guideCodegenEl) {
+    const cgBytes = manifest && manifest.codegenPreview ? manifest.codegenPreview.wasmBytes : null;
+    guideCodegenEl.textContent = dict.tabGuides.codegen(cgBytes ? formatBytes(cgBytes) : "");
+  }
   guideLirEl.textContent = dict.tabGuides.lir;
   guideAbiEl.textContent = dict.tabGuides.abi;
   guideInfoEl.textContent = dict.tabGuides.info;
@@ -2348,6 +2970,8 @@ function renderLocalizedUI() {
   setMenuEntryLabel(modeMenuItems[0], dict.menuItems.modeScheme);
   setMenuEntryLabel(modeMenuItems[1], dict.menuItems.modeMiniRules);
   setMenuEntryLabel(modeMenuItems[2], dict.menuItems.modeDiscount);
+  setMenuEntryLabel(modeMenuItems[3], dict.menuItems.modeNet);
+  setMenuEntryLabel(modeMenuItems[4], dict.menuItems.modeC99);
   setMenuEntryLabel(restoreCanonicalBtn, dict.menuItems.restoreCanonical);
   setMenuEntryLabel(miCopySource, dict.menuItems.copySource);
   setMenuEntryLabel(resetBtn, dict.menuItems.reset);
@@ -2356,8 +2980,10 @@ function renderLocalizedUI() {
   setMenuEntryLabel(miDlWasmLink, dict.menuItems.dlWasm);
   setMenuEntryLabel(miDlWatLink, dict.menuItems.dlWat);
   setMenuEntryLabel(miOpenCli, dict.menuItems.openCli);
+  const curPreset = getCurrentPreset();
+  const isCogenMode = Boolean(curPreset && curPreset.id === "mini_rules");
   setMenuEntryLabel(miRun, dict.menuItems.run);
-  setMenuEntryLabel(miCompile, dict.menuItems.compile);
+  setMenuEntryLabel(miCompile, isCogenMode ? dict.compileBtnCogen : dict.menuItems.compile);
   setMenuEntryLabel(miCancel, dict.menuItems.cancel);
   setMenuEntryLabel(miFuelTrigger, dict.menuItems.fuel);
   setMenuEntryLabel(miFuelItems[3], dict.menuItems.fuelUnlimited);
@@ -2366,6 +2992,7 @@ function renderLocalizedUI() {
   setMenuEntryLabel(miToggleRight, dict.menuItems.toggleRight);
   setMenuEntryLabel(miViewItems.output, dict.menuItems.viewOutput);
   setMenuEntryLabel(miViewItems.wat, dict.menuItems.viewWat);
+  setMenuEntryLabel(miViewItems.codegen, dict.menuItems.viewCodegen);
   setMenuEntryLabel(miViewItems.lir, dict.menuItems.viewLir);
   setMenuEntryLabel(miViewItems.abi, dict.menuItems.viewAbi);
   setMenuEntryLabel(miViewItems.info, dict.menuItems.viewInfo);
@@ -2382,7 +3009,7 @@ function renderLocalizedUI() {
   timeoutLabelEl.textContent = dict.timeoutLabel;
 
   if (runLabelEl) runLabelEl.textContent = dict.runBtn;
-  compileBtn.textContent = dict.compileBtn;
+  compileBtn.textContent = isCogenMode ? dict.compileBtnCogen : dict.compileBtn;
   if (cancelBtn) cancelBtn.textContent = dict.cancelBtn;
   if (shortcutHintEl) shortcutHintEl.textContent = dict.shortcutHint(isMacOs);
   if (rawInputSummaryEl) rawInputSummaryEl.textContent = dict.rawInputSummary;
@@ -2391,10 +3018,7 @@ function renderLocalizedUI() {
   renderInfoSummary(null);
   updateContextLabel();
 
-  if (lastCompileNoticeBytes !== null && compileNoticeEl) {
-    compileNoticeEl.textContent = dict.compileNotice(formatBytes(lastCompileNoticeBytes));
-    compileNoticeEl.hidden = false;
-  }
+  renderCompileNotice();
   if (lastShareNoticeKey && shareTextEl) {
     shareNotice.hidden = false;
     shareTextEl.textContent = dict[lastShareNoticeKey] || "";
@@ -2418,6 +3042,13 @@ function renderLocalizedUI() {
   readOnlyPill.textContent = dict.readOnlyPill;
   readOnlyBanner.textContent = dict.readOnlyBanner;
   copyWatBtn.textContent = dict.copy;
+  if (codegenRunBtn) codegenRunBtn.textContent = dict.codegenRunBtn;
+  if (copyCodegenBtn) copyCodegenBtn.textContent = dict.copy;
+  if (codegenFilterInput) codegenFilterInput.setAttribute("placeholder", dict.watFilterPlaceholder);
+  if (codegenToggleFullBtn) codegenToggleFullBtn.textContent = codegenShowFull ? dict.watShowWindow : dict.watShowFull;
+  if (dlCodegenLink && !dlCodegenLink.hidden) {
+    dlCodegenLink.textContent = dict.codegenDlLabel(currentCodegenTarget === "c" ? ".c" : ".s");
+  }
   copyLirBtn.textContent = dict.copy;
   copyAbiBtn.textContent = dict.copy;
   watFilterInput.setAttribute("placeholder", dict.watFilterPlaceholder);
@@ -2433,6 +3064,9 @@ function renderLocalizedUI() {
   setMetrics(lastWasmBytes, lastImportCount);
   populateWatFuncSelect();
   renderWatView();
+  populateCodegenFuncSelect();
+  if (currentCodegenLines.length > 0) renderCodegenView();
+  else if (codegenPre && !lastCodegenMeta) codegenPre.textContent = dict.codegenIdle;
   updateCursorAndParens();
   syncMenuChecks();
   if (lastVerdict) renderVerdictBanner(lastVerdict);
@@ -2447,12 +3081,11 @@ function applyPresetDefaults(preset) {
     structuredDebounceTimer = null;
   }
   const readOnly = Boolean(preset.readOnlySource);
-  lastLiveCogen = null;
-  lastCompileNoticeBytes = null;
-  if (compileNoticeEl) compileNoticeEl.hidden = true;
+  const noCompile = readOnly || preset.id === "net" || preset.id === "c99";
+  clearLiveCogenState();
   revokeLiveBlobUrls();
-  compileBtn.hidden = readOnly;
-  compileBtn.disabled = readOnly;
+  compileBtn.hidden = noCompile;
+  compileBtn.disabled = noCompile;
   sourceArea.value = preset.defaultSource || "";
   sourceArea.readOnly = readOnly;
   readOnlyPill.hidden = !readOnly;
@@ -2463,18 +3096,38 @@ function applyPresetDefaults(preset) {
   if (preset.id === "scheme") lastSnippetId = "fib";
   else if (preset.id === "mini_rules") lastSnippetId = "mr-alert";
   else if (preset.id === "discount") lastSnippetId = "dc-gold";
+  else if (preset.id === "net") lastSnippetId = "net-http-minimal";
+  else if (preset.id === "c99") lastSnippetId = "c99-hello";
 
   inputRulesWrap.hidden = preset.id !== "mini_rules";
   inputDiscountWrap.hidden = preset.id !== "discount";
-  if (inputDockEl) inputDockEl.hidden = preset.id === "scheme";
+  if (inputNetWrap) inputNetWrap.hidden = preset.id !== "net";
+  if (netResultWrap) netResultWrap.hidden = true;
+  if (netPreviewWrap) netPreviewWrap.hidden = true;
+  if (preset.id === "net") ensureNetServiceWorker();
+  if (netProtoEl && netMethodWrap && netPathWrap) {
+    const isRaw = netProtoEl.value === "raw";
+    netMethodWrap.hidden = isRaw;
+    netPathWrap.hidden = isRaw;
+  }
+  if (inputDockEl) inputDockEl.hidden = preset.id === "scheme" || preset.id === "c99";
   if (rawInputWrap) {
-    rawInputWrap.hidden = preset.id === "scheme";
+    rawInputWrap.hidden = preset.id === "scheme" || preset.id === "net" || preset.id === "c99";
     rawInputWrap.open = false;
   }
   if (errorActionsWrap) errorActionsWrap.hidden = true;
   if (progressBanner) progressBanner.hidden = true;
   setSourceDirty(false);
 
+  if (tabBtns.codegen) {
+    const canCodegen = preset.id === "scheme" || preset.id === "mini_rules" || preset.id === "c99";
+    tabBtns.codegen.hidden = !canCodegen;
+    if (miViewItems.codegen) miViewItems.codegen.hidden = !canCodegen;
+    if (!canCodegen && tabBtns.codegen.getAttribute("aria-selected") === "true" && tabOutputBtn) {
+      tabOutputBtn.click();
+    }
+    resetCodegenPreview(canCodegen);
+  }
   if (tabBenchBtn) {
     tabBenchBtn.hidden = preset.id !== "mini_rules";
     if (preset.id !== "mini_rules" && tabBenchBtn.getAttribute("aria-selected") === "true" && tabOutputBtn) {
@@ -2509,7 +3162,8 @@ function runCurrent() {
   nextReqId += 1;
   activeReqId = reqId;
   const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 0);
-  const timeoutMs = Math.min(10000, Math.max(500, parseInt(timeoutInput.value, 10) || 2000));
+  const rawTimeout = Math.min(10000, Math.max(500, parseInt(timeoutInput.value, 10) || 2000));
+  const timeoutMs = preset.id === "c99" ? Math.max(rawTimeout, 10000) : rawTimeout;
   stdoutPre.textContent = "";
   resultPre.textContent = "";
   resultPre.setAttribute("data-state", "idle");
@@ -2528,14 +3182,28 @@ function runCurrent() {
     resultPre.textContent = `Execution terminated after ${timeoutMs} ms.`;
   }, timeoutMs);
 
-  worker.postMessage({
+  const payload = {
     id: reqId,
     type: "run",
     preset: preset.id,
     source: sourceArea.value,
     input: inputField.value,
     fuelLimit: fuel,
-  });
+  };
+  if (preset.id === "mini_rules" && lastLiveCogen && lastLiveCogen.source === sourceArea.value && lastLiveCogen.wasmBase64) {
+    payload.compiledWasmBase64 = lastLiveCogen.wasmBase64;
+    payload.compiledFields = lastLiveCogen.fields;
+  }
+  if (preset.id === "net" && netProtoEl) {
+    payload.netProto = netProtoEl.value;
+    payload.netMethod = netMethodEl ? netMethodEl.value : "GET";
+    payload.netPath = netPathEl ? netPathEl.value : "/json";
+    payload.netBody = netBodyEl ? netBodyEl.value : "";
+    if (lastSnippetId === "net-http-bad" && payload.netProto === "http" && payload.netPath === "BROKEN") {
+      payload.netRawOverride = "BROKEN_REQUEST\r\n\r\n";
+    }
+  }
+  worker.postMessage(payload);
 }
 
 function compileCurrent() {
@@ -2712,6 +3380,36 @@ function applySnippet(kind) {
         "(list ok-sum err-val)",
       ].join("\n");
       fuelInput.value = "10000";
+    } else if (kind === "vm-json-regex") {
+      sourceArea.value = [
+        "(import (scheme json) (scheme regex) (scheme charset))",
+        "",
+        '(define data (string->json "{\\"name\\":\\"proteus\\",\\"nums\\":\\"v1,20,305\\"}"))',
+        "(define raw-nums (cdr (assoc (quote nums) data)))",
+        "(define parsed (regexp-extract (rx (+ numeric)) raw-nums))",
+        "(define cs (char-set-filter char-alphabetic? (string->char-set \"a1B2c3\")))",
+        "",
+        '(display "json  = ") (display (json->string data)) (newline)',
+        '(display "nums  = ") (display parsed) (newline)',
+        '(display "alpha = ") (display (char-set-size cs)) (newline)',
+        "parsed",
+      ].join("\n");
+      fuelInput.value = "100000";
+    } else if (kind === "vm-srfi-pure") {
+      sourceArea.value = [
+        "(import (scheme flexvector) (srfi 159) (srfi 160 f64) (srfi 27))",
+        "",
+        "(define fv (flexvector 10 20))",
+        "(flexvector-add-back! fv 30)",
+        "(define vec (f64vector 1.5 2.5 3.5))",
+        "(define src (make-random-source))",
+        "(random-source-randomize! src)",
+        "(define roll (+ 1 (random-integer 6)))",
+        "",
+        '(display (show #f "flex=" (flexvector->list fv) " f64=" (f64vector-ref vec 1) " roll=" roll)) (newline)',
+        "(list (flexvector->list fv) (f64vector-ref vec 1))",
+      ].join("\n");
+      fuelInput.value = "100000";
     } else if (kind === "loop-fuel") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "200";
@@ -2723,6 +3421,7 @@ function applySnippet(kind) {
       modeLabel.textContent = t().loopFuelNote;
     }
   } else if (preset.id === "mini_rules") {
+    const prevSource = sourceArea.value;
     if (kind === "mr-alert") {
       sourceArea.value = preset.canonicalSource;
       inputField.value = "503 250 443 1";
@@ -2732,9 +3431,18 @@ function applySnippet(kind) {
     } else if (kind === "mr-allow") {
       sourceArea.value = preset.canonicalSource;
       inputField.value = "200 10 443 0";
+    } else if (kind === "mr-constfold") {
+      sourceArea.value = "(100 > 50) ? 0 : 1";
+      inputField.value = "503 250 443 1";
+    } else if (kind === "mr-custom-sla") {
+      sourceArea.value = "(status >= 500 || latency > 150) ? 2 : 0";
+      inputField.value = "503 20 443 1";
     } else if (kind === "mr-live") {
       sourceArea.value = "(status == 200 && latency < 50) ? 0 : (is_external == 1) ? 1 : 2";
       inputField.value = "200 120 443 1";
+    }
+    if (sourceArea.value !== prevSource) {
+      clearLiveCogenState();
     }
     syncRulesFormFromRaw();
     updateMiniRulesEngineState(preset);
@@ -2743,6 +3451,136 @@ function applySnippet(kind) {
     else if (kind === "dc-silver") inputField.value = "tier=1 amount=1000 payload=proteus-wasm";
     else if (kind === "dc-regular") inputField.value = "tier=0 amount=1000 payload=proteus-wasm";
     syncDiscountFormFromRaw();
+  } else if (preset.id === "net") {
+    if (kind === "net-http-minimal") {
+      sourceArea.value = preset.defaultSource;
+      if (netProtoEl) netProtoEl.value = "http";
+      if (netMethodEl) netMethodEl.value = "GET";
+      if (netPathEl) netPathEl.value = "/json";
+      if (netBodyEl) netBodyEl.value = "";
+    } else if (kind === "net-http-health") {
+      sourceArea.value = preset.defaultSource;
+      if (netProtoEl) netProtoEl.value = "http";
+      if (netMethodEl) netMethodEl.value = "GET";
+      if (netPathEl) netPathEl.value = "/health";
+      if (netBodyEl) netBodyEl.value = "";
+    } else if (kind === "net-http-html") {
+      sourceArea.value = [
+        "(import (scheme base) (proteus net http))",
+        "(run-http-server-cli",
+        "  (http-router",
+        "    (list",
+        '      (http-route \'GET "/page"',
+        "        (lambda (req)",
+        '          (http-response 200 "text/html; charset=utf-8"',
+        '            "<!doctype html><html><body style=\\"font-family:sans-serif;padding:16px\\"><h3>Proteus Virtual HTTP</h3><p>Served from Wasm32 via Service Worker.</p></body></html>")))',
+        '      (http-route \'GET "/"',
+        "        (lambda (req)",
+        '          (http-text 200 "Visit /page for HTML preview.\\n"))))))',
+      ].join("\n");
+      if (netProtoEl) netProtoEl.value = "http";
+      if (netMethodEl) netMethodEl.value = "GET";
+      if (netPathEl) netPathEl.value = "/page";
+      if (netBodyEl) netBodyEl.value = "";
+    } else if (kind === "net-http-bad") {
+      sourceArea.value = preset.defaultSource;
+      if (netProtoEl) netProtoEl.value = "http";
+      if (netMethodEl) netMethodEl.value = "GET";
+      if (netPathEl) netPathEl.value = "BROKEN";
+      if (netBodyEl) netBodyEl.value = "";
+    } else if (kind === "net-tcp-echo") {
+      sourceArea.value = [
+        "(import (scheme base) (proteus net tcp))",
+        '(tcp-serve-seq "9000"',
+        "  (lambda (peer)",
+        "    (let loop ()",
+        "      (let ((chunk (tcp-recv peer 4096)))",
+        "        (if (and chunk (> (bytevector-length chunk) 0))",
+        "            (begin",
+        "              (tcp-send-all peer chunk)",
+        "              (loop))))))",
+        "  1)",
+      ].join("\n");
+      if (netProtoEl) netProtoEl.value = "raw";
+      if (netBodyEl) netBodyEl.value = "PING-PROTEUS-TCP\n";
+    }
+    if (netProtoEl && netMethodWrap && netPathWrap) {
+      const isRaw = netProtoEl.value === "raw";
+      netMethodWrap.hidden = isRaw;
+      netPathWrap.hidden = isRaw;
+    }
+    fuelInput.value = "500000";
+  } else if (preset.id === "c99") {
+    if (kind === "c99-hello") {
+      sourceArea.value = preset.defaultSource;
+      fuelInput.value = "100000";
+    } else if (kind === "c99-struct-ptr") {
+      sourceArea.value = [
+        "#include <stdio.h>",
+        "#include <stdlib.h>",
+        "",
+        "typedef struct { int key; int val; } Pair;",
+        "",
+        "static int cmp_pair(const void *a, const void *b) {",
+        "  const Pair *pa = (const Pair *)a;",
+        "  const Pair *pb = (const Pair *)b;",
+        "  return pa->key - pb->key;",
+        "}",
+        "",
+        "int main(void) {",
+        "  Pair *arr = (Pair *)malloc(4 * sizeof(Pair));",
+        "  arr[0].key = 30; arr[0].val = 3;",
+        "  arr[1].key = 10; arr[1].val = 1;",
+        "  arr[2].key = 40; arr[2].val = 4;",
+        "  arr[3].key = 20; arr[3].val = 2;",
+        "  qsort(arr, 4, sizeof(Pair), cmp_pair);",
+        "  int sum = 0;",
+        "  for (int i = 0; i < 4; i++) {",
+        '    printf("%d:%d ", arr[i].key, arr[i].val);',
+        "    sum += arr[i].val;",
+        "  }",
+        '  puts("");',
+        "  free(arr);",
+        "  return sum;",
+        "}",
+      ].join("\n");
+      fuelInput.value = "100000";
+    } else if (kind === "c99-math-float") {
+      sourceArea.value = [
+        "#include <stdio.h>",
+        "#include <math.h>",
+        "",
+        "int main(void) {",
+        "  double s = sqrt(16.0);",
+        "  double p = pow(2.0, 5.0);",
+        "  double c = cos(0.0);",
+        '  printf("sqrt(16)=%g pow(2,5)=%g cos(0)=%g\\n", s, p, c);',
+        "  return (int)(s + p + c + 0.5);",
+        "}",
+      ].join("\n");
+      fuelInput.value = "100000";
+    } else if (kind === "c99-bounds-trap") {
+      sourceArea.value = [
+        "#include <stdlib.h>",
+        "",
+        "int main(void) {",
+        "  int *p = (int *)malloc(sizeof(int));",
+        "  *p = 42;",
+        "  free(p);",
+        "  return *p; /* Shadow Memory traps UAF deterministically! */",
+        "}",
+      ].join("\n");
+      fuelInput.value = "100000";
+    } else if (kind === "c99-fuel-loop") {
+      sourceArea.value = [
+        "int main(void) {",
+        "  long x = 0;",
+        "  while (1) { x++; }",
+        "  return (int)x;",
+        "}",
+      ].join("\n");
+      fuelInput.value = "500";
+    }
   }
 
   updateContextLabel();
@@ -2905,6 +3743,12 @@ Object.keys(tabBtns).forEach((key) => {
     activeRightTabKey = key;
     syncMenuChecks();
     if (key === "bench" && !lastBenchResult) runTowerBenchmark();
+    if (key === "codegen") {
+      const preset = getCurrentPreset();
+      const target = codegenTargetSelect ? codegenTargetSelect.value : "x86-64";
+      const keyStr = `${preset ? preset.id : "scheme"}|${target}|${sourceArea.value}`;
+      if (currentCodegenCacheKey !== keyStr) runCodegenPreview(false);
+    }
   });
 });
 
@@ -3017,6 +3861,29 @@ if (recoverFuelBtn) {
   });
 }
 
+if (netProtoEl) {
+  netProtoEl.addEventListener("change", () => {
+    const isRaw = netProtoEl.value === "raw";
+    if (netMethodWrap) netMethodWrap.hidden = isRaw;
+    if (netPathWrap) netPathWrap.hidden = isRaw;
+  });
+}
+
+if (netPreviewReloadBtn) {
+  netPreviewReloadBtn.addEventListener("click", () => {
+    loadNetPreviewFrame(netPreviewUrlEl ? netPreviewUrlEl.value : "/");
+  });
+}
+
+if (netPreviewUrlEl) {
+  netPreviewUrlEl.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      loadNetPreviewFrame(netPreviewUrlEl.value);
+    }
+  });
+}
+
 for (let i = 0; i < modeMenuItems.length; i += 1) {
   const item = modeMenuItems[i];
   if (!item) continue;
@@ -3060,6 +3927,7 @@ restoreCanonicalBtn.addEventListener("click", () => {
   closeAllMenus(false);
   const preset = getCurrentPreset();
   if (preset && preset.id === "mini_rules") {
+    clearLiveCogenState();
     sourceArea.value = preset.canonicalSource || "";
     updateLineNumbers();
     updateCursorAndParens();
@@ -3069,7 +3937,8 @@ restoreCanonicalBtn.addEventListener("click", () => {
 });
 
 sourceArea.addEventListener("input", () => {
-  lastLiveCogen = null;
+  clearLiveCogenState();
+  currentCodegenCacheKey = "";
   setSourceDirty(true);
   updateLineNumbers();
   updateCursorAndParens();
@@ -3129,10 +3998,46 @@ watToggleFullBtn.addEventListener("click", () => {
 
 copySourceBtn.addEventListener("click", copySourceText);
 copyWatBtn.addEventListener("click", () => copyToClipboard(currentWatLines.join("\n"), copyWatBtn));
+if (codegenTargetSelect) codegenTargetSelect.addEventListener("change", () => runCodegenPreview(false));
+if (codegenRunBtn) codegenRunBtn.addEventListener("click", () => runCodegenPreview(true));
+if (codegenFuncSelect) codegenFuncSelect.addEventListener("change", () => { if (codegenFilterInput) codegenFilterInput.value = ""; renderCodegenView(); });
+if (codegenFilterInput) codegenFilterInput.addEventListener("input", renderCodegenView);
+if (codegenToggleFullBtn) {
+  codegenToggleFullBtn.addEventListener("click", () => {
+    codegenShowFull = !codegenShowFull;
+    if (codegenFuncSelect) codegenFuncSelect.value = "";
+    if (codegenFilterInput) codegenFilterInput.value = "";
+    codegenToggleFullBtn.textContent = codegenShowFull ? t().watShowWindow : t().watShowFull;
+    renderCodegenView();
+  });
+}
+if (copyCodegenBtn) copyCodegenBtn.addEventListener("click", () => copyToClipboard(currentCodegenLines.join("\n"), copyCodegenBtn));
 copyLirBtn.addEventListener("click", () => copyToClipboard(lirPre.textContent, copyLirBtn));
 copyAbiBtn.addEventListener("click", () => copyToClipboard(currentAbiText, copyAbiBtn));
 copyCliBtn.addEventListener("click", () => copyToClipboard(cliCodeEl.textContent, copyCliBtn));
 benchRunBtn.addEventListener("click", runTowerBenchmark);
+if (compileCopyResBtn) {
+  compileCopyResBtn.addEventListener("click", () => {
+    if (!lastResidualScheme) return;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(lastResidualScheme).then(
+        () => {
+          compileCopyResBtn.textContent = t().compileCopyResDone;
+          window.setTimeout(() => {
+            compileCopyResBtn.textContent = t().compileCopyRes;
+          }, 1400);
+        },
+        () => {}
+      );
+    }
+  });
+}
+if (compileBenchBtn) {
+  compileBenchBtn.addEventListener("click", () => {
+    if (tabBenchBtn) tabBenchBtn.click();
+    runTowerBenchmark();
+  });
+}
 
 shareBtn.addEventListener("click", () => {
   closeAllMenus(false);

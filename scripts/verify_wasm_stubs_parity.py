@@ -6,40 +6,48 @@ import re
 import sys
 
 
-def verify_stubs(root: pathlib.Path) -> int:
-    stubs_path = root / "src/driver/wasm_compiler_stubs.scm"
+STUB_FILES = (
+    "src/driver/wasm_compiler_stubs.scm",
+    "src/driver/wasm_codegen_preview_stubs.scm",
+    "src/driver/wasm_cc_stubs.scm",
+)
+
+
+def verify_stubs(root: pathlib.Path, rel_path: str) -> int:
+    stubs_path = root / rel_path
     stubs_text = stubs_path.read_text(encoding="utf-8")
     stub_defs = re.findall(r"\(define\s+\(([^\s\)]+)([^\)]*)\)", stubs_text)
     if not stub_defs:
-        print("[FAIL] No function stubs found in wasm_compiler_stubs.scm", file=sys.stderr)
+        print(f"[FAIL] No function stubs found in {rel_path}", file=sys.stderr)
         return 1
 
+    excluded_names = {pathlib.Path(p).name for p in STUB_FILES}
     src_files = [
-        p for p in (root / "src").rglob("*.scm") if p.name != "wasm_compiler_stubs.scm"
+        p for p in (root / "src").rglob("*.scm") if p.name not in excluded_names
     ]
     src_cache = {p: p.read_text(encoding="utf-8", errors="ignore") for p in src_files}
 
     errors = 0
     for name, args in stub_defs:
         stub_arity = len(args.split())
-        pat = re.compile(r"\(define\s+\(" + re.escape(name) + r"([^\)]*)\)")
+        pat = re.compile(r"\(define\s+\(" + re.escape(name) + r"(?=[\s\)])([^\)]*)\)")
         hits = []
         for p, text in src_cache.items():
             for m in pat.finditer(text):
                 real_arity = len(m.group(1).split())
                 hits.append((p.relative_to(root), real_arity))
         if not hits:
-            print(f"[FAIL] Stub '{name}' has no real definition in src/", file=sys.stderr)
+            print(f"[FAIL] Stub '{name}' in {rel_path} has no real definition in src/", file=sys.stderr)
             errors += 1
         elif any(ra != stub_arity for _, ra in hits):
             print(
-                f"[FAIL] Arity mismatch for '{name}': stub={stub_arity}, real={hits}",
+                f"[FAIL] Arity mismatch for '{name}' in {rel_path}: stub={stub_arity}, real={hits}",
                 file=sys.stderr,
             )
             errors += 1
 
     if errors == 0:
-        print(f"[PASS] All {len(stub_defs)} wasm_compiler_stubs.scm signatures match src/.")
+        print(f"[PASS] All {len(stub_defs)} {pathlib.Path(rel_path).name} signatures match src/.")
     return errors
 
 
@@ -79,7 +87,7 @@ def verify_slim_pipeline_passes(root: pathlib.Path) -> int:
 
 def main() -> int:
     root = pathlib.Path(__file__).resolve().parent.parent
-    errs = verify_stubs(root) + verify_slim_pipeline_passes(root)
+    errs = sum(verify_stubs(root, rel) for rel in STUB_FILES) + verify_slim_pipeline_passes(root)
     return 1 if errs else 0
 
 

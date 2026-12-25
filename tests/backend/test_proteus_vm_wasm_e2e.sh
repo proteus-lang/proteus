@@ -203,5 +203,86 @@ console.log("  [PASS] Group 8: SRFI 88 disjoint keywords, SRFI 89 define*, SRFI 
 }
 console.log("  [PASS] Group 9: #1217 cond-expand/features, #1230 VFS file-error?, #1231/#1232 8-value & nested values, #1233 #u8(...)");
 
-console.log("PASS: test_proteus_vm_wasm_e2e (all 9 groups verified)");
+// Group 10: Issue #1234 pure-computation R7RS-large / SRFI libraries + security negative tests
+{
+  const rJson = await runVm(`(import (scheme json)) (let* ((obj (string->json "{\\"lang\\":\\"scheme\\",\\"n\\":42}"))) (list (cdr (assoc (quote lang) obj)) (cdr (assoc (quote n) obj)) (string? (json->string obj))))`);
+  assert.equal(rJson.rc, 0, `(scheme json) failed: ${rJson.out}`);
+  assert.equal(rJson.out, '\x1f("scheme" 42 #t)');
+
+  const rRegex = await runVm('(import (scheme regex)) (list (regexp-extract (quote (+ numeric)) "a12b345c6") (regexp-replace-all (rx (+ numeric)) "v1.23" "#"))');
+  assert.equal(rRegex.rc, 0, `(scheme regex) failed: ${rRegex.out}`);
+  assert.equal(rRegex.out, '\x1f(("12" "345" "6") "v#.#")');
+
+  const rCharset = await runVm('(import (scheme charset)) (let ((cs (char-set-filter char-alphabetic? (string->char-set "a1B2c3")))) (list (char-set-size cs) (char-set-contains? cs #\\B) (char-set-contains? cs #\\2)))');
+  assert.equal(rCharset.rc, 0, `(scheme charset) failed: ${rCharset.out}`);
+  assert.equal(rCharset.out, '\x1f(3 #t #f)');
+
+  const rTextFlex = await runVm('(import (scheme text) (scheme flexvector)) (let ((t (textual-upcase "proteus")) (fv (flexvector 1 2))) (flexvector-add-back! fv 3) (list (textual-length t) (textual->string t) (flexvector->list fv)))');
+  assert.equal(rTextFlex.rc, 0, `(scheme text)/(scheme flexvector) failed: ${rTextFlex.out}`);
+  assert.equal(rTextFlex.out, '\x1f(7 "PROTEUS" (1 2 3))');
+
+  const rBsBv = await runVm('(import (srfi 207) (scheme bytevector)) (let ((bs (bytestring "A" 66 67)) (bv (make-bytevector 2 0))) (bytevector-u16-set! bv 0 #x1234 (quote big)) (list (bytestring->list bs) (bytevector-u16-ref bv 0 (quote big))))');
+  assert.equal(rBsBv.rc, 0, `(srfi 207)/(scheme bytevector) failed: ${rBsBv.out}`);
+  assert.equal(rBsBv.out, '\x1f((#\\A #\\B #\\C) 4660)');
+
+  const rFlShowHv = await runVm('(import (scheme flonum) (srfi 159) (srfi 160 f64)) (let ((v (f64vector 1.5 2.5))) (list (fl+ 1.0 2.5) (show #f "n=" 42) (f64vector-ref v 1)))');
+  assert.equal(rFlShowHv.rc, 0, `flonum/show/srfi-160 failed: ${rFlShowHv.out}`);
+  assert.equal(rFlShowHv.out, '\x1f(3.5 "n=42" 2.5)');
+
+  // (srfi 27) random-source-randomize! exercises sys-getrandom via env.proteus_host_io op=318 (crypto.getRandomValues)
+  const rRand = await runVm('(import (srfi 27) (srfi 194)) (let* ((s (make-random-source))) (random-source-randomize! s) (let ((ri (random-integer 1000)) (g (make-random-integer-generator 10 20))) (let ((x (g))) (list (and (>= ri 0) (< ri 1000)) (and (>= x 10) (< x 20))))))');
+  assert.equal(rRand.rc, 0, `(srfi 27)/(srfi 194) failed: ${rRand.out}`);
+  assert.equal(rRand.out, '\x1f(#t #t)');
+
+  const rSrfi64 = await runVm('(import (srfi 64)) (test-begin "vm-pure") (test-equal 4 (+ 2 2)) (let ((r (test-runner-current))) (let ((p (test-runner-pass-count r)) (f (test-runner-fail-count r))) (test-end "vm-pure") (list p f)))');
+  assert.equal(rSrfi64.rc, 0, `(srfi 64) failed: ${rSrfi64.out}`);
+  assert.ok(rSrfi64.out.endsWith('\x1f(1 0)'), `unexpected srfi-64 output: ${rSrfi64.out}`);
+
+  const rPbt = await runVm('(import (srfi 64) (srfi 252) (srfi 194) (proteus property)) (property-random-seed-set! 42) (test-begin "pbt") (test-property (lambda (n) (= (+ n 0) n)) (list (make-random-integer-generator -100 100)) 10) (let ((r (test-runner-current))) (let ((p (test-runner-pass-count r)) (f (test-runner-fail-count r))) (test-end "pbt") (list p f)))');
+  assert.equal(rPbt.rc, 0, `(srfi 252)/(proteus property) failed: ${rPbt.out}`);
+  assert.ok(rPbt.out.endsWith('\x1f(1 0)'), `unexpected pbt output: ${rPbt.out}`);
+
+  // Negative 1: CWE-400 JSON nesting depth limit
+  const deepJson = "[".repeat(120) + "1" + "]".repeat(120);
+  const rDeep = await runVm(`(import (scheme json)) (parameterize ((json-nesting-depth-limit 16)) (guard (e ((json-error? e) (quote depth-blocked)) (else (quote other-err))) (string->json "${deepJson}")))`);
+  assert.equal(rDeep.rc, 0, `deep JSON guard failed: ${rDeep.out}`);
+  assert.equal(rDeep.out, '\x1fdepth-blocked');
+
+  // Negative 2: CWE-400 Fuel limit stops runaway regex/loop workload
+  const rFuel = await runVm('#!fuel=500\n(import (scheme regex)) (define re (rx (+ numeric))) (let loop ((i 0)) (regexp-matches re "123456") (loop (+ i 1)))');
+  assert.equal(rFuel.rc, -1, `expected fuel trap, got rc=${rFuel.rc} out=${rFuel.out}`);
+  assert.ok(rFuel.out.startsWith("\x1fError: proteus-vm: fuel limit exceeded"), `unexpected fuel output: ${rFuel.out}`);
+
+  // Negative 3: CWE-22 VFS blocks show from-file path traversal
+  const rVfs = await runVm('(import (srfi 159 columnar)) (guard (e ((file-error? e) (quote vfs-blocked)) (else (quote blocked))) (show #f (from-file "../etc/passwd")))');
+  assert.equal(rVfs.rc, 0, `from-file traversal guard failed: ${rVfs.out}`);
+  assert.ok(rVfs.out === "\x1fvfs-blocked" || rVfs.out === "\x1fblocked", `unexpected VFS output: ${rVfs.out}`);
+
+  // Negative 4: Sandbox isolation — OS libraries are NOT bundled in proteus-vm.wasm
+  const r170 = await runVm('(import (srfi 170)) (pid)');
+  assert.equal(r170.rc, -1, `expected (srfi 170) import rejection, got: ${r170.out}`);
+  const rProc = await runVm('(import (proteus process)) (process-run (list "true"))');
+  assert.equal(rProc.rc, -1, `expected (proteus process) import rejection, got: ${rProc.out}`);
+}
+console.log("  [PASS] Group 10: pure-computation libs (json, regex, charset, text, flexvector, srfi-207, bytevector, flonum, show, srfi-160, srfi-27/194, srfi-64, srfi-252) + 4 security negatives");
+
+// Execute any vm-* curated snippets declared in site/playground.js
+{
+  const pgJs = fs.readFileSync("site/playground.js", "utf8");
+  const vmModRef = await import("node:vm");
+  const re = /(?:if|else if)\s*\(kind === "(vm-[^"]+)"\)\s*\{\s*sourceArea\.value = (\[[\s\S]*?\]\.join\("\\n"\)|"[^"]+");/g;
+  let mm;
+  let count = 0;
+  while ((mm = re.exec(pgJs)) !== null) {
+    const id = mm[1];
+    const src = vmModRef.runInNewContext(`(${mm[2]})`, Object.create(null));
+    const r = await runVm(`#!fuel=100000\n${src}`);
+    assert.equal(r.rc, 0, `Playground snippet ${id} failed: ${r.out}`);
+    count += 1;
+    console.log(`  [PASS] Playground snippet ${id} ok`);
+  }
+  assert.ok(count >= 2, `expected >= 2 vm-* snippets in site/playground.js, found ${count}`);
+}
+
+console.log("PASS: test_proteus_vm_wasm_e2e (all 10 groups verified)");
 MJS

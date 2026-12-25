@@ -57,6 +57,12 @@
   (lambda (code msg)
     (%c99-sema-error! code msg node-or-span)))
 
+;; GNU C extension gate (void* byte arithmetic, implicit void* <-> fn ptr)
+;; Default #f for strict ISO C99 semantic checks; enabled by c_driver in GNU mode.
+(define *c99-gnu-extensions* (cons #f '()))
+(define (c99-gnu-extensions-enabled?) (car *c99-gnu-extensions*))
+(define (c99-set-gnu-extensions! flag) (set-car! *c99-gnu-extensions* (and flag #t)))
+
 ;;; -----------------------------------------------------------------------
 ;;; 3. Semantic Environment (<c99-sema-env>)
 ;;; -----------------------------------------------------------------------
@@ -722,8 +728,9 @@
 (define (c99-pointer-targets-compatible? t1 t2 allow-void?)
   (cond
     ((and allow-void?
-          (not (c-function-type? t1))
-          (not (c-function-type? t2))
+          (or (c99-gnu-extensions-enabled?)
+              (and (not (c-function-type? t1))
+                   (not (c-function-type? t2))))
           (or (eq? t1 'void) (eq? t2 'void)))
      #t)
     ((equal? t1 t2) #t)
@@ -1145,6 +1152,11 @@
                           err-node))
     (c99-apply-implicit-cast ap-typed decayed)))
 
+(define (%c99-jmp-buf-target? target)
+  (or (c-types-exact-compatible? target 'i64)
+      (and (c-struct-ref-type? target)
+           (eq? (c-tag-ref-name target) '__jmp_buf_tag))))
+
 (define (%sema-analyze-setjmp-longjmp-call env fn-sym arg-nodes err-node)
   (let* ((lenv (sema-env-layout-env env))
          (fn-name (symbol->string fn-sym))
@@ -1163,7 +1175,8 @@
            (decayed-env-ty (c99-array-decay raw-env-ty)))
       (if (and (c-array-type? raw-env-ty)
                (integer? (c-array-length raw-env-ty))
-               (< (c-type-size-in lenv raw-env-ty) *c99-jmp-buf-size*))
+               (let ((sz (c-type-size-in lenv raw-env-ty)))
+                 (and (> sz 0) (< sz *c99-jmp-buf-size*))))
           (%c99-sema-error! "C99-JMP-001"
                             (string-append "First argument to '" fn-name
                                            "' must be jmp_buf (at least 64 bytes / long[8], got "
@@ -1171,7 +1184,7 @@
                                            " bytes)")
                             err-node))
       (if (not (and (c-pointer-type? decayed-env-ty)
-                    (c-types-exact-compatible? (c-ptr-target decayed-env-ty) 'i64)))
+                    (%c99-jmp-buf-target? (c-ptr-target decayed-env-ty))))
           (%c99-sema-error! "C99-JMP-001"
                             (string-append "First argument to '" fn-name
                                            "' must be jmp_buf (long *), got "
@@ -1276,7 +1289,9 @@
             (if (not (or (c-arithmetic-type? sty) (c-pointer-type? sty)))
                 (%c99-sema-error! "C99-SEMA-003" "Invalid operand type for increment/decrement" (or sp node)))
             (if (and (c-pointer-type? sty)
-                     (or (eq? (c-ptr-target sty) 'void) (c-function-type? (c-ptr-target sty))))
+                     (or (c-function-type? (c-ptr-target sty))
+                         (and (eq? (c-ptr-target sty) 'void)
+                              (not (c99-gnu-extensions-enabled?)))))
                 (%c99-sema-error! "C99-PTR-002" "Cannot increment or decrement void* or function pointer" (or sp node)))
             (if (and (c-pointer-type? sty)
                      (c-aggregate-ref-type? (c-ptr-target sty))
@@ -1342,14 +1357,18 @@
            ((+ -)
             (cond
               ((and (c-pointer-type? lt) (c-integer-type? rt))
-               (if (or (eq? (c-ptr-target lt) 'void) (c-function-type? (c-ptr-target lt)))
+               (if (or (c-function-type? (c-ptr-target lt))
+                       (and (eq? (c-ptr-target lt) 'void)
+                            (not (c99-gnu-extensions-enabled?))))
                    (%c99-sema-error! "C99-PTR-002" "Pointer arithmetic on void* or function pointer" (or sp node)))
                (if (and (c-aggregate-ref-type? (c-ptr-target lt))
                         (not (c-type-complete? lenv (c-ptr-target lt))))
                    (%c99-sema-error! "C99-LAY-001" "Pointer arithmetic on incomplete pointee type" (or sp node)))
                (make-c-typed lt (list 'c-binop op lhs-d (c99-apply-implicit-cast rhs-d 'i64))))
               ((and (eq? op '+) (c-integer-type? lt) (c-pointer-type? rt))
-               (if (or (eq? (c-ptr-target rt) 'void) (c-function-type? (c-ptr-target rt)))
+               (if (or (c-function-type? (c-ptr-target rt))
+                       (and (eq? (c-ptr-target rt) 'void)
+                            (not (c99-gnu-extensions-enabled?))))
                    (%c99-sema-error! "C99-PTR-002" "Pointer arithmetic on void* or function pointer" (or sp node)))
                (if (and (c-aggregate-ref-type? (c-ptr-target rt))
                         (not (c-type-complete? lenv (c-ptr-target rt))))
@@ -1360,8 +1379,12 @@
               ((and (eq? op '-) (c-integer-type? lt) (c-pointer-type? rt))
                (%c99-sema-error! "C99-PTR-001" "Cannot subtract a pointer from an integer" (or sp node)))
               ((and (eq? op '-) (c-pointer-type? lt) (c-pointer-type? rt))
-               (if (or (eq? (c-ptr-target lt) 'void) (eq? (c-ptr-target rt) 'void)
-                       (c-function-type? (c-ptr-target lt)) (c-function-type? (c-ptr-target rt)))
+               (if (or (c-function-type? (c-ptr-target lt))
+                       (c-function-type? (c-ptr-target rt))
+                       (and (or (eq? (c-ptr-target lt) 'void) (eq? (c-ptr-target rt) 'void))
+                            (not (and (c99-gnu-extensions-enabled?)
+                                      (eq? (c-ptr-target lt) 'void)
+                                      (eq? (c-ptr-target rt) 'void)))))
                    (%c99-sema-error! "C99-PTR-002" "Pointer subtraction on void* or function pointer" (or sp node)))
                (if (not (c99-pointer-targets-compatible? (c-ptr-target lt) (c-ptr-target rt) #f))
                    (%c99-sema-error! "C99-PTR-002" "Subtracted pointers have incompatible target types" (or sp node)))
@@ -1466,7 +1489,9 @@
                                  ((and (memq op '(+= -=)) (c-pointer-type? lt))
                                   (if (not (c-integer-type? rt))
                                       (%c99-sema-error! "C99-PTR-001" "Pointer compound assignment requires integer operand" (or sp node)))
-                                  (if (or (eq? (c-ptr-target lt) 'void) (c-function-type? (c-ptr-target lt)))
+                                  (if (or (c-function-type? (c-ptr-target lt))
+                                          (and (eq? (c-ptr-target lt) 'void)
+                                               (not (c99-gnu-extensions-enabled?))))
                                       (%c99-sema-error! "C99-PTR-002" "Pointer compound assignment on void* or function pointer" (or sp node)))
                                   'i64)
                                  ((memq base-op '(rem << >> bit-and bit-xor bit-or))

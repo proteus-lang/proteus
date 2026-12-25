@@ -208,13 +208,16 @@
 
 (define (%c-strip-float-suffix lexeme)
   (let ((len (string-length lexeme)))
-    (if (<= len 0)
-        0
-        (let ((ch (string-ref lexeme (- len 1))))
-          (if (or (char=? ch #\f) (char=? ch #\F)
-                  (char=? ch #\l) (char=? ch #\L))
-              (- len 1)
-              len)))))
+    (let loop ((end len) (stripped 0))
+      (if (or (<= end 0) (>= stripped 2))
+          end
+          (let ((ch (string-ref lexeme (- end 1))))
+            (if (or (char=? ch #\f) (char=? ch #\F)
+                    (char=? ch #\l) (char=? ch #\L)
+                    (char=? ch #\i) (char=? ch #\I)
+                    (char=? ch #\j) (char=? ch #\J))
+                (loop (- end 1) (+ stripped 1))
+                end))))))
 
 (define (%c-find-char-in-range str ch-a ch-b start end)
   (let loop ((i start))

@@ -290,9 +290,241 @@ PATH=/nonexistent "$PROTEUS" build --target=lir \
   -o "$OUT_DIR/discount_rules.lir.txt" \
   "$TMP_DIR/discount_lir_src.scm"
 
-echo "=== [6/6] Building proteus-compiler.wasm (wasm-compiler, zero-toolchain native Wasm32) ==="
+echo "=== [6/7] Building proteus-compiler.wasm (wasm-compiler, zero-toolchain native Wasm32) ==="
 make wasm-compiler
 cp -f build/proteus-compiler.wasm "$OUT_DIR/proteus-compiler.wasm"
+
+echo "=== [7/8] Building proteus-net-vm.wasm (delayed-load virtual-loopback TCP/HTTP VM, Issue #1238) ==="
+make wasm-net-vm
+cp -f build/proteus-net-vm.wasm "$OUT_DIR/proteus-net-vm.wasm"
+python3 - "$OUT_DIR/proteus-net-vm.wasm" "$OUT_DIR/proteus-net-vm.wat" <<'PY'
+import sys
+from pathlib import Path
+
+wasm_path = Path(sys.argv[1])
+wat_path = Path(sys.argv[2])
+data = wasm_path.read_bytes()
+
+def uleb(pos):
+    res = 0
+    shift = 0
+    while True:
+        b = data[pos]; pos += 1
+        res |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return res, pos
+        shift += 7
+
+def lu_bv(bv, q):
+    r = s = 0
+    while True:
+        b = bv[q]; q += 1
+        r |= (b & 0x7F) << s
+        if not (b & 0x80): return r, q
+        s += 7
+
+def rs_bv(bv, q):
+    n, q = lu_bv(bv, q)
+    return bv[q:q+n].decode("utf-8", errors="replace"), q + n
+
+valtypes = {0x7F: "i32", 0x7E: "i64", 0x7D: "f32", 0x7C: "f64"}
+def parse_types(sec):
+    out = []
+    cnt, p = lu_bv(sec, 0)
+    for _ in range(cnt):
+        p += 1
+        np, p = lu_bv(sec, p)
+        params = [valtypes.get(sec[p+i], f"0x{sec[p+i]:x}") for i in range(np)]
+        p += np
+        nr, p = lu_bv(sec, p)
+        results = [valtypes.get(sec[p+i], f"0x{sec[p+i]:x}") for i in range(nr)]
+        p += nr
+        out.append((params, results))
+    return out
+
+pos = 8
+types, imports, exports, sec_summary = [], [], [], []
+func_count = code_count = code_bytes = data_bytes = 0
+table_min = mem_min = None
+while pos < len(data):
+    sid = data[pos]; pos += 1
+    slen, pos = uleb(pos)
+    sec = data[pos:pos+slen]
+    sec_summary.append((sid, slen))
+    if sid == 1: types = parse_types(sec)
+    elif sid == 2:
+        cnt, q = lu_bv(sec, 0)
+        for _ in range(cnt):
+            mod, q = rs_bv(sec, q); fld, q = rs_bv(sec, q); kind = sec[q]; q += 1
+            if kind == 0:
+                tidx, q = lu_bv(sec, q); imports.append((mod, fld, kind, tidx))
+            else:
+                imports.append((mod, fld, kind, -1))
+    elif sid == 3: func_count, _ = lu_bv(sec, 0)
+    elif sid == 4:
+        cnt, q = lu_bv(sec, 0)
+        if cnt > 0:
+            q += 2; table_min, q = lu_bv(sec, q)
+    elif sid == 5:
+        cnt, q = lu_bv(sec, 0)
+        if cnt > 0:
+            q += 1; mem_min, q = lu_bv(sec, q)
+    elif sid == 7:
+        cnt, q = lu_bv(sec, 0)
+        for _ in range(cnt):
+            name, q = rs_bv(sec, q); kind = sec[q]; q += 1; idx, q = lu_bv(sec, q)
+            exports.append((name, kind, idx))
+    elif sid == 10: code_count, _ = lu_bv(sec, 0); code_bytes = slen
+    elif sid == 11: data_bytes = slen
+    pos += slen
+
+sec_names = {1: "Type", 2: "Import", 3: "Function", 4: "Table", 5: "Memory", 6: "Global", 7: "Export", 8: "Start", 9: "Element", 10: "Code", 11: "Data", 12: "DataCount"}
+kind_names = {0: "func", 1: "table", 2: "memory", 3: "global"}
+lines = [
+    ";; Bounded structural WAT preview of proteus-net-vm.wasm (Issue #1238 virtual-loopback TCP/HTTP VM)",
+    f";; Binary size: {len(data):,} bytes | Defined funcs: {func_count:,} | Code section: {code_bytes:,} bytes | Data section: {data_bytes:,} bytes",
+    "(module",
+    f"  ;; Sections: {', '.join(f'{sec_names.get(sid, sid)}({slen:,}B)' for sid, slen in sec_summary)}",
+]
+for idx, (mod, fld, kind, tidx) in enumerate(imports):
+    if kind == 0 and 0 <= tidx < len(types):
+        ps, rs = types[tidx]
+        ps_s = f" (param {' '.join(ps)})" if ps else ""
+        rs_s = f" (result {' '.join(rs)})" if rs else ""
+        lines.append(f'  (import "{mod}" "{fld}" (func $imp_{idx}{ps_s}{rs_s}))')
+if table_min is not None:
+    lines.append(f"  (table {table_min} funcref)")
+if mem_min is not None:
+    lines.append(f"  (memory (export \"memory\") {mem_min} ;; {mem_min * 65536:,} B initial, grows up to 128 MiB GC heap)")
+for name, kind, idx in exports:
+    if kind_names.get(kind) != "memory":
+        lines.append(f'  (export "{name}" ({kind_names.get(kind, "unknown")} {idx}))')
+lines.append(f"  ;; {len(types)} function signature types, {code_count:,} compiled function bodies omitted for bounded browser preview.")
+lines.append("  (func $proteus_net_vm_summary")
+lines.append("    ;; Includes: R7RS VM + (scheme json), (srfi 19/27/106/207), (proteus net tcp/http) over virtual loopback")
+lines.append("    nop)")
+lines.append(")")
+wat_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print(f"  [proteus-net-vm.wat] {wat_path.stat().st_size:,} B ({len(lines)} lines)")
+PY
+
+echo "=== [8/9] Building proteus-codegen-preview.wasm (lazy-loaded x86-64/AArch64/C preview, Issue #1236) ==="
+make wasm-codegen-preview
+cp -f build/proteus-codegen-preview.wasm "$OUT_DIR/proteus-codegen-preview.wasm"
+
+echo "=== [9/9] Building proteus-cc.wasm (lazy-loaded C99 compiler + LIR VM, Issue #1237) ==="
+make wasm-cc
+cp -f build/proteus-cc.wasm "$OUT_DIR/proteus-cc.wasm"
+python3 - "$OUT_DIR/proteus-cc.wasm" "$OUT_DIR/proteus-cc.wat" <<'PY'
+import sys
+from pathlib import Path
+
+wasm_path = Path(sys.argv[1])
+wat_path = Path(sys.argv[2])
+data = wasm_path.read_bytes()
+
+def uleb(pos):
+    res = 0
+    shift = 0
+    while True:
+        b = data[pos]; pos += 1
+        res |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return res, pos
+        shift += 7
+
+def lu_bv(bv, q):
+    r = s = 0
+    while True:
+        b = bv[q]; q += 1
+        r |= (b & 0x7F) << s
+        if not (b & 0x80): return r, q
+        s += 7
+
+def rs_bv(bv, q):
+    n, q = lu_bv(bv, q)
+    return bv[q:q+n].decode("utf-8", errors="replace"), q + n
+
+valtypes = {0x7F: "i32", 0x7E: "i64", 0x7D: "f32", 0x7C: "f64"}
+def parse_types(sec):
+    out = []
+    cnt, p = lu_bv(sec, 0)
+    for _ in range(cnt):
+        p += 1
+        np, p = lu_bv(sec, p)
+        params = [valtypes.get(sec[p+i], f"0x{sec[p+i]:x}") for i in range(np)]
+        p += np
+        nr, p = lu_bv(sec, p)
+        results = [valtypes.get(sec[p+i], f"0x{sec[p+i]:x}") for i in range(nr)]
+        p += nr
+        out.append((params, results))
+    return out
+
+pos = 8
+types, imports, exports, sec_summary = [], [], [], []
+func_count = code_count = code_bytes = data_bytes = 0
+table_min = mem_min = None
+while pos < len(data):
+    sid = data[pos]; pos += 1
+    slen, pos = uleb(pos)
+    sec = data[pos:pos+slen]
+    sec_summary.append((sid, slen))
+    if sid == 1: types = parse_types(sec)
+    elif sid == 2:
+        cnt, q = lu_bv(sec, 0)
+        for _ in range(cnt):
+            mod, q = rs_bv(sec, q); fld, q = rs_bv(sec, q); kind = sec[q]; q += 1
+            if kind == 0:
+                tidx, q = lu_bv(sec, q); imports.append((mod, fld, kind, tidx))
+            else:
+                imports.append((mod, fld, kind, -1))
+    elif sid == 3: func_count, _ = lu_bv(sec, 0)
+    elif sid == 4:
+        cnt, q = lu_bv(sec, 0)
+        if cnt > 0:
+            q += 2; table_min, q = lu_bv(sec, q)
+    elif sid == 5:
+        cnt, q = lu_bv(sec, 0)
+        if cnt > 0:
+            q += 1; mem_min, q = lu_bv(sec, q)
+    elif sid == 7:
+        cnt, q = lu_bv(sec, 0)
+        for _ in range(cnt):
+            name, q = rs_bv(sec, q); kind = sec[q]; q += 1; idx, q = lu_bv(sec, q)
+            exports.append((name, kind, idx))
+    elif sid == 10: code_count, _ = lu_bv(sec, 0); code_bytes = slen
+    elif sid == 11: data_bytes = slen
+    pos += slen
+
+sec_names = {1: "Type", 2: "Import", 3: "Function", 4: "Table", 5: "Memory", 6: "Global", 7: "Export", 8: "Start", 9: "Element", 10: "Code", 11: "Data", 12: "DataCount"}
+kind_names = {0: "func", 1: "table", 2: "memory", 3: "global"}
+lines = [
+    ";; Bounded structural WAT preview of proteus-cc.wasm (Issue #1237 C99 Compiler + Checked LIR VM)",
+    f";; Binary size: {len(data):,} bytes | Defined funcs: {func_count:,} | Code section: {code_bytes:,} bytes | Data section: {data_bytes:,} bytes",
+    "(module",
+    f"  ;; Sections: {', '.join(f'{sec_names.get(sid, sid)}({slen:,}B)' for sid, slen in sec_summary)}",
+]
+for idx, (mod, fld, kind, tidx) in enumerate(imports):
+    if kind == 0 and 0 <= tidx < len(types):
+        ps, rs = types[tidx]
+        ps_s = f" (param {' '.join(ps)})" if ps else ""
+        rs_s = f" (result {' '.join(rs)})" if rs else ""
+        lines.append(f'  (import "{mod}" "{fld}" (func $imp_{idx}{ps_s}{rs_s}))')
+if table_min is not None:
+    lines.append(f"  (table {table_min} funcref)")
+if mem_min is not None:
+    lines.append(f"  (memory (export \"memory\") {mem_min} ;; {mem_min * 65536:,} B initial, grows up to 128 MiB GC heap)")
+for name, kind, idx in exports:
+    if kind_names.get(kind) != "memory":
+        lines.append(f'  (export "{name}" ({kind_names.get(kind, "unknown")} {idx}))')
+lines.append(f"  ;; {len(types)} function signature types, {code_count:,} compiled function bodies omitted for bounded browser preview.")
+lines.append("  (func $proteus_cc_summary")
+lines.append("    ;; Includes: C99 preprocessor (24 built-in headers), PEG parser, sema, LIR lowering, checked LIR VM (Shadow Memory + Fuel)")
+lines.append("    nop)")
+lines.append(")")
+wat_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print(f"  [proteus-cc.wat] {wat_path.stat().st_size:,} B ({len(lines)} lines)")
+PY
 
 echo "=== Generating manifest.json ==="
 python3 - <<'PY'
@@ -335,10 +567,30 @@ def read_imports(wasm_path: Path) -> list[str]:
 
 sample_rule = (out / "sample.rules").read_text(encoding="utf-8").strip()
 rules_peg = (out / "mini_rules.peg").read_text(encoding="utf-8").strip()
+minimal_http_src = Path("examples/http/minimal_http_server.scm").read_text(encoding="utf-8").strip()
 
 mr_spec_bytes = (out / "mini_rules.wasm").stat().st_size
 mr_eval_bytes = (out / "rules_eval.wasm").stat().st_size
 dc_bytes = (out / "discount_rules.wasm").stat().st_size
+net_bytes = (out / "proteus-net-vm.wasm").stat().st_size
+cc_bytes = (out / "proteus-cc.wasm").stat().st_size
+
+default_c99_src = """#include <stdio.h>
+
+int fib(int n) {
+  if (n <= 1) return n;
+  return fib(n - 1) + fib(n - 2);
+}
+
+int main(void) {
+  int f = fib(10);
+  puts("Hello from Proteus C99 in Wasm32!");
+  printf("fib(10) = %d\\n", f);
+  putchar('!');
+  putchar('\\n');
+  return f;
+}
+"""
 
 manifest = {
     "schemaVersion": "1.0",
@@ -347,13 +599,19 @@ manifest = {
         "wasmBytes": (out / "proteus-compiler.wasm").stat().st_size,
         "imports": read_imports(out / "proteus-compiler.wasm"),
     },
+    "codegenPreview": {
+        "wasm": "playground-assets/proteus-codegen-preview.wasm",
+        "wasmBytes": (out / "proteus-codegen-preview.wasm").stat().st_size,
+        "imports": read_imports(out / "proteus-codegen-preview.wasm"),
+        "targets": ["x86-64", "aarch64", "c"],
+    },
     "presets": [
         {
             "id": "scheme",
             "titleEn": "Scheme (R7RS VM)",
             "titleJa": "Scheme 実行環境 (R7RS 準拠 VM)",
-            "descEn": "Run R7RS-small Scheme directly in the browser via proteus-vm.wasm: bytecode compiler, VM, hygienic macros (syntax-rules), modules (define-library), full numeric tower, copying GC (128 MiB cap), and deterministic step-limit (Fuel) isolation.",
-            "descJa": "ブラウザ上の proteus-vm.wasm で R7RS-small Scheme を即時実行できます。バイトコードコンパイラ・VM・衛生的マクロ (syntax-rules)・モジュール (define-library)・多倍長整数/分数・コピー GC（上限 128 MiB）・最大ステップ数 (Fuel) 隔離を備えています。",
+            "descEn": "Run R7RS-small & pure R7RS-large/SRFI Scheme directly in the browser via proteus-vm.wasm: bytecode compiler, VM, hygienic macros, modules, numeric tower, JSON, regex, charset, text, flexvector, bytestring, flonum, show, homovector, random (crypto.getRandomValues), SRFI 64/252 PBT, copying GC (128 MiB cap), and Fuel isolation.",
+            "descJa": "ブラウザ上の proteus-vm.wasm で R7RS-small および純粋計算系 R7RS-large / SRFI を即時実行できます。バイトコードコンパイラ・VM・衛生的マクロ・モジュール・多倍長整数/分数・JSON・正規表現・文字集合・text・flexvector・bytestring・flonum・show・homovector・乱数 (crypto.getRandomValues)・SRFI 64/252 PBT・コピー GC（上限 128 MiB）・Fuel 隔離を備えています。",
             "wasm": "playground-assets/proteus-vm.wasm",
             "wat": "playground-assets/proteus-vm.wat",
             "lir": "playground-assets/proteus-vm.lir.txt",
@@ -407,6 +665,38 @@ manifest = {
             "defaultInput": "tier=2 amount=1000 payload=proteus-wasm",
             "defaultFuel": 1000,
             "cliCommands": "./bin/proteus export --target=wasm --module-name discount -o discount_rules.wasm --emit-wat discount_rules.wat examples/export/discount_rules.scm\n./bin/proteus guide --format=md --topic=commands",
+        },
+        {
+            "id": "net",
+            "titleEn": "TCP / HTTP Server (Virtual Loopback)",
+            "titleJa": "TCP / HTTP サーバ (仮想ループバック)",
+            "descEn": f"Run real (proteus net tcp) and (proteus net http) servers inside the browser over an in-memory virtual loopback socket (proteus-net-vm.wasm, {net_bytes:,} B, lazy-loaded, 4 host imports, zero external ports).",
+            "descJa": f"本物の (proteus net tcp) / (proteus net http) サーバをブラウザ内仮想ループバック（proteus-net-vm.wasm / {net_bytes:,} B・遅延ロード・外部依存 4・外部ポート非開放）上でそのまま実行・検証できます。",
+            "wasm": "playground-assets/proteus-net-vm.wasm",
+            "wat": "playground-assets/proteus-net-vm.wat",
+            "wasmBytes": net_bytes,
+            "watLines": len((out / "proteus-net-vm.wat").read_text(encoding="utf-8").splitlines()),
+            "imports": read_imports(out / "proteus-net-vm.wasm"),
+            "defaultSource": minimal_http_src,
+            "defaultInput": "GET /json",
+            "defaultFuel": 500000,
+            "cliCommands": "make wasm-net-vm\n./bin/proteus-vm examples/http/minimal_http_server.scm 8080 1\ncurl http://127.0.0.1:8080/json",
+        },
+        {
+            "id": "c99",
+            "titleEn": "C99 Compiler (LIR VM)",
+            "titleJa": "C99 コンパイラ (LIR VM)",
+            "descEn": f"Compile and execute C99 directly in the browser via lazy-loaded proteus-cc.wasm ({cc_bytes:,} B, 4 host imports, 24 built-in virtual headers): checked LIR VM with Shadow Memory (OOB/UAF traps), Fuel isolation, stdout shim, LIR inspection, and x86-64/AArch64/C99 codegen preview.",
+            "descJa": f"遅延ロード proteus-cc.wasm（{cc_bytes:,} B・外部依存 4・内蔵仮想ヘッダ 24 本）によりブラウザ上で C99 をコンパイル＆安全実行できます。Shadow Memory（OOB/UAF トラップ）・Fuel 隔離・標準出力シム・LIR プレビュー・x86-64/AArch64/C99 生成コード確認に対応しています。",
+            "wasm": "playground-assets/proteus-cc.wasm",
+            "wat": "playground-assets/proteus-cc.wat",
+            "wasmBytes": cc_bytes,
+            "watLines": len((out / "proteus-cc.wat").read_text(encoding="utf-8").splitlines()),
+            "imports": read_imports(out / "proteus-cc.wasm"),
+            "defaultSource": default_c99_src,
+            "defaultInput": "",
+            "defaultFuel": 100000,
+            "cliCommands": "make wasm-cc\n./bin/proteus-cc --target=vm hello.c\n./bin/proteus-cc --target=c hello.c",
         },
     ],
 }

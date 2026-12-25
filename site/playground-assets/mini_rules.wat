@@ -444,6 +444,21 @@
         return
       end
       local.get 1
+      i64.const 1000
+      i64.ge_s
+      if
+        i32.const 45
+        local.get 1
+        i32.wrap_i64
+        local.get 2
+        i32.wrap_i64
+        local.get 3
+        i32.wrap_i64
+        call 3
+        i64.extend_i32_s
+        return
+      end
+      local.get 1
       i64.const 0
       i64.eq
       if
@@ -504,6 +519,21 @@
       i32.or
       if
         i64.const -14
+        return
+      end
+      local.get 1
+      i64.const 1000
+      i64.ge_s
+      if
+        i32.const 44
+        local.get 1
+        i32.wrap_i64
+        local.get 2
+        i32.wrap_i64
+        local.get 3
+        i32.wrap_i64
+        call 3
+        i64.extend_i32_s
         return
       end
       local.get 1
@@ -884,6 +914,19 @@
     i64.const 3
     i64.eq
     if
+      local.get 1
+      i64.const 1000
+      i64.ge_s
+      if
+        i32.const 3
+        local.get 1
+        i32.wrap_i64
+        i32.const 0
+        i32.const 0
+        call 3
+        i64.extend_i32_s
+        return
+      end
       i64.const 0
       return
     end
@@ -1643,6 +1686,260 @@
         end
       end
       i64.const -2
+      return
+    end
+    local.get 0
+    i64.const 41
+    i64.eq
+    if
+      i32.const 41
+      local.get 1
+      i32.wrap_i64
+      local.get 2
+      i32.wrap_i64
+      local.get 3
+      i32.wrap_i64
+      call 3
+      i64.extend_i32_s
+      return
+    end
+    local.get 0
+    i64.const 42
+    i64.eq
+    local.get 0
+    i64.const 49
+    i64.eq
+    i32.or
+    if
+      local.get 2
+      i64.const 0
+      i64.lt_s
+      local.get 3
+      i64.const 0
+      i64.lt_s
+      i32.or
+      local.get 2
+      local.get 3
+      i64.add
+      local.get 2
+      i64.lt_u
+      i32.or
+      local.get 2
+      local.get 3
+      i64.add
+      local.get 4
+      i64.gt_u
+      i32.or
+      if
+        i64.const -14
+        return
+      end
+      local.get 0
+      i32.wrap_i64
+      local.get 1
+      i32.wrap_i64
+      local.get 2
+      i32.wrap_i64
+      local.get 3
+      i32.wrap_i64
+      call 3
+      i64.extend_i32_s
+      return
+    end
+    local.get 0
+    i64.const 43
+    i64.eq
+    local.get 0
+    i64.const 51
+    i64.eq
+    i32.or
+    if
+      local.get 2
+      i64.const 0
+      i64.ne
+      if
+        local.get 2
+        i64.const 0
+        i64.lt_s
+        i64.const 16
+        i64.const 0
+        i64.lt_s
+        i32.or
+        local.get 2
+        i64.const 16
+        i64.add
+        local.get 2
+        i64.lt_u
+        i32.or
+        local.get 2
+        i64.const 16
+        i64.add
+        local.get 4
+        i64.gt_u
+        i32.or
+        if
+          i64.const -14
+          return
+        end
+      end
+      local.get 3
+      i64.const 0
+      i64.ne
+      if
+        local.get 3
+        i64.const 0
+        i64.lt_s
+        i64.const 4
+        i64.const 0
+        i64.lt_s
+        i32.or
+        local.get 3
+        i64.const 4
+        i64.add
+        local.get 3
+        i64.lt_u
+        i32.or
+        local.get 3
+        i64.const 4
+        i64.add
+        local.get 4
+        i64.gt_u
+        i32.or
+        if
+          i64.const -14
+          return
+        end
+      end
+      local.get 0
+      i32.wrap_i64
+      local.get 1
+      i32.wrap_i64
+      local.get 2
+      i32.wrap_i64
+      local.get 3
+      i32.wrap_i64
+      call 3
+      i64.extend_i32_s
+      return
+    end
+    local.get 0
+    i64.const 44
+    i64.eq
+    local.get 0
+    i64.const 45
+    i64.eq
+    i32.or
+    if
+      local.get 2
+      i64.const 0
+      i64.lt_s
+      local.get 3
+      i64.const 0
+      i64.lt_s
+      i32.or
+      local.get 2
+      local.get 3
+      i64.add
+      local.get 2
+      i64.lt_u
+      i32.or
+      local.get 2
+      local.get 3
+      i64.add
+      local.get 4
+      i64.gt_u
+      i32.or
+      if
+        i64.const -14
+        return
+      end
+      local.get 0
+      i32.wrap_i64
+      local.get 1
+      i32.wrap_i64
+      local.get 2
+      i32.wrap_i64
+      local.get 3
+      i32.wrap_i64
+      call 3
+      i64.extend_i32_s
+      return
+    end
+    local.get 0
+    i64.const 48
+    i64.eq
+    local.get 0
+    i64.const 50
+    i64.eq
+    i32.or
+    if
+      local.get 0
+      i32.wrap_i64
+      local.get 1
+      i32.wrap_i64
+      local.get 2
+      i32.wrap_i64
+      i32.const 0
+      call 3
+      i64.extend_i32_s
+      return
+    end
+    local.get 0
+    i64.const 54
+    i64.eq
+    local.get 0
+    i64.const 55
+    i64.eq
+    i32.or
+    local.get 0
+    i64.const 72
+    i64.eq
+    i32.or
+    if
+      local.get 1
+      i64.const 1000
+      i64.ge_s
+      if
+        i64.const 0
+        return
+      end
+    end
+    local.get 0
+    i64.const 318
+    i64.eq
+    if
+      local.get 1
+      i64.const 0
+      i64.lt_s
+      local.get 2
+      i64.const 0
+      i64.lt_s
+      i32.or
+      local.get 1
+      local.get 2
+      i64.add
+      local.get 1
+      i64.lt_u
+      i32.or
+      local.get 1
+      local.get 2
+      i64.add
+      local.get 4
+      i64.gt_u
+      i32.or
+      if
+        i64.const -14
+        return
+      end
+      i32.const 318
+      local.get 1
+      i32.wrap_i64
+      local.get 2
+      i32.wrap_i64
+      local.get 3
+      i32.wrap_i64
+      call 3
+      i64.extend_i32_s
       return
     end
     unreachable

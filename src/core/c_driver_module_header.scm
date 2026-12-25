@@ -1207,6 +1207,9 @@
   c99-apply-implicit-cast
   %c99-sema-error!
   %c99-sema-err-cb
+  *c99-gnu-extensions*
+  c99-gnu-extensions-enabled?
+  c99-set-gnu-extensions!
   *c99-sema-var-id-counter*
   c99-reset-sema-var-id!
   c99-next-sema-var-id!
@@ -1587,6 +1590,26 @@
   c-drv-profile-phases-set!
   c-drv-profile-asm-parse?
   c-drv-profile-asm-parse-set!
+  c-drv-force-includes
+  c-drv-force-includes-set!
+  c-drv-iquote-dirs
+  c-drv-iquote-dirs-set!
+  c-drv-dep-mode
+  c-drv-dep-mode-set!
+  c-drv-dep-file
+  c-drv-dep-file-set!
+  c-drv-dep-target
+  c-drv-dep-target-set!
+  c-drv-dep-phony?
+  c-drv-dep-phony-set!
+  c-drv-shared?
+  c-drv-shared-set!
+  c-drv-pthread?
+  c-drv-pthread-set!
+  c-drv-gnu-ext?
+  c-drv-gnu-ext-set!
+  c-drv-version-query
+  c-drv-version-query-set!
   %c-drv-now-us
   %c-drv-elapsed-us
   %c-drv-emit-profile-record!

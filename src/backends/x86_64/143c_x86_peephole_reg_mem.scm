@@ -4261,6 +4261,15 @@
     ((r12b) 'r12) ((r13b) 'r13) ((r14b) 'r14) ((r15b) 'r15)
     (else #f)))
 
+;; String helper avoids (symbol->string 'cl) collision with 'e* (djb2 1501000706) in proteus_symtab_sec.
+(define (%x86-reg8-str r64)
+  (case r64
+    ((rax) "al") ((rcx) "cl") ((rdx) "dl") ((rbx) "bl")
+    ((rsp) "spl") ((rbp) "bpl") ((rsi) "sil") ((rdi) "dil")
+    ((r8) "r8b") ((r9) "r9b") ((r10) "r10b") ((r11) "r11b")
+    ((r12) "r12b") ((r13) "r13b") ((r14) "r14b") ((r15) "r15b")
+    (else #f)))
+
 (define (x86-elim-dead-ext-before-store-insts insts)
   (if (or (null? insts) (not (eq? (car *backend-gc-mode*) 'c-tu)))
       insts
@@ -4298,7 +4307,8 @@
                                            (is-b? (and r64 (string-starts-with? mem1 "byte ptr ")
                                                        (let ((rc8 (x86-reg8-str->canon64 rn-str)))
                                                          (and rc8 (not (eq? rc8 'rsp))))
-                                                       (string=? rhs1 (symbol->string (x86-sw-reg8 r64))))))
+                                                       (let ((r8s (%x86-reg8-str r64)))
+                                                         (and r8s (string=? rhs1 r8s))))))
                                       (and (or is-w? is-b?)
                                            (not (eq? r64 'rsp))
                                            (not (x86-raw-asm-mentions-reg? mem1 r64))
@@ -4311,7 +4321,7 @@
                                            (src64 (and (x86-asm-reg32? r32) (x86-asm-reg-canon64 r32)))
                                            (mem1 (car p1-mv))
                                            (rhs1 (x86-asm-reg-str->sym (cdr p1-mv)))
-                                           (new-sub
+                                           (new-sub-str
                                             (and (x86-asm-reg64? r64)
                                                  (not (eq? r64 'rsp))
                                                  (x86-asm-reg64? src64)
@@ -4320,19 +4330,20 @@
                                                  (cond
                                                    ((and (string-starts-with? mem1 "dword ptr ")
                                                          (eq? rhs1 (x86-sw-reg32 r64)))
-                                                    (x86-sw-reg32 src64))
+                                                    (symbol->string (x86-sw-reg32 src64)))
                                                    ((and (string-starts-with? mem1 "word ptr ")
                                                          (eq? rhs1 (x86-sw-reg16 r64)))
-                                                    (x86-sw-reg16 src64))
+                                                    (symbol->string (x86-sw-reg16 src64)))
                                                    ((and (string-starts-with? mem1 "byte ptr ")
-                                                         (eq? rhs1 (x86-sw-reg8 r64)))
-                                                    (x86-sw-reg8 src64))
+                                                         (let ((r8d (%x86-reg8-str r64)))
+                                                           (and r8d (string=? (cdr p1-mv) r8d))))
+                                                    (%x86-reg8-str src64))
                                                    (else #f)))))
-                                      (and new-sub
+                                      (and new-sub-str
                                            (or (x86-asm-reg-dead-next? r64 rest)
                                                (x86-reg-dead-all-paths? r64 '() rest lbl-tails))
                                            (list '%raw-asm
-                                                 (string-append "    mov " mem1 ", " (symbol->string new-sub))))))
+                                                 (string-append "    mov " mem1 ", " new-sub-str)))))
                                    (else #f)))))
                       (if repl-s1
                           (let ((cur-acc (if changed? acc (x86-peep-copy-prefix insts xs))))

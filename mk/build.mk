@@ -611,14 +611,14 @@ build/meta/interp_stdlib_env.sbi: $(INTERP_STD_CORE_LIBS) scripts/gen_interp_sbi
 		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_STD_CORE_LIBS); \
 	fi
 
-build/meta/interp_large_env.sbi: $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm scripts/gen_interp_sbi.scm
+build/meta/interp_large_env.sbi: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm scripts/gen_interp_sbi.scm
 	@mkdir -p build/meta
 	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm; \
+		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm; \
 	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm; \
+		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm; \
 	else \
-		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm; \
+		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm; \
 	fi
 
 build/meta/interp_net_wb_env.sbi: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm scripts/gen_interp_sbi.scm
@@ -674,10 +674,10 @@ build/interp_stdlib_gc.s: build/interp_stdlib_gc_in.scm build/compiler.scm
 build/interp_stdlib_gc.o: build/interp_stdlib_gc.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-build/interp_large_gc_in.scm: $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm lib/core/stdlib_macros.scm build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi
+build/interp_large_gc_in.scm: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm lib/core/stdlib_macros.scm build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi
 	@mkdir -p build
 	@echo '(!gc hybrid) (!module-name interp_large) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi")' > $@
-	@cat lib/core/stdlib_macros.scm $(INTERP_LARGE_LIBS) src/driver/interpreter_large_libs.scm >> $@
+	@cat lib/core/stdlib_macros.scm $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm >> $@
 
 build/interp_large_gc.s: build/interp_large_gc_in.scm build/compiler.scm
 	@echo "=== [Interp GC] Compiling interp_large_gc ==="
@@ -812,6 +812,24 @@ build/proteus-vm.wasm: build/proteus_vm.wasm.o bin/proteus
 
 wasm-vm: build/proteus-vm.wasm
 
+# --- Standalone Wasm32 Virtual-Loopback Net VM (Issue #1238, delayed-load proteus-net-vm.wasm) ---
+build/proteus_net_vm_wasm_in.scm: $(WASM_NET_VM_SRCS)
+	@mkdir -p build
+	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
+	@cat $(WASM_NET_VM_SRCS) >> $@
+
+build/proteus_net_vm.wasm.o: build/proteus_net_vm_wasm_in.scm bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm Net VM] Compiling build/proteus_net_vm.wasm.o (zero-toolchain native Wasm32) ==="
+	PATH=/nonexistent ./bin/proteus build --target=wasm-js-obj -o $@ $<
+
+build/proteus-net-vm.wasm: build/proteus_net_vm.wasm.o bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm Net VM] Linking build/proteus-net-vm.wasm (--wasm-ld --gc-sections) ==="
+	PATH=/nonexistent ./bin/proteus --wasm-ld --gc-sections $< -o $@
+
+wasm-net-vm: build/proteus-net-vm.wasm
+
 # --- Standalone Wasm32 Slim Compiler + Direct Cogen (Issue #1195 / #1196 / #1198 / #1201, PROTEUS_LIB_PROFILE=wasm-compiler) ---
 build/proteus_compiler_wasm_in.scm: $(WASM_COMPILER_SRCS) build/wasm_stdlib_macros.scm build/proteus_stdlib_wasm_obj.scm
 	@mkdir -p build
@@ -829,6 +847,42 @@ build/proteus-compiler.wasm: build/proteus_compiler.wasm.o bin/proteus
 	PATH=/nonexistent ./bin/proteus --wasm-ld --gc-sections $< -o $@
 
 wasm-compiler: build/proteus-compiler.wasm
+
+# --- Standalone Wasm32 Multi-Target Codegen Preview (Issue #1236, lazy-loaded proteus-codegen-preview.wasm) ---
+build/proteus_codegen_preview_wasm_in.scm: $(WASM_CODEGEN_PREVIEW_SRCS) build/wasm_stdlib_macros.scm
+	@mkdir -p build
+	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
+	@cat $(WASM_CODEGEN_PREVIEW_SRCS) >> $@
+
+build/proteus_codegen_preview.wasm.o: build/proteus_codegen_preview_wasm_in.scm bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm Codegen Preview] Compiling build/proteus_codegen_preview.wasm.o (zero-toolchain native Wasm32) ==="
+	PATH=/nonexistent ./bin/proteus build --target=wasm-js-obj -o $@ $<
+
+build/proteus-codegen-preview.wasm: build/proteus_codegen_preview.wasm.o bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm Codegen Preview] Linking build/proteus-codegen-preview.wasm (--wasm-ld --gc-sections) ==="
+	PATH=/nonexistent ./bin/proteus --wasm-ld --gc-sections $< -o $@
+
+wasm-codegen-preview: build/proteus-codegen-preview.wasm
+
+# --- Standalone Wasm32 C99 Compiler & Checked LIR VM (Issue #1237, lazy-loaded proteus-cc.wasm) ---
+build/proteus_cc_wasm_in.scm: $(WASM_CC_SRCS) build/c99_grammar_embedded.scm
+	@mkdir -p build
+	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
+	@cat $(filter-out src/driver/wasm_cc_main.scm,$(WASM_CC_SRCS)) build/c99_grammar_embedded.scm src/driver/wasm_cc_main.scm >> $@
+
+build/proteus_cc.wasm.o: build/proteus_cc_wasm_in.scm bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm C99] Compiling build/proteus_cc.wasm.o (zero-toolchain native Wasm32) ==="
+	PATH=/nonexistent ./bin/proteus build --target=wasm-js-obj -o $@ $<
+
+build/proteus-cc.wasm: build/proteus_cc.wasm.o bin/proteus
+	@mkdir -p build
+	@echo "=== [Wasm C99] Linking build/proteus-cc.wasm (--wasm-ld --gc-sections) ==="
+	PATH=/nonexistent ./bin/proteus --wasm-ld --gc-sections $< -o $@
+
+wasm-cc: build/proteus-cc.wasm
 
 # --- Standalone AOT S-Expression Linter Binary: build/lint_sexpr (Issue #1109) ---
 build/lint_sexpr_input.scm: lib/core/stdlib_macros.scm scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm

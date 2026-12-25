@@ -113,7 +113,43 @@ if (mode === "basic") {
   assert.equal(typeof clk(), "bigint");
   assert.ok(clk() >= 0n);
   assert.equal(io(1, 2, 3, 4), -1);
-  console.log("  [PASS] proteus-wasm-host.js bounds, cap, stdin, clock, io verified");
+
+  // Virtual loopback socket contract & CWE-125/400/787 negative checks (Issue #1238)
+  const vhost = createProteusHost({
+    memory: mem,
+    virtualNet: { requests: ["GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n"], maxFds: 2, maxBufBytes: 8 },
+  });
+  const vio = vhost.imports.env.proteus_host_io;
+  const sfd = vio(41, 2, 1, 0);
+  assert.ok(sfd >= 1000);
+  const saPtr = 256;
+  const lenPtr = 320;
+  buf.fill(0, saPtr, saPtr + 16);
+  buf[saPtr] = 2;
+  buf[saPtr + 2] = 0x1f; buf[saPtr + 3] = 0x90; // port 8080
+  assert.equal(vio(49, sfd, saPtr, 16), 0);
+  assert.equal(vio(50, sfd, 16, 0), 0);
+  assert.equal(vio(51, sfd, saPtr, lenPtr), 0);
+  assert.equal(new DataView(mem.buffer).getUint32(lenPtr, true), 16);
+  assert.equal(new DataView(mem.buffer).getUint16(saPtr + 2, false), 8080);
+  const pfd = vio(43, sfd, saPtr, lenPtr);
+  assert.ok(pfd >= 1000 && pfd !== sfd);
+  assert.equal(vio(41, 2, 1, 0), -24, "maxFds cap must return -EMFILE (-24)");
+  assert.equal(vio(43, sfd, saPtr, lenPtr), -125, "empty queue must return -ECANCELED (-125)");
+  assert.equal(vio(45, pfd, mem.buffer.byteLength - 2, 10), -14, "OOB recv must return -EFAULT (-14)");
+  assert.equal(vio(45, pfd, 512, 12), 8);
+  assert.equal(Buffer.from(mem.buffer, 512, 8).toString("utf8"), "GET /hea");
+  buf.set(Buffer.from("123456789", "utf8"), 600);
+  assert.equal(vio(44, pfd, 600, 9), -12, "exceeding maxBufBytes must return -ENOMEM (-12)");
+  assert.equal(vio(44, pfd, 600, 4), 4);
+  assert.equal(vio(3, pfd, 0, 0), 0);
+  assert.equal(vio(3, sfd, 0, 0), 0);
+  assert.equal(vio(318, 700, 16, 0), 16);
+  assert.equal(vio(318, mem.buffer.byteLength, 16, 0), -14, "OOB getrandom must return -EFAULT (-14)");
+  const exs = vhost.getVirtualNetExchanges();
+  assert.equal(exs.length, 1);
+  assert.equal(Buffer.from(exs[0].responseBytes).toString("utf8"), "1234");
+  console.log("  [PASS] proteus-wasm-host.js bounds, cap, stdin, clock, io & virtualNet verified");
 } else {
   console.error(`Unknown mode: ${mode}`);
   process.exit(1);

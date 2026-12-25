@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# =======================================================================
+# Real proteus-codegen-preview.wasm E2E Suite (Issue #1236)
+# Verifies zero-toolchain lazy-loaded Wasm32 multi-target codegen preview:
+#   - Group 1: WebAssembly.validate, <= 4 imports, < 7.5 MiB size budget,
+#              and proteus-compiler.wasm stays < 10 MiB.
+#   - Group 2: fib(10) -> x86-64 / aarch64 / c syntax & symbol presence.
+#   - Group 3: cogen mode (mini_rules) -> x86-64 / aarch64 / c specialization.
+#   - Group 4: Determinism check (byte-identical repeated emission).
+#   - Group 5: Security & boundary negatives (CWE-20 target/mode, CWE-400
+#              32 KiB input cap, empty input, 256 KiB output truncation).
+# =======================================================================
+set -euo pipefail
+
+WASM_PATH="${1:-build/proteus-codegen-preview.wasm}"
+if [ ! -f "$WASM_PATH" ]; then
+  echo "FAIL: $WASM_PATH not found (run: make wasm-codegen-preview)" >&2
+  exit 1
+fi
+
+WASM_PATH="$WASM_PATH" node --input-type=module -e '
+import fs from "node:fs";
+import assert from "node:assert/strict";
+
+const hostCode = fs.readFileSync("site/proteus-wasm-host.js", "utf8");
+const { createProteusHost } = await import(
+  "data:text/javascript;base64," + Buffer.from(hostCode).toString("base64")
+);
+
+const wasmPath = process.env.WASM_PATH;
+const bytes = fs.readFileSync(wasmPath);
+const MAX_BYTES = Math.floor(7.5 * 1024 * 1024); // 7.5 MiB budget
+const ALLOWED_IMPORTS = new Set([
+  "env.proteus_host_write",
+  "env.proteus_host_read",
+  "env.proteus_host_clock_ns",
+  "env.proteus_host_io",
+]);
+
+console.log("=== [1/5] Artifact size, validation & import whitelist ===");
+assert.ok(WebAssembly.validate(bytes), "proteus-codegen-preview.wasm failed WebAssembly.validate");
+assert.ok(bytes.byteLength < MAX_BYTES, `binary too large: ${bytes.byteLength} >= ${MAX_BYTES}`);
+const mod = await WebAssembly.compile(bytes);
+const imps = WebAssembly.Module.imports(mod);
+assert.ok(imps.length <= 4, `expected <= 4 imports, got ${imps.length}`);
+for (const imp of imps) {
+  const key = `${imp.module}.${imp.name}`;
+  assert.ok(imp.kind === "function" && ALLOWED_IMPORTS.has(key), `disallowed import: ${key} (${imp.kind})`);
+}
+if (fs.existsSync("build/proteus-compiler.wasm")) {
+  const compBytes = fs.readFileSync("build/proteus-compiler.wasm").byteLength;
+  assert.ok(compBytes < 10 * 1024 * 1024, `proteus-compiler.wasm exceeded 10 MiB: ${compBytes}`);
+  console.log(`  [PASS] proteus-codegen-preview.wasm=${bytes.byteLength.toLocaleString()} B (${(bytes.byteLength / 1048576).toFixed(2)} MiB < 7.5 MiB), imports=${imps.length}; proteus-compiler.wasm=${compBytes.toLocaleString()} B`);
+} else {
+  console.log(`  [PASS] proteus-codegen-preview.wasm=${bytes.byteLength.toLocaleString()} B (${(bytes.byteLength / 1048576).toFixed(2)} MiB < 7.5 MiB), imports=${imps.length}`);
+}
+
+async function runPreview(stdin, maxOutputBytes = 512 * 1024) {
+  const h = createProteusHost({ stdin, maxOutputBytes });
+  const t0 = performance.now();
+  const inst = await WebAssembly.instantiate(mod, h.imports);
+  h.setMemory(inst.exports.memory);
+  const rc = Number(inst.exports.proteus_main());
+  const ms = Math.round((performance.now() - t0) * 100) / 100;
+  return { rc, out: h.getStdout(), err: h.getStderr(), ms };
+}
+
+console.log("=== [2/5] Scheme fib(10) -> x86-64 / aarch64 / c ===");
+const fibSrc = "(define (fib n) (if (<= n 1) n (+ (fib (- n 1)) (fib (- n 2)))))\n(fib 10)\n";
+const schemeResults = {};
+for (const [target, markers] of [
+  ["x86-64", [".intel_syntax", "fib", "ret"]],
+  ["aarch64", ["fib", "ret"]],
+  ["c", ["#include", "scheme_entry", "fib"]],
+]) {
+  const r = await runPreview(`#!target=${target}\n#!mode=scheme\n${fibSrc}`);
+  assert.equal(r.rc, 0, `${target} rc=${r.rc} out=${r.out.slice(0, 200)}`);
+  assert.ok(r.out.startsWith("OK\n"), `${target} missing OK prefix`);
+  const parts = r.out.slice(3).split("\x1f");
+  assert.equal(parts.length, 3, `${target} expected 3 protocol fields`);
+  const [text, totalStr, trunc] = parts;
+  assert.equal(trunc, "0");
+  assert.ok(Number(totalStr) > 1000);
+  for (const mk of markers) {
+    assert.ok(text.includes(mk), `${target} output missing marker "${mk}"`);
+  }
+  schemeResults[target] = text;
+  console.log(`  [PASS] scheme/${target} (${text.length.toLocaleString()} B, ${r.ms} ms)`);
+}
+
+console.log("=== [3/5] Direct Cogen mode -> x86-64 / aarch64 / c ===");
+const ruleSrc = "(status >= 500 || latency > 150) ? 2 : 0";
+for (const [target, markers] of [
+  ["x86-64", ["proteus_fn_eval_rule", "ret"]],
+  ["aarch64", ["proteus_fn_eval_rule", "ret"]],
+  ["c", ["proteus_fn_eval_rule", "#include"]],
+]) {
+  const r = await runPreview(`#!target=${target}\n#!mode=cogen\n${ruleSrc}`);
+  assert.equal(r.rc, 0, `cogen/${target} rc=${r.rc} out=${r.out.slice(0, 200)}`);
+  assert.ok(r.out.startsWith("OK\n"));
+  const [text, , trunc] = r.out.slice(3).split("\x1f");
+  assert.equal(trunc, "0");
+  for (const mk of markers) {
+    assert.ok(text.includes(mk), `cogen/${target} missing marker "${mk}"`);
+  }
+  console.log(`  [PASS] cogen/${target} (${text.length.toLocaleString()} B, ${r.ms} ms)`);
+}
+
+console.log("=== [4/5] Determinism check ===");
+for (const target of ["x86-64", "aarch64", "c"]) {
+  const r2 = await runPreview(`#!target=${target}\n#!mode=scheme\n${fibSrc}`);
+  assert.equal(r2.rc, 0);
+  const [text2] = r2.out.slice(3).split("\x1f");
+  assert.equal(text2, schemeResults[target], `${target} output is non-deterministic`);
+}
+console.log("  [PASS] deterministic emission verified across all 3 targets");
+
+console.log("=== [5/5] Security & boundary negatives (CWE-20 / CWE-400) ===");
+for (const [label, stdin, errSubstr] of [
+  ["bad target", "#!target=mips\n(+ 1 1)", "unsupported target"],
+  ["bad mode", "#!target=c\n#!mode=evil\n(+ 1 1)", "unsupported mode"],
+  ["oversized input", "#!target=c\n" + "a".repeat(33000), "32 KiB"],
+  ["empty input", "#!target=c\n", "empty Scheme input"],
+]) {
+  const r = await runPreview(stdin);
+  assert.equal(r.rc, -1, `${label} should fail`);
+  assert.ok(r.out.includes(errSubstr), `${label} expected "${errSubstr}", got ${JSON.stringify(r.out)}`);
+}
+
+// Truncation at 256 KiB (generate many distinct functions in x86-64 asm)
+const bigFns = [];
+for (let i = 0; i < 80; i += 1) {
+  bigFns.push(`(define (f_${i} x) (if (<= x 0) ${i} (+ (f_${i} (- x 1)) ${i + 1})))`);
+}
+bigFns.push("(f_0 1)");
+const bigRes = await runPreview(`#!target=x86-64\n#!mode=scheme\n${bigFns.join("\n")}`);
+assert.equal(bigRes.rc, 0, `big x86-64 failed: ${bigRes.out.slice(0, 200)}`);
+assert.ok(bigRes.out.startsWith("OK\n"));
+const [bigText, bigTotalStr, bigTrunc] = bigRes.out.slice(3).split("\x1f");
+assert.equal(bigTrunc, "1", `expected truncatedFlag=1, total=${bigTotalStr}`);
+assert.ok(bigText.includes("truncated at 256 KiB"), "expected truncation notice suffix");
+assert.ok(bigText.length <= 262144 + 128, `truncated text too large: ${bigText.length}`);
+console.log(`  [PASS] CWE-20/CWE-400 negatives + 256 KiB truncation (total=${Number(bigTotalStr).toLocaleString()} B -> text=${bigText.length.toLocaleString()} B)`);
+console.log("PASS: test_proteus_codegen_preview_wasm_e2e (all 5 groups verified)");
+'

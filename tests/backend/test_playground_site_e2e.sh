@@ -19,7 +19,7 @@ assert isinstance(compiler, dict), "manifest.json must include compiler object"
 cp = site / compiler["wasm"]
 assert cp.is_file() and cp.stat().st_size == compiler["wasmBytes"], "compiler wasm size mismatch"
 assert isinstance(compiler.get("imports"), list), "compiler.imports must be a list"
-assert len(manifest["presets"]) == 3
+assert len(manifest["presets"]) == 5
 for p in manifest["presets"]:
     wp = site / p["wasm"]
     assert wp.is_file() and wp.stat().st_size == p["wasmBytes"], f"size mismatch for {p['id']}"
@@ -52,7 +52,7 @@ for path_obj in (
 
 pg_html = (site / "playground.html").read_text(encoding="utf-8")
 assert 'class="tab-btn"' not in pg_html, "playground.html must use .tab-button instead of .tab-btn"
-assert pg_html.count('class="tab-button"') == 6, "expected 6 unified right tabs with .tab-button"
+assert pg_html.count('class="tab-button"') == 7, "expected 7 unified right tabs with .tab-button"
 
 css_txt = (site / "styles.css").read_text(encoding="utf-8")
 assert "--bg-soft" not in css_txt, "undefined CSS variable --bg-soft must not remain in styles.css"
@@ -88,10 +88,10 @@ assert 'data-panel-right="open"' in pg_html, "Plan A must start with data-panel-
 assert "data-panel-top=" not in pg_html, "Plan A must remove data-panel-top attribute"
 assert "data-panel-left=" not in pg_html, "Plan A must remove data-panel-left attribute"
 
-# Strict site/app.js contract: single right tablist with 6 [role=tab] and 6 [role=tabpanel]
+# Strict site/app.js contract: single right tablist with 7 [role=tab] and 7 [role=tabpanel]
 import re as _re
-assert len(_re.findall(r'role="tab"', pg_html)) == 6, "expected 6 role='tab' in unified right pane"
-assert len(_re.findall(r'role="tabpanel"', pg_html)) == 6, "expected 6 role='tabpanel' in unified right pane"
+assert len(_re.findall(r'role="tab"', pg_html)) == 7, "expected 7 role='tab' in unified right pane"
+assert len(_re.findall(r'role="tabpanel"', pg_html)) == 7, "expected 7 role='tabpanel' in unified right pane"
 for m in _re.finditer(r'<([a-z0-9]+)\b[^>]*\bdata-en="[^"]*"[^>]*\bdata-ja="[^"]*"[^>]*>(.*?)</\1>', pg_html, _re.S):
     assert "<" not in m.group(2), f"[data-en][data-ja] element <{m.group(1)}> must contain plain text only: {m.group(2)!r}"
 
@@ -121,11 +121,29 @@ for marker in (
     '<svg ',
     'id="pg-tab-output"',
     'id="pg-tab-wat"',
+    'id="pg-tab-codegen"',
+    'id="pg-mi-view-codegen"',
+    'id="pg-panel-codegen"',
+    'id="pg-guide-codegen"',
+    'id="pg-codegen-target"',
+    'id="pg-codegen-run"',
+    'id="pg-codegen-func-select"',
+    'id="pg-codegen-filter"',
+    'id="pg-codegen-toggle-full"',
+    'id="pg-copy-codegen"',
+    'id="pg-dl-codegen"',
+    'id="pg-codegen-meta"',
+    'id="pg-preview-codegen"',
     'id="pg-tab-lir"',
     'id="pg-tab-abi"',
     'id="pg-tab-info"',
     'id="pg-tab-bench"',
     'id="pg-compile-notice"',
+    'id="pg-compile-notice-text"',
+    'id="pg-compile-copy-res-btn"',
+    'id="pg-compile-bench-btn"',
+    'id="pg-bench-spec-size-name"',
+    'id="pg-bench-spec-time-name"',
     'id="pg-cancel"',
     'id="pg-dirty-pill"',
     'id="pg-progress-banner"',
@@ -134,6 +152,16 @@ for marker in (
     'id="pg-highlight-layer"',
     'id="pg-info-summary"',
     'id="pg-info-protocol"',
+    'id="pg-mi-mode-net"',
+    'id="pg-mi-mode-c99"',
+    'id="pg-input-net"',
+    'id="pg-net-result-wrap"',
+    'id="pg-net-wire"',
+    'id="pg-net-preview-wrap"',
+    'id="pg-net-preview-frame"',
+    'id="pg-net-preview-url"',
+    'id="pg-net-preview-reload"',
+    'sandbox=""',
     'id="pg-tooltip"',
 ):
     assert marker in pg_html, f"missing #1228 element {marker} in playground.html"
@@ -146,8 +174,10 @@ assert 12 <= len(static_tip_keys) <= 28, f"expected 12..28 targeted data-tip-key
 
 pg_worker = (site / "playground-worker.js").read_text(encoding="utf-8")
 assert 'type: "progress"' in pg_worker, "playground-worker.js must emit staged progress messages"
-for sym in ("setupMenuBar", "bindSubmenuWrap", "syncMenuChecks", "tourCallouts", "tabGuides", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips"):
-    assert sym in pg_js, f"missing #1228 symbol '{sym}' in playground.js"
+for sym in ("liveCogenModuleCache", "RULE_FIELD_WHITELIST", "ALLOWED_LIVE_IMPORTS", "ALLOWED_CODEGEN_TARGETS", "runC99Preset"):
+    assert sym in pg_worker, f"missing #1235/#1236/#1237 symbol '{sym}' in playground-worker.js"
+for sym in ("setupMenuBar", "bindSubmenuWrap", "syncMenuChecks", "tourCallouts", "tabGuides", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips", "mr-constfold", "mr-custom-sla", "compileBtnCogen", "runCodegenPreview", "codegenPreviewCache", "c99-hello", "c99-bounds-trap", "c99-fuel-loop"):
+    assert sym in pg_js, f"missing #1228/#1235/#1236/#1237 symbol '{sym}' in playground.js"
 
 # WCAG AA tokens & reduced motion
 for css_tok in ("#8496ae", "--success-text: #047857", "--danger-text: #b91c1c", "prefers-reduced-motion"):
@@ -273,7 +303,110 @@ if python3 scripts/verify_pages_site.py --site-dir "$d7" >/dev/null 2>&1; then
 fi
 echo "  [PASS] manifest.json compiler.wasm traversal (CWE-22) rejected"
 
+# Negative 8: CWE-22 escape in manifest.json "codegenPreview.wasm" MUST FAIL
+d8="$(make_copy neg_codegen_traversal)"
+python3 -c '
+import json
+from pathlib import Path
+p = Path("'"$d8"'/playground-assets/manifest.json")
+data = json.loads(p.read_text(encoding="utf-8"))
+data["codegenPreview"]["wasm"] = "../index.html"
+p.write_text(json.dumps(data), encoding="utf-8")
+'
+if python3 scripts/verify_pages_site.py --site-dir "$d8" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject CWE-22 codegenPreview.wasm traversal in manifest.json" >&2; exit 1
+fi
+echo "  [PASS] manifest.json codegenPreview.wasm traversal (CWE-22) rejected"
+
+# Negative 9/10/11: iframe sandbox enforcement (Issue #1239)
+d9="$(make_copy neg9_no_sandbox)"
+python3 - "$d9/playground.html" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+p.write_text(p.read_text(encoding="utf-8").replace(' sandbox=""', ''), encoding="utf-8")
+PY
+if python3 scripts/verify_pages_site.py --site-dir "$d9" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject iframe without sandbox" >&2; exit 1
+fi
+echo "  [PASS] iframe without sandbox rejected"
+
+d10="$(make_copy neg10_allow_scripts)"
+python3 - "$d10/playground.html" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+p.write_text(p.read_text(encoding="utf-8").replace('sandbox=""', 'sandbox="allow-scripts"'), encoding="utf-8")
+PY
+if python3 scripts/verify_pages_site.py --site-dir "$d10" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject iframe sandbox='allow-scripts'" >&2; exit 1
+fi
+echo "  [PASS] iframe sandbox='allow-scripts' rejected"
+
+d11="$(make_copy neg11_allow_same_origin)"
+python3 - "$d11/playground.html" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+p.write_text(p.read_text(encoding="utf-8").replace('sandbox=""', 'sandbox="allow-same-origin"'), encoding="utf-8")
+PY
+if python3 scripts/verify_pages_site.py --site-dir "$d11" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject iframe sandbox='allow-same-origin'" >&2; exit 1
+fi
+echo "  [PASS] iframe sandbox='allow-same-origin' rejected"
+
 echo "=== [3/4] Node.js syntax check, ABI header check & Wasm execution ==="
+node --check site/playground-sw.js
+node --input-type=module <<'MJS'
+import fs from "node:fs";
+import vm from "node:vm";
+import assert from "node:assert/strict";
+
+const swCode = fs.readFileSync("site/playground-sw.js", "utf8");
+const ctx = vm.createContext({
+  URL,
+  Headers,
+  Response,
+  TextEncoder,
+  Uint8Array,
+  ArrayBuffer,
+  Set,
+  setTimeout,
+  clearTimeout,
+});
+vm.runInContext(swCode, ctx);
+
+// Subpath-compatible routing (Issue #1239)
+const scope = "https://proteus-lang.org/proteus/";
+assert.equal(ctx.extractVirtualPath("https://proteus-lang.org/proteus/__virtual-http__/page", scope), "/page");
+assert.equal(ctx.extractVirtualPath("https://proteus-lang.org/proteus/__virtual-http__/api/v1?x=1", scope), "/api/v1?x=1");
+assert.equal(ctx.extractVirtualPath("https://proteus-lang.org/proteus/playground.html", scope), null);
+assert.equal(ctx.extractVirtualPath("https://evil.example/__virtual-http__/page", scope), null);
+
+// Header sanitization & forced security headers
+const safeHdrs = ctx.sanitizeVirtualHeaders([
+  { name: "Content-Type", value: "text/html; charset=utf-8" },
+  { name: "Set-Cookie", value: "sid=evil" },
+  { name: "Clear-Site-Data", value: '"*"' },
+  { name: "Service-Worker-Allowed", value: "/" },
+  { name: "Location", value: "https://evil.example/phish" },
+  { name: "Content-Security-Policy", value: "default-src *" },
+], "https://proteus-lang.org");
+assert.equal(safeHdrs.get("set-cookie"), null);
+assert.equal(safeHdrs.get("clear-site-data"), null);
+assert.equal(safeHdrs.get("service-worker-allowed"), null);
+assert.equal(safeHdrs.get("location"), null);
+assert.equal(safeHdrs.get("x-content-type-options"), "nosniff");
+assert.equal(safeHdrs.get("referrer-policy"), "no-referrer");
+assert.ok((safeHdrs.get("content-security-policy") || "").includes("default-src 'none'"));
+
+// 64 KiB body cap & status clamping
+const bigResp = ctx.buildSafeVirtualResponse({ status: 999, headers: [], bodyBytes: new Uint8Array(70000) }, "https://proteus-lang.org");
+assert.equal(bigResp.status, 502);
+const bigBuf = new Uint8Array(await bigResp.arrayBuffer());
+assert.equal(bigBuf.byteLength, 65536);
+console.log("  [PASS] playground-sw.js routing, header sanitization, 64 KiB cap & status clamp verified");
+MJS
 node --check site/app.js
 node --input-type=module --check < site/playground.js
 node --input-type=module --check < site/playground-worker.js
@@ -417,10 +550,23 @@ assert.equal(decodeShareHash("#pg=!!!not-base64!!!", validIds), null);
 console.log("  [PASS] URL hash share round-trip & CWE-20/CWE-400 guards");
 
 // 6. proteus-compiler.wasm live compile smoke (scheme + cogen)
+const ALLOWED_IMPORTS = new Set([
+  "env.proteus_host_write",
+  "env.proteus_host_read",
+  "env.proteus_host_clock_ns",
+  "env.proteus_host_io",
+]);
+function assertAllowedImports(mod) {
+  for (const imp of WebAssembly.Module.imports(mod)) {
+    const key = `${imp.module}.${imp.name}`;
+    assert.ok(imp.kind === "function" && ALLOWED_IMPORTS.has(key), `disallowed import ${key} (${imp.kind})`);
+  }
+}
 const compMod = await load("site/playground-assets/proteus-compiler.wasm");
 for (const [stdin, checkFn] of [
   ["#!mode=scheme\n(+ 1 1)", async (bytes) => {
     const m = await WebAssembly.compile(bytes);
+    assertAllowedImports(m);
     const h = createProteusHost();
     const inst = await WebAssembly.instantiate(m, h.imports);
     h.setMemory(inst.exports.memory);
@@ -429,12 +575,35 @@ for (const [stdin, checkFn] of [
   ["#!mode=cogen\n(status == 200) ? 1 : 0", async (bytes, fields) => {
     assert.equal(fields, "status");
     const m = await WebAssembly.compile(bytes);
+    assertAllowedImports(m);
     const h = createProteusHost();
     const inst = await WebAssembly.instantiate(m, h.imports);
     h.setMemory(inst.exports.memory);
     const ctx = inst.exports.mini_rules_ctx_create(4096, 100n);
     assert.equal(inst.exports.mini_rules_eval_rule(ctx, 200n), 1n);
     assert.equal(inst.exports.mini_rules_eval_rule(ctx, 500n), 0n);
+  }],
+  ["#!mode=cogen\n(100 > 50) ? 0 : 1", async (bytes, fields) => {
+    assert.equal(fields.trim(), "");
+    const m = await WebAssembly.compile(bytes);
+    assertAllowedImports(m);
+    const h = createProteusHost();
+    const inst = await WebAssembly.instantiate(m, h.imports);
+    h.setMemory(inst.exports.memory);
+    const ctx = inst.exports.mini_rules_ctx_create(4096, 100n);
+    assert.equal(inst.exports.mini_rules_eval_rule(ctx), 0n);
+  }],
+  ["#!mode=cogen\n(status >= 500 || latency > 150) ? 2 : 0", async (bytes, fields) => {
+    assert.equal(fields.trim(), "status latency");
+    const m = await WebAssembly.compile(bytes);
+    assertAllowedImports(m);
+    const h = createProteusHost();
+    const inst = await WebAssembly.instantiate(m, h.imports);
+    h.setMemory(inst.exports.memory);
+    const ctx = inst.exports.mini_rules_ctx_create(4096, 100n);
+    assert.equal(inst.exports.mini_rules_eval_rule(ctx, 503n, 20n), 2n);
+    assert.equal(inst.exports.mini_rules_eval_rule(ctx, 200n, 200n), 2n);
+    assert.equal(inst.exports.mini_rules_eval_rule(ctx, 200n, 20n), 0n);
   }],
 ]) {
   const h = createProteusHost({ stdin, maxOutputBytes: 2 * 1024 * 1024 });
@@ -449,6 +618,65 @@ for (const [stdin, checkFn] of [
   await checkFn(bytes, fields);
 }
 console.log("  [PASS] proteus-compiler.wasm live compile smoke (scheme + cogen)");
+
+// 6b. proteus-codegen-preview.wasm live smoke (x86-64 / aarch64 / c)
+const cgMod = await load("site/playground-assets/proteus-codegen-preview.wasm");
+for (const [target, marker] of [
+  ["x86-64", ".intel_syntax"],
+  ["aarch64", "ret"],
+  ["c", "scheme_entry"],
+]) {
+  const h = createProteusHost({
+    stdin: `#!target=${target}\n#!mode=scheme\n(define (add2 x y) (+ x y)) (add2 3 4)`,
+    maxOutputBytes: 512 * 1024,
+  });
+  const inst = await WebAssembly.instantiate(cgMod, h.imports);
+  h.setMemory(inst.exports.memory);
+  assert.equal(Number(inst.exports.proteus_main()), 0);
+  const out = h.getStdout();
+  assert.ok(out.startsWith("OK\n"));
+  const [text, , trunc] = out.slice(3).split("\x1f");
+  assert.equal(trunc, "0");
+  assert.ok(text.includes(marker), `codegen-preview ${target} missing ${marker}`);
+}
+console.log("  [PASS] proteus-codegen-preview.wasm live smoke (x86-64, aarch64, c)");
+
+// 6c. proteus-cc.wasm live smoke (run + 2-stage codegen preview)
+const ccMod = await load("site/playground-assets/proteus-cc.wasm");
+{
+  const h = createProteusHost({
+    stdin: "#!mode=run\n#include <stdio.h>\nint main(void){ puts(\"hi\"); return 7; }",
+    maxOutputBytes: 512 * 1024,
+  });
+  const inst = await WebAssembly.instantiate(ccMod, h.imports);
+  h.setMemory(inst.exports.memory);
+  assert.equal(Number(inst.exports.proteus_main()), 0);
+  const out = h.getStdout();
+  assert.ok(out.startsWith("OK\n"));
+  const [rcStr, , so] = out.slice(3).split("\x1f");
+  assert.equal(rcStr, "7");
+  assert.equal(so, "hi\n");
+}
+{
+  const h1 = createProteusHost({
+    stdin: "#!mode=lir\nint add2(int a, int b){ return a + b; }\nint main(void){ return add2(3, 4); }",
+    maxOutputBytes: 2 * 1024 * 1024,
+  });
+  const i1 = await WebAssembly.instantiate(ccMod, h1.imports);
+  h1.setMemory(i1.exports.memory);
+  assert.equal(Number(i1.exports.proteus_main()), 0);
+  const out1 = h1.getStdout();
+  assert.ok(out1.startsWith("LIR\n"));
+  const h2 = createProteusHost({
+    stdin: "#!target=c\n#!mode=lir\n#!gc=c-tu\n" + out1.slice(4),
+    maxOutputBytes: 512 * 1024,
+  });
+  const i2 = await WebAssembly.instantiate(cgMod, h2.imports);
+  h2.setMemory(i2.exports.memory);
+  assert.equal(Number(i2.exports.proteus_main()), 0);
+  assert.ok(h2.getStdout().includes("add2"));
+}
+console.log("  [PASS] proteus-cc.wasm live smoke (run + 2-stage codegen preview)");
 
 // 7. Targeted I18N JA/EN tips & data-tip-key 100% parity
 const htmlSrc = fs.readFileSync("site/playground.html", "utf8");
@@ -475,12 +703,17 @@ port = server.server_address[1]
 t = threading.Thread(target=server.serve_forever, daemon=True)
 t.start()
 paths = (
-    "/", "/playground.html", "/playground.js", "/playground-worker.js",
+    "/", "/playground.html", "/playground.js", "/playground-worker.js", "/playground-sw.js",
     "/proteus-wasm-host.js", "/styles.css", "/app.js", "/favicon.svg",
     "/playground-assets/manifest.json",
     "/playground-assets/proteus-vm.wasm",
+    "/playground-assets/proteus-net-vm.wasm",
     "/playground-assets/proteus-compiler.wasm",
+    "/playground-assets/proteus-codegen-preview.wasm",
+    "/playground-assets/proteus-cc.wasm",
+    "/playground-assets/proteus-cc.wat",
     "/playground-assets/proteus-vm.wat",
+    "/playground-assets/proteus-net-vm.wat",
     "/playground-assets/proteus-vm.lir.txt",
     "/playground-assets/rules_eval.wasm",
     "/playground-assets/mini_rules.wasm",

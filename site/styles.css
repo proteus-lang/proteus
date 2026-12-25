@@ -1570,6 +1570,26 @@ body.pg-workbench .main-nav a[aria-current="page"] {
   font-size: 0.8rem;
 }
 
+.pg-compile-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pg-compile-notice-text {
+  flex: 1 1 220px;
+  line-height: 1.45;
+}
+
+.pg-compile-notice-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .pg-progress-banner[hidden],
 .pg-compile-notice[hidden] {
   display: none;
@@ -1745,6 +1765,11 @@ body.pg-workbench .main-nav a[aria-current="page"] {
   gap: 6px;
   margin-bottom: 8px;
   flex-shrink: 0;
+}
+
+.pg-codegen-bar {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
 }
 
 .pg-wat-select {
@@ -2402,6 +2427,34 @@ body.pg-workbench .main-nav a[aria-current="page"] {
   .doc-link-card:hover {
     transform: none;
   }
+}
+
+/* Issue #1239: Virtual HTTP Live Preview (strict sandbox iframe) */
+.pg-net-preview-wrap {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pg-net-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.pg-net-preview-url {
+  flex: 1 1 auto;
+  min-width: 120px;
+}
+
+.pg-net-preview-frame {
+  width: 100%;
+  height: 220px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #ffffff;
 }
 
 

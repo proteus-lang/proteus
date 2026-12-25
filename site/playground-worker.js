@@ -120,6 +120,46 @@ async function runMiniRulesPreset(msg, presetMeta) {
   const src = (msg.source || "").trim();
   const canonical = (presetMeta.canonicalSource || "").trim();
 
+  if (msg.compiledWasmBase64 && Array.isArray(msg.compiledFields)) {
+    const info = await getLiveCogenModuleInfo(msg.compiledWasmBase64);
+    emitProgress(msg.id, "running", { asset: "live-cogen.wasm" });
+    const argMap = extractRuleArgMap(msg.input);
+    const argBigs = bindRuleFieldArgs(msg.compiledFields, argMap);
+    const host = createProteusHost({ maxOutputBytes: 64 * 1024 });
+    const t0 = performance.now();
+    const inst = await WebAssembly.instantiate(info.mod, host.imports);
+    host.setMemory(inst.exports.memory);
+    const ex = inst.exports;
+    const fuel = Number.isFinite(msg.fuelLimit) && msg.fuelLimit > 0 ? BigInt(Math.floor(msg.fuelLimit)) : 1000n;
+    const ctx = ex.mini_rules_ctx_create(8192, fuel);
+    if (!ctx) {
+      throw new Error("mini_rules_ctx_create returned NULL");
+    }
+    const resBig = ex.mini_rules_eval_rule(ctx, ...argBigs);
+    const elapsedMs = round2(performance.now() - t0);
+    const code = Number(resBig);
+    return {
+      id: msg.id,
+      ok: code >= 0,
+      stdout: [
+        `Input: status=${status} latency=${latency} port=${port} is_external=${isExt}`,
+        `Verdict: ${code} (${verdictLabel(code)})`,
+        `Engine: Cached live-cogen.wasm (Direct Cogen -> ${info.byteLength} B Wasm32)`,
+        `Specialized fields: ${msg.compiledFields.length > 0 ? msg.compiledFields.join(", ") : "(none — constant folded)"}`,
+      ].join("\n") + "\n",
+      stderr: host.getStderr(),
+      result: `${code} (${verdictLabel(code)})`,
+      elapsedMs,
+      wasmBytes: info.byteLength,
+      imports: info.imports,
+      exports: info.exports,
+      engineKind: "compiled",
+      verdict: { code, label: verdictLabel(code) },
+      mode: "live-cogen.wasm (Live Direct Cogen)",
+      error: code < 0 ? `Context error code: ${code}` : "",
+    };
+  }
+
   if (src === canonical) {
     const url = `./${presetMeta.wasm}`;
     const info = await getModuleInfo(url, { id: msg.id, asset: "mini_rules.wasm", bytes: presetMeta.wasmBytes });
@@ -183,6 +223,136 @@ async function runMiniRulesPreset(msg, presetMeta) {
     verdict: isError ? null : { code, label: verdictLabel(code) },
     mode: "rules_eval.wasm (Live PEG Rule)",
     error: isError ? out : "",
+  };
+}
+
+function parseHttpResponseText(raw) {
+  const sep = raw.indexOf("\r\n\r\n");
+  if (sep < 0) {
+    return { statusLine: "", statusCode: 0, headers: [], body: raw };
+  }
+  const head = raw.slice(0, sep);
+  const body = raw.slice(sep + 4);
+  const lines = head.split("\r\n");
+  const statusLine = lines[0] || "";
+  const m = statusLine.match(/^HTTP\/\d\.\d\s+(\d{3})\b/);
+  const statusCode = m ? parseInt(m[1], 10) : 0;
+  const headers = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const col = lines[i].indexOf(":");
+    if (col > 0) {
+      headers.push({ name: lines[i].slice(0, col).trim(), value: lines[i].slice(col + 1).trim() });
+    }
+  }
+  return { statusLine, statusCode, headers, body };
+}
+
+function buildNetRequests(msg) {
+  const proto = msg.netProto === "raw" ? "raw" : "http";
+  if (proto === "raw") {
+    const raw = typeof msg.netBody === "string" && msg.netBody.length > 0
+      ? msg.netBody
+      : (msg.input || "PING-PROTEUS-TCP\n");
+    return { proto, requests: [raw] };
+  }
+  const method = (msg.netMethod || "GET").toUpperCase();
+  const path = (msg.netPath || "/json").trim() || "/";
+  const body = typeof msg.netBody === "string" ? msg.netBody : "";
+  const extraHdrs = typeof msg.netHeaders === "string" ? msg.netHeaders.trim() : "";
+  if (msg.netRawOverride && typeof msg.netRawOverride === "string") {
+    return { proto: "http", requests: [msg.netRawOverride] };
+  }
+  const enc = new TextEncoder();
+  const bodyBytes = enc.encode(body);
+  const lines = [`${method} ${path} HTTP/1.1`, "Host: localhost"];
+  if (extraHdrs) {
+    for (const line of extraHdrs.split(/\r?\n/)) {
+      if (line.trim()) lines.push(line.trim());
+    }
+  }
+  if (bodyBytes.byteLength > 0 && !/content-length\s*:/i.test(extraHdrs)) {
+    lines.push(`Content-Length: ${bodyBytes.byteLength}`);
+  }
+  if (!/connection\s*:/i.test(extraHdrs)) {
+    lines.push("Connection: close");
+  }
+  const reqStr = `${lines.join("\r\n")}\r\n\r\n${body}`;
+  return { proto: "http", requests: [reqStr] };
+}
+
+function findHeaderBodySplitBytes(bytes) {
+  for (let i = 0; i <= bytes.byteLength - 4; i += 1) {
+    if (bytes[i] === 13 && bytes[i + 1] === 10 && bytes[i + 2] === 13 && bytes[i + 3] === 10) {
+      return i + 4;
+    }
+  }
+  return -1;
+}
+
+async function runNetPreset(msg, presetMeta) {
+  const url = `./${presetMeta.wasm}`;
+  const info = await getModuleInfo(url, { id: msg.id, asset: "proteus-net-vm.wasm", bytes: presetMeta.wasmBytes });
+  emitProgress(msg.id, "running", { asset: "proteus-net-vm.wasm" });
+  const fuel = Number.isFinite(msg.fuelLimit) && msg.fuelLimit >= 0 ? Math.floor(msg.fuelLimit) : 500000;
+  const { proto, requests } = buildNetRequests(msg);
+  const maxConns = Math.max(1, requests.length);
+  const stdin = `#!fuel=${fuel}\n#!net-port=8080\n#!net-max-conns=${maxConns}\n${msg.source || ""}`;
+  const host = createProteusHost({
+    stdin,
+    maxOutputBytes: 256 * 1024,
+    virtualNet: { requests, maxFds: 64, maxBufBytes: 65536, maxRequests: 16 },
+  });
+  const t0 = performance.now();
+  const inst = await WebAssembly.instantiate(info.mod, host.imports);
+  host.setMemory(inst.exports.memory);
+  const rawExit = inst.exports.proteus_main();
+  const elapsedMs = Math.round((performance.now() - t0) * 100) / 100;
+
+  const fullOut = host.getStdout();
+  const sepIdx = fullOut.indexOf("\x1f");
+  const userOut = sepIdx >= 0 ? fullOut.slice(0, sepIdx) : fullOut;
+  const tailVal = sepIdx >= 0 ? fullOut.slice(sepIdx + 1) : String(rawExit);
+  const isError = Number(rawExit) === -1 && tailVal.startsWith("Error:");
+
+  const td = new TextDecoder("utf-8", { fatal: false });
+  const exchanges = host.getVirtualNetExchanges().map((ex) => {
+    const reqText = td.decode(ex.requestBytes);
+    const resText = td.decode(ex.responseBytes);
+    const splitAt = proto === "http" ? findHeaderBodySplitBytes(ex.responseBytes) : -1;
+    const bodyBytes = splitAt >= 0 ? ex.responseBytes.subarray(splitAt) : ex.responseBytes;
+    return {
+      id: ex.id,
+      reqText,
+      resText,
+      resBytes: ex.responseBytes,
+      bodyBytes,
+      parsed: proto === "http" ? parseHttpResponseText(resText) : null,
+    };
+  });
+
+  const summaryResult = isError
+    ? ""
+    : (exchanges.length > 0
+      ? (proto === "http" && exchanges[0].parsed && exchanges[0].parsed.statusLine
+        ? exchanges[0].parsed.statusLine
+        : `${exchanges[0].resText.length} bytes echoed`)
+      : (tailVal || String(rawExit)));
+
+  return {
+    id: msg.id,
+    ok: !isError,
+    stdout: userOut,
+    stderr: host.getStderr(),
+    result: summaryResult,
+    elapsedMs,
+    wasmBytes: presetMeta.wasmBytes,
+    imports: info.imports,
+    exports: info.exports,
+    engineKind: "net-vm",
+    mode: "proteus-net-vm.wasm (Virtual Loopback)",
+    netProto: proto,
+    exchanges,
+    error: isError ? tailVal : "",
   };
 }
 
@@ -263,6 +433,73 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
+const ALLOWED_LIVE_IMPORTS = new Set([
+  "env.proteus_host_write",
+  "env.proteus_host_read",
+  "env.proteus_host_clock_ns",
+  "env.proteus_host_io",
+]);
+const ALLOWED_CODEGEN_TARGETS = new Set(["x86-64", "aarch64", "c"]);
+const RULE_FIELD_WHITELIST = ["status", "latency", "port", "is_external"];
+const LIVE_COGEN_CACHE_MAX = 4;
+const liveCogenModuleCache = new Map();
+
+function verifyLiveImports(imports) {
+  for (let i = 0; i < imports.length; i += 1) {
+    const imp = imports[i];
+    const key = `${imp.module}.${imp.name}`;
+    if (imp.kind !== "function" || !ALLOWED_LIVE_IMPORTS.has(key)) {
+      throw new Error(`Disallowed import in live-compiled Wasm: ${key} (${imp.kind})`);
+    }
+  }
+}
+
+async function getLiveCogenModuleInfo(wasmBase64) {
+  if (typeof wasmBase64 !== "string" || wasmBase64.length === 0) {
+    throw new Error("Empty live-compiled Wasm payload");
+  }
+  const cached = liveCogenModuleCache.get(wasmBase64);
+  if (cached) {
+    return cached;
+  }
+  const wasmBytes = base64ToBytes(wasmBase64);
+  if (!WebAssembly.validate(wasmBytes)) {
+    throw new Error("Generated Wasm32 binary failed WebAssembly.validate");
+  }
+  const mod = await WebAssembly.compile(wasmBytes);
+  const imports = WebAssembly.Module.imports(mod).map((i) => ({
+    module: i.module,
+    name: i.name,
+    kind: i.kind,
+  }));
+  verifyLiveImports(imports);
+  const exports = WebAssembly.Module.exports(mod).map((e) => ({
+    name: e.name,
+    kind: e.kind,
+  }));
+  const info = { mod, byteLength: wasmBytes.byteLength, imports, exports };
+  if (liveCogenModuleCache.size >= LIVE_COGEN_CACHE_MAX) {
+    const oldestKey = liveCogenModuleCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      liveCogenModuleCache.delete(oldestKey);
+    }
+  }
+  liveCogenModuleCache.set(wasmBase64, info);
+  return info;
+}
+
+function bindRuleFieldArgs(fieldsList, argMap) {
+  if (!Array.isArray(fieldsList)) {
+    throw new Error("Invalid specialized rule fields list");
+  }
+  return fieldsList.map((f) => {
+    if (!RULE_FIELD_WHITELIST.includes(f)) {
+      throw new Error(`Unknown specialized rule field: ${String(f)}`);
+    }
+    return argMap[f];
+  });
+}
+
 function extractRuleArgMap(inputText) {
   const [status, latency, port, isExt] = parseRuleArgs(inputText);
   return {
@@ -327,20 +564,35 @@ async function compileAndRun(msg, manifest) {
   }
   const [wasmBase64, wat, lir, residual, fieldsStr] = parts;
   const fieldsList = fieldsStr.trim() ? fieldsStr.trim().split(/\s+/) : [];
-  const wasmBytes = base64ToBytes(wasmBase64);
-  if (!WebAssembly.validate(wasmBytes)) {
-    throw new Error("Generated Wasm32 binary failed WebAssembly.validate");
+  let userMod;
+  let wasmByteLength;
+  let imports;
+  let exports;
+
+  if (mode === "cogen") {
+    const info = await getLiveCogenModuleInfo(wasmBase64);
+    userMod = info.mod;
+    wasmByteLength = info.byteLength;
+    imports = info.imports;
+    exports = info.exports;
+  } else {
+    const wasmBytes = base64ToBytes(wasmBase64);
+    if (!WebAssembly.validate(wasmBytes)) {
+      throw new Error("Generated Wasm32 binary failed WebAssembly.validate");
+    }
+    userMod = await WebAssembly.compile(wasmBytes);
+    wasmByteLength = wasmBytes.byteLength;
+    imports = WebAssembly.Module.imports(userMod).map((i) => ({
+      module: i.module,
+      name: i.name,
+      kind: i.kind,
+    }));
+    verifyLiveImports(imports);
+    exports = WebAssembly.Module.exports(userMod).map((e) => ({
+      name: e.name,
+      kind: e.kind,
+    }));
   }
-  const userMod = await WebAssembly.compile(wasmBytes);
-  const imports = WebAssembly.Module.imports(userMod).map((i) => ({
-    module: i.module,
-    name: i.name,
-    kind: i.kind,
-  }));
-  const exports = WebAssembly.Module.exports(userMod).map((e) => ({
-    name: e.name,
-    kind: e.kind,
-  }));
 
   const fuel = Number.isFinite(msg.fuelLimit) && msg.fuelLimit > 0 ? BigInt(Math.floor(msg.fuelLimit)) : 10000n;
   let stdout = "";
@@ -352,7 +604,7 @@ async function compileAndRun(msg, manifest) {
   if (mode === "cogen") {
     const argMap = extractRuleArgMap(msg.input);
     const [status, latency, port, isExt] = argMap.nums;
-    const argBigs = fieldsList.map((f) => (Object.prototype.hasOwnProperty.call(argMap, f) ? argMap[f] : 0n));
+    const argBigs = bindRuleFieldArgs(fieldsList, argMap);
     const userHost = createProteusHost({ maxOutputBytes: 64 * 1024 });
     const tRun0 = performance.now();
     const userInst = await WebAssembly.instantiate(userMod, userHost.imports);
@@ -367,7 +619,7 @@ async function compileAndRun(msg, manifest) {
     const code = Number(resBig);
     verdict = { code, label: verdictLabel(code) };
     stdout = [
-      `Compiled live via proteus-compiler.wasm (Direct Cogen -> ${wasmBytes.byteLength} B Wasm32)`,
+      `Compiled live via proteus-compiler.wasm (Direct Cogen -> ${wasmByteLength} B Wasm32)`,
       `Specialized fields: ${fieldsList.length > 0 ? fieldsList.join(", ") : "(none — constant folded)"}`,
       `Input: status=${status} latency=${latency} port=${port} is_external=${isExt}`,
       `Verdict: ${code} (${verdictLabel(code)})`,
@@ -420,7 +672,7 @@ async function compileAndRun(msg, manifest) {
     } else {
       const fnNames = exports.filter((e) => e.kind === "function").map((e) => e.name);
       stdout = [
-        `Compiled live via proteus-compiler.wasm (${wasmBytes.byteLength} B Wasm32)`,
+        `Compiled live via proteus-compiler.wasm (${wasmByteLength} B Wasm32)`,
         `Imports: ${imports.length}${imports.length === 0 ? " (standalone 0-import library)" : ""}`,
         `Exports: ${fnNames.join(", ")}`,
       ].join("\n") + "\n";
@@ -439,7 +691,7 @@ async function compileAndRun(msg, manifest) {
     compileMs,
     runMs,
     elapsedMs: round2(compileMs + runMs),
-    wasmBytes: wasmBytes.byteLength,
+    wasmBytes: wasmByteLength,
     wasmBase64,
     wat,
     lir,
@@ -455,30 +707,63 @@ async function compileAndRun(msg, manifest) {
   };
 }
 
-async function runTowerBenchmark(msg, presetMeta) {
+async function runTowerBenchmark(msg, presetMeta, manifest) {
   const rawIters = Math.floor(Number(msg.iterations) || 2000);
   const iters = Math.min(20000, Math.max(100, rawIters));
   const inputText = (msg.input || "").trim() || "503 250 443 1";
   const argMap = extractRuleArgMap(inputText);
   const [status, latency, port, isExt] = argMap.nums;
 
-  const isLiveCompiled = Boolean(msg.compiledWasmBase64 && Array.isArray(msg.compiledFields) && msg.source);
+  const trimmedSrc = (msg.source || "").trim();
+  const canonical = (presetMeta.canonicalSource || "").trim();
   let specMod;
   let specBytes;
   let specName;
   let specArgs;
   let genRuleSrc;
+  let compiledMeta = null;
 
-  if (isLiveCompiled) {
-    const liveBytes = base64ToBytes(msg.compiledWasmBase64);
-    if (!WebAssembly.validate(liveBytes)) {
-      throw new Error("Live compiled Wasm failed WebAssembly.validate");
-    }
-    specMod = await WebAssembly.compile(liveBytes);
-    specBytes = liveBytes.byteLength;
+  if (msg.compiledWasmBase64 && Array.isArray(msg.compiledFields) && trimmedSrc) {
+    const liveInfo = await getLiveCogenModuleInfo(msg.compiledWasmBase64);
+    specMod = liveInfo.mod;
+    specBytes = liveInfo.byteLength;
     specName = "live-cogen.wasm";
-    specArgs = msg.compiledFields.map((f) => (Object.prototype.hasOwnProperty.call(argMap, f) ? argMap[f] : 0n));
+    specArgs = bindRuleFieldArgs(msg.compiledFields, argMap);
     genRuleSrc = msg.source;
+  } else if (trimmedSrc && trimmedSrc !== canonical && !msg.compiledWasmBase64) {
+    const comp = await compileAndRun(
+      { id: msg.id, preset: "mini_rules", source: msg.source, input: inputText, fuelLimit: 10000 },
+      manifest
+    );
+    if (!comp.ok) {
+      return {
+        id: msg.id,
+        ok: false,
+        type: "benchmark",
+        error: comp.error || "Live Direct Cogen compilation failed",
+      };
+    }
+    const liveInfo = await getLiveCogenModuleInfo(comp.wasmBase64);
+    specMod = liveInfo.mod;
+    specBytes = liveInfo.byteLength;
+    specName = "live-cogen.wasm";
+    specArgs = bindRuleFieldArgs(comp.fields, argMap);
+    genRuleSrc = msg.source;
+    compiledMeta = {
+      ok: true,
+      source: msg.source,
+      wasmBase64: comp.wasmBase64,
+      wasmBytes: comp.wasmBytes,
+      compileMs: comp.compileMs,
+      runMs: comp.runMs,
+      fields: comp.fields,
+      wat: comp.wat,
+      lir: comp.lir,
+      residual: comp.residual,
+      imports: comp.imports,
+      exports: comp.exports,
+      mode: comp.mode,
+    };
   } else {
     const specInfo = await getModuleInfo(`./${presetMeta.wasm}`, {
       id: msg.id,
@@ -562,7 +847,202 @@ async function runTowerBenchmark(msg, presetMeta) {
     },
     sizeRatio,
     speedupRatio,
+    compiled: compiledMeta,
     error: verdictMatch ? "" : `Verdict mismatch: specialized=${specCode}, generic=${genCode}`,
+  };
+}
+
+async function runC99Preset(msg, presetMeta) {
+  const url = `./${presetMeta.wasm}`;
+  const info = await getModuleInfo(url, { id: msg.id, asset: "proteus-cc.wasm", bytes: presetMeta.wasmBytes });
+  emitProgress(msg.id, "running", { asset: "proteus-cc.wasm" });
+  const rawFuel = Number.isFinite(msg.fuelLimit) ? Math.floor(msg.fuelLimit) : 100000;
+  const fuel = rawFuel <= 0 ? 2000000 : Math.min(2000000, Math.max(1, rawFuel));
+  const stdin = `#!mode=run\n#!fuel=${fuel}\n${msg.source || ""}`;
+  const host = createProteusHost({ stdin, maxOutputBytes: 512 * 1024 });
+  const t0 = performance.now();
+  const inst = await WebAssembly.instantiate(info.mod, host.imports);
+  host.setMemory(inst.exports.memory);
+  const rc = Number(inst.exports.proteus_main());
+  const elapsedMs = round2(performance.now() - t0);
+
+  const rawOut = host.getStdout();
+  if (rc === 0 && rawOut.startsWith("OK\n")) {
+    const parts = rawOut.slice(3).split("\x1f");
+    const [exitCode = "0", steps = "0", stdout = "", lir = ""] = parts;
+    return {
+      id: msg.id,
+      ok: true,
+      stdout,
+      stderr: host.getStderr(),
+      result: `main() => ${exitCode} (${steps} steps)`,
+      lir,
+      elapsedMs,
+      wasmBytes: presetMeta.wasmBytes,
+      imports: info.imports,
+      exports: info.exports,
+      engineKind: "c99-vm",
+      mode: "proteus-cc.wasm (C99 -> LIR VM)",
+      error: "",
+    };
+  }
+  if (rc === 0 && rawOut.startsWith("TRAP\n")) {
+    const parts = rawOut.slice(5).split("\x1f");
+    const [trapType = "trap", trapMsg = "runtime trap", pc = "0", steps = "0", stdout = "", lir = ""] = parts;
+    return {
+      id: msg.id,
+      ok: false,
+      stdout,
+      stderr: host.getStderr(),
+      result: "",
+      lir,
+      elapsedMs,
+      wasmBytes: presetMeta.wasmBytes,
+      imports: info.imports,
+      exports: info.exports,
+      engineKind: "c99-vm",
+      mode: "proteus-cc.wasm (C99 -> LIR VM)",
+      error: `[LIR VM Trap: ${trapType}] ${trapMsg} (pc=${pc}, steps=${steps})`,
+    };
+  }
+  const sepIdx = rawOut.indexOf("\x1f");
+  const errMsg = sepIdx >= 0 ? rawOut.slice(sepIdx + 1) : (rawOut || host.getStderr() || "C99 compilation failed");
+  return {
+    id: msg.id,
+    ok: false,
+    stdout: "",
+    stderr: host.getStderr(),
+    result: "",
+    lir: "",
+    elapsedMs,
+    wasmBytes: presetMeta.wasmBytes,
+    imports: info.imports,
+    exports: info.exports,
+    engineKind: "c99-vm",
+    mode: "proteus-cc.wasm (C99 -> LIR VM)",
+    error: errMsg,
+  };
+}
+
+async function runCodegenPreview(msg, manifest) {
+  const cgMeta = manifest.codegenPreview;
+  if (!cgMeta || !cgMeta.wasm) {
+    throw new Error("proteus-codegen-preview.wasm is not configured in manifest.json");
+  }
+  const target = typeof msg.target === "string" ? msg.target : "";
+  if (!ALLOWED_CODEGEN_TARGETS.has(target)) {
+    throw new Error(`Unsupported codegen target: ${target}`);
+  }
+  if (msg.preset !== "scheme" && msg.preset !== "mini_rules" && msg.preset !== "c99") {
+    throw new Error(`Codegen preview is not supported for preset: ${msg.preset}`);
+  }
+
+  let mode = msg.preset === "mini_rules" ? "cogen" : (msg.preset === "c99" ? "lir" : "scheme");
+  let previewStdin;
+  let preMs = 0;
+
+  if (msg.preset === "c99") {
+    const ccMeta = manifest.presets.find((p) => p.id === "c99");
+    if (!ccMeta || !ccMeta.wasm) {
+      throw new Error("proteus-cc.wasm is not configured in manifest.json");
+    }
+    const ccInfo = await getModuleInfo(`./${ccMeta.wasm}`, {
+      id: msg.id,
+      asset: "proteus-cc.wasm",
+      bytes: ccMeta.wasmBytes,
+    });
+    emitProgress(msg.id, "compiling", {
+      asset: "proteus-cc.wasm (C99 -> LIR)",
+      bytes: ccMeta.wasmBytes,
+    });
+    const ccHost = createProteusHost({
+      stdin: `#!mode=lir\n${msg.source || ""}`,
+      maxOutputBytes: 2 * 1024 * 1024,
+    });
+    const tPre0 = performance.now();
+    const ccInst = await WebAssembly.instantiate(ccInfo.mod, ccHost.imports);
+    ccHost.setMemory(ccInst.exports.memory);
+    const ccRc = Number(ccInst.exports.proteus_main());
+    preMs = performance.now() - tPre0;
+    const ccOut = ccHost.getStdout();
+    if (ccRc !== 0 || !ccOut.startsWith("LIR\n")) {
+      const sepIdx = ccOut.indexOf("\x1f");
+      const errMsg = sepIdx >= 0 ? ccOut.slice(sepIdx + 1) : (ccOut || ccHost.getStderr() || "C99 -> LIR failed");
+      return {
+        id: msg.id,
+        ok: false,
+        type: "codegen-preview",
+        target,
+        mode,
+        text: "",
+        totalBytes: 0,
+        truncated: false,
+        compileMs: round2(preMs),
+        wasmBytes: cgMeta.wasmBytes,
+        imports: ccInfo.imports,
+        error: errMsg,
+      };
+    }
+    previewStdin = `#!target=${target}\n#!mode=lir\n#!gc=c-tu\n${ccOut.slice(4)}`;
+  } else {
+    previewStdin = `#!target=${target}\n#!mode=${mode}\n${msg.source || ""}`;
+  }
+
+  const info = await getModuleInfo(`./${cgMeta.wasm}`, {
+    id: msg.id,
+    asset: "proteus-codegen-preview.wasm",
+    bytes: cgMeta.wasmBytes,
+  });
+  emitProgress(msg.id, "compiling", {
+    asset: `proteus-codegen-preview.wasm (${target})`,
+    bytes: cgMeta.wasmBytes,
+  });
+  const host = createProteusHost({ stdin: previewStdin, maxOutputBytes: 512 * 1024 });
+
+  const t0 = performance.now();
+  const inst = await WebAssembly.instantiate(info.mod, host.imports);
+  host.setMemory(inst.exports.memory);
+  const rc = Number(inst.exports.proteus_main());
+  const compileMs = round2(preMs + (performance.now() - t0));
+
+  const rawOut = host.getStdout();
+  if (rc !== 0 || !rawOut.startsWith("OK\n")) {
+    const sepIdx = rawOut.indexOf("\x1f");
+    const errMsg = sepIdx >= 0 ? rawOut.slice(sepIdx + 1) : (rawOut || host.getStderr() || "Codegen preview failed");
+    return {
+      id: msg.id,
+      ok: false,
+      type: "codegen-preview",
+      target,
+      mode,
+      text: "",
+      totalBytes: 0,
+      truncated: false,
+      compileMs,
+      wasmBytes: cgMeta.wasmBytes,
+      imports: info.imports,
+      error: errMsg,
+    };
+  }
+
+  const parts = rawOut.slice(3).split("\x1f");
+  if (parts.length !== 3) {
+    throw new Error(`Malformed codegen preview output (expected 3 fields, got ${parts.length})`);
+  }
+  const [text, totalBytesStr, truncFlag] = parts;
+  return {
+    id: msg.id,
+    ok: true,
+    type: "codegen-preview",
+    target,
+    mode,
+    text,
+    totalBytes: Number(totalBytesStr) || text.length,
+    truncated: truncFlag === "1",
+    compileMs,
+    wasmBytes: cgMeta.wasmBytes,
+    imports: info.imports,
+    error: "",
   };
 }
 
@@ -589,14 +1069,30 @@ self.addEventListener("message", async (event) => {
       self.postMessage(reply);
       return;
     }
+    if (msg.type === "codegen-preview") {
+      const manifest = await getManifest();
+      const reply = await runCodegenPreview(msg, manifest);
+      self.postMessage(reply);
+      return;
+    }
     if (msg.type === "benchmark") {
       const manifest = await getManifest();
       const presetMeta = manifest.presets.find((p) => p.id === "mini_rules");
       if (!presetMeta) {
         throw new Error("mini_rules preset not found in manifest.json");
       }
-      const reply = await runTowerBenchmark(msg, presetMeta);
+      const reply = await runTowerBenchmark(msg, presetMeta, manifest);
       self.postMessage(reply);
+      return;
+    }
+    if (msg.type === "sw-http") {
+      const manifest = await getManifest();
+      const presetMeta = manifest.presets.find((p) => p.id === "net");
+      if (!presetMeta) {
+        throw new Error("net preset not found in manifest.json");
+      }
+      const reply = await runNetPreset({ ...msg, netProto: "http" }, presetMeta);
+      self.postMessage({ ...reply, type: "sw-http" });
       return;
     }
     if (msg.type !== "run") {
@@ -614,6 +1110,10 @@ self.addEventListener("message", async (event) => {
       reply = await runMiniRulesPreset(msg, presetMeta);
     } else if (msg.preset === "discount") {
       reply = await runDiscountPreset(msg, presetMeta);
+    } else if (msg.preset === "net") {
+      reply = await runNetPreset(msg, presetMeta);
+    } else if (msg.preset === "c99") {
+      reply = await runC99Preset(msg, presetMeta);
     } else {
       throw new Error(`Unhandled preset: ${msg.preset}`);
     }

@@ -466,7 +466,8 @@ binary_exponent:
     | ('p' | 'P') ('+' | '-')? [0-9]+
 
 float_suffix:
-    | ('f' | 'F' | 'l' | 'L')
+    | ('f' | 'F' | 'l' | 'L') ('i' | 'I' | 'j' | 'J')?
+    | ('i' | 'I' | 'j' | 'J') ('f' | 'F' | 'l' | 'L')?
 
 integer_constant:
     | ('0x' | '0X') [0-9a-fA-F]+ integer_suffix? !ident_cont

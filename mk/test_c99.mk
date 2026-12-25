@@ -136,6 +136,14 @@ test_c99_stdlib_headers: build/c_driver_runner.scm tests/c99/test_c99_stdlib_hea
 	@mkdir -p build
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_stdlib_headers.sh
 
+test_c99_gauche_g1_compat: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm bin/proteus-cc tests/c99/test_c99_gauche_g1_compat.scm tests/c99/test_c99_gauche_g1_compat.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/float_ieee754.scm src/frontends/c99/parser.scm src/frontends/c99/lexer.scm src/frontends/c99/sema.scm src/driver/c_driver.scm tests/c99/test_c99_gauche_g1_compat.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_gauche_g1_compat.scm > build/test_c99_gauche_g1_compat_runner.scm
+	@$(RUN_SCHEME) build/test_c99_gauche_g1_compat_runner.scm
+	@chmod +x tests/c99/test_c99_gauche_g1_compat.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_gauche_g1_compat.sh
+
 test_c99_lua_idioms: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_lua_idioms.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm)

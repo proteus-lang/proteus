@@ -695,6 +695,68 @@
 (define *c99-builtin-dlfcn-h*
   "#ifndef _PROTEUS_DLFCN_H\n#define _PROTEUS_DLFCN_H\n#define RTLD_LOCAL 0x0\n#define RTLD_LAZY 0x1\n#define RTLD_NOW 0x2\n#define RTLD_GLOBAL 0x100\nvoid *dlopen(const char *filename, int flags);\nint dlclose(void *handle);\nvoid *dlsym(void *handle, const char *symbol);\nchar *dlerror(void);\n#endif\n")
 
+(define *c99-builtin-alloca-h*
+  "#ifndef _PROTEUS_ALLOCA_H\n#define _PROTEUS_ALLOCA_H\n#include <stddef.h>\nextern void *alloca(size_t size);\n#endif\n")
+
+(define *c99-builtin-stdatomic-h*
+  (string-append
+   "#ifndef _PROTEUS_STDATOMIC_H\n#define _PROTEUS_STDATOMIC_H\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n"
+   "typedef enum memory_order { memory_order_relaxed = 0, memory_order_consume = 1, memory_order_acquire = 2, memory_order_release = 3, memory_order_acq_rel = 4, memory_order_seq_cst = 5 } memory_order;\n"
+   "typedef bool atomic_bool;\ntypedef char atomic_char;\ntypedef signed char atomic_schar;\ntypedef unsigned char atomic_uchar;\n"
+   "typedef short atomic_short;\ntypedef unsigned short atomic_ushort;\ntypedef int atomic_int;\ntypedef unsigned int atomic_uint;\n"
+   "typedef long atomic_long;\ntypedef unsigned long atomic_ulong;\ntypedef long long atomic_llong;\ntypedef unsigned long long atomic_ullong;\n"
+   "typedef size_t atomic_size_t;\ntypedef ptrdiff_t atomic_ptrdiff_t;\ntypedef intptr_t atomic_intptr_t;\ntypedef uintptr_t atomic_uintptr_t;\n"
+   "typedef intmax_t atomic_intmax_t;\ntypedef uintmax_t atomic_uintmax_t;\n"
+   "typedef struct atomic_flag { unsigned char __val; } atomic_flag;\n"
+   "#define ATOMIC_VAR_INIT(value) (value)\n#define ATOMIC_FLAG_INIT { 0 }\n"
+   "#define atomic_init(obj, value) (*(obj) = (value))\n#define atomic_thread_fence(order) ((void)(order))\n#define atomic_signal_fence(order) ((void)(order))\n"
+   "#define atomic_load(obj) (*(obj))\n#define atomic_load_explicit(obj, order) ((void)(order), *(obj))\n"
+   "#define atomic_store(obj, val) (*(obj) = (val))\n#define atomic_store_explicit(obj, val, order) ((void)(order), (*(obj) = (val)))\n"
+   "extern int __proteus_atomic_exchange_i32(int *obj, int val, int order);\n"
+   "extern int __proteus_atomic_compare_exchange_i32(int *obj, int *expected, int desired, int succ, int fail);\n"
+   "extern int __proteus_atomic_fetch_add_i32(int *obj, int arg, int order);\n"
+   "extern int __proteus_atomic_fetch_sub_i32(int *obj, int arg, int order);\n"
+   "extern int __proteus_atomic_fetch_or_i32(int *obj, int arg, int order);\n"
+   "extern int __proteus_atomic_fetch_and_i32(int *obj, int arg, int order);\n"
+   "extern int __proteus_atomic_fetch_xor_i32(int *obj, int arg, int order);\n"
+   "#define atomic_exchange_explicit(obj, val, order) __proteus_atomic_exchange_i32((int *)(obj), (int)(val), (int)(order))\n"
+   "#define atomic_exchange(obj, val) atomic_exchange_explicit((obj), (val), memory_order_seq_cst)\n"
+   "#define atomic_compare_exchange_strong_explicit(obj, expected, desired, succ, fail) __proteus_atomic_compare_exchange_i32((int *)(obj), (int *)(expected), (int)(desired), (int)(succ), (int)(fail))\n"
+   "#define atomic_compare_exchange_strong(obj, expected, desired) atomic_compare_exchange_strong_explicit((obj), (expected), (desired), memory_order_seq_cst, memory_order_seq_cst)\n"
+   "#define atomic_compare_exchange_weak_explicit(obj, expected, desired, succ, fail) atomic_compare_exchange_strong_explicit((obj), (expected), (desired), (succ), (fail))\n"
+   "#define atomic_compare_exchange_weak(obj, expected, desired) atomic_compare_exchange_strong((obj), (expected), (desired))\n"
+   "#define atomic_fetch_add_explicit(obj, arg, order) __proteus_atomic_fetch_add_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_add(obj, arg) atomic_fetch_add_explicit((obj), (arg), memory_order_seq_cst)\n"
+   "#define atomic_fetch_sub_explicit(obj, arg, order) __proteus_atomic_fetch_sub_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_sub(obj, arg) atomic_fetch_sub_explicit((obj), (arg), memory_order_seq_cst)\n"
+   "#define atomic_fetch_or_explicit(obj, arg, order) __proteus_atomic_fetch_or_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_or(obj, arg) atomic_fetch_or_explicit((obj), (arg), memory_order_seq_cst)\n"
+   "#define atomic_fetch_and_explicit(obj, arg, order) __proteus_atomic_fetch_and_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_and(obj, arg) atomic_fetch_and_explicit((obj), (arg), memory_order_seq_cst)\n"
+   "#define atomic_fetch_xor_explicit(obj, arg, order) __proteus_atomic_fetch_xor_i32((int *)(obj), (int)(arg), (int)(order))\n"
+   "#define atomic_fetch_xor(obj, arg) atomic_fetch_xor_explicit((obj), (arg), memory_order_seq_cst)\n"
+   "bool atomic_flag_test_and_set(volatile atomic_flag *obj);\nbool atomic_flag_test_and_set_explicit(volatile atomic_flag *obj, memory_order order);\n"
+   "void atomic_flag_clear(volatile atomic_flag *obj);\nvoid atomic_flag_clear_explicit(volatile atomic_flag *obj, memory_order order);\n#endif\n"))
+
+(define *c99-builtin-sys-stat-h*
+  (string-append
+   "#ifndef _PROTEUS_SYS_STAT_H\n#define _PROTEUS_SYS_STAT_H\n#include <sys/types.h>\n#include <time.h>\n"
+   "#ifndef _PROTEUS_STAT_TYPES_DEFINED\n#define _PROTEUS_STAT_TYPES_DEFINED\n"
+   "typedef unsigned long dev_t;\ntypedef unsigned long ino_t;\ntypedef unsigned long nlink_t;\ntypedef long blksize_t;\ntypedef long blkcnt_t;\n#endif\n"
+   "#ifndef _PROTEUS_TIMESPEC_DEFINED\n#define _PROTEUS_TIMESPEC_DEFINED\n"
+   "struct timespec { time_t tv_sec; long tv_nsec; };\n#endif\n"
+   "struct stat { dev_t st_dev; ino_t st_ino; nlink_t st_nlink; mode_t st_mode; uid_t st_uid; gid_t st_gid; int __pad0; dev_t st_rdev; off_t st_size; blksize_t st_blksize; blkcnt_t st_blocks; struct timespec st_atim; struct timespec st_mtim; struct timespec st_ctim; long __unused[3]; };\n"
+   "#define st_atime st_atim.tv_sec\n#define st_mtime st_mtim.tv_sec\n#define st_ctime st_ctim.tv_sec\n"
+   "#define S_IFMT 0170000\n#define S_IFSOCK 0140000\n#define S_IFLNK 0120000\n#define S_IFREG 0100000\n#define S_IFBLK 0060000\n#define S_IFDIR 0040000\n#define S_IFCHR 0020000\n#define S_IFIFO 0010000\n"
+   "#define S_ISUID 0004000\n#define S_ISGID 0002000\n#define S_ISVTX 0001000\n"
+   "#define S_IRWXU 00700\n#define S_IRUSR 00400\n#define S_IWUSR 00200\n#define S_IXUSR 00100\n"
+   "#define S_IRWXG 00070\n#define S_IRGRP 00040\n#define S_IWGRP 00020\n#define S_IXGRP 00010\n"
+   "#define S_IRWXO 00007\n#define S_IROTH 00004\n#define S_IWOTH 00002\n#define S_IXOTH 00001\n"
+   "#define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)\n#define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)\n#define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)\n"
+   "#define S_ISBLK(m) (((m) & S_IFMT) == S_IFBLK)\n#define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)\n#define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)\n#define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)\n"
+   "int stat(const char *path, struct stat *buf);\nint fstat(int fd, struct stat *buf);\nint lstat(const char *path, struct stat *buf);\n"
+   "int chmod(const char *path, mode_t mode);\nint fchmod(int fd, mode_t mode);\nint mkdir(const char *path, mode_t mode);\nmode_t umask(mode_t mask);\n#endif\n"))
+
 (define (make-default-cpp-context . maybe-include-paths)
   (let* ((inc-paths (if (pair? maybe-include-paths)
                         (map %cpp-normalize-path (car maybe-include-paths))
@@ -728,7 +790,10 @@
            (cons "/__proteus_builtin__/unistd.h"    *c99-builtin-unistd-h*)
            (cons "/__proteus_builtin__/sys/types.h" *c99-builtin-sys-types-h*)
            (cons "/__proteus_builtin__/sys/wait.h"  *c99-builtin-sys-wait-h*)
-           (cons "/__proteus_builtin__/dlfcn.h"     *c99-builtin-dlfcn-h*)))
+           (cons "/__proteus_builtin__/sys/stat.h"  *c99-builtin-sys-stat-h*)
+           (cons "/__proteus_builtin__/dlfcn.h"     *c99-builtin-dlfcn-h*)
+           (cons "/__proteus_builtin__/alloca.h"    *c99-builtin-alloca-h*)
+           (cons "/__proteus_builtin__/stdatomic.h" *c99-builtin-stdatomic-h*)))
     (%cpp-register-builtin!
      ctx '__FILE__
      (lambda (cur-ctx call-tok)

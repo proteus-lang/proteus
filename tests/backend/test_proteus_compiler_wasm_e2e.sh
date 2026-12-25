@@ -198,7 +198,7 @@ if (fs.existsSync(vmWasmPath)) {
   let mm;
   while ((mm = re.exec(pgJs)) !== null) {
     const id = mm[1];
-    if (id.startsWith("mr-") || id.startsWith("dc-") || id.startsWith("loop-")) continue;
+    if (id.startsWith("mr-") || id.startsWith("dc-") || id.startsWith("net-") || id.startsWith("c99-") || id.startsWith("vm-") || id.startsWith("loop-")) continue;
     const src = (mm[2] === "preset.defaultSource" || mm[2] === "getStarterSource(preset)")
       ? schemeDefault
       : vm.runInNewContext(`(${mm[2]})`, Object.create(null));

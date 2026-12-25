@@ -34,24 +34,43 @@ INTERP_STD_CORE_LIBS = lib/core/posix.scm lib/core/list.scm lib/core/predicates.
                        lib/core/sort.scm lib/core/box.scm lib/core/ephemeron.scm lib/core/test.scm \
                        lib/core/gc.scm lib/core/eval.scm
 
-INTERP_LARGE_LIBS = lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm \
-                    lib/core/show_unicode.scm lib/core/homovector.scm lib/core/charset.scm lib/core/json.scm \
-                    lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/socket.scm \
-                    lib/core/posix_srfi170.scm lib/core/process.scm lib/core/bytestring.scm \
-                    lib/core/bytevector_r6rs.scm lib/core/time_srfi19.scm lib/core/random.scm \
-                    lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm \
-                    lib/core/property_ext.scm lib/core/green_thread.scm
+# Wasm32 Minimal Bytecode VM Sources (Issue #1194, #1234, PROTEUS_LIB_PROFILE=wasm-minimal)
+WASM_VM_PURE_LARGE_LIBS = lib/core/flonum.scm lib/core/show.scm lib/core/show_color.scm lib/core/show_columnar.scm \
+                          lib/core/show_unicode.scm lib/core/homovector.scm lib/core/charset.scm lib/core/json.scm \
+                          lib/core/regex.scm lib/core/text.scm lib/core/flexvector.scm lib/core/bytestring.scm \
+                          lib/core/bytevector_r6rs.scm lib/core/random.scm lib/core/random_gen.scm \
+                          lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm
+
+INTERP_LARGE_LIBS = $(WASM_VM_PURE_LARGE_LIBS) \
+                    lib/core/socket.scm lib/core/posix_srfi170.scm lib/core/process.scm \
+                    lib/core/time_srfi19.scm lib/core/green_thread.scm
 
 # Wasm32 Canonical Stdlib Sources for Definition-Level Tree-Shaking (Issue #1197 / SSOT)
 WASM_STDLIB_SRCS = $(PROTEUS_KERNEL_LIBS) lib/core/values.scm
 
-# Wasm32 Minimal Bytecode VM Sources (Issue #1194, PROTEUS_LIB_PROFILE=wasm-minimal)
 WASM_VM_STD_LIBS = $(INTERP_STD_CORE_LIBS)
 WASM_VM_SRCS = $(WASM_VM_STD_LIBS) \
+               $(WASM_VM_PURE_LARGE_LIBS) \
                src/vm/bytecode_isa.scm \
                src/vm/bytecode_compiler.scm \
                src/vm/bytecode_vm.scm \
+               src/driver/interpreter_pure_large_libs.scm \
                src/driver/vm_wasm_main.scm
+
+# Wasm32 Virtual-Loopback Net VM Sources (Issue #1238, delayed-load proteus-net-vm.wasm)
+WASM_NET_VM_SRCS = $(WASM_VM_STD_LIBS) \
+                   lib/core/bytestring.scm \
+                   lib/core/json.scm \
+                   lib/core/time_srfi19.scm \
+                   lib/core/random.scm \
+                   lib/core/random_gen.scm \
+                   lib/core/socket.scm \
+                   lib/proteus/net/tcp_impl.scm \
+                   lib/proteus/net/http_impl.scm \
+                   src/vm/bytecode_isa.scm \
+                   src/vm/bytecode_compiler.scm \
+                   src/vm/bytecode_vm.scm \
+                   src/driver/net_wasm_main.scm
 
 # Wasm32 Slim Compiler + Direct Cogen Sources (Issue #1195 / #1201, PROTEUS_LIB_PROFILE=wasm-compiler)
 # Derived declaratively below from canonical PASSES_LIB groups via $(filter-out ...),
@@ -215,6 +234,39 @@ WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
                      $(WASM_COMPILER_LIR_SRCS) \
                      $(BACKEND_WASM_PASSES) \
                      src/driver/wasm_compiler_main.scm
+
+# Declarative Wasm32 Multi-Target Codegen Preview derivation (Issue #1236)
+WASM_CODEGEN_PREVIEW_SRCS = $(PROTEUS_KERNEL_LIBS) \
+                            build/wasm_stdlib_macros.scm \
+                            src/core/stdlib_shaker.scm \
+                            src/driver/wasm_codegen_preview_stubs.scm \
+                            $(WASM_COMPILER_BASE_SRCS) \
+                            $(WASM_COMPILER_FRONTEND_SRCS) \
+                            $(WASM_COMPILER_LIR_SRCS) \
+                            src/backends/common/export_abi.scm \
+                            $(BACKEND_X86_CODEGEN_PASSES) \
+                            src/backends/aarch64/150_backend_aarch64.scm \
+                            src/backends/c/160_backend_c.scm \
+                            src/driver/wasm_codegen_preview_main.scm
+
+# Declarative Wasm32 C99 Compiler & Checked LIR VM derivation (Issue #1237)
+WASM_CC_SRCS = $(PROTEUS_KERNEL_LIBS) \
+               src/core/helpers.scm \
+               src/core/diagnostic.scm \
+               src/core/primitives.scm \
+               src/lir/lir_semantics.scm \
+               src/lir/lir_parallel_move.scm \
+               src/lir/132a_braun_ssa_core.scm \
+               src/lir/132b_c99_mem2reg.scm \
+               src/core/nanopass_meta.scm \
+               src/core/binding.scm \
+               src/core/scope.scm \
+               src/core/calling_convention.scm \
+               lib/proteus/axiom/diff_logic.scm \
+               src/driver/wasm_cc_stubs.scm \
+               $(C99_FRONTEND_SOURCES) \
+               src/vm/lir_interpreter.scm \
+               src/driver/wasm_cc_main.scm
 
 PASSES_LIB = $(COMPILER_BASE) $(FRONTEND_PASSES) $(LIR_PASSES) $(BACKEND_PASSES)
 
