@@ -698,7 +698,8 @@
     (or (and (>= c 97) (<= c 122))
         (and (>= c 65) (<= c 90))
         (and (>= c 48) (<= c 57))
-        (= c 95))))
+        (= c 95)
+        (= c 36))))
 
 (define (%c-need-token-separator? prev-lex curr-lex)
   (let ((pl (string-length prev-lex))

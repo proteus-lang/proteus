@@ -170,6 +170,19 @@ test_gauche_cross_bootstrap_ddc: build/c_driver_runner.scm tests/c99/test_gauche
 	@chmod +x tests/c99/test_gauche_cross_bootstrap_ddc.sh
 	@bash tests/c99/test_gauche_cross_bootstrap_ddc.sh
 
+test_c99_boehm_gc_compat: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm bin/proteus-cc tests/c99/test_c99_boehm_gc_compat.scm tests/c99/test_c99_boehm_gc_compat.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/parser.scm src/frontends/c99/lexer.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_mir.scm src/backends/x86_64/140c_x86_layout.scm tests/c99/test_c99_boehm_gc_compat.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_boehm_gc_compat.scm > build/test_c99_boehm_gc_compat_runner.scm
+	@$(RUN_SCHEME) build/test_c99_boehm_gc_compat_runner.scm
+	@chmod +x tests/c99/test_c99_boehm_gc_compat.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_boehm_gc_compat.sh
+
+test_gauche_boehm_gc: bin/proteus-cc tests/c99/test_gauche_boehm_gc.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_gauche_boehm_gc.sh
+	@bash tests/c99/test_gauche_boehm_gc.sh
+
 test_c99_lua_idioms: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_lua_idioms.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm)

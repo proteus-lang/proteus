@@ -170,7 +170,7 @@
 
 (define (%c99-tree-has-alloca? x)
   (and (pair? x)
-       (or (eq? (car x) 'c-alloca)
+       (or (memq (car x) '(c-alloca c-frame-addr c-return-addr))
            (%c99-tree-has-alloca? (car x))
            (%c99-tree-has-alloca? (cdr x)))))
 

@@ -143,6 +143,18 @@
      (%c99-sema-err-cb #f))
     (sema-env-va-tag-type-set! env va-tag-ty)
     (sema-bind-ordinary! env '__builtin_va_list (list 'typedef va-arr-ty))
+    ;; GNU/SysV 128-bit opaque scalar storage typedefs (e.g. glibc <bits/link.h>)
+    (let* ((i128-ent (sema-alloc-tag! env '__proteus_int128_t 'struct #t))
+           (i128-id (list-ref i128-ent 2))
+           (i128-ty (make-c-struct-ref-type i128-id '__proteus_int128_t)))
+      (c99-compute-struct-layout!
+       lenv i128-id 'struct '__proteus_int128_t
+       (list (list '__lo 'i64 #f)
+             (list '__hi 'i64 #f))
+       (%c99-sema-err-cb #f))
+      (c-struct-layout-align-set! (c99-layout-env-ref lenv i128-id) 16)
+      (sema-bind-ordinary! env '__int128_t (list 'typedef i128-ty))
+      (sema-bind-ordinary! env '__uint128_t (list 'typedef i128-ty)))
     ;; Pre-populate common libc external prototypes for SysV ABI calls
     (sema-register-fn! env 'printf (make-c-fn-type 'i32 (list (make-c-ptr-type 'i8)) #t) #f)
     (sema-register-fn! env 'fprintf (make-c-fn-type 'i32 (list (make-c-ptr-type 'void) (make-c-ptr-type 'i8)) #t) #f)
@@ -1161,7 +1173,8 @@
                               (let ((v (c99-eval-const-int-expr env sz-expr)))
                                 (cond
                                   ((integer? v)
-                                   (if (<= v 0)
+                                   (if (or (< v 0)
+                                           (and (= v 0) (not (c99-gnu-extensions-enabled?))))
                                        (%c99-sema-error! "C99-SEMA-005" "Invalid array size in declaration" decl-node)
                                        v))
                                   ((not (sema-in-global-scope? env))
@@ -1987,6 +2000,21 @@
                   (%c99-sema-error! "C99-SEMA-001" "alloca expects 1 size argument" (or sp node)))
               (let ((sz-e (c99-apply-implicit-cast (c99-analyze-expr env (car arg-nodes)) 'u64)))
                 (make-c-typed (make-c-ptr-type 'void) (list 'c-alloca sz-e)))))
+           ((memq callee-sym '(__builtin_frame_address __builtin_return_address))
+            (let ((arg-nodes (cddr raw)))
+              (if (not (= (length arg-nodes) 1))
+                  (%c99-sema-error! "C99-SEMA-001"
+                                    (string-append (symbol->string callee-sym) " expects 1 constant level argument")
+                                    (or sp node)))
+              (let ((lvl (c99-eval-const-int-expr env (car arg-nodes))))
+                (if (not (and (integer? lvl) (= lvl 0)))
+                    (%c99-sema-error! "C99-SEMA-001"
+                                      (string-append (symbol->string callee-sym) " currently supports only level 0")
+                                      (or sp node)))
+                (make-c-typed (make-c-ptr-type 'void)
+                              (list (if (eq? callee-sym '__builtin_frame_address)
+                                        'c-frame-addr
+                                        'c-return-addr))))))
            ((memq callee-sym
                   '(__atomic_load_n __atomic_load
                     __atomic_store_n __atomic_store

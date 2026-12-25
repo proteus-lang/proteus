@@ -5,8 +5,8 @@
 ;;; =======================================================================
 
 ;;; Hoisted Character Class Predicates
-(define *c99ds-cc-0* (make-char-class-pred "a-zA-Z_" #f))
-(define *c99ds-cc-1* (make-char-class-pred "a-zA-Z0-9_" #f))
+(define *c99ds-cc-0* (make-char-class-pred "a-zA-Z_$" #f))
+(define *c99ds-cc-1* (make-char-class-pred "a-zA-Z0-9_$" #f))
 (define *c99ds-cc-2* (make-char-class-pred "0-9a-fA-F" #f))
 (define *c99ds-cc-3* (make-char-class-pred "0-9" #f))
 (define *c99ds-cc-4* (make-char-class-pred "0-7" #f))

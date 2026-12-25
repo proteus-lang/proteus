@@ -98,6 +98,8 @@
 (define (c99-make-init-scope-manager)
   (let ((mgr (make-scope-manager)))
     (scope-manager-define! mgr '__builtin_va_list 'typedef)
+    (scope-manager-define! mgr '__int128_t 'typedef)
+    (scope-manager-define! mgr '__uint128_t 'typedef)
     mgr))
 
 (define (make-c99-parse-env . maybe-file)
@@ -560,14 +562,16 @@
   (let ((c (char->integer ch)))
     (or (and (>= c 97) (<= c 122))
         (and (>= c 65) (<= c 90))
-        (= c 95))))
+        (= c 95)
+        (= c 36))))
 
 (define (%c-ident-cont-char? ch)
   (let ((c (char->integer ch)))
     (or (and (>= c 97) (<= c 122))
         (and (>= c 65) (<= c 90))
         (and (>= c 48) (<= c 57))
-        (= c 95))))
+        (= c 95)
+        (= c 36))))
 
 (define (%c-dec-digit-char? ch)
   (let ((c (char->integer ch)))

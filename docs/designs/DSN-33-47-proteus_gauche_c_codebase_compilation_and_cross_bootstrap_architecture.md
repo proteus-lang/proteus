@@ -13,7 +13,7 @@
   - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
   - [[DSN-33-45] Proteus 内蔵 SAST/DAST ＆ Hardened C99 パイプライン設計書](DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
-- **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT (Phase G0-G3 Empirical Verified)`
+- **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT (Phase G0-G4 Empirical Verified)`
 - **対象サブシステム**:
   - `proteus/driver/c_driver.scm`（`autoconf`/`configure` 互換 CLI・リンカフラグ統合）
   - `frontend_c/`（`lexer.scm`, `preprocessor.scm`, `parser.scm`, `sema.scm`, `c99_lower_abi.scm`, `c99_lower_mir.scm`, `include/`）
@@ -225,7 +225,7 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 | **G1** | **`configure` 互換 ＆ ヘッダ基盤** | `c_driver.scm` GCC 互換フラグ拡張、`<stdatomic.h>` / `complex.h` 虚数リテラル / `sigsetjmp` 型互換 / GNU C 5 点修正 | `CC=proteus-cc ./configure` 完走、91 TU 中 FAIL (`stdatomic`/`complex`/`jmp`/GNU C) 解消 |
 | **G2** | **コア 91 TU 全ビルド ＆ `gosh` 起動** | Atomics Lowering (`__atomic_*`), `_Complex` ABI, 巨大 TU 性能改善 (`TIMEOUT` 0 件)、外部 `libgc` + 静的リンクで `src/gosh` 生成 | `./src/gosh -ftest -E '(print (+ 1 2))'` $\to$ `3` |
 | **G3** | **コアテスト突破 ＆ クロス・ブートストラップ** | `make -C src check` 全 51 スイート PASS、**`proteus-cc` 製 `gosh` で `build/c_driver_runner.scm` を実行し Lua 5.4.7 をビルド** | 異種処理系間 DDC（GCC 製 `gosh` 出力と同一の Lua ELF 生成） (**完了**) |
-| **G4** | **Boehm GC 自前コンパイル** | `gc/`（Boehm GC 8.2.4）全ソースを `proteus-cc` でコンパイルし、外部 `libgc` 依存を完全撤廃 | `gc` 単体テスト (`gctest`) + `gosh` 全テスト PASS |
+| **G4** | **Boehm GC 自前コンパイル** | `gc/`（Boehm GC 8.2.4）全ソースを `proteus-cc` でコンパイルし、外部 `libgc` 依存を完全撤廃 | `gc` 単体テスト (`gctest`) + `gosh` 全テスト PASS (**完了**) |
 | **G5** | **`-fPIC` / `-shared` ＆ `ext/*.so` 完全ビルド** | `GOTPCREL` / 相対ジャンプテーブル / `-shared` 実装、`libgauche-0.98.so` と `ext/`（`gauche.uvector`, `gauche.process` 等）全ビルド | `proteus-cc` 製 `gosh`（動的拡張込み）での完全セルフホスト動作 |
 
 ---
@@ -253,6 +253,33 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 
 ---
 
+## 4.2 Phase G4 実証結果サマリー（Issue #1243）
+
+1. **Boehm GC 8.2.4 全 31 TU 自前コンパイル ＆ `gctest` 実証（`tests/c99/test_gauche_boehm_gc.sh`）**:
+   - `bin/proteus-cc` 向けに以下を `c-tu` / GNU 拡張限定で追加（`check_scheme_no_diff` **0 diff** 維持）:
+     - GNU 識別子中の `$` 許可（`src/frontends/c99/{parser,lexer}.scm`、`src/peg/grammars/c99.peg`、`generated_c99_parser.scm`）
+     - 16B サイズ・16B アライン `__int128_t` / `__uint128_t` typedef（`src/frontends/c99/{parser,sema}.scm`）
+     - GNU ゼロ長配列 `T a[0]`（`src/frontends/c99/sema.scm`、`-std=c99` では `C99-SEMA-005` で拒否維持）
+     - `__builtin_frame_address(0)` / `__builtin_return_address(0)`（`src/frontends/c99/{sema,c99_lower_abi,c99_lower_mir}.scm`、`src/backends/x86_64/140c_x86_layout.scm`）
+   - **結果**: `gc/` 全 **31/31 TU**（`libgc` 26 + `gcj_mlc`, `backgraph`, `checksums`, `extra/gc`, `tests/test`）が `bin/proteus-cc -c` で **FAIL=0 / TIMEOUT=0**（23s、再ビルド済）でコンパイル完了し、`libgc.a`（`397,676 B`）をアーカイブ。
+   - **`gctest`（マルチスレッド・4 マーカースレッド）**: **PASS**（280 collections / 73 ms、`Collector appears to work`）。
+   - **`gctest`（シングルスレッド `GC_MARKERS=1`）**: **PASS**（259 collections / 93 ms、`Collector appears to work`）。
+
+2. **x86-64 レッドゾーン違反（`>128 B` below `%rsp`）の発見と根本修正**:
+   - 初回 51 スイート実行時に `system.scm` で 1 件の間欠失敗が発生したことを契機に全オブジェクトを走査した結果、`src/backends/x86_64/140c_x86_layout.scm` の `c-tu-analyze-hoist-frame-body` が以下 3 条件で早期棄却し、ローカル領域が `%rsp - 128` を大きく下回っていた（シグナル配送や Boehm GC 保守走査と競合する CWE-416 / CWE-787 要因）ことを特定した（Boehm GC 31 `.o` 中 9 関数・Gauche コア 91 `.o` 中 8 関数、最大 `vm.o :: run_loop` の 6,693 箇所 / `-0x26d0(%rsp)`）:
+     1. リーフ関数（`call-ord == 0` かつ `push-regs == '()`）が `max-neg > 128` でも `#f` を返していた。
+     2. `%c-atomic-*`（`%rsp` 非参照）が拒否リストに含まれていた。
+     3. `%inline-asm` が `c-tu` / `push-regs == '()` 時も一律拒否されていた。
+   - `140c_x86_layout.scm`（`c-tu` 限定ホイスティング拡張、`%inline-asm` 用 512 B スクラッチ領域予約）および `src/backends/x86_64/140a_x86_isel.scm`（`inline-asm-hoist-tree`、`hoist-f > 0` 時の正オフセット `scratch-base = 504`）を修正し、**全 122 オブジェクト（Boehm GC 31 + Gauche コア 91）でレッドゾーン違反 0 件**を確認。`system.scm` は **5/5 連続 PASS**（各 126/126）となった。
+
+3. **外部 `libgc` 依存ゼロ `gosh-proteus` による 51/51 コアテスト ＆ MT GC ストレス実証**:
+   - `build/gauche_proteus_g4/src/gosh-proteus`（`11,126,080 B`、`-no-pie -rdynamic`）について `ldd` / `readelf -d` で外部 `libgc` 依存ゼロ、`nm` で内部 `GC_init` / `GC_malloc` 定義を確認。
+   - **結果**: **51/51 スイート PASS**（`Total: 21439 tests, 21439 passed, 0 failed, 0 aborted, 0 crash, 0 skip`、34s、`test-summary-check` exit 0）。
+   - **マルチスレッド GC ストレステスト**（4 スレッド × 2,000 リスト割当 + 明示 `(gc)`）: **PASS**（`(1999000 2001000 2003000 2005000)`）。
+   - **回帰テスト**: `tests/c99/test_c99_boehm_gc_compat.{scm,sh}`（Scheme 11/11、E2E 4/4：`SIGALRM` 連打下の leaf / atomic / inline-asm `>256 B` フレーム安全性を検証）。
+
+---
+
 ## 5. Issue トレーサビリティマトリクス
 
 | Issue ID | フェーズ | タイトル | 優先度 | 状態 | 詳細リンク |
@@ -260,5 +287,5 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 | **#1022** | **G0 / G1** | Gauche 0.9.15 Phase G0 ベースライン確立・ギャップ実測および Phase G1 統合基盤 | High | Closed | [1022](../issues/closed/1000-1499/1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md) |
 | **#1241** | **G2** | コア 91 TU 全コンパイル（Atomics・alloca・`_Complex` ABI・巨大 TU 高速化）および `src/gosh` 起動 | High | Closed | [1241](../issues/closed/1000-1499/1241-gauche-phase-g2-core-91-tu-and-gosh-boot.md) |
 | **#1242** | **G3** | `make -C src check` 51 スイート完全通過およびクロス・ブートストラップ DDC 実証 | High | Closed | [1242](../issues/closed/1000-1499/1242-gauche-phase-g3-core-check-and-cross-bootstrap-ddc.md) |
-| **#1243** | **G4** | Boehm GC 8.2.4 自前コンパイルによる外部 `libgc` 依存撤廃 | Medium | In Progress | [1243](../issues/1243-gauche-phase-g4-boehm-gc-self-compilation.md) |
+| **#1243** | **G4** | Boehm GC 8.2.4 自前コンパイルによる外部 `libgc` 依存撤廃 | Medium | Closed | [1243](../issues/closed/1000-1499/1243-gauche-phase-g4-boehm-gc-self-compilation.md) |
 | **#1244** | **G5** | `-fPIC`（`GOTPCREL`）・`-shared` 拡張および `libgauche-0.98.so` / `ext/*.so` 完全ビルド | Medium | In Progress | [1244](../issues/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) |

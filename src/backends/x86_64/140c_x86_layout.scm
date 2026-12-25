@@ -341,6 +341,34 @@
                                      acc
                                      (cons (vector-ref ivec i) acc)))))))))))))
 
+(define (x86-str-has-sp-ci? s)
+  (let ((len (string-length s)))
+    (let loop ((i 0))
+      (if (> (+ i 3) len)
+          #f
+          (let ((c0 (string-ref s i))
+                (c1 (string-ref s (+ i 1)))
+                (c2 (string-ref s (+ i 2))))
+            (if (and (or (char=? c0 #\r) (char=? c0 #\R)
+                         (char=? c0 #\e) (char=? c0 #\E))
+                     (or (char=? c1 #\s) (char=? c1 #\S))
+                     (or (char=? c2 #\p) (char=? c2 #\P)))
+                #t
+                (loop (+ i 1))))))))
+
+(define (x86-tree-has-sp-string? x)
+  (cond
+    ((string? x) (x86-str-has-sp-ci? x))
+    ((pair? x) (or (x86-tree-has-sp-string? (car x))
+                   (x86-tree-has-sp-string? (cdr x))))
+    (else #f)))
+
+(define (x86-inline-asm-safe-for-hoist? inst)
+  (and (pair? (cdr inst))
+       (string? (cadr inst))
+       (not (x86-str-has-sp-ci? (cadr inst)))
+       (not (x86-tree-has-sp-string? (cddr inst)))))
+
 (define (c-tu-analyze-hoist-frame-body flat max-call-arg-shift-only? push-regs)
   (let* ((local-lbls (x86-collect-local-labels flat))
          (odd-push? (odd? (length push-regs))))
@@ -350,7 +378,8 @@
                (max-neg 0)
                (unread-stores '())
                (rsp-addr-offs '())
-               (calls-info '()))
+               (calls-info '())
+               (has-inline-asm? #f))
       (if (null? xs)
           (cond
             ((= call-ord 0)
@@ -361,7 +390,10 @@
                                (x86-align-frame-16k max-neg)
                                (x86-align-frame-16k+8 max-neg))
                            '() push-regs flat))
-                 #f))
+                 (if (and (eq? (car *backend-gc-mode*) 'c-tu) (> max-neg 128))
+                     (list (x86-align-frame-16k+8 (if has-inline-asm? (+ max-neg 512) max-neg))
+                           '() '() flat)
+                     #f)))
             ((<= max-call-shift 0)
              #f)
             (else
@@ -391,9 +423,10 @@
                                                  (x86-int-memq? neg-sh raos)
                                                  (memq 'any raos))))
                              (cl (cdr cs) (if arg-used? (max m sh) m))))))
+                    (eff-need (if has-inline-asm? (+ raw-need 512) raw-need))
                     (hoist-f (if odd-push?
-                                 (x86-align-frame-16k raw-need)
-                                 (x86-align-frame-16k+8 raw-need)))
+                                 (x86-align-frame-16k eff-need)
+                                 (x86-align-frame-16k+8 eff-need)))
                     (deltas
                      (let dloop ((cs calls-info) (acc '()))
                        (if (null? cs)
@@ -434,21 +467,28 @@
                 #f
                 (let ((op (car inst)))
                   (cond
-                    ((memq op '(%inline-asm %push %pop %alloc %alloc-stack
+                    ((memq op '(%push %pop %alloc %alloc-stack
                                 %managed-alloc %managed-alloc-stack %syscall
                                 %capture-cc %push-handler %pop-handler %raise
                                 %store-values-buf %dispatch-consumer %call-closure
-                                %atomic-cas! %c-atomic-load %c-atomic-store
-                                %c-atomic-xchg %c-atomic-cmpxchg %c-atomic-fetch-op
+                                %atomic-cas!
                                 %c-alloca %c-sp-adjust))
                      #f)
+                    ((eq? op '%inline-asm)
+                     (if (and (eq? (car *backend-gc-mode*) 'c-tu)
+                              (null? push-regs)
+                              (x86-inline-asm-safe-for-hoist? inst))
+                         (let ((next-neg (x86-scan-safe-stack-opnds (cddr inst) max-neg)))
+                           (and next-neg
+                                (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info #t)))
+                         #f))
                     ((memq op '(%jump %direct-jump))
                      (let* ((lbl (cadr inst))
                             (args (if (and (pair? (cddr inst)) (list? (caddr inst))) (caddr inst) '()))
                             (next-neg (x86-scan-safe-stack-opnds args max-neg)))
                        (if (or (not (memq lbl local-lbls)) (not next-neg))
                            #f
-                           (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info))))
+                           (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info has-inline-asm?))))
                     ((memq op '(%direct-call %c-call %call-foreign %call-indirect))
                      (let ((sh (and (pair? (cddr inst)) (caddr inst))))
                        (if (or (not (integer? sh)) (<= sh 0) (not (= (modulo sh 16) 8)))
@@ -459,7 +499,8 @@
                                  max-neg
                                  '()
                                  '()
-                                 (cons (list call-ord sh unread-stores rsp-addr-offs) calls-info)))))
+                                 (cons (list call-ord sh unread-stores rsp-addr-offs) calls-info)
+                                 has-inline-asm?))))
                     ((eq? op '%mov)
                      (let ((dst (cadr inst))
                            (src (caddr inst)))
@@ -483,11 +524,11 @@
                                                     (cons 'any rsp-addr-offs))))
                                 (if (and (pair? push-regs) (or (not nxt-int) (>= nxt-int 0)))
                                     #f
-                                    (loop rest call-ord max-call-shift next-neg unread-stores next-raos calls-info)))))
+                                    (loop rest call-ord max-call-shift next-neg unread-stores next-raos calls-info has-inline-asm?)))))
                          (else
                           (let ((next-neg (x86-scan-safe-stack-opnds (cdr inst) max-neg)))
                             (and next-neg
-                                 (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info)))))))
+                                 (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info has-inline-asm?)))))))
                     ((memq op '(%load %load-byte-zx))
                      (let ((dst (cadr inst))
                            (base (caddr inst))
@@ -501,10 +542,10 @@
                                          (next-ust (if (and (integer? off) (< off 0))
                                                        (x86-int-remove off unread-stores)
                                                        unread-stores)))
-                                     (loop rest call-ord max-call-shift next-neg next-ust rsp-addr-offs calls-info)))
+                                     (loop rest call-ord max-call-shift next-neg next-ust rsp-addr-offs calls-info has-inline-asm?)))
                                (let ((next-neg (x86-scan-safe-stack-opnds (cdr inst) max-neg)))
                                  (and next-neg
-                                      (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info)))))))
+                                      (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info has-inline-asm?)))))))
                     ((eq? op '%load-typed)
                      (let ((dst (caddr inst))
                            (base (cadddr inst))
@@ -518,10 +559,10 @@
                                          (next-ust (if (and (integer? off) (< off 0))
                                                        (x86-int-remove off unread-stores)
                                                        unread-stores)))
-                                     (loop rest call-ord max-call-shift next-neg next-ust rsp-addr-offs calls-info)))
+                                     (loop rest call-ord max-call-shift next-neg next-ust rsp-addr-offs calls-info has-inline-asm?)))
                                (let ((next-neg (x86-scan-safe-stack-opnds (cdr inst) max-neg)))
                                  (and next-neg
-                                      (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info)))))))
+                                      (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info has-inline-asm?)))))))
                     ((memq op '(%store %store-byte))
                      (let ((base (cadr inst))
                            (off (caddr inst))
@@ -534,10 +575,10 @@
                                      (next-ust (if (and (integer? off) (< off 0) (not (x86-int-memq? off unread-stores)))
                                                    (cons off unread-stores)
                                                    unread-stores)))
-                                 (loop rest call-ord max-call-shift next-neg next-ust rsp-addr-offs calls-info)))
+                                 (loop rest call-ord max-call-shift next-neg next-ust rsp-addr-offs calls-info has-inline-asm?)))
                            (let ((next-neg (x86-scan-safe-stack-opnds (cdr inst) max-neg)))
                              (and next-neg
-                                  (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info))))))
+                                  (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info has-inline-asm?))))))
                     ((eq? op '%store-typed)
                      (let ((base (caddr inst))
                            (off (cadddr inst))
@@ -550,14 +591,14 @@
                                      (next-ust (if (and (integer? off) (< off 0) (not (x86-int-memq? off unread-stores)))
                                                    (cons off unread-stores)
                                                    unread-stores)))
-                                 (loop rest call-ord max-call-shift next-neg next-ust rsp-addr-offs calls-info)))
+                                 (loop rest call-ord max-call-shift next-neg next-ust rsp-addr-offs calls-info has-inline-asm?)))
                            (let ((next-neg (x86-scan-safe-stack-opnds (cdr inst) max-neg)))
                              (and next-neg
-                                  (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info))))))
+                                  (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info has-inline-asm?))))))
                     (else
                      (let ((next-neg (x86-scan-safe-stack-opnds (cdr inst) max-neg)))
                        (and next-neg
-                            (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info))))))))))))
+                            (loop rest call-ord max-call-shift next-neg unread-stores rsp-addr-offs calls-info has-inline-asm?))))))))))))
 
 (define (c-tu-analyze-hoist-frame body)
   (let* ((c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
@@ -1008,6 +1049,12 @@
       ((null? xs) #f)
       ((not (pair? (car xs))) (loop (cdr xs)))
       ((memq (caar xs) '(%c-alloca %c-sp-adjust)) #t)
+      ((and (eq? (caar xs) '%inline-asm)
+            (pair? (cdar xs))
+            (string? (cadar xs))
+            (or (string=? (cadar xs) "mov rax, rbp")
+                (string=? (cadar xs) "mov rax, [rbp + 8]")))
+       #t)
       ((eq? (caar xs) '%block)
        (or (x86-body-has-c-alloca? (cdddr (car xs)))
            (loop (cdr xs))))

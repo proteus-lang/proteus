@@ -2185,8 +2185,24 @@
                   (else
                    (loop-in (cdr ips) vms ims)))))))))
 
+(define (inline-asm-hoist-tree x)
+  (cond
+    ((not (pair? x)) x)
+    ((or (eq? (car x) '%stack)
+         (eq? (car x) '%disp)
+         (eq? (car x) '%mem))
+     (x86-hoist-opnd x))
+    (else
+     (cons (inline-asm-hoist-tree (car x))
+           (inline-asm-hoist-tree (cdr x))))))
+
 (define (lower-lir-inline-asm inst)
-  (let* ((plan (inline-asm-allocate-plan inst))
+  (let* ((hoist-f (car *x86-c-tu-hoist-frame*))
+         (hoist-pb (car *x86-c-tu-push-bytes*))
+         (eff-inst (if (or (> hoist-f 0) (> hoist-pb 0))
+                       (cons (car inst) (cons (cadr inst) (inline-asm-hoist-tree (cddr inst))))
+                       inst))
+         (plan (inline-asm-allocate-plan eff-inst))
          (template (car plan))
          (out-plans (cadr plan))
          (in-plans (caddr plan))
@@ -2238,7 +2254,7 @@
                       (filter (cdr rs) acc)
                       (filter (cdr rs) (cons (car rs) acc)))))))
          (min-stack (inline-asm-x86-min-stack-off out-plans in-plans (- 0 (car *inline-asm-frame-size*))))
-         (scratch-base (- min-stack 64))
+         (scratch-base (if (> hoist-f 0) 504 (- min-stack 64)))
          (num-saves (length save-regs))
          (save-pairs
           (let loop ((rs save-regs) (off scratch-base) (acc '()))

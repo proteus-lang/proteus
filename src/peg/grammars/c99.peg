@@ -443,10 +443,10 @@ primary_expr:
 # ==============================================================================
 
 identifier:
-    | !c99_keyword [a-zA-Z_] [a-zA-Z0-9_]*
+    | !c99_keyword [a-zA-Z_$] [a-zA-Z0-9_$]*
 
 ident_cont:
-    | [a-zA-Z0-9_]
+    | [a-zA-Z0-9_$]
 
 c99_keyword:
     | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Atomic' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '__builtin_offsetof' | '__builtin_va_arg' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont

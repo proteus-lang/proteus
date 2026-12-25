@@ -3829,6 +3829,24 @@
        (%c99-lower-expr! ctx (cadr inner))
        (%c99-lower-emit! ctx '(%c-alloca %ret %ret)))
 
+      ((c-frame-addr)
+       (%c99-lower-emit! ctx
+         '(%inline-asm
+            "mov rax, rbp"
+            (:outputs (((%reg %ret) "=a")))
+            (:inputs ())
+            (:clobbers ())
+            (:volatile? #t))))
+
+      ((c-return-addr)
+       (%c99-lower-emit! ctx
+         '(%inline-asm
+            "mov rax, [rbp + 8]"
+            (:outputs (((%reg %ret) "=a")))
+            (:inputs ())
+            (:clobbers ())
+            (:volatile? #t))))
+
       ((c-atomic-fence)
        (let ((ord (cadr inner)))
          (if (>= ord 5)
