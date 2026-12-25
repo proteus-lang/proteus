@@ -37,26 +37,36 @@ def _unescape_string(raw: str) -> str:
 
 # --- Entry Point ---
 grammar_file:
-    | ws g_decl=grammar_decl? h_decl=header_decl? rules=rule_def+ ws? {
-        name_str = g_decl if g_decl is not None else "GeneratedParser"
-        hdr_str = h_decl if h_decl is not None else ""
+    | ws items=top_item* ws? {
+        name_str = "AnonymousGrammar"
+        directives = []
+        rules = []
+        for it in items:
+            if isinstance(it, RuleDef):
+                rules.append(it)
+            elif isinstance(it, tuple) and it[0] == "grammar":
+                name_str = it[1]
+            else:
+                directives.append(it)
         start_r = rules[0].name if rules else None
-        return GrammarDef(name=name_str, rules=rules, header_code=hdr_str, start_rule=start_r)
+        return GrammarDef(name=name_str, rules=rules, header_code="", start_rule=start_r)
     }
 
-grammar_decl:
-    | "grammar" ws name=ident { return name }
+top_item:
+    | grammar_decl
+    | directive_decl
+    | rule_def
 
-header_decl:
-    | "@header" ws act=action_block { return act }
+grammar_decl:
+    | "grammar" ![A-Za-z0-9_] ws name=ident { return ("grammar", name) }
+
+directive_decl:
+    | "@" name=ident act=action_block { return ("@" + name, act) }
 
 # --- Rules ---
 rule_def:
-    | name=ident (":" | "<-" | "=") ws ch=choice_expr act=action_block? {
-        final_expr = ch
-        if act is not None:
-            final_expr = ActionExpr(ch, act)
-        return RuleDef(name=name, expr=final_expr)
+    | name=ident (":" | "<-" | "=") ws ch=choice_expr {
+        return RuleDef(name=name, expr=ch)
     }
 
 # --- Expressions ---
@@ -109,7 +119,7 @@ named_expr:
     }
 
 pos_pred:
-    | "&" ws expr=suffixed {
+    | ("&&" | "&") ws expr=suffixed {
         return PredExpr(expr, is_positive=True)
     }
 
@@ -227,6 +237,8 @@ regex_tok:
 char_class_tok:
     | raw=/\[\^?(?:\\\]|[^\]])+\]/ ws { return raw }
 
+# Note: emit_scheme.scm and codegen.scm dispatch these exact regexes to
+# peg-ds:meta-string-lit / peg:meta-string-lit, which also handle '''...''' and """...""".
 raw_str_dq:
     | /"(?:[^"\\]|\\.)*"/
 

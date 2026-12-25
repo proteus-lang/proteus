@@ -105,6 +105,15 @@ cat >> "${META_INPUT}" << 'EOF'
                 (else (apply string-append (reverse chunks))))
               (loop (cons chunk chunks))))))))
 
+(define (%aot-count-rules items)
+  (let loop ((xs items) (n 0))
+    (if (null? xs)
+        n
+        (let ((it (car xs)))
+          (if (and (pair? it) (assq 'ch it))
+              (loop (cdr xs) (+ n 1))
+              (loop (cdr xs) n))))))
+
 (define (aot-meta-main)
   (let* ((calc-txt (%aot-read-text "src/peg/grammars/calc.peg"))
          (meta-txt (%aot-read-text "src/peg/grammars/peg_meta.peg"))
@@ -112,12 +121,12 @@ cat >> "${META_INPUT}" << 'EOF'
          (r-meta (peg-meta-parse-partial meta-txt)))
     (if (and (pair? r-calc) (= (cdr r-calc) (string-length calc-txt))
              (pair? r-meta) (= (cdr r-meta) (string-length meta-txt)))
-        (let ((calc-rules (cdr (assq 'rules (car r-calc))))
-              (meta-rules (cdr (assq 'rules (car r-meta)))))
+        (let ((calc-count (%aot-count-rules (cdr (assq 'items (car r-calc)))))
+              (meta-count (%aot-count-rules (cdr (assq 'items (car r-meta))))))
           (display "META_AOT_OK ")
-          (display (length calc-rules))
+          (display calc-count)
           (display " ")
-          (display (length meta-rules))
+          (display meta-count)
           (display " ")
           (display (cdr r-meta))
           (newline)
@@ -135,9 +144,9 @@ ${LD} ${LDFLAGS} "${META_BIN}.o" build/proteus_stdlib.o -o "${META_BIN}"
 META_AOT_OUT=$("./${META_BIN}" < /dev/null)
 echo "peg_meta_stage1.scm Native AOT output: ${META_AOT_OUT}"
 META_LEN=$(wc -c < src/peg/grammars/peg_meta.peg)
-if [ "${META_AOT_OUT}" != "META_AOT_OK 7 37 ${META_LEN}" ]; then
-  echo "[FAIL] Unexpected peg_meta Native AOT output: ${META_AOT_OUT} (expected META_AOT_OK 7 37 ${META_LEN})"
+if [ "${META_AOT_OUT}" != "META_AOT_OK 7 38 ${META_LEN}" ]; then
+  echo "[FAIL] Unexpected peg_meta Native AOT output: ${META_AOT_OUT} (expected META_AOT_OK 7 38 ${META_LEN})"
   exit 1
 fi
-echo "[PASS] peg_meta_stage1.scm native x86-64 AOT binary parsed calc.peg (7 rules) and peg_meta.peg (37 rules, ${META_LEN} bytes)."
+echo "[PASS] peg_meta_stage1.scm native x86-64 AOT binary parsed calc.peg (7 rules) and peg_meta.peg (38 rules, ${META_LEN} bytes)."
 echo "[PASS] All PEG Self-Hosting & AOT tests passed."

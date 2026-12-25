@@ -929,16 +929,26 @@
                 (parse-ctx-res-val-set! ctx #t)
                 p3)
               (if (peg-ds:line-start ctx pos)
-                  (let ((p1b (peg-ds:meta-ident ctx pos)))
-                    (if (not p1b)
-                        #f
-                        (let ((p2b (or (peg-ds:lit1 ctx p1b #\: ":" "':'")
-                                       (peg-ds:lit1 ctx p1b #\= "=" "'='"))))
-                          (if p2b
-                              (let ((p3b (peg-ds:meta-ws ctx p2b)))
-                                (parse-ctx-res-val-set! ctx #t)
-                                p3b)
-                              #f))))
+                  (let* ((p-type (or (peg-ds:meta-char-class ctx p1) p1))
+                         (p-memo
+                          (let ((lp (peg-ds:lit1 ctx p-type #\( "(" "'('")))
+                            (if lp
+                                (let* ((lp-ws (peg-ds:meta-ws ctx lp))
+                                       (mid (peg-ds:meta-ident ctx lp-ws)))
+                                  (if mid
+                                      (let ((rp (peg-ds:lit1 ctx mid #\) ")" "')'")))
+                                        (if rp
+                                            (peg-ds:meta-ws ctx rp)
+                                            p-type))
+                                      p-type))
+                                p-type)))
+                         (p2b (or (peg-ds:lit1 ctx p-memo #\: ":" "':'")
+                                  (peg-ds:lit1 ctx p-memo #\= "=" "'='"))))
+                    (if p2b
+                        (let ((p3b (peg-ds:meta-ws ctx p2b)))
+                          (parse-ctx-res-val-set! ctx #t)
+                          p3b)
+                        #f))
                   #f))))))
 
 (define (peg-ds:meta-opt-lead-pipe ctx pos)

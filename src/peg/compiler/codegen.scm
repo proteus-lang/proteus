@@ -257,10 +257,14 @@
                  ((eq? name 'new_rule_head)
                   (peg:alt
                    (peg:seq (peg:meta-ident) (tok "<-"))
-                   (peg:seq (peg:line-start) (peg:meta-ident) (peg:alt (tok ":") (tok "=")))))
+                   (peg:seq (peg:line-start)
+                            (peg:meta-ident)
+                            (peg:opt (peg:meta-char-class))
+                            (peg:opt (peg:seq (tok "(") (peg:meta-ident) (tok ")")))
+                            (peg:alt (peg:lit ":") (peg:lit "=")))))
                  ((eq? name 'choice_expr)
                   (peg:map (lambda (pair) (cadr pair))
-                           (peg:seq (peg:opt (peg:lex (peg:alt (peg:lit "|") (peg:lit "/"))))
+                           (peg:seq (peg:opt (peg:lex (peg:lit "|")))
                                     (compile-expr->parser-with-cells (peg-rule-def-expr r) lookup-cell))))
                  (else
                   (compile-expr->parser-with-cells (peg-rule-def-expr r) lookup-cell))))

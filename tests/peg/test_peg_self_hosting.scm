@@ -112,4 +112,104 @@ term: [0-9]+
                             (number->string (string-length stage1-scm))
                             " bytes).\n"))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 5: All 17 Grammars Differential Oracle & Parity Edge Cases (Issue #1251)
+;;; -----------------------------------------------------------------------
+
+(display "--- Group 5: 17-Grammar Differential Oracle & Parity Edge Cases (Issue #1251) ---\n")
+
+(define (%test-assert-meta-parity label src)
+  (let ((boot-ast (ast->sexpr (optimize-grammar (parse-peg-grammar-bootstrap src))))
+        (prod-ast (ast->sexpr (optimize-grammar (parse-peg-grammar src)))))
+    (assert-equal label boot-ast prod-ast)))
+
+(define oracle-17-grammars
+  '("src/peg/grammars/bibtex.peg"
+    "src/peg/grammars/c99.peg"
+    "src/peg/grammars/calc.peg"
+    "src/peg/grammars/graph_query.peg"
+    "src/peg/grammars/pdf_cmap.peg"
+    "src/peg/grammars/peg_meta.peg"
+    "src/peg/grammars/scheme_s_expr.peg"
+    "src/peg/grammars/search_query.peg"
+    "src/peg/grammars/sql_admin.peg"
+    "src/peg/grammars/sql_ddl.peg"
+    "src/peg/grammars/sql_dml.peg"
+    "src/peg/grammars/sql_dql.peg"
+    "src/peg/grammars/sql_expr.peg"
+    "src/peg/grammars/turtle.peg"
+    "src/peg/grammars/yaml_frontmatter.peg"
+    "examples/dsl/mini_rules/rules.peg"
+    "src/workbench/examples/cti_ql.peg"))
+
+(for-each
+ (lambda (fpath)
+   (let ((src (read-all-file-text fpath)))
+     (assert-true (string-append fpath " loaded") (> (string-length src) 0))
+     (%test-assert-meta-parity (string-append "17-grammar parity: " fpath) src)))
+ oracle-17-grammars)
+(display "[PASS] All 17/17 grammars matched bootstrap oracle (ast->sexpr).\n")
+
+;; Edge Case 1: Arbitrary top-level order, arbitrary @directive, anonymous grammar, rule named grammar_file/grammar
+(%test-assert-meta-parity
+ "edge 1a: arbitrary @directive & order"
+ "@header { h1 }\n@subheader { s1 }\ngrammar T\nr: \"a\"\n@trailer { t1 }\n")
+(%test-assert-meta-parity
+ "edge 1b: anonymous grammar without grammar decl"
+ "r: \"a\" | \"b\"\n")
+(%test-assert-meta-parity
+ "edge 1c: rule named grammar_file and grammar"
+ "grammar_file: \"a\"\ngrammar_tail: \"b\"\n")
+
+;; Edge Case 2: new_rule_head lookahead with optional [type] and (memo) and line-start guard
+(%test-assert-meta-parity
+ "edge 2a: line-start : / = / <- vs mid-line bindings"
+ "grammar T\nr1: a=b c:d\nr2 = \"x\"\nr3 <- \"y\"\n")
+(let ((check-head
+       (lambda (label txt start-pos expect-match?)
+         (let* ((ctx (make-parse-context txt))
+                (res (peg-ds:meta-new-rule-head ctx start-pos)))
+           (assert-equal label expect-match? (and res #t))))))
+  (check-head "edge 2b: new_rule_head [type] (memo):" "r [int] (memo): 'a'" 0 #t)
+  (check-head "edge 2c: new_rule_head [type]:" "r [int]: 'a'" 0 #t)
+  (check-head "edge 2d: new_rule_head (memo):" "r (memo): 'a'" 0 #t)
+  (check-head "edge 2e: new_rule_head plain :" "r: 'a'" 0 #t)
+  (check-head "edge 2f: new_rule_head plain =" "r = 'a'" 0 #t)
+  (check-head "edge 2g: new_rule_head plain <-" "r <- 'a'" 0 #t)
+  (check-head "edge 2h: new_rule_head mid-line rejected" "  r: 'a'" 2 #f))
+
+;; Edge Case 3: && positive lookahead alias vs &
+(%test-assert-meta-parity
+ "edge 3: && positive lookahead alias"
+ "grammar T\nr: &&\"a\" \"a\" | &\"b\" \"b\"\n")
+
+;; Edge Case 4: [expr] optional bracket vs [a-z] / [^0-9] char-class
+(%test-assert-meta-parity
+ "edge 4: [expr] vs [a-z] and [^0-9]"
+ "grammar T\nr: [a-z] [^0-9] [foo] [\"a\" | \"b\"] [ws \",\"] [ \"a\" | \"b\" ]\n")
+
+;; Edge Case 5: Triple-quoted string literals ('''...''' and """...""")
+(%test-assert-meta-parity
+ "edge 5a: triple single-quoted literal"
+ "grammar T\nr: '''hello 'x' world'''\n")
+(%test-assert-meta-parity
+ "edge 5b: triple double-quoted literal"
+ "grammar T\nr: \"\"\"hello \"x\" world\"\"\"\n")
+(%test-assert-meta-parity
+ "edge 5c: empty triple-quoted literals & escapes"
+ "grammar T\nr: \"\"\"\"\"\" | '''''' | \"\"\"a\\nb\\tc\\r\"\"\"\n")
+
+;; Edge Case 6: Leading | vs leading / regex literal, / alternative separator, per-alt { ... } action
+(%test-assert-meta-parity
+ "edge 6: leading |, regex literal, / alt, per-alt actions"
+ "grammar T\nr1:\n | /(?i)OR/\n | \"x\" { act1 } / \"y\" { act2 }\nr2: /abc/ { act3 }\n")
+
+;; Security: CWE-400 recursion depth limit preserved on Direct-Style meta-parser
+(let ((depth-hit?
+       (guard (ex (else #t))
+         (let ((ctx (make-parse-context "grammar T\nr: ((((((((\"a\"))))))))\n" 1)))
+           (peg-meta-grammar_file ctx 0)
+           #f))))
+  (assert-true "CWE-400 max-depth guard rejects deep nesting" depth-hit?))
+
 (display "\n[PASS] All PEG Self-Hosting tests passed successfully.\n\n")

@@ -559,9 +559,11 @@
   peg-meta-cst->ast
   peg-meta-emit-options
   *peg-meta-cc-0*
+  *peg-meta-cc-1*
   peg-meta-grammar_file
+  peg-meta-top_item
   peg-meta-grammar_decl
-  peg-meta-header_decl
+  peg-meta-directive_decl
   peg-meta-rule_def
   peg-meta-choice_expr
   peg-meta-choice_rest

@@ -976,7 +976,7 @@
   (cond
     ((and (pair? item) (equal? (car item) "~"))
      (make-peg-cut-expr))
-    ((and (pair? item) (equal? (car item) "&"))
+    ((and (pair? item) (or (equal? (car item) "&") (equal? (car item) "&&")))
      (make-peg-pred-expr (%peg-cst-suffixed->ast (cdr (assq 'expr item))) #t))
     ((and (pair? item) (equal? (car item) "!"))
      (make-peg-pred-expr (%peg-cst-suffixed->ast (cdr (assq 'expr item))) #f))
@@ -1014,24 +1014,41 @@
 (define (%peg-cst-rule->ast r-cst)
   (let* ((rname (%peg-cst-ident-sym (cdr (assq 'name r-cst))))
          (ch-ast (%peg-cst-choice->ast (cdr (assq 'ch r-cst))))
-         (act (cdr (assq 'act r-cst)))
+         (act-slot (assq 'act r-cst))
+         (act (if act-slot (cdr act-slot) #f))
          (body (if act (make-peg-action-expr ch-ast act) ch-ast)))
     (make-peg-rule-def rname body #t #f)))
 
 (define (peg-meta-cst->ast cst)
-  (let* ((g-slot (assq 'g_decl cst))
-         (g-cst (if g-slot (cdr g-slot) #f))
-         (gname (if (and (pair? g-cst) (assq 'name g-cst))
-                    (%peg-cst-ident-sym (cdr (assq 'name g-cst)))
-                    'AnonymousGrammar))
-         (h-slot (assq 'h_decl cst))
-         (h-cst (if h-slot (cdr h-slot) #f))
-         (directives (if (and (pair? h-cst) (assq 'act h-cst))
-                         (list (list '@header (cdr (assq 'act h-cst))))
-                         '()))
-         (rules-csts (cdr (assq 'rules cst)))
-         (rules (map %peg-cst-rule->ast rules-csts)))
-    (make-peg-grammar-def gname rules directives)))
+  (let ((items (cdr (assq 'items cst))))
+    (let loop ((rem items) (gname 'AnonymousGrammar) (dirs '()) (rules '()))
+      (if (null? rem)
+          (make-peg-grammar-def gname (reverse rules) (reverse dirs))
+          (let ((item (car rem)))
+            (cond
+              ((and (pair? item) (equal? (car item) "grammar"))
+               (loop (cdr rem)
+                     (%peg-cst-ident-sym (cdr (assq 'name item)))
+                     dirs
+                     rules))
+              ((and (pair? item) (equal? (car item) "@"))
+               (let* ((dname (string->symbol
+                              (string-append
+                               "@"
+                               (symbol->string
+                                (%peg-cst-ident-sym (cdr (assq 'name item)))))))
+                      (dbody (cdr (assq 'act item))))
+                 (loop (cdr rem)
+                       gname
+                       (cons (list dname dbody) dirs)
+                       rules)))
+              ((and (pair? item) (assq 'ch item))
+               (loop (cdr rem)
+                     gname
+                     dirs
+                     (cons (%peg-cst-rule->ast item) rules)))
+              (else
+               (error "Unknown top-level item CST in peg-meta-cst->ast" item))))))))
 
 (define (peg-meta-emit-options)
   (list (cons 'prefix "peg-meta-")))
