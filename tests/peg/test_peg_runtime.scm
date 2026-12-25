@@ -139,4 +139,66 @@
   (assert-equal "10+20 evaluates to 30 via left-recursion" 30 r2)
   (assert-equal "1+2+3+4+5 evaluates to 15" 15 r3))
 
+;;; -----------------------------------------------------------------------
+;;; Group 5: Direct-Style Error Diagnostics & Security Bounds (Issue #1253)
+;;; -----------------------------------------------------------------------
+
+(display "--- Group 5: Direct-Style Error Diagnostics & Security Bounds (Issue #1253) ---\n")
+
+;; 5a. suppress-err? blocks parse-ctx-update-max-pos!
+(let ((ctx (make-parse-context "abc")))
+  (parse-ctx-update-max-pos! ctx 1 "real-tok")
+  (parse-ctx-suppress-err?-set! ctx #t)
+  (parse-ctx-update-max-pos! ctx 2 "lookahead-tok")
+  (parse-ctx-suppress-err?-set! ctx #f)
+  (assert-equal "suppress-err? preserves max-pos" 1 (parse-ctx-max-pos ctx))
+  (assert-equal "suppress-err? preserves expected list" '("real-tok") (parse-ctx-expected ctx)))
+
+;; 5b. CWE-400: *peg-max-expected* (16) cap on expected tokens
+(let ((ctx (make-parse-context "x")))
+  (let loop ((i 0))
+    (if (< i 25)
+        (begin
+          (parse-ctx-update-max-pos! ctx 0 (string-append "tok-" (number->string i)))
+          (loop (+ i 1)))))
+  (assert-equal "expected list capped at *peg-max-expected* (16)"
+                *peg-max-expected*
+                (length (parse-ctx-expected ctx))))
+
+;; 5c. Meta-scanners record expected labels on failure
+(let ((check-meta-label
+       (lambda (label fn input expected-lbl)
+         (let* ((ctx (make-parse-context input))
+                (res (fn ctx 0)))
+           (assert-false (string-append label " fails on bad input") res)
+           (assert-equal (string-append label " records expected label")
+                         (list expected-lbl)
+                         (parse-ctx-expected ctx))))))
+  (check-meta-label "meta-ident" peg-ds:meta-ident "123" "identifier")
+  (check-meta-label "meta-string-lit" peg-ds:meta-string-lit "123" "string literal")
+  (check-meta-label "meta-regex-lit" peg-ds:meta-regex-lit "123" "regex literal")
+  (check-meta-label "meta-char-class" peg-ds:meta-char-class "123" "char class")
+  (check-meta-label "meta-action-block" peg-ds:meta-action-block "123" "action block"))
+
+;; 5d. CWE-400: excerpt truncated to <= 160 chars with valid caret offset
+(let* ((long-line (make-string 300 #\a))
+       (ex (%peg-ds-extract-line-excerpt long-line 150))
+       (s (car ex))
+       (caret (cdr ex)))
+  (assert-true "excerpt length <= 160 on 300-char line" (<= (string-length s) 160))
+  (assert-true "caret offset within excerpt bounds" (and (>= caret 0) (<= caret (string-length s)))))
+
+;; 5e. CWE-117: control chars sanitized in %peg-ds-sanitize-string and peg-ds:format-error
+(let* ((esc (string (integer->char 27)))
+       (bel (string (integer->char 7)))
+       (nul (string (integer->char 0)))
+       (dirty (string-append "a" esc "[31m" bel nul "b"))
+       (clean (%peg-ds-sanitize-string dirty)))
+  (assert-equal "control chars replaced with ?" "a?[31m??b" clean)
+  (let* ((err-obj (list 'err 1 2 1 (list (string-append "tok" esc)) '(root) (string-append "  " clean "\n   ^")))
+         (formatted (peg-ds:format-error err-obj)))
+    (assert-equal "formatted error strips ESC control char"
+                  (string-append "1:2: expected tok? (in rule root)\n  a?[31m??b\n   ^")
+                  formatted)))
+
 (display "\n[PASS] All PEG Runtime tests passed successfully.\n\n")

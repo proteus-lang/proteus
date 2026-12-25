@@ -405,4 +405,89 @@ num:
               (lambda ()
                 (emit-peg-string->scheme "grammar BadLang\nr: 'x'\n" '((action-lang . python))))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 6: Direct-Style Error Diagnostics & Lookahead Suppression (Issue #1253)
+;;; -----------------------------------------------------------------------
+
+(display "--- Group 6: Direct-Style Error Diagnostics & Lookahead Suppression (Issue #1253) ---\n")
+
+;; 6a. Lookahead !e / &e failure must NOT pollute expected tokens
+(define diag-lookahead-peg
+  "grammar DiagLookahead
+stmt: !('for' ' ') ('if' | 'while')
+")
+
+(let ((code (emit-peg-string->scheme diag-lookahead-peg '((prefix . "dlk-")))))
+  (%test-write-and-load! "build/test_emit_scm/_diag_lookahead.scm" code)
+  (let* ((res-fn (%test-eval-sym 'dlk-parse-result))
+         (ok-res (res-fn "if"))
+         (err-res (res-fn "123"))
+         (trail-res (res-fn "if junk")))
+    (assert-equal "dlk-parse-result ok on 'if'" 'ok (car ok-res))
+    (assert-equal "dlk-parse-result err on '123'" 'err (car err-res))
+    (assert-equal "dlk trailing err tag" 'err (car trail-res))
+    (assert-equal "dlk trailing err col" 3 (list-ref trail-res 2))
+    (assert-equal "dlk trailing err expected end of input" '("end of input") (list-ref trail-res 4))
+    (let ((exp (list-ref err-res 4)))
+      (assert-false "!('for' ' ') does not pollute expected with 'for'"
+                    (and (member "'for'" exp) #t))
+      (assert-true "expected contains 'if'" (and (member "'if'" exp) #t))
+      (assert-true "expected contains 'while'" (and (member "'while'" exp) #t)))))
+
+;; 6b. Multi-line line:col, rule-stack, trailing input, EOF, and format-error
+(define diag-expr-peg
+  "grammar DiagExpr
+prog: ws expr ws
+expr: term ('+' ws term)*
+term: factor ('*' ws factor)*
+factor: '(' ws expr ')' ws | [0-9]+ ws
+ws: [ \\t\\r\\n]*
+")
+
+(let ((code (emit-peg-string->scheme diag-expr-peg '((prefix . "dexpr-")))))
+  (%test-write-and-load! "build/test_emit_scm/_diag_expr.scm" code)
+  (let* ((res-fn (%test-eval-sym 'dexpr-parse-result))
+         (parse-fn (%test-eval-sym 'dexpr-parse))
+         (part-fn (%test-eval-sym 'dexpr-parse-partial))
+         (ok-res (res-fn "1 + 2 * 3"))
+         (err-ml (res-fn "1 +\n  (2 * @)"))
+         (err-eof (res-fn "1 + "))
+         (err-trail (res-fn "1 + 2 junk")))
+    (assert-equal "dexpr-parse-result ok tag" 'ok (car ok-res))
+    (assert-equal "dexpr-parse-result ok end-pos" 9 (caddr ok-res))
+    ;; Multi-line error at line 2 col 8 (the '@')
+    (assert-equal "multi-line err line" 2 (list-ref err-ml 1))
+    (assert-equal "multi-line err col" 8 (list-ref err-ml 2))
+    (assert-true "multi-line err has active rule stack" (pair? (list-ref err-ml 5)))
+    (assert-true "multi-line err snippet contains caret" (%test-str-contains? (list-ref err-ml 6) "^"))
+    (let ((fmt (peg-ds:format-error err-ml)))
+      (assert-true "format-error starts with 2:8:" (%test-str-contains? fmt "2:8: expected "))
+      (assert-true "format-error includes (in rule" (%test-str-contains? fmt "(in rule ")))
+    ;; EOF error
+    (assert-equal "EOF err tag" 'err (car err-eof))
+    (assert-equal "EOF err col" 5 (list-ref err-eof 2))
+    ;; Trailing unconsumed input reports valid continuation tokens at furthest pos
+    (assert-equal "trailing err tag" 'err (car err-trail))
+    (assert-equal "trailing err col" 7 (list-ref err-trail 2))
+    (assert-true "trailing err reports '+' continuation" (and (member "'+'" (list-ref err-trail 4)) #t))
+    (assert-true "trailing err reports '*' continuation" (and (member "'*'" (list-ref err-trail 4)) #t))
+    ;; Long line (CWE-400) & control char (CWE-117)
+    (let* ((esc (string (integer->char 27)))
+           (long-bad (string-append (make-string 250 #\space) "1 + " esc "bad"))
+           (err-long (res-fn long-bad))
+           (fmt-long (peg-ds:format-error err-long)))
+      (assert-equal "long-line err tag" 'err (car err-long))
+      (assert-false "long-line formatted error strips ESC" (%test-str-contains? fmt-long esc)))
+    ;; Backward compatibility: parse raises PEGSyntaxError, parse-partial returns #f
+    (assert-true "dexpr-parse still raises on invalid input" (%test-raises? (lambda () (parse-fn "@"))))
+    (assert-false "dexpr-parse-partial still returns #f on invalid input" (part-fn "@"))))
+
+;; 6c. peg-meta-parse-result produces structured error diagnostics on invalid .peg
+(let* ((ok-meta (peg-meta-parse-result (read-all-file-text "src/peg/grammars/calc.peg")))
+       (bad-meta (peg-meta-parse-result "grammar Bad\nr: @\n")))
+  (assert-equal "peg-meta-parse-result ok on calc.peg" 'ok (car ok-meta))
+  (assert-equal "peg-meta-parse-result err on invalid .peg" 'err (car bad-meta))
+  (assert-true "peg-meta-parse-result formatted error mentions line:col"
+               (%test-str-contains? (peg-ds:format-error bad-meta) "2:")))
+
 (display "\n[PASS] All Direct-Style Static Scheme PEG Generator tests passed successfully.\n\n")

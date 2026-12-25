@@ -9,29 +9,35 @@
 ;;; -----------------------------------------------------------------------
 
 (define-record-type <parse-context>
-  (%make-parse-context text length max-pos expected memo memo-gen lr-detected in-progress touched-lr depth max-depth res-val cut?)
+  (%make-parse-context text length max-pos expected memo memo-gen lr-detected in-progress touched-lr depth max-depth res-val cut? suppress-err? track-rules? rule-stack max-rule-stack)
   parse-context?
-  (text         parse-ctx-text)
-  (length       parse-ctx-length)
-  (max-pos      parse-ctx-max-pos      parse-ctx-max-pos-set!)
-  (expected     parse-ctx-expected     parse-ctx-expected-set!)
-  (memo         parse-ctx-memo         parse-ctx-raw-memo-set!)
-  (memo-gen     parse-ctx-memo-gen     parse-ctx-memo-gen-set!)
-  (lr-detected  parse-ctx-lr-detected  parse-ctx-lr-detected-set!)
-  (in-progress  parse-ctx-in-progress  parse-ctx-in-progress-set!)
-  (touched-lr   parse-ctx-touched-lr   parse-ctx-touched-lr-set!)
-  (depth        parse-ctx-depth        parse-ctx-depth-set!)
-  (max-depth    parse-ctx-max-depth)
-  (res-val      parse-ctx-res-val      parse-ctx-res-val-set!)
-  (cut?         parse-ctx-cut?         parse-ctx-cut?-set!))
+  (text           parse-ctx-text)
+  (length         parse-ctx-length)
+  (max-pos        parse-ctx-max-pos        parse-ctx-max-pos-set!)
+  (expected       parse-ctx-expected       parse-ctx-expected-set!)
+  (memo           parse-ctx-memo           parse-ctx-raw-memo-set!)
+  (memo-gen       parse-ctx-memo-gen       parse-ctx-memo-gen-set!)
+  (lr-detected    parse-ctx-lr-detected    parse-ctx-lr-detected-set!)
+  (in-progress    parse-ctx-in-progress    parse-ctx-in-progress-set!)
+  (touched-lr     parse-ctx-touched-lr     parse-ctx-touched-lr-set!)
+  (depth          parse-ctx-depth          parse-ctx-depth-set!)
+  (max-depth      parse-ctx-max-depth)
+  (res-val        parse-ctx-res-val        parse-ctx-res-val-set!)
+  (cut?           parse-ctx-cut?           parse-ctx-cut?-set!)
+  (suppress-err?  parse-ctx-suppress-err?  parse-ctx-suppress-err?-set!)
+  (track-rules?   parse-ctx-track-rules?   parse-ctx-track-rules?-set!)
+  (rule-stack     parse-ctx-rule-stack     parse-ctx-rule-stack-set!)
+  (max-rule-stack parse-ctx-max-rule-stack parse-ctx-max-rule-stack-set!))
 
 (define *peg-memo-buckets* 1024)
 (define *peg-memo-mask* 1023)
+(define *peg-max-expected* 16)
+(define *peg-max-excerpt-len* 160)
 
 (define (make-parse-context text . maybe-max-depth)
   (let ((len (string-length text))
         (max-d (if (pair? maybe-max-depth) (car maybe-max-depth) 10000)))
-    (%make-parse-context text len 0 '() (make-vector *peg-memo-buckets* #f) 0 '() '() '() 0 max-d #f #f)))
+    (%make-parse-context text len 0 '() (make-vector *peg-memo-buckets* #f) 0 '() '() '() 0 max-d #f #f #f #f '() '())))
 
 (define (parse-ctx-reset-memo! ctx)
   (parse-ctx-memo-gen-set! ctx (+ (parse-ctx-memo-gen ctx) 1)))
@@ -55,15 +61,23 @@
 ;;; -----------------------------------------------------------------------
 
 (define (parse-ctx-update-max-pos! ctx pos expected-tok)
-  (let ((curr-max (parse-ctx-max-pos ctx)))
-    (cond
-      ((> pos curr-max)
-       (parse-ctx-max-pos-set! ctx pos)
-       (parse-ctx-expected-set! ctx (list expected-tok)))
-      ((= pos curr-max)
-       (let ((exp (parse-ctx-expected ctx)))
-         (if (not (member expected-tok exp))
-             (parse-ctx-expected-set! ctx (cons expected-tok exp))))))))
+  (if (not (parse-ctx-suppress-err? ctx))
+      (let ((curr-max (parse-ctx-max-pos ctx)))
+        (cond
+          ((> pos curr-max)
+           (parse-ctx-max-pos-set! ctx pos)
+           (parse-ctx-expected-set! ctx (list expected-tok))
+           (if (parse-ctx-track-rules? ctx)
+               (parse-ctx-max-rule-stack-set! ctx (reverse (parse-ctx-rule-stack ctx)))))
+          ((= pos curr-max)
+           (let ((exp (parse-ctx-expected ctx)))
+             (if (and (< (length exp) *peg-max-expected*)
+                      (not (member expected-tok exp)))
+                 (parse-ctx-expected-set! ctx (cons expected-tok exp)))
+             (if (and (parse-ctx-track-rules? ctx)
+                      (null? (parse-ctx-max-rule-stack ctx))
+                      (pair? (parse-ctx-rule-stack ctx)))
+                 (parse-ctx-max-rule-stack-set! ctx (reverse (parse-ctx-rule-stack ctx))))))))))
 
 (define (parse-ctx-memo-ref-rp ctx rule pos)
   (let* ((vec (parse-ctx-memo ctx))
@@ -784,7 +798,9 @@
   (let ((txt (parse-ctx-text ctx))
         (total-len (parse-ctx-length ctx)))
     (if (>= pos total-len)
-        #f
+        (begin
+          (parse-ctx-update-max-pos! ctx pos "identifier")
+          #f)
         (let ((c0 (string-ref txt pos)))
           (if (or (and (char>=? c0 #\a) (char<=? c0 #\z))
                   (and (char>=? c0 #\A) (char<=? c0 #\Z))
@@ -801,23 +817,31 @@
                           (ws-end (%peg-ds-skip-ws txt total-len i)))
                       (parse-ctx-res-val-set! ctx sym)
                       ws-end)))
-              #f)))))
+              (begin
+                (parse-ctx-update-max-pos! ctx pos "identifier")
+                #f))))))
 
 (define (peg-ds:meta-string-lit ctx pos)
   (let ((txt (parse-ctx-text ctx))
         (total-len (parse-ctx-length ctx)))
     (if (>= pos total-len)
-        #f
+        (begin
+          (parse-ctx-update-max-pos! ctx pos "string literal")
+          #f)
         (let ((c0 (string-ref txt pos)))
           (if (and (not (char=? c0 #\')) (not (char=? c0 #\")))
-              #f
+              (begin
+                (parse-ctx-update-max-pos! ctx pos "string literal")
+                #f)
               (let* ((is-triple (and (<= (+ pos 3) total-len)
                                      (char=? (string-ref txt (+ pos 1)) c0)
                                      (char=? (string-ref txt (+ pos 2)) c0)))
                      (quote-len (if is-triple 3 1)))
                 (let loop ((i (+ pos quote-len)) (chars '()))
                   (cond
-                    ((> (+ i quote-len) total-len) #f)
+                    ((> (+ i quote-len) total-len)
+                     (parse-ctx-update-max-pos! ctx pos "string literal")
+                     #f)
                     ((and is-triple
                           (char=? (string-ref txt i) c0)
                           (char=? (string-ref txt (+ i 1)) c0)
@@ -841,7 +865,9 @@
                                                ((#\r) #\return)
                                                (else esc))
                                              chars)))
-                               #f)
+                               (begin
+                                 (parse-ctx-update-max-pos! ctx pos "string literal")
+                                 #f))
                            (loop (+ i 1) (cons ci chars)))))))))))))
 
 (define (%peg-has-closing-sq-on-line? txt total-len pos)
@@ -863,10 +889,14 @@
   (let ((txt (parse-ctx-text ctx))
         (total-len (parse-ctx-length ctx)))
     (if (or (>= pos total-len) (not (char=? (string-ref txt pos) #\{)))
-        #f
+        (begin
+          (parse-ctx-update-max-pos! ctx pos "action block")
+          #f)
         (let loop ((i (+ pos 1)) (depth 1) (in-quote #f))
           (cond
-            ((>= i total-len) #f)
+            ((>= i total-len)
+             (parse-ctx-update-max-pos! ctx pos "action block")
+             #f)
             (in-quote
              (let ((ch (string-ref txt i)))
                (cond
@@ -901,14 +931,20 @@
             (let ((c1 (string-ref txt (+ pos 1))))
               (or (char=? c1 #\space) (char=? c1 #\tab)
                   (char=? c1 #\newline) (char=? c1 #\return))))
-        #f
+        (begin
+          (parse-ctx-update-max-pos! ctx pos "regex literal")
+          #f)
         (let loop ((i (+ pos 1)) (chars '()))
           (cond
-            ((>= i total-len) #f)
+            ((>= i total-len)
+             (parse-ctx-update-max-pos! ctx pos "regex literal")
+             #f)
             ((char=? (string-ref txt i) #\\)
              (if (< (+ i 1) total-len)
                  (loop (+ i 2) (cons (string-ref txt (+ i 1)) (cons #\\ chars)))
-                 #f))
+                 (begin
+                   (parse-ctx-update-max-pos! ctx pos "regex literal")
+                   #f)))
             ((char=? (string-ref txt i) #\/)
              (let ((pat (list->string (reverse chars)))
                    (ws-end (%peg-ds-skip-ws txt total-len (+ i 1))))
@@ -920,17 +956,23 @@
   (let ((txt (parse-ctx-text ctx))
         (total-len (parse-ctx-length ctx)))
     (if (or (>= pos total-len) (not (char=? (string-ref txt pos) #\[)))
-        #f
+        (begin
+          (parse-ctx-update-max-pos! ctx pos "char class")
+          #f)
         (let* ((is-inv (and (< (+ pos 1) total-len)
                             (char=? (string-ref txt (+ pos 1)) #\^)))
                (start-inner (if is-inv (+ pos 2) (+ pos 1))))
           (let loop ((i start-inner) (chars '()))
             (cond
-              ((>= i total-len) #f)
+              ((>= i total-len)
+               (parse-ctx-update-max-pos! ctx pos "char class")
+               #f)
               ((char=? (string-ref txt i) #\\)
                (if (< (+ i 1) total-len)
                    (loop (+ i 2) (cons (string-ref txt (+ i 1)) (cons #\\ chars)))
-                   #f))
+                   (begin
+                     (parse-ctx-update-max-pos! ctx pos "char class")
+                     #f)))
               ((char=? (string-ref txt i) #\])
                (let ((spec (list->string (reverse chars)))
                      (ws-end (%peg-ds-skip-ws txt total-len (+ i 1))))
@@ -999,10 +1041,13 @@
                 #f))
           (if (null? (parse-ctx-in-progress ctx))
               ;; Fast path: no active LR seed growth
-              (begin
+              (let ((track? (parse-ctx-track-rules? ctx))
+                    (prev-stack (if (parse-ctx-track-rules? ctx) (parse-ctx-rule-stack ctx) '())))
+                (if track? (parse-ctx-rule-stack-set! ctx (cons rule-name prev-stack)))
                 (parse-ctx-depth-set! ctx (+ depth 1))
                 (let ((next-pos (body-thunk)))
                   (parse-ctx-depth-set! ctx depth)
+                  (if track? (parse-ctx-rule-stack-set! ctx prev-stack))
                   (if next-pos
                       (let ((v (parse-ctx-res-val ctx)))
                         (parse-ctx-memo-set-rp! ctx rule-name pos (make-memo-entry 'done v next-pos #f '()))
@@ -1011,12 +1056,16 @@
                         (parse-ctx-memo-set-rp! ctx rule-name pos (make-memo-entry 'fail #f pos #f '()))
                         #f))))
               ;; Active LR seed path: propagate lr-deps so grow clears dependent memos
-              (let ((outer-touched (parse-ctx-touched-lr ctx)))
+              (let ((outer-touched (parse-ctx-touched-lr ctx))
+                    (track? (parse-ctx-track-rules? ctx))
+                    (prev-stack (if (parse-ctx-track-rules? ctx) (parse-ctx-rule-stack ctx) '())))
+                (if track? (parse-ctx-rule-stack-set! ctx (cons rule-name prev-stack)))
                 (parse-ctx-touched-lr-set! ctx '())
                 (parse-ctx-depth-set! ctx (+ depth 1))
                 (let ((next-pos (body-thunk))
                       (cur-touched (parse-ctx-touched-lr ctx)))
                   (parse-ctx-depth-set! ctx depth)
+                  (if track? (parse-ctx-rule-stack-set! ctx prev-stack))
                   (if next-pos
                       (let ((v (parse-ctx-res-val ctx)))
                         (parse-ctx-memo-set-rp! ctx rule-name pos (make-memo-entry 'done v next-pos #f cur-touched))
@@ -1055,7 +1104,10 @@
                 #f)))
       (else
        (let ((key (cons rule-name pos))
-             (outer-touched (parse-ctx-touched-lr ctx)))
+             (outer-touched (parse-ctx-touched-lr ctx))
+             (track? (parse-ctx-track-rules? ctx))
+             (prev-stack (if (parse-ctx-track-rules? ctx) (parse-ctx-rule-stack ctx) '())))
+         (if track? (parse-ctx-rule-stack-set! ctx (cons rule-name prev-stack)))
          (if (pair? outer-touched)
              (parse-ctx-touched-lr-set! ctx '()))
          (parse-ctx-depth-set! ctx (+ depth 1))
@@ -1063,6 +1115,7 @@
          (let* ((res-pos (body-thunk))
                 (res-val (if res-pos (parse-ctx-res-val ctx) #f)))
            (parse-ctx-depth-set! ctx depth)
+           (if track? (parse-ctx-rule-stack-set! ctx prev-stack))
            (parse-ctx-in-progress-delete! ctx key)
            (if (and (pair? (parse-ctx-lr-detected ctx))
                     (parse-ctx-lr-detected? ctx key))
@@ -1072,9 +1125,11 @@
                      (let grow ((curr-val res-val) (curr-pos res-pos))
                        (parse-ctx-memo-set-rp! ctx rule-name pos (make-memo-entry 'done curr-val curr-pos #t '()))
                        (parse-ctx-clear-lr-dependent-memo! ctx pos key)
+                       (if track? (parse-ctx-rule-stack-set! ctx (cons rule-name prev-stack)))
                        (parse-ctx-depth-set! ctx (+ depth 1))
                        (let ((step-pos (body-thunk)))
                          (parse-ctx-depth-set! ctx depth)
+                         (if track? (parse-ctx-rule-stack-set! ctx prev-stack))
                          (if (and step-pos (> step-pos curr-pos))
                              (grow (parse-ctx-res-val ctx) step-pos)
                              (let ((ext-deps (%filter-out-key (parse-ctx-touched-lr ctx) key)))
@@ -1130,3 +1185,120 @@
                        'col (cdr lc)
                        'pos err-pos
                        'expected (if (null? exp) '("valid token") exp)))))))
+
+;;; -----------------------------------------------------------------------
+;;; 9. Direct-Style Structured Error Diagnostics (Issue #1253)
+;;; CWE-400 (bounded expected/excerpt) & CWE-117 (control char sanitization)
+;;; -----------------------------------------------------------------------
+
+(define (%peg-ds-sanitize-char ch)
+  (let ((code (char->integer ch)))
+    (cond
+      ((char=? ch #\tab) " ")
+      ((or (and (>= code 32) (<= code 126))
+           (>= code 128))
+       (string ch))
+      (else "?"))))
+
+(define (%peg-ds-sanitize-string str)
+  (let ((len (string-length str)))
+    (let loop ((i 0) (acc '()))
+      (if (>= i len)
+          (apply string-append (reverse acc))
+          (loop (+ i 1) (cons (%peg-ds-sanitize-char (string-ref str i)) acc))))))
+
+(define (%peg-ds-join-strings xs sep)
+  (if (null? xs)
+      ""
+      (let loop ((rest (cdr xs)) (acc (list (car xs))))
+        (if (null? rest)
+            (apply string-append (reverse acc))
+            (loop (cdr rest) (cons (car rest) (cons sep acc)))))))
+
+(define (%peg-ds-extract-line-excerpt text err-pos)
+  (let* ((len (string-length text))
+         (clamped (cond
+                    ((< err-pos 0) 0)
+                    ((> err-pos len) len)
+                    (else err-pos)))
+         (line-start
+          (let loop ((i clamped))
+            (if (<= i 0)
+                0
+                (let ((ch (string-ref text (- i 1))))
+                  (if (or (char=? ch #\newline) (char=? ch #\return))
+                      i
+                      (loop (- i 1)))))))
+         (line-end
+          (let loop ((i clamped))
+            (if (>= i len)
+                len
+                (let ((ch (string-ref text i)))
+                  (if (or (char=? ch #\newline) (char=? ch #\return))
+                      i
+                      (loop (+ i 1)))))))
+         (line-len (- line-end line-start))
+         (win-start
+          (if (<= line-len *peg-max-excerpt-len*)
+              line-start
+              (let* ((half (quotient *peg-max-excerpt-len* 2))
+                     (raw-start (- clamped half))
+                     (max-start (- line-end *peg-max-excerpt-len*)))
+                (cond
+                  ((< raw-start line-start) line-start)
+                  ((> raw-start max-start) max-start)
+                  (else raw-start)))))
+         (win-end
+          (if (<= line-len *peg-max-excerpt-len*)
+              line-end
+              (+ win-start *peg-max-excerpt-len*)))
+         (sanitized (%peg-ds-sanitize-string (substring text win-start win-end)))
+         (caret-col (- clamped win-start)))
+    (cons sanitized caret-col)))
+
+(define (peg-ds:parse-result entry-fn text)
+  (let* ((ctx (make-parse-context text))
+         (txt-len (string-length text))
+         (end-pos (entry-fn ctx 0)))
+    (if (and end-pos (= end-pos txt-len))
+        (list 'ok (parse-ctx-res-val ctx) end-pos)
+        ;; Pass 2 (error path only): re-parse with rule-stack tracking enabled
+        (let* ((ctx2 (make-parse-context text)))
+          (parse-ctx-track-rules?-set! ctx2 #t)
+          (let* ((end-pos2 (entry-fn ctx2 0))
+                 (raw-pos (parse-ctx-max-pos ctx2))
+                 (trailing? (and end-pos2 (> end-pos2 raw-pos) (< end-pos2 txt-len)))
+                 (err-pos (if trailing? end-pos2 raw-pos))
+                 (lc (calc-line-col text err-pos))
+                 (raw-exp (reverse (parse-ctx-expected ctx2)))
+                 (exp (cond
+                        (trailing? '("end of input"))
+                        ((null? raw-exp) '("valid token"))
+                        (else raw-exp)))
+                 (rstack (if trailing? '() (parse-ctx-max-rule-stack ctx2)))
+                 (ex (%peg-ds-extract-line-excerpt text err-pos))
+                 (line-str (car ex))
+                 (caret-col (cdr ex))
+                 (snippet (string-append "  " line-str "\n  "
+                                         (make-string caret-col #\space) "^")))
+            (list 'err (car lc) (cdr lc) err-pos exp rstack snippet))))))
+
+(define (peg-ds:format-error err-obj)
+  (if (not (and (pair? err-obj) (eq? (car err-obj) 'err)))
+      (error "Invalid PEG error object for peg-ds:format-error" err-obj))
+  (let* ((line (list-ref err-obj 1))
+         (col (list-ref err-obj 2))
+         (expected (list-ref err-obj 4))
+         (rstack (list-ref err-obj 5))
+         (snippet (list-ref err-obj 6))
+         (exp-str (%peg-ds-join-strings (map %peg-ds-sanitize-string expected) ", "))
+         (rule-ctx (if (null? rstack)
+                       ""
+                       (string-append " (in rule "
+                                      (%peg-ds-join-strings
+                                       (map (lambda (r) (%peg-ds-sanitize-string (symbol->string r)))
+                                            rstack)
+                                       " -> ")
+                                      ")"))))
+    (string-append (number->string line) ":" (number->string col)
+                   ": expected " exp-str rule-ctx "\n" snippet)))

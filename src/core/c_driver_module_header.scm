@@ -346,6 +346,18 @@
   parse-ctx-res-val-set!
   parse-ctx-cut?
   parse-ctx-cut?-set!
+  parse-ctx-memo-gen
+  parse-ctx-memo-gen-set!
+  parse-ctx-suppress-err?
+  parse-ctx-suppress-err?-set!
+  parse-ctx-track-rules?
+  parse-ctx-track-rules?-set!
+  parse-ctx-rule-stack
+  parse-ctx-rule-stack-set!
+  parse-ctx-max-rule-stack
+  parse-ctx-max-rule-stack-set!
+  *peg-max-expected*
+  *peg-max-excerpt-len*
   make-parse-context
   %make-memo-entry
   memo-entry?
@@ -426,6 +438,12 @@
   peg-ds:rule-lr
   peg-ds:parse-partial
   peg-ds:parse
+  %peg-ds-sanitize-char
+  %peg-ds-sanitize-string
+  %peg-ds-join-strings
+  %peg-ds-extract-line-excerpt
+  peg-ds:parse-result
+  peg-ds:format-error
   make-peg-grammar-def
   peg-grammar-def?
   peg-grammar-def-name
@@ -613,6 +631,7 @@
   peg-meta-ws
   peg-meta-parse-partial
   peg-meta-parse
+  peg-meta-parse-result
   %peg-string-contains-dotdot?
   %peg-validate-output-path!
   emit-peg-grammar->scheme
@@ -1054,6 +1073,7 @@
   c99ds-pp_line
   c99ds-parse-partial
   c99ds-parse
+  c99ds-parse-result
   %c99-run-entry-parser
   parse-c99-string
   parse-c99-expr-string

@@ -1001,17 +1001,24 @@
 
       ((peg-pred-expr? expr)
        (let* ((pos? (peg-pred-expr-positive? expr))
+              (serr-var (%emit-fresh-var! cnt-box "serr_"))
               (p-var (%emit-fresh-var! cnt-box "pred_"))
-              (inner-code (%emit-expr ctx-env (peg-pred-expr-expr expr) pos-var (+ indent 6))))
+              (inner-code (%emit-expr ctx-env (peg-pred-expr-expr expr) pos-var (+ indent 8))))
          (if pos?
-             (string-append "(let ((" p-var " " inner-code "))\n"
-                            pad "  (if " p-var "\n"
-                            pad "      (begin (parse-ctx-res-val-set! ctx #t) " pos-var ")\n"
-                            pad "      #f))")
-             (string-append "(let ((" p-var " " inner-code "))\n"
-                            pad "  (if " p-var "\n"
-                            pad "      #f\n"
-                            pad "      (begin (parse-ctx-res-val-set! ctx #t) " pos-var ")))"))))
+             (string-append "(let ((" serr-var " (parse-ctx-suppress-err? ctx)))\n"
+                            pad "  (parse-ctx-suppress-err?-set! ctx #t)\n"
+                            pad "  (let ((" p-var " " inner-code "))\n"
+                            pad "    (parse-ctx-suppress-err?-set! ctx " serr-var ")\n"
+                            pad "    (if " p-var "\n"
+                            pad "        (begin (parse-ctx-res-val-set! ctx #t) " pos-var ")\n"
+                            pad "        #f)))")
+             (string-append "(let ((" serr-var " (parse-ctx-suppress-err? ctx)))\n"
+                            pad "  (parse-ctx-suppress-err?-set! ctx #t)\n"
+                            pad "  (let ((" p-var " " inner-code "))\n"
+                            pad "    (parse-ctx-suppress-err?-set! ctx " serr-var ")\n"
+                            pad "    (if " p-var "\n"
+                            pad "        #f\n"
+                            pad "        (begin (parse-ctx-res-val-set! ctx #t) " pos-var "))))"))))
 
       ((peg-seq-expr? expr)
        (let ((elts (peg-seq-expr-elements expr)))
@@ -1285,7 +1292,9 @@
                "    ((text pos)\n"
                "     (peg-ds:parse-partial " prefix entry-str " text pos))))\n\n"
                "(define (" prefix "parse text)\n"
-               "  (peg-ds:parse " prefix entry-str " text))\n")
+               "  (peg-ds:parse " prefix entry-str " text))\n\n"
+               "(define (" prefix "parse-result text)\n"
+               "  (peg-ds:parse-result " prefix entry-str " text))\n")
               (string-append
                "\n;;; Top-Level Direct-Style Parser Entrypoints\n"
                "(define " prefix "parse-partial\n"
@@ -1295,7 +1304,9 @@
                "    ((" (%emit-strings-join extra-param-strs " ") " text start-pos)\n"
                "     (peg-ds:parse-partial (lambda (ctx pos) (" prefix entry-str " ctx" extra-call " pos)) text start-pos))))\n\n"
                "(define (" prefix "parse" extra-call " text)\n"
-               "  (peg-ds:parse (lambda (ctx pos) (" prefix entry-str " ctx" extra-call " pos)) text))\n"))))
+               "  (peg-ds:parse (lambda (ctx pos) (" prefix entry-str " ctx" extra-call " pos)) text))\n\n"
+               "(define (" prefix "parse-result" extra-call " text)\n"
+               "  (peg-ds:parse-result (lambda (ctx pos) (" prefix entry-str " ctx" extra-call " pos)) text))\n"))))
     (string-append header-lines cc-defs rule-defs entry-defs)))
 
 ;;; -----------------------------------------------------------------------

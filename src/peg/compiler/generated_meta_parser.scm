@@ -56,26 +56,29 @@
       (let ((sp_12 (peg-ds:lit ctx pos "grammar" 7 #\g "'grammar'")))
       (if sp_12
           (let ((sv_13 (parse-ctx-res-val ctx)))
-            (let ((sp_14 (let ((pred_16 (peg-ds:char-class ctx sp_12 *peg-meta-cc-0* "[A-Za-z0-9_]")))
-                      (if pred_16
-                          #f
-                          (begin (parse-ctx-res-val-set! ctx #t) sp_12)))))
+            (let ((sp_14 (let ((serr_16 (parse-ctx-suppress-err? ctx)))
+                      (parse-ctx-suppress-err?-set! ctx #t)
+                      (let ((pred_17 (peg-ds:char-class ctx sp_12 *peg-meta-cc-0* "[A-Za-z0-9_]")))
+                        (parse-ctx-suppress-err?-set! ctx serr_16)
+                        (if pred_17
+                            #f
+                            (begin (parse-ctx-res-val-set! ctx #t) sp_12))))))
                 (if sp_14
                     (let ((sv_15 (parse-ctx-res-val ctx)))
-                      (let ((sp_17 (peg-meta-ws ctx sp_14)))
-                          (if sp_17
-                              (let ((sv_18 (parse-ctx-res-val ctx)))
-                                (let ((sp_19 (let ((np_21 (peg-meta-ident ctx sp_17)))
-                                          (if np_21
+                      (let ((sp_18 (peg-meta-ws ctx sp_14)))
+                          (if sp_18
+                              (let ((sv_19 (parse-ctx-res-val ctx)))
+                                (let ((sp_20 (let ((np_22 (peg-meta-ident ctx sp_18)))
+                                          (if np_22
                                               (begin
                                                 (parse-ctx-res-val-set! ctx (cons 'name (parse-ctx-res-val ctx)))
-                                                np_21)
+                                                np_22)
                                               #f))))
-                                    (if sp_19
-                                        (let ((sv_20 (parse-ctx-res-val ctx)))
+                                    (if sp_20
+                                        (let ((sv_21 (parse-ctx-res-val ctx)))
                                           (begin
-                                              (parse-ctx-res-val-set! ctx (list sv_13 sv_15 sv_18 sv_20))
-                                              sp_19))
+                                              (parse-ctx-res-val-set! ctx (list sv_13 sv_15 sv_19 sv_21))
+                                              sp_20))
                                         #f)))
                               #f)))
                     #f)))
@@ -85,28 +88,28 @@
 (define (peg-meta-directive_decl ctx pos)
   (peg-ds:rule-memo ctx 'directive_decl pos
     (lambda ()
-      (let ((sp_22 (peg-ds:lit1 ctx pos #\@ "@" "'@'")))
-      (if sp_22
-          (let ((sv_23 (parse-ctx-res-val ctx)))
-            (let ((sp_24 (let ((np_26 (peg-meta-ident ctx sp_22)))
-                      (if np_26
+      (let ((sp_23 (peg-ds:lit1 ctx pos #\@ "@" "'@'")))
+      (if sp_23
+          (let ((sv_24 (parse-ctx-res-val ctx)))
+            (let ((sp_25 (let ((np_27 (peg-meta-ident ctx sp_23)))
+                      (if np_27
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'name (parse-ctx-res-val ctx)))
-                            np_26)
+                            np_27)
                           #f))))
-                (if sp_24
-                    (let ((sv_25 (parse-ctx-res-val ctx)))
-                      (let ((sp_27 (let ((np_29 (peg-meta-action_block ctx sp_24)))
-                                (if np_29
+                (if sp_25
+                    (let ((sv_26 (parse-ctx-res-val ctx)))
+                      (let ((sp_28 (let ((np_30 (peg-meta-action_block ctx sp_25)))
+                                (if np_30
                                     (begin
                                       (parse-ctx-res-val-set! ctx (cons 'act (parse-ctx-res-val ctx)))
-                                      np_29)
+                                      np_30)
                                     #f))))
-                          (if sp_27
-                              (let ((sv_28 (parse-ctx-res-val ctx)))
+                          (if sp_28
+                              (let ((sv_29 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_23 sv_25 sv_28))
-                                    sp_27))
+                                    (parse-ctx-res-val-set! ctx (list sv_24 sv_26 sv_29))
+                                    sp_28))
                               #f)))
                     #f)))
           #f)))))
@@ -115,34 +118,34 @@
 (define (peg-meta-rule_def ctx pos)
   (peg-ds:rule-memo ctx 'rule_def pos
     (lambda ()
-      (let ((sp_30 (let ((np_32 (peg-meta-ident ctx pos)))
-            (if np_32
+      (let ((sp_31 (let ((np_33 (peg-meta-ident ctx pos)))
+            (if np_33
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'name (parse-ctx-res-val ctx)))
-                  np_32)
+                  np_33)
                 #f))))
-      (if sp_30
-          (let ((sv_31 (parse-ctx-res-val ctx)))
-            (let ((sp_33 (or
-                      (peg-ds:lit1 ctx sp_30 #\: ":" "':'")
-                      (peg-ds:lit ctx sp_30 "<-" 2 #\< "'<-'")
-                      (peg-ds:lit1 ctx sp_30 #\= "=" "'='"))))
-                (if sp_33
-                    (let ((sv_34 (parse-ctx-res-val ctx)))
-                      (let ((sp_35 (peg-meta-ws ctx sp_33)))
-                          (if sp_35
-                              (let ((sv_36 (parse-ctx-res-val ctx)))
-                                (let ((sp_37 (let ((np_39 (peg-meta-choice_expr ctx sp_35)))
-                                          (if np_39
+      (if sp_31
+          (let ((sv_32 (parse-ctx-res-val ctx)))
+            (let ((sp_34 (or
+                      (peg-ds:lit1 ctx sp_31 #\: ":" "':'")
+                      (peg-ds:lit ctx sp_31 "<-" 2 #\< "'<-'")
+                      (peg-ds:lit1 ctx sp_31 #\= "=" "'='"))))
+                (if sp_34
+                    (let ((sv_35 (parse-ctx-res-val ctx)))
+                      (let ((sp_36 (peg-meta-ws ctx sp_34)))
+                          (if sp_36
+                              (let ((sv_37 (parse-ctx-res-val ctx)))
+                                (let ((sp_38 (let ((np_40 (peg-meta-choice_expr ctx sp_36)))
+                                          (if np_40
                                               (begin
                                                 (parse-ctx-res-val-set! ctx (cons 'ch (parse-ctx-res-val ctx)))
-                                                np_39)
+                                                np_40)
                                               #f))))
-                                    (if sp_37
-                                        (let ((sv_38 (parse-ctx-res-val ctx)))
+                                    (if sp_38
+                                        (let ((sv_39 (parse-ctx-res-val ctx)))
                                           (begin
-                                              (parse-ctx-res-val-set! ctx (list sv_31 sv_34 sv_36 sv_38))
-                                              sp_37))
+                                              (parse-ctx-res-val-set! ctx (list sv_32 sv_35 sv_37 sv_39))
+                                              sp_38))
                                         #f)))
                               #f)))
                     #f)))
@@ -153,29 +156,29 @@
   (peg-ds:rule-memo ctx 'choice_expr pos
     (lambda ()
       (let ((pos (peg-ds:meta-opt-lead-pipe ctx pos)))
-      (let ((sp_40 (let ((np_42 (peg-meta-alt_expr ctx pos)))
-              (if np_42
+      (let ((sp_41 (let ((np_43 (peg-meta-alt_expr ctx pos)))
+              (if np_43
                   (begin
                     (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
-                    np_42)
+                    np_43)
                   #f))))
-        (if sp_40
-            (let ((sv_41 (parse-ctx-res-val ctx)))
-              (let ((sp_43 (let ((np_45 (let rloop_46 ((rcur_47 sp_40) (racc_48 '()))
-                              (let ((rnext_49 (peg-meta-choice_rest ctx rcur_47)))
-                                (if (and rnext_49 (> rnext_49 rcur_47))
-                                    (rloop_46 rnext_49 (cons (parse-ctx-res-val ctx) racc_48))
-                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_48)) rcur_47))))))
-                        (if np_45
+        (if sp_41
+            (let ((sv_42 (parse-ctx-res-val ctx)))
+              (let ((sp_44 (let ((np_46 (let rloop_47 ((rcur_48 sp_41) (racc_49 '()))
+                              (let ((rnext_50 (peg-meta-choice_rest ctx rcur_48)))
+                                (if (and rnext_50 (> rnext_50 rcur_48))
+                                    (rloop_47 rnext_50 (cons (parse-ctx-res-val ctx) racc_49))
+                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_49)) rcur_48))))))
+                        (if np_46
                             (begin
                               (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
-                              np_45)
+                              np_46)
                             #f))))
-                  (if sp_43
-                      (let ((sv_44 (parse-ctx-res-val ctx)))
+                  (if sp_44
+                      (let ((sv_45 (parse-ctx-res-val ctx)))
                         (begin
-                            (parse-ctx-res-val-set! ctx (list sv_41 sv_44))
-                            sp_43))
+                            (parse-ctx-res-val-set! ctx (list sv_42 sv_45))
+                            sp_44))
                       #f)))
             #f))))))
 
@@ -183,25 +186,25 @@
 (define (peg-meta-choice_rest ctx pos)
   (peg-ds:rule-memo ctx 'choice_rest pos
     (lambda ()
-      (let ((sp_50 (or
+      (let ((sp_51 (or
             (peg-ds:lit1 ctx pos #\| "|" "'|'")
             (peg-ds:lit1 ctx pos #\/ "/" "'/'"))))
-      (if sp_50
-          (let ((sv_51 (parse-ctx-res-val ctx)))
-            (let ((sp_52 (peg-meta-ws ctx sp_50)))
-                (if sp_52
-                    (let ((sv_53 (parse-ctx-res-val ctx)))
-                      (let ((sp_54 (let ((np_56 (peg-meta-alt_expr ctx sp_52)))
-                                (if np_56
+      (if sp_51
+          (let ((sv_52 (parse-ctx-res-val ctx)))
+            (let ((sp_53 (peg-meta-ws ctx sp_51)))
+                (if sp_53
+                    (let ((sv_54 (parse-ctx-res-val ctx)))
+                      (let ((sp_55 (let ((np_57 (peg-meta-alt_expr ctx sp_53)))
+                                (if np_57
                                     (begin
                                       (parse-ctx-res-val-set! ctx (cons 'alt (parse-ctx-res-val ctx)))
-                                      np_56)
+                                      np_57)
                                     #f))))
-                          (if sp_54
-                              (let ((sv_55 (parse-ctx-res-val ctx)))
+                          (if sp_55
+                              (let ((sv_56 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_51 sv_53 sv_55))
-                                    sp_54))
+                                    (parse-ctx-res-val-set! ctx (list sv_52 sv_54 sv_56))
+                                    sp_55))
                               #f)))
                     #f)))
           #f)))))
@@ -210,28 +213,28 @@
 (define (peg-meta-alt_expr ctx pos)
   (peg-ds:rule-memo ctx 'alt_expr pos
     (lambda ()
-      (let ((sp_57 (let ((np_59 (peg-meta-seq_expr ctx pos)))
-            (if np_59
+      (let ((sp_58 (let ((np_60 (peg-meta-seq_expr ctx pos)))
+            (if np_60
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'seq (parse-ctx-res-val ctx)))
-                  np_59)
+                  np_60)
                 #f))))
-      (if sp_57
-          (let ((sv_58 (parse-ctx-res-val ctx)))
-            (let ((sp_60 (let ((np_62 (let ((opt_63 (peg-meta-action_block ctx sp_57)))
-                            (if opt_63
-                                opt_63
-                                (begin (parse-ctx-res-val-set! ctx #f) sp_57)))))
-                      (if np_62
+      (if sp_58
+          (let ((sv_59 (parse-ctx-res-val ctx)))
+            (let ((sp_61 (let ((np_63 (let ((opt_64 (peg-meta-action_block ctx sp_58)))
+                            (if opt_64
+                                opt_64
+                                (begin (parse-ctx-res-val-set! ctx #f) sp_58)))))
+                      (if np_63
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'act (parse-ctx-res-val ctx)))
-                            np_62)
+                            np_63)
                           #f))))
-                (if sp_60
-                    (let ((sv_61 (parse-ctx-res-val ctx)))
+                (if sp_61
+                    (let ((sv_62 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_58 sv_61))
-                          sp_60))
+                          (parse-ctx-res-val-set! ctx (list sv_59 sv_62))
+                          sp_61))
                     #f)))
           #f)))))
 
@@ -239,44 +242,47 @@
 (define (peg-meta-seq_expr ctx pos)
   (peg-ds:rule-memo ctx 'seq_expr pos
     (lambda ()
-      (let ((np_64 (let ((rp1_69 (peg-meta-prefixed ctx pos)))
-            (if rp1_69
-                (let ((rv1_70 (parse-ctx-res-val ctx)))
-                  (if (<= rp1_69 pos)
-                      (begin (parse-ctx-res-val-set! ctx (list rv1_70)) rp1_69)
-                      (let rloop_65 ((rcur_66 rp1_69) (racc_67 (list rv1_70)))
-                        (let ((rnext_68 (peg-meta-prefixed ctx rcur_66)))
-                          (if (and rnext_68 (> rnext_68 rcur_66))
-                              (rloop_65 rnext_68 (cons (parse-ctx-res-val ctx) racc_67))
-                              (begin (parse-ctx-res-val-set! ctx (reverse racc_67)) rcur_66))))))
+      (let ((np_65 (let ((rp1_70 (peg-meta-prefixed ctx pos)))
+            (if rp1_70
+                (let ((rv1_71 (parse-ctx-res-val ctx)))
+                  (if (<= rp1_70 pos)
+                      (begin (parse-ctx-res-val-set! ctx (list rv1_71)) rp1_70)
+                      (let rloop_66 ((rcur_67 rp1_70) (racc_68 (list rv1_71)))
+                        (let ((rnext_69 (peg-meta-prefixed ctx rcur_67)))
+                          (if (and rnext_69 (> rnext_69 rcur_67))
+                              (rloop_66 rnext_69 (cons (parse-ctx-res-val ctx) racc_68))
+                              (begin (parse-ctx-res-val-set! ctx (reverse racc_68)) rcur_67))))))
                 #f))))
-      (if np_64
+      (if np_65
           (begin
             (parse-ctx-res-val-set! ctx (cons 'items (parse-ctx-res-val ctx)))
-            np_64)
+            np_65)
           #f)))))
 
 ;;; Rule: prefixed [memo]
 (define (peg-meta-prefixed ctx pos)
   (peg-ds:rule-memo ctx 'prefixed pos
     (lambda ()
-      (let ((sp_71 (let ((pred_73 (peg-meta-new_rule_head ctx pos)))
-            (if pred_73
-                #f
-                (begin (parse-ctx-res-val-set! ctx #t) pos)))))
-      (if sp_71
-          (let ((sv_72 (parse-ctx-res-val ctx)))
-            (let ((sp_74 (let ((np_76 (peg-meta-prefix_item ctx sp_71)))
-                      (if np_76
+      (let ((sp_72 (let ((serr_74 (parse-ctx-suppress-err? ctx)))
+            (parse-ctx-suppress-err?-set! ctx #t)
+            (let ((pred_75 (peg-meta-new_rule_head ctx pos)))
+              (parse-ctx-suppress-err?-set! ctx serr_74)
+              (if pred_75
+                  #f
+                  (begin (parse-ctx-res-val-set! ctx #t) pos))))))
+      (if sp_72
+          (let ((sv_73 (parse-ctx-res-val ctx)))
+            (let ((sp_76 (let ((np_78 (peg-meta-prefix_item ctx sp_72)))
+                      (if np_78
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'item (parse-ctx-res-val ctx)))
-                            np_76)
+                            np_78)
                           #f))))
-                (if sp_74
-                    (let ((sv_75 (parse-ctx-res-val ctx)))
+                (if sp_76
+                    (let ((sv_77 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_72 sv_75))
-                          sp_74))
+                          (parse-ctx-res-val-set! ctx (list sv_73 sv_77))
+                          sp_76))
                     #f)))
           #f)))))
 
@@ -301,15 +307,15 @@
 (define (peg-meta-cut_op ctx pos)
   (peg-ds:rule-memo ctx 'cut_op pos
     (lambda ()
-      (let ((sp_77 (peg-ds:lit1 ctx pos #\~ "~" "'~'")))
-      (if sp_77
-          (let ((sv_78 (parse-ctx-res-val ctx)))
-            (let ((sp_79 (peg-meta-ws ctx sp_77)))
-                (if sp_79
-                    (let ((sv_80 (parse-ctx-res-val ctx)))
+      (let ((sp_79 (peg-ds:lit1 ctx pos #\~ "~" "'~'")))
+      (if sp_79
+          (let ((sv_80 (parse-ctx-res-val ctx)))
+            (let ((sp_81 (peg-meta-ws ctx sp_79)))
+                (if sp_81
+                    (let ((sv_82 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_78 sv_80))
-                          sp_79))
+                          (parse-ctx-res-val-set! ctx (list sv_80 sv_82))
+                          sp_81))
                     #f)))
           #f)))))
 
@@ -317,33 +323,33 @@
 (define (peg-meta-named_expr ctx pos)
   (peg-ds:rule-memo ctx 'named_expr pos
     (lambda ()
-      (let ((sp_81 (let ((np_83 (peg-meta-ident ctx pos)))
-            (if np_83
+      (let ((sp_83 (let ((np_85 (peg-meta-ident ctx pos)))
+            (if np_85
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'name (parse-ctx-res-val ctx)))
-                  np_83)
+                  np_85)
                 #f))))
-      (if sp_81
-          (let ((sv_82 (parse-ctx-res-val ctx)))
-            (let ((sp_84 (or
-                      (peg-ds:lit1 ctx sp_81 #\= "=" "'='")
-                      (peg-ds:lit1 ctx sp_81 #\: ":" "':'"))))
-                (if sp_84
-                    (let ((sv_85 (parse-ctx-res-val ctx)))
-                      (let ((sp_86 (peg-meta-ws ctx sp_84)))
-                          (if sp_86
-                              (let ((sv_87 (parse-ctx-res-val ctx)))
-                                (let ((sp_88 (let ((np_90 (peg-meta-suffixed ctx sp_86)))
-                                          (if np_90
+      (if sp_83
+          (let ((sv_84 (parse-ctx-res-val ctx)))
+            (let ((sp_86 (or
+                      (peg-ds:lit1 ctx sp_83 #\= "=" "'='")
+                      (peg-ds:lit1 ctx sp_83 #\: ":" "':'"))))
+                (if sp_86
+                    (let ((sv_87 (parse-ctx-res-val ctx)))
+                      (let ((sp_88 (peg-meta-ws ctx sp_86)))
+                          (if sp_88
+                              (let ((sv_89 (parse-ctx-res-val ctx)))
+                                (let ((sp_90 (let ((np_92 (peg-meta-suffixed ctx sp_88)))
+                                          (if np_92
                                               (begin
                                                 (parse-ctx-res-val-set! ctx (cons 'expr (parse-ctx-res-val ctx)))
-                                                np_90)
+                                                np_92)
                                               #f))))
-                                    (if sp_88
-                                        (let ((sv_89 (parse-ctx-res-val ctx)))
+                                    (if sp_90
+                                        (let ((sv_91 (parse-ctx-res-val ctx)))
                                           (begin
-                                              (parse-ctx-res-val-set! ctx (list sv_82 sv_85 sv_87 sv_89))
-                                              sp_88))
+                                              (parse-ctx-res-val-set! ctx (list sv_84 sv_87 sv_89 sv_91))
+                                              sp_90))
                                         #f)))
                               #f)))
                     #f)))
@@ -353,25 +359,25 @@
 (define (peg-meta-pos_pred ctx pos)
   (peg-ds:rule-memo ctx 'pos_pred pos
     (lambda ()
-      (let ((sp_91 (or
+      (let ((sp_93 (or
             (peg-ds:lit ctx pos "&&" 2 #\& "'&&'")
             (peg-ds:lit1 ctx pos #\& "&" "'&'"))))
-      (if sp_91
-          (let ((sv_92 (parse-ctx-res-val ctx)))
-            (let ((sp_93 (peg-meta-ws ctx sp_91)))
-                (if sp_93
-                    (let ((sv_94 (parse-ctx-res-val ctx)))
-                      (let ((sp_95 (let ((np_97 (peg-meta-suffixed ctx sp_93)))
-                                (if np_97
+      (if sp_93
+          (let ((sv_94 (parse-ctx-res-val ctx)))
+            (let ((sp_95 (peg-meta-ws ctx sp_93)))
+                (if sp_95
+                    (let ((sv_96 (parse-ctx-res-val ctx)))
+                      (let ((sp_97 (let ((np_99 (peg-meta-suffixed ctx sp_95)))
+                                (if np_99
                                     (begin
                                       (parse-ctx-res-val-set! ctx (cons 'expr (parse-ctx-res-val ctx)))
-                                      np_97)
+                                      np_99)
                                     #f))))
-                          (if sp_95
-                              (let ((sv_96 (parse-ctx-res-val ctx)))
+                          (if sp_97
+                              (let ((sv_98 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_92 sv_94 sv_96))
-                                    sp_95))
+                                    (parse-ctx-res-val-set! ctx (list sv_94 sv_96 sv_98))
+                                    sp_97))
                               #f)))
                     #f)))
           #f)))))
@@ -380,23 +386,23 @@
 (define (peg-meta-neg_pred ctx pos)
   (peg-ds:rule-memo ctx 'neg_pred pos
     (lambda ()
-      (let ((sp_98 (peg-ds:lit1 ctx pos #\! "!" "'!'")))
-      (if sp_98
-          (let ((sv_99 (parse-ctx-res-val ctx)))
-            (let ((sp_100 (peg-meta-ws ctx sp_98)))
-                (if sp_100
-                    (let ((sv_101 (parse-ctx-res-val ctx)))
-                      (let ((sp_102 (let ((np_104 (peg-meta-suffixed ctx sp_100)))
-                                (if np_104
+      (let ((sp_100 (peg-ds:lit1 ctx pos #\! "!" "'!'")))
+      (if sp_100
+          (let ((sv_101 (parse-ctx-res-val ctx)))
+            (let ((sp_102 (peg-meta-ws ctx sp_100)))
+                (if sp_102
+                    (let ((sv_103 (parse-ctx-res-val ctx)))
+                      (let ((sp_104 (let ((np_106 (peg-meta-suffixed ctx sp_102)))
+                                (if np_106
                                     (begin
                                       (parse-ctx-res-val-set! ctx (cons 'expr (parse-ctx-res-val ctx)))
-                                      np_104)
+                                      np_106)
                                     #f))))
-                          (if sp_102
-                              (let ((sv_103 (parse-ctx-res-val ctx)))
+                          (if sp_104
+                              (let ((sv_105 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_99 sv_101 sv_103))
-                                    sp_102))
+                                    (parse-ctx-res-val-set! ctx (list sv_101 sv_103 sv_105))
+                                    sp_104))
                               #f)))
                     #f)))
           #f)))))
@@ -407,28 +413,28 @@
     (lambda ()
       (or
       (peg-meta-gather_expr ctx pos)
-      (let ((sp_105 (let ((np_107 (peg-meta-primary ctx pos)))
-                (if np_107
+      (let ((sp_107 (let ((np_109 (peg-meta-primary ctx pos)))
+                (if np_109
                     (begin
                       (parse-ctx-res-val-set! ctx (cons 'expr (parse-ctx-res-val ctx)))
-                      np_107)
+                      np_109)
                     #f))))
-          (if sp_105
-              (let ((sv_106 (parse-ctx-res-val ctx)))
-                (let ((sp_108 (let ((np_110 (let ((opt_111 (peg-meta-suffix_op ctx sp_105)))
-                                (if opt_111
-                                    opt_111
-                                    (begin (parse-ctx-res-val-set! ctx #f) sp_105)))))
-                          (if np_110
+          (if sp_107
+              (let ((sv_108 (parse-ctx-res-val ctx)))
+                (let ((sp_110 (let ((np_112 (let ((opt_113 (peg-meta-suffix_op ctx sp_107)))
+                                (if opt_113
+                                    opt_113
+                                    (begin (parse-ctx-res-val-set! ctx #f) sp_107)))))
+                          (if np_112
                               (begin
                                 (parse-ctx-res-val-set! ctx (cons 'op (parse-ctx-res-val ctx)))
-                                np_110)
+                                np_112)
                               #f))))
-                    (if sp_108
-                        (let ((sv_109 (parse-ctx-res-val ctx)))
+                    (if sp_110
+                        (let ((sv_111 (parse-ctx-res-val ctx)))
                           (begin
-                              (parse-ctx-res-val-set! ctx (list sv_106 sv_109))
-                              sp_108))
+                              (parse-ctx-res-val-set! ctx (list sv_108 sv_111))
+                              sp_110))
                         #f)))
               #f))))))
 
@@ -436,41 +442,41 @@
 (define (peg-meta-gather_expr ctx pos)
   (peg-ds:rule-memo ctx 'gather_expr pos
     (lambda ()
-      (let ((sp_112 (let ((np_114 (peg-meta-primary ctx pos)))
-            (if np_114
+      (let ((sp_114 (let ((np_116 (peg-meta-primary ctx pos)))
+            (if np_116
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'sep (parse-ctx-res-val ctx)))
-                  np_114)
+                  np_116)
                 #f))))
-      (if sp_112
-          (let ((sv_113 (parse-ctx-res-val ctx)))
-            (let ((sp_115 (peg-ds:lit1 ctx sp_112 #\. "." "'.'")))
-                (if sp_115
-                    (let ((sv_116 (parse-ctx-res-val ctx)))
-                      (let ((sp_117 (let ((np_119 (peg-meta-primary ctx sp_115)))
-                                (if np_119
+      (if sp_114
+          (let ((sv_115 (parse-ctx-res-val ctx)))
+            (let ((sp_117 (peg-ds:lit1 ctx sp_114 #\. "." "'.'")))
+                (if sp_117
+                    (let ((sv_118 (parse-ctx-res-val ctx)))
+                      (let ((sp_119 (let ((np_121 (peg-meta-primary ctx sp_117)))
+                                (if np_121
                                     (begin
                                       (parse-ctx-res-val-set! ctx (cons 'elem (parse-ctx-res-val ctx)))
-                                      np_119)
+                                      np_121)
                                     #f))))
-                          (if sp_117
-                              (let ((sv_118 (parse-ctx-res-val ctx)))
-                                (let ((sp_120 (let ((np_122 (or
-                                                (peg-ds:lit1 ctx sp_117 #\+ "+" "'+'")
-                                                (peg-ds:lit1 ctx sp_117 #\* "*" "'*'"))))
-                                          (if np_122
+                          (if sp_119
+                              (let ((sv_120 (parse-ctx-res-val ctx)))
+                                (let ((sp_122 (let ((np_124 (or
+                                                (peg-ds:lit1 ctx sp_119 #\+ "+" "'+'")
+                                                (peg-ds:lit1 ctx sp_119 #\* "*" "'*'"))))
+                                          (if np_124
                                               (begin
                                                 (parse-ctx-res-val-set! ctx (cons 'op (parse-ctx-res-val ctx)))
-                                                np_122)
+                                                np_124)
                                               #f))))
-                                    (if sp_120
-                                        (let ((sv_121 (parse-ctx-res-val ctx)))
-                                          (let ((sp_123 (peg-meta-ws ctx sp_120)))
-                                              (if sp_123
-                                                  (let ((sv_124 (parse-ctx-res-val ctx)))
+                                    (if sp_122
+                                        (let ((sv_123 (parse-ctx-res-val ctx)))
+                                          (let ((sp_125 (peg-meta-ws ctx sp_122)))
+                                              (if sp_125
+                                                  (let ((sv_126 (parse-ctx-res-val ctx)))
                                                     (begin
-                                                        (parse-ctx-res-val-set! ctx (list sv_113 sv_116 sv_118 sv_121 sv_124))
-                                                        sp_123))
+                                                        (parse-ctx-res-val-set! ctx (list sv_115 sv_118 sv_120 sv_123 sv_126))
+                                                        sp_125))
                                                   #f)))
                                         #f)))
                               #f)))
@@ -481,23 +487,23 @@
 (define (peg-meta-suffix_op ctx pos)
   (peg-ds:rule-memo ctx 'suffix_op pos
     (lambda ()
-      (let ((sp_125 (let ((np_127 (or
+      (let ((sp_127 (let ((np_129 (or
                   (peg-ds:lit1 ctx pos #\* "*" "'*'")
                   (peg-ds:lit1 ctx pos #\+ "+" "'+'")
                   (peg-ds:lit1 ctx pos #\? "?" "'?'"))))
-            (if np_127
+            (if np_129
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'op (parse-ctx-res-val ctx)))
-                  np_127)
+                  np_129)
                 #f))))
-      (if sp_125
-          (let ((sv_126 (parse-ctx-res-val ctx)))
-            (let ((sp_128 (peg-meta-ws ctx sp_125)))
-                (if sp_128
-                    (let ((sv_129 (parse-ctx-res-val ctx)))
+      (if sp_127
+          (let ((sv_128 (parse-ctx-res-val ctx)))
+            (let ((sp_130 (peg-meta-ws ctx sp_127)))
+                (if sp_130
+                    (let ((sv_131 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_126 sv_129))
-                          sp_128))
+                          (parse-ctx-res-val-set! ctx (list sv_128 sv_131))
+                          sp_130))
                     #f)))
           #f)))))
 
@@ -518,29 +524,29 @@
 (define (peg-meta-opt_bracket_expr ctx pos)
   (peg-ds:rule-memo ctx 'opt_bracket_expr pos
     (lambda ()
-      (let ((sp_130 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
-      (if sp_130
-          (let ((sv_131 (parse-ctx-res-val ctx)))
-            (let ((sp_132 (peg-meta-ws ctx sp_130)))
-                (if sp_132
-                    (let ((sv_133 (parse-ctx-res-val ctx)))
-                      (let ((sp_134 (let ((np_136 (peg-meta-choice_expr ctx sp_132)))
-                                (if np_136
+      (let ((sp_132 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
+      (if sp_132
+          (let ((sv_133 (parse-ctx-res-val ctx)))
+            (let ((sp_134 (peg-meta-ws ctx sp_132)))
+                (if sp_134
+                    (let ((sv_135 (parse-ctx-res-val ctx)))
+                      (let ((sp_136 (let ((np_138 (peg-meta-choice_expr ctx sp_134)))
+                                (if np_138
                                     (begin
                                       (parse-ctx-res-val-set! ctx (cons 'ch (parse-ctx-res-val ctx)))
-                                      np_136)
+                                      np_138)
                                     #f))))
-                          (if sp_134
-                              (let ((sv_135 (parse-ctx-res-val ctx)))
-                                (let ((sp_137 (peg-ds:lit1 ctx sp_134 #\] "]" "']'")))
-                                    (if sp_137
-                                        (let ((sv_138 (parse-ctx-res-val ctx)))
-                                          (let ((sp_139 (peg-meta-ws ctx sp_137)))
-                                              (if sp_139
-                                                  (let ((sv_140 (parse-ctx-res-val ctx)))
+                          (if sp_136
+                              (let ((sv_137 (parse-ctx-res-val ctx)))
+                                (let ((sp_139 (peg-ds:lit1 ctx sp_136 #\] "]" "']'")))
+                                    (if sp_139
+                                        (let ((sv_140 (parse-ctx-res-val ctx)))
+                                          (let ((sp_141 (peg-meta-ws ctx sp_139)))
+                                              (if sp_141
+                                                  (let ((sv_142 (parse-ctx-res-val ctx)))
                                                     (begin
-                                                        (parse-ctx-res-val-set! ctx (list sv_131 sv_133 sv_135 sv_138 sv_140))
-                                                        sp_139))
+                                                        (parse-ctx-res-val-set! ctx (list sv_133 sv_135 sv_137 sv_140 sv_142))
+                                                        sp_141))
                                                   #f)))
                                         #f)))
                               #f)))
@@ -551,50 +557,50 @@
 (define (peg-meta-lit_str ctx pos)
   (peg-ds:rule-memo ctx 'lit_str pos
     (lambda ()
-      (let ((np_141 (or
+      (let ((np_143 (or
             (peg-meta-str_dq ctx pos)
             (peg-meta-str_sq ctx pos))))
-      (if np_141
-          (begin
-            (parse-ctx-res-val-set! ctx (cons 'raw (parse-ctx-res-val ctx)))
-            np_141)
-          #f)))))
-
-;;; Rule: regex_lit [memo]
-(define (peg-meta-regex_lit ctx pos)
-  (peg-ds:rule-memo ctx 'regex_lit pos
-    (lambda ()
-      (let ((np_142 (peg-meta-regex_tok ctx pos)))
-      (if np_142
-          (begin
-            (parse-ctx-res-val-set! ctx (cons 'raw (parse-ctx-res-val ctx)))
-            np_142)
-          #f)))))
-
-;;; Rule: char_class [memo]
-(define (peg-meta-char_class ctx pos)
-  (peg-ds:rule-memo ctx 'char_class pos
-    (lambda ()
-      (let ((np_143 (peg-meta-char_class_tok ctx pos)))
       (if np_143
           (begin
             (parse-ctx-res-val-set! ctx (cons 'raw (parse-ctx-res-val ctx)))
             np_143)
           #f)))))
 
+;;; Rule: regex_lit [memo]
+(define (peg-meta-regex_lit ctx pos)
+  (peg-ds:rule-memo ctx 'regex_lit pos
+    (lambda ()
+      (let ((np_144 (peg-meta-regex_tok ctx pos)))
+      (if np_144
+          (begin
+            (parse-ctx-res-val-set! ctx (cons 'raw (parse-ctx-res-val ctx)))
+            np_144)
+          #f)))))
+
+;;; Rule: char_class [memo]
+(define (peg-meta-char_class ctx pos)
+  (peg-ds:rule-memo ctx 'char_class pos
+    (lambda ()
+      (let ((np_145 (peg-meta-char_class_tok ctx pos)))
+      (if np_145
+          (begin
+            (parse-ctx-res-val-set! ctx (cons 'raw (parse-ctx-res-val ctx)))
+            np_145)
+          #f)))))
+
 ;;; Rule: any_char [memo]
 (define (peg-meta-any_char ctx pos)
   (peg-ds:rule-memo ctx 'any_char pos
     (lambda ()
-      (let ((sp_144 (peg-ds:lit1 ctx pos #\. "." "'.'")))
-      (if sp_144
-          (let ((sv_145 (parse-ctx-res-val ctx)))
-            (let ((sp_146 (peg-meta-ws ctx sp_144)))
-                (if sp_146
-                    (let ((sv_147 (parse-ctx-res-val ctx)))
+      (let ((sp_146 (peg-ds:lit1 ctx pos #\. "." "'.'")))
+      (if sp_146
+          (let ((sv_147 (parse-ctx-res-val ctx)))
+            (let ((sp_148 (peg-meta-ws ctx sp_146)))
+                (if sp_148
+                    (let ((sv_149 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_145 sv_147))
-                          sp_146))
+                          (parse-ctx-res-val-set! ctx (list sv_147 sv_149))
+                          sp_148))
                     #f)))
           #f)))))
 
@@ -602,29 +608,29 @@
 (define (peg-meta-group_expr ctx pos)
   (peg-ds:rule-memo ctx 'group_expr pos
     (lambda ()
-      (let ((sp_148 (peg-ds:lit1 ctx pos #\( "(" "'('")))
-      (if sp_148
-          (let ((sv_149 (parse-ctx-res-val ctx)))
-            (let ((sp_150 (peg-meta-ws ctx sp_148)))
-                (if sp_150
-                    (let ((sv_151 (parse-ctx-res-val ctx)))
-                      (let ((sp_152 (let ((np_154 (peg-meta-choice_expr ctx sp_150)))
-                                (if np_154
+      (let ((sp_150 (peg-ds:lit1 ctx pos #\( "(" "'('")))
+      (if sp_150
+          (let ((sv_151 (parse-ctx-res-val ctx)))
+            (let ((sp_152 (peg-meta-ws ctx sp_150)))
+                (if sp_152
+                    (let ((sv_153 (parse-ctx-res-val ctx)))
+                      (let ((sp_154 (let ((np_156 (peg-meta-choice_expr ctx sp_152)))
+                                (if np_156
                                     (begin
                                       (parse-ctx-res-val-set! ctx (cons 'ch (parse-ctx-res-val ctx)))
-                                      np_154)
+                                      np_156)
                                     #f))))
-                          (if sp_152
-                              (let ((sv_153 (parse-ctx-res-val ctx)))
-                                (let ((sp_155 (peg-ds:lit1 ctx sp_152 #\) ")" "')'")))
-                                    (if sp_155
-                                        (let ((sv_156 (parse-ctx-res-val ctx)))
-                                          (let ((sp_157 (peg-meta-ws ctx sp_155)))
-                                              (if sp_157
-                                                  (let ((sv_158 (parse-ctx-res-val ctx)))
+                          (if sp_154
+                              (let ((sv_155 (parse-ctx-res-val ctx)))
+                                (let ((sp_157 (peg-ds:lit1 ctx sp_154 #\) ")" "')'")))
+                                    (if sp_157
+                                        (let ((sv_158 (parse-ctx-res-val ctx)))
+                                          (let ((sp_159 (peg-meta-ws ctx sp_157)))
+                                              (if sp_159
+                                                  (let ((sv_160 (parse-ctx-res-val ctx)))
                                                     (begin
-                                                        (parse-ctx-res-val-set! ctx (list sv_149 sv_151 sv_153 sv_156 sv_158))
-                                                        sp_157))
+                                                        (parse-ctx-res-val-set! ctx (list sv_151 sv_153 sv_155 sv_158 sv_160))
+                                                        sp_159))
                                                   #f)))
                                         #f)))
                               #f)))
@@ -635,11 +641,11 @@
 (define (peg-meta-rule_ref ctx pos)
   (peg-ds:rule-memo ctx 'rule_ref pos
     (lambda ()
-      (let ((np_159 (peg-meta-ident ctx pos)))
-      (if np_159
+      (let ((np_161 (peg-meta-ident ctx pos)))
+      (if np_161
           (begin
             (parse-ctx-res-val-set! ctx (cons 'name (parse-ctx-res-val ctx)))
-            np_159)
+            np_161)
           #f)))))
 
 ;;; Rule: action_block [memo]
@@ -653,62 +659,62 @@
   (peg-ds:rule-memo ctx 'action_piece pos
     (lambda ()
       (or
-      (let ((np_160 (peg-ds:scan-char-class-plus ctx pos *peg-meta-cc-1* "[^{}\"'\\\\]")))
-          (if np_160
-              (begin
-                (parse-ctx-res-val-set! ctx (cons 'chunk (parse-ctx-res-val ctx)))
-                np_160)
-              #f))
-      (let ((np_161 (peg-meta-raw_str_dq ctx pos)))
-          (if np_161
-              (begin
-                (parse-ctx-res-val-set! ctx (cons 'dq (parse-ctx-res-val ctx)))
-                np_161)
-              #f))
-      (let ((np_162 (peg-meta-raw_str_sq ctx pos)))
+      (let ((np_162 (peg-ds:scan-char-class-plus ctx pos *peg-meta-cc-1* "[^{}\"'\\\\]")))
           (if np_162
               (begin
-                (parse-ctx-res-val-set! ctx (cons 'sq (parse-ctx-res-val ctx)))
+                (parse-ctx-res-val-set! ctx (cons 'chunk (parse-ctx-res-val ctx)))
                 np_162)
               #f))
-      (let ((np_163 (peg-ds:escape-pair ctx pos)))
+      (let ((np_163 (peg-meta-raw_str_dq ctx pos)))
           (if np_163
               (begin
-                (parse-ctx-res-val-set! ctx (cons 'esc (parse-ctx-res-val ctx)))
+                (parse-ctx-res-val-set! ctx (cons 'dq (parse-ctx-res-val ctx)))
                 np_163)
               #f))
-      (let ((np_164 (peg-meta-action_sub_block ctx pos)))
+      (let ((np_164 (peg-meta-raw_str_sq ctx pos)))
           (if np_164
               (begin
-                (parse-ctx-res-val-set! ctx (cons 'sub (parse-ctx-res-val ctx)))
+                (parse-ctx-res-val-set! ctx (cons 'sq (parse-ctx-res-val ctx)))
                 np_164)
+              #f))
+      (let ((np_165 (peg-ds:escape-pair ctx pos)))
+          (if np_165
+              (begin
+                (parse-ctx-res-val-set! ctx (cons 'esc (parse-ctx-res-val ctx)))
+                np_165)
+              #f))
+      (let ((np_166 (peg-meta-action_sub_block ctx pos)))
+          (if np_166
+              (begin
+                (parse-ctx-res-val-set! ctx (cons 'sub (parse-ctx-res-val ctx)))
+                np_166)
               #f))))))
 
 ;;; Rule: action_sub_block [memo]
 (define (peg-meta-action_sub_block ctx pos)
   (peg-ds:rule-memo ctx 'action_sub_block pos
     (lambda ()
-      (let ((sp_165 (peg-ds:lit1 ctx pos #\{ "{" "'{'")))
-      (if sp_165
-          (let ((sv_166 (parse-ctx-res-val ctx)))
-            (let ((sp_167 (let ((np_169 (let rloop_170 ((rcur_171 sp_165) (racc_172 '()))
-                            (let ((rnext_173 (peg-meta-action_piece ctx rcur_171)))
-                              (if (and rnext_173 (> rnext_173 rcur_171))
-                                  (rloop_170 rnext_173 (cons (parse-ctx-res-val ctx) racc_172))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_172)) rcur_171))))))
-                      (if np_169
+      (let ((sp_167 (peg-ds:lit1 ctx pos #\{ "{" "'{'")))
+      (if sp_167
+          (let ((sv_168 (parse-ctx-res-val ctx)))
+            (let ((sp_169 (let ((np_171 (let rloop_172 ((rcur_173 sp_167) (racc_174 '()))
+                            (let ((rnext_175 (peg-meta-action_piece ctx rcur_173)))
+                              (if (and rnext_175 (> rnext_175 rcur_173))
+                                  (rloop_172 rnext_175 (cons (parse-ctx-res-val ctx) racc_174))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_174)) rcur_173))))))
+                      (if np_171
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'pieces (parse-ctx-res-val ctx)))
-                            np_169)
+                            np_171)
                           #f))))
-                (if sp_167
-                    (let ((sv_168 (parse-ctx-res-val ctx)))
-                      (let ((sp_174 (peg-ds:lit1 ctx sp_167 #\} "}" "'}'")))
-                          (if sp_174
-                              (let ((sv_175 (parse-ctx-res-val ctx)))
+                (if sp_169
+                    (let ((sv_170 (parse-ctx-res-val ctx)))
+                      (let ((sp_176 (peg-ds:lit1 ctx sp_169 #\} "}" "'}'")))
+                          (if sp_176
+                              (let ((sv_177 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_166 sv_168 sv_175))
-                                    sp_174))
+                                    (parse-ctx-res-val-set! ctx (list sv_168 sv_170 sv_177))
+                                    sp_176))
                               #f)))
                     #f)))
           #f)))))
@@ -717,20 +723,20 @@
 (define (peg-meta-ident ctx pos)
   (peg-ds:rule-memo ctx 'ident pos
     (lambda ()
-      (let ((sp_176 (let ((np_178 (peg-ds:meta-ident ctx pos)))
-            (if np_178
+      (let ((sp_178 (let ((np_180 (peg-ds:meta-ident ctx pos)))
+            (if np_180
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'name (parse-ctx-res-val ctx)))
-                  np_178)
+                  np_180)
                 #f))))
-      (if sp_176
-          (let ((sv_177 (parse-ctx-res-val ctx)))
-            (let ((sp_179 (peg-meta-ws ctx sp_176)))
-                (if sp_179
-                    (let ((sv_180 (parse-ctx-res-val ctx)))
+      (if sp_178
+          (let ((sv_179 (parse-ctx-res-val ctx)))
+            (let ((sp_181 (peg-meta-ws ctx sp_178)))
+                (if sp_181
+                    (let ((sv_182 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_177 sv_180))
-                          sp_179))
+                          (parse-ctx-res-val-set! ctx (list sv_179 sv_182))
+                          sp_181))
                     #f)))
           #f)))))
 
@@ -738,20 +744,20 @@
 (define (peg-meta-str_dq ctx pos)
   (peg-ds:rule-memo ctx 'str_dq pos
     (lambda ()
-      (let ((sp_181 (let ((np_183 (peg-meta-raw_str_dq ctx pos)))
-            (if np_183
+      (let ((sp_183 (let ((np_185 (peg-meta-raw_str_dq ctx pos)))
+            (if np_185
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 's (parse-ctx-res-val ctx)))
-                  np_183)
+                  np_185)
                 #f))))
-      (if sp_181
-          (let ((sv_182 (parse-ctx-res-val ctx)))
-            (let ((sp_184 (peg-meta-ws ctx sp_181)))
-                (if sp_184
-                    (let ((sv_185 (parse-ctx-res-val ctx)))
+      (if sp_183
+          (let ((sv_184 (parse-ctx-res-val ctx)))
+            (let ((sp_186 (peg-meta-ws ctx sp_183)))
+                (if sp_186
+                    (let ((sv_187 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_182 sv_185))
-                          sp_184))
+                          (parse-ctx-res-val-set! ctx (list sv_184 sv_187))
+                          sp_186))
                     #f)))
           #f)))))
 
@@ -759,20 +765,20 @@
 (define (peg-meta-str_sq ctx pos)
   (peg-ds:rule-memo ctx 'str_sq pos
     (lambda ()
-      (let ((sp_186 (let ((np_188 (peg-meta-raw_str_sq ctx pos)))
-            (if np_188
+      (let ((sp_188 (let ((np_190 (peg-meta-raw_str_sq ctx pos)))
+            (if np_190
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 's (parse-ctx-res-val ctx)))
-                  np_188)
+                  np_190)
                 #f))))
-      (if sp_186
-          (let ((sv_187 (parse-ctx-res-val ctx)))
-            (let ((sp_189 (peg-meta-ws ctx sp_186)))
-                (if sp_189
-                    (let ((sv_190 (parse-ctx-res-val ctx)))
+      (if sp_188
+          (let ((sv_189 (parse-ctx-res-val ctx)))
+            (let ((sp_191 (peg-meta-ws ctx sp_188)))
+                (if sp_191
+                    (let ((sv_192 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_187 sv_190))
-                          sp_189))
+                          (parse-ctx-res-val-set! ctx (list sv_189 sv_192))
+                          sp_191))
                     #f)))
           #f)))))
 
@@ -780,20 +786,20 @@
 (define (peg-meta-regex_tok ctx pos)
   (peg-ds:rule-memo ctx 'regex_tok pos
     (lambda ()
-      (let ((sp_191 (let ((np_193 (peg-ds:meta-regex-lit ctx pos)))
-            (if np_193
+      (let ((sp_193 (let ((np_195 (peg-ds:meta-regex-lit ctx pos)))
+            (if np_195
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'r (parse-ctx-res-val ctx)))
-                  np_193)
+                  np_195)
                 #f))))
-      (if sp_191
-          (let ((sv_192 (parse-ctx-res-val ctx)))
-            (let ((sp_194 (peg-meta-ws ctx sp_191)))
-                (if sp_194
-                    (let ((sv_195 (parse-ctx-res-val ctx)))
+      (if sp_193
+          (let ((sv_194 (parse-ctx-res-val ctx)))
+            (let ((sp_196 (peg-meta-ws ctx sp_193)))
+                (if sp_196
+                    (let ((sv_197 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_192 sv_195))
-                          sp_194))
+                          (parse-ctx-res-val-set! ctx (list sv_194 sv_197))
+                          sp_196))
                     #f)))
           #f)))))
 
@@ -801,20 +807,20 @@
 (define (peg-meta-char_class_tok ctx pos)
   (peg-ds:rule-memo ctx 'char_class_tok pos
     (lambda ()
-      (let ((sp_196 (let ((np_198 (peg-ds:meta-char-class ctx pos)))
-            (if np_198
+      (let ((sp_198 (let ((np_200 (peg-ds:meta-char-class ctx pos)))
+            (if np_200
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'raw (parse-ctx-res-val ctx)))
-                  np_198)
+                  np_200)
                 #f))))
-      (if sp_196
-          (let ((sv_197 (parse-ctx-res-val ctx)))
-            (let ((sp_199 (peg-meta-ws ctx sp_196)))
-                (if sp_199
-                    (let ((sv_200 (parse-ctx-res-val ctx)))
+      (if sp_198
+          (let ((sv_199 (parse-ctx-res-val ctx)))
+            (let ((sp_201 (peg-meta-ws ctx sp_198)))
+                (if sp_201
+                    (let ((sv_202 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_197 sv_200))
-                          sp_199))
+                          (parse-ctx-res-val-set! ctx (list sv_199 sv_202))
+                          sp_201))
                     #f)))
           #f)))))
 
@@ -840,3 +846,6 @@
 
 (define (peg-meta-parse text)
   (peg-ds:parse peg-meta-grammar_file text))
+
+(define (peg-meta-parse-result text)
+  (peg-ds:parse-result peg-meta-grammar_file text))
