@@ -1,8 +1,11 @@
 #!/bin/sh
 set -e
-echo "=== [Pre-Commit Gate] 1/2: static & S-expression gates ==="
+echo "=== [Pre-Commit Gate] 1/3: static & S-expression gates ==="
 make verify_zero_gauche lint_sexpr test_lint_sexpr test_r7rs_traceability verify_wasm_stubs_parity
-echo "=== [Pre-Commit Gate] 2/2: residual ulisp check ==="
+echo "=== [Pre-Commit Gate] 2/3: public claims & pages verification ==="
+python3 scripts/verify_public_claims.py --check
+python3 scripts/verify_pages_site.py
+echo "=== [Pre-Commit Gate] 3/3: residual ulisp check ==="
 if grep -riI --exclude-dir=build --exclude-dir=bin --exclude-dir=.git --exclude-dir=docs --exclude-dir=.agents --exclude-dir=.githooks "ulisp" . >/dev/null 2>&1; then
   echo "[FAIL] Unintended 'ulisp' reference found in source!"
   grep -riI --exclude-dir=build --exclude-dir=bin --exclude-dir=.git --exclude-dir=docs --exclude-dir=.agents --exclude-dir=.githooks "ulisp" .
