@@ -143,8 +143,12 @@
                (else
                 (let ((ch (string-ref txt i)))
                   (cond
-                    ((or (char=? ch #\') (char=? ch #\"))
+                    ((char=? ch #\")
                      (loop (+ i 1) depth ch))
+                    ((char=? ch #\')
+                     (if (%peg-has-closing-sq-on-line? txt total-len (+ i 1))
+                         (loop (+ i 1) depth ch)
+                         (loop (+ i 1) depth #f)))
                     ((char=? ch #\{)
                      (loop (+ i 1) (+ depth 1) #f))
                     ((char=? ch #\})

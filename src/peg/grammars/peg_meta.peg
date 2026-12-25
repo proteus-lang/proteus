@@ -1,56 +1,12 @@
 # DSN-25 Phase 3 & 4 PEG Meta-Grammar Specification
-# Self-hosting grammar definition conforming to CPython PEG (PEP 617 / python.gram) specification
+# Pure self-hosting grammar definition (legacy Python actions removed in Issue #1252)
 # Supports rule:, choice | choice, name=expr, [expr], sep.rule+, and ~ cut operator
 
 grammar MetaGrammar
 
-@header {
-import re
-from typing import Any
-from core.peg.compiler.ast_nodes import (
-    ActionExpr,
-    AnyCharExpr,
-    CharClassExpr,
-    ChoiceExpr,
-    CutExpr,
-    GatherExpr,
-    GrammarDef,
-    LitExpr,
-    NamedExpr,
-    OptExpr,
-    PredExpr,
-    RegexExpr,
-    RepeatExpr,
-    RuleDef,
-    RuleRefExpr,
-    SeqExpr,
-)
-
-def _unescape_char(char: str) -> str:
-    escapes = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'", "\\": "\\"}
-    return escapes.get(char, char)
-
-def _unescape_string(raw: str) -> str:
-    content = raw[1:-1]
-    return re.sub(r"\\(.)", lambda m: _unescape_char(m.group(1)), content)
-}
-
 # --- Entry Point ---
 grammar_file:
-    | ws items=top_item* ws? {
-        name_str = "AnonymousGrammar"
-        directives = []
-        rules = []
-        for it in items:
-            if isinstance(it, RuleDef):
-                rules.append(it)
-            elif isinstance(it, tuple) and it[0] == "grammar":
-                name_str = it[1]
-            else:
-                directives.append(it)
-        start_r = rules[0].name if rules else None
-        return GrammarDef(name=name_str, rules=rules, header_code="", start_rule=start_r)
-    }
+    | ws items=top_item* ws?
 
 top_item:
     | grammar_decl
@@ -58,45 +14,30 @@ top_item:
     | rule_def
 
 grammar_decl:
-    | "grammar" ![A-Za-z0-9_] ws name=ident { return ("grammar", name) }
+    | "grammar" ![A-Za-z0-9_] ws name=ident
 
 directive_decl:
-    | "@" name=ident act=action_block { return ("@" + name, act) }
+    | "@" name=ident act=action_block
 
 # --- Rules ---
 rule_def:
-    | name=ident (":" | "<-" | "=") ws ch=choice_expr {
-        return RuleDef(name=name, expr=ch)
-    }
+    | name=ident (":" | "<-" | "=") ws ch=choice_expr
 
 # --- Expressions ---
 choice_expr:
-    | first=alt_expr rest=choice_rest* {
-        if not rest:
-            return first
-        alts = [first] + rest
-        return ChoiceExpr(alts)
-    }
+    | first=alt_expr rest=choice_rest*
 
 choice_rest:
-    | ("|" | "/") ws alt=alt_expr { return alt }
+    | ("|" | "/") ws alt=alt_expr
 
 alt_expr:
-    | seq=seq_expr act=action_block? {
-        if act is not None:
-            return ActionExpr(seq, act)
-        return seq
-    }
+    | seq=seq_expr act=action_block?
 
 seq_expr:
-    | items=prefixed+ {
-        if len(items) == 1:
-            return items[0]
-        return SeqExpr(items)
-    }
+    | items=prefixed+
 
 prefixed:
-    | !new_rule_head item=prefix_item { return item }
+    | !new_rule_head item=prefix_item
 
 new_rule_head:
     | ident ("<-" | "=")
@@ -109,44 +50,26 @@ prefix_item:
     | suffixed
 
 cut_op:
-    | "~" ws {
-        return CutExpr()
-    }
+    | "~" ws
 
 named_expr:
-    | name=ident ("=" | ":") ws expr=suffixed {
-        return NamedExpr(name=name, expr=expr)
-    }
+    | name=ident ("=" | ":") ws expr=suffixed
 
 pos_pred:
-    | ("&&" | "&") ws expr=suffixed {
-        return PredExpr(expr, is_positive=True)
-    }
+    | ("&&" | "&") ws expr=suffixed
 
 neg_pred:
-    | "!" ws expr=suffixed {
-        return PredExpr(expr, is_positive=False)
-    }
+    | "!" ws expr=suffixed
 
 suffixed:
     | gather_expr
-    | expr=primary op=suffix_op? {
-        if op == "*":
-            return RepeatExpr(expr, min_count=0)
-        if op == "+":
-            return RepeatExpr(expr, min_count=1)
-        if op == "?":
-            return OptExpr(expr)
-        return expr
-    }
+    | expr=primary op=suffix_op?
 
 gather_expr:
-    | sep=primary "." elem=primary op=("+" | "*") ws {
-        return GatherExpr(separator=sep, element=elem, is_one_or_more=(op == "+"))
-    }
+    | sep=primary "." elem=primary op=("+" | "*") ws
 
 suffix_op:
-    | op=("*" | "+" | "?") ws { return op }
+    | op=("*" | "+" | "?") ws
 
 primary:
     | lit_str
@@ -158,84 +81,55 @@ primary:
     | rule_ref
 
 opt_bracket_expr:
-    | "[" ws ch=choice_expr "]" ws {
-        return OptExpr(ch)
-    }
+    | "[" ws ch=choice_expr "]" ws
 
 lit_str:
-    | raw=(str_dq | str_sq) {
-        return LitExpr(_unescape_string(raw))
-    }
+    | raw=(str_dq | str_sq)
 
 regex_lit:
-    | raw=regex_tok {
-        pattern = raw[1:-1].replace(r"\/", "/")
-        return RegexExpr(pattern)
-    }
+    | raw=regex_tok
 
 char_class:
-    | raw=char_class_tok {
-        inv = raw.startswith("[^")
-        spec = raw[2:-1] if inv else raw[1:-1]
-        return CharClassExpr(raw_spec=spec, inverted=inv)
-    }
+    | raw=char_class_tok
 
 any_char:
-    | "." ws {
-        return AnyCharExpr()
-    }
+    | "." ws
 
 group_expr:
-    | "(" ws ch=choice_expr ")" ws { return ch }
+    | "(" ws ch=choice_expr ")" ws
 
 rule_ref:
-    | name=ident {
-        return RuleRefExpr(name)
-    }
+    | name=ident
 
 # --- Action Blocks (O(N) non-backtracking nested extraction) ---
 action_block:
-    | "{" pieces=action_piece* "}" ws {
-        return "".join(pieces)
-    }
+    | "{" pieces=action_piece* "}" ws
 
 action_piece:
-    | chunk=/[^{}"'\\]+/ {
-        return chunk
-    }
-    | dq=raw_str_dq {
-        return dq
-    }
-    | sq=raw_str_sq {
-        return sq
-    }
-    | esc=/\\./ {
-        return esc
-    }
-    | sub=action_sub_block {
-        return sub
-    }
+    | chunk=/[^{}"'\\]+/
+    | dq=raw_str_dq
+    | sq=raw_str_sq
+    | esc=/\\./
+    | sub=action_sub_block
 
 action_sub_block:
-    | "{" pieces=action_piece* "}" {
-        return "{" + "".join(pieces) + "}"
-    }
+    | "{" pieces=action_piece* "}"
 
 # --- Lexical Tokens ---
 ident:
-    | name=/[A-Za-z_][A-Za-z0-9_]*/ ws { return name }
+    | name=/[A-Za-z_][A-Za-z0-9_]*/ ws
 
 str_dq:
-    | s=raw_str_dq ws { return s }
+    | s=raw_str_dq ws
 
 str_sq:
-    | s=raw_str_sq ws { return s }
+    | s=raw_str_sq ws
 
 regex_tok:
-    | r=/\/(?![ \t\r\n])((?:[^\r\n\/]|\\.)+)\// ws { return r }
+    | r=/\/(?![ \t\r\n])((?:[^\r\n\/]|\\.)+)\// ws
 
 char_class_tok:
-    | raw=/\[\^?(?:\\\]|[^\]])+\]/ ws { return raw }
+    | raw=/\[\^?(?:\\\]|[^\]])+\]/ ws
 
 # Note: emit_scheme.scm and codegen.scm dispatch these exact regexes to
 # peg-ds:meta-string-lit / peg:meta-string-lit, which also handle '''...''' and """...""".

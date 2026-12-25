@@ -484,6 +484,372 @@
         (else (loop (cdr es)))))))
 
 ;;; -----------------------------------------------------------------------
+;;; 3b. Opt-In Scheme Semantic Action Parser & CWE-94 Validator (Issue #1252)
+;;; -----------------------------------------------------------------------
+
+(define *emit-denied-action-syms*
+  '(define define-syntax define-record-type define-values define-library
+    set! set-car! set-cdr! vector-set! bytevector-u8-set! string-set!
+    eval load import include include-ci
+    interaction-environment scheme-report-environment null-environment environment
+    open-input-file open-output-file open-binary-input-file open-binary-output-file
+    call-with-input-file call-with-output-file with-input-from-file with-output-to-file
+    delete-file file-exists?
+    %syscall system process-output->string run-process
+    exit emergency-exit abort
+    parse-ctx-res-val-set! parse-ctx-cut?-set! parse-ctx-memo-set! parse-ctx-memo-set-rp!
+    parse-ctx-max-pos-set! parse-ctx-expected-set!))
+
+(define *emit-action-special-forms*
+  '(quote let let* if cond and or case begin lambda))
+
+(define (%emit-proper-list? x)
+  (cond
+    ((null? x) #t)
+    ((pair? x) (%emit-proper-list? (cdr x)))
+    (else #f)))
+
+(define (%emit-sexpr-contains-sym? expr target)
+  (cond
+    ((eq? expr target) #t)
+    ((pair? expr)
+     (if (and (eq? (car expr) 'quote) (pair? (cdr expr)))
+         #f
+         (or (%emit-sexpr-contains-sym? (car expr) target)
+             (%emit-sexpr-contains-sym? (cdr expr) target))))
+    (else #f)))
+
+(define (%emit-action-sym-denied? sym allowed-ops)
+  (and (memq sym *emit-denied-action-syms*)
+       (not (and allowed-ops (memq sym allowed-ops)))))
+
+(define (%emit-validate-action-let-bindings! bindings bound-vars allowed-ops depth sequential?)
+  (if (not (%emit-proper-list? bindings))
+      (error "Malformed let bindings in Scheme action (CWE-94 guard)" bindings))
+  (let loop ((bs bindings) (seen '()) (env bound-vars))
+    (if (null? bs)
+        (append (reverse seen) bound-vars)
+        (let ((b (car bs)))
+          (if (not (and (pair? b)
+                        (%emit-proper-list? b)
+                        (= (length b) 2)
+                        (symbol? (car b))))
+              (error "Malformed binding pair in Scheme action (CWE-94 guard)" b))
+          (let ((v (car b))
+                (init (cadr b)))
+            (if (%emit-action-sym-denied? v allowed-ops)
+                (error "Forbidden binding name in Scheme action (CWE-94 guard)" v))
+            (if (memq v seen)
+                (error "Duplicate binding name in Scheme action (CWE-94 guard)" v))
+            (%emit-validate-scheme-action-sexpr!
+             init
+             (if sequential? env bound-vars)
+             allowed-ops
+             (+ depth 1))
+            (loop (cdr bs)
+                  (cons v seen)
+                  (if sequential? (cons v env) env)))))))
+
+(define (%emit-validate-action-formals! formals allowed-ops)
+  (if (not (%emit-proper-list? formals))
+      (error "Malformed lambda formals in Scheme action (CWE-94 guard)" formals))
+  (let loop ((fs formals) (seen '()))
+    (if (null? fs)
+        (reverse seen)
+        (let ((f (car fs)))
+          (if (not (symbol? f))
+              (error "Non-symbol formal in Scheme action (CWE-94 guard)" f))
+          (if (%emit-action-sym-denied? f allowed-ops)
+              (error "Forbidden formal name in Scheme action (CWE-94 guard)" f))
+          (if (memq f seen)
+              (error "Duplicate formal name in Scheme action (CWE-94 guard)" f))
+          (loop (cdr fs) (cons f seen))))))
+
+(define (%emit-validate-scheme-action-body! body bound-vars allowed-ops depth)
+  (if (null? body)
+      (error "Empty body in Scheme action form (CWE-94 guard)" body))
+  (for-each (lambda (e)
+              (%emit-validate-scheme-action-sexpr! e bound-vars allowed-ops (+ depth 1)))
+            body))
+
+(define (%emit-validate-scheme-action-sexpr! expr bound-vars allowed-ops depth)
+  (if (> depth 128)
+      (error "Scheme action nesting depth exceeded (CWE-400 guard)" depth))
+  (cond
+    ((or (boolean? expr) (number? expr) (char? expr) (string? expr))
+     #t)
+    ((symbol? expr)
+     (if (%emit-action-sym-denied? expr allowed-ops)
+         (error "Forbidden symbol in Scheme action (CWE-94 guard)" expr))
+     (if (memq expr '(car cdr))
+         (error "First-class car/cdr forbidden in Scheme action (Proteus subset)" expr))
+     #t)
+    ((pair? expr)
+     (if (not (%emit-proper-list? expr))
+         (error "Improper list in Scheme action (CWE-94 guard)" expr))
+     (let ((head (car expr))
+           (args (cdr expr)))
+       (cond
+         ((eq? head 'quote)
+          (if (not (= (length args) 1))
+              (error "Malformed quote in Scheme action (CWE-94 guard)" expr))
+          #t)
+         ((eq? head 'if)
+          (let ((n (length args)))
+            (if (not (or (= n 2) (= n 3)))
+                (error "Malformed if in Scheme action (CWE-94 guard)" expr))
+            (for-each (lambda (a)
+                        (%emit-validate-scheme-action-sexpr! a bound-vars allowed-ops (+ depth 1)))
+                      args)
+            #t))
+         ((or (eq? head 'and) (eq? head 'or))
+          (for-each (lambda (a)
+                      (%emit-validate-scheme-action-sexpr! a bound-vars allowed-ops (+ depth 1)))
+                    args)
+          #t)
+         ((eq? head 'begin)
+          (%emit-validate-scheme-action-body! args bound-vars allowed-ops depth)
+          #t)
+         ((eq? head 'cond)
+          (if (null? args)
+              (error "Empty cond in Scheme action (CWE-94 guard)" expr))
+          (let loop ((cs args))
+            (if (null? cs)
+                #t
+                (let ((c (car cs)))
+                  (if (not (and (pair? c) (%emit-proper-list? c)))
+                      (error "Malformed cond clause in Scheme action (CWE-94 guard)" c))
+                  (if (eq? (car c) 'else)
+                      (begin
+                        (if (pair? (cdr cs))
+                            (error "else must be last clause in cond (CWE-94 guard)" c))
+                        (%emit-validate-scheme-action-body! (cdr c) bound-vars allowed-ops depth))
+                      (begin
+                        (%emit-validate-scheme-action-sexpr! (car c) bound-vars allowed-ops (+ depth 1))
+                        (for-each (lambda (e)
+                                    (%emit-validate-scheme-action-sexpr! e bound-vars allowed-ops (+ depth 1)))
+                                  (cdr c))))
+                  (loop (cdr cs))))))
+         ((eq? head 'case)
+          (if (null? args)
+              (error "Empty case in Scheme action (CWE-94 guard)" expr))
+          (%emit-validate-scheme-action-sexpr! (car args) bound-vars allowed-ops (+ depth 1))
+          (let loop ((cs (cdr args)))
+            (if (null? cs)
+                #t
+                (let ((c (car cs)))
+                  (if (not (and (pair? c) (%emit-proper-list? c) (pair? (cdr c))))
+                      (error "Malformed case clause in Scheme action (CWE-94 guard)" c))
+                  (if (eq? (car c) 'else)
+                      (if (pair? (cdr cs))
+                          (error "else must be last clause in case (CWE-94 guard)" c))
+                      (if (not (%emit-proper-list? (car c)))
+                          (error "Malformed case datum list in Scheme action (CWE-94 guard)" c)))
+                  (%emit-validate-scheme-action-body! (cdr c) bound-vars allowed-ops depth)
+                  (loop (cdr cs))))))
+         ((eq? head 'let)
+          (cond
+            ((and (pair? args) (symbol? (car args)))
+             ;; Named let
+             (let ((loop-name (car args)))
+               (if (%emit-action-sym-denied? loop-name allowed-ops)
+                   (error "Forbidden named-let identifier in Scheme action (CWE-94 guard)" loop-name))
+               (if (not (and (pair? (cdr args)) (pair? (cddr args))))
+                   (error "Malformed named let in Scheme action (CWE-94 guard)" expr))
+               (let ((new-env (%emit-validate-action-let-bindings! (cadr args) bound-vars allowed-ops depth #f)))
+                 (%emit-validate-scheme-action-body! (cddr args) (cons loop-name new-env) allowed-ops depth)
+                 #t)))
+            ((and (pair? args) (pair? (cdr args)))
+             (let ((new-env (%emit-validate-action-let-bindings! (car args) bound-vars allowed-ops depth #f)))
+               (%emit-validate-scheme-action-body! (cdr args) new-env allowed-ops depth)
+               #t))
+            (else
+             (error "Malformed let in Scheme action (CWE-94 guard)" expr))))
+         ((eq? head 'let*)
+          (if (not (and (pair? args) (pair? (cdr args))))
+              (error "Malformed let* in Scheme action (CWE-94 guard)" expr))
+          (let ((new-env (%emit-validate-action-let-bindings! (car args) bound-vars allowed-ops depth #t)))
+            (%emit-validate-scheme-action-body! (cdr args) new-env allowed-ops depth)
+            #t))
+         ((eq? head 'lambda)
+          (if (not (and (pair? args) (pair? (cdr args))))
+              (error "Malformed lambda in Scheme action (CWE-94 guard)" expr))
+          (let ((params (%emit-validate-action-formals! (car args) allowed-ops)))
+            (%emit-validate-scheme-action-body! (cdr args) (append params bound-vars) allowed-ops depth)
+            #t))
+         ((symbol? head)
+          (if (%emit-action-sym-denied? head allowed-ops)
+              (error "Forbidden operator in Scheme action (CWE-94 guard)" head))
+          (if (and allowed-ops
+                   (not (memq head bound-vars))
+                   (not (memq head allowed-ops)))
+              (error "Operator not in allowed-action-ops (CWE-94 guard)" head))
+          (if (and (memq head '(+ *))
+                   (not (= (length args) 2)))
+              (error "Scheme action violates binary +/* subset constraint" expr))
+          (for-each (lambda (a)
+                      (%emit-validate-scheme-action-sexpr! a bound-vars allowed-ops (+ depth 1)))
+                    args)
+          #t)
+         ((and (pair? head) (eq? (car head) 'lambda))
+          (%emit-validate-scheme-action-sexpr! head bound-vars allowed-ops (+ depth 1))
+          (for-each (lambda (a)
+                      (%emit-validate-scheme-action-sexpr! a bound-vars allowed-ops (+ depth 1)))
+                    args)
+          #t)
+         (else
+          (error "Non-callable operator in Scheme action (CWE-94 guard)" head)))))
+    (else
+     (error "Unsupported datum in Scheme action (CWE-94 guard)" expr))))
+
+(define (%emit-parse-and-validate-scheme-action! action-str bound-vars allowed-ops)
+  (if (not (string? action-str))
+      (error "Scheme action must be a string (CWE-94 guard)" action-str))
+  (let* ((form
+          (guard (ex (else (error "Malformed Scheme action S-expression (CWE-94 guard)" action-str)))
+            (let* ((port (open-input-string action-str))
+                   (first (read port)))
+              (if (eof-object? first)
+                  (error "Empty Scheme action (CWE-94 guard)" action-str))
+              (let ((extra (read port)))
+                (if (not (eof-object? extra))
+                    (error "Trailing tokens in Scheme action (CWE-94 guard)" action-str)))
+              first))))
+    (%emit-validate-scheme-action-sexpr! form bound-vars allowed-ops 0)
+    (let ((out (open-output-string)))
+      (write form out)
+      (cons form (get-output-string out)))))
+
+(define (%emit-wrap-scheme-action serialized binds)
+  (if (null? binds)
+      serialized
+      (string-append "(let ("
+                     (%emit-strings-join
+                      (map (lambda (b) (string-append "(" (car b) " " (cdr b) ")"))
+                           binds)
+                      " ")
+                     ") "
+                     serialized
+                     ")")))
+
+(define (%emit-scheme-action-expr ctx-env inner action-str pos-var indent)
+  (let ((allowed-ops (vector-ref ctx-env 6))
+        (cnt-box (vector-ref ctx-env 3))
+        (pad (%emit-indent-str indent)))
+    (cond
+      ((peg-seq-expr? inner)
+       (let* ((elts (peg-seq-expr-elements inner))
+              (cap-syms
+               (let loop ((es elts) (seen '()))
+                 (if (null? es)
+                     (reverse seen)
+                     (let ((e (car es)))
+                       (if (peg-named-expr? e)
+                           (let* ((sym (peg-named-expr-name e))
+                                  (_ (%emit-assert-valid-ident! sym 'action-bind)))
+                             (if (memq sym seen)
+                                 (error "Duplicate capture name in Scheme action seq" sym))
+                             (loop (cdr es) (cons sym seen)))
+                           (loop (cdr es) seen))))))
+              (parsed (%emit-parse-and-validate-scheme-action!
+                       action-str
+                       (append cap-syms '($val))
+                       allowed-ops))
+              (form (car parsed))
+              (serialized (cdr parsed))
+              (uses-val? (%emit-sexpr-contains-sym? form '$val)))
+         (if (null? elts)
+             (let ((binds (if uses-val? (list (cons "$val" "'()")) '())))
+               (string-append "(begin (parse-ctx-res-val-set! ctx "
+                              (%emit-wrap-scheme-action serialized binds)
+                              ") " pos-var ")"))
+             (let build-seq ((rem elts) (cur-pos pos-var) (val-vars '()) (cap-binds '()) (ind indent))
+               (let ((cur-pad (%emit-indent-str ind)))
+                 (if (null? rem)
+                     (let* ((final-binds
+                             (append (reverse cap-binds)
+                                     (if uses-val?
+                                         (list (cons "$val"
+                                                     (string-append "(list " (%emit-strings-join (reverse val-vars) " ") ")")))
+                                         '()))))
+                       (string-append "(begin\n"
+                                      cur-pad "  (parse-ctx-res-val-set! ctx "
+                                      (%emit-wrap-scheme-action serialized final-binds)
+                                      ")\n"
+                                      cur-pad "  " cur-pos ")"))
+                     (let* ((e (car rem))
+                            (named? (peg-named-expr? e))
+                            (raw-e (if named? (peg-named-expr-expr e) e))
+                            (need-val? (or named? uses-val?))
+                            (p-var (%emit-fresh-var! cnt-box "asp_"))
+                            (e-code (%emit-expr ctx-env raw-e cur-pos (+ ind 6))))
+                       (if need-val?
+                           (let* ((v-var (%emit-fresh-var! cnt-box "asv_"))
+                                  (next-caps (if named?
+                                                 (cons (cons (symbol->string (peg-named-expr-name e)) v-var) cap-binds)
+                                                 cap-binds))
+                                  (tail-code (build-seq (cdr rem) p-var (cons v-var val-vars) next-caps (+ ind 10))))
+                             (string-append "(let ((" p-var " " e-code "))\n"
+                                            cur-pad "  (if " p-var "\n"
+                                            cur-pad "      (let ((" v-var " (parse-ctx-res-val ctx)))\n"
+                                            cur-pad "        " tail-code ")\n"
+                                            cur-pad "      #f))"))
+                           (let ((tail-code (build-seq (cdr rem) p-var val-vars cap-binds (+ ind 6))))
+                             (string-append "(let ((" p-var " " e-code "))\n"
+                                            cur-pad "  (if " p-var "\n"
+                                            cur-pad "      " tail-code "\n"
+                                            cur-pad "      #f))"))))))))))
+      ((peg-named-expr? inner)
+       (let* ((sym (peg-named-expr-name inner))
+              (name-str (%emit-assert-valid-ident! sym 'action-bind))
+              (parsed (%emit-parse-and-validate-scheme-action!
+                       action-str
+                       (list sym '$val)
+                       allowed-ops))
+              (form (car parsed))
+              (serialized (cdr parsed))
+              (uses-val? (%emit-sexpr-contains-sym? form '$val))
+              (p-var (%emit-fresh-var! cnt-box "ap_"))
+              (v-var (%emit-fresh-var! cnt-box "av_"))
+              (binds (append (list (cons name-str v-var))
+                             (if uses-val? (list (cons "$val" v-var)) '())))
+              (e-code (%emit-expr ctx-env (peg-named-expr-expr inner) pos-var (+ indent 6))))
+         (string-append "(let ((" p-var " " e-code "))\n"
+                        pad "  (if " p-var "\n"
+                        pad "      (let ((" v-var " (parse-ctx-res-val ctx)))\n"
+                        pad "        (parse-ctx-res-val-set! ctx "
+                        (%emit-wrap-scheme-action serialized binds)
+                        ")\n"
+                        pad "        " p-var ")\n"
+                        pad "      #f))")))
+      (else
+       (let* ((parsed (%emit-parse-and-validate-scheme-action!
+                       action-str
+                       '($val)
+                       allowed-ops))
+              (form (car parsed))
+              (serialized (cdr parsed))
+              (uses-val? (%emit-sexpr-contains-sym? form '$val))
+              (p-var (%emit-fresh-var! cnt-box "ap_"))
+              (e-code (%emit-expr ctx-env inner pos-var (+ indent 6))))
+         (if uses-val?
+             (let ((v-var (%emit-fresh-var! cnt-box "av_")))
+               (string-append "(let ((" p-var " " e-code "))\n"
+                              pad "  (if " p-var "\n"
+                              pad "      (let ((" v-var " (parse-ctx-res-val ctx)))\n"
+                              pad "        (parse-ctx-res-val-set! ctx "
+                              (%emit-wrap-scheme-action serialized (list (cons "$val" v-var)))
+                              ")\n"
+                              pad "        " p-var ")\n"
+                              pad "      #f))"))
+             (string-append "(let ((" p-var " " e-code "))\n"
+                            pad "  (if " p-var "\n"
+                            pad "      (begin\n"
+                            pad "        (parse-ctx-res-val-set! ctx " serialized ")\n"
+                            pad "        " p-var ")\n"
+                            pad "      #f))")))))))
+
+;;; -----------------------------------------------------------------------
 ;;; 4. Direct-Style S-Expression Code Emitter
 ;;; -----------------------------------------------------------------------
 
@@ -616,8 +982,14 @@
                         pad "      #f))")))
 
       ((peg-action-expr? expr)
-       ;; CWE-94: Never emit raw Python action code as executable Scheme; evaluate inner expr directly.
-       (%emit-expr ctx-env (peg-action-expr-expr expr) pos-var indent))
+       ;; CWE-94: Default-deny; emit Scheme action only when (action-lang . scheme) is explicitly opted in.
+       (if (eq? (vector-ref ctx-env 5) 'scheme)
+           (%emit-scheme-action-expr ctx-env
+                                     (peg-action-expr-expr expr)
+                                     (peg-action-expr-action-code expr)
+                                     pos-var
+                                     indent)
+           (%emit-expr ctx-env (peg-action-expr-expr expr) pos-var indent)))
 
       ((peg-opt-expr? expr)
        (let* ((p-var (%emit-fresh-var! cnt-box "opt_"))
@@ -859,9 +1231,21 @@
          (extra-call (if (null? extra-param-strs)
                          ""
                          (string-append " " (%emit-strings-join extra-param-strs " "))))
+         (action-lang-slot (assq 'action-lang opts))
+         (action-lang (if action-lang-slot (cdr action-lang-slot) 'none))
+         (_ (if (not (memq action-lang '(none scheme)))
+                (error "Unsupported action-lang option (expected 'none or 'scheme)" action-lang)))
+         (allowed-ops-slot (assq 'allowed-action-ops opts))
+         (allowed-ops (if allowed-ops-slot (cdr allowed-ops-slot) #f))
+         (_ (if (and allowed-ops
+                     (not (and (%emit-proper-list? allowed-ops)
+                               (let chk ((xs allowed-ops))
+                                 (or (null? xs)
+                                     (and (symbol? (car xs)) (chk (cdr xs))))))))
+                (error "allowed-action-ops must be a proper list of symbols" allowed-ops)))
          (cls-alist (peg-classify-rules grammar opts))
          (cc-table (%emit-collect-char-classes grammar prefix))
-         (ctx-env (vector prefix extra-call cc-table (vector 0) gname))
+         (ctx-env (vector prefix extra-call cc-table (vector 0) gname action-lang allowed-ops))
          (header-lines
           (string-append
            ";;; =======================================================================\n"

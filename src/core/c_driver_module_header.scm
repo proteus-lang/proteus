@@ -416,6 +416,7 @@
   peg-ds:meta-ws
   peg-ds:meta-ident
   peg-ds:meta-string-lit
+  %peg-has-closing-sq-on-line?
   peg-ds:meta-action-block
   peg-ds:meta-regex-lit
   peg-ds:meta-char-class
@@ -540,6 +541,18 @@
   %emit-regex-kind
   %emit-collect-char-classes
   %emit-lookup-cc-var
+  *emit-denied-action-syms*
+  *emit-action-special-forms*
+  %emit-proper-list?
+  %emit-sexpr-contains-sym?
+  %emit-action-sym-denied?
+  %emit-validate-action-let-bindings!
+  %emit-validate-action-formals!
+  %emit-validate-scheme-action-body!
+  %emit-validate-scheme-action-sexpr!
+  %emit-parse-and-validate-scheme-action!
+  %emit-wrap-scheme-action
+  %emit-scheme-action-expr
   %emit-fresh-var!
   %emit-expr-has-direct-cut?
   %emit-lit-call

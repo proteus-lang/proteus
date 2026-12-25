@@ -212,4 +212,18 @@ term: [0-9]+
            #f))))
   (assert-true "CWE-400 max-depth guard rejects deep nesting" depth-hit?))
 
+;; Phase 1 (Issue #1252): Verify peg_meta.peg contains zero legacy Python code
+(let ((contains-substr?
+       (lambda (hay needle)
+         (let ((hlen (string-length hay))
+               (nlen (string-length needle)))
+           (let loop ((i 0))
+             (cond
+               ((> (+ i nlen) hlen) #f)
+               ((string=? (substring hay i (+ i nlen)) needle) #t)
+               (else (loop (+ i 1)))))))))
+  (assert-false "peg_meta.peg has zero 'import '" (contains-substr? meta-grammar-text "import "))
+  (assert-false "peg_meta.peg has zero 'def '" (contains-substr? meta-grammar-text "def "))
+  (assert-false "peg_meta.peg has zero 'return '" (contains-substr? meta-grammar-text "return ")))
+
 (display "\n[PASS] All PEG Self-Hosting tests passed successfully.\n\n")

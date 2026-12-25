@@ -844,6 +844,21 @@
                                #f)
                            (loop (+ i 1) (cons ci chars)))))))))))))
 
+(define (%peg-has-closing-sq-on-line? txt total-len pos)
+  (let loop ((j pos))
+    (if (>= j total-len)
+        #f
+        (let ((c (string-ref txt j)))
+          (cond
+            ((or (char=? c #\newline)
+                 (char=? c #\return)
+                 (char=? c #\{)
+                 (char=? c #\}))
+             #f)
+            ((char=? c #\\) (loop (+ j 2)))
+            ((char=? c #\') #t)
+            (else (loop (+ j 1))))))))
+
 (define (peg-ds:meta-action-block ctx pos)
   (let ((txt (parse-ctx-text ctx))
         (total-len (parse-ctx-length ctx)))
@@ -861,8 +876,12 @@
             (else
              (let ((ch (string-ref txt i)))
                (cond
-                 ((or (char=? ch #\') (char=? ch #\"))
+                 ((char=? ch #\")
                   (loop (+ i 1) depth ch))
+                 ((char=? ch #\')
+                  (if (%peg-has-closing-sq-on-line? txt total-len (+ i 1))
+                      (loop (+ i 1) depth ch)
+                      (loop (+ i 1) depth #f)))
                  ((char=? ch #\{)
                   (loop (+ i 1) (+ depth 1) #f))
                  ((char=? ch #\})

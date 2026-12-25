@@ -299,4 +299,110 @@
                                " bytes)\n")))))
  all-grammar-files)
 
+;;; -----------------------------------------------------------------------
+;;; Group 5: Opt-In Scheme Semantic Actions & CWE-94 Guards (Issue #1252)
+;;; -----------------------------------------------------------------------
+
+(display "--- Group 5: Opt-In Scheme Semantic Actions & CWE-94 Guards (Issue #1252) ---\n")
+
+;; 5a. Default-deny backward compatibility: default and (action-lang . none) ignore actions
+(let* ((untrusted-peg
+        "grammar Untrusted\nr: a=[0-9]+ { (eval '(delete-file \"x\")) } | b='x' { return 1 + 2 }\n")
+       (code-default (emit-peg-string->scheme untrusted-peg '((prefix . "utd-"))))
+       (code-none    (emit-peg-string->scheme untrusted-peg '((prefix . "utn-") (action-lang . none)))))
+  (assert-false "default-deny omits eval" (%test-str-contains? code-default "eval"))
+  (assert-false "default-deny omits delete-file" (%test-str-contains? code-default "delete-file"))
+  (assert-false "action-lang=none omits eval" (%test-str-contains? code-none "eval"))
+  (assert-false "action-lang=none omits Python return" (%test-str-contains? code-none "return")))
+
+;; 5b. Positive Test 1: Arithmetic evaluator with Scheme actions (emitted to build/test_emit_scm/)
+(define scheme-calc-peg
+  "grammar SchemeActionCalc
+expr:
+  | a=expr '+' b=term { (+ a b) }
+  | a=expr '-' b=term { (- a b) }
+  | term
+term:
+  | a=term '*' b=factor { (* a b) }
+  | factor
+factor:
+  | '(' e=expr ')' { e }
+  | digits=[0-9]+ { (string->number (apply string-append digits)) }
+")
+
+(let* ((out-path "build/test_emit_scm/scheme_action_calc.peg.scm")
+       (code (emit-peg-string->scheme scheme-calc-peg '((prefix . "scalc-") (action-lang . scheme)))))
+  (assert-false "scheme action calc has zero peg:seq" (%test-str-contains? code "peg:seq"))
+  (assert-false "scheme action calc has zero peg:alt" (%test-str-contains? code "peg:alt"))
+  (assert-false "scheme action calc has zero local set!" (%test-str-contains? code "(set! "))
+  (%test-write-and-load! out-path code)
+  (let ((calc-parse (%test-eval-sym 'scalc-parse)))
+    (assert-equal "scalc 42" 42 (calc-parse "42"))
+    (assert-equal "scalc 10+20*3" 70 (calc-parse "10+20*3"))
+    (assert-equal "scalc (10+20)*3" 90 (calc-parse "(10+20)*3"))
+    (assert-equal "scalc 100-30-5" 65 (calc-parse "100-30-5"))
+    (display "[PASS] Scheme action arithmetic evaluator verified.\n")))
+
+;; 5c. Positive Test 2: AST builder with allowed-action-ops allow-list & $val
+(define scheme-ast-peg
+  "grammar SchemeActionAst
+expr:
+  | a=term '+' b=expr { (list 'add a b) }
+  | term
+term:
+  | a=num '*' b=term { (list 'mul a b) }
+  | num
+num:
+  | [0-9]+ { (string->number (apply string-append $val)) }
+")
+
+(let* ((opts '((prefix . "sast-")
+               (action-lang . scheme)
+               (allowed-action-ops . (list string->number apply string-append))))
+       (code (emit-peg-string->scheme scheme-ast-peg opts)))
+  (%test-write-and-load! "build/test_emit_scm/_scheme_action_ast.scm" code)
+  (let ((ast-parse (%test-eval-sym 'sast-parse)))
+    (assert-equal "sast 1+2*3" '(add 1 (mul 2 3)) (ast-parse "1+2*3"))))
+
+;; Reject operator missing from allowed-action-ops
+(assert-true "allowed-action-ops rejects unlisted +"
+             (%test-raises?
+              (lambda ()
+                (emit-peg-string->scheme
+                 "grammar DenyOp\nr: a=[0-9]+ '+' b=[0-9]+ { (+ 1 2) }\n"
+                 '((action-lang . scheme) (allowed-action-ops . (list)))))))
+
+;; 5d. CWE-94 Negative Tests: dangerous symbols, malformed S-exprs, and Proteus subset violations
+(define (assert-action-rejected label action-code)
+  (let ((peg (string-append "grammar BadAct\nr: a='x' b='y' { " action-code " }\n")))
+    (assert-true (string-append "CWE-94 rejects " label)
+                 (%test-raises?
+                  (lambda ()
+                    (emit-peg-string->scheme peg '((action-lang . scheme))))))))
+
+(assert-action-rejected "eval" "(eval '(+ 1 2))")
+(assert-action-rejected "load" "(load \"evil.scm\")")
+(assert-action-rejected "set!" "(set! a 1)")
+(assert-action-rejected "define" "(define evil 1)")
+(assert-action-rejected "import" "(import (scheme base))")
+(assert-action-rejected "open-output-file" "(open-output-file \"/tmp/pwn\")")
+(assert-action-rejected "delete-file" "(delete-file \"/tmp/x\")")
+(assert-action-rejected "%syscall" "(%syscall 1 2 3)")
+(assert-action-rejected "system" "(system \"id\")")
+(assert-action-rejected "indirect eval ref" "(let ((f eval)) (f 'x))")
+(assert-action-rejected "unclosed paren" "(+ 1 2")
+(assert-action-rejected "stray close paren" ") (+ 1 2)")
+(assert-action-rejected "empty action" "")
+(assert-action-rejected "whitespace-only action" "   ")
+(assert-action-rejected "trailing extra sexpr" "(list a b) (list 1 2)")
+(assert-action-rejected "improper dotted list" "(+ a . b)")
+(assert-action-rejected "ternary +" "(+ 1 2 3)")
+(assert-action-rejected "ternary *" "(* 1 2 3)")
+(assert-action-rejected "first-class car" "(map car a)")
+(assert-action-rejected "first-class cdr" "(map cdr a)")
+(assert-true "rejects unsupported action-lang=python"
+             (%test-raises?
+              (lambda ()
+                (emit-peg-string->scheme "grammar BadLang\nr: 'x'\n" '((action-lang . python))))))
+
 (display "\n[PASS] All Direct-Style Static Scheme PEG Generator tests passed successfully.\n\n")
