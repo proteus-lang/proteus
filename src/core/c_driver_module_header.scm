@@ -3107,6 +3107,8 @@
   *c-tu-has-init?*
   *x86-switch-jump-tables*
   *x86-switch-jt-counter*
+  *x86-no-pie*
+  *x86-fpic*
   *x86-c-tu-hoist-frame*
   *x86-c-tu-push-bytes*
   *x86-c-tu-push-regs*

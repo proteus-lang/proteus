@@ -794,20 +794,35 @@
 (define (emit-x86-switch-jump-tables-list! jts)
   (if (pair? jts)
       (if (eq? (car *backend-gc-mode*) 'c-tu)
-          (begin
-            (emit "    .data")
-            (emit "    .p2align 3")
-            (for-each
-             (lambda (jt)
-               (let* ((jt-lbl (asm-label->str (list-ref jt 0)))
-                      (targets (list-ref jt 2)))
-                 (emit (string-append jt-lbl ":"))
-                 (for-each
-                  (lambda (t)
-                    (emit (string-append "    .quad " (asm-label->str t))))
-                  targets)))
-             jts)
-            (emit "    .text"))
+          (if (car *x86-fpic*)
+              (begin
+                (emit "    .section .rodata")
+                (emit "    .p2align 2")
+                (for-each
+                 (lambda (jt)
+                   (let* ((jt-lbl (asm-label->str (list-ref jt 0)))
+                          (targets (list-ref jt 2)))
+                     (emit (string-append jt-lbl ":"))
+                     (for-each
+                      (lambda (t)
+                        (emit (string-append "    .long " (asm-label->str t) " - " jt-lbl)))
+                      targets)))
+                 jts)
+                (emit "    .text"))
+              (begin
+                (emit "    .data")
+                (emit "    .p2align 3")
+                (for-each
+                 (lambda (jt)
+                   (let* ((jt-lbl (asm-label->str (list-ref jt 0)))
+                          (targets (list-ref jt 2)))
+                     (emit (string-append jt-lbl ":"))
+                     (for-each
+                      (lambda (t)
+                        (emit (string-append "    .quad " (asm-label->str t))))
+                      targets)))
+                 jts)
+                (emit "    .text")))
           (begin
             (for-each
              (lambda (jt)

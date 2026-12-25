@@ -1020,6 +1020,20 @@
                   (else
                    (parse-rest (cdr ts) idx-info scale disp sym-name))))))))))
 
+(define (asm-strip-suffix-ci s sfx)
+  (let ((n (string-length s))
+        (m (string-length sfx)))
+    (if (and (> n m)
+             (string=? (safe-string-downcase (substring s (- n m) n)) sfx))
+        (substring s 0 (- n m))
+        #f)))
+
+(define (asm-strip-gotpcrel-suffix s)
+  (asm-strip-suffix-ci s "@gotpcrel"))
+
+(define (asm-strip-plt-suffix s)
+  (asm-strip-suffix-ci s "@plt"))
+
 ;; Helper to parse register or immediate or memory from token
 (define (parse-operand-str tok)
   (let* ((str (cond ((string? tok) tok)
@@ -1057,8 +1071,9 @@
                           (else (char->integer (string-ref clean 2))))
                         (char->integer c)))))
       (else
-       ;; Label or symbol reference
-       (list 'rel-sym clean 0)))))
+       ;; Label or symbol reference (strip optional @PLT suffix for direct calls)
+       (let ((plt-base (asm-strip-plt-suffix clean)))
+         (list 'rel-sym (if plt-base plt-base clean) 0))))))
 
 ;; Shared SSE2 memory operand encoder with RIP-relative relocation emission
 (define (asm-emit-sse2-modrm-mem pfx-bytes w opc-list r-info mem-op curr-off)
@@ -1586,9 +1601,12 @@
                  (opc (if (= dsz 1) 138 139))
                  (rip-sym (mem-rip-sym src)))
             (if (and rip-sym (not (string=? rip-sym "rip_disp")))
-                (let ((head-len (+ (length pfx16) (length (asm-flatten (list (enc-rex enc) (list opc) (enc-modrm enc) (enc-sib enc)))))))
+                (let* ((head-len (+ (length pfx16) (length (asm-flatten (list (enc-rex enc) (list opc) (enc-modrm enc) (enc-sib enc))))))
+                       (got-sym (asm-strip-gotpcrel-suffix rip-sym))
+                       (rtype (if got-sym (if w 'rex_gotpcrelx 'gotpcrel) 'rip_disp32))
+                       (eff-sym (if got-sym got-sym rip-sym)))
                   (list (asm-flatten (list pfx16 (enc-rex enc) (list opc) (enc-modrm enc) (enc-sib enc) '(0 0 0 0)))
-                        (list 'rip_disp32 (+ curr-off head-len) rip-sym (mem-disp src) 0)))
+                        (list rtype (+ curr-off head-len) eff-sym (mem-disp src) 0)))
                 (list (asm-flatten (list pfx16 (enc-rex enc) (list opc) (enc-modrm enc) (enc-sib enc) (enc-disp enc))) #f))))
 
          ;; mov [mem], reg
@@ -4471,13 +4489,23 @@
                                  (sym2 (car (cddddr rel)))
                                  (p1 (symbol-map-get sym-map sym1))
                                  (p2 (symbol-map-get sym-map sym2)))
-                            (if (and p1 p2 (eqv? (cadr p1) (cadr p2)))
-                                (let* ((diff (- (caddr p1) (caddr p2)))
-                                       (target-bv (get-sec-bv sec)))
-                                  (elf64-set-u32-le! target-bv patch-off diff)
-                                  (reloc-loop (cdr rels) rela-acc))
-                                (error "Invalid cross-section or undefined symbol difference in ET_REL:" sym1 sym2)))
-                          (let* ((sym (cadddr rel))
+                            (cond
+                              ((and p1 p2 (eqv? (cadr p1) (cadr p2)))
+                               (let* ((diff (- (caddr p1) (caddr p2)))
+                                      (target-bv (get-sec-bv sec)))
+                                 (elf64-set-u32-le! target-bv patch-off diff)
+                                 (reloc-loop (cdr rels) rela-acc)))
+                              ((and p1 p2 (eqv? (cadr p2) sec))
+                               (let* ((sec-shndx (asm-sec->shndx (cadr p1)))
+                                      (final-addend (+ (caddr p1) (- patch-off (caddr p2)))))
+                                 (reloc-loop (cdr rels)
+                                             (cons (list sec patch-off sec-shndx 2 final-addend) rela-acc))))
+                              (else
+                               (error "Invalid cross-section or undefined symbol difference in ET_REL:" sym1 sym2))))
+                          (let* ((raw-sym (cadddr rel))
+                                 (got-sfx (if (eq? type 'rip_disp32) (asm-strip-gotpcrel-suffix raw-sym) #f))
+                                 (eff-type (if got-sfx 'gotpcrel type))
+                                 (sym (if got-sfx got-sfx raw-sym))
                                  (addend (car (cddddr rel)))
                                  (adj (if (pair? (cdr (cddddr rel))) (cadr (cddddr rel)) 0))
                                  (sym-pair (symbol-map-get sym-map sym))
@@ -4487,7 +4515,7 @@
                                                    (symbol-map-contains? weak-map sym))))
                             (cond
                               ;; Intra-section rel32 branch to an intra-function local label: resolve directly in section bv!
-                              ((and (eq? type 'rel32)
+                              ((and (eq? eff-type 'rel32)
                                     (is-text-sec? sec)
                                     sym-entry
                                     (eqv? (cadr sym-entry) sec)
@@ -4500,19 +4528,24 @@
 
                               ;; Otherwise emit an SHT_RELA relocation entry
                               (else
-                               (let* ((r-type (case type
+                               (let* ((r-type (case eff-type
                                                 ((rel32 rel32_xslice) 4)       ;; R_X86_64_PLT32 (4)
                                                 ((rip_disp32) 2)  ;; R_X86_64_PC32 (2)
+                                                ((gotpcrel) 9)    ;; R_X86_64_GOTPCREL (9)
+                                                ((rex_gotpcrelx) 42) ;; R_X86_64_REX_GOTPCRELX (42)
                                                 ((abs64) 1)       ;; R_X86_64_64 (1)
                                                 ((abs32) 10)      ;; R_X86_64_32 (10)
                                                 ((abs32s) 11)     ;; R_X86_64_32S (11)
                                                 (else 2)))
-                                      (base-addend (case type
+                                      (base-addend (case eff-type
                                                      ((rel32 rel32_xslice) (- addend 4))
-                                                     ((rip_disp32) (- (- addend 4) adj))
+                                                     ((rip_disp32 gotpcrel rex_gotpcrelx) (- (- addend 4) adj))
                                                      ((abs64 abs32 abs32s) addend)
                                                      (else addend))))
-                                 (if (and sym-entry (not is-exported?) (not is-typed-sym?))
+                                 (if (and sym-entry
+                                          (not is-exported?)
+                                          (not is-typed-sym?)
+                                          (not (memq eff-type '(gotpcrel rex_gotpcrelx))))
                                      ;; Intra-function local label or local string/anon label: relocate against section symbol (1..N)
                                      (let* ((target-sec (cadr sym-entry))
                                             (sym-off (caddr sym-entry))

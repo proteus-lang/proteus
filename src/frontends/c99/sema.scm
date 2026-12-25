@@ -628,7 +628,9 @@
                          (if align? "Invalid _Alignof(void)" "Invalid sizeof(void)")
                          sp))
       ((c-function-type? target-ty)
-       (%c99-sema-error! "C99-LAY-001" "Invalid sizeof/_Alignof on function type" sp))
+       (if (and (not align?) (c99-gnu-extensions-enabled?))
+           1
+           (%c99-sema-error! "C99-LAY-001" "Invalid sizeof/_Alignof on function type" sp)))
       ((not (c-type-complete? lenv target-ty))
        (%c99-sema-error! "C99-LAY-001" "sizeof/_Alignof applied to incomplete type" sp))
       (else
@@ -1531,6 +1533,8 @@
                 (make-c-typed 'i32 (list 'c-enum-const (cadr ent))))
                ((fn)
                 (make-c-typed (caddr ent) (list 'c-fn-ref (sema-fn-entry-runtime-sym ent))))
+               ((fn-name)
+                (make-c-typed (make-c-ptr-type 'i8) (list 'c-str-val (cadr ent))))
                (else
                 (%c99-sema-error! "C99-SEMA-001"
                                   (string-append "'" (symbol->string sym) "' does not name a value")
@@ -3095,6 +3099,10 @@
       (if (list-ref fn-attrs 3)
           (%sema-record-noreturn-fn! env rt-fn-sym))
     (sema-push-scope! env)
+    (let ((fn-name-str (symbol->string fn-sym)))
+      (sema-bind-ordinary! env '__func__ (list 'fn-name fn-name-str))
+      (sema-bind-ordinary! env '__FUNCTION__ (list 'fn-name fn-name-str))
+      (sema-bind-ordinary! env '__PRETTY_FUNCTION__ (list 'fn-name fn-name-str)))
     (let ((prev-ret (sema-env-curr-ret env))
           (prev-variadic? (sema-env-curr-fn-variadic? env))
           (prev-last-param (sema-env-curr-fn-last-param env))

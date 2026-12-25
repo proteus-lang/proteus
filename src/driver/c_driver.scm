@@ -141,6 +141,63 @@
                     (loop (+ i 1) (+ (* acc 10) (- c 48)))
                     #f)))))))
 
+(define (%c-drv-str-contains-slash? s)
+  (let ((len (string-length s)))
+    (let loop ((i 0))
+      (cond
+        ((>= i len) #f)
+        ((or (char=? (string-ref s i) #\/) (char=? (string-ref s i) #\\)) #t)
+        (else (loop (+ i 1)))))))
+
+(define (%c-drv-split-commas s)
+  (let ((len (string-length s)))
+    (let loop ((i 0) (start 0) (acc '()))
+      (cond
+        ((>= i len)
+         (reverse (cons (substring s start len) acc)))
+        ((char=? (string-ref s i) #\,)
+         (loop (+ i 1) (+ i 1) (cons (substring s start i) acc)))
+        (else
+         (loop (+ i 1) start acc))))))
+
+(define (%c-drv-validate-soname! val)
+  (if (or (not (diagnostic-safe-output-path? val))
+          (%c-drv-str-contains-slash? val))
+      (%c-drv-error! "C99-DRV-002"
+                     (string-append "Unsafe -soname value in -Wl,: " val)
+                     "<c-driver>")))
+
+(define (%c-drv-validate-wl-arg! arg)
+  (if (<= (string-length arg) 4)
+      (%c-drv-error! "C99-DRV-002" "Empty -Wl, linker flag" "<c-driver>"))
+  (let ((toks (%c-drv-split-commas (substring arg 4 (string-length arg)))))
+    (let loop ((ts toks))
+      (if (pair? ts)
+          (let ((tok (car ts))
+                (rem (cdr ts)))
+            (if (= (string-length tok) 0)
+                (%c-drv-error! "C99-DRV-002"
+                               (string-append "Empty token in -Wl, flag: " arg)
+                               "<c-driver>"))
+            (c99-assert-safe-arg! tok "-Wl,")
+            (cond
+              ((or (string=? tok "-soname") (string=? tok "--soname"))
+               (if (null? rem)
+                   (%c-drv-error! "C99-DRV-002"
+                                  (string-append "Missing value after " tok " in -Wl,")
+                                  "<c-driver>"))
+               (c99-assert-safe-arg! (car rem) "-Wl,")
+               (%c-drv-validate-soname! (car rem))
+               (loop (cdr rem)))
+              ((string-starts-with? tok "-soname=")
+               (%c-drv-validate-soname! (substring tok 8 (string-length tok)))
+               (loop rem))
+              ((string-starts-with? tok "--soname=")
+               (%c-drv-validate-soname! (substring tok 9 (string-length tok)))
+               (loop rem))
+              (else
+               (loop rem))))))))
+
 (define *c99-driver-vm-fuel* (cons *lir-vm-default-fuel* '()))
 (define *c99-driver-apply-patch-file* (cons #f '()))
 (define *c99-driver-benchmark-gate-file* (cons #f '()))
@@ -156,6 +213,7 @@
   (set-car! *c99-driver-extract-lir-fn* #f)
   (axiom-reset-verified-patches!)
   (set-car! *x86-no-pie* #f)
+  (set-car! *x86-fpic* #f)
   (set-car! *lir-allow-nonstatic-inline* #f)
   (set-pipeline-dump-ir! #f)
   (set-pipeline-dump-fn! #f)
@@ -374,7 +432,7 @@
                    (string-starts-with? arg "-W"))
                (if (string-starts-with? arg "-Wl,")
                    (begin
-                     (c99-assert-safe-arg! arg "-Wl,")
+                     (%c-drv-validate-wl-arg! arg)
                      (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs (cons arg ld-flags) prefix-maps))
                    (begin
                      (c99-assert-safe-arg! arg "-W")
@@ -406,13 +464,27 @@
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs (cons "-rdynamic" ld-flags) prefix-maps))
               ((or (string=? arg "-fno-pie") (string=? arg "-no-pie"))
                (set-car! *x86-no-pie* #t)
+               (set-car! *x86-fpic* #f)
                (set-car! *lir-allow-nonstatic-inline* #t)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
-              ((or (string=? arg "-fpie") (string=? arg "-fPIE")
-                   (string=? arg "-fpic") (string=? arg "-fPIC"))
+              ((or (string=? arg "-fno-pic") (string=? arg "-fno-PIC"))
+               (set-car! *x86-fpic* #f)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((or (string=? arg "-fpie") (string=? arg "-fPIE"))
                (set-car! *x86-no-pie* #f)
+               (set-car! *x86-fpic* #f)
                (set-car! *lir-allow-nonstatic-inline* #f)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "-fPIC")
+               (set-car! *x86-no-pie* #f)
+               (set-car! *x86-fpic* #t)
+               (set-car! *lir-allow-nonstatic-inline* #f)
+               (loop rest inputs inc-dirs sys-dirs (cons "__pic__=2" (cons "__PIC__=2" defs)) undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "-fpic")
+               (set-car! *x86-no-pie* #f)
+               (set-car! *x86-fpic* #t)
+               (set-car! *lir-allow-nonstatic-inline* #f)
+               (loop rest inputs inc-dirs sys-dirs (cons "__pic__=1" (cons "__PIC__=1" defs)) undefs lib-dirs libs ld-flags prefix-maps))
               ((or (string=? arg "-std=c89") (string=? arg "-std=c90")
                    (string=? arg "-std=c99") (string=? arg "-std=c11")
                    (string=? arg "-ansi") (string=? arg "-fno-gnu-extensions"))
@@ -606,10 +678,18 @@
                  (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps)))
               ((string=? arg "-o")
                (let ((val (req-val "-o" rest)))
+                 (if (not (diagnostic-safe-output-path? val))
+                     (%c-drv-error! "C99-DRV-002"
+                                    (string-append "Unsafe output path for -o: " val)
+                                    "<c-driver>"))
                  (c-drv-output-set! opts val)
                  (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps)))
               ((and (string-starts-with? arg "-o") (> (string-length arg) 2))
                (let ((val (c99-assert-safe-arg! (substring arg 2 (string-length arg)) "-o")))
+                 (if (not (diagnostic-safe-output-path? val))
+                     (%c-drv-error! "C99-DRV-002"
+                                    (string-append "Unsafe output path for -o: " val)
+                                    "<c-driver>"))
                  (c-drv-output-set! opts val)
                  (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps)))
               ((string=? arg "-I")
@@ -1634,6 +1714,10 @@
       (%c-drv-error! "C99-DRV-001" "No object files provided to linker" "<c-driver>"))
   (for-each (lambda (p) (c99-assert-safe-arg! p "link-input")) obj-files)
   (c99-assert-safe-arg! out-file "-o")
+  (if (not (diagnostic-safe-output-path? out-file))
+      (%c-drv-error! "C99-DRV-002"
+                     (string-append "Unsafe linker output path for -o: " out-file)
+                     "<c-driver>"))
   (for-each (lambda (d) (c99-assert-safe-arg! d "-L")) (c-drv-lib-dirs opts))
   (for-each (lambda (l) (c99-assert-safe-arg! l "-l")) (c-drv-libs opts))
   (if (eq? (c-drv-linker opts) 'proteus)
@@ -1667,7 +1751,10 @@
              (lib-args  (map (lambda (l) (string-append "-l" l)) (c-drv-libs opts)))
              (host-mode-flags
               (append
-               (if (c-drv-shared? opts) '("-shared") '("-no-pie"))
+               (cond
+                 ((c-drv-shared? opts) '("-shared"))
+                 ((car *x86-fpic*) '())
+                 (else '("-no-pie")))
                (append
                 (if (c-drv-static? opts) '("-static") '())
                 (append

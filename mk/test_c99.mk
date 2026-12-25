@@ -183,6 +183,19 @@ test_gauche_boehm_gc: bin/proteus-cc tests/c99/test_gauche_boehm_gc.sh
 	@chmod +x tests/c99/test_gauche_boehm_gc.sh
 	@bash tests/c99/test_gauche_boehm_gc.sh
 
+test_c99_fpic_shared: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm bin/proteus-cc tests/c99/test_c99_fpic_shared.scm tests/c99/test_c99_fpic_shared.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/144a_x86_assembler.scm src/driver/c_driver.scm src/core/c_driver_module_header.scm tests/c99/test_c99_fpic_shared.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_fpic_shared.scm > build/test_c99_fpic_shared_runner.scm
+	@$(RUN_SCHEME) build/test_c99_fpic_shared_runner.scm
+	@chmod +x tests/c99/test_c99_fpic_shared.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_fpic_shared.sh
+
+test_gauche_fpic_ext: bin/proteus-cc tests/c99/test_gauche_fpic_ext.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_gauche_fpic_ext.sh
+	@bash tests/c99/test_gauche_fpic_ext.sh
+
 test_c99_lua_idioms: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_lua_idioms.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm)

@@ -13,7 +13,7 @@
   - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
   - [[DSN-33-45] Proteus 内蔵 SAST/DAST ＆ Hardened C99 パイプライン設計書](DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
-- **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT (Phase G0-G4 Empirical Verified)`
+- **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT (Phase G0-G5 Empirical Verified — COMPLETE)`
 - **対象サブシステム**:
   - `proteus/driver/c_driver.scm`（`autoconf`/`configure` 互換 CLI・リンカフラグ統合）
   - `frontend_c/`（`lexer.scm`, `preprocessor.scm`, `parser.scm`, `sema.scm`, `c99_lower_abi.scm`, `c99_lower_mir.scm`, `include/`）
@@ -226,7 +226,7 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 | **G2** | **コア 91 TU 全ビルド ＆ `gosh` 起動** | Atomics Lowering (`__atomic_*`), `_Complex` ABI, 巨大 TU 性能改善 (`TIMEOUT` 0 件)、外部 `libgc` + 静的リンクで `src/gosh` 生成 | `./src/gosh -ftest -E '(print (+ 1 2))'` $\to$ `3` |
 | **G3** | **コアテスト突破 ＆ クロス・ブートストラップ** | `make -C src check` 全 51 スイート PASS、**`proteus-cc` 製 `gosh` で `build/c_driver_runner.scm` を実行し Lua 5.4.7 をビルド** | 異種処理系間 DDC（GCC 製 `gosh` 出力と同一の Lua ELF 生成） (**完了**) |
 | **G4** | **Boehm GC 自前コンパイル** | `gc/`（Boehm GC 8.2.4）全ソースを `proteus-cc` でコンパイルし、外部 `libgc` 依存を完全撤廃 | `gc` 単体テスト (`gctest`) + `gosh` 全テスト PASS (**完了**) |
-| **G5** | **`-fPIC` / `-shared` ＆ `ext/*.so` 完全ビルド** | `GOTPCREL` / 相対ジャンプテーブル / `-shared` 実装、`libgauche-0.98.so` と `ext/`（`gauche.uvector`, `gauche.process` 等）全ビルド | `proteus-cc` 製 `gosh`（動的拡張込み）での完全セルフホスト動作 |
+| **G5** | **`-fPIC` / `-shared` ＆ `ext/*.so` 完全ビルド** | `GOTPCREL` / 相対ジャンプテーブル / `-shared` 実装、`libgauche-0.98.so` と `ext/`（`gauche.uvector`, `gauche.process` 等）全ビルド | `proteus-cc` 製 `gosh`（動的拡張込み）での完全セルフホスト動作 (**完了**) |
 
 ---
 
@@ -280,6 +280,26 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 
 ---
 
+## 4.3 Phase G5 実証結果サマリー（Issue #1244）
+
+1. **`-fPIC`（`GOTPCREL` / `PLT32` / `.rodata` 相対 JT）・`-shared` 基盤（`tests/c99/test_c99_fpic_shared.{scm,sh}`）**:
+   - `*x86-fpic*` を `*x86-no-pie*` から分離（`140a_x86_isel.scm`, `c_driver_module_header.scm`, `c_driver.scm`）し、`-fPIC`/`-fpic`/`-fno-pic`/`__PIC__`/`__pic__`、`-shared` リンク時の `-no-pie` 抑止、および `-Wl,`（空要素・CWE-78・`-soname` CWE-22）と `-o`（CWE-22）の厳格検証を追加（暗黙 `RPATH` 注入ゼロ = CWE-426 対策）。
+   - `140a_x86_isel.scm`（`%code-ref`, `%global-addr`, Tier-2 相対 JT）、`140c_x86_layout.scm`（`.rodata` `.long <target> - <jt_lbl>`）、および `144a_x86_assembler.scm`（`@GOTPCREL` / `@PLT` パース、`R_X86_64_REX_GOTPCRELX` (42) / `R_X86_64_GOTPCREL` (9) 発行、クロスセクション `sym_diff32` → `R_X86_64_PC32` (2)）を実装。
+   - 副次発見した 2 件を根本修正（いずれも `check_scheme_no_diff` **0 diff** 維持）:
+     1. `src/backends/x86_64/143c_x86_peephole_reg_mem.scm` の 3 箇所の deadness DFS（`x86-rsp-slot-dead-dfs`, `x86-reg-dead-dfs`, `x86-upper32-dead-dfs`）および `x86-swg` が PIC 相対 JT の終端 `jmp r11` をテールコールと誤認し、生存スタック引数を削除していた不具合を `x86-raw-reg-indirect-jmp?` / `x86-match-pic-jt-tail` で解消。
+     2. `src/frontends/c99/sema.scm` に GNU `sizeof(fn_type) == 1`（厳格 `-std=c99` は `C99-LAY-001` 維持）および C99/GNU `__func__` / `__FUNCTION__` / `__PRETTY_FUNCTION__` 束縛を追加し、`ext/binary/binary--io.so` と `ext/digest/rfc--sha.so` をアンブロック。
+   - **結果**: `make test_c99_fpic_shared` **32/32 Scheme + 8/8 E2E PASS**（`R_X86_64_REX_GOTPCRELX` / `PLT32`、0 `TEXTREL`、有効 `SONAME`、0 暗黙 `RPATH`、`.so` 間 GOT、`LD_PRELOAD` 間置、`dlopen`/`dlsym`、`pic_sw_varargs` PIC JT 越し引数保持、CWE-78/22 負例）。
+
+2. **`libgauche-0.98.so.0.15`・動的 `gosh`・13 `ext/*.so` ビルド ＆ 51/51 コアスイート（`tests/c99/test_gauche_fpic_ext.sh`）**:
+   - Boehm GC PIC **26/26 TU**（`libgc_pic.a` `398,564 B`、17s）および Gauche コア PIC **90/90 TU**（112s）を `bin/proteus-cc -fPIC` でビルド。
+   - **`libgauche-0.98.so.0.15`**（`13,855,016 B`）を `bin/proteus-cc -fPIC -shared -Wl,--soname,libgauche-0.98.so.0.15` でリンク: **0 `TEXTREL`**、有効 `SONAME`、**外部 `libgc` 依存ゼロ**。
+   - **動的 `gosh`**（`44,944 B`）を `-fPIC -rdynamic -lgauche-0.98` でリンク（`ldd` で `libgauche-0.98.so.0` 結合・外部 `libgc` ゼロ確認）。
+   - 動的 `gosh` 上で `precomp` / `uvgen.scm` / `ifgen.scm` を実行し、`bin/proteus-cc -fPIC -shared` で計 **13 個の `ext/*.so`**（`gauche--{collection,sequence,dictionary,parameter,process,hook,record,generator,bitvector,fcntl}.so`, `gauche--uvector.so` [`3,637,800 B`], `binary--io.so`, `rfc--sha.so`）をビルド — **全 13 `.so` で `TEXTREL` 0 件**。
+   - **動的拡張動作確認**: `uvector` / `process` / `fcntl` / `bitvector` / `generator` / `binary.io` / `rfc.sha` ロード＆スモーク PASS、`ext/gauche/test-process.scm` PASS（補足診断: `ext/uvector/test.scm` は **3,000/3,010 PASS**、残り 10 件は Phase G2 由来の既存 `c64`/`c128` `_Complex` 境界ケース）。
+   - **動的 `gosh` コアテスト**: **51/51 スイート PASS**（`Total: 21439 tests, 21439 passed, 0 failed, 0 aborted, 0 crash, 0 skip`、38s、`test-summary-check` exit 0）。
+
+---
+
 ## 5. Issue トレーサビリティマトリクス
 
 | Issue ID | フェーズ | タイトル | 優先度 | 状態 | 詳細リンク |
@@ -288,4 +308,4 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 | **#1241** | **G2** | コア 91 TU 全コンパイル（Atomics・alloca・`_Complex` ABI・巨大 TU 高速化）および `src/gosh` 起動 | High | Closed | [1241](../issues/closed/1000-1499/1241-gauche-phase-g2-core-91-tu-and-gosh-boot.md) |
 | **#1242** | **G3** | `make -C src check` 51 スイート完全通過およびクロス・ブートストラップ DDC 実証 | High | Closed | [1242](../issues/closed/1000-1499/1242-gauche-phase-g3-core-check-and-cross-bootstrap-ddc.md) |
 | **#1243** | **G4** | Boehm GC 8.2.4 自前コンパイルによる外部 `libgc` 依存撤廃 | Medium | Closed | [1243](../issues/closed/1000-1499/1243-gauche-phase-g4-boehm-gc-self-compilation.md) |
-| **#1244** | **G5** | `-fPIC`（`GOTPCREL`）・`-shared` 拡張および `libgauche-0.98.so` / `ext/*.so` 完全ビルド | Medium | In Progress | [1244](../issues/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) |
+| **#1244** | **G5** | `-fPIC`（`GOTPCREL`）・`-shared` 拡張および `libgauche-0.98.so` / `ext/*.so` 完全ビルド | Medium | Closed | [1244](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) |

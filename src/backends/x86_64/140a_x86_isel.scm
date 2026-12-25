@@ -254,6 +254,7 @@
 (define *x86-switch-jump-tables* (cons '() '()))
 (define *x86-switch-jt-counter* (cons 0 '()))
 (define *x86-no-pie* (cons #f '()))
+(define *x86-fpic* (cons #f '()))
 (define *x86-cur-fn-sym* (cons #f '()))
 (define *x86-c-tu-hoist-frame* (cons 0 '()))
 (define *x86-c-tu-push-bytes* (cons 0 '()))
@@ -633,11 +634,18 @@
                                  (append
                                   (list (list 'cmp idx-reg bounds-limit)
                                         (list 'jcc 'ja def-target))
-                                  (if (car *x86-no-pie*)
-                                      (list (list '%raw-asm
-                                                  (string-append "    jmp qword ptr [" (symbol->string idx-reg) "*8 + " (asm-label->str jt-lbl) "]")))
-                                      (list (list '%raw-asm (string-append "    lea r11, [rip + " (asm-label->str jt-lbl) "]"))
-                                            (list '%raw-asm (string-append "    jmp qword ptr [r11 + " (symbol->string idx-reg) "*8]"))))))))
+                                  (cond
+                                    ((car *x86-no-pie*)
+                                     (list (list '%raw-asm
+                                                 (string-append "    jmp qword ptr [" (symbol->string idx-reg) "*8 + " (asm-label->str jt-lbl) "]"))))
+                                    ((and (eq? (car *backend-gc-mode*) 'c-tu) (car *x86-fpic*))
+                                     (list (list '%raw-asm (string-append "    lea r11, [rip + " (asm-label->str jt-lbl) "]"))
+                                           (list '%raw-asm (string-append "    movsxd r10, dword ptr [r11 + " (symbol->string idx-reg) "*4]"))
+                                           (list '%raw-asm "    add r11, r10")
+                                           (list '%raw-asm "    jmp r11")))
+                                    (else
+                                     (list (list '%raw-asm (string-append "    lea r11, [rip + " (asm-label->str jt-lbl) "]"))
+                                           (list '%raw-asm (string-append "    jmp qword ptr [r11 + " (symbol->string idx-reg) "*8]")))))))))
                         ;; Tier 3: Sparse large switch -> balanced Binary Search Tree O(log N)
                         (append load-r10
                                 (x86-switch-emit-bst (list->vector sorted) 0 (- n 1) def-target)))))))
@@ -1571,14 +1579,17 @@
       ((%code-ref)
        (let ((dst (cadr inst))
              (lbl (caddr inst)))
-         (let* ((lbl-str (if (eq? (car *backend-gc-mode*) 'c-tu)
+         (let* ((c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
+                (lbl-str (if c-tu?
                              (asm-label->str lbl)
                              (if (symbol? lbl) (symbol->raw-name lbl) lbl)))
                 (tag-suffix (cond
                               ((and (string? lbl-str) (string-starts-with? lbl-str ".L_qpair_")) " + 9")
                               ((and (string? lbl-str) (string-starts-with? lbl-str ".L_qvec_")) " + 13")
                               (else ""))))
-           (list (list '%raw-asm (string-append "    lea " (operand->str dst) ", [rip + " lbl-str tag-suffix "]"))))))
+           (if (and c-tu? (car *x86-fpic*) (%c99-exported-asm-label? lbl-str) (string=? tag-suffix ""))
+               (list (list '%raw-asm (string-append "    mov " (operand->str dst) ", qword ptr [rip + " lbl-str "@GOTPCREL]")))
+               (list (list '%raw-asm (string-append "    lea " (operand->str dst) ", [rip + " lbl-str tag-suffix "]")))))))
 
       ((%str-ref)
        (let ((dst (cadr inst))
@@ -1687,10 +1698,13 @@
       ((%global-addr)
        (let ((reg (cadr inst))
              (var (caddr inst)))
-         (let ((g-lbl (if (eq? (car *backend-gc-mode*) 'c-tu)
-                          (asm-label->str var)
-                          (mangle-gvar-label var))))
-           (list (list '%raw-asm (string-append "    lea " (reg->str reg) ", [rip + " g-lbl "]"))))))
+         (let* ((c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
+                (g-lbl (if c-tu?
+                           (asm-label->str var)
+                           (mangle-gvar-label var))))
+           (if (and c-tu? (car *x86-fpic*) (%c99-exported-asm-label? g-lbl))
+               (list (list '%raw-asm (string-append "    mov " (reg->str reg) ", qword ptr [rip + " g-lbl "@GOTPCREL]")))
+               (list (list '%raw-asm (string-append "    lea " (reg->str reg) ", [rip + " g-lbl "]")))))))
 
       ((%global-set!)
        (let ((var (cadr inst))
