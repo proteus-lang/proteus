@@ -403,5 +403,8 @@
 
 (define *meta-grammar-parser* (build-meta-grammar-parser))
 
-(define (parse-peg-grammar text)
+(define (parse-peg-grammar-bootstrap text)
   (peg-parse *meta-grammar-parser* text))
+
+(define (parse-peg-grammar text)
+  (peg-meta-cst->ast (peg-meta-parse text)))

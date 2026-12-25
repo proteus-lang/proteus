@@ -945,8 +945,7 @@
   (let ((txt (parse-ctx-text ctx))
         (total-len (parse-ctx-length ctx)))
     (if (and (< pos total-len)
-             (let ((ch (string-ref txt pos)))
-               (or (char=? ch #\|) (char=? ch #\/))))
+             (char=? (string-ref txt pos) #\|))
         (%peg-ds-skip-ws txt total-len (+ pos 1))
         pos)))
 

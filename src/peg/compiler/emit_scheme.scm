@@ -930,8 +930,15 @@
          ((assq 'r inner) => (lambda (slot) (make-peg-regex-expr (cdr slot))))
          ((assq 'raw inner) =>
           (lambda (slot)
-            (let ((cc (cdr slot)))
-              (make-peg-char-class-expr (car cc) (cdr cc)))))
+            (let* ((cc (cdr slot))
+                   (spec (car cc))
+                   (inv? (cdr cc)))
+              (if inv?
+                  (make-peg-char-class-expr spec #t)
+                  (let ((sub-res (peg-ds:parse-partial peg-meta-choice_expr spec)))
+                    (if (and sub-res (= (cdr sub-res) (string-length spec)))
+                        (make-peg-opt-expr (%peg-cst-choice->ast (car sub-res)))
+                        (make-peg-char-class-expr spec #f)))))))
          (else (error "Unknown raw primary CST" p)))))
     ((and (pair? p) (eq? (car p) 'name))
      (make-peg-rule-ref-expr (%peg-cst-ident-sym (cdr p))))
@@ -1025,3 +1032,6 @@
          (rules-csts (cdr (assq 'rules cst)))
          (rules (map %peg-cst-rule->ast rules-csts)))
     (make-peg-grammar-def gname rules directives)))
+
+(define (peg-meta-emit-options)
+  (list (cons 'prefix "peg-meta-")))

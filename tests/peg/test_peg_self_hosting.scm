@@ -22,6 +22,9 @@
 (assert-true "stage0-ast is <peg-grammar-def>" (peg-grammar-def? stage0-ast))
 (assert-equal "grammar name is MetaGrammar" 'MetaGrammar (peg-grammar-def-name stage0-ast))
 (assert-true "stage0-ast has rules" (> (length (peg-grammar-def-rules stage0-ast)) 10))
+(assert-equal "production parse-peg-grammar matches parse-peg-grammar-bootstrap on peg_meta.peg"
+              (ast->sexpr (optimize-grammar (parse-peg-grammar-bootstrap meta-grammar-text)))
+              (ast->sexpr (optimize-grammar stage0-ast)))
 
 (display (string-append "Parsed "
                         (number->string (length (peg-grammar-def-rules stage0-ast)))
@@ -82,10 +85,11 @@ term: [0-9]+
 
 (display "--- Group 4: Direct-Style Source Self-Hosting Fixed-Point (Issue #948) ---\n")
 
-(let* ((opts '((prefix . "peg-meta-")))
+(let* ((opts (peg-meta-emit-options))
        (stage1-scm (emit-peg-grammar->scheme stage0-ast opts))
        (stage1-path "build/peg_meta_stage1.scm")
-       (stage2-path "build/peg_meta_stage2.scm"))
+       (stage2-path "build/peg_meta_stage2.scm")
+       (committed-scm (read-all-file-text "src/peg/compiler/generated_meta_parser.scm")))
   (call-with-output-file stage1-path
     (lambda (port)
       (display stage1-scm port)))
@@ -102,6 +106,8 @@ term: [0-9]+
                   (ast->sexpr stage1-ast))
     (assert-true "Direct-Style Stage 1 .scm == Stage 2 .scm (byte-identical fixed point)"
                  (string=? stage1-scm stage2-scm))
+    (assert-true "Stage 1 .scm matches committed generated_meta_parser.scm"
+                 (string=? stage1-scm committed-scm))
     (display (string-append "[PASS] Stage 1 == Stage 2 fixed-point verified ("
                             (number->string (string-length stage1-scm))
                             " bytes).\n"))))

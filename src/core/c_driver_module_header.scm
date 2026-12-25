@@ -502,6 +502,7 @@
   build-meta-grammar-parser
   *meta-grammar-parser*
   parse-peg-grammar
+  parse-peg-grammar-bootstrap
   compile-regex-pattern
   compile-expr->parser-with-cells
   compile-expr->parser
@@ -556,6 +557,47 @@
   %peg-cst-choice->ast
   %peg-cst-rule->ast
   peg-meta-cst->ast
+  peg-meta-emit-options
+  *peg-meta-cc-0*
+  peg-meta-grammar_file
+  peg-meta-grammar_decl
+  peg-meta-header_decl
+  peg-meta-rule_def
+  peg-meta-choice_expr
+  peg-meta-choice_rest
+  peg-meta-alt_expr
+  peg-meta-seq_expr
+  peg-meta-prefixed
+  peg-meta-new_rule_head
+  peg-meta-prefix_item
+  peg-meta-cut_op
+  peg-meta-named_expr
+  peg-meta-pos_pred
+  peg-meta-neg_pred
+  peg-meta-suffixed
+  peg-meta-gather_expr
+  peg-meta-suffix_op
+  peg-meta-primary
+  peg-meta-opt_bracket_expr
+  peg-meta-lit_str
+  peg-meta-regex_lit
+  peg-meta-char_class
+  peg-meta-any_char
+  peg-meta-group_expr
+  peg-meta-rule_ref
+  peg-meta-action_block
+  peg-meta-action_piece
+  peg-meta-action_sub_block
+  peg-meta-ident
+  peg-meta-str_dq
+  peg-meta-str_sq
+  peg-meta-regex_tok
+  peg-meta-char_class_tok
+  peg-meta-raw_str_dq
+  peg-meta-raw_str_sq
+  peg-meta-ws
+  peg-meta-parse-partial
+  peg-meta-parse
   %peg-string-contains-dotdot?
   %peg-validate-output-path!
   emit-peg-grammar->scheme
