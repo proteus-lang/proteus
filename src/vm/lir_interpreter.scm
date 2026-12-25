@@ -4249,7 +4249,7 @@
                 (if (and weak-hit (= (cdr weak-hit) 0))
                     (vm-trigger-trap! vm 'invalid-call-target "Call to unresolved weak function (NULL)" fn-sym)
                     (case fn-sym
-                      ((__proteus_setjmp setjmp _setjmp sigsetjmp)
+                      ((__proteus_setjmp setjmp _setjmp sigsetjmp __sigsetjmp)
                        (vm-exec-setjmp! vm))
 
                       ((__proteus_longjmp longjmp _longjmp siglongjmp)

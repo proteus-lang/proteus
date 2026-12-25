@@ -117,7 +117,8 @@
 (define (x86-tco-direct-sym? sym-str)
   (let ((n (string-length sym-str)))
     (and (> n 0)
-         (not (member sym-str '("setjmp" "_setjmp" "__proteus_setjmp" "__proteus_longjmp" "sigsetjmp"
+         (not (member sym-str '("setjmp" "_setjmp" "__proteus_setjmp" "__proteus_longjmp" "sigsetjmp" "__sigsetjmp"
+                                "longjmp" "_longjmp" "siglongjmp"
                                 "rax" "rbx" "rcx" "rdx" "rsi" "rdi" "rbp" "rsp"
                                 "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15")))
          (let loop ((i 0))

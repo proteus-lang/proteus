@@ -3257,7 +3257,8 @@
                 (cons 'weak-data (reverse (sema-env-weak-vars env)))
                 (cons 'aliases aliases-list)
                 (cons 'top-asm (reverse (sema-env-top-asms env)))
-                (cons 'noreturn-fns (reverse (sema-env-noreturn-fns env))))))
+                (cons 'noreturn-fns (reverse (sema-env-noreturn-fns env)))
+                (cons 'use-extern-setjmp? (if (assq '__sigsetjmp (sema-env-fn-table env)) #t #f)))))
     (list 'c-typed-unit all-globals pruned-funcs (sema-env-layout-env env) ext-meta)))
 
 (define (c99-analyze-program ast)
@@ -3280,17 +3281,159 @@
         (reverse acc)
         (loop (cdr cur) (cons (car cur) acc)))))
 
+(define (%c99-pch-xform-type ty enc?)
+  (cond
+    ((and enc? (eq? ty 'f32)) 'c-f32)
+    ((and (not enc?) (eq? ty 'c-f32)) 'f32)
+    ((not (pair? ty)) ty)
+    (else
+     (let ((tag (car ty)))
+       (case tag
+         ((ptr)
+          (list 'ptr (%c99-pch-xform-type (cadr ty) enc?)))
+         ((array)
+          (list 'array (%c99-pch-xform-type (cadr ty) enc?) (caddr ty)))
+         ((fn)
+          (list 'fn
+                (%c99-pch-xform-type (list-ref ty 1) enc?)
+                (map (lambda (p) (%c99-pch-xform-type p enc?)) (list-ref ty 2))
+                (list-ref ty 3)))
+         ((struct union)
+          (list tag
+                (cadr ty)
+                (map (lambda (f)
+                       (if (pair? f)
+                           (cons (car f) (%c99-pch-xform-type (cdr f) enc?))
+                           f))
+                     (caddr ty))))
+         (else ty))))))
+
+(define (%c99-pch-xform-scope-entry ent enc?)
+  (if (not (pair? ent))
+      ent
+      (case (car ent)
+        ((fn)
+         (cons 'fn
+               (cons (cadr ent)
+                     (cons (%c99-pch-xform-type (caddr ent) enc?)
+                           (%c99-sema-copy-proper-list (cdddr ent))))))
+        ((var)
+         (cons 'var
+               (cons (cadr ent)
+                     (cons (%c99-pch-xform-type (caddr ent) enc?)
+                           (%c99-sema-copy-proper-list (cdddr ent))))))
+        ((typedef)
+         (cons 'typedef
+               (cons (%c99-pch-xform-type (cadr ent) enc?)
+                     (%c99-sema-copy-proper-list (cddr ent)))))
+        (else
+         (if (list? ent) (%c99-sema-copy-proper-list ent) ent)))))
+
+(define (%c99-pch-xform-param p enc?)
+  (if (and (pair? p) (>= (length p) 3))
+      (cons (car p)
+            (cons (cadr p)
+                  (cons (%c99-pch-xform-type (caddr p) enc?)
+                        (%c99-sema-copy-proper-list (cdddr p)))))
+      p))
+
+(define (%c99-pch-xform-ast node enc?)
+  (if (not (pair? node))
+      node
+      (let ((tag (car node)))
+        (case tag
+          ((c-typed)
+           (if (>= (length node) 4)
+               (list 'c-typed
+                     (%c99-pch-xform-type (list-ref node 1) enc?)
+                     (%c99-pch-xform-ast (list-ref node 2) enc?)
+                     (list-ref node 3))
+               (list 'c-typed
+                     (%c99-pch-xform-type (list-ref node 1) enc?)
+                     (%c99-pch-xform-ast (list-ref node 2) enc?))))
+          ((c-typed-decl)
+           (list 'c-typed-decl
+                 (list-ref node 1)
+                 (list-ref node 2)
+                 (%c99-pch-xform-type (list-ref node 3) enc?)
+                 (list-ref node 4)
+                 (%c99-pch-xform-ast (list-ref node 5) enc?)))
+          ((c-typed-fn)
+           (let ((base (list 'c-typed-fn
+                             (list-ref node 1)
+                             (%c99-pch-xform-type (list-ref node 2) enc?)
+                             (list-ref node 3)
+                             (map (lambda (p) (%c99-pch-xform-param p enc?)) (list-ref node 4))
+                             (%c99-pch-xform-ast (list-ref node 5) enc?))))
+             (if (>= (length node) 7)
+                 (append base (list (list-ref node 6)))
+                 base)))
+          ((c-implicit-cast c-cast c-compound-lit)
+           (cons tag
+                 (cons (%c99-pch-xform-type (cadr node) enc?)
+                       (map (lambda (x) (%c99-pch-xform-ast x enc?)) (cddr node)))))
+          ((c-sizeof-type c-alignof-type)
+           (list tag (%c99-pch-xform-type (cadr node) enc?)))
+          ((c-va-arg)
+           (list 'c-va-arg
+                 (%c99-pch-xform-ast (list-ref node 1) enc?)
+                 (%c99-pch-xform-type (list-ref node 2) enc?)))
+          ((c-atomic-load c-atomic-store c-atomic-xchg c-atomic-cmpxchg)
+           (cons tag
+                 (cons (%c99-pch-xform-type (cadr node) enc?)
+                       (map (lambda (x) (%c99-pch-xform-ast x enc?)) (cddr node)))))
+          ((c-atomic-fetch-op)
+           (cons tag
+                 (cons (list-ref node 1)
+                       (cons (%c99-pch-xform-type (list-ref node 2) enc?)
+                             (map (lambda (x) (%c99-pch-xform-ast x enc?)) (cdddr node))))))
+          ((c-field-layout)
+           (list 'c-field-layout
+                 (list-ref node 1)
+                 (%c99-pch-xform-type (list-ref node 2) enc?)
+                 (list-ref node 3)
+                 (list-ref node 4)
+                 (list-ref node 5)
+                 (list-ref node 6)
+                 (%c99-pch-xform-type (list-ref node 7) enc?)
+                 (list-ref node 8)))
+          ((c-struct-layout)
+           (list 'c-struct-layout
+                 (list-ref node 1)
+                 (list-ref node 2)
+                 (list-ref node 3)
+                 (list-ref node 4)
+                 (list-ref node 5)
+                 (map (lambda (f) (%c99-pch-xform-ast f enc?)) (list-ref node 6))
+                 (map (lambda (f) (%c99-pch-xform-ast f enc?)) (list-ref node 7))
+                 (list-ref node 8)
+                 (list-ref node 9)
+                 (list-ref node 10)))
+          (else
+           (cons (%c99-pch-xform-ast (car node) enc?)
+                 (%c99-pch-xform-ast (cdr node) enc?)))))))
+
 (define (c99-sema-pch-state->sexpr env globals-rev funcs-rev)
   (list 'c99-sema-pch-v1
         (cons 'var-id-counter (car *c99-sema-var-id-counter*))
-        (cons 'scope-frame (car (sema-env-scopes env)))
+        (cons 'scope-frame
+              (map (lambda (slot)
+                     (cons (car slot) (%c99-pch-xform-scope-entry (cdr slot) #t)))
+                   (car (sema-env-scopes env))))
         (cons 'tag-frame (car (sema-env-tag-scopes env)))
-        (cons 'fn-table (sema-env-fn-table env))
-        (cons 'layout-env (c99-layout-env->sexpr (sema-env-layout-env env)))
-        (cons 'static-globals (sema-env-static-globals env))
-        (cons 'va-tag-type (sema-env-va-tag-type env))
-        (cons 'globals-rev globals-rev)
-        (cons 'funcs-rev funcs-rev)
+        (cons 'fn-table
+              (map (lambda (slot)
+                     (cons (car slot) (%c99-pch-xform-scope-entry (cdr slot) #t)))
+                   (sema-env-fn-table env)))
+        (cons 'layout-env
+              (%c99-pch-xform-ast (c99-layout-env->sexpr (sema-env-layout-env env)) #t))
+        (cons 'static-globals
+              (map (lambda (g) (%c99-pch-xform-ast g #t)) (sema-env-static-globals env)))
+        (cons 'va-tag-type (%c99-pch-xform-type (sema-env-va-tag-type env) #t))
+        (cons 'globals-rev
+              (map (lambda (g) (%c99-pch-xform-ast g #t)) globals-rev))
+        (cons 'funcs-rev
+              (map (lambda (f) (%c99-pch-xform-ast f #t)) funcs-rev))
         (cons 'weak-fns (sema-env-weak-fns env))
         (cons 'weak-vars (sema-env-weak-vars env))
         (cons 'aliases (sema-env-aliases env))
@@ -3317,7 +3460,7 @@
          (raw-fns (cdr (assq 'fn-table alist)))
          (raw-lenv (cdr (assq 'layout-env alist)))
          (raw-sglobs (cdr (assq 'static-globals alist)))
-         (va-tag-ty (cdr (assq 'va-tag-type alist)))
+         (va-tag-ty (%c99-pch-xform-type (cdr (assq 'va-tag-type alist)) #f))
          (raw-globs (cdr (assq 'globals-rev alist)))
          (raw-funcs (cdr (assq 'funcs-rev alist)))
          (wf-hit (assq 'weak-fns alist))
@@ -3330,7 +3473,7 @@
           (map (lambda (slot)
                  (let* ((sym (car slot))
                         (ent (cdr slot))
-                        (cloned-ent (if (list? ent) (%c99-sema-copy-proper-list ent) ent)))
+                        (cloned-ent (%c99-pch-xform-scope-entry ent #f)))
                    (cons sym cloned-ent)))
                raw-fns))
          (new-scope-frame
@@ -3339,14 +3482,14 @@
                        (val (cdr slot)))
                    (if (and (pair? val) (eq? (car val) 'fn))
                        (let ((fn-hit (assq sym new-fn-table)))
-                         (cons sym (if fn-hit (cdr fn-hit) (%c99-sema-copy-proper-list val))))
-                       (cons sym (if (list? val) (%c99-sema-copy-proper-list val) val)))))
+                         (cons sym (if fn-hit (cdr fn-hit) (%c99-pch-xform-scope-entry val #f))))
+                       (cons sym (%c99-pch-xform-scope-entry val #f)))))
                raw-scope))
          (new-tag-frame
           (map (lambda (t) (if (list? t) (%c99-sema-copy-proper-list t) t))
                raw-tags))
-         (new-lenv (sexpr->c99-layout-env raw-lenv))
-         (new-sglobs (%c99-sema-copy-proper-list raw-sglobs))
+         (new-lenv (sexpr->c99-layout-env (%c99-pch-xform-ast raw-lenv #f)))
+         (new-sglobs (map (lambda (g) (%c99-pch-xform-ast g #f)) raw-sglobs))
          (env (%make-sema-env (list new-scope-frame)
                               (list new-tag-frame)
                               new-fn-table
@@ -3362,8 +3505,8 @@
                               (if nr-hit (%c99-sema-copy-proper-list (cdr nr-hit)) '()))))
     (set-car! *c99-sema-var-id-counter* var-id)
     (list env
-          (%c99-sema-copy-proper-list raw-globs)
-          (%c99-sema-copy-proper-list raw-funcs))))
+          (map (lambda (g) (%c99-pch-xform-ast g #f)) raw-globs)
+          (map (lambda (f) (%c99-pch-xform-ast f #f)) raw-funcs))))
 
 (define (c99-analyze-program-with-pch ast sema-pch-sx)
   (let* ((restored (c99-restore-sema-pch-state sema-pch-sx))

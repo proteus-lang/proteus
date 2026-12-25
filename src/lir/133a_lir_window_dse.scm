@@ -809,16 +809,17 @@
        (cond
          ((eq? (car inst) '%direct-call)
           (and (pair? (cdr inst))
-               (memq (cadr inst) '(__proteus_setjmp setjmp _setjmp sigsetjmp))
+               (memq (cadr inst) '(__proteus_setjmp setjmp _setjmp sigsetjmp __sigsetjmp))
                #t))
          ((eq? (car inst) '%c-call)
           (let ((fn (and (pair? (cdr inst)) (cadr inst))))
             (cond
-              ((symbol? fn) (and (memq fn '(__proteus_setjmp setjmp _setjmp sigsetjmp)) #t))
+              ((symbol? fn) (and (memq fn '(__proteus_setjmp setjmp _setjmp sigsetjmp __sigsetjmp)) #t))
               ((string? fn) (or (string=? fn "__proteus_setjmp")
                                 (string=? fn "setjmp")
                                 (string=? fn "_setjmp")
-                                (string=? fn "sigsetjmp")))
+                                (string=? fn "sigsetjmp")
+                                (string=? fn "__sigsetjmp")))
               (else #f))))
          (else #f))))
 

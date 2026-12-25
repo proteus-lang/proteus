@@ -13,7 +13,7 @@
   - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
   - [[DSN-33-45] Proteus 内蔵 SAST/DAST ＆ Hardened C99 パイプライン設計書](DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
-- **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT (Phase G0 Empirical Verified)`
+- **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT (Phase G0-G3 Empirical Verified)`
 - **対象サブシステム**:
   - `proteus/driver/c_driver.scm`（`autoconf`/`configure` 互換 CLI・リンカフラグ統合）
   - `frontend_c/`（`lexer.scm`, `preprocessor.scm`, `parser.scm`, `sema.scm`, `c99_lower_abi.scm`, `c99_lower_mir.scm`, `include/`）
@@ -224,9 +224,32 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 | **G0** | **ベースライン ＆ ギャップ実測** | Gauche 0.9.15 取得、GCC 最小構成ビルド、91 TU 初回実測集計 | `make -C src check` 51 スイート PASS、ギャップ定量表確定 (**完了**) |
 | **G1** | **`configure` 互換 ＆ ヘッダ基盤** | `c_driver.scm` GCC 互換フラグ拡張、`<stdatomic.h>` / `complex.h` 虚数リテラル / `sigsetjmp` 型互換 / GNU C 5 点修正 | `CC=proteus-cc ./configure` 完走、91 TU 中 FAIL (`stdatomic`/`complex`/`jmp`/GNU C) 解消 |
 | **G2** | **コア 91 TU 全ビルド ＆ `gosh` 起動** | Atomics Lowering (`__atomic_*`), `_Complex` ABI, 巨大 TU 性能改善 (`TIMEOUT` 0 件)、外部 `libgc` + 静的リンクで `src/gosh` 生成 | `./src/gosh -ftest -E '(print (+ 1 2))'` $\to$ `3` |
-| **G3** | **コアテスト突破 ＆ クロス・ブートストラップ** | `make -C src check` 全 51 スイート PASS、**`proteus-cc` 製 `gosh` で `build/c_driver_runner.scm` を実行し Lua 5.4.7 をビルド** | 異種処理系間 DDC（GCC 製 `gosh` 出力と同一の Lua ELF 生成） |
+| **G3** | **コアテスト突破 ＆ クロス・ブートストラップ** | `make -C src check` 全 51 スイート PASS、**`proteus-cc` 製 `gosh` で `build/c_driver_runner.scm` を実行し Lua 5.4.7 をビルド** | 異種処理系間 DDC（GCC 製 `gosh` 出力と同一の Lua ELF 生成） (**完了**) |
 | **G4** | **Boehm GC 自前コンパイル** | `gc/`（Boehm GC 8.2.4）全ソースを `proteus-cc` でコンパイルし、外部 `libgc` 依存を完全撤廃 | `gc` 単体テスト (`gctest`) + `gosh` 全テスト PASS |
 | **G5** | **`-fPIC` / `-shared` ＆ `ext/*.so` 完全ビルド** | `GOTPCREL` / 相対ジャンプテーブル / `-shared` 実装、`libgauche-0.98.so` と `ext/`（`gauche.uvector`, `gauche.process` 等）全ビルド | `proteus-cc` 製 `gosh`（動的拡張込み）での完全セルフホスト動作 |
+
+---
+
+## 4.1 Phase G3 実証結果サマリー（Issue #1242）
+
+1. **コアテスト 51/51 スイート完全通過（`tests/c99/test_gauche_core_check.sh`）**:
+   - `Gauche-0.9.15.tgz` SHA-256（`3643e27bc7c8822cfd6fb2892db185f658e8e364938bc2ccfcedb239e35af783`）検証の上、`bin/proteus-cc` でコア 91 TU（`compile.c` は単独 `ulimit -s 8192`・`5,872,832 B`、`vm.c` は `-Ddispatch_table=vminsn_offsets`、全 91 TU 再ビルド 120s）をビルドし、`gosh-proteus`（14,277,848 B）と C テストバイナリ 3 種（`test-vmstack`, `test-arith`, `test-extra`）をリンク。
+   - **結果**: **51/51 スイート PASS**（`Total: 21439 tests, 21439 passed, 0 failed, 0 aborted, 0 crash, 0 skip`、`test-summary-check` exit 0、実行時間 37s）。
+   - **検出・修正した根本原因（`c-tu` 限定）**:
+     - `thread.scm` で `pthread_cancel` 実行時に `__longjmp_cancel` が SIGSEGV していた原因は、`src/frontends/c99/c99_lower_mir.scm` の `%c99-lower-resolve-runtime-fn!` が glibc `<pthread.h>` 由来の `__sigsetjmp` / `siglongjmp` まで無条件に `__proteus_setjmp` / `__proteus_longjmp` へ書き換え、glibc 固有の `PTR_MANGLE` 済み `jmp_buf` ABI を破壊していたことにある。
+     - `src/frontends/c99/sema.scm` で `__sigsetjmp` 宣言の有無を `ext-meta` の `use-extern-setjmp?` に記録し、`c99_lower_mir.scm` / `lower_to_lir.scm` で glibc TU のみ外部 `%c-call` を保持するよう修正（内蔵 / musl ヘッダは従来どおり `__proteus_setjmp` / `__proteus_longjmp` を維持）。あわせて `src/lir/{132b_c99_mem2reg,133a_lir_window_dse,133d_lir_c99_opt}.scm`・`src/backends/x86_64/{140c_x86_layout,143_backend_x86_peephole}.scm`・`src/vm/lir_interpreter.scm` に `__sigsetjmp` / `siglongjmp` 保護を追加した。
+     - あわせて `test_c_ddc` Tier 1 の `.sbi PCH` 不一致（ホスト依存 `float-lit` 文字列化、および静的 symtab における `'f32` / `'dst` DJB2 衝突）を `src/frontends/c99/preprocessor.scm` の lexeme 基準シリアライズおよび `src/frontends/c99/sema.scm` の C 型位置 `'f32` ↔ `'c-f32` コーデックで解消した（`check_scheme_no_diff` 0 diff 維持）。
+     - 最小再現回帰: `tests/c99/test_c99_gauche_g3_regressions.{scm,sh}`（Scheme 13/13・E2E 6/6 PASS、`pthread_cleanup_push` + `pthread_cancel`、`SIGUSR1` マスク復元、双方向クロス ABI `sigsetjmp`/`siglongjmp`）。
+
+2. **異種処理系間クロス・ブートストラップ DDC 実証（`tests/c99/test_gauche_cross_bootstrap_ddc.sh`）**:
+   - 分離ディレクトリ（`-ffile-prefix-map` で正規化）上で、`build/c_driver_runner.scm` により Lua 5.4.7（33 TU + `musl-1.2.5` + Pass 144 静的リンカ、ホスト `ld`/`cc`/`gcc` なし `PATH`）をビルド。
+
+   | 比較項目 | Chain A: GCC 製 `gosh` | Chain B: `proteus-cc` 製 `gosh` | 判定 |
+   | :--- | :---: | :---: | :---: |
+   | **ビルド所要時間（`JOBS=4`）** | `206s` | `287s`（**1.39×**） | `switch` フォールバックで実用十分（`computed goto` は見送り） |
+   | **33 Lua `.o` ファイル一致** | 33/33 | 33/33 | **SHA-256 ビット完全一致** |
+   | **最終 Lua 5.4.7 静的 ELF64** | 398,032 B | 398,032 B | **SHA-256 完全一致** `f642fe60c932920cb74070e47e3ba937a7ed306475e73887bec58745f0371c97` |
+   | **Lua 5.4.7 公式テスト** | `bwcoercion.lua` + `all.lua` (26/26) | `bwcoercion.lua` + `all.lua` (26/26) | **両方 PASS**（`final OK !!!`） |
 
 ---
 
@@ -236,6 +259,6 @@ Phase G0 の 91 TU 実測で直接観測された言語・ABI ギャップの設
 | :---: | :---: | :--- | :---: | :---: | :--- |
 | **#1022** | **G0 / G1** | Gauche 0.9.15 Phase G0 ベースライン確立・ギャップ実測および Phase G1 統合基盤 | High | Closed | [1022](../issues/closed/1000-1499/1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md) |
 | **#1241** | **G2** | コア 91 TU 全コンパイル（Atomics・alloca・`_Complex` ABI・巨大 TU 高速化）および `src/gosh` 起動 | High | Closed | [1241](../issues/closed/1000-1499/1241-gauche-phase-g2-core-91-tu-and-gosh-boot.md) |
-| **#1242** | **G3** | `make -C src check` 51 スイート完全通過およびクロス・ブートストラップ DDC 実証 | High | In Progress | [1242](../issues/1242-gauche-phase-g3-core-check-and-cross-bootstrap-ddc.md) |
+| **#1242** | **G3** | `make -C src check` 51 スイート完全通過およびクロス・ブートストラップ DDC 実証 | High | Closed | [1242](../issues/closed/1000-1499/1242-gauche-phase-g3-core-check-and-cross-bootstrap-ddc.md) |
 | **#1243** | **G4** | Boehm GC 8.2.4 自前コンパイルによる外部 `libgc` 依存撤廃 | Medium | In Progress | [1243](../issues/1243-gauche-phase-g4-boehm-gc-self-compilation.md) |
 | **#1244** | **G5** | `-fPIC`（`GOTPCREL`）・`-shared` 拡張および `libgauche-0.98.so` / `ext/*.so` 完全ビルド | Medium | In Progress | [1244](../issues/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) |

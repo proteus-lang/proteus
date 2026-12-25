@@ -1962,25 +1962,32 @@
         builtins)))
 
 (define (c-token->sexpr tok)
-  (list 'c-tok
-        (c-token-kind tok)
-        (c-token-lexeme tok)
-        (c-token-value tok)
-        (c-token-span tok)
-        (c-token-at-bol? tok)
-        (c-token-has-leading-space? tok)
-        (map (lambda (s) s) (c-token-hide-set tok))))
+  (let ((kind (c-token-kind tok)))
+    (list 'c-tok
+          kind
+          (c-token-lexeme tok)
+          (if (eq? kind 'float-lit) #f (c-token-value tok))
+          (c-token-span tok)
+          (c-token-at-bol? tok)
+          (c-token-has-leading-space? tok)
+          (map (lambda (s) s) (c-token-hide-set tok)))))
 
 (define (sexpr->c-token sx)
   (if (or (not (pair? sx)) (not (eq? (car sx) 'c-tok)))
       (error "Invalid serialized <c-token> in PCH" sx))
-  (make-c-token (list-ref sx 1)
-                (list-ref sx 2)
-                (list-ref sx 3)
-                (list-ref sx 4)
-                (list-ref sx 5)
-                (list-ref sx 6)
-                (map (lambda (s) s) (list-ref sx 7))))
+  (let* ((kind (list-ref sx 1))
+         (lex (list-ref sx 2))
+         (raw-val (list-ref sx 3))
+         (val (if (and (eq? kind 'float-lit) (not (number? raw-val)))
+                  (%c-decode-float-literal lex)
+                  raw-val)))
+    (make-c-token kind
+                  lex
+                  val
+                  (list-ref sx 4)
+                  (list-ref sx 5)
+                  (list-ref sx 6)
+                  (map (lambda (s) s) (list-ref sx 7)))))
 
 (define (cpp-macro->sexpr name mac)
   (if (cpp-macro-builtin-proc mac)

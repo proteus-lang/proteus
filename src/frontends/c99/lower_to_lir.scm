@@ -663,6 +663,7 @@
          (ext-meta (if (>= (length typed-unit) 5) (list-ref typed-unit 4) '()))
          (nr-hit (assq 'noreturn-fns ext-meta))
          (nr-list (if (and nr-hit (pair? (cdr nr-hit))) (cdr nr-hit) '()))
+         (ues-hit (assq 'use-extern-setjmp? ext-meta))
          (fn-names (map (lambda (f) (list-ref f 1)) funcs))
          (ctx (make-c99-lower-ctx fn-names layout-env san?)))
     (set-car! *c99-ret-rdx-fns* '())
@@ -670,6 +671,7 @@
     (set-car! *c99-i32-ret-fns* '())
     (set-car! *c99-fn-gpr-args* '())
     (set-car! *c99-lower-noreturn-fns* nr-list)
+    (set-car! *c99-lower-use-extern-setjmp?* (if (and ues-hit (cdr ues-hit)) #t #f))
     ;; Pre-bind globals so static address-of (&g) initializers resolve forward/mutual refs
     (lower-ctx-vars-set! ctx '())
     (for-each

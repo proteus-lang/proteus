@@ -64,6 +64,7 @@
         (string=? s "setjmp")
         (string=? s "_setjmp")
         (string=? s "sigsetjmp")
+        (string=? s "__sigsetjmp")
         (string=? s "vfork")
         (string=? s "alloca")
         (string=? s "__builtin_alloca"))))

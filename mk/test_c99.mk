@@ -152,6 +152,24 @@ test_c99_gauche_g2_features: build/compiler_passes.scm src/vm/lir_interpreter.sc
 	@chmod +x tests/c99/test_c99_gauche_g2_features.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_gauche_g2_features.sh
 
+test_c99_gauche_g3_regressions: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm bin/proteus-cc tests/c99/test_c99_gauche_g3_regressions.scm tests/c99/test_c99_gauche_g3_regressions.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/lower_to_lir.scm src/vm/lir_interpreter.scm src/lir/132b_c99_mem2reg.scm src/lir/133a_lir_window_dse.scm src/lir/133d_lir_c99_opt.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/143_backend_x86_peephole.scm tests/c99/test_c99_gauche_g3_regressions.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_gauche_g3_regressions.scm > build/test_c99_gauche_g3_regressions_runner.scm
+	@$(RUN_SCHEME) build/test_c99_gauche_g3_regressions_runner.scm
+	@chmod +x tests/c99/test_c99_gauche_g3_regressions.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_gauche_g3_regressions.sh
+
+test_gauche_core_check: bin/proteus-cc tests/c99/test_gauche_core_check.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_gauche_core_check.sh
+	@bash tests/c99/test_gauche_core_check.sh
+
+test_gauche_cross_bootstrap_ddc: build/c_driver_runner.scm tests/c99/test_gauche_cross_bootstrap_ddc.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_gauche_cross_bootstrap_ddc.sh
+	@bash tests/c99/test_gauche_cross_bootstrap_ddc.sh
+
 test_c99_lua_idioms: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_lua_idioms.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm)

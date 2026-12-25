@@ -16,6 +16,7 @@
 (define *c99-proof-dl-stack* (cons '() '()))
 (define *c99-proof-escaped-vars* (cons '() '()))
 (define *c99-lower-noreturn-fns* (cons '() '()))
+(define *c99-lower-use-extern-setjmp?* (cons #f '()))
 
 (define (%c99-proof-local-safe-int-var? ctx u-sym ty)
   (and (symbol? u-sym)
@@ -349,6 +350,10 @@
 (define (%c99-lower-resolve-runtime-fn! ctx sym)
   (cond
     ((memq sym (lower-ctx-internal-fns ctx)) sym)
+    ((and (car *c99-lower-use-extern-setjmp?*)
+          (not (eq? sym '__proteus_setjmp))
+          (not (eq? sym '__proteus_longjmp)))
+     sym)
     ((c99-setjmp-fn-sym? sym)
      (lower-ctx-needs-setjmp?-set! ctx #t)
      '__proteus_setjmp)
