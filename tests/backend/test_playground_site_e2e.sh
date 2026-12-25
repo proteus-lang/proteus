@@ -692,6 +692,81 @@ for (const k of staticKeys) {
   assert.ok(I18N.en.tips[k], `missing I18N.en.tips.${k}`);
 }
 console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${staticKeys.length} static)`);
+
+// 8. Output panel zero-CLS regression guards (Issue #1240)
+{
+  const cssSrc = fs.readFileSync("site/styles.css", "utf8");
+  const openBraces = (cssSrc.match(/\{/g) || []).length;
+  const closeBraces = (cssSrc.match(/\}/g) || []).length;
+  assert.equal(openBraces, closeBraces, `styles.css brace mismatch: {=${openBraces} vs }=${closeBraces}`);
+
+  assert.ok(!/\.pg-stdout-pre:empty\b/.test(cssSrc), ".pg-stdout-pre:empty shrink rule must stay removed");
+  assert.ok(/\.pg-stdout-pre\s*\{[^}]*min-height:\s*84px\b/.test(cssSrc), ".pg-stdout-pre must keep min-height: 84px");
+  assert.ok(/\.pg-tab-panel\s*\{[^}]*position:\s*relative\b/.test(cssSrc), ".pg-tab-panel must set position: relative");
+  assert.ok(/\.pg-tab-panel\s*\{[^}]*scrollbar-gutter:\s*stable\b/.test(cssSrc), ".pg-tab-panel must set scrollbar-gutter: stable");
+  assert.ok(/\.pg-progress-banner\s*\{[^}]*position:\s*absolute\b/.test(cssSrc), ".pg-progress-banner must be a non-shifting overlay");
+  assert.ok(/\.pg-stdout-pre\[data-running="true"\],\s*\.pg-result-pre\[data-running="true"\]\s*\{[^}]*opacity:\s*0\.55/.test(cssSrc), "dimmed data-running style must exist");
+  assert.ok(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.pg-stdout-pre\[data-running="true"\]/.test(cssSrc), "reduced-motion must disable data-running transition");
+
+  const gridIdx = htmlSrc.indexOf("class=\"pg-output-grid\"");
+  const noticeIdx = htmlSrc.indexOf("id=\"pg-compile-notice\"");
+  assert.ok(gridIdx > 0 && noticeIdx > gridIdx, "#pg-compile-notice must be placed below .pg-output-grid");
+  for (const id of ["pg-progress-banner", "pg-compile-notice", "pg-compile-notice-text", "pg-compile-copy-res-btn", "pg-compile-bench-btn", "pg-stdout", "pg-result"]) {
+    assert.ok(htmlSrc.includes(`id="${id}"`), `missing required DOM id: ${id}`);
+  }
+
+  const delayMatch = pgSrc.match(/const PROGRESS_BANNER_DELAY_MS\s*=\s*(\d+)\s*;/);
+  assert.ok(delayMatch && Number(delayMatch[1]) >= 150, "PROGRESS_BANNER_DELAY_MS must be >= 150 ms");
+  assert.ok(pgSrc.includes("function hideProgressBanner()"), "hideProgressBanner() must exist");
+  assert.ok(/function setRunning\([\s\S]*?setAttribute\("data-running"/.test(pgSrc), "setRunning() must toggle data-running");
+
+  const runBodyMatch = pgSrc.match(/function runCurrent\(\)\s*\{([\s\S]*?)pendingTimer\s*=/);
+  const compBodyMatch = pgSrc.match(/function compileCurrent\(\)\s*\{([\s\S]*?)pendingTimer\s*=/);
+  assert.ok(runBodyMatch && !/stdoutPre\.textContent\s*=\s*""/.test(runBodyMatch[1]), "runCurrent() must not eagerly clear stdoutPre");
+  assert.ok(runBodyMatch && !/resultPre\.textContent\s*=\s*""/.test(runBodyMatch[1]), "runCurrent() must not eagerly clear resultPre");
+  assert.ok(compBodyMatch && !/stdoutPre\.textContent\s*=\s*""/.test(compBodyMatch[1]), "compileCurrent() must not eagerly clear stdoutPre");
+  assert.ok(compBodyMatch && !/resultPre\.textContent\s*=\s*""/.test(compBodyMatch[1]), "compileCurrent() must not eagerly clear resultPre");
+  assert.ok(!/if\s*\(progressBanner\)\s*progressBanner\.hidden\s*=\s*true;/.test(pgSrc.replace(/function hideProgressBanner\(\)[\s\S]*?\n\}/, "")), "all progressBanner hides must route through hideProgressBanner()");
+
+  // Behavioral debounce test using extracted helper logic
+  const hideFnMatch = pgSrc.match(/const PROGRESS_BANNER_DELAY_MS\s*=\s*\d+;[\s\S]*?function renderProgress\(msg\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(hideFnMatch, "progress banner debounce block must be extractable");
+  const fakeTimers = new Map();
+  let nextTid = 1;
+  const fakeBanner = { hidden: true, textContent: "" };
+  const fakeWin = {
+    setTimeout(fn, ms) { const id = nextTid++; fakeTimers.set(id, { fn, ms }); return id; },
+    clearTimeout(id) { fakeTimers.delete(id); },
+  };
+  const sim = new Function("window", "progressBanner", "t", "getRunning", `
+    let isRunningNow = true;
+    ${hideFnMatch[0]}
+    return { renderProgress, hideProgressBanner, setRunningFlag: (v) => { isRunningNow = v; } };
+  `)(fakeWin, fakeBanner, () => ({ progressText: (m) => `loading:${m.stage}` }), () => true);
+
+  // Fast run: stays hidden and cancels pending timer cleanly
+  sim.renderProgress({ stage: "running" });
+  assert.equal(fakeBanner.hidden, true, "fast run must keep progressBanner hidden");
+  assert.equal(fakeTimers.size, 1, "debounce timer should be scheduled");
+  sim.hideProgressBanner();
+  assert.equal(fakeTimers.size, 0, "hideProgressBanner() must cancel pending timer");
+  assert.equal(fakeBanner.hidden, true);
+
+  // Slow run: shows after delay and updates live when already visible
+  sim.renderProgress({ stage: "downloading" });
+  assert.equal(fakeBanner.hidden, true);
+  const [entry] = [...fakeTimers.values()];
+  assert.equal(entry.ms, Number(delayMatch[1]));
+  fakeTimers.clear();
+  entry.fn();
+  assert.equal(fakeBanner.hidden, false, "slow run must reveal progressBanner after delay");
+  assert.equal(fakeBanner.textContent, "loading:downloading");
+  sim.renderProgress({ stage: "instantiating" });
+  assert.equal(fakeBanner.textContent, "loading:instantiating");
+  sim.hideProgressBanner();
+  assert.equal(fakeBanner.hidden, true);
+  console.log(`  [PASS] Output panel zero-CLS guards (CSS ${openBraces}==${closeBraces}, delay=${delayMatch[1]}ms, atomic swap, debounce)`);
+}
 '
 
 echo "=== [4/4] Local 127.0.0.1 HTTP smoke test ==="

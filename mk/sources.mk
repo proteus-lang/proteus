@@ -46,7 +46,12 @@ INTERP_LARGE_LIBS = $(WASM_VM_PURE_LARGE_LIBS) \
                     lib/core/time_srfi19.scm lib/core/green_thread.scm
 
 # Wasm32 Canonical Stdlib Sources for Definition-Level Tree-Shaking (Issue #1197 / SSOT)
-WASM_STDLIB_SRCS = $(PROTEUS_KERNEL_LIBS) lib/core/values.scm
+WASM_STDLIB_SRCS = $(filter-out lib/core/continuation.scm,$(PROTEUS_KERNEL_LIBS)) \
+                   lib/core/wasm_continuation.scm \
+                   lib/core/values.scm \
+                   lib/core/promise.scm \
+                   lib/core/parameter.scm \
+                   lib/core/wasm_stdlib_shims.scm
 
 WASM_VM_STD_LIBS = $(INTERP_STD_CORE_LIBS)
 WASM_VM_SRCS = $(WASM_VM_STD_LIBS) \

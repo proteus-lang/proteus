@@ -2560,6 +2560,19 @@
                    (%eval-body body extended-env dyn-env))
                  (loop (cdr cs)))))))))
 
+(define (%eval-call-with-values prod-thunk consumer-list-fn)
+  (call-with-values
+    prod-thunk
+    (%eval-wrap-callable
+     (lambda (vals)
+       (if (and (pair? vals)
+                (null? (cdr vals))
+                (vector? (car vals))
+                (= (vector-length (car vals)) 2)
+                (eq? (vector-ref (car vals) 0) '%vm-mv))
+           (consumer-list-fn (vector-ref (car vals) 1))
+           (consumer-list-fn vals))))))
+
 (define *eval-foreign-apply-hook* (cons #f '()))
 
 (define (%eval-set-foreign-apply-hook! fn)
@@ -2958,16 +2971,15 @@
                          ((and allow-defs? (pair? cur) (eq? h 'define-values))
                           (let ((vars (cadr cur))
                                 (prod (caddr cur)))
-                            (call-with-values
+                            (%eval-call-with-values
                               (lambda () (%eval-core prod cur-env dyn-env))
-                              (%eval-wrap-callable
-                               (lambda (vals)
-                                 (let ((bound (%eval-bind-formals vars vals '())))
-                                   (let bloop ((bs bound))
-                                     (if (pair? bs)
-                                         (begin
-                                           (insert-local! (caar bs) (cdar bs))
-                                           (bloop (cdr bs))))))))))
+                              (lambda (vals)
+                                (let ((bound (%eval-bind-formals vars vals '())))
+                                  (let bloop ((bs bound))
+                                    (if (pair? bs)
+                                        (begin
+                                          (insert-local! (caar bs) (cdar bs))
+                                          (bloop (cdr bs)))))))))
                           (if (null? rest) (cons (if #f #f) #t) (run-seq rest #t cur-env)))
                          ((and allow-defs? (pair? cur)
                                (or (eq? h 'define-syntax)
@@ -3209,24 +3221,23 @@
          ((eq? head 'define-values)
           (let* ((vars (cadr expr))
                  (prod (caddr expr)))
-            (call-with-values
+            (%eval-call-with-values
               (lambda () (%eval-core prod lex-env dyn-env))
-              (%eval-wrap-callable
-               (lambda (vals)
-                 (let loop ((vs vars) (vls vals))
-                   (cond
-                     ((null? vs)
-                      (if (null? vls)
-                          (if #f #f)
-                          (error "eval: define-values: too many values" vls)))
-                     ((symbol? vs)
-                      (%r7rs-env-define! dyn-env vs vls))
-                     ((pair? vs)
-                      (if (null? vls)
-                          (error "eval: define-values: too few values" vs)
-                          (begin
-                            (%r7rs-env-define! dyn-env (car vs) (car vls))
-                            (loop (cdr vs) (cdr vls))))))))))))
+              (lambda (vals)
+                (let loop ((vs vars) (vls vals))
+                  (cond
+                    ((null? vs)
+                     (if (null? vls)
+                         (if #f #f)
+                         (error "eval: define-values: too many values" vls)))
+                    ((symbol? vs)
+                     (%r7rs-env-define! dyn-env vs vls))
+                    ((pair? vs)
+                     (if (null? vls)
+                         (error "eval: define-values: too few values" vs)
+                         (begin
+                           (%r7rs-env-define! dyn-env (car vs) (car vls))
+                           (loop (cdr vs) (cdr vls)))))))))))
 
          ;; (lambda formals body ...)
          ((eq? head 'lambda)
@@ -3346,12 +3357,11 @@
                   (let* ((c (car cs))
                          (formals (car c))
                          (prod-expr (cadr c)))
-                    (call-with-values
+                    (%eval-call-with-values
                       (lambda () (%eval-core prod-expr lex-env dyn-env))
-                      (%eval-wrap-callable
-                       (lambda (vals)
-                         (let ((bound (%eval-bind-formals formals vals '())))
-                           (loop-clauses (cdr cs) (append bound all-new-bindings)))))))))))
+                      (lambda (vals)
+                        (let ((bound (%eval-bind-formals formals vals '())))
+                          (loop-clauses (cdr cs) (append bound all-new-bindings))))))))))
 
          ;; (let*-values (((var ...) expr) ...) body ...)
          ((eq? head 'let*-values)
@@ -3363,12 +3373,11 @@
                   (let* ((c (car cs))
                          (formals (car c))
                          (prod-expr (cadr c)))
-                    (call-with-values
+                    (%eval-call-with-values
                       (lambda () (%eval-core prod-expr cur-lex-env dyn-env))
-                      (%eval-wrap-callable
-                       (lambda (vals)
-                         (let ((bound (%eval-bind-formals formals vals '())))
-                           (loop-clauses (cdr cs) (append bound cur-lex-env)))))))))))
+                      (lambda (vals)
+                        (let ((bound (%eval-bind-formals formals vals '())))
+                          (loop-clauses (cdr cs) (append bound cur-lex-env))))))))))
 
          ;; (do ((var init [step]) ...) (test expr ...) body ...)
          ((eq? head 'do)

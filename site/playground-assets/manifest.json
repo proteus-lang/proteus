@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "compiler": {
     "wasm": "playground-assets/proteus-compiler.wasm",
-    "wasmBytes": 9128265,
+    "wasmBytes": 9217607,
     "imports": [
       "env.proteus_host_write",
       "env.proteus_host_read",
@@ -12,7 +12,7 @@
   },
   "codegenPreview": {
     "wasm": "playground-assets/proteus-codegen-preview.wasm",
-    "wasmBytes": 6743360,
+    "wasmBytes": 6792369,
     "imports": [
       "env.proteus_host_write",
       "env.proteus_host_read",
@@ -35,7 +35,7 @@
       "wasm": "playground-assets/proteus-vm.wasm",
       "wat": "playground-assets/proteus-vm.wat",
       "lir": "playground-assets/proteus-vm.lir.txt",
-      "wasmBytes": 7536536,
+      "wasmBytes": 7687335,
       "watLines": 21,
       "imports": [
         "env.proteus_host_write",
@@ -52,8 +52,8 @@
       "id": "mini_rules",
       "titleEn": "Custom Rule DSL (PEG \u2192 Wasm)",
       "titleJa": "\u72ec\u81ea\u30eb\u30fc\u30eb\u8a00\u8a9e\u306e\u9ad8\u901f\u5316 (PEG \u2192 Wasm)",
-      "descEn": "The default rule runs as a pre-specialized 7,145 B Wasm32 binary (1st Futamura projection / Direct Cogen); editing the rule switches seamlessly to the general live evaluator (86,848 B).",
-      "descJa": "\u6a19\u6e96\u30eb\u30fc\u30eb\u306f\u4e8b\u524d\u7279\u5316\uff08\u7b2c 1 \u4e8c\u6751\u5c04\u5f71 / Direct Cogen\uff09\u6e08\u307f\u306e\u5c02\u7528 Wasm32\uff087,145 B\uff09\u3067\u9ad8\u901f\u5b9f\u884c\u3055\u308c\u3001\u30eb\u30fc\u30eb\u3092\u66f8\u304d\u63db\u3048\u308b\u3068\u6c4e\u7528\u30e9\u30a4\u30d6\u8a55\u4fa1\u5668\uff0886,848 B\uff09\u3078\u81ea\u52d5\u5207\u66ff\u3055\u308c\u307e\u3059\u3002",
+      "descEn": "The default rule runs as a pre-specialized 7,145 B Wasm32 binary (1st Futamura projection / Direct Cogen); editing the rule switches seamlessly to the general live evaluator (87,048 B).",
+      "descJa": "\u6a19\u6e96\u30eb\u30fc\u30eb\u306f\u4e8b\u524d\u7279\u5316\uff08\u7b2c 1 \u4e8c\u6751\u5c04\u5f71 / Direct Cogen\uff09\u6e08\u307f\u306e\u5c02\u7528 Wasm32\uff087,145 B\uff09\u3067\u9ad8\u901f\u5b9f\u884c\u3055\u308c\u3001\u30eb\u30fc\u30eb\u3092\u66f8\u304d\u63db\u3048\u308b\u3068\u6c4e\u7528\u30e9\u30a4\u30d6\u8a55\u4fa1\u5668\uff0887,048 B\uff09\u3078\u81ea\u52d5\u5207\u66ff\u3055\u308c\u307e\u3059\u3002",
       "wasm": "playground-assets/mini_rules.wasm",
       "wat": "playground-assets/mini_rules.wat",
       "residual": "playground-assets/mini_rules_residual.scm",
@@ -61,7 +61,7 @@
       "runnerWasm": "playground-assets/rules_eval.wasm",
       "runnerWat": "playground-assets/rules_eval.wat",
       "wasmBytes": 7145,
-      "runnerWasmBytes": 86848,
+      "runnerWasmBytes": 87048,
       "watLines": 3218,
       "imports": [
         "env.proteus_host_write",
@@ -105,11 +105,11 @@
       "id": "net",
       "titleEn": "TCP / HTTP Server (Virtual Loopback)",
       "titleJa": "TCP / HTTP \u30b5\u30fc\u30d0 (\u4eee\u60f3\u30eb\u30fc\u30d7\u30d0\u30c3\u30af)",
-      "descEn": "Run real (proteus net tcp) and (proteus net http) servers inside the browser over an in-memory virtual loopback socket (proteus-net-vm.wasm, 4,249,153 B, lazy-loaded, 4 host imports, zero external ports).",
-      "descJa": "\u672c\u7269\u306e (proteus net tcp) / (proteus net http) \u30b5\u30fc\u30d0\u3092\u30d6\u30e9\u30a6\u30b6\u5185\u4eee\u60f3\u30eb\u30fc\u30d7\u30d0\u30c3\u30af\uff08proteus-net-vm.wasm / 4,249,153 B\u30fb\u9045\u5ef6\u30ed\u30fc\u30c9\u30fb\u5916\u90e8\u4f9d\u5b58 4\u30fb\u5916\u90e8\u30dd\u30fc\u30c8\u975e\u958b\u653e\uff09\u4e0a\u3067\u305d\u306e\u307e\u307e\u5b9f\u884c\u30fb\u691c\u8a3c\u3067\u304d\u307e\u3059\u3002",
+      "descEn": "Run real (proteus net tcp) and (proteus net http) servers inside the browser over an in-memory virtual loopback socket (proteus-net-vm.wasm, 4,399,952 B, lazy-loaded, 4 host imports, zero external ports).",
+      "descJa": "\u672c\u7269\u306e (proteus net tcp) / (proteus net http) \u30b5\u30fc\u30d0\u3092\u30d6\u30e9\u30a6\u30b6\u5185\u4eee\u60f3\u30eb\u30fc\u30d7\u30d0\u30c3\u30af\uff08proteus-net-vm.wasm / 4,399,952 B\u30fb\u9045\u5ef6\u30ed\u30fc\u30c9\u30fb\u5916\u90e8\u4f9d\u5b58 4\u30fb\u5916\u90e8\u30dd\u30fc\u30c8\u975e\u958b\u653e\uff09\u4e0a\u3067\u305d\u306e\u307e\u307e\u5b9f\u884c\u30fb\u691c\u8a3c\u3067\u304d\u307e\u3059\u3002",
       "wasm": "playground-assets/proteus-net-vm.wasm",
       "wat": "playground-assets/proteus-net-vm.wat",
-      "wasmBytes": 4249153,
+      "wasmBytes": 4399952,
       "watLines": 18,
       "imports": [
         "env.proteus_host_write",
@@ -126,11 +126,11 @@
       "id": "c99",
       "titleEn": "C99 Compiler (LIR VM)",
       "titleJa": "C99 \u30b3\u30f3\u30d1\u30a4\u30e9 (LIR VM)",
-      "descEn": "Compile and execute C99 directly in the browser via lazy-loaded proteus-cc.wasm (5,440,472 B, 4 host imports, 24 built-in virtual headers): checked LIR VM with Shadow Memory (OOB/UAF traps), Fuel isolation, stdout shim, LIR inspection, and x86-64/AArch64/C99 codegen preview.",
-      "descJa": "\u9045\u5ef6\u30ed\u30fc\u30c9 proteus-cc.wasm\uff085,440,472 B\u30fb\u5916\u90e8\u4f9d\u5b58 4\u30fb\u5185\u8535\u4eee\u60f3\u30d8\u30c3\u30c0 24 \u672c\uff09\u306b\u3088\u308a\u30d6\u30e9\u30a6\u30b6\u4e0a\u3067 C99 \u3092\u30b3\u30f3\u30d1\u30a4\u30eb\uff06\u5b89\u5168\u5b9f\u884c\u3067\u304d\u307e\u3059\u3002Shadow Memory\uff08OOB/UAF \u30c8\u30e9\u30c3\u30d7\uff09\u30fbFuel \u9694\u96e2\u30fb\u6a19\u6e96\u51fa\u529b\u30b7\u30e0\u30fbLIR \u30d7\u30ec\u30d3\u30e5\u30fc\u30fbx86-64/AArch64/C99 \u751f\u6210\u30b3\u30fc\u30c9\u78ba\u8a8d\u306b\u5bfe\u5fdc\u3057\u3066\u3044\u307e\u3059\u3002",
+      "descEn": "Compile and execute C99 directly in the browser via lazy-loaded proteus-cc.wasm (5,449,205 B, 4 host imports, 24 built-in virtual headers): checked LIR VM with Shadow Memory (OOB/UAF traps), Fuel isolation, stdout shim, LIR inspection, and x86-64/AArch64/C99 codegen preview.",
+      "descJa": "\u9045\u5ef6\u30ed\u30fc\u30c9 proteus-cc.wasm\uff085,449,205 B\u30fb\u5916\u90e8\u4f9d\u5b58 4\u30fb\u5185\u8535\u4eee\u60f3\u30d8\u30c3\u30c0 24 \u672c\uff09\u306b\u3088\u308a\u30d6\u30e9\u30a6\u30b6\u4e0a\u3067 C99 \u3092\u30b3\u30f3\u30d1\u30a4\u30eb\uff06\u5b89\u5168\u5b9f\u884c\u3067\u304d\u307e\u3059\u3002Shadow Memory\uff08OOB/UAF \u30c8\u30e9\u30c3\u30d7\uff09\u30fbFuel \u9694\u96e2\u30fb\u6a19\u6e96\u51fa\u529b\u30b7\u30e0\u30fbLIR \u30d7\u30ec\u30d3\u30e5\u30fc\u30fbx86-64/AArch64/C99 \u751f\u6210\u30b3\u30fc\u30c9\u78ba\u8a8d\u306b\u5bfe\u5fdc\u3057\u3066\u3044\u307e\u3059\u3002",
       "wasm": "playground-assets/proteus-cc.wasm",
       "wat": "playground-assets/proteus-cc.wat",
-      "wasmBytes": 5440472,
+      "wasmBytes": 5449205,
       "watLines": 18,
       "imports": [
         "env.proteus_host_write",

@@ -180,7 +180,9 @@
     ((assert . ,args) (desugar-assume (cons 'assert args)))
     ((syntax-error . ,args) (desugar-syntax-error (cons 'syntax-error args)))
     ((with-exception-handler ,handler ,thunk)
-      (list '%with-handler handler thunk))))
+      (if (and (eq? (current-target-arch) 'wasm) (allow-extern-symbols?))
+          (list '%r7rs-with-exception-handler handler thunk)
+          (list '%with-handler handler thunk)))))
 
 ;; 未展開の let-syntax / letrec-syntax を拒絶する不変条件 Attopass
 (define-attopass atto-no-unexpanded-let-syntax

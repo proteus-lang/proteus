@@ -637,9 +637,18 @@ async function compileAndRun(msg, manifest) {
       if (userInst.exports.memory) {
         userHost.setMemory(userInst.exports.memory);
       }
-      const rawVal = hasEntry
-        ? userInst.exports.scheme_entry()
-        : userInst.exports.proteus_main();
+      let rawVal;
+      try {
+        rawVal = hasEntry
+          ? userInst.exports.scheme_entry()
+          : userInst.exports.proteus_main();
+      } catch (runErr) {
+        const errMsg = userHost.getStderr().trim();
+        if (errMsg) {
+          throw new Error(errMsg);
+        }
+        throw runErr;
+      }
       stdout = userHost.getStdout();
       if (hasEntry) {
         const v = BigInt(rawVal);

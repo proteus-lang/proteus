@@ -166,11 +166,159 @@
     (desugar-bindings
      (desugar-dynamic ast)))))
 
-(define (desugar-nonfused-all ast)
+(define (%desugar-nonfused-rules ast)
   (let loop ((cur ast) (iter 0))
     (if (>= iter 6)
-        (desugar-box-mutated-locals cur)
+        cur
         (let ((next (%desugar-nonfused-once cur)))
           (if (equal? next cur)
-              (desugar-box-mutated-locals next)
+              next
               (loop next (+ iter 1)))))))
+
+;;; -----------------------------------------------------------------------
+;;; First-Class Value-Position Primitive Eta-Expansion (SSOT for 029b & 030)
+;;; Ensures compiler-intrinsic operators (+, *, -, /, car, procedure?, etc.)
+;;; work seamlessly in first-class value position (apply, map, call-with-values)
+;;; without sacrificing zero-overhead direct call inlining.
+;;; -----------------------------------------------------------------------
+
+(define (%desugar-eta-variadic-fold op id-val lower-fn)
+  (lower-fn
+   `(lambda %eta-args
+      (let loop ((xs %eta-args) (acc ,id-val))
+        (if (null? xs)
+            acc
+            (loop (cdr xs) (,op acc (car xs))))))))
+
+(define (%desugar-eta-variadic-sub-div op lower-fn)
+  (lower-fn
+   `(lambda %eta-args
+      (if (null? (cdr %eta-args))
+          (,op (car %eta-args))
+          (let loop ((xs (cdr %eta-args)) (acc (car %eta-args)))
+            (if (null? xs)
+                acc
+                (loop (cdr xs) (,op acc (car xs)))))))))
+
+(define (%desugar-eta-variadic-cmp op lower-fn)
+  (lower-fn
+   `(lambda %eta-args
+      (if (or (null? %eta-args) (null? (cdr %eta-args)))
+          #t
+          (let loop ((prev (car %eta-args)) (xs (cdr %eta-args)))
+            (if (null? xs)
+                #t
+                (if (,op prev (car xs))
+                    (loop (car xs) (cdr xs))
+                    #f)))))))
+
+(define (%desugar-eta-unary-or-binary sym lower-fn)
+  (cond
+    ((memq sym '(zero? not null? pair? boolean? number? fixnum? integer? exact? inexact?
+                 exact-integer? real? rational? complex? char? symbol? string? vector?
+                 bytevector? procedure? car cdr string-length vector-length bytevector-length
+                 char->integer integer->char))
+     `(lambda (%ea) (,sym %ea)))
+    ((memq sym '(cons eq? eqv? quotient modulo remainder string-ref vector-ref bytevector-u8-ref
+                 char=? char<?))
+     `(lambda (%ea %eb) (,sym %ea %eb)))
+    ((eq? sym '+) (%desugar-eta-variadic-fold '+ 0 lower-fn))
+    ((eq? sym '*) (%desugar-eta-variadic-fold '* 1 lower-fn))
+    ((eq? sym '-) (%desugar-eta-variadic-sub-div '- lower-fn))
+    ((eq? sym '/) (%desugar-eta-variadic-sub-div '/ lower-fn))
+    ((eq? sym 'list) (lower-fn '(lambda %eta-args %eta-args)))
+    ((eq? sym 'values) (lower-fn '(lambda %eta-vargs (values-list %eta-vargs))))
+    ((eq? sym 'call-with-values) '(lambda (%eta-p %eta-c) (%call-with-values %eta-p %eta-c)))
+    ((memq sym '(= < > <= >=)) (%desugar-eta-variadic-cmp sym lower-fn))
+    (else #f)))
+
+(define (%desugar-eta-walk expr env lower-fn)
+  (cond
+    ((symbol? expr)
+     (if (memq expr env)
+         expr
+         (or (%desugar-eta-unary-or-binary expr lower-fn) expr)))
+    ((not (pair? expr)) expr)
+    (else
+     (let ((op (car expr)))
+       (cond
+         ((memq op '(quote declare define-c-struct %raw-asm %global-ref))
+          expr)
+         ((eq? op 'annotate)
+          (if (and (pair? (cdr expr)) (pair? (cddr expr)))
+              (list 'annotate (cadr expr) (%desugar-eta-walk (caddr expr) env lower-fn))
+              expr))
+         ((eq? op '%proof-seal)
+          (if (and (pair? (cdr expr)) (pair? (cddr expr)) (pair? (cdddr expr)))
+              (list '%proof-seal (cadr expr) (caddr expr) (%desugar-eta-walk (cadddr expr) env lower-fn))
+              expr))
+         ((eq? op 'if)
+          (if (null? (cdddr expr))
+              (list 'if (%desugar-eta-walk (cadr expr) env lower-fn)
+                    (%desugar-eta-walk (caddr expr) env lower-fn))
+              (list 'if (%desugar-eta-walk (cadr expr) env lower-fn)
+                    (%desugar-eta-walk (caddr expr) env lower-fn)
+                    (%desugar-eta-walk (cadddr expr) env lower-fn))))
+         ((eq? op 'begin)
+          (cons 'begin (map (lambda (e) (%desugar-eta-walk e env lower-fn)) (cdr expr))))
+         ((eq? op 'set!)
+          (if (and (pair? (cdr expr)) (pair? (cddr expr)))
+              (list 'set! (cadr expr) (%desugar-eta-walk (caddr expr) env lower-fn))
+              expr))
+         ((eq? op '%global-set!)
+          (if (and (pair? (cdr expr)) (pair? (cddr expr)))
+              (list '%global-set! (cadr expr) (%desugar-eta-walk (caddr expr) env lower-fn))
+              expr))
+         ((eq? op 'lambda)
+          (let* ((ps (cadr expr))
+                 (env2 (append (%desugar-formals->syms ps) env)))
+            (cons 'lambda (cons ps (map (lambda (e) (%desugar-eta-walk e env2 lower-fn)) (cddr expr))))))
+         ((eq? op 'let)
+          (let* ((bs (cadr expr))
+                 (bvars (map car* bs))
+                 (new-bs (map (lambda (b) (list (car b) (%desugar-eta-walk (cadr b) env lower-fn))) bs))
+                 (env2 (append bvars env)))
+            (cons 'let (cons new-bs (map (lambda (e) (%desugar-eta-walk e env2 lower-fn)) (cddr expr))))))
+         ((eq? op 'letrec)
+          (let* ((bs (cadr expr))
+                 (bvars (map car* bs))
+                 (env2 (append bvars env))
+                 (new-bs (map (lambda (b) (list (car b) (%desugar-eta-walk (cadr b) env2 lower-fn))) bs)))
+            (cons 'letrec (cons new-bs (map (lambda (e) (%desugar-eta-walk e env2 lower-fn)) (cddr expr))))))
+         ((eq? op 'define)
+          (let ((target (cadr expr)))
+            (if (pair? target)
+                (let ((env2 (append (%desugar-formals->syms (cdr target)) env)))
+                  (cons 'define (cons target (map (lambda (e) (%desugar-eta-walk e env2 lower-fn)) (cddr expr)))))
+                (list 'define target (%desugar-eta-walk (caddr expr) env lower-fn)))))
+         ((pair? op)
+          (cons (%desugar-eta-walk op env lower-fn)
+                (map (lambda (a) (%desugar-eta-walk a env lower-fn)) (cdr expr))))
+         (else
+          (cons op (map (lambda (a) (%desugar-eta-walk a env lower-fn)) (cdr expr)))))))))
+
+(define (desugar-eta-expand-value-prims-with ast lower-fn)
+  (if (and (pair? ast) (eq? (car ast) '%program) (pair? (cdr ast)) (pair? (cddr ast)))
+      (let* ((defs (cadr ast))
+             (top-env
+              (let loop ((ds defs) (acc '()))
+                (if (null? ds)
+                    acc
+                    (let ((d (car ds)))
+                      (if (and (pair? d) (eq? (car d) 'define) (pair? (cdr d)))
+                          (let ((t (cadr d)))
+                            (cond
+                              ((symbol? t) (loop (cdr ds) (cons t acc)))
+                              ((pair? t) (loop (cdr ds) (cons (car t) acc)))
+                              (else (loop (cdr ds) acc))))
+                          (loop (cdr ds) acc))))))
+             (new-defs (map (lambda (d) (%desugar-eta-walk d top-env lower-fn)) defs))
+             (new-main (%desugar-eta-walk (caddr ast) top-env lower-fn)))
+        (list '%program new-defs new-main))
+      (%desugar-eta-walk ast '() lower-fn)))
+
+(define (desugar-nonfused-all ast)
+  (desugar-box-mutated-locals
+   (desugar-eta-expand-value-prims-with
+    (%desugar-nonfused-rules ast)
+    %desugar-nonfused-rules)))

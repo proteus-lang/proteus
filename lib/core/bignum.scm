@@ -231,6 +231,25 @@
       (bignum-negate a)
       a))
 
+(define *bignum-fuel-limit-hook* (cons #f '()))
+
+(define (%bignum-charge-fuel! cost limbs-count)
+  (let ((rf (car *proteus-fuel-limit*)))
+    (if rf
+        (if (> limbs-count 4096)
+            (begin
+              (set-car! *proteus-fuel-limit* #f)
+              (%r7rs-raise (list 'fuel-exhausted-error 0)))
+            (let ((nrf (- rf cost)))
+              (if (<= nrf 0)
+                  (begin
+                    (set-car! *proteus-fuel-limit* #f)
+                    (%r7rs-raise (list 'fuel-exhausted-error 0)))
+                  (set-car! *proteus-fuel-limit* nrf))))
+        (let ((hook (car *bignum-fuel-limit-hook*)))
+          (if hook
+              (hook cost limbs-count))))))
+
 (define (bignum-add a b)
   (let ((sa (bignum-sign a))
         (sb (bignum-sign b)))
@@ -238,18 +257,32 @@
       ((= sa 0) b)
       ((= sb 0) a)
       ((= sa sb)
-       (let ((res-limbs (%raw-add-abs (bignum-limbs a) (bignum-limbs b))))
-         (bignum-normalize sa res-limbs)))
+       (let* ((la (bignum-limbs a))
+              (lb (bignum-limbs b))
+              (na (vector-length la))
+              (nb (vector-length lb))
+              (tot (+ na nb)))
+         (if (and (> tot 8) (or (car *proteus-fuel-limit*) (car *bignum-fuel-limit-hook*)))
+             (%bignum-charge-fuel! (+ 1 (quotient tot 16)) tot))
+         (bignum-normalize sa (%raw-add-abs la lb))))
       (else
        (let ((cmp (bignum-cmp-abs a b)))
          (cond
            ((= cmp 0) (bignum-zero))
            ((> cmp 0)
-            (let ((res-limbs (%raw-sub-abs (bignum-limbs a) (bignum-limbs b))))
-              (bignum-normalize sa res-limbs)))
+            (let* ((la (bignum-limbs a))
+                   (lb (bignum-limbs b))
+                   (tot (+ (vector-length la) (vector-length lb))))
+              (if (and (> tot 8) (or (car *proteus-fuel-limit*) (car *bignum-fuel-limit-hook*)))
+                  (%bignum-charge-fuel! (+ 1 (quotient tot 16)) tot))
+              (bignum-normalize sa (%raw-sub-abs la lb))))
            (else
-            (let ((res-limbs (%raw-sub-abs (bignum-limbs b) (bignum-limbs a))))
-              (bignum-normalize sb res-limbs)))))))))
+            (let* ((la (bignum-limbs a))
+                   (lb (bignum-limbs b))
+                   (tot (+ (vector-length la) (vector-length lb))))
+              (if (and (> tot 8) (or (car *proteus-fuel-limit*) (car *bignum-fuel-limit-hook*)))
+                  (%bignum-charge-fuel! (+ 1 (quotient tot 16)) tot))
+              (bignum-normalize sb (%raw-sub-abs lb la))))))))))
 
 (define (bignum-sub a b)
   (bignum-add a (bignum-negate b)))
@@ -309,7 +342,10 @@
              (la (bignum-limbs a))
              (lb (bignum-limbs b))
              (na (vector-length la))
-             (nb (vector-length lb)))
+             (nb (vector-length lb))
+             (tot (+ na nb)))
+        (if (and (> tot 8) (or (car *proteus-fuel-limit*) (car *bignum-fuel-limit-hook*)))
+            (%bignum-charge-fuel! (+ 1 (quotient (* na nb) 16)) tot))
         (cond
           ((and (= na 1) (= (vector-ref la 0) 1))
            (vector 'bignum sa lb))

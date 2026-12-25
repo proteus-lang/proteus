@@ -608,6 +608,10 @@ test_wasm_pipeline_parity_e2e: bin/proteus compiler build/proteus-modular wasm-s
 	@echo "=== Running Unified Wasm32 Compile Pipeline Parity & Contract Suite (#1199) ==="
 	@bash tests/backend/test_wasm_pipeline_parity_e2e.sh
 
+test_playground_r7rs_wasm: wasm-vm wasm-compiler tests/backend/test_playground_r7rs_wasm.sh
+	@echo "=== Running Playground R7RS Conformance Wasm Suite (Issue #1245) ==="
+	@bash tests/backend/test_playground_r7rs_wasm.sh
+
 test_playground_site_e2e: bin/proteus tests/backend/test_playground_site_e2e.sh
 	@echo "=== Running Browser Playground UI, Assets & CSP Suite (#1189) ==="
 	@bash tests/backend/test_playground_site_e2e.sh
@@ -615,8 +619,8 @@ test_playground_site_e2e: bin/proteus tests/backend/test_playground_site_e2e.sh
 verify_wasm_stubs_parity:
 	@$(PYTHON) scripts/verify_wasm_stubs_parity.py
 
-test_wasm_e2e: verify_wasm_stubs_parity test_wasm_via_c_runtime_e2e test_proteus_vm_wasm_e2e test_proteus_net_vm_wasm_e2e test_proteus_compiler_wasm_e2e test_proteus_codegen_preview_wasm_e2e test_proteus_cc_wasm_e2e test_wasm_linker_gc_sections_e2e test_wasm_pipeline_parity_e2e test_playground_site_e2e
-	@echo "[PASS] test_wasm_e2e completed (stubs parity + 8 Wasm E2E suites + Playground E2E)."
+test_wasm_e2e: verify_wasm_stubs_parity test_wasm_via_c_runtime_e2e test_proteus_vm_wasm_e2e test_proteus_net_vm_wasm_e2e test_proteus_compiler_wasm_e2e test_proteus_codegen_preview_wasm_e2e test_proteus_cc_wasm_e2e test_wasm_linker_gc_sections_e2e test_wasm_pipeline_parity_e2e test_playground_r7rs_wasm test_playground_site_e2e
+	@echo "[PASS] test_wasm_e2e completed (stubs parity + 9 Wasm E2E suites + Playground E2E)."
 
 verify_public_claims:
 	@$(PYTHON) scripts/verify_public_claims.py --check

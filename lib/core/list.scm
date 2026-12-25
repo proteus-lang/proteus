@@ -230,7 +230,15 @@
 (define (%set-apply-custom-hook! fn)
   (set-car! *apply-custom-hook* fn))
 
+(define (%apply-check-proper-list vals)
+  (let loop ((x vals))
+    (cond
+      ((null? x) #t)
+      ((pair? x) (loop (cdr x)))
+      (else (error "apply: final argument must be a proper list" vals)))))
+
 (define (%apply-list proc vals)
+  (%apply-check-proper-list vals)
   (if (not (car *apply-list-code-ptr-box*))
       (begin
         (set-car! *apply-list-code-ptr-box* (%raw-load list -1))

@@ -1021,6 +1021,9 @@ function setRunning(running, statusKey) {
   if (codegenRunBtn) codegenRunBtn.disabled = isRunningNow;
   if (cancelBtn) cancelBtn.disabled = !isRunningNow;
   if (topProgressEl) topProgressEl.setAttribute("data-active", isRunningNow ? "true" : "false");
+  const runAttr = isRunningNow ? "true" : "false";
+  if (stdoutPre) stdoutPre.setAttribute("data-running", runAttr);
+  if (resultPre) resultPre.setAttribute("data-running", runAttr);
   syncMenuChecks();
   if (isRunningNow) setStatus("running", statusKey || "running");
 }
@@ -1437,10 +1440,34 @@ function setupPortalTooltips() {
 }
 
 /* --- Worker Management --- */
+const PROGRESS_BANNER_DELAY_MS = 180;
+let progressShowTimer = null;
+let pendingProgressText = "";
+
+function hideProgressBanner() {
+  if (progressShowTimer !== null) {
+    window.clearTimeout(progressShowTimer);
+    progressShowTimer = null;
+  }
+  pendingProgressText = "";
+  if (progressBanner) progressBanner.hidden = true;
+}
+
 function renderProgress(msg) {
   if (!progressBanner) return;
-  progressBanner.textContent = t().progressText(msg);
-  progressBanner.hidden = false;
+  pendingProgressText = t().progressText(msg);
+  if (!progressBanner.hidden) {
+    progressBanner.textContent = pendingProgressText;
+    return;
+  }
+  if (progressShowTimer === null) {
+    progressShowTimer = window.setTimeout(() => {
+      progressShowTimer = null;
+      if (!isRunningNow || !progressBanner || !pendingProgressText) return;
+      progressBanner.textContent = pendingProgressText;
+      progressBanner.hidden = false;
+    }, PROGRESS_BANNER_DELAY_MS);
+  }
 }
 
 function clearPendingTimer() {
@@ -1575,7 +1602,7 @@ function spawnWorker() {
       return;
     }
     clearPendingTimer();
-    if (progressBanner) progressBanner.hidden = true;
+    hideProgressBanner();
     setRunning(false);
     benchRunBtn.disabled = false;
     if (msg.type === "benchmark") {
@@ -1594,9 +1621,11 @@ function spawnWorker() {
   });
   worker.addEventListener("error", (event) => {
     clearPendingTimer();
-    if (progressBanner) progressBanner.hidden = true;
+    hideProgressBanner();
     setRunning(false);
     benchRunBtn.disabled = false;
+    if (errorActionsWrap) errorActionsWrap.hidden = true;
+    stdoutPre.textContent = "";
     setStatus("error", "workerError");
     resultPre.setAttribute("data-state", "error");
     resultPre.textContent = event.message || "Worker execution error";
@@ -1607,9 +1636,11 @@ function cancelCurrent() {
   clearPendingTimer();
   activeReqId = 0;
   spawnWorker();
-  if (progressBanner) progressBanner.hidden = true;
+  hideProgressBanner();
   setRunning(false);
   benchRunBtn.disabled = false;
+  if (errorActionsWrap) errorActionsWrap.hidden = true;
+  stdoutPre.textContent = "";
   setStatus("idle", "cancelled");
   resultPre.setAttribute("data-state", "idle");
   resultPre.textContent = t().cancelledNote;
@@ -2308,6 +2339,10 @@ function renderResponse(msg) {
       errorRecoverNoteEl.textContent = t().fuelRecoverNote;
       recoverFuelBtn.textContent = t().fuelRecoverBtn;
       errorActionsWrap.hidden = false;
+    } else if (fallbackWrap && fallbackNoteEl && fallbackVmBtn && /Wasm32 AOT does not support/i.test(errText)) {
+      fallbackNoteEl.textContent = t().fallbackVmNote;
+      fallbackVmBtn.textContent = t().fallbackVmBtn;
+      fallbackWrap.hidden = false;
     }
   }
   if (typeof msg.lir === "string" && msg.lir.length > 0 && lirPre) {
@@ -3116,7 +3151,7 @@ function applyPresetDefaults(preset) {
     rawInputWrap.open = false;
   }
   if (errorActionsWrap) errorActionsWrap.hidden = true;
-  if (progressBanner) progressBanner.hidden = true;
+  hideProgressBanner();
   setSourceDirty(false);
 
   if (tabBtns.codegen) {
@@ -3164,10 +3199,6 @@ function runCurrent() {
   const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 0);
   const rawTimeout = Math.min(10000, Math.max(500, parseInt(timeoutInput.value, 10) || 2000));
   const timeoutMs = preset.id === "c99" ? Math.max(rawTimeout, 10000) : rawTimeout;
-  stdoutPre.textContent = "";
-  resultPre.textContent = "";
-  resultPre.setAttribute("data-state", "idle");
-  if (errorActionsWrap) errorActionsWrap.hidden = true;
   setSourceDirty(false);
   setRunning(true);
 
@@ -3175,7 +3206,10 @@ function runCurrent() {
     if (activeReqId !== reqId) return;
     activeReqId = 0;
     spawnWorker();
+    hideProgressBanner();
     setRunning(false);
+    if (errorActionsWrap) errorActionsWrap.hidden = true;
+    stdoutPre.textContent = "";
     setStatus("error", "timeout");
     badgeElapsed.textContent = `>${timeoutMs} ms`;
     resultPre.setAttribute("data-state", "error");
@@ -3217,10 +3251,6 @@ function compileCurrent() {
   activeReqId = reqId;
   const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 0);
   const timeoutMs = 15000;
-  stdoutPre.textContent = "";
-  resultPre.textContent = "";
-  resultPre.setAttribute("data-state", "idle");
-  if (errorActionsWrap) errorActionsWrap.hidden = true;
   setSourceDirty(false);
   setRunning(true, "compiling");
 
@@ -3228,7 +3258,10 @@ function compileCurrent() {
     if (activeReqId !== reqId) return;
     activeReqId = 0;
     spawnWorker();
+    hideProgressBanner();
     setRunning(false);
+    if (errorActionsWrap) errorActionsWrap.hidden = true;
+    stdoutPre.textContent = "";
     setStatus("error", "timeout");
     badgeElapsed.textContent = `>${timeoutMs} ms`;
     resultPre.setAttribute("data-state", "error");

@@ -284,6 +284,75 @@ console.log("=== [9/9] Issues #1223, #1231, #1232, #1233 Wasm32 codegen regressi
   }
 }
 
-console.log("PASS: test_proteus_compiler_wasm_e2e (all 9 groups verified)");
+console.log("=== [10/10] Issue #1245 escape call/cc, dynamic-wind, multi-shot error, raise-continuable & stdlib ===");
+{
+  const passCases = [
+    ["escape call/cc", "(call/cc (lambda (k) (+ 1 (k 41))))", "41"],
+    ["normal call/cc", "(call/cc (lambda (k) (+ 1 41)))", "42"],
+    ["nested call/cc", "(call/cc (lambda (outer) (+ 10 (call/cc (lambda (inner) (outer 15))))))", "15"],
+    ["call/cc + values", "(call-with-values (lambda () (call/cc (lambda (k) (k 10 20)))) (lambda (a b) (+ a b)))", "30"],
+    ["dynamic-wind escape", "(let ((x 0)) (call/cc (lambda (k) (dynamic-wind (lambda () (set! x (+ x 10))) (lambda () (k x)) (lambda () (set! x (+ x 89)))))) x)", "99"],
+    ["dynamic-wind basic", "(let ((x 0)) (dynamic-wind (lambda () (set! x (+ x 1))) (lambda () (set! x (+ x 10))) (lambda () (set! x (+ x 100)))) x)", "111"],
+    ["raise-continuable", "(with-exception-handler (lambda (e) (+ e 1)) (lambda () (+ 10 (raise-continuable 31))))", "42"],
+    ["delay/force", "(let ((p (delay (+ 40 44)))) (force p))", "84"],
+    ["make-parameter/parameterize", "(let ((p (make-parameter 10))) (parameterize ((p 42)) (p)))", "42"],
+    ["abs", "(+ (abs -20) (abs 22))", "42"],
+    ["apply +", "(apply + (reverse (map (lambda (x) (* x 2)) (quote (1 2 3 4)))))", "20"],
+    ["apply improper guard", "(guard (e (else 77)) (apply + 3))", "77"],
+  ];
+
+  for (const [label, expr, expected] of passCases) {
+    const cr = await runCompiler(`#!mode=scheme\n(display ${expr})`);
+    assert.equal(cr.rc, 0, `${label}: compiler failed: ${cr.stdout} ${cr.stderr}`);
+    const cp = parseOk(cr.stdout);
+    const cm = await WebAssembly.compile(cp.wasmBytes);
+    const ch = createProteusHost({ maxOutputBytes: 256 * 1024 });
+    const cinst = await WebAssembly.instantiate(cm, ch.imports);
+    ch.setMemory(cinst.exports.memory);
+    cinst.exports.scheme_entry();
+    const got = ch.getStdout();
+    assert.equal(got, expected, `${label}: expected ${expected}, got ${got}`);
+    console.log(`  [PASS] ${label} (${cp.wasmBytes.byteLength} B, ${cr.ms} ms, result=${got})`);
+  }
+
+  // Multi-shot reentrant call/cc:
+  // (a) Guarded: raises clean R7RS error-object with zero trap
+  const msInner = "(let ((k #f) (n 0)) (let ((r (call/cc (lambda (c) (set! k c) 1)))) (set! n (+ n 1)) (if (< n 2) (k 2) r)))";
+  const msGuarded = `(guard (e (else (display (error-object-message e)) 99)) ${msInner})`;
+  const crG = await runCompiler(`#!mode=scheme\n${msGuarded}`);
+  assert.equal(crG.rc, 0, `guarded multi-shot compile failed: ${crG.stdout} ${crG.stderr}`);
+  const cpG = parseOk(crG.stdout);
+  const cmG = await WebAssembly.compile(cpG.wasmBytes);
+  const chG = createProteusHost({ maxOutputBytes: 256 * 1024 });
+  const cinstG = await WebAssembly.instantiate(cmG, chG.imports);
+  chG.setMemory(cinstG.exports.memory);
+  const rcG = Number(cinstG.exports.proteus_main());
+  assert.equal(rcG, 99, `guarded multi-shot expected rc=99, got rc=${rcG} out=${chG.getStdout()} err=${chG.getStderr()}`);
+  assert.ok(chG.getStdout().includes("Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode"),
+            `unexpected guarded multi-shot stdout: ${chG.getStdout()}`);
+  console.log(`  [PASS] multi-shot call/cc guarded clean R7RS error (rc=${rcG}, 0 trap)`);
+
+  // (b) Bare unguarded: emits clear diagnostic to stderr before terminating
+  const crB = await runCompiler(`#!mode=scheme\n(display ${msInner})`);
+  assert.equal(crB.rc, 0, `bare multi-shot compile failed: ${crB.stdout} ${crB.stderr}`);
+  const cpB = parseOk(crB.stdout);
+  const cmB = await WebAssembly.compile(cpB.wasmBytes);
+  const chB = createProteusHost({ maxOutputBytes: 256 * 1024 });
+  const cinstB = await WebAssembly.instantiate(cmB, chB.imports);
+  chB.setMemory(cinstB.exports.memory);
+  let bareTrapped = false;
+  let rcB = 0;
+  try {
+    rcB = Number(cinstB.exports.proteus_main());
+  } catch (e) {
+    bareTrapped = true;
+  }
+  assert.ok(bareTrapped || rcB !== 0, `bare multi-shot call/cc must not succeed with rc=0`);
+  assert.ok(chB.getStderr().includes("Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode"),
+            `unexpected bare multi-shot stderr: ${JSON.stringify(chB.getStderr())}`);
+  console.log(`  [PASS] multi-shot call/cc bare diagnostic on stderr (${JSON.stringify(chB.getStderr().trim())})`);
+}
+
+console.log("PASS: test_proteus_compiler_wasm_e2e (all 10 groups verified)");
 '
 

@@ -112,7 +112,10 @@
   (let* ((saved (car *r7rs-handler-stack*))
          (wrapped-handler
           (lambda (exn)
-            (if (and (pair? exn) (eq? (car exn) *r7rs-guard-escape-tag*))
+            (if (and (pair? exn)
+                     (or (eq? (car exn) *r7rs-guard-escape-tag*)
+                         (eq? (car exn) '%wasm-cc-escape)
+                         (eq? (car exn) '%vm-cont-invoke)))
                 (raise exn)
                 (begin
                   (set-car! *r7rs-handler-stack* saved)
@@ -148,6 +151,11 @@
                   (raise (cons *r7rs-guard-escape-tag* (cons esc-tag res))))))))
     (set-car! h-box guard-h)
     (guard (caught
+            ((and (pair? caught)
+                  (or (eq? (car caught) '%wasm-cc-escape)
+                      (eq? (car caught) '%vm-cont-invoke)))
+             (set-car! *r7rs-handler-stack* saved)
+             (raise caught))
             ((and (pair? caught) (eq? (car caught) *r7rs-guard-escape-tag*))
              (if (and (pair? (cdr caught)) (eq? (cadr caught) esc-tag))
                  (cddr caught)

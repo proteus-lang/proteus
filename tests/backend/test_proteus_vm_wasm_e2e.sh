@@ -266,6 +266,75 @@ console.log("  [PASS] Group 9: #1217 cond-expand/features, #1230 VFS file-error?
 }
 console.log("  [PASS] Group 10: pure-computation libs (json, regex, charset, text, flexvector, srfi-207, bytevector, flonum, show, srfi-160, srfi-27/194, srfi-64, srfi-252) + 4 security negatives");
 
+// Group 11: Issue #1245 VM-native call/cc, dynamic-wind, closure eqv?, 4-byte UTF-8 I/O, apply validation & fuel-bounded bignum
+{
+  // 11a. All 6 tests/r7rs/test_call_cc.scm scenarios
+  const rEsc = await runVm('(call-with-current-continuation (lambda (k) (+ 1 (k 41))))');
+  assert.equal(rEsc.rc, 0, `call/cc escape failed: ${rEsc.out}`);
+  assert.equal(rEsc.out, "\x1f41");
+
+  const rNorm = await runVm('(call-with-current-continuation (lambda (k) (+ 1 41)))');
+  assert.equal(rNorm.rc, 0, `call/cc normal failed: ${rNorm.out}`);
+  assert.equal(rNorm.out, "\x1f42");
+
+  const rNest = await runVm('(call-with-current-continuation (lambda (outer) (+ 10 (call-with-current-continuation (lambda (inner) (outer 15))))))');
+  assert.equal(rNest.rc, 0, `call/cc nested failed: ${rNest.out}`);
+  assert.equal(rNest.out, "\x1f15");
+
+  const rMulti = await runVm('(let ((k #f) (count 0)) (let ((res (call-with-current-continuation (lambda (c) (set! k c) 10)))) (if (< count 1) (begin (set! count (+ count 1)) (k 200)) res)))');
+  assert.equal(rMulti.rc, 0, `call/cc multishot failed: ${rMulti.out}`);
+  assert.equal(rMulti.out, "\x1f200");
+
+  const rDwBasic = await runVm('(let ((log (quote ()))) (let ((r (dynamic-wind (lambda () (set! log (cons (quote a) log))) (lambda () (set! log (cons (quote t) log)) 7) (lambda () (set! log (cons (quote b) log)))))) (cons r (reverse log))))');
+  assert.equal(rDwBasic.rc, 0, `dynamic-wind basic failed: ${rDwBasic.out}`);
+  assert.equal(rDwBasic.out, "\x1f(7 a t b)");
+
+  const rDwEsc = await runVm('(let ((log (quote ()))) (let ((r (call-with-current-continuation (lambda (k) (dynamic-wind (lambda () (set! log (cons (quote a1) log))) (lambda () (dynamic-wind (lambda () (set! log (cons (quote a2) log))) (lambda () (k 888)) (lambda () (set! log (cons (quote b2) log))))) (lambda () (set! log (cons (quote b1) log)))))))) (cons r (reverse log))))');
+  assert.equal(rDwEsc.rc, 0, `dynamic-wind escape failed: ${rDwEsc.out}`);
+  assert.equal(rDwEsc.out, "\x1f(888 a1 a2 b2 b1)");
+
+  const rDwRe = await runVm('(let ((log (quote ())) (k #f) (n 0)) (let ((r (dynamic-wind (lambda () (set! log (cons (quote a) log))) (lambda () (call-with-current-continuation (lambda (c) (set! k c) 1))) (lambda () (set! log (cons (quote b) log)))))) (set! n (+ n 1)) (set! log (cons n log)) (if (< n 2) (k 2) (cons r (reverse log)))))');
+  assert.equal(rDwRe.rc, 0, `dynamic-wind re-entry failed: ${rDwRe.out}`);
+  assert.equal(rDwRe.out, "\x1f(2 a b 1 a b 2)");
+
+  const rMv1 = await runVm('(call-with-values (lambda () (call-with-current-continuation (lambda (k) (k 10 20)))) (lambda (a b) (+ a b)))');
+  assert.equal(rMv1.rc, 0, `call/cc multi-value direct failed: ${rMv1.out}`);
+  assert.equal(rMv1.out, "\x1f30");
+
+  const rMv2 = await runVm('(call-with-values (lambda () (call-with-current-continuation (lambda (k) (call-with-values (lambda () (values 10 20)) k)))) (lambda (a b) (+ a b)))');
+  assert.equal(rMv2.rc, 0, `call/cc multi-value via values failed: ${rMv2.out}`);
+  assert.equal(rMv2.out, "\x1f30");
+
+  // 11b. Macro-wrapped dynamic-wind + call/cc re-entry (R7RS §6.10)
+  const rMacroDw = await runVm('(define-syntax run-test (syntax-rules () ((run-test e) (guard (ex (else ex)) e)))) (run-test (let ((path (quote ())) (c #f)) (let ((add (lambda (s) (set! path (cons s path))))) (dynamic-wind (lambda () (add (quote connect))) (lambda () (add (call-with-current-continuation (lambda (c0) (set! c c0) (quote talk1))))) (lambda () (add (quote disconnect)))) (if (< (length path) 4) (c (quote talk2)) (reverse path)))))');
+  assert.equal(rMacroDw.rc, 0, `macro-wrapped dynamic-wind call/cc failed: ${rMacroDw.out}`);
+  assert.equal(rMacroDw.out, "\x1f(connect talk1 disconnect connect talk2 disconnect)");
+
+  // 11c. eqv? closure identity (direct, first-class, apply, macro-wrapped)
+  const rEqv = await runVm('(define-syntax idm (syntax-rules () ((idm x) x))) (let ((g (lambda () 1))) (list (eqv? g g) (let ((f eqv?)) (f g g)) (apply eqv? (list g g)) (idm (eqv? g g))))');
+  assert.equal(rEqv.rc, 0, `eqv? closure identity failed: ${rEqv.out}`);
+  assert.equal(rEqv.out, "\x1f(#t #t #t #t)");
+
+  // 11d. 4-byte UTF-8 supplementary-plane I/O (#\x10F700..#\x10F702)
+  const rUtf8 = await runVm('(let ((in (open-input-string (string #\\x10F700 #\\x10F701 #\\x10F702)))) (let* ((c0 (peek-char in)) (c1 (read-char in)) (c2 (read-char in)) (c3 (read-char in)) (out (open-output-string))) (write-char #\\x10F700 out) (list (char=? c0 #\\x10F700) (char=? c1 #\\x10F700) (char=? c2 #\\x10F701) (char=? c3 #\\x10F702) (string=? (get-output-string out) (string #\\x10F700)))))');
+  assert.equal(rUtf8.rc, 0, `4-byte UTF-8 I/O failed: ${rUtf8.out}`);
+  assert.equal(rUtf8.out, "\x1f(#t #t #t #t #t)");
+
+  // 11e. Improper/non-list apply caught by guard (no Wasm OOB trap)
+  const rApplyErr = await runVm('(list (guard (e (else (quote ok1))) (apply + 3)) (guard (e (else (quote ok2))) (apply + (quote (2 3 . 4)))))');
+  assert.equal(rApplyErr.rc, 0, `apply error guard failed: ${rApplyErr.out}`);
+  assert.equal(rApplyErr.out, "\x1f(ok1 ok2)");
+
+  // 11f. Fuel-bounded bignum doubling (single-float-epsilon) exits cleanly in < 3s
+  const t0 = Date.now();
+  const rBnFuel = await runVm('#!fuel=400000\n(do ((eps 1.0 (* eps 2.0))) ((= eps (+ eps 1.0)) eps))');
+  const elapsed = Date.now() - t0;
+  assert.equal(rBnFuel.rc, -1, `expected fuel error rc=-1, got ${rBnFuel.rc} out=${rBnFuel.out}`);
+  assert.ok(rBnFuel.out.includes("fuel limit exceeded"), `unexpected bignum fuel output: ${rBnFuel.out}`);
+  assert.ok(elapsed < 3000, `bignum fuel guard took too long: ${elapsed}ms`);
+}
+console.log("  [PASS] Group 11: #1245 VM call/cc (6 scenarios + macro dynamic-wind), closure eqv?, UTF-8 #\\x10F700 I/O, apply guard, fuel-bounded bignum");
+
 // Execute any vm-* curated snippets declared in site/playground.js
 {
   const pgJs = fs.readFileSync("site/playground.js", "utf8");
@@ -284,5 +353,5 @@ console.log("  [PASS] Group 10: pure-computation libs (json, regex, charset, tex
   assert.ok(count >= 2, `expected >= 2 vm-* snippets in site/playground.js, found ${count}`);
 }
 
-console.log("PASS: test_proteus_vm_wasm_e2e (all 10 groups verified)");
+console.log("PASS: test_proteus_vm_wasm_e2e (all 11 groups verified)");
 MJS
