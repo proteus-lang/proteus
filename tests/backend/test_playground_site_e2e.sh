@@ -767,6 +767,211 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.equal(fakeBanner.hidden, true);
   console.log(`  [PASS] Output panel zero-CLS guards (CSS ${openBraces}==${closeBraces}, delay=${delayMatch[1]}ms, atomic swap, debounce)`);
 }
+
+// 9. All 33 snippets, live-compile diagnostics, C99 3-target codegen & Issue #1247 UI guards
+{
+  const manifest = JSON.parse(fs.readFileSync("site/playground-assets/manifest.json", "utf8"));
+  const presetMap = Object.fromEntries(manifest.presets.map((p) => [p.id, p]));
+  const applyMatch = pgSrc.match(/function applySnippet\(kind\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(applyMatch, "applySnippet must exist in playground.js");
+  const swSrc = fs.readFileSync("site/playground-sw.js", "utf8");
+  const rpcTimeoutMatch = swSrc.match(/const RPC_TIMEOUT_MS\s*=\s*(\d+)\s*;/);
+  assert.ok(rpcTimeoutMatch && Number(rpcTimeoutMatch[1]) >= 10000, "SW RPC_TIMEOUT_MS must be >= 10000 ms");
+  assert.ok(swSrc.includes("playground.html"), "SW must prefer playground.html client");
+  const assetTimeoutMatch = pgSrc.match(/const ASSET_LOAD_TIMEOUT_MS\s*=\s*(\d+)\s*;/);
+  assert.ok(assetTimeoutMatch && Number(assetTimeoutMatch[1]) >= 30000, "ASSET_LOAD_TIMEOUT_MS must be >= 30000 ms");
+  assert.ok(pgSrc.includes("timeoutSetByLoopSnippet"), "loop-timeout reset guard must exist");
+
+  // isLiveCompileSupported behavioral check
+  const liveCapMatch = pgSrc.match(/function isLiveCompileSupported\(preset\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(liveCapMatch, "isLiveCompileSupported must exist in playground.js");
+  const isLiveCompileSupported = new Function(`${liveCapMatch[0]}; return isLiveCompileSupported;`)();
+  assert.equal(isLiveCompileSupported(presetMap.scheme), true);
+  assert.equal(isLiveCompileSupported(presetMap.mini_rules), true);
+  assert.equal(isLiveCompileSupported(presetMap.discount), false);
+  assert.equal(isLiveCompileSupported(presetMap.net), false);
+  assert.equal(isLiveCompileSupported(presetMap.c99), false);
+
+  // analyzeParens behavioral check (net default & all c99 samples)
+  const parenMatch = pgSrc.match(/function analyzeParens\(text, presetId\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(parenMatch, "analyzeParens must exist in playground.js");
+  const analyzeParens = new Function(`${parenMatch[0]}; return analyzeParens;`)();
+  assert.deepEqual(analyzeParens(presetMap.net.defaultSource, "net"), { ok: true }, "net default source parens must be OK");
+
+  // Extract all 33 snippets
+  const snippets = [];
+  for (const [presetId, list] of Object.entries(I18N.en.snippets)) {
+    const preset = presetMap[presetId];
+    for (const item of list) {
+      const sourceArea = { value: preset.defaultSource || "" };
+      const inputField = { value: preset.defaultInput || "" };
+      const fuelInput = { value: String(preset.defaultFuel || 100000) };
+      const timeoutInput = { value: "2000" };
+      const modeLabel = { textContent: "" };
+      const netProtoEl = { value: "http" };
+      const netMethodEl = { value: "GET" };
+      const netPathEl = { value: "/json" };
+      const netBodyEl = { value: "" };
+      const netMethodWrap = { hidden: false };
+      const netPathWrap = { hidden: false };
+      const fn = new Function(
+        "getCurrentPreset", "sourceArea", "inputField", "fuelInput", "timeoutInput",
+        "modeLabel", "netProtoEl", "netMethodEl", "netPathEl", "netBodyEl",
+        "netMethodWrap", "netPathWrap", "t",
+        "clearLiveCogenState", "syncRulesFormFromRaw", "updateMiniRulesEngineState",
+        "syncDiscountFormFromRaw", "updateContextLabel", "syncMenuChecks",
+        "updateLineNumbers", "updateCursorAndParens", "runCurrent",
+        `let lastSnippetId = ""; let timeoutSetByLoopSnippet = false; ${applyMatch[0]}; return (k) => applySnippet(k);`
+      )(
+        () => preset, sourceArea, inputField, fuelInput, timeoutInput,
+        modeLabel, netProtoEl, netMethodEl, netPathEl, netBodyEl,
+        netMethodWrap, netPathWrap, () => I18N.en,
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}
+      );
+      fn(item.id);
+      snippets.push({
+        presetId,
+        id: item.id,
+        source: sourceArea.value,
+        input: inputField.value,
+        fuel: parseInt(fuelInput.value, 10),
+        netProto: netProtoEl.value,
+        netMethod: netMethodEl.value,
+        netPath: netPathEl.value,
+        netBody: netBodyEl.value,
+      });
+    }
+  }
+  assert.equal(snippets.length, 33, `expected 33 snippets, got ${snippets.length}`);
+
+  const netMod = await load("site/playground-assets/proteus-net-vm.wasm");
+  let runChecked = 0;
+  for (const s of snippets) {
+    const p = presetMap[s.presetId];
+    if (s.presetId === "scheme") {
+      if (s.id === "loop-timeout") continue;
+      const h = createProteusHost({ stdin: `#!fuel=${s.fuel}\n${s.source}`, maxOutputBytes: 256 * 1024 });
+      const inst = await WebAssembly.instantiate(schemeMod, h.imports);
+      h.setMemory(inst.exports.memory);
+      const rc = Number(inst.exports.proteus_main());
+      const out = h.getStdout();
+      const sep = out.indexOf("\x1f");
+      const tail = sep >= 0 ? out.slice(sep + 1) : String(rc);
+      const isErr = rc === -1 && tail.startsWith("Error:");
+      if (s.id === "loop-fuel") assert.equal(isErr, true, "loop-fuel must halt with fuel error");
+      else assert.equal(isErr, false, `scheme/${s.id} failed: ${tail}`);
+      runChecked += 1;
+    } else if (s.presetId === "mini_rules") {
+      const nums = s.input.match(/-?\d+/g).slice(0, 4).map(Number);
+      if (s.source.trim() === p.canonicalSource.trim()) {
+        const h = createProteusHost({ maxOutputBytes: 64 * 1024 });
+        const inst = await WebAssembly.instantiate(mrMod, h.imports);
+        h.setMemory(inst.exports.memory);
+        const ctx = inst.exports.mini_rules_ctx_create(8192, BigInt(s.fuel));
+        assert.ok(Number(inst.exports.mini_rules_eval_rule(ctx, ...nums.map(BigInt))) >= 0);
+      } else {
+        const h = createProteusHost({ stdin: `${nums.join(" ")}\n${s.source}`, maxOutputBytes: 64 * 1024 });
+        const inst = await WebAssembly.instantiate(reMod, h.imports);
+        h.setMemory(inst.exports.memory);
+        assert.ok(Number(inst.exports.proteus_main()) >= 0);
+        assert.ok(!h.getStdout().startsWith("Error:"));
+      }
+      runChecked += 1;
+    } else if (s.presetId === "discount") {
+      const tier = parseInt(s.input.match(/tier=(-?\d+)/)[1], 10);
+      const amount = parseInt(s.input.match(/amount=(-?\d+)/)[1], 10);
+      const inst = await WebAssembly.instantiate(dcMod, {});
+      const ctx = inst.exports.discount_ctx_create(8192, BigInt(s.fuel));
+      assert.ok(Number(inst.exports.discount_eval_discount(ctx, BigInt(tier), BigInt(amount))) >= 0);
+      runChecked += 1;
+    } else if (s.presetId === "net") {
+      let reqStr;
+      if (s.netProto === "raw") reqStr = s.netBody;
+      else if (s.id === "net-http-bad") reqStr = "BROKEN_REQUEST\r\n\r\n";
+      else reqStr = `${s.netMethod} ${s.netPath} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n${s.netBody}`;
+      const h = createProteusHost({
+        stdin: `#!fuel=${s.fuel}\n#!net-port=8080\n#!net-max-conns=1\n${s.source}`,
+        maxOutputBytes: 256 * 1024,
+        virtualNet: { requests: [reqStr], maxFds: 64, maxBufBytes: 65536, maxRequests: 16 },
+      });
+      const inst = await WebAssembly.instantiate(netMod, h.imports);
+      h.setMemory(inst.exports.memory);
+      assert.equal(Number(inst.exports.proteus_main()), 0, `net/${s.id} non-zero exit`);
+      const exs = h.getVirtualNetExchanges();
+      assert.ok(exs.length > 0 && exs[0].responseBytes.byteLength > 0, `net/${s.id} empty response`);
+      runChecked += 1;
+    } else if (s.presetId === "c99") {
+      assert.deepEqual(analyzeParens(s.source, "c99"), { ok: true }, `c99/${s.id} parens must be OK`);
+      const h = createProteusHost({ stdin: `#!mode=run\n#!fuel=${s.fuel}\n${s.source}`, maxOutputBytes: 512 * 1024 });
+      const inst = await WebAssembly.instantiate(ccMod, h.imports);
+      h.setMemory(inst.exports.memory);
+      assert.equal(Number(inst.exports.proteus_main()), 0, `c99/${s.id} non-zero exit`);
+      const out = h.getStdout();
+      if (s.id === "c99-bounds-trap" || s.id === "c99-fuel-loop") {
+        assert.ok(out.startsWith("TRAP\n"), `c99/${s.id} expected TRAP, got ${out.slice(0, 80)}`);
+      } else {
+        assert.ok(out.startsWith("OK\n"), `c99/${s.id} expected OK, got ${out.slice(0, 80)}`);
+      }
+      runChecked += 1;
+    }
+  }
+
+  // Live compile all 14 scheme + 6 mini_rules snippets
+  let compPass = 0;
+  for (const s of snippets) {
+    if (s.presetId !== "scheme" && s.presetId !== "mini_rules") continue;
+    const mode = s.presetId === "mini_rules" ? "cogen" : "scheme";
+    const h = createProteusHost({ stdin: `#!mode=${mode}\n${s.source}`, maxOutputBytes: 4 * 1024 * 1024 });
+    const inst = await WebAssembly.instantiate(compMod, h.imports);
+    h.setMemory(inst.exports.memory);
+    const rc = Number(inst.exports.proteus_main());
+    const out = h.getStdout();
+    if (s.id === "vm-json-regex" || s.id === "vm-srfi-pure") {
+      assert.equal(rc, -1, `${s.id} should cleanly refuse AOT compile`);
+      assert.ok(out.includes("Wasm32 AOT does not bundle VM-only library"), `${s.id} unexpected msg: ${out}`);
+      assert.ok(!out.includes("unresolved function symbol"), `${s.id} must not hit linker error`);
+    } else {
+      assert.equal(rc, 0, `compile ${s.presetId}/${s.id} failed: ${out}`);
+      assert.ok(out.startsWith("OK\n"), `compile ${s.presetId}/${s.id} missing OK`);
+      const [b64] = out.slice(3).split("\x1f");
+      const bytes = Uint8Array.from(Buffer.from(b64, "base64"));
+      assert.ok(WebAssembly.validate(bytes), `compile ${s.presetId}/${s.id} invalid wasm`);
+    }
+    compPass += 1;
+  }
+
+  // C99 5 snippets x 3 targets (15/15) codegen preview
+  let cgPass = 0;
+  for (const s of snippets) {
+    if (s.presetId !== "c99") continue;
+    const cch = createProteusHost({ stdin: `#!mode=lir\n${s.source}`, maxOutputBytes: 2 * 1024 * 1024 });
+    const cci = await WebAssembly.instantiate(ccMod, cch.imports);
+    cch.setMemory(cci.exports.memory);
+    assert.equal(Number(cci.exports.proteus_main()), 0, `c99 lir ${s.id} failed`);
+    const ccout = cch.getStdout();
+    assert.ok(ccout.startsWith("LIR\n"));
+    for (const target of ["x86-64", "aarch64", "c"]) {
+      const h = createProteusHost({
+        stdin: `#!target=${target}\n#!mode=lir\n#!gc=c-tu\n${ccout.slice(4)}`,
+        maxOutputBytes: 512 * 1024,
+      });
+      const inst = await WebAssembly.instantiate(cgMod, h.imports);
+      h.setMemory(inst.exports.memory);
+      assert.equal(Number(inst.exports.proteus_main()), 0, `cg ${s.id}/${target} failed: ${h.getStdout()}`);
+      const out = h.getStdout();
+      assert.ok(out.startsWith("OK\n"), `cg ${s.id}/${target} missing OK`);
+      if (target === "aarch64") {
+        if (s.id === "c99-hello") assert.ok(out.includes("b.gt"), "c99-hello aarch64 must emit b.gt");
+        if (s.id === "c99-struct-ptr") assert.ok(out.includes("b.ge"), "c99-struct-ptr aarch64 must emit b.ge");
+        if (s.id === "c99-math-float") {
+          assert.ok(out.includes("adrp") && out.includes(".L_c99_fp64_"), "c99-math-float aarch64 must emit adrp & fp64 rodata");
+        }
+      }
+      cgPass += 1;
+    }
+  }
+  console.log(`  [PASS] #1247 full matrix: ${runChecked}/32 runs, ${compPass}/20 live compiles, ${cgPass}/15 C99 codegen previews, UI guards`);
+}
 '
 
 echo "=== [4/4] Local 127.0.0.1 HTTP smoke test ==="

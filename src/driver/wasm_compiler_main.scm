@@ -245,18 +245,52 @@
 (define (%wc-slim-lir forms)
   (wasm-pipeline-slim-compile-to-lir forms desugar-nonfused-all))
 
+(define (%wc-unwrap-import-lib spec)
+  (if (and (pair? spec)
+           (memq (car spec) '(only except prefix rename))
+           (pair? (cdr spec)))
+      (%wc-unwrap-import-lib (cadr spec))
+      spec))
+
+(define (%wc-vm-only-lib? lib)
+  (and (pair? lib)
+       (or (and (eq? (car lib) 'scheme)
+                (pair? (cdr lib))
+                (memq (cadr lib) '(json regex charset text flexvector bytestring flonum show vector)))
+           (and (eq? (car lib) 'srfi)
+                (pair? (cdr lib))
+                (memq (cadr lib) '(14 19 27 106 115 135 144 159 160 180 207 214)))
+           (and (eq? (car lib) 'proteus)
+                (pair? (cdr lib))
+                (eq? (cadr lib) 'net)))))
+
+(define (%wc-check-vm-only-imports! forms)
+  (let loop ((fs forms))
+    (if (pair? fs)
+        (let ((f (car fs)))
+          (if (and (pair? f) (eq? (car f) 'import))
+              (let iloop ((specs (cdr f)))
+                (if (pair? specs)
+                    (let ((lib (%wc-unwrap-import-lib (car specs))))
+                      (if (%wc-vm-only-lib? lib)
+                          (error "Wasm32 AOT does not bundle VM-only library; run in Playground VM mode (proteus-vm.wasm)" lib)
+                          (iloop (cdr specs)))))))
+          (loop (cdr fs))))))
+
 (define (%wc-compile-scheme! src)
-  (let ((res (wasm-pipeline-compile-scheme-forms
-              (wasm-pipeline-read-all-forms src)
-              %wc-slim-lir
-              (list (cons 'module-name "user_mod")
-                    (cons 'host-mode 'wasm-js)
-                    (cons 'gc-mode 'hybrid)
-                    (cons 'stdlib-mode 'obj)
-                    (cons 'macros-thunk %wc-get-stdlib-macro-forms)
-                    (cons 'stdlib-obj-thunk %wc-get-stdlib-obj-bv)
-                    (cons 'auto-export-standalone? #t)))))
-    (%wc-emit-success! (vector-ref res 0) (vector-ref res 1) "" "")))
+  (let ((forms (wasm-pipeline-read-all-forms src)))
+    (%wc-check-vm-only-imports! forms)
+    (let ((res (wasm-pipeline-compile-scheme-forms
+                forms
+                %wc-slim-lir
+                (list (cons 'module-name "user_mod")
+                      (cons 'host-mode 'wasm-js)
+                      (cons 'gc-mode 'hybrid)
+                      (cons 'stdlib-mode 'obj)
+                      (cons 'macros-thunk %wc-get-stdlib-macro-forms)
+                      (cons 'stdlib-obj-thunk %wc-get-stdlib-obj-bv)
+                      (cons 'auto-export-standalone? #t)))))
+      (%wc-emit-success! (vector-ref res 0) (vector-ref res 1) "" ""))))
 
 (define (%wc-compile-cogen! src)
   (let ((res (wasm-pipeline-compile-cogen-source

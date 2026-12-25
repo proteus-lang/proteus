@@ -171,7 +171,7 @@
 (define (%wcp-emit-target! target lir gc-mode)
   (cond
     ((eq? target 'x86-64)  (emit-x86-64 lir gc-mode))
-    ((eq? target 'aarch64) (emit-aarch64 lir (if (eq? gc-mode 'c-tu) 'none gc-mode)))
+    ((eq? target 'aarch64) (emit-aarch64 lir gc-mode))
     ((eq? target 'c)       (emit-c lir gc-mode))
     (else (error "unsupported target (CWE-20)" target))))
 

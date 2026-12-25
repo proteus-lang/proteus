@@ -252,7 +252,7 @@ function buildNetRequests(msg) {
   if (proto === "raw") {
     const raw = typeof msg.netBody === "string" && msg.netBody.length > 0
       ? msg.netBody
-      : (msg.input || "PING-PROTEUS-TCP\n");
+      : "PING-PROTEUS-TCP\n";
     return { proto, requests: [raw] };
   }
   const method = (msg.netMethod || "GET").toUpperCase();
@@ -351,6 +351,7 @@ async function runNetPreset(msg, presetMeta) {
     engineKind: "net-vm",
     mode: "proteus-net-vm.wasm (Virtual Loopback)",
     netProto: proto,
+    isRawOverride: Boolean(msg.netRawOverride),
     exchanges,
     error: isError ? tailVal : "",
   };
@@ -525,7 +526,7 @@ async function compileAndRun(msg, manifest) {
     asset: "proteus-compiler.wasm",
     bytes: compilerMeta.wasmBytes,
   });
-  emitProgress(msg.id, "compiling", { asset: "proteus-compiler.wasm", bytes: compilerMeta.wasmBytes });
+  emitProgress(msg.id, "running", { asset: "proteus-compiler.wasm", bytes: compilerMeta.wasmBytes });
   const stdin = `#!mode=${mode}\n${msg.source || ""}`;
   const compHost = createProteusHost({ stdin, maxOutputBytes: 4 * 1024 * 1024 });
 
@@ -960,7 +961,7 @@ async function runCodegenPreview(msg, manifest) {
       asset: "proteus-cc.wasm",
       bytes: ccMeta.wasmBytes,
     });
-    emitProgress(msg.id, "compiling", {
+    emitProgress(msg.id, "running", {
       asset: "proteus-cc.wasm (C99 -> LIR)",
       bytes: ccMeta.wasmBytes,
     });
@@ -1002,7 +1003,7 @@ async function runCodegenPreview(msg, manifest) {
     asset: "proteus-codegen-preview.wasm",
     bytes: cgMeta.wasmBytes,
   });
-  emitProgress(msg.id, "compiling", {
+  emitProgress(msg.id, "running", {
     asset: `proteus-codegen-preview.wasm (${target})`,
     bytes: cgMeta.wasmBytes,
   });

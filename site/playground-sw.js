@@ -3,7 +3,7 @@
 // Playground window via MessageChannel. Enforces strict response sanitization, CSP, and 64 KiB cap.
 
 const VIRTUAL_PREFIX = "__virtual-http__/";
-const RPC_TIMEOUT_MS = 3000;
+const RPC_TIMEOUT_MS = 15000;
 const MAX_BODY_BYTES = 65536;
 const VIRTUAL_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 const FORBIDDEN_HEADERS = new Set([
@@ -106,7 +106,7 @@ async function forwardVirtualRequest(request, virtualPath) {
     }
   })();
   const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const target = clients[0];
+  const target = clients.find((c) => typeof c.url === "string" && c.url.includes("playground.html")) || clients[0];
   if (!target) {
     return errorResponse(503, "No active Playground window for virtual HTTP server.", originStr);
   }

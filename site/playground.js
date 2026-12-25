@@ -785,6 +785,7 @@ const SHARE_MAX_SOURCE = 8192;
 const SHARE_MAX_INPUT = 1024;
 const SHARE_MAX_FUEL = 100000;
 const HIGHLIGHT_MAX_CHARS = 32768;
+const ASSET_LOAD_TIMEOUT_MS = 60000;
 const MINI_RULES_ALL_FIELDS = ["status", "latency", "port", "is_external"];
 const isMacOs = /Mac|iPhone|iPad|iPod/i.test((navigator.platform || navigator.userAgent || ""));
 
@@ -792,6 +793,8 @@ let manifest = null;
 let worker = null;
 let nextReqId = 1;
 let pendingTimer = null;
+let activeTimeoutConfig = null;
+let timeoutSetByLoopSnippet = false;
 let activeReqId = 0;
 let isRunningNow = false;
 let isSourceDirty = false;
@@ -847,6 +850,10 @@ function getCurrentPreset() {
   if (!manifest || !Array.isArray(manifest.presets)) return null;
   const id = presetSelect.value;
   return manifest.presets.find((p) => p.id === id) || manifest.presets[0];
+}
+
+function isLiveCompileSupported(preset) {
+  return Boolean(preset && !preset.readOnlySource && (preset.id === "scheme" || preset.id === "mini_rules"));
 }
 
 function isMiniRulesCanonical(preset) {
@@ -1006,9 +1013,12 @@ function syncMenuChecks() {
   });
 
   const preset = getCurrentPreset();
-  const readOnly = Boolean(preset && preset.readOnlySource);
+  const canCompile = isLiveCompileSupported(preset);
   if (miRun) miRun.disabled = isRunningNow;
-  if (miCompile) miCompile.disabled = isRunningNow || readOnly;
+  if (miCompile) {
+    miCompile.disabled = isRunningNow || !canCompile;
+    miCompile.hidden = !canCompile;
+  }
   if (miCancel) miCancel.disabled = !isRunningNow;
 
   syncActiveSnippetMark();
@@ -1017,7 +1027,7 @@ function syncMenuChecks() {
 function setRunning(running, statusKey) {
   isRunningNow = Boolean(running);
   runBtn.disabled = isRunningNow;
-  compileBtn.disabled = isRunningNow || Boolean(getCurrentPreset() && getCurrentPreset().readOnlySource);
+  compileBtn.disabled = isRunningNow || !isLiveCompileSupported(getCurrentPreset());
   if (codegenRunBtn) codegenRunBtn.disabled = isRunningNow;
   if (cancelBtn) cancelBtn.disabled = !isRunningNow;
   if (topProgressEl) topProgressEl.setAttribute("data-active", isRunningNow ? "true" : "false");
@@ -1475,12 +1485,26 @@ function clearPendingTimer() {
     window.clearTimeout(pendingTimer);
     pendingTimer = null;
   }
+  activeTimeoutConfig = null;
+}
+
+function armTimeout(reqId, ms, onTimeout) {
+  if (pendingTimer !== null) {
+    window.clearTimeout(pendingTimer);
+  }
+  pendingTimer = window.setTimeout(() => {
+    if (activeReqId !== reqId) return;
+    activeReqId = 0;
+    activeTimeoutConfig = null;
+    onTimeout();
+  }, ms);
 }
 
 const swPending = new Map();
 let swReady = false;
 let swInitAttempted = false;
 let swWorker = null;
+let pendingNetPreviewPath = "";
 
 function ensureSwWorker() {
   if (!swWorker) {
@@ -1513,7 +1537,7 @@ function handleSwVirtualHttp(event) {
       swPending.delete(reqId);
       port.postMessage({ status: 504, headers: [{ name: "content-type", value: "text/plain; charset=utf-8" }], bodyBytes: "Timed out" });
     }
-  }, 2800);
+  }, 14000);
   swPending.set(reqId, (reply) => {
     window.clearTimeout(timer);
     if (!reply || !reply.ok || !Array.isArray(reply.exchanges) || reply.exchanges.length === 0) {
@@ -1553,6 +1577,17 @@ function updateNetPreviewFallbackText() {
   }
 }
 
+function markSwReadyAndFlush() {
+  swReady = true;
+  ensureSwWorker();
+  updateNetPreviewFallbackText();
+  if (pendingNetPreviewPath) {
+    const p = pendingNetPreviewPath;
+    pendingNetPreviewPath = "";
+    loadNetPreviewFrame(p);
+  }
+}
+
 function ensureNetServiceWorker() {
   if (swInitAttempted) {
     updateNetPreviewFallbackText();
@@ -1566,9 +1601,27 @@ function ensureNetServiceWorker() {
   }
   navigator.serviceWorker.addEventListener("message", handleSwVirtualHttp);
   navigator.serviceWorker.register("./playground-sw.js").then(
-    () => {
-      swReady = true;
-      updateNetPreviewFallbackText();
+    () => navigator.serviceWorker.ready,
+    () => null
+  ).then(
+    (reg) => {
+      if (!reg) {
+        swReady = false;
+        updateNetPreviewFallbackText();
+        return;
+      }
+      if (navigator.serviceWorker.controller) {
+        markSwReadyAndFlush();
+        return;
+      }
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        markSwReadyAndFlush();
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", finish, { once: true });
+      window.setTimeout(finish, 1200);
     },
     () => {
       swReady = false;
@@ -1583,9 +1636,11 @@ function loadNetPreviewFrame(rawPath) {
   const rel = clean.startsWith("/") ? clean.slice(1) : clean;
   netPreviewUrlEl.value = `/${rel}`;
   if (swReady) {
+    pendingNetPreviewPath = "";
     netPreviewFrameEl.hidden = false;
     netPreviewFrameEl.setAttribute("src", `./__virtual-http__/${rel}`);
   } else {
+    pendingNetPreviewPath = `/${rel}`;
     netPreviewFrameEl.hidden = true;
   }
   updateNetPreviewFallbackText();
@@ -1599,6 +1654,13 @@ function spawnWorker() {
     if (msg.id !== activeReqId) return;
     if (msg.type === "progress") {
       renderProgress(msg);
+      if (activeTimeoutConfig && activeTimeoutConfig.reqId === msg.id) {
+        if (msg.stage === "downloading" || msg.stage === "compiling") {
+          armTimeout(msg.id, ASSET_LOAD_TIMEOUT_MS, activeTimeoutConfig.onTimeout);
+        } else if (msg.stage === "running") {
+          armTimeout(msg.id, activeTimeoutConfig.execMs, activeTimeoutConfig.onTimeout);
+        }
+      }
       return;
     }
     clearPendingTimer();
@@ -1719,6 +1781,14 @@ const SCHEME_KEYWORDS = new Set([
 
 const RULE_KEYWORDS = new Set(["status", "latency", "port", "is_external", "tier", "amount", "payload"]);
 
+const C99_KEYWORDS = new Set([
+  "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+  "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register",
+  "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef",
+  "union", "unsigned", "void", "volatile", "while", "NULL", "size_t", "int64_t", "uint64_t",
+  "int32_t", "uint32_t", "bool", "true", "false",
+]);
+
 function appendTokSpan(parent, cls, text) {
   if (!text) return;
   if (!cls) {
@@ -1739,13 +1809,76 @@ function renderSyntaxHighlight(text, presetId) {
     highlightLayer.textContent = `${src}\n`;
     return;
   }
-  const isScheme = presetId === "scheme" || presetId === "discount";
-  const kwSet = isScheme ? SCHEME_KEYWORDS : RULE_KEYWORDS;
+  const isC99 = presetId === "c99";
+  const isScheme = presetId === "scheme" || presetId === "discount" || presetId === "net";
+  const kwSet = isC99 ? C99_KEYWORDS : (isScheme ? SCHEME_KEYWORDS : RULE_KEYWORDS);
   const frag = document.createDocumentFragment();
   let i = 0;
   const n = src.length;
   while (i < n) {
     const ch = src[i];
+    if (isC99) {
+      if (ch === "/" && i + 1 < n && src[i + 1] === "/") {
+        let j = i + 2;
+        while (j < n && src[j] !== "\n") j += 1;
+        appendTokSpan(frag, "tok-comment", src.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (ch === "/" && i + 1 < n && src[i + 1] === "*") {
+        let j = i + 2;
+        while (j + 1 < n && !(src[j] === "*" && src[j + 1] === "/")) j += 1;
+        j = j + 1 < n ? j + 2 : n;
+        appendTokSpan(frag, "tok-comment", src.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (ch === "#" && (i === 0 || src[i - 1] === "\n")) {
+        let j = i + 1;
+        while (j < n && src[j] !== "\n") j += 1;
+        appendTokSpan(frag, "tok-keyword", src.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (ch === "\"" || ch === "'") {
+        const quote = ch;
+        let j = i + 1;
+        while (j < n) {
+          if (src[j] === "\\" && j + 1 < n) { j += 2; continue; }
+          if (src[j] === quote) { j += 1; break; }
+          j += 1;
+        }
+        appendTokSpan(frag, "tok-string", src.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (ch === "(" || ch === ")" || ch === "[" || ch === "]" || ch === "{" || ch === "}") {
+        appendTokSpan(frag, "tok-paren", ch);
+        i += 1;
+        continue;
+      }
+      if (ch >= "0" && ch <= "9") {
+        let j = i;
+        while (j < n && /[0-9.xXa-fA-FuUlL]/.test(src[j])) j += 1;
+        appendTokSpan(frag, "tok-number", src.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(ch)) {
+        let j = i;
+        while (j < n && /[A-Za-z0-9_]/.test(src[j])) j += 1;
+        const word = src.slice(i, j);
+        if (kwSet.has(word)) appendTokSpan(frag, "tok-keyword", word);
+        else appendTokSpan(frag, "", word);
+        i = j;
+        continue;
+      }
+      let j = i + 1;
+      while (j < n && !/[/#"'()[\]{}0-9A-Za-z_]/.test(src[j])) j += 1;
+      appendTokSpan(frag, "", src.slice(i, j));
+      i = j;
+      continue;
+    }
     if ((isScheme && ch === ";") || (!isScheme && ch === "#")) {
       let j = i;
       while (j < n && src[j] !== "\n") j += 1;
@@ -1813,11 +1946,16 @@ function updateLineNumbers() {
 }
 
 function analyzeParens(text, presetId) {
-  const checkBrackets = presetId === "scheme";
+  const isC99 = presetId === "c99";
+  const isScheme = presetId === "scheme" || presetId === "discount" || presetId === "net";
+  const checkBrackets = isScheme || isC99;
+  const checkBraces = isC99;
   const stack = [];
   let line = 1;
   let inString = false;
+  let inChar = false;
   let inComment = false;
+  let inBlockComment = false;
   let escaped = false;
 
   for (let i = 0; i < text.length; i += 1) {
@@ -1828,6 +1966,13 @@ function analyzeParens(text, presetId) {
       escaped = false;
       continue;
     }
+    if (inBlockComment) {
+      if (ch === "*" && i + 1 < text.length && text[i + 1] === "/") {
+        inBlockComment = false;
+        i += 1;
+      }
+      continue;
+    }
     if (inComment) continue;
     if (inString) {
       if (escaped) escaped = false;
@@ -1835,17 +1980,33 @@ function analyzeParens(text, presetId) {
       else if (ch === "\"") inString = false;
       continue;
     }
-    if (presetId === "scheme" && ch === ";") { inComment = true; continue; }
-    if (presetId !== "scheme" && ch === "#") { inComment = true; continue; }
+    if (inChar) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === "'") inChar = false;
+      continue;
+    }
+    if (isC99 && ch === "/" && i + 1 < text.length) {
+      if (text[i + 1] === "/") { inComment = true; i += 1; continue; }
+      if (text[i + 1] === "*") { inBlockComment = true; i += 1; continue; }
+    }
+    if (isScheme && ch === ";") { inComment = true; continue; }
+    if (!isScheme && !isC99 && ch === "#") { inComment = true; continue; }
+    if (isScheme && ch === "#" && i + 1 < text.length && text[i + 1] === "\\") {
+      i += 2;
+      continue;
+    }
     if (ch === "\"") { inString = true; continue; }
-    if (ch === "(" || (checkBrackets && ch === "[")) {
+    if (isC99 && ch === "'") { inChar = true; continue; }
+    if (ch === "(" || (checkBrackets && ch === "[") || (checkBraces && ch === "{")) {
       stack.push({ ch, line });
-    } else if (ch === ")" || (checkBrackets && ch === "]")) {
-      const expectedOpen = ch === ")" ? "(" : "[";
+    } else if (ch === ")" || (checkBrackets && ch === "]") || (checkBraces && ch === "}")) {
+      const expectedOpen = ch === ")" ? "(" : (ch === "]" ? "[" : "{");
       if (stack.length === 0) return { ok: false, kind: "unexpected", ch, line };
       const top = stack.pop();
       if (top.ch !== expectedOpen) {
-        return { ok: false, kind: "mismatch", ch, expected: top.ch === "(" ? ")" : "]", line };
+        const expectedClose = top.ch === "(" ? ")" : (top.ch === "[" ? "]" : "}");
+        return { ok: false, kind: "mismatch", ch, expected: expectedClose, line };
       }
     }
   }
@@ -2035,6 +2196,33 @@ function buildJsHostSnippet(preset) {
       "const verdict = instance.exports.mini_rules_eval_rule(ctx, 503n, 250n, 443n, 1n);",
     ].join("\n");
   }
+  if (preset.id === "net") {
+    return [
+      "// Minimal :wasm-js virtual loopback host call (proteus-net-vm.wasm)",
+      'import { createProteusHost } from "./proteus-wasm-host.js";',
+      "const host = createProteusHost({",
+      '  stdin: "#!fuel=500000\\n#!net-port=8080\\n#!net-max-conns=1\\n...",',
+      '  virtualNet: { requests: ["GET /json HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n"] },',
+      "});",
+      `const bytes = await (await fetch("./${preset.wasm}")).arrayBuffer();`,
+      "const { instance } = await WebAssembly.instantiate(bytes, host.imports);",
+      "host.setMemory(instance.exports.memory);",
+      "const exitCode = instance.exports.proteus_main();",
+      "const exchanges = host.getVirtualNetExchanges();",
+    ].join("\n");
+  }
+  if (preset.id === "c99") {
+    return [
+      "// Minimal :wasm-js host call (proteus-cc.wasm)",
+      'import { createProteusHost } from "./proteus-wasm-host.js";',
+      'const host = createProteusHost({ stdin: "#!mode=run\\n#!fuel=100000\\nint main(void){ return 0; }" });',
+      `const bytes = await (await fetch("./${preset.wasm}")).arrayBuffer();`,
+      "const { instance } = await WebAssembly.instantiate(bytes, host.imports);",
+      "host.setMemory(instance.exports.memory);",
+      "const exitCode = instance.exports.proteus_main();",
+      "const stdout = host.getStdout();",
+    ].join("\n");
+  }
   return [
     "// Minimal :wasm-js host call (proteus-vm.wasm)",
     'import { createProteusHost } from "./proteus-wasm-host.js";',
@@ -2062,9 +2250,9 @@ async function loadPresetPreviews(preset) {
   lirPre.textContent = "Loading IR preview...";
   abiPre.textContent = "Loading C / JS preview...";
 
-  await Promise.all([
-    loadWatPreview(watTarget),
-    fetchFullText(preset.residual || preset.lir).then((txt) => {
+  const irPath = preset.residual || preset.lir;
+  const irPromise = irPath
+    ? fetchFullText(irPath).then((txt) => {
       const clipped = txt.length > 40000
         ? `${txt.slice(0, 40000)}\n\n... (truncated at 40000 chars of ${txt.length} total)`
         : txt;
@@ -2073,7 +2261,16 @@ async function loadPresetPreviews(preset) {
         : clipped;
     }).catch((err) => {
       lirPre.textContent = err instanceof Error ? err.message : String(err);
-    }),
+    })
+    : Promise.resolve().then(() => {
+      lirPre.textContent = preset.id === "c99"
+        ? (getLang() === "en" ? "Click Run to inspect lowered C99 LIR." : "「実行」を押すと生成された C99 LIR を表示します。")
+        : (getLang() === "en" ? "No pre-generated LIR preview for this preset." : "このプリセットには事前生成 LIR プレビューはありません。");
+    });
+
+  await Promise.all([
+    loadWatPreview(watTarget),
+    irPromise,
     (async () => {
       const jsSnippet = buildJsHostSnippet(preset);
       if (preset.header) {
@@ -2366,7 +2563,7 @@ function renderResponse(msg) {
       }
       netWirePre.textContent = `>>> REQUEST (${ex.reqText.length} B)\n${ex.reqText}\n\n<<< RESPONSE (${ex.resText.length} B)\n${ex.resText}`;
       if (netPreviewWrap) {
-        if (msg.netProto === "http") {
+        if (msg.netProto === "http" && !msg.isRawOverride) {
           netPreviewWrap.hidden = false;
           if (netPreviewLabelEl) {
             netPreviewLabelEl.textContent = getLang() === "en" ? "Live Preview (SW)" : "ライブプレビュー (SW)";
@@ -2449,6 +2646,9 @@ function clearLiveCogenState() {
   lastLiveCogen = null;
   lastCompileNoticeMeta = null;
   lastResidualScheme = "";
+  lastBenchResult = null;
+  if (benchBarsWrap) benchBarsWrap.hidden = true;
+  if (benchParityEl) benchParityEl.hidden = true;
   renderCompileNotice();
 }
 
@@ -2650,20 +2850,21 @@ function runTowerBenchmark() {
   const iters = Math.min(20000, Math.max(100, parseInt(benchItersSelect.value, 10) || 2000));
   const hasCompiled = Boolean(lastLiveCogen && lastLiveCogen.source === sourceArea.value && lastLiveCogen.wasmBase64);
   const needsAutoCompile = !isMiniRulesCanonical(preset) && !hasCompiled;
-  const timeoutMs = needsAutoCompile ? 20000 : 8000;
+  const timeoutMs = needsAutoCompile ? 30000 : 8000;
   setRunning(true);
   benchRunBtn.disabled = true;
   benchSummaryEl.textContent = needsAutoCompile ? t().benchSpecCompiling : t().benchRunning;
 
-  pendingTimer = window.setTimeout(() => {
-    if (activeReqId !== reqId) return;
-    activeReqId = 0;
+  const onTimeout = () => {
     spawnWorker();
+    hideProgressBanner();
     setRunning(false);
     benchRunBtn.disabled = false;
     setStatus("error", "timeout");
     benchSummaryEl.textContent = `Benchmark timed out after ${timeoutMs} ms.`;
-  }, timeoutMs);
+  };
+  activeTimeoutConfig = { reqId, execMs: timeoutMs, onTimeout };
+  armTimeout(reqId, ASSET_LOAD_TIMEOUT_MS, onTimeout);
 
   const payload = {
     id: reqId,
@@ -2920,21 +3121,22 @@ function runCodegenPreview(force) {
   const reqId = nextReqId;
   nextReqId += 1;
   activeReqId = reqId;
-  const timeoutMs = 15000;
+  const timeoutMs = 30000;
   setRunning(true, "compiling");
   if (codegenMeta) codegenMeta.textContent = t().codegenGenerating;
   if (codegenPre && currentCodegenCacheKey !== cacheKey) {
     codegenPre.textContent = t().codegenGenerating;
   }
 
-  pendingTimer = window.setTimeout(() => {
-    if (activeReqId !== reqId) return;
-    activeReqId = 0;
+  const onTimeout = () => {
     spawnWorker();
+    hideProgressBanner();
     setRunning(false);
     setStatus("error", "timeout");
     if (codegenMeta) codegenMeta.textContent = `Codegen preview timed out after ${timeoutMs} ms.`;
-  }, timeoutMs);
+  };
+  activeTimeoutConfig = { reqId, execMs: timeoutMs, onTimeout };
+  armTimeout(reqId, ASSET_LOAD_TIMEOUT_MS, onTimeout);
 
   worker.postMessage({
     id: reqId,
@@ -3116,17 +3318,21 @@ function applyPresetDefaults(preset) {
     structuredDebounceTimer = null;
   }
   const readOnly = Boolean(preset.readOnlySource);
-  const noCompile = readOnly || preset.id === "net" || preset.id === "c99";
+  const canCompile = isLiveCompileSupported(preset);
   clearLiveCogenState();
   revokeLiveBlobUrls();
-  compileBtn.hidden = noCompile;
-  compileBtn.disabled = noCompile;
+  compileBtn.hidden = !canCompile;
+  compileBtn.disabled = !canCompile;
   sourceArea.value = preset.defaultSource || "";
   sourceArea.readOnly = readOnly;
   readOnlyPill.hidden = !readOnly;
   readOnlyBanner.hidden = !readOnly;
   inputField.value = preset.defaultInput || "";
   fuelInput.value = String(preset.defaultFuel || 100000);
+  if (timeoutSetByLoopSnippet) {
+    timeoutInput.value = "2000";
+    timeoutSetByLoopSnippet = false;
+  }
 
   if (preset.id === "scheme") lastSnippetId = "fib";
   else if (preset.id === "mini_rules") lastSnippetId = "mr-alert";
@@ -3139,7 +3345,13 @@ function applyPresetDefaults(preset) {
   if (inputNetWrap) inputNetWrap.hidden = preset.id !== "net";
   if (netResultWrap) netResultWrap.hidden = true;
   if (netPreviewWrap) netPreviewWrap.hidden = true;
-  if (preset.id === "net") ensureNetServiceWorker();
+  if (preset.id === "net") {
+    if (netProtoEl) netProtoEl.value = "http";
+    if (netMethodEl) netMethodEl.value = "GET";
+    if (netPathEl) netPathEl.value = "/json";
+    if (netBodyEl) netBodyEl.value = "";
+    ensureNetServiceWorker();
+  }
   if (netProtoEl && netMethodWrap && netPathWrap) {
     const isRaw = netProtoEl.value === "raw";
     netMethodWrap.hidden = isRaw;
@@ -3187,6 +3399,20 @@ function applyPresetDefaults(preset) {
   loadPresetPreviews(preset);
 }
 
+function createExecTimeoutHandler(timeoutMs, noun) {
+  return () => {
+    spawnWorker();
+    hideProgressBanner();
+    setRunning(false);
+    if (errorActionsWrap) errorActionsWrap.hidden = true;
+    stdoutPre.textContent = "";
+    setStatus("error", "timeout");
+    badgeElapsed.textContent = `>${timeoutMs} ms`;
+    resultPre.setAttribute("data-state", "error");
+    resultPre.textContent = `${noun} terminated after ${timeoutMs} ms.`;
+  };
+}
+
 function runCurrent() {
   const preset = getCurrentPreset();
   if (!preset) return;
@@ -3202,19 +3428,14 @@ function runCurrent() {
   setSourceDirty(false);
   setRunning(true);
 
+  const onTimeout = createExecTimeoutHandler(timeoutMs, "Execution");
+  activeTimeoutConfig = { reqId, execMs: timeoutMs, onTimeout };
   pendingTimer = window.setTimeout(() => {
     if (activeReqId !== reqId) return;
     activeReqId = 0;
-    spawnWorker();
-    hideProgressBanner();
-    setRunning(false);
-    if (errorActionsWrap) errorActionsWrap.hidden = true;
-    stdoutPre.textContent = "";
-    setStatus("error", "timeout");
-    badgeElapsed.textContent = `>${timeoutMs} ms`;
-    resultPre.setAttribute("data-state", "error");
-    resultPre.textContent = `Execution terminated after ${timeoutMs} ms.`;
-  }, timeoutMs);
+    activeTimeoutConfig = null;
+    onTimeout();
+  }, ASSET_LOAD_TIMEOUT_MS);
 
   const payload = {
     id: reqId,
@@ -3242,7 +3463,7 @@ function runCurrent() {
 
 function compileCurrent() {
   const preset = getCurrentPreset();
-  if (!preset || preset.readOnlySource) return;
+  if (!isLiveCompileSupported(preset)) return;
   if (!worker) spawnWorker();
   clearPendingTimer();
   if (tabOutputBtn) tabOutputBtn.click();
@@ -3250,23 +3471,18 @@ function compileCurrent() {
   nextReqId += 1;
   activeReqId = reqId;
   const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 0);
-  const timeoutMs = 15000;
+  const timeoutMs = 30000;
   setSourceDirty(false);
   setRunning(true, "compiling");
 
+  const onTimeout = createExecTimeoutHandler(timeoutMs, "Compilation");
+  activeTimeoutConfig = { reqId, execMs: timeoutMs, onTimeout };
   pendingTimer = window.setTimeout(() => {
     if (activeReqId !== reqId) return;
     activeReqId = 0;
-    spawnWorker();
-    hideProgressBanner();
-    setRunning(false);
-    if (errorActionsWrap) errorActionsWrap.hidden = true;
-    stdoutPre.textContent = "";
-    setStatus("error", "timeout");
-    badgeElapsed.textContent = `>${timeoutMs} ms`;
-    resultPre.setAttribute("data-state", "error");
-    resultPre.textContent = `Compilation terminated after ${timeoutMs} ms.`;
-  }, timeoutMs);
+    activeTimeoutConfig = null;
+    onTimeout();
+  }, ASSET_LOAD_TIMEOUT_MS);
 
   worker.postMessage({
     id: reqId,
@@ -3282,6 +3498,10 @@ function applySnippet(kind) {
   const preset = getCurrentPreset();
   if (!preset) return;
   lastSnippetId = kind;
+  if (kind !== "loop-timeout" && timeoutSetByLoopSnippet) {
+    timeoutInput.value = "2000";
+    timeoutSetByLoopSnippet = false;
+  }
 
   if (preset.id === "scheme") {
     if (kind === "add") {
@@ -3451,6 +3671,7 @@ function applySnippet(kind) {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "0";
       timeoutInput.value = "1000";
+      timeoutSetByLoopSnippet = true;
       modeLabel.textContent = t().loopFuelNote;
     }
   } else if (preset.id === "mini_rules") {
@@ -3681,8 +3902,9 @@ function runTourStep(step) {
     applyPresetDefaults(getCurrentPreset());
     inputField.value = "503 250 443 1";
     syncRulesFormFromRaw();
+    lastBenchResult = null;
     if (tabBenchBtn) tabBenchBtn.click();
-    runTowerBenchmark();
+    else runTowerBenchmark();
   } else if (step === 4) {
     presetSelect.value = "discount";
     applyPresetDefaults(getCurrentPreset());
@@ -3816,7 +4038,10 @@ for (let i = 0; i < miToItems.length; i += 1) {
   if (!item) continue;
   item.addEventListener("click", () => {
     const val = item.getAttribute("data-timeout");
-    if (val !== null) timeoutInput.value = val;
+    if (val !== null) {
+      timeoutInput.value = val;
+      timeoutSetByLoopSnippet = false;
+    }
     closeAllMenus(false);
     syncMenuChecks();
   });
@@ -3834,7 +4059,12 @@ if (miDlWasmLink) miDlWasmLink.addEventListener("click", () => closeAllMenus(fal
 if (miDlWatLink) miDlWatLink.addEventListener("click", () => closeAllMenus(false));
 
 if (fuelInput) fuelInput.addEventListener("input", syncMenuChecks);
-if (timeoutInput) timeoutInput.addEventListener("input", syncMenuChecks);
+if (timeoutInput) {
+  timeoutInput.addEventListener("input", () => {
+    timeoutSetByLoopSnippet = false;
+    syncMenuChecks();
+  });
+}
 
 if (shareDismissBtn) {
   shareDismissBtn.addEventListener("click", () => {
@@ -4067,8 +4297,9 @@ if (compileCopyResBtn) {
 }
 if (compileBenchBtn) {
   compileBenchBtn.addEventListener("click", () => {
+    const hadResult = Boolean(lastBenchResult);
     if (tabBenchBtn) tabBenchBtn.click();
-    runTowerBenchmark();
+    if (hadResult || !tabBenchBtn) runTowerBenchmark();
   });
 }
 
