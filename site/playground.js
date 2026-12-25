@@ -235,6 +235,7 @@ const dlWasmLink = document.getElementById("pg-dl-wasm");
 const watMeta = document.getElementById("pg-wat-meta");
 const watPre = document.getElementById("pg-preview-wat");
 
+const lirPprintBtn = document.getElementById("pg-lir-pprint");
 const copyLirBtn = document.getElementById("pg-copy-lir");
 const lirPre = document.getElementById("pg-preview-lir");
 const copyAbiBtn = document.getElementById("pg-copy-abi");
@@ -433,6 +434,7 @@ const I18N = {
       tabWat: "Wasm のテキスト形式 (WAT) を確認・保存します。",
       tabCodegen: "遅延ロード Wasm で x86-64 / AArch64 / Portable C99 生成コードを表示します。",
       tabLir: "最適化後の中間表現 (LIR) を表示します。",
+      lirPprint: "LIR の整形表示 (pprint) と 1 行の生表示を切り替えます。",
       tabAbi: "C / JavaScript からの呼び出し例を表示します。",
       tabInfo: "サイズ・外部依存・公開関数の概要です。",
       tabBench: "汎用評価器と専用 Wasm のサイズ・速度を比較します。",
@@ -456,6 +458,8 @@ const I18N = {
     watFilterPlaceholder: "検索...",
     watShowFull: "全文",
     watShowWindow: "省略",
+    lirPprintOn: "pprint: ON",
+    lirPprintOff: "pprint: OFF",
     watMetaWindow: (shown, total) => `${shown.toLocaleString()} / ${total.toLocaleString()} 行 (省略表示)`,
     watMetaFunc: (start, end, total, label) => `${label} — Ln ${start}–${end} / ${total.toLocaleString()}`,
     watMetaFilter: (matched, shown, total, q) => `"${q}": ${matched.toLocaleString()} 件 (${shown.toLocaleString()} / ${total.toLocaleString()})`,
@@ -696,6 +700,7 @@ const I18N = {
       tabWat: "Inspect and download WAT text.",
       tabCodegen: "Preview x86-64 / AArch64 / Portable C99 output via lazy-loaded Wasm.",
       tabLir: "Inspect lowered IR (LIR).",
+      lirPprint: "Toggle between pretty-printed (pprint) and raw single-line LIR display.",
       tabAbi: "Show C / JavaScript host call examples.",
       tabInfo: "Summary of size, imports, and exports.",
       tabBench: "Compare generic evaluator vs specialized Wasm.",
@@ -719,6 +724,8 @@ const I18N = {
     watFilterPlaceholder: "Filter...",
     watShowFull: "Full",
     watShowWindow: "Window",
+    lirPprintOn: "pprint: ON",
+    lirPprintOff: "pprint: OFF",
     watMetaWindow: (shown, total) => `${shown.toLocaleString()} / ${total.toLocaleString()} lines (windowed)`,
     watMetaFunc: (start, end, total, label) => `${label} — Ln ${start}–${end} / ${total.toLocaleString()}`,
     watMetaFilter: (matched, shown, total, q) => `"${q}": ${matched.toLocaleString()} matches (${shown.toLocaleString()} / ${total.toLocaleString()})`,
@@ -815,6 +822,8 @@ let currentWatRelPath = "";
 let currentWatLines = [];
 let currentWatFuncs = [];
 let watShowFull = false;
+let currentLirRaw = "";
+let lirPprintEnabled = true;
 let currentAbiText = "";
 let liveWasmBlobUrl = null;
 let liveWatBlobUrl = null;
@@ -2149,6 +2158,248 @@ function updateMiniRulesEngineState(preset) {
   if (targetWat !== currentWatRelPath) loadWatPreview(targetWat);
 }
 
+/* --- LIR S-Expression Pretty-Printer (iterative, truncation-safe) --- */
+const LIR_BLOCK_HEADS = new Set([
+  "%lir-program", "%lir-functions", "%lir-function", "%lir-main",
+  "body", "strings", "data", "stackmaps", "weak-fns", "weak-data", "aliases", "top-asm",
+]);
+
+function tokenizeSexpr(src) {
+  const tokens = [];
+  const n = src.length;
+  let i = 0;
+  while (i < n) {
+    const ch = src[i];
+    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
+      i += 1;
+      continue;
+    }
+    if (ch === ";") {
+      let j = i;
+      while (j < n && src[j] !== "\n") j += 1;
+      tokens.push({ type: "comment", text: src.slice(i, j) });
+      i = j;
+      continue;
+    }
+    if (ch === "(" || ch === ")") {
+      tokens.push({ type: ch, text: ch });
+      i += 1;
+      continue;
+    }
+    if (ch === "\"") {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === "\\" && j + 1 < n) { j += 2; continue; }
+        if (src[j] === "\"") { j += 1; break; }
+        j += 1;
+      }
+      tokens.push({ type: "atom", text: src.slice(i, j) });
+      i = j;
+      continue;
+    }
+    if (ch === "#" && i + 1 < n && src[i + 1] === "\\") {
+      let j = i + 2;
+      if (j < n) {
+        j += 1;
+        while (j < n && !/[\s()"';]/.test(src[j])) j += 1;
+      }
+      tokens.push({ type: "atom", text: src.slice(i, j) });
+      i = j;
+      continue;
+    }
+    let j = i;
+    while (j < n && !/[\s()"';]/.test(src[j])) j += 1;
+    tokens.push({ type: "atom", text: src.slice(i, j) });
+    i = j;
+  }
+  return tokens;
+}
+
+function parseSexprNodes(src) {
+  const tokens = tokenizeSexpr(src);
+  const roots = [];
+  const stack = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    if (tok.type === "(") {
+      const node = { type: "list", items: [], closed: false, flatLen: 2, hasBlock: false, hasComment: false };
+      if (stack.length > 0) stack[stack.length - 1].items.push(node);
+      else roots.push(node);
+      stack.push(node);
+    } else if (tok.type === ")") {
+      if (stack.length > 0) {
+        const done = stack.pop();
+        done.closed = true;
+        let len = 2;
+        let hasBlock = false;
+        let hasComment = false;
+        const first = done.items[0];
+        if (first && first.type === "atom" && LIR_BLOCK_HEADS.has(first.text)) hasBlock = true;
+        for (let k = 0; k < done.items.length; k += 1) {
+          const it = done.items[k];
+          if (k > 0) len += 1;
+          if (it.type === "list") {
+            len += it.flatLen;
+            if (it.hasBlock) hasBlock = true;
+            if (it.hasComment) hasComment = true;
+          } else if (it.type === "comment") {
+            hasComment = true;
+            len += it.text.length;
+          } else {
+            len += it.text.length;
+          }
+        }
+        done.flatLen = len;
+        done.hasBlock = hasBlock;
+        done.hasComment = hasComment;
+      }
+    } else {
+      const leaf = { type: tok.type, text: tok.text };
+      if (stack.length > 0) stack[stack.length - 1].items.push(leaf);
+      else roots.push(leaf);
+    }
+  }
+  while (stack.length > 0) {
+    const open = stack.pop();
+    open.closed = false;
+    open.hasBlock = true;
+  }
+  return roots;
+}
+
+function formatNodeInline(root) {
+  const out = [];
+  const work = [{ node: root, kind: "emit" }];
+  while (work.length > 0) {
+    const cur = work.pop();
+    if (cur.kind === "text") {
+      out.push(cur.text);
+      continue;
+    }
+    const node = cur.node;
+    if (node.type !== "list") {
+      out.push(node.text);
+      continue;
+    }
+    if (node.closed) work.push({ kind: "text", text: ")" });
+    for (let i = node.items.length - 1; i >= 0; i -= 1) {
+      work.push({ node: node.items[i], kind: "emit" });
+      if (i > 0) work.push({ kind: "text", text: " " });
+    }
+    out.push("(");
+  }
+  return out.join("");
+}
+
+function formatLirSexpr(sexprText) {
+  const roots = parseSexprNodes(sexprText);
+  const lines = [];
+  const pushIndent = (depth) => "  ".repeat(depth);
+
+  for (let r = 0; r < roots.length; r += 1) {
+    const root = roots[r];
+    if (root.type !== "list") {
+      lines.push(root.text);
+      continue;
+    }
+    const work = [{ kind: "node", node: root, depth: 0 }];
+    while (work.length > 0) {
+      const cur = work.pop();
+      if (cur.kind === "raw") {
+        lines.push(cur.text);
+        continue;
+      }
+      const node = cur.node;
+      const depth = cur.depth;
+      const pad = pushIndent(depth);
+      if (node.type !== "list") {
+        lines.push(pad + node.text);
+        continue;
+      }
+      if (node.items.length === 0) {
+        lines.push(pad + (node.closed ? "()" : "("));
+        continue;
+      }
+      const first = node.items[0];
+      const head = first.type === "atom" ? first.text : "";
+      const isShortLeaf = node.closed && !node.hasBlock && !node.hasComment && node.flatLen <= 100;
+      const isEmptyClause =
+        node.closed &&
+        (head === "strings" || head === "data" || head === "stackmaps" || head === "weak-fns" || head === "weak-data" || head === "aliases" || head === "top-asm") &&
+        node.items.length === 2 &&
+        node.items[1].type === "list" &&
+        node.items[1].items.length === 0;
+      if (isShortLeaf || isEmptyClause) {
+        lines.push(pad + formatNodeInline(node));
+        continue;
+      }
+      const isHeaderPair = head === "%lir-function" && node.items.length >= 2 && node.items[1].type === "atom";
+      if (isHeaderPair) {
+        lines.push(`${pad}(${head} ${node.items[1].text}`);
+        if (node.closed) work.push({ kind: "raw", text: `${pad})` });
+        for (let i = node.items.length - 1; i >= 2; i -= 1) {
+          work.push({ kind: "node", node: node.items[i], depth: depth + 1 });
+        }
+        continue;
+      }
+      if (first.type === "atom" && (LIR_BLOCK_HEADS.has(head) || !node.closed)) {
+        lines.push(`${pad}(${head}`);
+        if (node.closed) work.push({ kind: "raw", text: `${pad})` });
+        for (let i = node.items.length - 1; i >= 1; i -= 1) {
+          work.push({ kind: "node", node: node.items[i], depth: depth + 1 });
+        }
+        continue;
+      }
+      lines.push(`${pad}(`);
+      if (node.closed) work.push({ kind: "raw", text: `${pad})` });
+      for (let i = node.items.length - 1; i >= 0; i -= 1) {
+        work.push({ kind: "node", node: node.items[i], depth: depth + 1 });
+      }
+    }
+  }
+  return lines.join("\n");
+}
+
+function formatLirPretty(rawText) {
+  const src = String(rawText || "");
+  if (!src) return "";
+  const marker = "=== Lowered LIR ===\n";
+  const markerIdx = src.indexOf(marker);
+  if (markerIdx >= 0) {
+    const prefix = src.slice(0, markerIdx + marker.length);
+    const suffix = src.slice(markerIdx + marker.length);
+    return prefix + formatLirPretty(suffix);
+  }
+  const lines = src.split("\n");
+  let startLine = 0;
+  while (startLine < lines.length) {
+    const trimmed = lines[startLine].trim();
+    if (trimmed === "" || trimmed.startsWith(";")) startLine += 1;
+    else break;
+  }
+  const header = startLine > 0 ? `${lines.slice(0, startLine).join("\n")}\n` : "";
+  const body = lines.slice(startLine).join("\n");
+  const trimmedBody = body.trimStart();
+  if (!trimmedBody.startsWith("(%lir-program") && !(trimmedBody.startsWith("(") && trimmedBody.includes("%lir-"))) {
+    return src;
+  }
+  return header + formatLirSexpr(body);
+}
+
+function renderLirView() {
+  if (!lirPre) return;
+  lirPre.textContent = lirPprintEnabled ? formatLirPretty(currentLirRaw) : currentLirRaw;
+  if (lirPprintBtn) {
+    lirPprintBtn.setAttribute("aria-pressed", String(lirPprintEnabled));
+    lirPprintBtn.textContent = lirPprintEnabled ? t().lirPprintOn : t().lirPprintOff;
+  }
+}
+
+function setLirContent(rawText) {
+  currentLirRaw = String(rawText || "");
+  renderLirView();
+}
+
 /* --- WAT & Artifact Inspector --- */
 function parseWatFunctions(lines) {
   const funcs = [];
@@ -2339,7 +2590,7 @@ async function loadPresetPreviews(preset) {
     : preset.wat;
   watFuncSelect.value = "";
   watFilterInput.value = "";
-  lirPre.textContent = "Loading IR preview...";
+  setLirContent("Loading IR preview...");
   abiPre.textContent = "Loading C / JS preview...";
 
   const irPath = preset.residual || preset.lir;
@@ -2348,16 +2599,16 @@ async function loadPresetPreviews(preset) {
       const clipped = txt.length > 40000
         ? `${txt.slice(0, 40000)}\n\n... (truncated at 40000 chars of ${txt.length} total)`
         : txt;
-      lirPre.textContent = preset.grammarText
+      setLirContent(preset.grammarText
         ? `=== PEG Grammar (rules.peg) ===\n${preset.grammarText}\n\n=== Residual Scheme ===\n${clipped}`
-        : clipped;
+        : clipped);
     }).catch((err) => {
-      lirPre.textContent = err instanceof Error ? err.message : String(err);
+      setLirContent(err instanceof Error ? err.message : String(err));
     })
     : Promise.resolve().then(() => {
-      lirPre.textContent = preset.id === "c99"
+      setLirContent(preset.id === "c99"
         ? (getLang() === "en" ? "Click Run to inspect lowered C99 LIR." : "「実行」を押すと生成された C99 LIR を表示します。")
-        : (getLang() === "en" ? "No pre-generated LIR preview for this preset." : "このプリセットには事前生成 LIR プレビューはありません。");
+        : (getLang() === "en" ? "No pre-generated LIR preview for this preset." : "このプリセットには事前生成 LIR プレビューはありません。"));
     });
 
   await Promise.all([
@@ -2635,7 +2886,7 @@ function renderResponse(msg) {
     }
   }
   if (typeof msg.lir === "string" && msg.lir.length > 0 && lirPre) {
-    lirPre.textContent = msg.lir;
+    setLirContent(msg.lir);
   }
   renderVerdictBanner(msg.verdict || null);
   renderBoundsTable(msg.checks || null);
@@ -2788,9 +3039,9 @@ function syncLiveCompileArtifacts(msg, preset, ruleSource) {
     const header = isCogen
       ? `=== Specialization Summary ===\nSpecialized fields (${keptFields.length}): ${keptText}\nEliminated fields (${elimFields.length}): ${elimText}\n\n`
       : "";
-    lirPre.textContent = `${header}=== Residual Scheme ===\n${msg.residual}\n\n=== Lowered LIR ===\n${lirBody}`;
+    setLirContent(`${header}=== Residual Scheme ===\n${msg.residual}\n\n=== Lowered LIR ===\n${lirBody}`);
   } else {
-    lirPre.textContent = lirBody;
+    setLirContent(lirBody);
   }
 
   setLiveDownloadLinks(msg.wasmBase64, msg.wat, isCogen ? "mini_rules_live" : "compiled");
@@ -3386,6 +3637,10 @@ function renderLocalizedUI() {
   if (codegenToggleFullBtn) codegenToggleFullBtn.textContent = codegenShowFull ? dict.watShowWindow : dict.watShowFull;
   if (dlCodegenLink && !dlCodegenLink.hidden) {
     dlCodegenLink.textContent = dict.codegenDlLabel(currentCodegenTarget === "c" ? ".c" : ".s");
+  }
+  if (lirPprintBtn) {
+    lirPprintBtn.setAttribute("aria-pressed", String(lirPprintEnabled));
+    lirPprintBtn.textContent = lirPprintEnabled ? dict.lirPprintOn : dict.lirPprintOff;
   }
   copyLirBtn.textContent = dict.copy;
   copyAbiBtn.textContent = dict.copy;
@@ -4364,6 +4619,12 @@ if (codegenToggleFullBtn) {
   });
 }
 if (copyCodegenBtn) copyCodegenBtn.addEventListener("click", () => copyToClipboard(currentCodegenLines.join("\n"), copyCodegenBtn));
+if (lirPprintBtn) {
+  lirPprintBtn.addEventListener("click", () => {
+    lirPprintEnabled = !lirPprintEnabled;
+    renderLirView();
+  });
+}
 copyLirBtn.addEventListener("click", () => copyToClipboard(lirPre.textContent, copyLirBtn));
 copyAbiBtn.addEventListener("click", () => copyToClipboard(currentAbiText, copyAbiBtn));
 copyCliBtn.addEventListener("click", () => copyToClipboard(cliCodeEl.textContent, copyCliBtn));

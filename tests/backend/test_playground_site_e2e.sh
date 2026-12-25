@@ -1012,6 +1012,44 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.equal(previewApi.buildPreviewSrcdoc({ headers: [{ name: "Content-Type", value: "text/html; charset=utf-8" }], body: htmlBody }), htmlBody);
   console.log(`  [PASS] #1248 preview visibility, srcdoc escaping & compact layout (frame=${frameHeightMatch[1]}px)`);
 }
+
+// 11. Issue #1249: LIR pprint default-ON toggle & iterative formatter
+{
+  assert.ok(htmlSrc.includes("id=\"pg-lir-pprint\""), "playground.html must include #pg-lir-pprint toggle");
+  assert.ok(/id="pg-lir-pprint"[^>]*aria-pressed="true"/.test(htmlSrc), "#pg-lir-pprint must default to aria-pressed=\"true\"");
+  assert.ok(/id="pg-lir-pprint"[^>]*data-tip-key="lirPprint"/.test(htmlSrc), "#pg-lir-pprint must bind data-tip-key=\"lirPprint\"");
+
+  const ppBlockMatch = pgSrc.match(/const LIR_BLOCK_HEADS = new Set\([\s\S]*?function formatLirPretty\(rawText\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(ppBlockMatch, "formatLirPretty block must exist in playground.js");
+  const { formatLirPretty } = new Function(`${ppBlockMatch[0]}; return { formatLirPretty };`)();
+
+  const dcLirRaw = fs.readFileSync("site/playground-assets/discount_rules.lir.txt", "utf8");
+  const dcPretty = formatLirPretty(dcLirRaw);
+  assert.ok(dcPretty.split("\n").length > 20, "single-line discount_rules.lir.txt must expand to many lines");
+  assert.ok(dcPretty.includes("(%lir-program\n"), "pretty LIR must start (%lir-program block");
+  assert.ok(dcPretty.includes("  (%lir-functions\n"), "pretty LIR must indent (%lir-functions");
+  assert.ok(dcPretty.includes("    (%lir-function "), "pretty LIR must indent (%lir-function");
+  assert.ok(dcPretty.includes("      (body\n"), "pretty LIR must indent (body");
+  assert.ok(dcPretty.includes("        (%label "), "pretty LIR must indent body instructions");
+
+  const vmLirRaw = fs.readFileSync("site/playground-assets/proteus-vm.lir.txt", "utf8");
+  const vmPretty = formatLirPretty(vmLirRaw);
+  assert.ok(vmPretty.startsWith(";; Representative LIR preview"), "leading comment lines must be preserved");
+  assert.ok(vmPretty.includes("\n(%lir-program\n"), "proteus-vm.lir.txt must pretty-print after comments");
+
+  const truncated = dcLirRaw.slice(0, 600);
+  const truncPretty = formatLirPretty(truncated);
+  assert.ok(truncPretty.includes("(%lir-program\n"), "truncated LIR must format without throwing");
+
+  const mixed = `=== Residual Scheme ===\n(define (f x) x)\n\n=== Lowered LIR ===\n${dcLirRaw}`;
+  const mixedPretty = formatLirPretty(mixed);
+  assert.ok(mixedPretty.startsWith("=== Residual Scheme ===\n(define (f x) x)\n\n=== Lowered LIR ===\n(%lir-program\n"), "mixed prefix must stay intact while LIR is pretty-printed");
+
+  assert.equal(formatLirPretty("Loading IR preview..."), "Loading IR preview...", "non-LIR text must remain unchanged");
+  assert.ok(pgSrc.includes("let lirPprintEnabled = true;"), "lirPprintEnabled must default to true");
+  assert.ok(pgSrc.includes("lirPprintEnabled ? formatLirPretty(currentLirRaw) : currentLirRaw"), "raw toggle must return unmodified currentLirRaw");
+  console.log(`  [PASS] #1249 LIR pprint default-ON toggle (dc=${dcPretty.split("\n").length} lines, vm=${vmPretty.split("\n").length} lines, truncated & mixed OK)`);
+}
 '
 
 echo "=== [4/4] Local 127.0.0.1 HTTP smoke test ==="

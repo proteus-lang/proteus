@@ -1831,8 +1831,16 @@ body.pg-workbench .main-nav a[aria-current="page"] {
 .pg-panel-bar {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 8px;
   flex-shrink: 0;
+}
+
+.pg-toggle-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .pg-preview-pre {
