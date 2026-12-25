@@ -1567,13 +1567,88 @@ function handleSwVirtualHttp(event) {
   });
 }
 
+const PREVIEW_MAX_BYTES = 65536;
+
+function escapeHtmlText(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getHttpHeaderValue(headers, name) {
+  if (!Array.isArray(headers) || !name) return "";
+  const lower = name.toLowerCase();
+  for (let i = 0; i < headers.length; i += 1) {
+    const h = headers[i];
+    if (h && typeof h.name === "string" && h.name.trim().toLowerCase() === lower) {
+      return typeof h.value === "string" ? h.value : String(h.value || "");
+    }
+  }
+  return "";
+}
+
+function isHtmlHttpResponse(parsed) {
+  if (!parsed || typeof parsed !== "object") return false;
+  const ct = getHttpHeaderValue(parsed.headers, "content-type");
+  if (/\b(?:text\/html|application\/xhtml\+xml)\b/i.test(ct)) return true;
+  if (!ct && typeof parsed.body === "string") {
+    return /^(?:<!doctype\s+html\b|<html\b)/i.test(parsed.body.trim());
+  }
+  return false;
+}
+
+function buildPreviewSrcdoc(parsed) {
+  const rawBody = parsed && typeof parsed.body === "string" ? parsed.body : "";
+  const body = rawBody.length > PREVIEW_MAX_BYTES ? rawBody.slice(0, PREVIEW_MAX_BYTES) : rawBody;
+  if (isHtmlHttpResponse(parsed)) {
+    return body;
+  }
+  const fallback = body || (parsed && parsed.statusLine) || "";
+  return `<!doctype html><html><body><pre>${escapeHtmlText(fallback)}</pre></body></html>`;
+}
+
+function syncNetProtoUi() {
+  if (!netProtoEl) return;
+  const isRaw = netProtoEl.value === "raw";
+  if (netMethodWrap) netMethodWrap.hidden = isRaw;
+  if (netPathWrap) netPathWrap.hidden = isRaw;
+  if (inputNetWrap) inputNetWrap.setAttribute("data-proto", isRaw ? "raw" : "http");
+}
+
+function clearNetPreview() {
+  if (netPreviewWrap) netPreviewWrap.hidden = true;
+  if (netPreviewFrameEl) {
+    netPreviewFrameEl.removeAttribute("src");
+    netPreviewFrameEl.srcdoc = "";
+    netPreviewFrameEl.hidden = true;
+  }
+  if (netPreviewStatusEl) netPreviewStatusEl.textContent = "";
+}
+
+function renderNetPreviewDocument(rawPath, parsed) {
+  if (!netPreviewFrameEl || !netPreviewUrlEl) return;
+  const clean = (rawPath || "/").trim();
+  const norm = clean.startsWith("/") ? clean : `/${clean}`;
+  netPreviewUrlEl.value = norm;
+  netPreviewFrameEl.removeAttribute("src");
+  netPreviewFrameEl.srcdoc = buildPreviewSrcdoc(parsed);
+  netPreviewFrameEl.hidden = false;
+  if (netPreviewStatusEl) {
+    const statusText = parsed && parsed.statusLine ? parsed.statusLine : "200 OK";
+    netPreviewStatusEl.textContent = `${statusText} · sandbox`;
+  }
+}
+
 function updateNetPreviewFallbackText() {
   if (!netPreviewStatusEl) return;
   const isEn = getLang() === "en";
   if (swReady) {
-    netPreviewStatusEl.textContent = isEn ? "SW active (sandbox)" : "SW 有効 (sandbox)";
+    netPreviewStatusEl.textContent = isEn ? "Sandbox srcdoc ready" : "sandbox srcdoc 準備完了";
   } else {
-    netPreviewStatusEl.textContent = isEn ? "Fallback: wire trace only (SW unavailable)" : "フォールバック: ワイヤトレースのみ (SW 非対応)";
+    netPreviewStatusEl.textContent = isEn ? "Sandbox srcdoc" : "sandbox srcdoc";
   }
 }
 
@@ -1594,6 +1669,7 @@ function ensureNetServiceWorker() {
     return;
   }
   swInitAttempted = true;
+  ensureSwWorker();
   if (!("serviceWorker" in navigator) || !window.isSecureContext) {
     swReady = false;
     updateNetPreviewFallbackText();
@@ -1610,18 +1686,7 @@ function ensureNetServiceWorker() {
         updateNetPreviewFallbackText();
         return;
       }
-      if (navigator.serviceWorker.controller) {
-        markSwReadyAndFlush();
-        return;
-      }
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        markSwReadyAndFlush();
-      };
-      navigator.serviceWorker.addEventListener("controllerchange", finish, { once: true });
-      window.setTimeout(finish, 1200);
+      markSwReadyAndFlush();
     },
     () => {
       swReady = false;
@@ -1633,17 +1698,44 @@ function ensureNetServiceWorker() {
 function loadNetPreviewFrame(rawPath) {
   if (!netPreviewFrameEl || !netPreviewUrlEl) return;
   const clean = (rawPath || "/").trim();
-  const rel = clean.startsWith("/") ? clean.slice(1) : clean;
-  netPreviewUrlEl.value = `/${rel}`;
-  if (swReady) {
-    pendingNetPreviewPath = "";
-    netPreviewFrameEl.hidden = false;
-    netPreviewFrameEl.setAttribute("src", `./__virtual-http__/${rel}`);
-  } else {
-    pendingNetPreviewPath = `/${rel}`;
-    netPreviewFrameEl.hidden = true;
+  const norm = clean.startsWith("/") ? clean : `/${clean}`;
+  netPreviewUrlEl.value = norm;
+  pendingNetPreviewPath = "";
+  const reqId = nextReqId;
+  nextReqId += 1;
+  const fuel = Math.max(0, parseInt(fuelInput.value, 10) || 500000);
+  const w = ensureSwWorker();
+  if (netPreviewStatusEl) {
+    netPreviewStatusEl.textContent = getLang() === "en" ? "Loading..." : "読込中...";
   }
-  updateNetPreviewFallbackText();
+  const timer = window.setTimeout(() => {
+    if (swPending.has(reqId)) {
+      swPending.delete(reqId);
+      renderNetPreviewDocument(norm, { statusLine: "504 Gateway Timeout", headers: [], body: "Virtual HTTP preview timed out." });
+    }
+  }, 14000);
+  swPending.set(reqId, (reply) => {
+    window.clearTimeout(timer);
+    if (!reply || !reply.ok || !Array.isArray(reply.exchanges) || reply.exchanges.length === 0) {
+      renderNetPreviewDocument(norm, {
+        statusLine: "502 Bad Gateway",
+        headers: [],
+        body: (reply && reply.error) ? reply.error : "Bad Gateway",
+      });
+      return;
+    }
+    const ex = reply.exchanges[0];
+    renderNetPreviewDocument(norm, ex.parsed || { statusLine: "200 OK", headers: [], body: ex.resText || "" });
+  });
+  w.postMessage({
+    id: reqId,
+    type: "sw-http",
+    source: sourceArea.value,
+    netMethod: "GET",
+    netPath: norm,
+    netBody: "",
+    fuelLimit: fuel,
+  });
 }
 
 function spawnWorker() {
@@ -2563,22 +2655,30 @@ function renderResponse(msg) {
       }
       netWirePre.textContent = `>>> REQUEST (${ex.reqText.length} B)\n${ex.reqText}\n\n<<< RESPONSE (${ex.resText.length} B)\n${ex.resText}`;
       if (netPreviewWrap) {
-        if (msg.netProto === "http" && !msg.isRawOverride) {
+        const curPreset = getCurrentPreset();
+        const showHtmlPreview = Boolean(
+          curPreset &&
+          curPreset.id === "net" &&
+          msg.netProto === "http" &&
+          !msg.isRawOverride &&
+          isHtmlHttpResponse(ex.parsed)
+        );
+        if (showHtmlPreview) {
           netPreviewWrap.hidden = false;
           if (netPreviewLabelEl) {
-            netPreviewLabelEl.textContent = getLang() === "en" ? "Live Preview (SW)" : "ライブプレビュー (SW)";
+            netPreviewLabelEl.textContent = getLang() === "en" ? "Live Preview" : "ライブプレビュー";
           }
           if (netPreviewReloadBtn) {
             netPreviewReloadBtn.textContent = getLang() === "en" ? "Reload" : "再読込";
           }
-          loadNetPreviewFrame(netPathEl ? netPathEl.value : "/");
+          renderNetPreviewDocument(netPathEl ? netPathEl.value : "/", ex.parsed);
         } else {
-          netPreviewWrap.hidden = true;
+          clearNetPreview();
         }
       }
     } else {
       netResultWrap.hidden = true;
-      if (netPreviewWrap) netPreviewWrap.hidden = true;
+      clearNetPreview();
       netWirePre.textContent = "";
       netStatusBadgeEl.hidden = true;
     }
@@ -2733,6 +2833,7 @@ function syncLiveCompileArtifacts(msg, preset, ruleSource) {
 }
 
 function renderCompileResponse(msg) {
+  clearNetPreview();
   const preset = getCurrentPreset();
   badgeElapsed.textContent = `${msg.compileMs + msg.runMs} ms`;
   setMetrics(
@@ -3344,7 +3445,7 @@ function applyPresetDefaults(preset) {
   inputDiscountWrap.hidden = preset.id !== "discount";
   if (inputNetWrap) inputNetWrap.hidden = preset.id !== "net";
   if (netResultWrap) netResultWrap.hidden = true;
-  if (netPreviewWrap) netPreviewWrap.hidden = true;
+  clearNetPreview();
   if (preset.id === "net") {
     if (netProtoEl) netProtoEl.value = "http";
     if (netMethodEl) netMethodEl.value = "GET";
@@ -3352,11 +3453,7 @@ function applyPresetDefaults(preset) {
     if (netBodyEl) netBodyEl.value = "";
     ensureNetServiceWorker();
   }
-  if (netProtoEl && netMethodWrap && netPathWrap) {
-    const isRaw = netProtoEl.value === "raw";
-    netMethodWrap.hidden = isRaw;
-    netPathWrap.hidden = isRaw;
-  }
+  syncNetProtoUi();
   if (inputDockEl) inputDockEl.hidden = preset.id === "scheme" || preset.id === "c99";
   if (rawInputWrap) {
     rawInputWrap.hidden = preset.id === "scheme" || preset.id === "net" || preset.id === "c99";
@@ -3727,7 +3824,7 @@ function applySnippet(kind) {
         '      (http-route \'GET "/page"',
         "        (lambda (req)",
         '          (http-response 200 "text/html; charset=utf-8"',
-        '            "<!doctype html><html><body style=\\"font-family:sans-serif;padding:16px\\"><h3>Proteus Virtual HTTP</h3><p>Served from Wasm32 via Service Worker.</p></body></html>")))',
+        '            "<!doctype html><html><body><h3>Proteus Virtual HTTP</h3><p>Served from Proteus Wasm32 Virtual HTTP.</p></body></html>")))',
         '      (http-route \'GET "/"',
         "        (lambda (req)",
         '          (http-text 200 "Visit /page for HTML preview.\\n"))))))',
@@ -3758,11 +3855,7 @@ function applySnippet(kind) {
       if (netProtoEl) netProtoEl.value = "raw";
       if (netBodyEl) netBodyEl.value = "PING-PROTEUS-TCP\n";
     }
-    if (netProtoEl && netMethodWrap && netPathWrap) {
-      const isRaw = netProtoEl.value === "raw";
-      netMethodWrap.hidden = isRaw;
-      netPathWrap.hidden = isRaw;
-    }
+    syncNetProtoUi();
     fuelInput.value = "500000";
   } else if (preset.id === "c99") {
     if (kind === "c99-hello") {
@@ -4125,11 +4218,7 @@ if (recoverFuelBtn) {
 }
 
 if (netProtoEl) {
-  netProtoEl.addEventListener("change", () => {
-    const isRaw = netProtoEl.value === "raw";
-    if (netMethodWrap) netMethodWrap.hidden = isRaw;
-    if (netPathWrap) netPathWrap.hidden = isRaw;
-  });
+  netProtoEl.addEventListener("change", syncNetProtoUi);
 }
 
 if (netPreviewReloadBtn) {

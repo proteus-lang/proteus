@@ -817,7 +817,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
       const fn = new Function(
         "getCurrentPreset", "sourceArea", "inputField", "fuelInput", "timeoutInput",
         "modeLabel", "netProtoEl", "netMethodEl", "netPathEl", "netBodyEl",
-        "netMethodWrap", "netPathWrap", "t",
+        "netMethodWrap", "netPathWrap", "syncNetProtoUi", "t",
         "clearLiveCogenState", "syncRulesFormFromRaw", "updateMiniRulesEngineState",
         "syncDiscountFormFromRaw", "updateContextLabel", "syncMenuChecks",
         "updateLineNumbers", "updateCursorAndParens", "runCurrent",
@@ -825,7 +825,11 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
       )(
         () => preset, sourceArea, inputField, fuelInput, timeoutInput,
         modeLabel, netProtoEl, netMethodEl, netPathEl, netBodyEl,
-        netMethodWrap, netPathWrap, () => I18N.en,
+        netMethodWrap, netPathWrap, () => {
+          const isRaw = netProtoEl.value === "raw";
+          netMethodWrap.hidden = isRaw;
+          netPathWrap.hidden = isRaw;
+        }, () => I18N.en,
         () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}
       );
       fn(item.id);
@@ -971,6 +975,42 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
     }
   }
   console.log(`  [PASS] #1247 full matrix: ${runChecked}/32 runs, ${compPass}/20 live compiles, ${cgPass}/15 C99 codegen previews, UI guards`);
+}
+
+// 10. Issue #1248: [hidden] overrides, compact #pg-input-net grid & srcdoc Live Preview guards
+{
+  const cssSrc = fs.readFileSync("site/styles.css", "utf8");
+  assert.ok(/body\.pg-workbench\s+\[hidden\]\s*\{[^}]*display:\s*none\s*!important/.test(cssSrc), "body.pg-workbench [hidden] must enforce display: none !important");
+  assert.ok(/\.pg-net-preview-wrap\[hidden\]\s*\{[^}]*display:\s*none/.test(cssSrc), ".pg-net-preview-wrap[hidden] must hide preview wrap");
+  assert.ok(/\.pg-field\[hidden\]\s*\{[^}]*display:\s*none/.test(cssSrc), ".pg-field[hidden] must hide fields");
+  assert.ok(/#pg-input-net\s+\.pg-field-grid\s*\{/.test(cssSrc), "#pg-input-net .pg-field-grid must be defined for single-row layout");
+  assert.ok(/#pg-input-net\[data-proto="raw"\]\s+\.pg-field-grid\s*\{/.test(cssSrc), "#pg-input-net[data-proto=\"raw\"] .pg-field-grid must be defined");
+  const frameHeightMatch = cssSrc.match(/\.pg-net-preview-frame\s*\{[^}]*height:\s*(\d+)px/);
+  assert.ok(frameHeightMatch && Number(frameHeightMatch[1]) <= 160, ".pg-net-preview-frame height must be compact (<= 160px)");
+
+  assert.ok(pgSrc.includes("netPreviewFrameEl.srcdoc"), "playground.js must render preview via srcdoc (avoiding opaque-origin SW bypass 404)");
+  assert.ok(!pgSrc.includes("./__virtual-http__/"), "playground.js must not navigate sandbox=\"\" iframe to ./__virtual-http__/");
+
+  const escMatch = pgSrc.match(/function escapeHtmlText\(str\)\s*\{[\s\S]*?\n\}/);
+  const hdrMatch = pgSrc.match(/function getHttpHeaderValue\(headers, name\)\s*\{[\s\S]*?\n\}/);
+  const isHtmlMatch = pgSrc.match(/function isHtmlHttpResponse\(parsed\)\s*\{[\s\S]*?\n\}/);
+  const srcdocMatch = pgSrc.match(/function buildPreviewSrcdoc\(parsed\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(escMatch && hdrMatch && isHtmlMatch && srcdocMatch, "srcdoc preview helpers must exist in playground.js");
+  const previewApi = new Function(
+    "PREVIEW_MAX_BYTES",
+    `${escMatch[0]}\n${hdrMatch[0]}\n${isHtmlMatch[0]}\n${srcdocMatch[0]}\nreturn { isHtmlHttpResponse, buildPreviewSrcdoc };`
+  )(65536);
+
+  assert.equal(previewApi.isHtmlHttpResponse({ headers: [{ name: "Content-Type", value: "text/html; charset=utf-8" }], body: "<p>hi</p>" }), true);
+  assert.equal(previewApi.isHtmlHttpResponse({ headers: [{ name: "Content-Type", value: "application/json" }], body: "{}" }), false);
+  assert.equal(previewApi.isHtmlHttpResponse({ headers: [{ name: "Content-Type", value: "text/plain" }], body: "OK" }), false);
+  assert.equal(previewApi.isHtmlHttpResponse({ headers: [], body: "<!doctype html><html></html>" }), true);
+
+  const escapedDoc = previewApi.buildPreviewSrcdoc({ headers: [{ name: "Content-Type", value: "text/plain" }], body: "<script>alert(1)</script>" });
+  assert.ok(escapedDoc.includes("&lt;script&gt;alert(1)&lt;/script&gt;") && !escapedDoc.includes("<script>"), "non-HTML preview must escape script tags");
+  const htmlBody = "<!doctype html><html><body><h3>Proteus Virtual HTTP</h3></body></html>";
+  assert.equal(previewApi.buildPreviewSrcdoc({ headers: [{ name: "Content-Type", value: "text/html; charset=utf-8" }], body: htmlBody }), htmlBody);
+  console.log(`  [PASS] #1248 preview visibility, srcdoc escaping & compact layout (frame=${frameHeightMatch[1]}px)`);
 }
 '
 
