@@ -946,6 +946,12 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
       const out = h.getStdout();
       if (s.id === "c99-bounds-trap" || s.id === "c99-fuel-loop") {
         assert.ok(out.startsWith("TRAP\n"), `c99/${s.id} expected TRAP, got ${out.slice(0, 80)}`);
+        if (s.id === "c99-bounds-trap") {
+          assert.ok(out.startsWith("TRAP\nuse-after-free\x1f"), `c99-bounds-trap expected use-after-free, got ${out.slice(0, 80)}`);
+          const parts = out.slice(5).split("\x1f");
+          assert.ok((parts[4] || "").includes("Allocated p: *p = 42"), `c99-bounds-trap missing alloc stdout: ${parts[4]}`);
+          assert.ok((parts[4] || "").includes("Freed p; attempting use-after-free read..."), `c99-bounds-trap missing free stdout: ${parts[4]}`);
+        }
       } else {
         assert.ok(out.startsWith("OK\n"), `c99/${s.id} expected OK, got ${out.slice(0, 80)}`);
       }
@@ -1117,6 +1123,30 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.ok(apdMatch && apdMatch[1].includes("syncCompileAvailability();"), "applyPresetDefaults must sync both compileBtn and miCompile via syncCompileAvailability()");
   assert.ok(pgSrc.includes("compileBtn.setAttribute(\"data-vm-only-lib\""), "compileBtn must track vm-only library tooltip state");
   console.log("  [PASS] #1261 AOT import allowlist scanner, compile-ready 2-phase worker, timeout separation & UI sync SSOT");
+
+  // 13. Issue #1266: structured C99 Shadow Memory safety trap classification & amber UX
+  assert.ok(wkSrc.includes("trap: {") && wkSrc.includes("type: trapType") && wkSrc.includes("message: trapMsg"), "worker must emit structured trap metadata");
+  const trapStart = pgSrc.indexOf("const C99_SAFETY_TRAP_TYPES =");
+  const trapEnd = pgSrc.indexOf("\n/* --- Responses --- */");
+  assert.ok(trapStart > 0 && trapEnd > trapStart, "missing C99_SAFETY_TRAP_TYPES / isC99SafetyTrap in playground.js");
+  const isC99SafetyTrap = vm.runInNewContext(`${pgSrc.slice(trapStart, trapEnd)}\nisC99SafetyTrap;`);
+  for (const tt of ["use-after-free", "heap-out-of-bounds", "out-of-bounds", "double-free", "invalid-jmp-buf"]) {
+    assert.equal(isC99SafetyTrap({ ok: false, trap: { type: tt } }), true, `expected trap=true for ${tt}`);
+  }
+  assert.equal(isC99SafetyTrap({ ok: false, trap: { type: "out-of-fuel" } }), false, "out-of-fuel must remain error");
+  assert.equal(isC99SafetyTrap({ ok: false, trap: { type: "unknown-trap" } }), false, "unknown trap must fail-closed to error");
+  assert.equal(isC99SafetyTrap({ ok: false }), false, "compile error without trap must remain error");
+  assert.equal(isC99SafetyTrap({ ok: true, trap: { type: "use-after-free" } }), false, "ok=true must not trigger trap");
+  assert.ok(typeof I18N.ja.safetyTrapStatus === "string" && I18N.ja.safetyTrapStatus.length > 0);
+  assert.ok(typeof I18N.en.safetyTrapStatus === "string" && I18N.en.safetyTrapStatus.length > 0);
+  const sampleTrap = { type: "use-after-free", message: "Heap use-after-free read", pc: "(main . 11)", steps: "14" };
+  assert.ok(I18N.ja.safetyTrapResult(sampleTrap).includes("use-after-free") && I18N.ja.safetyTrapResult(sampleTrap).includes("Shadow Memory"));
+  assert.ok(I18N.en.safetyTrapResult(sampleTrap).includes("use-after-free") && I18N.en.safetyTrapResult(sampleTrap).includes("Shadow Memory"));
+  const cssTrap = fs.readFileSync("site/styles.css", "utf8");
+  assert.ok(cssTrap.includes(".pg-status-text[data-state=\"trap\"]"), "styles.css missing .pg-status-text[data-state=\"trap\"]");
+  assert.ok(cssTrap.includes("#pg-result[data-state=\"trap\"]"), "styles.css missing #pg-result[data-state=\"trap\"]");
+  assert.ok(cssTrap.includes("[data-theme=\"light\"] #pg-result[data-state=\"trap\"]"), "styles.css missing light-theme trap style");
+  console.log("  [PASS] #1266 C99 Shadow Memory safety trap payload, allowlist, JA/EN messages & theme styles");
 }
 '
 

@@ -789,6 +789,14 @@ h1 {
   color: var(--accent);
 }
 
+.pg-status-text[data-state="trap"] {
+  color: #f59e0b;
+}
+
+[data-theme="light"] .pg-status-text[data-state="trap"] {
+  color: #b45309;
+}
+
 .pg-elapsed-text {
   font-variant-numeric: tabular-nums;
 }
@@ -1726,6 +1734,16 @@ body.pg-workbench .main-nav a[aria-current="page"] {
 #pg-result[data-state="error"] {
   border-color: #ef4444;
   color: #fca5a5;
+}
+
+#pg-result[data-state="trap"] {
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+
+[data-theme="light"] #pg-result[data-state="trap"] {
+  border-color: #d97706;
+  color: #92400e;
 }
 
 .pg-fallback-wrap {

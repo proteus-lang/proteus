@@ -936,6 +936,12 @@ async function runC99Preset(msg, presetMeta) {
       exports: info.exports,
       engineKind: "c99-vm",
       mode: "proteus-cc.wasm (C99 -> LIR VM)",
+      trap: {
+        type: trapType,
+        message: trapMsg,
+        pc,
+        steps,
+      },
       error: `[LIR VM Trap: ${trapType}] ${trapMsg} (pc=${pc}, steps=${steps})`,
     };
   }

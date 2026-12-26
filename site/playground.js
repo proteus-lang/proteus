@@ -354,6 +354,8 @@ const I18N = {
     infoProtocolTitle: "内部プロトコル・生データ",
     ok: "OK",
     error: "エラー",
+    safetyTrapStatus: "安全トラップ検知",
+    safetyTrapResult: (trap) => `Shadow Memory がメモリ安全違反を正常に検知・隔離しました (${trap.type})\n詳細: ${trap.message} (pc=${trap.pc}, steps=${trap.steps})`,
     timeout: "タイムアウト",
     workerError: "Worker エラー",
     loadError: "読込エラー",
@@ -628,6 +630,8 @@ const I18N = {
     infoProtocolTitle: "Internal protocol & raw list",
     ok: "OK",
     error: "Error",
+    safetyTrapStatus: "Safety Trap Caught",
+    safetyTrapResult: (trap) => `Shadow Memory safely intercepted a memory violation (${trap.type})\nDetail: ${trap.message} (pc=${trap.pc}, steps=${trap.steps})`,
     timeout: "Timeout",
     workerError: "Worker Error",
     loadError: "Load Error",
@@ -3061,6 +3065,24 @@ function renderBoundsTable(checks) {
   }
 }
 
+const C99_SAFETY_TRAP_TYPES = new Set([
+  "use-after-free",
+  "heap-out-of-bounds",
+  "out-of-bounds",
+  "double-free",
+  "invalid-jmp-buf",
+]);
+
+function isC99SafetyTrap(msg) {
+  return Boolean(
+    msg
+    && !msg.ok
+    && msg.trap
+    && typeof msg.trap.type === "string"
+    && C99_SAFETY_TRAP_TYPES.has(msg.trap.type)
+  );
+}
+
 /* --- Responses --- */
 function renderResponse(msg) {
   badgeElapsed.textContent = `${msg.elapsedMs} ms`;
@@ -3083,6 +3105,10 @@ function renderResponse(msg) {
     setStatus("ok", "ok");
     resultPre.setAttribute("data-state", "ok");
     resultPre.textContent = msg.result || "(void)";
+  } else if (isC99SafetyTrap(msg)) {
+    setStatus("trap", "safetyTrapStatus");
+    resultPre.setAttribute("data-state", "trap");
+    resultPre.textContent = t().safetyTrapResult(msg.trap);
   } else {
     setStatus("error", "error");
     resultPre.setAttribute("data-state", "error");
@@ -4489,12 +4515,15 @@ function applySnippet(kind) {
       fuelInput.value = "100000";
     } else if (kind === "c99-bounds-trap") {
       sourceArea.value = [
+        "#include <stdio.h>",
         "#include <stdlib.h>",
         "",
         "int main(void) {",
         "  int *p = (int *)malloc(sizeof(int));",
         "  *p = 42;",
+        '  printf("Allocated p: *p = %d\\n", *p);',
         "  free(p);",
+        '  printf("Freed p; attempting use-after-free read...\\n");',
         "  return *p; /* Shadow Memory traps UAF deterministically! */",
         "}",
       ].join("\n");
