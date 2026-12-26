@@ -1146,6 +1146,19 @@
     ((string=? mnem "uxth")
      (let ((rd (arm64-parse-reg (car ops))) (rn (arm64-parse-reg (cadr ops))))
        (list (vector 'insn (arm64-enc-bfm 0 2 0 (arm64-reg-num rd) (arm64-reg-num rn) 0 15)))))
+    ((or (string=? mnem "rbit") (string=? mnem "clz")
+         (string=? mnem "rev16") (string=? mnem "rev32") (string=? mnem "rev"))
+     (let* ((rd (arm64-parse-reg (car ops)))
+            (rn (arm64-parse-reg (cadr ops)))
+            (sf (arm64-reg-sf rd))
+            (opc (cond
+                   ((string=? mnem "rbit") 0)
+                   ((string=? mnem "rev16") 1024)
+                   ((string=? mnem "rev32") 2048)
+                   ((string=? mnem "rev") (if (= sf 1) 3072 2048))
+                   (else 4096))))
+       (list (vector 'insn (+ (+ (arm64-shl sf 31) 1522532352) ; 0x5AC00000
+                              (+ opc (+ (arm64-shl (arm64-reg-num rn) 5) (arm64-reg-num rd))))))))
 
     ;; Load / Store Pair
     ((or (string=? mnem "ldp") (string=? mnem "stp"))

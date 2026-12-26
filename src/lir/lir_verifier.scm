@@ -731,6 +731,20 @@
                #t
                (lir-report-error "%c-sp-adjust format must be (%c-sp-adjust <int-delta>)" inst)))
 
+          ((%c-bitop)
+           (if (and (= (length inst) 4)
+                    (memq (cadr inst) '(clz32 clz64 ctz32 ctz64 popcnt32 popcnt64 bswap16 bswap32 bswap64))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst)))
+                    (lir-valid-operand? (cadddr inst)))
+               #t
+               (lir-report-error "%c-bitop format must be (%c-bitop <opkind> <dst-reg> <src-opnd>)" inst)))
+
+          ((%c-unreachable)
+           (if (= (length inst) 1)
+               #t
+               (lir-report-error "%c-unreachable takes no operands" inst)))
+
           ((%inline-asm)
            (lir-verify-inline-asm inst))
 

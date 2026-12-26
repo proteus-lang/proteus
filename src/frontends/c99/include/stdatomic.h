@@ -15,24 +15,24 @@ typedef enum memory_order {
   memory_order_seq_cst = __ATOMIC_SEQ_CST
 } memory_order;
 
-typedef bool               atomic_bool;
-typedef char               atomic_char;
-typedef signed char        atomic_schar;
-typedef unsigned char      atomic_uchar;
-typedef short              atomic_short;
-typedef unsigned short     atomic_ushort;
-typedef int                atomic_int;
-typedef unsigned int       atomic_uint;
-typedef long               atomic_long;
-typedef unsigned long      atomic_ulong;
-typedef long long          atomic_llong;
-typedef unsigned long long atomic_ullong;
-typedef size_t             atomic_size_t;
-typedef ptrdiff_t          atomic_ptrdiff_t;
-typedef intptr_t           atomic_intptr_t;
-typedef uintptr_t          atomic_uintptr_t;
-typedef intmax_t           atomic_intmax_t;
-typedef uintmax_t          atomic_uintmax_t;
+typedef _Atomic bool               atomic_bool;
+typedef _Atomic char               atomic_char;
+typedef _Atomic signed char        atomic_schar;
+typedef _Atomic unsigned char      atomic_uchar;
+typedef _Atomic short              atomic_short;
+typedef _Atomic unsigned short     atomic_ushort;
+typedef _Atomic int                atomic_int;
+typedef _Atomic unsigned int       atomic_uint;
+typedef _Atomic long               atomic_long;
+typedef _Atomic unsigned long      atomic_ulong;
+typedef _Atomic long long          atomic_llong;
+typedef _Atomic unsigned long long atomic_ullong;
+typedef _Atomic size_t             atomic_size_t;
+typedef _Atomic ptrdiff_t          atomic_ptrdiff_t;
+typedef _Atomic intptr_t           atomic_intptr_t;
+typedef _Atomic uintptr_t          atomic_uintptr_t;
+typedef _Atomic intmax_t           atomic_intmax_t;
+typedef _Atomic uintmax_t          atomic_uintmax_t;
 
 typedef struct atomic_flag {
   unsigned char __val;

@@ -1706,6 +1706,26 @@
   (:mem-effect 'barrier)
   (:summary "C `__builtin_alloca` 動的スタック割当（16B アライン）"))
 
+(define-lir-op %c-bitop
+  (:category 'arithmetic-logic)
+  (:syntax "(%c-bitop <opkind> <dst> <src>)")
+  (:arity '(4 4))
+  (:flags-effect 'clobber-all)
+  (:writes 'op2)
+  (:clobbers '(%tmp0 %tmp1))
+  (:mem-effect 'none)
+  (:summary "C GNU ビット操作（clz/ctz/popcnt/bswap）"))
+
+(define-lir-op %c-unreachable
+  (:category 'control-flow)
+  (:syntax "(%c-unreachable)")
+  (:arity '(1 1))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'barrier)
+  (:summary "到達不能トラップ（__builtin_unreachable）"))
+
 (define-lir-op %c-sp-adjust
   (:category 'runtime-gc)
   (:syntax "(%c-sp-adjust <int-delta>)")

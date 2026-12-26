@@ -454,6 +454,7 @@ generic_association:
 primary_expr:
     | generic_selection
     | '__builtin_va_arg' !ident_cont ws '(' ws assignment_expr ',' ws type_name ')' ws
+    | '__builtin_types_compatible_p' !ident_cont ws '(' ws type_name ',' ws type_name ')' ws
     | identifier ws
     | constant ws
     | (string_literal ws)+
@@ -470,7 +471,7 @@ ident_cont:
     | [a-zA-Z0-9_$]
 
 c99_keyword:
-    | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Atomic' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '_Alignas' | '_Noreturn' | '_Static_assert' | '_Generic' | '__builtin_offsetof' | '__builtin_va_arg' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont
+    | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Atomic' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '_Alignas' | '_Noreturn' | '_Static_assert' | '_Generic' | '__builtin_offsetof' | '__builtin_va_arg' | '__builtin_types_compatible_p' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont
 
 constant:
     | float_constant

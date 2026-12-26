@@ -159,6 +159,7 @@
 
 (define (c-type-complete? lenv ty)
   (cond
+    ((c-atomic-type? ty) (c-type-complete? lenv (c-atomic-inner ty)))
     ((eq? ty 'void) #f)
     ((or (c-arithmetic-type? ty) (c-pointer-type? ty) (c-function-type? ty))
      (if (c-enum-ref-type? ty)
@@ -183,6 +184,7 @@
 (define (c-type-size-in lenv t . maybe-err)
   (let ((err-fn (if (pair? maybe-err) (car maybe-err) #f)))
     (cond
+      ((c-atomic-type? t) (c-type-size-in lenv (c-atomic-inner t) err-fn))
       ((eq? t 'void) 0)
       ((memq t '(bool i8 u8)) 1)
       ((memq t '(i16 u16)) 2)
@@ -207,6 +209,11 @@
 
 (define (c-type-align-in lenv t)
   (cond
+    ((c-atomic-type? t)
+     (let* ((inner (c-atomic-inner t))
+            (sz (c-type-size-in lenv inner))
+            (al (c-type-align-in lenv inner)))
+       (if (memv sz '(1 2 4 8)) (max al sz) al)))
     ((eq? t 'void) 1)
     ((memq t '(bool i8 u8)) 1)
     ((memq t '(i16 u16)) 2)

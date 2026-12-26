@@ -676,6 +676,10 @@
   make-c-union-ref-type
   make-c-enum-ref-type
   make-c-fn-type
+  make-c-atomic-type
+  c-atomic-type?
+  c-atomic-inner
+  c-strip-atomic
   c-void-type?
   c-enum-type?
   c-integer-type?
@@ -1292,6 +1296,9 @@
   *c99-gnu-extensions*
   c99-gnu-extensions-enabled?
   c99-set-gnu-extensions!
+  *c99-posix-compat*
+  c99-posix-compat-enabled?
+  c99-set-posix-compat!
   *c99-sema-var-id-counter*
   c99-reset-sema-var-id!
   c99-next-sema-var-id!
@@ -1689,6 +1696,7 @@
   c-drv-pthread?
   c-drv-pthread-set!
   c-drv-gnu-ext?
+  c-drv-pedantic-errors?
   c-drv-gnu-ext-set!
   c-drv-version-query
   c-drv-version-query-set!

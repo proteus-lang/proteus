@@ -1721,6 +1721,62 @@
           ((%safepoint-poll %managed-safepoint-poll %memory-fence)
            #t) ; Safepoint poll / fence no-op in interpreter stepping
 
+          ((%c-unreachable)
+           (vm-trigger-trap! vm 'unreachable "__builtin_unreachable reached" inst))
+
+          ((%c-bitop)
+           (let* ((opk (cadr inst))
+                  (dst (caddr inst))
+                  (raw-v (vm-eval-operand vm (cadddr inst)))
+                  (u64 (bitwise-and raw-v #xffffffffffffffff))
+                  (u32 (bitwise-and raw-v #xffffffff))
+                  (u16 (bitwise-and raw-v #xffff))
+                  (count-clz (lambda (val bits)
+                               (if (= val 0)
+                                   bits
+                                   (let loop ((b (- bits 1)) (n 0))
+                                     (cond
+                                       ((< b 0) bits)
+                                       ((not (= (bitwise-and (arithmetic-shift val (- b)) 1) 0)) n)
+                                       (else (loop (- b 1) (+ n 1))))))))
+                  (count-ctz (lambda (val bits)
+                               (if (= val 0)
+                                   bits
+                                   (let loop ((v val) (n 0))
+                                     (if (not (= (bitwise-and v 1) 0))
+                                         n
+                                         (loop (arithmetic-shift v -1) (+ n 1)))))))
+                  (count-pop (lambda (val)
+                               (let loop ((v val) (n 0))
+                                 (if (= v 0)
+                                     n
+                                     (loop (bitwise-and v (- v 1)) (+ n 1))))))
+                  (res (case opk
+                         ((clz32) (count-clz u32 32))
+                         ((clz64) (count-clz u64 64))
+                         ((ctz32) (count-ctz u32 32))
+                         ((ctz64) (count-ctz u64 64))
+                         ((popcnt32) (count-pop u32))
+                         ((popcnt64) (count-pop u64))
+                         ((bswap16)
+                          (bitwise-ior (arithmetic-shift (bitwise-and u16 #xff) 8)
+                                       (arithmetic-shift u16 -8)))
+                         ((bswap32)
+                          (bitwise-ior
+                           (bitwise-ior (arithmetic-shift (bitwise-and u32 #xff) 24)
+                                        (arithmetic-shift (bitwise-and u32 #xff00) 8))
+                           (bitwise-ior (arithmetic-shift (bitwise-and u32 #xff0000) -8)
+                                        (arithmetic-shift u32 -24))))
+                         ((bswap64)
+                          (let loop ((i 0) (acc 0))
+                            (if (>= i 8)
+                                acc
+                                (let ((byte (bitwise-and (arithmetic-shift u64 (- (* i 8))) #xff)))
+                                  (loop (+ i 1)
+                                        (bitwise-ior acc (arithmetic-shift byte (* (- 7 i) 8))))))))
+                         (else 0))))
+             (vm-set-location! vm dst res)))
+
           ((%c-atomic-load)
            (let* ((mty (cadr inst))
                   (dst (caddr inst))

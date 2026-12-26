@@ -327,6 +327,8 @@
     (%c-atomic-fetch-op cond_op mty reg1 reg2 reg3)
     (%c-alloca reg1 reg2)
     (%c-sp-adjust n)
+    (%c-bitop cond_op reg1 opnd)
+    (%c-unreachable)
     (%inline-asm str asm_clause ...))
   (StringEntry (se)
     (lbl str)

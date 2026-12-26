@@ -116,7 +116,7 @@
        (emit (string-append "    " (symbol->string op) " " (%arm-opnd-str (cadr inst)) ", " (%arm-c-tu-lbl->str (caddr inst)))))
       ((cset)
        (emit (string-append "    cset " (%arm-opnd-str (cadr inst)) ", " (%arm-cc->str (caddr inst)))))
-      ((mov mvn neg sxtb sxth sxtw uxtb uxth fmov fneg fcvt scvtf ucvtf fcvtzs fcvtzu)
+      ((mov mvn neg sxtb sxth sxtw uxtb uxth clz rbit rev rev16 rev32 fmov fneg fcvt scvtf ucvtf fcvtzs fcvtzu)
        (emit (string-append "    " (symbol->string op) " " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst)))))
       ((movz movk movn)
        (if (= (length inst) 4)

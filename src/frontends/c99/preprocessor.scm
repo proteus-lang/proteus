@@ -715,11 +715,11 @@
   (string-append
    "#ifndef _PROTEUS_STDATOMIC_H\n#define _PROTEUS_STDATOMIC_H\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n"
    "typedef enum memory_order { memory_order_relaxed = __ATOMIC_RELAXED, memory_order_consume = __ATOMIC_CONSUME, memory_order_acquire = __ATOMIC_ACQUIRE, memory_order_release = __ATOMIC_RELEASE, memory_order_acq_rel = __ATOMIC_ACQ_REL, memory_order_seq_cst = __ATOMIC_SEQ_CST } memory_order;\n"
-   "typedef bool atomic_bool;\ntypedef char atomic_char;\ntypedef signed char atomic_schar;\ntypedef unsigned char atomic_uchar;\n"
-   "typedef short atomic_short;\ntypedef unsigned short atomic_ushort;\ntypedef int atomic_int;\ntypedef unsigned int atomic_uint;\n"
-   "typedef long atomic_long;\ntypedef unsigned long atomic_ulong;\ntypedef long long atomic_llong;\ntypedef unsigned long long atomic_ullong;\n"
-   "typedef size_t atomic_size_t;\ntypedef ptrdiff_t atomic_ptrdiff_t;\ntypedef intptr_t atomic_intptr_t;\ntypedef uintptr_t atomic_uintptr_t;\n"
-   "typedef intmax_t atomic_intmax_t;\ntypedef uintmax_t atomic_uintmax_t;\n"
+   "typedef _Atomic bool atomic_bool;\ntypedef _Atomic char atomic_char;\ntypedef _Atomic signed char atomic_schar;\ntypedef _Atomic unsigned char atomic_uchar;\n"
+   "typedef _Atomic short atomic_short;\ntypedef _Atomic unsigned short atomic_ushort;\ntypedef _Atomic int atomic_int;\ntypedef _Atomic unsigned int atomic_uint;\n"
+   "typedef _Atomic long atomic_long;\ntypedef _Atomic unsigned long atomic_ulong;\ntypedef _Atomic long long atomic_llong;\ntypedef _Atomic unsigned long long atomic_ullong;\n"
+   "typedef _Atomic size_t atomic_size_t;\ntypedef _Atomic ptrdiff_t atomic_ptrdiff_t;\ntypedef _Atomic intptr_t atomic_intptr_t;\ntypedef _Atomic uintptr_t atomic_uintptr_t;\n"
+   "typedef _Atomic intmax_t atomic_intmax_t;\ntypedef _Atomic uintmax_t atomic_uintmax_t;\n"
    "typedef struct atomic_flag { unsigned char __val; } atomic_flag;\n"
    "#define ATOMIC_VAR_INIT(value) (value)\n#define ATOMIC_FLAG_INIT { 0 }\n"
    "#define atomic_init(obj, value) (*(obj) = (value))\n"
@@ -929,6 +929,12 @@
     __builtin_frame_address __builtin_return_address
     __builtin_offsetof
     __builtin_va_start __builtin_va_end __builtin_va_copy __builtin_va_arg
+    __builtin_clz __builtin_clzl __builtin_clzll
+    __builtin_ctz __builtin_ctzl __builtin_ctzll
+    __builtin_popcount __builtin_popcountl __builtin_popcountll
+    __builtin_bswap16 __builtin_bswap32 __builtin_bswap64
+    __builtin_unreachable __builtin_constant_p __builtin_types_compatible_p
+    __builtin_add_overflow __builtin_sub_overflow __builtin_mul_overflow
     __atomic_load_n __atomic_load __atomic_store_n __atomic_store
     __atomic_exchange_n __atomic_exchange
     __atomic_compare_exchange_n __atomic_compare_exchange

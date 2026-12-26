@@ -858,6 +858,30 @@
       ((%c-sp-adjust)
        #t)
 
+      ((%c-unreachable)
+       (emit "#if defined(__GNUC__) || defined(__clang__)")
+       (emit "    __builtin_trap();")
+       (emit "#else")
+       (emit "    abort();")
+       (emit "#endif"))
+
+      ((%c-bitop)
+       (let* ((opk (cadr inst))
+              (dst (caddr inst))
+              (src (cadddr inst))
+              (fn (case opk
+                    ((clz32) "proteus_clz32")
+                    ((clz64) "proteus_clz64")
+                    ((ctz32) "proteus_ctz32")
+                    ((ctz64) "proteus_ctz64")
+                    ((popcnt32) "proteus_popcnt32")
+                    ((popcnt64) "proteus_popcnt64")
+                    ((bswap16) "proteus_bswap16")
+                    ((bswap32) "proteus_bswap32")
+                    ((bswap64) "proteus_bswap64")
+                    (else "proteus_clz64"))))
+         (emit (string-append "    " (c-operand->str dst) " = " fn "((uint64_t)" (c-operand->str src) ");"))))
+
       ((%inline-asm)
        (emit-c-inline-asm inst))
 
@@ -896,7 +920,7 @@
 
       ((%neg)
        (let ((dst (cadr inst)))
-         (emit (string-append "    " (c-operand->str dst) " = (uint64_t)(-(int64_t)" (c-operand->str dst) ");"))))
+         (emit (string-append "    " (c-operand->str dst) " = (uint64_t)(0ULL - (uint64_t)" (c-operand->str dst) ");"))))
 
       ((%not)
        (let ((dst (cadr inst)))

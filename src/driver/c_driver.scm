@@ -20,7 +20,7 @@
                           file-prefix-maps profile-phases? profile-asm-parse?
                           force-includes iquote-dirs dep-mode dep-file
                           dep-target dep-phony? shared? pthread? gnu-ext?
-                          c-std version-query)
+                          c-std version-query pedantic-errors?)
   c-driver-options?
   (mode                c-drv-mode                c-drv-mode-set!)
   (target              c-drv-target              c-drv-target-set!)
@@ -55,12 +55,13 @@
   (pthread?            c-drv-pthread?            c-drv-pthread-set!)
   (gnu-ext?            c-drv-gnu-ext?            c-drv-gnu-ext-set!)
   (c-std               c-drv-c-std               c-drv-c-std-set!)
-  (version-query       c-drv-version-query       c-drv-version-query-set!))
+  (version-query       c-drv-version-query       c-drv-version-query-set!)
+  (pedantic-errors?    c-drv-pedantic-errors?    c-drv-pedantic-errors-set!))
 
 (define (make-default-c-driver-options)
   (%make-c-driver-options 'link 'x86_64 0 #f '() '() '() '() '() '() '() '() #f #f #f
                           'host #f #f #f "_start" '() #f #f
-                          '() '() #f #f #f #f #f #f #t 'gnu99 #f))
+                          '() '() #f #f #f #f #f #f #t 'gnu99 #f #f))
 
 (define (%c-drv-error! code msg fname)
   (let* ((sp (make-source-span fname 1 1 1 1 #f (next-source-span-id!)))
@@ -517,6 +518,20 @@
               ((string=? arg "-fgnu-extensions")
                (c-drv-gnu-ext-set! opts #t)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "-pedantic")
+               (c99-assert-safe-arg! arg "flag")
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "-pedantic-errors")
+               (c-drv-pedantic-errors-set! opts #t)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string-starts-with? arg "-fexcess-precision=")
+               (c99-assert-safe-arg! arg "-fexcess-precision=")
+               (let ((val (substring arg 19 (string-length arg))))
+                 (if (not (member val '("standard" "fast" "16")))
+                     (%c-drv-error! "C99-DRV-002"
+                                    (string-append "Unsupported -fexcess-precision value: " val)
+                                    arg))
+                 (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps)))
               ((or (string=? arg "-nostdinc") (string=? arg "-ffreestanding")
                    (string=? arg "-pipe")
                    (string=? arg "-fomit-frame-pointer")
@@ -992,7 +1007,8 @@
 
 (define (%c-drv-pch-options-signature opts)
   (let ((p (open-output-string)))
-    (write (list 'c99-pch-opts-v2 (c-drv-c-std opts) (c-drv-gnu-ext? opts)
+    (write (list 'c99-pch-opts-v3 (c-drv-c-std opts) (c-drv-gnu-ext? opts)
+                 (c-drv-pedantic-errors? opts)
                  (c-drv-defines opts) (c-drv-undefs opts)) p)
     (sbi-sha256-hex (get-output-string p))))
 
@@ -1124,10 +1140,16 @@
                      src-file))
   (let* ((t0 (if profile? (%c-drv-now-us) 0))
          (prev-gnu (c99-gnu-extensions-enabled?))
+         (prev-posix (c99-posix-compat-enabled?))
+         (posix? (and (not (c-drv-pedantic-errors? opts))
+                      (or (c-drv-gnu-ext? opts)
+                          (memq (c-drv-c-std opts) '(c11 gnu11)))))
          (pch-snap (%c-drv-load-pch-for-opts opts)))
     (c99-set-gnu-extensions! (c-drv-gnu-ext? opts))
+    (c99-set-posix-compat! posix?)
     (guard (ex (else
                 (c99-set-gnu-extensions! prev-gnu)
+                (c99-set-posix-compat! prev-posix)
                 (raise ex)))
       (c99-reset-tu-determinism-counters! (not pch-snap))
       (let* ((ctx (c-driver-build-cpp-context opts))
@@ -1157,6 +1179,7 @@
              (mach-lir (lower-mir-ssa-to-mach-lir opt-lir))
              (t6 (if profile? (%c-drv-now-us) 0)))
         (c99-set-gnu-extensions! prev-gnu)
+        (c99-set-posix-compat! prev-posix)
         (set-car! *sast-managed-mode* prev-sast-managed)
         (if (not (and (L_lir_core? mach-lir) (validate-core-lir mach-lir)
                       (L_lir_mach? mach-lir) (validate-mach-lir mach-lir)))
@@ -1696,10 +1719,43 @@
                    (%c-drv-write-bytes-file! out-path obj-bv)
                    out-path))))))))
 
-(define (%c-drv-find-host-cc)
-  (let ((env-cc (get-environment-variable "CC")))
+(define (%c-drv-string-contains? hay needle)
+  (let ((hlen (string-length hay))
+        (nlen (string-length needle)))
     (cond
-      ((and (string? env-cc) (> (string-length env-cc) 0) (c99-safe-cli-arg? env-cc))
+      ((= nlen 0) #t)
+      ((> nlen hlen) #f)
+      (else
+       (let outer ((i 0))
+         (cond
+           ((> (+ i nlen) hlen) #f)
+           (else
+            (let inner ((j 0))
+              (cond
+                ((>= j nlen) #t)
+                ((char=? (string-ref hay (+ i j)) (string-ref needle j))
+                 (inner (+ j 1)))
+                (else (outer (+ i 1))))))))))))
+
+(define (%c-drv-self-cc-path? candidate)
+  (let* ((bname (%c-drv-basename candidate))
+         (self-cmd (guard (ex (else #f))
+                     (let ((cl (command-line)))
+                       (if (pair? cl) (car cl) #f)))))
+    (or (%c-drv-string-contains? bname "proteus-cc")
+        (and (string? self-cmd) (string=? candidate self-cmd)))))
+
+(define (%c-drv-find-host-cc)
+  (let ((host-cc (get-environment-variable "PROTEUS_HOST_CC"))
+        (env-cc (get-environment-variable "CC")))
+    (cond
+      ((and (string? host-cc) (> (string-length host-cc) 0)
+            (c99-safe-cli-arg? host-cc)
+            (not (%c-drv-self-cc-path? host-cc)))
+       host-cc)
+      ((and (string? env-cc) (> (string-length env-cc) 0)
+            (c99-safe-cli-arg? env-cc)
+            (not (%c-drv-self-cc-path? env-cc)))
        env-cc)
       ((file-exists? "/usr/bin/cc") "/usr/bin/cc")
       ((file-exists? "/usr/bin/gcc") "/usr/bin/gcc")

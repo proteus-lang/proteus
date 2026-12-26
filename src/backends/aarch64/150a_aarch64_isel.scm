@@ -1279,6 +1279,52 @@
                 (list 'sub 'sp 'sp 'x11)
                 (list 'mov dst 'sp)))))
 
+      ((%c-unreachable)
+       (list (list 'brk 0)))
+
+      ((%c-bitop)
+       (let* ((opk (cadr inst))
+              (dst (arm-reg->sym (caddr inst)))
+              (s (arm-load-src-to-reg 'x9 (cadddr inst)))
+              (src-r (car s))
+              (mv-src (if (eq? src-r 'x9) '() (list (list 'mov 'x9 src-r)))))
+         (backend-concat
+          (list (cdr s) mv-src
+                (case opk
+                  ((clz32)
+                   (list (list 'clz 'w9 'w9) (list 'mov dst 'x9)))
+                  ((clz64)
+                   (list (list 'clz 'x9 'x9) (list 'mov dst 'x9)))
+                  ((ctz32)
+                   (list (list 'rbit 'w9 'w9) (list 'clz 'w9 'w9) (list 'mov dst 'x9)))
+                  ((ctz64)
+                   (list (list 'rbit 'x9 'x9) (list 'clz 'x9 'x9) (list 'mov dst 'x9)))
+                  ((bswap16)
+                   (list (list 'uxth 'w9 'w9) (list 'rev16 'w9 'w9) (list 'mov dst 'x9)))
+                  ((bswap32)
+                   (list (list 'rev 'w9 'w9) (list 'mov dst 'x9)))
+                  ((bswap64)
+                   (list (list 'rev 'x9 'x9) (list 'mov dst 'x9)))
+                  ((popcnt32 popcnt64)
+                   (let ((lp (unique-label-sym "L_arm_pop_"))
+                         (dn (unique-label-sym "L_arm_pop_done_")))
+                     (append
+                      (if (eq? opk 'popcnt32)
+                          (list (list 'lsl 'x9 'x9 (list '%imm 32))
+                                (list 'lsr 'x9 'x9 (list '%imm 32)))
+                          '())
+                      (list (list 'mov 'x10 (list '%imm 0))
+                            (list '%label lp)
+                            (list 'cbz 'x9 dn)
+                            (list 'sub 'x11 'x9 (list '%imm 1))
+                            (list 'and 'x9 'x9 'x11)
+                            (list 'add 'x10 'x10 (list '%imm 1))
+                            (list 'b lp)
+                            (list '%label dn)
+                            (list 'mov dst 'x10)))))
+                  (else
+                   (list (list 'brk 0))))))))
+
       ((%store-byte)
        (arm-store-byte-insts (cadddr inst) (cadr inst) (caddr inst)))
 

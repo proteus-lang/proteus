@@ -268,3 +268,11 @@ test_c99_c11_core: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_C
 	@$(RUN_SCHEME) build/test_c99_c11_core_runner.scm
 	@chmod +x tests/c99/test_c99_c11_core.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_c11_core.sh
+
+test_c99_c11_p2: bin/proteus-cc build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_c11_p2.scm tests/c99/test_c99_c11_p2.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,tests/c99/test_c99_c11_p2.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_c11_p2.scm > build/test_c99_c11_p2_runner.scm
+	@$(RUN_SCHEME) build/test_c99_c11_p2_runner.scm
+	@chmod +x tests/c99/test_c99_c11_p2.sh
+	@bash tests/c99/test_c99_c11_p2.sh

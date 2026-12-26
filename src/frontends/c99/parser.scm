@@ -581,7 +581,7 @@
     sizeof static struct switch typedef union unsigned void volatile while
     _Bool _Atomic _Complex _Imaginary _Alignof __alignof__ __alignof
     _Alignas _Noreturn _Static_assert _Generic
-    __builtin_offsetof __builtin_va_arg))
+    __builtin_offsetof __builtin_va_arg __builtin_types_compatible_p))
 
 (define (%c-ident-start-char? ch)
   (let ((c (char->integer ch)))
@@ -1435,6 +1435,23 @@
                                                                                  (list 'c-generic ctrl (reverse (cons assoc-e acc))))))
                                                              (else #f)))))
                                                    #f)))))))
+                                    #f))
+                              #f)))
+                       ((eq? sym '__builtin_types_compatible_p)
+                        (let ((p1 (%c-scan-ws-end txt len id-end)))
+                          (if (and (< p1 len) (char=? (string-ref txt p1) #\())
+                              (let* ((p2 (%c-scan-ws-end txt len (+ p1 1)))
+                                     (p3 (c99ds-override-type-name ctx env p2)))
+                                (if (and p3 (< p3 len) (char=? (string-ref txt p3) #\,))
+                                    (let* ((t1-val (parse-ctx-res-val ctx))
+                                           (p4 (%c-scan-ws-end txt len (+ p3 1)))
+                                           (p5 (c99ds-override-type-name ctx env p4)))
+                                      (if (and p5 (< p5 len) (char=? (string-ref txt p5) #\)))
+                                          (let ((t2-val (parse-ctx-res-val ctx))
+                                                (end-p (%c-scan-ws-end txt len (+ p5 1))))
+                                            (%c99ds-ret-span env ctx pos end-p
+                                                             (list 'c-types-compat t1-val t2-val)))
+                                          #f))
                                     #f))
                               #f)))
                        ((eq? sym '__builtin_va_arg)
@@ -2359,6 +2376,8 @@
        (%c99ds-ret
         ctx next-pos
         (cond
+          ((and (pair? res) (string? (car res)) (string=? (car res) "__builtin_types_compatible_p"))
+           (ast-with-span (list 'c-types-compat (list-ref res 5) (list-ref res 8)) sp))
           ((and (pair? res) (string? (car res)) (string=? (car res) "__builtin_va_arg"))
            (ast-with-span (list 'c-va-arg (list-ref res 5) (list-ref res 8)) sp))
           ((and (pair? res) (symbol? (car res)))

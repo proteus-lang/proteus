@@ -337,7 +337,7 @@
 
 (define (%c99-eval-static-val ctx typed-expr)
   (let* ((lenv (lower-ctx-layout-env ctx))
-         (ty (c-typed-type typed-expr))
+         (ty (c-strip-atomic (c-typed-type typed-expr)))
          (inner (c-typed-inner typed-expr))
          (tag (car inner)))
     (case tag
@@ -634,7 +634,7 @@
                             (bit-w    (list-ref ent 3))
                             (su-off   (list-ref ent 4))
                             (su-ty    (list-ref ent 5))
-                            (fty      (list-ref ent 6))
+                            (fty      (c-strip-atomic (list-ref ent 6)))
                             (val-expr (list-ref ent 7))
                             (sval     (%c99-eval-static-val ctx val-expr)))
                        (cond
