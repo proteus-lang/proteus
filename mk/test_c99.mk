@@ -82,12 +82,12 @@ test_c99_setjmp_longjmp: build/compiler_passes.scm src/vm/lir_interpreter.scm $(
 	@$(RUN_SCHEME) build/test_c99_setjmp_longjmp_runner.scm
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_setjmp_longjmp.sh
 
-test_c99_bounds_sanitizer: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_bounds_sanitizer.scm tests/c99/test_c99_bounds_sanitizer.sh
+test_c99_bounds_sanitizer: bin/proteus-cc build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_bounds_sanitizer.scm tests/c99/test_c99_bounds_sanitizer.sh scripts/third_party_cache.sh
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,lib/core/c_runtime_builtins.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm src/backends/x86_64/140a_x86_isel.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/140d_x86_emit.scm src/backends/x86_64/140e_x86_runtime_stubs.scm src/backends/x86_64/140_backend_x86_64.scm $(BACKEND_C_PASSES) src/vm/lir_interpreter.scm src/driver/c_driver.scm tests/c99/test_c99_bounds_sanitizer.scm)
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_bounds_sanitizer.scm > build/test_c99_bounds_sanitizer_runner.scm
 	@$(RUN_SCHEME) build/test_c99_bounds_sanitizer_runner.scm
-	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_bounds_sanitizer.sh
+	@env -u PROTEUS_GC_PROFILE USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_bounds_sanitizer.sh
 
 test_c99_lir_vm_checked: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_lir_vm_checked.scm
 	@mkdir -p build
@@ -252,12 +252,15 @@ test_lua_e2e: build/c_driver_runner.scm tests/c99/test_compile_lua.sh tests/c99/
 	@mkdir -p build
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_lua_selfhost_e2e.sh
 
-test_emi_csmith_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_emi_and_csmith_diff.scm tests/c99/test_csmith_emi_diff.sh scripts/gen_ubfree_c99.scm
+prefetch_third_party: scripts/third_party_cache.sh
+	@bash scripts/third_party_cache.sh prefetch
+
+test_emi_csmith_diff: bin/proteus-cc build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_emi_and_csmith_diff.scm tests/c99/test_csmith_emi_diff.sh scripts/gen_ubfree_c99.scm
 	@mkdir -p build
-	$(call LINT_SEXPR_CHECK,src/vm/lir_interpreter.scm tests/c99/test_emi_and_csmith_diff.scm)
+	$(call LINT_SEXPR_CHECK,src/vm/lir_interpreter.scm tests/c99/test_emi_and_csmith_diff.scm scripts/gen_ubfree_c99.scm)
 	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_emi_and_csmith_diff.scm > build/test_emi_and_csmith_diff_runner.scm
 	@$(RUN_SCHEME) build/test_emi_and_csmith_diff_runner.scm
-	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_csmith_emi_diff.sh
+	@env -u PROTEUS_GC_PROFILE USE_GOSH="$(USE_GOSH)" bash tests/c99/test_csmith_emi_diff.sh
 
 test_proteus_cc_native: bin/proteus-cc build/c_driver_runner.scm tests/c99/test_proteus_cc_native.sh
 	@mkdir -p build

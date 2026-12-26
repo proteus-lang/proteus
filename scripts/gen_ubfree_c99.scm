@@ -150,6 +150,8 @@
          (b0 (rng-randint! rng 100 99999))
          (c0 (rng-randint! rng 100 99999))
          (d0 (rng-randint! rng 100 99999))
+         (tls0 (rng-randint! rng 17 9999))
+         (sw-count (+ 12 (modulo (rng-next31! rng) 5))) ;; 12..16 contiguous cases
          (arr-elems
           (let loop ((i 0) (acc '()))
             (if (>= i 8)
@@ -157,7 +159,15 @@
                 (loop (+ i 1)
                       (cons (string-append (number->string (rng-randint! rng 1 5000)) "U")
                             acc)))))
+         (fam-elems
+          (let loop ((i 0) (acc '()))
+            (if (>= i 4)
+                (reverse acc)
+                (loop (+ i 1)
+                      (cons (string-append (number->string (rng-randint! rng 10 9999)) "U")
+                            acc)))))
          (arr-init (join-strings ", " arr-elems))
+         (fam-init (join-strings ", " fam-elems))
          (vars-pool '("x" "y" "z" "w" "arr[idx & 7U]"))
          (idx-str (number->string index))
          (rev-lines
@@ -165,6 +175,70 @@
            (list
             *c99-header*
             (string-append "struct State_" idx-str " { uint32_t a; uint32_t b; uint64_t hash; };")
+            (string-append "struct __attribute__((packed)) Pack12_" idx-str " { uint64_t hi; uint32_t lo; };")
+            (string-append "struct Pair16_" idx-str " { uint64_t x; uint64_t y; };")
+            (string-append "struct Big24_" idx-str " { uint64_t a; uint64_t b; uint64_t c; };")
+            (string-append "struct Fam_" idx-str " { uint32_t len; uint32_t vals[]; };")
+            (string-append "static struct Fam_" idx-str " g_fam_" idx-str " = { 4U, { " fam-init " } };")
+            (string-append "static _Thread_local uint32_t g_tls_" idx-str " = " (number->string tls0) "U;")
+            ""
+            (string-append "static uint32_t leaf_a_" idx-str "(uint32_t p, uint32_t q) {")
+            "    return (uint32_t)((p * 1103515245U) + (q ^ 0x5A5AU));"
+            "}"
+            (string-append "static uint32_t leaf_b_" idx-str "(uint32_t p, uint32_t q) {")
+            "    return (uint32_t)((p ^ 0xA5A5U) + (q * 2654435761U));"
+            "}"
+            (string-append "static uint32_t tern_branch_" idx-str "(uint32_t c, uint32_t a, uint32_t b) {")
+            (string-append "    uint32_t r1 = ((c & 1U) != 0U) ? leaf_a_" idx-str "(a, b) : leaf_b_" idx-str "(b, a);")
+            (string-append "    uint32_t r2 = ((c & 2U) != 0U) ? (((c & 4U) != 0U) ? leaf_b_" idx-str "(r1, a) : leaf_a_" idx-str "(r1, b)) : leaf_a_" idx-str "(b, r1);")
+            "#ifdef EMI_FAULT_INJECT_TERNARY"
+            "    r1 ^= 0x1U;"
+            "#endif"
+            "    return (uint32_t)(r1 ^ r2);"
+            "}"
+            (string-append "static struct Pack12_" idx-str " make_pack12_" idx-str "(uint64_t h, uint32_t l) {")
+            (string-append "    struct Pack12_" idx-str " p; p.hi = h; p.lo = l; return p;")
+            "}"
+            (string-append "static uint64_t fold_pack12_" idx-str "(struct Pack12_" idx-str " p) {")
+            "    return p.hi ^ ((uint64_t)p.lo * 0x9e3779b1ULL);"
+            "}"
+            (string-append "static struct Pair16_" idx-str " make_pair16_" idx-str "(uint64_t x, uint64_t y) {")
+            (string-append "    struct Pair16_" idx-str " p; p.x = x; p.y = y; return p;")
+            "}"
+            (string-append "static uint64_t fold_pair16_" idx-str "(struct Pair16_" idx-str " p) {")
+            "    return (p.x + 0x517cc1b727220a95ULL) ^ (p.y >> 3);"
+            "}"
+            (string-append "static struct Big24_" idx-str " make_big24_" idx-str "(uint64_t a, uint64_t b, uint64_t c) {")
+            (string-append "    struct Big24_" idx-str " r; r.a = a; r.b = b; r.c = c; return r;")
+            "}"
+            (string-append "static uint64_t fold_big24_" idx-str "(struct Big24_" idx-str " r) {")
+            "    return r.a ^ (r.b << 1) ^ (r.c + 131ULL);"
+            "}"
+            (string-append "static uint32_t switch_dispatch_" idx-str
+                           "(uint32_t sel, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6) {")
+            "    uint32_t acc = (uint32_t)(a0 ^ a6);"
+            (string-append "    switch (sel % " (number->string sw-count) "U) {")
+            (let jloop ((k 0) (jacc '()))
+              (if (>= k sw-count)
+                  (string-append
+                   (join-strings
+                    "\n"
+                    (reverse
+                     (cons "        default: acc ^= (uint32_t)(a0 + a6); break;" jacc)))
+                   "\n    }")
+                  (let* ((ks (number->string k))
+                         (cs (number->string (+ (* (+ k 1) 17) 3)))
+                         (aidx (number->string (modulo k 7)))
+                         (bidx (number->string (modulo (+ k 4) 7)))
+                         (cline
+                          (string-append "        case " ks "U: acc = (uint32_t)(acc + leaf_a_" idx-str
+                                         "(a" aidx ", a" bidx ") + " cs "U); break;")))
+                    (jloop (+ k 1) (cons cline jacc)))))
+            "#ifdef EMI_FAULT_INJECT_SWITCH"
+            "    acc ^= 0x2U;"
+            "#endif"
+            "    return (uint32_t)(acc ^ a4 ^ a5 ^ a6);"
+            "}"
             ""
             (string-append "static uint32_t helper_" idx-str "(uint32_t x, uint32_t y) {")
             (string-append "    uint32_t arr[8] = { " arr-init " };")
@@ -216,7 +290,17 @@
                                            sw-acc))))))
                    (acc-sw2 (cons (string-append "        default: z += " (number->string (+ sw 1)) "U; break;") acc-sw1))
                    (acc-sw3 (cons "    }" acc-sw2))
-                   (acc-fn-end (cons "}" (cons "    return z ^ w ^ arr[idx & 7U];" acc-sw3)))
+                   (acc-ext
+                    (append
+                     (reverse
+                      (list
+                       (string-append "    z ^= switch_dispatch_" idx-str "(x ^ y, x, y, z, w, arr[0], arr[1], arr[2]);")
+                       (string-append "    w ^= tern_branch_" idx-str "(z, x, y);")
+                       (string-append "    g_tls_" idx-str " = (uint32_t)(g_tls_" idx-str " + (z & 0xFFFFU));")
+                       (string-append "    w ^= g_fam_" idx-str ".vals[idx & 3U] ^ g_tls_" idx-str ";")
+                       "    return z ^ w ^ arr[idx & 7U];"
+                       "}"))
+                     acc-sw3))
                    (loop-n (rng-randint! rng 5 10))
                    (acc-main
                     (append
@@ -231,15 +315,18 @@
                        (string-append "    uint32_t acc = " (number->string d0) "U;")
                        (string-append "    for (int i = 0; i < " (number->string loop-n) "; i++) {")
                        (string-append "        uint32_t r = helper_" idx-str "(st.a + (uint32_t)i, st.b ^ acc);")
+                       (string-append "        struct Pack12_" idx-str " p12 = make_pack12_" idx-str "(st.hash ^ (uint64_t)r, r ^ acc);")
+                       (string-append "        struct Pair16_" idx-str " p16 = make_pair16_" idx-str "(st.hash, (uint64_t)st.a + (uint64_t)r);")
+                       (string-append "        struct Big24_" idx-str " b24 = make_big24_" idx-str "(st.hash, (uint64_t)r, (uint64_t)g_fam_" idx-str ".len + (uint64_t)acc);")
                        "        st.a = (st.a * 1664525U) + 1013904223U + r;"
                        "        st.b = (st.b ^ r) + (uint32_t)i;"
-                       "        st.hash = mix64(st.hash, ((uint64_t)r << 32) | st.a);"
+                       (string-append "        st.hash = mix64(st.hash, fold_pack12_" idx-str "(p12) ^ fold_pair16_" idx-str "(p16) ^ fold_big24_" idx-str "(b24));")
                        "        acc ^= r + (uint32_t)(st.hash & 0xFFFFU);"
                        "    }"
                        "    printf(\"checksum=%llu\\n\", (unsigned long long)st.hash);"
                        "    return (int)(st.hash & 127ULL);"
                        "}"))
-                     acc-fn-end)))
+                     acc-ext)))
               (join-lines (reverse acc-main))))))))
 
 (define (write-text-file path content)

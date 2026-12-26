@@ -22,8 +22,16 @@ else
     PYTHON="python3"
 fi
 
+# shellcheck source=../../scripts/third_party_cache.sh
+source "$PROTEUS_DIR/scripts/third_party_cache.sh"
+
+PCC_NATIVE_BIN=""
 if [ -n "${PROTEUS_CC_BIN:-}" ] && [ -x "${PROTEUS_CC_BIN}" ]; then
-    RUN_CC=("$PROTEUS_CC_BIN")
+    PCC_NATIVE_BIN="$PROTEUS_CC_BIN"
+    RUN_CC=(env -u PROTEUS_GC_PROFILE "$PCC_NATIVE_BIN")
+elif [ -x "$PROTEUS_DIR/bin/proteus-cc" ]; then
+    PCC_NATIVE_BIN="$PROTEUS_DIR/bin/proteus-cc"
+    RUN_CC=(env -u PROTEUS_GC_PROFILE "$PCC_NATIVE_BIN")
 elif [ "${USE_GOSH:-1}" = "1" ] && command -v gosh >/dev/null 2>&1; then
     GOSH_BIN="$(command -v gosh)"
     RUN_CC=("$GOSH_BIN" -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I "$PROTEUS_DIR" -I "$ROOT_DIR" "$DRIVER_RUNNER" --)
@@ -38,6 +46,9 @@ trap 'rm -rf "$BUILD_DIR"' EXIT
 
 PASS_COUNT=0
 TOTAL_COUNT=0
+SKIP_COUNT=0
+REQUIRE_FULL_E2E="${PROTEUS_REQUIRE_FULL_E2E:-0}"
+SYS_INCS=(-I/usr/include -I/usr/include/x86_64-linux-gnu)
 
 assert_eq() {
     local label="$1"
@@ -82,10 +93,9 @@ echo "========================================================================"
 echo " Starting C99 Bounds & NULL Sanitizer E2E Suite (#930)"
 echo "========================================================================"
 
-MUSL_LIB_DIR="$PROTEUS_DIR/build/musl_build/obj/lib"
-if [ ! -f "$MUSL_LIB_DIR/crt1.o" ] || [ ! -f "$MUSL_LIB_DIR/libc.a" ]; then
-    echo "  [INFO] Building musl-1.2.5 crt1.o & libc.a via tests/c99/test_compile_musl.sh ..."
-    USE_GOSH="${USE_GOSH:-1}" bash "$PROTEUS_DIR/tests/c99/test_compile_musl.sh"
+MUSL_LIB_DIR="${MUSL_LIB_DIR:-$PROTEUS_DIR/build/musl_build/obj/lib}"
+if [ "$PROTEUS_THIRD_PARTY_DIR" != "$PROTEUS_DIR/build/third_party" ] && [ -z "${PROTEUS_MUSL_LIB_DIR:-}" ]; then
+    MUSL_LIB_DIR="$PROTEUS_THIRD_PARTY_DIR/musl_lib_missing"
 fi
 
 # ------------------------------------------------------------------------------
@@ -216,28 +226,53 @@ int main(int argc, char **argv) {
 }
 EOF
 
-# 2A: Pass 144 static musl binary
-"${RUN_CC[@]}" --sanitize-bounds -O2 -c "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases.o"
-"${RUN_CC[@]}" --linker=proteus -static -nostdlib \
-    "$MUSL_LIB_DIR/crt1.o" "$BUILD_DIR/san_cases.o" "$MUSL_LIB_DIR/libc.a" \
-    -o "$BUILD_DIR/san_cases_musl"
+# 2A: Pass 144 static musl binary (optional when offline & cache absent)
+HAS_MUSL_BUILT=0
+if [ -f "$MUSL_LIB_DIR/crt1.o" ] && [ -f "$MUSL_LIB_DIR/libc.a" ]; then
+    HAS_MUSL_BUILT=1
+fi
+CAN_RUN_2A=0
+if [ "$HAS_MUSL_BUILT" -eq 1 ]; then
+    CAN_RUN_2A=1
+elif proteus_has_tarball_or_extracted "$PROTEUS_THIRD_PARTY_DIR/musl-1.2.5/crt/crt1.c" "$MUSL_125_NAME" "$PROTEUS_THIRD_PARTY_DIR"; then
+    CAN_RUN_2A=1
+elif [ "$PROTEUS_OFFLINE" != "1" ]; then
+    CAN_RUN_2A=1
+fi
 
-set +e
-"$BUILD_DIR/san_cases_musl" 0
-VALID_RC=$?
-set -e
-assert_eq "2A.0 Pass 144 musl valid bounds / &arr[N] / trailing [1] FAM exits 0" "0" "$VALID_RC"
-assert_trap_134 "2A.1 Pass 144 musl arr[N] OOB traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_musl" 1
-assert_trap_134 "2A.2 Pass 144 musl arr[N+5] OOB traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_musl" 2
-assert_trap_134 "2A.3 Pass 144 musl arr[-1] negative index traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_musl" 3
-assert_trap_134 "2A.4 Pass 144 musl &arr[N+1] traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_musl" 4
-assert_trap_134 "2A.5 Pass 144 musl NULL *p traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_musl" 5
-assert_trap_134 "2A.6 Pass 144 musl NULL p->val traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_musl" 6
-assert_trap_134 "2A.7 Pass 144 musl NULL p->bf bitfield traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_musl" 7
-assert_trap_134 "2A.8 Pass 144 musl NULL p[0] traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_musl" 8
+if [ "$CAN_RUN_2A" -eq 1 ]; then
+    if [ "$HAS_MUSL_BUILT" -eq 0 ]; then
+        echo "  [INFO] Building musl-1.2.5 crt1.o & libc.a via tests/c99/test_compile_musl.sh ..."
+        USE_GOSH="${USE_GOSH:-1}" bash "$PROTEUS_DIR/tests/c99/test_compile_musl.sh"
+    fi
+    "${RUN_CC[@]}" --sanitize-bounds -O2 -c "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases.o"
+    "${RUN_CC[@]}" --linker=proteus -static -nostdlib \
+        "$MUSL_LIB_DIR/crt1.o" "$BUILD_DIR/san_cases.o" "$MUSL_LIB_DIR/libc.a" \
+        -o "$BUILD_DIR/san_cases_musl"
+
+    set +e
+    "$BUILD_DIR/san_cases_musl" 0
+    VALID_RC=$?
+    set -e
+    assert_eq "2A.0 Pass 144 musl valid bounds / &arr[N] / trailing [1] FAM exits 0" "0" "$VALID_RC"
+    assert_trap_134 "2A.1 Pass 144 musl arr[N] OOB traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_musl" 1
+    assert_trap_134 "2A.2 Pass 144 musl arr[N+5] OOB traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_musl" 2
+    assert_trap_134 "2A.3 Pass 144 musl arr[-1] negative index traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_musl" 3
+    assert_trap_134 "2A.4 Pass 144 musl &arr[N+1] traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_musl" 4
+    assert_trap_134 "2A.5 Pass 144 musl NULL *p traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_musl" 5
+    assert_trap_134 "2A.6 Pass 144 musl NULL p->val traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_musl" 6
+    assert_trap_134 "2A.7 Pass 144 musl NULL p->bf bitfield traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_musl" 7
+    assert_trap_134 "2A.8 Pass 144 musl NULL p[0] traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_musl" 8
+elif [ "$REQUIRE_FULL_E2E" = "1" ]; then
+    echo "  [FAIL] Group 2A requires musl-1.2.5 cache (PROTEUS_REQUIRE_FULL_E2E=1)" >&2
+    exit 1
+else
+    echo "  [SKIP (offline, missing musl-1.2.5 cache)] Group 2A: Pass 144 static musl matrix"
+    SKIP_COUNT=$((SKIP_COUNT + 1))
+fi
 
 # 2B: Host linker binary
-"${RUN_CC[@]}" --sanitize-bounds --linker=host -O2 "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_host"
+"${RUN_CC[@]}" --sanitize-bounds --linker=host -O2 "${SYS_INCS[@]}" "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_host"
 set +e
 "$BUILD_DIR/san_cases_host" 0
 HOST_VALID_RC=$?
@@ -247,17 +282,17 @@ assert_trap_134 "2B.1 Host linker arr[N] OOB traps 134" "C99-SAN-001" "$BUILD_DI
 assert_trap_134 "2B.2 Host linker NULL *p traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_host" 5
 
 # 2C: Portable C backend (--target=c)
-"${RUN_CC[@]}" --sanitize-bounds --target=c -DSAN_FIXED_MODE=0 -O2 "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_c_0"
+"${RUN_CC[@]}" --sanitize-bounds --target=c -DSAN_FIXED_MODE=0 -O2 "${SYS_INCS[@]}" "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_c_0"
 set +e
 "$BUILD_DIR/san_cases_c_0"
 C_VALID_RC=$?
 set -e
 assert_eq "2C.0 Portable C valid bounds exits 0" "0" "$C_VALID_RC"
-"${RUN_CC[@]}" --sanitize-bounds --target=c -DSAN_FIXED_MODE=1 -O2 "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_c_1"
+"${RUN_CC[@]}" --sanitize-bounds --target=c -DSAN_FIXED_MODE=1 -O2 "${SYS_INCS[@]}" "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_c_1"
 assert_trap_134 "2C.1 Portable C arr[N] OOB traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_c_1"
-"${RUN_CC[@]}" --sanitize-bounds --target=c -DSAN_FIXED_MODE=3 -O2 "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_c_3"
+"${RUN_CC[@]}" --sanitize-bounds --target=c -DSAN_FIXED_MODE=3 -O2 "${SYS_INCS[@]}" "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_c_3"
 assert_trap_134 "2C.2 Portable C arr[-1] traps 134" "C99-SAN-001" "$BUILD_DIR/san_cases_c_3"
-"${RUN_CC[@]}" --sanitize-bounds --target=c -DSAN_FIXED_MODE=6 -O2 "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_c_6"
+"${RUN_CC[@]}" --sanitize-bounds --target=c -DSAN_FIXED_MODE=6 -O2 "${SYS_INCS[@]}" "$BUILD_DIR/san_cases.c" -o "$BUILD_DIR/san_cases_c_6"
 assert_trap_134 "2C.3 Portable C NULL p->val traps 134" "C99-SAN-002" "$BUILD_DIR/san_cases_c_6"
 
 # ------------------------------------------------------------------------------
@@ -265,8 +300,37 @@ assert_trap_134 "2C.3 Portable C NULL p->val traps 134" "C99-SAN-002" "$BUILD_DI
 # ------------------------------------------------------------------------------
 echo "--- Group 3: Lua 5.4.7 Full 33-TU --sanitize-bounds + Official all.lua ---"
 
-LUA_SRC_DIR="$PROTEUS_DIR/build/third_party/lua-5.4.7/src"
-LUA_TESTS_DIR="$PROTEUS_DIR/build/third_party/lua-5.4.7-tests"
+LUA_SRC_DIR="$PROTEUS_THIRD_PARTY_DIR/lua-5.4.7/src"
+LUA_TESTS_DIR="$PROTEUS_THIRD_PARTY_DIR/lua-5.4.7-tests"
+
+HAS_LUA_SRC=0
+HAS_LUA_TESTS=0
+if proteus_has_tarball_or_extracted "$LUA_SRC_DIR/lapi.c" "$LUA_547_NAME" "$PROTEUS_THIRD_PARTY_DIR"; then
+    HAS_LUA_SRC=1
+fi
+if proteus_has_tarball_or_extracted "$LUA_TESTS_DIR/all.lua" "$LUA_547_TESTS_NAME" "$PROTEUS_THIRD_PARTY_DIR"; then
+    HAS_LUA_TESTS=1
+fi
+
+CAN_RUN_3=0
+if [ "$CAN_RUN_2A" -eq 1 ] && [ "$HAS_LUA_SRC" -eq 1 ] && [ "$HAS_LUA_TESTS" -eq 1 ]; then
+    CAN_RUN_3=1
+elif [ "$PROTEUS_OFFLINE" != "1" ]; then
+    CAN_RUN_3=1
+fi
+
+if [ "$CAN_RUN_3" -eq 0 ]; then
+    if [ "$REQUIRE_FULL_E2E" = "1" ]; then
+        echo "  [FAIL] Group 3 requires musl-1.2.5 / lua-5.4.7 / lua-5.4.7-tests cache (PROTEUS_REQUIRE_FULL_E2E=1)" >&2
+        exit 1
+    fi
+    echo "  [SKIP (offline, missing lua-5.4.7/musl cache)] Group 3: Lua 5.4.7 --sanitize-bounds + all.lua"
+    SKIP_COUNT=$((SKIP_COUNT + 1))
+    echo "========================================================================"
+    echo " C99 Bounds & NULL Sanitizer E2E Suite (#930): $PASS_COUNT / $TOTAL_COUNT PASS (SKIP=$SKIP_COUNT)"
+    echo "========================================================================"
+    exit 0
+fi
 
 if [ ! -f "$LUA_SRC_DIR/lapi.c" ]; then
     echo "  [INFO] Fetching Lua 5.4.7 sources via tests/c99/test_compile_lua.sh ..."
@@ -375,7 +439,7 @@ LIB_ORDER=(
 CLI_TUS=(lua)
 
 JOBS="$(nproc 2>/dev/null || echo 4)"
-if [ "$JOBS" -gt 8 ]; then JOBS=8; fi
+if [ "$JOBS" -gt 4 ]; then JOBS=4; fi
 
 PIDS=()
 for ((s = 0; s < JOBS; s++)); do
@@ -393,17 +457,17 @@ for ((s = 0; s < JOBS; s++)); do
         SHARD_CLI+=("$LUA_SRC_DIR/lua.c")
     fi
 
-    if [ -n "${PROTEUS_CC_BIN:-}" ] && [ -x "${PROTEUS_CC_BIN}" ]; then
+    if [ -n "$PCC_NATIVE_BIN" ]; then
         (
             set -e
             if [ "${#SHARD_CORE[@]}" -gt 0 ]; then
-                "$PROTEUS_CC_BIN" --sanitize-bounds -DLUA_USE_POSIX -O2 -I "$LUA_SRC_DIR" -include-pch "$CORE_PCH_SBI" -c -o "$LUA_SAN_OBJ/" "${SHARD_CORE[@]}"
+                env -u PROTEUS_GC_PROFILE "$PCC_NATIVE_BIN" --sanitize-bounds -DLUA_USE_POSIX -O2 -I "$LUA_SRC_DIR" -include-pch "$CORE_PCH_SBI" -c -o "$LUA_SAN_OBJ/" "${SHARD_CORE[@]}"
             fi
             if [ "${#SHARD_LIB[@]}" -gt 0 ]; then
-                "$PROTEUS_CC_BIN" --sanitize-bounds -DLUA_USE_POSIX -O2 -I "$LUA_SRC_DIR" -include-pch "$LIB_PCH_SBI" -c -o "$LUA_SAN_OBJ/" "${SHARD_LIB[@]}"
+                env -u PROTEUS_GC_PROFILE "$PCC_NATIVE_BIN" --sanitize-bounds -DLUA_USE_POSIX -O2 -I "$LUA_SRC_DIR" -include-pch "$LIB_PCH_SBI" -c -o "$LUA_SAN_OBJ/" "${SHARD_LIB[@]}"
             fi
             if [ "${#SHARD_CLI[@]}" -gt 0 ]; then
-                "$PROTEUS_CC_BIN" --sanitize-bounds -DLUA_USE_POSIX -O2 -I "$LUA_SRC_DIR" -c -o "$LUA_SAN_OBJ/" "${SHARD_CLI[@]}"
+                env -u PROTEUS_GC_PROFILE "$PCC_NATIVE_BIN" --sanitize-bounds -DLUA_USE_POSIX -O2 -I "$LUA_SRC_DIR" -c -o "$LUA_SAN_OBJ/" "${SHARD_CLI[@]}"
             fi
         ) > "$LUA_SAN_OBJ/shard_${s}.log" 2>&1 &
         PIDS+=("$!")
@@ -487,5 +551,5 @@ else
 fi
 
 echo "========================================================================"
-echo " C99 Bounds & NULL Sanitizer E2E Suite (#930): $PASS_COUNT / $TOTAL_COUNT PASS"
+echo " C99 Bounds & NULL Sanitizer E2E Suite (#930): $PASS_COUNT / $TOTAL_COUNT PASS (SKIP=$SKIP_COUNT)"
 echo "========================================================================"

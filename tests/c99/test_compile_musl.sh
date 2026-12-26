@@ -15,7 +15,10 @@ MUSL_TARBALL_NAME="musl-${MUSL_VER}.tar.gz"
 MUSL_URL="${MUSL_URL:-https://musl.libc.org/releases/${MUSL_TARBALL_NAME}}"
 MUSL_SHA256="a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"
 
-THIRD_PARTY_DIR="$PROTEUS_DIR/build/third_party"
+# shellcheck source=../../scripts/third_party_cache.sh
+source "$PROTEUS_DIR/scripts/third_party_cache.sh"
+
+THIRD_PARTY_DIR="$PROTEUS_THIRD_PARTY_DIR"
 TARBALL_PATH="$THIRD_PARTY_DIR/$MUSL_TARBALL_NAME"
 EXTRACTED_MUSL_DIR="$THIRD_PARTY_DIR/musl-${MUSL_VER}"
 
@@ -42,46 +45,7 @@ if [ -n "${MUSL_SRC_DIR:-}" ]; then
 else
   mkdir -p "$THIRD_PARTY_DIR"
   if [ ! -f "$EXTRACTED_MUSL_DIR/crt/crt1.c" ]; then
-    if [ ! -f "$TARBALL_PATH" ]; then
-      echo "  [INFO] Downloading official musl ${MUSL_VER} archive from $MUSL_URL ..."
-      if command -v curl >/dev/null 2>&1; then
-        if ! curl --fail --location --retry 3 --connect-timeout 15 -o "$TARBALL_PATH.tmp" "$MUSL_URL"; then
-          rm -f "$TARBALL_PATH.tmp"
-          echo "ERROR: Failed to download $MUSL_URL (offline?)." >&2
-          echo "       Provide a pre-fetched archive at $TARBALL_PATH or set MUSL_SRC_DIR=/path/to/musl-${MUSL_VER}" >&2
-          exit 1
-        fi
-        mv -f "$TARBALL_PATH.tmp" "$TARBALL_PATH"
-      elif command -v wget >/dev/null 2>&1; then
-        if ! wget -q --tries=3 --timeout=15 -O "$TARBALL_PATH.tmp" "$MUSL_URL"; then
-          rm -f "$TARBALL_PATH.tmp"
-          echo "ERROR: Failed to download $MUSL_URL (offline?)." >&2
-          echo "       Provide a pre-fetched archive at $TARBALL_PATH or set MUSL_SRC_DIR=/path/to/musl-${MUSL_VER}" >&2
-          exit 1
-        fi
-        mv -f "$TARBALL_PATH.tmp" "$TARBALL_PATH"
-      else
-        echo "ERROR: Neither curl nor wget available and $TARBALL_PATH is missing." >&2
-        exit 1
-      fi
-    fi
-
-    ACTUAL_SHA256="$(sha256sum "$TARBALL_PATH" | awk '{print $1}')"
-    if [ "$ACTUAL_SHA256" != "$MUSL_SHA256" ]; then
-      echo "ERROR: SHA-256 mismatch for $TARBALL_PATH!" >&2
-      echo "       Expected: $MUSL_SHA256" >&2
-      echo "       Actual:   $ACTUAL_SHA256" >&2
-      rm -f "$TARBALL_PATH"
-      exit 1
-    fi
-    echo "  [PASS] Verified SHA-256 digest of $MUSL_TARBALL_NAME"
-
-    if tar -tzf "$TARBALL_PATH" | grep -E '(^/|^\.\./|/\.\./|/\.\.$)'; then
-      echo "ERROR: Unsafe path entry (CWE-22) detected in $TARBALL_PATH!" >&2
-      exit 1
-    fi
-    echo "  [PASS] Archive path traversal check (CWE-22) passed"
-
+    proteus_fetch_tarball "$MUSL_TARBALL_NAME" "$MUSL_URL" "$MUSL_SHA256" "$TARBALL_PATH"
     tar --no-same-owner -xzf "$TARBALL_PATH" -C "$THIRD_PARTY_DIR"
   fi
   MUSL_DIR="$EXTRACTED_MUSL_DIR"
@@ -98,7 +62,9 @@ if [ ! -f "build/c_driver_runner.scm" ]; then
 fi
 
 if [ -n "${PROTEUS_CC_BIN:-}" ] && [ -x "${PROTEUS_CC_BIN}" ]; then
-  RUN_CC=("$PROTEUS_CC_BIN")
+  RUN_CC=(env -u PROTEUS_GC_PROFILE "$PROTEUS_CC_BIN")
+elif [ -x "$PROTEUS_DIR/bin/proteus-cc" ]; then
+  RUN_CC=(env -u PROTEUS_GC_PROFILE "$PROTEUS_DIR/bin/proteus-cc")
 elif [ "${USE_GOSH:-1}" = "1" ] && command -v gosh >/dev/null 2>&1; then
   GOSH_BIN="$(command -v gosh)"
   RUN_CC=("$GOSH_BIN" -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I "$PROTEUS_DIR" -I "$ROOT_DIR" "$PROTEUS_DIR/build/c_driver_runner.scm" --)

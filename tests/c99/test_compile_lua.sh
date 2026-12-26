@@ -15,7 +15,10 @@ LUA_TARBALL_NAME="lua-${LUA_VER}.tar.gz"
 LUA_URL="${LUA_URL:-https://www.lua.org/ftp/${LUA_TARBALL_NAME}}"
 LUA_SHA256="9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30"
 
-THIRD_PARTY_DIR="$PROTEUS_DIR/build/third_party"
+# shellcheck source=../../scripts/third_party_cache.sh
+source "$PROTEUS_DIR/scripts/third_party_cache.sh"
+
+THIRD_PARTY_DIR="$PROTEUS_THIRD_PARTY_DIR"
 TARBALL_PATH="$THIRD_PARTY_DIR/$LUA_TARBALL_NAME"
 EXTRACTED_SRC_DIR="$THIRD_PARTY_DIR/lua-${LUA_VER}/src"
 
@@ -44,47 +47,7 @@ if [ -n "${LUA_SRC_DIR:-}" ]; then
 else
   mkdir -p "$THIRD_PARTY_DIR"
   if [ ! -f "$EXTRACTED_SRC_DIR/lapi.c" ]; then
-    if [ ! -f "$TARBALL_PATH" ]; then
-      echo "  [INFO] Downloading official Lua ${LUA_VER} archive from $LUA_URL ..."
-      if command -v curl >/dev/null 2>&1; then
-        if ! curl --fail --location --retry 3 --connect-timeout 15 -o "$TARBALL_PATH.tmp" "$LUA_URL"; then
-          rm -f "$TARBALL_PATH.tmp"
-          echo "ERROR: Failed to download $LUA_URL (offline?)." >&2
-          echo "       Provide a pre-fetched archive at $TARBALL_PATH or set LUA_SRC_DIR=/path/to/lua-${LUA_VER}/src" >&2
-          exit 1
-        fi
-        mv -f "$TARBALL_PATH.tmp" "$TARBALL_PATH"
-      elif command -v wget >/dev/null 2>&1; then
-        if ! wget -q --tries=3 --timeout=15 -O "$TARBALL_PATH.tmp" "$LUA_URL"; then
-          rm -f "$TARBALL_PATH.tmp"
-          echo "ERROR: Failed to download $LUA_URL (offline?)." >&2
-          echo "       Provide a pre-fetched archive at $TARBALL_PATH or set LUA_SRC_DIR=/path/to/lua-${LUA_VER}/src" >&2
-          exit 1
-        fi
-        mv -f "$TARBALL_PATH.tmp" "$TARBALL_PATH"
-      else
-        echo "ERROR: Neither curl nor wget available and $TARBALL_PATH is missing." >&2
-        echo "       Set LUA_SRC_DIR=/path/to/lua-${LUA_VER}/src" >&2
-        exit 1
-      fi
-    fi
-
-    ACTUAL_SHA256="$(sha256sum "$TARBALL_PATH" | awk '{print $1}')"
-    if [ "$ACTUAL_SHA256" != "$LUA_SHA256" ]; then
-      echo "ERROR: SHA-256 mismatch for $TARBALL_PATH!" >&2
-      echo "       Expected: $LUA_SHA256" >&2
-      echo "       Actual:   $ACTUAL_SHA256" >&2
-      rm -f "$TARBALL_PATH"
-      exit 1
-    fi
-    echo "  [PASS] Verified SHA-256 digest of $LUA_TARBALL_NAME"
-
-    if tar -tzf "$TARBALL_PATH" | grep -E '(^/|^\.\./|/\.\./|/\.\.$)'; then
-      echo "ERROR: Unsafe path entry (CWE-22) detected in $TARBALL_PATH!" >&2
-      exit 1
-    fi
-    echo "  [PASS] Archive path traversal check (CWE-22) passed"
-
+    proteus_fetch_tarball "$LUA_TARBALL_NAME" "$LUA_URL" "$LUA_SHA256" "$TARBALL_PATH"
     tar --no-same-owner -xzf "$TARBALL_PATH" -C "$THIRD_PARTY_DIR"
   fi
   SRC_DIR="$EXTRACTED_SRC_DIR"

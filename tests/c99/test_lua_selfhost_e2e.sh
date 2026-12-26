@@ -16,7 +16,10 @@ LUA_TESTS_TARBALL_NAME="lua-${LUA_VER}-tests.tar.gz"
 LUA_TESTS_URL="${LUA_TESTS_URL:-https://www.lua.org/tests/${LUA_TESTS_TARBALL_NAME}}"
 LUA_TESTS_SHA256="8a4898ffe4c7613c8009327a0722db7a41ef861d526c77c5b46114e59ebf811e"
 
-THIRD_PARTY_DIR="$PROTEUS_DIR/build/third_party"
+# shellcheck source=../../scripts/third_party_cache.sh
+source "$PROTEUS_DIR/scripts/third_party_cache.sh"
+
+THIRD_PARTY_DIR="$PROTEUS_THIRD_PARTY_DIR"
 TESTS_TARBALL_PATH="$THIRD_PARTY_DIR/$LUA_TESTS_TARBALL_NAME"
 EXTRACTED_TESTS_DIR="$THIRD_PARTY_DIR/lua-${LUA_VER}-tests"
 
@@ -60,47 +63,7 @@ if [ -n "${LUA_TESTS_DIR:-}" ]; then
 else
   mkdir -p "$THIRD_PARTY_DIR"
   if [ ! -f "$EXTRACTED_TESTS_DIR/all.lua" ]; then
-    if [ ! -f "$TESTS_TARBALL_PATH" ]; then
-      echo "  [INFO] Downloading official Lua ${LUA_VER} test suite from $LUA_TESTS_URL ..."
-      if command -v curl >/dev/null 2>&1; then
-        if ! curl --fail --location --retry 3 --connect-timeout 15 -o "$TESTS_TARBALL_PATH.tmp" "$LUA_TESTS_URL"; then
-          rm -f "$TESTS_TARBALL_PATH.tmp"
-          echo "ERROR: Failed to download $LUA_TESTS_URL (offline?)." >&2
-          echo "       Provide $TESTS_TARBALL_PATH or set LUA_TESTS_DIR=/path/to/lua-${LUA_VER}-tests" >&2
-          exit 1
-        fi
-        mv -f "$TESTS_TARBALL_PATH.tmp" "$TESTS_TARBALL_PATH"
-      elif command -v wget >/dev/null 2>&1; then
-        if ! wget -q --tries=3 --timeout=15 -O "$TESTS_TARBALL_PATH.tmp" "$LUA_TESTS_URL"; then
-          rm -f "$TESTS_TARBALL_PATH.tmp"
-          echo "ERROR: Failed to download $LUA_TESTS_URL (offline?)." >&2
-          echo "       Provide $TESTS_TARBALL_PATH or set LUA_TESTS_DIR=/path/to/lua-${LUA_VER}-tests" >&2
-          exit 1
-        fi
-        mv -f "$TESTS_TARBALL_PATH.tmp" "$TESTS_TARBALL_PATH"
-      else
-        echo "ERROR: Neither curl nor wget available and $TESTS_TARBALL_PATH is missing." >&2
-        echo "       Set LUA_TESTS_DIR=/path/to/lua-${LUA_VER}-tests" >&2
-        exit 1
-      fi
-    fi
-
-    ACTUAL_SHA256="$(sha256sum "$TESTS_TARBALL_PATH" | awk '{print $1}')"
-    if [ "$ACTUAL_SHA256" != "$LUA_TESTS_SHA256" ]; then
-      echo "ERROR: SHA-256 mismatch for $TESTS_TARBALL_PATH!" >&2
-      echo "       Expected: $LUA_TESTS_SHA256" >&2
-      echo "       Actual:   $ACTUAL_SHA256" >&2
-      rm -f "$TESTS_TARBALL_PATH"
-      exit 1
-    fi
-    echo "  [PASS] Verified SHA-256 digest of $LUA_TESTS_TARBALL_NAME"
-
-    if tar -tzf "$TESTS_TARBALL_PATH" | grep -E '(^/|^\.\./|/\.\./|/\.\.$)'; then
-      echo "ERROR: Unsafe path entry (CWE-22) detected in $TESTS_TARBALL_PATH!" >&2
-      exit 1
-    fi
-    echo "  [PASS] Archive path traversal check (CWE-22) passed"
-
+    proteus_fetch_tarball "$LUA_TESTS_TARBALL_NAME" "$LUA_TESTS_URL" "$LUA_TESTS_SHA256" "$TESTS_TARBALL_PATH"
     tar --no-same-owner -xzf "$TESTS_TARBALL_PATH" -C "$THIRD_PARTY_DIR"
   fi
   TESTS_SRC_DIR="$EXTRACTED_TESTS_DIR"
