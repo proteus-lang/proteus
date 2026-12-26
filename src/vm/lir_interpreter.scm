@@ -1357,7 +1357,7 @@
         (for-each
          (lambda (entry)
            (let* ((lbl (car entry))
-                  (str (cadr entry))
+                  (str (if (pair? (cdr entry)) (cadr entry) (cdr entry)))
                   (bytes-mode? (and (pair? str) (eq? (car str) 'bytes)))
                   (len (if bytes-mode? (length (cdr str)) (string-length str)))
                   (cur-str-addr (car cur-addr-box)))
@@ -1624,29 +1624,54 @@
                               (vm-dispatch-inst! vm desc inst)
                               (vm-status vm))))))))))))
 
+(define (vm-body-has-c-alloca? inst-vec)
+  (let ((n (vector-length inst-vec)))
+    (let loop ((i 0))
+      (if (>= i n)
+          #f
+          (let ((inst (vector-ref inst-vec i)))
+            (if (and (pair? inst) (eq? (car inst) '%c-alloca))
+                #t
+                (loop (+ i 1))))))))
+
 (define (vm-push-call-frame! vm target-fn shift)
   (if (>= (length (vm-call-stack vm)) (vm-max-call-depth vm))
       (begin
         (vm-trigger-trap! vm 'stack-overflow "Maximum call depth exceeded" target-fn)
         #f)
-      (let ((cur-rsp (vm-get-reg vm '%rsp)))
+      (let ((cur-rsp (vm-get-reg vm '%rsp))
+            (cur-rbp (vm-get-reg vm '%rbp)))
         (if (lir-poison? cur-rsp)
             (begin
               (vm-trigger-trap! vm 'poison-used "Poison reached stack pointer at call" target-fn)
               #f)
-            (begin
-              (vm-set-call-stack! vm (cons (list (vm-current-fn vm)
-                                                 (vm-pc vm)
-                                                 cur-rsp
-                                                 (vm-vregs-table vm)
-                                                 (vm-current-block vm))
-                                           (vm-call-stack vm)))
-              (vm-set-vregs-table! vm '())
-              (vm-set-reg! vm '%rsp (- cur-rsp (+ shift 8)))
-              (vm-set-current-fn! vm target-fn)
-              (vm-set-current-block! vm '%entry)
-              (vm-set-pc! vm 0)
-              #t)))))
+            (let* ((fn-entry (assq target-fn (vm-functions-table vm)))
+                   (desc (if fn-entry (cdr fn-entry) #f))
+                   (entry-sp (- cur-rsp (+ shift 8)))
+                   (has-alloca? (and desc (vm-body-has-c-alloca? (func-inst-vec desc))))
+                   (fs-aligned (if has-alloca?
+                                   (bitwise-and (+ (func-frame-size desc) 15) -16)
+                                   0))
+                   (callee-sp (- entry-sp fs-aligned)))
+              (if (and has-alloca? (< callee-sp *lir-vm-stack-limit*))
+                  (begin
+                    (vm-trigger-trap! vm 'stack-overflow "Stack overflow entering alloca frame" target-fn)
+                    #f)
+                  (begin
+                    (vm-set-call-stack! vm (cons (list (vm-current-fn vm)
+                                                       (vm-pc vm)
+                                                       cur-rsp
+                                                       (vm-vregs-table vm)
+                                                       (vm-current-block vm)
+                                                       cur-rbp)
+                                                 (vm-call-stack vm)))
+                    (vm-set-vregs-table! vm '())
+                    (vm-set-reg! vm '%rbp entry-sp)
+                    (vm-set-reg! vm '%rsp callee-sp)
+                    (vm-set-current-fn! vm target-fn)
+                    (vm-set-current-block! vm '%entry)
+                    (vm-set-pc! vm 0)
+                    #t)))))))
 
 (define (vm-check-concrete-addr! vm base-val off-val ctx)
   (cond
@@ -1788,7 +1813,18 @@
                (else (vm-mem-write-i64! vm ptr nxt)))
              (vm-set-location! vm dst old)))
 
-          ((%c-alloca %c-sp-adjust)
+          ((%c-alloca)
+           (let* ((dst (cadr inst))
+                  (sz (lir-vm-u64 (vm-eval-operand vm (caddr inst))))
+                  (aligned (bitwise-and (+ sz 15) -16))
+                  (new-sp (- (vm-get-reg vm '%rsp) aligned)))
+             (if (< new-sp *lir-vm-stack-limit*)
+                 (vm-trigger-trap! vm 'stack-overflow "Stack overflow in %c-alloca" sz)
+                 (begin
+                   (vm-set-reg! vm '%rsp new-sp)
+                   (vm-set-location! vm dst new-sp)))))
+
+          ((%c-sp-adjust)
            #t)
 
           ;; --- Data Movement & Memory ---
@@ -2382,7 +2418,21 @@
           ((%jump)
            (let* ((target-lbl (cadr inst))
                   (args (if (pair? (cddr inst)) (caddr inst) '())))
-             (vm-dispatch-jump! vm desc target-lbl args)))
+             (if (and (null? args) (symbol? target-lbl) (gpr-name->index target-lbl))
+                 (let ((addr (vm-eval-operand vm target-lbl)))
+                   (if (lir-poison? addr)
+                       (vm-trigger-trap! vm 'poison-used "Poison reached %jump target" inst)
+                       (let ((entry (vm-lookup-code-target vm addr)))
+                         (cond
+                           ((or (= addr 0) (not entry))
+                            (vm-trigger-trap! vm 'invalid-call-target "Indirect jump to invalid code address" addr))
+                           ((eq? (car entry) 'internal)
+                            (vm-set-current-fn! vm (cdr entry))
+                            (vm-set-current-block! vm '%entry)
+                            (vm-set-pc! vm 0))
+                           (else
+                            (vm-trigger-trap! vm 'invalid-call-target "Indirect tail-jump to external target unsupported" (cdr entry)))))))
+                 (vm-dispatch-jump! vm desc target-lbl args))))
 
           ((%jump-if)
            (let* ((reg (cadr inst))
@@ -2423,10 +2473,13 @@
                      (vm-dispatch-jump! vm desc lbl '())))))
 
           ((%direct-jump)
-           (let ((lbl (cadr inst)))
+           (let ((lbl (cadr inst))
+                 (args (if (pair? (cddr inst)) (caddr inst) '())))
              (let ((idx (func-find-label-index desc lbl)))
                (if idx
-                   (vm-set-pc! vm idx)
+                   (if (pair? args)
+                       (vm-dispatch-jump! vm desc lbl args)
+                       (vm-set-pc! vm idx))
                    (let ((fn-entry (assq lbl (vm-functions-table vm))))
                      (if fn-entry
                          (begin
@@ -2514,6 +2567,23 @@
                          (vm-push-call-frame! vm (cdr entry) shift))))
                      (else
                       (vm-dispatch-c-call! vm (symbol->string (cdr entry)) shift)))))))
+
+          ((%call-closure)
+           (let* ((shift (cadr inst))
+                  (clos-val (vm-get-reg vm '%tmp0)))
+             (if (lir-poison? clos-val)
+                 (vm-trigger-trap! vm 'poison-used "Poison reached %call-closure closure" inst)
+                 (let ((addr (vm-check-concrete-addr! vm clos-val -1 inst)))
+                   (if addr
+                       (let* ((target (vm-mem-read-i64 vm addr))
+                              (entry (vm-lookup-code-target vm target)))
+                         (cond
+                           ((or (= target 0) (not entry))
+                            (vm-trigger-trap! vm 'invalid-call-target "Closure call to invalid code address" target))
+                           ((eq? (car entry) 'internal)
+                            (vm-push-call-frame! vm (cdr entry) shift))
+                           (else
+                            (vm-dispatch-c-call! vm (symbol->string (cdr entry)) shift)))))))))
 
           ((%c-call %call-foreign)
            (let* ((fn (cadr inst))
@@ -3393,9 +3463,13 @@
                (saved-rsp (caddr frame))
                (has-vregs? (pair? (cdddr frame)))
                (saved-vregs (if has-vregs? (cadddr frame) (vm-vregs-table vm)))
-               (saved-block (if (and has-vregs? (pair? (cddddr frame))) (car (cddddr frame)) '%entry)))
+               (rest-after-vregs (if has-vregs? (cddddr frame) '()))
+               (saved-block (if (pair? rest-after-vregs) (car rest-after-vregs) '%entry))
+               (has-rbp? (and (pair? rest-after-vregs) (pair? (cdr rest-after-vregs))))
+               (saved-rbp (if has-rbp? (cadr rest-after-vregs) (vm-get-reg vm '%rbp))))
           (vm-set-call-stack! vm (cdr stack))
           (vm-set-reg! vm '%rsp saved-rsp)
+          (if has-rbp? (vm-set-reg! vm '%rbp saved-rbp))
           (vm-set-vregs-table! vm saved-vregs)
           (vm-set-current-fn! vm saved-fn)
           (vm-set-current-block! vm saved-block)

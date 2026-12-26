@@ -216,7 +216,7 @@
 (display "--- Group 6: AArch64 Canonicalization & Parallel Copy Safety ---") (newline)
 
 (bcs-check-equal "6.1 arm-pmov-canon-loc maps %tmp1 to x11" 'x11 (arm-pmov-canon-loc '%tmp1))
-(bcs-check-equal "6.2 arm-pmov-canon-loc maps %ret and %arg0 to x0" '(x0 x0) (list (arm-pmov-canon-loc '%ret) (arm-pmov-canon-loc '%arg0)))
+(bcs-check-equal "6.2 arm-pmov-canon-loc maps %ret to x6 and %arg0 to x0" '(x6 x0) (list (arm-pmov-canon-loc '%ret) (arm-pmov-canon-loc '%arg0)))
 (bcs-check-equal "6.3 arm-pmov-canon-loc unwraps (%reg i64 %tmp2) to x19" 'x19 (arm-pmov-canon-loc '(%reg i64 %tmp2)))
 (bcs-check "6.4 x11 excluded from *lir-pmov-arm-gpr-scratch-pool*"
            (not (memq 'x11 *lir-pmov-arm-gpr-scratch-pool*)))

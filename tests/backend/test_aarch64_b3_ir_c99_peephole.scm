@@ -129,10 +129,10 @@
     (ab3-assert "2.1 %not emits mvn" (ab3-lines-contain? lines "mvn "))
     (ab3-assert "2.2 %push emits str [sp, #-16]!" (ab3-lines-contain? lines "[sp, #-16]!"))
     (ab3-assert "2.3 %pop emits ldr [sp], #16" (ab3-lines-contain? lines "[sp], #16"))
-    (ab3-assert "2.4 %bitcast-i64-to-f64 emits fmov d0, x0" (ab3-lines-contain? lines "fmov d0, x0"))
-    (ab3-assert "2.5 %bitcast-f64-to-i64 emits fmov x0, d0" (ab3-lines-contain? lines "fmov x0, d0"))
+    (ab3-assert "2.4 %bitcast-i64-to-f64 emits fmov d0, x6" (ab3-lines-contain? lines "fmov d0, x6"))
+    (ab3-assert "2.5 %bitcast-f64-to-i64 emits fmov x6, d0" (ab3-lines-contain? lines "fmov x6, d0"))
     (ab3-assert "2.6 %c-atomic-load emits ldar/ldarh/ldarb"
-                (and (ab3-lines-contain? lines "ldar x0,")
+                (and (ab3-lines-contain? lines "ldar x6,")
                      (ab3-lines-contain? lines "ldar w2,")
                      (ab3-lines-contain? lines "ldarh w3,")
                      (ab3-lines-contain? lines "ldarb w4,")))

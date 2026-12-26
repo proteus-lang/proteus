@@ -21,10 +21,10 @@ jobs:
         env:
           GIT_DEFAULT_HASH: sha256
 
-      - name: Install System Dependencies (gcc, binutils, gauche, clang, lld)
+      - name: Install System Dependencies (gcc, binutils, gauche, clang, lld, aarch64, qemu)
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc binutils python3 clang lld
+          sudo apt-get install -y gcc binutils python3 clang lld binutils-aarch64-linux-gnu qemu-user-static
           command -v node >/dev/null 2>&1 || sudo apt-get install -y nodejs
           curl -sL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz | sudo tar -xz -C /
 
@@ -58,8 +58,8 @@ jobs:
           path: build/ci-seed/
           retention-days: 30
 
-      - name: Build Unified Runtime Binaries (proteus, proteus-cng, proteus-vm)
-        run: make -j4 jit cng vm
+      - name: Build Unified Runtime Binaries (proteus, proteus-cng, proteus-vm, proteus-cc)
+        run: make -j4 jit cng vm proteus-cc
 
       - name: Verify CLI Binaries
         run: |
@@ -83,10 +83,18 @@ jobs:
         run: |
           make test_peg_meta_parser_freshness test_peg_self_hosting test_peg_self_hosting_aot
 
-      - name: Portable C99 Backend Tests & Scheme Zero-Diff Gate
+      - name: Cross-Backend Parity, Portable C UBSan, AArch64 & 4-Way Differential Gates
+        env:
+          PROTEUS_REQUIRE_AARCH64_TOOLS: "1"
+          PROTEUS_REQUIRE_4WAY_TOOLS: "1"
         run: |
           make test_c
           make check_scheme_no_diff
+          make test_backend_opcode_conformance test_backend_common_shared test_polyglot_dispatch
+          make test_c_ubsan_diff
+          UBSAN=1 make test_c
+          make test_aarch64 test_aarch64_b3 test_aarch64_elf_e2e test_aarch64_qemu
+          make test_backend_4way_diff
 
       - name: Wasm32 & Browser Playground E2E Gates
         run: make test_wasm_e2e

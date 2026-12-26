@@ -737,6 +737,8 @@
          (emit "    }")))
 
       ((%return)
+       (if (car *c-fn-uses-fp*)
+           (emit "    reg_fp = _saved_fp;"))
        (emit "    return;"))
 
       ((%push)
@@ -1299,7 +1301,13 @@
            (else
             (if (> frame-shift 0) (emit (string-append "    reg_sp -= " (number->string frame-shift) ";")))
             (if (car *c-backend-c-tu*)
-                (c99-emit-ext-c-call-stmt! fname)
+                (if (memq (string->symbol fname) (car *c-backend-fn-syms*))
+                    (begin
+                      (emit "    reg_tmp0 = 0;")
+                      (emit "    reg_sp -= 8;")
+                      (emit (string-append "    " (c-backend-fn-label (string->symbol fname)) "();"))
+                      (emit "    reg_sp += 8;"))
+                    (c99-emit-ext-c-call-stmt! fname))
                 (emit (string-append "    reg_ret = " fname "();")))
             (if (> frame-shift 0) (emit (string-append "    reg_sp += " (number->string frame-shift) ";")))))))
 
@@ -1431,17 +1439,19 @@
                 (emit "    return 0;"))
                (else
                 (emit "    return;"))))
-           (begin
-             (emit "    if (!proteus_handler_chain) { proteus_unhandled_exception(reg_ret); }")
-             (emit "    reg_arg0 = reg_ret;")
-             (emit "    reg_sp = *(char **)((char *)proteus_handler_chain + 8);")
-             (emit "    {")
-             (emit "        void *catch_target = *(void **)((char *)proteus_handler_chain + 24);")
-             (emit "        reg_ret = *(uint64_t *)((char *)proteus_handler_chain + 32);")
-             (emit "        proteus_handler_chain = *(void **)proteus_handler_chain;")
-             (emit "        reg_tmp0 = reg_ret;")
-             (emit "        goto *catch_target;")
-             (emit "    }"))))
+           (if (car *c-fn-has-local-handler*)
+               (begin
+                 (emit "    if (!proteus_handler_chain) { proteus_unhandled_exception(reg_ret); }")
+                 (emit "    reg_arg0 = reg_ret;")
+                 (emit "    reg_sp = *(char **)((char *)proteus_handler_chain + 8);")
+                 (emit "    {")
+                 (emit "        void *catch_target = *(void **)((char *)proteus_handler_chain + 24);")
+                 (emit "        reg_ret = *(uint64_t *)((char *)proteus_handler_chain + 32);")
+                 (emit "        proteus_handler_chain = *(void **)proteus_handler_chain;")
+                 (emit "        reg_tmp0 = reg_ret;")
+                 (emit "        goto *catch_target;")
+                 (emit "    }"))
+               (emit "    proteus_unhandled_exception(reg_ret);"))))
       ((%set-values-count)
        (let ((cnt (cadr inst)))
          (emit (string-append "    proteus_values_count = " (number->string cnt) ";"))))
@@ -1550,6 +1560,24 @@
 (define (c-with-fn-c-tu decl thunk)
   (backend-with-fn-c-tu *c-backend-c-tu* decl thunk))
 
+(define (c-body-uses-alloca-or-fp? insts)
+  (let loop ((xs insts))
+    (cond
+      ((null? xs) #f)
+      ((not (pair? (car xs))) (loop (cdr xs)))
+      ((eq? (caar xs) '%c-alloca) #t)
+      ((eq? (caar xs) '%block)
+       (or (c-body-uses-alloca-or-fp? (cdddr (car xs)))
+           (loop (cdr xs))))
+      ((let check ((args (cdar xs)))
+         (cond
+           ((null? args) #f)
+           ((or (eq? (car args) '%fp) (eq? (car args) '%rbp)) #t)
+           ((pair? (car args)) (or (check (car args)) (check (cdr args))))
+           (else (check (cdr args)))))
+       #t)
+      (else (loop (cdr xs))))))
+
 ;;; Emits C code for a single %lir-function
 (define (emit-c-function fn)
   (c-with-fn-c-tu
@@ -1595,8 +1623,14 @@
        (emit "}")
        (emit ""))
       (else
-       (let ((fn-handlers (if (c-wasm-mode?) (%c-collect-push-handlers body) '())))
+       (let* ((all-handlers (%c-collect-push-handlers body))
+              (fn-handlers (if (c-wasm-mode?) all-handlers '()))
+              (uses-fp? (and (car *c-backend-c-tu*) (c-body-uses-alloca-or-fp? body)))
+              (prev-uses-fp (car *c-fn-uses-fp*))
+              (prev-has-local (car *c-fn-has-local-handler*)))
          (set-car! *c-fn-handlers* fn-handlers)
+         (set-car! *c-fn-has-local-handler* (pair? all-handlers))
+         (set-car! *c-fn-uses-fp* uses-fp?)
          (set-car! *c-in-scheme-entry* #f)
          (scan-c-blocks! body)
          (if (c-backend-weak-fn? label)
@@ -1606,12 +1640,25 @@
              (begin
                (emit (string-append "static void " label-str "(void) PROTEUS_UNUSED;"))
                (emit (string-append "static void " label-str "(void) {"))))
+         (if uses-fp?
+             (begin
+               (emit "    uint64_t _saved_fp = reg_fp;")
+               (emit "    reg_fp = (uint64_t)(uintptr_t)reg_sp;")))
          (if (pair? fn-handlers)
              (emit "    char *_fn_entry_sp = reg_sp;"))
-         (for-each emit-c-instruction body)
-         (if (pair? fn-handlers)
-             (%c-emit-wasm-exn-dispatch! #f))
+         (guard (ex (else
+                     (set-car! *c-fn-handlers* '())
+                     (set-car! *c-fn-has-local-handler* prev-has-local)
+                     (set-car! *c-fn-uses-fp* prev-uses-fp)
+                     (raise ex)))
+           (for-each emit-c-instruction body)
+           (if (pair? fn-handlers)
+               (%c-emit-wasm-exn-dispatch! #f))
+           (if uses-fp?
+               (emit "    reg_fp = _saved_fp;")))
          (set-car! *c-fn-handlers* '())
+         (set-car! *c-fn-has-local-handler* prev-has-local)
+         (set-car! *c-fn-uses-fp* prev-uses-fp)
          (emit "}")
          (emit ""))))))))
 

@@ -24,6 +24,14 @@ echo "=== [E2E Test: AArch64 Built-in Assembler & Direct ELF64 (#1143)] ==="
 # -----------------------------------------------------------------------
 # Part A: Differential instruction encoding check vs aarch64-linux-gnu-as
 # -----------------------------------------------------------------------
+REQUIRE_ARM_TOOLS=0
+if [ "${PROTEUS_REQUIRE_AARCH64_TOOLS:-0}" = "1" ] || [ "${CI:-false}" = "true" ]; then
+    REQUIRE_ARM_TOOLS=1
+fi
+if [ "$REQUIRE_ARM_TOOLS" -eq 1 ] && { [ -z "$CROSS_AS" ] || [ -z "$OBJDUMP_ARM" ]; }; then
+    echo "[FAIL] PROTEUS_REQUIRE_AARCH64_TOOLS/CI set, but aarch64-linux-gnu-as/objdump missing!" >&2
+    exit 1
+fi
 if [ -n "$CROSS_AS" ] && [ -n "$OBJDUMP_ARM" ]; then
     echo "--- Part A: Differential instruction encoding vs aarch64-linux-gnu-as ---"
     DIFF_ASM="$REL_DIR/diff.s"
@@ -170,6 +178,10 @@ fi
 # -----------------------------------------------------------------------
 echo "--- Part B: Zero-toolchain Direct ELF64 QEMU Smoke Suite (9 cases) ---"
 if [ -z "$QEMU" ] || [ ! -x "$QEMU" ]; then
+    if [ "$REQUIRE_ARM_TOOLS" -eq 1 ]; then
+        echo "[FAIL] PROTEUS_REQUIRE_AARCH64_TOOLS/CI set, but qemu-aarch64 missing!" >&2
+        exit 1
+    fi
     echo "  [SKIP] qemu-aarch64 not installed"
     exit 0
 fi

@@ -387,7 +387,7 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 | **B1** | [#1273](../issues/closed/1000-1499/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | `backend_driver.scm`・`lir_parallel_move.scm` 統一・`data_and_stubs.scm` 抽出 | `check_scheme_no_diff` 0 差分・`./bootstrap.sh` `stage2 == stage3`・Wasm 予算維持 |
 | **B2** | [#1274](../issues/closed/1000-1499/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | `160_backend_c.scm` 4 分割 + C99 メタ句 + Wasm-via-C 隔離 + UBSan 差動検証 | C99/R7RS 出力一致・UBSan 指摘 0 件 |
 | **B3** | [#1275](../issues/closed/1000-1499/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | `L_asm_aarch64` 5 分割化・欠落 12 命令・メタ句・`switch` テーブル・Peephole・アセンブラ同期 | `L_asm_aarch64?` 検証・`test_aarch64` / `test_aarch64_elf_e2e` / `test_aarch64_qemu` PASS |
-| **B4** | [#1276](../issues/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | 4 系統差動オラクル（`<lir-vm>` / x86-64 / C+UBSan / `qemu-aarch64`）＆ CI 常設化 | 4 系統 100% 一致・`.github/workflows/ci.yml` 常設 PASS |
+| **B4** | [#1276](../issues/closed/1000-1499/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | 4 系統差動オラクル（`<lir-vm>` / x86-64 / C+UBSan / `qemu-aarch64`）＆ CI 常設化 | 4 系統 100% 一致（24/24＋負例 3/3）・`.github/workflows/ci.yml` 常設 PASS |
 
 ---
 
@@ -409,7 +409,7 @@ LIR 命令セットを直接解釈実行する純粋 Scheme 製 LIR 参照仮想
 
 ### 6.4 4 系統クロスバックエンド差動オラクル ＆ CI ゲート統合（Phase B4）
 
-Phase B4（[Issue #1276](../issues/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md)）では、同一の Scheme・C99・混在 Polyglot LIR コーパスを **LIR 参照 VM（`<lir-vm>`, [[DSN-33-42]](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)）・x86-64 ELF64・Portable C（GCC/Clang + `-fsanitize=undefined`）・AArch64（`qemu-aarch64`）** の 4 系統で一括実行し、stdout と終了コードの一致を検証する。本ハーネスと AArch64 単体/ELF E2E スイートを `.github/workflows/ci.yml` の必須ジョブへ統合し、バックエンド間の継続的パリティを担保する。
+Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md)）では、同一の Scheme・C99・混在 Polyglot LIR コーパスを **LIR 参照 VM（`<lir-vm>`, [[DSN-33-42]](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)）・x86-64 ELF64・Portable C（GCC/Clang + `-fsanitize=undefined`）・AArch64（`qemu-aarch64`）** の 4 系統で一括実行し、stdout と終了コードの一致を検証する。本ハーネスと AArch64 単体/ELF E2E スイートを `.github/workflows/ci.yml` の必須ジョブへ統合し、バックエンド間の継続的パリティを担保する。
 
 ---
 
@@ -442,4 +442,4 @@ Phase B4（[Issue #1276](../issues/1276-backend-b4-cross-backend-4way-differenti
 | **#1273** | [Backend Phase B1: `src/backends/common/` 共通ドライバ・並列コピー・データ／スタブ SSOT 抽出](../issues/closed/1000-1499/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | §5.5 | Closed |
 | **#1274** | [Backend Phase B2: Portable C バックエンド 4 分割・C99 メタ句対応 ＆ UBSan 差動検証強化](../issues/closed/1000-1499/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | §5.5, §6.2 | Closed |
 | **#1275** | [Backend Phase B3: AArch64 `L_asm_aarch64` 構造化・欠落 C99 命令補完 ＆ Peephole 導入](../issues/closed/1000-1499/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | §5.5 | Closed |
-| **#1276** | [Backend Phase B4: 4 系統クロスバックエンド差動オラクル ＆ CI 常設化](../issues/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | §5.5, §6.4 | Open (New) |
+| **#1276** | [Backend Phase B4: 4 系統クロスバックエンド差動オラクル ＆ CI 常設化](../issues/closed/1000-1499/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | §5.5, §6.4 | Closed |

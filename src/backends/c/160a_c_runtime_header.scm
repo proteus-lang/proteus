@@ -14,6 +14,8 @@
 (define *c-backend-wasm-mode*  (cons #f '()))
 (define *c-backend-wasm-host-mode* (cons 'standalone '()))
 (define *c-fn-handlers* (cons '() '()))
+(define *c-fn-has-local-handler* (cons #f '()))
+(define *c-fn-uses-fp* (cons #f '()))
 (define *c-in-scheme-entry* (cons #f '()))
 (define *c-backend-weak-fns* (cons '() '()))
 (define *c-backend-weak-data* (cons '() '()))
