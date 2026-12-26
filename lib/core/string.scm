@@ -1282,10 +1282,16 @@
 ;; Maps original string object -> replacement UTF-8 string when string-set! changes byte width.
 (define *utf8-mutated-strings* (cons '() '()))
 
+(define (%utf8-assq key alist)
+  (cond
+    ((null? alist) #f)
+    ((eq? (car (car alist)) key) (car alist))
+    (else (%utf8-assq key (cdr alist)))))
+
 (define (%utf8-resolve-str s)
   (if (null? (car *utf8-mutated-strings*))
       s
-      (let ((hit (assq s (car *utf8-mutated-strings*))))
+      (let ((hit (%utf8-assq s (car *utf8-mutated-strings*))))
         (if hit (cdr hit) s))))
 
 (define (%utf8-string-set! s idx ch)
@@ -1335,7 +1341,7 @@
                             (if (< src-j blen)
                                 (begin (string-set! ns dst-j (string-ref cur src-j))
                                        (copy-suf (+ src-j 1) (+ dst-j 1)))))
-                          (let ((hit (assq s (car *utf8-mutated-strings*))))
+                          (let ((hit (%utf8-assq s (car *utf8-mutated-strings*))))
                             (if hit
                                 (set-cdr! hit ns)
                                 (set-car! *utf8-mutated-strings*
@@ -1399,23 +1405,23 @@
      (cons (integer->char cp) rev))
     ((< cp #x800)
      (let ((b1 (+ #xC0 (quotient cp 64)))
-           (b2 (+ #x80 (remainder cp 64))))
+           (b2 (+ #x80 (modulo cp 64))))
        (cons (integer->char b2) (cons (integer->char b1) rev))))
     ((< cp #x10000)
      (let* ((b1 (+ #xE0 (quotient cp 4096)))
-            (rem1 (remainder cp 4096))
+            (rem1 (modulo cp 4096))
             (b2 (+ #x80 (quotient rem1 64)))
-            (b3 (+ #x80 (remainder rem1 64))))
+            (b3 (+ #x80 (modulo rem1 64))))
        (cons (integer->char b3)
              (cons (integer->char b2)
                    (cons (integer->char b1) rev)))))
     (else
      (let* ((b1 (+ #xF0 (quotient cp 262144)))
-            (rem1 (remainder cp 262144))
+            (rem1 (modulo cp 262144))
             (b2 (+ #x80 (quotient rem1 4096)))
-            (rem2 (remainder rem1 4096))
+            (rem2 (modulo rem1 4096))
             (b3 (+ #x80 (quotient rem2 64)))
-            (b4 (+ #x80 (remainder rem2 64))))
+            (b4 (+ #x80 (modulo rem2 64))))
        (cons (integer->char b4)
              (cons (integer->char b3)
                    (cons (integer->char b2)

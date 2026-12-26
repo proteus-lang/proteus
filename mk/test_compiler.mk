@@ -969,6 +969,14 @@ test_polyglot_dispatch: build/compiler_passes.scm tests/compiler/test_polyglot_d
 	cat build/compiler_passes.scm tests/compiler/test_polyglot_dispatch.scm > build/test_polyglot_dispatch_runner.scm
 	@$(RUN_SCHEME) build/test_polyglot_dispatch_runner.scm
 
+test_backend_opcode_conformance: build/compiler_passes.scm tests/backend/test_backend_opcode_conformance.scm scripts/verify_backend_opcode_conformance.py
+	@mkdir -p build
+	@$(LINT_SEXPR_CMD) tests/backend/test_backend_opcode_conformance.scm
+	cat build/compiler_passes.scm tests/backend/test_backend_opcode_conformance.scm > build/test_backend_opcode_conformance_runner.scm
+	@$(RUN_SCHEME) build/test_backend_opcode_conformance_runner.scm
+	@python3 scripts/verify_backend_opcode_conformance.py
+	@python3 scripts/verify_backend_opcode_conformance.py --self-test
+
 test_cli_diagnostics: $(PROTEUS_BOOT) build/proteus_stdlib_gc.o
 	@bash tests/compiler/test_cli_diagnostics.sh
 

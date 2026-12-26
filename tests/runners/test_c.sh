@@ -354,7 +354,7 @@ assert_c "100" "(force (force (delay (delay 100))))"
 echo "--- Step 14: Standalone R7RS Test Suites (test_*.scm) ---"
 run_test_file_c "tests/r7rs/test_record.scm" "lib/core/list.scm lib/core/char.scm lib/core/string.scm lib/core/vector.scm" "R7RS define-record-type suite"
 run_test_file_c "tests/r7rs/test_promise.scm" "lib/core/list.scm lib/core/char.scm lib/core/string.scm lib/core/vector.scm lib/core/promise.scm" "R7RS delay/force/promise suite"
-run_test_file_c "tests/r7rs/test_stdlib_r7rs.scm" "lib/core/list.scm lib/core/predicates.scm lib/core/char.scm lib/core/string.scm lib/core/vector.scm lib/core/bytevector.scm lib/core/bignum.scm lib/core/equality.scm lib/core/math.scm" "R7RS standard sequence library suite"
+run_test_file_c "tests/r7rs/test_stdlib_r7rs.scm" "lib/core/list.scm lib/core/predicates.scm lib/core/char.scm lib/core/string.scm lib/core/vector.scm lib/core/bytevector.scm lib/core/continuation.scm lib/core/exception.scm lib/core/bignum.scm lib/core/equality.scm lib/core/math.scm" "R7RS standard sequence library suite"
 
 echo "--- Step 15: R7RS Iteration (Issue 559: do) ---"
 assert_c "55" "(do ((i 1 (+ i 1)) (sum 0 (+ sum i))) ((> i 10) sum))"

@@ -363,7 +363,7 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
   1. **共通プログラム走査・コンテキストドライバ（`src/backends/common/backend_driver.scm`）**: [lir_semantics.scm](../../src/lir/lir_semantics.scm) SSOT アクセサ上で `strings`/`data`/`stackmaps`/`weak-fns`/`weak-data`/`aliases`/`top-asm` 抽出、ブロックパラメータ事前スキャン、関数単位 `c-tu`/`gc-mode` 例外安全切替（`#1269` の `with-fn-*` 群）を統合する。
   2. **並列コピー（SSA ブロック引数 φ 解消）の統一**: `emit-arm-parallel-copy` / `emit-c-parallel-copy` の独自実装を撤廃し、[lir_parallel_move.scm](../../src/lir/lir_parallel_move.scm) へ 1 本化（各バックエンドは `(emit-move dst src)` コールバックのみ提供）。
   3. **静的データ直列化 ＆ スタブカタログ（`src/backends/common/data_and_stubs.scm`）**: `(data ...)` チャンク正規化および `__proteus_slow_*` トランポリン定義表を SSOT テーブル化する。
-  4. **LIR オペコード網羅契約テスト（Backend Conformance Matrix）**: `lir_lang.scm` / `lir_semantics.scm` を SSOT として、明示的非対応リスト以外の未実装命令を Fail-Closed で検出する（[Issue #1272](../issues/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md)）。
+  4. **LIR オペコード網羅契約テスト（Backend Conformance Matrix）**: `lir_lang.scm` / `lir_semantics.scm` を SSOT として、明示的非対応リスト以外の未実装命令を Fail-Closed で検出する（[Issue #1272](../issues/closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md)）。
 - **非対象（ターゲット固有に保持する領域）**:
   - 命令選択本体・レジスタ/アドレッシング制約（x86 2 オペランド・SIB・RIP 相対 vs AArch64 3 オペランド・12bit 即値・ADRP/LO12・16B SP アライン vs C 仮想レジスタ構造体）。
   - ターゲット固有 Peephole 規則（x86 `lea`/32bit ゼロ拡張 vs AArch64 `ldp`/`stp` ペア化・`cbz`/`cbnz` 融合・`madd`/`msub`）。
@@ -383,7 +383,7 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 
 | Phase | Issue | 主な内容 | 完了条件（Exit Criteria） |
 | :---: | :---: | :--- | :--- |
-| **B0** | [#1272](../issues/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | `make test_c` の `remainder` 破損修正 + Fail-Closed LIR オペコード網羅契約テスト | `make test_c` 100% PASS・網羅契約ゲート PASS |
+| **B0** | [#1272](../issues/closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | `make test_c` の `remainder` 破損修正 + Fail-Closed LIR オペコード網羅契約テスト | `make test_c` 100% PASS・網羅契約ゲート PASS |
 | **B1** | [#1273](../issues/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | `backend_driver.scm`・`lir_parallel_move.scm` 統一・`data_and_stubs.scm` 抽出 | `check_scheme_no_diff` 0 差分・`./bootstrap.sh` `stage2 == stage3`・Wasm 予算維持 |
 | **B2** | [#1274](../issues/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | `160_backend_c.scm` 4 分割 + C99 メタ句 + Wasm-via-C 隔離 + UBSan 差動検証 | C99/R7RS 出力一致・UBSan 指摘 0 件 |
 | **B3** | [#1275](../issues/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | `L_asm_aarch64` 3 段階化・欠落 11 命令・メタ句・`switch` テーブル・Peephole・アセンブラ同期 | `L_asm_aarch64?` 検証・`test_aarch64` / `test_aarch64_elf_e2e` PASS |
@@ -438,7 +438,7 @@ Phase B4（[Issue #1276](../issues/1276-backend-b4-cross-backend-4way-differenti
 | **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Open (New) |
 | **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §5.2, §5.4, §6.2 | Open (New) |
 | **#1269** | [Polyglot Interop Phase F0-b: LIR・バックエンドの `c99?`/`c-tu` 関数単位ディスパッチ化](../issues/closed/1000-1499/1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md) | §5.5 | Closed |
-| **#1272** | [Backend Phase B0: `make test_c` `remainder` 破損修正 ＆ LIR オペコード網羅契約ゲート](../issues/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | §5.5, §6.2 | Open (New) |
+| **#1272** | [Backend Phase B0: `make test_c` `remainder` 破損修正 ＆ LIR オペコード網羅契約ゲート](../issues/closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | §5.5, §6.2 | Closed |
 | **#1273** | [Backend Phase B1: `src/backends/common/` 共通ドライバ・並列コピー・データ／スタブ SSOT 抽出](../issues/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | §5.5 | Open (New) |
 | **#1274** | [Backend Phase B2: Portable C バックエンド 4 分割・C99 メタ句対応 ＆ UBSan 差動検証強化](../issues/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | §5.5, §6.2 | Open (New) |
 | **#1275** | [Backend Phase B3: AArch64 `L_asm_aarch64` 構造化・欠落 C99 命令補完 ＆ Peephole 導入](../issues/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | §5.5 | Open (New) |
