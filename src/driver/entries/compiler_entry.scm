@@ -156,6 +156,8 @@
 
 ;; Backend x86-64 Codegen Passes
 (include "src/backends/common/backend_lang.scm")
+(include "src/backends/common/backend_driver.scm")
+(include "src/backends/common/data_and_stubs.scm")
 (include "src/backends/x86_64/140a_x86_isel.scm")
 (include "src/backends/x86_64/140c_x86_layout.scm")
 (include "src/backends/x86_64/140d_x86_emit.scm")
@@ -179,7 +181,11 @@
 (include "src/backends/aarch64/150_backend_aarch64.scm")
 (include "src/backends/aarch64/154a_aarch64_assembler.scm")
 (include "src/backends/aarch64/154_backend_aarch64_elf.scm")
+(include "src/backends/common/export_abi.scm")
 (include "src/backends/common/wasm_linker.scm")
+(include "src/backends/c/160a_c_runtime_header.scm")
+(include "src/backends/c/160b_c_isel.scm")
+(include "src/backends/c/160c_c_export.scm")
 (include "src/backends/c/160_backend_c.scm")
 (include "src/backends/wasm/170a_wasm_stackifier.scm")
 (include "src/backends/wasm/170b_wasm_isel.scm")

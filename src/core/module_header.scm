@@ -1269,4 +1269,19 @@
   lir-parallel-copy-plan-for-params
   arm-pmov-canon-loc)
 
+;; Portable C backend 4-module split & C99 meta clauses (Issue #1274)
+(%declare-extern-identifiers
+  *c-backend-weak-fns*
+  *c-backend-weak-data*
+  c-backend-weak-fn?
+  c-backend-weak-data?
+  %c-emit-runtime-headers-and-regs!
+  %c-emit-runtime-stubs-and-constants!
+  %c-emit-hexp-tables!
+  %c-emit-standalone-main!
+  c99-emit-c-byte-array-with-linkage!
+  %c-escape-top-asm-str
+  %c-emit-top-asm!
+  %c-emit-aliases!)
+
 

@@ -785,7 +785,7 @@ test_self_sast: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_sel
 
 test_sast_dast_advanced: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm
 	@mkdir -p build
-	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/dataflow.scm src/core/diagnostic.scm src/backends/c/160_backend_c.scm lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm)
+	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/dataflow.scm src/core/diagnostic.scm $(BACKEND_C_PASSES) lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm)
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm > build/test_sast_dast_advanced_runner.scm
 	@$(RUN_SCHEME) build/test_sast_dast_advanced_runner.scm
 
@@ -982,6 +982,13 @@ test_backend_common_shared: build/compiler_passes.scm tests/backend/test_backend
 	$(call LINT_SEXPR_CHECK,src/backends/common/backend_driver.scm src/backends/common/data_and_stubs.scm tests/backend/test_backend_common_shared.scm)
 	cat build/compiler_passes.scm tests/backend/test_backend_common_shared.scm > build/test_backend_common_shared_runner.scm
 	@$(RUN_SCHEME) build/test_backend_common_shared_runner.scm
+
+test_c_ubsan_diff: build/compiler_passes.scm tests/backend/test_c_backend_meta_clauses.scm tests/backend/test_c_backend_meta_and_ubsan.sh bin/proteus-boot bin/proteus-cc
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,$(BACKEND_C_PASSES) tests/backend/test_c_backend_meta_clauses.scm)
+	cat build/compiler_passes.scm tests/backend/test_c_backend_meta_clauses.scm > build/test_c_backend_meta_clauses_runner.scm
+	@$(RUN_SCHEME) build/test_c_backend_meta_clauses_runner.scm
+	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/backend/test_c_backend_meta_and_ubsan.sh
 
 test_cli_diagnostics: $(PROTEUS_BOOT) build/proteus_stdlib_gc.o
 	@bash tests/compiler/test_cli_diagnostics.sh

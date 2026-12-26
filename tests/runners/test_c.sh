@@ -19,6 +19,9 @@ else
     CC="${CC:-gcc}"
 fi
 CFLAGS="-Wall -Wextra -Werror -Wno-unused-label -O2"
+if [ "${UBSAN:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -fsanitize=undefined -fno-sanitize-recover=all"
+fi
 
 TMP_C="build/tmp_c_test_$$.c"
 TMP_BIN="build/tmp_c_bin_$$"

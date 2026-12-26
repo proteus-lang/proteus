@@ -212,10 +212,15 @@ BACKEND_WASM_PASSES = src/backends/common/export_abi.scm \
                       src/backends/wasm/170e_wasm_cps.scm \
                       src/backends/wasm/170d_wasm_pipeline.scm
 
+BACKEND_C_PASSES = src/backends/c/160a_c_runtime_header.scm \
+                   src/backends/c/160b_c_isel.scm \
+                   src/backends/c/160c_c_export.scm \
+                   src/backends/c/160_backend_c.scm
+
 BACKEND_MULTI_TOOLS_PASSES = src/backends/aarch64/150_backend_aarch64.scm \
                              src/backends/aarch64/154a_aarch64_assembler.scm \
                              src/backends/aarch64/154_backend_aarch64_elf.scm \
-                             src/backends/c/160_backend_c.scm \
+                             $(BACKEND_C_PASSES) \
                              $(BACKEND_WASM_PASSES) \
                              src/core/verify/verify_text.scm \
                              src/core/verify/analyze_diff.scm \
@@ -257,7 +262,7 @@ WASM_CODEGEN_PREVIEW_SRCS = $(PROTEUS_KERNEL_LIBS) \
                             src/backends/common/export_abi.scm \
                             $(BACKEND_X86_CODEGEN_PASSES) \
                             src/backends/aarch64/150_backend_aarch64.scm \
-                            src/backends/c/160_backend_c.scm \
+                            $(BACKEND_C_PASSES) \
                             src/driver/wasm_codegen_preview_main.scm
 
 # Declarative Wasm32 C99 Compiler & Checked LIR VM derivation (Issue #1237)

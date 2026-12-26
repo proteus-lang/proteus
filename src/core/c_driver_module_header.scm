@@ -3699,6 +3699,18 @@
   backend-emit-gas-byte-group
   backend-emit-gas-data-chunks
   arm-pmov-canon-loc
+  *c-backend-weak-fns*
+  *c-backend-weak-data*
+  c-backend-weak-fn?
+  c-backend-weak-data?
+  %c-emit-runtime-headers-and-regs!
+  %c-emit-runtime-stubs-and-constants!
+  %c-emit-hexp-tables!
+  %c-emit-standalone-main!
+  c99-emit-c-byte-array-with-linkage!
+  %c-escape-top-asm-str
+  %c-emit-top-asm!
+  %c-emit-aliases!
   lir-emit-single-move
   lir-emit-parallel-moves
   lir-emit-parallel-moves-with-usage
