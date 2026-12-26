@@ -7,6 +7,12 @@
 | **1262** | CPython 3.13 コンパイル対応（標準 GIL ビルド・`mimalloc` 内蔵アロケータ・実験的 Free-Threaded `--disable-gil` ビルド） | Feature | New | [1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md](1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) |
 | **1263** | CPython 3.14 コンパイル対応（公式 Free-Threaded PEP 779・C11 公開ヘッダ・Tail-Calling インタプリタ `musttail` 評価） | Feature | New | [1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md](1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) |
 | **1264** | CPython 3.15 コンパイル対応（Free-Threaded `mimalloc` Raw 必須化・`abi3t` 安定 ABI・実験的トレース JIT ビルド検証） | Feature | New | [1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md](1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md) |
+| **1278** | `proteus-cc` コンパイラの関数単位アリーナ解放/世代別 GC・O(1) 文字列長および大型 TU メモリ・時間回帰ゲート | Feature | New | [1278-proteus-cc-arena-gc-o1-string-length-and-large-tu-budget.md](1278-proteus-cc-arena-gc-o1-string-length-and-large-tu-budget.md) |
+| **1279** | x86-64 Peephole の `%raw-asm` 構造化移行・共通 CFG/Liveness 基盤・Allow-List Fail-Closed 化および LIR/SSA 集約 | Feature | New | [1279-x86-peephole-structured-asm-shared-cfg-allowlist-and-ssa-migration.md](1279-x86-peephole-structured-asm-shared-cfg-allowlist-and-ssa-migration.md) |
+| **1280** | 仮想フレームオブジェクト（`FrameIndex`）抽象化・単一パス Frame Finalization および LIR Verifier スタック不変条件検査 | Feature | New | [1280-virtual-frame-index-single-pass-finalization-and-lir-stack-verifier.md](1280-virtual-frame-index-single-pass-finalization-and-lir-stack-verifier.md) |
+| **1281** | x86-64 ELF 最小 DWARF デバッグ行番号情報（`-g` / `.file` / `.loc` / `.debug_line`）の生成対応 | Feature | New | [1281-x86-64-minimal-dwarf-line-info-debug-support.md](1281-x86-64-minimal-dwarf-line-info-debug-support.md) |
+| **1282** | GCC 拡張属性・拡張インラインアセンブリ拡充および GCC 混在リンク構造体 ABI 整合監査 | Feature | New | [1282-gcc-attributes-inline-asm-and-mixed-link-struct-abi-audit.md](1282-gcc-attributes-inline-asm-and-mixed-link-struct-abi-audit.md) |
+| **1283** | C99 最適化レベル間差動ファジング（`-O0`/`-O`/`-O2` vs GCC）拡充・最小再現回帰フロー整備およびオフラインテスト完結化 | Feature | New | [1283-c99-opt-level-differential-fuzzing-and-offline-test-reproducibility.md](1283-c99-opt-level-differential-fuzzing-and-offline-test-reproducibility.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
