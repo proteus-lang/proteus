@@ -303,8 +303,8 @@
         (%wasm-buf-u8! buf #x0B))))
 
 (define (%wasm-match-dynamic-hp-alloc xs)
-  ;; Matches make-string (3), make-bytevector (4), make-vector (5) header emit:
-  ;; (%mov %arg2 %ret) (%shl %arg2 16) (%bit-or %arg2 T) (%shl %arg2 2) (%store %hp 0 %arg2)
+  ;; Matches make-bytevector (4) / make-vector (5) 5-inst header emit AND
+  ;; make-string (3) 9-inst header emit with pad_delta in bits [17:10] (Issue #1278).
   (and (pair? xs)
        (pair? (cdr xs))
        (pair? (cddr xs))
@@ -320,7 +320,18 @@
               (pair? i2) (eq? (car i2) '%bit-or) (eq? (cadr i2) '%arg2)
               (integer? (caddr i2)) (memv (caddr i2) '(3 4 5))
               (equal? i3 '(%shl %arg2 2))
-              (equal? i4 '(%store %hp 0 %arg2))))))
+              (or (equal? i4 '(%store %hp 0 %arg2))
+                  (and (= (caddr i2) 3)
+                       (equal? i4 '(%mov %tmp0 %ret))
+                       (pair? (list-tail xs 5))
+                       (let ((t5 (list-tail xs 5)))
+                         (and (pair? (cdr t5))
+                              (pair? (cddr t5))
+                              (pair? (cdddr t5))
+                              (equal? (list-ref t5 0) '(%sub %tmp0 %arg3))
+                              (equal? (list-ref t5 1) '(%shl %tmp0 10))
+                              (equal? (list-ref t5 2) '(%bit-or %arg2 %tmp0))
+                              (equal? (list-ref t5 3) '(%store %hp 0 %arg2))))))))))
 
 (define (%wasm-emit-gc-dynamic-precheck! buf ctx)
   (if (%wasm-ctx-gc-enabled? ctx)

@@ -126,6 +126,7 @@
         (if (not (null? ss))
             (let ((entry (car ss)))
               (emit "    .p2align 3")
+              (emit (string-append "    .xword " (number->string (backend-string-literal-gc-header (cdr entry)))))
               (emit (string-append (car entry) ":"))
               (emit (string-append "    .asciz \"" (escape-gas-string (cdr entry)) "\""))
               (loop (cdr ss))))))

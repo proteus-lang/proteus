@@ -1785,6 +1785,8 @@
   memq
   assq
   escape-gas-string
+  backend-string-literal-byte-len
+  backend-string-literal-gc-header
   equal?
   assoc
   length

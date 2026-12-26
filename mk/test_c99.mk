@@ -288,4 +288,14 @@ test_c99_tls_le: bin/proteus-cc build/compiler_passes.scm src/vm/lir_interpreter
 test_cpython_p3: bin/proteus-cc tests/c99/test_cpython_p3_build.sh
 	@mkdir -p build
 	@chmod +x tests/c99/test_cpython_p3_build.sh
-	@bash tests/c99/test_cpython_p3_build.sh
+	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_cpython_p3_build.sh
+
+test_c99_large_tu_budget: bin/proteus-cc tests/c99/test_c99_large_tu_budget.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_c99_large_tu_budget.sh
+	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_c99_large_tu_budget.sh
+
+test_cpython_tu_budget: bin/proteus-cc tests/c99/test_c99_large_tu_budget.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_c99_large_tu_budget.sh
+	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_c99_large_tu_budget.sh --cpython-only

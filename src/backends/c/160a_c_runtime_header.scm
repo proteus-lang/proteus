@@ -1458,9 +1458,15 @@
         (let loop ((ss (reverse (car *strings*))))
           (if (not (null? ss))
               (let* ((entry (car ss))
+                     (raw (cdr entry))
                      (lbl-str (c-sanitize-label (car entry)))
-                     (escaped (escape-gas-string (cdr entry))))
-                (emit (string-append "static const char " lbl-str "[] PROTEUS_UNUSED __attribute__((aligned(8))) = \"" escaped "\";"))
+                     (hdr (backend-string-literal-gc-header raw))
+                     (blen (+ (backend-string-literal-byte-len raw) 1))
+                     (escaped (escape-gas-string raw)))
+                (emit (string-append "static const struct { uint64_t hdr; char data[" (number->string blen) "]; } "
+                                     lbl-str "_box PROTEUS_UNUSED __attribute__((aligned(8))) = { "
+                                     (number->string hdr) "ULL, \"" escaped "\" };"))
+                (emit (string-append "#define " lbl-str " (" lbl-str "_box.data)"))
                 (loop (cdr ss))))))
     ;; Emit static quoted constants (pairs & vectors)
     (if (not (null? (car *static-constants*)))

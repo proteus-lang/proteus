@@ -547,9 +547,96 @@ C_DRIVER_OBJS = build/proteus_kernel_stdlib.o \
                 build/c99_driver.o \
                 build/c_driver_entry.o
 
-bin/proteus-cc: $(C_DRIVER_OBJS)
+# --- GC-Enabled bin/proteus-cc Modules (Issue #1278) ---
+PROTEUS_CC_GC ?= 1
+
+build/gc_c99_vm_in.scm: src/vm/lir_interpreter.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+	@mkdir -p build
+	@$(LINT_SEXPR_CMD) src/vm/lir_interpreter.scm
+	@echo '(!gc hybrid) (!module-name gc_c99_vm) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
+	@cat src/vm/lir_interpreter.scm >> $@
+
+build/gc_c99_vm.s: build/gc_c99_vm_in.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling GC-Enabled C99 Reference LIR VM Module (gc_c99_vm) ==="
+	$(call COMPILE_SCM_TO_S,build/gc_c99_vm_in.scm,$@)
+
+build/gc_c99_vm.o: build/gc_c99_vm.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+build/gc_c99_parse_sema_in.scm: $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+	@mkdir -p build
+	@$(LINT_SEXPR_CMD) $(C99_PARSE_SEMA_SOURCES)
+	@echo '(!gc hybrid) (!module-name gc_c99_parse_sema) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
+	@cat $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm >> $@
+
+build/gc_c99_parse_sema.s: build/gc_c99_parse_sema_in.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling GC-Enabled C99 Parse/Sema & Embedded PEG Module (gc_c99_parse_sema) ==="
+	$(call COMPILE_SCM_TO_S,build/gc_c99_parse_sema_in.scm,$@)
+
+build/gc_c99_parse_sema.o: build/gc_c99_parse_sema.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+build/gc_c99_lower_in.scm: $(C99_LOWER_SOURCES) build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+	@mkdir -p build
+	@$(LINT_SEXPR_CMD) $(C99_LOWER_SOURCES)
+	@echo '(!gc hybrid) (!module-name gc_c99_lower) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
+	@cat $(C99_LOWER_SOURCES) >> $@
+
+build/gc_c99_lower.s: build/gc_c99_lower_in.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling GC-Enabled C99 Lowering & Builtins Module (gc_c99_lower) ==="
+	$(call COMPILE_SCM_TO_S,build/gc_c99_lower_in.scm,$@)
+
+build/gc_c99_lower.o: build/gc_c99_lower.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+build/gc_c99_driver_in.scm: src/driver/c_driver.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+	@mkdir -p build
+	@$(LINT_SEXPR_CMD) src/driver/c_driver.scm
+	@echo '(!gc hybrid) (!module-name gc_c99_driver) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
+	@cat src/driver/c_driver.scm >> $@
+
+build/gc_c99_driver.s: build/gc_c99_driver_in.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling GC-Enabled C99 Driver Module (gc_c99_driver) ==="
+	$(call COMPILE_SCM_TO_S,build/gc_c99_driver_in.scm,$@)
+
+build/gc_c99_driver.o: build/gc_c99_driver.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+build/gc_c_driver_entry_in.scm: src/driver/entries/c_driver_entry.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+	@mkdir -p build
+	@$(LINT_SEXPR_CMD) src/driver/entries/c_driver_entry.scm
+	@echo '(!gc cc) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
+	@cat src/driver/entries/c_driver_entry.scm >> $@
+
+build/gc_c_driver_entry.s: build/gc_c_driver_entry_in.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling GC-Enabled C99 Driver Entrypoint (gc_c_driver_entry) ==="
+	$(call COMPILE_SCM_TO_S,build/gc_c_driver_entry_in.scm,$@)
+
+build/gc_c_driver_entry.o: build/gc_c_driver_entry.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+# 13 parallel GC-enabled compiler pass modules (shared by bin/proteus & bin/proteus-cc)
+GC_COMPILER_PASS_OBJS = build/gc_compiler_base_core.o build/gc_compiler_base_proof.o build/gc_compiler_base_runtime.o \
+                        build/gc_frontend_desugar_passes.o build/gc_frontend_opt_passes.o \
+                        build/gc_lir_passes.o build/gc_lir_ssa_passes.o build/gc_lir_peep_passes.o build/gc_lir_c99_opt_passes.o \
+                        build/gc_backend_x86_codegen.o build/gc_backend_x86_peephole.o build/gc_backend_x86_elf.o build/gc_backend_multi_tools.o
+
+C_DRIVER_GC_OBJS = build/proteus_kernel_stdlib_gc.o \
+                   $(GC_COMPILER_PASS_OBJS) \
+                   build/gc_c99_vm.o \
+                   build/gc_c99_parse_sema.o \
+                   build/gc_c99_lower.o \
+                   build/gc_c99_driver.o \
+                   build/gc_c_driver_entry.o
+
+bin/proteus-cc: $(if $(filter 1,$(PROTEUS_CC_GC)),$(C_DRIVER_GC_OBJS),$(C_DRIVER_OBJS))
 	@mkdir -p bin build
-	@echo "=== Statically Linking Native AOT C99 Compiler Driver ($@) ==="
+	@echo "=== Statically Linking Native AOT C99 Compiler Driver ($@, PROTEUS_CC_GC=$(PROTEUS_CC_GC)) ==="
 	$(LD) $(LDFLAGS) $^ -o $@
 	$(call STRIP_WITH_DEBUG,$@)
 	@chmod +x $@
@@ -739,11 +826,7 @@ build/interp_vm_main_gc.s: build/interp_vm_main_gc_in.scm build/compiler.scm
 build/interp_vm_main_gc.o: build/interp_vm_main_gc.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-# 13 parallel GC-enabled compiler pass modules for bin/proteus (mirrors MODULAR_COMPILER_OBJS)
-GC_COMPILER_PASS_OBJS = build/gc_compiler_base_core.o build/gc_compiler_base_proof.o build/gc_compiler_base_runtime.o \
-                        build/gc_frontend_desugar_passes.o build/gc_frontend_opt_passes.o \
-                        build/gc_lir_passes.o build/gc_lir_ssa_passes.o build/gc_lir_peep_passes.o build/gc_lir_c99_opt_passes.o \
-                        build/gc_backend_x86_codegen.o build/gc_backend_x86_peephole.o build/gc_backend_x86_elf.o build/gc_backend_multi_tools.o
+# 13 parallel GC-enabled compiler pass modules for bin/proteus (defined above for bin/proteus-cc)
 
 define DEFINE_GC_PASS_MOD
 build/gc_$(1)_in.scm: $$($(2)) build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi

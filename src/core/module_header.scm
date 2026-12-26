@@ -1320,6 +1320,8 @@
   emit-aarch64-runtime-stubs!
   compile-aarch64-ir
   arm64-parse-sym-diff
-  arm64-resolve-aliases!)
+  arm64-resolve-aliases!
+  backend-string-literal-byte-len
+  backend-string-literal-gc-header)
 
 

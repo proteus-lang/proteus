@@ -4,6 +4,4 @@
 ;;; Linked with proteus_stdlib.o, compiler modules, c99_vm.o, c99_parse_sema.o, c99_lower.o, c99_driver.o
 ;;; =======================================================================
 
-(!gc none)
-
 (exit (c-driver-cli-main (cdr (command-line))))

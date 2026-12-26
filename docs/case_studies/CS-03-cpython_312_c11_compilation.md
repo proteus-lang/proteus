@@ -168,7 +168,22 @@ Mode A のカテゴリ別内訳: `Sema: 46`, `Timeout: 4`, `Header/Include: 2`, 
 
 ---
 
-## 4. ロードマップ ＆ CPython 3.13〜3.15 展望
+## 4. 大型 TU メモリ・時間改善実績（Issue #1278）
+
+[Issue #1278](../issues/closed/1000-1499/1278-proteus-cc-arena-gc-o1-string-length-and-large-tu-budget.md) により、`bin/proteus-cc` へ世代別コピー GC（専用 `(!gc cc)` プロファイル: 128 MiB Nursery / 256 MiB 初期 Mature / 4 GiB 上限 + フェーズ境界フレーム分割）、`143a`/`143c` ゼロ割当スライス解析、および O(1) `string-length`（tag-3 GC ヘッダ bits `[17:10]` の `pad_delta` 格納）を導入した。CPython 3.12.12 代表 6 大型 TU（`-O`、`env -u PROTEUS_GC_PROFILE`、`/usr/bin/time -v`）の実測結果は以下の通り（`make test_c99_large_tu_budget` / `make test_cpython_tu_budget` で回帰防止）:
+
+| TU | 改善前 (`!gc none`) | 改善後 (`!gc cc`, #1278) | RSS 削減率 | 備考 |
+| :--- | :---: | :---: | :---: | :--- |
+| `Parser/parser.c` | 3.36 GB / 9.24s | **451 MB / 7.32s** | **-86.9%** | `x86_peephole` 2.56s → 2.10s |
+| `Objects/unicodeobject.c` | 3.30 GB / 7.60s | **424 MB / 6.41s** | **-87.5%** | 予算上限 1.5 GiB / 8.8s |
+| `Modules/posixmodule.c` | 2.78 GB / 4.46s | **395 MB / 4.12s** | **-86.1%** | 予算上限 1.5 GiB / 5.2s |
+| `Python/pylifecycle.c` | 2.33 GB / 3.33s | **315 MB / 3.06s** | **-86.8%** | 予算上限 1.5 GiB / 3.9s |
+| `Python/pystate.c` | 2.20 GB / 3.63s | **349 MB / 3.02s** | **-84.5%** | 予算上限 1.5 GiB / 4.2s |
+| `Python/ceval.c` | 2.07 GB / 3.42s | **274 MB / 3.37s** | **-87.1%** | 予算上限 1.5 GiB / 4.0s |
+
+---
+
+## 5. ロードマップ ＆ CPython 3.13〜3.15 展望
 
 - **CPython 3.12 完動（P0〜P4）**: 本設計書（`DSN-33-49`）および [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)。
 - **CPython 3.13（[#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md)）**: 標準 GIL ビルド、内蔵 `Objects/mimalloc/`、`pycore_atomic.h`、実験的 Free-Threaded（`--disable-gil` / `python3.13t`）。

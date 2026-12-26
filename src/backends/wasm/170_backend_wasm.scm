@@ -1656,6 +1656,8 @@
       ;; 1. *strings*
       (for-each (lambda (entry)
                   (align8!)
+                  (%wasm-buf-u64-le! buf (backend-string-literal-gc-header (cdr entry)))
+                  (set-car! addr-box (+ (car addr-box) 8))
                   (add-map! (c-sanitize-label (car entry)) (car addr-box))
                   (emit-str-bytes! (cdr entry)))
                 (reverse (car *strings*)))

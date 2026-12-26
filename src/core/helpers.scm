@@ -149,6 +149,33 @@
                      (loop (+ i 1) (+ out-idx 1)))))
                 res))))))
 
+(define (backend-string-literal-byte-len s)
+  ;; Exact UTF-8 byte length of a Scheme string literal for static tag-3 GC headers (Issue #1278).
+  ;; In Proteus AOT binaries, string-length operates on raw UTF-8 bytes ("あ" -> 3 > 1).
+  ;; In R7RS Unicode hosts (Gauche / ilisp), string-length counts codepoints ("あ" -> 1).
+  (if (> (string-length "あ") 1)
+      (string-length s)
+      (let ((len (string-length s)))
+        (let loop ((i 0) (bytes 0))
+          (if (>= i len)
+              bytes
+              (let ((cp (char->integer (string-ref s i))))
+                (loop (+ i 1)
+                      (+ bytes
+                         (cond
+                           ((< cp #x80) 1)
+                           ((< cp #x800) 2)
+                           ((< cp #x10000) 3)
+                           (else 4))))))))))
+
+(define (backend-string-literal-gc-header s)
+  ;; Encodes ((aligned_bytes << 16) | (pad_delta << 8) | 3) << 2 using binary * and +.
+  ;; pad_delta = aligned_bytes - exact_len is always in [1, 8].
+  (let* ((n (backend-string-literal-byte-len s))
+         (aligned (bitwise-and (+ n 8) -8))
+         (pad (- aligned n)))
+    (+ (* aligned 262144) (+ (* pad 1024) 12))))
+
 (define (equal? a b)
   (cond
     ((eq? a b) #t)
