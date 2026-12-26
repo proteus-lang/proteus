@@ -602,10 +602,11 @@
             (else
              (loop (+ i 1) (cons (bytevector-u8-ref bv i) chunks))))))))
 
-(define (%c99-lower-emit-static-data-object! ctx lbl ty init-node)
+(define (%c99-lower-emit-static-data-object! ctx lbl ty init-node . maybe-req-al)
   (let* ((lenv (lower-ctx-layout-env ctx))
          (sz (max 1 (c-type-size-in lenv ty)))
-         (al (max 1 (c-type-align-in lenv ty))))
+         (req-al (if (and (pair? maybe-req-al) (integer? (car maybe-req-al))) (car maybe-req-al) 0))
+         (al (max 1 (max (c-type-align-in lenv ty) req-al))))
     (if (not init-node)
         (begin
           (%c99-lower-add-data-entry! ctx (list 'bss lbl al sz))
@@ -719,11 +720,12 @@
          (let ((u-sym (list-ref g 1))
                (ty    (list-ref g 3))
                (link  (list-ref g 4))
-               (init  (list-ref g 5)))
+               (init  (list-ref g 5))
+               (req-al (if (>= (length g) 7) (list-ref g 6) 0)))
            (if (not (eq? link 'extern))
-               (if (not (%c99-lower-emit-static-data-object! ctx u-sym ty init))
+               (if (not (%c99-lower-emit-static-data-object! ctx u-sym ty init req-al))
                    (begin
-                     (%c99-lower-emit-static-data-object! ctx u-sym ty #f)
+                     (%c99-lower-emit-static-data-object! ctx u-sym ty #f req-al)
                      (set-car! deferred-box (cons g (car deferred-box))))))))
        globals)
       ;; Lower functions (functions also collect any string literals & static compound lits)

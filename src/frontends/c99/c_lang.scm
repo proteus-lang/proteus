@@ -378,7 +378,7 @@
       ((boolean? raw) '())
       ((and (string? raw) (string=? raw "")) '())
       ((symbol? raw) (list raw))
-      ((and (pair? raw) (memq (car raw) '(c-struct c-union c-enum c-typedef-name c-typeof c-atomic-type c-attr c-reg-decl)))
+      ((and (pair? raw) (memq (car raw) '(c-struct c-union c-enum c-typedef-name c-typeof c-atomic-type c-alignas-type c-alignas-expr c-attr c-reg-decl)))
        (list raw))
       ((pair? raw)
        (append (%c-flatten-raw-specs (car raw))
@@ -419,7 +419,7 @@
             (cond
               ((memq it '(typedef extern static auto register))
                (loop (cdr xs) it signedness long-count short? complex? base))
-              ((memq it '(const restrict volatile inline _Atomic))
+              ((memq it '(const restrict volatile inline _Atomic _Noreturn))
                (loop (cdr xs) storage signedness long-count short? complex? base))
               ((memq it '(_Complex _Imaginary))
                (loop (cdr xs) storage signedness long-count short? #t base))
@@ -478,6 +478,7 @@
     (c-fn-def sym specs decl params stmt any_node)
     (c-decl specs inits)
     (c-typedef specs inits)
+    (c-static-assert expr any_node)
     (c-top-asm raw_str))
   (Declarator (decl)
     (c-decl-id sym)
@@ -505,6 +506,7 @@
     (c-expr-stmt any_node)
     (c-decl specs inits)
     (c-typedef specs inits)
+    (c-static-assert expr any_node)
     (c-asm bool_val raw_str any_node1 any_node2 any_node3))
   (Expr (expr)
     (c-var-ref sym bid)
@@ -525,6 +527,7 @@
     (c-alignof-expr expr)
     (c-offsetof any_node any_node)
     (c-va-arg expr any_node)
+    (c-generic expr any_node)
     (c-compound-lit any_node inits)))
 
 (define-language L_c_typed
@@ -620,6 +623,10 @@
                 (pair? (cddr inner))))
           ((c-compound-lit c-init-list)
            #t)
+          ((c-generic)
+           (and (>= (length inner) 3)
+                (%c99-verify-expr-node (cadr inner))
+                (list? (caddr inner))))
           (else
            (%c99-report-parse-violation "Unknown C99 expression tag" node))))))
 
@@ -681,6 +688,9 @@
            (if (cadr inner) (%c99-verify-expr-node (cadr inner)) #t))
           ((c-decl c-typedef)
            #t)
+          ((c-static-assert)
+           (and (>= (length inner) 3)
+                (%c99-verify-expr-node (cadr inner))))
           ((c-asm)
            (if (string? (caddr inner)) #t
                (%c99-report-parse-violation "c-asm template must be string" node)))
@@ -707,6 +717,9 @@
                  (%c99-verify-stmt-node body)
                  (loop (cdr decls))))
               ((c-decl c-typedef c-top-asm)
+               (loop (cdr decls)))
+              ((c-static-assert)
+               (%c99-verify-expr-node (cadr di))
                (loop (cdr decls)))
               (else
                (%c99-report-parse-violation "Invalid top-level ExternalDecl node" d))))))))

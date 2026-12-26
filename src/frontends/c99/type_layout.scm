@@ -302,6 +302,7 @@
                  (mname (list-ref m 0))
                  (mtype (list-ref m 1))
                  (mbitw (list-ref m 2))
+                 (mreq-align (if (>= (length m) 4) (list-ref m 3) 0))
                  (is-anon-comp? (and (not mname)
                                      (not mbitw)
                                      (or (c-struct-ref-type? mtype)
@@ -360,7 +361,8 @@
 
               ;; Case 2: Flexible Array Member (T arr[])
               (is-fam?
-               (let* ((fa (max 1 (c-type-align-in lenv (c-array-elem mtype))))
+               (let* ((nat-fa (max 1 (c-type-align-in lenv (c-array-elem mtype))))
+                      (fa (if (> mreq-align 0) (max nat-fa mreq-align) nat-fa))
                       (aligned-bits (let ((rem (modulo bit-pos (* 8 fa))))
                                       (if (= rem 0) bit-pos (+ bit-pos (- (* 8 fa) rem)))))
                       (off (quotient aligned-bits 8))
@@ -373,7 +375,8 @@
 
               ;; Case 3: Normal field or Anonymous struct/union member
               (else
-               (let* ((fa (max 1 (c-type-align-in lenv mtype)))
+               (let* ((nat-fa (max 1 (c-type-align-in lenv mtype)))
+                      (fa (if (> mreq-align 0) (max nat-fa mreq-align) nat-fa))
                       (fsz (c-type-size-in lenv mtype err-fn))
                       (off (if is-union?
                                0

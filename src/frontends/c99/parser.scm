@@ -405,7 +405,7 @@
       ((string? raw) '())
       ((symbol? raw) (list raw))
       ((and (pair? raw)
-            (memq (car raw) '(c-struct c-union c-enum c-typedef-name c-typeof c-atomic-type c-attr c-reg-decl)))
+            (memq (car raw) '(c-struct c-union c-enum c-typedef-name c-typeof c-atomic-type c-alignas-type c-alignas-expr c-attr c-reg-decl)))
        (list raw))
       ((pair? raw)
        (append (%c99-flatten-decl-specs (car raw))
@@ -444,44 +444,68 @@
     ((string=? s "!") 'lnot)
     (else (string->symbol s))))
 
+(define (%c99-split-str-lit-prefix raw)
+  (let ((n (string-length raw)))
+    (cond
+      ((and (>= n 4)
+            (char=? (string-ref raw 0) #\u)
+            (char=? (string-ref raw 1) #\8)
+            (char=? (string-ref raw 2) #\"))
+       (cons "u8" (substring raw 3 (- n 1))))
+      ((and (>= n 3)
+            (memv (string-ref raw 0) '(#\L #\u #\U))
+            (char=? (string-ref raw 1) #\"))
+       (cons (string (string-ref raw 0)) (substring raw 2 (- n 1))))
+      ((and (>= n 2) (char=? (string-ref raw 0) #\"))
+       (cons "" (substring raw 1 (- n 1))))
+      (else (cons "" raw)))))
+
+(define (%c99-combine-str-prefixes p1 p2 sp)
+  (cond
+    ((string=? p1 "") p2)
+    ((string=? p2 "") p1)
+    ((string=? p1 p2) p1)
+    (else
+     (let* ((use-sp (or sp (make-source-span "<c99-parser>" 1 1 1 1 #f (next-source-span-id!))))
+            (diag (make-diagnostic 'error "C99-LEX-003" use-sp
+                                   (string-append "Incompatible string literal prefixes: " p1 "\"\" and " p2 "\"\""))))
+       (report-diagnostic diag)
+       (raise (list 'c99-lex-error "C99-LEX-003" "Incompatible string literal prefixes" use-sp))))))
+
 (define (%c99-merge-c-str-literals items env ctx pos end-pos)
   (if (and (pair? items) (null? (cdr items)))
       (caar items)
-      (let* ((parts
+      (let* ((sp (%c99-make-span-from-pos env ctx pos end-pos))
+             (pref-box (cons "" '()))
+             (parts
               (map (lambda (it)
                      (let* ((snode (ast-strip-span (car it)))
                             (raw (cadr snode))
-                            (n (string-length raw)))
-                       (cond
-                         ((and (>= n 3) (char=? (string-ref raw 0) #\L) (char=? (string-ref raw 1) #\"))
-                          (substring raw 2 (- n 1)))
-                         ((and (>= n 2) (char=? (string-ref raw 0) #\"))
-                          (substring raw 1 (- n 1)))
-                         (else raw))))
+                            (pair (%c99-split-str-lit-prefix raw))
+                            (pf (car pair))
+                            (body (cdr pair)))
+                       (set-car! pref-box (%c99-combine-str-prefixes (car pref-box) pf (or (ast-source-span (car it)) sp)))
+                       body))
                    items))
-             (joined (string-append "\"" (apply string-append parts) "\""))
-             (sp (%c99-make-span-from-pos env ctx pos end-pos)))
+             (joined (string-append (car pref-box) "\"" (apply string-append parts) "\"")))
         (ast-with-span (list 'c-str joined) sp))))
 
 (define (%c99-concat-c-str-cst node)
-  (let ((acc (cons '() '())))
+  (let ((acc (cons '() '()))
+        (pref-box (cons "" '())))
     (let walk ((n node))
       (let ((raw (ast-strip-span n)))
         (cond
           ((and (pair? raw) (eq? (car raw) 'c-str) (pair? (cdr raw)) (string? (cadr raw)))
-           (let* ((s (cadr raw))
-                  (len (string-length s))
-                  (inner (cond
-                           ((and (>= len 3) (char=? (string-ref s 0) #\L) (char=? (string-ref s 1) #\"))
-                            (substring s 2 (- len 1)))
-                           ((and (>= len 2) (char=? (string-ref s 0) #\"))
-                            (substring s 1 (- len 1)))
-                           (else s))))
+           (let* ((pair (%c99-split-str-lit-prefix (cadr raw)))
+                  (pf (car pair))
+                  (inner (cdr pair)))
+             (set-car! pref-box (%c99-combine-str-prefixes (car pref-box) pf (ast-source-span n)))
              (set-car! acc (cons inner (car acc)))))
           ((pair? raw)
            (walk (car raw))
            (walk (cdr raw))))))
-    (string-append "\"" (apply string-append (reverse (car acc))) "\"")))
+    (string-append (car pref-box) "\"" (apply string-append (reverse (car acc))) "\"")))
 
 (define (%c99-unquote-simple-c-str s)
   (let* ((n (string-length s))
@@ -556,6 +580,7 @@
     float for goto if inline int long register restrict return short signed
     sizeof static struct switch typedef union unsigned void volatile while
     _Bool _Atomic _Complex _Imaginary _Alignof __alignof__ __alignof
+    _Alignas _Noreturn _Static_assert _Generic
     __builtin_offsetof __builtin_va_arg))
 
 (define (%c-ident-start-char? ch)
@@ -622,53 +647,76 @@
                  (else (skip-bc (+ q 1))))))
             (else p))))))
 
+(define (%c-char-prefix-len text len pos)
+  (if (>= pos len)
+      #f
+      (let ((c (string-ref text pos)))
+        (cond
+          ((char=? c #\') 0)
+          ((and (< (+ pos 1) len)
+                (memv c '(#\L #\u #\U))
+                (char=? (string-ref text (+ pos 1)) #\'))
+           1)
+          (else #f)))))
+
+(define (%c-string-prefix-len text len pos)
+  (if (>= pos len)
+      #f
+      (let ((c (string-ref text pos)))
+        (cond
+          ((char=? c #\") 0)
+          ((and (< (+ pos 2) len)
+                (char=? c #\u)
+                (char=? (string-ref text (+ pos 1)) #\8)
+                (char=? (string-ref text (+ pos 2)) #\"))
+           2)
+          ((and (< (+ pos 1) len)
+                (memv c '(#\L #\u #\U))
+                (char=? (string-ref text (+ pos 1)) #\"))
+           1)
+          (else #f)))))
+
 (define (%c-scan-char-lit-end text len pos)
-  (let ((q0 (if (and (< (+ pos 1) len)
-                     (char=? (string-ref text pos) #\L)
-                     (char=? (string-ref text (+ pos 1)) #\'))
-                (+ pos 1)
-                pos)))
-    (if (not (and (< q0 len) (char=? (string-ref text q0) #\')))
+  (let ((plen (%c-char-prefix-len text len pos)))
+    (if (not plen)
         #f
-        (let loop ((p (+ q0 1)) (count 0))
-          (if (>= p len)
-              #f
-              (let ((ch (string-ref text p)))
-                (cond
-                  ((char=? ch #\')
-                   (if (> count 0) (+ p 1) #f))
-                  ((char=? ch #\\)
-                   (if (< (+ p 1) len)
-                       (loop (+ p 2) (+ count 1))
-                       #f))
-                  ((or (char=? ch #\newline) (char=? ch #\return))
-                   #f)
-                  (else
-                   (loop (+ p 1) (+ count 1))))))))))
+        (let ((q0 (+ pos plen)))
+          (let loop ((p (+ q0 1)) (count 0))
+            (if (>= p len)
+                #f
+                (let ((ch (string-ref text p)))
+                  (cond
+                    ((char=? ch #\')
+                     (if (> count 0) (+ p 1) #f))
+                    ((char=? ch #\\)
+                     (if (< (+ p 1) len)
+                         (loop (+ p 2) (+ count 1))
+                         #f))
+                    ((or (char=? ch #\newline) (char=? ch #\return))
+                     #f)
+                    (else
+                     (loop (+ p 1) (+ count 1)))))))))))
 
 (define (%c-scan-string-lit-end text len pos)
-  (let ((q0 (if (and (< (+ pos 1) len)
-                     (char=? (string-ref text pos) #\L)
-                     (char=? (string-ref text (+ pos 1)) #\"))
-                (+ pos 1)
-                pos)))
-    (if (not (and (< q0 len) (char=? (string-ref text q0) #\")))
+  (let ((plen (%c-string-prefix-len text len pos)))
+    (if (not plen)
         #f
-        (let loop ((p (+ q0 1)))
-          (if (>= p len)
-              #f
-              (let ((ch (string-ref text p)))
-                (cond
-                  ((char=? ch #\")
-                   (+ p 1))
-                  ((char=? ch #\\)
-                   (if (< (+ p 1) len)
-                       (loop (+ p 2))
-                       #f))
-                  ((or (char=? ch #\newline) (char=? ch #\return))
-                   #f)
-                  (else
-                   (loop (+ p 1))))))))))
+        (let ((q0 (+ pos plen)))
+          (let loop ((p (+ q0 1)))
+            (if (>= p len)
+                #f
+                (let ((ch (string-ref text p)))
+                  (cond
+                    ((char=? ch #\")
+                     (+ p 1))
+                    ((char=? ch #\\)
+                     (if (< (+ p 1) len)
+                         (loop (+ p 2))
+                         #f))
+                    ((or (char=? ch #\newline) (char=? ch #\return))
+                     #f)
+                    (else
+                     (loop (+ p 1)))))))))))
 
 (define (%c-scan-ident-end text len pos)
   (if (and (< pos len) (%c-ident-start-char? (string-ref text pos)))
@@ -1153,7 +1201,8 @@
 
 (define *c99ds-decl-start-keywords*
   '(typedef extern static auto register
-    inline __inline __inline__
+    inline __inline __inline__ _Noreturn
+    _Alignas _Static_assert
     void char short int long float double signed unsigned
     _Bool _Complex _Imaginary _Atomic
     struct union enum
@@ -1278,6 +1327,8 @@
                        ((memq sym '(goto continue break return)) (c99ds-jump_stmt ctx env pos))
                        ((memq sym '(case default)) (c99ds-labeled_stmt ctx env pos))
                        ((memq sym '(asm __asm __asm__)) (c99ds-asm_stmt ctx env pos))
+                       ((eq? sym '_Static_assert)
+                        (c99ds-static_assert_decl ctx env pos))
                        ((memq sym *c99ds-decl-start-keywords*)
                         (or (c99ds-explicit_declaration ctx env pos)
                             (c99ds-typedef_declaration ctx env pos)
@@ -1310,8 +1361,7 @@
                          (end-p (%c-scan-ws-end txt len (+ p2 1))))
                      (%c99ds-ret ctx end-p v))
                    #f)))
-            ((or (char=? c #\")
-                 (and (char=? c #\L) (< (+ pos 1) len) (char=? (string-ref txt (+ pos 1)) #\")))
+            ((%c-string-prefix-len txt len pos)
              (let sloop ((cur pos) (items '()))
                (let ((sp (c99ds-leaf-string-literal ctx env cur)))
                  (if sp
@@ -1322,8 +1372,7 @@
                          #f
                          (%c99ds-ret ctx cur
                                      (%c99-merge-c-str-literals (reverse items) env ctx pos cur)))))))
-            ((or (char=? c #\')
-                 (and (char=? c #\L) (< (+ pos 1) len) (char=? (string-ref txt (+ pos 1)) #\'))
+            ((or (%c-char-prefix-len txt len pos)
                  (%c-dec-digit-char? c)
                  (char=? c #\.))
              (let ((cp (c99ds-leaf-constant ctx env pos)))
@@ -1338,6 +1387,56 @@
                    #f
                    (let ((sym (string->symbol (substring txt pos id-end))))
                      (cond
+                       ((eq? sym '_Generic)
+                        (let ((p1 (%c-scan-ws-end txt len id-end)))
+                          (if (and (< p1 len) (char=? (string-ref txt p1) #\())
+                              (let* ((p2 (%c-scan-ws-end txt len (+ p1 1)))
+                                     (p3 (c99ds-override-assignment-expr ctx env p2)))
+                                (if (and p3 (< p3 len) (char=? (string-ref txt p3) #\,))
+                                    (let* ((ctrl (parse-ctx-res-val ctx))
+                                           (p4 (%c-scan-ws-end txt len (+ p3 1))))
+                                      (let aloop ((cur p4) (acc '()))
+                                        (let* ((tid-end (%c-scan-ident-end txt len cur))
+                                               (is-def? (and tid-end
+                                                             (string=? (substring txt cur tid-end) "default")))
+                                               (after-key (if is-def?
+                                                              (%c-scan-ws-end txt len tid-end)
+                                                              #f)))
+                                          (cond
+                                            ((and is-def? (< after-key len) (char=? (string-ref txt after-key) #\:))
+                                             (let* ((pe (%c-scan-ws-end txt len (+ after-key 1)))
+                                                    (pe2 (c99ds-override-assignment-expr ctx env pe)))
+                                               (if (not pe2)
+                                                   #f
+                                                   (let ((assoc-e (cons 'default (parse-ctx-res-val ctx))))
+                                                     (cond
+                                                       ((and (< pe2 len) (char=? (string-ref txt pe2) #\,))
+                                                        (aloop (%c-scan-ws-end txt len (+ pe2 1)) (cons assoc-e acc)))
+                                                       ((and (< pe2 len) (char=? (string-ref txt pe2) #\)))
+                                                        (let ((end-p (%c-scan-ws-end txt len (+ pe2 1))))
+                                                          (%c99ds-ret-span env ctx pos end-p
+                                                                           (list 'c-generic ctrl (reverse (cons assoc-e acc))))))
+                                                       (else #f))))))
+                                            (else
+                                             (let ((pt (c99ds-override-type-name ctx env cur)))
+                                               (if (and pt (< pt len) (char=? (string-ref txt pt) #\:))
+                                                   (let* ((tn (parse-ctx-res-val ctx))
+                                                          (pe (%c-scan-ws-end txt len (+ pt 1)))
+                                                          (pe2 (c99ds-override-assignment-expr ctx env pe)))
+                                                     (if (not pe2)
+                                                         #f
+                                                         (let ((assoc-e (cons tn (parse-ctx-res-val ctx))))
+                                                           (cond
+                                                             ((and (< pe2 len) (char=? (string-ref txt pe2) #\,))
+                                                              (aloop (%c-scan-ws-end txt len (+ pe2 1)) (cons assoc-e acc)))
+                                                             ((and (< pe2 len) (char=? (string-ref txt pe2) #\)))
+                                                              (let ((end-p (%c-scan-ws-end txt len (+ pe2 1))))
+                                                                (%c99ds-ret-span env ctx pos end-p
+                                                                                 (list 'c-generic ctrl (reverse (cons assoc-e acc))))))
+                                                             (else #f)))))
+                                                   #f)))))))
+                                    #f))
+                              #f)))
                        ((eq? sym '__builtin_va_arg)
                         (let ((p1 (%c-scan-ws-end txt len id-end)))
                           (if (and (< p1 len) (char=? (string-ref txt p1) #\())
@@ -1494,7 +1593,7 @@
 
 (define *c99ds-type-start-keywords*
   '(void char short int long float double signed unsigned
-    _Bool _Complex _Imaginary _Atomic
+    _Bool _Complex _Imaginary _Atomic _Alignas
     struct union enum
     const volatile restrict __restrict __restrict__
     typeof __typeof __typeof__
@@ -1983,6 +2082,39 @@
     ((atomic_type_specifier)
      (%c99ds-ret ctx next-pos (list 'c-atomic-type (list-ref res 5))))
 
+    ((alignment_specifier)
+     (let* ((payload (list-ref res 5))
+            (inner (ast-strip-span payload)))
+       (%c99ds-ret ctx next-pos
+                   (if (and (pair? inner) (eq? (car inner) 'c-type-name))
+                       (list 'c-alignas-type payload)
+                       (list 'c-alignas-expr payload)))))
+
+    ((static_assert_decl)
+     (let* ((expr-node (list-ref res 5))
+            (opt-msg (list-ref res 6))
+            (msg-str (if (pair? opt-msg)
+                         (%c99-concat-c-str-cst (list-ref opt-msg 2))
+                         #f)))
+       (%c99ds-ret-span env ctx pos next-pos
+                        (list 'c-static-assert expr-node msg-str))))
+
+    ((generic_association)
+     (let ((head (car res)))
+       (%c99ds-ret ctx next-pos
+                   (if (and (string? head) (string=? head "default"))
+                       (cons 'default (list-ref res 5))
+                       (cons head (list-ref res 3))))))
+
+    ((generic_assoc_list)
+     (%c99ds-ret ctx next-pos
+                 (cons (cdr (car res))
+                       (map caddr (cdr (cadr res))))))
+
+    ((generic_selection)
+     (%c99ds-ret-span env ctx pos next-pos
+                      (list 'c-generic (list-ref res 5) (list-ref res 8))))
+
     ((attr_arg)
      (%c99ds-ret ctx next-pos (%c99-collect-attr-tokens res)))
 
@@ -2018,7 +2150,11 @@
                      (list 'c-struct-decl (car res) #f))))
 
     ((struct_declaration)
-     (%c99ds-ret ctx next-pos (list 'c-field-decl (car res) (or (cadr res) '()))))
+     (if (and (ast-has-span? res)
+              (let ((inner (ast-strip-span res)))
+                (and (pair? inner) (eq? (car inner) 'c-static-assert))))
+         (%c99ds-ret ctx next-pos res)
+         (%c99ds-ret ctx next-pos (list 'c-field-decl (car res) (or (cadr res) '())))))
 
     ((designator)
      (%c99ds-ret ctx next-pos
@@ -2315,7 +2451,9 @@
     explicit_declaration_specifiers typedef_declaration_specifiers specifier_qualifier_list
     pointer direct_declarator declarator direct_abstract_declarator
     parameter_list parameter_type_list parameter_declaration
-    typeof_specifier atomic_type_specifier attr_arg gnu_attribute decl_asm_label init_declarator
+    typeof_specifier atomic_type_specifier alignment_specifier static_assert_decl
+    generic_selection generic_assoc_list generic_association
+    attr_arg gnu_attribute decl_asm_label init_declarator
     init_declarator_list typedef_init_declarator_list struct_declarator_list
     attr_arg_list asm_operand_list asm_clobber_list
     struct_declarator struct_declaration designator designation

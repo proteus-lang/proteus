@@ -260,3 +260,11 @@ test_proteus_cc_native: bin/proteus-cc build/c_driver_runner.scm tests/c99/test_
 
 test_sysv_abi_fuzz: build/c_driver_runner.scm scripts/gen_sysv_abi_tests.scm tests/c99/test_sysv_abi_fuzz.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_sysv_abi_fuzz.sh
+
+test_c99_c11_core: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_c11_core.scm tests/c99/test_c99_c11_core.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm src/frontends/c99/preprocessor.scm src/frontends/c99/lexer.scm src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/type_layout.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/lower_to_lir.scm src/backends/common/data_and_stubs.scm src/backends/common/elf64_builder.scm src/backends/x86_64/140c_x86_layout.scm src/backends/x86_64/144a_x86_assembler.scm tests/c99/test_c99_c11_core.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_c11_core.scm > build/test_c99_c11_core_runner.scm
+	@$(RUN_SCHEME) build/test_c99_c11_core_runner.scm
+	@chmod +x tests/c99/test_c99_c11_core.sh
+	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_c11_core.sh

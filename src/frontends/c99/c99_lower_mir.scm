@@ -402,7 +402,28 @@
       ls
       (%c99-list-tail (cdr ls) (- k 1))))
 
+(define (%c99-lower-aligned-str? str-val)
+  (and (pair? str-val) (eq? (car str-val) 'aligned-bytes)))
+
 (define (%c99-lower-intern-str! ctx str-val)
+  (if (%c99-lower-aligned-str? str-val)
+      (let ((al (cadr str-val))
+            (bs (caddr str-val)))
+        (let find ((ds (lower-ctx-data-entries ctx)))
+          (cond
+            ((null? ds)
+             (let ((n (lower-ctx-str-cnt ctx)))
+               (lower-ctx-str-cnt-set! ctx (+ n 1))
+               (let ((lbl (string->symbol (string-append ".L_c99_ro_wstr_" (number->string n)))))
+                 (%c99-lower-add-data-entry! ctx (cons 'bytes (cons lbl (cons al bs))))
+                 lbl)))
+            ((and (pair? (car ds))
+                  (eq? (caar ds) 'bytes)
+                  (string-starts-with? (symbol->string (cadar ds)) ".L_c99_ro_wstr_")
+                  (= (caddar ds) al)
+                  (equal? (cdddar ds) bs))
+             (cadar ds))
+            (else (find (cdr ds))))))
   (let* ((ht (car *c99-lower-str-ht*))
          (key-ok? (and ht (string? str-val))))
     (if key-ok?
@@ -432,7 +453,7 @@
             ((equal? (cadar xs) str-val)
              (caar xs))
             (else
-             (find (cdr xs))))))))
+             (find (cdr xs)))))))))
 
 (define (%c99-lower-add-data-entry! ctx entry)
   (let ((ht (car *c99-lower-data-lbl-ht*)))
@@ -442,13 +463,26 @@
           (vector-set! ht idx (cons lbl (vector-ref ht idx))))))
   (lower-ctx-data-entries-set! ctx (cons entry (lower-ctx-data-entries ctx))))
 
-(define (%c99-lower-bind-local! ctx u-sym ty)
+(define (%c99-lower-bind-local! ctx u-sym ty . maybe-req-al)
   (let* ((lenv (lower-ctx-layout-env ctx))
          (sz (c-type-size-in lenv ty))
-         (al (c-type-align-in lenv ty))
-         (si (%c99-lower-alloc-bytes! ctx sz al)))
-    (lower-ctx-vars-set! ctx (cons (list u-sym 'local si ty) (lower-ctx-vars ctx)))
-    si))
+         (nat-al (c-type-align-in lenv ty))
+         (req-al (if (and (pair? maybe-req-al) (integer? (car maybe-req-al))) (car maybe-req-al) 0))
+         (eff-al (max nat-al req-al)))
+    (if (>= eff-al 16)
+        (let* ((raw-sz (+ (max 1 sz) (- eff-al 1)))
+               (raw-si (%c99-lower-alloc-bytes! ctx raw-sz 8))
+               (ptr-si (%c99-lower-alloc-slot! ctx)))
+          (%c99-lower-emit! ctx (list '%mov '%ret '%sp))
+          (%c99-lower-emit! ctx (list '%add '%ret raw-si))
+          (%c99-lower-emit! ctx (list '%add '%ret (- eff-al 1)))
+          (%c99-lower-emit! ctx (list '%bit-and '%ret (- 0 eff-al)))
+          (%c99-lower-emit! ctx (list '%store '%sp ptr-si '%ret))
+          (lower-ctx-vars-set! ctx (cons (list u-sym 'aligned-local ptr-si ty eff-al) (lower-ctx-vars ctx)))
+          ptr-si)
+        (let ((si (%c99-lower-alloc-bytes! ctx sz eff-al)))
+          (lower-ctx-vars-set! ctx (cons (list u-sym 'local si ty) (lower-ctx-vars ctx)))
+          si))))
 
 (define (%c99-lower-bind-data-global! ctx u-sym ty)
   (lower-ctx-vars-set! ctx (cons (list u-sym 'data-global u-sym ty) (lower-ctx-vars ctx))))
@@ -902,12 +936,15 @@
              #f
              (begin
                (if emit?
-                   (if (eq? (car ent) 'local)
-                       (begin
-                         (%c99-lower-emit! ctx (list '%mov dst-reg '%sp))
-                         (if (not (= (cadr ent) 0))
-                             (%c99-lower-emit! ctx (list '%add dst-reg (cadr ent)))))
-                       (%c99-lower-emit! ctx (list '%global-addr dst-reg (cadr ent)))))
+                   (cond
+                     ((eq? (car ent) 'local)
+                      (%c99-lower-emit! ctx (list '%mov dst-reg '%sp))
+                      (if (not (= (cadr ent) 0))
+                          (%c99-lower-emit! ctx (list '%add dst-reg (cadr ent)))))
+                     ((eq? (car ent) 'aligned-local)
+                      (%c99-lower-emit! ctx (list '%load dst-reg '%sp (cadr ent))))
+                     (else
+                      (%c99-lower-emit! ctx (list '%global-addr dst-reg (cadr ent))))))
                #t))))
       ((eq? tag 'c-fn-ref)
        (if emit?
@@ -916,8 +953,11 @@
       ((eq? tag 'c-str-val)
        (if emit?
            (let ((lbl (%c99-lower-intern-str! ctx (cadr inner))))
-             (%c99-lower-emit! ctx (list '%str-ref dst-reg lbl))
-             (%c99-lower-emit! ctx (list '%sub dst-reg 3))))
+             (if (%c99-lower-aligned-str? (cadr inner))
+                 (%c99-lower-emit! ctx (list '%global-addr dst-reg lbl))
+                 (begin
+                   (%c99-lower-emit! ctx (list '%str-ref dst-reg lbl))
+                   (%c99-lower-emit! ctx (list '%sub dst-reg 3))))))
        #t)
       ((eq? tag 'c-unop)
        (if (and (eq? (cadr inner) 'deref)
@@ -1023,11 +1063,15 @@
              #f
              (begin
                (if emit?
-                   (if (eq? (car ent) 'local)
-                       (%c99-lower-load-from-mem! ctx dst-reg '%sp (cadr ent) ty)
-                       (begin
-                         (%c99-lower-emit! ctx (list '%global-addr dst-reg (cadr ent)))
-                         (%c99-lower-load-from-mem! ctx dst-reg dst-reg 0 ty))))
+                   (cond
+                     ((eq? (car ent) 'local)
+                      (%c99-lower-load-from-mem! ctx dst-reg '%sp (cadr ent) ty))
+                     ((eq? (car ent) 'aligned-local)
+                      (%c99-lower-emit! ctx (list '%load dst-reg '%sp (cadr ent)))
+                      (%c99-lower-load-from-mem! ctx dst-reg dst-reg 0 ty))
+                     (else
+                      (%c99-lower-emit! ctx (list '%global-addr dst-reg (cadr ent)))
+                      (%c99-lower-load-from-mem! ctx dst-reg dst-reg 0 ty))))
                #t))))
       ((eq? tag 'c-unop)
        (let ((op (cadr inner))
@@ -1055,11 +1099,15 @@
                        (%c99-lower-lookup-var ctx (cadr rin)))
                   => (lambda (ent)
                        (if emit?
-                           (if (eq? (car ent) 'local)
-                               (%c99-lower-load-from-mem! ctx dst-reg '%sp (+ (cadr ent) off) ty)
-                               (begin
-                                 (%c99-lower-emit! ctx (list '%global-addr dst-reg (cadr ent)))
-                                 (%c99-lower-load-from-mem! ctx dst-reg dst-reg off ty))))
+                           (cond
+                             ((eq? (car ent) 'local)
+                              (%c99-lower-load-from-mem! ctx dst-reg '%sp (+ (cadr ent) off) ty))
+                             ((eq? (car ent) 'aligned-local)
+                              (%c99-lower-emit! ctx (list '%load dst-reg '%sp (cadr ent)))
+                              (%c99-lower-load-from-mem! ctx dst-reg dst-reg off ty))
+                             (else
+                              (%c99-lower-emit! ctx (list '%global-addr dst-reg (cadr ent)))
+                              (%c99-lower-load-from-mem! ctx dst-reg dst-reg off ty))))
                        #t))
                  ((and (eq? (car rin) 'c-member) (cadddr rin))
                   (if (lower-ctx-sanitize-bounds? ctx)
@@ -1162,11 +1210,15 @@
                  (begin
                    (if emit?
                        (begin
-                         (if (eq? (car ent) 'local)
-                             (%c99-lower-load-from-mem! ctx dst-xmm '%sp (cadr ent) ty)
-                             (begin
-                               (%c99-lower-emit! ctx (list '%global-addr '%arg2 (cadr ent)))
-                               (%c99-lower-load-from-mem! ctx dst-xmm '%arg2 0 ty)))
+                         (cond
+                           ((eq? (car ent) 'local)
+                            (%c99-lower-load-from-mem! ctx dst-xmm '%sp (cadr ent) ty))
+                           ((eq? (car ent) 'aligned-local)
+                            (%c99-lower-emit! ctx (list '%load '%arg2 '%sp (cadr ent)))
+                            (%c99-lower-load-from-mem! ctx dst-xmm '%arg2 0 ty))
+                           (else
+                            (%c99-lower-emit! ctx (list '%global-addr '%arg2 (cadr ent)))
+                            (%c99-lower-load-from-mem! ctx dst-xmm '%arg2 0 ty)))
                          (if (and as-f64? (eq? ty 'f32))
                              (%c99-lower-emit! ctx (list '%fpext 'f64 dst-xmm dst-xmm)))))
                    #t))))
@@ -1195,11 +1247,15 @@
                       => (lambda (ent)
                            (if emit?
                                (begin
-                                 (if (eq? (car ent) 'local)
-                                     (%c99-lower-load-from-mem! ctx dst-xmm '%sp (+ (cadr ent) off) ty)
-                                     (begin
-                                       (%c99-lower-emit! ctx (list '%global-addr '%arg2 (cadr ent)))
-                                       (%c99-lower-load-from-mem! ctx dst-xmm '%arg2 off ty)))
+                                 (cond
+                                   ((eq? (car ent) 'local)
+                                    (%c99-lower-load-from-mem! ctx dst-xmm '%sp (+ (cadr ent) off) ty))
+                                   ((eq? (car ent) 'aligned-local)
+                                    (%c99-lower-emit! ctx (list '%load '%arg2 '%sp (cadr ent)))
+                                    (%c99-lower-load-from-mem! ctx dst-xmm '%arg2 off ty))
+                                   (else
+                                    (%c99-lower-emit! ctx (list '%global-addr '%arg2 (cadr ent)))
+                                    (%c99-lower-load-from-mem! ctx dst-xmm '%arg2 off ty)))
                                  (if (and as-f64? (eq? ty 'f32))
                                      (%c99-lower-emit! ctx (list '%fpext 'f64 dst-xmm dst-xmm)))))
                            #t))
@@ -2138,11 +2194,14 @@
 (define (%c99-lower-emit-var-addr! ctx var-entry dst-reg)
   (let ((kind (car var-entry))
         (loc (cadr var-entry)))
-    (if (eq? kind 'local)
-        (begin
-          (%c99-lower-emit! ctx (list '%mov dst-reg '%sp))
-          (%c99-lower-emit! ctx (list '%add dst-reg loc)))
-        (%c99-lower-emit! ctx (list '%global-addr dst-reg loc)))))
+    (cond
+      ((eq? kind 'local)
+       (%c99-lower-emit! ctx (list '%mov dst-reg '%sp))
+       (%c99-lower-emit! ctx (list '%add dst-reg loc)))
+      ((eq? kind 'aligned-local)
+       (%c99-lower-emit! ctx (list '%load dst-reg '%sp loc)))
+      (else
+       (%c99-lower-emit! ctx (list '%global-addr dst-reg loc))))))
 
 (define (%c99-lower-lvalue-addr! ctx lval-typed . maybe-one-past-end)
   (let* ((one-past-end? (if (and (pair? maybe-one-past-end) (car maybe-one-past-end)) #t #f))
@@ -2325,6 +2384,9 @@
              (cond
                ((not ent) (error "Unbound variable in lvalue-base-disp" inner))
                ((eq? (car ent) 'local) (cons '%sp (cadr ent)))
+               ((eq? (car ent) 'aligned-local)
+                (%c99-lower-emit! ctx (list '%load '%ret '%sp (cadr ent)))
+                (cons '%ret 0))
                (else
                 (%c99-lower-emit! ctx (list '%global-addr '%ret (cadr ent)))
                 (cons '%ret 0)))))
@@ -2565,29 +2627,41 @@
          (loc (cadr var-entry))
          (ty (caddr var-entry))
          (dst (if (c-float-type? ty) '%f0 '%ret)))
-    (if (eq? kind 'local)
-        (%c99-lower-load-from-mem! ctx dst '%sp loc ty)
-        (begin
-          (%c99-lower-emit! ctx (list '%global-addr '%arg2 loc))
-          (%c99-lower-load-from-mem! ctx dst '%arg2 0 ty)))))
+    (cond
+      ((eq? kind 'local)
+       (%c99-lower-load-from-mem! ctx dst '%sp loc ty))
+      ((eq? kind 'aligned-local)
+       (%c99-lower-emit! ctx (list '%load '%arg2 '%sp loc))
+       (%c99-lower-load-from-mem! ctx dst '%arg2 0 ty))
+      (else
+       (%c99-lower-emit! ctx (list '%global-addr '%arg2 loc))
+       (%c99-lower-load-from-mem! ctx dst '%arg2 0 ty)))))
 
 (define (%c99-lower-store-var! ctx var-entry)
   (let ((kind (car var-entry))
         (loc (cadr var-entry))
         (ty (caddr var-entry)))
     (if (c-float-type? ty)
-        (if (eq? kind 'local)
-            (%c99-lower-emit! ctx (list '%store-typed ty '%sp loc '%f0))
-            (begin
-              (%c99-lower-emit! ctx (list '%global-addr '%arg2 loc))
-              (%c99-lower-emit! ctx (list '%store-typed ty '%arg2 0 '%f0))))
+        (cond
+          ((eq? kind 'local)
+           (%c99-lower-emit! ctx (list '%store-typed ty '%sp loc '%f0)))
+          ((eq? kind 'aligned-local)
+           (%c99-lower-emit! ctx (list '%load '%arg2 '%sp loc))
+           (%c99-lower-emit! ctx (list '%store-typed ty '%arg2 0 '%f0)))
+          (else
+           (%c99-lower-emit! ctx (list '%global-addr '%arg2 loc))
+           (%c99-lower-emit! ctx (list '%store-typed ty '%arg2 0 '%f0))))
         (begin
           (%c99-lower-emit-cast! ctx ty)
-          (if (eq? kind 'local)
-              (%c99-lower-store-to-mem! ctx '%sp loc '%ret ty)
-              (begin
-                (%c99-lower-emit! ctx (list '%global-addr '%arg2 loc))
-                (%c99-lower-store-to-mem! ctx '%arg2 0 '%ret ty)))))))
+          (cond
+            ((eq? kind 'local)
+             (%c99-lower-store-to-mem! ctx '%sp loc '%ret ty))
+            ((eq? kind 'aligned-local)
+             (%c99-lower-emit! ctx (list '%load '%arg2 '%sp loc))
+             (%c99-lower-store-to-mem! ctx '%arg2 0 '%ret ty))
+            (else
+             (%c99-lower-emit! ctx (list '%global-addr '%arg2 loc))
+             (%c99-lower-store-to-mem! ctx '%arg2 0 '%ret ty)))))))
 
 (define (%c99-lower-init-plan-to-slot! ctx plan base-si)
   (let* ((inner (c-typed-inner plan))
@@ -3045,8 +3119,11 @@
 
       ((c-str-val)
        (let ((lbl (%c99-lower-intern-str! ctx (cadr inner))))
-         (%c99-lower-emit! ctx (list '%str-ref '%ret lbl))
-         (%c99-lower-emit! ctx '(%sub %ret 3))))
+         (if (%c99-lower-aligned-str? (cadr inner))
+             (%c99-lower-emit! ctx (list '%global-addr '%ret lbl))
+             (begin
+               (%c99-lower-emit! ctx (list '%str-ref '%ret lbl))
+               (%c99-lower-emit! ctx '(%sub %ret 3))))))
 
       ((c-fn-ref)
        (%c99-lower-emit! ctx (list '%code-ref '%ret (%c99-lower-resolve-runtime-fn! ctx (cadr inner)))))
@@ -4027,23 +4104,32 @@
           (let* ((u-sym (list-ref d 1))
                  (ty (list-ref d 3))
                  (linkage (list-ref d 4))
-                 (init (list-ref d 5)))
+                 (init (list-ref d 5))
+                 (req-al (if (>= (length d) 7) (list-ref d 6) 0)))
             (if (eq? linkage 'extern)
                 (%c99-lower-bind-data-global! ctx u-sym ty)
                 (let* ((existing (%c99-lower-lookup-var ctx u-sym))
-                       (si (if (and existing (eq? (car existing) 'local))
+                       (si (if (and existing (memq (car existing) '(local aligned-local)))
                                (cadr existing)
-                               (%c99-lower-bind-local! ctx u-sym ty))))
+                               (%c99-lower-bind-local! ctx u-sym ty req-al)))
+                       (vent (cdr (assq u-sym (lower-ctx-vars ctx))))
+                       (aligned? (eq? (car vent) 'aligned-local)))
                   (if init
                       (cond
                         ((%c99-lower-aggregate-like? ty)
-                         (%c99-lower-expr-to-stack-slot! ctx init si))
+                         (if aligned?
+                             (%c99-lower-expr-to-ptr-slot! ctx init si)
+                             (%c99-lower-expr-to-stack-slot! ctx init si)))
                         ((c-float-type? ty)
                          (%c99-lower-expr! ctx init)
-                         (%c99-lower-emit! ctx (list '%store-typed ty '%sp si '%f0)))
+                         (if aligned?
+                             (begin
+                               (%c99-lower-emit! ctx (list '%load '%arg2 '%sp si))
+                               (%c99-lower-emit! ctx (list '%store-typed ty '%arg2 0 '%f0)))
+                             (%c99-lower-emit! ctx (list '%store-typed ty '%sp si '%f0))))
                         (else
                          (%c99-lower-expr! ctx init)
-                         (%c99-lower-store-var! ctx (cdr (assq u-sym (lower-ctx-vars ctx))))
+                         (%c99-lower-store-var! ctx vent)
                          (if (and (lower-ctx-sanitize-bounds? ctx) (c-pointer-type? ty))
                              (%c99-san-update-ptr-var! ctx u-sym ty init '%ret))))
                       (if (and (lower-ctx-sanitize-bounds? ctx) (c-pointer-type? ty))
@@ -4368,7 +4454,8 @@
                                  (u-sym (list-ref d 1))
                                  (ty (list-ref d 3))
                                  (init (list-ref d 5))
-                                 (force-spill? (or has-sj? (c-array-type? ty) (c-aggregate-ref-type? ty)))
+                                 (req-al (if (>= (length d) 7) (list-ref d 6) 0))
+                                 (force-spill? (or has-sj? (>= req-al 16) (c-array-type? ty) (c-aggregate-ref-type? ty)))
                                  (dacc2 (if (and force-spill? (not (memq u-sym dacc)))
                                             (cons u-sym dacc)
                                             dacc))

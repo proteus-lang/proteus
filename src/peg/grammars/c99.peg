@@ -12,10 +12,14 @@ translation_unit:
     | ws external_declaration+
 
 external_declaration:
+    | static_assert_decl
     | top_asm_decl
     | function_definition
     | declaration
     | empty_external_decl
+
+static_assert_decl:
+    | '_Static_assert' !ident_cont ws '(' ws constant_expr (',' ws (string_literal ws)+)? ')' ws ';' ws
 
 empty_external_decl:
     | ';' ws
@@ -59,8 +63,12 @@ decl_prefix:
     | storage_class_specifier
     | type_qualifier
     | function_specifier
+    | alignment_specifier
     | '__extension__' !ident_cont
     | gnu_attribute
+
+alignment_specifier:
+    | '_Alignas' !ident_cont ws '(' ws (type_name | constant_expr) ')' ws
 
 typeof_specifier:
     | ('__typeof__' | '__typeof' | 'typeof') !ident_cont ws '(' ws (type_name | expr) ')' ws
@@ -128,7 +136,7 @@ type_qualifier:
     | '_Atomic' !ident_cont !(ws '(')
 
 function_specifier:
-    | ('__inline__' | '__inline' | 'inline') !ident_cont
+    | ('__inline__' | '__inline' | 'inline' | '_Noreturn') !ident_cont
 
 aggregate_or_enum_specifier:
     | struct_or_union_specifier
@@ -145,11 +153,12 @@ struct_declaration_list:
     | struct_declaration+
 
 struct_declaration:
+    | static_assert_decl
     | specifier_qualifier_list struct_declarator_list? ';' ws
 
 specifier_qualifier_list:
-    | (type_qualifier ws | gnu_attribute)* (builtin_type_specifier (ws (type_qualifier | builtin_type_specifier | gnu_attribute))* | (aggregate_or_enum_specifier | typeof_specifier | atomic_type_specifier) (ws (type_qualifier | gnu_attribute))* | typedef_name (ws (type_qualifier | gnu_attribute))*) ws
-    | (type_qualifier | gnu_attribute) (ws (type_qualifier | gnu_attribute))* ws
+    | (type_qualifier ws | gnu_attribute | alignment_specifier)* (builtin_type_specifier (ws (type_qualifier | builtin_type_specifier | gnu_attribute | alignment_specifier))* | (aggregate_or_enum_specifier | typeof_specifier | atomic_type_specifier) (ws (type_qualifier | gnu_attribute | alignment_specifier))* | typedef_name (ws (type_qualifier | gnu_attribute | alignment_specifier))*) ws
+    | (type_qualifier | gnu_attribute | alignment_specifier) (ws (type_qualifier | gnu_attribute | alignment_specifier))* ws
 
 struct_declarator_list:
     | first=struct_declarator rest=(',' ws struct_declarator)*
@@ -301,6 +310,7 @@ block_item:
     | stmt_or_decl
 
 stmt_or_decl:
+    | static_assert_decl
     | explicit_declaration
     | labeled_stmt
     | compound_stmt
@@ -431,7 +441,18 @@ postfix_expr:
 argument_expr_list:
     | first=assignment_expr rest=(',' ws assignment_expr)*
 
+generic_selection:
+    | '_Generic' !ident_cont ws '(' ws assignment_expr ',' ws generic_assoc_list ')' ws
+
+generic_assoc_list:
+    | first=generic_association rest=(',' ws generic_association)*
+
+generic_association:
+    | 'default' !ident_cont ws ':' ws assignment_expr
+    | type_name ':' ws assignment_expr
+
 primary_expr:
+    | generic_selection
     | '__builtin_va_arg' !ident_cont ws '(' ws assignment_expr ',' ws type_name ')' ws
     | identifier ws
     | constant ws
@@ -449,7 +470,7 @@ ident_cont:
     | [a-zA-Z0-9_$]
 
 c99_keyword:
-    | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Atomic' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '__builtin_offsetof' | '__builtin_va_arg' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont
+    | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Atomic' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '_Alignas' | '_Noreturn' | '_Static_assert' | '_Generic' | '__builtin_offsetof' | '__builtin_va_arg' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont
 
 constant:
     | float_constant
@@ -483,10 +504,10 @@ integer_suffix:
     | ('ll' | 'LL' | 'l' | 'L') ('u' | 'U')?
 
 char_constant:
-    | 'L'? "'" (escape_seq | [^'\\\r\n])+ "'"
+    | ('L' | 'u' | 'U')? "'" (escape_seq | [^'\\\r\n])+ "'"
 
 string_literal:
-    | 'L'? '"' (escape_seq | [^"\\\r\n])* '"'
+    | ('u8' | 'L' | 'u' | 'U')? '"' (escape_seq | [^"\\\r\n])* '"'
 
 escape_seq:
     | '\\' .

@@ -63,6 +63,12 @@
        (>= (string-length lbl-str) 9)
        (string=? (substring lbl-str 0 9) ".L_c99_fp")))
 
+(define (backend-c99-ro-label? lbl-str)
+  (and (string? lbl-str)
+       (>= (string-length lbl-str) 9)
+       (or (string=? (substring lbl-str 0 9) ".L_c99_fp")
+           (string=? (substring lbl-str 0 9) ".L_c99_ro"))))
+
 (define (backend-partition-data-entries data-entries label->str)
   (let loop ((es data-entries) (ro '()) (rw '()) (bss '()))
     (if (null? es)
@@ -70,7 +76,7 @@
         (let ((de (car es)))
           (cond
             ((and (pair? de) (eq? (car de) 'bytes))
-             (if (backend-c99-fp-label? (label->str (cadr de)))
+             (if (backend-c99-ro-label? (label->str (cadr de)))
                  (loop (cdr es) (cons de ro) rw bss)
                  (loop (cdr es) ro (cons de rw) bss)))
             ((and (pair? de) (eq? (car de) 'bss))

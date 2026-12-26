@@ -2126,6 +2126,8 @@
 ;; -----------------------------------------------------------------------
 ;; Shared Pass 2 Finalizer (Relocations & Slab Materialization)
 ;; -----------------------------------------------------------------------
+(define *asm-slab-bss-align* (cons 16 '()))
+
 (define (%asm-finalize-slab-relocs text-bv rodata-bv data-bv text-len rodata-len data-len bss-len
                                    sym-map sym-table relocs aliases globl-list weak-list types-list
                                    file-table line-table entry-off slab-base ext-sym-map collect-relocs?)
@@ -2134,7 +2136,9 @@
                                      (lambda (a v) (set-car! sym-table-box (cons (cons a v) (car sym-table-box))))))
          (final-sym-table (car sym-table-box))
          (rodata-off (asm-align-16 text-len))
-         (bss-off (asm-align-16 data-len))
+         (bss-al (max 16 (car *asm-slab-bss-align*)))
+         (bss-off (let ((rem (modulo data-len bss-al)))
+                    (if (= rem 0) data-len (+ data-len (- bss-al rem)))))
          (rx-len (asm-align-4096 (+ rodata-off rodata-len)))
          (rw-len (asm-align-4096 (+ bss-off bss-len)))
          (slab-offset-for
@@ -2378,6 +2382,7 @@
         (equ-map (make-symbol-map 256)))
     (let ((sym-map (make-symbol-map 8192)))
     (set-car! *asm-active-equ-map* equ-map)
+    (set-car! *asm-slab-bss-align* 16)
     (let pass1-loop ((lines-rest lines)
                    (sym-table '())
                    (relocs '())
@@ -2436,6 +2441,8 @@
                                     cur-sec text-len rodata-len
                                     (+ data-len pad) bss-len entry-off)))
                      ((bss)
+                      (if (> align (car *asm-slab-bss-align*))
+                          (set-car! *asm-slab-bss-align* align))
                       (let* ((rem (modulo bss-len align))
                              (pad (if (= rem 0) 0 (- align rem))))
                         (pass1-loop (cdr lines-rest) sym-table relocs text-ops rodata-ops data-ops
@@ -2643,6 +2650,8 @@
                                             cur-sec text-len rodata-len
                                             (+ data-len pad) bss-len entry-off)))
                              ((bss)
+                              (if (> align (car *asm-slab-bss-align*))
+                                  (set-car! *asm-slab-bss-align* align))
                               (let* ((rem (modulo bss-len align))
                                      (pad (if (= rem 0) 0 (- align rem))))
                                 (pass1-loop (cdr lines-rest) sym-table relocs text-ops rodata-ops data-ops
@@ -3913,6 +3922,7 @@
         (globals-ops-box (vector '()))
         (symtab-ops-box (vector '()))
         (lens-vec (vector 0 0 0 0 0 0 0)) ;; 0:text, 1:rodata, 2:data, 3:bss, 4:init_array, 5:proteus_globals_sec, 6:proteus_symtab_sec
+        (base-aligns (vector 16 8 8 8))
         (extra-sec-map (make-symbol-map 2048))
         (extra-secs-vec-box (vector (make-vector 256 #f)))
         (extra-count-box (vector 0))
@@ -3960,12 +3970,21 @@
                             shndx)))))))
            (update-sec-align!
             (lambda (sec align)
-              (if (and (> align 0) (integer? sec))
-                  (let ((d (get-extra-sec sec)))
-                    (if d
-                        (let ((ab (vector-ref d 5)))
-                          (if (> align (vector-ref ab 0))
-                              (vector-set! ab 0 align))))))))
+              (if (> align 0)
+                  (if (integer? sec)
+                      (let ((d (get-extra-sec sec)))
+                        (if d
+                            (let ((ab (vector-ref d 5)))
+                              (if (> align (vector-ref ab 0))
+                                  (vector-set! ab 0 align)))))
+                      (let ((idx (case sec
+                                   ((text) 0)
+                                   ((rodata) 1)
+                                   ((data) 2)
+                                   ((bss) 3)
+                                   (else #f))))
+                        (if (and idx (> align (vector-ref base-aligns idx)))
+                            (vector-set! base-aligns idx align)))))))
            (get-sec-len (lambda (sec)
                           (if (integer? sec)
                               (let ((d (get-extra-sec sec)))
@@ -4026,6 +4045,7 @@
                                  (vector-set! lens-vec 6 (+ (vector-ref lens-vec 6) blen)))
                                 (else #f))))))
       (set-car! *asm-active-equ-map* equ-map)
+    (set-car! *asm-slab-bss-align* 16)
       (let pass1-loop ((lines-rest lines) (cur-sec 'text))
         (if (pair? lines-rest)
             (let ((line (car lines-rest)))
@@ -4586,7 +4606,7 @@
                                 base-extra-sections-out))
                            (assembled (list text-bv rodata-bv data-bv bss-len init-bv globals-bv
                                             sym-table globl-syms weak-syms sym-types (reverse rela-acc)
-                                            proteus-symtab-bv extra-sections-out)))
+                                            proteus-symtab-bv extra-sections-out base-aligns)))
                       (if profile?
                           (let* ((t2 (current-time-monotonic-us))
                                  (d1 (- t1 t0))

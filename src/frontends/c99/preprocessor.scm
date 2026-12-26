@@ -585,7 +585,20 @@
   (string-append
    "#undef assert\n#ifdef NDEBUG\n#define assert(expr) ((void)0)\n#else\n"
    "#ifndef _PROTEUS_ASSERT_DECLARED\n#define _PROTEUS_ASSERT_DECLARED\nextern void abort(void);\n#endif\n"
-   "#define assert(expr) ((expr) ? (void)0 : abort())\n#endif\n"))
+   "#define assert(expr) ((expr) ? (void)0 : abort())\n#endif\n"
+   "#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L\n"
+   "#ifndef static_assert\n#define static_assert _Static_assert\n#endif\n#endif\n"))
+
+(define *c99-builtin-stdalign-h*
+  (string-append
+   "#ifndef _PROTEUS_STDALIGN_H\n#define _PROTEUS_STDALIGN_H\n"
+   "#define alignas _Alignas\n#define alignof _Alignof\n"
+   "#define __alignas_is_defined 1\n#define __alignof_is_defined 1\n#endif\n"))
+
+(define *c99-builtin-stdnoreturn-h*
+  (string-append
+   "#ifndef _PROTEUS_STDNORETURN_H\n#define _PROTEUS_STDNORETURN_H\n"
+   "#define noreturn _Noreturn\n#endif\n"))
 
 (define *c99-builtin-errno-h*
   (string-append
@@ -791,8 +804,10 @@
            (cons "/__proteus_builtin__/sys/wait.h"  *c99-builtin-sys-wait-h*)
            (cons "/__proteus_builtin__/sys/stat.h"  *c99-builtin-sys-stat-h*)
            (cons "/__proteus_builtin__/dlfcn.h"     *c99-builtin-dlfcn-h*)
-           (cons "/__proteus_builtin__/alloca.h"    *c99-builtin-alloca-h*)
-           (cons "/__proteus_builtin__/stdatomic.h" *c99-builtin-stdatomic-h*)))
+           (cons "/__proteus_builtin__/alloca.h"      *c99-builtin-alloca-h*)
+           (cons "/__proteus_builtin__/stdatomic.h"   *c99-builtin-stdatomic-h*)
+           (cons "/__proteus_builtin__/stdalign.h"    *c99-builtin-stdalign-h*)
+           (cons "/__proteus_builtin__/stdnoreturn.h" *c99-builtin-stdnoreturn-h*)))
     (%cpp-register-builtin!
      ctx '__FILE__
      (lambda (cur-ctx call-tok)
@@ -883,7 +898,111 @@
     (cpp-define-string! ctx "__DBL_MANT_DIG__" "53")
     (cpp-define-string! ctx "__FLT_MANT_DIG__" "24")
     (cpp-define-string! ctx "__LDBL_MANT_DIG__" "53")
+    (for-each
+     (lambda (qsym)
+       (%cpp-register-builtin!
+        ctx qsym
+        (lambda (cur-ctx call-tok)
+          (make-c-token 'ident (symbol->string qsym) qsym
+                        (c-token-span call-tok)
+                        (c-token-at-bol? call-tok)
+                        (c-token-has-leading-space? call-tok)
+                        (cons qsym (c-token-hide-set call-tok))))))
+     '(__has_builtin __has_attribute __has_feature __has_extension))
     ctx))
+
+(define (cpp-set-c-std! ctx std-sym)
+  (cond
+    ((memq std-sym '(c11 gnu11))
+     (cpp-define-string! ctx "__STDC_VERSION__" "201112L")
+     (cpp-define-string! ctx "__STDC_NO_THREADS__" "1"))
+    ((memq std-sym '(c89 gnu89))
+     (cpp-undef! ctx '__STDC_VERSION__)
+     (cpp-undef! ctx '__STDC_NO_THREADS__))
+    (else
+     (cpp-define-string! ctx "__STDC_VERSION__" "199901L")
+     (cpp-undef! ctx '__STDC_NO_THREADS__)))
+  ctx)
+
+(define *cpp-supported-builtins*
+  '(__builtin_expect __builtin_alloca
+    __builtin_frame_address __builtin_return_address
+    __builtin_offsetof
+    __builtin_va_start __builtin_va_end __builtin_va_copy __builtin_va_arg
+    __atomic_load_n __atomic_load __atomic_store_n __atomic_store
+    __atomic_exchange_n __atomic_exchange
+    __atomic_compare_exchange_n __atomic_compare_exchange
+    __atomic_fetch_add __atomic_fetch_sub __atomic_fetch_or __atomic_fetch_and __atomic_fetch_xor
+    __atomic_add_fetch __atomic_sub_fetch __atomic_or_fetch __atomic_and_fetch __atomic_xor_fetch
+    __atomic_thread_fence __atomic_signal_fence
+    __atomic_test_and_set __atomic_clear
+    __sync_synchronize
+    __sync_fetch_and_add __sync_fetch_and_sub __sync_fetch_and_or __sync_fetch_and_and __sync_fetch_and_xor
+    __sync_add_and_fetch __sync_sub_and_fetch __sync_or_and_fetch __sync_and_and_fetch __sync_xor_and_fetch
+    __sync_bool_compare_and_swap __sync_val_compare_and_swap
+    __sync_lock_test_and_set __sync_lock_release))
+
+(define *cpp-supported-attributes*
+  '(aligned packed noreturn weak alias unused used
+    always_inline noinline format visibility deprecated fallthrough
+    constructor destructor section cold hot pure const malloc
+    nonnull returns_nonnull warn_unused_result may_alias
+    transparent_union cleanup mode))
+
+(define *cpp-supported-features*
+  '(c_static_assert c_alignas c_alignof c_generic_selections c_atomic))
+
+(define (%cpp-strip-attr-sym sym)
+  (let* ((s (symbol->string sym))
+         (n (string-length s)))
+    (if (and (>= n 5)
+             (char=? (string-ref s 0) #\_) (char=? (string-ref s 1) #\_)
+             (char=? (string-ref s (- n 2)) #\_) (char=? (string-ref s (- n 1)) #\_))
+        (string->symbol (substring s 2 (- n 2)))
+        sym)))
+
+(define (%cpp-eval-feature-query op-sym arg-sym)
+  (case op-sym
+    ((__has_builtin)
+     (if (memq arg-sym *cpp-supported-builtins*) 1 0))
+    ((__has_attribute)
+     (if (memq (%cpp-strip-attr-sym arg-sym) *cpp-supported-attributes*) 1 0))
+    ((__has_feature __has_extension)
+     (if (memq arg-sym *cpp-supported-features*) 1 0))
+    (else 0)))
+
+(define (%cpp-resolve-feature-queries ctx toks final?)
+  (let loop ((rest toks) (acc '()))
+    (if (null? rest)
+        (reverse acc)
+        (let ((t (car rest)))
+          (if (and (%cpp-ident-token? t)
+                   (memq (c-token-value t) '(__has_builtin __has_attribute __has_feature __has_extension)))
+              (let ((op-sym (c-token-value t))
+                    (tail (cdr rest)))
+                (cond
+                  ((and (pair? tail) (c-token-is-punct? (car tail) "(")
+                        (pair? (cdr tail)) (%cpp-ident-token? (cadr tail))
+                        (pair? (cddr tail)) (c-token-is-punct? (caddr tail) ")"))
+                   (let ((arg-sym (c-token-value (cadr tail))))
+                     (if (and (not final?) (cpp-lookup-macro ctx arg-sym))
+                         (loop (cdddr tail)
+                               (cons (caddr tail)
+                                     (cons (cadr tail)
+                                           (cons (car tail)
+                                                 (cons t acc)))))
+                         (let* ((val (%cpp-eval-feature-query op-sym arg-sym))
+                                (itok (make-c-token 'int-lit (number->string val) val
+                                                    (c-token-span t) #f #t '())))
+                           (loop (cdddr tail) (cons itok acc))))))
+                  (final?
+                   (%cpp-raise-error "C99-CPP-004" (c-token-span t)
+                                     (string-append "Invalid syntax for '"
+                                                    (symbol->string op-sym)
+                                                    "' operator in #if")))
+                  (else
+                   (loop tail (cons t acc)))))
+              (loop (cdr rest) (cons t acc)))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 4. Dave Prosser Blue-Painted (hide-set) Expander (#, ##, __VA_ARGS__)
@@ -1493,9 +1612,11 @@
 
 (define (%cpp-eval-const-expr ctx raw-toks dir-span)
   (let* ((with-def1 (%cpp-resolve-defined ctx raw-toks))
-         (expanded (%cpp-expand-stream ctx with-def1))
+         (with-feat1 (%cpp-resolve-feature-queries ctx with-def1 #f))
+         (expanded (%cpp-expand-stream ctx with-feat1))
          (with-def2 (%cpp-resolve-defined ctx expanded))
-         (ready (%cpp-replace-unknown-idents-with-zero with-def2)))
+         (with-feat2 (%cpp-resolve-feature-queries ctx with-def2 #t))
+         (ready (%cpp-replace-unknown-idents-with-zero with-feat2)))
     (if (null? ready)
         (%cpp-raise-error "C99-CPP-004" dir-span "Empty constant expression in #if / #elif")
         (let* ((res (%cpp-expr-ternary ready #t dir-span))

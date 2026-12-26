@@ -20,7 +20,7 @@
                           file-prefix-maps profile-phases? profile-asm-parse?
                           force-includes iquote-dirs dep-mode dep-file
                           dep-target dep-phony? shared? pthread? gnu-ext?
-                          version-query)
+                          c-std version-query)
   c-driver-options?
   (mode                c-drv-mode                c-drv-mode-set!)
   (target              c-drv-target              c-drv-target-set!)
@@ -54,12 +54,13 @@
   (shared?             c-drv-shared?             c-drv-shared-set!)
   (pthread?            c-drv-pthread?            c-drv-pthread-set!)
   (gnu-ext?            c-drv-gnu-ext?            c-drv-gnu-ext-set!)
+  (c-std               c-drv-c-std               c-drv-c-std-set!)
   (version-query       c-drv-version-query       c-drv-version-query-set!))
 
 (define (make-default-c-driver-options)
   (%make-c-driver-options 'link 'x86_64 0 #f '() '() '() '() '() '() '() '() #f #f #f
                           'host #f #f #f "_start" '() #f #f
-                          '() '() #f #f #f #f #f #f #t #f))
+                          '() '() #f #f #f #f #f #f #t 'gnu99 #f))
 
 (define (%c-drv-error! code msg fname)
   (let* ((sp (make-source-span fname 1 1 1 1 #f (next-source-span-id!)))
@@ -486,13 +487,34 @@
                (set-car! *lir-allow-nonstatic-inline* #f)
                (loop rest inputs inc-dirs sys-dirs (cons "__pic__=1" (cons "__PIC__=1" defs)) undefs lib-dirs libs ld-flags prefix-maps))
               ((or (string=? arg "-std=c89") (string=? arg "-std=c90")
-                   (string=? arg "-std=c99") (string=? arg "-std=c11")
-                   (string=? arg "-ansi") (string=? arg "-fno-gnu-extensions"))
+                   (string=? arg "-std=iso9899:1990") (string=? arg "-ansi"))
+               (c-drv-c-std-set! opts 'c89)
                (c-drv-gnu-ext-set! opts #f)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
-              ((or (string=? arg "-std=gnu89") (string=? arg "-std=gnu90")
-                   (string=? arg "-std=gnu99") (string=? arg "-std=gnu11")
-                   (string=? arg "-fgnu-extensions"))
+              ((or (string=? arg "-std=gnu89") (string=? arg "-std=gnu90"))
+               (c-drv-c-std-set! opts 'gnu89)
+               (c-drv-gnu-ext-set! opts #t)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((or (string=? arg "-std=c99") (string=? arg "-std=iso9899:1999"))
+               (c-drv-c-std-set! opts 'c99)
+               (c-drv-gnu-ext-set! opts #f)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "-std=gnu99")
+               (c-drv-c-std-set! opts 'gnu99)
+               (c-drv-gnu-ext-set! opts #t)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((or (string=? arg "-std=c11") (string=? arg "-std=iso9899:2011"))
+               (c-drv-c-std-set! opts 'c11)
+               (c-drv-gnu-ext-set! opts #f)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "-std=gnu11")
+               (c-drv-c-std-set! opts 'gnu11)
+               (c-drv-gnu-ext-set! opts #t)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "-fno-gnu-extensions")
+               (c-drv-gnu-ext-set! opts #f)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "-fgnu-extensions")
                (c-drv-gnu-ext-set! opts #t)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((or (string=? arg "-nostdinc") (string=? arg "-ffreestanding")
@@ -796,6 +818,7 @@
 
 (define (c-driver-build-cpp-context opts)
   (let ((ctx (make-default-cpp-context)))
+    (cpp-set-c-std! ctx (c-drv-c-std opts))
     (for-each (lambda (d) (cpp-add-include-path! ctx d #f))
               (c-drv-iquote-dirs opts))
     (for-each (lambda (d) (cpp-add-include-path! ctx d #f))
@@ -969,7 +992,8 @@
 
 (define (%c-drv-pch-options-signature opts)
   (let ((p (open-output-string)))
-    (write (list 'c99-pch-opts-v1 (c-drv-defines opts) (c-drv-undefs opts)) p)
+    (write (list 'c99-pch-opts-v2 (c-drv-c-std opts) (c-drv-gnu-ext? opts)
+                 (c-drv-defines opts) (c-drv-undefs opts)) p)
     (sbi-sha256-hex (get-output-string p))))
 
 (define (%c-drv-valid-pch-snapshot? snap)
