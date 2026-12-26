@@ -9,7 +9,7 @@ ID: 1268
 # [FEAT/ENH] Polyglot Interop Phase F0-a: `%lir-program` 正規アクセサ SSOT 化・`%func` 言語/ABI 属性導入および `sbi-merge-lir-modules` 拡張 (ID: 1268)
 
 ## 1. 概要 / Summary
-[DSN-33-50](../../../designs/DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)（C99 ↔ Scheme シームレス双方向連携、§5.4・§7.1）の前提基盤として、統一 Typed Machine LIR 層における以下の 3 つの構造的課題を解消した。
+[DSN-33-50](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)（C99 ↔ Scheme シームレス双方向連携、§5.4・§7.1）の前提基盤として、統一 Typed Machine LIR 層における以下の 3 つの構造的課題を解消した。
 
 1. **可変長 `%lir-program` への位置決め打ちアクセス**:
    - Scheme 側の `%lir-program` が 5 要素 `(strings stackmaps %lir-functions %lir-main)` であるのに対し、C99 側（[lower_to_lir.scm](../../../../src/frontends/c99/lower_to_lir.scm)）は条件付き `(data ...)` と末尾 `MetaClause`（`weak-fns`, `weak-data`, `aliases`, `top-asm`）を含む 6 要素以上の可変長構造を生成する。
@@ -24,7 +24,7 @@ ID: 1268
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-50 C99 ↔ Scheme シームレス双方向連携アーキテクチャ設計書](../../../designs/DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)（§5.4, §7.1）
+  - [DSN-33-50 C99 ↔ Scheme シームレス双方向連携アーキテクチャ設計書](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)（§5.4, §7.1）
   - [DSN-33-13 型付き機械語 LIR・2層 Dialect・ABI ＆ 多重バックエンド設計書](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-14 外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場アーキテクチャ設計書](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
 - 兄弟 Issue（Phase F0 事前再編成）:

@@ -35,7 +35,7 @@ Proteus の純 Scheme 製 C99 フロントエンド（`src/frontends/c99/`）と
 - 関連設計書:
   - [DSN-33-11: Multilingual Frontend & CTFE Architecture](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-42: LIR Executable Semantics & Translation Validation](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
-  - [DSN-33-45: Embedded SAST/DAST & Hardened C99 Architecture](../../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [DSN-33-45: Embedded SAST/DAST & Hardened C99 Architecture](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 
 ---
 

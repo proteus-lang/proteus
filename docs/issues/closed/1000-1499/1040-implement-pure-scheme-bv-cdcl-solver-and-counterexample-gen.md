@@ -19,7 +19,7 @@ ID: 1040
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 §3.5, §4, §5.1 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 §3.5, §4, §5.1 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1039 (Phase F2: マルチ Matching Points 検証)](1039-implement-multi-matching-points-and-guarded-fallback-simulation.md)
   - [Issue #1042 (Phase F5: Reference VM 事前フィルタ ＆ 反例クロスチェック統合)](../1042-integrate-lir-vm-differential-prefilter-and-counterexample-crosscheck.md)
 

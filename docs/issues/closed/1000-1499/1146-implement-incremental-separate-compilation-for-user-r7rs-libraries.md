@@ -19,7 +19,7 @@ ID: 1146
 - 関連資料:
   - [DSN-33-11 (多言語フロントエンド ＆ .sbi キャッシュアーキテクチャ)](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-12 (階層型パス ＆ 分割コンパイル基盤)](../../../designs/DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
-  - [DSN-33-25 (統一 `proteus build` 導線)](../../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [DSN-33-25 (統一 `proteus build` 導線)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [REQ-01 (REQ-FR-01, REQ-FR-08)](../../../requirements/REQ-01-system_requirements.md)
 
 ---

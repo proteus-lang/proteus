@@ -9,7 +9,7 @@ ID: 1242
 # [FEAT/ENH] Gauche 0.9.15 Phase G3: `make -C src check` 51 スイート完全通過およびクロス・ブートストラップ DDC 実証 (ID: 1242)
 
 ## 1. 概要 / Summary
-[DSN-33-47](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) の Phase G3 として、Phase G2（[Issue 1241](1241-gauche-phase-g2-core-91-tu-and-gosh-boot.md)）で起動した `proteus-cc` 製 Gauche `src/gosh` により **`make -C src check` 全 51 コアテストスイートを 100% PASS** させる。
+[DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md) の Phase G3 として、Phase G2（[Issue 1241](1241-gauche-phase-g2-core-91-tu-and-gosh-boot.md)）で起動した `proteus-cc` 製 Gauche `src/gosh` により **`make -C src check` 全 51 コアテストスイートを 100% PASS** させる。
 
 さらにその `proteus-cc` 製 `gosh` 上で `build/c_driver_runner.scm` を実行して Lua 5.4.7 ELF をビルドし、GCC 製 `gosh` が生成した Lua 5.4.7 ELF とビット完全一致（SHA-256 一致）することを示す **異種処理系間 Diverse Double-Compiling（DDC）** を実証する。
 
@@ -17,8 +17,8 @@ ID: 1242
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
-  - [DSN-33-44: Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](../../../designs/DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
+  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
+  - [DSN-33-44: Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](../../../case_studies/CS-01-lua_547_and_musl_self_hosting.md)
 - 関連要件:
   - `REQ-FR-02`（[REQ-01-system_requirements.md](../../../requirements/REQ-01-system_requirements.md)）
   - `F-02`（[REQ-02-feature_list.md](../../../requirements/REQ-02-feature_list.md)）
@@ -32,7 +32,7 @@ ID: 1242
 - [x] [src/lir/132b_c99_mem2reg.scm](../../../../src/lir/132b_c99_mem2reg.scm)・[src/lir/133a_lir_window_dse.scm](../../../../src/lir/133a_lir_window_dse.scm)・[src/lir/133d_lir_c99_opt.scm](../../../../src/lir/133d_lir_c99_opt.scm)（`__sigsetjmp` の `returns_twice` / 最適化保護追加）
 - [x] [src/backends/x86_64/140c_x86_layout.scm](../../../../src/backends/x86_64/140c_x86_layout.scm)・[src/backends/x86_64/143_backend_x86_peephole.scm](../../../../src/backends/x86_64/143_backend_x86_peephole.scm)（`sigsetjmp`/`__sigsetjmp`/`longjmp`/`_longjmp`/`siglongjmp` のレイアウト・TCO 保護追加）
 - [x] [mk/test_c99.mk](../../../../mk/test_c99.mk)・[Makefile](../../../../Makefile)
-- [x] [DSN-33-47](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)（実証結果 §4.1 の反映）
+- [x] [DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)（実証結果 §4.1 の反映）
 - [x] 新規テスト・検証スクリプト: `tests/c99/test_gauche_core_check.sh`、`tests/c99/test_c99_gauche_g3_regressions.{scm,sh}`、`tests/c99/test_gauche_cross_bootstrap_ddc.sh`
 
 ---
@@ -64,7 +64,7 @@ Target Branch: `feat/1242-gauche-phase-g3-core-check-and-cross-bootstrap-ddc`
    - `tests/c99/test_gauche_cross_bootstrap_ddc.sh` および `mk/test_c99.mk` / `Makefile` の `test_gauche_cross_bootstrap_ddc` ターゲットを実装し、全 33 Lua `.o` と最終静的 ELF64 の SHA-256 ビット完全一致、および両 ELF での Lua 26 モジュール公式テスト PASS を確認した。
 
 5. **Step G3-5: 実証結果の設計書同期**
-   - `make -C src check` 51/51 結果・DDC ハッシュ値・所要時間を [DSN-33-47](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) §4.1 に記録した。
+   - `make -C src check` 51/51 結果・DDC ハッシュ値・所要時間を [DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md) §4.1 に記録した。
 
 ---
 

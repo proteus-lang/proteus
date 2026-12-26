@@ -19,7 +19,7 @@ ID: 1038
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 §1.1, §3.4, §5.1 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 §1.1, §3.4, §5.1 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1016 (内蔵証明検証器 v2)](1016-implement-embedded-proof-verifier-relational-equivalence-and-ai-superopt.md)
   - [Issue #1039 (Phase F2: マルチ Matching Points ＆ ガード付き投機フォールバック検証)](../1039-implement-multi-matching-points-and-guarded-fallback-simulation.md)
   - [Issue #1041 (Phase F4: ABI 構造安全 ＆ 定数時間性セキュリティ検査器)](../1041-implement-abi-safety-and-constant-time-security-checker.md)

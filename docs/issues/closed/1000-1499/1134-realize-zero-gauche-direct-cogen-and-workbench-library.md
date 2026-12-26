@@ -15,7 +15,7 @@ ID: 1134
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - [DSN-33-25 §2 (Direct Cogen × ステージ多相の実体化)](../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#2-柱-1-direct-cogen--ステージ多相の実体化dsn-33-22-ギャップ解消)
+  - [DSN-33-25 §2 (Direct Cogen × ステージ多相の実体化)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [DSN-33-22 §4 / §8.3 (言語ワークベンチ・Direct Cogen 設計書)](../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [DSN-33-21 (ステージ多相メタコンパイラ ＆ 二村射影)](../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [REQ-01 (REQ-FR-05)](../../requirements/REQ-01-system_requirements.md)

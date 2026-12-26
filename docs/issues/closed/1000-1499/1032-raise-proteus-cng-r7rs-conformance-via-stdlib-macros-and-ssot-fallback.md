@@ -19,7 +19,7 @@ R7RS-small 923 件互換性テストにおいて、Phase R1/R2（[Issue #1034](.
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-43: Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1024: bin/proteus-cng・bin/proteus の proteus_stdlib リンク・AOT パス整合・R7RS 適合率大幅向上](./1024-align-proteus-cng-jit-with-aot-stdlib-and-r7rs-conformance.md)
   - [Issue #1028: 統合ネイティブ実行系（proteus ⇄ proteus-cng 統合）および JIT 着脱オプション実装](./1028-unify-proteus-and-cng-with-toggleable-jit-option.md)
   - [Issue #1029: Proteus CNG (JIT) の初回起動・初期化固定コスト削減](./1029-reduce-proteus-cng-cold-startup-overhead-below-8ms.md)

@@ -30,7 +30,7 @@ ID: 1088
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1077: `bin/proteus-cng` Whole-Module ＆ バッチブートストラップ](1077-implement-whole-module-cng-batch-bootstrap-to-beat-gauche.md)
   - [Issue #1078: Tiered JIT 昇格カバレッジ拡大](1078-expand-tiered-jit-promotion-coverage-for-bootstrap-compiler.md)
   - [Issue #1087: `.ucng` 永続化リロケータブル・スラブキャッシュ](1087-implement-persistent-relocatable-slab-cache-ucng.md)

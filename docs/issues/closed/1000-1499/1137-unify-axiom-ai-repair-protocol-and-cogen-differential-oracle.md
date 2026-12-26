@@ -19,8 +19,8 @@ ID: 1137
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - [DSN-33-25 §3 (Axiom × AI スーパーオプティマイザ閉ループの製品化)](../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#3-柱-2-axiom--ai-スーパーオプティマイザ閉ループの製品化dsn-33-46-拡張)
-  - [DSN-33-46 §5.2 / §6 (内蔵証明検証器 Axiom ＆ Phase V5)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-25 §3 (Axiom × AI スーパーオプティマイザ閉ループの製品化)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
+  - [DSN-33-46 §5.2 / §6 (内蔵証明検証器 Axiom ＆ Phase V5)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [DSN-33-42 (LIR 実行可能形式意味論 ＆ 参照 VM)](../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [REQ-01 (REQ-FR-07)](../../requirements/REQ-01-system_requirements.md)
   - 前提完了 Issue:

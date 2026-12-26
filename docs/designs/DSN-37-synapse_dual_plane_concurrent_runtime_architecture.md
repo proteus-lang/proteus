@@ -3,7 +3,7 @@
 - **文書番号**: `DSN-37`
 - **文書ステータス**: `APPROVED`
 - **対象サブシステム**: `runtime/concurrency/`, `proteus/passes/` (Host-Kernel Partitioning, CSP Channel, Process-Local Ephemeral Arena, LockFree Queue, Reduction-Based Safepoint Polling, FBIP, Generation-Based Speculative Cancellation)
-- **補足・個別仕様書**: [[DSN-33] Proteus x86-64 ネイティブ AOT コンパイラ包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md), [[DSN-33-31] Zero-libc Pure Scheme ベアメタルランタイム包括設計仕様書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md), [[DSN-38] TCP / HTTP サーバ ＆ Zero-libc ネットワーク基盤アーキテクチャ](DSN-38-proteus_http_server_and_network_runtime_architecture.md), [[DSN-33-25] 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ](DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)  
+- **補足・個別仕様書**: [[DSN-33] Proteus x86-64 ネイティブ AOT コンパイラ包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md), [[DSN-33-31] Zero-libc Pure Scheme ベアメタルランタイム包括設計仕様書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md), [[DSN-38] TCP / HTTP サーバ ＆ Zero-libc ネットワーク基盤アーキテクチャ](DSN-38-proteus_http_server_and_network_runtime_architecture.md), [[DSN-33-25] 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)  
 - **【主査・報告】 IT Specialist (Programming Languages & Compilers / PLC)**  
 - **【共同主査】 Systems Architect (SA) / Software Development (SWD)**  
 - **【安全・品質保証】 Information Security Specialist (Sec) / Software QA Specialist (QA)**  

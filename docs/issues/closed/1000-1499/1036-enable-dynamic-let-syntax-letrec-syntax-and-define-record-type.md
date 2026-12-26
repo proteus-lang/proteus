@@ -4,7 +4,7 @@
 **完了日**: 2026-12-06
 **優先度**: High
 **コンポーネント**: Dynamic Evaluator (`eval.scm`) / Eval Backend (`eval_in_language.scm`, `jit.scm`) / Bytecode VM (`bytecode_compiler.scm`, `vm_main.scm`)
-**設計ドキュメント**: [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+**設計ドキュメント**: [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
 **関連 Issue**: [Issue #1025](./1025-unify-r7rs-frontend-with-explicit-env-for-aot-cng-ssot.md), [Issue #1034](./1034-export-r7rs-stdlib-bindings-and-optional-args-to-eval-core-anf.md), [Issue #1035](./1035-enhance-r7rs-reader-datum-labels-and-unicode-char-string-folding.md)
 **Target Branch**: `feat/1036-r7rs-phase-r3-local-macros-and-records`
 
@@ -20,7 +20,7 @@
 
 ## 2. トレーサビリティ
 
-- 設計仕様: [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+- 設計仕様: [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
 - 前提 Issue: [Issue #1025](./1025-unify-r7rs-frontend-with-explicit-env-for-aot-cng-ssot.md), [Issue #1034](./1034-export-r7rs-stdlib-bindings-and-optional-args-to-eval-core-anf.md), [Issue #1035](./1035-enhance-r7rs-reader-datum-labels-and-unicode-char-string-folding.md)
 - 対象ファイル:
   - [eval.scm](../../../lib/eval.scm)

@@ -56,7 +56,7 @@ ID: 1130
   - [Issue #1129 (`TCP_NODELAY` & `c = 1,000` 待機ファイバ GC 負荷削減: クローズ済み)](1129-add-tcp-nodelay-and-reduce-c1000-fiber-continuation-gc-overhead.md)
   - [Issue #1133 (`(proteus net tcp/http)` 2 層標準ライブラリ化: クローズ済み)](1133-extract-proteus-net-tcp-and-http-libraries-and-refactor-examples.md)
   - [Issue #1092 (Tier-1 昇格における極小関数の除外条件の精査)](../../1092-review-tier1-promotion-minimum-size-condition.md)
-  - [DSN-33-43 3方式統合 Scheme インタプリタ設計書](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43 3方式統合 Scheme インタプリタ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [DSN-38 TCP / HTTP サーバ ＆ ネットワーク基盤設計書](../../../designs/DSN-38-proteus_http_server_and_network_runtime_architecture.md)
   - [ネットワークベンチマーク結果 (benchmarks/network/RESULTS.md)](../../../../benchmarks/network/RESULTS.md)
   - [ベンチマークベースライン (benchmarks/BASELINE.md)](../../../../benchmarks/BASELINE.md)

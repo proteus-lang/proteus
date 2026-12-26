@@ -19,7 +19,7 @@ ID: 1027
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
 - 前提 Issue・関連資料:
   - [1025-unify-r7rs-frontend-with-explicit-env-for-aot-cng-ssot.md](1025-unify-r7rs-frontend-with-explicit-env-for-aot-cng-ssot.md)（完了済 / SSOT Phase 1）
   - [1026-unify-core-anf-stage-poly-evaluator-and-futamura-projections.md](1026-unify-core-anf-stage-poly-evaluator-and-futamura-projections.md)（完了済 / SSOT Phase 2）

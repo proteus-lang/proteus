@@ -18,7 +18,7 @@ LARK（Lean-Assisted Reasoning for LLM-Generated GPU Kernels）の手法を応�
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 (§3.4 / §6 Phase V4-3)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 (§3.4 / §6 Phase V4-3)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1039 (マルチ Matching Points ＆ ガード付き投機フォールバック検証)](1039-implement-multi-matching-points-and-guarded-fallback-simulation.md)
   - [Issue #1045 (ケイパビリティ由来非重複 Unary Facts の DAG 連携 ＆ `equiv_of_meets` 厳密合成)](1045-connect-capability-unary-facts-to-dag-symexec-and-strict-equiv-of-meets.md)
   - [Issue #1059 (証明検証器の 4 段階監査プロトコル)](1059-implement-4-stage-proof-audit-and-vacuous-precondition-checks.md)

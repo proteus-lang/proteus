@@ -2,7 +2,7 @@
 
 本ディレクトリは、**Proteus (Underlying LISP)** ネイティブ AOT コンパイラの実装者およびコントリビューター向けの詳細技術リファレンスである。
 
-システム全体における位置付け、高位設計思想、Tagged Pointer、ABI 規約については、正典仕様書である [DSN-33 (Proteus 包括設計仕様書)](designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)、言語ワークベンチ＆AI エージェント統合仕様については [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ)](designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)、外部エコシステム輸出（C99/FFI/Wasm）については [DSN-33-14 (外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場アーキテクチャ)](designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md) を、上位の要求・機能一覧については [REQ-01 (システム要求事項定義書)](requirements/REQ-01-system_requirements.md)・[REQ-02 (主要機能一覧)](requirements/REQ-02-feature_list.md) を、全ドキュメント一覧・番号体系・分掌規範については [MNG-01 (文書管理・ドキュメント台帳)](processes/MNG-01-document_ledger.md) を参照すること。
+システム全体における位置付け、高位設計思想、Tagged Pointer、ABI 規約については、正典仕様書である [DSN-33 (Proteus 包括設計仕様書)](designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)、言語ワークベンチ＆AI エージェント統合仕様については [DSN-33-22 (言語ワークベンチ・Direct Cogen・AI 自律修復閉ループ統合)](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)、外部エコシステム輸出・C99↔Scheme 双方向連携については [DSN-33-14 (外部輸出工場 ＆ C99↔Scheme 双方向連携)](designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)、外部 OSS 実証ケーススタディについては `docs/case_studies/`（[CS-01 Lua](case_studies/CS-01-lua_547_and_musl_self_hosting.md) / [CS-02 Gauche](case_studies/CS-02-gauche_0915_and_boehm_gc.md) / [CS-03 CPython](case_studies/CS-03-cpython_312_c11_compilation.md)）を、上位の要求・機能一覧については [REQ-01 (システム要求事項定義書)](requirements/REQ-01-system_requirements.md)・[REQ-02 (主要機能一覧)](requirements/REQ-02-feature_list.md) を、全ドキュメント一覧・番号体系・分掌規範については [MNG-01 (文書管理・ドキュメント台帳)](processes/MNG-01-document_ledger.md) を参照すること。
 
 ---
 
@@ -14,7 +14,8 @@ Proteus のドキュメント群は、役割プレフィックス命名規約（
 docs/
 ├── processes/      # 文書管理・ガバナンス台帳 (MNG-01)
 ├── requirements/   # システム要求事項・機能一覧 (REQ-01, REQ-02)
-├── designs/        # 高位アーキテクチャ設計仕様書 (DSN-33*, DSN-37, DSN-38)
+├── designs/        # 高位アーキテクチャ設計仕様書 SSOT (DSN-33* 11本, DSN-37, DSN-38)
+├── case_studies/   # 外部 OSS コンパイル・移植実証記録 (CS-01..03)
 ├── spec_*.md       # アーキテクチャ・中間言語・ランタイム仕様書
 ├── guide_*.md      # ビルド・テスト・セルフホスト検証手順書
 └── ref_*.md        # Scheme 標準規格 (R7RS) 準拠状況・性能リファレンス

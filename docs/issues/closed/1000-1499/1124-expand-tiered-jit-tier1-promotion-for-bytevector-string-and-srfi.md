@@ -25,7 +25,7 @@ ID: 1124
   - [Issue #1122 (DSN-38 Examples ベンチマーク比較: クローズ済み)](1122-benchmark-dsn38-tcp-http-examples-vs-erlang-go-rust-python.md)
   - [Issue #1123 (CNG 組込動的 import フォールバック解消: クローズ済み)](1123-eliminate-cng-trace-sticky-eval-fallback-on-dynamic-import.md)
   - [Issue #1083 (Tier-1 → VM トランポリン / 昇格制限緩和)](../../1083-add-tier1-to-vm-trampoline-and-lift-promotion-closure-limits.md)
-  - [DSN-33-43 3方式統合 Scheme インタプリタ設計書](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43 3方式統合 Scheme インタプリタ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [DSN-38 TCP / HTTP サーバ ＆ ネットワーク基盤設計書](../../../designs/DSN-38-proteus_http_server_and_network_runtime_architecture.md)
 
 ---

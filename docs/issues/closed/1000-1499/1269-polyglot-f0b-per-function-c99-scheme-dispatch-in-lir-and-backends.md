@@ -9,7 +9,7 @@ ID: 1269
 # [FEAT/ENH] Polyglot Interop Phase F0-b: LIR 最適化・バックエンドにおける `c99?`/`c-tu` 判定の関数単位ディスパッチ化 (ID: 1269)
 
 ## 1. 概要 / Summary
-[DSN-33-50](../../../designs/DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)（§5.4・§7.1）および完了済み前提基盤 [Issue #1268](1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)（`%lir-program`/`%func` SSOT アクセサ・`FuncAttr` 導入）に続き、単一 `%lir-program` 内に Scheme 関数と C99 関数が混在しても相互干渉せず正しく最適化・コード生成できるよう、`c99?`/`c-tu` 判定を **関数反復ループ境界での動的切替** へ集約した。
+[DSN-33-50](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)（§5.4・§7.1）および完了済み前提基盤 [Issue #1268](1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)（`%lir-program`/`%func` SSOT アクセサ・`FuncAttr` 導入）に続き、単一 `%lir-program` 内に Scheme 関数と C99 関数が混在しても相互干渉せず正しく最適化・コード生成できるよう、`c99?`/`c-tu` 判定を **関数反復ループ境界での動的切替** へ集約した。
 
 解決した課題:
 1. **LIR 最適化層（`*lir-c99-mode*` / `lir-body-scheme-lir?`）の TU 全体依存**:
@@ -27,7 +27,7 @@ ID: 1269
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-50 C99 ↔ Scheme シームレス双方向連携アーキテクチャ設計書](../../../designs/DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)（§5.4, §7.1）
+  - [DSN-33-50 C99 ↔ Scheme シームレス双方向連携アーキテクチャ設計書](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)（§5.4, §7.1）
   - [DSN-33-13 型付き機械語 LIR・2層 Dialect・ABI ＆ 多重バックエンド設計書](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 前提完了 Issue:
   - [Issue #1268 (F0-a: `%lir-program` 正規アクセサ・`FuncAttr`・`sbi-merge-lir-modules` 拡張)](1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)（Closed）

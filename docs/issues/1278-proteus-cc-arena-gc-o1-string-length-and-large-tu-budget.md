@@ -17,7 +17,7 @@ ID: 1278
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
   - [Issue #1259 (CPython 3.12 Phase P3)](./closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md)
-  - [DSN-33-49 Proteus CPython 3.12 (C11) コンパイル設計書](../designs/DSN-33-49-proteus_cpython_c11_compilation_architecture.md)
+  - [DSN-33-49 Proteus CPython 3.12 (C11) コンパイル設計書](../case_studies/CS-03-cpython_312_c11_compilation.md)
 
 ---
 

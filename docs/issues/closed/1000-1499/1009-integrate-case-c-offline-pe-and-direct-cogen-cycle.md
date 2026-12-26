@@ -8,12 +8,12 @@ ID: 1009
 # [FEAT/ENH] DSN-33-43 Phase I4-4: ケースC オフライン部分評価（Tower Collapse）＆ Direct Cogen（--cogen）自己再生閉路の統合実証 (ID: 1009)
 
 ## 1. 概要 / Summary
-[DSN-33-43](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) §5 に基づき、第0二村射影（メタ評価器実行）・第1二村射影（`stage-poly-lower` / `scheme-interp-stage-specialize` による **Tower Collapse** 残余 ANF 生成）・第2二村射影（`derive-cogen-compiler` $\to$ `LIR-*` $\to$ `lir-eval`）を一気通貫で駆動する **`case-c-offline-futamura-cogen-eval`** を実装し、さらに `--cogen` CLI（`run-cogen-cli` / `bin/proteus-cogen` / `compiler.scm --cogen`）によるスタンドアロン Scheme コンパイラの自己再生閉路を実証する。
+[DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) §5 に基づき、第0二村射影（メタ評価器実行）・第1二村射影（`stage-poly-lower` / `scheme-interp-stage-specialize` による **Tower Collapse** 残余 ANF 生成）・第2二村射影（`derive-cogen-compiler` $\to$ `LIR-*` $\to$ `lir-eval`）を一気通貫で駆動する **`case-c-offline-futamura-cogen-eval`** を実装し、さらに `--cogen` CLI（`run-cogen-cli` / `bin/proteus-cogen` / `compiler.scm --cogen`）によるスタンドアロン Scheme コンパイラの自己再生閉路を実証する。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
-- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§5.1, §5.2, §5.3, §5.4, §6.2, §7, §8.1, §8.2)
+- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§5.1, §5.2, §5.3, §5.4, §6.2, §7, §8.1, §8.2)
 - **基盤仕様**:
   - [DSN-33-21 Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書](../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [DSN-33-22 Proteus 言語ワークベンチ・Direct Cogen コンパイラ自動生成設計書](../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)

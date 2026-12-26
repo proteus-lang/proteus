@@ -9,7 +9,7 @@ ID: 1241
 # [FEAT/ENH] Gauche 0.9.15 Phase G2: コア 91 TU 全コンパイル（Atomics・alloca・`_Complex` ABI・巨大 TU 高速化）および `src/gosh` 起動 (ID: 1241)
 
 ## 1. 概要 / Summary
-[DSN-33-47](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) の Phase G2 として、Phase G1（[Issue 1022](1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md)）で解消した `configure` 互換・虚数リテラル・`sigsetjmp`・GNU C 互換・最小内蔵ヘッダ基盤を土台に、Gauche 0.9.15 コア `src/` 全 91 TU の完全コンパイル（FAIL 0 / TIMEOUT 0）および外部 `libgc` リンクによる最小 `src/gosh` 起動を達成する。
+[DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md) の Phase G2 として、Phase G1（[Issue 1022](1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md)）で解消した `configure` 互換・虚数リテラル・`sigsetjmp`・GNU C 互換・最小内蔵ヘッダ基盤を土台に、Gauche 0.9.15 コア `src/` 全 91 TU の完全コンパイル（FAIL 0 / TIMEOUT 0）および外部 `libgc` リンクによる最小 `src/gosh` 起動を達成する。
 
 Phase G0 実測（`musl` + 最小シム併用時 49 PASS / 30 FAIL / 12 TIMEOUT）で確認された残存ギャップは以下の通り：
 - **`<stdatomic.h>` / `__atomic_*`（13 TU）**: 実命令（`lock cmpxchg` / `lock xadd` / `xchg` / `mfence`）への Lowering 未実装（Phase G1 では最小宣言・非アトミック暫定定義のみ）
@@ -23,7 +23,7 @@ Phase G0 実測（`musl` + 最小シム併用時 49 PASS / 30 FAIL / 12 TIMEOUT�
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
   - [DSN-33-11](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-13](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 関連要件:

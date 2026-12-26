@@ -12,7 +12,7 @@ PEG + Staged Evaluator  →  Direct Cogen  →  Nanopass + Axiom  →  Zero-libc
 - **Start Here**: [30-Min Verified DSL Tutorial (`guide_dsl_workbench.md`)](docs/guide_dsl_workbench.md) | [Flagship Example (`examples/dsl/mini_rules/`)](examples/dsl/mini_rules/) | [Verified Manifest (`VERIFIED_MANIFEST.md`)](benchmarks/VERIFIED_MANIFEST.md)
 - **Contributing / Security**: [CONTRIBUTING.md](CONTRIBUTING.md) | [SECURITY.md](SECURITY.md)
 - **Technical Reference**: [docs/README.md](docs/README.md) | [Document Ledger (MNG-01)](docs/processes/MNG-01-document_ledger.md)
-  - [Verified Language Workbench Architecture (`DSN-33-25`)](docs/designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [Verified Language Workbench Architecture (`DSN-33-25`)](docs/designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [Pipeline & Nanopass Architecture](docs/spec_pipeline.md) | [Nanopass Language Spec](docs/spec_nanopass.md) | [Canonical LIR Spec](docs/spec_lir.md)
   - [First-Class Continuations & `dynamic-wind`](docs/spec_continuations_and_unwind.md) | [GC & Memory Model](docs/spec_gc_and_memory.md) | [Backend & Codegen](docs/spec_backend.md)
   - [3-Stage Bootstrap](docs/guide_bootstrap.md) | [Testing Guide](docs/guide_testing.md) | [Portable Build](docs/guide_portable_build.md) | [R7RS Compliance](docs/ref_r7rs_compliance.md)

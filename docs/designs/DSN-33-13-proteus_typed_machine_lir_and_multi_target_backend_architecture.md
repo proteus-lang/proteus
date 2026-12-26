@@ -1,7 +1,7 @@
-# [DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重ターゲットバックエンド（x86-64 / AArch64 / Portable C / ELF リンカ）アーキテクチャ設計書
+# [DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重ターゲットバックエンド（x86-64 / AArch64 / Portable C / Wasm32 / R7RS Scheme / ELF リンカ）アーキテクチャ設計書
 ## 〜 Pure Scheme / C99・C11 / ステージ多相メタコンパイラを統一的に支える Core Machine LIR 最適化・実行バックエンド基盤 〜
 
-- **文書番号**: `DSN-33-13` *(旧 `DSN-33-08`)*
+- **文書番号**: `DSN-33-13` *(旧 `DSN-33-08` / 旧 `DSN-33-51` R7RS Scheme バックエンド統合)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
 - **関連個別仕様書**: 
   - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
@@ -9,10 +9,10 @@
   - [[DSN-33-21] Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [[DSN-33-22] Proteus 言語ワークベンチ（Language Workbench）: ゲスト言語オブジェクトモデル・PEG構文解析フロントエンド・Direct Cogen コンパイラ自動生成 ＆ デバッグ透過性アーキテクチャ設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [[DSN-33-23] Proteus 内因的メタトレーシング JIT アーキテクチャ包括設計書](DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
-  - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [[DSN-33-31] Proteus Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
-  - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
-  - [[DSN-33-47] Proteus Gauche 0.9.15 (C言語実装) コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+  - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](../case_studies/CS-01-lua_547_and_musl_self_hosting.md)
+  - [[DSN-33-47] Proteus Gauche 0.9.15 (C言語実装) コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
   - [[DSN-33-41] ILisp・Proteus AOT・Proteus JIT 3種実行系 継続的性能評価・ベンチマーク基盤設計書](DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
   - [[DSN-33-42] Proteus LIR 実行可能形式意味論・参照 VM（<lir-vm>）＆ 翻訳検証・性質検証アーキテクチャ設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT`
@@ -57,6 +57,7 @@
   - [5.3 DSN-33-21 ステージ多相メタコンパイラとの LIR/ELF 統合ブリッジ (Issue #889, #890)](#53-dsn-33-03-ステージ多相メタコンパイラとの-lirelf-統合ブリッジ-issue-889-890)
   - [5.4 C11 / CPython 向けバックエンド拡張（-fPIC・ELF TLS・_Alignas・Computed Goto・Atomic RMW）](#54-c11--cpython-向けバックエンド拡張-fpicelf-tls_alignascomputed-gotoatomic-rmw)
   - [5.5 共通バックエンド基盤 ＆ AArch64 / Portable C バックエンド成熟化アーキテクチャ（Phase B0〜B4）](#55-共通バックエンド基盤--aarch64--portable-c-バックエンド成熟化アーキテクチャphase-b0b4)
+  - [5.6 R7RS Scheme バックエンド（`--target=scheme` / 旧 `DSN-33-51` 統合）](#56-r7rs-scheme-バックエンドtargetscheme--旧-dsn-33-51-統合)
 - [6. バックエンド差分検証 ＆ 決定論性基盤](#6-バックエンド差分検証--決定論性基盤)
   - [6.1 参照 VM（DSN-33-42）との連携によるフロントエンド／バックエンド分離検証](#61-参照-vmdsn-33-42との連携によるフロントエンドバックエンド分離検証)
   - [6.2 Pass 160 Portable C バックエンドのセマンティクス同期 ＆ 差分ファジング (Issue #831)](#62-pass-160-portable-c-バックエンドのセマンティクス同期--差分ファジング-issue-831)
@@ -326,7 +327,7 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 
 ### 5.4 C11 / CPython 向けバックエンド拡張（-fPIC・ELF TLS・_Alignas・Computed Goto・Atomic RMW）
 
-`DSN-33-11` の C99 → C11 段階的フロントエンド拡張および [[DSN-33-49]](DSN-33-49-proteus_cpython_c11_compilation_architecture.md) と連携し、CPython 3.12.12（[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）をコンパイル・実行するためのバックエンド拡張要件を以下の 6 柱として整理する。
+`DSN-33-11` の C99 → C11 段階的フロントエンド拡張および [[DSN-33-49]](../case_studies/CS-03-cpython_312_c11_compilation.md) と連携し、CPython 3.12.12（[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）をコンパイル・実行するためのバックエンド拡張要件を以下の 6 柱として整理する。
 
 1. **PIC / 共有ライブラリ（`-fPIC` / `-shared`, [Issue #1244](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) 完了）**:
    - `*x86-fpic*` / `*x86-no-pie*` 分離、`@GOTPCREL` / `@PLT`、`R_X86_64_REX_GOTPCRELX` (42) / `R_X86_64_GOTPCREL` (9)、クロスセクション `.rodata` 相対ジャンプテーブル、0 `TEXTREL` を実装済み。
@@ -391,6 +392,157 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 
 ---
 
+### 5.6 R7RS Scheme バックエンド（`--target=scheme` / 旧 `DSN-33-51` 統合）
+
+> [!NOTE]
+> 本節は旧 `DSN-33-51`（Issue #1288 により本正本 `DSN-33-13` へ SSOT 統合）の仕様を保持する。
+
+### 1. エグゼクティブサマリー・設計理念 ＆ 統一パイプライン全体像
+
+本設計書は、Proteus の全フロントエンド（Scheme / C99・C11 / Direct Cogen ゲスト DSL / Polyglot 混在）が共通に生成する `%lir-program` を入力とし、**純 R7RS-small 準拠の実行可能な Scheme ソースコード** を出力する第 5 のバックエンド `src/backends/scheme/`（`--target=scheme`）を定義する。
+
+本バックエンドは以下の 3 原則に基づく。
+
+1. **完全意味保存（Semantic Preservation First）**:
+   C99 のポインタ演算・`union`・バイト別名キャスト・任意 `goto`・`switch` フォールスルー・`alloca`・`setjmp`/`longjmp` を単一バックエンドで 100% 厳密に実行可能にするため、高水準 AST ではなく SSOT な `%lir-program` を入力に採用する。
+2. **純 R7RS-small 準拠 ＆ 自己ホスティング再コンパイル可能**:
+   出力コードは `(import (scheme base) (scheme write) ...)` のみ（処理系固有ビット演算は `cond-expand` シムで吸収）とし、**レキシカル `set!` ゼロ・二項 `+`/`*`・固定アリティ** で生成する。これにより Proteus VM / AOT / Wasm だけでなく、Chibi・Gauche・Chez 等の外部 R7RS 処理系でも無改変で実行できる。
+3. **既存バックエンド資産・検証ラチェットの徹底共有**:
+   `src/backends/common/` の共通ドライバ・データヘルパー・並列コピー解決を再利用し、`verify_backend_opcode_conformance.py` の Fail-Closed ラチェットおよび 5-way クロスバックエンド差動オラクルへ統合する。
+
+```mermaid
+flowchart LR
+    subgraph Frontends ["フロントエンド層"]
+        SCM["Scheme Frontend"]
+        C99["C99/C11 Frontend"]
+        DSL["Guest DSL (Direct Cogen)"]
+    end
+
+    LIR["%lir-program (LIR / MIR SSA)"]
+
+    subgraph Backends ["多重ターゲットバックエンド"]
+        X86["x86-64 (140)"]
+        ARM["AArch64 (150)"]
+        CC["Portable C (160)"]
+        WASM["Wasm32 (170)"]
+        OUT["R7RS Scheme (180) NEW"]
+    end
+
+    subgraph Targets ["出力 Scheme 実行先"]
+        PRO["Proteus VM / AOT / Wasm"]
+        EXT["Chibi / Gauche / R7RS-small"]
+    end
+
+    SCM --> LIR
+    C99 --> LIR
+    DSL --> LIR
+    LIR --> X86
+    LIR --> ARM
+    LIR --> CC
+    LIR --> WASM
+    LIR --> OUT
+    OUT --> PRO
+    OUT --> EXT
+```
+
+---
+
+### 2. 入力 IR 設計と 2 層出力アーキテクチャ
+
+| 層 | CLI モード | 入力 IR | 特徴 | 対象フェーズ |
+| :---: | :--- | :--- | :--- | :---: |
+| **Tier 1（既定）** | `--target=scheme` / `--target=scheme-lib` | `%lir-program`（`FuncAttr` 付き） | C99 / Scheme / DSL / Polyglot 混在を **100% 意味保存** して R7RS-small へ出力。`bytevector` リニアメモリ＋`letrec` 末尾呼出 CFG。 | Phase S0〜S2（`#1284`〜`#1286`） |
+| **Tier 2（将来オプトイン）** | `--target=scheme-high` | ANF / 非エスケープ LIR | `(lang scheme)` 関数・非エスケープ純粋関数をリニアメモリ不使用の **人間可読な高水準 R7RS** として出力。 | Phase S3（`#1287`） |
+
+- Tier 1 は「実行可能・完全互換トランスパイラ」を保証する正典出力であり、出力を Proteus 自身へ戻す **ラウンドトリップ（`C99 → Scheme → Proteus AOT/VM/Wasm`）** をサポートする。
+- Tier 2 は Tier 1 のフォールバック先として共存させ、ポインタ別名や任意 `goto` を含む関数は自動的に Tier 1 表現または Fail-Closed 診断へ倒す。
+
+---
+
+### 3. R7RS Scheme 実行モデル詳細
+
+| 実行要素 | R7RS Scheme での表現 | 設計上の要点 |
+| :--- | :--- | :--- |
+| **制御フロー（CFG）** | 基本ブロック → `letrec` 末尾呼出 | R7RS §3.5 の Proper Tail Calls 保証により、Wasm32（`170a_wasm_stackifier.scm`）のようなディスパッチループが不要。非既約 CFG も O(1) スタックで直接実行し、SSA ブロック引数とも 1 対 1 対応する。 |
+| **レジスタ / 局所状態** | 固定長 `vector` レジスタファイル（＋ブロック引数） | レキシカル `set!` を一切使わないことで、Proteus 自己ホスティングサブセットでの再コンパイル互換性を維持。 |
+| **メモリ空間** | 単一 R7RS `bytevector` リニアメモリ | `.rodata`/`.data`/`.bss`/`.tdata`/`.tbss`・スタック（`%sp`）・ヒープを単一 `bytevector` に配置（`src/vm/lir_interpreter.scm` と同モデル）。ポインタ演算・構造体・`union`・バイト別名を完全再現。 |
+| **64-bit 整数演算** | R7RS 正確整数＋`u64`/`s64` マスク関数 | 符号付きオーバーフロー UB が発生しない。ビット演算（`and`/`ior`/`xor`/`shift`）は `(cond-expand (proteus ...) (else ...))` の純 R7RS シムで提供。 |
+| **浮動小数点** | R7RS 非正確数＋IEEE-754 変換補助 | 8 バイト `bytevector` 経由の bitcast で `%f64-to-i64-bits` / `%i64-bits-to-f64` 等を厳密再現。 |
+| **関数ポインタ** | 整数 ID → 手続き `vector` テーブル | `%code-ref` で関数 ID を返し、`%call-indirect` で `(vector-ref *fn-table* id)` を呼び出す。 |
+| **`setjmp` / `longjmp`** | `call/cc`（脱出継続）＋ `%sp` 復元 | C99 非局所脱出を R7RS 標準の `call/cc` で簡潔・安全に実装する。 |
+| **`_Thread_local` / `_Atomic`** | リニアメモリ TLS 領域 / 逐次 RMW | 単一スレッド R7RS で完全動作（`make-parameter` 対応処理系での将来スレッド拡張を妨げない構造）。 |
+| **外部 libc 関数** | 内蔵純 Scheme シム | `src/vm/lir_interpreter.scm` の設計にならい、`printf` / `puts` / `putchar` / `malloc` / `free` / `memcpy` / `strlen` / `exit` 等をランタイムヘッダへ同梱（必要最小限のツリーシェイク対応を視野に入れる）。 |
+| **`%inline-asm`** | Fail-Closed 拒否 | Wasm32 バックエンドと同様に `verify_backend_opcode_conformance.py` の明示 allowlist へ登録し、サイレント誤変換を防止する。 |
+
+#### 出力イメージ（Tier 1）
+
+```scheme
+;; R7RS-small 準拠・レキシカル set! ゼロ・二項 +/* のみ
+(define (fn_fib regs)
+  (letrec
+    ((bb_entry (lambda ()
+       (if (< (vector-ref regs 1) 2)
+           (bb_base)
+           (bb_rec))))
+     (bb_base (lambda ()
+       (vector-set! regs 0 (vector-ref regs 1))
+       (vector-ref regs 0)))
+     (bb_rec (lambda ()
+       ...)))
+    (bb_entry)))
+```
+
+---
+
+### 4. モジュール構成・ドライバ接続・SSOT 共有
+
+既存 4 バックエンド（特に `src/backends/c/`）に揃え、責務分離された 3 ファイル構成で追加する。
+
+- **新規モジュール (`src/backends/scheme/`)**:
+  - `180a_scheme_runtime.scm`: R7RS-small ランタイムヘッダ（64-bit 演算・`cond-expand` ビット演算・リニアメモリ・IEEE-754・`call/cc` `setjmp`・libc シム）
+  - `180b_scheme_isel.scm`: LIR 全 120 オペコード命令選択、`letrec` CFG 生成、識別子/文字列サニタイズ、並列コピー解決
+  - `180_backend_scheme.scm`: `emit-scheme` オーケストレータ（スクリプト出力 / R7RS `define-library` 出力）
+- **SSOT 共有資産**:
+  - `src/backends/common/backend_driver.scm`（ブロックパラメータ管理・例外安全 `FuncAttr` 切替）
+  - `src/backends/common/data_and_stubs.scm`（静的データ・TLS 区分出力）
+  - `src/lir/lir_parallel_move.scm`（並列コピー解消）
+- **ドライバ・ビルド統合**:
+  - `src/driver/driver.scm` / `src/driver/c_driver.scm`: `--target=scheme`（および Phase S3 で `--target=scheme-lib` / `--target=scheme-high`）。複数 C99 TU マージは既存の `--target=c` / `--target=vm` 経路を再利用。
+  - `mk/sources.mk` / `mk/build.mk`: `BACKEND_SCHEME_PASSES` を新設。`WASM_CC_SRCS` 等の既存 Wasm バンドルサイズへ影響させないよう分離する。
+
+---
+
+### 5. セキュリティ脅威モデル（CWE）＆ 必須品質ゲート
+
+#### 5.1 脅威と対策マトリクス
+
+| CWE | 脅威 | 対策方針 |
+| :--- | :--- | :--- |
+| **CWE-94**（Code Injection） | ゲスト言語の識別子・文字列リテラル・シンボル名が出力 Scheme の構文を破壊／任意 S 式注入 | 全識別子を厳格なホワイトリスト文字集合＋一意プレフィックス（`fn_` / `bb_` / `g_`）へマングリングし、文字列リテラルは制御文字・`\`・`"` を完全エスケープする。 |
+| **CWE-119 / CWE-125**（Buffer OOB） | C99 ポインタ不正による `bytevector` 範囲外アクセス | ランタイムシムの load/store で境界チェック（および NULL ページ `0..4095` 保護オプション）を実装し、オプトインでトラップ可能にする。 |
+| **CWE-190**（Integer Wraparound） | 64-bit / 32-bit 境界での R7RS 多倍長整数との乖離 | すべての整数演算を `u64`/`s64` マスク関数経由で明示的に正規化し、シフト量もマスクする。 |
+| **CWE-400**（Resource Exhaustion） | 巨大リニアメモリ確保や無限ループによるハング | デフォルトヒープ/スタック上限を明示定義し、必要に応じて燃料（fuel）制限や最大サイズ検証を導入する。 |
+| **CWE-704**（Type/ABI Mismatch） | Polyglot 混在時の `(lang scheme)` / `(lang c99)` 呼出規約不整合 | `backend-with-fn-c-tu` / `FuncAttr` に基づく関数単位ディスパッチと、5-way 差動オラクル検証で一致を保証する。 |
+
+#### 5.2 必須品質ゲート
+
+- `scripts/verify_backend_opcode_conformance.py`: 第 5 バックエンド `"scheme"` を登録し、Fail-Closed 双方向ラチェット（`unexpected_missing == 0`, `stale_allowlist == 0`）を常時維持。
+- **5-way クロスバックエンド差動オラクル**: `<lir-vm>` / x86-64 ELF64 / Portable C（GCC+Clang UBSan） / AArch64（QEMU） / **R7RS Scheme** の 5 エンジン間で stdout・終了コード 100% 一致。
+- **既存回帰不変**: `make check_scheme_no_diff`（0 diff）、`make verify_zero_gauche`、`make lint_sexpr`、`make test_lint_sexpr`、`make test_r7rs_traceability`、`./bootstrap.sh`（`stage2 == stage3`）。
+
+---
+
+### 6. 段階的実装ロードマップ（Phase S0〜S3）＆ Issue トレーサビリティ
+
+| Phase | Issue | 主な成果物 | 完了指標 |
+| :---: | :---: | :--- | :--- |
+| **S0** | [Issue #1284](../issues/1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md) | プロトタイプ実装: `src/backends/scheme/` 3 分割骨格、`letrec` 末尾呼出 CFG、`bytevector` リニアメモリ、`--target=scheme` CLI | Scheme/C99 最小 E2E が Proteus VM/AOT 上で一致動作 |
+| **S1** | [Issue #1285](../issues/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md) | LIR 全 120 オペコード網羅、`verify_backend_opcode_conformance.py` 登録、構造体/FP/fn-ptr/`call/cc` `setjmp`/TLS/libc シム/Polyglot | コンフォーマンスラチェット PASS & C99 中核回帰一致 |
+| **S2** | [Issue #1286](../issues/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | 5-way 差動オラクル統合・CI ゲート化、`C99 → Scheme → Proteus AOT/VM/Wasm` ラウンドトリップ、外部 R7RS 互換実証 | 24+ コーパス 5-way 100% 一致 & 外部処理系実行 PASS |
+| **S3** | [Issue #1287](../issues/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | 高水準可読 `--target=scheme-high`、`--target=scheme-lib`（`define-library`）、Browser Playground プレビュー連携 | プレビュー E2E・純粋関数高水準出力検証 PASS |
+
+---
+
 ## 6. バックエンド差分検証 ＆ 決定論性基盤
 
 ### 6.1 参照 VM（DSN-33-42）との連携によるフロントエンド／バックエンド分離検証
@@ -443,3 +595,7 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1274** | [Backend Phase B2: Portable C バックエンド 4 分割・C99 メタ句対応 ＆ UBSan 差動検証強化](../issues/closed/1000-1499/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | §5.5, §6.2 | Closed |
 | **#1275** | [Backend Phase B3: AArch64 `L_asm_aarch64` 構造化・欠落 C99 命令補完 ＆ Peephole 導入](../issues/closed/1000-1499/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | §5.5 | Closed |
 | **#1276** | [Backend Phase B4: 4 系統クロスバックエンド差動オラクル ＆ CI 常設化](../issues/closed/1000-1499/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | §5.5, §6.4 | Closed |
+| **#1284** | [Scheme Backend Phase S0（プロトタイプ）: `src/backends/scheme/` 3 分割・`letrec` CFG・`bytevector` リニアメモリ](../issues/1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md) | §5.6 | Open (New) |
+| **#1285** | [Scheme Backend Phase S1: 全 120 LIR オペコード網羅・C99 フル互換・Polyglot 混在](../issues/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md) | §5.6 | Open (New) |
+| **#1286** | [Scheme Backend Phase S2: 5-way 差動オラクル統合・ラウンドトリップ・外部 R7RS 実証](../issues/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | §5.6, §6.4 | Open (New) |
+| **#1287** | [Scheme Backend Phase S3: 高水準 `--target=scheme-high` ＆ Playground プレビュー](../issues/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | §5.6 | Open (New) |

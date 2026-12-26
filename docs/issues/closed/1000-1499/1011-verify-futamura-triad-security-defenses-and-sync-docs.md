@@ -8,12 +8,12 @@ ID: 1011
 # [FEAT/ENH] DSN-33-43 Phase I4-6: 3方式統合 Scheme インタプリタ多層セキュリティ防御（CWE-94/95/400/119/617）E2E 検証および台帳同期 (ID: 1011)
 
 ## 1. 概要 / Summary
-[DSN-33-43](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) §7・§8 に基づき、3 方式統合 Scheme インタプリタ（Case-A / Case-B / Case-C）全体に対する多層セキュリティ防御（不変 `<environment>` 保護、`stage-csp-valid?` 越境遮断、Zero Shell Invocation ＆ パス検証による CWE-94/95/78/22 防御、4 層燃料・深度バウンドによる CWE-400 防御、LIR VM NULL ページ保護・JIT W^X 保護・無損失 Deopt による CWE-119/787/617 防御）の統合 E2E 検証スイートを構築し、4 大品質ゲート通過および `DSN-33-43` §8.1 台帳同期を完了する。
+[DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) §7・§8 に基づき、3 方式統合 Scheme インタプリタ（Case-A / Case-B / Case-C）全体に対する多層セキュリティ防御（不変 `<environment>` 保護、`stage-csp-valid?` 越境遮断、Zero Shell Invocation ＆ パス検証による CWE-94/95/78/22 防御、4 層燃料・深度バウンドによる CWE-400 防御、LIR VM NULL ページ保護・JIT W^X 保護・無損失 Deopt による CWE-119/787/617 防御）の統合 E2E 検証スイートを構築し、4 大品質ゲート通過および `DSN-33-43` §8.1 台帳同期を完了する。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
-- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§7, §8.1, §8.2)
+- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§7, §8.1, §8.2)
 - **先行完了 Issue**:
   - [1006](closed/1006-implement-scheme-subset-interpreter-and-peg-grammar.md)（`scheme_interp.scm`）
   - [1007](closed/1007-integrate-case-a-compositional-scheme-interpreter.md)（ケース A `case-a-compositional-eval`）
@@ -30,7 +30,7 @@ ID: 1011
 - [x] [lir_interpreter.scm](../../proteus/vm/lir_interpreter.scm)（`*lir-vm-default-fuel*`, NULL ページ保護 `0..4095`）
 - [x] [test_futamura_triad_security.scm](../../proteus/tests/test_futamura_triad_security.scm)（新規作成: 3 方式横断セキュリティ E2E 検証スイート）
 - [x] [Makefile](../../proteus/Makefile)（`test_futamura_triad_security` ターゲット追加、`lint_sexpr` 対象登録）
-- [x] [DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)（§8.1 Phase I4 ステータスを `完了` へ同期）
+- [x] [DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)（§8.1 Phase I4 ステータスを `完了` へ同期）
 
 ---
 
@@ -57,7 +57,7 @@ Target Branch: `feat/1011-verify-futamura-triad-security-defenses-and-sync-docs`
 2. **`proteus/Makefile` 統合**:
    - `.PHONY` およびターゲット `test_futamura_triad_security` を追加し、`lint_sexpr` チェック対象へ `tests/test_futamura_triad_security.scm` を登録する。
 3. **`DSN-33-43` 台帳・仕様書同期**:
-   - [DSN-33-43](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) §8.1 の Phase I4 ステータスを `実装計画策定済み` $\to$ `完了`（#1006 〜 #1011）へ更新し、全 `.md` ファイル内の絶対パスリンク 0 件を確認する。
+   - [DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) §8.1 の Phase I4 ステータスを `実装計画策定済み` $\to$ `完了`（#1006 〜 #1011）へ更新し、全 `.md` ファイル内の絶対パスリンク 0 件を確認する。
 4. **4 大品質ゲート一括検証**:
    - `make -C proteus test_futamura_triad_security test_quadruple_futamura_oracle test_case_a_compositional_eval test_case_b_meta_tracing_jit_eval test_case_c_offline_futamura_cogen`
    - `make -C proteus lint_sexpr verify_zero_gauche`

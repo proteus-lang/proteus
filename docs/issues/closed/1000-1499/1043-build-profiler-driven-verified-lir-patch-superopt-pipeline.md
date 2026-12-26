@@ -19,7 +19,7 @@ ID: 1043
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 §4, §6 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 §4, §6 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1005 (Lua 5.4.7 全 7 ワークロード GCC -O2 全面撃破)](./1005-beat-gcc-o2-across-all-lua-547-workloads.md)
   - [Issue #1038 (Phase F1: TCB 分離 ＆ define-obs-spec)](./1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md)
   - [Issue #1039 (Phase F2: マルチ Matching Points ＆ ガード付き投機フォールバック検証)](./1039-implement-multi-matching-points-and-guarded-fallback-simulation.md)

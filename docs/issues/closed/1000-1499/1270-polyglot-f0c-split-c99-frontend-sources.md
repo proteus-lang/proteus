@@ -9,7 +9,7 @@ ID: 1270
 # [FEAT/ENH] Polyglot Interop Phase F0-c: `mk/sources.mk` の C99 フロントエンド 2 層分離（解析・型層 vs LIR 降格層） (ID: 1270)
 
 ## 1. 概要 / Summary
-[DSN-33-50](../../../designs/DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)（§5.4・§7.1）および完了済み前提基盤 [Issue #1268](1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)（F0-a）・[Issue #1269](1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md)（F0-b）に続き、`(import-c "foo.h")` ヘッダ直接インポートおよび混在ビルドに向けて、[sources.mk](../../../../mk/sources.mk) の `C99_FRONTEND_SOURCES` を以下の 2 層へ分離した。
+[DSN-33-50](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)（§5.4・§7.1）および完了済み前提基盤 [Issue #1268](1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)（F0-a）・[Issue #1269](1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md)（F0-b）に続き、`(import-c "foo.h")` ヘッダ直接インポートおよび混在ビルドに向けて、[sources.mk](../../../../mk/sources.mk) の `C99_FRONTEND_SOURCES` を以下の 2 層へ分離した。
 
 - **`C99_PARSE_SEMA_SOURCES`**: `$(PEG_SOURCES)` + `c_lang.scm`, `float_ieee754.scm`, `type_layout.scm`, `parser.scm`, `generated_c99_parser.scm`, `lexer.scm`, `preprocessor.scm`, `sema.scm` — ヘッダ解析・型レイアウト・ABI 抽出・意味解析専用（LIR 降格・ランタイムビルトイン・LIR VM に非依存）
 - **`C99_LOWER_SOURCES`**: `lib/core/c_runtime_builtins.scm`, `src/runtime/c99_fast_rt.scm`, `c99_lower_mir.scm`, `c99_lower_abi.scm`, `c99_lower_inline_asm.scm`, `lower_to_lir.scm` — `.c` 実装の LIR 降格・静的データ出力・組込みランタイム用
@@ -25,7 +25,7 @@ ID: 1270
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-50 C99 ↔ Scheme シームレス双方向連携アーキテクチャ設計書](../../../designs/DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)（§5.4, §7.1）
+  - [DSN-33-50 C99 ↔ Scheme シームレス双方向連携アーキテクチャ設計書](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)（§5.4, §7.1）
   - [DSN-33-11 多言語フロントエンド（C99/Scheme）共通基盤 ＆ CTFE アーキテクチャ設計書](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-14 外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場アーキテクチャ設計書](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
 - 前提完了 Issue:

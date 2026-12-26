@@ -42,7 +42,7 @@ ID: 1024
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§8.1, §9)
+  - [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§8.1, §9)
   - [docs/ref_benchmarks.md](../../../docs/ref_benchmarks.md)（ベンチマーク結果記録先）
   - [docs/ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)（R7RS 適合率結果記録先）
 - 前提 Issue: [#1023](1023-build-proteus-cng-binary-and-native-mmap-execution.md), [#1013](1013-implement-in-memory-compile-and-go-scheme-interpreter.md)
@@ -62,7 +62,7 @@ ID: 1024
 - [x] [ilisp/tests/r7rs_tests.scm](../../../ilisp/tests/r7rs_tests.scm) (`make -C proteus test_r7rs_jit_cng` 923 件比較計測)
 - [x] [docs/ref_benchmarks.md](../../../docs/ref_benchmarks.md) (§3.1 計測結果記録)
 - [x] [docs/ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md) (§4 計測結果記録)
-- [x] [DSN-33-43](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§8.1, §9.5 記録)
+- [x] [DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§8.1, §9.5 記録)
 
 ---
 
@@ -97,7 +97,7 @@ Target Branch: `feat/1024-proteus-cng-jit-stdlib-r7rs-conformance`
    - **既存資料への記録**: 上記全計測結果と #1023 ベースラインからの改善差分を、以下の既存資料へ追記・更新する：
      - [docs/ref_benchmarks.md](../../../docs/ref_benchmarks.md)
      - [docs/ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)
-     - [DSN-33-43](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§8.1, §9)
+     - [DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§8.1, §9)
 
 ---
 
@@ -107,6 +107,6 @@ Target Branch: `feat/1024-proteus-cng-jit-stdlib-r7rs-conformance`
 - [x] `(real? +inf.0)` / `(complex? 3+4i)` / flonum でタイムアウトせず、`6.2 Numbers` の 103 件タイムアウトが解消されていること（`call 0x0` 修正後、全タイムアウト `124 → 9`、`6.2 Numbers` `145/208` PASS）。
 - [x] `(vector? '#(1 2 3))` が `#t`、`(< 1 2 3)` が `#t`、`(bytevector? '())` が `#f` を AOT (`build/proteus-modular` + `proteus_stdlib.o`) および `bin/proteus-cng` の両方で返すこと（5/5 = 100% パリティ確認済み）。
 - [x] `bin/proteus` の `mini-lookup` / `(else 0)` 偽陽性が解消され、未対応構文の偽 PASS が 0 件であること（`168 → 566 PASS`）。
-- [x] **最低限必須の全計測**（`make -C proteus test_r7rs_jit_cng` 全 923 件・ILisp/JIT/CNG 4 ワークロードベンチマーク 5 回中央値・AOT パリティ比較・原因別再集計）を実施し、計測結果を [ref_benchmarks.md](../../../docs/ref_benchmarks.md)・[ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)・[DSN-33-43](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) へ反映・記録していること。
+- [x] **最低限必須の全計測**（`make -C proteus test_r7rs_jit_cng` 全 923 件・ILisp/JIT/CNG 4 ワークロードベンチマーク 5 回中央値・AOT パリティ比較・原因別再集計）を実施し、計測結果を [ref_benchmarks.md](../../../docs/ref_benchmarks.md)・[ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)・[DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) へ反映・記録していること。
 - [x] `make -C proteus test_compile_and_go_interp`（28/28）、`make -C proteus run_jit`（PASS）、`make -C proteus lint_sexpr`（322/322）、`make -C proteus test_lir_verifier`（57/57）、`make -C proteus test_lir_semantics`（141/141）、および `make -C proteus test_r7rs_jit_cng`（923 件計測完了）が全件 PASS すること。
 - [x] すべてのリンクが相対パスで記述され、絶対パス混入が 0 件であること。

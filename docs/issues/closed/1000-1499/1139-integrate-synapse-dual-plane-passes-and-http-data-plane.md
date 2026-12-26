@@ -15,7 +15,7 @@ ID: 1139
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - [DSN-33-25 §4 (Synapse 二層分離ランタイムの本流コンパイラ統合)](../../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#4-柱-3-synapse-二層分離ランタイムの本流コンパイラ統合dsn-37--dsn-38-連携)
+  - [DSN-33-25 §4 (Synapse 二層分離ランタイムの本流コンパイラ統合)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [DSN-37 (Synapse 二面並行処理ランタイム設計書)](../../../designs/DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
   - [DSN-38 (TCP / HTTP サーバ ＆ ネットワーク基盤)](../../../designs/DSN-38-proteus_http_server_and_network_runtime_architecture.md)
   - [REQ-01 (REQ-FR-06)](../../../requirements/REQ-01-system_requirements.md)

@@ -17,7 +17,7 @@ ID: 1187
 2. **構造化診断 S 式 `(diagnostic ...)` Protocol v1.0 規約の正式策定**:
    既存の `%build-diagnostic-sexpr` 出力との後方互換を維持しつつ、AI の自動修正を誘導する型付き `fix-hint` パッチ語彙・再現可能な `counterexample` 標準形式・`schema-version "1.0"` を正式仕様書（[docs/spec_diagnostic_protocol.md](../../../spec_diagnostic_protocol.md)）として定義した。
 3. **Zero-libc ELF 向け `seccomp-bpf` 自動サンドボックス設計計画書の策定**:
-   libc の不透明なシステムコールを持たない Proteus Zero-libc ELF の特性を活かし、コンパイラが emit したシステムコールを静的集計して `_start` 直後に `seccomp-bpf` で許可リスト外を遮断する最小実装設計書（[docs/designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md](../../../designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md)）を作成した。
+   libc の不透明なシステムコールを持たない Proteus Zero-libc ELF の特性を活かし、コンパイラが emit したシステムコールを静的集計して `_start` 直後に `seccomp-bpf` で許可リスト外を遮断する最小実装設計書（[docs/designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md](../../../designs/DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)）を作成した。
 
 ---
 
@@ -25,10 +25,10 @@ ID: 1187
 
 - 関連要求・設計仕様:
   - [REQ-01 (システム要求事項定義書)](../../../requirements/REQ-01-system_requirements.md)
-  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [DSN-33-31 (Zero-libc / Freestanding ベアメタルランタイム)](../../../designs/DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
-  - [DSN-33-45 (内蔵 Self-SAST / DAST & 堅牢化 C99)](../../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
-  - [DSN-33-46 (内蔵証明検証器 Axiom & 関係等価性検証)](../../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-45 (内蔵 Self-SAST / DAST & 堅牢化 C99)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [DSN-33-46 (内蔵証明検証器 Axiom & 関係等価性検証)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - 前提・先行 Issue（Closed）:
   - [#1137 (Axiom × AI 自律修復プロトコル統一・`CLAUDE.md` / `AI_AGENT_GUIDE.md` 整備)](1137-unify-axiom-ai-repair-protocol-and-cogen-differential-oracle.md)
   - [#1147 (`.sld` を SSOT とした組み込みライブラリ登録表の自動生成化)](1147-unify-builtin-library-registry-ssot-from-sld.md)
@@ -42,7 +42,7 @@ ID: 1187
 ### 新設ファイル
 - [x] [src/driver/guide.scm](../../../../src/driver/guide.scm)（`proteus guide` サブコマンド本体・Markdown / S 式フォーマッタ）
 - [x] [docs/spec_diagnostic_protocol.md](../../../spec_diagnostic_protocol.md)（`(diagnostic ...)` Protocol v1.0 正式仕様書）
-- [x] [docs/designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md](../../../designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md)（Zero-libc ELF 向け `seccomp-bpf` 自動サンドボックス設計書）
+- [x] [docs/designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md](../../../designs/DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)（Zero-libc ELF 向け `seccomp-bpf` 自動サンドボックス設計書）
 - [x] [tests/compiler/test_proteus_guide.sh](../../../../tests/compiler/test_proteus_guide.sh)（`proteus guide` 全オプション・S 式構文妥当性・不正引数 E2E テスト）
 
 ### 変更ファイル

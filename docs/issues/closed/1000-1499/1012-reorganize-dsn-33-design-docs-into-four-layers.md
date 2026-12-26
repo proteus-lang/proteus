@@ -33,9 +33,9 @@ ID: 1012
 - [x] [DSN-33-21](../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
 - [x] [DSN-33-22](../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
 - [x] [DSN-33-23](../../designs/DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
-- [x] [DSN-33-43](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) *(旧 `DSN-33-24`)*
+- [x] [DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) *(旧 `DSN-33-24`)*
 - [x] [DSN-33-31](../../designs/DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
-- [x] [DSN-33-44](../../designs/DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md) *(旧 `DSN-33-32`)*
+- [x] [DSN-33-44](../../../case_studies/CS-01-lua_547_and_musl_self_hosting.md) *(旧 `DSN-33-32`)*
 - [x] [DSN-33-41](../../designs/DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
 - [x] [DSN-33-42](../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - [x] [MNG-01-document_ledger.md](../../processes/MNG-01-document_ledger.md)

@@ -19,7 +19,7 @@ Proteus で開発・検証した DSL や高速コア処理だけを既存シス�
 - 関連資料:
   - [DSN-33-14 §2 / §3 (C ABI 輸出契約・`--target=c-lib` / `--target=shared`)](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [DSN-33-13 (型付き機械語 LIR ＆ 多重バックエンド)](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
-  - [DSN-33-45 (ハードニング C99 パイプライン)](../../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [DSN-33-45 (ハードニング C99 パイプライン)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [REQ-01 (REQ-FR-03)](../../../requirements/REQ-01-system_requirements.md)
   - 前提完了 Issue:
     - [Issue #1134 (Zero-Gauche Direct Cogen ＆ `(proteus workbench)`)](1134-realize-zero-gauche-direct-cogen-and-workbench-library.md)

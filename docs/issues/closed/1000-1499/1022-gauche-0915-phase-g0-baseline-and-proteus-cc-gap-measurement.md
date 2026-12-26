@@ -9,9 +9,9 @@ ID: 1022
 # [FEAT/ENH] Gauche 0.9.15 Phase G0 ベースライン確立・`proteus-cc` ギャップ実測および Phase G1 統合計画 (ID: 1022)
 
 ## 1. 概要 / Summary
-Proteus C フロントエンド（`proteus-cc`）を Lua 5.4.7（[DSN-33-44](../designs/DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)）から、GNU C 拡張・POSIX `pthreads`・Boehm GC・共有ライブラリ・`autoconf` を含む現実のシステムソフトウェア（**Gauche 0.9.15**）コンパイルレベルへ成熟させる。
+Proteus C フロントエンド（`proteus-cc`）を Lua 5.4.7（[DSN-33-44](../../../case_studies/CS-01-lua_547_and_musl_self_hosting.md)）から、GNU C 拡張・POSIX `pthreads`・Boehm GC・共有ライブラリ・`autoconf` を含む現実のシステムソフトウェア（**Gauche 0.9.15**）コンパイルレベルへ成熟させる。
 
-本 Issue では [DSN-33-47](../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) に基づき、以下を完遂する：
+本 Issue では [DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md) に基づき、以下を完遂する：
 - **Phase G0（完了済）**: `Gauche-0.9.15.tgz` 取得・GCC 最小ベースライン確立（`make -C src check` 51 スイート PASS）・91 TU 初回ギャップ実測・`DSN-33-47` 設計書策定。
 - **Phase G1（本 Issue 実装スコープ）**: `CC=proteus-cc ./configure` 互換ドライバ拡張、虚数リテラル（`1.0fi` 等）、`sigsetjmp` / `struct __jmp_buf_tag` 型互換、GNU C 互換（`void*` 加算・`dlsym` 変換）、および最小内蔵ヘッダ 3 本（`stdatomic.h` / `alloca.h` / `sys/stat.h`）の整備。
 - **Phase G2〜G5（後続 Issue へ分離）**: `__atomic_*` / `__builtin_alloca` / `_Complex` SysV ABI Lowering、巨大 TU 高速化、Boehm GC 自前コンパイル、`-fPIC`（`GOTPCREL`）・`-shared`（`ext/*.so`）。
@@ -20,8 +20,8 @@ Proteus C フロントエンド（`proteus-cc`）を Lua 5.4.7（[DSN-33-44](../
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
-  - [DSN-33-44](../designs/DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md), [DSN-33-11](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md), [DSN-33-13](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
+  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
+  - [DSN-33-44](../../../case_studies/CS-01-lua_547_and_musl_self_hosting.md), [DSN-33-11](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md), [DSN-33-13](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 関連要件:
   - `REQ-FR-02`（[REQ-01-system_requirements.md](../requirements/REQ-01-system_requirements.md)）
   - `F-02`（[REQ-02-feature_list.md](../requirements/REQ-02-feature_list.md)）
@@ -29,7 +29,7 @@ Proteus C フロントエンド（`proteus-cc`）を Lua 5.4.7（[DSN-33-44](../
 ---
 
 ## 3. 影響範囲と関連ファイル / Scope and Affected Files
-- [x] [DSN-33-47](../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)（Phase G0 新規作成・§5 Issue マトリクス更新済）
+- [x] [DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)（Phase G0 新規作成・§5 Issue マトリクス更新済）
 - [x] [src/driver/c_driver.scm](../../src/driver/c_driver.scm)（`<c-driver-options>`, `parse-c-driver-args`, `c-driver-build-cpp-context`, `c-compile-translation-unit`, `%c99-compile-file-to-lir-impl`, `c-link-objects`, `c-driver-main`）
 - [x] [src/core/c_driver_module_header.scm](../../src/core/c_driver_module_header.scm)（新規 `<c-driver-options>` アクセサおよび `*c99-gnu-extensions*` エクスポート同期）
 - [x] [src/peg/grammars/c99.peg](../../src/peg/grammars/c99.peg)・[src/frontends/c99/parser.scm](../../src/frontends/c99/parser.scm)・[src/frontends/c99/generated_c99_parser.scm](../../src/frontends/c99/generated_c99_parser.scm)・[src/frontends/c99/lexer.scm](../../src/frontends/c99/lexer.scm)・[src/frontends/c99/float_ieee754.scm](../../src/frontends/c99/float_ieee754.scm)（虚数リテラル `1.0fi` / `1.0iF` / `1.0if` / `1.0i` / `1.0j` / `1.0li` 等）
@@ -93,7 +93,7 @@ Target Branch: `feat/1022-gauche-phase-g0-and-g1-foundation`
 ## 6. 完了条件 / Success Criteria (DoD)
 - [x] `Gauche-0.9.15.tgz` の取得・SHA-256 検証・展開、および GCC 最小ベースライン（`make -C src check` 51 スイート PASS）の確立
 - [x] `bin/proteus-cc -c` による Gauche `src/` 全 91 TU のギャップ定量計測
-- [x] [DSN-33-47](../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) 設計書の策定と 4 大技術領域（`-fPIC`/`-shared`、Boehm GC、`_Complex`/SysV ABI/GNU C、`configure` 互換）の設計確定
+- [x] [DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md) 設計書の策定と 4 大技術領域（`-fPIC`/`-shared`、Boehm GC、`_Complex`/SysV ABI/GNU C、`configure` 互換）の設計確定
 - [x] `src/driver/c_driver.scm` が `--version` / `-dumpversion` / `-dumpmachine` / 入力なし `-v` / `-pthread` / `-shared` / `-M*` / `-include` / `-iquote` / `-x c` / `-` stdin / `-E -o` / `-Os` / 未知 `-W*` を受理し、CWE-78（シェルメタ文字）および CWE-22（`-MF` 危険パス）負例テストを Fail-Closed 拒否すること
 - [x] `lexer.scm` / `parser.scm` / `float_ieee754.scm` / `sema.scm` / 内蔵ヘッダ 3 本（`stdatomic.h` / `alloca.h` / `sys/stat.h`）が `make test_c99_gauche_g1_compat`（Scheme `51/51`・CLI E2E `26/26`）および `make test_c99_stdlib_headers` で 100% PASS すること
 - [x] C99 回帰スイート（`peg_grammar` `20/20`、`lexer` `75/75`、`pointers_and_escape` `39/39`、`funcptr_and_switch_cfg` `28/28`、`lua_idioms` `20/20`、`setjmp_longjmp` `23/23`、`floating_point` `100/100` + `17/17`、`gnu_ext` `22/22` + ネイティブ 2/2）が全件 PASS すること

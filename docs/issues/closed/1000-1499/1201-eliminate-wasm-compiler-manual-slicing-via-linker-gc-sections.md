@@ -30,7 +30,7 @@ ID: 1201
 - 関連要求・設計仕様:
   - [REQ-01 (システム要求事項定義書)](../../../requirements/REQ-01-system_requirements.md)
   - [DSN-33-14 (外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場)](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
-  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
 - 先行・関連 Issue:
   - [#1198 (事前コンパイル済み Wasm32 標準ライブラリオブジェクト `stdlib.wasm.o` ＆ 純 Scheme Wasm リンカ関数単位 `--gc-sections`)](1198-precompiled-stdlib-wasm-object-and-linker-gc-sections.md)（Closed）
   - [#1199 (Scheme / Direct Cogen → Wasm32 共通コンパイルパイプラインの抽出 ＆ `wasm_compiler_main.scm` の薄いプロトコル層化)](1199-unify-wasm-compile-pipeline-and-slim-browser-driver.md)（Closed）

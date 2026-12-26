@@ -18,7 +18,7 @@ CompCert4Lean（無限イベントトレース模倣）、Basis Research（C 製
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 (§3.1 / §3.4 / §4.1 / §6 Phase V4-4)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 (§3.1 / §3.4 / §4.1 / §6 Phase V4-4)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [DSN-33-42 (LIR 実行可能形式意味論・参照 VM)](../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1038 (固定 ABI 観測スペック `define-obs-spec`)](1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md)
   - [Issue #1039 (マルチ Matching Points ＆ ガード付き投機フォールバック検証)](1039-implement-multi-matching-points-and-guarded-fallback-simulation.md)

@@ -8,12 +8,12 @@ ID: 1010
 # [FEAT/ENH] DSN-33-43 Phase I4-5: 四重差分オラクル（Now/Case-A/B/C）・Tower Collapse 構文消去・メタモルフィック検証ハーネス構築 (ID: 1010)
 
 ## 1. 概要 / Summary
-[DSN-33-43](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) §6 に基づき、4 系統の実行エンジン（`Now` / `Case-A` / `Case-B` / `Case-C`）が同一の純粋 Scheme プログラムに対してビット単位で同一の評価結果を返すことを自動検証する **`run-quadruple-futamura-oracle`**、Case-B / Case-C 双方の生成コードからインタプリタディスパッチおよびステージ構文が完全消去されることを検証する **Tower Collapse 構文消去アサーション**、および意味保存摂動に対する **メタモルフィック等価変形テスト** を構築する。
+[DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) §6 に基づき、4 系統の実行エンジン（`Now` / `Case-A` / `Case-B` / `Case-C`）が同一の純粋 Scheme プログラムに対してビット単位で同一の評価結果を返すことを自動検証する **`run-quadruple-futamura-oracle`**、Case-B / Case-C 双方の生成コードからインタプリタディスパッチおよびステージ構文が完全消去されることを検証する **Tower Collapse 構文消去アサーション**、および意味保存摂動に対する **メタモルフィック等価変形テスト** を構築する。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
-- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§6.1, §6.2, §7, §8.1, §8.2)
+- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§6.1, §6.2, §7, §8.1, §8.2)
 - **先行完了 Issue**:
   - [1006](closed/1006-implement-scheme-subset-interpreter-and-peg-grammar.md)（`scheme_interp.scm`）
   - [1007](closed/1007-integrate-case-a-compositional-scheme-interpreter.md)（ケース A `case-a-compositional-eval`）

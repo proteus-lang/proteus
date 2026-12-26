@@ -9,7 +9,7 @@ ID: 1244
 # [FEAT/ENH] Gauche 0.9.15 Phase G5: `-fPIC`（`GOTPCREL`）・`-shared` 拡張および `libgauche-0.98.so` / `ext/*.so` 完全ビルド (ID: 1244)
 
 ## 1. 概要 / Summary
-[DSN-33-47](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) の Phase G5 として、x86-64 ELF バックエンドに完全な `-fPIC`（`R_X86_64_REX_GOTPCRELX` / `R_X86_64_GOTPCREL`、`R_X86_64_PLT32`、`.rodata` 相対オフセットジャンプテーブルによる `DT_TEXTREL` ゼロ）および `-shared` 共有ライブラリ（`ET_DYN`）リンク支援を実装し、`libgauche-0.98.so` と `ext/`（`gauche.uvector`, `gauche.process` 等）の動的拡張モジュール完全ビルドを達成する。
+[DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md) の Phase G5 として、x86-64 ELF バックエンドに完全な `-fPIC`（`R_X86_64_REX_GOTPCRELX` / `R_X86_64_GOTPCREL`、`R_X86_64_PLT32`、`.rodata` 相対オフセットジャンプテーブルによる `DT_TEXTREL` ゼロ）および `-shared` 共有ライブラリ（`ET_DYN`）リンク支援を実装し、`libgauche-0.98.so` と `ext/`（`gauche.uvector`, `gauche.process` 等）の動的拡張モジュール完全ビルドを達成する。
 
 ### 現行実装のギャップ確認（調査済）
 - `src/backends/common/elf64_builder.scm`（L3265）はすでに `R_X86_64_GOTPCREL` (9) / `GOTPCRELX` (41) / `REX_GOTPCRELX` (42) の**適用側**を実装済み。
@@ -21,7 +21,7 @@ ID: 1244
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
   - [DSN-33-13](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 関連要件:
   - `REQ-FR-02`（[REQ-01-system_requirements.md](../../../requirements/REQ-01-system_requirements.md)）

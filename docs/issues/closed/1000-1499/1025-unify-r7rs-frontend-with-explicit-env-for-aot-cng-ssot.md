@@ -15,7 +15,7 @@ R7RS フロントエンドパイプライン（`desugar-libraries-and-imports` �
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
 - 関連参照資料・Issue:
   - [1024-align-proteus-cng-jit-with-aot-stdlib-and-r7rs-conformance.md](1024-align-proteus-cng-jit-with-aot-stdlib-and-r7rs-conformance.md)
   - [ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)

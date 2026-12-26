@@ -17,7 +17,7 @@ ID: 1136
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - [DSN-33-25 §1 / §5.3 (ドキュメント／Web サイト刷新 ＆ 第三者再現可能検証マニフェスト)](../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#53-ドキュメントweb-サイト刷新--第三者再現可能検証マニフェスト)
+  - [DSN-33-25 §1 / §5.3 (ドキュメント／Web サイト刷新 ＆ 第三者再現可能検証マニフェスト)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [DSN-33-41 (継続的性能評価・ベンチマーク基盤)](../../designs/DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
   - [MNG-01-document_ledger.md](../../processes/MNG-01-document_ledger.md)
   - 前提完了 Issue:

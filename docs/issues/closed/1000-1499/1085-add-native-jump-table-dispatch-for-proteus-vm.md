@@ -38,7 +38,7 @@ ID: 1085
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1079: `bin/proteus-vm` 命令ディスパッチ・スーパー命令・`.ubc` 最適化 (Closed)](./1079-optimize-proteus-bytecode-vm-dispatch-superinstructions-and-cache.md)
   - [Issue #1005: Lua 5.4.7 GCC -O2 全面撃破（x86-64 `%switch` ジャンプテーブル・ピープホール最適化） (Closed)](./1005-beat-gcc-o2-across-all-lua-547-workloads.md)
   - [Issue #1084: Tiered JIT キャプチャ済みクロージャ昇格 ＆ ループバックエッジ OSR (Closed)](./1084-support-captured-closure-promotion-and-loop-osr-in-tiered-jit.md)

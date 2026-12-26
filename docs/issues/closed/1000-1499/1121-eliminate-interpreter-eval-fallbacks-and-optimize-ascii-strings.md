@@ -15,7 +15,7 @@ ID: 1121
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
   - [DSN-38 §2.2 / §2.3 / §5.3 / §7.3](../../../designs/DSN-38-proteus_http_server_and_network_runtime_architecture.md)
-  - [DSN-33-43 3方式統合 Scheme インタプリタ設計書](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43 3方式統合 Scheme インタプリタ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1115 (Step 1-1: クローズ済み)](1115-harden-r7rs-port-io-dynamic-import-and-aot-gc-stdlib.md)
   - [Issue #1120 (Step 2-2: クローズ済み)](1120-implement-srfi-18-m1-green-threads-and-task-local-dynamic-state.md)
   - [R7RS 仕様準拠状況リファレンス](../../../ref_r7rs_compliance.md)

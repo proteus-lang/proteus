@@ -19,7 +19,7 @@ ID: 1047
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 §4.1, §5.1, §6 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 §4.1, §5.1, §6 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1046 (Phase N3: safe skeleton / verify-text)](./1046-implement-safe-skeleton-and-verify-text-binary-matching-tool.md)
 
 ---

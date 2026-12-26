@@ -6,7 +6,7 @@
 
 - 実装参照: [src/core/diagnostic.scm](../src/core/diagnostic.scm)（`%build-diagnostic-sexpr`）
 - 運用ガイド: [AI_AGENT_GUIDE.md](AI_AGENT_GUIDE.md), [CLAUDE.md](../CLAUDE.md)
-- 設計背景: [DSN-33-25 §3](designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#3-柱-2-axiom--ai-スーパーオプティマイザ閉ループの製品化dsn-33-46-拡張), [DSN-33-45](designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md), [DSN-33-46](designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+- 設計背景: [DSN-33-25 §3](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md), [DSN-33-45](designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md), [DSN-33-46](designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - 既存回帰テスト: [tests/axiom/test_ai_repair_protocol.scm](../tests/axiom/test_ai_repair_protocol.scm)
 
 ---
@@ -155,7 +155,7 @@ Axiom BV ソルバ・Direct Cogen `--verify-oracle`・SRFI-252 プロパティ�
 | :---: | :--- | :--- | :--- |
 | **Phase 1** | Axiom BV ソルバ / Cogen `--verify-oracle` / `verify superopt` | `phase`, `dual-span`, `ast-path`, `counterexample`, `fix-hint` | 実装済み（#1137） |
 | **Phase 2** | `scripts/lint_sexpr_core.scm`（自己ホスティング制約） | `schema-version "1.0"`, `rewrite-call` / `replace-span`（例: `(+ a b c)` → `(+ (+ a b) c)`） | 計画中 |
-| **Phase 3** | Self-SAST（`src/core/sast.scm`）＆ `seccomp` 監査（[DSN-33-48](designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md)） | `cwe`, `SECCOMP-DYNAMIC-SYSCALL`, `remove-op`, 終了コード `3` | 設計確定 |
+| **Phase 3** | Self-SAST（`src/core/sast.scm`）＆ `seccomp` 監査（[DSN-33-48](designs/DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)） | `cwe`, `SECCOMP-DYNAMIC-SYSCALL`, `remove-op`, 終了コード `3` | 設計確定 |
 | **Phase 4** | フロントエンド構文・未定義シンボルエラー | `location`, 類似シンボル `replace-span` | 計画中 |
 
 > **v1.0 実装移行方針**: 既存の `tests/axiom/test_ai_repair_protocol.scm` の S 式アサーションとの互換性を維持するため、`%build-diagnostic-sexpr` への `(schema-version "1.0")` 出力追加はオプトインまたは全パーサ検証を伴う Phase 2 以降で適用する。現時点では仕様契約と `proteus guide --format=sexpr` の `schema-version "1.0"` を先に統一済みである。

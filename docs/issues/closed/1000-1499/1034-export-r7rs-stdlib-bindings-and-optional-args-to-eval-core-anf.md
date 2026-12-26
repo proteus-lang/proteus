@@ -19,7 +19,7 @@ ID: 1034
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-43: Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1027: lib/eval.scm および bin/proteus（mini-eval 廃止）の共通フロントエンド＋Core ANF 意味論 SSOT への移植](1027-migrate-eval-and-proteus-to-shared-frontend-and-core-anf-ssot.md)
   - [Issue #1028: 統合ネイティブ実行系（proteus ⇄ proteus-cng 統合）および JIT 着脱オプション実装](1028-unify-proteus-and-cng-with-toggleable-jit-option.md)
   - [Issue #1032: Proteus CNG モードの R7RS 適合率向上（610/923 → 730+/923）](../1032-raise-proteus-cng-r7rs-conformance-via-stdlib-macros-and-ssot-fallback.md)

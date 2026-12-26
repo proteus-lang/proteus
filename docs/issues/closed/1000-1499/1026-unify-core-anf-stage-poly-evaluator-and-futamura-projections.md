@@ -18,7 +18,7 @@ Issue `#1025`（完了・[1025-...md](1025-unify-r7rs-frontend-with-explicit-env
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
   - [1025-unify-r7rs-frontend-with-explicit-env-for-aot-cng-ssot.md](1025-unify-r7rs-frontend-with-explicit-env-for-aot-cng-ssot.md)（完了済 / SSOT Phase 1）
-  - [DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [1009-integrate-case-c-offline-pe-and-direct-cogen-cycle.md](1009-integrate-case-c-offline-pe-and-direct-cogen-cycle.md)
   - [1024-align-proteus-cng-jit-with-aot-stdlib-and-r7rs-conformance.md](1024-align-proteus-cng-jit-with-aot-stdlib-and-r7rs-conformance.md)
   - 後続 Issue: [1027-migrate-eval-and-proteus-to-shared-frontend-and-core-anf-ssot.md](../1027-migrate-eval-and-proteus-to-shared-frontend-and-core-anf-ssot.md)

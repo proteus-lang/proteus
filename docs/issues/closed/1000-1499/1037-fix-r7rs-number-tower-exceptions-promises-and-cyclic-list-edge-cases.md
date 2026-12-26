@@ -25,7 +25,7 @@ R7RS Phase R3（[Issue #1036](1036-enable-dynamic-let-syntax-letrec-syntax-and-d
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-43: Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1028: 統合ネイティブ実行系（proteus ⇄ proteus-cng 統合）および JIT 着脱オプション実装](1028-unify-proteus-and-cng-with-toggleable-jit-option.md)
   - [Issue #1034: R7RS Phase R1: 既存 stdlib 手続きの eval / eval-core-anf 環境バインディング一括補完＆省略可能引数対応](1034-export-r7rs-stdlib-bindings-and-optional-args-to-eval-core-anf.md)
   - [Issue #1035: R7RS Phase R2: R7RS Reader（#true/#false 境界・datum ラベル）＆ Unicode 文字・文字列ケース折りたたみ強化](1035-enhance-r7rs-reader-datum-labels-and-unicode-char-string-folding.md)

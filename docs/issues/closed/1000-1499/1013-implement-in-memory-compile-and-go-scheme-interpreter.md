@@ -8,12 +8,12 @@ ID: 1013
 # [FEAT/ENH] DSN-33-43 Phase I5-1: インメモリ AOT/JIT コンパイル＋即実行（Compile-and-Go）型高速 Scheme インタプリタの実装 (ID: 1013)
 
 ## 1. 概要 / Summary
-[DSN-33-43](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) §8.1・§9.2 に基づき、Proteus コンパイラのフロントエンド（リーダー・Pass 020 マクロ展開・脱糖・CP0・ANF・クロージャ変換）から LIR 生成・インメモリ x86-64 アセンブル（`144a_x86_assembler.scm`）・W^X 実行バッファ管理（`jit_buffer.scm`）・Canonical LIR VM / ネイティブ評価を直結し、外部プロセス起動（`as`/`ld`）や一時ファイル I/O を一切介さずに入力式・スクリプトをメモリ上で機械語化して即実行する **Compile-and-Go 型高速 Scheme インタプリタ／REPL エンジン** を実装する。
+[DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) §8.1・§9.2 に基づき、Proteus コンパイラのフロントエンド（リーダー・Pass 020 マクロ展開・脱糖・CP0・ANF・クロージャ変換）から LIR 生成・インメモリ x86-64 アセンブル（`144a_x86_assembler.scm`）・W^X 実行バッファ管理（`jit_buffer.scm`）・Canonical LIR VM / ネイティブ評価を直結し、外部プロセス起動（`as`/`ld`）や一時ファイル I/O を一切介さずに入力式・スクリプトをメモリ上で機械語化して即実行する **Compile-and-Go 型高速 Scheme インタプリタ／REPL エンジン** を実装する。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
-- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§8.1, §9.1, §9.2, §9.4)
+- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§8.1, §9.1, §9.2, §9.4)
 - **先行完了 Issue**:
   - [999](closed/999-implement-in-memory-compiler-pipeline-and-batch-test-runner.md)（インメモリコンパイラパイプライン ＆ `%ir-*` 構造化 IR）
   - [1006](closed/1006-implement-scheme-subset-interpreter-and-peg-grammar.md) 〜 [1011](closed/1011-verify-futamura-triad-security-defenses-and-sync-docs.md)（Phase I4 3 方式統合基盤完了）

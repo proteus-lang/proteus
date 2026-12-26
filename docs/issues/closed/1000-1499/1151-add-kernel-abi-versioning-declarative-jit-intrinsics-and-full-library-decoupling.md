@@ -27,7 +27,7 @@ ID: 1151
 ## 2. トレーサビリティ ＆ セキュリティ評価 / Traceability & Security
 
 - 関連資料:
-  - [DSN-33-43: Futamura Projection Scheme インタプリタ合成](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Futamura Projection Scheme インタプリタ合成](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1124: Tier-1 JIT 昇格拡大 (Closed)](1124-expand-tiered-jit-tier1-promotion-for-bytevector-string-and-srfi.md)
   - [Issue #1147: 段階 1 `.sld` SSOT 登録表自動生成 (Closed)](1147-unify-builtin-library-registry-ssot-from-sld.md)
   - [Issue #1148: 段階 2a 探索パス・CWE-22・frozen-modules 基盤 (Closed)](1148-add-library-search-path-cwe22-and-frozen-modules-controls.md)

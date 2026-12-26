@@ -22,7 +22,7 @@ ID: 1144
 - 関連資料:
   - [DSN-33-22 §6.1 (インタプリタへの `@loop-header` / `@guard` アノテーションによる JIT 自動有効化)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md#61-インタプリタへの-loop-header--guard-アノテーションによる-jit-自動有効化)
   - [DSN-33-23 (内因的メタトレーシング JIT アーキテクチャ設計書)](../../../designs/DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
-  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [REQ-01 (REQ-FR-04, REQ-FR-05)](../../../requirements/REQ-01-system_requirements.md)
 
 ---

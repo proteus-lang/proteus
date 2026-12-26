@@ -19,7 +19,7 @@ ID: 1039
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 §3.2, §3.3, §3.4 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 §3.2, §3.3, §3.4 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1016 (内蔵証明検証器 v2)](1016-implement-embedded-proof-verifier-relational-equivalence-and-ai-superopt.md)
   - [Issue #1038 (Phase F1: TCB 分離 ＆ define-obs-spec)](1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md)
   - [Issue #1040 (Phase F3: 純粋 Scheme BV/CDCL ソルバ ＆ 具体反例生成)](../1040-implement-pure-scheme-bv-cdcl-solver-and-counterexample-gen.md)

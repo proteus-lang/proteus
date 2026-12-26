@@ -36,7 +36,7 @@ ID: 1150
 
 - 関連資料:
   - [DSN-33-11: 多言語フロントエンド ＆ `.sbi` キャッシュアーキテクチャ](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
-  - [DSN-33-43: Futamura Projection Scheme インタプリタ合成](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Futamura Projection Scheme インタプリタ合成](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1079: `.ubc` バイトコードキャッシュ (Closed)](1079-optimize-proteus-bytecode-vm-dispatch-superinstructions-and-cache.md)
   - [Issue #1087: `.ucng` リロケータブルスラブキャッシュ (Closed)](1087-implement-persistent-relocatable-slab-cache-ucng.md)
   - [Issue #1126: `(import ...)` 起動レイテンシ削減 (Closed)](1126-optimize-trace-eval-startup-latency-and-rss-on-import.md)

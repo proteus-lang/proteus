@@ -36,10 +36,10 @@ Phase P2 完了時点の実測ベースラインを踏まえ、CPython 3.12.12 �
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-49 Proteus CPython 3.12 (C11) コンパイル設計書（Phase P0 実測ベースライン）](../../../designs/DSN-33-49-proteus_cpython_c11_compilation_architecture.md)
+  - [DSN-33-49 Proteus CPython 3.12 (C11) コンパイル設計書（Phase P0 実測ベースライン）](../../../case_studies/CS-03-cpython_312_c11_compilation.md)
   - [DSN-33-11 Proteus 多言語フロントエンド（C99 / Scheme）共通基盤設計書](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-13 Proteus 型付き機械語 LIR ＆ 多重ターゲットバックエンド設計書](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
-  - [DSN-33-47 Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+  - [DSN-33-47 Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
 - 前提 Issue:
   - [Issue #1256 (Phase P0: ベースライン実測・ギャップ台帳化)](./1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)
   - [Issue #1257 (Phase P1: C11 中核構文・意味解析拡張)](./1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)

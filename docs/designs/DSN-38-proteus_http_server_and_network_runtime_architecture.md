@@ -9,9 +9,9 @@
   - [[MNG-01] 文書管理・ドキュメント台帳](../processes/MNG-01-document_ledger.md)
   - [[DSN-33] Proteus ネイティブ AOT コンパイラ包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
   - [[DSN-33-31] Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計仕様書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
-  - [[DSN-33-43] 3方式統合・二村射影 Scheme インタプリタ自動生成アーキテクチャ設計書](DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [[DSN-33-43] 3方式統合・二村射影 Scheme インタプリタ自動生成アーキテクチャ設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [[DSN-37] Synapse 二面並行処理ランタイム設計書](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
-  - [[DSN-33-25] 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ設計書](DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [[DSN-33-25] 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [[DSN-33-14] 外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場アーキテクチャ設計書](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [R7RS 仕様準拠状況リファレンス](../ref_r7rs_compliance.md)
 - **対象サブシステム**:
@@ -76,7 +76,7 @@
 
 ### 1.1 背景と目的
 
-Proteus は、[DSN-33-43](DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) で確立された 4 系統のインタプリタ実行モード（`bin/proteus-vm` バイトコード VM、`bin/proteus` Tiered JIT / `--no-jit` Core-ANF SSOT / `--mode=trace`、`bin/proteus-cng` インメモリ Compile-and-Go）を備え、全 923 件の R7RS-small 適合テストで 100% PASS を達成している。一方で、ランタイムが [DSN-33-31](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md) に基づく **Zero-libc フリースタンディング静的バイナリ**として設計されているため、OS ネットワーク機能・多重化 I/O・シグナル制御・常駐サーバ向けの言語仕様および実行系サポートが未整備であり、現状のままでは HTTP ウェブサーバを実装・運用することができない。
+Proteus は、[DSN-33-43](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) で確立された 4 系統のインタプリタ実行モード（`bin/proteus-vm` バイトコード VM、`bin/proteus` Tiered JIT / `--no-jit` Core-ANF SSOT / `--mode=trace`、`bin/proteus-cng` インメモリ Compile-and-Go）を備え、全 923 件の R7RS-small 適合テストで 100% PASS を達成している。一方で、ランタイムが [DSN-33-31](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md) に基づく **Zero-libc フリースタンディング静的バイナリ**として設計されているため、OS ネットワーク機能・多重化 I/O・シグナル制御・常駐サーバ向けの言語仕様および実行系サポートが未整備であり、現状のままでは HTTP ウェブサーバを実装・運用することができない。
 
 本設計書（`DSN-38`）は、Proteus のインタプリタ群および AOT コンパイラ双方で実用的かつ安全なネットワークサーバを構築するために不足している要素および改善点を体系的に整理し、**同一の Scheme ソースコードを無改変で (a) 4 系統インタプリタモード と (b) AOT コンパイル生成ネイティブバイナリ（x86-64 / AArch64 ELF）の双方で実行可能にする（Single-Source Dual Execution）**ためのアーキテクチャと実装ロードマップを定義する。
 

@@ -46,7 +46,7 @@ ID: 1086
 
 ### 1.3 トレーサビリティ / Traceability
 
-- 設計仕様: [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+- 設計仕様: [DSN-33-43: Futamura Projection Scheme Interpreter Architecture](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
 - 前提 Issue:
   - `#1085`: [1085-add-native-jump-table-dispatch-for-proteus-vm.md](1085-add-native-jump-table-dispatch-for-proteus-vm.md)
   - `#1084`: [1084-support-captured-closure-promotion-and-loop-osr-in-tiered-jit.md](1084-support-captured-closure-promotion-and-loop-osr-in-tiered-jit.md)

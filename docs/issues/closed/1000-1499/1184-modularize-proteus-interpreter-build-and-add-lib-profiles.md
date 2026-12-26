@@ -34,7 +34,7 @@ ID: 1184
 
 - 関連資料:
   - [DSN-33-12: 階層型パス ＆ 分割コンパイル基盤](../../../designs/DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
-  - [DSN-33-43: Futamura Projection Scheme インタプリタ合成](../../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Futamura Projection Scheme インタプリタ合成](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1148: 段階 2a 探索パス・frozen-modules・`PROTEUS_STATIC_EMBED` 切替基盤 (Closed)](1148-add-library-search-path-cwe22-and-frozen-modules-controls.md)
   - [Issue #1151: 段階 4 カーネル ABI バージョニング ＆ Workbench 分離 (Closed)](1151-add-kernel-abi-versioning-declarative-jit-intrinsics-and-full-library-decoupling.md)
   - [Issue #1182: `PROTEUS_STD_LIBS` 最小カーネル層 2 層分割 (Closed)](1182-split-proteus-std-libs-into-minimal-kernel-and-extra-layers.md)

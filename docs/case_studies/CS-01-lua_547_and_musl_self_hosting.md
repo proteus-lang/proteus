@@ -1,23 +1,23 @@
-# [DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書
+# [CS-01] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書
 ## 〜 DSN-33-11 (C99 フロントエンド) と DSN-33-13 (型付き機械語 LIR / バックエンド) の統合による、Lua 5.x 公式 C ソースコード群および musl libc のネイティブビルド・完全動作確認 〜
 
 > [!IMPORTANT]
 > **【本設計書の明確なスコープ定義】**  
-> 本設計書における「Lua サポート」とは、Proteus フロントエンドで Lua 言語自体の構文（`.lua` スクリプト）を直接パース・コンパイルする機能（それは [[DSN-33-22]](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md) 言語ワークベンチの領分）を意味するものでは**ない**。  
-> **[[DSN-33-11]](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md) で規定した C99 フロントエンドと [[DSN-33-13]](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) で規定した型付き機械語 LIR バックエンドを用いて、ANSI C / C99 で記述された公式 Lua 5.x 処理系の C ソースコード一式（`lua.c`, `lapi.c`, `lvm.c`, `ltable.c`, `lgc.c` 等 約3万行）および `musl libc` を Proteus 自身でコンパイル・リンクし、実用的なネイティブ `lua` バイナリを完動させること**を目的とする。
+> 本設計書における「Lua サポート」とは、Proteus フロントエンドで Lua 言語自体の構文（`.lua` スクリプト）を直接パース・コンパイルする機能（それは [[DSN-33-22]](../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md) 言語ワークベンチの領分）を意味するものでは**ない**。  
+> **[[DSN-33-11]](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md) で規定した C99 フロントエンドと [[DSN-33-13]](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) で規定した型付き機械語 LIR バックエンドを用いて、ANSI C / C99 で記述された公式 Lua 5.x 処理系の C ソースコード一式（`lua.c`, `lapi.c`, `lvm.c`, `ltable.c`, `lgc.c` 等 約3万行）および `musl libc` を Proteus 自身でコンパイル・リンクし、実用的なネイティブ `lua` バイナリを完動させること**を目的とする。
 
-- **文書番号**: `DSN-33-44` *(旧 `DSN-33-32` / 旧 `DSN-33-09`)*
-- **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
+- **文書番号**: `CS-01` *(旧 `DSN-33-44` / Issue #1288 で `docs/case_studies/` へ分離)* *(旧 `DSN-33-32` / 旧 `DSN-33-09`)*
+- **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](../designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
 - **関連個別仕様書**: 
-  - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
-  - [[DSN-33-12] Proteus 階層型パス融合（Pipeline / Pass / Nanopass / Picopass）＆ DAG 最適化基盤設計書](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
-  - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド（x86-64 / Portable C / ELF リンカ / 参照 VM）アーキテクチャ設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
-  - [[DSN-33-21] Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
-  - [[DSN-33-22] Proteus 言語ワークベンチ（Language Workbench）: ゲスト言語オブジェクトモデル・PEG構文解析フロントエンド・Direct Cogen コンパイラ自動生成 ＆ デバッグ透過性アーキテクチャ設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
-  - [[DSN-33-23] Proteus 内因的メタトレーシング JIT アーキテクチャ包括設計書](DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
-  - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
-  - [[DSN-33-31] Proteus Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
-  - [[DSN-33-41] ILisp・Proteus AOT・Proteus JIT 3種実行系 継続的性能評価・ベンチマーク基盤設計書](DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
+  - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
+  - [[DSN-33-12] Proteus 階層型パス融合（Pipeline / Pass / Nanopass / Picopass）＆ DAG 最適化基盤設計書](../designs/DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
+  - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド（x86-64 / Portable C / ELF リンカ / 参照 VM）アーキテクチャ設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
+  - [[DSN-33-21] Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書](../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
+  - [[DSN-33-22] Proteus 言語ワークベンチ（Language Workbench）: ゲスト言語オブジェクトモデル・PEG構文解析フロントエンド・Direct Cogen コンパイラ自動生成 ＆ デバッグ透過性アーキテクチャ設計書](../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
+  - [[DSN-33-23] Proteus 内因的メタトレーシング JIT アーキテクチャ包括設計書](../designs/DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
+  - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
+  - [[DSN-33-31] Proteus Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](../designs/DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
+  - [[DSN-33-41] ILisp・Proteus AOT・Proteus JIT 3種実行系 継続的性能評価・ベンチマーク基盤設計書](../designs/DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
 - **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT`
 - **対象サブシステム**:
   - `frontend_c/` (`c_driver.scm`, `preprocessor.scm`, `parser.scm`, `sema.scm`, `lower_to_lir.scm` - `DSN-33-11` 準拠の C99 フロントエンド具現化)
@@ -67,7 +67,7 @@
 
 **Lua 5.x（公式 C 実装）** は、約 2.5〜3 万行というコンパクトなコードサイズでありながら、複雑なプリプロセッサマクロ、タグ付き共用体（`TValue`）、独自ガベージコレクタ（`lgc.c`）、`setjmp`/`longjmp` による例外機構（`ldo.c`）、可変長引数（`<stdarg.h>`）、IEEE 754 倍精度浮動小数点と 64bit 整数の混合演算、関数ポインタによる拡張 API、巨大な仮想マシン `switch` ディスパッチ（`lvm.c`）をすべて内包している。
 
-Lua 5.x の C ソースツリーを Proteus 自身でコンパイルして公式テストスイート全件を PASS させ、さらに `musl libc` を自前ビルドしてリンク（セルフホスト）できれば、Proteus の C99 フロントエンド（[[DSN-33-11]](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)）と型付き機械語バックエンド（[[DSN-33-13]](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)）の実用性と堅牢性が完全に証明される。
+Lua 5.x の C ソースツリーを Proteus 自身でコンパイルして公式テストスイート全件を PASS させ、さらに `musl libc` を自前ビルドしてリンク（セルフホスト）できれば、Proteus の C99 フロントエンド（[[DSN-33-11]](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)）と型付き機械語バックエンド（[[DSN-33-13]](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)）の実用性と堅牢性が完全に証明される。
 
 ### 1.2 DSN-33-11（C99 フロントエンド）と DSN-33-13（バックエンド）の結合アーキテクチャ
 

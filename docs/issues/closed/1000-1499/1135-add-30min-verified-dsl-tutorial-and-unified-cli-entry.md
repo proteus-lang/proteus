@@ -22,7 +22,7 @@ ID: 1135
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - [DSN-33-25 §5.2 (「30分で検証付き小言語を作る」最短オンボーディング導線 ＆ 統一 CLI)](../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#52-30分で検証付き小言語を作る最短オンボーディング導線--統一-cli)
+  - [DSN-33-25 §5.2 (「30分で検証付き小言語を作る」最短オンボーディング導線 ＆ 統一 CLI)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [DSN-33-22 (言語ワークベンチ設計書)](../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [REQ-01 (REQ-FR-05, REQ-FR-08)](../../requirements/REQ-01-system_requirements.md)
   - 前提完了 Issue: [Issue #1134 (Zero-Gauche Direct Cogen ＆ `(proteus workbench)` 整備)](1134-realize-zero-gauche-direct-cogen-and-workbench-library.md)

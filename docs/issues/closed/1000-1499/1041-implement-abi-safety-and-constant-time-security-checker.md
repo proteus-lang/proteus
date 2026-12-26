@@ -19,8 +19,8 @@ AI エージェントや超最適化器が生成する低水準 `L_lir_core` 命
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 §3.5, §5.1 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
-  - [DSN-33-45 (コンパイラ内蔵 SAST / DAST ＆ ハードニング C99)](../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [DSN-33-46 §3.5, §5.1 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [DSN-33-45 (コンパイラ内蔵 SAST / DAST ＆ ハードニング C99)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1038 (Phase F1: TCB 分離 ＆ define-obs-spec)](./1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md)
   - [Issue #1039 (Phase F2: 記号実行 ＆ 正規化)](./1039-implement-multi-matching-points-and-guarded-fallback-simulation.md)
   - [Issue #1040 (Phase F3: 純粋 Scheme BV/CDCL ソルバ ＆ 具体反例生成)](./1040-implement-pure-scheme-bv-cdcl-solver-and-counterexample-gen.md)

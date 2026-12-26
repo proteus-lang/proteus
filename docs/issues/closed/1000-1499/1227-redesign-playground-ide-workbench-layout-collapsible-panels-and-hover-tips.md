@@ -48,7 +48,7 @@ ID: 1227
 - 関連資料:
   - [REQ-01-system_requirements.md](../../../requirements/REQ-01-system_requirements.md)
   - [DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
-  - [DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md](../../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [1224-playground-ui-bugfixes-dynamic-sizes-and-general-terminology.md](1224-playground-ui-bugfixes-dynamic-sizes-and-general-terminology.md)
   - [1225-playground-tips-hints-contextual-guides-glossary-and-tour.md](1225-playground-tips-hints-contextual-guides-glossary-and-tour.md)
   - [1226-playground-layout-progress-cancel-error-recovery-and-a11y.md](1226-playground-layout-progress-cancel-error-recovery-and-a11y.md)

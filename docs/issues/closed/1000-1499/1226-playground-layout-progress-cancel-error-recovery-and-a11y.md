@@ -36,7 +36,7 @@ Browser Playground のレイアウト密度、大容量 Wasm 読込時の待機�
 - 関連要求・設計仕様:
   - [REQ-01 (システム要求事項定義書)](../../../requirements/REQ-01-system_requirements.md)
   - [DSN-33-14 (外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場)](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
-  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md)
+  - [DSN-33-25 (検証付きメタコンパイラ＆言語ワークベンチ統合設計書)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
 - 先行 Issue:
   - [#1224 (Browser Playground UI/UX 改善 Phase 1: UI バグ修正・サイズ動的同期・用語一般化)](1224-playground-ui-bugfixes-dynamic-sizes-and-general-terminology.md)（Closed）
   - [#1225 (Browser Playground UI/UX 改善 Phase 2: Tip/Hint・解説・用語集・Tour)](1225-playground-tips-hints-contextual-guides-glossary-and-tour.md)（Closed）

@@ -27,10 +27,10 @@ CPython 3.12（C11 実装）を Proteus の C フロントエンド（`proteus-c
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-49 Proteus CPython 3.12 (C11) コンパイル ＆ 段階的 C11 拡張アーキテクチャ設計書](../../../designs/DSN-33-49-proteus_cpython_c11_compilation_architecture.md)（新規作成）
+  - [DSN-33-49 Proteus CPython 3.12 (C11) コンパイル ＆ 段階的 C11 拡張アーキテクチャ設計書](../../../case_studies/CS-03-cpython_312_c11_compilation.md)（新規作成）
   - [DSN-33-11 Proteus 多言語フロントエンド（C99 / Scheme）共通基盤設計書](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-13 Proteus 型付き機械語 LIR ＆ 多重ターゲットバックエンド設計書](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
-  - [DSN-33-47 Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+  - [DSN-33-47 Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
 - 関連・後続 Issue:
   - [Issue #1022 (Gauche 0.9.15 Phase G0/G1 ベースライン)](./1022-gauche-0915-phase-g0-baseline-and-proteus-cc-gap-measurement.md)
   - [Issue #1257 (Phase P1: C11 中核構文・意味解析拡張)](../../1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)
@@ -46,7 +46,7 @@ CPython 3.12（C11 実装）を Proteus の C フロントエンド（`proteus-c
 ### 作成・更新対象（Phase P0 成果物）
 - [x] [test_cpython_p0_probe.sh](../../../../tests/c99/test_cpython_p0_probe.sh)（新規: 取得・検証・GCC 基準ビルド・`configure` プローブ・全コア TU ギャップ集計ハーネス）
 - [x] [mk/test_c99.mk](../../../../mk/test_c99.mk) ＆ [Makefile](../../../../Makefile)（`probe_cpython_p0` ターゲット追加）
-- [x] [DSN-33-49](../../../designs/DSN-33-49-proteus_cpython_c11_compilation_architecture.md)（新規: CPython 3.12.12 ベースライン・ギャップ台帳・P1〜P4 対応表）
+- [x] [DSN-33-49](../../../case_studies/CS-03-cpython_312_c11_compilation.md)（新規: CPython 3.12.12 ベースライン・ギャップ台帳・P1〜P4 対応表）
 - [x] [DSN-33-11](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md) ＆ [DSN-33-13](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)（`DSN-33-49` 相互参照・`#1256` Closed 同期）
 - [x] [1257](../../1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)〜[1260](../../1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)・[1262](../../1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md)（実測ギャップ件数・新規発見事項・アーカイブリンク反映）
 
@@ -92,7 +92,7 @@ Target Branch: `feat/1256-cpython-phase-p0-baseline-and-gap`
      - `C99-CPP-001`（2 TU）: プローブ `-I $GCC_DIR/Python` 未指定（`frozen_modules/*.h`）→ **P3**
      - `C99-CPP-002`（1 TU）: `Python/pystate.c:75` `HAVE_THREAD_LOCAL` 未定義 → **P1/P4**
 
-詳細は [DSN-33-49](../../../designs/DSN-33-49-proteus_cpython_c11_compilation_architecture.md) を参照。
+詳細は [DSN-33-49](../../../case_studies/CS-03-cpython_312_c11_compilation.md) を参照。
 
 ---
 

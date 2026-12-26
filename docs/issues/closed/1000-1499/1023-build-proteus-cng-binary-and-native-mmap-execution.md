@@ -36,7 +36,7 @@ ID: 1023
 ---
 
 ## 2. トレーサビリティ / Traceability
-- 関連資料: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§8.1, §9)
+- 関連資料: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§8.1, §9)
 - 前提 Issue: [#1013](1013-implement-in-memory-compile-and-go-scheme-interpreter.md)
 - 関連 Issue: [#1014](../1014-implement-aot-compiled-fast-bytecode-vm-scheme-interpreter.md)
 

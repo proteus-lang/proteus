@@ -20,7 +20,7 @@ ID: 1142
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
   - [DSN-33-22 §5 (ゲスト言語レベルのデバッグ透過性 Dual Source Span → DWARF/GDB)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md#5-ゲスト言語レベルのデバッグ透過性dual-source-span-to-dwarfgdb)
-  - [DSN-33-25 §2 (Dual Source Span の診断・出力統合)](../../../designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#23-dual-source-span-の診断s-式出力統合)
+  - [DSN-33-25 §2 (Dual Source Span の診断・出力統合)](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [REQ-01 (REQ-FR-05)](../../../requirements/REQ-01-system_requirements.md)
   - [Issue #1134 (Zero-Gauche Direct Cogen & Workbench Library)](1134-realize-zero-gauche-direct-cogen-and-workbench-library.md)
   - [Issue #1135 (30分検証済み DSL チュートリアル ＆ 統一 CLI エントリ)](1135-add-30min-verified-dsl-tutorial-and-unified-cli-entry.md)

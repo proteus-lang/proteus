@@ -9,7 +9,7 @@ ID: 1016
 
 ## 1. 概要 / Summary
 
-[Issue #994](994-implement-proteus-proof-dsl-totality-theorems-and-bce.md)（`proof_verifier.scm`：`*proof-seal-cap*`, `define/total`, `define-theorem`）および [Issue #997](997-implement-executable-lir-semantics-and-per-pass-vm-translation-validation.md)（`lir_semantics.scm`：`define-lir-op` 単一正本）を土台とし、[DSN-33-46](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md) に基づく **Lean 概念ベースのコンパイラ内蔵証明検証器（機能等価性検証 ＆ Verified AI Superoptimization）** を実装した。
+[Issue #994](994-implement-proteus-proof-dsl-totality-theorems-and-bce.md)（`proof_verifier.scm`：`*proof-seal-cap*`, `define/total`, `define-theorem`）および [Issue #997](997-implement-executable-lir-semantics-and-per-pass-vm-translation-validation.md)（`lir_semantics.scm`：`define-lir-op` 単一正本）を土台とし、[DSN-33-46](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) に基づく **Lean 概念ベースのコンパイラ内蔵証明検証器（機能等価性検証 ＆ Verified AI Superoptimization）** を実装した。
 
 1. **「探索（AI / 最適化）」と「検証（極小証明カーネル）」の分離（TCB 極小化）**:
    - AI エージェントや超最適化器が提案する最適化候補 $c_R$ および証明書を未検証のまま信頼せず、`lir_semantics.scm` 単一正本に基づく内蔵証明カーネルが `TotalEquiv`（停止性＋メモリ/アリティ安全性＋観測等価性 `ObsEq`）を機械検証し、合格時のみ `*proof-seal-cap*` 封緘を付与して採用する。
@@ -25,9 +25,9 @@ ID: 1016
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 (内蔵証明検証器：Lean 型契約・機能等価性 ＆ AI Superopt 設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 (内蔵証明検証器：Lean 型契約・機能等価性 ＆ AI Superopt 設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [DSN-33-42 (LIR 実行可能形式意味論 ＆ 翻訳検証設計書)](../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
-  - [DSN-33-45 (内蔵 SAST/DAST ＆ ハードニング C99 設計書)](../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [DSN-33-45 (内蔵 SAST/DAST ＆ ハードニング C99 設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #994 (Lean 型契約検証ゲート)](994-implement-proteus-proof-dsl-totality-theorems-and-bce.md)
   - [Issue #997 (LIR 実行可能形式意味論 SSOT)](997-implement-executable-lir-semantics-and-per-pass-vm-translation-validation.md)
   - [Issue #1005 (Lua 5.4.7 GCC -O2 全面撃破)](./1005-beat-gcc-o2-across-all-lua-547-workloads.md)

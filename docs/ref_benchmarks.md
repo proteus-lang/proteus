@@ -4,7 +4,7 @@
 - **関連設計仕様書**:
   - [DSN-33 (Proteus 包括設計仕様書)](designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
   - [DSN-33-13 (Typed Machine LIR & マルチターゲットバックエンド設計)](designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
-  - [DSN-33-32 (Lua 5.x C コードベース一括コンパイル＆セルフホスト設計)](designs/DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
+  - [DSN-33-32 (Lua 5.x C コードベース一括コンパイル＆セルフホスト設計)](case_studies/CS-01-lua_547_and_musl_self_hosting.md)
 - **関連 Issue**:
   - [#925 (Lua 5.4.7 全 33 C 翻訳単位一括ビルドパイプライン)](issues/closed/0500-0999/925-build-lua-5x-c-codebase-compilation-pipeline-with-proteus.md)
   - [#926 (Lua 5.4.7 公式テストスイート E2E ＆ GCC vs Proteus 性能比較ハーネス)](issues/closed/0500-0999/926-verify-lua-5x-official-test-suite-e2e-selfhost-ci.md)

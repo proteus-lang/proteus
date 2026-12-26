@@ -9,13 +9,13 @@ ID: 1243
 # [FEAT/ENH] Gauche 0.9.15 Phase G4: Boehm GC 8.2.4 自前コンパイルによる外部 `libgc` 依存撤廃 (ID: 1243)
 
 ## 1. 概要 / Summary
-[DSN-33-47](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md) の Phase G4 として、Gauche 0.9.15 同梱の Boehm GC 8.2.4（`gc/` 配下全ソース）を `bin/proteus-cc` で自前コンパイルし、Boehm GC 単体テスト（`gctest`）通過および外部 `libgc` なしでの `src/gosh` 全 51 コアテストスイート通過を達成する。
+[DSN-33-47](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md) の Phase G4 として、Gauche 0.9.15 同梱の Boehm GC 8.2.4（`gc/` 配下全ソース）を `bin/proteus-cc` で自前コンパイルし、Boehm GC 単体テスト（`gctest`）通過および外部 `libgc` なしでの `src/gosh` 全 51 コアテストスイート通過を達成する。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
-  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+  - [DSN-33-47: Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../../../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
   - [DSN-33-13](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 関連要件:
   - `REQ-FR-02`（[REQ-01-system_requirements.md](../../../requirements/REQ-01-system_requirements.md)）

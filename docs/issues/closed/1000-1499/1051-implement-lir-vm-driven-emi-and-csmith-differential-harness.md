@@ -27,7 +27,7 @@ Lua や musl のような実在 C99 コードベースでは網羅しにくい�
 
 - 関連資料:
   - [DSN-33-42 §6, §8 (Proteus LIR 実行可能形式意味論 ＆ 翻訳検証設計書)](../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
-  - [DSN-33-45 (内蔵 SAST/DAST ＆ ハードニング C99)](../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [DSN-33-45 (内蔵 SAST/DAST ＆ ハードニング C99)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #996 (Self-DAST ファジング ＆ 3重差分オラクル)](996-implement-self-dast-peg-fuzzing-triple-oracle-and-shrinking.md)
 
 ---

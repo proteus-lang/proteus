@@ -19,7 +19,7 @@ NoCompiler では、型検査器側で証明されたメモリ領域の非重複
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 §3.1, §3.2, §3.3, §3.6 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 §3.1, §3.2, §3.3, §3.6 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1038 (Phase F1: TCB 分離)](./1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md)
   - [Issue #1039 (Phase F2: マルチ Matching Points ＆ DAG 正規化)](./1039-implement-multi-matching-points-and-guarded-fallback-simulation.md)
   - [Issue #1040 (Phase F3: 純粋 Scheme BV/CDCL ソルバ)](./1040-implement-pure-scheme-bv-cdcl-solver-and-counterexample-gen.md)

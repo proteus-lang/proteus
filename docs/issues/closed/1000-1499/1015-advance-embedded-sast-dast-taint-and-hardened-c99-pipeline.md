@@ -9,7 +9,7 @@ ID: 1015
 
 ## 1. 概要 / Summary
 
-[Issue #993](993-implement-self-sast-fused-attopass-and-sarif-gate.md)（Self-SAST Fused attopass ＆ SARIF 基盤）および [Issue #996](996-implement-self-dast-peg-fuzzing-triple-oracle-and-shrinking.md)（PEG 反転ファジング・3 重差分オラクル・Shrinker）で構築した初期 SAST/DAST 基盤を、[DSN-33-45](../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md) に基づき次の 4 軸で高度化・閉ループ統合した。
+[Issue #993](993-implement-self-sast-fused-attopass-and-sarif-gate.md)（Self-SAST Fused attopass ＆ SARIF 基盤）および [Issue #996](996-implement-self-dast-peg-fuzzing-triple-oracle-and-shrinking.md)（PEG 反転ファジング・3 重差分オラクル・Shrinker）で構築した初期 SAST/DAST 基盤を、[DSN-33-45](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) に基づき次の 4 軸で高度化・閉ループ統合した。
 
 1. **SAST の構造検査からデータフロー・クロス言語テイント＆証明連携への拡張**
    - 表層 CST 監査（C99 向け `sast-audit-c99-ast`：フォーマット文字列 `SAST-CWE-134`、暗黙符号変換 `SAST-CWE-195`、整数オーバーフロー・狭小キャスト `SAST-CWE-190`、危険関数 `SAST-MACRO-001` / CWE-676）を実装。
@@ -28,7 +28,7 @@ ID: 1015
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-45 (Proteus コンパイラ内蔵 SAST/DAST・ハードニング C99 設計書)](../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [DSN-33-45 (Proteus コンパイラ内蔵 SAST/DAST・ハードニング C99 設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [DSN-33-42 (LIR 実行可能形式意味論 ＆ 翻訳検証設計書)](../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #993 (Self-SAST Fused attopass & SARIF)](993-implement-self-sast-fused-attopass-and-sarif-gate.md)
   - [Issue #994 (proteus/proof 契約検証 DSL & BCE)](994-implement-proteus-proof-dsl-totality-theorems-and-bce.md)

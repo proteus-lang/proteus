@@ -5,7 +5,7 @@
 > **【設計書体系の責務分離（Issue #911）】**  
 > 本設計書（`DSN-33-11`）は **多言語フロントエンド（Scheme ＆ C99）の共通基盤・構文解析・意味解析・CTFE・AST→LIR 降格境界** を規定する。  
 > - 型付き機械語 LIR・2層 Dialect 分離・`define-value-repr`・SysV ABI・Braun SSA・ELF リンカ・C バックエンド・Reference VM については **[[DSN-33-13] Proteus 型付き機械語 LIR ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)** へ移管・整理した。  
-> - 本設計書の C99 フロントエンドと `DSN-33-13` バックエンドを用いた Lua 5.x C コードベースおよび musl libc のコンパイル・セルフホスト実証（S0〜S9 ロードマップ）については **[[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)** へ移管・整理した。
+> - 本設計書の C99 フロントエンドと `DSN-33-13` バックエンドを用いた Lua 5.x C コードベースおよび musl libc のコンパイル・セルフホスト実証（S0〜S9 ロードマップ）については **[[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証設計書](../case_studies/CS-01-lua_547_and_musl_self_hosting.md)** へ移管・整理した。
 
 - **文書番号**: `DSN-33-11` *(旧 `DSN-33-02`)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
@@ -15,10 +15,10 @@
   - [[DSN-33-21] Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [[DSN-33-22] Proteus 言語ワークベンチ（Language Workbench）: ゲスト言語オブジェクトモデル・PEG構文解析フロントエンド・Direct Cogen コンパイラ自動生成 ＆ デバッグ透過性アーキテクチャ設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [[DSN-33-23] Proteus 内因的メタトレーシング JIT アーキテクチャ包括設計書](DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
-  - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [[DSN-33-31] Proteus Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
-  - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
-  - [[DSN-33-47] Proteus Gauche 0.9.15 (C言語実装) コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+  - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](../case_studies/CS-01-lua_547_and_musl_self_hosting.md)
+  - [[DSN-33-47] Proteus Gauche 0.9.15 (C言語実装) コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
   - [[DSN-33-41] ILisp・Proteus AOT・Proteus JIT 3種実行系 継続的性能評価・ベンチマーク基盤設計書](DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
 - **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT`
 - **対象サブシステム**:
@@ -67,7 +67,7 @@
 
 本設計書（`DSN-33-11`）は、上位文書 [[DSN-33] PROTEUS 包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md) および [[DSN-33-12] パス融合＆DAG設計書](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md) を継承し、**Proteus のフロントエンドにおいて Scheme（S式）と C99 言語を共通のコンパイラ基盤（Span・Binding ID・CTFE・数値塔・Diagnostic）上で統一的に処理し、[[DSN-33-13]](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) のバックエンドへ引き渡すフロントエンドアーキテクチャ**を規定する。
 
-なお、本設計書の C99 フロントエンドを用いて実際に **C 言語版 Lua 5.x および musl libc をコンパイル・セルフホスト実証する全体計画と Lua 特有要件** は、[[DSN-33-44]](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md) に独立して規定する。
+なお、本設計書の C99 フロントエンドを用いて実際に **C 言語版 Lua 5.x および musl libc をコンパイル・セルフホスト実証する全体計画と Lua 特有要件** は、[[DSN-33-44]](../case_studies/CS-01-lua_547_and_musl_self_hosting.md) に独立して規定する。
 
 ### 1.2 「C 言語サポート」を Scheme コンパイラ／メタコンパイラの飛躍台とする思想
 
@@ -181,7 +181,7 @@ error[C0042]: incompatible types when assigning to type 'int' from type 'double'
 
 ## 4. C99 フロントエンド詳細構成 ＆ LIR Lowering 境界仕様
 
-C99 フロントエンド（`frontend_c/`）は、C 言語で書かれた実用アプリケーション（[[DSN-33-44]](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md) で扱う Lua 5.x および musl libc）をコンパイルするための 4 段構成パイプラインを採る。
+C99 フロントエンド（`frontend_c/`）は、C 言語で書かれた実用アプリケーション（[[DSN-33-44]](../case_studies/CS-01-lua_547_and_musl_self_hosting.md) で扱う Lua 5.x および musl libc）をコンパイルするための 4 段構成パイプラインを採る。
 
 ### 4.1 Compiler Driver ＆ 純粋 Scheme C99 プリプロセッサ
 
@@ -218,7 +218,7 @@ CPython 3.12 等の C11 コードベースに対応するため、`src/frontends
 
 | Phase | Issue | 主なフロントエンド・統合スコープ | ステータス |
 | :---: | :---: | :--- | :---: |
-| **P0** | [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12.12 ベースライン実測および C11/GNU/ドライバ ギャップ台帳化（[[DSN-33-49]](DSN-33-49-proteus_cpython_c11_compilation_architecture.md)：Mode A `102/155 PASS`、flag `12/12`） | Closed |
+| **P0** | [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12.12 ベースライン実測および C11/GNU/ドライバ ギャップ台帳化（[[DSN-33-49]](../case_studies/CS-03-cpython_312_c11_compilation.md)：Mode A `102/155 PASS`、flag `12/12`） | Closed |
 | **P1** | [#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | 動的 `__STDC_VERSION__=201112L`・`__STDC_NO_THREADS__=1`・`__has_*`・`_Static_assert`・`_Alignas`/`<stdalign.h>`・`_Noreturn`/`<stdnoreturn.h>`・`_Generic`・同一型 `typedef`・`u8`/`u`/`U` リテラル | Open (New) |
 | **P2** | [#1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン（`clz`/`ctz`/`popcount`/`bswap`/`unreachable`/`constant_p`/`types_compatible_p`/`*_overflow`）・`_Atomic` 暗黙 load/store/RMW 降下・ドライバ互換フラグ | Open (New) |
 | **P3** | [#1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | CPython 3.12 コア `libpython` ＆ `python` 実行ファイルビルド（`--without-computed-gotos`）・基本回帰実証 | Open (New) |
@@ -255,6 +255,6 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 ### 6.2 関連設計書への責務委譲マップ
 
 - **バックエンド・LIR・ABI・ELF リンカ・参照 VM・C11 バックエンド拡張**: [[DSN-33-13] Proteus 型付き機械語 LIR ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)（Issue #826, #827, #828, #829, #830, #831, #834, #835, #836, #838, #840, #889, #890, #1244, #1256–#1260）
-- **C99 フロントエンド経由の Lua 5.x コンパイル ＆ musl libc セルフホスト実証（S0〜S9 ロードマップ・4大裁定規準・DDC）**: [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
-- **Gauche 0.9.15 コンパイル・Boehm GC・`-fPIC` 共有ライブラリ・クロス・ブートストラップ実証（Phase G0〜G5）**: [[DSN-33-47] Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
-- **CPython 3.12 (C11) コンパイル・Phase P0 実測ベースライン ＆ P1〜P4 ロードマップ**: [[DSN-33-49] Proteus CPython 3.12 (C11) コンパイル ＆ 段階的 C11 拡張アーキテクチャ設計書](DSN-33-49-proteus_cpython_c11_compilation_architecture.md)
+- **C99 フロントエンド経由の Lua 5.x コンパイル ＆ musl libc セルフホスト実証（S0〜S9 ロードマップ・4大裁定規準・DDC）**: [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証設計書](../case_studies/CS-01-lua_547_and_musl_self_hosting.md)
+- **Gauche 0.9.15 コンパイル・Boehm GC・`-fPIC` 共有ライブラリ・クロス・ブートストラップ実証（Phase G0〜G5）**: [[DSN-33-47] Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](../case_studies/CS-02-gauche_0915_and_boehm_gc.md)
+- **CPython 3.12 (C11) コンパイル・Phase P0 実測ベースライン ＆ P1〜P4 ロードマップ**: [[DSN-33-49] Proteus CPython 3.12 (C11) コンパイル ＆ 段階的 C11 拡張アーキテクチャ設計書](../case_studies/CS-03-cpython_312_c11_compilation.md)

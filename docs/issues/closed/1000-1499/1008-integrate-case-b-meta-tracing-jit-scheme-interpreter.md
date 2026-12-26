@@ -8,12 +8,12 @@ ID: 1008
 # [FEAT/ENH] DSN-33-43 Phase I4-3: ケースB 内因的メタトレーシング JIT 付き Scheme インタプリタ統合および bin/proteus E2E 実証 (ID: 1008)
 
 ## 1. 概要 / Summary
-[DSN-33-43](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) §4 に基づき、`auto_instrument.scm` による自動 `jit-merge-point!` 注入から、`pe.scm` によるオンライン第1二村射影（トレース部分評価）・`virtuals.scm` による仮想オブジェクト縮退・`deopt.scm` による無損失 Deopt 復帰までを一気通貫で駆動する **`case-b-meta-tracing-jit-eval`** を実装し、Proteus AOT ビルドによるスタンドアロン JIT インタプリタ（`bin/proteus`）の E2E 動作およびケース A（`case-a-compositional-eval`）との結果一致を実証する。
+[DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) §4 に基づき、`auto_instrument.scm` による自動 `jit-merge-point!` 注入から、`pe.scm` によるオンライン第1二村射影（トレース部分評価）・`virtuals.scm` による仮想オブジェクト縮退・`deopt.scm` による無損失 Deopt 復帰までを一気通貫で駆動する **`case-b-meta-tracing-jit-eval`** を実装し、Proteus AOT ビルドによるスタンドアロン JIT インタプリタ（`bin/proteus`）の E2E 動作およびケース A（`case-a-compositional-eval`）との結果一致を実証する。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
-- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§4.1, §4.2, §4.3, §4.4, §7, §8.1, §8.2)
+- **設計書**: [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§4.1, §4.2, §4.3, §4.4, §7, §8.1, §8.2)
 - **JIT 基盤仕様**: [DSN-33-23 Proteus 内因的メタトレーシング JIT アーキテクチャ包括設計書](../designs/DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
 - **先行完了 Issue**:
   - [1006](closed/1006-implement-scheme-subset-interpreter-and-peg-grammar.md)（`workbench/scheme_interp.scm` ステージ多相・FrameDescriptor 対応 Scheme サブセット評価器）

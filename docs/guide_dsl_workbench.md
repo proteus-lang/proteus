@@ -2,7 +2,7 @@
 
 本ガイドは、Proteus 言語ワークベンチ（`(proteus workbench)` および Direct Cogen）を用いて、約 20 行の PEG 文法と約 40 行のステージ多相評価器から **Zero-libc ネイティブ ELF64 実行ファイル** を導出する最短オンボーディング手順と、統一 `proteus <subcommand>` CLI のリファレンスをまとめた手順書です。
 
-- 設計仕様: [DSN-33-25 §5.2](designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#52-30分で検証付き小言語を作る最短オンボーディング導線--統一-cli) / [DSN-33-22](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
+- 設計仕様: [DSN-33-25 §5.2](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md) / [DSN-33-22](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
 - 看板チュートリアル実物: [examples/dsl/mini_rules/](../examples/dsl/mini_rules/)
 - 発展例（文字列比較・固定フレーム記述子 `gfd`）: [src/workbench/examples/cti_ql.scm](../src/workbench/examples/cti_ql.scm)
 

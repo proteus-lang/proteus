@@ -2,9 +2,9 @@
 
 本ガイドは、AI エージェントが **Proteus 言語ワークベンチ** と **内蔵形式検証カーネル Axiom** を用いて、DSL 構築・最適化パッチ検証・自律修復閉ループを安全に実行するための公式プロトコル仕様書です。
 
-- 設計仕様: [DSN-33-25 §3](designs/DSN-33-25-proteus_verified_language_workbench_and_ai_agent_platform_architecture.md#3-柱-2-axiom--ai-スーパーオプティマイザ閉ループの製品化dsn-33-46-拡張)
+- 設計仕様: [DSN-33-25 §3](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
 - 診断プロトコル正式仕様 (v1.0): [spec_diagnostic_protocol.md](spec_diagnostic_protocol.md)
-- Zero-libc サンドボックス設計: [DSN-33-48](designs/DSN-33-48-proteus_zero_libc_seccomp_bpf_sandbox_architecture.md)
+- Zero-libc サンドボックス設計: [DSN-33-48](designs/DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
 - クイックリファレンス: [CLAUDE.md](../CLAUDE.md)
 - DSL チュートリアル: [guide_dsl_workbench.md](guide_dsl_workbench.md)
 

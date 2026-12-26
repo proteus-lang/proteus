@@ -1,18 +1,18 @@
-# [DSN-33-47] Proteus Gauche 0.9.15 (C言語実装) コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書
+# [CS-02] Proteus Gauche 0.9.15 (C言語実装) コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書
 ## 〜 Lua 5.4.7 完動基盤から GCC 互換システムコンパイラへの成熟：`-fPIC`・Boehm GC・`_Complex`/SysV ABI・`configure` 互換統合 〜
 
 > [!IMPORTANT]
 > **【本設計書の明確なスコープ定義】**  
-> 本設計書は、[[DSN-33-44]](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md) によって達成された **Lua 5.4.7（純粋 ANSI C / 33 TU / シングルスレッド / 静的単一バイナリ）の完動**を第 1 マイルストーンとし、次期マイルストーンとして **GNU/POSIX システムソフトウェアである Gauche 0.9.15（C99 + GNU C 拡張 + POSIX pthreads + Boehm GC + 共有ライブラリ `.so` + `autoconf`）** を Proteus 自身の C フロントエンド（`proteus-cc`）でコンパイル・完動させるための設計仕様を定める。  
+> 本設計書は、[[DSN-33-44]](CS-01-lua_547_and_musl_self_hosting.md) によって達成された **Lua 5.4.7（純粋 ANSI C / 33 TU / シングルスレッド / 静的単一バイナリ）の完動**を第 1 マイルストーンとし、次期マイルストーンとして **GNU/POSIX システムソフトウェアである Gauche 0.9.15（C99 + GNU C 拡張 + POSIX pthreads + Boehm GC + 共有ライブラリ `.so` + `autoconf`）** を Proteus 自身の C フロントエンド（`proteus-cc`）でコンパイル・完動させるための設計仕様を定める。  
 > 最終的な実証目標は、**`proteus-cc` でコンパイルした `gosh` 上で Proteus コンパイラ（`c_driver_runner.scm` 等）自身を稼働させ、再び C コードベースをビルドする「Scheme 処理系レベルのクロス・ブートストラップ（DDC）」** の達成である。
 
-- **文書番号**: `DSN-33-47`
-- **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
+- **文書番号**: `CS-02` *(旧 `DSN-33-47` / Issue #1288 で `docs/case_studies/` へ分離)*
+- **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](../designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
 - **関連個別仕様書**:
-  - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
-  - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
-  - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
-  - [[DSN-33-45] Proteus 内蔵 SAST/DAST ＆ Hardened C99 パイプライン設計書](DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
+  - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
+  - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](CS-01-lua_547_and_musl_self_hosting.md)
+  - [[DSN-33-45] Proteus 内蔵 SAST/DAST ＆ Hardened C99 パイプライン設計書](../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT (Phase G0-G5 Empirical Verified — COMPLETE)`
 - **対象サブシステム**:
   - `proteus/driver/c_driver.scm`（`autoconf`/`configure` 互換 CLI・リンカフラグ統合）
@@ -46,7 +46,7 @@
 
 ### 1.1 Lua 5.4.7 から Gauche 0.9.15 への成熟ステップ
 
-Proteus の C99 フロントエンドおよび x86-64 バックエンドは [[DSN-33-44]](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md) で Lua 5.4.7（33 TU / 約 3 万行）を完動させ、さらにベンチマークでも GCC `-O2` に迫る水準へ到達した。しかし Lua は「純粋 ANSI C・シングルスレッド・静的単一実行ファイル・独自 GC」という理想的な環境で設計されているため、現実世界の多くの OSS（Linux/POSIX 系ミドルウェアや言語処理系）をビルドするには次の 4 つの壁が残る。
+Proteus の C99 フロントエンドおよび x86-64 バックエンドは [[DSN-33-44]](CS-01-lua_547_and_musl_self_hosting.md) で Lua 5.4.7（33 TU / 約 3 万行）を完動させ、さらにベンチマークでも GCC `-O2` に迫る水準へ到達した。しかし Lua は「純粋 ANSI C・シングルスレッド・静的単一実行ファイル・独自 GC」という理想的な環境で設計されているため、現実世界の多くの OSS（Linux/POSIX 系ミドルウェアや言語処理系）をビルドするには次の 4 つの壁が残る。
 
 | 比較軸 | 第1関門: Lua 5.4.7（達成済） | 第2関門: Gauche 0.9.15（本設計書） | 得られる Proteus の成熟効果 |
 | :--- | :--- | :--- | :--- |

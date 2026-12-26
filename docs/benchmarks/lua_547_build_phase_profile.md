@@ -2,7 +2,7 @@
 
 - **計測日時 (UTC)**: `2026-12-01T12:13:35Z`
 - **関連 Issue**: [Issue #945](../issues/closed/0500-0999/945-profile-lua-547-c99-build-phase-breakdown-on-linux.md) / [Issue #932](../issues/closed/0500-0999/932-build-native-aot-proteus-cc-compiler-driver-binary.md) / [Issue #948](../issues/closed/0500-0999/948-implement-direct-style-static-scheme-peg-parser-generator-backend.md) / [Issue #949](../issues/closed/0500-0999/949-migrate-c99-parser-to-aot-generated-static-scheme-parser.md)
-- **関連設計書**: [DSN-33-44](../designs/DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md) / [DSN-33-41](../designs/DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
+- **関連設計書**: [DSN-33-44](../case_studies/CS-01-lua_547_and_musl_self_hosting.md) / [DSN-33-41](../designs/DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
 
 ---
 

@@ -14,7 +14,7 @@ Proteus コンパイラと同じフロントエンド（リーダー・マクロ
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) (§8.1, §9, §10)
+  - [DSN-33-43 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) (§8.1, §9, §10)
   - [ref_benchmarks.md](../../../docs/ref_benchmarks.md)
   - [ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)
 - 関連 Issue:
@@ -35,7 +35,7 @@ Proteus コンパイラと同じフロントエンド（リーダー・マクロ
 - [x] [run_r7rs_jit_cng.py](../../../proteus/tests/run_r7rs_jit_cng.py)（`--include-vm` / 3系統 Differential Testing 対応）
 - [x] [ref_benchmarks.md](../../../docs/ref_benchmarks.md)（起動レイテンシ・ベンチマーク比較・RSS・バイナリサイズ記録）
 - [x] [ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)（3系統 R7RS 適合率比較記録）
-- [x] [DSN-33-43](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)（§8.1 Phase I5 完了反映・§9.6 実測追記）
+- [x] [DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)（§8.1 Phase I5 完了反映・§9.6 実測追記）
 
 ---
 
@@ -53,4 +53,4 @@ Target Branch: `feat/1014-aot-fast-bytecode-vm-scheme-interpreter`
 - [x] `make -C proteus bin/proteus-vm` が Gauche 非依存の Proteus AOT ビルドで成功する（バイナリサイズ `1.3 MB`）。
 - [x] `make -C proteus test_bytecode_vm`（静的検証器 10/10＋E2E 機能テスト＋`--fuel 200` DoS 停止）および `make -C proteus lint_sexpr verify_zero_gauche` が 100% PASS。
 - [x] [r7rs_tests.scm](../../../ilisp/tests/r7rs_tests.scm)（923 件・`make -C proteus test_r7rs_vm_cng`）にて `bin/proteus-vm` **`695/923` (75.3%) PASS (`3.96 s`)** を達成し、`bin/proteus-cng` (`608/923`)・`bin/proteus` (`566/923`) との 3 系統差分評価を完了。
-- [x] 4 種ベンチマーク（Cold CLI `1.113` / `1.176` / `1.528` / `2.608 ms`）・Cold 起動レイテンシ (`1.030 ms`)・RSS (`13,732 KB`) を計測し、[ref_benchmarks.md](../../../docs/ref_benchmarks.md)・[ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)・[DSN-33-43](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) に記録。
+- [x] 4 種ベンチマーク（Cold CLI `1.113` / `1.176` / `1.528` / `2.608 ms`）・Cold 起動レイテンシ (`1.030 ms`)・RSS (`13,732 KB`) を計測し、[ref_benchmarks.md](../../../docs/ref_benchmarks.md)・[ref_r7rs_compliance.md](../../../docs/ref_r7rs_compliance.md)・[DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) に記録。

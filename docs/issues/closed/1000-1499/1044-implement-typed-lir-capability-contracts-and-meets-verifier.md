@@ -19,7 +19,7 @@ Proteus の既存 `define/total`・境界チェック除去は主に Scheme AST 
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 §3.1, §3.6, §5.1 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
+  - [DSN-33-46 §3.1, §3.6, §5.1 (Proteus コンパイラ内蔵証明検証器アーキテクチャ設計書)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1038 (Phase F1: TCB 分離 ＆ define-obs-spec)](./1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md)
   - [Issue #1041 (Phase F4: L_lir_core ABI 構造安全 ＆ 定数時間性検査)](./1041-implement-abi-safety-and-constant-time-security-checker.md)
   - [Issue #1045 (Phase N2: Unary Facts 連携 ＆ equiv_of_meets 厳密合成)](../1045-connect-capability-unary-facts-to-dag-symexec-and-strict-equiv-of-meets.md)

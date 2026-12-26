@@ -9,7 +9,7 @@ ID: 1007
 
 ## 1. 概要 / Summary
 
-[DSN-33-43](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) §3（ケースA：コンパイラ関手合成 $\mathrm{Interp}_{\text{Scheme}} = \mathrm{Interp}_{\text{LIR}} \circ \mathrm{Comp}_{\text{Proteus}}$）および §8.1（**Phase I4-2**）に基づき、Proteus コンパイラが内蔵する 3 階層の評価器・仮想マシンと R7RS 第一級環境・`.sbi` v2 キャッシュを一気通貫で統合した。
+[DSN-33-43](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) §3（ケースA：コンパイラ関手合成 $\mathrm{Interp}_{\text{Scheme}} = \mathrm{Interp}_{\text{LIR}} \circ \mathrm{Comp}_{\text{Proteus}}$）および §8.1（**Phase I4-2**）に基づき、Proteus コンパイラが内蔵する 3 階層の評価器・仮想マシンと R7RS 第一級環境・`.sbi` v2 キャッシュを一気通貫で統合した。
 
 1. **多層合成評価器 `case-a-compositional-eval` の統合実装**（[eval_in_language.scm](../../../proteus/compiler/eval_in_language.scm) / [lir_interpreter.scm](../../../proteus/vm/lir_interpreter.scm)）:
    - **Tier-1（HIR `Now` 辞書評価器）**: `eval-in-stage` + `make-now-dict`（`*ctfe-default-step-limit*` = 10,000、`*ctfe-default-depth-limit*` = 256）による単一ソース意味論オラクル評価。
@@ -31,7 +31,7 @@ ID: 1007
 
 | 種別 | 参照ドキュメント / Issue | 関連内容 |
 |---|---|---|
-| 親統合仕様 | [DSN-33-43 (3方式統合・二村射影アーキテクチャ)](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) | §3.1（関手合成）、§3.2（Tier-1/2/3 多層階層）、§3.3（R7RS `<environment>` 統合）、§3.4（`.sbi` v2 ウォームスタート）、§6.1（`case-a-compositional-eval` 契約）、§7（脅威モデル）、§8.1〜§8.2（Phase I4-2 / 品質ゲート） |
+| 親統合仕様 | [DSN-33-43 (3方式統合・二村射影アーキテクチャ)](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) | §3.1（関手合成）、§3.2（Tier-1/2/3 多層階層）、§3.3（R7RS `<environment>` 統合）、§3.4（`.sbi` v2 ウォームスタート）、§6.1（`case-a-compositional-eval` 契約）、§7（脅威モデル）、§8.1〜§8.2（Phase I4-2 / 品質ゲート） |
 | Stage-Poly 基盤 | [DSN-33-21 (ステージ多相メタコンパイラ設計)](../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) | `eval-in-stage`、`make-now-dict`、`stage-poly-lower`、`stage-csp-valid?`、CTFE 燃料・深度バウンド |
 | LIR 参照 VM 基盤 | [DSN-33-42 (LIR 実行可能形式意味論 ＆ `<lir-vm>` 設計)](../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) | `<lir-vm>` 線形メモリ保護（NULL ページ + 16MB 境界）、燃料制限、`eval-lir-program-checked` |
 | 全体親仕様 | [DSN-33 (Proteus 包括設計仕様書)](../../designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md) | Tagged Pointer 即値符号化（[value_repr.scm](../../../proteus/compiler/value_repr.scm)）、`.sbi` v2 DAG 仕様 |

@@ -18,7 +18,7 @@ Gauche 0.9.15・Chez Scheme 9.5.8 等とのベンチマーク比較において�
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-43: Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
+  - [DSN-33-43: Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [Issue #1023: bin/proteus-cng スタンドアロン AOT ビルドおよび W^X mmap/mprotect 真のネイティブ x86-64 実行化](1023-build-proteus-cng-binary-and-native-mmap-execution.md)
   - [Issue #1028: 統合ネイティブ実行系（proteus ⇄ proteus-cng 統合）および JIT 着脱オプション実装](1028-unify-proteus-and-cng-with-toggleable-jit-option.md)
 

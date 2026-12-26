@@ -12,7 +12,7 @@
 
 ## 1. 概要 / Summary
 
-[`DSN-33-43`](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)（3方式統合・二村射影 Scheme インタプリタ自動生成アーキテクチャ）の実証フェーズ **Phase I4-1** として、ケースA（コンパイラ関手合成）・ケースB（メタトレーシング JIT）・ケースC（4値 BTA + Stage-Poly オフライン部分評価 & Direct Cogen `--cogen`）・および四重差分オラクル（[`#1007`](../1007-integrate-case-a-compositional-scheme-interpreter.md)〜[`#1011`](../1011-verify-futamura-triad-security-defenses-and-sync-docs.md)）の共通土台となる次の 2 つのコア成果物を新規整備する。
+[`DSN-33-43`](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)（3方式統合・二村射影 Scheme インタプリタ自動生成アーキテクチャ）の実証フェーズ **Phase I4-1** として、ケースA（コンパイラ関手合成）・ケースB（メタトレーシング JIT）・ケースC（4値 BTA + Stage-Poly オフライン部分評価 & Direct Cogen `--cogen`）・および四重差分オラクル（[`#1007`](../1007-integrate-case-a-compositional-scheme-interpreter.md)〜[`#1011`](../1011-verify-futamura-triad-security-defenses-and-sync-docs.md)）の共通土台となる次の 2 つのコア成果物を新規整備する。
 
 1. **ステージ多相・`FrameDescriptor` 対応 Scheme サブセット評価器**（[`scheme_interp.scm`](../../../workbench/scheme_interp.scm)）:
    - `workbench/frame.scm` の `<guest-frame-descriptor>`（`gfd-lookup-slot` / `gfd-emit-slot-ref` / `gfd-emit-slot-set!` 等）および `proteus/compiler/eval_in_language.scm` のステージ多相ディスパッチ（`eval-in-stage`）に完全対応する。
@@ -28,7 +28,7 @@
 
 | 種別 | 参照ドキュメント / Issue | 関連内容 |
 |---|---|---|
-| 親統合仕様 | [DSN-33-43 (3方式統合・二村射影アーキテクチャ)](../../designs/DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md) | §5.1（4値 BTA + Stage-Poly）、§5.2（`FrameDescriptor` $O(1)$ 平坦化）、§5.4（`--cogen` 閉路）、§7（脅威モデル）、§8.1〜§8.2（Phase I4-1 / 品質ゲート） |
+| 親統合仕様 | [DSN-33-43 (3方式統合・二村射影アーキテクチャ)](../../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) | §5.1（4値 BTA + Stage-Poly）、§5.2（`FrameDescriptor` $O(1)$ 平坦化）、§5.4（`--cogen` 閉路）、§7（脅威モデル）、§8.1〜§8.2（Phase I4-1 / 品質ゲート） |
 | 全体親仕様 | [DSN-33 (Proteus 包括設計仕様書)](../../designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md) | Tagged Pointer / NaN-Boxing 表現・LIR 実行環境 |
 | Stage-Poly 基盤 | [DSN-33-21 (ステージ多相メタコンパイラ設計)](../../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) | 4値 BTA 束・CSP 越境検証（`stage-csp-error`）・CTFE 燃料バウンド（`*ctfe-default-step-limit*`） |
 | Workbench 基盤 | [DSN-33-22 (言語ワークベンチ & ゲストランタイム)](../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md) | `<guest-frame-descriptor>`、`derive-cogen-compiler`、`synthesize-compiler-cli-source` |

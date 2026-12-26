@@ -22,8 +22,8 @@ Lean 4.36.0 のスタンドアロンモジュールチェッカー不具合や�
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-46 (§5.2 / §6 Phase V4-2)](../../designs/DSN-33-46-proteus_embedded_proof_verifier_and_relational_equivalence_architecture.md)
-  - [DSN-33-45 (4重差分オラクル)](../../designs/DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)
+  - [DSN-33-46 (§5.2 / §6 Phase V4-2)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [DSN-33-45 (4重差分オラクル)](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
   - [Issue #1038 (内蔵 Axiom 検証カーネルの TCB 極小分離)](1038-split-proof-verifier-tcb-kernel-and-add-define-obs-spec.md)
   - [Issue #1058 (bv_solver の非信頼探索器 bv_search と極小 TCB lrat_checker 分離)](1058-split-bv-solver-into-untrusted-search-and-minimal-lrat-checker.md)
 
