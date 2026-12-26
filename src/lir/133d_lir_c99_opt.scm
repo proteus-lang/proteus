@@ -724,14 +724,26 @@
         (if (not fns-cl)
             ir
             (let* ((funcs (cdr fns-cl))
+                   (default-c99? (car *lir-c99-mode*))
+                   (c99-funcs (let flt ((fs funcs) (acc '()))
+                                (cond
+                                  ((null? fs) (reverse acc))
+                                  ((lir-decl-c99-mode (car fs) default-c99?)
+                                   (flt (cdr fs) (cons (car fs) acc)))
+                                  (else (flt (cdr fs) acc)))))
                    (wf-cl (assq 'weak-fns (cdr ir)))
                    (weak-fns (if (and wf-cl (pair? (cdr wf-cl))) (cadr wf-cl) '()))
-                   (callees (lir-inl-collect-eligible-callees funcs weak-fns)))
+                   (callees (lir-inl-collect-eligible-callees c99-funcs weak-fns)))
               (if (null? callees)
                   ir
                   (let* ((prev-regions (car *lir-c99-fn-frame-regions*))
                          (new-funcs (%lir-map-keep-eq
-                                     (lambda (fn) (lir-inl-inline-caller-fn fn callees prev-regions))
+                                     (lambda (fn)
+                                       (if (lir-decl-c99-mode fn default-c99?)
+                                           (lir-with-fn-c99-mode
+                                            fn
+                                            (lambda () (lir-inl-inline-caller-fn fn callees prev-regions)))
+                                           fn))
                                      funcs)))
                     (if (eq? new-funcs funcs)
                         ir
@@ -1212,32 +1224,36 @@
                 p3)))))))
 
 (define (lir-fold-local-stack-addr-derefs-fn fn-form)
-  (if (not (and (pair? fn-form) (eq? (car fn-form) '%lir-function)))
+  (if (or (not (and (pair? fn-form) (eq? (car fn-form) '%lir-function)))
+          (not (lir-decl-c99-mode fn-form (car *lir-c99-mode*))))
       fn-form
-      (let* ((fn-sym (cadr fn-form))
-             (body-cl (assq 'body (cddr fn-form))))
-        (if (not body-cl)
-            fn-form
-            (let ((insts (cdr body-cl)))
-              (if (or (null? insts)
-                      (> (length insts) 12000)
-                      (lir-has-nested-blocks? insts))
-                  fn-form
-                  (let ((info (lir-fsa-analyze-fn insts)))
-                    (if (or (not info) (and (not (car info)) (null? (cdr info))))
-                        fn-form
-                        (let* ((global-slots (cdr info))
-                               (b1 (lir-fsa-rewrite-body insts global-slots)))
-                          (if (eq? b1 insts)
-                              fn-form
-                              (let ((b2 (lir-fsa-prune-dead-addr-ops b1 global-slots)))
-                                (cons '%lir-function
-                                      (cons fn-sym
-                                            (map (lambda (c)
-                                                   (if (and (pair? c) (eq? (car c) 'body))
-                                                       (cons 'body b2)
-                                                       c))
-                                                 (cddr fn-form)))))))))))))))
+      (lir-with-fn-c99-mode
+       fn-form
+       (lambda ()
+         (let* ((fn-sym (cadr fn-form))
+                (body-cl (assq 'body (cddr fn-form))))
+           (if (not body-cl)
+               fn-form
+               (let ((insts (cdr body-cl)))
+                 (if (or (null? insts)
+                         (> (length insts) 12000)
+                         (lir-has-nested-blocks? insts))
+                     fn-form
+                     (let ((info (lir-fsa-analyze-fn insts)))
+                       (if (or (not info) (and (not (car info)) (null? (cdr info))))
+                           fn-form
+                           (let* ((global-slots (cdr info))
+                                  (b1 (lir-fsa-rewrite-body insts global-slots)))
+                             (if (eq? b1 insts)
+                                 fn-form
+                                 (let ((b2 (lir-fsa-prune-dead-addr-ops b1 global-slots)))
+                                   (cons '%lir-function
+                                         (cons fn-sym
+                                               (map (lambda (c)
+                                                      (if (and (pair? c) (eq? (car c) 'body))
+                                                           (cons 'body b2)
+                                                           c))
+                                                     (cddr fn-form)))))))))))))))))
 
 (define (lir-fold-local-stack-addr-derefs ir)
   (if (not (and (pair? ir) (eq? (car ir) '%lir-program)))

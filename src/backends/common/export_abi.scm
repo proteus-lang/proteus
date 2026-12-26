@@ -6,6 +6,7 @@
 ;;; =======================================================================
 
 (define *c-backend-c-tu* (cons #f '()))
+(define *c-backend-c99-fn-syms* (cons '() '()))
 (define *c-export-specs* (cons '() '()))
 (define *c-export-module-name* (cons "proteus_mod" '()))
 
@@ -60,7 +61,10 @@
 
 (define (c-backend-fn-label lbl)
   (let ((s (c-sanitize-label lbl)))
-    (if (car *c-backend-c-tu*)
+    (if (or (car *c-backend-c-tu*)
+            (and (symbol? lbl)
+                 (pair? (car *c-backend-c99-fn-syms*))
+                 (memq lbl (car *c-backend-c99-fn-syms*))))
         (string-append "proteus_c99_fn_" s)
         s)))
 

@@ -689,44 +689,63 @@
                   (if (eq? r2 r1) r1 r2))))
           (%bf-c99-drop-adjacent-jumps insts))))
 
-(define (%bf-c99-transform-clause form)
+(define (%bf-c99-decl-enabled? form explicit-c99-only?)
+  (let ((lang (lir-decl-explicit-lang form)))
+    (cond
+      ((eq? lang 'scheme) #f)
+      ((eq? lang 'c99) #t)
+      (else (not explicit-c99-only?)))))
+
+(define (%bf-c99-transform-clause-mode form explicit-c99-only?)
   (if (not (pair? form))
       form
       (case (car form)
         ((%lir-function)
-         (let ((new-c (%lir-split-map-keep-eq
-                       (lambda (sub)
-                         (if (and (pair? sub) (eq? (car sub) 'body))
-                             (let* ((ob (cdr sub))
-                                    (nb (lir-fuse-c99-branches-in-body ob)))
-                               (if (eq? nb ob) sub (cons 'body nb)))
-                             sub))
-                       (cdr form))))
-           (if (eq? new-c (cdr form)) form (cons '%lir-function new-c))))
+         (if (not (%bf-c99-decl-enabled? form explicit-c99-only?))
+             form
+             (let ((new-c (%lir-split-map-keep-eq
+                           (lambda (sub)
+                             (if (and (pair? sub) (eq? (car sub) 'body))
+                                 (let* ((ob (cdr sub))
+                                        (nb (lir-fuse-c99-branches-in-body ob)))
+                                   (if (eq? nb ob) sub (cons 'body nb)))
+                                 sub))
+                           (cdr form))))
+               (if (eq? new-c (cdr form)) form (cons '%lir-function new-c)))))
         ((%lir-main)
-         (let ((new-c (%lir-split-map-keep-eq
-                       (lambda (sub)
-                         (if (and (pair? sub) (eq? (car sub) 'body))
-                             (let* ((ob (cdr sub))
-                                    (nb (lir-fuse-c99-branches-in-body ob)))
-                               (if (eq? nb ob) sub (cons 'body nb)))
-                             sub))
-                       (cdr form))))
-           (if (eq? new-c (cdr form)) form (cons '%lir-main new-c))))
+         (if (not (%bf-c99-decl-enabled? form explicit-c99-only?))
+             form
+             (let ((new-c (%lir-split-map-keep-eq
+                           (lambda (sub)
+                             (if (and (pair? sub) (eq? (car sub) 'body))
+                                 (let* ((ob (cdr sub))
+                                        (nb (lir-fuse-c99-branches-in-body ob)))
+                                   (if (eq? nb ob) sub (cons 'body nb)))
+                                 sub))
+                           (cdr form))))
+               (if (eq? new-c (cdr form)) form (cons '%lir-main new-c)))))
         ((%lir-functions)
-         (let ((nf (%lir-split-map-keep-eq %bf-c99-transform-clause (cdr form))))
+         (let ((nf (%lir-split-map-keep-eq
+                    (lambda (f) (%bf-c99-transform-clause-mode f explicit-c99-only?))
+                    (cdr form))))
            (if (eq? nf (cdr form)) form (cons '%lir-functions nf))))
         (else form))))
+
+(define (%bf-c99-transform-clause form)
+  (%bf-c99-transform-clause-mode form #f))
 
 (define (lir-fuse-c99-branches-in-ir ir)
   (cond
     ((null? ir) '())
     ((and (pair? ir) (eq? (car ir) '%lir-program))
-     (let ((nc (%lir-split-map-keep-eq %bf-c99-transform-clause (cdr ir))))
+     (let* ((explicit-c99-only? (lir-program-has-c99-funcs? ir))
+            (nc (%lir-split-map-keep-eq
+                 (lambda (c) (%bf-c99-transform-clause-mode c explicit-c99-only?))
+                 (cdr ir))))
        (if (eq? nc (cdr ir)) ir (cons '%lir-program nc))))
     ((pair? ir)
      (if (or (eq? (car ir) '%lir-function) (eq? (car ir) '%lir-main))
-         (%bf-c99-transform-clause ir)
+         (%bf-c99-transform-clause-mode ir #f)
          (lir-fuse-c99-branches-in-body ir)))
     (else ir)))
 

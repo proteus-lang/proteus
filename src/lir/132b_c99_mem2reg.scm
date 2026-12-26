@@ -958,34 +958,54 @@
              (b3 (%c99-m2r-elim-dead-stores-intra-block b2)))
         (if (equal? b3 body) body b3))))
 
+(define (%c99-m2r-run-with-mode form body-fn)
+  (let* ((prev (car *lir-c99-mode*))
+         (eff (lir-decl-c99-mode form prev)))
+    (if (not eff)
+        form
+        (begin
+          (set-car! *lir-c99-mode* #t)
+          (let ((res (guard (ex (else
+                                 (set-car! *lir-c99-mode* prev)
+                                 (raise ex)))
+                       (body-fn))))
+            (set-car! *lir-c99-mode* prev)
+            res)))))
+
 (define (%c99-m2r-transform-clause form)
   (if (not (pair? form))
       form
       (case (car form)
         ((%lir-function)
-         (let ((new-clauses
-                (map (lambda (sub)
-                       (if (and (pair? sub) (eq? (car sub) 'body))
-                           (let* ((old-b (cdr sub))
-                                  (new-b (c99-lir-mem2reg-function-body old-b)))
-                             (if (eq? new-b old-b) sub (cons 'body new-b)))
-                           sub))
-                     (cdr form))))
-           (if (equal? new-clauses (cdr form))
-               form
-               (cons '%lir-function new-clauses))))
+         (%c99-m2r-run-with-mode
+          form
+          (lambda ()
+            (let ((new-clauses
+                   (map (lambda (sub)
+                          (if (and (pair? sub) (eq? (car sub) 'body))
+                              (let* ((old-b (cdr sub))
+                                     (new-b (c99-lir-mem2reg-function-body old-b)))
+                                (if (eq? new-b old-b) sub (cons 'body new-b)))
+                              sub))
+                        (cdr form))))
+              (if (equal? new-clauses (cdr form))
+                  form
+                  (cons '%lir-function new-clauses))))))
         ((%lir-main)
-         (let ((new-clauses
-                (map (lambda (sub)
-                       (if (and (pair? sub) (eq? (car sub) 'body))
-                           (let* ((old-b (cdr sub))
-                                  (new-b (c99-lir-mem2reg-function-body old-b)))
-                             (if (eq? new-b old-b) sub (cons 'body new-b)))
-                           sub))
-                     (cdr form))))
-           (if (equal? new-clauses (cdr form))
-               form
-               (cons '%lir-main new-clauses))))
+         (%c99-m2r-run-with-mode
+          form
+          (lambda ()
+            (let ((new-clauses
+                   (map (lambda (sub)
+                          (if (and (pair? sub) (eq? (car sub) 'body))
+                              (let* ((old-b (cdr sub))
+                                     (new-b (c99-lir-mem2reg-function-body old-b)))
+                                (if (eq? new-b old-b) sub (cons 'body new-b)))
+                              sub))
+                        (cdr form))))
+              (if (equal? new-clauses (cdr form))
+                  form
+                  (cons '%lir-main new-clauses))))))
         ((%lir-functions)
          (let ((new-fns (map %c99-m2r-transform-clause (cdr form))))
            (if (equal? new-fns (cdr form))

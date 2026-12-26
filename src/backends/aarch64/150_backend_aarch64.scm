@@ -1550,9 +1550,26 @@
              (emit-arm-lir-instruction inst)))
           (loop (cdr rest))))))
 
+(define (arm-with-fn-c-tu decl thunk)
+  (let* ((prev (car *arm-c-tu-mode*))
+         (next (lir-decl-c99-mode decl prev)))
+    (if (eq? prev next)
+        (thunk)
+        (begin
+          (set-car! *arm-c-tu-mode* next)
+          (let ((res (guard (ex (else
+                                 (set-car! *arm-c-tu-mode* prev)
+                                 (raise ex)))
+                       (thunk))))
+            (set-car! *arm-c-tu-mode* prev)
+            res)))))
+
 ;;; Emits assembly for a single %lir-function
 (define (emit-arm-function fn)
-  (let* ((label (cadr fn))
+  (arm-with-fn-c-tu
+   fn
+   (lambda ()
+     (let* ((label (cadr fn))
          (label-str (if (symbol? label) (symbol->string label) label))
          (frame-size-entry (assq 'frame-size (cddr fn)))
          (body (cdr (assq 'body (cddr fn)))))
@@ -1585,7 +1602,7 @@
                         (emit "    str x7, [sp, #-16]")
                         (cdr rest0))
                       rest0)))
-      (emit-arm-body rest1 #f))))
+      (emit-arm-body rest1 #f))))))
 
 (define (%arm-c-tu-lbl->str x)
   (if (symbol? x) (symbol->string x) x))

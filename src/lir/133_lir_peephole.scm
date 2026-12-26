@@ -1651,24 +1651,31 @@
   (lir-forward-stack-slots-in-ir ir))
 
 (define (lir-pass-133e-dse ir)
-  (let* ((d1 (lir-eliminate-dead-stack-stores-in-ir ir))
-         (c99? (not (lir-body-scheme-lir? '()))))
-    (if c99? (lir-compact-stack-slots-in-ir d1) d1)))
+  (let ((d1 (lir-eliminate-dead-stack-stores-in-ir ir)))
+    (if (or (car *lir-c99-mode*) (lir-program-has-c99-funcs? d1))
+        (%lir-transform-ir-bodies
+         d1
+         (lambda (body)
+           (if (not (lir-body-scheme-lir? '()))
+               (lir-compact-stack-slots body)
+               body))
+         #t)
+        d1)))
 
 (define (lir-pass-133f-linear-scan ir)
   (lir-linear-scan-allocate-ir ir))
 
 (define (lir-pass-133g-reg-coalesce ir)
-  (let ((c99? (not (lir-body-scheme-lir? '()))))
-    (%lir-transform-ir-bodies
-     ir
-     (lambda (body)
-       (let* ((b1 (lir-coalesce-and-eliminate-dead-regs body))
-              (b2 (lir-peephole-fold-int-const-ops b1))
-              (b3 (lir-coalesce-and-eliminate-dead-regs (lir-fold-redundant-extensions b2)))
-              (b4 (if c99? (%lir-strip-unused-callee-saves b3) b3)))
-         (if c99? (lir-compact-stack-slots b4) b4)))
-     #t)))
+  (%lir-transform-ir-bodies
+   ir
+   (lambda (body)
+     (let* ((c99? (not (lir-body-scheme-lir? '())))
+            (b1 (lir-coalesce-and-eliminate-dead-regs body))
+            (b2 (lir-peephole-fold-int-const-ops b1))
+            (b3 (lir-coalesce-and-eliminate-dead-regs (lir-fold-redundant-extensions b2)))
+            (b4 (if c99? (%lir-strip-unused-callee-saves b3) b3)))
+       (if c99? (lir-compact-stack-slots b4) b4)))
+   #t))
 
 (define (lir-post-window-optimize-program ir disabled)
   (let* ((ls? (lir-linear-scan-enabled?))
@@ -1690,9 +1697,9 @@
                         sp-copy)
                        (cons #f sp-ht))
                      #f))
-         (c99? (not (lir-body-scheme-lir? '())))
          (body-fn (lambda (body)
-                    (let* ((b1 (if d-ext? body (lir-fold-redundant-extensions body)))
+                    (let* ((c99? (not (lir-body-scheme-lir? '())))
+                           (b1 (if d-ext? body (lir-fold-redundant-extensions body)))
                            (b1d (if d-fwd?
                                     b1
                                     (lir-dedup-immutable-slot-copies b1)))

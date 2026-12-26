@@ -1407,7 +1407,8 @@
     (if (or (eq? p1 p2) (equal? p1 p2))
         p1
         (let ((p3 (x86-peephole-compact-pass (x86-peephole-pass p2))))
-          (if (and (eq? (car *backend-gc-mode*) 'c-tu)
+          (if (and (or (eq? (car *backend-gc-mode*) 'c-tu)
+                       (asm-program-has-c99-funcs? p3))
                    (not (memq 'x86-post-peephole (pipeline-disabled-passes))))
               (x86-transform-inst-lists p3 x86-post-cleanup-outline-insts)
               p3)))))

@@ -22,6 +22,20 @@
   ;; New aggressive LIR optimizations apply only inside the C99 pipeline.
   (not (car *lir-c99-mode*)))
 
+(define (lir-with-fn-c99-mode decl thunk)
+  (let* ((prev (car *lir-c99-mode*))
+         (next (lir-decl-c99-mode decl prev)))
+    (if (eq? prev next)
+        (thunk)
+        (begin
+          (set-car! *lir-c99-mode* next)
+          (let ((res (guard (ex (else
+                                 (set-car! *lir-c99-mode* prev)
+                                 (raise ex)))
+                       (thunk))))
+            (set-car! *lir-c99-mode* prev)
+            res)))))
+
 ;;; =======================================================================
 ;;; Proteus Compiler Pass 133: LIR Peephole Optimization & Dead Code Elimination
 ;;; Conforms to DSN-33 Architecture Specification & Issues #595, #767
@@ -1830,24 +1844,30 @@
       form
       (case (car form)
         ((%lir-function %lir-main)
-         (let ((prev-fn (car *lir-current-fn-sym*)))
-           (set-car! *lir-current-fn-sym*
-                     (if (and (eq? (car form) '%lir-function) (pair? (cdr form)))
-                         (cadr form)
-                         #f))
-           (let ((new-rest
-                  (%lir-map-keep-eq
-                   (lambda (sub)
-                     (if (and (pair? sub) (eq? (car sub) 'body))
-                         (let* ((ob (cdr sub))
-                                (nb (body-fn ob)))
-                           (if (eq? nb ob) sub (cons 'body nb)))
-                         sub))
-                   (cdr form))))
-             (set-car! *lir-current-fn-sym* prev-fn)
-             (if (eq? new-rest (cdr form))
-                 form
-                 (cons (car form) new-rest)))))
+         (lir-with-fn-c99-mode
+          form
+          (lambda ()
+            (let ((prev-fn (car *lir-current-fn-sym*)))
+              (set-car! *lir-current-fn-sym*
+                        (if (and (eq? (car form) '%lir-function) (pair? (cdr form)))
+                            (cadr form)
+                            #f))
+              (let ((new-rest
+                     (guard (ex (else
+                                 (set-car! *lir-current-fn-sym* prev-fn)
+                                 (raise ex)))
+                       (%lir-map-keep-eq
+                        (lambda (sub)
+                          (if (and (pair? sub) (eq? (car sub) 'body))
+                              (let* ((ob (cdr sub))
+                                     (nb (body-fn ob)))
+                                (if (eq? nb ob) sub (cons 'body nb)))
+                              sub))
+                        (cdr form)))))
+                (set-car! *lir-current-fn-sym* prev-fn)
+                (if (eq? new-rest (cdr form))
+                    form
+                    (cons (car form) new-rest)))))))
         ((%lir-functions)
          (let ((new-fns (%lir-map-keep-eq (lambda (f) (%lir-transform-fn-body f body-fn)) (cdr form))))
            (if (eq? new-fns (cdr form))

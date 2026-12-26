@@ -3637,6 +3637,13 @@
   lir-main-attrs
   lir-main-with-body
   lir-main-with-frame-and-body
+  lir-decl-explicit-lang
+  lir-decl-c99-mode
+  lir-program-has-c99-funcs?
+  asm-program-has-c99-funcs?
+  lir-with-fn-c99-mode
+  x86-with-fn-gc-mode
+  *c-backend-c99-fn-syms*
   lir-verify-no-x86-physical-regs
   lir-physical-register-sym?
   lir-virtual-register?

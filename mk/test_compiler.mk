@@ -959,10 +959,15 @@ test_inline_asm: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COM
 
 test_ir_serialization: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
 	@mkdir -p build
-	@rm -f build/tmp_sbi_*
+	@rm -rf build/tmp_sbi_*
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/compiler/test_ir_serialization.scm > build/test_ir_serialization_runner.scm
 	@$(RUN_SCHEME) build/test_ir_serialization_runner.scm
-	@rm -f build/tmp_sbi_*
+	@rm -rf build/tmp_sbi_*
+
+test_polyglot_dispatch: build/compiler_passes.scm tests/compiler/test_polyglot_dispatch.scm
+	@mkdir -p build
+	cat build/compiler_passes.scm tests/compiler/test_polyglot_dispatch.scm > build/test_polyglot_dispatch_runner.scm
+	@$(RUN_SCHEME) build/test_polyglot_dispatch_runner.scm
 
 test_cli_diagnostics: $(PROTEUS_BOOT) build/proteus_stdlib_gc.o
 	@bash tests/compiler/test_cli_diagnostics.sh

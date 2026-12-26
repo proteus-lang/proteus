@@ -1985,9 +1985,26 @@
       (else
        (error "Unknown LIR opcode in C backend:" inst)))))
 
+(define (c-with-fn-c-tu decl thunk)
+  (let* ((prev (car *c-backend-c-tu*))
+         (next (lir-decl-c99-mode decl prev)))
+    (if (eq? prev next)
+        (thunk)
+        (begin
+          (set-car! *c-backend-c-tu* next)
+          (let ((res (guard (ex (else
+                                 (set-car! *c-backend-c-tu* prev)
+                                 (raise ex)))
+                       (thunk))))
+            (set-car! *c-backend-c-tu* prev)
+            res)))))
+
 ;;; Emits C code for a single %lir-function
 (define (emit-c-function fn)
-  (let* ((label (cadr fn))
+  (c-with-fn-c-tu
+   fn
+   (lambda ()
+     (let* ((label (cadr fn))
          (label-str (c-backend-fn-label label))
          (body (cdr (assq 'body (cddr fn)))))
     (cond
@@ -2040,7 +2057,7 @@
              (%c-emit-wasm-exn-dispatch! #f))
          (set-car! *c-fn-handlers* '())
          (emit "}")
-         (emit ""))))))
+         (emit ""))))))))
 
 (define (c99-emit-c-byte-array! c-name align byte-list)
   (let* ((total (length byte-list))
@@ -2068,11 +2085,30 @@
 
 ;;; Pass 7b Entrypoint: Takes %lir-program and emits complete ANSI C99 source
 (define (emit-c prog gc-mode)
-  (set-car! *c-backend-c-tu* (eq? gc-mode 'c-tu))
-  (let* ((data-clause (assq 'data (cdr prog)))
-         (data-entries (if (and data-clause (pair? (cdr data-clause))) (cadr data-clause) '()))
-         (funcs-clause (assq '%lir-functions (cdr prog)))
-         (funcs (if funcs-clause (cdr funcs-clause) '()))
+  (let* ((prev-c-tu (car *c-backend-c-tu*))
+         (prev-c99-fns (car *c-backend-c99-fn-syms*))
+         (tu-c99? (eq? gc-mode 'c-tu))
+         (funcs-clause0 (assq '%lir-functions (cdr prog)))
+         (funcs0 (if funcs-clause0 (cdr funcs-clause0) '()))
+         (c99-fn-syms (let flt ((fs funcs0) (acc '()))
+                        (cond
+                          ((null? fs) (reverse acc))
+                          ((and (pair? (car fs))
+                                (lir-decl-c99-mode (car fs) tu-c99?)
+                                (symbol? (cadar fs)))
+                           (flt (cdr fs) (cons (cadar fs) acc)))
+                          (else (flt (cdr fs) acc))))))
+    (set-car! *c-backend-c-tu* tu-c99?)
+    (set-car! *c-backend-c99-fn-syms* c99-fn-syms)
+    (let ((res
+           (guard (ex (else
+                       (set-car! *c-backend-c-tu* prev-c-tu)
+                       (set-car! *c-backend-c99-fn-syms* prev-c99-fns)
+                       (raise ex)))
+             (let* ((data-clause (assq 'data (cdr prog)))
+                    (data-entries (if (and data-clause (pair? (cdr data-clause))) (cadr data-clause) '()))
+                    (funcs-clause (assq '%lir-functions (cdr prog)))
+                    (funcs (if funcs-clause (cdr funcs-clause) '()))
          (main-clause (assq '%lir-main (cdr prog)))
          (main-body (cdr (assq 'body (cdr main-clause)))))
     (set-car! *c-backend-data-syms* (map cadr data-entries))
@@ -3663,4 +3699,7 @@
           (emit "    return 0;")
           (emit "}")))
     (emit "")))
-    (emit "")))))
+    (emit "")))))))
+      (set-car! *c-backend-c-tu* prev-c-tu)
+      (set-car! *c-backend-c99-fn-syms* prev-c99-fns)
+      res)))

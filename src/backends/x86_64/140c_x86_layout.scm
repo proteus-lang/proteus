@@ -1075,9 +1075,32 @@
            (loop (cdr xs))))
       (else (loop (cdr xs))))))
 
+(define (x86-with-fn-gc-mode decl thunk)
+  (let* ((prev (car *backend-gc-mode*))
+         (prev-c-tu? (eq? prev 'c-tu))
+         (want-c-tu? (lir-decl-c99-mode decl prev-c-tu?))
+         (next (cond
+                 ((eq? prev-c-tu? want-c-tu?) prev)
+                 (want-c-tu? 'c-tu)
+                 (else 'none))))
+    (if (eq? prev next)
+        (thunk)
+        (begin
+          (set-car! *backend-gc-mode* next)
+          (let ((res (guard (ex (else
+                                 (set-car! *backend-gc-mode* prev)
+                                 (raise ex)))
+                       (thunk))))
+            (set-car! *backend-gc-mode* prev)
+            res)))))
+
 (define (select-instructions-function fn)
-  (let* ((c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
-         (label (cadr fn))
+  (x86-with-fn-gc-mode
+   fn
+   (lambda ()
+     (let* ((c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
+            (label (cadr fn))
+            (fn-attrs (lir-func-attrs fn))
          (label-str (asm-label->str label))
          (is-exported? (or (and c-tu? (%c99-exported-asm-label? label-str))
                            (string-starts-with? label-str "proteus_fn_")))
@@ -1192,17 +1215,22 @@
               (set-car! *x86-c-tu-delta-calls* '())
               (set-car! *x86-c-tu-call-ordinal* 0)
               (set-car! *x86-c-tu-has-alloca* #f)
-              (list '%asm-function label (list 'frame-size out-frame-size) (cons 'body final-insts)))
+              (let ((base-fn (list '%asm-function label (list 'frame-size out-frame-size) (cons 'body final-insts))))
+                (if (pair? fn-attrs) (append base-fn fn-attrs) base-fn)))
             (let ((match-alloc (x86-match-lowered-bump-alloc rest)))
               (if match-alloc
                   (let ((lowered (lower-lir-instruction (cons '%alloc match-alloc))))
                     (loop (cdddr rest) (prepend-lowered-instructions lowered acc)))
                   (let ((lowered (lower-lir-instruction (car rest))))
-                    (loop (cdr rest) (prepend-lowered-instructions lowered acc))))))))))
+                    (loop (cdr rest) (prepend-lowered-instructions lowered acc))))))))))))
 
 (define (select-instructions-main main-clause)
-  (let* ((c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
-         (frame-size-entry (assq 'frame-size (cdr main-clause)))
+  (x86-with-fn-gc-mode
+   main-clause
+   (lambda ()
+     (let* ((c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
+            (main-attrs (lir-main-attrs main-clause))
+            (frame-size-entry (assq 'frame-size (cdr main-clause)))
          (frame-size (if frame-size-entry (cadr frame-size-entry) 0))
          (raw-body (cdr (assq 'body (cdr main-clause))))
          (main-body (if c-tu? (c99-extract-global-init-insts raw-body) raw-body)))
@@ -1240,9 +1268,10 @@
                                  (append base-body cold-allocs)
                                  base-body)))
             (set-car! *x86-cold-asm-insts* #f)
-            (list '%asm-main
-                  (list 'frame-size frame-size)
-                  (cons 'body final-body)))
+            (let ((base-main (list '%asm-main
+                                   (list 'frame-size frame-size)
+                                   (cons 'body final-body))))
+              (if (pair? main-attrs) (append base-main main-attrs) base-main)))
           (let ((inst (car rest)))
             (if (eq? (car inst) '%return)
                 (loop (cdr rest) acc)
@@ -1251,7 +1280,7 @@
                       (let ((lowered (lower-lir-instruction (cons '%alloc match-alloc))))
                         (loop (cdddr rest) (prepend-lowered-instructions lowered acc)))
                       (let ((lowered (lower-lir-instruction inst)))
-                        (loop (cdr rest) (prepend-lowered-instructions lowered acc)))))))))))
+                        (loop (cdr rest) (prepend-lowered-instructions lowered acc)))))))))))))
 
 (define (select-instructions-x86 prog)
   (reset-x86-switch-tables!)
@@ -1273,7 +1302,8 @@
          (main-clause (assq '%lir-main (cdr prog))))
     (set-car! *c-tu-weak-fns* (if (and weak-fns-clause (pair? (cdr weak-fns-clause))) (cadr weak-fns-clause) '()))
     (set-car! *c-tu-weak-data* (if (and weak-data-clause (pair? (cdr weak-data-clause))) (cadr weak-data-clause) '()))
-    (if (eq? (car *backend-gc-mode*) 'c-tu)
+    (if (or (eq? (car *backend-gc-mode*) 'c-tu)
+            (lir-program-has-c99-funcs? prog))
         (set-car! *c-tu-globals* (c99-collect-lir-globals prog))
         (set-car! *c-tu-globals* '()))
     (let* ((extra-clauses
