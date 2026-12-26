@@ -154,6 +154,38 @@
   lir-x86-physical-register?
   lir-abstract-reg->x86
   lir-lower-abstract-regs-to-x86
+  lir-program?
+  lir-program-strings
+  lir-program-data
+  lir-program-stackmaps
+  lir-program-functions
+  lir-program-main
+  lir-program-weak-fns
+  lir-program-weak-data
+  lir-program-aliases
+  lir-program-top-asm
+  lir-program-meta-clauses
+  lir-build-meta-clauses
+  lir-make-program
+  lir-func?
+  lir-func-name
+  lir-func-params
+  lir-func-frame-size
+  lir-func-body
+  lir-func-attrs
+  lir-func-lang
+  lir-func-abi
+  lir-func-no-callback?
+  lir-func-c99?
+  lir-make-function
+  lir-func-with-body
+  lir-func-with-frame-and-body
+  lir-main?
+  lir-main-frame-size
+  lir-main-body
+  lir-main-attrs
+  lir-main-with-body
+  lir-main-with-frame-and-body
   lir-verify-no-x86-physical-regs
   L_asm_x86?
   L_asm_aarch64?

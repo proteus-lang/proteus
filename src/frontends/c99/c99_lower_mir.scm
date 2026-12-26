@@ -4526,16 +4526,9 @@
       cfg)))
 
 (define (c99-braun-ssa-transform-fn fn-lir candidate-offsets)
-  (let* ((fn-sym (list-ref fn-lir 1))
-         (params-clause (list-ref fn-lir 2))
-         (frame-clause (list-ref fn-lir 3))
-         (cfg (c99-lir-fn->braun-cfg fn-lir candidate-offsets))
+  (let* ((cfg (c99-lir-fn->braun-cfg fn-lir candidate-offsets))
          (ssa-blocks (braun-cfg->lir cfg)))
-    (list '%lir-function
-          fn-sym
-          params-clause
-          frame-clause
-          (cons 'body ssa-blocks))))
+    (lir-func-with-body fn-lir ssa-blocks)))
 
 
 ;;; -----------------------------------------------------------------------

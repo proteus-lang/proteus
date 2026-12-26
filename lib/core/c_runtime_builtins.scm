@@ -45,7 +45,9 @@
             (:inputs  (((%reg %arg0) "D")))
             (:clobbers ("%rdx" "cc" "memory"))
             (:volatile? #t))
-          (%return %ret))))
+          (%return %ret))
+        '(lang c99)
+        '(abi sysv-abi)))
 
 (define (make-c99-builtin-longjmp-lir)
   (list '%lir-function
@@ -59,7 +61,9 @@
                        ((%reg %arg1) "S")))
             (:clobbers ("%rax" "%rcx" "%rdx" "cc" "memory"))
             (:volatile? #t))
-          (%return %ret))))
+          (%return %ret))
+        '(lang c99)
+        '(abi sysv-abi)))
 
 ;;; Weak libc-independent sanitizer trap: sys_write(2, msg, len) + sys_exit_group(134) + hlt
 (define (make-c99-builtin-san-trap-lir)
@@ -74,4 +78,6 @@
                        ((%reg %arg1) "S")))
             (:clobbers ("%rax" "%rcx" "%rdx" "%r11" "cc" "memory"))
             (:volatile? #t))
-          (%return %ret))))
+          (%return %ret))
+        '(lang c99)
+        '(abi sysv-abi)))

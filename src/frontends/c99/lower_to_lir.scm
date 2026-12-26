@@ -751,7 +751,6 @@
                   (if (and (lower-ctx-needs-san-trap? ctx) (not (memq '__proteus_san_trap fn-names)))
                       (list (make-c99-builtin-san-trap-lir))
                       '()))))
-               (funcs-clause (cons '%lir-functions (append lir-funcs builtin-fns)))
                (main-cold (lower-ctx-cold-insts ctx))
                (main-body (if (null? main-cold)
                               (reverse (lower-ctx-insts ctx))
@@ -772,19 +771,8 @@
                   (if (null? xs)
                       acc
                       (tloop (cdr xs) (append acc (c99-att-asm->intel-asm (car xs) #t))))))
-               (meta-clauses
-                (append
-                 (if (pair? wf-list) (list (list 'weak-fns wf-list)) '())
-                 (append
-                  (if (pair? wd-list) (list (list 'weak-data wd-list)) '())
-                  (append
-                   (if (pair? al-list) (list (list 'aliases al-list)) '())
-                   (if (pair? ta-lines) (list (list 'top-asm ta-lines)) '())))))
-               (base-prog
-                (if (null? data-list)
-                    (list '%lir-program (list 'strings str-list) '(stackmaps ()) funcs-clause main-clause)
-                    (list '%lir-program (list 'strings str-list) (list 'data data-list) '(stackmaps ()) funcs-clause main-clause))))
-          (append base-prog meta-clauses))))))
+               (meta-clauses (lir-build-meta-clauses wf-list wd-list al-list ta-lines)))
+          (lir-make-program str-list data-list '() (append lir-funcs builtin-fns) main-clause meta-clauses))))))
 
 (define (c99-compile-string-to-lir src-text . maybe-opts)
   (let* ((fname (if (and (pair? maybe-opts) (string? (car maybe-opts)))

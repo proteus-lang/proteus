@@ -524,31 +524,19 @@
       form
       (case (car form)
         ((%lir-function)
-         (let* ((lbl (cadr form))
-                (params-clause (assq 'params (cddr form)))
-                (frame-clause (assq 'frame-size (cddr form)))
-                (body-clause (assq 'body (cddr form)))
-                (orig-fs (if (and frame-clause (pair? (cdr frame-clause))) (cadr frame-clause) 0))
-                (orig-body (if body-clause (cdr body-clause) '())))
+         (let* ((orig-fs (lir-func-frame-size form))
+                (orig-body (lir-func-body form)))
            (if (not (%mir-body-needs-mach-lowering? orig-body))
                form
                (let ((res (%mir-lower-body-to-mach orig-body orig-fs)))
-                 (list '%lir-function
-                       lbl
-                       (if params-clause params-clause '(params ()))
-                       (list 'frame-size (cdr res))
-                       (cons 'body (car res)))))))
+                 (lir-func-with-frame-and-body form (cdr res) (car res))))))
         ((%lir-main)
-         (let* ((frame-clause (assq 'frame-size (cdr form)))
-                (body-clause (assq 'body (cdr form)))
-                (orig-fs (if (and frame-clause (pair? (cdr frame-clause))) (cadr frame-clause) 0))
-                (orig-body (if body-clause (cdr body-clause) '())))
+         (let* ((orig-fs (lir-main-frame-size form))
+                (orig-body (lir-main-body form)))
            (if (not (%mir-body-needs-mach-lowering? orig-body))
                form
                (let ((res (%mir-lower-body-to-mach orig-body orig-fs)))
-                 (list '%lir-main
-                       (list 'frame-size (cdr res))
-                       (cons 'body (car res)))))))
+                 (lir-main-with-frame-and-body form (cdr res) (car res))))))
         (else form))))
 
 (define (lower-mir-ssa-to-mach-lir ir)

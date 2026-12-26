@@ -164,57 +164,32 @@
 ;;; -----------------------------------------------------------------------
 
 (define (lower-managed-function fn-decl)
-  (if (and (pair? fn-decl) (eq? (car fn-decl) '%lir-function))
-      (let* ((lbl (cadr fn-decl))
-             (params-clause (caddr fn-decl))
-             (frame-clause (cadddr fn-decl))
-             (body-clause (car (cddddr fn-decl)))
-             (body-insts (cdr body-clause)))
-        (list '%lir-function
-              lbl
-              params-clause
-              frame-clause
-              (cons 'body (lower-managed-inst-list body-insts))))
+  (if (lir-func? fn-decl)
+      (lir-func-with-body fn-decl (lower-managed-inst-list (lir-func-body fn-decl)))
       fn-decl))
 
 (define (lower-managed-main main-decl)
-  (if (and (pair? main-decl) (eq? (car main-decl) '%lir-main))
-      (let* ((frame-clause (cadr main-decl))
-             (body-clause (caddr main-decl))
-             (body-insts (cdr body-clause)))
-        (list '%lir-main
-              frame-clause
-              (cons 'body (lower-managed-inst-list body-insts))))
+  (if (lir-main? main-decl)
+      (lir-main-with-body main-decl (lower-managed-inst-list (lir-main-body main-decl)))
       main-decl))
 
 (define (lower-managed-dialect prog)
   (cond
     ((not (pair? prog)) prog)
-    ((eq? (car prog) '%lir-program)
-     (let* ((strings-clause (assq 'strings (cdr prog)))
-            (data-clause (assq 'data (cdr prog)))
-            (stackmaps-clause (assq 'stackmaps (cdr prog)))
-            (funcs-clause (assq '%lir-functions (cdr prog)))
-            (main-clause (assq '%lir-main (cdr prog)))
-            (new-funcs (if funcs-clause
-                           (cons '%lir-functions (map lower-managed-function (cdr funcs-clause)))
-                           '(%lir-functions)))
-            (new-main (if main-clause (lower-managed-main main-clause) '(%lir-main (frame-size 0) (body)))))
-       (if data-clause
-           (list '%lir-program
-                 (if strings-clause strings-clause '(strings ()))
-                 data-clause
-                 (if stackmaps-clause stackmaps-clause '(stackmaps ()))
-                 new-funcs
-                 new-main)
-           (list '%lir-program
-                 (if strings-clause strings-clause '(strings ()))
-                 (if stackmaps-clause stackmaps-clause '(stackmaps ()))
-                 new-funcs
-                 new-main))))
-    ((eq? (car prog) '%lir-function)
+    ((lir-program? prog)
+     (let* ((strings (lir-program-strings prog))
+            (data (lir-program-data prog))
+            (stackmaps (lir-program-stackmaps prog))
+            (new-funcs (map lower-managed-function (lir-program-functions prog)))
+            (main-clause (lir-program-main prog))
+            (new-main (if main-clause
+                          (lower-managed-main main-clause)
+                          '(%lir-main (frame-size 0) (body))))
+            (meta-clauses (lir-program-meta-clauses prog)))
+       (lir-make-program strings data stackmaps new-funcs new-main meta-clauses)))
+    ((lir-func? prog)
      (lower-managed-function prog))
-    ((eq? (car prog) '%lir-main)
+    ((lir-main? prog)
      (lower-managed-main prog))
     ((list? prog)
      (lower-managed-inst-list prog))

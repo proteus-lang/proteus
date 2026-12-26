@@ -975,11 +975,12 @@
                         (if has-alloca?
                             (%c99-rewrite-sp-to-fp fb)
                             fb))))
-      (list '%lir-function
+      (lir-make-function
             fn-sym
-            (list 'params param-names)
-            (list 'frame-size frame-sz)
-            (cons 'body full-body)))))
+            param-names
+            frame-sz
+            full-body
+            '((lang c99) (abi sysv-abi))))))
 
 
 ;;; -----------------------------------------------------------------------

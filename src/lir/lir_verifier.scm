@@ -1371,6 +1371,37 @@
 ;;; -----------------------------------------------------------------------
 ;;; Function-Level and Program-Level Validation
 ;;; -----------------------------------------------------------------------
+(define (%lir-valid-func-attrs? clauses known-required-tags context-node)
+  (let loop ((cs clauses) (seen-attrs '()))
+    (if (null? cs)
+        #t
+        (let ((c (car cs)))
+          (cond
+            ((not (pair? c))
+             (lir-report-error "Malformed clause in LIR function/main declaration" context-node))
+            ((memq (car c) known-required-tags)
+             (loop (cdr cs) seen-attrs))
+            ((not (memq (car c) '(lang abi no-callback)))
+             (lir-report-error "Unknown clause/attribute in LIR function/main declaration" c))
+            ((memq (car c) seen-attrs)
+             (lir-report-error "Duplicate FuncAttr clause in LIR function/main declaration" c))
+            ((not (and (pair? (cdr c)) (null? (cddr c))))
+             (lir-report-error "FuncAttr clause must have exactly one value" c))
+            ((eq? (car c) 'lang)
+             (if (memq (cadr c) '(scheme c99))
+                 (loop (cdr cs) (cons 'lang seen-attrs))
+                 (lir-report-error "Invalid (lang ...) FuncAttr value (expected scheme or c99)" c)))
+            ((eq? (car c) 'abi)
+             (if (memq (cadr c) '(scheme-fast sysv-abi))
+                 (loop (cdr cs) (cons 'abi seen-attrs))
+                 (lir-report-error "Invalid (abi ...) FuncAttr value (expected scheme-fast or sysv-abi)" c)))
+            ((eq? (car c) 'no-callback)
+             (if (boolean? (cadr c))
+                 (loop (cdr cs) (cons 'no-callback seen-attrs))
+                 (lir-report-error "Invalid (no-callback ...) FuncAttr value (expected boolean)" c)))
+            (else
+             (lir-report-error "Invalid FuncAttr clause" c)))))))
+
 (define (lir-valid-function? fn known-fn-set)
   (cond
     ((not (and (pair? fn) (eq? (car fn) '%lir-function)))
@@ -1393,6 +1424,8 @@
               (lir-report-error "%lir-function frame-size must be a non-negative multiple of 8" fn))
              ((not (and body-clause (list? (cdr body-clause))))
               (lir-report-error "%lir-function must have valid (body <insts>...) clause" fn))
+             ((not (%lir-valid-func-attrs? (cddr fn) '(params frame-size body) fn))
+              #f)
              (else
               (lir-verify-insts-single-pass (cdr body-clause) known-fn-set fn-name)))))))))
 
@@ -1412,6 +1445,8 @@
               (lir-report-error "%lir-main frame-size must be a non-negative multiple of 8" main-clause))
              ((not (and body-clause (list? (cdr body-clause))))
               (lir-report-error "%lir-main must have valid (body <insts>...) clause" main-clause))
+             ((not (%lir-valid-func-attrs? (cdr main-clause) '(frame-size body) main-clause))
+              #f)
              (else
               (lir-verify-insts-single-pass (cdr body-clause) known-fn-set '%lir-main)))))))))
 
@@ -1707,14 +1742,14 @@
 
 (define (validate-lir-general prog)
   (cond
-    ((not (and (pair? prog) (eq? (car prog) '%lir-program)))
+    ((not (lir-program? prog))
      (lir-report-error "Root of LIR AST must be %lir-program" prog))
     (else
      (let* ((strings-clause (assq 'strings (cdr prog)))
             (data-clause (assq 'data (cdr prog)))
             (stackmaps-clause (assq 'stackmaps (cdr prog)))
             (funcs-clause (assq '%lir-functions (cdr prog)))
-            (main-clause (assq '%lir-main (cdr prog))))
+            (main-clause (lir-program-main prog)))
        (cond
          ((not strings-clause)
           (lir-report-error "%lir-program missing (strings ...) clause" prog))
@@ -1727,15 +1762,15 @@
          ((not main-clause)
           (lir-report-error "%lir-program missing (%lir-main ...) clause" prog))
          (else
-          (let* ((funcs (cdr funcs-clause))
+          (let* ((funcs (lir-program-functions prog))
                  (known-fn-set (make-symbol-hash-set (lir-max2 32 (* 2 (length funcs))))))
             ;; Populate known function labels in O(1)
             (let extract ((fs funcs))
               (if (null? fs)
                   #t
                   (begin
-                    (if (and (pair? (car fs)) (pair? (cdar fs)) (symbol? (cadar fs)))
-                        (symbol-hash-set-add! known-fn-set (cadar fs)))
+                    (if (and (lir-func? (car fs)) (symbol? (lir-func-name (car fs))))
+                        (symbol-hash-set-add! known-fn-set (lir-func-name (car fs))))
                     (extract (cdr fs)))))
             (and (verify-lir-safepoint prog)
                  (let f-loop ((fs funcs))

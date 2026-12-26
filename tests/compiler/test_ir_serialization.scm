@@ -586,6 +586,120 @@
                       imp-v2)))
 
 ;;; -----------------------------------------------------------------------
+;;; 7. Polyglot C99 + Scheme LIR Merge & Conflict Resolution (Issue #1268)
+;;; -----------------------------------------------------------------------
+(sbi-print-group "--- Group 7: Polyglot sbi-merge-lir-modules (#1268) ---")
+
+(let* ((c99-fn (lir-make-function
+                'c99_add_global '(x) 16
+                '((%global-addr %tmp0 g_poly_val)
+                  (%load %tmp1 %tmp0 0)
+                  (%mov %ret %arg0)
+                  (%raw-add %ret %tmp1)
+                  (%return %ret))
+                '((lang c99) (abi sysv-abi) (no-callback #t))))
+       (weak-fn (lir-make-function
+                 'poly_hook '() 16
+                 '((%mov %ret 1) (%return %ret))
+                 '((lang c99) (abi sysv-abi))))
+       (strong-fn (lir-make-function
+                   'poly_hook '() 16
+                   '((%mov %ret 9) (%return %ret))
+                   '((lang c99) (abi sysv-abi))))
+       (c99-mod (lir-make-program
+                 '((str_c "c99"))
+                 '((bytes g_poly_val 8 160 0 0 0 0 0 0 0)
+                   (bytes g_weak_val 8 1 0 0 0 0 0 0 0))
+                 '()
+                 (list c99-fn weak-fn)
+                 '(%lir-main (frame-size 16) (body (%mov %ret 0) (%return %ret)))
+                 (lir-build-meta-clauses
+                  '(poly_hook poly_ext_weak)
+                  '(g_weak_val g_ext_weak)
+                  '((poly_alias poly_hook #t))
+                  '(".text"))))
+       (scm-mod (lir-make-program
+                 '((str_s "scm"))
+                 '((bytes g_weak_val 8 7 0 0 0 0 0 0 0))
+                 '()
+                 (list strong-fn)
+                 '(%lir-main
+                    (frame-size 32)
+                    (body
+                      (%mov %arg0 8) ; tagged fixnum 2 (2 << 2)
+                      (%direct-call c99_add_global 0)
+                      (%return %ret)))
+                 (lir-build-meta-clauses
+                  '()
+                  '()
+                  '((poly_alias c99_add_global #f))
+                  '(".data"))))
+       (c99-path (sbi-tmp-path "poly_c99.sbi"))
+       (scm-path (sbi-tmp-path "poly_scm.sbi")))
+  (sbi-write-file c99-path c99-mod 'lir)
+  (sbi-write-file scm-path scm-mod 'lir)
+  (let* ((loaded-c99 (sbi-read-file c99-path))
+         (loaded-scm (sbi-read-file scm-path))
+         (merged (sbi-merge-lir-modules (list loaded-c99 loaded-scm)))
+         (merged-rev (sbi-merge-lir-modules (list loaded-scm loaded-c99)))
+         (m-fns (lir-program-functions merged))
+         (m-c99-fn (car m-fns))
+         (m-hook-fn (cadr m-fns)))
+    (sbi-assert-true "7.1a merged polyglot LIR passes validate-lir"
+                     (validate-lir merged))
+    (sbi-assert-equal "7.1b merged FuncAttr preserved on c99_add_global"
+                      '((lang c99) (abi sysv-abi) (no-callback #t))
+                      (lir-func-attrs m-c99-fn))
+    (sbi-assert-equal "7.1c strong poly_hook overrides weak (forward order)"
+                      '((%mov %ret 9) (%return %ret))
+                      (lir-func-body m-hook-fn))
+    (sbi-assert-equal "7.1d strong poly_hook overrides weak (reverse order)"
+                      '((%mov %ret 9) (%return %ret))
+                      (lir-func-body (car (lir-program-functions merged-rev))))
+    (sbi-assert-equal "7.1e promoted weak symbols removed from weak-fns"
+                      '(poly_ext_weak)
+                      (lir-program-weak-fns merged))
+    (sbi-assert-equal "7.1f promoted weak data removed from weak-data"
+                      '(g_ext_weak)
+                      (lir-program-weak-data merged))
+    (sbi-assert-equal "7.1g strong data overrides weak data (both orders)"
+                      '((bytes g_poly_val 8 160 0 0 0 0 0 0 0)
+                        (bytes g_weak_val 8 7 0 0 0 0 0 0 0))
+                      (lir-program-data merged))
+    (sbi-assert-equal "7.1h strong alias overrides weak alias"
+                      '((poly_alias c99_add_global #f))
+                      (lir-program-aliases merged))
+    (sbi-assert-equal "7.1i top-asm preserved in module order"
+                      '(".text" ".data")
+                      (lir-program-top-asm merged))
+    (sbi-assert-equal "7.1j merged C99+Scheme program runs on LIR VM (40 + 2 = 42)"
+                      42
+                      (eval-lir-program-unboxed merged))))
+
+;; 7.2 Fail-closed conflict errors on incompatible strong data / aliases (CWE-704)
+(let ((strong-d1 (lir-make-program '() '((bytes g_dup 8 1 0 0 0 0 0 0 0)) '() '()
+                                   '(%lir-main (frame-size 0) (body (%return)))))
+      (strong-d2 (lir-make-program '() '((bytes g_dup 8 2 0 0 0 0 0 0 0)) '() '()
+                                   '(%lir-main (frame-size 0) (body (%return)))))
+      (strong-a1 (lir-make-program '() '() '() '()
+                                   '(%lir-main (frame-size 0) (body (%return)))
+                                   '((aliases ((al_dup fn_a #f))))))
+      (strong-a2 (lir-make-program '() '() '() '()
+                                   '(%lir-main (frame-size 0) (body (%return)))
+                                   '((aliases ((al_dup fn_b #f)))))))
+  (sbi-assert-true "7.2a conflicting strong (data ...) fails closed"
+                   (guard (ex (else #t))
+                     (sbi-merge-lir-modules (list strong-d1 strong-d2))
+                     #f))
+  (sbi-assert-true "7.2b conflicting strong aliases fail closed"
+                   (guard (ex (else #t))
+                     (sbi-merge-lir-modules (list strong-a1 strong-a2))
+                     #f))
+  (sbi-assert-equal "7.2c identical strong (data ...) deduplicates cleanly"
+                    '((bytes g_dup 8 1 0 0 0 0 0 0 0))
+                    (lir-program-data (sbi-merge-lir-modules (list strong-d1 strong-d1)))))
+
+;;; -----------------------------------------------------------------------
 ;;; Summary Report
 ;;; -----------------------------------------------------------------------
 (process-exec (list "rm" "-rf" *sbi-tmp-dir*))

@@ -460,6 +460,117 @@
                                        (%mov %r12 %r13)
                                        (%return %rax)))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 10: %lir-program/%func SSOT Accessors, FuncAttr & Preservation (#1268)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 10: SSOT Accessors, FuncAttr & Preservation (#1268) ---\n")
+
+(let* ((fn-default (lir-make-function '.L_scm '(x) 16 '((%return %arg0))))
+       (fn-default-explicit (lir-make-function '.L_scm '(x) 16 '((%return %arg0))
+                                               '((lang scheme) (abi scheme-fast) (no-callback #f))))
+       (fn-c99 (lir-make-function '.L_cadd '(a b) 32 '((%mov %ret %arg0) (%raw-add %ret %arg1) (%return %ret))
+                                  '((lang c99) (abi sysv-abi) (no-callback #t))))
+       (main-c99 '(%lir-main (frame-size 16) (body (%mov %ret 0) (%return %ret))
+                             (lang c99) (abi sysv-abi) (no-callback #t)))
+       (metas (lir-build-meta-clauses '(weak_fn) '(weak_dat) '((alias_fn .L_cadd #f)) '(".globl ext_sym")))
+       (prog-c99 (lir-make-program '((s0 "hi")) '((bytes g_val 8 42 0 0 0 0 0 0 0)) '()
+                                   (list fn-default fn-c99) main-c99 metas))
+       (prog-scm (lir-make-program '() '() (list fn-default)
+                                   '(%lir-main (frame-size 16) (body (%return 0))))))
+  (assert-true "10.1 lir-make-function omits default Scheme FuncAttr"
+               (equal? fn-default fn-default-explicit))
+  (assert-true "10.2 default Scheme func attrs are scheme / scheme-fast / #f"
+               (and (eq? (lir-func-lang fn-default) 'scheme)
+                    (eq? (lir-func-abi fn-default) 'scheme-fast)
+                    (not (lir-func-no-callback? fn-default))
+                    (not (lir-func-c99? fn-default))))
+  (assert-true "10.3 C99 func attrs are c99 / sysv-abi / #t"
+               (and (eq? (lir-func-lang fn-c99) 'c99)
+                    (eq? (lir-func-abi fn-c99) 'sysv-abi)
+                    (lir-func-no-callback? fn-c99)
+                    (lir-func-c99? fn-c99)))
+  (assert-true "10.4 lir-program-* accessors read variable-length C99 program"
+               (and (lir-program? prog-c99)
+                    (equal? (lir-program-strings prog-c99) '((s0 "hi")))
+                    (equal? (lir-program-data prog-c99) '((bytes g_val 8 42 0 0 0 0 0 0 0)))
+                    (equal? (lir-program-weak-fns prog-c99) '(weak_fn))
+                    (equal? (lir-program-weak-data prog-c99) '(weak_dat))
+                    (equal? (lir-program-aliases prog-c99) '((alias_fn .L_cadd #f)))
+                    (equal? (lir-program-top-asm prog-c99) '(".globl ext_sym"))
+                    (= (length (lir-program-functions prog-c99)) 2)
+                    (= (length (lir-program-meta-clauses prog-c99)) 4)))
+  (assert-true "10.5 lir-make-program omits empty (data ...) and meta clauses"
+               (and (= (length prog-scm) 5)
+                    (null? (lir-program-data prog-scm))
+                    (null? (lir-program-meta-clauses prog-scm))))
+  (assert-true "10.6 validate-lir accepts valid FuncAttr on %lir-function and %lir-main"
+               (validate-lir prog-c99))
+  (assert-true "10.7 validate-core-lir accepts valid FuncAttr in L_lir_core"
+               (validate-core-lir prog-c99))
+  (assert-true "10.8 validate-mach-lir accepts valid FuncAttr in L_lir_mach"
+               (validate-mach-lir prog-c99))
+  (assert-false "10.9 reject invalid (lang rust) FuncAttr (CWE-20)"
+                (validate-lir
+                 (lir-make-program '() '()
+                                   (list (lir-make-function '.L_bad '() 0 '((%return)) '((lang rust))))
+                                   '(%lir-main (frame-size 0) (body (%return))))))
+  (assert-false "10.10 reject invalid (abi fastcall) FuncAttr (CWE-20)"
+                (validate-lir
+                 (lir-make-program '() '()
+                                   (list (lir-make-function '.L_bad '() 0 '((%return)) '((abi fastcall))))
+                                   '(%lir-main (frame-size 0) (body (%return))))))
+  (assert-false "10.11 reject non-boolean (no-callback 1) FuncAttr (CWE-20)"
+                (validate-lir
+                 (lir-make-program '() '()
+                                   (list (lir-make-function '.L_bad '() 0 '((%return)) '((no-callback 1))))
+                                   '(%lir-main (frame-size 0) (body (%return))))))
+  (assert-false "10.12 reject duplicate (lang ...) FuncAttr (CWE-20)"
+                (validate-lir
+                 (lir-make-program '() '()
+                                   (list '(%lir-function .L_bad (params ()) (frame-size 0) (body (%return))
+                                                         (lang c99) (lang scheme)))
+                                   '(%lir-main (frame-size 0) (body (%return))))))
+  (assert-false "10.13 reject unknown trailing clause (evil 1) (CWE-20)"
+                (validate-lir
+                 (lir-make-program '() '()
+                                   (list (lir-make-function '.L_bad '() 0 '((%return)) '((evil 1))))
+                                   '(%lir-main (frame-size 0) (body (%return))))))
+  (assert-false "10.14 reject invalid FuncAttr on %lir-main (CWE-20)"
+                (validate-lir
+                 (lir-make-program '() '() '()
+                                   '(%lir-main (frame-size 0) (body (%return)) (lang unknown)))))
+  ;; Preservation across LIR transformation passes
+  (let* ((opt-fn (nanopass-optimize-function-body
+                  (lambda (insts) (cons '(%nop) insts))
+                  fn-c99))
+         (low-prog (lower-managed-dialect prog-c99))
+         (low-c99 (cadr (lir-program-functions low-prog)))
+         (mir-prog (lower-mir-ssa-to-mach-lir
+                    (lir-make-program '() '() '()
+                                      (list (lir-make-function '.L_vreg '(a) 16
+                                                               '((%mov (%reg v0) %arg0) (%return (%reg v0)))
+                                                               '((lang c99) (abi sysv-abi) (no-callback #t))))
+                                      main-c99 metas)))
+         (mir-fn (car (lir-program-functions mir-prog))))
+    (assert-true "10.15 nanopass-optimize-function-body preserves FuncAttr"
+                 (and (eq? (lir-func-lang opt-fn) 'c99)
+                      (eq? (lir-func-abi opt-fn) 'sysv-abi)
+                      (lir-func-no-callback? opt-fn)))
+    (assert-true "10.16 lower-managed-dialect preserves FuncAttr and all MetaClauses"
+                 (and (eq? (lir-func-lang low-c99) 'c99)
+                      (eq? (lir-func-abi low-c99) 'sysv-abi)
+                      (lir-func-no-callback? low-c99)
+                      (equal? (lir-program-weak-fns low-prog) '(weak_fn))
+                      (equal? (lir-program-weak-data low-prog) '(weak_dat))
+                      (equal? (lir-program-aliases low-prog) '((alias_fn .L_cadd #f)))
+                      (equal? (lir-program-top-asm low-prog) '(".globl ext_sym"))))
+    (assert-true "10.17 lower-mir-ssa-to-mach-lir preserves FuncAttr on %lir-function and %lir-main"
+                 (and (eq? (lir-func-lang mir-fn) 'c99)
+                      (eq? (lir-func-abi mir-fn) 'sysv-abi)
+                      (lir-func-no-callback? mir-fn)
+                      (equal? (lir-main-attrs (lir-program-main mir-prog))
+                              '((lang c99) (abi sysv-abi) (no-callback #t)))))))
+
 ;; Reset to standard verifier mode for subsequent suites
 (enable-verifier!)
 (set-verifier-strict! #f)

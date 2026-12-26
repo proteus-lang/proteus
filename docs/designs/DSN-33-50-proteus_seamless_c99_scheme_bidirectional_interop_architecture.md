@@ -21,7 +21,7 @@
   - [[DSN-33-49] CPython 3.12 (C11) コンパイル ＆ 段階的 C11 拡張アーキテクチャ設計書](DSN-33-49-proteus_cpython_c11_compilation_architecture.md)
   - [[DSN-37] Synapse 二面並行処理ランタイム設計書](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
 - **関連 Issue（Phase F0 事前再編成）**:
-  - [Issue #1268 (F0-a: `%lir-program` 正規アクセサ・`%func` 属性・`sbi-merge-lir-modules` 拡張)](../issues/1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)
+  - [Issue #1268 (F0-a: `%lir-program` 正規アクセサ・`%func` 属性・`sbi-merge-lir-modules` 拡張)](../issues/closed/1000-1499/1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)
   - [Issue #1269 (F0-b: LIR・バックエンドの `c99?`/`c-tu` 関数単位ディスパッチ化)](../issues/1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md)
   - [Issue #1270 (F0-c: `mk/sources.mk` C99 フロントエンド 2 層分離)](../issues/1270-polyglot-f0c-split-c99-frontend-sources.md)
 - **【主査・報告】**: Systems Architect (SA) / IT Specialist (PLC) / Software Development (SWD)
@@ -294,7 +294,7 @@ Scheme の例外送出や継続ジャンプが C99 のスタックフレーム�
 
 全面的な Nanopass 再編成は不要であるが、現行コードベースの構造上、混在 LIR 実装前に **以下の 3 点に絞った局所的な事前再編成（Phase F0-a〜F0-c）** を実施する。
 
-1. **F0-a（[Issue #1268](../issues/1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)）: `%lir-program` 正規アクセサ SSOT 化・`%func` 属性導入・`sbi-merge-lir-modules` 拡張**:
+1. **F0-a（[Issue #1268](../issues/closed/1000-1499/1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)）: `%lir-program` 正規アクセサ SSOT 化・`%func` 属性導入・`sbi-merge-lir-modules` 拡張**:
    - 現状、`%lir-program` は Scheme 側が 5 要素 `(strings stackmaps %lir-functions %lir-main)` であるのに対し、C99 側（[lower_to_lir.scm](../../src/frontends/c99/lower_to_lir.scm)）は条件付き `(data ...)` と末尾メタデータ（`weak-fns`, `weak-data`, `aliases`, `top-asm`）を追加する可変長構造であり、`sbi-merge-lir-modules` 等の `(list-ref prog 3)` / `(list-ref prog 4)` のような位置決め打ちアクセスが破綻する。
    - [lir_lang.scm](../../src/lir/lir_lang.scm) に各セクション正規アクセサ群を SSOT 定義し、位置決め打ちを排除する。
    - 各 `%func` へオプション属性として `(lang scheme | c99)` / `(abi scheme-fast | sysv-abi)` / `(no-callback #t | #f)` を付与する（未指定時は既存互換デフォルト＝`make check_scheme_no_diff` 0 差分）。
@@ -355,7 +355,7 @@ Scheme の例外送出や継続ジャンプが C99 のスタックフレーム�
 
 | Phase | テーマ | 主な対象ファイル | 完了条件（Exit Criteria） |
 | :---: | :--- | :--- | :--- |
-| **F0-a** | **%lir-program 正規アクセサ・%func 属性・LIR マージャ拡張**（[#1268](../issues/1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)） | [lir_lang.scm](../../src/lir/lir_lang.scm), [sbi.scm](../../src/core/sbi.scm), [lower_to_lir.scm](../../src/frontends/c99/lower_to_lir.scm), [130_lir.scm](../../src/lir/130_lir.scm) | 位置決め打ち `list-ref` を排除、`%func` に `(lang ...)`/`(abi ...)` を付与、`sbi-merge-lir-modules` が `(data ...)`・C99 メタデータを欠落なく結合。`check_scheme_no_diff` 0 差分 |
+| **F0-a** | **%lir-program 正規アクセサ・%func 属性・LIR マージャ拡張**（[#1268](../issues/closed/1000-1499/1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md)） | [lir_lang.scm](../../src/lir/lir_lang.scm), [sbi.scm](../../src/core/sbi.scm), [lower_to_lir.scm](../../src/frontends/c99/lower_to_lir.scm), [130_lir.scm](../../src/lir/130_lir.scm) | 位置決め打ち `list-ref` を排除、`%func` に `(lang ...)`/`(abi ...)` を付与、`sbi-merge-lir-modules` が `(data ...)`・C99 メタデータを欠落なく結合。`check_scheme_no_diff` 0 差分 |
 | **F0-b** | **`c99?` / `c-tu` 判定の関数単位ディスパッチ化**（[#1269](../issues/1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md)） | `src/lir/133{a,b,c,d,}_*.scm`, [export_abi.scm](../../src/backends/common/export_abi.scm), `src/backends/x86_64/14{0d,0e,3,3c}_*.scm`, [160_backend_c.scm](../../src/backends/c/160_backend_c.scm), [170_backend_wasm.scm](../../src/backends/wasm/170_backend_wasm.scm) | 関数ループ境界での動的モード切替により混在 LIR で誤適用ゼロ。`check_scheme_no_diff` 0 差分・`./bootstrap.sh` 不動点一致 |
 | **F0-c** | **`mk/sources.mk` C99 フロントエンド 2 層分離**（[#1270](../issues/1270-polyglot-f0c-split-c99-frontend-sources.md)） | [sources.mk](../../mk/sources.mk), [build.mk](../../mk/build.mk), [c_driver_module_header.scm](../../src/core/c_driver_module_header.scm), [module_header.scm](../../src/core/module_header.scm) | `C99_PARSE_SEMA_SOURCES` と `C99_LOWER_SOURCES` に分離し、ヘッダ解析層の単独利用が可能。`proteus-cc`・`proteus-cc.wasm`・`proteus-compiler.wasm` 回帰ゼロ |
 | **F1** | **Scheme → C99 低レベル FFI 解放 ＆ 統合ビルド** | `src/frontends/scheme/{030_desugar,040_analysis,070_anf,110_closure_convert}.scm`, [124_lir_call_abi.scm](../../src/lir/124_lir_call_abi.scm), [driver.scm](../../src/driver/driver.scm), [170_backend_wasm.scm](../../src/backends/wasm/170_backend_wasm.scm) | `(define-foreign ...)` と `%call-foreign` 透過、`proteus build app.scm kernel.c` 混在ビルド（Native ELF64 + Wasm32）で整数・浮動小数点・文字列・`bytevector` スライスが動作 |

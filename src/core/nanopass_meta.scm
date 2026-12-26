@@ -2212,34 +2212,41 @@
               next
               (loop next (- iterations 1)))))))
 
-;;; Optimize body instructions inside %lir-function
+;;; Optimize body instructions inside %lir-function (preserves trailing FuncAttr clauses)
 (define (nanopass-optimize-function-body opt-proc f)
-  (if (and (pair? f) (eq? (car f) '%lir-function))
-      (let* ((lbl (cadr f))
-             (params (caddr f))
-             (frame-size (cadddr f))
-             (body-clause (car (cddddr f)))
+  (if (and (pair? f) (eq? (car f) '%lir-function) (pair? (cdr f)))
+      (let* ((body-clause (assq 'body (cddr f)))
              (insts (if (and (pair? body-clause) (eq? (car body-clause) 'body))
                         (cdr body-clause)
                         '()))
              (opt-insts (opt-proc insts)))
-        (if (eq? opt-insts insts)
+        (if (or (not (pair? body-clause)) (eq? opt-insts insts))
             f
-            (list '%lir-function lbl params frame-size (cons 'body opt-insts))))
+            (cons '%lir-function
+                  (cons (cadr f)
+                        (map (lambda (cl)
+                               (if (and (pair? cl) (eq? (car cl) 'body))
+                                   (cons 'body opt-insts)
+                                   cl))
+                             (cddr f))))))
       f))
 
-;;; Optimize body instructions inside %lir-main
+;;; Optimize body instructions inside %lir-main (preserves trailing FuncAttr clauses)
 (define (nanopass-optimize-main-body opt-proc m)
   (if (and (pair? m) (eq? (car m) '%lir-main))
-      (let* ((frame-size (cadr m))
-             (body-clause (caddr m))
+      (let* ((body-clause (assq 'body (cdr m)))
              (insts (if (and (pair? body-clause) (eq? (car body-clause) 'body))
                         (cdr body-clause)
                         '()))
              (opt-insts (opt-proc insts)))
-        (if (eq? opt-insts insts)
+        (if (or (not (pair? body-clause)) (eq? opt-insts insts))
             m
-            (list '%lir-main frame-size (cons 'body opt-insts))))
+            (cons '%lir-main
+                  (map (lambda (cl)
+                         (if (and (pair? cl) (eq? (car cl) 'body))
+                             (cons 'body opt-insts)
+                             cl))
+                       (cdr m)))))
       m))
 
 ;;; Optimize body instructions inside %asm-function (DSN-33-01 Task 5.3 / Issue #814)
