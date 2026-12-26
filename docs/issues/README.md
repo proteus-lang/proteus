@@ -10,6 +10,10 @@
 | **1262** | CPython 3.13 コンパイル対応（標準 GIL ビルド・`mimalloc` 内蔵アロケータ・実験的 Free-Threaded `--disable-gil` ビルド） | Feature | New | [1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md](1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) |
 | **1263** | CPython 3.14 コンパイル対応（公式 Free-Threaded PEP 779・C11 公開ヘッダ・Tail-Calling インタプリタ `musttail` 評価） | Feature | New | [1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md](1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) |
 | **1264** | CPython 3.15 コンパイル対応（Free-Threaded `mimalloc` Raw 必須化・`abi3t` 安定 ABI・実験的トレース JIT ビルド検証） | Feature | New | [1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md](1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md) |
+| **1268** | Polyglot Interop Phase F0-a: `%lir-program` 正規アクセサ SSOT 化・`%func` 言語/ABI 属性導入および `sbi-merge-lir-modules` 拡張 | Feature | New | [1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md](1268-polyglot-f0a-lir-program-accessors-func-attrs-and-merger.md) |
+| **1269** | Polyglot Interop Phase F0-b: LIR 最適化・バックエンドにおける `c99?`/`c-tu` 判定の関数単位ディスパッチ化 | Feature | New | [1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md](1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md) |
+| **1270** | Polyglot Interop Phase F0-c: `mk/sources.mk` の C99 フロントエンド 2 層分離（解析・型層 vs LIR 降格層） | Feature | New | [1270-polyglot-f0c-split-c99-frontend-sources.md](1270-polyglot-f0c-split-c99-frontend-sources.md) |
+| **1271** | Playground Scheme の「R7RS 公式フルテスト (`r7rs_tests.scm` / VM)」で発生する 19 件の FAIL の修正 | Bug | New | [1271-fix-playground-r7rs-full-vm-test-failures.md](1271-fix-playground-r7rs-full-vm-test-failures.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 

@@ -11,6 +11,7 @@
   - [[MNG-01] 文書管理・ドキュメント台帳](../processes/MNG-01-document_ledger.md)
   - [[DSN-33] Proteus ネイティブ AOT コンパイラ包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
   - [[DSN-33-13] 型付き機械語 LIR・2層 Dialect・ABI ＆ 多重ターゲットバックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
+  - [[DSN-33-50] C99 ↔ Scheme シームレス双方向連携（Unified Polyglot Interop）アーキテクチャ設計書](DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)
   - [[DSN-33-22] 言語ワークベンチ・PEG・Direct Cogen 設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [[DSN-33-31] Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
   - [[DSN-33-45] 内蔵 SAST / DAST ＆ ハードニング C99 アーキテクチャ設計書](DSN-33-45-proteus_embedded_sast_dast_and_hardened_c99_architecture.md)

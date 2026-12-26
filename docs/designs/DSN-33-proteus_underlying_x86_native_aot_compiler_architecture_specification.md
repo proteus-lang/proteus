@@ -8,6 +8,7 @@
     - [[DSN-33-12] Proteus 階層型パス融合（Pipeline / Pass / Nanopass / Picopass）＆ DAG 最適化基盤設計書](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md) *(旧 DSN-33-01)*
     - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重ターゲットバックエンド（x86-64 / AArch64 / Portable C / ELF リンカ）アーキテクチャ設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) *(旧 DSN-33-08)*
     - [[DSN-33-14] Proteus 外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場アーキテクチャ設計書](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
+    - [[DSN-33-50] Proteus C99 ↔ Scheme シームレス双方向連携（Unified Polyglot Interop）アーキテクチャ設計書](DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)
   - **【20番台: 特殊化・JIT・言語ワークベンチ（Meta-Compilation & Specialization）】**
     - [[DSN-33-21] Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) *(旧 DSN-33-03)*
     - [[DSN-33-22] Proteus 言語ワークベンチ（Language Workbench）: ゲスト言語オブジェクトモデル・PEG構文解析フロントエンド・Direct Cogen コンパイラ自動生成 ＆ デバッグ透過性アーキテクチャ設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md) *(旧 DSN-33-04)*
@@ -160,6 +161,7 @@ flowchart TB
 | **10** | **[DSN-33-12](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)** | 4階層パス、変換 (`pico`)・解析 (`femto`)・検査 (`atto`) の責務分離、融合・2次元 DAG |
 | **10** | **[DSN-33-13](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)** | Core/Managed LIR 分離、`define-value-repr`、SysV/AAPCS64 ABI、Braun SSA、x86-64/AArch64/C/ELF バックエンド |
 | **10** | **[DSN-33-14](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)** | `(define-export ...)` C ABI、`--target=c-lib` / `shared`、ホスト非干渉 `proteus_ctx_t`、2 段階 Wasm32 輸出 |
+| **10** | **[DSN-33-50](DSN-33-50-proteus_seamless_c99_scheme_bidirectional_interop_architecture.md)** | C99 ↔ Scheme 双方向連携（`(import-c ...)` ヘッダ自動解析、統一 LIR 結合、`proteus_handle_t` GC 安全再入、Wasm32 融合） |
 | **20** | **[DSN-33-21](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)** | `<stage-dict>` (`Now`/`Later`)、4値 BTA 束、PSDS、`stage-poly-lower`、`.rodata` 凍結 |
 | **20** | **[DSN-33-22](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)** | ゲストオブジェクトモデル、PEG 構文解析、`FrameDescriptor`、Direct Cogen CLI 合成、DWARF 透過性 |
 | **20** | **[DSN-33-23](DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)** | 限定継続トレース記録、ガード除去・仮想化、W^X メモリ保護、Deopt トランポリン |
