@@ -298,11 +298,11 @@
                   (ret))))
 
 (assert-equal "Issue #991: movsxd+mov coalescing & movsxd+test shrink"
-              '((%raw-asm "    movsxd rbx, eax") (%raw-asm "    movsxd rdx, eax") (test eax eax) (ret))
+              '((movsxd rbx eax) (movsxd rdx eax) (test eax eax) (ret))
               (optimize-x86-peephole-insts
-                '((%raw-asm "    movsxd rcx, eax")
+                '((movsxd rcx eax)
                   (mov rbx rcx)
-                  (%raw-asm "    movsxd rdx, eax")
+                  (movsxd rdx eax)
                   (test rdx rdx)
                   (ret))))
 

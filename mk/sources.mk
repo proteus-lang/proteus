@@ -194,7 +194,8 @@ BACKEND_X86_CODEGEN_PASSES = src/backends/common/backend_lang.scm \
                              src/backends/x86_64/141_backend_x86_gc.scm \
                              src/backends/x86_64/142_backend_x86_freestanding.scm
 
-BACKEND_X86_PEEPHOLE_PASSES = src/backends/x86_64/143a_x86_peephole_rules.scm \
+BACKEND_X86_PEEPHOLE_PASSES = src/backends/x86_64/143d_x86_cfg_liveness.scm \
+                              src/backends/x86_64/143a_x86_peephole_rules.scm \
                               src/backends/x86_64/143b_x86_peephole_cf.scm \
                               src/backends/x86_64/143c_x86_peephole_reg_mem.scm \
                               src/backends/x86_64/143_backend_x86_peephole.scm

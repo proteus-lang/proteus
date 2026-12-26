@@ -548,12 +548,19 @@
     (else #f)))
 
 (define (x86-sw-inst-uses-any-canon? inst canon-regs)
-  (let check ((rs canon-regs))
-    (and (pair? rs)
-         (or (x86-sw-tree-mentions? inst (car rs))
-             (and (pair? inst) (eq? (car inst) '%raw-asm) (string? (cadr inst))
-                  (x86-raw-asm-mentions-reg? (cadr inst) (car rs)))
-             (check (cdr rs))))))
+  (if (and (pair? inst) (memq (car inst) '(jmp-jt jmp-ind call-ind ud2)))
+      (let* ((sem (x86-inst-semantics inst))
+             (rw (bitwise-ior (vector-ref sem 0) (vector-ref sem 1))))
+        (let check-s ((rs canon-regs))
+          (and (pair? rs)
+               (or (not (= (bitwise-and rw (x86-cfg-reg->mask (car rs))) 0))
+                   (check-s (cdr rs))))))
+      (let check ((rs canon-regs))
+        (and (pair? rs)
+             (or (x86-sw-tree-mentions? inst (car rs))
+                 (and (pair? inst) (eq? (car inst) '%raw-asm) (string? (cadr inst))
+                      (x86-raw-asm-mentions-reg? (cadr inst) (car rs)))
+                 (check (cdr rs)))))))
 
 (define (x86-sw-inst-mentions-rsp? inst)
   (or (x86-sw-inst-uses-any-canon? inst '(rsp))
@@ -1340,85 +1347,96 @@
   (if (and (eq? (car *backend-gc-mode*) 'c-tu)
            (x86-c-tu-insts-over-limit? insts 800))
       (x86-align-hot-labels-insts insts)
-  (x86-align-hot-labels-insts
-   (x86-strip-dead-internal-labels-insts
-    (x86-invert-simple-loops-insts
-     (x86-fold-copy-test-jcc-insts
-      (x86-coalesce-xmm-moves-insts
-       (x86-elim-u64-f64-sign-check-insts
-        (x86-fold-shift-or-chain-insts
-         (x86-fold-rotate64-insts
-          (x86-elim-dup-addr-after-test-insts
-           (x86-fold-indexed-byte-test-insts
-            (x86-elim-dup-cmp-after-jcc-insts
-             (x86-fold-lea-disp-uses-insts
-          (x86-coalesce-mov-lea-insts
-           (x86-fold-shift-copy-alu-insts
-            (x86-elim-short-mov-relay-insts
-             (x86-cache-local-dup-load-insts
-              (x86-sink-mov-past-cmp-jcc-insts
-               (x86-tail-dup-epilogue-insts
-                (x86-fold-load-copy-test-insts
-                (x86-strip-unused-callee-saved-insts
-                 (x86-elim-mov-chain-and-zext-insts
-                  (x86-sink-cold-rsp-stores-insts
-                  (x86-forward-rsp-spills-insts
-                   (x86-fold-addr-and-cmp-insts
+      (x86-align-hot-labels-insts
+       (x86-strip-dead-internal-labels-insts
+        (x86-invert-simple-loops-insts
+         (x86-fold-copy-test-jcc-insts
+          (x86-coalesce-xmm-moves-insts
+           (x86-elim-u64-f64-sign-check-insts
+            (x86-fold-shift-or-chain-insts
+             (x86-fold-rotate64-insts
+              (x86-fold-lea-disp-uses-insts
                (x86-coalesce-mov-lea-insts
-               (x86-fold-shl-add-to-lea-insts
-                (x86-elim-dead-ext-before-store-insts
-                (x86-elim-mov-chain-and-zext-insts
-                (x86-elim-switch-cmp-copy-insts
-                (x86-fuse-jcc-dead-insts
-              (x86-elim-dead-ext-before-store-insts
-               (x86-fold-addr-and-cmp-insts
-                (x86-elim-redundant-movsxd-insts
-                (x86-forward-rsp-spills-insts
-                (x86-coalesce-xmm-moves-insts
-                 (x86-forward-imm-cs-copies-insts
-                 (x86-shrink-wrap-fast-subgraph-insts
-                  (x86-strip-dead-internal-labels-insts
-                   (x86-outline-cold-calls-insts
-                    (x86-strip-dead-internal-labels-insts
-                     (x86-thread-short-tail-dispatch-insts
-               (x86-thread-switch-dispatch-insts
-                (x86-elim-masked-switch-bounds-insts
-                 (x86-shrink-wrap-fast-region-insts
-                  (x86-shrink-wrap-early-ret-insts
-                  (x86-strip-unused-align-push-insts
-                   (x86-tco-no-frame-insts
+                (x86-fold-shift-copy-alu-insts
+                 (x86-sink-mov-past-cmp-jcc-insts
+                  (x86-tail-dup-epilogue-insts
+                   (x86-fold-load-copy-test-insts
                     (x86-strip-unused-callee-saved-insts
-                    (x86-demote-leaf-callee-saved-insts
-                     (x86-forward-imm-cs-copies-insts
-                      (x86-elim-callee-saved-copies-insts
-                     (x86-tco-no-frame-insts
-                     (x86-fuse-bitfield-shift-insts
-                      (x86-thread-known-zero-jcc-insts
-                       (x86-fold-const-test-insts
-                        (x86-strength-reduce-udiv-const-insts
-                         (x86-coalesce-3op-alu-insts
-                          (x86-thread-jumps-insts
-                           (x86-thread-const-cond-jumps-insts
-                            (x86-shrink-ext-tests-and-setcc-insts
-                           (x86-fuse-jcc-dead-insts
-                            (x86-fold-bool-diamonds-insts
-                             (x86-coalesce-postinc-and-lea-insts
-                              (x86-thread-jumps-insts
-                               (x86-strip-dead-internal-labels-insts
-                                (x86-thread-const-cond-jumps-insts insts))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                     (x86-elim-mov-chain-and-zext-insts
+                      (x86-forward-rsp-spills-insts
+                       (x86-fold-addr-and-cmp-insts
+                        (x86-fold-shl-add-to-lea-insts
+                         (x86-elim-switch-cmp-copy-insts
+                          (x86-fuse-jcc-dead-insts
+                           (x86-elim-redundant-movsxd-insts
+                            (x86-strip-dead-internal-labels-insts
+                             (x86-outline-cold-calls-insts
+                              (x86-thread-short-tail-dispatch-insts
+                               (x86-thread-switch-dispatch-insts
+                                (x86-elim-masked-switch-bounds-insts
+                                 (x86-shrink-wrap-fast-region-insts
+                                  (x86-shrink-wrap-early-ret-insts
+                                   (x86-strip-unused-align-push-insts
+                                    (x86-tco-no-frame-insts
+                                     (x86-demote-leaf-callee-saved-insts
+                                      (x86-forward-imm-cs-copies-insts
+                                       (x86-elim-callee-saved-copies-insts
+                                        (x86-fuse-bitfield-shift-insts
+                                         (x86-thread-known-zero-jcc-insts
+                                          (x86-fold-const-test-insts
+                                           (x86-strength-reduce-udiv-const-insts
+                                            (x86-coalesce-3op-alu-insts
+                                             (x86-thread-jumps-insts
+                                              (x86-thread-const-cond-jumps-insts
+                                               (x86-shrink-ext-tests-and-setcc-insts
+                                                (x86-fold-bool-diamonds-insts
+                                                 (x86-coalesce-postinc-and-lea-insts
+                                                  (x86-strip-dead-internal-labels-insts
+                                                   (x86-thread-const-cond-jumps-insts insts))))))))))))))))))))))))))))))))))))))))))))))))
 
 ;;; Transparent backwards-compatible wrappers
 (define (x86-post-cleanup-outline-insts insts)
   (if (and (eq? (car *backend-gc-mode*) 'c-tu)
            (not (x86-c-tu-insts-over-limit? insts 800)))
-      (x86-elim-short-mov-relay-insts
-       (x86-strip-dead-internal-labels-insts
-        (x86-outline-cold-calls-extra-insts
-         (x86-strip-dead-internal-labels-insts insts))))
+      (x86-strip-dead-internal-labels-insts
+       (x86-outline-cold-calls-extra-insts
+        (x86-strip-dead-internal-labels-insts insts)))
       insts))
 
+(define (x86-compact-movsxd-insts insts)
+  (let loop ((xs insts) (acc '()) (changed? #f))
+    (if (null? xs)
+        (if changed? (reverse acc) insts)
+        (let ((i0 (car xs)) (r0 (cdr xs)))
+          (cond
+            ((and (pair? i0) (eq? (car i0) 'movsxd) (= (length i0) 3)
+                  (x86-asm-reg64? (cadr i0)) (x86-asm-reg32? (caddr i0))
+                  (pair? r0) (pair? (car r0)))
+             (let ((i1 (car r0)) (rest (cdr r0))
+                   (rd (cadr i0)) (src32 (caddr i0)))
+               (cond
+                 ((and (eq? (car i1) 'mov) (= (length i1) 3)
+                       (x86-asm-reg64? (cadr i1)) (x86-asm-reg64? (caddr i1))
+                       (eq? (x86-asm-reg->sym (caddr i1)) rd)
+                       (not (eq? (x86-asm-reg-canon64 (caddr i1)) (x86-asm-reg-canon64 (cadr i1))))
+                       (not (eq? (x86-asm-reg-canon64 (cadr i1)) 'rsp))
+                       (x86-asm-reg-dead-next? (x86-asm-reg-canon64 (caddr i1)) rest))
+                  (loop rest (cons (list 'movsxd (x86-asm-reg->sym (cadr i1)) src32) acc) #t))
+                 ((and (eq? (car i1) 'test) (= (length i1) 3)
+                       (equal? (cadr i1) (caddr i1))
+                       (x86-asm-reg64? (cadr i1))
+                       (eq? (x86-asm-reg->sym (cadr i1)) rd)
+                       (or (x86-asm-reg-dead-next? (x86-asm-reg-canon64 (cadr i1)) rest)
+                           (x86-legacy-reg32? src32)))
+                  (if (x86-asm-reg-dead-next? (x86-asm-reg-canon64 (cadr i1)) rest)
+                      (loop rest (cons (list 'test src32 src32) acc) #t)
+                      (loop rest (cons (list 'test src32 src32) (cons i0 acc)) #t)))
+                 (else (loop r0 (cons i0 acc) changed?)))))
+            (else (loop r0 (cons i0 acc) changed?)))))))
+
 (define (optimize-x86-peephole-insts insts)
-  (let* ((p1 (x86-peephole-compact-pass (x86-peephole-pass insts)))
+  (let* ((p0 (x86-compact-movsxd-insts insts))
+         (p1 (x86-peephole-compact-pass (x86-peephole-pass p0)))
          (p2 (x86-transform-inst-lists p1 x86-post-peephole-insts)))
     (if (or (eq? p1 p2) (equal? p1 p2))
         p1
@@ -1479,3 +1497,38 @@
   'rule-x86-lea-add-preserve-flags 'x86 2 '(zf sf of cf)
   '((lea r0 r0 r1))
   '((lea r0 r1 r0)))
+
+(register-peephole-verif-rule!
+  'rule-x86-mov-self-noop 'x86 1 '(zf sf of cf)
+  '((mov r0 r0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-xor-self-zero-flags 'x86 1 '(zf sf of cf)
+  '((xor r0 r0))
+  '((xor r0 r0)))
+
+(register-peephole-verif-rule!
+  'rule-x86-sub-self-zero-no-cf 'x86 1 '(zf sf of)
+  '((sub r0 r0))
+  '((xor r0 r0)))
+
+(register-peephole-verif-rule!
+  'rule-x86-add-zero-noop-no-flags 'x86 1 '()
+  '((add r0 0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-or-zero-noop-no-flags 'x86 1 '()
+  '((or r0 0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-and-self-to-test 'x86 1 '(zf sf of cf)
+  '((and r0 r0))
+  '((test r0 r0)))
+
+(register-peephole-verif-rule!
+  'rule-x86-redundant-movzx-elim 'x86 1 '(zf sf of cf)
+  '((movzx-half r0 r0) (movzx-half r0 r0))
+  '((movzx-half r0 r0)))

@@ -19,13 +19,19 @@
     r8  r9  r10 r11 r12 r13 r14 r15
     eax ebx ecx edx esi edi ebp esp
     r8d r9d r10d r11d r12d r13d r14d r15d
+    ax  bx  cx  dx  si  di  bp  sp
+    r8w r9w r10w r11w r12w r13w r14w r15w
     al  bl  cl  dl  sil dil bpl spl
     r8b r9b r10b r11b r12b r13b r14b r15b
+    xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7
+    xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15
     (%reg var))
   (Memory (mem)
     (%disp disp reg)
     (%index reg reg scale disp)
-    (%mem reg disp))
+    (%mem reg disp)
+    (%mem-typed x opnd offset)
+    (%rip-rel lbl))
   (Operand (opnd)
     reg
     mem
@@ -38,7 +44,20 @@
     (%align align)
     (%raw-asm str)
     (mov opnd1 opnd2)
+    (mov-sized x opnd1 opnd2)
     (movzx opnd1 opnd2)
+    (movzx-sized x opnd1 opnd2)
+    (movsx x opnd1 opnd2)
+    (movsxd opnd1 opnd2)
+    (movsd opnd1 opnd2)
+    (movss opnd1 opnd2)
+    (addsd opnd1 opnd2)
+    (subsd opnd1 opnd2)
+    (mulsd opnd1 opnd2)
+    (divsd opnd1 opnd2)
+    (ucomisd opnd1 opnd2)
+    (cvtsi2sd opnd1 opnd2)
+    (cvttsd2si opnd1 opnd2)
     (lea opnd1 opnd2)
     (add opnd1 opnd2)
     (sub opnd1 opnd2)
@@ -55,9 +74,13 @@
     (test opnd1 opnd2)
     (set cc opnd)
     (jmp lbl)
+    (jmp-jt reg lbl x)
+    (jmp-ind opnd)
     (jcc cc lbl)
     (call opnd)
+    (call-ind opnd)
     (ret)
+    (ud2)
     (push opnd)
     (pop opnd)
     (cqo)

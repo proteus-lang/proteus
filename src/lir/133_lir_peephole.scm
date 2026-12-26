@@ -1725,7 +1725,8 @@
                                    b6
                                    (lir-coalesce-and-eliminate-dead-regs
                                     (if d-ext? b6 (lir-fold-redundant-extensions b6)))))
-                           (b8 (if (and c99? (not d-co?)) (%lir-strip-unused-callee-saves b7) b7)))
+                           (b7e (if (and c99? (not d-ext?)) (lir-elim-dead-ext-before-store b7) b7))
+                           (b8 (if (and c99? (not d-co?)) (%lir-strip-unused-callee-saves b7e) b7e)))
                       (if (and c99? (not d-dse?)) (lir-compact-stack-slots b8) b8))))
          (new-clauses (%lir-map-keep-eq (lambda (c) (%lir-transform-fn-body c body-fn)) (cdr ir))))
     (if (and (eq? new-clauses (cdr ir))

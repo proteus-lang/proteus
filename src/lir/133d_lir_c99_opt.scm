@@ -2459,3 +2459,70 @@
 
 (define (lir-dedup-immutable-slot-copies-in-ir ir)
   (%lir-transform-ir-bodies ir lir-dedup-immutable-slot-copies #f))
+
+;; -----------------------------------------------------------------------
+;; Dead Sign/Zero-Extension Elimination Before Narrow Typed Store (Issue #1279)
+;; Migrated from 143c x86-elim-dead-ext-before-store-insts into typed LIR.
+;; Strictly C99-gated at the call site so Scheme codegen stays invariant.
+;; -----------------------------------------------------------------------
+
+(define (lir-edebs-ty-width ty)
+  (case ty
+    ((i8 u8) 8)
+    ((i16 u16) 16)
+    ((i32 u32) 32)
+    (else #f)))
+
+(define (lir-edebs-only-narrow-store? rest dst ext-w src)
+  (let scan ((xs rest) (saw-store? #f) (steps 0))
+    (cond
+      ((or (null? xs) (>= steps 16)) #f)
+      (else
+       (let ((i0 (car xs)))
+         (cond
+           ((not (pair? i0)) #f)
+           ((eq? (car i0) '%loc) (scan (cdr xs) saw-store? steps))
+           ((and (eq? (car i0) '%store-typed) (= (length i0) 5)
+                 (equal? (list-ref i0 4) dst)
+                 (not (equal? (caddr i0) dst))
+                 (not (equal? (cadddr i0) dst)))
+            (let ((sw (lir-edebs-ty-width (cadr i0))))
+              (and sw (<= sw ext-w)
+                   (scan (cdr xs) #t (+ steps 1)))))
+           ((and saw-store? (memq (car i0) '(%mov %load %load-typed))
+                 (>= (length i0) 3)
+                 (equal? (if (eq? (car i0) '%load-typed) (caddr i0) (cadr i0)) dst)
+                 (not (equal? (if (eq? (car i0) '%load-typed) (cadddr i0) (caddr i0)) dst)))
+            #t)
+           ((and saw-store? (memq (car i0) '(%return)))
+            (not (and (= (length i0) 2) (equal? (cadr i0) dst))))
+           ((memq (car i0) '(%label %jump %direct-jump %branch %branch-if %call %call-indirect %return %raise %asm-inline))
+            #f)
+           ((lir-dse-tree-contains-sym? i0 dst) #f)
+           ((and (not (equal? src dst))
+                 (lir-inst-defines-reg? i0 src))
+            #f)
+           (else (scan (cdr xs) saw-store? (+ steps 1)))))))))
+
+(define (lir-elim-dead-ext-before-store body)
+  (if (or (null? body) (lir-body-scheme-lir? body))
+      body
+      (let loop ((xs body) (acc '()) (changed? #f))
+        (if (null? xs)
+            (if changed? (reverse acc) body)
+            (let ((i0 (car xs)) (r0 (cdr xs)))
+              (if (and (pair? i0)
+                       (memq (car i0) '(%sext %zext))
+                       (= (length i0) 4)
+                       (symbol? (caddr i0))
+                       (symbol? (cadddr i0)))
+                  (let* ((ew (lir-edebs-ty-width (cadr i0)))
+                         (dst (caddr i0))
+                         (src (cadddr i0)))
+                    (if (and ew (lir-edebs-only-narrow-store? r0 dst ew src))
+                        (let ((cur-acc (if changed? acc (%lir-copy-prefix body xs))))
+                          (if (eq? dst src)
+                              (loop r0 cur-acc #t)
+                              (loop r0 (cons (list '%mov dst src) cur-acc) #t)))
+                        (loop r0 (if changed? (cons i0 acc) acc) changed?)))
+                  (loop r0 (if changed? (cons i0 acc) acc) changed?)))))))

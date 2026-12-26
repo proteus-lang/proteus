@@ -237,7 +237,7 @@
     (assert-true "hoisted_fn shifts %load -16 by +40 to disp 24"
                  (and (member '(mov rdx (%disp 24 rsp)) hb) #t))
     (assert-true "hoisted_fn shifts %load-typed +8 by +40 to [rsp + 48]"
-                 (and (member '(%raw-asm "    movsxd rcx, dword ptr [rsp + 48]") hb) #t))
+                 (and (member '(movsxd rcx (%mem-typed dword rsp 48)) hb) #t))
     (assert-true "hoisted_fn lowers %mov %rsi %rsp to (lea rsi (%disp 40 rsp))"
                  (and (member '(lea rsi (%disp 40 rsp)) hb) #t))
     (assert-true "peephole folds (lea rsi (%disp 40 rsp)) + (add rsi (%imm -16)) to disp 24"
