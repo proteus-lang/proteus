@@ -143,5 +143,21 @@
       "defaultFuel": 100000,
       "cliCommands": "make wasm-cc\n./bin/proteus-cc --target=vm hello.c\n./bin/proteus-cc --target=c hello.c"
     }
-  ]
+  ],
+  "r7rsSamples": {
+    "aot": {
+      "path": "playground-assets/r7rs_aot_sample.scm",
+      "bytes": 15070,
+      "sha256": "9c188662b52abf9c9101175631c3249719356697b6e9c534cac4c74d5cc2a0b3",
+      "sections": 7,
+      "defaultFuel": 200000
+    },
+    "full": {
+      "path": "playground-assets/r7rs_full_sample.scm",
+      "bytes": 68699,
+      "sha256": "1ac382ebee455127f92cb7884638d6acf6508c6f48d4f7d3f435912b181bbfb2",
+      "sections": 19,
+      "defaultFuel": 2000000
+    }
+  }
 }

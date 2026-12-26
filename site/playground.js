@@ -368,6 +368,8 @@ const I18N = {
     compileExecTimedOut: (sz, ms) => `Wasm 生成完了 (${sz}) — 生成 Wasm の自動実行は ${ms} ms で停止しました（WAT タブで確認・.wasm を保存できます）。`,
     compileRuntimeErrNote: "Wasm 生成は完了しましたが、生成 Wasm の自動実行でエラーが発生しました（WAT / 保存は利用可能）。",
     loopFuelNote: "Fuel は VM 実行時のみ有効",
+    loadingSample: "サンプル読込中...",
+    sampleLoadErr: (detail) => `サンプルの読み込みに失敗しました: ${detail}`,
     readOnlyPill: "参照のみ",
     readOnlyBanner: "事前コンパイル済み 0-import Wasm ライブラリです。下の入力値で実行できます。",
     rawInputRules: "引数 (status latency port is_external)",
@@ -488,6 +490,8 @@ const I18N = {
         { id: "guard", label: "例外・多値", cat: "lang" },
         { id: "vm-json-regex", label: "JSON・正規表現 (VM)", cat: "lang" },
         { id: "vm-srfi-pure", label: "SRFI データ・書式・乱数 (VM)", cat: "lang" },
+        { id: "r7rs-aot", label: "R7RS 準拠テスト (VM + Wasm 生成)", cat: "lang" },
+        { id: "r7rs-full", label: "R7RS 公式フルテスト (r7rs_tests.scm / VM)", cat: "lang" },
         { id: "loop-fuel", label: "無限ループ (Fuel)", cat: "sandbox" },
         { id: "loop-timeout", label: "無限ループ (Timeout)", cat: "sandbox" },
       ],
@@ -638,6 +642,8 @@ const I18N = {
     compileExecTimedOut: (sz, ms) => `Wasm compiled (${sz}) — auto-execution stopped after ${ms} ms (inspect WAT or download .wasm).`,
     compileRuntimeErrNote: "Wasm compiled, but auto-execution failed (WAT / download remain available).",
     loopFuelNote: "Fuel applies to VM runs only",
+    loadingSample: "Loading sample...",
+    sampleLoadErr: (detail) => `Failed to load sample: ${detail}`,
     readOnlyPill: "Read-only",
     readOnlyBanner: "Pre-compiled 0-import Wasm library. Adjust inputs below to test.",
     rawInputRules: "Args (status latency port is_external)",
@@ -758,6 +764,8 @@ const I18N = {
         { id: "guard", label: "Exceptions & Multi-Value", cat: "lang" },
         { id: "vm-json-regex", label: "JSON & Regex (VM)", cat: "lang" },
         { id: "vm-srfi-pure", label: "SRFI Data, Show & Random (VM)", cat: "lang" },
+        { id: "r7rs-aot", label: "R7RS Conformance (VM + Wasm AOT)", cat: "lang" },
+        { id: "r7rs-full", label: "R7RS Full Suite (r7rs_tests.scm / VM)", cat: "lang" },
         { id: "loop-fuel", label: "Infinite Loop (Fuel)", cat: "sandbox" },
         { id: "loop-timeout", label: "Infinite Loop (Timeout)", cat: "sandbox" },
       ],
@@ -4099,9 +4107,68 @@ function compileCurrent() {
   });
 }
 
+const bundledSampleCache = new Map();
+let snippetLoadSeq = 0;
+
+function resolveBundledSamplePath(sampleKey, fallbackPath) {
+  const entry = manifest && manifest.r7rsSamples && manifest.r7rsSamples[sampleKey];
+  const rel = (entry && typeof entry.path === "string" && entry.path) ? entry.path : fallbackPath;
+  if (!/^playground-assets\/[A-Za-z0-9_.-]+\.scm$/.test(rel) || rel.includes("..")) {
+    return null;
+  }
+  return rel;
+}
+
+function finalizeAppliedSnippet() {
+  updateContextLabel();
+  syncCompileAvailability();
+  syncMenuChecks();
+  updateLineNumbers();
+  updateCursorAndParens();
+  runCurrent();
+}
+
+function loadBundledSampleSource(sampleKey, fallbackPath, fuelValue, expectedKind) {
+  const relPath = resolveBundledSamplePath(sampleKey, fallbackPath);
+  const mySeq = (snippetLoadSeq += 1);
+  if (!relPath) {
+    setStatus("error", "error");
+    resultPre.setAttribute("data-state", "error");
+    resultPre.textContent = t().sampleLoadErr("invalid asset path");
+    return;
+  }
+  if (bundledSampleCache.has(relPath)) {
+    if (mySeq !== snippetLoadSeq || lastSnippetId !== expectedKind) return;
+    sourceArea.value = bundledSampleCache.get(relPath);
+    fuelInput.value = String(fuelValue);
+    finalizeAppliedSnippet();
+    return;
+  }
+  modeLabel.textContent = t().loadingSample;
+  fetch(`./${relPath}`)
+    .then((resp) => {
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return resp.text();
+    })
+    .then((text) => {
+      bundledSampleCache.set(relPath, text);
+      if (mySeq !== snippetLoadSeq || lastSnippetId !== expectedKind) return;
+      sourceArea.value = text;
+      fuelInput.value = String(fuelValue);
+      finalizeAppliedSnippet();
+    })
+    .catch((err) => {
+      if (mySeq !== snippetLoadSeq || lastSnippetId !== expectedKind) return;
+      setStatus("error", "error");
+      resultPre.setAttribute("data-state", "error");
+      resultPre.textContent = t().sampleLoadErr(err && err.message ? err.message : String(err));
+    });
+}
+
 function applySnippet(kind) {
   const preset = getCurrentPreset();
   if (!preset) return;
+  snippetLoadSeq += 1;
   lastSnippetId = kind;
   if (kind !== "loop-timeout" && timeoutSetByLoopSnippet) {
     timeoutInput.value = "2000";
@@ -4268,6 +4335,12 @@ function applySnippet(kind) {
         "(list (flexvector->list fv) (f64vector-ref vec 1))",
       ].join("\n");
       fuelInput.value = "100000";
+    } else if (kind === "r7rs-aot") {
+      loadBundledSampleSource("aot", "playground-assets/r7rs_aot_sample.scm", "200000", "r7rs-aot");
+      return;
+    } else if (kind === "r7rs-full") {
+      loadBundledSampleSource("full", "playground-assets/r7rs_full_sample.scm", "2000000", "r7rs-full");
+      return;
     } else if (kind === "loop-fuel") {
       sourceArea.value = "(let loop ((i 0)) (loop (+ i 1)))";
       fuelInput.value = "200";

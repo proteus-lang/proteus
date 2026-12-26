@@ -355,6 +355,35 @@ if python3 scripts/verify_pages_site.py --site-dir "$d11" >/dev/null 2>&1; then
 fi
 echo "  [PASS] iframe sandbox='allow-same-origin' rejected"
 
+# Negative 12: CWE-22 traversal & SHA-256 tamper in manifest.json r7rsSamples MUST FAIL (#1267)
+d12="$(make_copy neg12_r7rs_traversal)"
+python3 - "$d12/playground-assets/manifest.json" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = json.loads(p.read_text(encoding="utf-8"))
+data["r7rsSamples"]["aot"]["path"] = "../index.html"
+p.write_text(json.dumps(data), encoding="utf-8")
+PY
+if python3 scripts/verify_pages_site.py --site-dir "$d12" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject CWE-22 r7rsSamples traversal" >&2; exit 1
+fi
+echo "  [PASS] manifest.json r7rsSamples traversal (CWE-22) rejected"
+
+d13="$(make_copy neg13_r7rs_sha)"
+python3 - "$d13/playground-assets/manifest.json" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = json.loads(p.read_text(encoding="utf-8"))
+data["r7rsSamples"]["full"]["sha256"] = "0" * 64
+p.write_text(json.dumps(data), encoding="utf-8")
+PY
+if python3 scripts/verify_pages_site.py --site-dir "$d13" >/dev/null 2>&1; then
+  echo "FAIL: verifier must reject r7rsSamples SHA-256 mismatch" >&2; exit 1
+fi
+echo "  [PASS] manifest.json r7rsSamples SHA-256 mismatch rejected"
+
 echo "=== [3/4] Node.js syntax check, ABI header check & Wasm execution ==="
 node --check site/playground-sw.js
 node --input-type=module <<'MJS'
@@ -820,8 +849,8 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
         "netMethodWrap", "netPathWrap", "syncNetProtoUi", "t",
         "clearLiveCogenState", "syncRulesFormFromRaw", "updateMiniRulesEngineState",
         "syncDiscountFormFromRaw", "updateContextLabel", "syncCompileAvailability", "syncMenuChecks",
-        "updateLineNumbers", "updateCursorAndParens", "runCurrent",
-        `let lastSnippetId = ""; let timeoutSetByLoopSnippet = false; ${applyMatch[0]}; return (k) => applySnippet(k);`
+        "updateLineNumbers", "updateCursorAndParens", "runCurrent", "loadBundledSampleSource",
+        `let lastSnippetId = ""; let timeoutSetByLoopSnippet = false; let snippetLoadSeq = 0; ${applyMatch[0]}; return (k) => applySnippet(k);`
       )(
         () => preset, sourceArea, inputField, fuelInput, timeoutInput,
         modeLabel, netProtoEl, netMethodEl, netPathEl, netBodyEl,
@@ -830,7 +859,11 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
           netMethodWrap.hidden = isRaw;
           netPathWrap.hidden = isRaw;
         }, () => I18N.en,
-        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},
+        (_key, relPath, fuelVal) => {
+          sourceArea.value = fs.readFileSync(`site/${relPath}`, "utf8");
+          fuelInput.value = String(fuelVal);
+        }
       );
       fn(item.id);
       snippets.push({
@@ -846,7 +879,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
       });
     }
   }
-  assert.equal(snippets.length, 33, `expected 33 snippets, got ${snippets.length}`);
+  assert.equal(snippets.length, 35, `expected 35 snippets, got ${snippets.length}`);
 
   const netMod = await load("site/playground-assets/proteus-net-vm.wasm");
   let runChecked = 0;
@@ -920,7 +953,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
     }
   }
 
-  // Live compile all 14 scheme + 6 mini_rules snippets
+  // Live compile all 16 scheme + 6 mini_rules snippets
   let compPass = 0;
   for (const s of snippets) {
     if (s.presetId !== "scheme" && s.presetId !== "mini_rules") continue;
@@ -933,6 +966,10 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
     if (s.id === "vm-json-regex" || s.id === "vm-srfi-pure") {
       assert.equal(rc, -1, `${s.id} should cleanly refuse AOT compile`);
       assert.ok(out.includes("Wasm32 AOT does not bundle VM-only library"), `${s.id} unexpected msg: ${out}`);
+      assert.ok(!out.includes("unresolved function symbol"), `${s.id} must not hit linker error`);
+    } else if (s.id === "r7rs-full") {
+      assert.equal(rc, -1, `${s.id} should cleanly refuse oversized AOT compile`);
+      assert.ok(out.includes("input exceeds 32 KiB limit (CWE-400)"), `${s.id} unexpected msg: ${out}`);
       assert.ok(!out.includes("unresolved function symbol"), `${s.id} must not hit linker error`);
     } else {
       assert.equal(rc, 0, `compile ${s.presetId}/${s.id} failed: ${out}`);
@@ -974,7 +1011,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
       cgPass += 1;
     }
   }
-  console.log(`  [PASS] #1247 full matrix: ${runChecked}/32 runs, ${compPass}/20 live compiles, ${cgPass}/15 C99 codegen previews, UI guards`);
+  console.log(`  [PASS] #1247 full matrix: ${runChecked}/34 runs, ${compPass}/22 live compiles, ${cgPass}/15 C99 codegen previews, UI guards`);
 }
 
 // 10. Issue #1248: [hidden] overrides, compact #pg-input-net grid & srcdoc Live Preview guards
@@ -1066,6 +1103,8 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.equal(detectUnbundledAotImport("(define-library (demo math) (export sq) (import (scheme base)) (begin (define (sq x) (* x x)))) (import (demo math)) (sq 4)"), null);
   assert.equal(detectUnbundledAotImport("; (import (scheme json))\n(import (scheme base) (srfi 1) (srfi 151)) (iota 3)"), null);
   assert.equal(detectUnbundledAotImport("#| (import (srfi 132)) |# (import (scheme base) (srfi 26)) ((cut + <> 1) 2)"), null);
+  assert.equal(detectUnbundledAotImport(fs.readFileSync("site/playground-assets/r7rs_aot_sample.scm", "utf8")), null);
+  assert.ok(detectUnbundledAotImport(fs.readFileSync("site/playground-assets/r7rs_full_sample.scm", "utf8")) !== null);
 
   const readyIdx = wkSrc.indexOf("self.postMessage(readyPayload);");
   const entryIdx = wkSrc.indexOf("userInst.exports.scheme_entry()");
@@ -1106,6 +1145,8 @@ paths = (
     "/playground-assets/mini_rules.wasm",
     "/playground-assets/discount_rules.wasm",
     "/playground-assets/discount_rules.h",
+    "/playground-assets/r7rs_aot_sample.scm",
+    "/playground-assets/r7rs_full_sample.scm",
 )
 try:
     for path in paths:

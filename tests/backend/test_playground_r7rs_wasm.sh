@@ -207,5 +207,67 @@ assert.ok(msB.trapped || msB.rc !== 0, `bare multi-shot call/cc must not succeed
 assert.ok(msB.stderr.includes(msMsg), `unexpected bare multi-shot stderr: ${msB.stderr}`);
 console.log(`  [PASS] multi-shot call/cc bare diagnostic on stderr`);
 
-console.log("PASS: test_playground_r7rs_wasm (VM 20 sections + Compiler 13 probes verified)");
+console.log("=== [3/3] Bundled Playground R7RS sample assets (Issue #1267) ===");
+const aotSamplePath = "site/playground-assets/r7rs_aot_sample.scm";
+const fullSamplePath = "site/playground-assets/r7rs_full_sample.scm";
+const aotSampleSrc = fs.readFileSync(aotSamplePath, "utf8");
+const fullSampleSrc = fs.readFileSync(fullSamplePath, "utf8");
+
+// r7rs_aot_sample.scm on VM
+{
+  const h = createProteusHost({ stdin: `#!fuel=200000\n${aotSampleSrc}`, maxOutputBytes: 256 * 1024 });
+  const inst = await WebAssembly.instantiate(vmMod, h.imports);
+  h.setMemory(inst.exports.memory);
+  const rc = Number(inst.exports.proteus_main());
+  assert.equal(rc, 0, `r7rs_aot_sample VM rc=${rc}: ${h.getStdout()} ${h.getStderr()}`);
+  const out = h.getStdout();
+  assert.match(out, /(\d+)\s+passed,\s+0 failed/, `r7rs_aot_sample VM expected 0 failed: ${out}`);
+  console.log(`  [PASS] r7rs_aot_sample.scm on VM (${out.match(/(\d+\s+passed,\s+0 failed)/)[1]})`);
+}
+
+// r7rs_aot_sample.scm on Compiler -> Wasm32 AOT
+{
+  const ch = createProteusHost({ stdin: `#!mode=scheme\n${aotSampleSrc}`, maxOutputBytes: 4 * 1024 * 1024 });
+  const cinst = await WebAssembly.instantiate(compMod, ch.imports);
+  ch.setMemory(cinst.exports.memory);
+  const crc = Number(cinst.exports.proteus_main());
+  assert.equal(crc, 0, `r7rs_aot_sample compile failed (rc=${crc}): ${ch.getStdout()} ${ch.getStderr()}`);
+  const raw = ch.getStdout();
+  assert.ok(raw.startsWith("OK\n"), `r7rs_aot_sample compile missing OK: ${raw.slice(0, 120)}`);
+  const [b64] = raw.slice(3).split("\x1f");
+  const bin = Buffer.from(b64, "base64");
+  assert.ok(WebAssembly.validate(bin), "r7rs_aot_sample generated wasm failed WebAssembly.validate");
+  const uMod = await WebAssembly.compile(bin);
+  const rh = createProteusHost({ maxOutputBytes: 256 * 1024 });
+  const rinst = await WebAssembly.instantiate(uMod, rh.imports);
+  rh.setMemory(rinst.exports.memory);
+  const rrc = Number(rinst.exports.proteus_main());
+  assert.equal(rrc, 0, `r7rs_aot_sample AOT run rc=${rrc}: ${rh.getStdout()} ${rh.getStderr()}`);
+  const out = rh.getStdout();
+  assert.match(out, /(\d+)\s+passed,\s+0 failed/, `r7rs_aot_sample AOT expected 0 failed: ${out}`);
+  console.log(`  [PASS] r7rs_aot_sample.scm on AOT (${out.match(/(\d+\s+passed,\s+0 failed)/)[1]}, ${bin.length.toLocaleString()} B)`);
+}
+
+// r7rs_full_sample.scm on VM
+{
+  const h = createProteusHost({ stdin: `#!fuel=2000000\n${fullSampleSrc}`, maxOutputBytes: 512 * 1024 });
+  const inst = await WebAssembly.instantiate(vmMod, h.imports);
+  h.setMemory(inst.exports.memory);
+  let rc = 0;
+  try {
+    rc = Number(inst.exports.proteus_main());
+  } catch (e) {
+    assert.fail(`Wasm trap in r7rs_full_sample.scm: ${e}`);
+  }
+  assert.equal(rc, 0, `r7rs_full_sample VM rc=${rc}: ${h.getStdout().slice(-300)} ${h.getStderr()}`);
+  const out = h.getStdout();
+  const matches = [...out.matchAll(/(\d+)\s+passed,\s+(\d+)\s+failed/g)];
+  assert.ok(matches.length > 0, `r7rs_full_sample produced no summary: ${out.slice(-300)}`);
+  const last = matches[matches.length - 1];
+  const passed = Number(last[1]);
+  assert.ok(passed >= 990, `r7rs_full_sample expected >= 990 passed, got ${passed}`);
+  console.log(`  [PASS] r7rs_full_sample.scm on VM (${passed} passed, ${last[2]} known diffs, 0 traps)`);
+}
+
+console.log("PASS: test_playground_r7rs_wasm (VM 20 sections + Compiler 13 probes + #1267 samples verified)");
 MJS

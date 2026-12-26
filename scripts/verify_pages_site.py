@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -345,6 +346,62 @@ def verify_playground_assets(site_root: Path) -> list[str]:
                 continue
             if not target.is_file() or target.stat().st_size == 0:
                 errors.append(f"manifest preset '{pid}': missing or empty asset '{rel}'")
+
+    r7rs_samples = manifest.get("r7rsSamples")
+    if not isinstance(r7rs_samples, dict):
+        errors.append("playground-assets/manifest.json: missing 'r7rsSamples' object (Issue #1267)")
+    else:
+        for skey in ("aot", "full"):
+            entry = r7rs_samples.get(skey)
+            if not isinstance(entry, dict):
+                errors.append(f"manifest r7rsSamples.{skey}: must be an object")
+                continue
+            rel = entry.get("path")
+            if (
+                not isinstance(rel, str)
+                or not rel.startswith("playground-assets/")
+                or ".." in rel
+                or not rel.endswith(".scm")
+            ):
+                errors.append(f"manifest r7rsSamples.{skey}: invalid relative path {rel!r} (CWE-22)")
+                continue
+            target = (site_root / rel).resolve()
+            if not target.is_relative_to(assets_dir):
+                errors.append(f"manifest r7rsSamples.{skey}: CWE-22 path outside playground-assets/: {rel}")
+                continue
+            if not target.is_file() or target.stat().st_size == 0:
+                errors.append(f"manifest r7rsSamples.{skey}: missing or empty asset '{rel}'")
+                continue
+            raw_bytes = target.read_bytes()
+            if entry.get("bytes") != len(raw_bytes):
+                errors.append(
+                    f"manifest r7rsSamples.{skey}: byte size mismatch ({entry.get('bytes')} != {len(raw_bytes)})"
+                )
+            actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+            if entry.get("sha256") != actual_sha:
+                errors.append(
+                    f"manifest r7rsSamples.{skey}: SHA-256 mismatch ({entry.get('sha256')} != {actual_sha})"
+                )
+            text = raw_bytes.decode("utf-8", errors="replace")
+            if "3-Clause BSD License" not in text or "Copyright (c) 2009-2021 Alex Shinn" not in text:
+                errors.append(f"manifest r7rsSamples.{skey}: missing 3-Clause BSD license header")
+
+        ssot_path = REPO_ROOT / "tests" / "r7rs" / "r7rs_tests.scm"
+        if site_root == DEFAULT_SITE_DIR and ssot_path.is_file():
+            sys.path.insert(0, str(REPO_ROOT / "scripts"))
+            try:
+                import gen_playground_r7rs_samples as gen_r7rs
+                expected_texts, _ = gen_r7rs.build_sample_texts(ssot_path)
+                for fname, exp_text in expected_texts.items():
+                    fpath = assets_dir / fname
+                    if not fpath.is_file() or fpath.read_text(encoding="utf-8") != exp_text:
+                        errors.append(
+                            f"playground-assets/{fname}: out-of-sync with SSOT tests/r7rs/r7rs_tests.scm "
+                            "(run scripts/gen_playground_r7rs_samples.py --write)"
+                        )
+            finally:
+                if str(REPO_ROOT / "scripts") in sys.path:
+                    sys.path.remove(str(REPO_ROOT / "scripts"))
     return errors
 
 
