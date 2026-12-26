@@ -177,7 +177,8 @@ LIR_PEEP_PASSES = src/lir/133b_lir_liveness_forward.scm \
                   src/lir/133c_lir_regalloc.scm
 
 LIR_C99_OPT_PASSES = src/lir/133d_lir_c99_opt.scm \
-                     src/lir/133_lir_peephole.scm
+                     src/lir/133_lir_peephole.scm \
+                     src/lir/134_lir_frame_finalize.scm
 
 LIR_PASSES = $(LIR_CORE_PASSES) $(LIR_SSA_PASSES) $(LIR_PEEP_PASSES) $(LIR_C99_OPT_PASSES)
 

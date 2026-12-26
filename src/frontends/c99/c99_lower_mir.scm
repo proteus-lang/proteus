@@ -18,6 +18,16 @@
 (define *c99-lower-noreturn-fns* (cons '() '()))
 (define *c99-lower-use-extern-setjmp?* (cons #f '()))
 (define *c99-lower-tls-vars* (cons '() '()))
+(define *c99-fn-frame-objects* (cons '() '()))
+(define *c99-fn-frame-obj-id* (cons 0 '()))
+
+(define (%c99-record-frame-obj! kind size align escaped?)
+  (let ((id (car *c99-fn-frame-obj-id*)))
+    (set-car! *c99-fn-frame-obj-id* (+ id 1))
+    (set-car! *c99-fn-frame-objects*
+              (cons (list id kind (max 8 size) (max 8 align) (if escaped? #t #f))
+                    (car *c99-fn-frame-objects*)))
+    id))
 
 (define (%c99-proof-local-safe-int-var? ctx u-sym ty)
   (and (symbol? u-sym)
@@ -381,6 +391,7 @@
 
 (define (%c99-lower-alloc-slot! ctx)
   (let ((si (lower-ctx-next-si ctx)))
+    (%c99-record-frame-obj! 'local 8 8 #f)
     (lower-ctx-next-si-set! ctx (- si 8))
     (if (< si (lower-ctx-min-si ctx))
         (lower-ctx-min-si-set! ctx si))
@@ -393,6 +404,7 @@
          (raw-start (- free-top alloc-sz))
          (rem (modulo raw-start a))
          (base-si (if (= rem 0) raw-start (- raw-start rem))))
+    (%c99-record-frame-obj! (if (> alloc-sz 8) 'aggregate 'local) alloc-sz a (> alloc-sz 8))
     (lower-ctx-next-si-set! ctx (- base-si 8))
     (if (< base-si (lower-ctx-min-si ctx))
         (lower-ctx-min-si-set! ctx base-si))

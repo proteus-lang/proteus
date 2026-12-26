@@ -836,6 +836,8 @@
     (lower-ctx-insts-set! ctx '())
     (lower-ctx-cold-insts-set! ctx '())
     (set-car! *c99-zero-stack-calls* '())
+    (set-car! *c99-fn-frame-objects* '())
+    (set-car! *c99-fn-frame-obj-id* 0)
     (set-car! *c99-proof-dl-stack* '())
     (set-car! *c99-proof-escaped-vars* escaped-vars)
     (lower-ctx-next-si-set! ctx -16)
@@ -978,13 +980,19 @@
                                     (append body-core (reverse cold)))))
                         (if has-alloca?
                             (%c99-rewrite-sp-to-fp fb)
-                            fb))))
+                            fb)))
+           (fobjs (reverse (car *c99-fn-frame-objects*)))
+           (_fobj-reset (set-car! *c99-fn-frame-objects* '()))
+           (_fobj-id-reset (set-car! *c99-fn-frame-obj-id* 0))
+           (base-attrs (if (pair? fobjs)
+                           (list '(lang c99) '(abi sysv-abi) (list 'frame-objects fobjs))
+                           '((lang c99) (abi sysv-abi)))))
       (lir-make-function
             fn-sym
             param-names
             frame-sz
             full-body
-            '((lang c99) (abi sysv-abi))))))
+            base-attrs))))
 
 
 ;;; -----------------------------------------------------------------------

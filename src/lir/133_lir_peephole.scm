@@ -1223,424 +1223,19 @@
 (define (lir-floor8 n)
   (- n (modulo n 8)))
 
-(define (lir-apply-slot-remap-and-shrink-calls insts remap esc-top)
-  (let* ((changed-map?
-          (let cloop ((rm remap))
-            (and (pair? rm)
-                 (or (not (= (caar rm) (cdar rm)))
-                     (cloop (cdr rm))))))
-         (rewritten
-          (if (not changed-map?)
-              insts
-              (map
-               (lambda (inst)
-                 (if (not (pair? inst))
-                     inst
-                     (let ((op (car inst)))
-                       (cond
-                         ((and (memq op '(%store %store-byte)) (>= (length inst) 4)
-                               (eq? (cadr inst) '%sp) (integer? (caddr inst)) (< (caddr inst) esc-top))
-                          (let* ((off (caddr inst))
-                                 (sb (lir-floor8 off))
-                                 (hit (assv sb remap)))
-                            (if hit
-                                (list op '%sp (+ (cdr hit) (- off sb)) (cadddr inst))
-                                inst)))
-                         ((and (eq? op '%store-typed) (>= (length inst) 5)
-                               (eq? (caddr inst) '%sp) (integer? (cadddr inst)) (< (cadddr inst) esc-top))
-                          (let* ((off (cadddr inst))
-                                 (sb (lir-floor8 off))
-                                 (hit (assv sb remap)))
-                            (if hit
-                                (list op (cadr inst) '%sp (+ (cdr hit) (- off sb)) (list-ref inst 4))
-                                inst)))
-                         ((and (memq op '(%load %load-byte-zx)) (>= (length inst) 4)
-                               (eq? (caddr inst) '%sp) (integer? (cadddr inst)) (< (cadddr inst) esc-top))
-                          (let* ((off (cadddr inst))
-                                 (sb (lir-floor8 off))
-                                 (hit (assv sb remap)))
-                            (if hit
-                                (list op (cadr inst) '%sp (+ (cdr hit) (- off sb)))
-                                inst)))
-                         ((and (eq? op '%load-typed) (>= (length inst) 5)
-                               (eq? (cadddr inst) '%sp) (integer? (list-ref inst 4)) (< (list-ref inst 4) esc-top))
-                          (let* ((off (list-ref inst 4))
-                                 (sb (lir-floor8 off))
-                                 (hit (assv sb remap)))
-                            (if hit
-                                (list op (cadr inst) (caddr inst) '%sp (+ (cdr hit) (- off sb)))
-                                inst)))
-                         (else inst)))))
-               insts)))
-         (min-after
-          (let mloop ((xs rewritten) (m esc-top))
-            (if (null? xs)
-                m
-                (let* ((inst (car xs))
-                       (ld (lir-dse-rsp-load-range inst))
-                       (st (lir-dse-neg-store-range inst))
-                       (m1 (if (and ld (pair? ld) (< (car ld) m)) (car ld) m))
-                       (m2 (if (and st (< (car st) m1)) (car st) m1)))
-                  (mloop (cdr xs) m2)))))
-         (need-neg (max 16 (- 0 min-after)))
-         (rem16 (modulo need-neg 16))
-         (min-call-sh (cond ((= rem16 8) need-neg)
-                            ((< rem16 8) (+ (- need-neg rem16) 8))
-                            (else (+ (- need-neg rem16) 24))))
-         (shrunk-box (cons #f '()))
-         (blk-res
-          (let bloop ((bs (lir-dse-split-blocks rewritten)) (acc '()))
-            (if (null? bs)
-                (reverse acc)
-                (let* ((blk (car bs))
-                       (crs (lir-dse-build-call-arg-reads-list blk)))
-                  (bloop (cdr bs)
-                         (append
-                          (let cloop ((is blk) (cs crs) (racc '()))
-                            (if (null? is)
-                                racc
-                                (let ((inst (car is))
-                                      (cr (car cs)))
-                                  (cloop (cdr is) (cdr cs)
-                                         (cons
-                                          (if (and (pair? inst)
-                                                   (memq (car inst) '(%direct-call %c-call %call-foreign %call-indirect))
-                                                   (equal? cr '())
-                                                   (pair? (cddr inst))
-                                                   (integer? (caddr inst))
-                                                   (not (= (caddr inst) min-call-sh)))
-                                              (begin
-                                                (set-car! shrunk-box #t)
-                                                (cons (car inst)
-                                                      (cons (cadr inst)
-                                                            (cons min-call-sh (cdddr inst)))))
-                                              inst)
-                                          racc)))))
-                          acc)))))))
-    (if (or changed-map? (car shrunk-box))
-        blk-res
-        insts)))
-
-(define (lir-slot-has-calls? insts)
-  (let loop ((xs insts))
-    (and (pair? xs)
-         (let ((inst (car xs)))
-           (or (and (pair? inst)
-                    (memq (car inst) '(%direct-call %c-call %call-foreign %call-indirect
-                                       %call-closure %syscall %dispatch-consumer)))
-               (loop (cdr xs)))))))
-
-(define (lir-slot-desc-list-last xs default)
-  (if (null? xs)
-      default
-      (let loop ((cur xs))
-        (if (null? (cdr cur)) (car cur) (loop (cdr cur))))))
-
+;; Issue #1280: Scattered raw-offset compaction/coloring & call-shift mutation
+;; retired and consolidated into single-pass src/lir/134_lir_frame_finalize.scm.
 (define (lir-compact-stack-slots insts)
-  (if (or (null? insts)
-          (lir-body-scheme-lir? insts)
-          (lir-has-nested-blocks? insts)
-          (> (length insts) 16000))
-      insts
-      (let ((escaped-ivs (lir-collect-escaped-stack-ivs insts))
-            (arg-ivs (lir-collect-call-arg-ivs insts)))
-        (if (or (eq? escaped-ivs 'all) (eq? arg-ivs 'all))
-            insts
-            (let* ((esc-floor (if (null? escaped-ivs)
-                                  0
-                                  (let floop ((ivs escaped-ivs) (m 0))
-                                    (if (null? ivs)
-                                        m
-                                        (floop (cdr ivs) (min m (caar ivs)))))))
-                   (esc-top (lir-floor8 esc-floor))
-                   (slot-counts-box (cons '() '()))
-                   (ok-box (cons #t '())))
-              (for-each
-               (lambda (inst)
-                 (if (car ok-box)
-                     (let ((ld (lir-dse-rsp-load-range inst))
-                           (st (lir-dse-neg-store-range inst)))
-                       (cond
-                         ((eq? ld 'unknown) (set-car! ok-box #f))
-                         (ld
-                          (let ((lo (car ld)) (hi (cdr ld)))
-                            (if (< lo esc-top)
-                                (let ((sb (lir-floor8 lo)))
-                                  (if (or (> hi (+ sb 8))
-                                          (> hi esc-top))
-                                      (set-car! ok-box #f)
-                                      (if (not (lir-iv-overlaps? arg-ivs sb (+ sb 8)))
-                                          (let ((e (assv sb (car slot-counts-box))))
-                                            (if e
-                                                (set-cdr! e (+ (cdr e) 1))
-                                                (set-car! slot-counts-box (cons (cons sb 1) (car slot-counts-box)))))))))))
-                         (st
-                          (let ((lo (car st)) (hi (cdr st)))
-                            (if (< lo esc-top)
-                                (let ((sb (lir-floor8 lo)))
-                                  (if (or (> hi (+ sb 8))
-                                          (> hi esc-top))
-                                      (set-car! ok-box #f)
-                                      (if (not (lir-iv-overlaps? arg-ivs sb (+ sb 8)))
-                                          (let ((e (assv sb (car slot-counts-box))))
-                                            (if e
-                                                (set-cdr! e (+ (cdr e) 1))
-                                                (set-car! slot-counts-box (cons (cons sb 1) (car slot-counts-box)))))))))))
-                         (else #f)))))
-               insts)
-              (if (not (car ok-box))
-                  insts
-                  (let* ((slot-counts (car slot-counts-box))
-                         (sorted-bases
-                          (let sloop ((xs (map (lambda (p) (car p)) slot-counts)) (acc '()))
-                            (if (null? xs)
-                                acc
-                                (let ((v (car xs)))
-                                  (let ins ((ys acc) (hd '()))
-                                    (if (or (null? ys) (> v (car ys)))
-                                        (sloop (cdr xs) (append (reverse hd) (cons v ys)))
-                                        (ins (cdr ys) (cons (car ys) hd))))))))
-                         (free-offs-desc
-                          (let rloop ((bs sorted-bases) (cur (- esc-top 8)) (acc '()))
-                            (if (null? bs)
-                                (reverse acc)
-                                (let ((nxt-cur (let skip-args ((c cur))
-                                                 (if (lir-iv-overlaps? arg-ivs c (+ c 8))
-                                                     (skip-args (- c 8))
-                                                     c))))
-                                  (rloop (cdr bs) (- nxt-cur 8) (cons nxt-cur acc))))))
-                         (min-off (lir-slot-desc-list-last free-offs-desc 0))
-                         (use-hot-disp8? (and (< min-off -128) (lir-slot-has-calls? insts) (null? arg-ivs)))
-                         (remap
-                          (if (not use-hot-disp8?)
-                              (let mloop ((bs sorted-bases) (fs free-offs-desc) (acc '()))
-                                (if (null? bs)
-                                    (reverse acc)
-                                    (mloop (cdr bs) (cdr fs) (cons (cons (car bs) (car fs)) acc))))
-                              (let ((hot-bases
-                                     (let hloop ((xs sorted-bases) (acc '()))
-                                       (if (null? xs)
-                                           acc
-                                           (let* ((v (car xs))
-                                                  (vc (cdr (assv v slot-counts))))
-                                             (let ins ((ys acc) (hd '()))
-                                               (if (or (null? ys)
-                                                       (> vc (cdr (assv (car ys) slot-counts)))
-                                                       (and (= vc (cdr (assv (car ys) slot-counts)))
-                                                            (> v (car ys))))
-                                                   (hloop (cdr xs) (append (reverse hd) (cons v ys)))
-                                                   (ins (cdr ys) (cons (car ys) hd)))))))))
-                                (let mloop ((bs hot-bases) (fs (reverse free-offs-desc)) (acc '()))
-                                  (if (null? bs)
-                                      (reverse acc)
-                                      (mloop (cdr bs) (cdr fs) (cons (cons (car bs) (car fs)) acc))))))))
-                    (lir-apply-slot-remap-and-shrink-calls insts remap esc-top))))))))
+  (car (lir-finalize-frame-body insts '() #t)))
 
 (define (lir-compact-stack-slots-in-ir ir)
-  (%lir-transform-ir-bodies ir lir-compact-stack-slots #f))
+  (lir-finalize-frame-ir ir #t))
 
 (define (lir-color-stack-slots insts)
-  ;; Post-fixpoint interference-coloring compaction for non-escaped C99 stack slots.
-  ;; Extends each slot interval across backward jump edges (unless a loop-local full-slot
-  ;; store dominates all reads with no external entry) and greedily shares physical stack
-  ;; offsets across mutually non-interfering slots (e.g. mutually exclusive switch cases).
-  (if (or (null? insts)
-          (lir-body-scheme-lir? insts)
-          (lir-has-nested-blocks? insts)
-          (> (length insts) 16000)
-          (let has-mod? ((xs insts))
-            (and (pair? xs)
-                 (or (lir-dse-inst-modifies-rsp? (car xs))
-                     (has-mod? (cdr xs))))))
-      insts
-      (let ((escaped-ivs (lir-collect-escaped-stack-ivs insts))
-            (arg-ivs (lir-collect-call-arg-ivs insts)))
-        (if (or (eq? escaped-ivs 'all) (eq? arg-ivs 'all))
-            insts
-            (let* ((esc-floor (if (null? escaped-ivs)
-                                  0
-                                  (let floop ((ivs escaped-ivs) (m 0))
-                                    (if (null? ivs)
-                                        m
-                                        (floop (cdr ivs) (min m (caar ivs)))))))
-                   (esc-top (lir-floor8 esc-floor))
-                   (safe-typed-slots (lir-c99-safe-typed-int-slots insts escaped-ivs))
-                   (n (length insts))
-                   (ivec (%lir-make-filled-vector n '()))
-                   (lbl-idx-box (cons '() '()))
-                   ;; entry = (sb fst lst orig-lst first-is-store?)
-                   (slots-box (cons '() '()))
-                   (counts-box (cons '() '()))
-                   (ok-box (cons #t '())))
-              ;; 1. Index instructions, collect labels, verify slot bounds, record [fst .. lst]
-              (let init ((xs insts) (i 0))
-                (if (and (pair? xs) (car ok-box))
-                    (let ((inst (car xs)))
-                      (vector-set! ivec i inst)
-                      (if (and (lir-label-inst? inst) (pair? (cdr inst)))
-                          (set-car! lbl-idx-box (cons (cons (cadr inst) i) (car lbl-idx-box))))
-                      (let ((ld (lir-dse-rsp-load-range inst))
-                            (st (lir-dse-neg-store-range inst)))
-                        (cond
-                          ((eq? ld 'unknown) (set-car! ok-box #f))
-                          (ld
-                           (let ((lo (car ld)) (hi (cdr ld)))
-                             (if (< lo esc-top)
-                                 (let ((sb (lir-floor8 lo)))
-                                   (if (or (> hi (+ sb 8)) (> hi esc-top))
-                                       (set-car! ok-box #f)
-                                       (if (not (lir-iv-overlaps? arg-ivs sb (+ sb 8)))
-                                           (let ((ce (assv sb (car counts-box)))
-                                                 (e (assv sb (car slots-box))))
-                                             (if ce
-                                                 (set-cdr! ce (+ (cdr ce) 1))
-                                                 (set-car! counts-box (cons (cons sb 1) (car counts-box))))
-                                             (if e
-                                                 (begin
-                                                   (set-car! (cddr e) i)
-                                                   (set-car! (cdddr e) i))
-                                                 (set-car! slots-box
-                                                           (cons (list sb i i i #f) (car slots-box)))))))))))
-                          (st
-                           (let ((lo (car st)) (hi (cdr st)))
-                             (if (< lo esc-top)
-                                 (let ((sb (lir-floor8 lo)))
-                                   (if (or (> hi (+ sb 8)) (> hi esc-top))
-                                       (set-car! ok-box #f)
-                                       (if (not (lir-iv-overlaps? arg-ivs sb (+ sb 8)))
-                                           (let* ((ce (assv sb (car counts-box)))
-                                                  (e (assv sb (car slots-box)))
-                                                  (full-kill?
-                                                   (and (= lo sb)
-                                                        (or (= hi (+ sb 8))
-                                                            (assv sb safe-typed-slots)))))
-                                             (if ce
-                                                 (set-cdr! ce (+ (cdr ce) 1))
-                                                 (set-car! counts-box (cons (cons sb 1) (car counts-box))))
-                                             (if e
-                                                 (begin
-                                                   (set-car! (cddr e) i)
-                                                   (set-car! (cdddr e) i))
-                                                 (set-car! slots-box
-                                                           (cons (list sb i i i full-kill?)
-                                                                 (car slots-box)))))))))))
-                          (else #f)))
-                      (init (cdr xs) (+ i 1)))))
-              (if (or (not (car ok-box)) (null? (car slots-box)))
-                  insts
-                  (let ((slots (car slots-box))
-                        (lbl-idx (car lbl-idx-box)))
-                    ;; 2. Extend slot end indices across enclosing backward jumps (innermost first)
-                    (lir-extend-slot-backward-jumps!
-                     slots ivec n lbl-idx safe-typed-slots
-                     (lambda (s) (car s))
-                     (lambda (s) (cadr s))
-                     (lambda (s) (caddr s))
-                     (lambda (s v) (set-car! (cddr s) v))
-                     (lambda (s) (car (cddddr s))))
-                    ;; 3. Sort slots by ascending fst (tie-break: descending sb) and greedily color
-                    (let* ((sorted-slots
-                            (let sloop ((xs slots) (acc '()))
-                              (if (null? xs)
-                                  acc
-                                  (let ((v (car xs)))
-                                    (let ins ((ys acc) (hd '()))
-                                      (if (or (null? ys)
-                                              (< (cadr v) (cadr (car ys)))
-                                              (and (= (cadr v) (cadr (car ys)))
-                                                   (> (car v) (car (car ys)))))
-                                          (sloop (cdr xs) (append (reverse hd) (cons v ys)))
-                                          (ins (cdr ys) (cons (car ys) hd))))))))
-                           (color-bins-box (cons '() '()))
-                           (remap-raw
-                            (let cloop ((ss sorted-slots) (acc '()))
-                              (if (null? ss)
-                                  acc
-                                  (let* ((s (car ss))
-                                         (sb (car s))
-                                         (fst (cadr s))
-                                         (lst (caddr s))
-                                         (chosen
-                                          (let pick ((c (- esc-top 8)))
-                                            (if (lir-iv-overlaps? arg-ivs c (+ c 8))
-                                                (pick (- c 8))
-                                                (let ((bin (assv c (car color-bins-box))))
-                                                  (if (not bin)
-                                                      (begin
-                                                        (set-car! color-bins-box
-                                                                  (cons (cons c (list (cons fst lst)))
-                                                                        (car color-bins-box)))
-                                                        c)
-                                                      (let ((conflict?
-                                                             (let chk ((ivs (cdr bin)))
-                                                               (and (pair? ivs)
-                                                                    (or (and (<= fst (cdar ivs))
-                                                                             (<= (caar ivs) lst))
-                                                                        (chk (cdr ivs)))))))
-                                                        (if conflict?
-                                                            (pick (- c 8))
-                                                            (begin
-                                                              (set-cdr! bin (cons (cons fst lst) (cdr bin)))
-                                                              c)))))))))
-                                    (cloop (cdr ss) (cons (cons sb chosen) acc))))))
-                           (free-offs-desc
-                            (let sloop ((xs (map (lambda (p) (car p)) (car color-bins-box))) (acc '()))
-                              (if (null? xs)
-                                  acc
-                                  (let ((v (car xs)))
-                                    (let ins ((ys acc) (hd '()))
-                                      (if (or (null? ys) (> v (car ys)))
-                                          (sloop (cdr xs) (append (reverse hd) (cons v ys)))
-                                          (ins (cdr ys) (cons (car ys) hd))))))))
-                           (min-off (lir-slot-desc-list-last free-offs-desc 0))
-                           (remap
-                            (if (or (not (< min-off -128)) (pair? arg-ivs))
-                                remap-raw
-                                (let* ((bin-counts-box (cons '() '()))
-                                       (_accum
-                                        (for-each
-                                         (lambda (p)
-                                           (let* ((sb (car p))
-                                                  (c (cdr p))
-                                                  (ce (assv sb (car counts-box)))
-                                                  (sc (if ce (cdr ce) 1))
-                                                  (be (assv c (car bin-counts-box))))
-                                             (if be
-                                                 (set-cdr! be (+ (cdr be) sc))
-                                                 (set-car! bin-counts-box
-                                                           (cons (cons c sc) (car bin-counts-box))))))
-                                         remap-raw))
-                                       (hot-cs
-                                        (let hloop ((xs free-offs-desc) (acc '()))
-                                          (if (null? xs)
-                                              acc
-                                              (let* ((v (car xs))
-                                                     (ve (assv v (car bin-counts-box)))
-                                                     (vc (if ve (cdr ve) 0)))
-                                                (let ins ((ys acc) (hd '()))
-                                                  (if (or (null? ys)
-                                                          (let ((ye (assv (car ys) (car bin-counts-box))))
-                                                            (or (> vc (if ye (cdr ye) 0))
-                                                                (and (= vc (if ye (cdr ye) 0))
-                                                                     (> v (car ys))))))
-                                                      (hloop (cdr xs) (append (reverse hd) (cons v ys)))
-                                                      (ins (cdr ys) (cons (car ys) hd))))))))
-                                       (phys-offs (if (lir-slot-has-calls? insts)
-                                                      (reverse free-offs-desc)
-                                                      free-offs-desc))
-                                       (c->phys
-                                        (let mloop ((cs hot-cs) (ps phys-offs) (acc '()))
-                                          (if (null? cs)
-                                              acc
-                                              (mloop (cdr cs) (cdr ps)
-                                                     (cons (cons (car cs) (car ps)) acc))))))
-                                  (map (lambda (p)
-                                         (cons (car p) (cdr (assv (cdr p) c->phys))))
-                                       remap-raw)))))
-                      (lir-apply-slot-remap-and-shrink-calls insts remap esc-top)))))))))
+  (car (lir-finalize-frame-body insts '() #t)))
 
 (define (lir-color-stack-slots-in-ir ir)
-  (%lir-transform-ir-bodies ir lir-color-stack-slots #f))
+  (lir-finalize-frame-ir ir #t))
 
 (define (lir-pass-133a-const-fold ir)
   (lir-peephole-fold-consts-in-ir ir))
@@ -1655,16 +1250,7 @@
   (lir-forward-stack-slots-in-ir ir))
 
 (define (lir-pass-133e-dse ir)
-  (let ((d1 (lir-eliminate-dead-stack-stores-in-ir ir)))
-    (if (or (car *lir-c99-mode*) (lir-program-has-c99-funcs? d1))
-        (%lir-transform-ir-bodies
-         d1
-         (lambda (body)
-           (if (not (lir-body-scheme-lir? '()))
-               (lir-compact-stack-slots body)
-               body))
-         #t)
-        d1)))
+  (lir-eliminate-dead-stack-stores-in-ir ir))
 
 (define (lir-pass-133f-linear-scan ir)
   (lir-linear-scan-allocate-ir ir))
@@ -1676,9 +1262,8 @@
      (let* ((c99? (not (lir-body-scheme-lir? '())))
             (b1 (lir-coalesce-and-eliminate-dead-regs body))
             (b2 (lir-peephole-fold-int-const-ops b1))
-            (b3 (lir-coalesce-and-eliminate-dead-regs (lir-fold-redundant-extensions b2)))
-            (b4 (if c99? (%lir-strip-unused-callee-saves b3) b3)))
-       (if c99? (lir-compact-stack-slots b4) b4)))
+            (b3 (lir-coalesce-and-eliminate-dead-regs (lir-fold-redundant-extensions b2))))
+       (if c99? (%lir-strip-unused-callee-saves b3) b3)))
    #t))
 
 (define (lir-post-window-optimize-program ir disabled)
@@ -1727,19 +1312,23 @@
                                     (if d-ext? b6 (lir-fold-redundant-extensions b6)))))
                            (b7e (if (and c99? (not d-ext?)) (lir-elim-dead-ext-before-store b7) b7))
                            (b8 (if (and c99? (not d-co?)) (%lir-strip-unused-callee-saves b7e) b7e)))
-                      (if (and c99? (not d-dse?)) (lir-compact-stack-slots b8) b8))))
-         (new-clauses (%lir-map-keep-eq (lambda (c) (%lir-transform-fn-body c body-fn)) (cdr ir))))
-    (if (and (eq? new-clauses (cdr ir))
-             (or (not sp-box) (not (car sp-box))))
-        ir
-        (cons '%lir-program
-              (if (and sp-box (car sp-box))
-                  (map (lambda (c)
-                         (if (and (pair? c) (eq? (car c) 'stackmaps))
-                             (list 'stackmaps sp-copy)
-                             c))
-                       new-clauses)
-                  new-clauses)))))
+                      b8)))
+         (new-clauses (%lir-map-keep-eq (lambda (c) (%lir-transform-fn-body c body-fn)) (cdr ir)))
+         (out-ir (if (and (eq? new-clauses (cdr ir))
+                          (or (not sp-box) (not (car sp-box))))
+                     ir
+                     (cons '%lir-program
+                           (if (and sp-box (car sp-box))
+                               (map (lambda (c)
+                                      (if (and (pair? c) (eq? (car c) 'stackmaps))
+                                          (list 'stackmaps sp-copy)
+                                          c))
+                                    new-clauses)
+                               new-clauses)))))
+    (if (and (or (car *lir-c99-mode*) (lir-program-has-c99-funcs? out-ir))
+             (not d-dse?))
+        (lir-finalize-frame-ir out-ir #t)
+        out-ir)))
 
 (define (lir-peephole-optimize ir)
   (let* ((disabled (pipeline-disabled-passes))

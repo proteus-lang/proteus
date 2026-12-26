@@ -959,7 +959,7 @@
         (disabled (pipeline-disabled-passes)))
     (lir-set-c99-mode! #t)
     (let ((res (cond
-                 ((<= lvl 0) lir)
+                 ((<= lvl 0) (lir-finalize-frame-ir lir #f))
                  ((= lvl 1)
                   (if (or (memq 'pass-133-lir-peephole disabled)
                           (memq 'lir-peephole disabled))

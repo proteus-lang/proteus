@@ -2401,8 +2401,8 @@
             ':preserves '(cfg-dominators)
             ':invalidates '(variable-liveness))))
   (register-pass!
-    (make-pass-descriptor-with-opts 'pass-133l-c99-stack-slot-coloring "C99 LIR Global Stack-Slot Coloring" 'c99-opt 2
-      (lambda (lir) (lir-color-stack-slots-in-ir lir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-130-lir) #f
+    (make-pass-descriptor-with-opts 'pass-133l-c99-stack-slot-coloring "C99 LIR Single-Pass Frame Finalizer" 'c99-opt 2
+      (lambda (lir) (lir-finalize-frame-ir lir #t)) 'core-lir 'L_lir_core 'L_lir_core '(pass-130-lir) #f
       (list ':requires '(variable-liveness)
             ':preserves '(cfg-dominators)
             ':invalidates '(variable-liveness alias-sets))))
@@ -2455,8 +2455,9 @@
          (colored (run-registered-pass 'pass-133l-c99-stack-slot-coloring opt-lir))
          (fwd (run-registered-pass 'pass-133m-c99-stack-slot-forward colored))
          (post-diam (run-registered-pass 'pass-133j-c99-diamond-slot-joins fwd))
-         (post1 (run-registered-pass 'pass-133k-c99-ebb-heap-cse post-diam)))
-    (post-ebb-cleanup post1 colored)))
+         (post1 (run-registered-pass 'pass-133k-c99-ebb-heap-cse post-diam))
+         (post2 (post-ebb-cleanup post1 colored)))
+    (lir-finalize-frame-ir post2 #t)))
 
 ;;; -----------------------------------------------------------------------
 ;;; 10. Rule-level Auto-Bisect (Delta Debugging) Engine (DSN-33-01 T6.2)
