@@ -819,7 +819,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
         "modeLabel", "netProtoEl", "netMethodEl", "netPathEl", "netBodyEl",
         "netMethodWrap", "netPathWrap", "syncNetProtoUi", "t",
         "clearLiveCogenState", "syncRulesFormFromRaw", "updateMiniRulesEngineState",
-        "syncDiscountFormFromRaw", "updateContextLabel", "syncMenuChecks",
+        "syncDiscountFormFromRaw", "updateContextLabel", "syncCompileAvailability", "syncMenuChecks",
         "updateLineNumbers", "updateCursorAndParens", "runCurrent",
         `let lastSnippetId = ""; let timeoutSetByLoopSnippet = false; ${applyMatch[0]}; return (k) => applySnippet(k);`
       )(
@@ -830,7 +830,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
           netMethodWrap.hidden = isRaw;
           netPathWrap.hidden = isRaw;
         }, () => I18N.en,
-        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}
       );
       fn(item.id);
       snippets.push({
@@ -1049,6 +1049,35 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.ok(pgSrc.includes("let lirPprintEnabled = true;"), "lirPprintEnabled must default to true");
   assert.ok(pgSrc.includes("lirPprintEnabled ? formatLirPretty(currentLirRaw) : currentLirRaw"), "raw toggle must return unmodified currentLirRaw");
   console.log(`  [PASS] #1249 LIR pprint default-ON toggle (dc=${dcPretty.split("\n").length} lines, vm=${vmPretty.split("\n").length} lines, truncated & mixed OK)`);
+
+  // 12. Issue #1261: detectUnbundledAotImport, syncCompileAvailability, compile-ready & compiledOk preservation
+  const wkSrc = fs.readFileSync("site/playground-worker.js", "utf8");
+  const detStart = pgSrc.indexOf("const AOT_BUNDLED_SCHEME_LIBS =");
+  const detEnd = pgSrc.indexOf("\nfunction syncCompileAvailability()");
+  assert.ok(detStart > 0 && detEnd > detStart, "missing detectUnbundledAotImport block in playground.js");
+  const detectUnbundledAotImport = vm.runInNewContext(`${pgSrc.slice(detStart, detEnd)}\ndetectUnbundledAotImport;`);
+  assert.equal(detectUnbundledAotImport("(import (scheme json)) (string->json \"{}\")"), "(scheme json)");
+  assert.equal(detectUnbundledAotImport("(import (scheme flexvector) (srfi 159)) 1"), "(scheme flexvector)");
+  assert.equal(detectUnbundledAotImport("(import (scheme base) (srfi 132)) (list-sort < (quote (2 1)))"), "(srfi 132)");
+  assert.equal(detectUnbundledAotImport("(import (only (scheme box) box)) (box 1)"), "(scheme box)");
+  assert.equal(detectUnbundledAotImport("(define-library (bad) (export f) (import (srfi 128)) (begin (define f 1))) (import (bad)) f"), "(srfi 128)");
+  assert.equal(detectUnbundledAotImport("(define (fib n) n) (fib 10)"), null);
+  assert.equal(detectUnbundledAotImport("(let loop ((i 0)) (loop (+ i 1)))"), null);
+  assert.equal(detectUnbundledAotImport("(define-library (demo math) (export sq) (import (scheme base)) (begin (define (sq x) (* x x)))) (import (demo math)) (sq 4)"), null);
+  assert.equal(detectUnbundledAotImport("; (import (scheme json))\n(import (scheme base) (srfi 1) (srfi 151)) (iota 3)"), null);
+  assert.equal(detectUnbundledAotImport("#| (import (srfi 132)) |# (import (scheme base) (srfi 26)) ((cut + <> 1) 2)"), null);
+
+  const readyIdx = wkSrc.indexOf("self.postMessage(readyPayload);");
+  const entryIdx = wkSrc.indexOf("userInst.exports.scheme_entry()");
+  assert.ok(readyIdx > 0 && entryIdx > readyIdx, "worker must emit compile-ready BEFORE executing scheme_entry()");
+  assert.ok(wkSrc.includes("compiledOk: true"), "worker must return compiledOk: true on runtime failure");
+  assert.ok(pgSrc.includes("msg.type === \"compile-ready\""), "playground.js must handle compile-ready");
+  assert.ok(pgSrc.includes("handleCompiledExecTimeout"), "playground.js must separate exec timeout after compile-ready");
+  assert.ok(pgSrc.includes("} else if (msg.compiledOk) {"), "renderCompileResponse must preserve artifacts when compiledOk");
+  const apdMatch = pgSrc.match(/function applyPresetDefaults\(preset\)\s*\{([\s\S]*?)sourceArea\.readOnly/);
+  assert.ok(apdMatch && apdMatch[1].includes("syncCompileAvailability();"), "applyPresetDefaults must sync both compileBtn and miCompile via syncCompileAvailability()");
+  assert.ok(pgSrc.includes("compileBtn.setAttribute(\"data-vm-only-lib\""), "compileBtn must track vm-only library tooltip state");
+  console.log("  [PASS] #1261 AOT import allowlist scanner, compile-ready 2-phase worker, timeout separation & UI sync SSOT");
 }
 '
 

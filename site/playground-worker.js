@@ -595,112 +595,14 @@ async function compileAndRun(msg, manifest) {
     }));
   }
 
-  const fuel = Number.isFinite(msg.fuelLimit) && msg.fuelLimit > 0 ? BigInt(Math.floor(msg.fuelLimit)) : 10000n;
-  let stdout = "";
-  let stderr = "";
-  let result = "";
-  let verdict = null;
-  let runMs = 0;
-
-  if (mode === "cogen") {
-    const argMap = extractRuleArgMap(msg.input);
-    const [status, latency, port, isExt] = argMap.nums;
-    const argBigs = bindRuleFieldArgs(fieldsList, argMap);
-    const userHost = createProteusHost({ maxOutputBytes: 64 * 1024 });
-    const tRun0 = performance.now();
-    const userInst = await WebAssembly.instantiate(userMod, userHost.imports);
-    userHost.setMemory(userInst.exports.memory);
-    const ex = userInst.exports;
-    const ctx = ex.mini_rules_ctx_create(8192, fuel);
-    if (!ctx) {
-      throw new Error("mini_rules_ctx_create returned NULL");
-    }
-    const resBig = ex.mini_rules_eval_rule(ctx, ...argBigs);
-    runMs = round2(performance.now() - tRun0);
-    const code = Number(resBig);
-    verdict = { code, label: verdictLabel(code) };
-    stdout = [
-      `Compiled live via proteus-compiler.wasm (Direct Cogen -> ${wasmByteLength} B Wasm32)`,
-      `Specialized fields: ${fieldsList.length > 0 ? fieldsList.join(", ") : "(none — constant folded)"}`,
-      `Input: status=${status} latency=${latency} port=${port} is_external=${isExt}`,
-      `Verdict: ${code} (${verdictLabel(code)})`,
-    ].join("\n") + "\n";
-    stderr = userHost.getStderr();
-    result = `${code} (${verdictLabel(code)})`;
-  } else {
-    const hasEntry = exports.some((e) => e.name === "scheme_entry" && e.kind === "function");
-    const hasMain = exports.some((e) => e.name === "proteus_main" && e.kind === "function");
-    if (hasEntry || hasMain) {
-      const userHost = createProteusHost({ maxOutputBytes: 256 * 1024 });
-      const importObj = imports.length > 0 ? userHost.imports : {};
-      const tRun0 = performance.now();
-      const userInst = await WebAssembly.instantiate(userMod, importObj);
-      if (userInst.exports.memory) {
-        userHost.setMemory(userInst.exports.memory);
-      }
-      let rawVal;
-      try {
-        rawVal = hasEntry
-          ? userInst.exports.scheme_entry()
-          : userInst.exports.proteus_main();
-      } catch (runErr) {
-        const errMsg = userHost.getStderr().trim();
-        if (errMsg) {
-          throw new Error(errMsg);
-        }
-        throw runErr;
-      }
-      stdout = userHost.getStdout();
-      if (hasEntry) {
-        const v = BigInt(rawVal);
-        if ((v & 3n) === 0n) {
-          result = (v >> 2n).toString();
-        } else if (v === 111n) {
-          result = "#t";
-        } else if (v === 47n) {
-          result = "#f";
-        } else if (v === 63n) {
-          result = "()";
-        } else if (v === 31n || v === 15n) {
-          result = "(void)";
-        } else if ((v & 255n) === 14n) {
-          const code = Number(v >> 8n);
-          result = `#\\${String.fromCodePoint(code)}`;
-        } else if (typeof userInst.exports.proteus_print_val === "function") {
-          const baseLen = stdout.length;
-          userInst.exports.proteus_print_val(v);
-          const after = userHost.getStdout();
-          result = after.slice(baseLen) || "#<value>";
-        } else {
-          result = "#<value>";
-        }
-      } else {
-        result = String(Number(rawVal));
-      }
-      runMs = round2(performance.now() - tRun0);
-      stderr = userHost.getStderr();
-    } else {
-      const fnNames = exports.filter((e) => e.kind === "function").map((e) => e.name);
-      stdout = [
-        `Compiled live via proteus-compiler.wasm (${wasmByteLength} B Wasm32)`,
-        `Imports: ${imports.length}${imports.length === 0 ? " (standalone 0-import library)" : ""}`,
-        `Exports: ${fnNames.join(", ")}`,
-      ].join("\n") + "\n";
-      result = `OK (${fnNames.length} exports)`;
-    }
-  }
-
-  return {
+  const readyPayload = {
     id: msg.id,
-    ok: true,
-    type: "compile",
+    type: "compile-ready",
     mode: mode === "cogen"
       ? "proteus-compiler.wasm (Live Direct Cogen)"
       : "proteus-compiler.wasm (Live Scheme -> Wasm32)",
     engineKind: "compiled",
     compileMs,
-    runMs,
-    elapsedMs: round2(compileMs + runMs),
     wasmBytes: wasmByteLength,
     wasmBase64,
     wat,
@@ -709,6 +611,128 @@ async function compileAndRun(msg, manifest) {
     fields: fieldsList,
     imports,
     exports,
+  };
+  self.postMessage(readyPayload);
+
+  const fuel = Number.isFinite(msg.fuelLimit) && msg.fuelLimit > 0 ? BigInt(Math.floor(msg.fuelLimit)) : 10000n;
+  let stdout = "";
+  let stderr = "";
+  let result = "";
+  let verdict = null;
+  let runMs = 0;
+  let runError = "";
+  let userHost = null;
+  const tRun0 = performance.now();
+
+  try {
+    if (mode === "cogen") {
+      const argMap = extractRuleArgMap(msg.input);
+      const [status, latency, port, isExt] = argMap.nums;
+      const argBigs = bindRuleFieldArgs(fieldsList, argMap);
+      userHost = createProteusHost({ maxOutputBytes: 64 * 1024 });
+      const userInst = await WebAssembly.instantiate(userMod, userHost.imports);
+      userHost.setMemory(userInst.exports.memory);
+      const ex = userInst.exports;
+      const ctx = ex.mini_rules_ctx_create(8192, fuel);
+      if (!ctx) {
+        throw new Error("mini_rules_ctx_create returned NULL");
+      }
+      const resBig = ex.mini_rules_eval_rule(ctx, ...argBigs);
+      runMs = round2(performance.now() - tRun0);
+      const code = Number(resBig);
+      verdict = { code, label: verdictLabel(code) };
+      stdout = [
+        `Compiled live via proteus-compiler.wasm (Direct Cogen -> ${wasmByteLength} B Wasm32)`,
+        `Specialized fields: ${fieldsList.length > 0 ? fieldsList.join(", ") : "(none — constant folded)"}`,
+        `Input: status=${status} latency=${latency} port=${port} is_external=${isExt}`,
+        `Verdict: ${code} (${verdictLabel(code)})`,
+      ].join("\n") + "\n";
+      stderr = userHost.getStderr();
+      result = `${code} (${verdictLabel(code)})`;
+    } else {
+      const hasEntry = exports.some((e) => e.name === "scheme_entry" && e.kind === "function");
+      const hasMain = exports.some((e) => e.name === "proteus_main" && e.kind === "function");
+      if (hasEntry || hasMain) {
+        userHost = createProteusHost({ maxOutputBytes: 256 * 1024 });
+        const importObj = imports.length > 0 ? userHost.imports : {};
+        const userInst = await WebAssembly.instantiate(userMod, importObj);
+        if (userInst.exports.memory) {
+          userHost.setMemory(userInst.exports.memory);
+        }
+        const rawVal = hasEntry
+          ? userInst.exports.scheme_entry()
+          : userInst.exports.proteus_main();
+        stdout = userHost.getStdout();
+        if (hasEntry) {
+          const v = BigInt(rawVal);
+          if ((v & 3n) === 0n) {
+            result = (v >> 2n).toString();
+          } else if (v === 111n) {
+            result = "#t";
+          } else if (v === 47n) {
+            result = "#f";
+          } else if (v === 63n) {
+            result = "()";
+          } else if (v === 31n || v === 15n) {
+            result = "(void)";
+          } else if ((v & 255n) === 14n) {
+            const code = Number(v >> 8n);
+            result = `#\\${String.fromCodePoint(code)}`;
+          } else if (typeof userInst.exports.proteus_print_val === "function") {
+            const baseLen = stdout.length;
+            userInst.exports.proteus_print_val(v);
+            const after = userHost.getStdout();
+            result = after.slice(baseLen) || "#<value>";
+          } else {
+            result = "#<value>";
+          }
+        } else {
+          result = String(Number(rawVal));
+        }
+        runMs = round2(performance.now() - tRun0);
+        stderr = userHost.getStderr();
+      } else {
+        const fnNames = exports.filter((e) => e.kind === "function").map((e) => e.name);
+        stdout = [
+          `Compiled live via proteus-compiler.wasm (${wasmByteLength} B Wasm32)`,
+          `Imports: ${imports.length}${imports.length === 0 ? " (standalone 0-import library)" : ""}`,
+          `Exports: ${fnNames.join(", ")}`,
+        ].join("\n") + "\n";
+        result = `OK (${fnNames.length} exports)`;
+      }
+    }
+  } catch (runErr) {
+    runMs = round2(performance.now() - tRun0);
+    if (userHost) {
+      stdout = userHost.getStdout();
+      stderr = userHost.getStderr();
+    }
+    const errMsg = stderr.trim();
+    runError = errMsg || (runErr instanceof Error ? runErr.message : String(runErr));
+  }
+
+  if (runError) {
+    return {
+      ...readyPayload,
+      type: "compile",
+      ok: false,
+      compiledOk: true,
+      runMs,
+      elapsedMs: round2(compileMs + runMs),
+      stdout,
+      stderr,
+      result: "",
+      error: runError,
+    };
+  }
+
+  return {
+    ...readyPayload,
+    type: "compile",
+    ok: true,
+    compiledOk: true,
+    runMs,
+    elapsedMs: round2(compileMs + runMs),
     stdout,
     stderr,
     result,

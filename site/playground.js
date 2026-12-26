@@ -363,6 +363,10 @@ const I18N = {
     copyUnavailable: "不可",
     fallbackVmBtn: "VM で実行",
     fallbackVmNote: "Wasm 生成に失敗しました。",
+    compileVmOnlyTip: (lib) => `VM 専用ライブラリ ${lib} を使用しているため Wasm 生成は非対応です。「実行」(VM) を使用してください。`,
+    compileVmOnlyErr: (lib) => `Wasm32 AOT は VM 専用ライブラリ ${lib} を同梱していないため Wasm 生成できません。「実行」(VM) で実行してください。`,
+    compileExecTimedOut: (sz, ms) => `Wasm 生成完了 (${sz}) — 生成 Wasm の自動実行は ${ms} ms で停止しました（WAT タブで確認・.wasm を保存できます）。`,
+    compileRuntimeErrNote: "Wasm 生成は完了しましたが、生成 Wasm の自動実行でエラーが発生しました（WAT / 保存は利用可能）。",
     loopFuelNote: "Fuel は VM 実行時のみ有効",
     readOnlyPill: "参照のみ",
     readOnlyBanner: "事前コンパイル済み 0-import Wasm ライブラリです。下の入力値で実行できます。",
@@ -629,6 +633,10 @@ const I18N = {
     copyUnavailable: "N/A",
     fallbackVmBtn: "Run in VM",
     fallbackVmNote: "Wasm compilation failed.",
+    compileVmOnlyTip: (lib) => `Live Wasm compile is unavailable for VM-only library ${lib}; use Run (VM).`,
+    compileVmOnlyErr: (lib) => `Wasm32 AOT does not bundle VM-only library ${lib}; use Run (VM).`,
+    compileExecTimedOut: (sz, ms) => `Wasm compiled (${sz}) — auto-execution stopped after ${ms} ms (inspect WAT or download .wasm).`,
+    compileRuntimeErrNote: "Wasm compiled, but auto-execution failed (WAT / download remain available).",
     loopFuelNote: "Fuel applies to VM runs only",
     readOnlyPill: "Read-only",
     readOnlyBanner: "Pre-compiled 0-import Wasm library. Adjust inputs below to test.",
@@ -865,6 +873,178 @@ function isLiveCompileSupported(preset) {
   return Boolean(preset && !preset.readOnlySource && (preset.id === "scheme" || preset.id === "mini_rules"));
 }
 
+const AOT_BUNDLED_SCHEME_LIBS = new Set([
+  "base", "write", "read", "char", "cxr", "inexact", "complex", "lazy",
+  "case-lambda", "file", "process-context", "time", "r5rs",
+  "list", "bitwise", "bytevector",
+]);
+const AOT_BUNDLED_SRFI_LIBS = new Set([1, 8, 9, 26, 88, 89, 145, 151]);
+const IMPORT_WRAPPER_HEADS = new Set(["only", "except", "prefix", "rename"]);
+
+function parseTopLevelSexprsForImports(source) {
+  const src = String(source || "");
+  const n = src.length;
+  let i = 0;
+  function skipWsAndComments() {
+    while (i < n) {
+      const c = src[i];
+      if (c === " " || c === "\t" || c === "\r" || c === "\n") {
+        i += 1;
+      } else if (c === ";") {
+        while (i < n && src[i] !== "\n") i += 1;
+      } else if (c === "#" && src[i + 1] === "|") {
+        i += 2;
+        let depth = 1;
+        while (i < n && depth > 0) {
+          if (src[i] === "#" && src[i + 1] === "|") { depth += 1; i += 2; }
+          else if (src[i] === "|" && src[i + 1] === "#") { depth -= 1; i += 2; }
+          else i += 1;
+        }
+      } else {
+        break;
+      }
+    }
+  }
+  function readDatum() {
+    skipWsAndComments();
+    if (i >= n) return null;
+    const c = src[i];
+    if (c === "(") {
+      i += 1;
+      const items = [];
+      while (i < n) {
+        skipWsAndComments();
+        if (i >= n || src[i] === ")") {
+          if (i < n) i += 1;
+          return items;
+        }
+        const d = readDatum();
+        if (d !== null) items.push(d);
+      }
+      return items;
+    }
+    if (c === ")") { i += 1; return null; }
+    if (c === "\"") {
+      i += 1;
+      while (i < n) {
+        if (src[i] === "\\") i += 2;
+        else if (src[i] === "\"") { i += 1; break; }
+        else i += 1;
+      }
+      return "\"\"";
+    }
+    if (c === "'" || c === "`" || c === ",") {
+      i += 1;
+      if (c === "," && src[i] === "@") i += 1;
+      return readDatum();
+    }
+    const start = i;
+    while (i < n && !/[\s()";]/.test(src[i])) i += 1;
+    return src.slice(start, i);
+  }
+  const forms = [];
+  while (i < n) {
+    skipWsAndComments();
+    if (i >= n) break;
+    const f = readDatum();
+    if (f !== null) forms.push(f);
+  }
+  return forms;
+}
+
+function unwrapImportLib(spec) {
+  let cur = spec;
+  let guard = 0;
+  while (Array.isArray(cur) && cur.length >= 2 && typeof cur[0] === "string" && IMPORT_WRAPPER_HEADS.has(cur[0]) && guard < 16) {
+    cur = cur[1];
+    guard += 1;
+  }
+  return cur;
+}
+
+function isBundledAotLib(lib) {
+  if (!Array.isArray(lib) || lib.length !== 2) return false;
+  if (lib[0] === "scheme") return AOT_BUNDLED_SCHEME_LIBS.has(lib[1]);
+  if (lib[0] === "srfi") return /^\d+$/.test(lib[1]) && AOT_BUNDLED_SRFI_LIBS.has(Number(lib[1]));
+  return false;
+}
+
+function libKey(lib) {
+  return Array.isArray(lib) ? `(${lib.join(" ")})` : String(lib);
+}
+
+function detectUnbundledAotImport(source) {
+  const forms = parseTopLevelSexprsForImports(source);
+  const definedLibs = new Set();
+  function collectDefs(list) {
+    for (let k = 0; k < list.length; k += 1) {
+      const f = list[k];
+      if (!Array.isArray(f) || f.length === 0) continue;
+      if (f[0] === "begin") collectDefs(f.slice(1));
+      else if (f[0] === "define-library" && f.length >= 2 && Array.isArray(f[1])) {
+        definedLibs.add(libKey(f[1]));
+      }
+    }
+  }
+  collectDefs(forms);
+  function checkSpecs(specs) {
+    for (let k = 0; k < specs.length; k += 1) {
+      const lib = unwrapImportLib(specs[k]);
+      if (!Array.isArray(lib)) continue;
+      const key = libKey(lib);
+      if (!isBundledAotLib(lib) && !definedLibs.has(key)) return key;
+    }
+    return null;
+  }
+  function scanForms(list) {
+    for (let k = 0; k < list.length; k += 1) {
+      const f = list[k];
+      if (!Array.isArray(f) || f.length === 0) continue;
+      if (f[0] === "begin") {
+        const hit = scanForms(f.slice(1));
+        if (hit) return hit;
+      } else if (f[0] === "import") {
+        const hit = checkSpecs(f.slice(1));
+        if (hit) return hit;
+      } else if (f[0] === "define-library" && f.length >= 3) {
+        for (let j = 2; j < f.length; j += 1) {
+          const d = f[j];
+          if (Array.isArray(d) && d[0] === "import") {
+            const hit = checkSpecs(d.slice(1));
+            if (hit) return hit;
+          }
+        }
+      }
+    }
+    return null;
+  }
+  return scanForms(forms);
+}
+
+function syncCompileAvailability() {
+  const preset = getCurrentPreset();
+  const canCompilePreset = isLiveCompileSupported(preset);
+  const vmOnlyLib = (canCompilePreset && preset.id === "scheme")
+    ? detectUnbundledAotImport(sourceArea.value)
+    : null;
+  const blocked = !canCompilePreset || Boolean(vmOnlyLib);
+  if (compileBtn) {
+    compileBtn.hidden = !canCompilePreset;
+    compileBtn.disabled = isRunningNow || blocked;
+    if (vmOnlyLib) {
+      compileBtn.setAttribute("data-vm-only-lib", vmOnlyLib);
+      compileBtn.title = t().compileVmOnlyTip(vmOnlyLib);
+    } else {
+      compileBtn.removeAttribute("data-vm-only-lib");
+      compileBtn.removeAttribute("title");
+    }
+  }
+  if (miCompile) {
+    miCompile.hidden = !canCompilePreset;
+    miCompile.disabled = isRunningNow || blocked;
+  }
+}
+
 function isMiniRulesCanonical(preset) {
   if (!preset || preset.id !== "mini_rules") return true;
   return sourceArea.value.trim() === (preset.canonicalSource || "").trim();
@@ -1021,13 +1201,8 @@ function syncMenuChecks() {
     if (k === "bench") item.hidden = activeMode !== "mini_rules";
   });
 
-  const preset = getCurrentPreset();
-  const canCompile = isLiveCompileSupported(preset);
   if (miRun) miRun.disabled = isRunningNow;
-  if (miCompile) {
-    miCompile.disabled = isRunningNow || !canCompile;
-    miCompile.hidden = !canCompile;
-  }
+  syncCompileAvailability();
   if (miCancel) miCancel.disabled = !isRunningNow;
 
   syncActiveSnippetMark();
@@ -1036,7 +1211,6 @@ function syncMenuChecks() {
 function setRunning(running, statusKey) {
   isRunningNow = Boolean(running);
   runBtn.disabled = isRunningNow;
-  compileBtn.disabled = isRunningNow || !isLiveCompileSupported(getCurrentPreset());
   if (codegenRunBtn) codegenRunBtn.disabled = isRunningNow;
   if (cancelBtn) cancelBtn.disabled = !isRunningNow;
   if (topProgressEl) topProgressEl.setAttribute("data-active", isRunningNow ? "true" : "false");
@@ -1370,7 +1544,10 @@ function positionPortalTooltip(target) {
 
 function showPortalTooltip(target) {
   if (!tooltipEl || !target || target === tipSuppressedTarget) return;
-  const text = resolveTipText(target.getAttribute("data-tip-key"));
+  const vmOnlyLib = target === compileBtn ? compileBtn.getAttribute("data-vm-only-lib") : "";
+  const text = vmOnlyLib
+    ? t().compileVmOnlyTip(vmOnlyLib)
+    : resolveTipText(target.getAttribute("data-tip-key"));
   if (!text) return;
   if (tipActiveTarget && tipActiveTarget !== target) {
     tipActiveTarget.removeAttribute("aria-describedby");
@@ -1764,6 +1941,20 @@ function spawnWorker() {
       }
       return;
     }
+    if (msg.type === "compile-ready") {
+      const preset = getCurrentPreset();
+      syncLiveCompileArtifacts(msg, preset, sourceArea.value);
+      setMetrics(
+        msg.wasmBytes > 0 ? msg.wasmBytes : undefined,
+        Array.isArray(msg.imports) ? msg.imports.length : undefined
+      );
+      setEnginePill("compiled");
+      if (msg.mode) modeLabel.textContent = msg.mode;
+      const rawExecMs = parseInt(timeoutInput.value, 10) || 2000;
+      const execTimeoutMs = Math.min(10000, Math.max(200, rawExecMs));
+      armTimeout(msg.id, execTimeoutMs, () => handleCompiledExecTimeout(msg, execTimeoutMs));
+      return;
+    }
     clearPendingTimer();
     hideProgressBanner();
     setRunning(false);
@@ -1783,6 +1974,20 @@ function spawnWorker() {
     renderResponse(msg);
   });
   worker.addEventListener("error", (event) => {
+    if (msg.type === "compile-ready") {
+      const preset = getCurrentPreset();
+      syncLiveCompileArtifacts(msg, preset, sourceArea.value);
+      setMetrics(
+        msg.wasmBytes > 0 ? msg.wasmBytes : undefined,
+        Array.isArray(msg.imports) ? msg.imports.length : undefined
+      );
+      setEnginePill("compiled");
+      if (msg.mode) modeLabel.textContent = msg.mode;
+      const rawExecMs = parseInt(timeoutInput.value, 10) || 2000;
+      const execTimeoutMs = Math.min(10000, Math.max(200, rawExecMs));
+      armTimeout(msg.id, execTimeoutMs, () => handleCompiledExecTimeout(msg, execTimeoutMs));
+      return;
+    }
     clearPendingTimer();
     hideProgressBanner();
     setRunning(false);
@@ -3104,6 +3309,21 @@ function renderCompileResponse(msg) {
 
     syncLiveCompileArtifacts(msg, preset, sourceArea.value);
     setSourceDirty(false);
+  } else if (msg.compiledOk) {
+    syncLiveCompileArtifacts(msg, preset, sourceArea.value);
+    if (errorActionsWrap) errorActionsWrap.hidden = true;
+    setSourceDirty(false);
+    setStatus("error", "error");
+    resultPre.setAttribute("data-state", "error");
+    const rawErr = msg.error || msg.stderr || "Execution failed";
+    resultPre.textContent = rawErr.replace(/\b([A-Za-z_][A-Za-z0-9_?!*+\-/]*)\$\d+\b/g, "$1");
+    if (fallbackWrap && fallbackNoteEl && fallbackVmBtn) {
+      fallbackNoteEl.textContent = t().compileRuntimeErrNote;
+      fallbackVmBtn.textContent = t().fallbackVmBtn;
+      fallbackWrap.hidden = false;
+    }
+    renderVerdictBanner(null);
+    renderBoundsTable(null);
   } else {
     clearLiveCogenState();
     if (errorActionsWrap) errorActionsWrap.hidden = true;
@@ -3608,6 +3828,7 @@ function renderLocalizedUI() {
   updateContextLabel();
 
   renderCompileNotice();
+  syncCompileAvailability();
   if (lastShareNoticeKey && shareTextEl) {
     shareNotice.hidden = false;
     shareTextEl.textContent = dict[lastShareNoticeKey] || "";
@@ -3674,12 +3895,10 @@ function applyPresetDefaults(preset) {
     structuredDebounceTimer = null;
   }
   const readOnly = Boolean(preset.readOnlySource);
-  const canCompile = isLiveCompileSupported(preset);
   clearLiveCogenState();
   revokeLiveBlobUrls();
-  compileBtn.hidden = !canCompile;
-  compileBtn.disabled = !canCompile;
   sourceArea.value = preset.defaultSource || "";
+  syncCompileAvailability();
   sourceArea.readOnly = readOnly;
   readOnlyPill.hidden = !readOnly;
   readOnlyBanner.hidden = !readOnly;
@@ -3813,9 +4032,43 @@ function runCurrent() {
   worker.postMessage(payload);
 }
 
+function handleCompiledExecTimeout(readyMsg, execTimeoutMs) {
+  spawnWorker();
+  hideProgressBanner();
+  setRunning(false);
+  benchRunBtn.disabled = false;
+  badgeElapsed.textContent = `${readyMsg.compileMs} ms (+>${execTimeoutMs} ms)`;
+  setStatus("ok", "ok");
+  resultPre.setAttribute("data-state", "ok");
+  resultPre.textContent = t().compileExecTimedOut(formatBytes(readyMsg.wasmBytes), execTimeoutMs);
+  if (fallbackWrap && fallbackNoteEl && fallbackVmBtn) {
+    fallbackNoteEl.textContent = t().compileExecTimedOut(formatBytes(readyMsg.wasmBytes), execTimeoutMs);
+    fallbackVmBtn.textContent = t().fallbackVmBtn;
+    fallbackWrap.hidden = false;
+  }
+}
+
+function showVmOnlyCompileBlocked(vmLib) {
+  setStatus("error", "error");
+  resultPre.setAttribute("data-state", "error");
+  resultPre.textContent = t().compileVmOnlyErr(vmLib);
+  if (fallbackWrap && fallbackNoteEl && fallbackVmBtn) {
+    fallbackNoteEl.textContent = t().compileVmOnlyTip(vmLib);
+    fallbackVmBtn.textContent = t().fallbackVmBtn;
+    fallbackWrap.hidden = false;
+  }
+}
+
 function compileCurrent() {
   const preset = getCurrentPreset();
   if (!isLiveCompileSupported(preset)) return;
+  if (preset.id === "scheme") {
+    const vmLib = detectUnbundledAotImport(sourceArea.value);
+    if (vmLib) {
+      showVmOnlyCompileBlocked(vmLib);
+      return;
+    }
+  }
   if (!worker) spawnWorker();
   clearPendingTimer();
   if (tabOutputBtn) tabOutputBtn.click();
@@ -4186,6 +4439,7 @@ function applySnippet(kind) {
   }
 
   updateContextLabel();
+  syncCompileAvailability();
   syncMenuChecks();
   updateLineNumbers();
   updateCursorAndParens();
@@ -4549,6 +4803,7 @@ sourceArea.addEventListener("input", () => {
   setSourceDirty(true);
   updateLineNumbers();
   updateCursorAndParens();
+  syncCompileAvailability();
   updateMiniRulesEngineState(getCurrentPreset());
 });
 sourceArea.addEventListener("scroll", () => {

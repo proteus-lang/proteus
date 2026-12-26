@@ -407,8 +407,38 @@ console.log("=== [10/10] Issue #1245 escape call/cc, dynamic-wind, multi-shot er
   assert.ok(usErr.includes("Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode"),
             `unexpected user sample AOT stderr: ${JSON.stringify(usErr)}`);
   console.log(`  [PASS] #1255 user sample compiles cleanly & reports explicit multi-shot diagnostic (${cpUS.wasmBytes.byteLength} B)`);
+
+  // [12/12] #1261: Fail-Closed AOT import allowlist (reject unbundled SRFIs cleanly, allow bundled & in-file define-library)
+  for (const [libLabel, impSrc] of [
+    ["(srfi 111)", "(import (scheme base) (srfi 111)) (unbox (box 1))"],
+    ["(srfi 128)", "(import (scheme base) (srfi 128)) (boolean-comparator)"],
+    ["(srfi 132)", "(import (scheme base) (srfi 132)) (list-sort < (list 2 1))"],
+    ["(scheme hash-table)", "(import (scheme base) (scheme hash-table)) (make-hash-table)"],
+    ["(scheme box)", "(import (scheme base) (scheme box)) (box 1)"],
+    ["(scheme eval)", "(import (scheme base) (scheme eval)) (eval 1 (interaction-environment))"],
+    ["(only (srfi 132) list-sort)", "(import (scheme base) (only (srfi 132) list-sort)) (list-sort < (list 2 1))"],
+    ["define-library importing (srfi 132)", "(define-library (bad-lib) (export f) (import (scheme base) (srfi 132)) (begin (define (f x) (list-sort < x)))) (import (bad-lib)) (f (list 2 1))"],
+  ]) {
+    const r = await runCompiler(`#!mode=scheme\n${impSrc}`);
+    assert.equal(r.rc, -1, `${libLabel} should be refused Fail-Closed`);
+    assert.ok(r.stdout.includes("Wasm32 AOT does not bundle VM-only library"), `${libLabel} unexpected msg: ${r.stdout}`);
+    assert.ok(!r.stdout.includes("unresolved function symbol"), `${libLabel} leaked raw linker error: ${r.stdout}`);
+  }
+  for (const [libLabel, impSrc] of [
+    ["(scheme cxr)", "(import (scheme base) (scheme cxr)) (caar (quote ((1 2))))"],
+    ["(scheme inexact)", "(import (scheme base) (scheme inexact)) (sqrt 9.0)"],
+    ["(srfi 1)", "(import (scheme base) (srfi 1)) (iota 3)"],
+    ["(srfi 26)", "(import (scheme base) (srfi 26)) ((cut + <> 1) 41)"],
+    ["(srfi 151)", "(import (scheme base) (srfi 151)) (bitwise-and 6 3)"],
+    ["in-file define-library", "(define-library (my-mod) (export sq) (import (scheme base)) (begin (define (sq x) (* x x)))) (import (my-mod)) (sq 7)"],
+  ]) {
+    const r = await runCompiler(`#!mode=scheme\n${impSrc}`);
+    assert.equal(r.rc, 0, `${libLabel} should compile cleanly: ${r.stdout} ${r.stderr}`);
+    parseOk(r.stdout);
+  }
+  console.log("  [PASS] #1261 Fail-Closed AOT import allowlist (8 unbundled refused cleanly, 6 bundled/in-file OK)");
 }
 
-console.log("PASS: test_proteus_compiler_wasm_e2e (all 11 groups verified)");
+console.log("PASS: test_proteus_compiler_wasm_e2e (all 12 groups verified)");
 '
 
