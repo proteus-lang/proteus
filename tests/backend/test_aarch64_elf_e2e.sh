@@ -95,6 +95,33 @@ _start:
     ucvtf d0, x0
     fcvtzs x0, d0
     fcvtzu x0, d0
+    mvn x0, x1
+    mvn w0, w1
+    ldar x0, [x1]
+    ldar w0, [x1]
+    ldarh w0, [x1]
+    stlr x0, [x1]
+    stlr w0, [x1]
+    stlrh w0, [x1]
+    stlrb w0, [x1]
+    ldaxr x0, [x1]
+    ldaxr w0, [x1]
+    ldaxrh w0, [x1]
+    ldaxrb w0, [x1]
+    stlxr w2, x0, [x1]
+    stlxr w2, w0, [x1]
+    stlxrh w2, w0, [x1]
+    stlxrb w2, w0, [x1]
+    clrex
+    brk #0
+    sub sp, sp, x11
+    add sp, sp, x11
+    movz x0, #0x1234, lsl #16
+    movk x0, #0x5678, lsl #32
+    movn x0, #0x000F, lsl #0
+    str x0, [sp, #-16]!
+    ldr x0, [sp], #16
+    ldrsw x11, [x9, x10, lsl #2]
     svc #0
     ret
 EOF
@@ -262,5 +289,160 @@ if [ "$MIX_RC" -eq 0 ]; then
     exit 1
 fi
 echo "  [OK] mixed x86-64/AArch64 link rejected (exit=$MIX_RC)"
+
+# -----------------------------------------------------------------------
+# Part D: Phase B3 QEMU Execution (Switch JT, Atomics, Bitcast, Not, Alloca, .weak/.set)
+# -----------------------------------------------------------------------
+echo "--- Part D: Phase B3 QEMU Execution (switch JT, atomics, bitcast, alloca, .weak/.set) ---"
+B3_ASM="$REL_DIR/b3_runtime.s"
+cat > "$B3_ASM" << 'EOF'
+    .text
+    .globl _start
+    .globl real_helper
+    .weak weak_alias
+    .set weak_alias, real_helper
+
+real_helper:
+    mvn x0, x0
+    mvn x0, x0
+    ret
+
+dispatch_jt:
+    cmp x0, #5
+    b.hi .L_sw_def
+    adrp x9, .L_arm_jt_d
+    add x9, x9, :lo12:.L_arm_jt_d
+    ldrsw x11, [x9, x0, lsl #2]
+    add x9, x9, x11
+    br x9
+.L_sw_0:
+    mov x0, #10
+    ret
+.L_sw_1:
+    mov x0, #20
+    ret
+.L_sw_2:
+    mov x0, #30
+    ret
+.L_sw_3:
+    mov x0, #40
+    ret
+.L_sw_4:
+    mov x0, #50
+    ret
+.L_sw_5:
+    mov x0, #60
+    ret
+.L_sw_def:
+    mov x0, #0
+    ret
+
+_start:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    // 1. Switch jump table (dispatch_jt(2) == 30)
+    mov x0, #2
+    bl dispatch_jt
+    mov x19, x0
+    // 2. .weak/.set alias + double mvn (30 -> 30)
+    mov x0, x19
+    bl weak_alias
+    mov x19, x0
+    // 3. Bitcast roundtrip (fmov d0, x0 / fmov x0, d0)
+    fmov d0, x19
+    fmov x19, d0
+    // 4. Atomics: stlr / ldar / ldaxr+stlxr fetch-add (+12 -> 42)
+    adrp x14, b3_slot
+    add x14, x14, :lo12:b3_slot
+    stlr x19, [x14]
+    ldar x20, [x14]
+    mov x10, #12
+.L_b3_fa:
+    ldaxr x9, [x14]
+    add x11, x9, x10
+    stlxr w12, x11, [x14]
+    cbnz w12, .L_b3_fa
+    ldar x20, [x14]
+    // 5. Dynamic 16B-aligned alloca via extended sub sp, sp, x11
+    mov x11, #21
+    adds x11, x11, #15
+    b.cc .L_b3_alloca_ok
+    brk #0
+.L_b3_alloca_ok:
+    and x11, x11, #~15
+    sub sp, sp, x11
+    str x20, [sp]
+    ldr x0, [sp]
+    mov sp, x29
+    ldp x29, x30, [sp], #16
+    mov x8, #93
+    svc #0
+
+    .section .rodata
+    .p2align 2
+.L_arm_jt_d:
+    .word .L_sw_0 - .L_arm_jt_d
+    .word .L_sw_1 - .L_arm_jt_d
+    .word .L_sw_2 - .L_arm_jt_d
+    .word .L_sw_3 - .L_arm_jt_d
+    .word .L_sw_4 - .L_arm_jt_d
+    .word .L_sw_5 - .L_arm_jt_d
+
+    .section .data
+    .p2align 3
+b3_slot:
+    .xword 0
+EOF
+
+B3_SCM="$REL_DIR/b3_build.scm"
+cat build/compiler_passes.scm > "$B3_SCM"
+cat >> "$B3_SCM" << EOF
+(let* ((lines (call-with-input-file "$B3_ASM"
+                (lambda (p)
+                  (let lp ((acc '()))
+                    (let ((ln (read-line p)))
+                      (if (eof-object? ln) (reverse acc) (lp (cons ln acc))))))))
+       (elf-bv (assemble-and-build-aarch64-elf lines))
+       (obj-bv (assemble-and-build-aarch64-elf-obj lines)))
+  (elf64-write-binary-file! "$REL_DIR/b3_direct" elf-bv)
+  (sys-chmod "$REL_DIR/b3_direct" 493)
+  (elf64-write-binary-file! "$REL_DIR/b3_rel.o" obj-bv))
+EOF
+${RUN_SCHEME:-gosh -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I .} "$B3_SCM"
+
+set +e
+timeout 30s "$QEMU" "$REL_DIR/b3_direct" >/dev/null 2>&1
+B3_DIR_RC=$?
+set -e
+if [ "$B3_DIR_RC" -ne 42 ]; then
+    echo "[FAIL] Part D direct ELF64 expected exit 42, got $B3_DIR_RC"
+    exit 1
+fi
+echo "  [OK] Part D direct ELF64 (switch JT + .weak/.set + bitcast + atomics + alloca) -> QEMU exit 42"
+
+"$PROTEUS" --ld "$REL_DIR/b3_rel.o" -o "$REL_DIR/b3_linked"
+set +e
+timeout 30s "$QEMU" "$REL_DIR/b3_linked" >/dev/null 2>&1
+B3_LNK_RC=$?
+set -e
+if [ "$B3_LNK_RC" -ne 42 ]; then
+    echo "[FAIL] Part D ET_REL + --ld expected exit 42, got $B3_LNK_RC"
+    exit 1
+fi
+echo "  [OK] Part D ET_REL + built-in --ld (R_AARCH64_PREL32) -> QEMU exit 42"
+
+if [ -n "$CROSS_AS" ] && [ -n "$(command -v aarch64-linux-gnu-ld 2>/dev/null || true)" ]; then
+    "$CROSS_AS" -march=armv8.1-a "$B3_ASM" -o "$REL_DIR/b3_gnu.o"
+    aarch64-linux-gnu-ld -static "$REL_DIR/b3_gnu.o" -o "$REL_DIR/b3_gnu"
+    set +e
+    timeout 30s "$QEMU" "$REL_DIR/b3_gnu" >/dev/null 2>&1
+    B3_GNU_RC=$?
+    set -e
+    if [ "$B3_GNU_RC" -ne 42 ]; then
+        echo "[FAIL] Part D GNU as/ld expected exit 42, got $B3_GNU_RC"
+        exit 1
+    fi
+    echo "  [OK] Part D GNU aarch64-linux-gnu-as/ld parity -> QEMU exit 42"
+fi
 
 echo "[PASS] AArch64 Built-in Assembler & Direct ELF64 E2E passed!"

@@ -853,12 +853,53 @@
            (list (vector 'insn (+ 3575369792 (arm64-reg-num rt)))) ; 0xD51BD040
            (arm64-asm-error "AArch64 assembler: unsupported msr sysreg" sr))))
 
-    ;; LSE atomics
-    ((string=? mnem "ldarb")
-     (let ((rt (arm64-parse-reg (car ops)))
-           (mem (arm64-parse-mem (cdr ops))))
-       (list (vector 'insn (+ 148896768 (+ (arm64-shl (arm64-reg-num (vector-ref mem 0)) 5)
-                                           (arm64-reg-num rt))))))) ; 0x08DFFC00
+    ;; Atomics (ARMv8.0 LL/SC + ARMv8.1-A LSE) & Traps
+    ((or (string=? mnem "ldar") (string=? mnem "ldarh") (string=? mnem "ldarb"))
+     (let* ((rt (arm64-parse-reg (car ops)))
+            (mem (arm64-parse-mem (cdr ops)))
+            (base (cond ((string=? mnem "ldarb") 148896768) ; 0x08DFFC00
+                        ((string=? mnem "ldarh") 1222638592) ; 0x48DFFC00
+                        ((eq? (arm64-reg-kind rt) 'x) 3370122240) ; 0xC8DFFC00
+                        (else 2296380416)))) ; 0x88DFFC00
+       (list (vector 'insn (+ base (+ (arm64-shl (arm64-reg-num (vector-ref mem 0)) 5)
+                                      (arm64-reg-num rt)))))))
+    ((or (string=? mnem "stlr") (string=? mnem "stlrh") (string=? mnem "stlrb"))
+     (let* ((rt (arm64-parse-reg (car ops)))
+            (mem (arm64-parse-mem (cdr ops)))
+            (base (cond ((string=? mnem "stlrb") 144702464) ; 0x089FFC00
+                        ((string=? mnem "stlrh") 1218444288) ; 0x489FFC00
+                        ((eq? (arm64-reg-kind rt) 'x) 3365927936) ; 0xC89FFC00
+                        (else 2292186112)))) ; 0x889FFC00
+       (list (vector 'insn (+ base (+ (arm64-shl (arm64-reg-num (vector-ref mem 0)) 5)
+                                      (arm64-reg-num rt)))))))
+    ((or (string=? mnem "ldaxr") (string=? mnem "ldaxrh") (string=? mnem "ldaxrb"))
+     (let* ((rt (arm64-parse-reg (car ops)))
+            (mem (arm64-parse-mem (cdr ops)))
+            (base (cond ((string=? mnem "ldaxrb") 140508160) ; 0x085FFC00
+                        ((string=? mnem "ldaxrh") 1214249984) ; 0x485FFC00
+                        ((eq? (arm64-reg-kind rt) 'x) 3361733632) ; 0xC85FFC00
+                        (else 2287991808)))) ; 0x885FFC00
+       (list (vector 'insn (+ base (+ (arm64-shl (arm64-reg-num (vector-ref mem 0)) 5)
+                                      (arm64-reg-num rt)))))))
+    ((or (string=? mnem "stlxr") (string=? mnem "stlxrh") (string=? mnem "stlxrb"))
+     (let* ((rs (arm64-parse-reg (car ops)))
+            (rt (arm64-parse-reg (cadr ops)))
+            (mem (arm64-parse-mem (cddr ops)))
+            (base (cond ((string=? mnem "stlxrb") 134282240) ; 0x0800FC00
+                        ((string=? mnem "stlxrh") 1208024064) ; 0x4800FC00
+                        ((eq? (arm64-reg-kind rt) 'x) 3355507712) ; 0xC800FC00
+                        (else 2281765888)))) ; 0x8800FC00
+       (list (vector 'insn (+ base (+ (arm64-shl (arm64-reg-num rs) 16)
+                                      (+ (arm64-shl (arm64-reg-num (vector-ref mem 0)) 5)
+                                         (arm64-reg-num rt))))))))
+    ((string=? mnem "clrex")
+     (let ((crm (if (pair? ops) (arm64-parse-imm (car ops)) 15)))
+       (arm64-check-unsigned-range! crm 15 "clrex imm4")
+       (list (vector 'insn (+ 3573755999 (arm64-shl crm 8)))))) ; 0xD503305F | crm<<8
+    ((string=? mnem "brk")
+     (let ((imm (if (pair? ops) (arm64-parse-imm (car ops)) 0)))
+       (arm64-check-unsigned-range! imm 65535 "brk imm16")
+       (list (vector 'insn (+ 3558866944 (arm64-shl imm 5)))))) ; 0xD4200000 | imm16<<5
     ((string=? mnem "casal")
      (let* ((rs (arm64-parse-reg (car ops)))
             (rt (arm64-parse-reg (cadr ops)))
@@ -918,7 +959,19 @@
                         (let ((n (arm64-parse-imm (substring (arm64-trim (cadddr ops)) 3 (string-length (arm64-trim (cadddr ops)))))))
                           (if n n 0))
                         0)))
-            (list (vector 'insn (arm64-enc-addsub-reg sf op-sub S (arm64-reg-num rd) (arm64-reg-num rn) (arm64-reg-num rm) sh)))))
+            (if (or (arm64-reg-sp? rd) (arm64-reg-sp? rn))
+                (begin
+                  (arm64-check-unsigned-range! sh 4 "add/sub extended shift")
+                  (let ((opt (if (eq? (arm64-reg-kind rm) 'x) 3 2))) ; UXTX=3, UXTW=2
+                    ;; Extended register form (0x0B200000) treats reg 31 as SP/WSP
+                    (list (vector 'insn (+ (+ (+ (arm64-shl sf 31) (arm64-shl op-sub 30))
+                                              (+ (arm64-shl S 29) 186646528))
+                                           (+ (arm64-shl (arm64-reg-num rm) 16)
+                                              (+ (arm64-shl opt 13)
+                                                 (+ (arm64-shl sh 10)
+                                                    (+ (arm64-shl (arm64-reg-num rn) 5)
+                                                       (arm64-reg-num rd))))))))))
+                (list (vector 'insn (arm64-enc-addsub-reg sf op-sub S (arm64-reg-num rd) (arm64-reg-num rn) (arm64-reg-num rm) sh))))))
          (imm
           (list (vector 'insn (arm64-enc-addsub-imm sf op-sub S (arm64-reg-num rd) (arm64-reg-num rn) imm))))
          (else
@@ -939,6 +992,33 @@
             (rm (arm64-parse-reg (cadr ops)))
             (sf (arm64-reg-sf rd)))
        (list (vector 'insn (arm64-enc-addsub-reg sf 1 0 (arm64-reg-num rd) 31 (arm64-reg-num rm) 0)))))
+    ((string=? mnem "mvn")
+     (let* ((rd (arm64-parse-reg (car ops)))
+            (rm (arm64-parse-reg (cadr ops)))
+            (sf (arm64-reg-sf rd)))
+       ;; ORN Rd, XZR/WZR, Rm: sf<<31 | 0x2A2003E0 | Rm<<16 | Rd
+       (list (vector 'insn (+ (+ (arm64-shl sf 31) 706741216)
+                              (+ (arm64-shl (arm64-reg-num rm) 16)
+                                 (arm64-reg-num rd)))))))
+    ((or (string=? mnem "movz") (string=? mnem "movn") (string=? mnem "movk"))
+     (let* ((rd (arm64-parse-reg (car ops)))
+            (sf (arm64-reg-sf rd))
+            (imm (arm64-parse-imm (cadr ops)))
+            (shift (if (and (>= (length ops) 3)
+                            (string-starts-with? (arm64-downcase (arm64-trim (caddr ops))) "lsl"))
+                       (arm64-parse-imm (substring (arm64-trim (caddr ops)) 3 (string-length (arm64-trim (caddr ops)))))
+                       0)))
+       (arm64-check-unsigned-range! imm 65535 "movz/movn/movk imm16")
+       (if (or (not (integer? shift))
+               (not (= (modulo shift 16) 0))
+               (< shift 0)
+               (> shift (if (= sf 1) 48 16)))
+           (arm64-asm-error "AArch64 assembler: invalid movz/movn/movk shift (CWE-190/681)" shift))
+       (let ((hw (quotient shift 16)))
+         (cond
+           ((string=? mnem "movz") (list (vector 'insn (arm64-enc-movz sf hw imm (arm64-reg-num rd)))))
+           ((string=? mnem "movn") (list (vector 'insn (arm64-enc-movn sf hw imm (arm64-reg-num rd)))))
+           (else (list (vector 'insn (arm64-enc-movk sf hw imm (arm64-reg-num rd)))))))))
     ((string=? mnem "cset")
      (let* ((rd (arm64-parse-reg (car ops)))
             (sf (arm64-reg-sf rd))
@@ -1266,10 +1346,55 @@
                      (bytevector-u8-set! bv p (car bs))
                      (copy (cdr bs) (+ p 1)))))))))))
 
+(define (arm64-parse-sym-diff s)
+  ;; Parses "symA - symB" (excluding negative integers or single symbols). Returns (cons symA symB) or #f.
+  (let* ((t (arm64-trim s))
+         (n (string-length t)))
+    (let loop ((i 1))
+      (cond
+        ((>= i n) #f)
+        ((and (char=? (string-ref t i) #\-)
+              (let ((prev (string-ref t (- i 1))))
+                (or (char=? prev #\space) (char=? prev #\tab))))
+         (let ((lhs (arm64-trim (substring t 0 i)))
+               (rhs (arm64-trim (substring t (+ i 1) n))))
+           (if (and (> (string-length lhs) 0)
+                    (> (string-length rhs) 0)
+                    (not (arm64-parse-int-str lhs))
+                    (not (arm64-parse-int-str rhs)))
+               (cons lhs rhs)
+               #f)))
+        (else (loop (+ i 1)))))))
+
+(define (arm64-resolve-aliases! aliases sym-map sym-table-add!)
+  ;; Build alias->target map for cycle detection (CWE-835)
+  (let ((amap (make-symbol-map 256)))
+    (for-each (lambda (p) (symbol-map-set! amap (car p) (cdr p))) aliases)
+    (let resolve-one ((alias (if (pair? aliases) (caar aliases) #f)) (rest aliases))
+      (if (pair? rest)
+          (let* ((a (caar rest))
+                 (t (cdar rest))
+                 (target-val
+                  (let walk ((cur t) (visited (list a)))
+                    (if (member cur visited)
+                        (arm64-asm-error "AArch64 assembler: cyclic .set/.equiv alias (CWE-835)" (list a cur))
+                        (let ((next-alias (symbol-map-get amap cur)))
+                          (if next-alias
+                              (walk (cdr next-alias) (cons cur visited))
+                              (let ((hit (symbol-map-get sym-map cur)))
+                                (if hit
+                                    (cdr hit)
+                                    (arm64-asm-error "AArch64 assembler: unresolved .set/.equiv alias target" (list a cur))))))))))
+            (symbol-map-set! sym-map a target-val)
+            (sym-table-add! a target-val)
+            (resolve-one #f (cdr rest)))))))
+
 (define (%assemble-aarch64-core raw-lines relocatable?)
   (let* ((lines (arm64-expand-numeric-local-labels raw-lines))
          (sym-map (make-symbol-map 4096))
          (sym-table-box (vector '()))
+         (aliases-box (vector '()))
+         (prel32-box (vector '()))
          (globl-box (vector '()))
          (weak-box (vector '()))
          (types-box (vector '()))
@@ -1419,6 +1544,14 @@
                                                (vector-set! weak-box 0 (cons t (vector-ref weak-box 0)))))))
                                      (arm64-split-operands rest))
                            (pass1 (cdr xs) cur-sec))
+                          ((or (string=? first ".set") (string=? first ".equiv") (string=? first ".equ"))
+                           (let ((ops (arm64-split-operands rest)))
+                             (if (>= (length ops) 2)
+                                 (let ((a (arm64-trim (car ops)))
+                                       (t (arm64-trim (cadr ops))))
+                                   (vector-set! aliases-box 0 (cons (cons a t) (vector-ref aliases-box 0))))
+                                 (arm64-asm-error "AArch64 assembler: malformed .set/.equiv directive" rest)))
+                           (pass1 (cdr xs) cur-sec))
                           ((string=? first ".type")
                            (let ((ops (arm64-split-operands rest)))
                              (if (>= (length ops) 2)
@@ -1462,8 +1595,24 @@
                            (pass1 (cdr xs) cur-sec))
                           ((or (string=? first ".word") (string=? first ".long") (string=? first ".4byte"))
                            (for-each (lambda (g)
-                                       (let ((iv (arm64-parse-int-str g)))
-                                         (add-bytes! cur-sec (arm64-u32-le->bytes (if iv iv 0)))))
+                                       (let ((diff (arm64-parse-sym-diff g))
+                                             (iv (arm64-parse-int-str g)))
+                                         (cond
+                                           (diff
+                                            (let ((off (vector-ref sec-lens (sec-idx cur-sec))))
+                                              (vector-set! prel32-box 0
+                                                           (cons (list cur-sec off (car diff) (cdr diff))
+                                                                 (vector-ref prel32-box 0)))
+                                              (add-bytes! cur-sec '(0 0 0 0))))
+                                           (iv
+                                            (add-bytes! cur-sec (arm64-u32-le->bytes iv)))
+                                           (else
+                                            (let ((sa (arm64-parse-sym-addend g))
+                                                  (off (vector-ref sec-lens (sec-idx cur-sec))))
+                                              (vector-set! relocs-box 0
+                                                           (cons (list cur-sec off (car sa) 261 (cdr sa))
+                                                                 (vector-ref relocs-box 0)))
+                                              (add-bytes! cur-sec '(0 0 0 0)))))))
                                      (arm64-split-operands rest))
                            (pass1 (cdr xs) cur-sec))
                           ((or (string=? first ".short") (string=? first ".hword") (string=? first ".2byte"))
@@ -1496,7 +1645,28 @@
                              (if (not (= (modulo tlen 4) 0))
                                  (add-pad! 'text (- 4 (modulo tlen 4)))))
                            (emit-items! (arm64-encode-instruction first (arm64-split-operands rest)))
-                           (pass1 (cdr xs) cur-sec))))))))
+                           (pass1 (cdr xs) cur-sec))))))))))
+    ;; Resolve .set/.equiv aliases (CWE-835 cycle check) & deferred PREL32 diffs before Pass 2
+    (arm64-resolve-aliases! (reverse (vector-ref aliases-box 0))
+                            sym-map
+                            (lambda (a v)
+                              (vector-set! sym-table-box 0 (cons (cons a v) (vector-ref sym-table-box 0)))))
+    (let resolve-prel ((ps (reverse (vector-ref prel32-box 0))))
+      (if (pair? ps)
+          (let* ((p (car ps))
+                 (sec (car p))
+                 (off (cadr p))
+                 (sym-a (caddr p))
+                 (sym-b (cadddr p))
+                 (hit-b (symbol-map-get sym-map sym-b)))
+            (if (not hit-b)
+                (arm64-asm-error "AArch64 assembler: undefined base symbol in PREL32 diff" sym-b))
+            (if (not (eq? (cadr hit-b) sec))
+                (arm64-asm-error "AArch64 assembler: PREL32 base symbol in different section" (list sec sym-b)))
+            (vector-set! relocs-box 0
+                         (cons (list sec off sym-a 261 (- off (caddr hit-b)))
+                               (vector-ref relocs-box 0)))
+            (resolve-prel (cdr ps)))))
     ;; Pass 2: materialize section bytevectors
     (let* ((text-len (vector-ref sec-lens 0))
            (rodata-len (vector-ref sec-lens 1))
@@ -1593,24 +1763,33 @@
                               ((symbol-map-contains? weak-map sym) 0)
                               (else
                                (arm64-asm-error "AArch64 assembler: undefined symbol in direct ELF" sym)))))
-                    (if (= rtype 257)
-                        (begin
-                          (if (> (+ off 8) (bytevector-length tbv))
-                              (arm64-asm-error "AArch64 assembler: ABS64 patch out of bounds (CWE-125)" off))
-                          (elf64-set-s64-le! tbv off (+ S addend)))
-                        (begin
-                          (if (or (not (= (modulo off 4) 0)) (> (+ off 4) (bytevector-length tbv)))
-                              (arm64-asm-error "AArch64 assembler: insn patch misaligned/OOB (CWE-125)" off))
-                          (let* ((old (elf64-get-u32-le tbv off))
-                                 (patched (arm64-patch-reloc-word old rtype S addend P)))
-                            (elf64-set-u32-le! tbv off patched))))
+                    (cond
+                      ((= rtype 257)
+                       (begin
+                         (if (> (+ off 8) (bytevector-length tbv))
+                             (arm64-asm-error "AArch64 assembler: ABS64 patch out of bounds (CWE-125)" off))
+                         (elf64-set-s64-le! tbv off (+ S addend))))
+                      ((= rtype 261) ;; R_AARCH64_PREL32
+                       (let ((disp (- (+ S addend) P)))
+                         (if (or (> (+ off 4) (bytevector-length tbv))
+                                 (< disp -2147483648)
+                                 (> disp 2147483647))
+                             (arm64-asm-error "AArch64 assembler: PREL32 out of range or OOB (CWE-190/125)" (list sym disp)))
+                         (elf64-set-u32-le! tbv off disp)))
+                      (else
+                       (begin
+                         (if (or (not (= (modulo off 4) 0)) (> (+ off 4) (bytevector-length tbv)))
+                             (arm64-asm-error "AArch64 assembler: insn patch misaligned/OOB (CWE-125)" off))
+                         (let* ((old (elf64-get-u32-le tbv off))
+                                (patched (arm64-patch-reloc-word old rtype S addend P)))
+                           (elf64-set-u32-le! tbv off patched)))))
                     (ploop (cdr rs)))))
             (let ((final-rodata (if (> pad-rodata 0)
                                     (let ((nb (make-bytevector (+ pad-rodata rodata-len) 0)))
                                       (if (> rodata-len 0) (elf64-copy-bytes! nb pad-rodata rodata-bv 0 rodata-len))
                                       nb)
                                     rodata-bv)))
-              (list text-bv final-rodata data-bv bss-len entry-off)))))))))
+              (list text-bv final-rodata data-bv bss-len entry-off)))))))
 
 (define (assemble-aarch64-lines raw-lines)
   (%assemble-aarch64-core raw-lines #f))

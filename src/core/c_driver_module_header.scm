@@ -3711,6 +3711,41 @@
   %c-escape-top-asm-str
   %c-emit-top-asm!
   %c-emit-aliases!
+  *arm-current-frame-size*
+  *arm-c-tu-mode*
+  *arm-c-tu-has-alloca*
+  *arm-block-params*
+  *arm-switch-jump-tables*
+  *arm-switch-jt-counter*
+  *arm-weak-fns*
+  *arm-weak-data*
+  reset-arm-switch-tables!
+  next-arm-switch-jt-id!
+  arm-with-fn-c-tu
+  arm-frame-base-sym
+  arm-security-error
+  arm-str-has-nul?
+  arm-reg->sym
+  arm-w-reg->sym
+  arm-s-reg->sym
+  arm-d-reg->sym
+  arm-lower-inline-asm
+  select-arm-lir-instruction
+  select-arm-body
+  select-arm-function
+  select-instructions-aarch64
+  aarch64-peephole-insts
+  optimize-aarch64-peephole
+  emit-arm-parallel-copy
+  emit-aarch64-asm-inst
+  emit-aarch64-asm-function
+  emit-aarch64-asm-program
+  emit-aarch64-scheme-prologue!
+  emit-aarch64-scheme-epilogue!
+  emit-aarch64-runtime-stubs!
+  compile-aarch64-ir
+  arm64-parse-sym-diff
+  arm64-resolve-aliases!
   lir-emit-single-move
   lir-emit-parallel-moves
   lir-emit-parallel-moves-with-usage

@@ -3239,6 +3239,16 @@
                                           ;; AArch64 relocations (when link-e-machine == EM_AARCH64 = 183)
                                           ((and (= link-e-machine 183) (= r-type 257)) ;; R_AARCH64_ABS64
                                            (elf64-set-s64-le! target-bv buf-off (+ S r-addend)))
+                                          ((and (= link-e-machine 183) (= r-type 261)) ;; R_AARCH64_PREL32
+                                           (let ((disp (- (+ S r-addend) P)))
+                                             (if (or (> (+ buf-off 4) (bytevector-length target-bv))
+                                                     (< disp *elf64-min-disp32*)
+                                                     (> disp *elf64-max-disp32*))
+                                                 (elf64-linker-error!
+                                                  "AARCH64-LNK-003"
+                                                  (string-append "PREL32 relocation out of range or OOB for `" s-name "`")
+                                                  path)
+                                                 (elf64-set-u32-le! target-bv buf-off disp))))
                                           ((and (= link-e-machine 183)
                                                 (or (= r-type 275) (= r-type 277) (= r-type 278)
                                                     (= r-type 280) (= r-type 282) (= r-type 283)

@@ -386,7 +386,7 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 | **B0** | [#1272](../issues/closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | `make test_c` の `remainder` 破損修正 + Fail-Closed LIR オペコード網羅契約テスト | `make test_c` 100% PASS・網羅契約ゲート PASS |
 | **B1** | [#1273](../issues/closed/1000-1499/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | `backend_driver.scm`・`lir_parallel_move.scm` 統一・`data_and_stubs.scm` 抽出 | `check_scheme_no_diff` 0 差分・`./bootstrap.sh` `stage2 == stage3`・Wasm 予算維持 |
 | **B2** | [#1274](../issues/closed/1000-1499/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | `160_backend_c.scm` 4 分割 + C99 メタ句 + Wasm-via-C 隔離 + UBSan 差動検証 | C99/R7RS 出力一致・UBSan 指摘 0 件 |
-| **B3** | [#1275](../issues/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | `L_asm_aarch64` 3 段階化・欠落 11 命令・メタ句・`switch` テーブル・Peephole・アセンブラ同期 | `L_asm_aarch64?` 検証・`test_aarch64` / `test_aarch64_elf_e2e` PASS |
+| **B3** | [#1275](../issues/closed/1000-1499/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | `L_asm_aarch64` 5 分割化・欠落 12 命令・メタ句・`switch` テーブル・Peephole・アセンブラ同期 | `L_asm_aarch64?` 検証・`test_aarch64` / `test_aarch64_elf_e2e` / `test_aarch64_qemu` PASS |
 | **B4** | [#1276](../issues/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | 4 系統差動オラクル（`<lir-vm>` / x86-64 / C+UBSan / `qemu-aarch64`）＆ CI 常設化 | 4 系統 100% 一致・`.github/workflows/ci.yml` 常設 PASS |
 
 ---
@@ -441,5 +441,5 @@ Phase B4（[Issue #1276](../issues/1276-backend-b4-cross-backend-4way-differenti
 | **#1272** | [Backend Phase B0: `make test_c` `remainder` 破損修正 ＆ LIR オペコード網羅契約ゲート](../issues/closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | §5.5, §6.2 | Closed |
 | **#1273** | [Backend Phase B1: `src/backends/common/` 共通ドライバ・並列コピー・データ／スタブ SSOT 抽出](../issues/closed/1000-1499/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | §5.5 | Closed |
 | **#1274** | [Backend Phase B2: Portable C バックエンド 4 分割・C99 メタ句対応 ＆ UBSan 差動検証強化](../issues/closed/1000-1499/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | §5.5, §6.2 | Closed |
-| **#1275** | [Backend Phase B3: AArch64 `L_asm_aarch64` 構造化・欠落 C99 命令補完 ＆ Peephole 導入](../issues/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | §5.5 | Open (New) |
+| **#1275** | [Backend Phase B3: AArch64 `L_asm_aarch64` 構造化・欠落 C99 命令補完 ＆ Peephole 導入](../issues/closed/1000-1499/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | §5.5 | Closed |
 | **#1276** | [Backend Phase B4: 4 系統クロスバックエンド差動オラクル ＆ CI 常設化](../issues/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | §5.5, §6.4 | Open (New) |

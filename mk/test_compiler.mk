@@ -990,6 +990,12 @@ test_c_ubsan_diff: build/compiler_passes.scm tests/backend/test_c_backend_meta_c
 	@$(RUN_SCHEME) build/test_c_backend_meta_clauses_runner.scm
 	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/backend/test_c_backend_meta_and_ubsan.sh
 
+test_aarch64_b3: build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,$(BACKEND_AARCH64_PASSES) src/backends/aarch64/154a_aarch64_assembler.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm)
+	cat build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm > build/test_aarch64_b3_runner.scm
+	@$(RUN_SCHEME) build/test_aarch64_b3_runner.scm
+
 test_cli_diagnostics: $(PROTEUS_BOOT) build/proteus_stdlib_gc.o
 	@bash tests/compiler/test_cli_diagnostics.sh
 

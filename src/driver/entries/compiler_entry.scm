@@ -178,6 +178,10 @@
 (include "src/backends/x86_64/144_backend_x86_elf.scm")
 
 ;; Backend AArch64/C & Verification Tools Passes
+(include "src/backends/aarch64/150a_aarch64_isel.scm")
+(include "src/backends/aarch64/150b_aarch64_emit.scm")
+(include "src/backends/aarch64/150c_aarch64_runtime_stubs.scm")
+(include "src/backends/aarch64/153_backend_aarch64_peephole.scm")
 (include "src/backends/aarch64/150_backend_aarch64.scm")
 (include "src/backends/aarch64/154a_aarch64_assembler.scm")
 (include "src/backends/aarch64/154_backend_aarch64_elf.scm")

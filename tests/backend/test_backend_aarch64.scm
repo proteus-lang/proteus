@@ -223,6 +223,19 @@
   (assert-equal "fcvt s0, d1 == 0x1E624020" 509755424 (enc1 "fcvt s0, d1"))
   (assert-equal "fcvtzs x0, d0 == 0x9E780000" 2658664448 (enc1 "fcvtzs x0, d0"))
   (assert-equal "fcvtzu x0, d0 == 0x9E790000" 2658729984 (enc1 "fcvtzu x0, d0"))
+  ;; Phase B3 ARMv8.1-A encodings & SP extended-register fix (Issue #1275)
+  (assert-equal "mvn x0, x1 == 0xAA2103E0" 2854290400 (enc1 "mvn x0, x1"))
+  (assert-equal "mvn w0, w1 == 0x2A2103E0" 706806752 (enc1 "mvn w0, w1"))
+  (assert-equal "ldar x0, [x1] == 0xC8DFFC20" 3370122272 (enc1 "ldar x0, [x1]"))
+  (assert-equal "ldarh w0, [x1] == 0x48DFFC20" 1222638624 (enc1 "ldarh w0, [x1]"))
+  (assert-equal "stlr x0, [x1] == 0xC89FFC20" 3365927968 (enc1 "stlr x0, [x1]"))
+  (assert-equal "stlrb w0, [x1] == 0x089FFC20" 144702496 (enc1 "stlrb w0, [x1]"))
+  (assert-equal "ldaxr x0, [x1] == 0xC85FFC20" 3361733664 (enc1 "ldaxr x0, [x1]"))
+  (assert-equal "stlxr w2, x0, [x1] == 0xC802FC20" 3355638816 (enc1 "stlxr w2, x0, [x1]"))
+  (assert-equal "clrex == 0xD5033F5F" 3573759839 (enc1 "clrex"))
+  (assert-equal "brk #0 == 0xD4200000" 3558866944 (enc1 "brk #0"))
+  (assert-equal "sub sp, sp, x11 == 0xCB2B63FF" 3408618495 (enc1 "sub sp, sp, x11"))
+  (assert-equal "add sp, sp, x11 == 0x8B2B63FF" 2334876671 (enc1 "add sp, sp, x11"))
   ;; Direct ELF64 header: ET_EXEC (2), EM_AARCH64 (183)
   (let ((elf-bv (assemble-and-build-aarch64-elf
                  '(".text" ".globl _start" "_start:" "mov x0, #42" "mov x8, #93" "svc #0"))))
@@ -251,6 +264,12 @@
     (assert-true "svc imm16 overflow rejected (CWE-190/681)"
                  (capture-arm64-err (lambda () (enc1 "svc #70000"))))
     (assert-true "excessive .p2align rejected (CWE-400)"
-                 (capture-arm64-err (lambda () (assemble-aarch64-lines '(".text" ".p2align 20")))))))
+                 (capture-arm64-err (lambda () (assemble-aarch64-lines '(".text" ".p2align 20")))))
+    (assert-true "cyclic .set alias rejected (CWE-835)"
+                 (capture-arm64-err (lambda () (assemble-aarch64-lines '(".text" ".set a, b" ".set b, a")))))
+    (assert-true "PREL32 undefined base symbol rejected (CWE-125)"
+                 (capture-arm64-err (lambda () (assemble-aarch64-lines '(".text" "tgt:" "ret" ".rodata" ".word tgt - missing_base")))))
+    (assert-true "PREL32 cross-section base symbol rejected (CWE-125)"
+                 (capture-arm64-err (lambda () (assemble-aarch64-lines '(".text" "tgt:" "ret" ".rodata" ".word tgt - tgt")))))))
 
 (test-end "AArch64 Backend")

@@ -79,18 +79,6 @@ DEFERRED_ALLOWLIST: Dict[str, Dict[str, str]] = {
         "%nop": "legacy-pseudo: no-op pseudo instruction",
         "%tail-call-closure": "lowered-upstream: lowered before AArch64 emission",
         "%loc": "dwarf-meta: DWARF line metadata deferred on AArch64",
-        "%bitcast-f64-to-i64": "phase-b3 (#1275): emit fmov xD, dN",
-        "%bitcast-i64-to-f64": "phase-b3 (#1275): emit fmov dD, xN",
-        "%c-alloca": "phase-b3 (#1275): 16B-aligned dynamic sub sp",
-        "%c-atomic-cmpxchg": "phase-b3 (#1275): ldaxr/stlxr loop",
-        "%c-atomic-fetch-op": "phase-b3 (#1275): ldaxr/stlxr loop",
-        "%c-atomic-load": "phase-b3 (#1275): ldar",
-        "%c-atomic-store": "phase-b3 (#1275): stlr",
-        "%c-atomic-xchg": "phase-b3 (#1275): ldaxr/stlxr loop",
-        "%inline-asm": "phase-b3 (#1275): AArch64 inline-asm lowering",
-        "%not": "phase-b3 (#1275): bitwise not alias",
-        "%pop": "phase-b3 (#1275): AArch64 stack pop helper",
-        "%push": "phase-b3 (#1275): AArch64 stack push helper",
     },
 }
 
