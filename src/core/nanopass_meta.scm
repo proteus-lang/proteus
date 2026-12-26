@@ -3034,12 +3034,21 @@
                 (braced-r (list '=reg braced-r rw?))
                 (else #f)))))))
 
-(define (inline-asm-parse-input-constraint cstr num-outputs)
+(define (inline-asm-parse-named-tied s)
+  (let ((len (string-length s)))
+    (if (and (>= len 3)
+             (char=? (string-ref s 0) #\[)
+             (char=? (string-ref s (- len 1)) #\]))
+        (string->symbol (substring s 1 (- len 1)))
+        #f)))
+
+(define (inline-asm-parse-input-constraint-ex cstr num-outputs out-names)
   (if (not (and (string? cstr) (>= (string-length cstr) 1)))
       #f
       (let ((short-r (inline-asm-parse-short-reg cstr))
             (braced-r (inline-asm-parse-braced-reg cstr))
-            (tied-idx (inline-asm-parse-uint cstr)))
+            (tied-idx (inline-asm-parse-uint cstr))
+            (tied-name (inline-asm-parse-named-tied cstr)))
         (cond
           ((or (string=? cstr "r") (string=? cstr "q")
                (string=? cstr "ri") (string=? cstr "ir") (string=? cstr "r,i")
@@ -3053,7 +3062,16 @@
           (short-r (list 'reg short-r))
           (braced-r (list 'reg braced-r))
           ((and tied-idx (< tied-idx num-outputs)) (list 'tied tied-idx))
+          (tied-name
+           (let nloop ((ns out-names) (idx 0))
+             (cond
+               ((null? ns) #f)
+               ((eq? (car ns) tied-name) (list 'tied idx))
+               (else (nloop (cdr ns) (+ idx 1))))))
           (else #f)))))
+
+(define (inline-asm-parse-input-constraint cstr num-outputs)
+  (inline-asm-parse-input-constraint-ex cstr num-outputs '()))
 
 (define (inline-asm-parse-clobber item)
   (if (not (or (string? item) (symbol? item)))
@@ -3301,6 +3319,7 @@
                            (oloop (cdr os) (+ idx 1) (cons r used)
                                   (cons (list idx name dst rw? 'reg r cstr) acc))))))))))
          (out-plans (car out-res))
+         (out-names (map (lambda (op) (list-ref op 1)) out-plans))
          (used-after-outs (cdr out-res))
          (in-res
           (let iloop ((is ins) (idx num-outs) (used used-after-outs) (acc '()))
@@ -3310,7 +3329,7 @@
                        (name (and ni (car ni)))
                        (src (and ni (cadr ni)))
                        (cstr (if ni (caddr ni) "r"))
-                       (ic (inline-asm-parse-input-constraint cstr num-outs)))
+                       (ic (inline-asm-parse-input-constraint-ex cstr num-outs out-names)))
                   (cond
                     ((not ic)
                      (error "Malformed input constraint in %inline-asm plan:" cstr))
@@ -3488,10 +3507,15 @@
                 (if (inline-asm-normalize-reg-sym tok) tok #f))
               #f)))))
 
+(define *inline-asm-uid-box* (cons 0 '()))
+
 ;; Expands %inline-asm template placeholders.
 ;; mode: 'x86 (%% -> % for literal, %%reg -> reg) or 'c (%% -> %% for literal, %%reg -> reg).
 (define (inline-asm-expand-template template out-plans in-plans mode mem-ptr-map)
-  (let ((len (string-length template)))
+  (let* ((uid (car *inline-asm-uid-box*))
+         (_inc (set-car! *inline-asm-uid-box* (+ uid 1)))
+         (uid-str (number->string uid))
+         (len (string-length template)))
     (let loop ((i 0) (acc '()))
       (if (>= i len)
           (let join ((xs (reverse acc)) (res ""))
@@ -3504,6 +3528,8 @@
                       (loop j (cons (substring template i j) acc))))
                 (let ((c1 (if (< (+ i 1) len) (string-ref template (+ i 1)) #\space)))
                   (cond
+                    ((char=? c1 #\=)
+                     (loop (+ i 2) (cons uid-str acc)))
                     ((char=? c1 #\%)
                      (let ((reg-tok (inline-asm-match-reg-token template (+ i 2))))
                        (if reg-tok

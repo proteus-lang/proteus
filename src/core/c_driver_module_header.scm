@@ -2223,6 +2223,7 @@
   inline-asm-parse-braced-reg
   inline-asm-parse-short-reg
   inline-asm-parse-output-constraint
+  inline-asm-parse-input-constraint-ex
   inline-asm-parse-input-constraint
   inline-asm-parse-clobber
   inline-asm-normalize-out-entry

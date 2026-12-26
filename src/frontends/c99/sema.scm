@@ -1241,9 +1241,15 @@
                       (if (null? ds)
                           (loop (cdr fds) dacc)
                           (let* ((sd-node (car ds))
-                                 (sd (ast-strip-span sd-node)))
+                                 (sd (ast-strip-span sd-node))
+                                 (sd-attrs (if (and (pair? sd) (>= (length sd) 4) (list? (list-ref sd 3)))
+                                               (list-ref sd 3)
+                                               '()))
+                                 (eff-fspecs (if (pair? sd-attrs)
+                                                 (append fspecs sd-attrs)
+                                                 fspecs)))
                             (dloop (cdr ds)
-                                   (cons (list fspecs (cadr sd) (caddr sd) sd-node) dacc))))))))))))
+                                   (cons (list eff-fspecs (cadr sd) (caddr sd) sd-node) dacc))))))))))))
 
 (define (%sema-resolve-enum! env enum-node in-decl-head?)
   (let* ((lenv (sema-env-layout-env env))
@@ -1315,6 +1321,12 @@
          (kind (if (eq? (car raw-spec) 'c-union) 'union 'struct))
          (tag-sym (cadr raw-spec))
          (fields (caddr raw-spec))
+         (struct-attrs (if (>= (length raw-spec) 4) (list-ref raw-spec 3) '()))
+         (st-attr-info (if (pair? struct-attrs)
+                           (%sema-extract-attrs struct-attrs #f raw-spec)
+                           #f))
+         (struct-packed? (and st-attr-info (list-ref st-attr-info 4) #t))
+         (struct-req-align (if st-attr-info (list-ref st-attr-info 5) 0))
          (mk-ref (lambda (id)
                    (if (eq? kind 'union)
                        (make-c-union-ref-type id tag-sym)
@@ -1374,7 +1386,12 @@
                                    (is-last? (null? (cdr items)))
                                    (al-info (%sema-extract-alignas env fspecs span-node))
                                    (has-al? (car al-info))
-                                   (req-al (cdr al-info))
+                                   (alignas-al (cdr al-info))
+                                   (fattr-info (%sema-extract-attrs fspecs decl span-node))
+                                   (fpacked? (list-ref fattr-info 4))
+                                   (fattr-al (list-ref fattr-info 5))
+                                   (eff-packed? (or struct-packed? fpacked?))
+                                   (req-al (max alignas-al fattr-al))
                                    (fbase (cdr (sema-resolve-decl-specs env fspecs #f))))
                             (cond
                               ((and (not decl) (not bw-expr))
@@ -1386,13 +1403,13 @@
                                          (%c99-sema-error! "C99-LAY-004" "Cyclic anonymous struct/union member" span-node))
                                      (if (not (c-type-complete? lenv fbase))
                                          (%c99-sema-error! "C99-LAY-001" "Anonymous member has incomplete type" span-node))
-                                     (if (and (> req-al 0) (< req-al (c-type-align-in lenv fbase)))
+                                     (if (and (> alignas-al 0) (< alignas-al (c-type-align-in lenv fbase)))
                                          (%c99-sema-error! "C99-SEMA-006" "_Alignas cannot reduce alignment below natural alignment" span-node))
                                      (let ((inner-sl (c-type-layout-in lenv fbase)))
                                        (loop (cdr items)
                                              (or has-prior-named?
                                                  (and inner-sl (pair? (c-struct-layout-fields inner-sl))))
-                                             (cons (list #f fbase #f req-al) acc))))
+                                             (cons (list #f fbase #f req-al eff-packed?) acc))))
                                    (loop (cdr items) has-prior-named? acc)))
                               (else
                                (let* ((res (c99-resolve-declarator-type env fbase decl))
@@ -1414,7 +1431,7 @@
                                         (if (> bw max-bits)
                                             (%c99-sema-error! "C99-LAY-003" "Width of bit-field exceeds its type width" span-node)))
                                       (loop (cdr items) (or has-prior-named? (symbol? fsym))
-                                            (cons (list fsym fty bw 0) acc))))
+                                            (cons (list fsym fty bw fattr-al eff-packed?) acc))))
                                    ((c-function-type? fty)
                                     (%c99-sema-error! "C99-LAY-002" "Function type cannot be a struct/union member" span-node))
                                    ((and (c-array-type? fty) (not (c-array-length fty)))
@@ -1430,9 +1447,9 @@
                                           (%c99-sema-error! "C99-LAY-004" "Cyclic flexible array member element type" span-node))
                                       (if (not (c-type-complete? lenv elem))
                                           (%c99-sema-error! "C99-LAY-001" "Flexible array member has incomplete element type" span-node))
-                                      (if (and (> req-al 0) (< req-al (c-type-align-in lenv elem)))
+                                      (if (and (> alignas-al 0) (< alignas-al (c-type-align-in lenv elem)))
                                           (%c99-sema-error! "C99-SEMA-006" "_Alignas cannot reduce alignment below natural alignment" span-node)))
-                                    (loop (cdr items) #t (cons (list fsym fty #f req-al) acc)))
+                                    (loop (cdr items) #t (cons (list fsym fty #f req-al eff-packed?) acc)))
                                    (else
                                     (if (c99-type-uses-visiting-tag? env fty)
                                         (%c99-sema-error! "C99-LAY-004"
@@ -1442,13 +1459,15 @@
                                         (%c99-sema-error! "C99-LAY-001"
                                                           (string-append "Field '" (symbol->string (or fsym 'anon)) "' has incomplete type")
                                                           span-node))
-                                    (if (and (> req-al 0) (< req-al (c-type-align-in lenv fty)))
+                                    (if (and (> alignas-al 0) (< alignas-al (c-type-align-in lenv fty)))
                                         (%c99-sema-error! "C99-SEMA-006"
                                                           "_Alignas cannot reduce alignment below natural alignment"
                                                           span-node))
                                     (loop (cdr items) (or has-prior-named? (symbol? fsym))
-                                          (cons (list fsym fty #f req-al) acc))))))))))))))
-              (c99-compute-struct-layout! lenv tag-id kind tag-sym member-specs (%c99-sema-err-cb raw-spec))
+                                          (cons (list fsym fty #f req-al eff-packed?) acc))))))))))))))
+              (c99-compute-struct-layout! lenv tag-id kind tag-sym member-specs
+                                          (%c99-sema-err-cb raw-spec)
+                                          struct-packed? struct-req-align)
               (sema-env-visiting-tags-set! env prev-vis)
               (sema-env-nest-depth-set! env prev-depth)
               (mk-ref tag-id)))))))
@@ -3343,26 +3362,203 @@
 ;;; 9. Declaration & Statement Analysis
 ;;; -----------------------------------------------------------------------
 
-(define (%sema-scan-attr-items items weak-box alias-box noret-box)
+(define *c99-sema-vis-emitted* (cons '() '()))
+(define *c99-sema-pending-ctors* (cons '() '()))
+(define *c99-sema-pending-dtors* (cons '() '()))
+(define *c99-sema-emitted-ctors* (cons '() '()))
+(define *c99-sema-emitted-dtors* (cons '() '()))
+
+(define (%c99-sema-reset-attr-state!)
+  (set-car! *c99-sema-vis-emitted* '())
+  (set-car! *c99-sema-pending-ctors* '())
+  (set-car! *c99-sema-pending-dtors* '())
+  (set-car! *c99-sema-emitted-ctors* '())
+  (set-car! *c99-sema-emitted-dtors* '()))
+
+(define (%sema-strip-int-suffix s)
+  (let loop ((n (string-length s)))
+    (if (and (> n 0)
+             (let ((c (string-ref s (- n 1))))
+               (memv c '(#\u #\U #\l #\L))))
+        (loop (- n 1))
+        (substring s 0 n))))
+
+(define (%sema-parse-attr-int-str s)
+  (if (not (string? s))
+      #f
+      (let* ((t (%sema-strip-int-suffix s))
+             (n (string-length t)))
+        (cond
+          ((= n 0) #f)
+          ((and (>= n 3)
+                (char=? (string-ref t 0) #\0)
+                (or (char=? (string-ref t 1) #\x) (char=? (string-ref t 1) #\X)))
+           (let ((v (string->number (substring t 2 n) 16)))
+             (and (integer? v) (exact v))))
+          ((and (>= n 2) (char=? (string-ref t 0) #\0))
+           (let ((v (string->number (substring t 1 n) 8)))
+             (and (integer? v) (exact v))))
+          (else
+           (let ((v (string->number t 10)))
+             (and (integer? v) (exact v))))))))
+
+(define (%sema-eval-attr-align-tokens toks node)
+  (cond
+    ((null? toks) 16) ;; x86-64 __BIGGEST_ALIGNMENT__
+    ((null? (cdr toks))
+     (let ((v (%sema-parse-attr-int-str (car toks))))
+       (if (or (not (integer? v)) (<= v 0) (> v 65536) (not (%c99-power-of-two? v)))
+           (%c99-sema-error! "C99-SEMA-006"
+                             "Invalid aligned attribute value (must be power of 2 <= 65536)"
+                             node))
+       v))
+    ((and (= (length toks) 3) (symbol? (cadr toks)))
+     (let ((lhs (%sema-parse-attr-int-str (car toks)))
+           (op (cadr toks))
+           (rhs (%sema-parse-attr-int-str (caddr toks))))
+       (if (or (not (integer? lhs)) (not (integer? rhs)))
+           (%c99-sema-error! "C99-SEMA-006" "Invalid constant expression in aligned attribute" node))
+       (let ((v (cond
+                  ((eq? op '+) (+ lhs rhs))
+                  ((eq? op '-) (- lhs rhs))
+                  ((eq? op '*) (* lhs rhs))
+                  ((eq? op '/) (if (= rhs 0) -1 (quotient lhs rhs)))
+                  ((eq? op '<<) (if (or (< rhs 0) (> rhs 20)) -1 (arithmetic-shift lhs rhs)))
+                  ((eq? op '>>) (if (< rhs 0) -1 (arithmetic-shift lhs (- 0 rhs))))
+                  ((eq? op (string->symbol "|")) (bitwise-ior lhs rhs))
+                  ((eq? op '&) (bitwise-and lhs rhs))
+                  (else -1))))
+         (if (or (not (integer? v)) (<= v 0) (> v 65536) (not (%c99-power-of-two? v)))
+             (%c99-sema-error! "C99-SEMA-006"
+                               "Invalid aligned attribute value (must be power of 2 <= 65536)"
+                               node))
+         v)))
+    (else
+     (%c99-sema-error! "C99-SEMA-006" "Unsupported aligned attribute expression" node))))
+
+(define (%sema-parse-ctor-prio toks node)
+  (cond
+    ((null? toks) 'default)
+    ((and (pair? toks) (null? (cdr toks)))
+     (let ((v (%sema-parse-attr-int-str (car toks))))
+       (if (or (not (integer? v)) (< v 0) (> v 65535))
+           (%c99-sema-error! "C99-SEMA-006"
+                             "Constructor/destructor priority must be an integer in 0..65535"
+                             node))
+       v))
+    (else
+     (%c99-sema-error! "C99-SEMA-006" "Invalid constructor/destructor attribute argument" node))))
+
+(define (%sema-prio-sec-name base prio)
+  (if (eq? prio 'default)
+      base
+      (let* ((s (number->string prio))
+             (pad (- 5 (string-length s)))
+             (zeros (if (> pad 0) (make-string pad #\0) "")))
+        (string-append base "." zeros s))))
+
+(define (%sema-emit-visibility-asm! env sym vis)
+  (if (and sym (memq vis '(hidden protected internal)))
+      (let ((key (cons sym vis)))
+        (if (not (member key (car *c99-sema-vis-emitted*)))
+            (let ((dir (case vis
+                         ((hidden) ".hidden ")
+                         ((protected) ".protected ")
+                         (else ".internal "))))
+              (set-car! *c99-sema-vis-emitted* (cons key (car *c99-sema-vis-emitted*)))
+              (sema-env-top-asms-set!
+               env
+               (cons (string-append dir (symbol->string sym))
+                     (sema-env-top-asms env))))))))
+
+(define (%sema-record-pending-ctor! rt-sym prio)
+  (if (and rt-sym prio (not (assq rt-sym (car *c99-sema-pending-ctors*))))
+      (set-car! *c99-sema-pending-ctors* (cons (cons rt-sym prio) (car *c99-sema-pending-ctors*)))))
+
+(define (%sema-record-pending-dtor! rt-sym prio)
+  (if (and rt-sym prio (not (assq rt-sym (car *c99-sema-pending-dtors*))))
+      (set-car! *c99-sema-pending-dtors* (cons (cons rt-sym prio) (car *c99-sema-pending-dtors*)))))
+
+(define (%sema-emit-ctor-dtor-asm! env rt-sym ctor-prio dtor-prio)
+  (let* ((eff-ctor (or ctor-prio
+                       (let ((h (assq rt-sym (car *c99-sema-pending-ctors*))))
+                         (and h (cdr h)))))
+         (eff-dtor (or dtor-prio
+                       (let ((h (assq rt-sym (car *c99-sema-pending-dtors*))))
+                         (and h (cdr h))))))
+    (if (and eff-ctor (not (memq rt-sym (car *c99-sema-emitted-ctors*))))
+        (let ((sec (%sema-prio-sec-name ".init_array" eff-ctor)))
+          (set-car! *c99-sema-emitted-ctors* (cons rt-sym (car *c99-sema-emitted-ctors*)))
+          (sema-env-top-asms-set!
+           env
+           (cons (string-append "    .section " sec ",\"aw\",@init_array\n    .align 8\n    .quad "
+                                (symbol->string rt-sym) "\n    .text")
+                 (sema-env-top-asms env)))))
+    (if (and eff-dtor (not (memq rt-sym (car *c99-sema-emitted-dtors*))))
+        (let ((sec (%sema-prio-sec-name ".fini_array" eff-dtor)))
+          (set-car! *c99-sema-emitted-dtors* (cons rt-sym (car *c99-sema-emitted-dtors*)))
+          (sema-env-top-asms-set!
+           env
+           (cons (string-append "    .section " sec ",\"aw\",@fini_array\n    .align 8\n    .quad "
+                                (symbol->string rt-sym) "\n    .text")
+                 (sema-env-top-asms env)))))))
+
+(define (%sema-scan-attr-items items weak-box alias-box noret-box
+                               packed-box align-box vis-box ctor-box dtor-box cleanup-box node)
   (let loop ((xs items))
     (if (pair? xs)
         (let ((it (car xs)))
           (if (and (pair? it) (symbol? (car it)))
-              (let ((aname (car it)))
+              (let ((aname (car it))
+                    (rest (cdr it)))
                 (cond
                   ((eq? aname 'weak)
                    (set-car! weak-box #t))
                   ((memq aname '(noreturn __noreturn__))
                    (set-car! noret-box #t))
-                  ((and (eq? aname 'alias) (pair? (cdr it)) (string? (cadr it)))
-                   (set-car! alias-box (string->symbol (cadr it)))))))
+                  ((and (eq? aname 'alias) (pair? rest) (string? (car rest)))
+                   (set-car! alias-box (string->symbol (car rest))))
+                  ((eq? aname 'packed)
+                   (set-car! packed-box #t))
+                  ((eq? aname 'aligned)
+                   (let ((al (%sema-eval-attr-align-tokens rest node)))
+                     (if (> al (car align-box))
+                         (set-car! align-box al))))
+                  ((eq? aname 'visibility)
+                   (if (and (pair? rest) (string? (car rest)))
+                       (let ((vs (car rest)))
+                         (cond
+                           ((string=? vs "default") (set-car! vis-box 'default))
+                           ((string=? vs "hidden") (set-car! vis-box 'hidden))
+                           ((string=? vs "protected") (set-car! vis-box 'protected))
+                           ((string=? vs "internal") (set-car! vis-box 'internal))
+                           (else
+                            (%c99-sema-error! "C99-SEMA-006"
+                                              (string-append "Invalid visibility attribute value: '" vs "'")
+                                              node))))
+                       (%c99-sema-error! "C99-SEMA-006" "visibility attribute requires a string literal" node)))
+                  ((eq? aname 'constructor)
+                   (set-car! ctor-box (%sema-parse-ctor-prio rest node)))
+                  ((eq? aname 'destructor)
+                   (set-car! dtor-box (%sema-parse-ctor-prio rest node)))
+                  ((eq? aname 'cleanup)
+                   (if (and (pair? rest) (symbol? (car rest)))
+                       (set-car! cleanup-box (car rest))
+                       (%c99-sema-error! "C99-SEMA-006" "cleanup attribute requires a function identifier" node))))))
           (loop (cdr xs))))))
 
-(define (%sema-extract-attrs specs opt-decl)
-  (let ((weak-box (cons #f '()))
+(define (%sema-extract-attrs specs opt-decl . maybe-node)
+  (let ((node (if (pair? maybe-node) (car maybe-node) (or opt-decl #f)))
+        (weak-box (cons #f '()))
         (alias-box (cons #f '()))
         (reg-box (cons #f '()))
-        (noret-box (cons #f '())))
+        (noret-box (cons #f '()))
+        (packed-box (cons #f '()))
+        (align-box (cons 0 '()))
+        (vis-box (cons #f '()))
+        (ctor-box (cons #f '()))
+        (dtor-box (cons #f '()))
+        (cleanup-box (cons #f '())))
     (let sloop ((xs (if (list? specs) specs '())))
       (if (pair? xs)
           (let ((s (car xs)))
@@ -3370,7 +3566,8 @@
               ((eq? s '_Noreturn)
                (set-car! noret-box #t))
               ((and (pair? s) (eq? (car s) 'c-attr) (pair? (cdr s)))
-               (%sema-scan-attr-items (cadr s) weak-box alias-box noret-box)))
+               (%sema-scan-attr-items (cadr s) weak-box alias-box noret-box
+                                      packed-box align-box vis-box ctor-box dtor-box cleanup-box node)))
             (sloop (cdr xs)))))
     (let ((raw-decl (ast-strip-span opt-decl)))
       (if (and (pair? raw-decl) (eq? (car raw-decl) 'c-attr-decl))
@@ -3382,9 +3579,12 @@
               (if (pair? as)
                   (let ((a (car as)))
                     (if (and (pair? a) (eq? (car a) 'c-attr) (pair? (cdr a)))
-                        (%sema-scan-attr-items (cadr a) weak-box alias-box noret-box))
+                        (%sema-scan-attr-items (cadr a) weak-box alias-box noret-box
+                                               packed-box align-box vis-box ctor-box dtor-box cleanup-box node))
                     (aloop (cdr as))))))))
-    (list (car weak-box) (car alias-box) (car reg-box) (car noret-box))))
+    (list (car weak-box) (car alias-box) (car reg-box) (car noret-box)
+          (car packed-box) (car align-box) (car vis-box)
+          (car ctor-box) (car dtor-box) (car cleanup-box))))
 
 (define (%sema-record-weak-fn! env sym)
   (if (and sym (not (memq sym (sema-env-weak-fns env))))
@@ -3473,10 +3673,16 @@
               (let* ((id-node (ast-strip-span (car xs)))
                      (decl (cadr id-node))
                      (init-expr (caddr id-node))
-                     (attr-info (%sema-extract-attrs specs decl))
+                     (attr-info (%sema-extract-attrs specs decl decl-node))
                      (attr-weak? (car attr-info))
                      (alias-target (cadr attr-info))
                      (reg-pin (caddr attr-info))
+                     (attr-align (list-ref attr-info 5))
+                     (attr-vis (list-ref attr-info 6))
+                     (attr-ctor (list-ref attr-info 7))
+                     (attr-dtor (list-ref attr-info 8))
+                     (attr-cleanup (list-ref attr-info 9))
+                     (eff-req-align (max req-align attr-align))
                      (resolved (c99-resolve-declarator-type env base-ty decl))
                      (sym (car resolved))
                      (ty (cdr resolved)))
@@ -3492,6 +3698,12 @@
                                   (sema-register-fn! env sym ty #f (eq? storage 'static) reg-pin))))
                      (if (list-ref attr-info 3)
                          (%sema-record-noreturn-fn! env rt-sym))
+                     (if attr-vis
+                         (%sema-emit-visibility-asm! env rt-sym attr-vis))
+                     (if attr-ctor
+                         (%sema-record-pending-ctor! rt-sym attr-ctor))
+                     (if attr-dtor
+                         (%sema-record-pending-dtor! rt-sym attr-dtor))
                      (if alias-target
                          (let ((tgt-rsym (%sema-resolve-alias-target env alias-target)))
                            (sema-env-aliases-set!
@@ -3621,22 +3833,76 @@
                              (%c99-sema-error! "C99-LAY-001"
                                                (string-append "Variable '" (symbol->string sym) "' has incomplete type")
                                                decl-node))
+                         ;; Reject non-static local automatic initialization of a flexible array member
+                         (if (and (not in-glob?)
+                                  (not (eq? linkage 'static))
+                                  typed-init
+                                  (c-aggregate-ref-type? final-ty))
+                             (let ((sl (c-type-layout-in lenv final-ty)))
+                               (if (and sl (c-struct-layout-has-fam? sl))
+                                   (let* ((dfs (c-struct-layout-direct-fields sl))
+                                          (fam-fl (let flp ((fs dfs))
+                                                    (cond
+                                                      ((null? fs) #f)
+                                                      ((and (c-array-type? (c-field-layout-ctype (car fs)))
+                                                            (not (c-array-length (c-field-layout-ctype (car fs)))))
+                                                       (car fs))
+                                                      (else (flp (cdr fs))))))
+                                          (tin (c-typed-inner typed-init)))
+                                     (if (and fam-fl (pair? tin) (eq? (car tin) 'c-init-plan))
+                                         (let ((fam-off (c-field-layout-offset fam-fl)))
+                                           (for-each
+                                            (lambda (ent)
+                                              (if (and (pair? ent)
+                                                       (not (eq? (car ent) 'zero-range))
+                                                       (>= (list-ref ent 1) fam-off))
+                                                  (%c99-sema-error!
+                                                   "C99-LAY-002"
+                                                   "Non-static initialization of a flexible array member is not allowed"
+                                                   decl-node)))
+                                            (caddr tin))))))))
                          (if (and attr-weak? (not (eq? linkage 'extern)))
                              (%sema-record-weak-var! env u-sym))
+                         (if (and attr-vis (memq linkage '(global extern static)))
+                             (%sema-emit-visibility-asm! env u-sym attr-vis))
+                         (if (and attr-cleanup (or in-glob? (memq linkage '(static extern)) (eq? storage 'register)))
+                             (%c99-sema-error! "C99-SEMA-006"
+                                               "cleanup attribute can only be applied to automatic local variables"
+                                               decl-node))
                          (sema-bind-ordinary!
                           env sym
                           (if (integer? const-init-val)
                               (list 'var u-sym final-ty linkage #f reg-pin const-init-val)
                               (list 'var u-sym final-ty linkage #f reg-pin)))
-                         (let ((decl-rec (if (> req-align 0)
-                                             (list 'c-typed-decl u-sym sym final-ty linkage typed-init req-align)
-                                             (list 'c-typed-decl u-sym sym final-ty linkage typed-init))))
+                         (let* ((cleanup-rec
+                                 (if attr-cleanup
+                                     (let ((fn-hit (or (sema-lookup-fn env attr-cleanup)
+                                                       (let ((oh (sema-lookup-ordinary env attr-cleanup)))
+                                                         (and oh (eq? (car oh) 'fn) oh)))))
+                                       (if (not fn-hit)
+                                           (%c99-sema-error! "C99-SEMA-001"
+                                                             (string-append "Undeclared cleanup function '"
+                                                                            (symbol->string attr-cleanup) "'")
+                                                             decl-node))
+                                       (list 'c-register-cleanup
+                                             (c99-analyze-expr
+                                              env
+                                              (list 'c-call
+                                                    (list 'c-var-ref attr-cleanup)
+                                                    (list 'c-unop 'addr (list 'c-var-ref sym))))))
+                                     #f))
+                                (decl-rec (if (> eff-req-align 0)
+                                              (list 'c-typed-decl u-sym sym final-ty linkage typed-init eff-req-align)
+                                              (list 'c-typed-decl u-sym sym final-ty linkage typed-init))))
                            (if (and (eq? linkage 'static) (not in-glob?))
                                (begin
                                  ;; Hoist function-local static to TU globals; omit runtime re-init inside fn
                                  (sema-env-static-globals-set! env (cons decl-rec (sema-env-static-globals env)))
                                  (loop (cdr xs) acc))
-                               (loop (cdr xs) (cons decl-rec acc)))))))))))))))
+                               (loop (cdr xs)
+                                     (if cleanup-rec
+                                         (cons cleanup-rec (cons decl-rec acc))
+                                         (cons decl-rec acc))))))))))))))))
 
 (define (sema-analyze-stmt env stmt-node)
   (let* ((lenv (sema-env-layout-env env))
@@ -3893,7 +4159,7 @@
     (let ((al-info (%sema-extract-alignas env specs fn-node)))
       (if (car al-info)
           (%c99-sema-error! "C99-SEMA-006" "_Alignas cannot be applied to a function definition" fn-node)))
-    (let* ((fn-attrs (%sema-extract-attrs specs #f))
+    (let* ((fn-attrs (%sema-extract-attrs specs #f fn-node))
            (rt-fn-sym
             (sema-fn-entry-runtime-sym
              (sema-register-fn! env fn-sym fn-type #t (eq? storage 'static)))))
@@ -3901,6 +4167,9 @@
           (%sema-record-weak-fn! env rt-fn-sym))
       (if (list-ref fn-attrs 3)
           (%sema-record-noreturn-fn! env rt-fn-sym))
+      (if (list-ref fn-attrs 6)
+          (%sema-emit-visibility-asm! env rt-fn-sym (list-ref fn-attrs 6)))
+      (%sema-emit-ctor-dtor-asm! env rt-fn-sym (list-ref fn-attrs 7) (list-ref fn-attrs 8))
     (sema-push-scope! env)
     (let ((fn-name-str (symbol->string fn-sym)))
       (sema-bind-ordinary! env '__func__ (list 'fn-name fn-name-str))
@@ -4113,6 +4382,7 @@
 
 (define (c99-analyze-program ast)
   (c99-reset-sema-var-id!)
+  (%c99-sema-reset-attr-state!)
   (let* ((env (make-c99-sema-env))
          (raw (ast-strip-span ast))
          (ext-decls (if (and (pair? raw) (eq? (car raw) 'c-translation-unit))
@@ -4392,6 +4662,7 @@
           (map (lambda (f) (%c99-pch-xform-ast f #f)) raw-funcs))))
 
 (define (c99-analyze-program-with-pch ast sema-pch-sx)
+  (%c99-sema-reset-attr-state!)
   (let* ((restored (c99-restore-sema-pch-state sema-pch-sx))
          (env (list-ref restored 0))
          (init-globs (list-ref restored 1))

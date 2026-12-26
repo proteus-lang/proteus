@@ -143,8 +143,8 @@ aggregate_or_enum_specifier:
     | enum_specifier
 
 struct_or_union_specifier:
-    | struct_or_union ws identifier? ws '{' ws struct_declaration_list? ws '}' ws
-    | struct_or_union ws identifier ws
+    | struct_or_union ws gnu_attribute* identifier? ws '{' ws struct_declaration_list? ws '}' ws gnu_attribute*
+    | struct_or_union ws gnu_attribute* identifier ws
 
 struct_or_union:
     | ('struct' | 'union') !ident_cont

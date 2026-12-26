@@ -363,9 +363,13 @@
                      (make-cpp-macro name-sym #f '() #f body-tokens sp #f))))
 
 (define (cpp-define-function! ctx name-sym params variadic? body-tokens . maybe-span)
-  (let ((sp (if (pair? maybe-span) (car maybe-span) #f)))
-    (%cpp-set-macro! ctx name-sym
-                     (make-cpp-macro name-sym #t params variadic? body-tokens sp #f))))
+  ;; Preserve __attribute__((...)) when non-__GNUC__ system headers (glibc sys/cdefs.h)
+  ;; try to stub it out as an empty function-like macro.
+  (if (and (eq? name-sym '__attribute__) (null? body-tokens))
+      #f
+      (let ((sp (if (pair? maybe-span) (car maybe-span) #f)))
+        (%cpp-set-macro! ctx name-sym
+                         (make-cpp-macro name-sym #t params variadic? body-tokens sp #f)))))
 
 (define (%cpp-strip-eof toks)
   (let loop ((xs toks) (acc '()))

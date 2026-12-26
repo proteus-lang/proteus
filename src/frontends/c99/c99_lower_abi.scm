@@ -17,6 +17,48 @@
          (agg-ty (if deref? (c-ptr-target bty) bty)))
     (c-struct-layout-find-field (lower-ctx-layout-env ctx) agg-ty fsym)))
 
+(define (%c99-su-byte-size su-ty)
+  (case su-ty
+    ((u8 i8) 1)
+    ((u16 i16) 2)
+    ((u24) 3)
+    ((u32 i32) 4)
+    ((u40) 5)
+    ((u48) 6)
+    ((u56) 7)
+    ((u64 i64) 8)
+    ((u72) 9)
+    (else 8)))
+
+;; Byte-wise unaligned-safe load for odd-sized packed bitfield storage units (u24/u40/u48/u56/u72).
+;; Leaves result in dst-reg (uses %arg4 as scratch).
+(define (%c99-lower-load-su! ctx dst-reg base-reg disp su-ty)
+  (if (memq su-ty '(u24 u40 u48 u56 u72))
+      (let ((nb (min 8 (%c99-su-byte-size su-ty))))
+        (%c99-lower-emit! ctx (list '%mov dst-reg 0))
+        (let loop ((k (- nb 1)))
+          (if (>= k 0)
+              (begin
+                (%c99-lower-emit! ctx (list '%shl dst-reg 8))
+                (%c99-lower-load-from-mem! ctx '%arg4 base-reg (+ disp k) 'u8)
+                (%c99-lower-emit! ctx (list '%bit-or dst-reg '%arg4))
+                (loop (- k 1))))))
+      (%c99-lower-load-from-mem! ctx dst-reg base-reg disp su-ty)))
+
+;; Byte-wise unaligned-safe store for odd-sized packed bitfield storage units.
+(define (%c99-lower-store-su! ctx base-reg disp src-reg su-ty)
+  (if (memq su-ty '(u24 u40 u48 u56 u72))
+      (let ((nb (min 8 (%c99-su-byte-size su-ty))))
+        (let loop ((k 0))
+          (if (< k nb)
+              (begin
+                (%c99-lower-emit! ctx (list '%mov '%arg4 src-reg))
+                (if (> k 0)
+                    (%c99-lower-emit! ctx (list '%shr '%arg4 (* k 8))))
+                (%c99-lower-store-to-mem! ctx base-reg (+ disp k) '%arg4 'u8)
+                (loop (+ k 1))))))
+      (%c99-lower-store-to-mem! ctx base-reg disp src-reg su-ty)))
+
 (define (%c99-lower-load-bitfield! ctx base-reg base-disp fl)
   (let* ((su-off (c-field-layout-storage-unit-offset fl))
          (su-ty (c-field-layout-storage-unit-type fl))
@@ -24,24 +66,32 @@
          (w (c-field-layout-bit-width fl))
          (fty (c-field-layout-ctype fl))
          (unsigned? (or (c-unsigned-type? fty) (eq? fty 'bool))))
-    (%c99-lower-load-from-mem! ctx '%ret base-reg (+ base-disp su-off) su-ty)
     (cond
       ((<= w 0)
        (%c99-lower-emit! ctx '(%mov %ret 0)))
-      (unsigned?
-       (if (> bit-off 0)
-           (%c99-lower-emit! ctx (list '%shr '%ret bit-off)))
-       (if (< w 64)
-           (begin
-             (if (<= w 31)
-                 (%c99-lower-emit! ctx (list '%mov '%arg3 (- (arithmetic-shift 1 w) 1)))
-                 (%c99-lower-emit-u64-const! ctx '%arg3 (- (arithmetic-shift 1 w) 1)))
-             (%c99-lower-emit! ctx '(%bit-and %ret %arg3)))))
+      ((eq? su-ty 'u72)
+       ;; 64-bit packed bitfield straddling 9 bytes (bit-off > 0): combine low 8 + high 1 byte
+       (%c99-lower-load-from-mem! ctx '%ret base-reg (+ base-disp su-off) 'u64)
+       (%c99-lower-emit! ctx (list '%shr '%ret bit-off))
+       (%c99-lower-load-from-mem! ctx '%arg4 base-reg (+ base-disp (+ su-off 8)) 'u8)
+       (%c99-lower-emit! ctx (list '%shl '%arg4 (- 64 bit-off)))
+       (%c99-lower-emit! ctx '(%bit-or %ret %arg4)))
       (else
-       (let ((left (- 64 (+ bit-off w)))
-             (right (- 64 w)))
-         (if (> left 0) (%c99-lower-emit! ctx (list '%shl '%ret left)))
-         (if (> right 0) (%c99-lower-emit! ctx (list '%sar '%ret right))))))))
+       (%c99-lower-load-su! ctx '%ret base-reg (+ base-disp su-off) su-ty)
+       (if unsigned?
+           (begin
+             (if (> bit-off 0)
+                 (%c99-lower-emit! ctx (list '%shr '%ret bit-off)))
+             (if (< w 64)
+                 (begin
+                   (if (<= w 31)
+                       (%c99-lower-emit! ctx (list '%mov '%arg3 (- (arithmetic-shift 1 w) 1)))
+                       (%c99-lower-emit-u64-const! ctx '%arg3 (- (arithmetic-shift 1 w) 1)))
+                   (%c99-lower-emit! ctx '(%bit-and %ret %arg3)))))
+           (let ((left (- 64 (+ bit-off w)))
+                 (right (- 64 w)))
+             (if (> left 0) (%c99-lower-emit! ctx (list '%shl '%ret left)))
+             (if (> right 0) (%c99-lower-emit! ctx (list '%sar '%ret right)))))))))
 
 ;; Expects new value in %rax and enclosing struct pointer in [%rsp + base-ptr-si].
 ;; Leaves normalized stored value in %rax.
@@ -65,34 +115,65 @@
       (else
        (%c99-lower-emit-u64-const! ctx '%arg3 (- (arithmetic-shift 1 w) 1))))
     (%c99-lower-emit! ctx '(%bit-and %ret %arg3))
-    ;; Save shifted insertion value
-    (%c99-lower-emit! ctx '(%mov %arg4 %ret))
-    (if (> bit-off 0)
-        (%c99-lower-emit! ctx (list '%shl '%arg4 bit-off)))
-    (%c99-lower-emit! ctx (list '%store '%sp ins-si '%arg4))
-    ;; Sign-extend / preserve normalized return value in ret-si
+    ;; Save normalized return value in ret-si
     (if (and (not unsigned?) (< w 64))
         (let ((shift-amt (- 64 w)))
           (%c99-lower-emit! ctx (list '%shl '%ret shift-amt))
           (%c99-lower-emit! ctx (list '%sar '%ret shift-amt))))
     (%c99-lower-emit! ctx (list '%store '%sp ret-si '%ret))
-    ;; Read-Modify-Write storage unit
-    (%c99-lower-emit! ctx (list '%load '%arg2 '%sp base-ptr-si))
-    (%c99-lower-load-from-mem! ctx '%ret '%arg2 su-off su-ty)
-    (if (< w 64)
-        (begin
-          (if (<= w 31)
-              (%c99-lower-emit! ctx (list '%mov '%arg3 (- (arithmetic-shift 1 w) 1)))
-              (%c99-lower-emit-u64-const! ctx '%arg3 (- (arithmetic-shift 1 w) 1)))
-          (if (> bit-off 0)
-              (%c99-lower-emit! ctx (list '%shl '%arg3 bit-off)))
-          (%c99-lower-emit! ctx '(%bit-xor %arg3 -1))
+    (if (eq? su-ty 'u72)
+        ;; 64-bit packed bitfield straddling 9 bytes (bit-off > 0)
+        (let* ((lo-bits (- 64 bit-off))
+               (hi-mask (- (arithmetic-shift 1 bit-off) 1)))
+          (%c99-lower-emit! ctx (list '%load '%arg2 '%sp base-ptr-si))
+          ;; Low 8 bytes: clear [bit-off..63], OR (val << bit-off)
+          (%c99-lower-load-from-mem! ctx '%ret '%arg2 su-off 'u64)
+          (%c99-lower-emit-u64-const! ctx '%arg3 hi-mask)
           (%c99-lower-emit! ctx '(%bit-and %ret %arg3))
-          (%c99-lower-emit! ctx (list '%load '%arg4 '%sp ins-si))
-          (%c99-lower-emit! ctx '(%bit-or %ret %arg4)))
-        (%c99-lower-emit! ctx (list '%load '%ret '%sp ins-si)))
-    (%c99-lower-store-to-mem! ctx '%arg2 su-off '%ret su-ty)
-    (%c99-lower-emit! ctx (list '%load '%ret '%sp ret-si))))
+          (%c99-lower-emit! ctx (list '%load '%arg4 '%sp ret-si))
+          (%c99-lower-emit! ctx (list '%shl '%arg4 bit-off))
+          (%c99-lower-emit! ctx '(%bit-or %ret %arg4))
+          (%c99-lower-store-to-mem! ctx '%arg2 su-off '%ret 'u64)
+          ;; High 9th byte: clear [0..bit-off-1], OR (val >> (64 - bit-off))
+          (%c99-lower-load-from-mem! ctx '%ret '%arg2 (+ su-off 8) 'u8)
+          (%c99-lower-emit! ctx (list '%mov '%arg3 (bitwise-and (bitwise-not hi-mask) #xff)))
+          (%c99-lower-emit! ctx '(%bit-and %ret %arg3))
+          (%c99-lower-emit! ctx (list '%load '%arg4 '%sp ret-si))
+          (%c99-lower-emit! ctx (list '%shr '%arg4 lo-bits))
+          (%c99-lower-emit! ctx '(%bit-or %ret %arg4))
+          (%c99-lower-store-to-mem! ctx '%arg2 (+ su-off 8) '%ret 'u8)
+          (%c99-lower-emit! ctx (list '%load '%ret '%sp ret-si)))
+        (begin
+          ;; Save shifted insertion value
+          (%c99-lower-emit! ctx (list '%load '%arg4 '%sp ret-si))
+          (cond
+            ((>= w 64)
+             (%c99-lower-emit! ctx '(%mov %arg3 -1)))
+            ((<= w 31)
+             (%c99-lower-emit! ctx (list '%mov '%arg3 (- (arithmetic-shift 1 w) 1))))
+            (else
+             (%c99-lower-emit-u64-const! ctx '%arg3 (- (arithmetic-shift 1 w) 1))))
+          (%c99-lower-emit! ctx '(%bit-and %arg4 %arg3))
+          (if (> bit-off 0)
+              (%c99-lower-emit! ctx (list '%shl '%arg4 bit-off)))
+          (%c99-lower-emit! ctx (list '%store '%sp ins-si '%arg4))
+          ;; Read-Modify-Write storage unit
+          (%c99-lower-emit! ctx (list '%load '%arg2 '%sp base-ptr-si))
+          (%c99-lower-load-su! ctx '%ret '%arg2 su-off su-ty)
+          (if (< w 64)
+              (begin
+                (if (<= w 31)
+                    (%c99-lower-emit! ctx (list '%mov '%arg3 (- (arithmetic-shift 1 w) 1)))
+                    (%c99-lower-emit-u64-const! ctx '%arg3 (- (arithmetic-shift 1 w) 1)))
+                (if (> bit-off 0)
+                    (%c99-lower-emit! ctx (list '%shl '%arg3 bit-off)))
+                (%c99-lower-emit! ctx '(%bit-xor %arg3 -1))
+                (%c99-lower-emit! ctx '(%bit-and %ret %arg3))
+                (%c99-lower-emit! ctx (list '%load '%arg4 '%sp ins-si))
+                (%c99-lower-emit! ctx '(%bit-or %ret %arg4)))
+              (%c99-lower-emit! ctx (list '%load '%ret '%sp ins-si)))
+          (%c99-lower-store-su! ctx '%arg2 su-off '%ret su-ty)
+          (%c99-lower-emit! ctx (list '%load '%ret '%sp ret-si))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 6. Full SysV AMD64 Call & Aggregate Return/Parameter Passing
@@ -112,34 +193,38 @@
           (loop (cdr a) (cdr b))))))
 
 (define (%c99-lower-store-ret-pieces! ctx pieces dst-ptr-si)
-  ;; Snapshot return registers immediately before touching %rdx/%rax
+  ;; Explicit two-pass loops prevent CP0 map/for-each fusion from interleaving
+  ;; %arg2/%rdx clobbering stores before every return register piece is saved.
   (let ((saved-pieces
-         (map (lambda (pc)
-                (let* ((kind (car pc))
-                       (reg (cadr pc))
-                       (off (caddr pc))
-                       (csz (cadddr pc))
-                       (tmp-si (%c99-lower-alloc-slot! ctx)))
-                  (if (eq? kind 'gpr)
-                      (%c99-lower-emit! ctx (list '%store '%sp tmp-si reg))
-                      (%c99-lower-emit! ctx (list '%store-typed (if (<= csz 4) 'f32 'f64) '%sp tmp-si reg)))
-                  (list kind tmp-si off csz)))
-              pieces)))
-    (for-each
-     (lambda (sp)
-       (let ((kind (list-ref sp 0))
-             (tmp-si (list-ref sp 1))
-             (off (list-ref sp 2))
-             (csz (list-ref sp 3)))
-         (%c99-lower-emit! ctx (list '%load '%arg2 '%sp dst-ptr-si))
-         (if (eq? kind 'gpr)
-             (begin
-               (%c99-lower-emit! ctx (list '%load '%arg3 '%sp tmp-si))
-               (%c99-lower-store-chunk-gpr! ctx '%arg2 off '%arg3 csz))
-             (begin
-               (%c99-lower-emit! ctx (list '%load-typed (if (<= csz 4) 'f32 'f64) '%f0 '%sp tmp-si))
-               (%c99-lower-emit! ctx (list '%store-typed (if (<= csz 4) 'f32 'f64) '%arg2 off '%f0))))))
-     saved-pieces)))
+         (let save-loop ((ps pieces) (acc '()))
+           (if (null? ps)
+               (reverse acc)
+               (let* ((pc (car ps))
+                      (kind (car pc))
+                      (reg (cadr pc))
+                      (off (caddr pc))
+                      (csz (cadddr pc))
+                      (tmp-si (%c99-lower-alloc-slot! ctx)))
+                 (if (eq? kind 'gpr)
+                     (%c99-lower-emit! ctx (list '%store '%sp tmp-si reg))
+                     (%c99-lower-emit! ctx (list '%store-typed (if (<= csz 4) 'f32 'f64) '%sp tmp-si reg)))
+                 (save-loop (cdr ps) (cons (list kind tmp-si off csz) acc)))))))
+    (let store-loop ((sps saved-pieces))
+      (if (pair? sps)
+          (let* ((sp (car sps))
+                 (kind (list-ref sp 0))
+                 (tmp-si (list-ref sp 1))
+                 (off (list-ref sp 2))
+                 (csz (list-ref sp 3)))
+            (%c99-lower-emit! ctx (list '%load '%arg2 '%sp dst-ptr-si))
+            (if (eq? kind 'gpr)
+                (begin
+                  (%c99-lower-emit! ctx (list '%load '%arg3 '%sp tmp-si))
+                  (%c99-lower-store-chunk-gpr! ctx '%arg2 off '%arg3 csz))
+                (begin
+                  (%c99-lower-emit! ctx (list '%load-typed (if (<= csz 4) 'f32 'f64) '%f0 '%sp tmp-si))
+                  (%c99-lower-emit! ctx (list '%store-typed (if (<= csz 4) 'f32 'f64) '%arg2 off '%f0))))
+            (store-loop (cdr sps)))))))
 
 (define (%c99-extract-direct-fn-sym node)
   (let loop ((n node))
@@ -813,6 +898,7 @@
          (has-alloca? (%c99-tree-has-alloca? body))
          (ret-lbl (%c99-lower-new-label ctx "ret")))
     (set-car! *c99-lower-has-alloca?* has-alloca?)
+    (set-car! *c99-lower-cleanup-scopes* (list (list 'fn '())))
     (if (list? (car *c99-ret-rdx-fns*))
         (let ((rmask (if (eq? (car ret-plan) 'regs)
                          (let rloop ((ps (cadr ret-plan)) (m 0))

@@ -159,20 +159,52 @@
        (substring s 1 n))
       (else s))))
 
-(define (%c99-asm-placeholder-idx s)
+(define (%c99-asm-has-intel-bracket? s)
   (let ((n (string-length s)))
+    (let loop ((i 0))
+      (cond
+        ((>= i n) #f)
+        ((char=? (string-ref s i) #\[)
+         (let ((is-named-ph?
+                (or (and (>= i 1) (char=? (string-ref s (- i 1)) #\%))
+                    (and (>= i 2)
+                         (char=? (string-ref s (- i 2)) #\%)
+                         (memv (string-ref s (- i 1)) '(#\b #\w #\k #\q #\h #\l #\c #\n))))))
+           (if is-named-ph? (loop (+ i 1)) #t)))
+        (else (loop (+ i 1)))))))
+
+(define (%c99-asm-is-pure-mem-cstr? cstr)
+  (and (%c99-asm-str-contains? cstr "m")
+       (not (%c99-asm-str-contains? cstr "r"))
+       (not (%c99-asm-str-contains? cstr "q"))
+       (not (%c99-asm-str-contains? cstr "g"))))
+
+(define (%c99-asm-placeholder-idx s . opt-names)
+  (let ((op-names (if (pair? opt-names) (car opt-names) '()))
+        (n (string-length s)))
     (if (and (>= n 2) (char=? (string-ref s 0) #\%))
-        (let* ((start (if (and (>= n 3) (memv (string-ref s 1) '(#\b #\w #\k #\q #\h #\l))) 2 1))
-               (rest (substring s start n)))
-          (if (and (> (string-length rest) 0)
-                   (let dloop ((k 0))
-                     (if (>= k (string-length rest))
-                         #t
-                         (and (char>=? (string-ref rest k) #\0)
-                              (char<=? (string-ref rest k) #\9)
-                              (dloop (+ k 1))))))
-              (string->number rest)
-              #f))
+        (let* ((start (if (and (>= n 3) (memv (string-ref s 1) '(#\b #\w #\k #\q #\h #\l #\c #\n))) 2 1))
+               (rest (substring s start n))
+               (rn (string-length rest)))
+          (cond
+            ((and (>= rn 3)
+                  (char=? (string-ref rest 0) #\[)
+                  (char=? (string-ref rest (- rn 1)) #\]))
+             (let ((nm (string->symbol (substring rest 1 (- rn 1)))))
+               (let nloop ((ns op-names) (idx 0))
+                 (cond
+                   ((null? ns) #f)
+                   ((eq? (car ns) nm) idx)
+                   (else (nloop (cdr ns) (+ idx 1)))))))
+            ((and (> rn 0)
+                  (let dloop ((k 0))
+                    (if (>= k rn)
+                        #t
+                        (and (char>=? (string-ref rest k) #\0)
+                             (char<=? (string-ref rest k) #\9)
+                             (dloop (+ k 1))))))
+             (string->number rest))
+            (else #f)))
         #f)))
 
 (define (%c99-asm-convert-att-mem disp inner)
@@ -249,7 +281,7 @@
       ((char=? (string-ref t 0) #\$)
        (substring t 1 n))
       ;; Already Intel bracket or ptr
-      ((or (%c99-asm-str-contains? t "[")
+      ((or (%c99-asm-has-intel-bracket? t)
            (%c99-asm-str-contains? (%c99-asm-downcase t) " ptr "))
        t)
       (else
@@ -354,7 +386,7 @@
                          (and (char=? (string-ref o 0) #\-) (> n 1)
                               (char>=? (string-ref o 1) #\0) (char<=? (string-ref o 1) #\9))))))
           (if (or bare-int?
-                  (%c99-asm-str-contains? o "[")
+                  (%c99-asm-has-intel-bracket? o)
                   (%c99-asm-str-contains? (%c99-asm-downcase o) " ptr "))
               #t
               (loop (cdr xs)))))))
@@ -377,33 +409,36 @@
               #t
               (loop (cdr xs)))))))
 
-(define (%c99-asm-apply-width-modifier op-str op-types op-cstrs)
-  (let ((idx (%c99-asm-placeholder-idx (%c99-asm-trim op-str))))
+(define (%c99-asm-apply-width-modifier op-str op-types op-cstrs op-names)
+  (let ((idx (%c99-asm-placeholder-idx (%c99-asm-trim op-str) op-names)))
     (if (and idx (< idx (length op-types)))
         (let* ((ty (list-ref op-types idx))
                (cstr (if (< idx (length op-cstrs)) (list-ref op-cstrs idx) ""))
-               (is-mem-cstr? (%c99-asm-str-contains? cstr "m"))
+               (is-mem-cstr? (%c99-asm-is-pure-mem-cstr? cstr))
                (prefix-ch (and (not is-mem-cstr?)
                                (cond
                                  ((or (eq? ty 'i32) (eq? ty 'u32)) "k")
                                  ((or (eq? ty 'i16) (eq? ty 'u16)) "w")
                                  ((or (eq? ty 'i8) (eq? ty 'u8) (eq? ty 'bool)) "b")
                                  (else #f)))))
-          (if (and prefix-ch (char=? (string-ref op-str 0) #\%)
-                   (char>=? (string-ref op-str 1) #\0)
-                   (char<=? (string-ref op-str 1) #\9))
+          (if (and prefix-ch
+                   (>= (string-length op-str) 2)
+                   (char=? (string-ref op-str 0) #\%)
+                   (or (and (char>=? (string-ref op-str 1) #\0)
+                            (char<=? (string-ref op-str 1) #\9))
+                       (char=? (string-ref op-str 1) #\[)))
               (string-append "%" prefix-ch (substring op-str 1 (string-length op-str)))
               op-str))
         op-str)))
 
-(define (%c99-asm-mem-like? intel-op raw-op op-cstrs)
+(define (%c99-asm-mem-like? intel-op raw-op op-cstrs op-names)
   (let ((t (%c99-asm-trim intel-op))
-        (idx (%c99-asm-placeholder-idx (%c99-asm-trim raw-op))))
-    (or (%c99-asm-str-contains? t "[")
+        (idx (%c99-asm-placeholder-idx (%c99-asm-trim raw-op) op-names)))
+    (or (%c99-asm-has-intel-bracket? t)
         (%c99-asm-str-contains? (%c99-asm-downcase t) "fs:")
-        (and idx (< idx (length op-cstrs)) (%c99-asm-str-contains? (list-ref op-cstrs idx) "m")))))
+        (and idx (< idx (length op-cstrs)) (%c99-asm-is-pure-mem-cstr? (list-ref op-cstrs idx))))))
 
-(define (%c99-asm-translate-line line top-level? op-types op-cstrs)
+(define (%c99-asm-translate-line line top-level? op-types op-cstrs op-names)
   (let ((t (%c99-asm-trim line)))
     (cond
       ((= (string-length t) 0) #f)
@@ -463,7 +498,7 @@
                     (or (= (length raw-opnds) 1)
                         (and (= (length raw-opnds) 2)
                              (or (char=? (string-ref (%c99-asm-trim (car raw-opnds)) 0) #\$)
-                                 (let ((i0 (%c99-asm-placeholder-idx (car raw-opnds))))
+                                 (let ((i0 (%c99-asm-placeholder-idx (car raw-opnds) op-names)))
                                    (and i0 (< i0 (length op-cstrs))
                                         (member (list-ref op-cstrs i0) '("i" "n" "I" "J" "K")))))))))
               (converted-opnds
@@ -471,7 +506,7 @@
                    (let ((rev-raw (if (>= (length raw-opnds) 2) (reverse raw-opnds) raw-opnds)))
                      (map (lambda (o)
                             (let* ((mem-sz (if (and need-mem-sz?
-                                                    (%c99-asm-mem-like? (%c99-asm-convert-att-opnd o top-level? #f) o op-cstrs))
+                                                    (%c99-asm-mem-like? (%c99-asm-convert-att-opnd o top-level? #f) o op-cstrs op-names))
                                                size-hint
                                                #f))
                                    (intel-o (%c99-asm-convert-att-opnd o top-level? mem-sz)))
@@ -480,7 +515,7 @@
                                        (member intel-mnem '("mov" "add" "sub" "and" "or" "xor" "cmp"
                                                             "test" "xchg" "xadd" "cmpxchg"
                                                             "inc" "dec" "neg" "not" "bsf" "bsr")))
-                                  (%c99-asm-apply-width-modifier intel-o op-types op-cstrs)
+                                  (%c99-asm-apply-width-modifier intel-o op-types op-cstrs op-names)
                                   intel-o)))
                           rev-raw))
                    raw-opnds))
@@ -498,14 +533,16 @@
          (if top-level? (string-append "    " inst-line) inst-line))))))
 
 (define (c99-att-asm->intel-asm tpl-str top-level? . maybe-meta)
-  (let* ((op-types (if (and (pair? maybe-meta) (pair? (car maybe-meta))) (caar maybe-meta) '()))
-         (op-cstrs (if (and (pair? maybe-meta) (pair? (car maybe-meta))) (cdar maybe-meta) '()))
+  (let* ((meta (if (and (pair? maybe-meta) (pair? (car maybe-meta))) (car maybe-meta) #f))
+         (op-types (if meta (car meta) '()))
+         (op-cstrs (if meta (cadr meta) '()))
+         (op-names (if (and meta (pair? (cddr meta))) (caddr meta) '()))
          (segs (%c99-asm-split-statements tpl-str))
          (lines
           (let loop ((ss segs) (acc '()))
             (if (null? ss)
                 (reverse acc)
-                (let ((tr (%c99-asm-translate-line (car ss) top-level? op-types op-cstrs)))
+                (let ((tr (%c99-asm-translate-line (car ss) top-level? op-types op-cstrs op-names)))
                   (loop (cdr ss) (if tr (cons tr acc) acc)))))))
     (if top-level?
         lines
@@ -559,7 +596,8 @@
          (all-ops (append outs ins))
          (op-types (map (lambda (op) (c-typed-type (caddr op))) all-ops))
          (op-cstrs (map cadr all-ops))
-         (intel-tpl (c99-att-asm->intel-asm tpl-str #f (cons op-types op-cstrs)))
+         (op-names (map car all-ops))
+         (intel-tpl (c99-att-asm->intel-asm tpl-str #f (list op-types op-cstrs op-names)))
          (saved-si (lower-ctx-next-si ctx))
          (mem-pool (%c99-lower-asm-mem-reg-pool clobs op-cstrs))
          (pool-box (cons mem-pool '()))
@@ -586,7 +624,7 @@
                         (ocstr (cadr o))
                         (oexpr (caddr o))
                         (oty (c-typed-type oexpr))
-                        (is-mem? (%c99-asm-str-contains? ocstr "m"))
+                        (is-mem? (%c99-asm-is-pure-mem-cstr? ocstr))
                         (is-rw? (and (> (string-length ocstr) 0) (char=? (string-ref ocstr 0) #\+)))
                         (si (%c99-lower-asm-simple-local-var-si ctx oexpr))
                         (opnd
@@ -613,7 +651,7 @@
                         (icstr (cadr in-op))
                         (iexpr (caddr in-op))
                         (ity (c-typed-type iexpr))
-                        (is-mem? (%c99-asm-str-contains? icstr "m"))
+                        (is-mem? (%c99-asm-is-pure-mem-cstr? icstr))
                         (is-imm? (member icstr '("i" "n" "I" "J" "K")))
                         (inner (c-typed-inner iexpr))
                         (si (%c99-lower-asm-simple-local-var-si ctx iexpr))
@@ -683,7 +721,11 @@
         ((%inline-asm)
          (if (and (pair? (cdr inst))
                   (string? (cadr inst))
-                  (%c99-asm-opnds-look-att? (list (cadr inst))))
+                  (let ((tpl (cadr inst)))
+                    (or (%c99-asm-str-contains? tpl "%%")
+                        (%c99-asm-str-contains? tpl "$")
+                        (%c99-asm-str-contains? tpl "(%")
+                        (%c99-asm-str-contains? tpl "*%"))))
              (cons '%inline-asm
                    (cons (c99-att-asm->intel-asm (cadr inst) #f)
                          (cddr inst)))

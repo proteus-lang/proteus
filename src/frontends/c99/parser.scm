@@ -550,6 +550,10 @@
            (set-car! acc (cons (%c99-unquote-simple-c-str (cadr raw)) (car acc))))
           ((and (pair? raw) (eq? (car raw) 'c-const) (pair? (cdr raw)) (string? (cadr raw)))
            (set-car! acc (cons (cadr raw) (car acc))))
+          ((and (string? raw)
+                (let ((tr (%c99-string-trim-right-ws raw)))
+                  (member tr '("+" "-" "*" "/" "<<" ">>" "|" "&"))))
+           (set-car! acc (cons (string->symbol (%c99-string-trim-right-ws raw)) (car acc))))
           ((pair? raw)
            (walk (car raw))
            (walk (cdr raw))))))
@@ -2176,11 +2180,20 @@
                        (map caddr (cdr (cadr res))))))
 
     ((struct_declarator)
-     (%c99ds-ret ctx next-pos
-                 (if (and (pair? res) (>= (length res) 4)
-                          (string? (cadr res)) (string=? (cadr res) ":"))
-                     (list 'c-struct-decl (car res) (list-ref res 3))
-                     (list 'c-struct-decl (car res) #f))))
+     (let* ((is-bf? (and (pair? res) (>= (length res) 5)
+                         (string? (cadr res)) (string=? (cadr res) ":")))
+            (attrs (if is-bf?
+                       (list-ref res 4)
+                       (if (and (pair? res) (>= (length res) 2)) (list-ref res 1) '())))
+            (has-attrs? (pair? attrs)))
+       (%c99ds-ret ctx next-pos
+                   (if is-bf?
+                       (if has-attrs?
+                           (list 'c-struct-decl (car res) (list-ref res 3) attrs)
+                           (list 'c-struct-decl (car res) (list-ref res 3)))
+                       (if has-attrs?
+                           (list 'c-struct-decl (car res) #f attrs)
+                           (list 'c-struct-decl (car res) #f))))))
 
     ((struct_declaration)
      (if (and (ast-has-span? res)
@@ -2224,13 +2237,21 @@
 
     ((struct_or_union_specifier)
      (let* ((is-union? (eq? (car res) 'union))
-            (tag-sym (list-ref res 2))
-            (fields (if (>= (length res) 7) (or (list-ref res 6) '()) #f))
+            (has-body? (>= (length res) 12))
+            (pre-attrs (if (>= (length res) 3) (or (list-ref res 2) '()) '()))
+            (tag-sym (if (>= (length res) 4) (list-ref res 3) #f))
+            (fields (if has-body? (or (list-ref res 7) '()) #f))
+            (post-attrs (if has-body? (or (list-ref res 11) '()) '()))
+            (attrs (append pre-attrs post-attrs))
             (sp (%c99-make-span-from-pos env ctx pos next-pos)))
        (if (symbol? tag-sym)
            (c99-register-var! env tag-sym (if is-union? 'tag-union 'tag-struct) sp))
        (%c99ds-ret ctx next-pos
-                   (ast-with-span (list (if is-union? 'c-union 'c-struct) tag-sym fields) sp))))
+                   (ast-with-span
+                    (if (pair? attrs)
+                        (list (if is-union? 'c-union 'c-struct) tag-sym fields attrs)
+                        (list (if is-union? 'c-union 'c-struct) tag-sym fields))
+                    sp))))
 
     ((enum_specifier)
      (let* ((tag-sym (list-ref res 3))

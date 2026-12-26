@@ -234,7 +234,13 @@
   (case bytes
     ((1) 'u8)
     ((2) 'u16)
+    ((3) 'u24)
     ((4) 'u32)
+    ((5) 'u40)
+    ((6) 'u48)
+    ((7) 'u56)
+    ((8) 'u64)
+    ((9) 'u72)
     (else 'u64)))
 
 (define (c-struct-layout-find-field lenv agg-ty field-sym)
@@ -270,8 +276,13 @@
    (c-field-layout-storage-unit-type fl)
    (cons parent-idx (or (c-field-layout-anon-chain fl) '()))))
 
-(define (c99-compute-struct-layout! lenv tag-id kind tag member-specs . maybe-err)
-  (let ((err-fn (if (pair? maybe-err) (car maybe-err) #f))
+(define (c99-compute-struct-layout! lenv tag-id kind tag member-specs . maybe-opts)
+  (let ((err-fn (if (pair? maybe-opts) (car maybe-opts) #f))
+        (struct-packed? (and (pair? maybe-opts) (pair? (cdr maybe-opts)) (cadr maybe-opts) #t))
+        (struct-req-align (if (and (pair? maybe-opts) (pair? (cdr maybe-opts)) (pair? (cddr maybe-opts))
+                                   (integer? (caddr maybe-opts)))
+                              (caddr maybe-opts)
+                              0))
         (is-union? (eq? kind 'union)))
     (let loop ((ms member-specs)
                (idx 0)
@@ -288,15 +299,16 @@
                                 (if (= bit-pos 0)
                                     0
                                     (quotient (+ bit-pos 7) 8))))
+                 (final-align (max max-align (if (> struct-req-align 0) struct-req-align 1)))
                  (total-sz (if (= raw-bytes 0)
                                0
-                               (c99-align-up-checked raw-bytes max-align err-fn)))
+                               (c99-align-up-checked raw-bytes final-align err-fn)))
                  (existing (and tag-id (c99-layout-env-ref lenv tag-id)))
                  (sl (if existing
                          existing
                          (%make-c-struct-layout tag-id kind tag 0 1 '() '() #f #f #f))))
             (c-struct-layout-size-set! sl total-sz)
-            (c-struct-layout-align-set! sl max-align)
+            (c-struct-layout-align-set! sl final-align)
             (c-struct-layout-fields-set! sl (reverse rev-fields))
             (c-struct-layout-direct-fields-set! sl (reverse rev-direct))
             (c-struct-layout-has-fam?-set! sl has-fam?)
@@ -310,6 +322,8 @@
                  (mtype (list-ref m 1))
                  (mbitw (list-ref m 2))
                  (mreq-align (if (>= (length m) 4) (list-ref m 3) 0))
+                 (mfield-packed? (and (>= (length m) 5) (list-ref m 4) #t))
+                 (eff-packed? (or struct-packed? mfield-packed?))
                  (is-anon-comp? (and (not mname)
                                      (not mbitw)
                                      (or (c-struct-ref-type? mtype)
@@ -326,14 +340,18 @@
               (mbitw
                (let* ((unit-bytes (max 1 (c-type-size-in lenv mtype err-fn)))
                       (unit-bits (* 8 unit-bytes))
-                      (fa (max 1 (c-type-align-in lenv mtype)))
+                      (nat-fa (max 1 (c-type-align-in lenv mtype)))
+                      (fa (if eff-packed?
+                              (if (> mreq-align 0) mreq-align 1)
+                              (if (> mreq-align 0) (max nat-fa mreq-align) nat-fa)))
                       (su-type (%c99-storage-unit-lir-type unit-bytes)))
                  (cond
                    (is-union?
                     (let* ((new-align (if mname (max max-align fa) max-align))
                            (req-bytes (if (= mbitw 0) 0 (quotient (+ mbitw 7) 8)))
                            (new-max (max max-bytes req-bytes))
-                           (fl (%make-c-field-layout mname mtype 0 0 mbitw 0 su-type #f)))
+                           (p-su-ty (%c99-storage-unit-lir-type (max 1 req-bytes)))
+                           (fl (%make-c-field-layout mname mtype 0 0 mbitw 0 (if eff-packed? p-su-ty su-type) #f)))
                       (loop (cdr ms) (+ idx 1) 0 new-max new-align has-fam?
                             (if mname (cons mname seen-names) seen-names)
                             (cons fl rev-direct)
@@ -347,6 +365,23 @@
                             seen-names
                             (cons fl rev-direct)
                             rev-fields)))
+                   (eff-packed?
+                    ;; GCC packed bitfield: pack tightly at bit-pos with minimal byte-covering storage unit
+                    (let* ((start-bit bit-pos)
+                           (end-bit (+ start-bit mbitw))
+                           (byte-off (quotient start-bit 8))
+                           (end-byte (quotient (+ end-bit 7) 8))
+                           (span-bytes (max 1 (- end-byte byte-off)))
+                           (bit-off (modulo start-bit 8))
+                           (p-su-ty (%c99-storage-unit-lir-type span-bytes))
+                           (new-align (if mname (max max-align fa) max-align))
+                           (fl (%make-c-field-layout mname mtype byte-off bit-off mbitw byte-off p-su-ty #f)))
+                      (if (and err-fn (> end-byte *c99-max-object-size*))
+                          (err-fn "C99-LAY-001" "Object size overflow in packed bit-field layout"))
+                      (loop (cdr ms) (+ idx 1) end-bit max-bytes new-align has-fam?
+                            (if mname (cons mname seen-names) seen-names)
+                            (cons fl rev-direct)
+                            (if mname (cons fl rev-fields) rev-fields))))
                    (else
                     (let* ((rem (modulo bit-pos unit-bits))
                            (start-bit (if (> (+ rem mbitw) unit-bits)
@@ -369,7 +404,9 @@
               ;; Case 2: Flexible Array Member (T arr[])
               (is-fam?
                (let* ((nat-fa (max 1 (c-type-align-in lenv (c-array-elem mtype))))
-                      (fa (if (> mreq-align 0) (max nat-fa mreq-align) nat-fa))
+                      (fa (if eff-packed?
+                              (if (> mreq-align 0) mreq-align 1)
+                              (if (> mreq-align 0) (max nat-fa mreq-align) nat-fa)))
                       (aligned-bits (let ((rem (modulo bit-pos (* 8 fa))))
                                       (if (= rem 0) bit-pos (+ bit-pos (- (* 8 fa) rem)))))
                       (off (quotient aligned-bits 8))
@@ -383,7 +420,9 @@
               ;; Case 3: Normal field or Anonymous struct/union member
               (else
                (let* ((nat-fa (max 1 (c-type-align-in lenv mtype)))
-                      (fa (if (> mreq-align 0) (max nat-fa mreq-align) nat-fa))
+                      (fa (if eff-packed?
+                              (if (> mreq-align 0) mreq-align 1)
+                              (if (> mreq-align 0) (max nat-fa mreq-align) nat-fa)))
                       (fsz (c-type-size-in lenv mtype err-fn))
                       (off (if is-union?
                                0

@@ -1426,480 +1426,61 @@
 (define (c99ds-struct_or_union_specifier ctx env pos)
   (peg-ds:rule-memo ctx 'struct_or_union_specifier pos
     (lambda ()
-      (let ((rdec_532 (or
+      (let ((rdec_550 (or
       (let ((sp_502 (c99ds-struct_or_union ctx env pos)))
           (if sp_502
               (let ((sv_503 (parse-ctx-res-val ctx)))
                 (let ((sp_504 (c99ds-ws ctx env sp_502)))
                     (if sp_504
                         (let ((sv_505 (parse-ctx-res-val ctx)))
-                          (let ((sp_506 (let ((opt_508 (c99ds-identifier ctx env sp_504)))
-                                    (if opt_508
-                                        opt_508
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_504)))))
+                          (let ((sp_506 (let rloop_508 ((rcur_509 sp_504) (racc_510 '()))
+                                    (let ((rnext_511 (c99ds-gnu_attribute ctx env rcur_509)))
+                                      (if (and rnext_511 (> rnext_511 rcur_509))
+                                          (rloop_508 rnext_511 (cons (parse-ctx-res-val ctx) racc_510))
+                                          (begin (parse-ctx-res-val-set! ctx (reverse racc_510)) rcur_509))))))
                               (if sp_506
                                   (let ((sv_507 (parse-ctx-res-val ctx)))
-                                    (let ((sp_509 (c99ds-ws ctx env sp_506)))
-                                        (if sp_509
-                                            (let ((sv_510 (parse-ctx-res-val ctx)))
-                                              (let ((sp_511 (peg-ds:lit1 ctx sp_509 #\{ "{" "'{'")))
-                                                  (if sp_511
-                                                      (let ((sv_512 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_513 (c99ds-ws ctx env sp_511)))
-                                                            (if sp_513
-                                                                (let ((sv_514 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_515 (let ((opt_517 (c99ds-struct_declaration_list ctx env sp_513)))
-                                                                            (if opt_517
-                                                                                opt_517
-                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_513)))))
-                                                                      (if sp_515
-                                                                          (let ((sv_516 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_518 (c99ds-ws ctx env sp_515)))
-                                                                                (if sp_518
-                                                                                    (let ((sv_519 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_520 (peg-ds:lit1 ctx sp_518 #\} "}" "'}'")))
-                                                                                          (if sp_520
-                                                                                              (let ((sv_521 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_522 (c99ds-ws ctx env sp_520)))
-                                                                                                    (if sp_522
-                                                                                                        (let ((sv_523 (parse-ctx-res-val ctx)))
-                                                                                                          (begin
-                                                                                                              (parse-ctx-res-val-set! ctx (list sv_503 sv_505 sv_507 sv_510 sv_512 sv_514 sv_516 sv_519 sv_521 sv_523))
-                                                                                                              sp_522))
-                                                                                                        #f)))
-                                                                                              #f)))
-                                                                                    #f)))
-                                                                          #f)))
-                                                                #f)))
-                                                      #f)))
-                                            #f)))
-                                  #f)))
-                        #f)))
-              #f))
-      (let ((sp_524 (c99ds-struct_or_union ctx env pos)))
-          (if sp_524
-              (let ((sv_525 (parse-ctx-res-val ctx)))
-                (let ((sp_526 (c99ds-ws ctx env sp_524)))
-                    (if sp_526
-                        (let ((sv_527 (parse-ctx-res-val ctx)))
-                          (let ((sp_528 (c99ds-identifier ctx env sp_526)))
-                              (if sp_528
-                                  (let ((sv_529 (parse-ctx-res-val ctx)))
-                                    (let ((sp_530 (c99ds-ws ctx env sp_528)))
-                                        (if sp_530
-                                            (let ((sv_531 (parse-ctx-res-val ctx)))
-                                              (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_525 sv_527 sv_529 sv_531))
-                                                  sp_530))
-                                            #f)))
-                                  #f)))
-                        #f)))
-              #f)))))
-      (if rdec_532
-          (c99ds-decorate-rule 'struct_or_union_specifier ctx env pos rdec_532 (parse-ctx-res-val ctx))
-          #f)))))
-
-;;; Rule: struct_or_union [bare]
-(define (c99ds-struct_or_union ctx env pos)
-  (let ((rdec_539 (let ((sp_533 (or
-            (peg-ds:lit ctx pos "struct" 6 #\s "'struct'")
-            (peg-ds:lit ctx pos "union" 5 #\u "'union'"))))
-      (if sp_533
-          (let ((sv_534 (parse-ctx-res-val ctx)))
-            (let ((sp_535 (let ((serr_537 (parse-ctx-suppress-err? ctx)))
-                      (parse-ctx-suppress-err?-set! ctx #t)
-                      (let ((pred_538 (c99ds-ident_cont ctx env sp_533)))
-                        (parse-ctx-suppress-err?-set! ctx serr_537)
-                        (if pred_538
-                            #f
-                            (begin (parse-ctx-res-val-set! ctx #t) sp_533))))))
-                (if sp_535
-                    (let ((sv_536 (parse-ctx-res-val ctx)))
-                      (begin
-                          (parse-ctx-res-val-set! ctx (list sv_534 sv_536))
-                          sp_535))
-                    #f)))
-          #f))))
-      (if rdec_539
-          (c99ds-decorate-rule 'struct_or_union ctx env pos rdec_539 (parse-ctx-res-val ctx))
-          #f)))
-
-;;; Rule: struct_declaration_list [memo]
-(define (c99ds-struct_declaration_list ctx env pos)
-  (peg-ds:rule-memo ctx 'struct_declaration_list pos
-    (lambda ()
-      (let ((rp1_544 (c99ds-struct_declaration ctx env pos)))
-      (if rp1_544
-          (let ((rv1_545 (parse-ctx-res-val ctx)))
-            (if (<= rp1_544 pos)
-                (begin (parse-ctx-res-val-set! ctx (list rv1_545)) rp1_544)
-                (let rloop_540 ((rcur_541 rp1_544) (racc_542 (list rv1_545)))
-                  (let ((rnext_543 (c99ds-struct_declaration ctx env rcur_541)))
-                    (if (and rnext_543 (> rnext_543 rcur_541))
-                        (rloop_540 rnext_543 (cons (parse-ctx-res-val ctx) racc_542))
-                        (begin (parse-ctx-res-val-set! ctx (reverse racc_542)) rcur_541))))))
-          #f)))))
-
-;;; Rule: struct_declaration [memo]
-(define (c99ds-struct_declaration ctx env pos)
-  (peg-ds:rule-memo ctx 'struct_declaration pos
-    (lambda ()
-      (let ((rdec_555 (or
-      (c99ds-static_assert_decl ctx env pos)
-      (let ((sp_546 (c99ds-specifier_qualifier_list ctx env pos)))
-          (if sp_546
-              (let ((sv_547 (parse-ctx-res-val ctx)))
-                (let ((sp_548 (let ((opt_550 (c99ds-struct_declarator_list ctx env sp_546)))
-                          (if opt_550
-                              opt_550
-                              (begin (parse-ctx-res-val-set! ctx #f) sp_546)))))
-                    (if sp_548
-                        (let ((sv_549 (parse-ctx-res-val ctx)))
-                          (let ((sp_551 (peg-ds:lit1 ctx sp_548 #\; ";" "';'")))
-                              (if sp_551
-                                  (let ((sv_552 (parse-ctx-res-val ctx)))
-                                    (let ((sp_553 (c99ds-ws ctx env sp_551)))
-                                        (if sp_553
-                                            (let ((sv_554 (parse-ctx-res-val ctx)))
-                                              (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_547 sv_549 sv_552 sv_554))
-                                                  sp_553))
-                                            #f)))
-                                  #f)))
-                        #f)))
-              #f)))))
-      (if rdec_555
-          (c99ds-decorate-rule 'struct_declaration ctx env pos rdec_555 (parse-ctx-res-val ctx))
-          #f)))))
-
-;;; Rule: specifier_qualifier_list [memo]
-(define (c99ds-specifier_qualifier_list ctx env pos)
-  (peg-ds:rule-memo ctx 'specifier_qualifier_list pos
-    (lambda ()
-      (let ((rdec_620 (or
-      (let ((sp_556 (let rloop_558 ((rcur_559 pos) (racc_560 '()))
-                (let ((rnext_561 (or
-                      (let ((sp_562 (c99ds-type_qualifier ctx env rcur_559)))
-                          (if sp_562
-                              (let ((sv_563 (parse-ctx-res-val ctx)))
-                                (let ((sp_564 (c99ds-ws ctx env sp_562)))
-                                    (if sp_564
-                                        (let ((sv_565 (parse-ctx-res-val ctx)))
-                                          (begin
-                                              (parse-ctx-res-val-set! ctx (list sv_563 sv_565))
-                                              sp_564))
-                                        #f)))
-                              #f))
-                      (c99ds-gnu_attribute ctx env rcur_559)
-                      (c99ds-alignment_specifier ctx env rcur_559))))
-                  (if (and rnext_561 (> rnext_561 rcur_559))
-                      (rloop_558 rnext_561 (cons (parse-ctx-res-val ctx) racc_560))
-                      (begin (parse-ctx-res-val-set! ctx (reverse racc_560)) rcur_559))))))
-          (if sp_556
-              (let ((sv_557 (parse-ctx-res-val ctx)))
-                (let ((sp_566 (or
-                          (let ((sp_568 (c99ds-builtin_type_specifier ctx env sp_556)))
-                              (if sp_568
-                                  (let ((sv_569 (parse-ctx-res-val ctx)))
-                                    (let ((sp_570 (let rloop_572 ((rcur_573 sp_568) (racc_574 '()))
-                                              (let ((rnext_575 (let ((sp_576 (c99ds-ws ctx env rcur_573)))
-                                                    (if sp_576
-                                                        (let ((sv_577 (parse-ctx-res-val ctx)))
-                                                          (let ((sp_578 (or
-                                                                    (c99ds-type_qualifier ctx env sp_576)
-                                                                    (c99ds-builtin_type_specifier ctx env sp_576)
-                                                                    (c99ds-gnu_attribute ctx env sp_576)
-                                                                    (c99ds-alignment_specifier ctx env sp_576))))
-                                                              (if sp_578
-                                                                  (let ((sv_579 (parse-ctx-res-val ctx)))
-                                                                    (begin
-                                                                        (parse-ctx-res-val-set! ctx (list sv_577 sv_579))
-                                                                        sp_578))
-                                                                  #f)))
-                                                        #f))))
-                                                (if (and rnext_575 (> rnext_575 rcur_573))
-                                                    (rloop_572 rnext_575 (cons (parse-ctx-res-val ctx) racc_574))
-                                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_574)) rcur_573))))))
-                                        (if sp_570
-                                            (let ((sv_571 (parse-ctx-res-val ctx)))
-                                              (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_569 sv_571))
-                                                  sp_570))
-                                            #f)))
-                                  #f))
-                          (let ((sp_580 (or
-                                    (c99ds-aggregate_or_enum_specifier ctx env sp_556)
-                                    (c99ds-typeof_specifier ctx env sp_556)
-                                    (c99ds-atomic_type_specifier ctx env sp_556))))
-                              (if sp_580
-                                  (let ((sv_581 (parse-ctx-res-val ctx)))
-                                    (let ((sp_582 (let rloop_584 ((rcur_585 sp_580) (racc_586 '()))
-                                              (let ((rnext_587 (let ((sp_588 (c99ds-ws ctx env rcur_585)))
-                                                    (if sp_588
-                                                        (let ((sv_589 (parse-ctx-res-val ctx)))
-                                                          (let ((sp_590 (or
-                                                                    (c99ds-type_qualifier ctx env sp_588)
-                                                                    (c99ds-gnu_attribute ctx env sp_588)
-                                                                    (c99ds-alignment_specifier ctx env sp_588))))
-                                                              (if sp_590
-                                                                  (let ((sv_591 (parse-ctx-res-val ctx)))
-                                                                    (begin
-                                                                        (parse-ctx-res-val-set! ctx (list sv_589 sv_591))
-                                                                        sp_590))
-                                                                  #f)))
-                                                        #f))))
-                                                (if (and rnext_587 (> rnext_587 rcur_585))
-                                                    (rloop_584 rnext_587 (cons (parse-ctx-res-val ctx) racc_586))
-                                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_586)) rcur_585))))))
-                                        (if sp_582
-                                            (let ((sv_583 (parse-ctx-res-val ctx)))
-                                              (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_581 sv_583))
-                                                  sp_582))
-                                            #f)))
-                                  #f))
-                          (let ((sp_592 (c99ds-typedef_name ctx env sp_556)))
-                              (if sp_592
-                                  (let ((sv_593 (parse-ctx-res-val ctx)))
-                                    (let ((sp_594 (let rloop_596 ((rcur_597 sp_592) (racc_598 '()))
-                                              (let ((rnext_599 (let ((sp_600 (c99ds-ws ctx env rcur_597)))
-                                                    (if sp_600
-                                                        (let ((sv_601 (parse-ctx-res-val ctx)))
-                                                          (let ((sp_602 (or
-                                                                    (c99ds-type_qualifier ctx env sp_600)
-                                                                    (c99ds-gnu_attribute ctx env sp_600)
-                                                                    (c99ds-alignment_specifier ctx env sp_600))))
-                                                              (if sp_602
-                                                                  (let ((sv_603 (parse-ctx-res-val ctx)))
-                                                                    (begin
-                                                                        (parse-ctx-res-val-set! ctx (list sv_601 sv_603))
-                                                                        sp_602))
-                                                                  #f)))
-                                                        #f))))
-                                                (if (and rnext_599 (> rnext_599 rcur_597))
-                                                    (rloop_596 rnext_599 (cons (parse-ctx-res-val ctx) racc_598))
-                                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_598)) rcur_597))))))
-                                        (if sp_594
-                                            (let ((sv_595 (parse-ctx-res-val ctx)))
-                                              (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_593 sv_595))
-                                                  sp_594))
-                                            #f)))
-                                  #f)))))
-                    (if sp_566
-                        (let ((sv_567 (parse-ctx-res-val ctx)))
-                          (let ((sp_604 (c99ds-ws ctx env sp_566)))
-                              (if sp_604
-                                  (let ((sv_605 (parse-ctx-res-val ctx)))
-                                    (begin
-                                        (parse-ctx-res-val-set! ctx (list sv_557 sv_567 sv_605))
-                                        sp_604))
-                                  #f)))
-                        #f)))
-              #f))
-      (let ((sp_606 (or
-                (c99ds-type_qualifier ctx env pos)
-                (c99ds-gnu_attribute ctx env pos)
-                (c99ds-alignment_specifier ctx env pos))))
-          (if sp_606
-              (let ((sv_607 (parse-ctx-res-val ctx)))
-                (let ((sp_608 (let rloop_610 ((rcur_611 sp_606) (racc_612 '()))
-                          (let ((rnext_613 (let ((sp_614 (c99ds-ws ctx env rcur_611)))
-                                (if sp_614
-                                    (let ((sv_615 (parse-ctx-res-val ctx)))
-                                      (let ((sp_616 (or
-                                                (c99ds-type_qualifier ctx env sp_614)
-                                                (c99ds-gnu_attribute ctx env sp_614)
-                                                (c99ds-alignment_specifier ctx env sp_614))))
-                                          (if sp_616
-                                              (let ((sv_617 (parse-ctx-res-val ctx)))
-                                                (begin
-                                                    (parse-ctx-res-val-set! ctx (list sv_615 sv_617))
-                                                    sp_616))
-                                              #f)))
-                                    #f))))
-                            (if (and rnext_613 (> rnext_613 rcur_611))
-                                (rloop_610 rnext_613 (cons (parse-ctx-res-val ctx) racc_612))
-                                (begin (parse-ctx-res-val-set! ctx (reverse racc_612)) rcur_611))))))
-                    (if sp_608
-                        (let ((sv_609 (parse-ctx-res-val ctx)))
-                          (let ((sp_618 (c99ds-ws ctx env sp_608)))
-                              (if sp_618
-                                  (let ((sv_619 (parse-ctx-res-val ctx)))
-                                    (begin
-                                        (parse-ctx-res-val-set! ctx (list sv_607 sv_609 sv_619))
-                                        sp_618))
-                                  #f)))
-                        #f)))
-              #f)))))
-      (if rdec_620
-          (c99ds-decorate-rule 'specifier_qualifier_list ctx env pos rdec_620 (parse-ctx-res-val ctx))
-          #f)))))
-
-;;; Rule: struct_declarator_list [memo]
-(define (c99ds-struct_declarator_list ctx env pos)
-  (peg-ds:rule-memo ctx 'struct_declarator_list pos
-    (lambda ()
-      (let ((rdec_637 (let ((sp_621 (let ((np_623 (c99ds-struct_declarator ctx env pos)))
-            (if np_623
-                (begin
-                  (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
-                  np_623)
-                #f))))
-      (if sp_621
-          (let ((sv_622 (parse-ctx-res-val ctx)))
-            (let ((sp_624 (let ((np_626 (let rloop_627 ((rcur_628 sp_621) (racc_629 '()))
-                            (let ((rnext_630 (let ((sp_631 (peg-ds:lit1 ctx rcur_628 #\, "," "','")))
-                                  (if sp_631
-                                      (let ((sv_632 (parse-ctx-res-val ctx)))
-                                        (let ((sp_633 (c99ds-ws ctx env sp_631)))
-                                            (if sp_633
-                                                (let ((sv_634 (parse-ctx-res-val ctx)))
-                                                  (let ((sp_635 (c99ds-struct_declarator ctx env sp_633)))
-                                                      (if sp_635
-                                                          (let ((sv_636 (parse-ctx-res-val ctx)))
-                                                            (begin
-                                                                (parse-ctx-res-val-set! ctx (list sv_632 sv_634 sv_636))
-                                                                sp_635))
-                                                          #f)))
-                                                #f)))
-                                      #f))))
-                              (if (and rnext_630 (> rnext_630 rcur_628))
-                                  (rloop_627 rnext_630 (cons (parse-ctx-res-val ctx) racc_629))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_629)) rcur_628))))))
-                      (if np_626
-                          (begin
-                            (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
-                            np_626)
-                          #f))))
-                (if sp_624
-                    (let ((sv_625 (parse-ctx-res-val ctx)))
-                      (begin
-                          (parse-ctx-res-val-set! ctx (list sv_622 sv_625))
-                          sp_624))
-                    #f)))
-          #f))))
-      (if rdec_637
-          (c99ds-decorate-rule 'struct_declarator_list ctx env pos rdec_637 (parse-ctx-res-val ctx))
-          #f)))))
-
-;;; Rule: struct_declarator [memo]
-(define (c99ds-struct_declarator ctx env pos)
-  (peg-ds:rule-memo ctx 'struct_declarator pos
-    (lambda ()
-      (let ((rdec_661 (or
-      (let ((sp_638 (let ((opt_640 (c99ds-declarator ctx env pos)))
-                (if opt_640
-                    opt_640
-                    (begin (parse-ctx-res-val-set! ctx #f) pos)))))
-          (if sp_638
-              (let ((sv_639 (parse-ctx-res-val ctx)))
-                (let ((sp_641 (peg-ds:lit1 ctx sp_638 #\: ":" "':'")))
-                    (if sp_641
-                        (let ((sv_642 (parse-ctx-res-val ctx)))
-                          (let ((sp_643 (c99ds-ws ctx env sp_641)))
-                              (if sp_643
-                                  (let ((sv_644 (parse-ctx-res-val ctx)))
-                                    (let ((sp_645 (c99ds-constant_expr ctx env sp_643)))
-                                        (if sp_645
-                                            (let ((sv_646 (parse-ctx-res-val ctx)))
-                                              (let ((sp_647 (let rloop_649 ((rcur_650 sp_645) (racc_651 '()))
-                                                        (let ((rnext_652 (c99ds-gnu_attribute ctx env rcur_650)))
-                                                          (if (and rnext_652 (> rnext_652 rcur_650))
-                                                              (rloop_649 rnext_652 (cons (parse-ctx-res-val ctx) racc_651))
-                                                              (begin (parse-ctx-res-val-set! ctx (reverse racc_651)) rcur_650))))))
-                                                  (if sp_647
-                                                      (let ((sv_648 (parse-ctx-res-val ctx)))
-                                                        (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_639 sv_642 sv_644 sv_646 sv_648))
-                                                            sp_647))
-                                                      #f)))
-                                            #f)))
-                                  #f)))
-                        #f)))
-              #f))
-      (let ((sp_653 (c99ds-declarator ctx env pos)))
-          (if sp_653
-              (let ((sv_654 (parse-ctx-res-val ctx)))
-                (let ((sp_655 (let rloop_657 ((rcur_658 sp_653) (racc_659 '()))
-                          (let ((rnext_660 (c99ds-gnu_attribute ctx env rcur_658)))
-                            (if (and rnext_660 (> rnext_660 rcur_658))
-                                (rloop_657 rnext_660 (cons (parse-ctx-res-val ctx) racc_659))
-                                (begin (parse-ctx-res-val-set! ctx (reverse racc_659)) rcur_658))))))
-                    (if sp_655
-                        (let ((sv_656 (parse-ctx-res-val ctx)))
-                          (begin
-                              (parse-ctx-res-val-set! ctx (list sv_654 sv_656))
-                              sp_655))
-                        #f)))
-              #f)))))
-      (if rdec_661
-          (c99ds-decorate-rule 'struct_declarator ctx env pos rdec_661 (parse-ctx-res-val ctx))
-          #f)))))
-
-;;; Rule: enum_specifier [memo]
-(define (c99ds-enum_specifier ctx env pos)
-  (peg-ds:rule-memo ctx 'enum_specifier pos
-    (lambda ()
-      (let ((rdec_704 (or
-      (let ((sp_662 (peg-ds:lit ctx pos "enum" 4 #\e "'enum'")))
-          (if sp_662
-              (let ((sv_663 (parse-ctx-res-val ctx)))
-                (let ((sp_664 (let ((serr_666 (parse-ctx-suppress-err? ctx)))
-                          (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_667 (c99ds-ident_cont ctx env sp_662)))
-                            (parse-ctx-suppress-err?-set! ctx serr_666)
-                            (if pred_667
-                                #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_662))))))
-                    (if sp_664
-                        (let ((sv_665 (parse-ctx-res-val ctx)))
-                          (let ((sp_668 (c99ds-ws ctx env sp_664)))
-                              (if sp_668
-                                  (let ((sv_669 (parse-ctx-res-val ctx)))
-                                    (let ((sp_670 (let ((opt_672 (c99ds-identifier ctx env sp_668)))
-                                              (if opt_672
-                                                  opt_672
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_668)))))
-                                        (if sp_670
-                                            (let ((sv_671 (parse-ctx-res-val ctx)))
-                                              (let ((sp_673 (c99ds-ws ctx env sp_670)))
-                                                  (if sp_673
-                                                      (let ((sv_674 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_675 (peg-ds:lit1 ctx sp_673 #\{ "{" "'{'")))
-                                                            (if sp_675
-                                                                (let ((sv_676 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_677 (c99ds-ws ctx env sp_675)))
-                                                                      (if sp_677
-                                                                          (let ((sv_678 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_679 (c99ds-enumerator_list ctx env sp_677)))
-                                                                                (if sp_679
-                                                                                    (let ((sv_680 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_681 (let ((opt_683 (let ((sp_684 (peg-ds:lit1 ctx sp_679 #\, "," "','")))
-                                                                                                      (if sp_684
-                                                                                                          (let ((sv_685 (parse-ctx-res-val ctx)))
-                                                                                                            (let ((sp_686 (c99ds-ws ctx env sp_684)))
-                                                                                                                (if sp_686
-                                                                                                                    (let ((sv_687 (parse-ctx-res-val ctx)))
-                                                                                                                      (begin
-                                                                                                                          (parse-ctx-res-val-set! ctx (list sv_685 sv_687))
-                                                                                                                          sp_686))
-                                                                                                                    #f)))
-                                                                                                          #f))))
-                                                                                                (if opt_683
-                                                                                                    opt_683
-                                                                                                    (begin (parse-ctx-res-val-set! ctx #f) sp_679)))))
-                                                                                          (if sp_681
-                                                                                              (let ((sv_682 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_688 (peg-ds:lit1 ctx sp_681 #\} "}" "'}'")))
-                                                                                                    (if sp_688
-                                                                                                        (let ((sv_689 (parse-ctx-res-val ctx)))
-                                                                                                          (let ((sp_690 (c99ds-ws ctx env sp_688)))
-                                                                                                              (if sp_690
-                                                                                                                  (let ((sv_691 (parse-ctx-res-val ctx)))
-                                                                                                                    (begin
-                                                                                                                        (parse-ctx-res-val-set! ctx (list sv_663 sv_665 sv_669 sv_671 sv_674 sv_676 sv_678 sv_680 sv_682 sv_689 sv_691))
-                                                                                                                        sp_690))
+                                    (let ((sp_512 (let ((opt_514 (c99ds-identifier ctx env sp_506)))
+                                              (if opt_514
+                                                  opt_514
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_506)))))
+                                        (if sp_512
+                                            (let ((sv_513 (parse-ctx-res-val ctx)))
+                                              (let ((sp_515 (c99ds-ws ctx env sp_512)))
+                                                  (if sp_515
+                                                      (let ((sv_516 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_517 (peg-ds:lit1 ctx sp_515 #\{ "{" "'{'")))
+                                                            (if sp_517
+                                                                (let ((sv_518 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_519 (c99ds-ws ctx env sp_517)))
+                                                                      (if sp_519
+                                                                          (let ((sv_520 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_521 (let ((opt_523 (c99ds-struct_declaration_list ctx env sp_519)))
+                                                                                      (if opt_523
+                                                                                          opt_523
+                                                                                          (begin (parse-ctx-res-val-set! ctx #f) sp_519)))))
+                                                                                (if sp_521
+                                                                                    (let ((sv_522 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_524 (c99ds-ws ctx env sp_521)))
+                                                                                          (if sp_524
+                                                                                              (let ((sv_525 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_526 (peg-ds:lit1 ctx sp_524 #\} "}" "'}'")))
+                                                                                                    (if sp_526
+                                                                                                        (let ((sv_527 (parse-ctx-res-val ctx)))
+                                                                                                          (let ((sp_528 (c99ds-ws ctx env sp_526)))
+                                                                                                              (if sp_528
+                                                                                                                  (let ((sv_529 (parse-ctx-res-val ctx)))
+                                                                                                                    (let ((sp_530 (let rloop_532 ((rcur_533 sp_528) (racc_534 '()))
+                                                                                                                              (let ((rnext_535 (c99ds-gnu_attribute ctx env rcur_533)))
+                                                                                                                                (if (and rnext_535 (> rnext_535 rcur_533))
+                                                                                                                                    (rloop_532 rnext_535 (cons (parse-ctx-res-val ctx) racc_534))
+                                                                                                                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_534)) rcur_533))))))
+                                                                                                                        (if sp_530
+                                                                                                                            (let ((sv_531 (parse-ctx-res-val ctx)))
+                                                                                                                              (begin
+                                                                                                                                  (parse-ctx-res-val-set! ctx (list sv_503 sv_505 sv_507 sv_513 sv_516 sv_518 sv_520 sv_522 sv_525 sv_527 sv_529 sv_531))
+                                                                                                                                  sp_530))
+                                                                                                                            #f)))
                                                                                                                   #f)))
                                                                                                         #f)))
                                                                                               #f)))
@@ -1911,222 +1492,665 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_692 (peg-ds:lit ctx pos "enum" 4 #\e "'enum'")))
-          (if sp_692
-              (let ((sv_693 (parse-ctx-res-val ctx)))
-                (let ((sp_694 (let ((serr_696 (parse-ctx-suppress-err? ctx)))
-                          (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_697 (c99ds-ident_cont ctx env sp_692)))
-                            (parse-ctx-suppress-err?-set! ctx serr_696)
-                            (if pred_697
-                                #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_692))))))
-                    (if sp_694
-                        (let ((sv_695 (parse-ctx-res-val ctx)))
-                          (let ((sp_698 (c99ds-ws ctx env sp_694)))
-                              (if sp_698
-                                  (let ((sv_699 (parse-ctx-res-val ctx)))
-                                    (let ((sp_700 (c99ds-identifier ctx env sp_698)))
-                                        (if sp_700
-                                            (let ((sv_701 (parse-ctx-res-val ctx)))
-                                              (let ((sp_702 (c99ds-ws ctx env sp_700)))
-                                                  (if sp_702
-                                                      (let ((sv_703 (parse-ctx-res-val ctx)))
+      (let ((sp_536 (c99ds-struct_or_union ctx env pos)))
+          (if sp_536
+              (let ((sv_537 (parse-ctx-res-val ctx)))
+                (let ((sp_538 (c99ds-ws ctx env sp_536)))
+                    (if sp_538
+                        (let ((sv_539 (parse-ctx-res-val ctx)))
+                          (let ((sp_540 (let rloop_542 ((rcur_543 sp_538) (racc_544 '()))
+                                    (let ((rnext_545 (c99ds-gnu_attribute ctx env rcur_543)))
+                                      (if (and rnext_545 (> rnext_545 rcur_543))
+                                          (rloop_542 rnext_545 (cons (parse-ctx-res-val ctx) racc_544))
+                                          (begin (parse-ctx-res-val-set! ctx (reverse racc_544)) rcur_543))))))
+                              (if sp_540
+                                  (let ((sv_541 (parse-ctx-res-val ctx)))
+                                    (let ((sp_546 (c99ds-identifier ctx env sp_540)))
+                                        (if sp_546
+                                            (let ((sv_547 (parse-ctx-res-val ctx)))
+                                              (let ((sp_548 (c99ds-ws ctx env sp_546)))
+                                                  (if sp_548
+                                                      (let ((sv_549 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_693 sv_695 sv_699 sv_701 sv_703))
-                                                            sp_702))
+                                                            (parse-ctx-res-val-set! ctx (list sv_537 sv_539 sv_541 sv_547 sv_549))
+                                                            sp_548))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_704
-          (c99ds-decorate-rule 'enum_specifier ctx env pos rdec_704 (parse-ctx-res-val ctx))
+      (if rdec_550
+          (c99ds-decorate-rule 'struct_or_union_specifier ctx env pos rdec_550 (parse-ctx-res-val ctx))
+          #f)))))
+
+;;; Rule: struct_or_union [bare]
+(define (c99ds-struct_or_union ctx env pos)
+  (let ((rdec_557 (let ((sp_551 (or
+            (peg-ds:lit ctx pos "struct" 6 #\s "'struct'")
+            (peg-ds:lit ctx pos "union" 5 #\u "'union'"))))
+      (if sp_551
+          (let ((sv_552 (parse-ctx-res-val ctx)))
+            (let ((sp_553 (let ((serr_555 (parse-ctx-suppress-err? ctx)))
+                      (parse-ctx-suppress-err?-set! ctx #t)
+                      (let ((pred_556 (c99ds-ident_cont ctx env sp_551)))
+                        (parse-ctx-suppress-err?-set! ctx serr_555)
+                        (if pred_556
+                            #f
+                            (begin (parse-ctx-res-val-set! ctx #t) sp_551))))))
+                (if sp_553
+                    (let ((sv_554 (parse-ctx-res-val ctx)))
+                      (begin
+                          (parse-ctx-res-val-set! ctx (list sv_552 sv_554))
+                          sp_553))
+                    #f)))
+          #f))))
+      (if rdec_557
+          (c99ds-decorate-rule 'struct_or_union ctx env pos rdec_557 (parse-ctx-res-val ctx))
+          #f)))
+
+;;; Rule: struct_declaration_list [memo]
+(define (c99ds-struct_declaration_list ctx env pos)
+  (peg-ds:rule-memo ctx 'struct_declaration_list pos
+    (lambda ()
+      (let ((rp1_562 (c99ds-struct_declaration ctx env pos)))
+      (if rp1_562
+          (let ((rv1_563 (parse-ctx-res-val ctx)))
+            (if (<= rp1_562 pos)
+                (begin (parse-ctx-res-val-set! ctx (list rv1_563)) rp1_562)
+                (let rloop_558 ((rcur_559 rp1_562) (racc_560 (list rv1_563)))
+                  (let ((rnext_561 (c99ds-struct_declaration ctx env rcur_559)))
+                    (if (and rnext_561 (> rnext_561 rcur_559))
+                        (rloop_558 rnext_561 (cons (parse-ctx-res-val ctx) racc_560))
+                        (begin (parse-ctx-res-val-set! ctx (reverse racc_560)) rcur_559))))))
+          #f)))))
+
+;;; Rule: struct_declaration [memo]
+(define (c99ds-struct_declaration ctx env pos)
+  (peg-ds:rule-memo ctx 'struct_declaration pos
+    (lambda ()
+      (let ((rdec_573 (or
+      (c99ds-static_assert_decl ctx env pos)
+      (let ((sp_564 (c99ds-specifier_qualifier_list ctx env pos)))
+          (if sp_564
+              (let ((sv_565 (parse-ctx-res-val ctx)))
+                (let ((sp_566 (let ((opt_568 (c99ds-struct_declarator_list ctx env sp_564)))
+                          (if opt_568
+                              opt_568
+                              (begin (parse-ctx-res-val-set! ctx #f) sp_564)))))
+                    (if sp_566
+                        (let ((sv_567 (parse-ctx-res-val ctx)))
+                          (let ((sp_569 (peg-ds:lit1 ctx sp_566 #\; ";" "';'")))
+                              (if sp_569
+                                  (let ((sv_570 (parse-ctx-res-val ctx)))
+                                    (let ((sp_571 (c99ds-ws ctx env sp_569)))
+                                        (if sp_571
+                                            (let ((sv_572 (parse-ctx-res-val ctx)))
+                                              (begin
+                                                  (parse-ctx-res-val-set! ctx (list sv_565 sv_567 sv_570 sv_572))
+                                                  sp_571))
+                                            #f)))
+                                  #f)))
+                        #f)))
+              #f)))))
+      (if rdec_573
+          (c99ds-decorate-rule 'struct_declaration ctx env pos rdec_573 (parse-ctx-res-val ctx))
+          #f)))))
+
+;;; Rule: specifier_qualifier_list [memo]
+(define (c99ds-specifier_qualifier_list ctx env pos)
+  (peg-ds:rule-memo ctx 'specifier_qualifier_list pos
+    (lambda ()
+      (let ((rdec_638 (or
+      (let ((sp_574 (let rloop_576 ((rcur_577 pos) (racc_578 '()))
+                (let ((rnext_579 (or
+                      (let ((sp_580 (c99ds-type_qualifier ctx env rcur_577)))
+                          (if sp_580
+                              (let ((sv_581 (parse-ctx-res-val ctx)))
+                                (let ((sp_582 (c99ds-ws ctx env sp_580)))
+                                    (if sp_582
+                                        (let ((sv_583 (parse-ctx-res-val ctx)))
+                                          (begin
+                                              (parse-ctx-res-val-set! ctx (list sv_581 sv_583))
+                                              sp_582))
+                                        #f)))
+                              #f))
+                      (c99ds-gnu_attribute ctx env rcur_577)
+                      (c99ds-alignment_specifier ctx env rcur_577))))
+                  (if (and rnext_579 (> rnext_579 rcur_577))
+                      (rloop_576 rnext_579 (cons (parse-ctx-res-val ctx) racc_578))
+                      (begin (parse-ctx-res-val-set! ctx (reverse racc_578)) rcur_577))))))
+          (if sp_574
+              (let ((sv_575 (parse-ctx-res-val ctx)))
+                (let ((sp_584 (or
+                          (let ((sp_586 (c99ds-builtin_type_specifier ctx env sp_574)))
+                              (if sp_586
+                                  (let ((sv_587 (parse-ctx-res-val ctx)))
+                                    (let ((sp_588 (let rloop_590 ((rcur_591 sp_586) (racc_592 '()))
+                                              (let ((rnext_593 (let ((sp_594 (c99ds-ws ctx env rcur_591)))
+                                                    (if sp_594
+                                                        (let ((sv_595 (parse-ctx-res-val ctx)))
+                                                          (let ((sp_596 (or
+                                                                    (c99ds-type_qualifier ctx env sp_594)
+                                                                    (c99ds-builtin_type_specifier ctx env sp_594)
+                                                                    (c99ds-gnu_attribute ctx env sp_594)
+                                                                    (c99ds-alignment_specifier ctx env sp_594))))
+                                                              (if sp_596
+                                                                  (let ((sv_597 (parse-ctx-res-val ctx)))
+                                                                    (begin
+                                                                        (parse-ctx-res-val-set! ctx (list sv_595 sv_597))
+                                                                        sp_596))
+                                                                  #f)))
+                                                        #f))))
+                                                (if (and rnext_593 (> rnext_593 rcur_591))
+                                                    (rloop_590 rnext_593 (cons (parse-ctx-res-val ctx) racc_592))
+                                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_592)) rcur_591))))))
+                                        (if sp_588
+                                            (let ((sv_589 (parse-ctx-res-val ctx)))
+                                              (begin
+                                                  (parse-ctx-res-val-set! ctx (list sv_587 sv_589))
+                                                  sp_588))
+                                            #f)))
+                                  #f))
+                          (let ((sp_598 (or
+                                    (c99ds-aggregate_or_enum_specifier ctx env sp_574)
+                                    (c99ds-typeof_specifier ctx env sp_574)
+                                    (c99ds-atomic_type_specifier ctx env sp_574))))
+                              (if sp_598
+                                  (let ((sv_599 (parse-ctx-res-val ctx)))
+                                    (let ((sp_600 (let rloop_602 ((rcur_603 sp_598) (racc_604 '()))
+                                              (let ((rnext_605 (let ((sp_606 (c99ds-ws ctx env rcur_603)))
+                                                    (if sp_606
+                                                        (let ((sv_607 (parse-ctx-res-val ctx)))
+                                                          (let ((sp_608 (or
+                                                                    (c99ds-type_qualifier ctx env sp_606)
+                                                                    (c99ds-gnu_attribute ctx env sp_606)
+                                                                    (c99ds-alignment_specifier ctx env sp_606))))
+                                                              (if sp_608
+                                                                  (let ((sv_609 (parse-ctx-res-val ctx)))
+                                                                    (begin
+                                                                        (parse-ctx-res-val-set! ctx (list sv_607 sv_609))
+                                                                        sp_608))
+                                                                  #f)))
+                                                        #f))))
+                                                (if (and rnext_605 (> rnext_605 rcur_603))
+                                                    (rloop_602 rnext_605 (cons (parse-ctx-res-val ctx) racc_604))
+                                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_604)) rcur_603))))))
+                                        (if sp_600
+                                            (let ((sv_601 (parse-ctx-res-val ctx)))
+                                              (begin
+                                                  (parse-ctx-res-val-set! ctx (list sv_599 sv_601))
+                                                  sp_600))
+                                            #f)))
+                                  #f))
+                          (let ((sp_610 (c99ds-typedef_name ctx env sp_574)))
+                              (if sp_610
+                                  (let ((sv_611 (parse-ctx-res-val ctx)))
+                                    (let ((sp_612 (let rloop_614 ((rcur_615 sp_610) (racc_616 '()))
+                                              (let ((rnext_617 (let ((sp_618 (c99ds-ws ctx env rcur_615)))
+                                                    (if sp_618
+                                                        (let ((sv_619 (parse-ctx-res-val ctx)))
+                                                          (let ((sp_620 (or
+                                                                    (c99ds-type_qualifier ctx env sp_618)
+                                                                    (c99ds-gnu_attribute ctx env sp_618)
+                                                                    (c99ds-alignment_specifier ctx env sp_618))))
+                                                              (if sp_620
+                                                                  (let ((sv_621 (parse-ctx-res-val ctx)))
+                                                                    (begin
+                                                                        (parse-ctx-res-val-set! ctx (list sv_619 sv_621))
+                                                                        sp_620))
+                                                                  #f)))
+                                                        #f))))
+                                                (if (and rnext_617 (> rnext_617 rcur_615))
+                                                    (rloop_614 rnext_617 (cons (parse-ctx-res-val ctx) racc_616))
+                                                    (begin (parse-ctx-res-val-set! ctx (reverse racc_616)) rcur_615))))))
+                                        (if sp_612
+                                            (let ((sv_613 (parse-ctx-res-val ctx)))
+                                              (begin
+                                                  (parse-ctx-res-val-set! ctx (list sv_611 sv_613))
+                                                  sp_612))
+                                            #f)))
+                                  #f)))))
+                    (if sp_584
+                        (let ((sv_585 (parse-ctx-res-val ctx)))
+                          (let ((sp_622 (c99ds-ws ctx env sp_584)))
+                              (if sp_622
+                                  (let ((sv_623 (parse-ctx-res-val ctx)))
+                                    (begin
+                                        (parse-ctx-res-val-set! ctx (list sv_575 sv_585 sv_623))
+                                        sp_622))
+                                  #f)))
+                        #f)))
+              #f))
+      (let ((sp_624 (or
+                (c99ds-type_qualifier ctx env pos)
+                (c99ds-gnu_attribute ctx env pos)
+                (c99ds-alignment_specifier ctx env pos))))
+          (if sp_624
+              (let ((sv_625 (parse-ctx-res-val ctx)))
+                (let ((sp_626 (let rloop_628 ((rcur_629 sp_624) (racc_630 '()))
+                          (let ((rnext_631 (let ((sp_632 (c99ds-ws ctx env rcur_629)))
+                                (if sp_632
+                                    (let ((sv_633 (parse-ctx-res-val ctx)))
+                                      (let ((sp_634 (or
+                                                (c99ds-type_qualifier ctx env sp_632)
+                                                (c99ds-gnu_attribute ctx env sp_632)
+                                                (c99ds-alignment_specifier ctx env sp_632))))
+                                          (if sp_634
+                                              (let ((sv_635 (parse-ctx-res-val ctx)))
+                                                (begin
+                                                    (parse-ctx-res-val-set! ctx (list sv_633 sv_635))
+                                                    sp_634))
+                                              #f)))
+                                    #f))))
+                            (if (and rnext_631 (> rnext_631 rcur_629))
+                                (rloop_628 rnext_631 (cons (parse-ctx-res-val ctx) racc_630))
+                                (begin (parse-ctx-res-val-set! ctx (reverse racc_630)) rcur_629))))))
+                    (if sp_626
+                        (let ((sv_627 (parse-ctx-res-val ctx)))
+                          (let ((sp_636 (c99ds-ws ctx env sp_626)))
+                              (if sp_636
+                                  (let ((sv_637 (parse-ctx-res-val ctx)))
+                                    (begin
+                                        (parse-ctx-res-val-set! ctx (list sv_625 sv_627 sv_637))
+                                        sp_636))
+                                  #f)))
+                        #f)))
+              #f)))))
+      (if rdec_638
+          (c99ds-decorate-rule 'specifier_qualifier_list ctx env pos rdec_638 (parse-ctx-res-val ctx))
+          #f)))))
+
+;;; Rule: struct_declarator_list [memo]
+(define (c99ds-struct_declarator_list ctx env pos)
+  (peg-ds:rule-memo ctx 'struct_declarator_list pos
+    (lambda ()
+      (let ((rdec_655 (let ((sp_639 (let ((np_641 (c99ds-struct_declarator ctx env pos)))
+            (if np_641
+                (begin
+                  (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
+                  np_641)
+                #f))))
+      (if sp_639
+          (let ((sv_640 (parse-ctx-res-val ctx)))
+            (let ((sp_642 (let ((np_644 (let rloop_645 ((rcur_646 sp_639) (racc_647 '()))
+                            (let ((rnext_648 (let ((sp_649 (peg-ds:lit1 ctx rcur_646 #\, "," "','")))
+                                  (if sp_649
+                                      (let ((sv_650 (parse-ctx-res-val ctx)))
+                                        (let ((sp_651 (c99ds-ws ctx env sp_649)))
+                                            (if sp_651
+                                                (let ((sv_652 (parse-ctx-res-val ctx)))
+                                                  (let ((sp_653 (c99ds-struct_declarator ctx env sp_651)))
+                                                      (if sp_653
+                                                          (let ((sv_654 (parse-ctx-res-val ctx)))
+                                                            (begin
+                                                                (parse-ctx-res-val-set! ctx (list sv_650 sv_652 sv_654))
+                                                                sp_653))
+                                                          #f)))
+                                                #f)))
+                                      #f))))
+                              (if (and rnext_648 (> rnext_648 rcur_646))
+                                  (rloop_645 rnext_648 (cons (parse-ctx-res-val ctx) racc_647))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_647)) rcur_646))))))
+                      (if np_644
+                          (begin
+                            (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
+                            np_644)
+                          #f))))
+                (if sp_642
+                    (let ((sv_643 (parse-ctx-res-val ctx)))
+                      (begin
+                          (parse-ctx-res-val-set! ctx (list sv_640 sv_643))
+                          sp_642))
+                    #f)))
+          #f))))
+      (if rdec_655
+          (c99ds-decorate-rule 'struct_declarator_list ctx env pos rdec_655 (parse-ctx-res-val ctx))
+          #f)))))
+
+;;; Rule: struct_declarator [memo]
+(define (c99ds-struct_declarator ctx env pos)
+  (peg-ds:rule-memo ctx 'struct_declarator pos
+    (lambda ()
+      (let ((rdec_679 (or
+      (let ((sp_656 (let ((opt_658 (c99ds-declarator ctx env pos)))
+                (if opt_658
+                    opt_658
+                    (begin (parse-ctx-res-val-set! ctx #f) pos)))))
+          (if sp_656
+              (let ((sv_657 (parse-ctx-res-val ctx)))
+                (let ((sp_659 (peg-ds:lit1 ctx sp_656 #\: ":" "':'")))
+                    (if sp_659
+                        (let ((sv_660 (parse-ctx-res-val ctx)))
+                          (let ((sp_661 (c99ds-ws ctx env sp_659)))
+                              (if sp_661
+                                  (let ((sv_662 (parse-ctx-res-val ctx)))
+                                    (let ((sp_663 (c99ds-constant_expr ctx env sp_661)))
+                                        (if sp_663
+                                            (let ((sv_664 (parse-ctx-res-val ctx)))
+                                              (let ((sp_665 (let rloop_667 ((rcur_668 sp_663) (racc_669 '()))
+                                                        (let ((rnext_670 (c99ds-gnu_attribute ctx env rcur_668)))
+                                                          (if (and rnext_670 (> rnext_670 rcur_668))
+                                                              (rloop_667 rnext_670 (cons (parse-ctx-res-val ctx) racc_669))
+                                                              (begin (parse-ctx-res-val-set! ctx (reverse racc_669)) rcur_668))))))
+                                                  (if sp_665
+                                                      (let ((sv_666 (parse-ctx-res-val ctx)))
+                                                        (begin
+                                                            (parse-ctx-res-val-set! ctx (list sv_657 sv_660 sv_662 sv_664 sv_666))
+                                                            sp_665))
+                                                      #f)))
+                                            #f)))
+                                  #f)))
+                        #f)))
+              #f))
+      (let ((sp_671 (c99ds-declarator ctx env pos)))
+          (if sp_671
+              (let ((sv_672 (parse-ctx-res-val ctx)))
+                (let ((sp_673 (let rloop_675 ((rcur_676 sp_671) (racc_677 '()))
+                          (let ((rnext_678 (c99ds-gnu_attribute ctx env rcur_676)))
+                            (if (and rnext_678 (> rnext_678 rcur_676))
+                                (rloop_675 rnext_678 (cons (parse-ctx-res-val ctx) racc_677))
+                                (begin (parse-ctx-res-val-set! ctx (reverse racc_677)) rcur_676))))))
+                    (if sp_673
+                        (let ((sv_674 (parse-ctx-res-val ctx)))
+                          (begin
+                              (parse-ctx-res-val-set! ctx (list sv_672 sv_674))
+                              sp_673))
+                        #f)))
+              #f)))))
+      (if rdec_679
+          (c99ds-decorate-rule 'struct_declarator ctx env pos rdec_679 (parse-ctx-res-val ctx))
+          #f)))))
+
+;;; Rule: enum_specifier [memo]
+(define (c99ds-enum_specifier ctx env pos)
+  (peg-ds:rule-memo ctx 'enum_specifier pos
+    (lambda ()
+      (let ((rdec_722 (or
+      (let ((sp_680 (peg-ds:lit ctx pos "enum" 4 #\e "'enum'")))
+          (if sp_680
+              (let ((sv_681 (parse-ctx-res-val ctx)))
+                (let ((sp_682 (let ((serr_684 (parse-ctx-suppress-err? ctx)))
+                          (parse-ctx-suppress-err?-set! ctx #t)
+                          (let ((pred_685 (c99ds-ident_cont ctx env sp_680)))
+                            (parse-ctx-suppress-err?-set! ctx serr_684)
+                            (if pred_685
+                                #f
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_680))))))
+                    (if sp_682
+                        (let ((sv_683 (parse-ctx-res-val ctx)))
+                          (let ((sp_686 (c99ds-ws ctx env sp_682)))
+                              (if sp_686
+                                  (let ((sv_687 (parse-ctx-res-val ctx)))
+                                    (let ((sp_688 (let ((opt_690 (c99ds-identifier ctx env sp_686)))
+                                              (if opt_690
+                                                  opt_690
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_686)))))
+                                        (if sp_688
+                                            (let ((sv_689 (parse-ctx-res-val ctx)))
+                                              (let ((sp_691 (c99ds-ws ctx env sp_688)))
+                                                  (if sp_691
+                                                      (let ((sv_692 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_693 (peg-ds:lit1 ctx sp_691 #\{ "{" "'{'")))
+                                                            (if sp_693
+                                                                (let ((sv_694 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_695 (c99ds-ws ctx env sp_693)))
+                                                                      (if sp_695
+                                                                          (let ((sv_696 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_697 (c99ds-enumerator_list ctx env sp_695)))
+                                                                                (if sp_697
+                                                                                    (let ((sv_698 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_699 (let ((opt_701 (let ((sp_702 (peg-ds:lit1 ctx sp_697 #\, "," "','")))
+                                                                                                      (if sp_702
+                                                                                                          (let ((sv_703 (parse-ctx-res-val ctx)))
+                                                                                                            (let ((sp_704 (c99ds-ws ctx env sp_702)))
+                                                                                                                (if sp_704
+                                                                                                                    (let ((sv_705 (parse-ctx-res-val ctx)))
+                                                                                                                      (begin
+                                                                                                                          (parse-ctx-res-val-set! ctx (list sv_703 sv_705))
+                                                                                                                          sp_704))
+                                                                                                                    #f)))
+                                                                                                          #f))))
+                                                                                                (if opt_701
+                                                                                                    opt_701
+                                                                                                    (begin (parse-ctx-res-val-set! ctx #f) sp_697)))))
+                                                                                          (if sp_699
+                                                                                              (let ((sv_700 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_706 (peg-ds:lit1 ctx sp_699 #\} "}" "'}'")))
+                                                                                                    (if sp_706
+                                                                                                        (let ((sv_707 (parse-ctx-res-val ctx)))
+                                                                                                          (let ((sp_708 (c99ds-ws ctx env sp_706)))
+                                                                                                              (if sp_708
+                                                                                                                  (let ((sv_709 (parse-ctx-res-val ctx)))
+                                                                                                                    (begin
+                                                                                                                        (parse-ctx-res-val-set! ctx (list sv_681 sv_683 sv_687 sv_689 sv_692 sv_694 sv_696 sv_698 sv_700 sv_707 sv_709))
+                                                                                                                        sp_708))
+                                                                                                                  #f)))
+                                                                                                        #f)))
+                                                                                              #f)))
+                                                                                    #f)))
+                                                                          #f)))
+                                                                #f)))
+                                                      #f)))
+                                            #f)))
+                                  #f)))
+                        #f)))
+              #f))
+      (let ((sp_710 (peg-ds:lit ctx pos "enum" 4 #\e "'enum'")))
+          (if sp_710
+              (let ((sv_711 (parse-ctx-res-val ctx)))
+                (let ((sp_712 (let ((serr_714 (parse-ctx-suppress-err? ctx)))
+                          (parse-ctx-suppress-err?-set! ctx #t)
+                          (let ((pred_715 (c99ds-ident_cont ctx env sp_710)))
+                            (parse-ctx-suppress-err?-set! ctx serr_714)
+                            (if pred_715
+                                #f
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_710))))))
+                    (if sp_712
+                        (let ((sv_713 (parse-ctx-res-val ctx)))
+                          (let ((sp_716 (c99ds-ws ctx env sp_712)))
+                              (if sp_716
+                                  (let ((sv_717 (parse-ctx-res-val ctx)))
+                                    (let ((sp_718 (c99ds-identifier ctx env sp_716)))
+                                        (if sp_718
+                                            (let ((sv_719 (parse-ctx-res-val ctx)))
+                                              (let ((sp_720 (c99ds-ws ctx env sp_718)))
+                                                  (if sp_720
+                                                      (let ((sv_721 (parse-ctx-res-val ctx)))
+                                                        (begin
+                                                            (parse-ctx-res-val-set! ctx (list sv_711 sv_713 sv_717 sv_719 sv_721))
+                                                            sp_720))
+                                                      #f)))
+                                            #f)))
+                                  #f)))
+                        #f)))
+              #f)))))
+      (if rdec_722
+          (c99ds-decorate-rule 'enum_specifier ctx env pos rdec_722 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: enumerator_list [memo]
 (define (c99ds-enumerator_list ctx env pos)
   (peg-ds:rule-memo ctx 'enumerator_list pos
     (lambda ()
-      (let ((rdec_725 (let ((sp_705 (let ((np_707 (c99ds-enumerator ctx env pos)))
-            (if np_707
+      (let ((rdec_743 (let ((sp_723 (let ((np_725 (c99ds-enumerator ctx env pos)))
+            (if np_725
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
-                  np_707)
+                  np_725)
                 #f))))
-      (if sp_705
-          (let ((sv_706 (parse-ctx-res-val ctx)))
-            (let ((sp_708 (let ((np_710 (let rloop_711 ((rcur_712 sp_705) (racc_713 '()))
-                            (let ((rnext_714 (let ((sp_715 (peg-ds:lit1 ctx rcur_712 #\, "," "','")))
-                                  (if sp_715
-                                      (let ((sv_716 (parse-ctx-res-val ctx)))
-                                        (let ((sp_717 (c99ds-ws ctx env sp_715)))
-                                            (if sp_717
-                                                (let ((sv_718 (parse-ctx-res-val ctx)))
-                                                  (let ((sp_719 (let ((serr_721 (parse-ctx-suppress-err? ctx)))
+      (if sp_723
+          (let ((sv_724 (parse-ctx-res-val ctx)))
+            (let ((sp_726 (let ((np_728 (let rloop_729 ((rcur_730 sp_723) (racc_731 '()))
+                            (let ((rnext_732 (let ((sp_733 (peg-ds:lit1 ctx rcur_730 #\, "," "','")))
+                                  (if sp_733
+                                      (let ((sv_734 (parse-ctx-res-val ctx)))
+                                        (let ((sp_735 (c99ds-ws ctx env sp_733)))
+                                            (if sp_735
+                                                (let ((sv_736 (parse-ctx-res-val ctx)))
+                                                  (let ((sp_737 (let ((serr_739 (parse-ctx-suppress-err? ctx)))
                                                             (parse-ctx-suppress-err?-set! ctx #t)
-                                                            (let ((pred_722 (peg-ds:lit1 ctx sp_717 #\} "}" "'}'")))
-                                                              (parse-ctx-suppress-err?-set! ctx serr_721)
-                                                              (if pred_722
+                                                            (let ((pred_740 (peg-ds:lit1 ctx sp_735 #\} "}" "'}'")))
+                                                              (parse-ctx-suppress-err?-set! ctx serr_739)
+                                                              (if pred_740
                                                                   #f
-                                                                  (begin (parse-ctx-res-val-set! ctx #t) sp_717))))))
-                                                      (if sp_719
-                                                          (let ((sv_720 (parse-ctx-res-val ctx)))
-                                                            (let ((sp_723 (c99ds-enumerator ctx env sp_719)))
-                                                                (if sp_723
-                                                                    (let ((sv_724 (parse-ctx-res-val ctx)))
+                                                                  (begin (parse-ctx-res-val-set! ctx #t) sp_735))))))
+                                                      (if sp_737
+                                                          (let ((sv_738 (parse-ctx-res-val ctx)))
+                                                            (let ((sp_741 (c99ds-enumerator ctx env sp_737)))
+                                                                (if sp_741
+                                                                    (let ((sv_742 (parse-ctx-res-val ctx)))
                                                                       (begin
-                                                                          (parse-ctx-res-val-set! ctx (list sv_716 sv_718 sv_720 sv_724))
-                                                                          sp_723))
+                                                                          (parse-ctx-res-val-set! ctx (list sv_734 sv_736 sv_738 sv_742))
+                                                                          sp_741))
                                                                     #f)))
                                                           #f)))
                                                 #f)))
                                       #f))))
-                              (if (and rnext_714 (> rnext_714 rcur_712))
-                                  (rloop_711 rnext_714 (cons (parse-ctx-res-val ctx) racc_713))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_713)) rcur_712))))))
-                      (if np_710
+                              (if (and rnext_732 (> rnext_732 rcur_730))
+                                  (rloop_729 rnext_732 (cons (parse-ctx-res-val ctx) racc_731))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_731)) rcur_730))))))
+                      (if np_728
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
-                            np_710)
+                            np_728)
                           #f))))
-                (if sp_708
-                    (let ((sv_709 (parse-ctx-res-val ctx)))
+                (if sp_726
+                    (let ((sv_727 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_706 sv_709))
-                          sp_708))
+                          (parse-ctx-res-val-set! ctx (list sv_724 sv_727))
+                          sp_726))
                     #f)))
           #f))))
-      (if rdec_725
-          (c99ds-decorate-rule 'enumerator_list ctx env pos rdec_725 (parse-ctx-res-val ctx))
+      (if rdec_743
+          (c99ds-decorate-rule 'enumerator_list ctx env pos rdec_743 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: enumerator [memo]
 (define (c99ds-enumerator ctx env pos)
   (peg-ds:rule-memo ctx 'enumerator pos
     (lambda ()
-      (let ((rdec_737 (let ((sp_726 (c99ds-enumeration_constant ctx env pos)))
-      (if sp_726
-          (let ((sv_727 (parse-ctx-res-val ctx)))
-            (let ((sp_728 (let ((opt_730 (let ((sp_731 (peg-ds:lit1 ctx sp_726 #\= "=" "'='")))
-                            (if sp_731
-                                (let ((sv_732 (parse-ctx-res-val ctx)))
-                                  (let ((sp_733 (c99ds-ws ctx env sp_731)))
-                                      (if sp_733
-                                          (let ((sv_734 (parse-ctx-res-val ctx)))
-                                            (let ((sp_735 (c99ds-constant_expr ctx env sp_733)))
-                                                (if sp_735
-                                                    (let ((sv_736 (parse-ctx-res-val ctx)))
+      (let ((rdec_755 (let ((sp_744 (c99ds-enumeration_constant ctx env pos)))
+      (if sp_744
+          (let ((sv_745 (parse-ctx-res-val ctx)))
+            (let ((sp_746 (let ((opt_748 (let ((sp_749 (peg-ds:lit1 ctx sp_744 #\= "=" "'='")))
+                            (if sp_749
+                                (let ((sv_750 (parse-ctx-res-val ctx)))
+                                  (let ((sp_751 (c99ds-ws ctx env sp_749)))
+                                      (if sp_751
+                                          (let ((sv_752 (parse-ctx-res-val ctx)))
+                                            (let ((sp_753 (c99ds-constant_expr ctx env sp_751)))
+                                                (if sp_753
+                                                    (let ((sv_754 (parse-ctx-res-val ctx)))
                                                       (begin
-                                                          (parse-ctx-res-val-set! ctx (list sv_732 sv_734 sv_736))
-                                                          sp_735))
+                                                          (parse-ctx-res-val-set! ctx (list sv_750 sv_752 sv_754))
+                                                          sp_753))
                                                     #f)))
                                           #f)))
                                 #f))))
-                      (if opt_730
-                          opt_730
-                          (begin (parse-ctx-res-val-set! ctx #f) sp_726)))))
-                (if sp_728
-                    (let ((sv_729 (parse-ctx-res-val ctx)))
+                      (if opt_748
+                          opt_748
+                          (begin (parse-ctx-res-val-set! ctx #f) sp_744)))))
+                (if sp_746
+                    (let ((sv_747 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_727 sv_729))
-                          sp_728))
+                          (parse-ctx-res-val-set! ctx (list sv_745 sv_747))
+                          sp_746))
                     #f)))
           #f))))
-      (if rdec_737
-          (c99ds-decorate-rule 'enumerator ctx env pos rdec_737 (parse-ctx-res-val ctx))
+      (if rdec_755
+          (c99ds-decorate-rule 'enumerator ctx env pos rdec_755 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: enumeration_constant [bare]
 (define (c99ds-enumeration_constant ctx env pos)
-  (let ((sp_738 (c99ds-identifier ctx env pos)))
-      (if sp_738
-          (let ((sv_739 (parse-ctx-res-val ctx)))
-            (let ((sp_740 (c99ds-ws ctx env sp_738)))
-                (if sp_740
-                    (let ((sv_741 (parse-ctx-res-val ctx)))
+  (let ((sp_756 (c99ds-identifier ctx env pos)))
+      (if sp_756
+          (let ((sv_757 (parse-ctx-res-val ctx)))
+            (let ((sp_758 (c99ds-ws ctx env sp_756)))
+                (if sp_758
+                    (let ((sv_759 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_739 sv_741))
-                          sp_740))
+                          (parse-ctx-res-val-set! ctx (list sv_757 sv_759))
+                          sp_758))
                     #f)))
           #f)))
 
 ;;; Rule: typedef_name [bare]
 (define (c99ds-typedef_name ctx env pos)
-  (let ((rdec_742 (c99ds-identifier ctx env pos)))
-      (if rdec_742
-          (c99ds-decorate-rule 'typedef_name ctx env pos rdec_742 (parse-ctx-res-val ctx))
+  (let ((rdec_760 (c99ds-identifier ctx env pos)))
+      (if rdec_760
+          (c99ds-decorate-rule 'typedef_name ctx env pos rdec_760 (parse-ctx-res-val ctx))
           #f)))
 
 ;;; Rule: declarator [memo]
 (define (c99ds-declarator ctx env pos)
   (peg-ds:rule-memo ctx 'declarator pos
     (lambda ()
-      (let ((rdec_748 (let ((sp_743 (let ((opt_745 (c99ds-pointer ctx env pos)))
-            (if opt_745
-                opt_745
+      (let ((rdec_766 (let ((sp_761 (let ((opt_763 (c99ds-pointer ctx env pos)))
+            (if opt_763
+                opt_763
                 (begin (parse-ctx-res-val-set! ctx #f) pos)))))
-      (if sp_743
-          (let ((sv_744 (parse-ctx-res-val ctx)))
-            (let ((sp_746 (c99ds-direct_declarator ctx env sp_743)))
-                (if sp_746
-                    (let ((sv_747 (parse-ctx-res-val ctx)))
+      (if sp_761
+          (let ((sv_762 (parse-ctx-res-val ctx)))
+            (let ((sp_764 (c99ds-direct_declarator ctx env sp_761)))
+                (if sp_764
+                    (let ((sv_765 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_744 sv_747))
-                          sp_746))
+                          (parse-ctx-res-val-set! ctx (list sv_762 sv_765))
+                          sp_764))
                     #f)))
           #f))))
-      (if rdec_748
-          (c99ds-decorate-rule 'declarator ctx env pos rdec_748 (parse-ctx-res-val ctx))
+      (if rdec_766
+          (c99ds-decorate-rule 'declarator ctx env pos rdec_766 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: direct_declarator [lr]
 (define (c99ds-direct_declarator ctx env pos)
   (peg-ds:rule-lr ctx 'direct_declarator pos
     (lambda ()
-      (let ((rdec_866 (or
-      (let ((sp_749 (c99ds-direct_declarator ctx env pos)))
-          (if sp_749
-              (let ((sv_750 (parse-ctx-res-val ctx)))
-                (let ((sp_751 (peg-ds:lit1 ctx sp_749 #\[ "[" "'['")))
-                    (if sp_751
-                        (let ((sv_752 (parse-ctx-res-val ctx)))
-                          (let ((sp_753 (c99ds-ws ctx env sp_751)))
-                              (if sp_753
-                                  (let ((sv_754 (parse-ctx-res-val ctx)))
-                                    (let ((sp_755 (peg-ds:lit ctx sp_753 "static" 6 #\s "'static'")))
-                                        (if sp_755
-                                            (let ((sv_756 (parse-ctx-res-val ctx)))
-                                              (let ((sp_757 (let ((serr_759 (parse-ctx-suppress-err? ctx)))
+      (let ((rdec_884 (or
+      (let ((sp_767 (c99ds-direct_declarator ctx env pos)))
+          (if sp_767
+              (let ((sv_768 (parse-ctx-res-val ctx)))
+                (let ((sp_769 (peg-ds:lit1 ctx sp_767 #\[ "[" "'['")))
+                    (if sp_769
+                        (let ((sv_770 (parse-ctx-res-val ctx)))
+                          (let ((sp_771 (c99ds-ws ctx env sp_769)))
+                              (if sp_771
+                                  (let ((sv_772 (parse-ctx-res-val ctx)))
+                                    (let ((sp_773 (peg-ds:lit ctx sp_771 "static" 6 #\s "'static'")))
+                                        (if sp_773
+                                            (let ((sv_774 (parse-ctx-res-val ctx)))
+                                              (let ((sp_775 (let ((serr_777 (parse-ctx-suppress-err? ctx)))
                                                         (parse-ctx-suppress-err?-set! ctx #t)
-                                                        (let ((pred_760 (c99ds-ident_cont ctx env sp_755)))
-                                                          (parse-ctx-suppress-err?-set! ctx serr_759)
-                                                          (if pred_760
+                                                        (let ((pred_778 (c99ds-ident_cont ctx env sp_773)))
+                                                          (parse-ctx-suppress-err?-set! ctx serr_777)
+                                                          (if pred_778
                                                               #f
-                                                              (begin (parse-ctx-res-val-set! ctx #t) sp_755))))))
-                                                  (if sp_757
-                                                      (let ((sv_758 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_761 (c99ds-ws ctx env sp_757)))
-                                                            (if sp_761
-                                                                (let ((sv_762 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_763 (let ((opt_765 (c99ds-type_qualifier_list ctx env sp_761)))
-                                                                            (if opt_765
-                                                                                opt_765
-                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_761)))))
-                                                                      (if sp_763
-                                                                          (let ((sv_764 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_766 (c99ds-assignment_expr ctx env sp_763)))
-                                                                                (if sp_766
-                                                                                    (let ((sv_767 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_768 (peg-ds:lit1 ctx sp_766 #\] "]" "']'")))
-                                                                                          (if sp_768
-                                                                                              (let ((sv_769 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_770 (c99ds-ws ctx env sp_768)))
-                                                                                                    (if sp_770
-                                                                                                        (let ((sv_771 (parse-ctx-res-val ctx)))
+                                                              (begin (parse-ctx-res-val-set! ctx #t) sp_773))))))
+                                                  (if sp_775
+                                                      (let ((sv_776 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_779 (c99ds-ws ctx env sp_775)))
+                                                            (if sp_779
+                                                                (let ((sv_780 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_781 (let ((opt_783 (c99ds-type_qualifier_list ctx env sp_779)))
+                                                                            (if opt_783
+                                                                                opt_783
+                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_779)))))
+                                                                      (if sp_781
+                                                                          (let ((sv_782 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_784 (c99ds-assignment_expr ctx env sp_781)))
+                                                                                (if sp_784
+                                                                                    (let ((sv_785 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_786 (peg-ds:lit1 ctx sp_784 #\] "]" "']'")))
+                                                                                          (if sp_786
+                                                                                              (let ((sv_787 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_788 (c99ds-ws ctx env sp_786)))
+                                                                                                    (if sp_788
+                                                                                                        (let ((sv_789 (parse-ctx-res-val ctx)))
                                                                                                           (begin
-                                                                                                              (parse-ctx-res-val-set! ctx (list sv_750 sv_752 sv_754 sv_756 sv_758 sv_762 sv_764 sv_767 sv_769 sv_771))
-                                                                                                              sp_770))
+                                                                                                              (parse-ctx-res-val-set! ctx (list sv_768 sv_770 sv_772 sv_774 sv_776 sv_780 sv_782 sv_785 sv_787 sv_789))
+                                                                                                              sp_788))
                                                                                                         #f)))
                                                                                               #f)))
                                                                                     #f)))
@@ -2137,45 +2161,45 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_772 (c99ds-direct_declarator ctx env pos)))
-          (if sp_772
-              (let ((sv_773 (parse-ctx-res-val ctx)))
-                (let ((sp_774 (peg-ds:lit1 ctx sp_772 #\[ "[" "'['")))
-                    (if sp_774
-                        (let ((sv_775 (parse-ctx-res-val ctx)))
-                          (let ((sp_776 (c99ds-ws ctx env sp_774)))
-                              (if sp_776
-                                  (let ((sv_777 (parse-ctx-res-val ctx)))
-                                    (let ((sp_778 (c99ds-type_qualifier_list ctx env sp_776)))
-                                        (if sp_778
-                                            (let ((sv_779 (parse-ctx-res-val ctx)))
-                                              (let ((sp_780 (peg-ds:lit ctx sp_778 "static" 6 #\s "'static'")))
-                                                  (if sp_780
-                                                      (let ((sv_781 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_782 (let ((serr_784 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_790 (c99ds-direct_declarator ctx env pos)))
+          (if sp_790
+              (let ((sv_791 (parse-ctx-res-val ctx)))
+                (let ((sp_792 (peg-ds:lit1 ctx sp_790 #\[ "[" "'['")))
+                    (if sp_792
+                        (let ((sv_793 (parse-ctx-res-val ctx)))
+                          (let ((sp_794 (c99ds-ws ctx env sp_792)))
+                              (if sp_794
+                                  (let ((sv_795 (parse-ctx-res-val ctx)))
+                                    (let ((sp_796 (c99ds-type_qualifier_list ctx env sp_794)))
+                                        (if sp_796
+                                            (let ((sv_797 (parse-ctx-res-val ctx)))
+                                              (let ((sp_798 (peg-ds:lit ctx sp_796 "static" 6 #\s "'static'")))
+                                                  (if sp_798
+                                                      (let ((sv_799 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_800 (let ((serr_802 (parse-ctx-suppress-err? ctx)))
                                                                   (parse-ctx-suppress-err?-set! ctx #t)
-                                                                  (let ((pred_785 (c99ds-ident_cont ctx env sp_780)))
-                                                                    (parse-ctx-suppress-err?-set! ctx serr_784)
-                                                                    (if pred_785
+                                                                  (let ((pred_803 (c99ds-ident_cont ctx env sp_798)))
+                                                                    (parse-ctx-suppress-err?-set! ctx serr_802)
+                                                                    (if pred_803
                                                                         #f
-                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_780))))))
-                                                            (if sp_782
-                                                                (let ((sv_783 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_786 (c99ds-ws ctx env sp_782)))
-                                                                      (if sp_786
-                                                                          (let ((sv_787 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_788 (c99ds-assignment_expr ctx env sp_786)))
-                                                                                (if sp_788
-                                                                                    (let ((sv_789 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_790 (peg-ds:lit1 ctx sp_788 #\] "]" "']'")))
-                                                                                          (if sp_790
-                                                                                              (let ((sv_791 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_792 (c99ds-ws ctx env sp_790)))
-                                                                                                    (if sp_792
-                                                                                                        (let ((sv_793 (parse-ctx-res-val ctx)))
+                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_798))))))
+                                                            (if sp_800
+                                                                (let ((sv_801 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_804 (c99ds-ws ctx env sp_800)))
+                                                                      (if sp_804
+                                                                          (let ((sv_805 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_806 (c99ds-assignment_expr ctx env sp_804)))
+                                                                                (if sp_806
+                                                                                    (let ((sv_807 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_808 (peg-ds:lit1 ctx sp_806 #\] "]" "']'")))
+                                                                                          (if sp_808
+                                                                                              (let ((sv_809 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_810 (c99ds-ws ctx env sp_808)))
+                                                                                                    (if sp_810
+                                                                                                        (let ((sv_811 (parse-ctx-res-val ctx)))
                                                                                                           (begin
-                                                                                                              (parse-ctx-res-val-set! ctx (list sv_773 sv_775 sv_777 sv_779 sv_781 sv_783 sv_787 sv_789 sv_791 sv_793))
-                                                                                                              sp_792))
+                                                                                                              (parse-ctx-res-val-set! ctx (list sv_791 sv_793 sv_795 sv_797 sv_799 sv_801 sv_805 sv_807 sv_809 sv_811))
+                                                                                                              sp_810))
                                                                                                         #f)))
                                                                                               #f)))
                                                                                     #f)))
@@ -2186,74 +2210,37 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_794 (c99ds-direct_declarator ctx env pos)))
-          (if sp_794
-              (let ((sv_795 (parse-ctx-res-val ctx)))
-                (let ((sp_796 (peg-ds:lit1 ctx sp_794 #\[ "[" "'['")))
-                    (if sp_796
-                        (let ((sv_797 (parse-ctx-res-val ctx)))
-                          (let ((sp_798 (c99ds-ws ctx env sp_796)))
-                              (if sp_798
-                                  (let ((sv_799 (parse-ctx-res-val ctx)))
-                                    (let ((sp_800 (let ((opt_802 (c99ds-type_qualifier_list ctx env sp_798)))
-                                              (if opt_802
-                                                  opt_802
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_798)))))
-                                        (if sp_800
-                                            (let ((sv_801 (parse-ctx-res-val ctx)))
-                                              (let ((sp_803 (peg-ds:lit1 ctx sp_800 #\* "*" "'*'")))
-                                                  (if sp_803
-                                                      (let ((sv_804 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_805 (c99ds-ws ctx env sp_803)))
-                                                            (if sp_805
-                                                                (let ((sv_806 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_807 (peg-ds:lit1 ctx sp_805 #\] "]" "']'")))
-                                                                      (if sp_807
-                                                                          (let ((sv_808 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_809 (c99ds-ws ctx env sp_807)))
-                                                                                (if sp_809
-                                                                                    (let ((sv_810 (parse-ctx-res-val ctx)))
-                                                                                      (begin
-                                                                                          (parse-ctx-res-val-set! ctx (list sv_795 sv_797 sv_799 sv_801 sv_804 sv_806 sv_808 sv_810))
-                                                                                          sp_809))
-                                                                                    #f)))
-                                                                          #f)))
-                                                                #f)))
-                                                      #f)))
-                                            #f)))
-                                  #f)))
-                        #f)))
-              #f))
-      (let ((sp_811 (c99ds-direct_declarator ctx env pos)))
-          (if sp_811
-              (let ((sv_812 (parse-ctx-res-val ctx)))
-                (let ((sp_813 (peg-ds:lit1 ctx sp_811 #\[ "[" "'['")))
-                    (if sp_813
-                        (let ((sv_814 (parse-ctx-res-val ctx)))
-                          (let ((sp_815 (c99ds-ws ctx env sp_813)))
-                              (if sp_815
-                                  (let ((sv_816 (parse-ctx-res-val ctx)))
-                                    (let ((sp_817 (let ((opt_819 (c99ds-type_qualifier_list ctx env sp_815)))
-                                              (if opt_819
-                                                  opt_819
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_815)))))
-                                        (if sp_817
-                                            (let ((sv_818 (parse-ctx-res-val ctx)))
-                                              (let ((sp_820 (let ((opt_822 (c99ds-assignment_expr ctx env sp_817)))
-                                                        (if opt_822
-                                                            opt_822
-                                                            (begin (parse-ctx-res-val-set! ctx #f) sp_817)))))
-                                                  (if sp_820
-                                                      (let ((sv_821 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_823 (peg-ds:lit1 ctx sp_820 #\] "]" "']'")))
+      (let ((sp_812 (c99ds-direct_declarator ctx env pos)))
+          (if sp_812
+              (let ((sv_813 (parse-ctx-res-val ctx)))
+                (let ((sp_814 (peg-ds:lit1 ctx sp_812 #\[ "[" "'['")))
+                    (if sp_814
+                        (let ((sv_815 (parse-ctx-res-val ctx)))
+                          (let ((sp_816 (c99ds-ws ctx env sp_814)))
+                              (if sp_816
+                                  (let ((sv_817 (parse-ctx-res-val ctx)))
+                                    (let ((sp_818 (let ((opt_820 (c99ds-type_qualifier_list ctx env sp_816)))
+                                              (if opt_820
+                                                  opt_820
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_816)))))
+                                        (if sp_818
+                                            (let ((sv_819 (parse-ctx-res-val ctx)))
+                                              (let ((sp_821 (peg-ds:lit1 ctx sp_818 #\* "*" "'*'")))
+                                                  (if sp_821
+                                                      (let ((sv_822 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_823 (c99ds-ws ctx env sp_821)))
                                                             (if sp_823
                                                                 (let ((sv_824 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_825 (c99ds-ws ctx env sp_823)))
+                                                                  (let ((sp_825 (peg-ds:lit1 ctx sp_823 #\] "]" "']'")))
                                                                       (if sp_825
                                                                           (let ((sv_826 (parse-ctx-res-val ctx)))
-                                                                            (begin
-                                                                                (parse-ctx-res-val-set! ctx (list sv_812 sv_814 sv_816 sv_818 sv_821 sv_824 sv_826))
-                                                                                sp_825))
+                                                                            (let ((sp_827 (c99ds-ws ctx env sp_825)))
+                                                                                (if sp_827
+                                                                                    (let ((sv_828 (parse-ctx-res-val ctx)))
+                                                                                      (begin
+                                                                                          (parse-ctx-res-val-set! ctx (list sv_813 sv_815 sv_817 sv_819 sv_822 sv_824 sv_826 sv_828))
+                                                                                          sp_827))
+                                                                                    #f)))
                                                                           #f)))
                                                                 #f)))
                                                       #f)))
@@ -2261,383 +2248,420 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_827 (c99ds-direct_declarator ctx env pos)))
-          (if sp_827
-              (let ((sv_828 (parse-ctx-res-val ctx)))
-                (let ((sp_829 (peg-ds:lit1 ctx sp_827 #\( "(" "'('")))
-                    (if sp_829
-                        (let ((sv_830 (parse-ctx-res-val ctx)))
-                          (let ((sp_831 (c99ds-ws ctx env sp_829)))
-                              (if sp_831
-                                  (let ((sv_832 (parse-ctx-res-val ctx)))
-                                    (let ((sp_833 (c99ds-parameter_type_list ctx env sp_831)))
-                                        (if sp_833
-                                            (let ((sv_834 (parse-ctx-res-val ctx)))
-                                              (let ((sp_835 (peg-ds:lit1 ctx sp_833 #\) ")" "')'")))
-                                                  (if sp_835
-                                                      (let ((sv_836 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_837 (c99ds-ws ctx env sp_835)))
-                                                            (if sp_837
-                                                                (let ((sv_838 (parse-ctx-res-val ctx)))
-                                                                  (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_828 sv_830 sv_832 sv_834 sv_836 sv_838))
-                                                                      sp_837))
+      (let ((sp_829 (c99ds-direct_declarator ctx env pos)))
+          (if sp_829
+              (let ((sv_830 (parse-ctx-res-val ctx)))
+                (let ((sp_831 (peg-ds:lit1 ctx sp_829 #\[ "[" "'['")))
+                    (if sp_831
+                        (let ((sv_832 (parse-ctx-res-val ctx)))
+                          (let ((sp_833 (c99ds-ws ctx env sp_831)))
+                              (if sp_833
+                                  (let ((sv_834 (parse-ctx-res-val ctx)))
+                                    (let ((sp_835 (let ((opt_837 (c99ds-type_qualifier_list ctx env sp_833)))
+                                              (if opt_837
+                                                  opt_837
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_833)))))
+                                        (if sp_835
+                                            (let ((sv_836 (parse-ctx-res-val ctx)))
+                                              (let ((sp_838 (let ((opt_840 (c99ds-assignment_expr ctx env sp_835)))
+                                                        (if opt_840
+                                                            opt_840
+                                                            (begin (parse-ctx-res-val-set! ctx #f) sp_835)))))
+                                                  (if sp_838
+                                                      (let ((sv_839 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_841 (peg-ds:lit1 ctx sp_838 #\] "]" "']'")))
+                                                            (if sp_841
+                                                                (let ((sv_842 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_843 (c99ds-ws ctx env sp_841)))
+                                                                      (if sp_843
+                                                                          (let ((sv_844 (parse-ctx-res-val ctx)))
+                                                                            (begin
+                                                                                (parse-ctx-res-val-set! ctx (list sv_830 sv_832 sv_834 sv_836 sv_839 sv_842 sv_844))
+                                                                                sp_843))
+                                                                          #f)))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_839 (c99ds-direct_declarator ctx env pos)))
-          (if sp_839
-              (let ((sv_840 (parse-ctx-res-val ctx)))
-                (let ((sp_841 (peg-ds:lit1 ctx sp_839 #\( "(" "'('")))
-                    (if sp_841
-                        (let ((sv_842 (parse-ctx-res-val ctx)))
-                          (let ((sp_843 (c99ds-ws ctx env sp_841)))
-                              (if sp_843
-                                  (let ((sv_844 (parse-ctx-res-val ctx)))
-                                    (let ((sp_845 (let ((opt_847 (c99ds-identifier_list ctx env sp_843)))
-                                              (if opt_847
-                                                  opt_847
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_843)))))
-                                        (if sp_845
-                                            (let ((sv_846 (parse-ctx-res-val ctx)))
-                                              (let ((sp_848 (peg-ds:lit1 ctx sp_845 #\) ")" "')'")))
-                                                  (if sp_848
-                                                      (let ((sv_849 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_850 (c99ds-ws ctx env sp_848)))
-                                                            (if sp_850
-                                                                (let ((sv_851 (parse-ctx-res-val ctx)))
+      (let ((sp_845 (c99ds-direct_declarator ctx env pos)))
+          (if sp_845
+              (let ((sv_846 (parse-ctx-res-val ctx)))
+                (let ((sp_847 (peg-ds:lit1 ctx sp_845 #\( "(" "'('")))
+                    (if sp_847
+                        (let ((sv_848 (parse-ctx-res-val ctx)))
+                          (let ((sp_849 (c99ds-ws ctx env sp_847)))
+                              (if sp_849
+                                  (let ((sv_850 (parse-ctx-res-val ctx)))
+                                    (let ((sp_851 (c99ds-parameter_type_list ctx env sp_849)))
+                                        (if sp_851
+                                            (let ((sv_852 (parse-ctx-res-val ctx)))
+                                              (let ((sp_853 (peg-ds:lit1 ctx sp_851 #\) ")" "')'")))
+                                                  (if sp_853
+                                                      (let ((sv_854 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_855 (c99ds-ws ctx env sp_853)))
+                                                            (if sp_855
+                                                                (let ((sv_856 (parse-ctx-res-val ctx)))
                                                                   (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_840 sv_842 sv_844 sv_846 sv_849 sv_851))
-                                                                      sp_850))
+                                                                      (parse-ctx-res-val-set! ctx (list sv_846 sv_848 sv_850 sv_852 sv_854 sv_856))
+                                                                      sp_855))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_852 (c99ds-identifier ctx env pos)))
-          (if sp_852
-              (let ((sv_853 (parse-ctx-res-val ctx)))
-                (let ((sp_854 (c99ds-ws ctx env sp_852)))
-                    (if sp_854
-                        (let ((sv_855 (parse-ctx-res-val ctx)))
+      (let ((sp_857 (c99ds-direct_declarator ctx env pos)))
+          (if sp_857
+              (let ((sv_858 (parse-ctx-res-val ctx)))
+                (let ((sp_859 (peg-ds:lit1 ctx sp_857 #\( "(" "'('")))
+                    (if sp_859
+                        (let ((sv_860 (parse-ctx-res-val ctx)))
+                          (let ((sp_861 (c99ds-ws ctx env sp_859)))
+                              (if sp_861
+                                  (let ((sv_862 (parse-ctx-res-val ctx)))
+                                    (let ((sp_863 (let ((opt_865 (c99ds-identifier_list ctx env sp_861)))
+                                              (if opt_865
+                                                  opt_865
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_861)))))
+                                        (if sp_863
+                                            (let ((sv_864 (parse-ctx-res-val ctx)))
+                                              (let ((sp_866 (peg-ds:lit1 ctx sp_863 #\) ")" "')'")))
+                                                  (if sp_866
+                                                      (let ((sv_867 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_868 (c99ds-ws ctx env sp_866)))
+                                                            (if sp_868
+                                                                (let ((sv_869 (parse-ctx-res-val ctx)))
+                                                                  (begin
+                                                                      (parse-ctx-res-val-set! ctx (list sv_858 sv_860 sv_862 sv_864 sv_867 sv_869))
+                                                                      sp_868))
+                                                                #f)))
+                                                      #f)))
+                                            #f)))
+                                  #f)))
+                        #f)))
+              #f))
+      (let ((sp_870 (c99ds-identifier ctx env pos)))
+          (if sp_870
+              (let ((sv_871 (parse-ctx-res-val ctx)))
+                (let ((sp_872 (c99ds-ws ctx env sp_870)))
+                    (if sp_872
+                        (let ((sv_873 (parse-ctx-res-val ctx)))
                           (begin
-                              (parse-ctx-res-val-set! ctx (list sv_853 sv_855))
-                              sp_854))
+                              (parse-ctx-res-val-set! ctx (list sv_871 sv_873))
+                              sp_872))
                         #f)))
               #f))
-      (let ((sp_856 (peg-ds:lit1 ctx pos #\( "(" "'('")))
-          (if sp_856
-              (let ((sv_857 (parse-ctx-res-val ctx)))
-                (let ((sp_858 (c99ds-ws ctx env sp_856)))
-                    (if sp_858
-                        (let ((sv_859 (parse-ctx-res-val ctx)))
-                          (let ((sp_860 (c99ds-declarator ctx env sp_858)))
-                              (if sp_860
-                                  (let ((sv_861 (parse-ctx-res-val ctx)))
-                                    (let ((sp_862 (peg-ds:lit1 ctx sp_860 #\) ")" "')'")))
-                                        (if sp_862
-                                            (let ((sv_863 (parse-ctx-res-val ctx)))
-                                              (let ((sp_864 (c99ds-ws ctx env sp_862)))
-                                                  (if sp_864
-                                                      (let ((sv_865 (parse-ctx-res-val ctx)))
+      (let ((sp_874 (peg-ds:lit1 ctx pos #\( "(" "'('")))
+          (if sp_874
+              (let ((sv_875 (parse-ctx-res-val ctx)))
+                (let ((sp_876 (c99ds-ws ctx env sp_874)))
+                    (if sp_876
+                        (let ((sv_877 (parse-ctx-res-val ctx)))
+                          (let ((sp_878 (c99ds-declarator ctx env sp_876)))
+                              (if sp_878
+                                  (let ((sv_879 (parse-ctx-res-val ctx)))
+                                    (let ((sp_880 (peg-ds:lit1 ctx sp_878 #\) ")" "')'")))
+                                        (if sp_880
+                                            (let ((sv_881 (parse-ctx-res-val ctx)))
+                                              (let ((sp_882 (c99ds-ws ctx env sp_880)))
+                                                  (if sp_882
+                                                      (let ((sv_883 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_857 sv_859 sv_861 sv_863 sv_865))
-                                                            sp_864))
+                                                            (parse-ctx-res-val-set! ctx (list sv_875 sv_877 sv_879 sv_881 sv_883))
+                                                            sp_882))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_866
-          (c99ds-decorate-rule 'direct_declarator ctx env pos rdec_866 (parse-ctx-res-val ctx))
+      (if rdec_884
+          (c99ds-decorate-rule 'direct_declarator ctx env pos rdec_884 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: pointer [memo]
 (define (c99ds-pointer ctx env pos)
   (peg-ds:rule-memo ctx 'pointer pos
     (lambda ()
-      (let ((rdec_887 (let ((rp1_871 (let ((sp_873 (peg-ds:lit1 ctx pos #\* "*" "'*'")))
-            (if sp_873
-                (let ((sv_874 (parse-ctx-res-val ctx)))
-                  (let ((sp_875 (c99ds-ws ctx env sp_873)))
-                      (if sp_875
-                          (let ((sv_876 (parse-ctx-res-val ctx)))
-                            (let ((sp_877 (let ((opt_879 (c99ds-type_qualifier_list ctx env sp_875)))
-                                      (if opt_879
-                                          opt_879
-                                          (begin (parse-ctx-res-val-set! ctx #f) sp_875)))))
-                                (if sp_877
-                                    (let ((sv_878 (parse-ctx-res-val ctx)))
+      (let ((rdec_905 (let ((rp1_889 (let ((sp_891 (peg-ds:lit1 ctx pos #\* "*" "'*'")))
+            (if sp_891
+                (let ((sv_892 (parse-ctx-res-val ctx)))
+                  (let ((sp_893 (c99ds-ws ctx env sp_891)))
+                      (if sp_893
+                          (let ((sv_894 (parse-ctx-res-val ctx)))
+                            (let ((sp_895 (let ((opt_897 (c99ds-type_qualifier_list ctx env sp_893)))
+                                      (if opt_897
+                                          opt_897
+                                          (begin (parse-ctx-res-val-set! ctx #f) sp_893)))))
+                                (if sp_895
+                                    (let ((sv_896 (parse-ctx-res-val ctx)))
                                       (begin
-                                          (parse-ctx-res-val-set! ctx (list sv_874 sv_876 sv_878))
-                                          sp_877))
+                                          (parse-ctx-res-val-set! ctx (list sv_892 sv_894 sv_896))
+                                          sp_895))
                                     #f)))
                           #f)))
                 #f))))
-      (if rp1_871
-          (let ((rv1_872 (parse-ctx-res-val ctx)))
-            (if (<= rp1_871 pos)
-                (begin (parse-ctx-res-val-set! ctx (list rv1_872)) rp1_871)
-                (let rloop_867 ((rcur_868 rp1_871) (racc_869 (list rv1_872)))
-                  (let ((rnext_870 (let ((sp_880 (peg-ds:lit1 ctx rcur_868 #\* "*" "'*'")))
-                    (if sp_880
-                        (let ((sv_881 (parse-ctx-res-val ctx)))
-                          (let ((sp_882 (c99ds-ws ctx env sp_880)))
-                              (if sp_882
-                                  (let ((sv_883 (parse-ctx-res-val ctx)))
-                                    (let ((sp_884 (let ((opt_886 (c99ds-type_qualifier_list ctx env sp_882)))
-                                              (if opt_886
-                                                  opt_886
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_882)))))
-                                        (if sp_884
-                                            (let ((sv_885 (parse-ctx-res-val ctx)))
-                                              (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_881 sv_883 sv_885))
-                                                  sp_884))
-                                            #f)))
-                                  #f)))
-                        #f))))
-                    (if (and rnext_870 (> rnext_870 rcur_868))
-                        (rloop_867 rnext_870 (cons (parse-ctx-res-val ctx) racc_869))
-                        (begin (parse-ctx-res-val-set! ctx (reverse racc_869)) rcur_868))))))
-          #f))))
-      (if rdec_887
-          (c99ds-decorate-rule 'pointer ctx env pos rdec_887 (parse-ctx-res-val ctx))
-          #f)))))
-
-;;; Rule: type_qualifier_list [bare]
-(define (c99ds-type_qualifier_list ctx env pos)
-  (let ((rp1_892 (let ((sp_894 (c99ds-type_qualifier ctx env pos)))
-            (if sp_894
-                (let ((sv_895 (parse-ctx-res-val ctx)))
-                  (let ((sp_896 (c99ds-ws ctx env sp_894)))
-                      (if sp_896
-                          (let ((sv_897 (parse-ctx-res-val ctx)))
-                            (begin
-                                (parse-ctx-res-val-set! ctx (list sv_895 sv_897))
-                                sp_896))
-                          #f)))
-                #f))))
-      (if rp1_892
-          (let ((rv1_893 (parse-ctx-res-val ctx)))
-            (if (<= rp1_892 pos)
-                (begin (parse-ctx-res-val-set! ctx (list rv1_893)) rp1_892)
-                (let rloop_888 ((rcur_889 rp1_892) (racc_890 (list rv1_893)))
-                  (let ((rnext_891 (let ((sp_898 (c99ds-type_qualifier ctx env rcur_889)))
+      (if rp1_889
+          (let ((rv1_890 (parse-ctx-res-val ctx)))
+            (if (<= rp1_889 pos)
+                (begin (parse-ctx-res-val-set! ctx (list rv1_890)) rp1_889)
+                (let rloop_885 ((rcur_886 rp1_889) (racc_887 (list rv1_890)))
+                  (let ((rnext_888 (let ((sp_898 (peg-ds:lit1 ctx rcur_886 #\* "*" "'*'")))
                     (if sp_898
                         (let ((sv_899 (parse-ctx-res-val ctx)))
                           (let ((sp_900 (c99ds-ws ctx env sp_898)))
                               (if sp_900
                                   (let ((sv_901 (parse-ctx-res-val ctx)))
-                                    (begin
-                                        (parse-ctx-res-val-set! ctx (list sv_899 sv_901))
-                                        sp_900))
+                                    (let ((sp_902 (let ((opt_904 (c99ds-type_qualifier_list ctx env sp_900)))
+                                              (if opt_904
+                                                  opt_904
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_900)))))
+                                        (if sp_902
+                                            (let ((sv_903 (parse-ctx-res-val ctx)))
+                                              (begin
+                                                  (parse-ctx-res-val-set! ctx (list sv_899 sv_901 sv_903))
+                                                  sp_902))
+                                            #f)))
                                   #f)))
                         #f))))
-                    (if (and rnext_891 (> rnext_891 rcur_889))
-                        (rloop_888 rnext_891 (cons (parse-ctx-res-val ctx) racc_890))
-                        (begin (parse-ctx-res-val-set! ctx (reverse racc_890)) rcur_889))))))
+                    (if (and rnext_888 (> rnext_888 rcur_886))
+                        (rloop_885 rnext_888 (cons (parse-ctx-res-val ctx) racc_887))
+                        (begin (parse-ctx-res-val-set! ctx (reverse racc_887)) rcur_886))))))
+          #f))))
+      (if rdec_905
+          (c99ds-decorate-rule 'pointer ctx env pos rdec_905 (parse-ctx-res-val ctx))
+          #f)))))
+
+;;; Rule: type_qualifier_list [bare]
+(define (c99ds-type_qualifier_list ctx env pos)
+  (let ((rp1_910 (let ((sp_912 (c99ds-type_qualifier ctx env pos)))
+            (if sp_912
+                (let ((sv_913 (parse-ctx-res-val ctx)))
+                  (let ((sp_914 (c99ds-ws ctx env sp_912)))
+                      (if sp_914
+                          (let ((sv_915 (parse-ctx-res-val ctx)))
+                            (begin
+                                (parse-ctx-res-val-set! ctx (list sv_913 sv_915))
+                                sp_914))
+                          #f)))
+                #f))))
+      (if rp1_910
+          (let ((rv1_911 (parse-ctx-res-val ctx)))
+            (if (<= rp1_910 pos)
+                (begin (parse-ctx-res-val-set! ctx (list rv1_911)) rp1_910)
+                (let rloop_906 ((rcur_907 rp1_910) (racc_908 (list rv1_911)))
+                  (let ((rnext_909 (let ((sp_916 (c99ds-type_qualifier ctx env rcur_907)))
+                    (if sp_916
+                        (let ((sv_917 (parse-ctx-res-val ctx)))
+                          (let ((sp_918 (c99ds-ws ctx env sp_916)))
+                              (if sp_918
+                                  (let ((sv_919 (parse-ctx-res-val ctx)))
+                                    (begin
+                                        (parse-ctx-res-val-set! ctx (list sv_917 sv_919))
+                                        sp_918))
+                                  #f)))
+                        #f))))
+                    (if (and rnext_909 (> rnext_909 rcur_907))
+                        (rloop_906 rnext_909 (cons (parse-ctx-res-val ctx) racc_908))
+                        (begin (parse-ctx-res-val-set! ctx (reverse racc_908)) rcur_907))))))
           #f)))
 
 ;;; Rule: parameter_type_list [memo]
 (define (c99ds-parameter_type_list ctx env pos)
   (peg-ds:rule-memo ctx 'parameter_type_list pos
     (lambda ()
-      (let ((rdec_915 (let ((sp_902 (c99ds-parameter_list ctx env pos)))
-      (if sp_902
-          (let ((sv_903 (parse-ctx-res-val ctx)))
-            (let ((sp_904 (let ((opt_906 (let ((sp_907 (peg-ds:lit1 ctx sp_902 #\, "," "','")))
-                            (if sp_907
-                                (let ((sv_908 (parse-ctx-res-val ctx)))
-                                  (let ((sp_909 (c99ds-ws ctx env sp_907)))
-                                      (if sp_909
-                                          (let ((sv_910 (parse-ctx-res-val ctx)))
-                                            (let ((sp_911 (peg-ds:lit ctx sp_909 "..." 3 #\. "'...'")))
-                                                (if sp_911
-                                                    (let ((sv_912 (parse-ctx-res-val ctx)))
-                                                      (let ((sp_913 (c99ds-ws ctx env sp_911)))
-                                                          (if sp_913
-                                                              (let ((sv_914 (parse-ctx-res-val ctx)))
+      (let ((rdec_933 (let ((sp_920 (c99ds-parameter_list ctx env pos)))
+      (if sp_920
+          (let ((sv_921 (parse-ctx-res-val ctx)))
+            (let ((sp_922 (let ((opt_924 (let ((sp_925 (peg-ds:lit1 ctx sp_920 #\, "," "','")))
+                            (if sp_925
+                                (let ((sv_926 (parse-ctx-res-val ctx)))
+                                  (let ((sp_927 (c99ds-ws ctx env sp_925)))
+                                      (if sp_927
+                                          (let ((sv_928 (parse-ctx-res-val ctx)))
+                                            (let ((sp_929 (peg-ds:lit ctx sp_927 "..." 3 #\. "'...'")))
+                                                (if sp_929
+                                                    (let ((sv_930 (parse-ctx-res-val ctx)))
+                                                      (let ((sp_931 (c99ds-ws ctx env sp_929)))
+                                                          (if sp_931
+                                                              (let ((sv_932 (parse-ctx-res-val ctx)))
                                                                 (begin
-                                                                    (parse-ctx-res-val-set! ctx (list sv_908 sv_910 sv_912 sv_914))
-                                                                    sp_913))
+                                                                    (parse-ctx-res-val-set! ctx (list sv_926 sv_928 sv_930 sv_932))
+                                                                    sp_931))
                                                               #f)))
                                                     #f)))
                                           #f)))
                                 #f))))
-                      (if opt_906
-                          opt_906
-                          (begin (parse-ctx-res-val-set! ctx #f) sp_902)))))
-                (if sp_904
-                    (let ((sv_905 (parse-ctx-res-val ctx)))
+                      (if opt_924
+                          opt_924
+                          (begin (parse-ctx-res-val-set! ctx #f) sp_920)))))
+                (if sp_922
+                    (let ((sv_923 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_903 sv_905))
-                          sp_904))
+                          (parse-ctx-res-val-set! ctx (list sv_921 sv_923))
+                          sp_922))
                     #f)))
           #f))))
-      (if rdec_915
-          (c99ds-decorate-rule 'parameter_type_list ctx env pos rdec_915 (parse-ctx-res-val ctx))
+      (if rdec_933
+          (c99ds-decorate-rule 'parameter_type_list ctx env pos rdec_933 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: parameter_list [memo]
 (define (c99ds-parameter_list ctx env pos)
   (peg-ds:rule-memo ctx 'parameter_list pos
     (lambda ()
-      (let ((rdec_936 (let ((sp_916 (let ((np_918 (c99ds-parameter_declaration ctx env pos)))
-            (if np_918
+      (let ((rdec_954 (let ((sp_934 (let ((np_936 (c99ds-parameter_declaration ctx env pos)))
+            (if np_936
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
-                  np_918)
+                  np_936)
                 #f))))
-      (if sp_916
-          (let ((sv_917 (parse-ctx-res-val ctx)))
-            (let ((sp_919 (let ((np_921 (let rloop_922 ((rcur_923 sp_916) (racc_924 '()))
-                            (let ((rnext_925 (let ((sp_926 (peg-ds:lit1 ctx rcur_923 #\, "," "','")))
-                                  (if sp_926
-                                      (let ((sv_927 (parse-ctx-res-val ctx)))
-                                        (let ((sp_928 (c99ds-ws ctx env sp_926)))
-                                            (if sp_928
-                                                (let ((sv_929 (parse-ctx-res-val ctx)))
-                                                  (let ((sp_930 (let ((serr_932 (parse-ctx-suppress-err? ctx)))
+      (if sp_934
+          (let ((sv_935 (parse-ctx-res-val ctx)))
+            (let ((sp_937 (let ((np_939 (let rloop_940 ((rcur_941 sp_934) (racc_942 '()))
+                            (let ((rnext_943 (let ((sp_944 (peg-ds:lit1 ctx rcur_941 #\, "," "','")))
+                                  (if sp_944
+                                      (let ((sv_945 (parse-ctx-res-val ctx)))
+                                        (let ((sp_946 (c99ds-ws ctx env sp_944)))
+                                            (if sp_946
+                                                (let ((sv_947 (parse-ctx-res-val ctx)))
+                                                  (let ((sp_948 (let ((serr_950 (parse-ctx-suppress-err? ctx)))
                                                             (parse-ctx-suppress-err?-set! ctx #t)
-                                                            (let ((pred_933 (peg-ds:lit ctx sp_928 "..." 3 #\. "'...'")))
-                                                              (parse-ctx-suppress-err?-set! ctx serr_932)
-                                                              (if pred_933
+                                                            (let ((pred_951 (peg-ds:lit ctx sp_946 "..." 3 #\. "'...'")))
+                                                              (parse-ctx-suppress-err?-set! ctx serr_950)
+                                                              (if pred_951
                                                                   #f
-                                                                  (begin (parse-ctx-res-val-set! ctx #t) sp_928))))))
-                                                      (if sp_930
-                                                          (let ((sv_931 (parse-ctx-res-val ctx)))
-                                                            (let ((sp_934 (c99ds-parameter_declaration ctx env sp_930)))
-                                                                (if sp_934
-                                                                    (let ((sv_935 (parse-ctx-res-val ctx)))
+                                                                  (begin (parse-ctx-res-val-set! ctx #t) sp_946))))))
+                                                      (if sp_948
+                                                          (let ((sv_949 (parse-ctx-res-val ctx)))
+                                                            (let ((sp_952 (c99ds-parameter_declaration ctx env sp_948)))
+                                                                (if sp_952
+                                                                    (let ((sv_953 (parse-ctx-res-val ctx)))
                                                                       (begin
-                                                                          (parse-ctx-res-val-set! ctx (list sv_927 sv_929 sv_931 sv_935))
-                                                                          sp_934))
+                                                                          (parse-ctx-res-val-set! ctx (list sv_945 sv_947 sv_949 sv_953))
+                                                                          sp_952))
                                                                     #f)))
                                                           #f)))
                                                 #f)))
                                       #f))))
-                              (if (and rnext_925 (> rnext_925 rcur_923))
-                                  (rloop_922 rnext_925 (cons (parse-ctx-res-val ctx) racc_924))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_924)) rcur_923))))))
-                      (if np_921
+                              (if (and rnext_943 (> rnext_943 rcur_941))
+                                  (rloop_940 rnext_943 (cons (parse-ctx-res-val ctx) racc_942))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_942)) rcur_941))))))
+                      (if np_939
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
-                            np_921)
+                            np_939)
                           #f))))
-                (if sp_919
-                    (let ((sv_920 (parse-ctx-res-val ctx)))
+                (if sp_937
+                    (let ((sv_938 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_917 sv_920))
-                          sp_919))
+                          (parse-ctx-res-val-set! ctx (list sv_935 sv_938))
+                          sp_937))
                     #f)))
           #f))))
-      (if rdec_936
-          (c99ds-decorate-rule 'parameter_list ctx env pos rdec_936 (parse-ctx-res-val ctx))
+      (if rdec_954
+          (c99ds-decorate-rule 'parameter_list ctx env pos rdec_954 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: parameter_declaration [memo]
 (define (c99ds-parameter_declaration ctx env pos)
   (peg-ds:rule-memo ctx 'parameter_declaration pos
     (lambda ()
-      (let ((rdec_958 (let ((sp_937 (c99ds-declaration_specifiers ctx env pos)))
-      (if sp_937
-          (let ((sv_938 (parse-ctx-res-val ctx)))
-            (let ((sp_939 (let ((opt_941 (or
-                            (let ((sp_942 (c99ds-declarator ctx env sp_937)))
-                                (if sp_942
-                                    (let ((sv_943 (parse-ctx-res-val ctx)))
-                                      (let ((sp_944 (let rloop_946 ((rcur_947 sp_942) (racc_948 '()))
-                                                (let ((rnext_949 (c99ds-gnu_attribute ctx env rcur_947)))
-                                                  (if (and rnext_949 (> rnext_949 rcur_947))
-                                                      (rloop_946 rnext_949 (cons (parse-ctx-res-val ctx) racc_948))
-                                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_948)) rcur_947))))))
-                                          (if sp_944
-                                              (let ((sv_945 (parse-ctx-res-val ctx)))
+      (let ((rdec_976 (let ((sp_955 (c99ds-declaration_specifiers ctx env pos)))
+      (if sp_955
+          (let ((sv_956 (parse-ctx-res-val ctx)))
+            (let ((sp_957 (let ((opt_959 (or
+                            (let ((sp_960 (c99ds-declarator ctx env sp_955)))
+                                (if sp_960
+                                    (let ((sv_961 (parse-ctx-res-val ctx)))
+                                      (let ((sp_962 (let rloop_964 ((rcur_965 sp_960) (racc_966 '()))
+                                                (let ((rnext_967 (c99ds-gnu_attribute ctx env rcur_965)))
+                                                  (if (and rnext_967 (> rnext_967 rcur_965))
+                                                      (rloop_964 rnext_967 (cons (parse-ctx-res-val ctx) racc_966))
+                                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_966)) rcur_965))))))
+                                          (if sp_962
+                                              (let ((sv_963 (parse-ctx-res-val ctx)))
                                                 (begin
-                                                    (parse-ctx-res-val-set! ctx (list sv_943 sv_945))
-                                                    sp_944))
+                                                    (parse-ctx-res-val-set! ctx (list sv_961 sv_963))
+                                                    sp_962))
                                               #f)))
                                     #f))
-                            (let ((sp_950 (c99ds-abstract_declarator ctx env sp_937)))
-                                (if sp_950
-                                    (let ((sv_951 (parse-ctx-res-val ctx)))
-                                      (let ((sp_952 (let rloop_954 ((rcur_955 sp_950) (racc_956 '()))
-                                                (let ((rnext_957 (c99ds-gnu_attribute ctx env rcur_955)))
-                                                  (if (and rnext_957 (> rnext_957 rcur_955))
-                                                      (rloop_954 rnext_957 (cons (parse-ctx-res-val ctx) racc_956))
-                                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_956)) rcur_955))))))
-                                          (if sp_952
-                                              (let ((sv_953 (parse-ctx-res-val ctx)))
+                            (let ((sp_968 (c99ds-abstract_declarator ctx env sp_955)))
+                                (if sp_968
+                                    (let ((sv_969 (parse-ctx-res-val ctx)))
+                                      (let ((sp_970 (let rloop_972 ((rcur_973 sp_968) (racc_974 '()))
+                                                (let ((rnext_975 (c99ds-gnu_attribute ctx env rcur_973)))
+                                                  (if (and rnext_975 (> rnext_975 rcur_973))
+                                                      (rloop_972 rnext_975 (cons (parse-ctx-res-val ctx) racc_974))
+                                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_974)) rcur_973))))))
+                                          (if sp_970
+                                              (let ((sv_971 (parse-ctx-res-val ctx)))
                                                 (begin
-                                                    (parse-ctx-res-val-set! ctx (list sv_951 sv_953))
-                                                    sp_952))
+                                                    (parse-ctx-res-val-set! ctx (list sv_969 sv_971))
+                                                    sp_970))
                                               #f)))
                                     #f)))))
-                      (if opt_941
-                          opt_941
-                          (begin (parse-ctx-res-val-set! ctx #f) sp_937)))))
-                (if sp_939
-                    (let ((sv_940 (parse-ctx-res-val ctx)))
+                      (if opt_959
+                          opt_959
+                          (begin (parse-ctx-res-val-set! ctx #f) sp_955)))))
+                (if sp_957
+                    (let ((sv_958 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_938 sv_940))
-                          sp_939))
+                          (parse-ctx-res-val-set! ctx (list sv_956 sv_958))
+                          sp_957))
                     #f)))
           #f))))
-      (if rdec_958
-          (c99ds-decorate-rule 'parameter_declaration ctx env pos rdec_958 (parse-ctx-res-val ctx))
+      (if rdec_976
+          (c99ds-decorate-rule 'parameter_declaration ctx env pos rdec_976 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: identifier_list [bare]
 (define (c99ds-identifier_list ctx env pos)
-  (let ((sp_959 (let ((np_961 (c99ds-identifier ctx env pos)))
-            (if np_961
+  (let ((sp_977 (let ((np_979 (c99ds-identifier ctx env pos)))
+            (if np_979
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
-                  np_961)
+                  np_979)
                 #f))))
-      (if sp_959
-          (let ((sv_960 (parse-ctx-res-val ctx)))
-            (let ((sp_962 (c99ds-ws ctx env sp_959)))
-                (if sp_962
-                    (let ((sv_963 (parse-ctx-res-val ctx)))
-                      (let ((sp_964 (let ((np_966 (let rloop_967 ((rcur_968 sp_962) (racc_969 '()))
-                                      (let ((rnext_970 (let ((sp_971 (peg-ds:lit1 ctx rcur_968 #\, "," "','")))
-                                            (if sp_971
-                                                (let ((sv_972 (parse-ctx-res-val ctx)))
-                                                  (let ((sp_973 (c99ds-ws ctx env sp_971)))
-                                                      (if sp_973
-                                                          (let ((sv_974 (parse-ctx-res-val ctx)))
-                                                            (let ((sp_975 (c99ds-identifier ctx env sp_973)))
-                                                                (if sp_975
-                                                                    (let ((sv_976 (parse-ctx-res-val ctx)))
-                                                                      (let ((sp_977 (c99ds-ws ctx env sp_975)))
-                                                                          (if sp_977
-                                                                              (let ((sv_978 (parse-ctx-res-val ctx)))
+      (if sp_977
+          (let ((sv_978 (parse-ctx-res-val ctx)))
+            (let ((sp_980 (c99ds-ws ctx env sp_977)))
+                (if sp_980
+                    (let ((sv_981 (parse-ctx-res-val ctx)))
+                      (let ((sp_982 (let ((np_984 (let rloop_985 ((rcur_986 sp_980) (racc_987 '()))
+                                      (let ((rnext_988 (let ((sp_989 (peg-ds:lit1 ctx rcur_986 #\, "," "','")))
+                                            (if sp_989
+                                                (let ((sv_990 (parse-ctx-res-val ctx)))
+                                                  (let ((sp_991 (c99ds-ws ctx env sp_989)))
+                                                      (if sp_991
+                                                          (let ((sv_992 (parse-ctx-res-val ctx)))
+                                                            (let ((sp_993 (c99ds-identifier ctx env sp_991)))
+                                                                (if sp_993
+                                                                    (let ((sv_994 (parse-ctx-res-val ctx)))
+                                                                      (let ((sp_995 (c99ds-ws ctx env sp_993)))
+                                                                          (if sp_995
+                                                                              (let ((sv_996 (parse-ctx-res-val ctx)))
                                                                                 (begin
-                                                                                    (parse-ctx-res-val-set! ctx (list sv_972 sv_974 sv_976 sv_978))
-                                                                                    sp_977))
+                                                                                    (parse-ctx-res-val-set! ctx (list sv_990 sv_992 sv_994 sv_996))
+                                                                                    sp_995))
                                                                               #f)))
                                                                     #f)))
                                                           #f)))
                                                 #f))))
-                                        (if (and rnext_970 (> rnext_970 rcur_968))
-                                            (rloop_967 rnext_970 (cons (parse-ctx-res-val ctx) racc_969))
-                                            (begin (parse-ctx-res-val-set! ctx (reverse racc_969)) rcur_968))))))
-                                (if np_966
+                                        (if (and rnext_988 (> rnext_988 rcur_986))
+                                            (rloop_985 rnext_988 (cons (parse-ctx-res-val ctx) racc_987))
+                                            (begin (parse-ctx-res-val-set! ctx (reverse racc_987)) rcur_986))))))
+                                (if np_984
                                     (begin
                                       (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
-                                      np_966)
+                                      np_984)
                                     #f))))
-                          (if sp_964
-                              (let ((sv_965 (parse-ctx-res-val ctx)))
+                          (if sp_982
+                              (let ((sv_983 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_960 sv_963 sv_965))
-                                    sp_964))
+                                    (parse-ctx-res-val-set! ctx (list sv_978 sv_981 sv_983))
+                                    sp_982))
                               #f)))
                     #f)))
           #f)))
@@ -2654,49 +2678,49 @@
 (define (c99ds-direct_abstract_declarator ctx env pos)
   (peg-ds:rule-lr ctx 'direct_abstract_declarator pos
     (lambda ()
-      (let ((rdec_1161 (or
-      (let ((sp_979 (c99ds-direct_abstract_declarator ctx env pos)))
-          (if sp_979
-              (let ((sv_980 (parse-ctx-res-val ctx)))
-                (let ((sp_981 (peg-ds:lit1 ctx sp_979 #\[ "[" "'['")))
-                    (if sp_981
-                        (let ((sv_982 (parse-ctx-res-val ctx)))
-                          (let ((sp_983 (c99ds-ws ctx env sp_981)))
-                              (if sp_983
-                                  (let ((sv_984 (parse-ctx-res-val ctx)))
-                                    (let ((sp_985 (peg-ds:lit ctx sp_983 "static" 6 #\s "'static'")))
-                                        (if sp_985
-                                            (let ((sv_986 (parse-ctx-res-val ctx)))
-                                              (let ((sp_987 (let ((serr_989 (parse-ctx-suppress-err? ctx)))
+      (let ((rdec_1179 (or
+      (let ((sp_997 (c99ds-direct_abstract_declarator ctx env pos)))
+          (if sp_997
+              (let ((sv_998 (parse-ctx-res-val ctx)))
+                (let ((sp_999 (peg-ds:lit1 ctx sp_997 #\[ "[" "'['")))
+                    (if sp_999
+                        (let ((sv_1000 (parse-ctx-res-val ctx)))
+                          (let ((sp_1001 (c99ds-ws ctx env sp_999)))
+                              (if sp_1001
+                                  (let ((sv_1002 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1003 (peg-ds:lit ctx sp_1001 "static" 6 #\s "'static'")))
+                                        (if sp_1003
+                                            (let ((sv_1004 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1005 (let ((serr_1007 (parse-ctx-suppress-err? ctx)))
                                                         (parse-ctx-suppress-err?-set! ctx #t)
-                                                        (let ((pred_990 (c99ds-ident_cont ctx env sp_985)))
-                                                          (parse-ctx-suppress-err?-set! ctx serr_989)
-                                                          (if pred_990
+                                                        (let ((pred_1008 (c99ds-ident_cont ctx env sp_1003)))
+                                                          (parse-ctx-suppress-err?-set! ctx serr_1007)
+                                                          (if pred_1008
                                                               #f
-                                                              (begin (parse-ctx-res-val-set! ctx #t) sp_985))))))
-                                                  (if sp_987
-                                                      (let ((sv_988 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_991 (c99ds-ws ctx env sp_987)))
-                                                            (if sp_991
-                                                                (let ((sv_992 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_993 (let ((opt_995 (c99ds-type_qualifier_list ctx env sp_991)))
-                                                                            (if opt_995
-                                                                                opt_995
-                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_991)))))
-                                                                      (if sp_993
-                                                                          (let ((sv_994 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_996 (c99ds-assignment_expr ctx env sp_993)))
-                                                                                (if sp_996
-                                                                                    (let ((sv_997 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_998 (peg-ds:lit1 ctx sp_996 #\] "]" "']'")))
-                                                                                          (if sp_998
-                                                                                              (let ((sv_999 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_1000 (c99ds-ws ctx env sp_998)))
-                                                                                                    (if sp_1000
-                                                                                                        (let ((sv_1001 (parse-ctx-res-val ctx)))
+                                                              (begin (parse-ctx-res-val-set! ctx #t) sp_1003))))))
+                                                  (if sp_1005
+                                                      (let ((sv_1006 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1009 (c99ds-ws ctx env sp_1005)))
+                                                            (if sp_1009
+                                                                (let ((sv_1010 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1011 (let ((opt_1013 (c99ds-type_qualifier_list ctx env sp_1009)))
+                                                                            (if opt_1013
+                                                                                opt_1013
+                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_1009)))))
+                                                                      (if sp_1011
+                                                                          (let ((sv_1012 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1014 (c99ds-assignment_expr ctx env sp_1011)))
+                                                                                (if sp_1014
+                                                                                    (let ((sv_1015 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1016 (peg-ds:lit1 ctx sp_1014 #\] "]" "']'")))
+                                                                                          (if sp_1016
+                                                                                              (let ((sv_1017 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_1018 (c99ds-ws ctx env sp_1016)))
+                                                                                                    (if sp_1018
+                                                                                                        (let ((sv_1019 (parse-ctx-res-val ctx)))
                                                                                                           (begin
-                                                                                                              (parse-ctx-res-val-set! ctx (list sv_980 sv_982 sv_984 sv_986 sv_988 sv_992 sv_994 sv_997 sv_999 sv_1001))
-                                                                                                              sp_1000))
+                                                                                                              (parse-ctx-res-val-set! ctx (list sv_998 sv_1000 sv_1002 sv_1004 sv_1006 sv_1010 sv_1012 sv_1015 sv_1017 sv_1019))
+                                                                                                              sp_1018))
                                                                                                         #f)))
                                                                                               #f)))
                                                                                     #f)))
@@ -2707,45 +2731,45 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1002 (c99ds-direct_abstract_declarator ctx env pos)))
-          (if sp_1002
-              (let ((sv_1003 (parse-ctx-res-val ctx)))
-                (let ((sp_1004 (peg-ds:lit1 ctx sp_1002 #\[ "[" "'['")))
-                    (if sp_1004
-                        (let ((sv_1005 (parse-ctx-res-val ctx)))
-                          (let ((sp_1006 (c99ds-ws ctx env sp_1004)))
-                              (if sp_1006
-                                  (let ((sv_1007 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1008 (c99ds-type_qualifier_list ctx env sp_1006)))
-                                        (if sp_1008
-                                            (let ((sv_1009 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1010 (peg-ds:lit ctx sp_1008 "static" 6 #\s "'static'")))
-                                                  (if sp_1010
-                                                      (let ((sv_1011 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1012 (let ((serr_1014 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1020 (c99ds-direct_abstract_declarator ctx env pos)))
+          (if sp_1020
+              (let ((sv_1021 (parse-ctx-res-val ctx)))
+                (let ((sp_1022 (peg-ds:lit1 ctx sp_1020 #\[ "[" "'['")))
+                    (if sp_1022
+                        (let ((sv_1023 (parse-ctx-res-val ctx)))
+                          (let ((sp_1024 (c99ds-ws ctx env sp_1022)))
+                              (if sp_1024
+                                  (let ((sv_1025 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1026 (c99ds-type_qualifier_list ctx env sp_1024)))
+                                        (if sp_1026
+                                            (let ((sv_1027 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1028 (peg-ds:lit ctx sp_1026 "static" 6 #\s "'static'")))
+                                                  (if sp_1028
+                                                      (let ((sv_1029 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1030 (let ((serr_1032 (parse-ctx-suppress-err? ctx)))
                                                                   (parse-ctx-suppress-err?-set! ctx #t)
-                                                                  (let ((pred_1015 (c99ds-ident_cont ctx env sp_1010)))
-                                                                    (parse-ctx-suppress-err?-set! ctx serr_1014)
-                                                                    (if pred_1015
+                                                                  (let ((pred_1033 (c99ds-ident_cont ctx env sp_1028)))
+                                                                    (parse-ctx-suppress-err?-set! ctx serr_1032)
+                                                                    (if pred_1033
                                                                         #f
-                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_1010))))))
-                                                            (if sp_1012
-                                                                (let ((sv_1013 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1016 (c99ds-ws ctx env sp_1012)))
-                                                                      (if sp_1016
-                                                                          (let ((sv_1017 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1018 (c99ds-assignment_expr ctx env sp_1016)))
-                                                                                (if sp_1018
-                                                                                    (let ((sv_1019 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1020 (peg-ds:lit1 ctx sp_1018 #\] "]" "']'")))
-                                                                                          (if sp_1020
-                                                                                              (let ((sv_1021 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_1022 (c99ds-ws ctx env sp_1020)))
-                                                                                                    (if sp_1022
-                                                                                                        (let ((sv_1023 (parse-ctx-res-val ctx)))
+                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_1028))))))
+                                                            (if sp_1030
+                                                                (let ((sv_1031 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1034 (c99ds-ws ctx env sp_1030)))
+                                                                      (if sp_1034
+                                                                          (let ((sv_1035 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1036 (c99ds-assignment_expr ctx env sp_1034)))
+                                                                                (if sp_1036
+                                                                                    (let ((sv_1037 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1038 (peg-ds:lit1 ctx sp_1036 #\] "]" "']'")))
+                                                                                          (if sp_1038
+                                                                                              (let ((sv_1039 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_1040 (c99ds-ws ctx env sp_1038)))
+                                                                                                    (if sp_1040
+                                                                                                        (let ((sv_1041 (parse-ctx-res-val ctx)))
                                                                                                           (begin
-                                                                                                              (parse-ctx-res-val-set! ctx (list sv_1003 sv_1005 sv_1007 sv_1009 sv_1011 sv_1013 sv_1017 sv_1019 sv_1021 sv_1023))
-                                                                                                              sp_1022))
+                                                                                                              (parse-ctx-res-val-set! ctx (list sv_1021 sv_1023 sv_1025 sv_1027 sv_1029 sv_1031 sv_1035 sv_1037 sv_1039 sv_1041))
+                                                                                                              sp_1040))
                                                                                                         #f)))
                                                                                               #f)))
                                                                                     #f)))
@@ -2756,74 +2780,37 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1024 (c99ds-direct_abstract_declarator ctx env pos)))
-          (if sp_1024
-              (let ((sv_1025 (parse-ctx-res-val ctx)))
-                (let ((sp_1026 (peg-ds:lit1 ctx sp_1024 #\[ "[" "'['")))
-                    (if sp_1026
-                        (let ((sv_1027 (parse-ctx-res-val ctx)))
-                          (let ((sp_1028 (c99ds-ws ctx env sp_1026)))
-                              (if sp_1028
-                                  (let ((sv_1029 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1030 (let ((opt_1032 (c99ds-type_qualifier_list ctx env sp_1028)))
-                                              (if opt_1032
-                                                  opt_1032
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1028)))))
-                                        (if sp_1030
-                                            (let ((sv_1031 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1033 (peg-ds:lit1 ctx sp_1030 #\* "*" "'*'")))
-                                                  (if sp_1033
-                                                      (let ((sv_1034 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1035 (c99ds-ws ctx env sp_1033)))
-                                                            (if sp_1035
-                                                                (let ((sv_1036 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1037 (peg-ds:lit1 ctx sp_1035 #\] "]" "']'")))
-                                                                      (if sp_1037
-                                                                          (let ((sv_1038 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1039 (c99ds-ws ctx env sp_1037)))
-                                                                                (if sp_1039
-                                                                                    (let ((sv_1040 (parse-ctx-res-val ctx)))
-                                                                                      (begin
-                                                                                          (parse-ctx-res-val-set! ctx (list sv_1025 sv_1027 sv_1029 sv_1031 sv_1034 sv_1036 sv_1038 sv_1040))
-                                                                                          sp_1039))
-                                                                                    #f)))
-                                                                          #f)))
-                                                                #f)))
-                                                      #f)))
-                                            #f)))
-                                  #f)))
-                        #f)))
-              #f))
-      (let ((sp_1041 (c99ds-direct_abstract_declarator ctx env pos)))
-          (if sp_1041
-              (let ((sv_1042 (parse-ctx-res-val ctx)))
-                (let ((sp_1043 (peg-ds:lit1 ctx sp_1041 #\[ "[" "'['")))
-                    (if sp_1043
-                        (let ((sv_1044 (parse-ctx-res-val ctx)))
-                          (let ((sp_1045 (c99ds-ws ctx env sp_1043)))
-                              (if sp_1045
-                                  (let ((sv_1046 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1047 (let ((opt_1049 (c99ds-type_qualifier_list ctx env sp_1045)))
-                                              (if opt_1049
-                                                  opt_1049
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1045)))))
-                                        (if sp_1047
-                                            (let ((sv_1048 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1050 (let ((opt_1052 (c99ds-assignment_expr ctx env sp_1047)))
-                                                        (if opt_1052
-                                                            opt_1052
-                                                            (begin (parse-ctx-res-val-set! ctx #f) sp_1047)))))
-                                                  (if sp_1050
-                                                      (let ((sv_1051 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1053 (peg-ds:lit1 ctx sp_1050 #\] "]" "']'")))
+      (let ((sp_1042 (c99ds-direct_abstract_declarator ctx env pos)))
+          (if sp_1042
+              (let ((sv_1043 (parse-ctx-res-val ctx)))
+                (let ((sp_1044 (peg-ds:lit1 ctx sp_1042 #\[ "[" "'['")))
+                    (if sp_1044
+                        (let ((sv_1045 (parse-ctx-res-val ctx)))
+                          (let ((sp_1046 (c99ds-ws ctx env sp_1044)))
+                              (if sp_1046
+                                  (let ((sv_1047 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1048 (let ((opt_1050 (c99ds-type_qualifier_list ctx env sp_1046)))
+                                              (if opt_1050
+                                                  opt_1050
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1046)))))
+                                        (if sp_1048
+                                            (let ((sv_1049 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1051 (peg-ds:lit1 ctx sp_1048 #\* "*" "'*'")))
+                                                  (if sp_1051
+                                                      (let ((sv_1052 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1053 (c99ds-ws ctx env sp_1051)))
                                                             (if sp_1053
                                                                 (let ((sv_1054 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1055 (c99ds-ws ctx env sp_1053)))
+                                                                  (let ((sp_1055 (peg-ds:lit1 ctx sp_1053 #\] "]" "']'")))
                                                                       (if sp_1055
                                                                           (let ((sv_1056 (parse-ctx-res-val ctx)))
-                                                                            (begin
-                                                                                (parse-ctx-res-val-set! ctx (list sv_1042 sv_1044 sv_1046 sv_1048 sv_1051 sv_1054 sv_1056))
-                                                                                sp_1055))
+                                                                            (let ((sp_1057 (c99ds-ws ctx env sp_1055)))
+                                                                                (if sp_1057
+                                                                                    (let ((sv_1058 (parse-ctx-res-val ctx)))
+                                                                                      (begin
+                                                                                          (parse-ctx-res-val-set! ctx (list sv_1043 sv_1045 sv_1047 sv_1049 sv_1052 sv_1054 sv_1056 sv_1058))
+                                                                                          sp_1057))
+                                                                                    #f)))
                                                                           #f)))
                                                                 #f)))
                                                       #f)))
@@ -2831,98 +2818,135 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1057 (c99ds-direct_abstract_declarator ctx env pos)))
-          (if sp_1057
-              (let ((sv_1058 (parse-ctx-res-val ctx)))
-                (let ((sp_1059 (peg-ds:lit1 ctx sp_1057 #\( "(" "'('")))
-                    (if sp_1059
-                        (let ((sv_1060 (parse-ctx-res-val ctx)))
-                          (let ((sp_1061 (c99ds-ws ctx env sp_1059)))
-                              (if sp_1061
-                                  (let ((sv_1062 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1063 (let ((opt_1065 (c99ds-parameter_type_list ctx env sp_1061)))
-                                              (if opt_1065
-                                                  opt_1065
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1061)))))
-                                        (if sp_1063
-                                            (let ((sv_1064 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1066 (peg-ds:lit1 ctx sp_1063 #\) ")" "')'")))
-                                                  (if sp_1066
-                                                      (let ((sv_1067 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1068 (c99ds-ws ctx env sp_1066)))
-                                                            (if sp_1068
-                                                                (let ((sv_1069 (parse-ctx-res-val ctx)))
-                                                                  (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_1058 sv_1060 sv_1062 sv_1064 sv_1067 sv_1069))
-                                                                      sp_1068))
+      (let ((sp_1059 (c99ds-direct_abstract_declarator ctx env pos)))
+          (if sp_1059
+              (let ((sv_1060 (parse-ctx-res-val ctx)))
+                (let ((sp_1061 (peg-ds:lit1 ctx sp_1059 #\[ "[" "'['")))
+                    (if sp_1061
+                        (let ((sv_1062 (parse-ctx-res-val ctx)))
+                          (let ((sp_1063 (c99ds-ws ctx env sp_1061)))
+                              (if sp_1063
+                                  (let ((sv_1064 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1065 (let ((opt_1067 (c99ds-type_qualifier_list ctx env sp_1063)))
+                                              (if opt_1067
+                                                  opt_1067
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1063)))))
+                                        (if sp_1065
+                                            (let ((sv_1066 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1068 (let ((opt_1070 (c99ds-assignment_expr ctx env sp_1065)))
+                                                        (if opt_1070
+                                                            opt_1070
+                                                            (begin (parse-ctx-res-val-set! ctx #f) sp_1065)))))
+                                                  (if sp_1068
+                                                      (let ((sv_1069 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1071 (peg-ds:lit1 ctx sp_1068 #\] "]" "']'")))
+                                                            (if sp_1071
+                                                                (let ((sv_1072 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1073 (c99ds-ws ctx env sp_1071)))
+                                                                      (if sp_1073
+                                                                          (let ((sv_1074 (parse-ctx-res-val ctx)))
+                                                                            (begin
+                                                                                (parse-ctx-res-val-set! ctx (list sv_1060 sv_1062 sv_1064 sv_1066 sv_1069 sv_1072 sv_1074))
+                                                                                sp_1073))
+                                                                          #f)))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1070 (peg-ds:lit1 ctx pos #\( "(" "'('")))
-          (if sp_1070
-              (let ((sv_1071 (parse-ctx-res-val ctx)))
-                (let ((sp_1072 (c99ds-ws ctx env sp_1070)))
-                    (if sp_1072
-                        (let ((sv_1073 (parse-ctx-res-val ctx)))
-                          (let ((sp_1074 (c99ds-abstract_declarator ctx env sp_1072)))
-                              (if sp_1074
-                                  (let ((sv_1075 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1076 (peg-ds:lit1 ctx sp_1074 #\) ")" "')'")))
-                                        (if sp_1076
-                                            (let ((sv_1077 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1078 (c99ds-ws ctx env sp_1076)))
-                                                  (if sp_1078
-                                                      (let ((sv_1079 (parse-ctx-res-val ctx)))
-                                                        (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_1071 sv_1073 sv_1075 sv_1077 sv_1079))
-                                                            sp_1078))
+      (let ((sp_1075 (c99ds-direct_abstract_declarator ctx env pos)))
+          (if sp_1075
+              (let ((sv_1076 (parse-ctx-res-val ctx)))
+                (let ((sp_1077 (peg-ds:lit1 ctx sp_1075 #\( "(" "'('")))
+                    (if sp_1077
+                        (let ((sv_1078 (parse-ctx-res-val ctx)))
+                          (let ((sp_1079 (c99ds-ws ctx env sp_1077)))
+                              (if sp_1079
+                                  (let ((sv_1080 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1081 (let ((opt_1083 (c99ds-parameter_type_list ctx env sp_1079)))
+                                              (if opt_1083
+                                                  opt_1083
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1079)))))
+                                        (if sp_1081
+                                            (let ((sv_1082 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1084 (peg-ds:lit1 ctx sp_1081 #\) ")" "')'")))
+                                                  (if sp_1084
+                                                      (let ((sv_1085 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1086 (c99ds-ws ctx env sp_1084)))
+                                                            (if sp_1086
+                                                                (let ((sv_1087 (parse-ctx-res-val ctx)))
+                                                                  (begin
+                                                                      (parse-ctx-res-val-set! ctx (list sv_1076 sv_1078 sv_1080 sv_1082 sv_1085 sv_1087))
+                                                                      sp_1086))
+                                                                #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1080 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
-          (if sp_1080
-              (let ((sv_1081 (parse-ctx-res-val ctx)))
-                (let ((sp_1082 (c99ds-ws ctx env sp_1080)))
-                    (if sp_1082
-                        (let ((sv_1083 (parse-ctx-res-val ctx)))
-                          (let ((sp_1084 (peg-ds:lit ctx sp_1082 "static" 6 #\s "'static'")))
-                              (if sp_1084
-                                  (let ((sv_1085 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1086 (let ((serr_1088 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1088 (peg-ds:lit1 ctx pos #\( "(" "'('")))
+          (if sp_1088
+              (let ((sv_1089 (parse-ctx-res-val ctx)))
+                (let ((sp_1090 (c99ds-ws ctx env sp_1088)))
+                    (if sp_1090
+                        (let ((sv_1091 (parse-ctx-res-val ctx)))
+                          (let ((sp_1092 (c99ds-abstract_declarator ctx env sp_1090)))
+                              (if sp_1092
+                                  (let ((sv_1093 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1094 (peg-ds:lit1 ctx sp_1092 #\) ")" "')'")))
+                                        (if sp_1094
+                                            (let ((sv_1095 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1096 (c99ds-ws ctx env sp_1094)))
+                                                  (if sp_1096
+                                                      (let ((sv_1097 (parse-ctx-res-val ctx)))
+                                                        (begin
+                                                            (parse-ctx-res-val-set! ctx (list sv_1089 sv_1091 sv_1093 sv_1095 sv_1097))
+                                                            sp_1096))
+                                                      #f)))
+                                            #f)))
+                                  #f)))
+                        #f)))
+              #f))
+      (let ((sp_1098 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
+          (if sp_1098
+              (let ((sv_1099 (parse-ctx-res-val ctx)))
+                (let ((sp_1100 (c99ds-ws ctx env sp_1098)))
+                    (if sp_1100
+                        (let ((sv_1101 (parse-ctx-res-val ctx)))
+                          (let ((sp_1102 (peg-ds:lit ctx sp_1100 "static" 6 #\s "'static'")))
+                              (if sp_1102
+                                  (let ((sv_1103 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1104 (let ((serr_1106 (parse-ctx-suppress-err? ctx)))
                                               (parse-ctx-suppress-err?-set! ctx #t)
-                                              (let ((pred_1089 (c99ds-ident_cont ctx env sp_1084)))
-                                                (parse-ctx-suppress-err?-set! ctx serr_1088)
-                                                (if pred_1089
+                                              (let ((pred_1107 (c99ds-ident_cont ctx env sp_1102)))
+                                                (parse-ctx-suppress-err?-set! ctx serr_1106)
+                                                (if pred_1107
                                                     #f
-                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1084))))))
-                                        (if sp_1086
-                                            (let ((sv_1087 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1090 (c99ds-ws ctx env sp_1086)))
-                                                  (if sp_1090
-                                                      (let ((sv_1091 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1092 (let ((opt_1094 (c99ds-type_qualifier_list ctx env sp_1090)))
-                                                                  (if opt_1094
-                                                                      opt_1094
-                                                                      (begin (parse-ctx-res-val-set! ctx #f) sp_1090)))))
-                                                            (if sp_1092
-                                                                (let ((sv_1093 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1095 (c99ds-assignment_expr ctx env sp_1092)))
-                                                                      (if sp_1095
-                                                                          (let ((sv_1096 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1097 (peg-ds:lit1 ctx sp_1095 #\] "]" "']'")))
-                                                                                (if sp_1097
-                                                                                    (let ((sv_1098 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1099 (c99ds-ws ctx env sp_1097)))
-                                                                                          (if sp_1099
-                                                                                              (let ((sv_1100 (parse-ctx-res-val ctx)))
+                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1102))))))
+                                        (if sp_1104
+                                            (let ((sv_1105 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1108 (c99ds-ws ctx env sp_1104)))
+                                                  (if sp_1108
+                                                      (let ((sv_1109 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1110 (let ((opt_1112 (c99ds-type_qualifier_list ctx env sp_1108)))
+                                                                  (if opt_1112
+                                                                      opt_1112
+                                                                      (begin (parse-ctx-res-val-set! ctx #f) sp_1108)))))
+                                                            (if sp_1110
+                                                                (let ((sv_1111 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1113 (c99ds-assignment_expr ctx env sp_1110)))
+                                                                      (if sp_1113
+                                                                          (let ((sv_1114 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1115 (peg-ds:lit1 ctx sp_1113 #\] "]" "']'")))
+                                                                                (if sp_1115
+                                                                                    (let ((sv_1116 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1117 (c99ds-ws ctx env sp_1115)))
+                                                                                          (if sp_1117
+                                                                                              (let ((sv_1118 (parse-ctx-res-val ctx)))
                                                                                                 (begin
-                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1081 sv_1083 sv_1085 sv_1087 sv_1091 sv_1093 sv_1096 sv_1098 sv_1100))
-                                                                                                    sp_1099))
+                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1099 sv_1101 sv_1103 sv_1105 sv_1109 sv_1111 sv_1114 sv_1116 sv_1118))
+                                                                                                    sp_1117))
                                                                                               #f)))
                                                                                     #f)))
                                                                           #f)))
@@ -2932,42 +2956,42 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1101 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
-          (if sp_1101
-              (let ((sv_1102 (parse-ctx-res-val ctx)))
-                (let ((sp_1103 (c99ds-ws ctx env sp_1101)))
-                    (if sp_1103
-                        (let ((sv_1104 (parse-ctx-res-val ctx)))
-                          (let ((sp_1105 (c99ds-type_qualifier_list ctx env sp_1103)))
-                              (if sp_1105
-                                  (let ((sv_1106 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1107 (peg-ds:lit ctx sp_1105 "static" 6 #\s "'static'")))
-                                        (if sp_1107
-                                            (let ((sv_1108 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1109 (let ((serr_1111 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1119 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
+          (if sp_1119
+              (let ((sv_1120 (parse-ctx-res-val ctx)))
+                (let ((sp_1121 (c99ds-ws ctx env sp_1119)))
+                    (if sp_1121
+                        (let ((sv_1122 (parse-ctx-res-val ctx)))
+                          (let ((sp_1123 (c99ds-type_qualifier_list ctx env sp_1121)))
+                              (if sp_1123
+                                  (let ((sv_1124 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1125 (peg-ds:lit ctx sp_1123 "static" 6 #\s "'static'")))
+                                        (if sp_1125
+                                            (let ((sv_1126 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1127 (let ((serr_1129 (parse-ctx-suppress-err? ctx)))
                                                         (parse-ctx-suppress-err?-set! ctx #t)
-                                                        (let ((pred_1112 (c99ds-ident_cont ctx env sp_1107)))
-                                                          (parse-ctx-suppress-err?-set! ctx serr_1111)
-                                                          (if pred_1112
+                                                        (let ((pred_1130 (c99ds-ident_cont ctx env sp_1125)))
+                                                          (parse-ctx-suppress-err?-set! ctx serr_1129)
+                                                          (if pred_1130
                                                               #f
-                                                              (begin (parse-ctx-res-val-set! ctx #t) sp_1107))))))
-                                                  (if sp_1109
-                                                      (let ((sv_1110 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1113 (c99ds-ws ctx env sp_1109)))
-                                                            (if sp_1113
-                                                                (let ((sv_1114 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1115 (c99ds-assignment_expr ctx env sp_1113)))
-                                                                      (if sp_1115
-                                                                          (let ((sv_1116 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1117 (peg-ds:lit1 ctx sp_1115 #\] "]" "']'")))
-                                                                                (if sp_1117
-                                                                                    (let ((sv_1118 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1119 (c99ds-ws ctx env sp_1117)))
-                                                                                          (if sp_1119
-                                                                                              (let ((sv_1120 (parse-ctx-res-val ctx)))
+                                                              (begin (parse-ctx-res-val-set! ctx #t) sp_1125))))))
+                                                  (if sp_1127
+                                                      (let ((sv_1128 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1131 (c99ds-ws ctx env sp_1127)))
+                                                            (if sp_1131
+                                                                (let ((sv_1132 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1133 (c99ds-assignment_expr ctx env sp_1131)))
+                                                                      (if sp_1133
+                                                                          (let ((sv_1134 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1135 (peg-ds:lit1 ctx sp_1133 #\] "]" "']'")))
+                                                                                (if sp_1135
+                                                                                    (let ((sv_1136 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1137 (c99ds-ws ctx env sp_1135)))
+                                                                                          (if sp_1137
+                                                                                              (let ((sv_1138 (parse-ctx-res-val ctx)))
                                                                                                 (begin
-                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1102 sv_1104 sv_1106 sv_1108 sv_1110 sv_1114 sv_1116 sv_1118 sv_1120))
-                                                                                                    sp_1119))
+                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1120 sv_1122 sv_1124 sv_1126 sv_1128 sv_1132 sv_1134 sv_1136 sv_1138))
+                                                                                                    sp_1137))
                                                                                               #f)))
                                                                                     #f)))
                                                                           #f)))
@@ -2977,33 +3001,33 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1121 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
-          (if sp_1121
-              (let ((sv_1122 (parse-ctx-res-val ctx)))
-                (let ((sp_1123 (c99ds-ws ctx env sp_1121)))
-                    (if sp_1123
-                        (let ((sv_1124 (parse-ctx-res-val ctx)))
-                          (let ((sp_1125 (let ((opt_1127 (c99ds-type_qualifier_list ctx env sp_1123)))
-                                    (if opt_1127
-                                        opt_1127
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1123)))))
-                              (if sp_1125
-                                  (let ((sv_1126 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1128 (peg-ds:lit1 ctx sp_1125 #\* "*" "'*'")))
-                                        (if sp_1128
-                                            (let ((sv_1129 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1130 (c99ds-ws ctx env sp_1128)))
-                                                  (if sp_1130
-                                                      (let ((sv_1131 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1132 (peg-ds:lit1 ctx sp_1130 #\] "]" "']'")))
-                                                            (if sp_1132
-                                                                (let ((sv_1133 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1134 (c99ds-ws ctx env sp_1132)))
-                                                                      (if sp_1134
-                                                                          (let ((sv_1135 (parse-ctx-res-val ctx)))
+      (let ((sp_1139 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
+          (if sp_1139
+              (let ((sv_1140 (parse-ctx-res-val ctx)))
+                (let ((sp_1141 (c99ds-ws ctx env sp_1139)))
+                    (if sp_1141
+                        (let ((sv_1142 (parse-ctx-res-val ctx)))
+                          (let ((sp_1143 (let ((opt_1145 (c99ds-type_qualifier_list ctx env sp_1141)))
+                                    (if opt_1145
+                                        opt_1145
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1141)))))
+                              (if sp_1143
+                                  (let ((sv_1144 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1146 (peg-ds:lit1 ctx sp_1143 #\* "*" "'*'")))
+                                        (if sp_1146
+                                            (let ((sv_1147 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1148 (c99ds-ws ctx env sp_1146)))
+                                                  (if sp_1148
+                                                      (let ((sv_1149 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1150 (peg-ds:lit1 ctx sp_1148 #\] "]" "']'")))
+                                                            (if sp_1150
+                                                                (let ((sv_1151 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1152 (c99ds-ws ctx env sp_1150)))
+                                                                      (if sp_1152
+                                                                          (let ((sv_1153 (parse-ctx-res-val ctx)))
                                                                             (begin
-                                                                                (parse-ctx-res-val-set! ctx (list sv_1122 sv_1124 sv_1126 sv_1129 sv_1131 sv_1133 sv_1135))
-                                                                                sp_1134))
+                                                                                (parse-ctx-res-val-set! ctx (list sv_1140 sv_1142 sv_1144 sv_1147 sv_1149 sv_1151 sv_1153))
+                                                                                sp_1152))
                                                                           #f)))
                                                                 #f)))
                                                       #f)))
@@ -3011,67 +3035,67 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1136 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
-          (if sp_1136
-              (let ((sv_1137 (parse-ctx-res-val ctx)))
-                (let ((sp_1138 (c99ds-ws ctx env sp_1136)))
-                    (if sp_1138
-                        (let ((sv_1139 (parse-ctx-res-val ctx)))
-                          (let ((sp_1140 (let ((opt_1142 (c99ds-type_qualifier_list ctx env sp_1138)))
-                                    (if opt_1142
-                                        opt_1142
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1138)))))
-                              (if sp_1140
-                                  (let ((sv_1141 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1143 (let ((opt_1145 (c99ds-assignment_expr ctx env sp_1140)))
-                                              (if opt_1145
-                                                  opt_1145
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1140)))))
-                                        (if sp_1143
-                                            (let ((sv_1144 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1146 (peg-ds:lit1 ctx sp_1143 #\] "]" "']'")))
-                                                  (if sp_1146
-                                                      (let ((sv_1147 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1148 (c99ds-ws ctx env sp_1146)))
-                                                            (if sp_1148
-                                                                (let ((sv_1149 (parse-ctx-res-val ctx)))
+      (let ((sp_1154 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
+          (if sp_1154
+              (let ((sv_1155 (parse-ctx-res-val ctx)))
+                (let ((sp_1156 (c99ds-ws ctx env sp_1154)))
+                    (if sp_1156
+                        (let ((sv_1157 (parse-ctx-res-val ctx)))
+                          (let ((sp_1158 (let ((opt_1160 (c99ds-type_qualifier_list ctx env sp_1156)))
+                                    (if opt_1160
+                                        opt_1160
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1156)))))
+                              (if sp_1158
+                                  (let ((sv_1159 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1161 (let ((opt_1163 (c99ds-assignment_expr ctx env sp_1158)))
+                                              (if opt_1163
+                                                  opt_1163
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1158)))))
+                                        (if sp_1161
+                                            (let ((sv_1162 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1164 (peg-ds:lit1 ctx sp_1161 #\] "]" "']'")))
+                                                  (if sp_1164
+                                                      (let ((sv_1165 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1166 (c99ds-ws ctx env sp_1164)))
+                                                            (if sp_1166
+                                                                (let ((sv_1167 (parse-ctx-res-val ctx)))
                                                                   (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_1137 sv_1139 sv_1141 sv_1144 sv_1147 sv_1149))
-                                                                      sp_1148))
+                                                                      (parse-ctx-res-val-set! ctx (list sv_1155 sv_1157 sv_1159 sv_1162 sv_1165 sv_1167))
+                                                                      sp_1166))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1150 (peg-ds:lit1 ctx pos #\( "(" "'('")))
-          (if sp_1150
-              (let ((sv_1151 (parse-ctx-res-val ctx)))
-                (let ((sp_1152 (c99ds-ws ctx env sp_1150)))
-                    (if sp_1152
-                        (let ((sv_1153 (parse-ctx-res-val ctx)))
-                          (let ((sp_1154 (let ((opt_1156 (c99ds-parameter_type_list ctx env sp_1152)))
-                                    (if opt_1156
-                                        opt_1156
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1152)))))
-                              (if sp_1154
-                                  (let ((sv_1155 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1157 (peg-ds:lit1 ctx sp_1154 #\) ")" "')'")))
-                                        (if sp_1157
-                                            (let ((sv_1158 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1159 (c99ds-ws ctx env sp_1157)))
-                                                  (if sp_1159
-                                                      (let ((sv_1160 (parse-ctx-res-val ctx)))
+      (let ((sp_1168 (peg-ds:lit1 ctx pos #\( "(" "'('")))
+          (if sp_1168
+              (let ((sv_1169 (parse-ctx-res-val ctx)))
+                (let ((sp_1170 (c99ds-ws ctx env sp_1168)))
+                    (if sp_1170
+                        (let ((sv_1171 (parse-ctx-res-val ctx)))
+                          (let ((sp_1172 (let ((opt_1174 (c99ds-parameter_type_list ctx env sp_1170)))
+                                    (if opt_1174
+                                        opt_1174
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1170)))))
+                              (if sp_1172
+                                  (let ((sv_1173 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1175 (peg-ds:lit1 ctx sp_1172 #\) ")" "')'")))
+                                        (if sp_1175
+                                            (let ((sv_1176 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1177 (c99ds-ws ctx env sp_1175)))
+                                                  (if sp_1177
+                                                      (let ((sv_1178 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_1151 sv_1153 sv_1155 sv_1158 sv_1160))
-                                                            sp_1159))
+                                                            (parse-ctx-res-val-set! ctx (list sv_1169 sv_1171 sv_1173 sv_1176 sv_1178))
+                                                            sp_1177))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_1161
-          (c99ds-decorate-rule 'direct_abstract_declarator ctx env pos rdec_1161 (parse-ctx-res-val ctx))
+      (if rdec_1179
+          (c99ds-decorate-rule 'direct_abstract_declarator ctx env pos rdec_1179 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: initializer [bare]
@@ -3090,84 +3114,84 @@
 (define (c99ds-designation ctx env pos)
   (peg-ds:rule-memo ctx 'designation pos
     (lambda ()
-      (let ((rdec_1174 (let ((sp_1162 (let ((rp1_1168 (c99ds-designator ctx env pos)))
-            (if rp1_1168
-                (let ((rv1_1169 (parse-ctx-res-val ctx)))
-                  (if (<= rp1_1168 pos)
-                      (begin (parse-ctx-res-val-set! ctx (list rv1_1169)) rp1_1168)
-                      (let rloop_1164 ((rcur_1165 rp1_1168) (racc_1166 (list rv1_1169)))
-                        (let ((rnext_1167 (c99ds-designator ctx env rcur_1165)))
-                          (if (and rnext_1167 (> rnext_1167 rcur_1165))
-                              (rloop_1164 rnext_1167 (cons (parse-ctx-res-val ctx) racc_1166))
-                              (begin (parse-ctx-res-val-set! ctx (reverse racc_1166)) rcur_1165))))))
+      (let ((rdec_1192 (let ((sp_1180 (let ((rp1_1186 (c99ds-designator ctx env pos)))
+            (if rp1_1186
+                (let ((rv1_1187 (parse-ctx-res-val ctx)))
+                  (if (<= rp1_1186 pos)
+                      (begin (parse-ctx-res-val-set! ctx (list rv1_1187)) rp1_1186)
+                      (let rloop_1182 ((rcur_1183 rp1_1186) (racc_1184 (list rv1_1187)))
+                        (let ((rnext_1185 (c99ds-designator ctx env rcur_1183)))
+                          (if (and rnext_1185 (> rnext_1185 rcur_1183))
+                              (rloop_1182 rnext_1185 (cons (parse-ctx-res-val ctx) racc_1184))
+                              (begin (parse-ctx-res-val-set! ctx (reverse racc_1184)) rcur_1183))))))
                 #f))))
-      (if sp_1162
-          (let ((sv_1163 (parse-ctx-res-val ctx)))
-            (let ((sp_1170 (peg-ds:lit1 ctx sp_1162 #\= "=" "'='")))
-                (if sp_1170
-                    (let ((sv_1171 (parse-ctx-res-val ctx)))
-                      (let ((sp_1172 (c99ds-ws ctx env sp_1170)))
-                          (if sp_1172
-                              (let ((sv_1173 (parse-ctx-res-val ctx)))
+      (if sp_1180
+          (let ((sv_1181 (parse-ctx-res-val ctx)))
+            (let ((sp_1188 (peg-ds:lit1 ctx sp_1180 #\= "=" "'='")))
+                (if sp_1188
+                    (let ((sv_1189 (parse-ctx-res-val ctx)))
+                      (let ((sp_1190 (c99ds-ws ctx env sp_1188)))
+                          (if sp_1190
+                              (let ((sv_1191 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1163 sv_1171 sv_1173))
-                                    sp_1172))
+                                    (parse-ctx-res-val-set! ctx (list sv_1181 sv_1189 sv_1191))
+                                    sp_1190))
                               #f)))
                     #f)))
           #f))))
-      (if rdec_1174
-          (c99ds-decorate-rule 'designation ctx env pos rdec_1174 (parse-ctx-res-val ctx))
+      (if rdec_1192
+          (c99ds-decorate-rule 'designation ctx env pos rdec_1192 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: designator [memo]
 (define (c99ds-designator ctx env pos)
   (peg-ds:rule-memo ctx 'designator pos
     (lambda ()
-      (let ((rdec_1193 (or
-      (let ((sp_1175 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
-          (if sp_1175
-              (let ((sv_1176 (parse-ctx-res-val ctx)))
-                (let ((sp_1177 (c99ds-ws ctx env sp_1175)))
-                    (if sp_1177
-                        (let ((sv_1178 (parse-ctx-res-val ctx)))
-                          (let ((sp_1179 (c99ds-constant_expr ctx env sp_1177)))
-                              (if sp_1179
-                                  (let ((sv_1180 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1181 (peg-ds:lit1 ctx sp_1179 #\] "]" "']'")))
-                                        (if sp_1181
-                                            (let ((sv_1182 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1183 (c99ds-ws ctx env sp_1181)))
-                                                  (if sp_1183
-                                                      (let ((sv_1184 (parse-ctx-res-val ctx)))
+      (let ((rdec_1211 (or
+      (let ((sp_1193 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
+          (if sp_1193
+              (let ((sv_1194 (parse-ctx-res-val ctx)))
+                (let ((sp_1195 (c99ds-ws ctx env sp_1193)))
+                    (if sp_1195
+                        (let ((sv_1196 (parse-ctx-res-val ctx)))
+                          (let ((sp_1197 (c99ds-constant_expr ctx env sp_1195)))
+                              (if sp_1197
+                                  (let ((sv_1198 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1199 (peg-ds:lit1 ctx sp_1197 #\] "]" "']'")))
+                                        (if sp_1199
+                                            (let ((sv_1200 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1201 (c99ds-ws ctx env sp_1199)))
+                                                  (if sp_1201
+                                                      (let ((sv_1202 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_1176 sv_1178 sv_1180 sv_1182 sv_1184))
-                                                            sp_1183))
+                                                            (parse-ctx-res-val-set! ctx (list sv_1194 sv_1196 sv_1198 sv_1200 sv_1202))
+                                                            sp_1201))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1185 (peg-ds:lit1 ctx pos #\. "." "'.'")))
-          (if sp_1185
-              (let ((sv_1186 (parse-ctx-res-val ctx)))
-                (let ((sp_1187 (c99ds-ws ctx env sp_1185)))
-                    (if sp_1187
-                        (let ((sv_1188 (parse-ctx-res-val ctx)))
-                          (let ((sp_1189 (c99ds-identifier ctx env sp_1187)))
-                              (if sp_1189
-                                  (let ((sv_1190 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1191 (c99ds-ws ctx env sp_1189)))
-                                        (if sp_1191
-                                            (let ((sv_1192 (parse-ctx-res-val ctx)))
+      (let ((sp_1203 (peg-ds:lit1 ctx pos #\. "." "'.'")))
+          (if sp_1203
+              (let ((sv_1204 (parse-ctx-res-val ctx)))
+                (let ((sp_1205 (c99ds-ws ctx env sp_1203)))
+                    (if sp_1205
+                        (let ((sv_1206 (parse-ctx-res-val ctx)))
+                          (let ((sp_1207 (c99ds-identifier ctx env sp_1205)))
+                              (if sp_1207
+                                  (let ((sv_1208 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1209 (c99ds-ws ctx env sp_1207)))
+                                        (if sp_1209
+                                            (let ((sv_1210 (parse-ctx-res-val ctx)))
                                               (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_1186 sv_1188 sv_1190 sv_1192))
-                                                  sp_1191))
+                                                  (parse-ctx-res-val-set! ctx (list sv_1204 sv_1206 sv_1208 sv_1210))
+                                                  sp_1209))
                                             #f)))
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_1193
-          (c99ds-decorate-rule 'designator ctx env pos rdec_1193 (parse-ctx-res-val ctx))
+      (if rdec_1211
+          (c99ds-decorate-rule 'designator ctx env pos rdec_1211 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: stmt [memo]
@@ -3185,7 +3209,7 @@
 
 ;;; Rule: asm_qual [bare]
 (define (c99ds-asm_qual ctx env pos)
-  (let ((sp_1194 (or
+  (let ((sp_1212 (or
             (peg-ds:lit ctx pos "__volatile__" 12 #\_ "'__volatile__'")
             (peg-ds:lit ctx pos "__volatile" 10 #\_ "'__volatile'")
             (peg-ds:lit ctx pos "volatile" 8 #\v "'volatile'")
@@ -3193,23 +3217,23 @@
             (peg-ds:lit ctx pos "__inline" 8 #\_ "'__inline'")
             (peg-ds:lit ctx pos "inline" 6 #\i "'inline'")
             (peg-ds:lit ctx pos "goto" 4 #\g "'goto'"))))
-      (if sp_1194
-          (let ((sv_1195 (parse-ctx-res-val ctx)))
-            (let ((sp_1196 (let ((serr_1198 (parse-ctx-suppress-err? ctx)))
+      (if sp_1212
+          (let ((sv_1213 (parse-ctx-res-val ctx)))
+            (let ((sp_1214 (let ((serr_1216 (parse-ctx-suppress-err? ctx)))
                       (parse-ctx-suppress-err?-set! ctx #t)
-                      (let ((pred_1199 (c99ds-ident_cont ctx env sp_1194)))
-                        (parse-ctx-suppress-err?-set! ctx serr_1198)
-                        (if pred_1199
+                      (let ((pred_1217 (c99ds-ident_cont ctx env sp_1212)))
+                        (parse-ctx-suppress-err?-set! ctx serr_1216)
+                        (if pred_1217
                             #f
-                            (begin (parse-ctx-res-val-set! ctx #t) sp_1194))))))
-                (if sp_1196
-                    (let ((sv_1197 (parse-ctx-res-val ctx)))
-                      (let ((sp_1200 (c99ds-ws ctx env sp_1196)))
-                          (if sp_1200
-                              (let ((sv_1201 (parse-ctx-res-val ctx)))
+                            (begin (parse-ctx-res-val-set! ctx #t) sp_1212))))))
+                (if sp_1214
+                    (let ((sv_1215 (parse-ctx-res-val ctx)))
+                      (let ((sp_1218 (c99ds-ws ctx env sp_1214)))
+                          (if sp_1218
+                              (let ((sv_1219 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1195 sv_1197 sv_1201))
-                                    sp_1200))
+                                    (parse-ctx-res-val-set! ctx (list sv_1213 sv_1215 sv_1219))
+                                    sp_1218))
                               #f)))
                     #f)))
           #f)))
@@ -3218,57 +3242,57 @@
 (define (c99ds-asm_goto_labels ctx env pos)
   (peg-ds:rule-memo ctx 'asm_goto_labels pos
     (lambda ()
-      (let ((sp_1202 (peg-ds:lit1 ctx pos #\: ":" "':'")))
-      (if sp_1202
-          (let ((sv_1203 (parse-ctx-res-val ctx)))
-            (let ((sp_1204 (c99ds-ws ctx env sp_1202)))
-                (if sp_1204
-                    (let ((sv_1205 (parse-ctx-res-val ctx)))
-                      (let ((sp_1206 (let ((opt_1208 (let ((sp_1209 (c99ds-identifier ctx env sp_1204)))
-                                      (if sp_1209
-                                          (let ((sv_1210 (parse-ctx-res-val ctx)))
-                                            (let ((sp_1211 (c99ds-ws ctx env sp_1209)))
-                                                (if sp_1211
-                                                    (let ((sv_1212 (parse-ctx-res-val ctx)))
-                                                      (let ((sp_1213 (let rloop_1215 ((rcur_1216 sp_1211) (racc_1217 '()))
-                                                                (let ((rnext_1218 (let ((sp_1219 (peg-ds:lit1 ctx rcur_1216 #\, "," "','")))
-                                                                      (if sp_1219
-                                                                          (let ((sv_1220 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1221 (c99ds-ws ctx env sp_1219)))
-                                                                                (if sp_1221
-                                                                                    (let ((sv_1222 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1223 (c99ds-identifier ctx env sp_1221)))
-                                                                                          (if sp_1223
-                                                                                              (let ((sv_1224 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_1225 (c99ds-ws ctx env sp_1223)))
-                                                                                                    (if sp_1225
-                                                                                                        (let ((sv_1226 (parse-ctx-res-val ctx)))
+      (let ((sp_1220 (peg-ds:lit1 ctx pos #\: ":" "':'")))
+      (if sp_1220
+          (let ((sv_1221 (parse-ctx-res-val ctx)))
+            (let ((sp_1222 (c99ds-ws ctx env sp_1220)))
+                (if sp_1222
+                    (let ((sv_1223 (parse-ctx-res-val ctx)))
+                      (let ((sp_1224 (let ((opt_1226 (let ((sp_1227 (c99ds-identifier ctx env sp_1222)))
+                                      (if sp_1227
+                                          (let ((sv_1228 (parse-ctx-res-val ctx)))
+                                            (let ((sp_1229 (c99ds-ws ctx env sp_1227)))
+                                                (if sp_1229
+                                                    (let ((sv_1230 (parse-ctx-res-val ctx)))
+                                                      (let ((sp_1231 (let rloop_1233 ((rcur_1234 sp_1229) (racc_1235 '()))
+                                                                (let ((rnext_1236 (let ((sp_1237 (peg-ds:lit1 ctx rcur_1234 #\, "," "','")))
+                                                                      (if sp_1237
+                                                                          (let ((sv_1238 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1239 (c99ds-ws ctx env sp_1237)))
+                                                                                (if sp_1239
+                                                                                    (let ((sv_1240 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1241 (c99ds-identifier ctx env sp_1239)))
+                                                                                          (if sp_1241
+                                                                                              (let ((sv_1242 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_1243 (c99ds-ws ctx env sp_1241)))
+                                                                                                    (if sp_1243
+                                                                                                        (let ((sv_1244 (parse-ctx-res-val ctx)))
                                                                                                           (begin
-                                                                                                              (parse-ctx-res-val-set! ctx (list sv_1220 sv_1222 sv_1224 sv_1226))
-                                                                                                              sp_1225))
+                                                                                                              (parse-ctx-res-val-set! ctx (list sv_1238 sv_1240 sv_1242 sv_1244))
+                                                                                                              sp_1243))
                                                                                                         #f)))
                                                                                               #f)))
                                                                                     #f)))
                                                                           #f))))
-                                                                  (if (and rnext_1218 (> rnext_1218 rcur_1216))
-                                                                      (rloop_1215 rnext_1218 (cons (parse-ctx-res-val ctx) racc_1217))
-                                                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_1217)) rcur_1216))))))
-                                                          (if sp_1213
-                                                              (let ((sv_1214 (parse-ctx-res-val ctx)))
+                                                                  (if (and rnext_1236 (> rnext_1236 rcur_1234))
+                                                                      (rloop_1233 rnext_1236 (cons (parse-ctx-res-val ctx) racc_1235))
+                                                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_1235)) rcur_1234))))))
+                                                          (if sp_1231
+                                                              (let ((sv_1232 (parse-ctx-res-val ctx)))
                                                                 (begin
-                                                                    (parse-ctx-res-val-set! ctx (list sv_1210 sv_1212 sv_1214))
-                                                                    sp_1213))
+                                                                    (parse-ctx-res-val-set! ctx (list sv_1228 sv_1230 sv_1232))
+                                                                    sp_1231))
                                                               #f)))
                                                     #f)))
                                           #f))))
-                                (if opt_1208
-                                    opt_1208
-                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1204)))))
-                          (if sp_1206
-                              (let ((sv_1207 (parse-ctx-res-val ctx)))
+                                (if opt_1226
+                                    opt_1226
+                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1222)))))
+                          (if sp_1224
+                              (let ((sv_1225 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1203 sv_1205 sv_1207))
-                                    sp_1206))
+                                    (parse-ctx-res-val-set! ctx (list sv_1221 sv_1223 sv_1225))
+                                    sp_1224))
                               #f)))
                     #f)))
           #f)))))
@@ -3277,79 +3301,79 @@
 (define (c99ds-asm_stmt ctx env pos)
   (peg-ds:rule-memo ctx 'asm_stmt pos
     (lambda ()
-      (let ((rdec_1267 (let ((sp_1227 (or
+      (let ((rdec_1285 (let ((sp_1245 (or
             (peg-ds:lit ctx pos "__asm__" 7 #\_ "'__asm__'")
             (peg-ds:lit ctx pos "__asm" 5 #\_ "'__asm'")
             (peg-ds:lit ctx pos "asm" 3 #\a "'asm'"))))
-      (if sp_1227
-          (let ((sv_1228 (parse-ctx-res-val ctx)))
-            (let ((sp_1229 (let ((serr_1231 (parse-ctx-suppress-err? ctx)))
+      (if sp_1245
+          (let ((sv_1246 (parse-ctx-res-val ctx)))
+            (let ((sp_1247 (let ((serr_1249 (parse-ctx-suppress-err? ctx)))
                       (parse-ctx-suppress-err?-set! ctx #t)
-                      (let ((pred_1232 (c99ds-ident_cont ctx env sp_1227)))
-                        (parse-ctx-suppress-err?-set! ctx serr_1231)
-                        (if pred_1232
+                      (let ((pred_1250 (c99ds-ident_cont ctx env sp_1245)))
+                        (parse-ctx-suppress-err?-set! ctx serr_1249)
+                        (if pred_1250
                             #f
-                            (begin (parse-ctx-res-val-set! ctx #t) sp_1227))))))
-                (if sp_1229
-                    (let ((sv_1230 (parse-ctx-res-val ctx)))
-                      (let ((sp_1233 (c99ds-ws ctx env sp_1229)))
-                          (if sp_1233
-                              (let ((sv_1234 (parse-ctx-res-val ctx)))
-                                (let ((sp_1235 (let rloop_1237 ((rcur_1238 sp_1233) (racc_1239 '()))
-                                          (let ((rnext_1240 (c99ds-asm_qual ctx env rcur_1238)))
-                                            (if (and rnext_1240 (> rnext_1240 rcur_1238))
-                                                (rloop_1237 rnext_1240 (cons (parse-ctx-res-val ctx) racc_1239))
-                                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1239)) rcur_1238))))))
-                                    (if sp_1235
-                                        (let ((sv_1236 (parse-ctx-res-val ctx)))
-                                          (let ((sp_1241 (peg-ds:lit1 ctx sp_1235 #\( "(" "'('")))
-                                              (if sp_1241
-                                                  (let ((sv_1242 (parse-ctx-res-val ctx)))
-                                                    (let ((sp_1243 (c99ds-ws ctx env sp_1241)))
-                                                        (if sp_1243
-                                                            (let ((sv_1244 (parse-ctx-res-val ctx)))
-                                                              (let ((sp_1245 (c99ds-asm_template ctx env sp_1243)))
-                                                                  (if sp_1245
-                                                                      (let ((sv_1246 (parse-ctx-res-val ctx)))
-                                                                        (let ((sp_1247 (let ((opt_1249 (c99ds-asm_outputs ctx env sp_1245)))
-                                                                                  (if opt_1249
-                                                                                      opt_1249
-                                                                                      (begin (parse-ctx-res-val-set! ctx #f) sp_1245)))))
-                                                                            (if sp_1247
-                                                                                (let ((sv_1248 (parse-ctx-res-val ctx)))
-                                                                                  (let ((sp_1250 (let ((opt_1252 (c99ds-asm_inputs ctx env sp_1247)))
-                                                                                            (if opt_1252
-                                                                                                opt_1252
-                                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_1247)))))
-                                                                                      (if sp_1250
-                                                                                          (let ((sv_1251 (parse-ctx-res-val ctx)))
-                                                                                            (let ((sp_1253 (let ((opt_1255 (c99ds-asm_clobbers ctx env sp_1250)))
-                                                                                                      (if opt_1255
-                                                                                                          opt_1255
-                                                                                                          (begin (parse-ctx-res-val-set! ctx #f) sp_1250)))))
-                                                                                                (if sp_1253
-                                                                                                    (let ((sv_1254 (parse-ctx-res-val ctx)))
-                                                                                                      (let ((sp_1256 (let ((opt_1258 (c99ds-asm_goto_labels ctx env sp_1253)))
-                                                                                                                (if opt_1258
-                                                                                                                    opt_1258
-                                                                                                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1253)))))
-                                                                                                          (if sp_1256
-                                                                                                              (let ((sv_1257 (parse-ctx-res-val ctx)))
-                                                                                                                (let ((sp_1259 (peg-ds:lit1 ctx sp_1256 #\) ")" "')'")))
-                                                                                                                    (if sp_1259
-                                                                                                                        (let ((sv_1260 (parse-ctx-res-val ctx)))
-                                                                                                                          (let ((sp_1261 (c99ds-ws ctx env sp_1259)))
-                                                                                                                              (if sp_1261
-                                                                                                                                  (let ((sv_1262 (parse-ctx-res-val ctx)))
-                                                                                                                                    (let ((sp_1263 (peg-ds:lit1 ctx sp_1261 #\; ";" "';'")))
-                                                                                                                                        (if sp_1263
-                                                                                                                                            (let ((sv_1264 (parse-ctx-res-val ctx)))
-                                                                                                                                              (let ((sp_1265 (c99ds-ws ctx env sp_1263)))
-                                                                                                                                                  (if sp_1265
-                                                                                                                                                      (let ((sv_1266 (parse-ctx-res-val ctx)))
+                            (begin (parse-ctx-res-val-set! ctx #t) sp_1245))))))
+                (if sp_1247
+                    (let ((sv_1248 (parse-ctx-res-val ctx)))
+                      (let ((sp_1251 (c99ds-ws ctx env sp_1247)))
+                          (if sp_1251
+                              (let ((sv_1252 (parse-ctx-res-val ctx)))
+                                (let ((sp_1253 (let rloop_1255 ((rcur_1256 sp_1251) (racc_1257 '()))
+                                          (let ((rnext_1258 (c99ds-asm_qual ctx env rcur_1256)))
+                                            (if (and rnext_1258 (> rnext_1258 rcur_1256))
+                                                (rloop_1255 rnext_1258 (cons (parse-ctx-res-val ctx) racc_1257))
+                                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1257)) rcur_1256))))))
+                                    (if sp_1253
+                                        (let ((sv_1254 (parse-ctx-res-val ctx)))
+                                          (let ((sp_1259 (peg-ds:lit1 ctx sp_1253 #\( "(" "'('")))
+                                              (if sp_1259
+                                                  (let ((sv_1260 (parse-ctx-res-val ctx)))
+                                                    (let ((sp_1261 (c99ds-ws ctx env sp_1259)))
+                                                        (if sp_1261
+                                                            (let ((sv_1262 (parse-ctx-res-val ctx)))
+                                                              (let ((sp_1263 (c99ds-asm_template ctx env sp_1261)))
+                                                                  (if sp_1263
+                                                                      (let ((sv_1264 (parse-ctx-res-val ctx)))
+                                                                        (let ((sp_1265 (let ((opt_1267 (c99ds-asm_outputs ctx env sp_1263)))
+                                                                                  (if opt_1267
+                                                                                      opt_1267
+                                                                                      (begin (parse-ctx-res-val-set! ctx #f) sp_1263)))))
+                                                                            (if sp_1265
+                                                                                (let ((sv_1266 (parse-ctx-res-val ctx)))
+                                                                                  (let ((sp_1268 (let ((opt_1270 (c99ds-asm_inputs ctx env sp_1265)))
+                                                                                            (if opt_1270
+                                                                                                opt_1270
+                                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_1265)))))
+                                                                                      (if sp_1268
+                                                                                          (let ((sv_1269 (parse-ctx-res-val ctx)))
+                                                                                            (let ((sp_1271 (let ((opt_1273 (c99ds-asm_clobbers ctx env sp_1268)))
+                                                                                                      (if opt_1273
+                                                                                                          opt_1273
+                                                                                                          (begin (parse-ctx-res-val-set! ctx #f) sp_1268)))))
+                                                                                                (if sp_1271
+                                                                                                    (let ((sv_1272 (parse-ctx-res-val ctx)))
+                                                                                                      (let ((sp_1274 (let ((opt_1276 (c99ds-asm_goto_labels ctx env sp_1271)))
+                                                                                                                (if opt_1276
+                                                                                                                    opt_1276
+                                                                                                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1271)))))
+                                                                                                          (if sp_1274
+                                                                                                              (let ((sv_1275 (parse-ctx-res-val ctx)))
+                                                                                                                (let ((sp_1277 (peg-ds:lit1 ctx sp_1274 #\) ")" "')'")))
+                                                                                                                    (if sp_1277
+                                                                                                                        (let ((sv_1278 (parse-ctx-res-val ctx)))
+                                                                                                                          (let ((sp_1279 (c99ds-ws ctx env sp_1277)))
+                                                                                                                              (if sp_1279
+                                                                                                                                  (let ((sv_1280 (parse-ctx-res-val ctx)))
+                                                                                                                                    (let ((sp_1281 (peg-ds:lit1 ctx sp_1279 #\; ";" "';'")))
+                                                                                                                                        (if sp_1281
+                                                                                                                                            (let ((sv_1282 (parse-ctx-res-val ctx)))
+                                                                                                                                              (let ((sp_1283 (c99ds-ws ctx env sp_1281)))
+                                                                                                                                                  (if sp_1283
+                                                                                                                                                      (let ((sv_1284 (parse-ctx-res-val ctx)))
                                                                                                                                                         (begin
-                                                                                                                                                            (parse-ctx-res-val-set! ctx (list sv_1228 sv_1230 sv_1234 sv_1236 sv_1242 sv_1244 sv_1246 sv_1248 sv_1251 sv_1254 sv_1257 sv_1260 sv_1262 sv_1264 sv_1266))
-                                                                                                                                                            sp_1265))
+                                                                                                                                                            (parse-ctx-res-val-set! ctx (list sv_1246 sv_1248 sv_1252 sv_1254 sv_1260 sv_1262 sv_1264 sv_1266 sv_1269 sv_1272 sv_1275 sv_1278 sv_1280 sv_1282 sv_1284))
+                                                                                                                                                            sp_1283))
                                                                                                                                                       #f)))
                                                                                                                                             #f)))
                                                                                                                                   #f)))
@@ -3365,231 +3389,231 @@
                               #f)))
                     #f)))
           #f))))
-      (if rdec_1267
-          (c99ds-decorate-rule 'asm_stmt ctx env pos rdec_1267 (parse-ctx-res-val ctx))
+      (if rdec_1285
+          (c99ds-decorate-rule 'asm_stmt ctx env pos rdec_1285 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: asm_template [memo]
 (define (c99ds-asm_template ctx env pos)
   (peg-ds:rule-memo ctx 'asm_template pos
     (lambda ()
-      (let ((rdec_1282 (let ((rp1_1272 (let ((sp_1274 (c99ds-string_literal ctx env pos)))
-            (if sp_1274
-                (let ((sv_1275 (parse-ctx-res-val ctx)))
-                  (let ((sp_1276 (c99ds-ws ctx env sp_1274)))
-                      (if sp_1276
-                          (let ((sv_1277 (parse-ctx-res-val ctx)))
+      (let ((rdec_1300 (let ((rp1_1290 (let ((sp_1292 (c99ds-string_literal ctx env pos)))
+            (if sp_1292
+                (let ((sv_1293 (parse-ctx-res-val ctx)))
+                  (let ((sp_1294 (c99ds-ws ctx env sp_1292)))
+                      (if sp_1294
+                          (let ((sv_1295 (parse-ctx-res-val ctx)))
                             (begin
-                                (parse-ctx-res-val-set! ctx (list sv_1275 sv_1277))
-                                sp_1276))
+                                (parse-ctx-res-val-set! ctx (list sv_1293 sv_1295))
+                                sp_1294))
                           #f)))
                 #f))))
-      (if rp1_1272
-          (let ((rv1_1273 (parse-ctx-res-val ctx)))
-            (if (<= rp1_1272 pos)
-                (begin (parse-ctx-res-val-set! ctx (list rv1_1273)) rp1_1272)
-                (let rloop_1268 ((rcur_1269 rp1_1272) (racc_1270 (list rv1_1273)))
-                  (let ((rnext_1271 (let ((sp_1278 (c99ds-string_literal ctx env rcur_1269)))
-                    (if sp_1278
-                        (let ((sv_1279 (parse-ctx-res-val ctx)))
-                          (let ((sp_1280 (c99ds-ws ctx env sp_1278)))
-                              (if sp_1280
-                                  (let ((sv_1281 (parse-ctx-res-val ctx)))
+      (if rp1_1290
+          (let ((rv1_1291 (parse-ctx-res-val ctx)))
+            (if (<= rp1_1290 pos)
+                (begin (parse-ctx-res-val-set! ctx (list rv1_1291)) rp1_1290)
+                (let rloop_1286 ((rcur_1287 rp1_1290) (racc_1288 (list rv1_1291)))
+                  (let ((rnext_1289 (let ((sp_1296 (c99ds-string_literal ctx env rcur_1287)))
+                    (if sp_1296
+                        (let ((sv_1297 (parse-ctx-res-val ctx)))
+                          (let ((sp_1298 (c99ds-ws ctx env sp_1296)))
+                              (if sp_1298
+                                  (let ((sv_1299 (parse-ctx-res-val ctx)))
                                     (begin
-                                        (parse-ctx-res-val-set! ctx (list sv_1279 sv_1281))
-                                        sp_1280))
+                                        (parse-ctx-res-val-set! ctx (list sv_1297 sv_1299))
+                                        sp_1298))
                                   #f)))
                         #f))))
-                    (if (and rnext_1271 (> rnext_1271 rcur_1269))
-                        (rloop_1268 rnext_1271 (cons (parse-ctx-res-val ctx) racc_1270))
-                        (begin (parse-ctx-res-val-set! ctx (reverse racc_1270)) rcur_1269))))))
+                    (if (and rnext_1289 (> rnext_1289 rcur_1287))
+                        (rloop_1286 rnext_1289 (cons (parse-ctx-res-val ctx) racc_1288))
+                        (begin (parse-ctx-res-val-set! ctx (reverse racc_1288)) rcur_1287))))))
           #f))))
-      (if rdec_1282
-          (c99ds-decorate-rule 'asm_template ctx env pos rdec_1282 (parse-ctx-res-val ctx))
+      (if rdec_1300
+          (c99ds-decorate-rule 'asm_template ctx env pos rdec_1300 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: asm_outputs [memo]
 (define (c99ds-asm_outputs ctx env pos)
   (peg-ds:rule-memo ctx 'asm_outputs pos
     (lambda ()
-      (let ((rdec_1290 (let ((sp_1283 (peg-ds:lit1 ctx pos #\: ":" "':'")))
-      (if sp_1283
-          (let ((sv_1284 (parse-ctx-res-val ctx)))
-            (let ((sp_1285 (c99ds-ws ctx env sp_1283)))
-                (if sp_1285
-                    (let ((sv_1286 (parse-ctx-res-val ctx)))
-                      (let ((sp_1287 (let ((opt_1289 (c99ds-asm_operand_list ctx env sp_1285)))
-                                (if opt_1289
-                                    opt_1289
-                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1285)))))
-                          (if sp_1287
-                              (let ((sv_1288 (parse-ctx-res-val ctx)))
+      (let ((rdec_1308 (let ((sp_1301 (peg-ds:lit1 ctx pos #\: ":" "':'")))
+      (if sp_1301
+          (let ((sv_1302 (parse-ctx-res-val ctx)))
+            (let ((sp_1303 (c99ds-ws ctx env sp_1301)))
+                (if sp_1303
+                    (let ((sv_1304 (parse-ctx-res-val ctx)))
+                      (let ((sp_1305 (let ((opt_1307 (c99ds-asm_operand_list ctx env sp_1303)))
+                                (if opt_1307
+                                    opt_1307
+                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1303)))))
+                          (if sp_1305
+                              (let ((sv_1306 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1284 sv_1286 sv_1288))
-                                    sp_1287))
+                                    (parse-ctx-res-val-set! ctx (list sv_1302 sv_1304 sv_1306))
+                                    sp_1305))
                               #f)))
                     #f)))
           #f))))
-      (if rdec_1290
-          (c99ds-decorate-rule 'asm_outputs ctx env pos rdec_1290 (parse-ctx-res-val ctx))
+      (if rdec_1308
+          (c99ds-decorate-rule 'asm_outputs ctx env pos rdec_1308 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: asm_inputs [memo]
 (define (c99ds-asm_inputs ctx env pos)
   (peg-ds:rule-memo ctx 'asm_inputs pos
     (lambda ()
-      (let ((rdec_1298 (let ((sp_1291 (peg-ds:lit1 ctx pos #\: ":" "':'")))
-      (if sp_1291
-          (let ((sv_1292 (parse-ctx-res-val ctx)))
-            (let ((sp_1293 (c99ds-ws ctx env sp_1291)))
-                (if sp_1293
-                    (let ((sv_1294 (parse-ctx-res-val ctx)))
-                      (let ((sp_1295 (let ((opt_1297 (c99ds-asm_operand_list ctx env sp_1293)))
-                                (if opt_1297
-                                    opt_1297
-                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1293)))))
-                          (if sp_1295
-                              (let ((sv_1296 (parse-ctx-res-val ctx)))
+      (let ((rdec_1316 (let ((sp_1309 (peg-ds:lit1 ctx pos #\: ":" "':'")))
+      (if sp_1309
+          (let ((sv_1310 (parse-ctx-res-val ctx)))
+            (let ((sp_1311 (c99ds-ws ctx env sp_1309)))
+                (if sp_1311
+                    (let ((sv_1312 (parse-ctx-res-val ctx)))
+                      (let ((sp_1313 (let ((opt_1315 (c99ds-asm_operand_list ctx env sp_1311)))
+                                (if opt_1315
+                                    opt_1315
+                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1311)))))
+                          (if sp_1313
+                              (let ((sv_1314 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1292 sv_1294 sv_1296))
-                                    sp_1295))
+                                    (parse-ctx-res-val-set! ctx (list sv_1310 sv_1312 sv_1314))
+                                    sp_1313))
                               #f)))
                     #f)))
           #f))))
-      (if rdec_1298
-          (c99ds-decorate-rule 'asm_inputs ctx env pos rdec_1298 (parse-ctx-res-val ctx))
+      (if rdec_1316
+          (c99ds-decorate-rule 'asm_inputs ctx env pos rdec_1316 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: asm_clobbers [memo]
 (define (c99ds-asm_clobbers ctx env pos)
   (peg-ds:rule-memo ctx 'asm_clobbers pos
     (lambda ()
-      (let ((rdec_1306 (let ((sp_1299 (peg-ds:lit1 ctx pos #\: ":" "':'")))
-      (if sp_1299
-          (let ((sv_1300 (parse-ctx-res-val ctx)))
-            (let ((sp_1301 (c99ds-ws ctx env sp_1299)))
-                (if sp_1301
-                    (let ((sv_1302 (parse-ctx-res-val ctx)))
-                      (let ((sp_1303 (let ((opt_1305 (c99ds-asm_clobber_list ctx env sp_1301)))
-                                (if opt_1305
-                                    opt_1305
-                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1301)))))
-                          (if sp_1303
-                              (let ((sv_1304 (parse-ctx-res-val ctx)))
+      (let ((rdec_1324 (let ((sp_1317 (peg-ds:lit1 ctx pos #\: ":" "':'")))
+      (if sp_1317
+          (let ((sv_1318 (parse-ctx-res-val ctx)))
+            (let ((sp_1319 (c99ds-ws ctx env sp_1317)))
+                (if sp_1319
+                    (let ((sv_1320 (parse-ctx-res-val ctx)))
+                      (let ((sp_1321 (let ((opt_1323 (c99ds-asm_clobber_list ctx env sp_1319)))
+                                (if opt_1323
+                                    opt_1323
+                                    (begin (parse-ctx-res-val-set! ctx #f) sp_1319)))))
+                          (if sp_1321
+                              (let ((sv_1322 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1300 sv_1302 sv_1304))
-                                    sp_1303))
+                                    (parse-ctx-res-val-set! ctx (list sv_1318 sv_1320 sv_1322))
+                                    sp_1321))
                               #f)))
                     #f)))
           #f))))
-      (if rdec_1306
-          (c99ds-decorate-rule 'asm_clobbers ctx env pos rdec_1306 (parse-ctx-res-val ctx))
+      (if rdec_1324
+          (c99ds-decorate-rule 'asm_clobbers ctx env pos rdec_1324 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: asm_operand_list [memo]
 (define (c99ds-asm_operand_list ctx env pos)
   (peg-ds:rule-memo ctx 'asm_operand_list pos
     (lambda ()
-      (let ((rdec_1323 (let ((sp_1307 (let ((np_1309 (c99ds-asm_operand ctx env pos)))
-            (if np_1309
+      (let ((rdec_1341 (let ((sp_1325 (let ((np_1327 (c99ds-asm_operand ctx env pos)))
+            (if np_1327
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
-                  np_1309)
+                  np_1327)
                 #f))))
-      (if sp_1307
-          (let ((sv_1308 (parse-ctx-res-val ctx)))
-            (let ((sp_1310 (let ((np_1312 (let rloop_1313 ((rcur_1314 sp_1307) (racc_1315 '()))
-                            (let ((rnext_1316 (let ((sp_1317 (peg-ds:lit1 ctx rcur_1314 #\, "," "','")))
-                                  (if sp_1317
-                                      (let ((sv_1318 (parse-ctx-res-val ctx)))
-                                        (let ((sp_1319 (c99ds-ws ctx env sp_1317)))
-                                            (if sp_1319
-                                                (let ((sv_1320 (parse-ctx-res-val ctx)))
-                                                  (let ((sp_1321 (c99ds-asm_operand ctx env sp_1319)))
-                                                      (if sp_1321
-                                                          (let ((sv_1322 (parse-ctx-res-val ctx)))
+      (if sp_1325
+          (let ((sv_1326 (parse-ctx-res-val ctx)))
+            (let ((sp_1328 (let ((np_1330 (let rloop_1331 ((rcur_1332 sp_1325) (racc_1333 '()))
+                            (let ((rnext_1334 (let ((sp_1335 (peg-ds:lit1 ctx rcur_1332 #\, "," "','")))
+                                  (if sp_1335
+                                      (let ((sv_1336 (parse-ctx-res-val ctx)))
+                                        (let ((sp_1337 (c99ds-ws ctx env sp_1335)))
+                                            (if sp_1337
+                                                (let ((sv_1338 (parse-ctx-res-val ctx)))
+                                                  (let ((sp_1339 (c99ds-asm_operand ctx env sp_1337)))
+                                                      (if sp_1339
+                                                          (let ((sv_1340 (parse-ctx-res-val ctx)))
                                                             (begin
-                                                                (parse-ctx-res-val-set! ctx (list sv_1318 sv_1320 sv_1322))
-                                                                sp_1321))
+                                                                (parse-ctx-res-val-set! ctx (list sv_1336 sv_1338 sv_1340))
+                                                                sp_1339))
                                                           #f)))
                                                 #f)))
                                       #f))))
-                              (if (and rnext_1316 (> rnext_1316 rcur_1314))
-                                  (rloop_1313 rnext_1316 (cons (parse-ctx-res-val ctx) racc_1315))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1315)) rcur_1314))))))
-                      (if np_1312
+                              (if (and rnext_1334 (> rnext_1334 rcur_1332))
+                                  (rloop_1331 rnext_1334 (cons (parse-ctx-res-val ctx) racc_1333))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1333)) rcur_1332))))))
+                      (if np_1330
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
-                            np_1312)
+                            np_1330)
                           #f))))
-                (if sp_1310
-                    (let ((sv_1311 (parse-ctx-res-val ctx)))
+                (if sp_1328
+                    (let ((sv_1329 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_1308 sv_1311))
-                          sp_1310))
+                          (parse-ctx-res-val-set! ctx (list sv_1326 sv_1329))
+                          sp_1328))
                     #f)))
           #f))))
-      (if rdec_1323
-          (c99ds-decorate-rule 'asm_operand_list ctx env pos rdec_1323 (parse-ctx-res-val ctx))
+      (if rdec_1341
+          (c99ds-decorate-rule 'asm_operand_list ctx env pos rdec_1341 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: asm_operand [memo]
 (define (c99ds-asm_operand ctx env pos)
   (peg-ds:rule-memo ctx 'asm_operand pos
     (lambda ()
-      (let ((rdec_1351 (let ((sp_1324 (let ((opt_1326 (let ((sp_1327 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
-                  (if sp_1327
-                      (let ((sv_1328 (parse-ctx-res-val ctx)))
-                        (let ((sp_1329 (c99ds-ws ctx env sp_1327)))
-                            (if sp_1329
-                                (let ((sv_1330 (parse-ctx-res-val ctx)))
-                                  (let ((sp_1331 (c99ds-identifier ctx env sp_1329)))
-                                      (if sp_1331
-                                          (let ((sv_1332 (parse-ctx-res-val ctx)))
-                                            (let ((sp_1333 (c99ds-ws ctx env sp_1331)))
-                                                (if sp_1333
-                                                    (let ((sv_1334 (parse-ctx-res-val ctx)))
-                                                      (let ((sp_1335 (peg-ds:lit1 ctx sp_1333 #\] "]" "']'")))
-                                                          (if sp_1335
-                                                              (let ((sv_1336 (parse-ctx-res-val ctx)))
-                                                                (let ((sp_1337 (c99ds-ws ctx env sp_1335)))
-                                                                    (if sp_1337
-                                                                        (let ((sv_1338 (parse-ctx-res-val ctx)))
+      (let ((rdec_1369 (let ((sp_1342 (let ((opt_1344 (let ((sp_1345 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
+                  (if sp_1345
+                      (let ((sv_1346 (parse-ctx-res-val ctx)))
+                        (let ((sp_1347 (c99ds-ws ctx env sp_1345)))
+                            (if sp_1347
+                                (let ((sv_1348 (parse-ctx-res-val ctx)))
+                                  (let ((sp_1349 (c99ds-identifier ctx env sp_1347)))
+                                      (if sp_1349
+                                          (let ((sv_1350 (parse-ctx-res-val ctx)))
+                                            (let ((sp_1351 (c99ds-ws ctx env sp_1349)))
+                                                (if sp_1351
+                                                    (let ((sv_1352 (parse-ctx-res-val ctx)))
+                                                      (let ((sp_1353 (peg-ds:lit1 ctx sp_1351 #\] "]" "']'")))
+                                                          (if sp_1353
+                                                              (let ((sv_1354 (parse-ctx-res-val ctx)))
+                                                                (let ((sp_1355 (c99ds-ws ctx env sp_1353)))
+                                                                    (if sp_1355
+                                                                        (let ((sv_1356 (parse-ctx-res-val ctx)))
                                                                           (begin
-                                                                              (parse-ctx-res-val-set! ctx (list sv_1328 sv_1330 sv_1332 sv_1334 sv_1336 sv_1338))
-                                                                              sp_1337))
+                                                                              (parse-ctx-res-val-set! ctx (list sv_1346 sv_1348 sv_1350 sv_1352 sv_1354 sv_1356))
+                                                                              sp_1355))
                                                                         #f)))
                                                               #f)))
                                                     #f)))
                                           #f)))
                                 #f)))
                       #f))))
-            (if opt_1326
-                opt_1326
+            (if opt_1344
+                opt_1344
                 (begin (parse-ctx-res-val-set! ctx #f) pos)))))
-      (if sp_1324
-          (let ((sv_1325 (parse-ctx-res-val ctx)))
-            (let ((sp_1339 (c99ds-asm_template ctx env sp_1324)))
-                (if sp_1339
-                    (let ((sv_1340 (parse-ctx-res-val ctx)))
-                      (let ((sp_1341 (peg-ds:lit1 ctx sp_1339 #\( "(" "'('")))
-                          (if sp_1341
-                              (let ((sv_1342 (parse-ctx-res-val ctx)))
-                                (let ((sp_1343 (c99ds-ws ctx env sp_1341)))
-                                    (if sp_1343
-                                        (let ((sv_1344 (parse-ctx-res-val ctx)))
-                                          (let ((sp_1345 (c99ds-expr ctx env sp_1343)))
-                                              (if sp_1345
-                                                  (let ((sv_1346 (parse-ctx-res-val ctx)))
-                                                    (let ((sp_1347 (peg-ds:lit1 ctx sp_1345 #\) ")" "')'")))
-                                                        (if sp_1347
-                                                            (let ((sv_1348 (parse-ctx-res-val ctx)))
-                                                              (let ((sp_1349 (c99ds-ws ctx env sp_1347)))
-                                                                  (if sp_1349
-                                                                      (let ((sv_1350 (parse-ctx-res-val ctx)))
+      (if sp_1342
+          (let ((sv_1343 (parse-ctx-res-val ctx)))
+            (let ((sp_1357 (c99ds-asm_template ctx env sp_1342)))
+                (if sp_1357
+                    (let ((sv_1358 (parse-ctx-res-val ctx)))
+                      (let ((sp_1359 (peg-ds:lit1 ctx sp_1357 #\( "(" "'('")))
+                          (if sp_1359
+                              (let ((sv_1360 (parse-ctx-res-val ctx)))
+                                (let ((sp_1361 (c99ds-ws ctx env sp_1359)))
+                                    (if sp_1361
+                                        (let ((sv_1362 (parse-ctx-res-val ctx)))
+                                          (let ((sp_1363 (c99ds-expr ctx env sp_1361)))
+                                              (if sp_1363
+                                                  (let ((sv_1364 (parse-ctx-res-val ctx)))
+                                                    (let ((sp_1365 (peg-ds:lit1 ctx sp_1363 #\) ")" "')'")))
+                                                        (if sp_1365
+                                                            (let ((sv_1366 (parse-ctx-res-val ctx)))
+                                                              (let ((sp_1367 (c99ds-ws ctx env sp_1365)))
+                                                                  (if sp_1367
+                                                                      (let ((sv_1368 (parse-ctx-res-val ctx)))
                                                                         (begin
-                                                                            (parse-ctx-res-val-set! ctx (list sv_1325 sv_1340 sv_1342 sv_1344 sv_1346 sv_1348 sv_1350))
-                                                                            sp_1349))
+                                                                            (parse-ctx-res-val-set! ctx (list sv_1343 sv_1358 sv_1360 sv_1362 sv_1364 sv_1366 sv_1368))
+                                                                            sp_1367))
                                                                       #f)))
                                                             #f)))
                                                   #f)))
@@ -3597,92 +3621,92 @@
                               #f)))
                     #f)))
           #f))))
-      (if rdec_1351
-          (c99ds-decorate-rule 'asm_operand ctx env pos rdec_1351 (parse-ctx-res-val ctx))
+      (if rdec_1369
+          (c99ds-decorate-rule 'asm_operand ctx env pos rdec_1369 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: asm_clobber_list [memo]
 (define (c99ds-asm_clobber_list ctx env pos)
   (peg-ds:rule-memo ctx 'asm_clobber_list pos
     (lambda ()
-      (let ((rdec_1368 (let ((sp_1352 (let ((np_1354 (c99ds-asm_template ctx env pos)))
-            (if np_1354
+      (let ((rdec_1386 (let ((sp_1370 (let ((np_1372 (c99ds-asm_template ctx env pos)))
+            (if np_1372
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
-                  np_1354)
+                  np_1372)
                 #f))))
-      (if sp_1352
-          (let ((sv_1353 (parse-ctx-res-val ctx)))
-            (let ((sp_1355 (let ((np_1357 (let rloop_1358 ((rcur_1359 sp_1352) (racc_1360 '()))
-                            (let ((rnext_1361 (let ((sp_1362 (peg-ds:lit1 ctx rcur_1359 #\, "," "','")))
-                                  (if sp_1362
-                                      (let ((sv_1363 (parse-ctx-res-val ctx)))
-                                        (let ((sp_1364 (c99ds-ws ctx env sp_1362)))
-                                            (if sp_1364
-                                                (let ((sv_1365 (parse-ctx-res-val ctx)))
-                                                  (let ((sp_1366 (c99ds-asm_template ctx env sp_1364)))
-                                                      (if sp_1366
-                                                          (let ((sv_1367 (parse-ctx-res-val ctx)))
+      (if sp_1370
+          (let ((sv_1371 (parse-ctx-res-val ctx)))
+            (let ((sp_1373 (let ((np_1375 (let rloop_1376 ((rcur_1377 sp_1370) (racc_1378 '()))
+                            (let ((rnext_1379 (let ((sp_1380 (peg-ds:lit1 ctx rcur_1377 #\, "," "','")))
+                                  (if sp_1380
+                                      (let ((sv_1381 (parse-ctx-res-val ctx)))
+                                        (let ((sp_1382 (c99ds-ws ctx env sp_1380)))
+                                            (if sp_1382
+                                                (let ((sv_1383 (parse-ctx-res-val ctx)))
+                                                  (let ((sp_1384 (c99ds-asm_template ctx env sp_1382)))
+                                                      (if sp_1384
+                                                          (let ((sv_1385 (parse-ctx-res-val ctx)))
                                                             (begin
-                                                                (parse-ctx-res-val-set! ctx (list sv_1363 sv_1365 sv_1367))
-                                                                sp_1366))
+                                                                (parse-ctx-res-val-set! ctx (list sv_1381 sv_1383 sv_1385))
+                                                                sp_1384))
                                                           #f)))
                                                 #f)))
                                       #f))))
-                              (if (and rnext_1361 (> rnext_1361 rcur_1359))
-                                  (rloop_1358 rnext_1361 (cons (parse-ctx-res-val ctx) racc_1360))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1360)) rcur_1359))))))
-                      (if np_1357
+                              (if (and rnext_1379 (> rnext_1379 rcur_1377))
+                                  (rloop_1376 rnext_1379 (cons (parse-ctx-res-val ctx) racc_1378))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1378)) rcur_1377))))))
+                      (if np_1375
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
-                            np_1357)
+                            np_1375)
                           #f))))
-                (if sp_1355
-                    (let ((sv_1356 (parse-ctx-res-val ctx)))
+                (if sp_1373
+                    (let ((sv_1374 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_1353 sv_1356))
-                          sp_1355))
+                          (parse-ctx-res-val-set! ctx (list sv_1371 sv_1374))
+                          sp_1373))
                     #f)))
           #f))))
-      (if rdec_1368
-          (c99ds-decorate-rule 'asm_clobber_list ctx env pos rdec_1368 (parse-ctx-res-val ctx))
+      (if rdec_1386
+          (c99ds-decorate-rule 'asm_clobber_list ctx env pos rdec_1386 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: labeled_stmt [memo]
 (define (c99ds-labeled_stmt ctx env pos)
   (peg-ds:rule-memo ctx 'labeled_stmt pos
     (lambda ()
-      (let ((rdec_1409 (or
-      (let ((sp_1369 (peg-ds:lit ctx pos "case" 4 #\c "'case'")))
-          (if sp_1369
-              (let ((sv_1370 (parse-ctx-res-val ctx)))
-                (let ((sp_1371 (let ((serr_1373 (parse-ctx-suppress-err? ctx)))
+      (let ((rdec_1427 (or
+      (let ((sp_1387 (peg-ds:lit ctx pos "case" 4 #\c "'case'")))
+          (if sp_1387
+              (let ((sv_1388 (parse-ctx-res-val ctx)))
+                (let ((sp_1389 (let ((serr_1391 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1374 (c99ds-ident_cont ctx env sp_1369)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1373)
-                            (if pred_1374
+                          (let ((pred_1392 (c99ds-ident_cont ctx env sp_1387)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1391)
+                            (if pred_1392
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1369))))))
-                    (if sp_1371
-                        (let ((sv_1372 (parse-ctx-res-val ctx)))
-                          (let ((sp_1375 (c99ds-ws ctx env sp_1371)))
-                              (if sp_1375
-                                  (let ((sv_1376 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1377 (c99ds-constant_expr ctx env sp_1375)))
-                                        (if sp_1377
-                                            (let ((sv_1378 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1379 (peg-ds:lit1 ctx sp_1377 #\: ":" "':'")))
-                                                  (if sp_1379
-                                                      (let ((sv_1380 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1381 (c99ds-ws ctx env sp_1379)))
-                                                            (if sp_1381
-                                                                (let ((sv_1382 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1383 (c99ds-stmt ctx env sp_1381)))
-                                                                      (if sp_1383
-                                                                          (let ((sv_1384 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1387))))))
+                    (if sp_1389
+                        (let ((sv_1390 (parse-ctx-res-val ctx)))
+                          (let ((sp_1393 (c99ds-ws ctx env sp_1389)))
+                              (if sp_1393
+                                  (let ((sv_1394 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1395 (c99ds-constant_expr ctx env sp_1393)))
+                                        (if sp_1395
+                                            (let ((sv_1396 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1397 (peg-ds:lit1 ctx sp_1395 #\: ":" "':'")))
+                                                  (if sp_1397
+                                                      (let ((sv_1398 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1399 (c99ds-ws ctx env sp_1397)))
+                                                            (if sp_1399
+                                                                (let ((sv_1400 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1401 (c99ds-stmt ctx env sp_1399)))
+                                                                      (if sp_1401
+                                                                          (let ((sv_1402 (parse-ctx-res-val ctx)))
                                                                             (begin
-                                                                                (parse-ctx-res-val-set! ctx (list sv_1370 sv_1372 sv_1376 sv_1378 sv_1380 sv_1382 sv_1384))
-                                                                                sp_1383))
+                                                                                (parse-ctx-res-val-set! ctx (list sv_1388 sv_1390 sv_1394 sv_1396 sv_1398 sv_1400 sv_1402))
+                                                                                sp_1401))
                                                                           #f)))
                                                                 #f)))
                                                       #f)))
@@ -3690,64 +3714,64 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1385 (peg-ds:lit ctx pos "default" 7 #\d "'default'")))
-          (if sp_1385
-              (let ((sv_1386 (parse-ctx-res-val ctx)))
-                (let ((sp_1387 (let ((serr_1389 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1403 (peg-ds:lit ctx pos "default" 7 #\d "'default'")))
+          (if sp_1403
+              (let ((sv_1404 (parse-ctx-res-val ctx)))
+                (let ((sp_1405 (let ((serr_1407 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1390 (c99ds-ident_cont ctx env sp_1385)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1389)
-                            (if pred_1390
+                          (let ((pred_1408 (c99ds-ident_cont ctx env sp_1403)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1407)
+                            (if pred_1408
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1385))))))
-                    (if sp_1387
-                        (let ((sv_1388 (parse-ctx-res-val ctx)))
-                          (let ((sp_1391 (c99ds-ws ctx env sp_1387)))
-                              (if sp_1391
-                                  (let ((sv_1392 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1393 (peg-ds:lit1 ctx sp_1391 #\: ":" "':'")))
-                                        (if sp_1393
-                                            (let ((sv_1394 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1395 (c99ds-ws ctx env sp_1393)))
-                                                  (if sp_1395
-                                                      (let ((sv_1396 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1397 (c99ds-stmt ctx env sp_1395)))
-                                                            (if sp_1397
-                                                                (let ((sv_1398 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1403))))))
+                    (if sp_1405
+                        (let ((sv_1406 (parse-ctx-res-val ctx)))
+                          (let ((sp_1409 (c99ds-ws ctx env sp_1405)))
+                              (if sp_1409
+                                  (let ((sv_1410 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1411 (peg-ds:lit1 ctx sp_1409 #\: ":" "':'")))
+                                        (if sp_1411
+                                            (let ((sv_1412 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1413 (c99ds-ws ctx env sp_1411)))
+                                                  (if sp_1413
+                                                      (let ((sv_1414 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1415 (c99ds-stmt ctx env sp_1413)))
+                                                            (if sp_1415
+                                                                (let ((sv_1416 (parse-ctx-res-val ctx)))
                                                                   (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_1386 sv_1388 sv_1392 sv_1394 sv_1396 sv_1398))
-                                                                      sp_1397))
+                                                                      (parse-ctx-res-val-set! ctx (list sv_1404 sv_1406 sv_1410 sv_1412 sv_1414 sv_1416))
+                                                                      sp_1415))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1399 (c99ds-identifier ctx env pos)))
-          (if sp_1399
-              (let ((sv_1400 (parse-ctx-res-val ctx)))
-                (let ((sp_1401 (c99ds-ws ctx env sp_1399)))
-                    (if sp_1401
-                        (let ((sv_1402 (parse-ctx-res-val ctx)))
-                          (let ((sp_1403 (peg-ds:lit1 ctx sp_1401 #\: ":" "':'")))
-                              (if sp_1403
-                                  (let ((sv_1404 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1405 (c99ds-ws ctx env sp_1403)))
-                                        (if sp_1405
-                                            (let ((sv_1406 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1407 (c99ds-stmt ctx env sp_1405)))
-                                                  (if sp_1407
-                                                      (let ((sv_1408 (parse-ctx-res-val ctx)))
+      (let ((sp_1417 (c99ds-identifier ctx env pos)))
+          (if sp_1417
+              (let ((sv_1418 (parse-ctx-res-val ctx)))
+                (let ((sp_1419 (c99ds-ws ctx env sp_1417)))
+                    (if sp_1419
+                        (let ((sv_1420 (parse-ctx-res-val ctx)))
+                          (let ((sp_1421 (peg-ds:lit1 ctx sp_1419 #\: ":" "':'")))
+                              (if sp_1421
+                                  (let ((sv_1422 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1423 (c99ds-ws ctx env sp_1421)))
+                                        (if sp_1423
+                                            (let ((sv_1424 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1425 (c99ds-stmt ctx env sp_1423)))
+                                                  (if sp_1425
+                                                      (let ((sv_1426 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_1400 sv_1402 sv_1404 sv_1406 sv_1408))
-                                                            sp_1407))
+                                                            (parse-ctx-res-val-set! ctx (list sv_1418 sv_1420 sv_1422 sv_1424 sv_1426))
+                                                            sp_1425))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_1409
-          (c99ds-decorate-rule 'labeled_stmt ctx env pos rdec_1409 (parse-ctx-res-val ctx))
+      (if rdec_1427
+          (c99ds-decorate-rule 'labeled_stmt ctx env pos rdec_1427 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: compound_stmt [bare]
@@ -3770,73 +3794,73 @@
 (define (c99ds-selection_stmt ctx env pos)
   (peg-ds:rule-memo ctx 'selection_stmt pos
     (lambda ()
-      (let ((rdec_1463 (or
-      (let ((sp_1410 (peg-ds:lit ctx pos "if" 2 #\i "'if'")))
-          (if sp_1410
-              (let ((sv_1411 (parse-ctx-res-val ctx)))
-                (let ((sp_1412 (let ((serr_1414 (parse-ctx-suppress-err? ctx)))
+      (let ((rdec_1481 (or
+      (let ((sp_1428 (peg-ds:lit ctx pos "if" 2 #\i "'if'")))
+          (if sp_1428
+              (let ((sv_1429 (parse-ctx-res-val ctx)))
+                (let ((sp_1430 (let ((serr_1432 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1415 (c99ds-ident_cont ctx env sp_1410)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1414)
-                            (if pred_1415
+                          (let ((pred_1433 (c99ds-ident_cont ctx env sp_1428)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1432)
+                            (if pred_1433
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1410))))))
-                    (if sp_1412
-                        (let ((sv_1413 (parse-ctx-res-val ctx)))
-                          (let ((sp_1416 (c99ds-ws ctx env sp_1412)))
-                              (if sp_1416
-                                  (let ((sv_1417 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1418 (peg-ds:lit1 ctx sp_1416 #\( "(" "'('")))
-                                        (if sp_1418
-                                            (let ((sv_1419 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1420 (c99ds-ws ctx env sp_1418)))
-                                                  (if sp_1420
-                                                      (let ((sv_1421 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1422 (c99ds-expr ctx env sp_1420)))
-                                                            (if sp_1422
-                                                                (let ((sv_1423 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1424 (peg-ds:lit1 ctx sp_1422 #\) ")" "')'")))
-                                                                      (if sp_1424
-                                                                          (let ((sv_1425 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1426 (c99ds-ws ctx env sp_1424)))
-                                                                                (if sp_1426
-                                                                                    (let ((sv_1427 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1428 (c99ds-stmt ctx env sp_1426)))
-                                                                                          (if sp_1428
-                                                                                              (let ((sv_1429 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_1430 (let ((opt_1432 (let ((sp_1433 (peg-ds:lit ctx sp_1428 "else" 4 #\e "'else'")))
-                                                                                                                (if sp_1433
-                                                                                                                    (let ((sv_1434 (parse-ctx-res-val ctx)))
-                                                                                                                      (let ((sp_1435 (let ((serr_1437 (parse-ctx-suppress-err? ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1428))))))
+                    (if sp_1430
+                        (let ((sv_1431 (parse-ctx-res-val ctx)))
+                          (let ((sp_1434 (c99ds-ws ctx env sp_1430)))
+                              (if sp_1434
+                                  (let ((sv_1435 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1436 (peg-ds:lit1 ctx sp_1434 #\( "(" "'('")))
+                                        (if sp_1436
+                                            (let ((sv_1437 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1438 (c99ds-ws ctx env sp_1436)))
+                                                  (if sp_1438
+                                                      (let ((sv_1439 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1440 (c99ds-expr ctx env sp_1438)))
+                                                            (if sp_1440
+                                                                (let ((sv_1441 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1442 (peg-ds:lit1 ctx sp_1440 #\) ")" "')'")))
+                                                                      (if sp_1442
+                                                                          (let ((sv_1443 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1444 (c99ds-ws ctx env sp_1442)))
+                                                                                (if sp_1444
+                                                                                    (let ((sv_1445 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1446 (c99ds-stmt ctx env sp_1444)))
+                                                                                          (if sp_1446
+                                                                                              (let ((sv_1447 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_1448 (let ((opt_1450 (let ((sp_1451 (peg-ds:lit ctx sp_1446 "else" 4 #\e "'else'")))
+                                                                                                                (if sp_1451
+                                                                                                                    (let ((sv_1452 (parse-ctx-res-val ctx)))
+                                                                                                                      (let ((sp_1453 (let ((serr_1455 (parse-ctx-suppress-err? ctx)))
                                                                                                                                 (parse-ctx-suppress-err?-set! ctx #t)
-                                                                                                                                (let ((pred_1438 (c99ds-ident_cont ctx env sp_1433)))
-                                                                                                                                  (parse-ctx-suppress-err?-set! ctx serr_1437)
-                                                                                                                                  (if pred_1438
+                                                                                                                                (let ((pred_1456 (c99ds-ident_cont ctx env sp_1451)))
+                                                                                                                                  (parse-ctx-suppress-err?-set! ctx serr_1455)
+                                                                                                                                  (if pred_1456
                                                                                                                                       #f
-                                                                                                                                      (begin (parse-ctx-res-val-set! ctx #t) sp_1433))))))
-                                                                                                                          (if sp_1435
-                                                                                                                              (let ((sv_1436 (parse-ctx-res-val ctx)))
-                                                                                                                                (let ((sp_1439 (c99ds-ws ctx env sp_1435)))
-                                                                                                                                    (if sp_1439
-                                                                                                                                        (let ((sv_1440 (parse-ctx-res-val ctx)))
-                                                                                                                                          (let ((sp_1441 (c99ds-stmt ctx env sp_1439)))
-                                                                                                                                              (if sp_1441
-                                                                                                                                                  (let ((sv_1442 (parse-ctx-res-val ctx)))
+                                                                                                                                      (begin (parse-ctx-res-val-set! ctx #t) sp_1451))))))
+                                                                                                                          (if sp_1453
+                                                                                                                              (let ((sv_1454 (parse-ctx-res-val ctx)))
+                                                                                                                                (let ((sp_1457 (c99ds-ws ctx env sp_1453)))
+                                                                                                                                    (if sp_1457
+                                                                                                                                        (let ((sv_1458 (parse-ctx-res-val ctx)))
+                                                                                                                                          (let ((sp_1459 (c99ds-stmt ctx env sp_1457)))
+                                                                                                                                              (if sp_1459
+                                                                                                                                                  (let ((sv_1460 (parse-ctx-res-val ctx)))
                                                                                                                                                     (begin
-                                                                                                                                                        (parse-ctx-res-val-set! ctx (list sv_1434 sv_1436 sv_1440 sv_1442))
-                                                                                                                                                        sp_1441))
+                                                                                                                                                        (parse-ctx-res-val-set! ctx (list sv_1452 sv_1454 sv_1458 sv_1460))
+                                                                                                                                                        sp_1459))
                                                                                                                                                   #f)))
                                                                                                                                         #f)))
                                                                                                                               #f)))
                                                                                                                     #f))))
-                                                                                                          (if opt_1432
-                                                                                                              opt_1432
-                                                                                                              (begin (parse-ctx-res-val-set! ctx #f) sp_1428)))))
-                                                                                                    (if sp_1430
-                                                                                                        (let ((sv_1431 (parse-ctx-res-val ctx)))
+                                                                                                          (if opt_1450
+                                                                                                              opt_1450
+                                                                                                              (begin (parse-ctx-res-val-set! ctx #f) sp_1446)))))
+                                                                                                    (if sp_1448
+                                                                                                        (let ((sv_1449 (parse-ctx-res-val ctx)))
                                                                                                           (begin
-                                                                                                              (parse-ctx-res-val-set! ctx (list sv_1411 sv_1413 sv_1417 sv_1419 sv_1421 sv_1423 sv_1425 sv_1427 sv_1429 sv_1431))
-                                                                                                              sp_1430))
+                                                                                                              (parse-ctx-res-val-set! ctx (list sv_1429 sv_1431 sv_1435 sv_1437 sv_1439 sv_1441 sv_1443 sv_1445 sv_1447 sv_1449))
+                                                                                                              sp_1448))
                                                                                                         #f)))
                                                                                               #f)))
                                                                                     #f)))
@@ -3847,42 +3871,42 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1443 (peg-ds:lit ctx pos "switch" 6 #\s "'switch'")))
-          (if sp_1443
-              (let ((sv_1444 (parse-ctx-res-val ctx)))
-                (let ((sp_1445 (let ((serr_1447 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1461 (peg-ds:lit ctx pos "switch" 6 #\s "'switch'")))
+          (if sp_1461
+              (let ((sv_1462 (parse-ctx-res-val ctx)))
+                (let ((sp_1463 (let ((serr_1465 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1448 (c99ds-ident_cont ctx env sp_1443)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1447)
-                            (if pred_1448
+                          (let ((pred_1466 (c99ds-ident_cont ctx env sp_1461)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1465)
+                            (if pred_1466
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1443))))))
-                    (if sp_1445
-                        (let ((sv_1446 (parse-ctx-res-val ctx)))
-                          (let ((sp_1449 (c99ds-ws ctx env sp_1445)))
-                              (if sp_1449
-                                  (let ((sv_1450 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1451 (peg-ds:lit1 ctx sp_1449 #\( "(" "'('")))
-                                        (if sp_1451
-                                            (let ((sv_1452 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1453 (c99ds-ws ctx env sp_1451)))
-                                                  (if sp_1453
-                                                      (let ((sv_1454 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1455 (c99ds-expr ctx env sp_1453)))
-                                                            (if sp_1455
-                                                                (let ((sv_1456 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1457 (peg-ds:lit1 ctx sp_1455 #\) ")" "')'")))
-                                                                      (if sp_1457
-                                                                          (let ((sv_1458 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1459 (c99ds-ws ctx env sp_1457)))
-                                                                                (if sp_1459
-                                                                                    (let ((sv_1460 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1461 (c99ds-stmt ctx env sp_1459)))
-                                                                                          (if sp_1461
-                                                                                              (let ((sv_1462 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1461))))))
+                    (if sp_1463
+                        (let ((sv_1464 (parse-ctx-res-val ctx)))
+                          (let ((sp_1467 (c99ds-ws ctx env sp_1463)))
+                              (if sp_1467
+                                  (let ((sv_1468 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1469 (peg-ds:lit1 ctx sp_1467 #\( "(" "'('")))
+                                        (if sp_1469
+                                            (let ((sv_1470 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1471 (c99ds-ws ctx env sp_1469)))
+                                                  (if sp_1471
+                                                      (let ((sv_1472 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1473 (c99ds-expr ctx env sp_1471)))
+                                                            (if sp_1473
+                                                                (let ((sv_1474 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1475 (peg-ds:lit1 ctx sp_1473 #\) ")" "')'")))
+                                                                      (if sp_1475
+                                                                          (let ((sv_1476 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1477 (c99ds-ws ctx env sp_1475)))
+                                                                                (if sp_1477
+                                                                                    (let ((sv_1478 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1479 (c99ds-stmt ctx env sp_1477)))
+                                                                                          (if sp_1479
+                                                                                              (let ((sv_1480 (parse-ctx-res-val ctx)))
                                                                                                 (begin
-                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1444 sv_1446 sv_1450 sv_1452 sv_1454 sv_1456 sv_1458 sv_1460 sv_1462))
-                                                                                                    sp_1461))
+                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1462 sv_1464 sv_1468 sv_1470 sv_1472 sv_1474 sv_1476 sv_1478 sv_1480))
+                                                                                                    sp_1479))
                                                                                               #f)))
                                                                                     #f)))
                                                                           #f)))
@@ -3892,51 +3916,51 @@
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_1463
-          (c99ds-decorate-rule 'selection_stmt ctx env pos rdec_1463 (parse-ctx-res-val ctx))
+      (if rdec_1481
+          (c99ds-decorate-rule 'selection_stmt ctx env pos rdec_1481 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: iteration_stmt [memo]
 (define (c99ds-iteration_stmt ctx env pos)
   (peg-ds:rule-memo ctx 'iteration_stmt pos
     (lambda ()
-      (let ((rdec_1553 (or
-      (let ((sp_1464 (peg-ds:lit ctx pos "while" 5 #\w "'while'")))
-          (if sp_1464
-              (let ((sv_1465 (parse-ctx-res-val ctx)))
-                (let ((sp_1466 (let ((serr_1468 (parse-ctx-suppress-err? ctx)))
+      (let ((rdec_1571 (or
+      (let ((sp_1482 (peg-ds:lit ctx pos "while" 5 #\w "'while'")))
+          (if sp_1482
+              (let ((sv_1483 (parse-ctx-res-val ctx)))
+                (let ((sp_1484 (let ((serr_1486 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1469 (c99ds-ident_cont ctx env sp_1464)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1468)
-                            (if pred_1469
+                          (let ((pred_1487 (c99ds-ident_cont ctx env sp_1482)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1486)
+                            (if pred_1487
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1464))))))
-                    (if sp_1466
-                        (let ((sv_1467 (parse-ctx-res-val ctx)))
-                          (let ((sp_1470 (c99ds-ws ctx env sp_1466)))
-                              (if sp_1470
-                                  (let ((sv_1471 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1472 (peg-ds:lit1 ctx sp_1470 #\( "(" "'('")))
-                                        (if sp_1472
-                                            (let ((sv_1473 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1474 (c99ds-ws ctx env sp_1472)))
-                                                  (if sp_1474
-                                                      (let ((sv_1475 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1476 (c99ds-expr ctx env sp_1474)))
-                                                            (if sp_1476
-                                                                (let ((sv_1477 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1478 (peg-ds:lit1 ctx sp_1476 #\) ")" "')'")))
-                                                                      (if sp_1478
-                                                                          (let ((sv_1479 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1480 (c99ds-ws ctx env sp_1478)))
-                                                                                (if sp_1480
-                                                                                    (let ((sv_1481 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1482 (c99ds-stmt ctx env sp_1480)))
-                                                                                          (if sp_1482
-                                                                                              (let ((sv_1483 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1482))))))
+                    (if sp_1484
+                        (let ((sv_1485 (parse-ctx-res-val ctx)))
+                          (let ((sp_1488 (c99ds-ws ctx env sp_1484)))
+                              (if sp_1488
+                                  (let ((sv_1489 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1490 (peg-ds:lit1 ctx sp_1488 #\( "(" "'('")))
+                                        (if sp_1490
+                                            (let ((sv_1491 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1492 (c99ds-ws ctx env sp_1490)))
+                                                  (if sp_1492
+                                                      (let ((sv_1493 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1494 (c99ds-expr ctx env sp_1492)))
+                                                            (if sp_1494
+                                                                (let ((sv_1495 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1496 (peg-ds:lit1 ctx sp_1494 #\) ")" "')'")))
+                                                                      (if sp_1496
+                                                                          (let ((sv_1497 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1498 (c99ds-ws ctx env sp_1496)))
+                                                                                (if sp_1498
+                                                                                    (let ((sv_1499 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1500 (c99ds-stmt ctx env sp_1498)))
+                                                                                          (if sp_1500
+                                                                                              (let ((sv_1501 (parse-ctx-res-val ctx)))
                                                                                                 (begin
-                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1465 sv_1467 sv_1471 sv_1473 sv_1475 sv_1477 sv_1479 sv_1481 sv_1483))
-                                                                                                    sp_1482))
+                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1483 sv_1485 sv_1489 sv_1491 sv_1493 sv_1495 sv_1497 sv_1499 sv_1501))
+                                                                                                    sp_1500))
                                                                                               #f)))
                                                                                     #f)))
                                                                           #f)))
@@ -3946,63 +3970,63 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1484 (peg-ds:lit ctx pos "do" 2 #\d "'do'")))
-          (if sp_1484
-              (let ((sv_1485 (parse-ctx-res-val ctx)))
-                (let ((sp_1486 (let ((serr_1488 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1502 (peg-ds:lit ctx pos "do" 2 #\d "'do'")))
+          (if sp_1502
+              (let ((sv_1503 (parse-ctx-res-val ctx)))
+                (let ((sp_1504 (let ((serr_1506 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1489 (c99ds-ident_cont ctx env sp_1484)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1488)
-                            (if pred_1489
+                          (let ((pred_1507 (c99ds-ident_cont ctx env sp_1502)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1506)
+                            (if pred_1507
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1484))))))
-                    (if sp_1486
-                        (let ((sv_1487 (parse-ctx-res-val ctx)))
-                          (let ((sp_1490 (c99ds-ws ctx env sp_1486)))
-                              (if sp_1490
-                                  (let ((sv_1491 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1492 (c99ds-stmt ctx env sp_1490)))
-                                        (if sp_1492
-                                            (let ((sv_1493 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1494 (peg-ds:lit ctx sp_1492 "while" 5 #\w "'while'")))
-                                                  (if sp_1494
-                                                      (let ((sv_1495 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1496 (let ((serr_1498 (parse-ctx-suppress-err? ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1502))))))
+                    (if sp_1504
+                        (let ((sv_1505 (parse-ctx-res-val ctx)))
+                          (let ((sp_1508 (c99ds-ws ctx env sp_1504)))
+                              (if sp_1508
+                                  (let ((sv_1509 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1510 (c99ds-stmt ctx env sp_1508)))
+                                        (if sp_1510
+                                            (let ((sv_1511 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1512 (peg-ds:lit ctx sp_1510 "while" 5 #\w "'while'")))
+                                                  (if sp_1512
+                                                      (let ((sv_1513 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1514 (let ((serr_1516 (parse-ctx-suppress-err? ctx)))
                                                                   (parse-ctx-suppress-err?-set! ctx #t)
-                                                                  (let ((pred_1499 (c99ds-ident_cont ctx env sp_1494)))
-                                                                    (parse-ctx-suppress-err?-set! ctx serr_1498)
-                                                                    (if pred_1499
+                                                                  (let ((pred_1517 (c99ds-ident_cont ctx env sp_1512)))
+                                                                    (parse-ctx-suppress-err?-set! ctx serr_1516)
+                                                                    (if pred_1517
                                                                         #f
-                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_1494))))))
-                                                            (if sp_1496
-                                                                (let ((sv_1497 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1500 (c99ds-ws ctx env sp_1496)))
-                                                                      (if sp_1500
-                                                                          (let ((sv_1501 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1502 (peg-ds:lit1 ctx sp_1500 #\( "(" "'('")))
-                                                                                (if sp_1502
-                                                                                    (let ((sv_1503 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1504 (c99ds-ws ctx env sp_1502)))
-                                                                                          (if sp_1504
-                                                                                              (let ((sv_1505 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_1506 (c99ds-expr ctx env sp_1504)))
-                                                                                                    (if sp_1506
-                                                                                                        (let ((sv_1507 (parse-ctx-res-val ctx)))
-                                                                                                          (let ((sp_1508 (peg-ds:lit1 ctx sp_1506 #\) ")" "')'")))
-                                                                                                              (if sp_1508
-                                                                                                                  (let ((sv_1509 (parse-ctx-res-val ctx)))
-                                                                                                                    (let ((sp_1510 (c99ds-ws ctx env sp_1508)))
-                                                                                                                        (if sp_1510
-                                                                                                                            (let ((sv_1511 (parse-ctx-res-val ctx)))
-                                                                                                                              (let ((sp_1512 (peg-ds:lit1 ctx sp_1510 #\; ";" "';'")))
-                                                                                                                                  (if sp_1512
-                                                                                                                                      (let ((sv_1513 (parse-ctx-res-val ctx)))
-                                                                                                                                        (let ((sp_1514 (c99ds-ws ctx env sp_1512)))
-                                                                                                                                            (if sp_1514
-                                                                                                                                                (let ((sv_1515 (parse-ctx-res-val ctx)))
+                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_1512))))))
+                                                            (if sp_1514
+                                                                (let ((sv_1515 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1518 (c99ds-ws ctx env sp_1514)))
+                                                                      (if sp_1518
+                                                                          (let ((sv_1519 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1520 (peg-ds:lit1 ctx sp_1518 #\( "(" "'('")))
+                                                                                (if sp_1520
+                                                                                    (let ((sv_1521 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1522 (c99ds-ws ctx env sp_1520)))
+                                                                                          (if sp_1522
+                                                                                              (let ((sv_1523 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_1524 (c99ds-expr ctx env sp_1522)))
+                                                                                                    (if sp_1524
+                                                                                                        (let ((sv_1525 (parse-ctx-res-val ctx)))
+                                                                                                          (let ((sp_1526 (peg-ds:lit1 ctx sp_1524 #\) ")" "')'")))
+                                                                                                              (if sp_1526
+                                                                                                                  (let ((sv_1527 (parse-ctx-res-val ctx)))
+                                                                                                                    (let ((sp_1528 (c99ds-ws ctx env sp_1526)))
+                                                                                                                        (if sp_1528
+                                                                                                                            (let ((sv_1529 (parse-ctx-res-val ctx)))
+                                                                                                                              (let ((sp_1530 (peg-ds:lit1 ctx sp_1528 #\; ";" "';'")))
+                                                                                                                                  (if sp_1530
+                                                                                                                                      (let ((sv_1531 (parse-ctx-res-val ctx)))
+                                                                                                                                        (let ((sp_1532 (c99ds-ws ctx env sp_1530)))
+                                                                                                                                            (if sp_1532
+                                                                                                                                                (let ((sv_1533 (parse-ctx-res-val ctx)))
                                                                                                                                                   (begin
-                                                                                                                                                      (parse-ctx-res-val-set! ctx (list sv_1485 sv_1487 sv_1491 sv_1493 sv_1495 sv_1497 sv_1501 sv_1503 sv_1505 sv_1507 sv_1509 sv_1511 sv_1513 sv_1515))
-                                                                                                                                                      sp_1514))
+                                                                                                                                                      (parse-ctx-res-val-set! ctx (list sv_1503 sv_1505 sv_1509 sv_1511 sv_1513 sv_1515 sv_1519 sv_1521 sv_1523 sv_1525 sv_1527 sv_1529 sv_1531 sv_1533))
+                                                                                                                                                      sp_1532))
                                                                                                                                                 #f)))
                                                                                                                                       #f)))
                                                                                                                             #f)))
@@ -4017,79 +4041,79 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1516 (peg-ds:lit ctx pos "for" 3 #\f "'for'")))
-          (if sp_1516
-              (let ((sv_1517 (parse-ctx-res-val ctx)))
-                (let ((sp_1518 (let ((serr_1520 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1534 (peg-ds:lit ctx pos "for" 3 #\f "'for'")))
+          (if sp_1534
+              (let ((sv_1535 (parse-ctx-res-val ctx)))
+                (let ((sp_1536 (let ((serr_1538 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1521 (c99ds-ident_cont ctx env sp_1516)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1520)
-                            (if pred_1521
+                          (let ((pred_1539 (c99ds-ident_cont ctx env sp_1534)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1538)
+                            (if pred_1539
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1516))))))
-                    (if sp_1518
-                        (let ((sv_1519 (parse-ctx-res-val ctx)))
-                          (let ((sp_1522 (c99ds-ws ctx env sp_1518)))
-                              (if sp_1522
-                                  (let ((sv_1523 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1524 (peg-ds:lit1 ctx sp_1522 #\( "(" "'('")))
-                                        (if sp_1524
-                                            (let ((sv_1525 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1526 (c99ds-ws ctx env sp_1524)))
-                                                  (if sp_1526
-                                                      (let ((sv_1527 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1528 (or
-                                                                  (c99ds-declaration ctx env sp_1526)
-                                                                  (let ((sp_1530 (let ((opt_1532 (c99ds-expr ctx env sp_1526)))
-                                                                            (if opt_1532
-                                                                                opt_1532
-                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_1526)))))
-                                                                      (if sp_1530
-                                                                          (let ((sv_1531 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1533 (peg-ds:lit1 ctx sp_1530 #\; ";" "';'")))
-                                                                                (if sp_1533
-                                                                                    (let ((sv_1534 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1535 (c99ds-ws ctx env sp_1533)))
-                                                                                          (if sp_1535
-                                                                                              (let ((sv_1536 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1534))))))
+                    (if sp_1536
+                        (let ((sv_1537 (parse-ctx-res-val ctx)))
+                          (let ((sp_1540 (c99ds-ws ctx env sp_1536)))
+                              (if sp_1540
+                                  (let ((sv_1541 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1542 (peg-ds:lit1 ctx sp_1540 #\( "(" "'('")))
+                                        (if sp_1542
+                                            (let ((sv_1543 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1544 (c99ds-ws ctx env sp_1542)))
+                                                  (if sp_1544
+                                                      (let ((sv_1545 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1546 (or
+                                                                  (c99ds-declaration ctx env sp_1544)
+                                                                  (let ((sp_1548 (let ((opt_1550 (c99ds-expr ctx env sp_1544)))
+                                                                            (if opt_1550
+                                                                                opt_1550
+                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_1544)))))
+                                                                      (if sp_1548
+                                                                          (let ((sv_1549 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1551 (peg-ds:lit1 ctx sp_1548 #\; ";" "';'")))
+                                                                                (if sp_1551
+                                                                                    (let ((sv_1552 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1553 (c99ds-ws ctx env sp_1551)))
+                                                                                          (if sp_1553
+                                                                                              (let ((sv_1554 (parse-ctx-res-val ctx)))
                                                                                                 (begin
-                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1531 sv_1534 sv_1536))
-                                                                                                    sp_1535))
+                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1549 sv_1552 sv_1554))
+                                                                                                    sp_1553))
                                                                                               #f)))
                                                                                     #f)))
                                                                           #f)))))
-                                                            (if sp_1528
-                                                                (let ((sv_1529 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1537 (let ((opt_1539 (c99ds-expr ctx env sp_1528)))
-                                                                            (if opt_1539
-                                                                                opt_1539
-                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_1528)))))
-                                                                      (if sp_1537
-                                                                          (let ((sv_1538 (parse-ctx-res-val ctx)))
-                                                                            (let ((sp_1540 (peg-ds:lit1 ctx sp_1537 #\; ";" "';'")))
-                                                                                (if sp_1540
-                                                                                    (let ((sv_1541 (parse-ctx-res-val ctx)))
-                                                                                      (let ((sp_1542 (c99ds-ws ctx env sp_1540)))
-                                                                                          (if sp_1542
-                                                                                              (let ((sv_1543 (parse-ctx-res-val ctx)))
-                                                                                                (let ((sp_1544 (let ((opt_1546 (c99ds-expr ctx env sp_1542)))
-                                                                                                          (if opt_1546
-                                                                                                              opt_1546
-                                                                                                              (begin (parse-ctx-res-val-set! ctx #f) sp_1542)))))
-                                                                                                    (if sp_1544
-                                                                                                        (let ((sv_1545 (parse-ctx-res-val ctx)))
-                                                                                                          (let ((sp_1547 (peg-ds:lit1 ctx sp_1544 #\) ")" "')'")))
-                                                                                                              (if sp_1547
-                                                                                                                  (let ((sv_1548 (parse-ctx-res-val ctx)))
-                                                                                                                    (let ((sp_1549 (c99ds-ws ctx env sp_1547)))
-                                                                                                                        (if sp_1549
-                                                                                                                            (let ((sv_1550 (parse-ctx-res-val ctx)))
-                                                                                                                              (let ((sp_1551 (c99ds-stmt ctx env sp_1549)))
-                                                                                                                                  (if sp_1551
-                                                                                                                                      (let ((sv_1552 (parse-ctx-res-val ctx)))
+                                                            (if sp_1546
+                                                                (let ((sv_1547 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1555 (let ((opt_1557 (c99ds-expr ctx env sp_1546)))
+                                                                            (if opt_1557
+                                                                                opt_1557
+                                                                                (begin (parse-ctx-res-val-set! ctx #f) sp_1546)))))
+                                                                      (if sp_1555
+                                                                          (let ((sv_1556 (parse-ctx-res-val ctx)))
+                                                                            (let ((sp_1558 (peg-ds:lit1 ctx sp_1555 #\; ";" "';'")))
+                                                                                (if sp_1558
+                                                                                    (let ((sv_1559 (parse-ctx-res-val ctx)))
+                                                                                      (let ((sp_1560 (c99ds-ws ctx env sp_1558)))
+                                                                                          (if sp_1560
+                                                                                              (let ((sv_1561 (parse-ctx-res-val ctx)))
+                                                                                                (let ((sp_1562 (let ((opt_1564 (c99ds-expr ctx env sp_1560)))
+                                                                                                          (if opt_1564
+                                                                                                              opt_1564
+                                                                                                              (begin (parse-ctx-res-val-set! ctx #f) sp_1560)))))
+                                                                                                    (if sp_1562
+                                                                                                        (let ((sv_1563 (parse-ctx-res-val ctx)))
+                                                                                                          (let ((sp_1565 (peg-ds:lit1 ctx sp_1562 #\) ")" "')'")))
+                                                                                                              (if sp_1565
+                                                                                                                  (let ((sv_1566 (parse-ctx-res-val ctx)))
+                                                                                                                    (let ((sp_1567 (c99ds-ws ctx env sp_1565)))
+                                                                                                                        (if sp_1567
+                                                                                                                            (let ((sv_1568 (parse-ctx-res-val ctx)))
+                                                                                                                              (let ((sp_1569 (c99ds-stmt ctx env sp_1567)))
+                                                                                                                                  (if sp_1569
+                                                                                                                                      (let ((sv_1570 (parse-ctx-res-val ctx)))
                                                                                                                                         (begin
-                                                                                                                                            (parse-ctx-res-val-set! ctx (list sv_1517 sv_1519 sv_1523 sv_1525 sv_1527 sv_1529 sv_1538 sv_1541 sv_1543 sv_1545 sv_1548 sv_1550 sv_1552))
-                                                                                                                                            sp_1551))
+                                                                                                                                            (parse-ctx-res-val-set! ctx (list sv_1535 sv_1537 sv_1541 sv_1543 sv_1545 sv_1547 sv_1556 sv_1559 sv_1561 sv_1563 sv_1566 sv_1568 sv_1570))
+                                                                                                                                            sp_1569))
                                                                                                                                       #f)))
                                                                                                                             #f)))
                                                                                                                   #f)))
@@ -4103,45 +4127,45 @@
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_1553
-          (c99ds-decorate-rule 'iteration_stmt ctx env pos rdec_1553 (parse-ctx-res-val ctx))
+      (if rdec_1571
+          (c99ds-decorate-rule 'iteration_stmt ctx env pos rdec_1571 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: jump_stmt [memo]
 (define (c99ds-jump_stmt ctx env pos)
   (peg-ds:rule-memo ctx 'jump_stmt pos
     (lambda ()
-      (let ((rdec_1609 (or
-      (let ((sp_1554 (peg-ds:lit ctx pos "goto" 4 #\g "'goto'")))
-          (if sp_1554
-              (let ((sv_1555 (parse-ctx-res-val ctx)))
-                (let ((sp_1556 (let ((serr_1558 (parse-ctx-suppress-err? ctx)))
+      (let ((rdec_1627 (or
+      (let ((sp_1572 (peg-ds:lit ctx pos "goto" 4 #\g "'goto'")))
+          (if sp_1572
+              (let ((sv_1573 (parse-ctx-res-val ctx)))
+                (let ((sp_1574 (let ((serr_1576 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1559 (c99ds-ident_cont ctx env sp_1554)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1558)
-                            (if pred_1559
+                          (let ((pred_1577 (c99ds-ident_cont ctx env sp_1572)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1576)
+                            (if pred_1577
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1554))))))
-                    (if sp_1556
-                        (let ((sv_1557 (parse-ctx-res-val ctx)))
-                          (let ((sp_1560 (c99ds-ws ctx env sp_1556)))
-                              (if sp_1560
-                                  (let ((sv_1561 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1562 (c99ds-identifier ctx env sp_1560)))
-                                        (if sp_1562
-                                            (let ((sv_1563 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1564 (c99ds-ws ctx env sp_1562)))
-                                                  (if sp_1564
-                                                      (let ((sv_1565 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1566 (peg-ds:lit1 ctx sp_1564 #\; ";" "';'")))
-                                                            (if sp_1566
-                                                                (let ((sv_1567 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1568 (c99ds-ws ctx env sp_1566)))
-                                                                      (if sp_1568
-                                                                          (let ((sv_1569 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1572))))))
+                    (if sp_1574
+                        (let ((sv_1575 (parse-ctx-res-val ctx)))
+                          (let ((sp_1578 (c99ds-ws ctx env sp_1574)))
+                              (if sp_1578
+                                  (let ((sv_1579 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1580 (c99ds-identifier ctx env sp_1578)))
+                                        (if sp_1580
+                                            (let ((sv_1581 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1582 (c99ds-ws ctx env sp_1580)))
+                                                  (if sp_1582
+                                                      (let ((sv_1583 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1584 (peg-ds:lit1 ctx sp_1582 #\; ";" "';'")))
+                                                            (if sp_1584
+                                                                (let ((sv_1585 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1586 (c99ds-ws ctx env sp_1584)))
+                                                                      (if sp_1586
+                                                                          (let ((sv_1587 (parse-ctx-res-val ctx)))
                                                                             (begin
-                                                                                (parse-ctx-res-val-set! ctx (list sv_1555 sv_1557 sv_1561 sv_1563 sv_1565 sv_1567 sv_1569))
-                                                                                sp_1568))
+                                                                                (parse-ctx-res-val-set! ctx (list sv_1573 sv_1575 sv_1579 sv_1581 sv_1583 sv_1585 sv_1587))
+                                                                                sp_1586))
                                                                           #f)))
                                                                 #f)))
                                                       #f)))
@@ -4149,102 +4173,102 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1570 (peg-ds:lit ctx pos "continue" 8 #\c "'continue'")))
-          (if sp_1570
-              (let ((sv_1571 (parse-ctx-res-val ctx)))
-                (let ((sp_1572 (let ((serr_1574 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1588 (peg-ds:lit ctx pos "continue" 8 #\c "'continue'")))
+          (if sp_1588
+              (let ((sv_1589 (parse-ctx-res-val ctx)))
+                (let ((sp_1590 (let ((serr_1592 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1575 (c99ds-ident_cont ctx env sp_1570)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1574)
-                            (if pred_1575
+                          (let ((pred_1593 (c99ds-ident_cont ctx env sp_1588)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1592)
+                            (if pred_1593
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1570))))))
-                    (if sp_1572
-                        (let ((sv_1573 (parse-ctx-res-val ctx)))
-                          (let ((sp_1576 (c99ds-ws ctx env sp_1572)))
-                              (if sp_1576
-                                  (let ((sv_1577 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1578 (peg-ds:lit1 ctx sp_1576 #\; ";" "';'")))
-                                        (if sp_1578
-                                            (let ((sv_1579 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1580 (c99ds-ws ctx env sp_1578)))
-                                                  (if sp_1580
-                                                      (let ((sv_1581 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1588))))))
+                    (if sp_1590
+                        (let ((sv_1591 (parse-ctx-res-val ctx)))
+                          (let ((sp_1594 (c99ds-ws ctx env sp_1590)))
+                              (if sp_1594
+                                  (let ((sv_1595 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1596 (peg-ds:lit1 ctx sp_1594 #\; ";" "';'")))
+                                        (if sp_1596
+                                            (let ((sv_1597 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1598 (c99ds-ws ctx env sp_1596)))
+                                                  (if sp_1598
+                                                      (let ((sv_1599 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_1571 sv_1573 sv_1577 sv_1579 sv_1581))
-                                                            sp_1580))
+                                                            (parse-ctx-res-val-set! ctx (list sv_1589 sv_1591 sv_1595 sv_1597 sv_1599))
+                                                            sp_1598))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1582 (peg-ds:lit ctx pos "break" 5 #\b "'break'")))
-          (if sp_1582
-              (let ((sv_1583 (parse-ctx-res-val ctx)))
-                (let ((sp_1584 (let ((serr_1586 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1600 (peg-ds:lit ctx pos "break" 5 #\b "'break'")))
+          (if sp_1600
+              (let ((sv_1601 (parse-ctx-res-val ctx)))
+                (let ((sp_1602 (let ((serr_1604 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1587 (c99ds-ident_cont ctx env sp_1582)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1586)
-                            (if pred_1587
+                          (let ((pred_1605 (c99ds-ident_cont ctx env sp_1600)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1604)
+                            (if pred_1605
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1582))))))
-                    (if sp_1584
-                        (let ((sv_1585 (parse-ctx-res-val ctx)))
-                          (let ((sp_1588 (c99ds-ws ctx env sp_1584)))
-                              (if sp_1588
-                                  (let ((sv_1589 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1590 (peg-ds:lit1 ctx sp_1588 #\; ";" "';'")))
-                                        (if sp_1590
-                                            (let ((sv_1591 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1592 (c99ds-ws ctx env sp_1590)))
-                                                  (if sp_1592
-                                                      (let ((sv_1593 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1600))))))
+                    (if sp_1602
+                        (let ((sv_1603 (parse-ctx-res-val ctx)))
+                          (let ((sp_1606 (c99ds-ws ctx env sp_1602)))
+                              (if sp_1606
+                                  (let ((sv_1607 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1608 (peg-ds:lit1 ctx sp_1606 #\; ";" "';'")))
+                                        (if sp_1608
+                                            (let ((sv_1609 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1610 (c99ds-ws ctx env sp_1608)))
+                                                  (if sp_1610
+                                                      (let ((sv_1611 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_1583 sv_1585 sv_1589 sv_1591 sv_1593))
-                                                            sp_1592))
+                                                            (parse-ctx-res-val-set! ctx (list sv_1601 sv_1603 sv_1607 sv_1609 sv_1611))
+                                                            sp_1610))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1594 (peg-ds:lit ctx pos "return" 6 #\r "'return'")))
-          (if sp_1594
-              (let ((sv_1595 (parse-ctx-res-val ctx)))
-                (let ((sp_1596 (let ((serr_1598 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1612 (peg-ds:lit ctx pos "return" 6 #\r "'return'")))
+          (if sp_1612
+              (let ((sv_1613 (parse-ctx-res-val ctx)))
+                (let ((sp_1614 (let ((serr_1616 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1599 (c99ds-ident_cont ctx env sp_1594)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1598)
-                            (if pred_1599
+                          (let ((pred_1617 (c99ds-ident_cont ctx env sp_1612)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1616)
+                            (if pred_1617
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1594))))))
-                    (if sp_1596
-                        (let ((sv_1597 (parse-ctx-res-val ctx)))
-                          (let ((sp_1600 (c99ds-ws ctx env sp_1596)))
-                              (if sp_1600
-                                  (let ((sv_1601 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1602 (let ((opt_1604 (c99ds-expr ctx env sp_1600)))
-                                              (if opt_1604
-                                                  opt_1604
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1600)))))
-                                        (if sp_1602
-                                            (let ((sv_1603 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1605 (peg-ds:lit1 ctx sp_1602 #\; ";" "';'")))
-                                                  (if sp_1605
-                                                      (let ((sv_1606 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1607 (c99ds-ws ctx env sp_1605)))
-                                                            (if sp_1607
-                                                                (let ((sv_1608 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1612))))))
+                    (if sp_1614
+                        (let ((sv_1615 (parse-ctx-res-val ctx)))
+                          (let ((sp_1618 (c99ds-ws ctx env sp_1614)))
+                              (if sp_1618
+                                  (let ((sv_1619 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1620 (let ((opt_1622 (c99ds-expr ctx env sp_1618)))
+                                              (if opt_1622
+                                                  opt_1622
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1618)))))
+                                        (if sp_1620
+                                            (let ((sv_1621 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1623 (peg-ds:lit1 ctx sp_1620 #\; ";" "';'")))
+                                                  (if sp_1623
+                                                      (let ((sv_1624 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1625 (c99ds-ws ctx env sp_1623)))
+                                                            (if sp_1625
+                                                                (let ((sv_1626 (parse-ctx-res-val ctx)))
                                                                   (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_1595 sv_1597 sv_1601 sv_1603 sv_1606 sv_1608))
-                                                                      sp_1607))
+                                                                      (parse-ctx-res-val-set! ctx (list sv_1613 sv_1615 sv_1619 sv_1621 sv_1624 sv_1626))
+                                                                      sp_1625))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_1609
-          (c99ds-decorate-rule 'jump_stmt ctx env pos rdec_1609 (parse-ctx-res-val ctx))
+      (if rdec_1627
+          (c99ds-decorate-rule 'jump_stmt ctx env pos rdec_1627 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: expr [bare]
@@ -4257,22 +4281,22 @@
 
 ;;; Rule: assignment_operator [bare]
 (define (c99ds-assignment_operator ctx env pos)
-  (let ((rdec_1616 (or
-      (let ((sp_1610 (peg-ds:lit1 ctx pos #\= "=" "'='")))
-          (if sp_1610
-              (let ((sv_1611 (parse-ctx-res-val ctx)))
-                (let ((sp_1612 (let ((serr_1614 (parse-ctx-suppress-err? ctx)))
+  (let ((rdec_1634 (or
+      (let ((sp_1628 (peg-ds:lit1 ctx pos #\= "=" "'='")))
+          (if sp_1628
+              (let ((sv_1629 (parse-ctx-res-val ctx)))
+                (let ((sp_1630 (let ((serr_1632 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1615 (peg-ds:lit1 ctx sp_1610 #\= "=" "'='")))
-                            (parse-ctx-suppress-err?-set! ctx serr_1614)
-                            (if pred_1615
+                          (let ((pred_1633 (peg-ds:lit1 ctx sp_1628 #\= "=" "'='")))
+                            (parse-ctx-suppress-err?-set! ctx serr_1632)
+                            (if pred_1633
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1610))))))
-                    (if sp_1612
-                        (let ((sv_1613 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1628))))))
+                    (if sp_1630
+                        (let ((sv_1631 (parse-ctx-res-val ctx)))
                           (begin
-                              (parse-ctx-res-val-set! ctx (list sv_1611 sv_1613))
-                              sp_1612))
+                              (parse-ctx-res-val-set! ctx (list sv_1629 sv_1631))
+                              sp_1630))
                         #f)))
               #f))
       (peg-ds:lit ctx pos "*=" 2 #\* "'*='")
@@ -4285,8 +4309,8 @@
       (peg-ds:lit ctx pos "&=" 2 #\& "'&='")
       (peg-ds:lit ctx pos "^=" 2 #\^ "'^='")
       (peg-ds:lit ctx pos "|=" 2 #\| "'|='"))))
-      (if rdec_1616
-          (c99ds-decorate-rule 'assignment_operator ctx env pos rdec_1616 (parse-ctx-res-val ctx))
+      (if rdec_1634
+          (c99ds-decorate-rule 'assignment_operator ctx env pos rdec_1634 (parse-ctx-res-val ctx))
           #f)))
 
 ;;; Rule: conditional_expr [bare]
@@ -4349,140 +4373,87 @@
 (define (c99ds-offsetof_member_designator ctx env pos)
   (peg-ds:rule-memo ctx 'offsetof_member_designator pos
     (lambda ()
-      (let ((rdec_1627 (let ((sp_1617 (c99ds-identifier ctx env pos)))
-      (if sp_1617
-          (let ((sv_1618 (parse-ctx-res-val ctx)))
-            (let ((sp_1619 (c99ds-ws ctx env sp_1617)))
-                (if sp_1619
-                    (let ((sv_1620 (parse-ctx-res-val ctx)))
-                      (let ((sp_1621 (let rloop_1623 ((rcur_1624 sp_1619) (racc_1625 '()))
-                                (let ((rnext_1626 (c99ds-offsetof_designator_suffix ctx env rcur_1624)))
-                                  (if (and rnext_1626 (> rnext_1626 rcur_1624))
-                                      (rloop_1623 rnext_1626 (cons (parse-ctx-res-val ctx) racc_1625))
-                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_1625)) rcur_1624))))))
-                          (if sp_1621
-                              (let ((sv_1622 (parse-ctx-res-val ctx)))
+      (let ((rdec_1645 (let ((sp_1635 (c99ds-identifier ctx env pos)))
+      (if sp_1635
+          (let ((sv_1636 (parse-ctx-res-val ctx)))
+            (let ((sp_1637 (c99ds-ws ctx env sp_1635)))
+                (if sp_1637
+                    (let ((sv_1638 (parse-ctx-res-val ctx)))
+                      (let ((sp_1639 (let rloop_1641 ((rcur_1642 sp_1637) (racc_1643 '()))
+                                (let ((rnext_1644 (c99ds-offsetof_designator_suffix ctx env rcur_1642)))
+                                  (if (and rnext_1644 (> rnext_1644 rcur_1642))
+                                      (rloop_1641 rnext_1644 (cons (parse-ctx-res-val ctx) racc_1643))
+                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_1643)) rcur_1642))))))
+                          (if sp_1639
+                              (let ((sv_1640 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1618 sv_1620 sv_1622))
-                                    sp_1621))
+                                    (parse-ctx-res-val-set! ctx (list sv_1636 sv_1638 sv_1640))
+                                    sp_1639))
                               #f)))
                     #f)))
           #f))))
-      (if rdec_1627
-          (c99ds-decorate-rule 'offsetof_member_designator ctx env pos rdec_1627 (parse-ctx-res-val ctx))
+      (if rdec_1645
+          (c99ds-decorate-rule 'offsetof_member_designator ctx env pos rdec_1645 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: offsetof_designator_suffix [bare]
 (define (c99ds-offsetof_designator_suffix ctx env pos)
-  (let ((rdec_1646 (or
-      (let ((sp_1628 (peg-ds:lit1 ctx pos #\. "." "'.'")))
-          (if sp_1628
-              (let ((sv_1629 (parse-ctx-res-val ctx)))
-                (let ((sp_1630 (c99ds-ws ctx env sp_1628)))
-                    (if sp_1630
-                        (let ((sv_1631 (parse-ctx-res-val ctx)))
-                          (let ((sp_1632 (c99ds-identifier ctx env sp_1630)))
-                              (if sp_1632
-                                  (let ((sv_1633 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1634 (c99ds-ws ctx env sp_1632)))
-                                        (if sp_1634
-                                            (let ((sv_1635 (parse-ctx-res-val ctx)))
+  (let ((rdec_1664 (or
+      (let ((sp_1646 (peg-ds:lit1 ctx pos #\. "." "'.'")))
+          (if sp_1646
+              (let ((sv_1647 (parse-ctx-res-val ctx)))
+                (let ((sp_1648 (c99ds-ws ctx env sp_1646)))
+                    (if sp_1648
+                        (let ((sv_1649 (parse-ctx-res-val ctx)))
+                          (let ((sp_1650 (c99ds-identifier ctx env sp_1648)))
+                              (if sp_1650
+                                  (let ((sv_1651 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1652 (c99ds-ws ctx env sp_1650)))
+                                        (if sp_1652
+                                            (let ((sv_1653 (parse-ctx-res-val ctx)))
                                               (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_1629 sv_1631 sv_1633 sv_1635))
-                                                  sp_1634))
+                                                  (parse-ctx-res-val-set! ctx (list sv_1647 sv_1649 sv_1651 sv_1653))
+                                                  sp_1652))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1636 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
-          (if sp_1636
-              (let ((sv_1637 (parse-ctx-res-val ctx)))
-                (let ((sp_1638 (c99ds-ws ctx env sp_1636)))
-                    (if sp_1638
-                        (let ((sv_1639 (parse-ctx-res-val ctx)))
-                          (let ((sp_1640 (c99ds-constant_expr ctx env sp_1638)))
-                              (if sp_1640
-                                  (let ((sv_1641 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1642 (peg-ds:lit1 ctx sp_1640 #\] "]" "']'")))
-                                        (if sp_1642
-                                            (let ((sv_1643 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1644 (c99ds-ws ctx env sp_1642)))
-                                                  (if sp_1644
-                                                      (let ((sv_1645 (parse-ctx-res-val ctx)))
+      (let ((sp_1654 (peg-ds:lit1 ctx pos #\[ "[" "'['")))
+          (if sp_1654
+              (let ((sv_1655 (parse-ctx-res-val ctx)))
+                (let ((sp_1656 (c99ds-ws ctx env sp_1654)))
+                    (if sp_1656
+                        (let ((sv_1657 (parse-ctx-res-val ctx)))
+                          (let ((sp_1658 (c99ds-constant_expr ctx env sp_1656)))
+                              (if sp_1658
+                                  (let ((sv_1659 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1660 (peg-ds:lit1 ctx sp_1658 #\] "]" "']'")))
+                                        (if sp_1660
+                                            (let ((sv_1661 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1662 (c99ds-ws ctx env sp_1660)))
+                                                  (if sp_1662
+                                                      (let ((sv_1663 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_1637 sv_1639 sv_1641 sv_1643 sv_1645))
-                                                            sp_1644))
+                                                            (parse-ctx-res-val-set! ctx (list sv_1655 sv_1657 sv_1659 sv_1661 sv_1663))
+                                                            sp_1662))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_1646
-          (c99ds-decorate-rule 'offsetof_designator_suffix ctx env pos rdec_1646 (parse-ctx-res-val ctx))
+      (if rdec_1664
+          (c99ds-decorate-rule 'offsetof_designator_suffix ctx env pos rdec_1664 (parse-ctx-res-val ctx))
           #f)))
 
 ;;; Rule: unary_operator [bare]
 (define (c99ds-unary_operator ctx env pos)
-  (let ((rdec_1671 (or
-      (let ((sp_1647 (peg-ds:lit1 ctx pos #\& "&" "'&'")))
-          (if sp_1647
-              (let ((sv_1648 (parse-ctx-res-val ctx)))
-                (let ((sp_1649 (let ((serr_1651 (parse-ctx-suppress-err? ctx)))
-                          (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1652 (peg-ds:lit1 ctx sp_1647 #\& "&" "'&'")))
-                            (parse-ctx-suppress-err?-set! ctx serr_1651)
-                            (if pred_1652
-                                #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1647))))))
-                    (if sp_1649
-                        (let ((sv_1650 (parse-ctx-res-val ctx)))
-                          (begin
-                              (parse-ctx-res-val-set! ctx (list sv_1648 sv_1650))
-                              sp_1649))
-                        #f)))
-              #f))
-      (peg-ds:lit1 ctx pos #\* "*" "'*'")
-      (let ((sp_1653 (peg-ds:lit1 ctx pos #\+ "+" "'+'")))
-          (if sp_1653
-              (let ((sv_1654 (parse-ctx-res-val ctx)))
-                (let ((sp_1655 (let ((serr_1657 (parse-ctx-suppress-err? ctx)))
-                          (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1658 (peg-ds:lit1 ctx sp_1653 #\+ "+" "'+'")))
-                            (parse-ctx-suppress-err?-set! ctx serr_1657)
-                            (if pred_1658
-                                #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1653))))))
-                    (if sp_1655
-                        (let ((sv_1656 (parse-ctx-res-val ctx)))
-                          (begin
-                              (parse-ctx-res-val-set! ctx (list sv_1654 sv_1656))
-                              sp_1655))
-                        #f)))
-              #f))
-      (let ((sp_1659 (peg-ds:lit1 ctx pos #\- "-" "'-'")))
-          (if sp_1659
-              (let ((sv_1660 (parse-ctx-res-val ctx)))
-                (let ((sp_1661 (let ((serr_1663 (parse-ctx-suppress-err? ctx)))
-                          (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1664 (peg-ds:lit1 ctx sp_1659 #\- "-" "'-'")))
-                            (parse-ctx-suppress-err?-set! ctx serr_1663)
-                            (if pred_1664
-                                #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1659))))))
-                    (if sp_1661
-                        (let ((sv_1662 (parse-ctx-res-val ctx)))
-                          (begin
-                              (parse-ctx-res-val-set! ctx (list sv_1660 sv_1662))
-                              sp_1661))
-                        #f)))
-              #f))
-      (peg-ds:lit1 ctx pos #\~ "~" "'~'")
-      (let ((sp_1665 (peg-ds:lit1 ctx pos #\! "!" "'!'")))
+  (let ((rdec_1689 (or
+      (let ((sp_1665 (peg-ds:lit1 ctx pos #\& "&" "'&'")))
           (if sp_1665
               (let ((sv_1666 (parse-ctx-res-val ctx)))
                 (let ((sp_1667 (let ((serr_1669 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1670 (peg-ds:lit1 ctx sp_1665 #\= "=" "'='")))
+                          (let ((pred_1670 (peg-ds:lit1 ctx sp_1665 #\& "&" "'&'")))
                             (parse-ctx-suppress-err?-set! ctx serr_1669)
                             (if pred_1670
                                 #f
@@ -4493,9 +4464,62 @@
                               (parse-ctx-res-val-set! ctx (list sv_1666 sv_1668))
                               sp_1667))
                         #f)))
+              #f))
+      (peg-ds:lit1 ctx pos #\* "*" "'*'")
+      (let ((sp_1671 (peg-ds:lit1 ctx pos #\+ "+" "'+'")))
+          (if sp_1671
+              (let ((sv_1672 (parse-ctx-res-val ctx)))
+                (let ((sp_1673 (let ((serr_1675 (parse-ctx-suppress-err? ctx)))
+                          (parse-ctx-suppress-err?-set! ctx #t)
+                          (let ((pred_1676 (peg-ds:lit1 ctx sp_1671 #\+ "+" "'+'")))
+                            (parse-ctx-suppress-err?-set! ctx serr_1675)
+                            (if pred_1676
+                                #f
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1671))))))
+                    (if sp_1673
+                        (let ((sv_1674 (parse-ctx-res-val ctx)))
+                          (begin
+                              (parse-ctx-res-val-set! ctx (list sv_1672 sv_1674))
+                              sp_1673))
+                        #f)))
+              #f))
+      (let ((sp_1677 (peg-ds:lit1 ctx pos #\- "-" "'-'")))
+          (if sp_1677
+              (let ((sv_1678 (parse-ctx-res-val ctx)))
+                (let ((sp_1679 (let ((serr_1681 (parse-ctx-suppress-err? ctx)))
+                          (parse-ctx-suppress-err?-set! ctx #t)
+                          (let ((pred_1682 (peg-ds:lit1 ctx sp_1677 #\- "-" "'-'")))
+                            (parse-ctx-suppress-err?-set! ctx serr_1681)
+                            (if pred_1682
+                                #f
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1677))))))
+                    (if sp_1679
+                        (let ((sv_1680 (parse-ctx-res-val ctx)))
+                          (begin
+                              (parse-ctx-res-val-set! ctx (list sv_1678 sv_1680))
+                              sp_1679))
+                        #f)))
+              #f))
+      (peg-ds:lit1 ctx pos #\~ "~" "'~'")
+      (let ((sp_1683 (peg-ds:lit1 ctx pos #\! "!" "'!'")))
+          (if sp_1683
+              (let ((sv_1684 (parse-ctx-res-val ctx)))
+                (let ((sp_1685 (let ((serr_1687 (parse-ctx-suppress-err? ctx)))
+                          (parse-ctx-suppress-err?-set! ctx #t)
+                          (let ((pred_1688 (peg-ds:lit1 ctx sp_1683 #\= "=" "'='")))
+                            (parse-ctx-suppress-err?-set! ctx serr_1687)
+                            (if pred_1688
+                                #f
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1683))))))
+                    (if sp_1685
+                        (let ((sv_1686 (parse-ctx-res-val ctx)))
+                          (begin
+                              (parse-ctx-res-val-set! ctx (list sv_1684 sv_1686))
+                              sp_1685))
+                        #f)))
               #f)))))
-      (if rdec_1671
-          (c99ds-decorate-rule 'unary_operator ctx env pos rdec_1671 (parse-ctx-res-val ctx))
+      (if rdec_1689
+          (c99ds-decorate-rule 'unary_operator ctx env pos rdec_1689 (parse-ctx-res-val ctx))
           #f)))
 
 ;;; Rule: postfix_expr [bare]
@@ -4510,48 +4534,48 @@
 (define (c99ds-generic_selection ctx env pos)
   (peg-ds:rule-memo ctx 'generic_selection pos
     (lambda ()
-      (let ((rdec_1696 (let ((sp_1672 (peg-ds:lit ctx pos "_Generic" 8 #\_ "'_Generic'")))
-      (if sp_1672
-          (let ((sv_1673 (parse-ctx-res-val ctx)))
-            (let ((sp_1674 (let ((serr_1676 (parse-ctx-suppress-err? ctx)))
+      (let ((rdec_1714 (let ((sp_1690 (peg-ds:lit ctx pos "_Generic" 8 #\_ "'_Generic'")))
+      (if sp_1690
+          (let ((sv_1691 (parse-ctx-res-val ctx)))
+            (let ((sp_1692 (let ((serr_1694 (parse-ctx-suppress-err? ctx)))
                       (parse-ctx-suppress-err?-set! ctx #t)
-                      (let ((pred_1677 (c99ds-ident_cont ctx env sp_1672)))
-                        (parse-ctx-suppress-err?-set! ctx serr_1676)
-                        (if pred_1677
+                      (let ((pred_1695 (c99ds-ident_cont ctx env sp_1690)))
+                        (parse-ctx-suppress-err?-set! ctx serr_1694)
+                        (if pred_1695
                             #f
-                            (begin (parse-ctx-res-val-set! ctx #t) sp_1672))))))
-                (if sp_1674
-                    (let ((sv_1675 (parse-ctx-res-val ctx)))
-                      (let ((sp_1678 (c99ds-ws ctx env sp_1674)))
-                          (if sp_1678
-                              (let ((sv_1679 (parse-ctx-res-val ctx)))
-                                (let ((sp_1680 (peg-ds:lit1 ctx sp_1678 #\( "(" "'('")))
-                                    (if sp_1680
-                                        (let ((sv_1681 (parse-ctx-res-val ctx)))
-                                          (let ((sp_1682 (c99ds-ws ctx env sp_1680)))
-                                              (if sp_1682
-                                                  (let ((sv_1683 (parse-ctx-res-val ctx)))
-                                                    (let ((sp_1684 (c99ds-assignment_expr ctx env sp_1682)))
-                                                        (if sp_1684
-                                                            (let ((sv_1685 (parse-ctx-res-val ctx)))
-                                                              (let ((sp_1686 (peg-ds:lit1 ctx sp_1684 #\, "," "','")))
-                                                                  (if sp_1686
-                                                                      (let ((sv_1687 (parse-ctx-res-val ctx)))
-                                                                        (let ((sp_1688 (c99ds-ws ctx env sp_1686)))
-                                                                            (if sp_1688
-                                                                                (let ((sv_1689 (parse-ctx-res-val ctx)))
-                                                                                  (let ((sp_1690 (c99ds-generic_assoc_list ctx env sp_1688)))
-                                                                                      (if sp_1690
-                                                                                          (let ((sv_1691 (parse-ctx-res-val ctx)))
-                                                                                            (let ((sp_1692 (peg-ds:lit1 ctx sp_1690 #\) ")" "')'")))
-                                                                                                (if sp_1692
-                                                                                                    (let ((sv_1693 (parse-ctx-res-val ctx)))
-                                                                                                      (let ((sp_1694 (c99ds-ws ctx env sp_1692)))
-                                                                                                          (if sp_1694
-                                                                                                              (let ((sv_1695 (parse-ctx-res-val ctx)))
+                            (begin (parse-ctx-res-val-set! ctx #t) sp_1690))))))
+                (if sp_1692
+                    (let ((sv_1693 (parse-ctx-res-val ctx)))
+                      (let ((sp_1696 (c99ds-ws ctx env sp_1692)))
+                          (if sp_1696
+                              (let ((sv_1697 (parse-ctx-res-val ctx)))
+                                (let ((sp_1698 (peg-ds:lit1 ctx sp_1696 #\( "(" "'('")))
+                                    (if sp_1698
+                                        (let ((sv_1699 (parse-ctx-res-val ctx)))
+                                          (let ((sp_1700 (c99ds-ws ctx env sp_1698)))
+                                              (if sp_1700
+                                                  (let ((sv_1701 (parse-ctx-res-val ctx)))
+                                                    (let ((sp_1702 (c99ds-assignment_expr ctx env sp_1700)))
+                                                        (if sp_1702
+                                                            (let ((sv_1703 (parse-ctx-res-val ctx)))
+                                                              (let ((sp_1704 (peg-ds:lit1 ctx sp_1702 #\, "," "','")))
+                                                                  (if sp_1704
+                                                                      (let ((sv_1705 (parse-ctx-res-val ctx)))
+                                                                        (let ((sp_1706 (c99ds-ws ctx env sp_1704)))
+                                                                            (if sp_1706
+                                                                                (let ((sv_1707 (parse-ctx-res-val ctx)))
+                                                                                  (let ((sp_1708 (c99ds-generic_assoc_list ctx env sp_1706)))
+                                                                                      (if sp_1708
+                                                                                          (let ((sv_1709 (parse-ctx-res-val ctx)))
+                                                                                            (let ((sp_1710 (peg-ds:lit1 ctx sp_1708 #\) ")" "')'")))
+                                                                                                (if sp_1710
+                                                                                                    (let ((sv_1711 (parse-ctx-res-val ctx)))
+                                                                                                      (let ((sp_1712 (c99ds-ws ctx env sp_1710)))
+                                                                                                          (if sp_1712
+                                                                                                              (let ((sv_1713 (parse-ctx-res-val ctx)))
                                                                                                                 (begin
-                                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1673 sv_1675 sv_1679 sv_1681 sv_1683 sv_1685 sv_1687 sv_1689 sv_1691 sv_1693 sv_1695))
-                                                                                                                    sp_1694))
+                                                                                                                    (parse-ctx-res-val-set! ctx (list sv_1691 sv_1693 sv_1697 sv_1699 sv_1701 sv_1703 sv_1705 sv_1707 sv_1709 sv_1711 sv_1713))
+                                                                                                                    sp_1712))
                                                                                                               #f)))
                                                                                                     #f)))
                                                                                           #f)))
@@ -4563,116 +4587,116 @@
                               #f)))
                     #f)))
           #f))))
-      (if rdec_1696
-          (c99ds-decorate-rule 'generic_selection ctx env pos rdec_1696 (parse-ctx-res-val ctx))
+      (if rdec_1714
+          (c99ds-decorate-rule 'generic_selection ctx env pos rdec_1714 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: generic_assoc_list [memo]
 (define (c99ds-generic_assoc_list ctx env pos)
   (peg-ds:rule-memo ctx 'generic_assoc_list pos
     (lambda ()
-      (let ((rdec_1713 (let ((sp_1697 (let ((np_1699 (c99ds-generic_association ctx env pos)))
-            (if np_1699
+      (let ((rdec_1731 (let ((sp_1715 (let ((np_1717 (c99ds-generic_association ctx env pos)))
+            (if np_1717
                 (begin
                   (parse-ctx-res-val-set! ctx (cons 'first (parse-ctx-res-val ctx)))
-                  np_1699)
+                  np_1717)
                 #f))))
-      (if sp_1697
-          (let ((sv_1698 (parse-ctx-res-val ctx)))
-            (let ((sp_1700 (let ((np_1702 (let rloop_1703 ((rcur_1704 sp_1697) (racc_1705 '()))
-                            (let ((rnext_1706 (let ((sp_1707 (peg-ds:lit1 ctx rcur_1704 #\, "," "','")))
-                                  (if sp_1707
-                                      (let ((sv_1708 (parse-ctx-res-val ctx)))
-                                        (let ((sp_1709 (c99ds-ws ctx env sp_1707)))
-                                            (if sp_1709
-                                                (let ((sv_1710 (parse-ctx-res-val ctx)))
-                                                  (let ((sp_1711 (c99ds-generic_association ctx env sp_1709)))
-                                                      (if sp_1711
-                                                          (let ((sv_1712 (parse-ctx-res-val ctx)))
+      (if sp_1715
+          (let ((sv_1716 (parse-ctx-res-val ctx)))
+            (let ((sp_1718 (let ((np_1720 (let rloop_1721 ((rcur_1722 sp_1715) (racc_1723 '()))
+                            (let ((rnext_1724 (let ((sp_1725 (peg-ds:lit1 ctx rcur_1722 #\, "," "','")))
+                                  (if sp_1725
+                                      (let ((sv_1726 (parse-ctx-res-val ctx)))
+                                        (let ((sp_1727 (c99ds-ws ctx env sp_1725)))
+                                            (if sp_1727
+                                                (let ((sv_1728 (parse-ctx-res-val ctx)))
+                                                  (let ((sp_1729 (c99ds-generic_association ctx env sp_1727)))
+                                                      (if sp_1729
+                                                          (let ((sv_1730 (parse-ctx-res-val ctx)))
                                                             (begin
-                                                                (parse-ctx-res-val-set! ctx (list sv_1708 sv_1710 sv_1712))
-                                                                sp_1711))
+                                                                (parse-ctx-res-val-set! ctx (list sv_1726 sv_1728 sv_1730))
+                                                                sp_1729))
                                                           #f)))
                                                 #f)))
                                       #f))))
-                              (if (and rnext_1706 (> rnext_1706 rcur_1704))
-                                  (rloop_1703 rnext_1706 (cons (parse-ctx-res-val ctx) racc_1705))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1705)) rcur_1704))))))
-                      (if np_1702
+                              (if (and rnext_1724 (> rnext_1724 rcur_1722))
+                                  (rloop_1721 rnext_1724 (cons (parse-ctx-res-val ctx) racc_1723))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1723)) rcur_1722))))))
+                      (if np_1720
                           (begin
                             (parse-ctx-res-val-set! ctx (cons 'rest (parse-ctx-res-val ctx)))
-                            np_1702)
+                            np_1720)
                           #f))))
-                (if sp_1700
-                    (let ((sv_1701 (parse-ctx-res-val ctx)))
+                (if sp_1718
+                    (let ((sv_1719 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_1698 sv_1701))
-                          sp_1700))
+                          (parse-ctx-res-val-set! ctx (list sv_1716 sv_1719))
+                          sp_1718))
                     #f)))
           #f))))
-      (if rdec_1713
-          (c99ds-decorate-rule 'generic_assoc_list ctx env pos rdec_1713 (parse-ctx-res-val ctx))
+      (if rdec_1731
+          (c99ds-decorate-rule 'generic_assoc_list ctx env pos rdec_1731 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: generic_association [memo]
 (define (c99ds-generic_association ctx env pos)
   (peg-ds:rule-memo ctx 'generic_association pos
     (lambda ()
-      (let ((rdec_1736 (or
-      (let ((sp_1714 (peg-ds:lit ctx pos "default" 7 #\d "'default'")))
-          (if sp_1714
-              (let ((sv_1715 (parse-ctx-res-val ctx)))
-                (let ((sp_1716 (let ((serr_1718 (parse-ctx-suppress-err? ctx)))
+      (let ((rdec_1754 (or
+      (let ((sp_1732 (peg-ds:lit ctx pos "default" 7 #\d "'default'")))
+          (if sp_1732
+              (let ((sv_1733 (parse-ctx-res-val ctx)))
+                (let ((sp_1734 (let ((serr_1736 (parse-ctx-suppress-err? ctx)))
                           (parse-ctx-suppress-err?-set! ctx #t)
-                          (let ((pred_1719 (c99ds-ident_cont ctx env sp_1714)))
-                            (parse-ctx-suppress-err?-set! ctx serr_1718)
-                            (if pred_1719
+                          (let ((pred_1737 (c99ds-ident_cont ctx env sp_1732)))
+                            (parse-ctx-suppress-err?-set! ctx serr_1736)
+                            (if pred_1737
                                 #f
-                                (begin (parse-ctx-res-val-set! ctx #t) sp_1714))))))
-                    (if sp_1716
-                        (let ((sv_1717 (parse-ctx-res-val ctx)))
-                          (let ((sp_1720 (c99ds-ws ctx env sp_1716)))
-                              (if sp_1720
-                                  (let ((sv_1721 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1722 (peg-ds:lit1 ctx sp_1720 #\: ":" "':'")))
-                                        (if sp_1722
-                                            (let ((sv_1723 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1724 (c99ds-ws ctx env sp_1722)))
-                                                  (if sp_1724
-                                                      (let ((sv_1725 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1726 (c99ds-assignment_expr ctx env sp_1724)))
-                                                            (if sp_1726
-                                                                (let ((sv_1727 (parse-ctx-res-val ctx)))
+                                (begin (parse-ctx-res-val-set! ctx #t) sp_1732))))))
+                    (if sp_1734
+                        (let ((sv_1735 (parse-ctx-res-val ctx)))
+                          (let ((sp_1738 (c99ds-ws ctx env sp_1734)))
+                              (if sp_1738
+                                  (let ((sv_1739 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1740 (peg-ds:lit1 ctx sp_1738 #\: ":" "':'")))
+                                        (if sp_1740
+                                            (let ((sv_1741 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1742 (c99ds-ws ctx env sp_1740)))
+                                                  (if sp_1742
+                                                      (let ((sv_1743 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1744 (c99ds-assignment_expr ctx env sp_1742)))
+                                                            (if sp_1744
+                                                                (let ((sv_1745 (parse-ctx-res-val ctx)))
                                                                   (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_1715 sv_1717 sv_1721 sv_1723 sv_1725 sv_1727))
-                                                                      sp_1726))
+                                                                      (parse-ctx-res-val-set! ctx (list sv_1733 sv_1735 sv_1739 sv_1741 sv_1743 sv_1745))
+                                                                      sp_1744))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1728 (c99ds-type_name ctx env pos)))
-          (if sp_1728
-              (let ((sv_1729 (parse-ctx-res-val ctx)))
-                (let ((sp_1730 (peg-ds:lit1 ctx sp_1728 #\: ":" "':'")))
-                    (if sp_1730
-                        (let ((sv_1731 (parse-ctx-res-val ctx)))
-                          (let ((sp_1732 (c99ds-ws ctx env sp_1730)))
-                              (if sp_1732
-                                  (let ((sv_1733 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1734 (c99ds-assignment_expr ctx env sp_1732)))
-                                        (if sp_1734
-                                            (let ((sv_1735 (parse-ctx-res-val ctx)))
+      (let ((sp_1746 (c99ds-type_name ctx env pos)))
+          (if sp_1746
+              (let ((sv_1747 (parse-ctx-res-val ctx)))
+                (let ((sp_1748 (peg-ds:lit1 ctx sp_1746 #\: ":" "':'")))
+                    (if sp_1748
+                        (let ((sv_1749 (parse-ctx-res-val ctx)))
+                          (let ((sp_1750 (c99ds-ws ctx env sp_1748)))
+                              (if sp_1750
+                                  (let ((sv_1751 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1752 (c99ds-assignment_expr ctx env sp_1750)))
+                                        (if sp_1752
+                                            (let ((sv_1753 (parse-ctx-res-val ctx)))
                                               (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_1729 sv_1731 sv_1733 sv_1735))
-                                                  sp_1734))
+                                                  (parse-ctx-res-val-set! ctx (list sv_1747 sv_1749 sv_1751 sv_1753))
+                                                  sp_1752))
                                             #f)))
                                   #f)))
                         #f)))
               #f)))))
-      (if rdec_1736
-          (c99ds-decorate-rule 'generic_association ctx env pos rdec_1736 (parse-ctx-res-val ctx))
+      (if rdec_1754
+          (c99ds-decorate-rule 'generic_association ctx env pos rdec_1754 (parse-ctx-res-val ctx))
           #f)))))
 
 ;;; Rule: primary_expr [bare]
@@ -4698,55 +4722,55 @@
 ;;; Rule: float_constant [bare]
 (define (c99ds-float_constant ctx env pos)
   (or
-      (let ((sp_1737 (or
+      (let ((sp_1755 (or
                 (peg-ds:lit ctx pos "0x" 2 #\0 "'0x'")
                 (peg-ds:lit ctx pos "0X" 2 #\0 "'0X'"))))
-          (if sp_1737
-              (let ((sv_1738 (parse-ctx-res-val ctx)))
-                (let ((sp_1739 (let rloop_1741 ((rcur_1742 sp_1737) (racc_1743 '()))
-                          (let ((rnext_1744 (peg-ds:char-class ctx rcur_1742 *c99ds-cc-2* "[0-9a-fA-F]")))
-                            (if (and rnext_1744 (> rnext_1744 rcur_1742))
-                                (rloop_1741 rnext_1744 (cons (parse-ctx-res-val ctx) racc_1743))
-                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1743)) rcur_1742))))))
-                    (if sp_1739
-                        (let ((sv_1740 (parse-ctx-res-val ctx)))
-                          (let ((sp_1745 (peg-ds:lit1 ctx sp_1739 #\. "." "'.'")))
-                              (if sp_1745
-                                  (let ((sv_1746 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1747 (let ((rp1_1753 (peg-ds:char-class ctx sp_1745 *c99ds-cc-2* "[0-9a-fA-F]")))
-                                              (if rp1_1753
-                                                  (let ((rv1_1754 (parse-ctx-res-val ctx)))
-                                                    (if (<= rp1_1753 sp_1745)
-                                                        (begin (parse-ctx-res-val-set! ctx (list rv1_1754)) rp1_1753)
-                                                        (let rloop_1749 ((rcur_1750 rp1_1753) (racc_1751 (list rv1_1754)))
-                                                          (let ((rnext_1752 (peg-ds:char-class ctx rcur_1750 *c99ds-cc-2* "[0-9a-fA-F]")))
-                                                            (if (and rnext_1752 (> rnext_1752 rcur_1750))
-                                                                (rloop_1749 rnext_1752 (cons (parse-ctx-res-val ctx) racc_1751))
-                                                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1751)) rcur_1750))))))
+          (if sp_1755
+              (let ((sv_1756 (parse-ctx-res-val ctx)))
+                (let ((sp_1757 (let rloop_1759 ((rcur_1760 sp_1755) (racc_1761 '()))
+                          (let ((rnext_1762 (peg-ds:char-class ctx rcur_1760 *c99ds-cc-2* "[0-9a-fA-F]")))
+                            (if (and rnext_1762 (> rnext_1762 rcur_1760))
+                                (rloop_1759 rnext_1762 (cons (parse-ctx-res-val ctx) racc_1761))
+                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1761)) rcur_1760))))))
+                    (if sp_1757
+                        (let ((sv_1758 (parse-ctx-res-val ctx)))
+                          (let ((sp_1763 (peg-ds:lit1 ctx sp_1757 #\. "." "'.'")))
+                              (if sp_1763
+                                  (let ((sv_1764 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1765 (let ((rp1_1771 (peg-ds:char-class ctx sp_1763 *c99ds-cc-2* "[0-9a-fA-F]")))
+                                              (if rp1_1771
+                                                  (let ((rv1_1772 (parse-ctx-res-val ctx)))
+                                                    (if (<= rp1_1771 sp_1763)
+                                                        (begin (parse-ctx-res-val-set! ctx (list rv1_1772)) rp1_1771)
+                                                        (let rloop_1767 ((rcur_1768 rp1_1771) (racc_1769 (list rv1_1772)))
+                                                          (let ((rnext_1770 (peg-ds:char-class ctx rcur_1768 *c99ds-cc-2* "[0-9a-fA-F]")))
+                                                            (if (and rnext_1770 (> rnext_1770 rcur_1768))
+                                                                (rloop_1767 rnext_1770 (cons (parse-ctx-res-val ctx) racc_1769))
+                                                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1769)) rcur_1768))))))
                                                   #f))))
-                                        (if sp_1747
-                                            (let ((sv_1748 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1755 (c99ds-binary_exponent ctx env sp_1747)))
-                                                  (if sp_1755
-                                                      (let ((sv_1756 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1757 (let ((opt_1759 (c99ds-float_suffix ctx env sp_1755)))
-                                                                  (if opt_1759
-                                                                      opt_1759
-                                                                      (begin (parse-ctx-res-val-set! ctx #f) sp_1755)))))
-                                                            (if sp_1757
-                                                                (let ((sv_1758 (parse-ctx-res-val ctx)))
-                                                                  (let ((sp_1760 (let ((serr_1762 (parse-ctx-suppress-err? ctx)))
+                                        (if sp_1765
+                                            (let ((sv_1766 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1773 (c99ds-binary_exponent ctx env sp_1765)))
+                                                  (if sp_1773
+                                                      (let ((sv_1774 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1775 (let ((opt_1777 (c99ds-float_suffix ctx env sp_1773)))
+                                                                  (if opt_1777
+                                                                      opt_1777
+                                                                      (begin (parse-ctx-res-val-set! ctx #f) sp_1773)))))
+                                                            (if sp_1775
+                                                                (let ((sv_1776 (parse-ctx-res-val ctx)))
+                                                                  (let ((sp_1778 (let ((serr_1780 (parse-ctx-suppress-err? ctx)))
                                                                             (parse-ctx-suppress-err?-set! ctx #t)
-                                                                            (let ((pred_1763 (c99ds-ident_cont ctx env sp_1757)))
-                                                                              (parse-ctx-suppress-err?-set! ctx serr_1762)
-                                                                              (if pred_1763
+                                                                            (let ((pred_1781 (c99ds-ident_cont ctx env sp_1775)))
+                                                                              (parse-ctx-suppress-err?-set! ctx serr_1780)
+                                                                              (if pred_1781
                                                                                   #f
-                                                                                  (begin (parse-ctx-res-val-set! ctx #t) sp_1757))))))
-                                                                      (if sp_1760
-                                                                          (let ((sv_1761 (parse-ctx-res-val ctx)))
+                                                                                  (begin (parse-ctx-res-val-set! ctx #t) sp_1775))))))
+                                                                      (if sp_1778
+                                                                          (let ((sv_1779 (parse-ctx-res-val ctx)))
                                                                             (begin
-                                                                                (parse-ctx-res-val-set! ctx (list sv_1738 sv_1740 sv_1746 sv_1748 sv_1756 sv_1758 sv_1761))
-                                                                                sp_1760))
+                                                                                (parse-ctx-res-val-set! ctx (list sv_1756 sv_1758 sv_1764 sv_1766 sv_1774 sv_1776 sv_1779))
+                                                                                sp_1778))
                                                                           #f)))
                                                                 #f)))
                                                       #f)))
@@ -4754,189 +4778,189 @@
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1764 (or
+      (let ((sp_1782 (or
                 (peg-ds:lit ctx pos "0x" 2 #\0 "'0x'")
                 (peg-ds:lit ctx pos "0X" 2 #\0 "'0X'"))))
-          (if sp_1764
-              (let ((sv_1765 (parse-ctx-res-val ctx)))
-                (let ((sp_1766 (let ((rp1_1772 (peg-ds:char-class ctx sp_1764 *c99ds-cc-2* "[0-9a-fA-F]")))
-                          (if rp1_1772
-                              (let ((rv1_1773 (parse-ctx-res-val ctx)))
-                                (if (<= rp1_1772 sp_1764)
-                                    (begin (parse-ctx-res-val-set! ctx (list rv1_1773)) rp1_1772)
-                                    (let rloop_1768 ((rcur_1769 rp1_1772) (racc_1770 (list rv1_1773)))
-                                      (let ((rnext_1771 (peg-ds:char-class ctx rcur_1769 *c99ds-cc-2* "[0-9a-fA-F]")))
-                                        (if (and rnext_1771 (> rnext_1771 rcur_1769))
-                                            (rloop_1768 rnext_1771 (cons (parse-ctx-res-val ctx) racc_1770))
-                                            (begin (parse-ctx-res-val-set! ctx (reverse racc_1770)) rcur_1769))))))
+          (if sp_1782
+              (let ((sv_1783 (parse-ctx-res-val ctx)))
+                (let ((sp_1784 (let ((rp1_1790 (peg-ds:char-class ctx sp_1782 *c99ds-cc-2* "[0-9a-fA-F]")))
+                          (if rp1_1790
+                              (let ((rv1_1791 (parse-ctx-res-val ctx)))
+                                (if (<= rp1_1790 sp_1782)
+                                    (begin (parse-ctx-res-val-set! ctx (list rv1_1791)) rp1_1790)
+                                    (let rloop_1786 ((rcur_1787 rp1_1790) (racc_1788 (list rv1_1791)))
+                                      (let ((rnext_1789 (peg-ds:char-class ctx rcur_1787 *c99ds-cc-2* "[0-9a-fA-F]")))
+                                        (if (and rnext_1789 (> rnext_1789 rcur_1787))
+                                            (rloop_1786 rnext_1789 (cons (parse-ctx-res-val ctx) racc_1788))
+                                            (begin (parse-ctx-res-val-set! ctx (reverse racc_1788)) rcur_1787))))))
                               #f))))
-                    (if sp_1766
-                        (let ((sv_1767 (parse-ctx-res-val ctx)))
-                          (let ((sp_1774 (let ((opt_1776 (peg-ds:lit1 ctx sp_1766 #\. "." "'.'")))
-                                    (if opt_1776
-                                        opt_1776
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1766)))))
-                              (if sp_1774
-                                  (let ((sv_1775 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1777 (c99ds-binary_exponent ctx env sp_1774)))
-                                        (if sp_1777
-                                            (let ((sv_1778 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1779 (let ((opt_1781 (c99ds-float_suffix ctx env sp_1777)))
-                                                        (if opt_1781
-                                                            opt_1781
-                                                            (begin (parse-ctx-res-val-set! ctx #f) sp_1777)))))
-                                                  (if sp_1779
-                                                      (let ((sv_1780 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1782 (let ((serr_1784 (parse-ctx-suppress-err? ctx)))
+                    (if sp_1784
+                        (let ((sv_1785 (parse-ctx-res-val ctx)))
+                          (let ((sp_1792 (let ((opt_1794 (peg-ds:lit1 ctx sp_1784 #\. "." "'.'")))
+                                    (if opt_1794
+                                        opt_1794
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1784)))))
+                              (if sp_1792
+                                  (let ((sv_1793 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1795 (c99ds-binary_exponent ctx env sp_1792)))
+                                        (if sp_1795
+                                            (let ((sv_1796 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1797 (let ((opt_1799 (c99ds-float_suffix ctx env sp_1795)))
+                                                        (if opt_1799
+                                                            opt_1799
+                                                            (begin (parse-ctx-res-val-set! ctx #f) sp_1795)))))
+                                                  (if sp_1797
+                                                      (let ((sv_1798 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1800 (let ((serr_1802 (parse-ctx-suppress-err? ctx)))
                                                                   (parse-ctx-suppress-err?-set! ctx #t)
-                                                                  (let ((pred_1785 (c99ds-ident_cont ctx env sp_1779)))
-                                                                    (parse-ctx-suppress-err?-set! ctx serr_1784)
-                                                                    (if pred_1785
+                                                                  (let ((pred_1803 (c99ds-ident_cont ctx env sp_1797)))
+                                                                    (parse-ctx-suppress-err?-set! ctx serr_1802)
+                                                                    (if pred_1803
                                                                         #f
-                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_1779))))))
-                                                            (if sp_1782
-                                                                (let ((sv_1783 (parse-ctx-res-val ctx)))
+                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_1797))))))
+                                                            (if sp_1800
+                                                                (let ((sv_1801 (parse-ctx-res-val ctx)))
                                                                   (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_1765 sv_1767 sv_1775 sv_1778 sv_1780 sv_1783))
-                                                                      sp_1782))
+                                                                      (parse-ctx-res-val-set! ctx (list sv_1783 sv_1785 sv_1793 sv_1796 sv_1798 sv_1801))
+                                                                      sp_1800))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1786 (let rloop_1788 ((rcur_1789 pos) (racc_1790 '()))
-                (let ((rnext_1791 (peg-ds:char-class ctx rcur_1789 *c99ds-cc-3* "[0-9]")))
-                  (if (and rnext_1791 (> rnext_1791 rcur_1789))
-                      (rloop_1788 rnext_1791 (cons (parse-ctx-res-val ctx) racc_1790))
-                      (begin (parse-ctx-res-val-set! ctx (reverse racc_1790)) rcur_1789))))))
-          (if sp_1786
-              (let ((sv_1787 (parse-ctx-res-val ctx)))
-                (let ((sp_1792 (peg-ds:lit1 ctx sp_1786 #\. "." "'.'")))
-                    (if sp_1792
-                        (let ((sv_1793 (parse-ctx-res-val ctx)))
-                          (let ((sp_1794 (let ((rp1_1800 (peg-ds:char-class ctx sp_1792 *c99ds-cc-3* "[0-9]")))
-                                    (if rp1_1800
-                                        (let ((rv1_1801 (parse-ctx-res-val ctx)))
-                                          (if (<= rp1_1800 sp_1792)
-                                              (begin (parse-ctx-res-val-set! ctx (list rv1_1801)) rp1_1800)
-                                              (let rloop_1796 ((rcur_1797 rp1_1800) (racc_1798 (list rv1_1801)))
-                                                (let ((rnext_1799 (peg-ds:char-class ctx rcur_1797 *c99ds-cc-3* "[0-9]")))
-                                                  (if (and rnext_1799 (> rnext_1799 rcur_1797))
-                                                      (rloop_1796 rnext_1799 (cons (parse-ctx-res-val ctx) racc_1798))
-                                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_1798)) rcur_1797))))))
+      (let ((sp_1804 (let rloop_1806 ((rcur_1807 pos) (racc_1808 '()))
+                (let ((rnext_1809 (peg-ds:char-class ctx rcur_1807 *c99ds-cc-3* "[0-9]")))
+                  (if (and rnext_1809 (> rnext_1809 rcur_1807))
+                      (rloop_1806 rnext_1809 (cons (parse-ctx-res-val ctx) racc_1808))
+                      (begin (parse-ctx-res-val-set! ctx (reverse racc_1808)) rcur_1807))))))
+          (if sp_1804
+              (let ((sv_1805 (parse-ctx-res-val ctx)))
+                (let ((sp_1810 (peg-ds:lit1 ctx sp_1804 #\. "." "'.'")))
+                    (if sp_1810
+                        (let ((sv_1811 (parse-ctx-res-val ctx)))
+                          (let ((sp_1812 (let ((rp1_1818 (peg-ds:char-class ctx sp_1810 *c99ds-cc-3* "[0-9]")))
+                                    (if rp1_1818
+                                        (let ((rv1_1819 (parse-ctx-res-val ctx)))
+                                          (if (<= rp1_1818 sp_1810)
+                                              (begin (parse-ctx-res-val-set! ctx (list rv1_1819)) rp1_1818)
+                                              (let rloop_1814 ((rcur_1815 rp1_1818) (racc_1816 (list rv1_1819)))
+                                                (let ((rnext_1817 (peg-ds:char-class ctx rcur_1815 *c99ds-cc-3* "[0-9]")))
+                                                  (if (and rnext_1817 (> rnext_1817 rcur_1815))
+                                                      (rloop_1814 rnext_1817 (cons (parse-ctx-res-val ctx) racc_1816))
+                                                      (begin (parse-ctx-res-val-set! ctx (reverse racc_1816)) rcur_1815))))))
                                         #f))))
-                              (if sp_1794
-                                  (let ((sv_1795 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1802 (let ((opt_1804 (c99ds-decimal_exponent ctx env sp_1794)))
-                                              (if opt_1804
-                                                  opt_1804
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1794)))))
-                                        (if sp_1802
-                                            (let ((sv_1803 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1805 (let ((opt_1807 (c99ds-float_suffix ctx env sp_1802)))
-                                                        (if opt_1807
-                                                            opt_1807
-                                                            (begin (parse-ctx-res-val-set! ctx #f) sp_1802)))))
-                                                  (if sp_1805
-                                                      (let ((sv_1806 (parse-ctx-res-val ctx)))
-                                                        (let ((sp_1808 (let ((serr_1810 (parse-ctx-suppress-err? ctx)))
+                              (if sp_1812
+                                  (let ((sv_1813 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1820 (let ((opt_1822 (c99ds-decimal_exponent ctx env sp_1812)))
+                                              (if opt_1822
+                                                  opt_1822
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1812)))))
+                                        (if sp_1820
+                                            (let ((sv_1821 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1823 (let ((opt_1825 (c99ds-float_suffix ctx env sp_1820)))
+                                                        (if opt_1825
+                                                            opt_1825
+                                                            (begin (parse-ctx-res-val-set! ctx #f) sp_1820)))))
+                                                  (if sp_1823
+                                                      (let ((sv_1824 (parse-ctx-res-val ctx)))
+                                                        (let ((sp_1826 (let ((serr_1828 (parse-ctx-suppress-err? ctx)))
                                                                   (parse-ctx-suppress-err?-set! ctx #t)
-                                                                  (let ((pred_1811 (c99ds-ident_cont ctx env sp_1805)))
-                                                                    (parse-ctx-suppress-err?-set! ctx serr_1810)
-                                                                    (if pred_1811
+                                                                  (let ((pred_1829 (c99ds-ident_cont ctx env sp_1823)))
+                                                                    (parse-ctx-suppress-err?-set! ctx serr_1828)
+                                                                    (if pred_1829
                                                                         #f
-                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_1805))))))
-                                                            (if sp_1808
-                                                                (let ((sv_1809 (parse-ctx-res-val ctx)))
+                                                                        (begin (parse-ctx-res-val-set! ctx #t) sp_1823))))))
+                                                            (if sp_1826
+                                                                (let ((sv_1827 (parse-ctx-res-val ctx)))
                                                                   (begin
-                                                                      (parse-ctx-res-val-set! ctx (list sv_1787 sv_1793 sv_1795 sv_1803 sv_1806 sv_1809))
-                                                                      sp_1808))
+                                                                      (parse-ctx-res-val-set! ctx (list sv_1805 sv_1811 sv_1813 sv_1821 sv_1824 sv_1827))
+                                                                      sp_1826))
                                                                 #f)))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1812 (let ((rp1_1818 (peg-ds:char-class ctx pos *c99ds-cc-3* "[0-9]")))
-                (if rp1_1818
-                    (let ((rv1_1819 (parse-ctx-res-val ctx)))
-                      (if (<= rp1_1818 pos)
-                          (begin (parse-ctx-res-val-set! ctx (list rv1_1819)) rp1_1818)
-                          (let rloop_1814 ((rcur_1815 rp1_1818) (racc_1816 (list rv1_1819)))
-                            (let ((rnext_1817 (peg-ds:char-class ctx rcur_1815 *c99ds-cc-3* "[0-9]")))
-                              (if (and rnext_1817 (> rnext_1817 rcur_1815))
-                                  (rloop_1814 rnext_1817 (cons (parse-ctx-res-val ctx) racc_1816))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1816)) rcur_1815))))))
+      (let ((sp_1830 (let ((rp1_1836 (peg-ds:char-class ctx pos *c99ds-cc-3* "[0-9]")))
+                (if rp1_1836
+                    (let ((rv1_1837 (parse-ctx-res-val ctx)))
+                      (if (<= rp1_1836 pos)
+                          (begin (parse-ctx-res-val-set! ctx (list rv1_1837)) rp1_1836)
+                          (let rloop_1832 ((rcur_1833 rp1_1836) (racc_1834 (list rv1_1837)))
+                            (let ((rnext_1835 (peg-ds:char-class ctx rcur_1833 *c99ds-cc-3* "[0-9]")))
+                              (if (and rnext_1835 (> rnext_1835 rcur_1833))
+                                  (rloop_1832 rnext_1835 (cons (parse-ctx-res-val ctx) racc_1834))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1834)) rcur_1833))))))
                     #f))))
-          (if sp_1812
-              (let ((sv_1813 (parse-ctx-res-val ctx)))
-                (let ((sp_1820 (peg-ds:lit1 ctx sp_1812 #\. "." "'.'")))
-                    (if sp_1820
-                        (let ((sv_1821 (parse-ctx-res-val ctx)))
-                          (let ((sp_1822 (let ((opt_1824 (c99ds-decimal_exponent ctx env sp_1820)))
-                                    (if opt_1824
-                                        opt_1824
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1820)))))
-                              (if sp_1822
-                                  (let ((sv_1823 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1825 (let ((opt_1827 (c99ds-float_suffix ctx env sp_1822)))
-                                              (if opt_1827
-                                                  opt_1827
-                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1822)))))
-                                        (if sp_1825
-                                            (let ((sv_1826 (parse-ctx-res-val ctx)))
-                                              (let ((sp_1828 (let ((serr_1830 (parse-ctx-suppress-err? ctx)))
+          (if sp_1830
+              (let ((sv_1831 (parse-ctx-res-val ctx)))
+                (let ((sp_1838 (peg-ds:lit1 ctx sp_1830 #\. "." "'.'")))
+                    (if sp_1838
+                        (let ((sv_1839 (parse-ctx-res-val ctx)))
+                          (let ((sp_1840 (let ((opt_1842 (c99ds-decimal_exponent ctx env sp_1838)))
+                                    (if opt_1842
+                                        opt_1842
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1838)))))
+                              (if sp_1840
+                                  (let ((sv_1841 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1843 (let ((opt_1845 (c99ds-float_suffix ctx env sp_1840)))
+                                              (if opt_1845
+                                                  opt_1845
+                                                  (begin (parse-ctx-res-val-set! ctx #f) sp_1840)))))
+                                        (if sp_1843
+                                            (let ((sv_1844 (parse-ctx-res-val ctx)))
+                                              (let ((sp_1846 (let ((serr_1848 (parse-ctx-suppress-err? ctx)))
                                                         (parse-ctx-suppress-err?-set! ctx #t)
-                                                        (let ((pred_1831 (c99ds-ident_cont ctx env sp_1825)))
-                                                          (parse-ctx-suppress-err?-set! ctx serr_1830)
-                                                          (if pred_1831
+                                                        (let ((pred_1849 (c99ds-ident_cont ctx env sp_1843)))
+                                                          (parse-ctx-suppress-err?-set! ctx serr_1848)
+                                                          (if pred_1849
                                                               #f
-                                                              (begin (parse-ctx-res-val-set! ctx #t) sp_1825))))))
-                                                  (if sp_1828
-                                                      (let ((sv_1829 (parse-ctx-res-val ctx)))
+                                                              (begin (parse-ctx-res-val-set! ctx #t) sp_1843))))))
+                                                  (if sp_1846
+                                                      (let ((sv_1847 (parse-ctx-res-val ctx)))
                                                         (begin
-                                                            (parse-ctx-res-val-set! ctx (list sv_1813 sv_1821 sv_1823 sv_1826 sv_1829))
-                                                            sp_1828))
+                                                            (parse-ctx-res-val-set! ctx (list sv_1831 sv_1839 sv_1841 sv_1844 sv_1847))
+                                                            sp_1846))
                                                       #f)))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1832 (let ((rp1_1838 (peg-ds:char-class ctx pos *c99ds-cc-3* "[0-9]")))
-                (if rp1_1838
-                    (let ((rv1_1839 (parse-ctx-res-val ctx)))
-                      (if (<= rp1_1838 pos)
-                          (begin (parse-ctx-res-val-set! ctx (list rv1_1839)) rp1_1838)
-                          (let rloop_1834 ((rcur_1835 rp1_1838) (racc_1836 (list rv1_1839)))
-                            (let ((rnext_1837 (peg-ds:char-class ctx rcur_1835 *c99ds-cc-3* "[0-9]")))
-                              (if (and rnext_1837 (> rnext_1837 rcur_1835))
-                                  (rloop_1834 rnext_1837 (cons (parse-ctx-res-val ctx) racc_1836))
-                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1836)) rcur_1835))))))
+      (let ((sp_1850 (let ((rp1_1856 (peg-ds:char-class ctx pos *c99ds-cc-3* "[0-9]")))
+                (if rp1_1856
+                    (let ((rv1_1857 (parse-ctx-res-val ctx)))
+                      (if (<= rp1_1856 pos)
+                          (begin (parse-ctx-res-val-set! ctx (list rv1_1857)) rp1_1856)
+                          (let rloop_1852 ((rcur_1853 rp1_1856) (racc_1854 (list rv1_1857)))
+                            (let ((rnext_1855 (peg-ds:char-class ctx rcur_1853 *c99ds-cc-3* "[0-9]")))
+                              (if (and rnext_1855 (> rnext_1855 rcur_1853))
+                                  (rloop_1852 rnext_1855 (cons (parse-ctx-res-val ctx) racc_1854))
+                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1854)) rcur_1853))))))
                     #f))))
-          (if sp_1832
-              (let ((sv_1833 (parse-ctx-res-val ctx)))
-                (let ((sp_1840 (c99ds-decimal_exponent ctx env sp_1832)))
-                    (if sp_1840
-                        (let ((sv_1841 (parse-ctx-res-val ctx)))
-                          (let ((sp_1842 (let ((opt_1844 (c99ds-float_suffix ctx env sp_1840)))
-                                    (if opt_1844
-                                        opt_1844
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1840)))))
-                              (if sp_1842
-                                  (let ((sv_1843 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1845 (let ((serr_1847 (parse-ctx-suppress-err? ctx)))
+          (if sp_1850
+              (let ((sv_1851 (parse-ctx-res-val ctx)))
+                (let ((sp_1858 (c99ds-decimal_exponent ctx env sp_1850)))
+                    (if sp_1858
+                        (let ((sv_1859 (parse-ctx-res-val ctx)))
+                          (let ((sp_1860 (let ((opt_1862 (c99ds-float_suffix ctx env sp_1858)))
+                                    (if opt_1862
+                                        opt_1862
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1858)))))
+                              (if sp_1860
+                                  (let ((sv_1861 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1863 (let ((serr_1865 (parse-ctx-suppress-err? ctx)))
                                               (parse-ctx-suppress-err?-set! ctx #t)
-                                              (let ((pred_1848 (c99ds-ident_cont ctx env sp_1842)))
-                                                (parse-ctx-suppress-err?-set! ctx serr_1847)
-                                                (if pred_1848
+                                              (let ((pred_1866 (c99ds-ident_cont ctx env sp_1860)))
+                                                (parse-ctx-suppress-err?-set! ctx serr_1865)
+                                                (if pred_1866
                                                     #f
-                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1842))))))
-                                        (if sp_1845
-                                            (let ((sv_1846 (parse-ctx-res-val ctx)))
+                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1860))))))
+                                        (if sp_1863
+                                            (let ((sv_1864 (parse-ctx-res-val ctx)))
                                               (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_1833 sv_1841 sv_1843 sv_1846))
-                                                  sp_1845))
+                                                  (parse-ctx-res-val-set! ctx (list sv_1851 sv_1859 sv_1861 sv_1864))
+                                                  sp_1863))
                                             #f)))
                                   #f)))
                         #f)))
@@ -4944,70 +4968,70 @@
 
 ;;; Rule: decimal_exponent [bare]
 (define (c99ds-decimal_exponent ctx env pos)
-  (let ((sp_1849 (or
+  (let ((sp_1867 (or
             (peg-ds:lit1 ctx pos #\e "e" "'e'")
             (peg-ds:lit1 ctx pos #\E "E" "'E'"))))
-      (if sp_1849
-          (let ((sv_1850 (parse-ctx-res-val ctx)))
-            (let ((sp_1851 (let ((opt_1853 (or
-                            (peg-ds:lit1 ctx sp_1849 #\+ "+" "'+'")
-                            (peg-ds:lit1 ctx sp_1849 #\- "-" "'-'"))))
-                      (if opt_1853
-                          opt_1853
-                          (begin (parse-ctx-res-val-set! ctx #f) sp_1849)))))
-                (if sp_1851
-                    (let ((sv_1852 (parse-ctx-res-val ctx)))
-                      (let ((sp_1854 (let ((rp1_1860 (peg-ds:char-class ctx sp_1851 *c99ds-cc-3* "[0-9]")))
-                                (if rp1_1860
-                                    (let ((rv1_1861 (parse-ctx-res-val ctx)))
-                                      (if (<= rp1_1860 sp_1851)
-                                          (begin (parse-ctx-res-val-set! ctx (list rv1_1861)) rp1_1860)
-                                          (let rloop_1856 ((rcur_1857 rp1_1860) (racc_1858 (list rv1_1861)))
-                                            (let ((rnext_1859 (peg-ds:char-class ctx rcur_1857 *c99ds-cc-3* "[0-9]")))
-                                              (if (and rnext_1859 (> rnext_1859 rcur_1857))
-                                                  (rloop_1856 rnext_1859 (cons (parse-ctx-res-val ctx) racc_1858))
-                                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1858)) rcur_1857))))))
+      (if sp_1867
+          (let ((sv_1868 (parse-ctx-res-val ctx)))
+            (let ((sp_1869 (let ((opt_1871 (or
+                            (peg-ds:lit1 ctx sp_1867 #\+ "+" "'+'")
+                            (peg-ds:lit1 ctx sp_1867 #\- "-" "'-'"))))
+                      (if opt_1871
+                          opt_1871
+                          (begin (parse-ctx-res-val-set! ctx #f) sp_1867)))))
+                (if sp_1869
+                    (let ((sv_1870 (parse-ctx-res-val ctx)))
+                      (let ((sp_1872 (let ((rp1_1878 (peg-ds:char-class ctx sp_1869 *c99ds-cc-3* "[0-9]")))
+                                (if rp1_1878
+                                    (let ((rv1_1879 (parse-ctx-res-val ctx)))
+                                      (if (<= rp1_1878 sp_1869)
+                                          (begin (parse-ctx-res-val-set! ctx (list rv1_1879)) rp1_1878)
+                                          (let rloop_1874 ((rcur_1875 rp1_1878) (racc_1876 (list rv1_1879)))
+                                            (let ((rnext_1877 (peg-ds:char-class ctx rcur_1875 *c99ds-cc-3* "[0-9]")))
+                                              (if (and rnext_1877 (> rnext_1877 rcur_1875))
+                                                  (rloop_1874 rnext_1877 (cons (parse-ctx-res-val ctx) racc_1876))
+                                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1876)) rcur_1875))))))
                                     #f))))
-                          (if sp_1854
-                              (let ((sv_1855 (parse-ctx-res-val ctx)))
+                          (if sp_1872
+                              (let ((sv_1873 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1850 sv_1852 sv_1855))
-                                    sp_1854))
+                                    (parse-ctx-res-val-set! ctx (list sv_1868 sv_1870 sv_1873))
+                                    sp_1872))
                               #f)))
                     #f)))
           #f)))
 
 ;;; Rule: binary_exponent [bare]
 (define (c99ds-binary_exponent ctx env pos)
-  (let ((sp_1862 (or
+  (let ((sp_1880 (or
             (peg-ds:lit1 ctx pos #\p "p" "'p'")
             (peg-ds:lit1 ctx pos #\P "P" "'P'"))))
-      (if sp_1862
-          (let ((sv_1863 (parse-ctx-res-val ctx)))
-            (let ((sp_1864 (let ((opt_1866 (or
-                            (peg-ds:lit1 ctx sp_1862 #\+ "+" "'+'")
-                            (peg-ds:lit1 ctx sp_1862 #\- "-" "'-'"))))
-                      (if opt_1866
-                          opt_1866
-                          (begin (parse-ctx-res-val-set! ctx #f) sp_1862)))))
-                (if sp_1864
-                    (let ((sv_1865 (parse-ctx-res-val ctx)))
-                      (let ((sp_1867 (let ((rp1_1873 (peg-ds:char-class ctx sp_1864 *c99ds-cc-3* "[0-9]")))
-                                (if rp1_1873
-                                    (let ((rv1_1874 (parse-ctx-res-val ctx)))
-                                      (if (<= rp1_1873 sp_1864)
-                                          (begin (parse-ctx-res-val-set! ctx (list rv1_1874)) rp1_1873)
-                                          (let rloop_1869 ((rcur_1870 rp1_1873) (racc_1871 (list rv1_1874)))
-                                            (let ((rnext_1872 (peg-ds:char-class ctx rcur_1870 *c99ds-cc-3* "[0-9]")))
-                                              (if (and rnext_1872 (> rnext_1872 rcur_1870))
-                                                  (rloop_1869 rnext_1872 (cons (parse-ctx-res-val ctx) racc_1871))
-                                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1871)) rcur_1870))))))
+      (if sp_1880
+          (let ((sv_1881 (parse-ctx-res-val ctx)))
+            (let ((sp_1882 (let ((opt_1884 (or
+                            (peg-ds:lit1 ctx sp_1880 #\+ "+" "'+'")
+                            (peg-ds:lit1 ctx sp_1880 #\- "-" "'-'"))))
+                      (if opt_1884
+                          opt_1884
+                          (begin (parse-ctx-res-val-set! ctx #f) sp_1880)))))
+                (if sp_1882
+                    (let ((sv_1883 (parse-ctx-res-val ctx)))
+                      (let ((sp_1885 (let ((rp1_1891 (peg-ds:char-class ctx sp_1882 *c99ds-cc-3* "[0-9]")))
+                                (if rp1_1891
+                                    (let ((rv1_1892 (parse-ctx-res-val ctx)))
+                                      (if (<= rp1_1891 sp_1882)
+                                          (begin (parse-ctx-res-val-set! ctx (list rv1_1892)) rp1_1891)
+                                          (let rloop_1887 ((rcur_1888 rp1_1891) (racc_1889 (list rv1_1892)))
+                                            (let ((rnext_1890 (peg-ds:char-class ctx rcur_1888 *c99ds-cc-3* "[0-9]")))
+                                              (if (and rnext_1890 (> rnext_1890 rcur_1888))
+                                                  (rloop_1887 rnext_1890 (cons (parse-ctx-res-val ctx) racc_1889))
+                                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1889)) rcur_1888))))))
                                     #f))))
-                          (if sp_1867
-                              (let ((sv_1868 (parse-ctx-res-val ctx)))
+                          (if sp_1885
+                              (let ((sv_1886 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1863 sv_1865 sv_1868))
-                                    sp_1867))
+                                    (parse-ctx-res-val-set! ctx (list sv_1881 sv_1883 sv_1886))
+                                    sp_1885))
                               #f)))
                     #f)))
           #f)))
@@ -5015,154 +5039,154 @@
 ;;; Rule: float_suffix [bare]
 (define (c99ds-float_suffix ctx env pos)
   (or
-      (let ((sp_1875 (or
+      (let ((sp_1893 (or
                 (peg-ds:lit1 ctx pos #\f "f" "'f'")
                 (peg-ds:lit1 ctx pos #\F "F" "'F'")
                 (peg-ds:lit1 ctx pos #\l "l" "'l'")
                 (peg-ds:lit1 ctx pos #\L "L" "'L'"))))
-          (if sp_1875
-              (let ((sv_1876 (parse-ctx-res-val ctx)))
-                (let ((sp_1877 (let ((opt_1879 (or
-                                (peg-ds:lit1 ctx sp_1875 #\i "i" "'i'")
-                                (peg-ds:lit1 ctx sp_1875 #\I "I" "'I'")
-                                (peg-ds:lit1 ctx sp_1875 #\j "j" "'j'")
-                                (peg-ds:lit1 ctx sp_1875 #\J "J" "'J'"))))
-                          (if opt_1879
-                              opt_1879
-                              (begin (parse-ctx-res-val-set! ctx #f) sp_1875)))))
-                    (if sp_1877
-                        (let ((sv_1878 (parse-ctx-res-val ctx)))
+          (if sp_1893
+              (let ((sv_1894 (parse-ctx-res-val ctx)))
+                (let ((sp_1895 (let ((opt_1897 (or
+                                (peg-ds:lit1 ctx sp_1893 #\i "i" "'i'")
+                                (peg-ds:lit1 ctx sp_1893 #\I "I" "'I'")
+                                (peg-ds:lit1 ctx sp_1893 #\j "j" "'j'")
+                                (peg-ds:lit1 ctx sp_1893 #\J "J" "'J'"))))
+                          (if opt_1897
+                              opt_1897
+                              (begin (parse-ctx-res-val-set! ctx #f) sp_1893)))))
+                    (if sp_1895
+                        (let ((sv_1896 (parse-ctx-res-val ctx)))
                           (begin
-                              (parse-ctx-res-val-set! ctx (list sv_1876 sv_1878))
-                              sp_1877))
+                              (parse-ctx-res-val-set! ctx (list sv_1894 sv_1896))
+                              sp_1895))
                         #f)))
               #f))
-      (let ((sp_1880 (or
+      (let ((sp_1898 (or
                 (peg-ds:lit1 ctx pos #\i "i" "'i'")
                 (peg-ds:lit1 ctx pos #\I "I" "'I'")
                 (peg-ds:lit1 ctx pos #\j "j" "'j'")
                 (peg-ds:lit1 ctx pos #\J "J" "'J'"))))
-          (if sp_1880
-              (let ((sv_1881 (parse-ctx-res-val ctx)))
-                (let ((sp_1882 (let ((opt_1884 (or
-                                (peg-ds:lit1 ctx sp_1880 #\f "f" "'f'")
-                                (peg-ds:lit1 ctx sp_1880 #\F "F" "'F'")
-                                (peg-ds:lit1 ctx sp_1880 #\l "l" "'l'")
-                                (peg-ds:lit1 ctx sp_1880 #\L "L" "'L'"))))
-                          (if opt_1884
-                              opt_1884
-                              (begin (parse-ctx-res-val-set! ctx #f) sp_1880)))))
-                    (if sp_1882
-                        (let ((sv_1883 (parse-ctx-res-val ctx)))
+          (if sp_1898
+              (let ((sv_1899 (parse-ctx-res-val ctx)))
+                (let ((sp_1900 (let ((opt_1902 (or
+                                (peg-ds:lit1 ctx sp_1898 #\f "f" "'f'")
+                                (peg-ds:lit1 ctx sp_1898 #\F "F" "'F'")
+                                (peg-ds:lit1 ctx sp_1898 #\l "l" "'l'")
+                                (peg-ds:lit1 ctx sp_1898 #\L "L" "'L'"))))
+                          (if opt_1902
+                              opt_1902
+                              (begin (parse-ctx-res-val-set! ctx #f) sp_1898)))))
+                    (if sp_1900
+                        (let ((sv_1901 (parse-ctx-res-val ctx)))
                           (begin
-                              (parse-ctx-res-val-set! ctx (list sv_1881 sv_1883))
-                              sp_1882))
+                              (parse-ctx-res-val-set! ctx (list sv_1899 sv_1901))
+                              sp_1900))
                         #f)))
               #f))))
 
 ;;; Rule: integer_constant [bare]
 (define (c99ds-integer_constant ctx env pos)
   (or
-      (let ((sp_1885 (or
+      (let ((sp_1903 (or
                 (peg-ds:lit ctx pos "0x" 2 #\0 "'0x'")
                 (peg-ds:lit ctx pos "0X" 2 #\0 "'0X'"))))
-          (if sp_1885
-              (let ((sv_1886 (parse-ctx-res-val ctx)))
-                (let ((sp_1887 (let ((rp1_1893 (peg-ds:char-class ctx sp_1885 *c99ds-cc-2* "[0-9a-fA-F]")))
-                          (if rp1_1893
-                              (let ((rv1_1894 (parse-ctx-res-val ctx)))
-                                (if (<= rp1_1893 sp_1885)
-                                    (begin (parse-ctx-res-val-set! ctx (list rv1_1894)) rp1_1893)
-                                    (let rloop_1889 ((rcur_1890 rp1_1893) (racc_1891 (list rv1_1894)))
-                                      (let ((rnext_1892 (peg-ds:char-class ctx rcur_1890 *c99ds-cc-2* "[0-9a-fA-F]")))
-                                        (if (and rnext_1892 (> rnext_1892 rcur_1890))
-                                            (rloop_1889 rnext_1892 (cons (parse-ctx-res-val ctx) racc_1891))
-                                            (begin (parse-ctx-res-val-set! ctx (reverse racc_1891)) rcur_1890))))))
+          (if sp_1903
+              (let ((sv_1904 (parse-ctx-res-val ctx)))
+                (let ((sp_1905 (let ((rp1_1911 (peg-ds:char-class ctx sp_1903 *c99ds-cc-2* "[0-9a-fA-F]")))
+                          (if rp1_1911
+                              (let ((rv1_1912 (parse-ctx-res-val ctx)))
+                                (if (<= rp1_1911 sp_1903)
+                                    (begin (parse-ctx-res-val-set! ctx (list rv1_1912)) rp1_1911)
+                                    (let rloop_1907 ((rcur_1908 rp1_1911) (racc_1909 (list rv1_1912)))
+                                      (let ((rnext_1910 (peg-ds:char-class ctx rcur_1908 *c99ds-cc-2* "[0-9a-fA-F]")))
+                                        (if (and rnext_1910 (> rnext_1910 rcur_1908))
+                                            (rloop_1907 rnext_1910 (cons (parse-ctx-res-val ctx) racc_1909))
+                                            (begin (parse-ctx-res-val-set! ctx (reverse racc_1909)) rcur_1908))))))
                               #f))))
-                    (if sp_1887
-                        (let ((sv_1888 (parse-ctx-res-val ctx)))
-                          (let ((sp_1895 (let ((opt_1897 (c99ds-integer_suffix ctx env sp_1887)))
-                                    (if opt_1897
-                                        opt_1897
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1887)))))
-                              (if sp_1895
-                                  (let ((sv_1896 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1898 (let ((serr_1900 (parse-ctx-suppress-err? ctx)))
+                    (if sp_1905
+                        (let ((sv_1906 (parse-ctx-res-val ctx)))
+                          (let ((sp_1913 (let ((opt_1915 (c99ds-integer_suffix ctx env sp_1905)))
+                                    (if opt_1915
+                                        opt_1915
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1905)))))
+                              (if sp_1913
+                                  (let ((sv_1914 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1916 (let ((serr_1918 (parse-ctx-suppress-err? ctx)))
                                               (parse-ctx-suppress-err?-set! ctx #t)
-                                              (let ((pred_1901 (c99ds-ident_cont ctx env sp_1895)))
-                                                (parse-ctx-suppress-err?-set! ctx serr_1900)
-                                                (if pred_1901
+                                              (let ((pred_1919 (c99ds-ident_cont ctx env sp_1913)))
+                                                (parse-ctx-suppress-err?-set! ctx serr_1918)
+                                                (if pred_1919
                                                     #f
-                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1895))))))
-                                        (if sp_1898
-                                            (let ((sv_1899 (parse-ctx-res-val ctx)))
+                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1913))))))
+                                        (if sp_1916
+                                            (let ((sv_1917 (parse-ctx-res-val ctx)))
                                               (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_1886 sv_1888 sv_1896 sv_1899))
-                                                  sp_1898))
+                                                  (parse-ctx-res-val-set! ctx (list sv_1904 sv_1906 sv_1914 sv_1917))
+                                                  sp_1916))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1902 (peg-ds:lit1 ctx pos #\0 "0" "'0'")))
-          (if sp_1902
-              (let ((sv_1903 (parse-ctx-res-val ctx)))
-                (let ((sp_1904 (let rloop_1906 ((rcur_1907 sp_1902) (racc_1908 '()))
-                          (let ((rnext_1909 (peg-ds:char-class ctx rcur_1907 *c99ds-cc-4* "[0-7]")))
-                            (if (and rnext_1909 (> rnext_1909 rcur_1907))
-                                (rloop_1906 rnext_1909 (cons (parse-ctx-res-val ctx) racc_1908))
-                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1908)) rcur_1907))))))
-                    (if sp_1904
-                        (let ((sv_1905 (parse-ctx-res-val ctx)))
-                          (let ((sp_1910 (let ((opt_1912 (c99ds-integer_suffix ctx env sp_1904)))
-                                    (if opt_1912
-                                        opt_1912
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1904)))))
-                              (if sp_1910
-                                  (let ((sv_1911 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1913 (let ((serr_1915 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1920 (peg-ds:lit1 ctx pos #\0 "0" "'0'")))
+          (if sp_1920
+              (let ((sv_1921 (parse-ctx-res-val ctx)))
+                (let ((sp_1922 (let rloop_1924 ((rcur_1925 sp_1920) (racc_1926 '()))
+                          (let ((rnext_1927 (peg-ds:char-class ctx rcur_1925 *c99ds-cc-4* "[0-7]")))
+                            (if (and rnext_1927 (> rnext_1927 rcur_1925))
+                                (rloop_1924 rnext_1927 (cons (parse-ctx-res-val ctx) racc_1926))
+                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1926)) rcur_1925))))))
+                    (if sp_1922
+                        (let ((sv_1923 (parse-ctx-res-val ctx)))
+                          (let ((sp_1928 (let ((opt_1930 (c99ds-integer_suffix ctx env sp_1922)))
+                                    (if opt_1930
+                                        opt_1930
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1922)))))
+                              (if sp_1928
+                                  (let ((sv_1929 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1931 (let ((serr_1933 (parse-ctx-suppress-err? ctx)))
                                               (parse-ctx-suppress-err?-set! ctx #t)
-                                              (let ((pred_1916 (c99ds-ident_cont ctx env sp_1910)))
-                                                (parse-ctx-suppress-err?-set! ctx serr_1915)
-                                                (if pred_1916
+                                              (let ((pred_1934 (c99ds-ident_cont ctx env sp_1928)))
+                                                (parse-ctx-suppress-err?-set! ctx serr_1933)
+                                                (if pred_1934
                                                     #f
-                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1910))))))
-                                        (if sp_1913
-                                            (let ((sv_1914 (parse-ctx-res-val ctx)))
+                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1928))))))
+                                        (if sp_1931
+                                            (let ((sv_1932 (parse-ctx-res-val ctx)))
                                               (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_1903 sv_1905 sv_1911 sv_1914))
-                                                  sp_1913))
+                                                  (parse-ctx-res-val-set! ctx (list sv_1921 sv_1923 sv_1929 sv_1932))
+                                                  sp_1931))
                                             #f)))
                                   #f)))
                         #f)))
               #f))
-      (let ((sp_1917 (peg-ds:char-class ctx pos *c99ds-cc-5* "[1-9]")))
-          (if sp_1917
-              (let ((sv_1918 (parse-ctx-res-val ctx)))
-                (let ((sp_1919 (let rloop_1921 ((rcur_1922 sp_1917) (racc_1923 '()))
-                          (let ((rnext_1924 (peg-ds:char-class ctx rcur_1922 *c99ds-cc-3* "[0-9]")))
-                            (if (and rnext_1924 (> rnext_1924 rcur_1922))
-                                (rloop_1921 rnext_1924 (cons (parse-ctx-res-val ctx) racc_1923))
-                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1923)) rcur_1922))))))
-                    (if sp_1919
-                        (let ((sv_1920 (parse-ctx-res-val ctx)))
-                          (let ((sp_1925 (let ((opt_1927 (c99ds-integer_suffix ctx env sp_1919)))
-                                    (if opt_1927
-                                        opt_1927
-                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1919)))))
-                              (if sp_1925
-                                  (let ((sv_1926 (parse-ctx-res-val ctx)))
-                                    (let ((sp_1928 (let ((serr_1930 (parse-ctx-suppress-err? ctx)))
+      (let ((sp_1935 (peg-ds:char-class ctx pos *c99ds-cc-5* "[1-9]")))
+          (if sp_1935
+              (let ((sv_1936 (parse-ctx-res-val ctx)))
+                (let ((sp_1937 (let rloop_1939 ((rcur_1940 sp_1935) (racc_1941 '()))
+                          (let ((rnext_1942 (peg-ds:char-class ctx rcur_1940 *c99ds-cc-3* "[0-9]")))
+                            (if (and rnext_1942 (> rnext_1942 rcur_1940))
+                                (rloop_1939 rnext_1942 (cons (parse-ctx-res-val ctx) racc_1941))
+                                (begin (parse-ctx-res-val-set! ctx (reverse racc_1941)) rcur_1940))))))
+                    (if sp_1937
+                        (let ((sv_1938 (parse-ctx-res-val ctx)))
+                          (let ((sp_1943 (let ((opt_1945 (c99ds-integer_suffix ctx env sp_1937)))
+                                    (if opt_1945
+                                        opt_1945
+                                        (begin (parse-ctx-res-val-set! ctx #f) sp_1937)))))
+                              (if sp_1943
+                                  (let ((sv_1944 (parse-ctx-res-val ctx)))
+                                    (let ((sp_1946 (let ((serr_1948 (parse-ctx-suppress-err? ctx)))
                                               (parse-ctx-suppress-err?-set! ctx #t)
-                                              (let ((pred_1931 (c99ds-ident_cont ctx env sp_1925)))
-                                                (parse-ctx-suppress-err?-set! ctx serr_1930)
-                                                (if pred_1931
+                                              (let ((pred_1949 (c99ds-ident_cont ctx env sp_1943)))
+                                                (parse-ctx-suppress-err?-set! ctx serr_1948)
+                                                (if pred_1949
                                                     #f
-                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1925))))))
-                                        (if sp_1928
-                                            (let ((sv_1929 (parse-ctx-res-val ctx)))
+                                                    (begin (parse-ctx-res-val-set! ctx #t) sp_1943))))))
+                                        (if sp_1946
+                                            (let ((sv_1947 (parse-ctx-res-val ctx)))
                                               (begin
-                                                  (parse-ctx-res-val-set! ctx (list sv_1918 sv_1920 sv_1926 sv_1929))
-                                                  sp_1928))
+                                                  (parse-ctx-res-val-set! ctx (list sv_1936 sv_1938 sv_1944 sv_1947))
+                                                  sp_1946))
                                             #f)))
                                   #f)))
                         #f)))
@@ -5171,84 +5195,84 @@
 ;;; Rule: integer_suffix [bare]
 (define (c99ds-integer_suffix ctx env pos)
   (or
-      (let ((sp_1932 (or
+      (let ((sp_1950 (or
                 (peg-ds:lit1 ctx pos #\u "u" "'u'")
                 (peg-ds:lit1 ctx pos #\U "U" "'U'"))))
-          (if sp_1932
-              (let ((sv_1933 (parse-ctx-res-val ctx)))
-                (let ((sp_1934 (let ((opt_1936 (or
-                                (peg-ds:lit ctx sp_1932 "ll" 2 #\l "'ll'")
-                                (peg-ds:lit ctx sp_1932 "LL" 2 #\L "'LL'")
-                                (peg-ds:lit1 ctx sp_1932 #\l "l" "'l'")
-                                (peg-ds:lit1 ctx sp_1932 #\L "L" "'L'"))))
-                          (if opt_1936
-                              opt_1936
-                              (begin (parse-ctx-res-val-set! ctx #f) sp_1932)))))
-                    (if sp_1934
-                        (let ((sv_1935 (parse-ctx-res-val ctx)))
+          (if sp_1950
+              (let ((sv_1951 (parse-ctx-res-val ctx)))
+                (let ((sp_1952 (let ((opt_1954 (or
+                                (peg-ds:lit ctx sp_1950 "ll" 2 #\l "'ll'")
+                                (peg-ds:lit ctx sp_1950 "LL" 2 #\L "'LL'")
+                                (peg-ds:lit1 ctx sp_1950 #\l "l" "'l'")
+                                (peg-ds:lit1 ctx sp_1950 #\L "L" "'L'"))))
+                          (if opt_1954
+                              opt_1954
+                              (begin (parse-ctx-res-val-set! ctx #f) sp_1950)))))
+                    (if sp_1952
+                        (let ((sv_1953 (parse-ctx-res-val ctx)))
                           (begin
-                              (parse-ctx-res-val-set! ctx (list sv_1933 sv_1935))
-                              sp_1934))
+                              (parse-ctx-res-val-set! ctx (list sv_1951 sv_1953))
+                              sp_1952))
                         #f)))
               #f))
-      (let ((sp_1937 (or
+      (let ((sp_1955 (or
                 (peg-ds:lit ctx pos "ll" 2 #\l "'ll'")
                 (peg-ds:lit ctx pos "LL" 2 #\L "'LL'")
                 (peg-ds:lit1 ctx pos #\l "l" "'l'")
                 (peg-ds:lit1 ctx pos #\L "L" "'L'"))))
-          (if sp_1937
-              (let ((sv_1938 (parse-ctx-res-val ctx)))
-                (let ((sp_1939 (let ((opt_1941 (or
-                                (peg-ds:lit1 ctx sp_1937 #\u "u" "'u'")
-                                (peg-ds:lit1 ctx sp_1937 #\U "U" "'U'"))))
-                          (if opt_1941
-                              opt_1941
-                              (begin (parse-ctx-res-val-set! ctx #f) sp_1937)))))
-                    (if sp_1939
-                        (let ((sv_1940 (parse-ctx-res-val ctx)))
+          (if sp_1955
+              (let ((sv_1956 (parse-ctx-res-val ctx)))
+                (let ((sp_1957 (let ((opt_1959 (or
+                                (peg-ds:lit1 ctx sp_1955 #\u "u" "'u'")
+                                (peg-ds:lit1 ctx sp_1955 #\U "U" "'U'"))))
+                          (if opt_1959
+                              opt_1959
+                              (begin (parse-ctx-res-val-set! ctx #f) sp_1955)))))
+                    (if sp_1957
+                        (let ((sv_1958 (parse-ctx-res-val ctx)))
                           (begin
-                              (parse-ctx-res-val-set! ctx (list sv_1938 sv_1940))
-                              sp_1939))
+                              (parse-ctx-res-val-set! ctx (list sv_1956 sv_1958))
+                              sp_1957))
                         #f)))
               #f))))
 
 ;;; Rule: char_constant [bare]
 (define (c99ds-char_constant ctx env pos)
-  (let ((sp_1942 (let ((opt_1944 (or
+  (let ((sp_1960 (let ((opt_1962 (or
                   (peg-ds:lit1 ctx pos #\L "L" "'L'")
                   (peg-ds:lit1 ctx pos #\u "u" "'u'")
                   (peg-ds:lit1 ctx pos #\U "U" "'U'"))))
-            (if opt_1944
-                opt_1944
+            (if opt_1962
+                opt_1962
                 (begin (parse-ctx-res-val-set! ctx #f) pos)))))
-      (if sp_1942
-          (let ((sv_1943 (parse-ctx-res-val ctx)))
-            (let ((sp_1945 (peg-ds:lit1 ctx sp_1942 #\' "'" "'''")))
-                (if sp_1945
-                    (let ((sv_1946 (parse-ctx-res-val ctx)))
-                      (let ((sp_1947 (let ((rp1_1953 (or
-                                      (c99ds-escape_seq ctx env sp_1945)
-                                      (peg-ds:char-class ctx sp_1945 *c99ds-cc-6* "[^'\\\\\\r\\n]"))))
-                                (if rp1_1953
-                                    (let ((rv1_1954 (parse-ctx-res-val ctx)))
-                                      (if (<= rp1_1953 sp_1945)
-                                          (begin (parse-ctx-res-val-set! ctx (list rv1_1954)) rp1_1953)
-                                          (let rloop_1949 ((rcur_1950 rp1_1953) (racc_1951 (list rv1_1954)))
-                                            (let ((rnext_1952 (or
-                                              (c99ds-escape_seq ctx env rcur_1950)
-                                              (peg-ds:char-class ctx rcur_1950 *c99ds-cc-6* "[^'\\\\\\r\\n]"))))
-                                              (if (and rnext_1952 (> rnext_1952 rcur_1950))
-                                                  (rloop_1949 rnext_1952 (cons (parse-ctx-res-val ctx) racc_1951))
-                                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1951)) rcur_1950))))))
+      (if sp_1960
+          (let ((sv_1961 (parse-ctx-res-val ctx)))
+            (let ((sp_1963 (peg-ds:lit1 ctx sp_1960 #\' "'" "'''")))
+                (if sp_1963
+                    (let ((sv_1964 (parse-ctx-res-val ctx)))
+                      (let ((sp_1965 (let ((rp1_1971 (or
+                                      (c99ds-escape_seq ctx env sp_1963)
+                                      (peg-ds:char-class ctx sp_1963 *c99ds-cc-6* "[^'\\\\\\r\\n]"))))
+                                (if rp1_1971
+                                    (let ((rv1_1972 (parse-ctx-res-val ctx)))
+                                      (if (<= rp1_1971 sp_1963)
+                                          (begin (parse-ctx-res-val-set! ctx (list rv1_1972)) rp1_1971)
+                                          (let rloop_1967 ((rcur_1968 rp1_1971) (racc_1969 (list rv1_1972)))
+                                            (let ((rnext_1970 (or
+                                              (c99ds-escape_seq ctx env rcur_1968)
+                                              (peg-ds:char-class ctx rcur_1968 *c99ds-cc-6* "[^'\\\\\\r\\n]"))))
+                                              (if (and rnext_1970 (> rnext_1970 rcur_1968))
+                                                  (rloop_1967 rnext_1970 (cons (parse-ctx-res-val ctx) racc_1969))
+                                                  (begin (parse-ctx-res-val-set! ctx (reverse racc_1969)) rcur_1968))))))
                                     #f))))
-                          (if sp_1947
-                              (let ((sv_1948 (parse-ctx-res-val ctx)))
-                                (let ((sp_1955 (peg-ds:lit1 ctx sp_1947 #\' "'" "'''")))
-                                    (if sp_1955
-                                        (let ((sv_1956 (parse-ctx-res-val ctx)))
+                          (if sp_1965
+                              (let ((sv_1966 (parse-ctx-res-val ctx)))
+                                (let ((sp_1973 (peg-ds:lit1 ctx sp_1965 #\' "'" "'''")))
+                                    (if sp_1973
+                                        (let ((sv_1974 (parse-ctx-res-val ctx)))
                                           (begin
-                                              (parse-ctx-res-val-set! ctx (list sv_1943 sv_1946 sv_1948 sv_1956))
-                                              sp_1955))
+                                              (parse-ctx-res-val-set! ctx (list sv_1961 sv_1964 sv_1966 sv_1974))
+                                              sp_1973))
                                         #f)))
                               #f)))
                     #f)))
@@ -5260,15 +5284,15 @@
 
 ;;; Rule: escape_seq [bare]
 (define (c99ds-escape_seq ctx env pos)
-  (let ((sp_1957 (peg-ds:lit1 ctx pos #\\ "\\" "'\\'")))
-      (if sp_1957
-          (let ((sv_1958 (parse-ctx-res-val ctx)))
-            (let ((sp_1959 (peg-ds:any-char ctx sp_1957)))
-                (if sp_1959
-                    (let ((sv_1960 (parse-ctx-res-val ctx)))
+  (let ((sp_1975 (peg-ds:lit1 ctx pos #\\ "\\" "'\\'")))
+      (if sp_1975
+          (let ((sv_1976 (parse-ctx-res-val ctx)))
+            (let ((sp_1977 (peg-ds:any-char ctx sp_1975)))
+                (if sp_1977
+                    (let ((sv_1978 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_1958 sv_1960))
-                          sp_1959))
+                          (parse-ctx-res-val-set! ctx (list sv_1976 sv_1978))
+                          sp_1977))
                     #f)))
           #f)))
 
@@ -5332,47 +5356,47 @@
 ;;; Rule: c99_raw_token [bare]
 (define (c99ds-c99_raw_token ctx env pos)
   (or
-      (let ((np_1961 (c99ds-char_constant ctx env pos)))
-          (if np_1961
+      (let ((np_1979 (c99ds-char_constant ctx env pos)))
+          (if np_1979
               (begin
                 (parse-ctx-res-val-set! ctx (cons 'ch (parse-ctx-res-val ctx)))
-                np_1961)
+                np_1979)
               #f))
-      (let ((np_1962 (c99ds-string_literal ctx env pos)))
-          (if np_1962
+      (let ((np_1980 (c99ds-string_literal ctx env pos)))
+          (if np_1980
               (begin
                 (parse-ctx-res-val-set! ctx (cons 'str (parse-ctx-res-val ctx)))
-                np_1962)
+                np_1980)
               #f))
-      (let ((np_1963 (c99ds-c99_keyword ctx env pos)))
-          (if np_1963
+      (let ((np_1981 (c99ds-c99_keyword ctx env pos)))
+          (if np_1981
               (begin
                 (parse-ctx-res-val-set! ctx (cons 'kw (parse-ctx-res-val ctx)))
-                np_1963)
+                np_1981)
               #f))
-      (let ((np_1964 (c99ds-identifier ctx env pos)))
-          (if np_1964
+      (let ((np_1982 (c99ds-identifier ctx env pos)))
+          (if np_1982
               (begin
                 (parse-ctx-res-val-set! ctx (cons 'id (parse-ctx-res-val ctx)))
-                np_1964)
+                np_1982)
               #f))
-      (let ((np_1965 (c99ds-float_constant ctx env pos)))
-          (if np_1965
+      (let ((np_1983 (c99ds-float_constant ctx env pos)))
+          (if np_1983
               (begin
                 (parse-ctx-res-val-set! ctx (cons 'flt (parse-ctx-res-val ctx)))
-                np_1965)
+                np_1983)
               #f))
-      (let ((np_1966 (c99ds-integer_constant ctx env pos)))
-          (if np_1966
+      (let ((np_1984 (c99ds-integer_constant ctx env pos)))
+          (if np_1984
               (begin
                 (parse-ctx-res-val-set! ctx (cons 'int (parse-ctx-res-val ctx)))
-                np_1966)
+                np_1984)
               #f))
-      (let ((np_1967 (c99ds-c99_punctuator ctx env pos)))
-          (if np_1967
+      (let ((np_1985 (c99ds-c99_punctuator ctx env pos)))
+          (if np_1985
               (begin
                 (parse-ctx-res-val-set! ctx (cons 'punct (parse-ctx-res-val ctx)))
-                np_1967)
+                np_1985)
               #f))))
 
 ;;; Rule: ws [bare]
@@ -5381,75 +5405,75 @@
 
 ;;; Rule: line_comment [bare]
 (define (c99ds-line_comment ctx env pos)
-  (let ((sp_1968 (peg-ds:lit ctx pos "//" 2 #\/ "'//'")))
-      (if sp_1968
-          (let ((sv_1969 (parse-ctx-res-val ctx)))
-            (let ((sp_1970 (let rloop_1972 ((rcur_1973 sp_1968) (racc_1974 '()))
-                      (let ((rnext_1975 (peg-ds:char-class ctx rcur_1973 *c99ds-cc-9* "[^\\r\\n]")))
-                        (if (and rnext_1975 (> rnext_1975 rcur_1973))
-                            (rloop_1972 rnext_1975 (cons (parse-ctx-res-val ctx) racc_1974))
-                            (begin (parse-ctx-res-val-set! ctx (reverse racc_1974)) rcur_1973))))))
-                (if sp_1970
-                    (let ((sv_1971 (parse-ctx-res-val ctx)))
+  (let ((sp_1986 (peg-ds:lit ctx pos "//" 2 #\/ "'//'")))
+      (if sp_1986
+          (let ((sv_1987 (parse-ctx-res-val ctx)))
+            (let ((sp_1988 (let rloop_1990 ((rcur_1991 sp_1986) (racc_1992 '()))
+                      (let ((rnext_1993 (peg-ds:char-class ctx rcur_1991 *c99ds-cc-9* "[^\\r\\n]")))
+                        (if (and rnext_1993 (> rnext_1993 rcur_1991))
+                            (rloop_1990 rnext_1993 (cons (parse-ctx-res-val ctx) racc_1992))
+                            (begin (parse-ctx-res-val-set! ctx (reverse racc_1992)) rcur_1991))))))
+                (if sp_1988
+                    (let ((sv_1989 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_1969 sv_1971))
-                          sp_1970))
+                          (parse-ctx-res-val-set! ctx (list sv_1987 sv_1989))
+                          sp_1988))
                     #f)))
           #f)))
 
 ;;; Rule: block_comment [bare]
 (define (c99ds-block_comment ctx env pos)
-  (let ((sp_1976 (peg-ds:lit ctx pos "/*" 2 #\/ "'/*'")))
-      (if sp_1976
-          (let ((sv_1977 (parse-ctx-res-val ctx)))
-            (let ((sp_1978 (let rloop_1980 ((rcur_1981 sp_1976) (racc_1982 '()))
-                      (let ((rnext_1983 (let ((sp_1984 (let ((serr_1986 (parse-ctx-suppress-err? ctx)))
+  (let ((sp_1994 (peg-ds:lit ctx pos "/*" 2 #\/ "'/*'")))
+      (if sp_1994
+          (let ((sv_1995 (parse-ctx-res-val ctx)))
+            (let ((sp_1996 (let rloop_1998 ((rcur_1999 sp_1994) (racc_2000 '()))
+                      (let ((rnext_2001 (let ((sp_2002 (let ((serr_2004 (parse-ctx-suppress-err? ctx)))
                                   (parse-ctx-suppress-err?-set! ctx #t)
-                                  (let ((pred_1987 (peg-ds:lit ctx rcur_1981 "*/" 2 #\* "'*/'")))
-                                    (parse-ctx-suppress-err?-set! ctx serr_1986)
-                                    (if pred_1987
+                                  (let ((pred_2005 (peg-ds:lit ctx rcur_1999 "*/" 2 #\* "'*/'")))
+                                    (parse-ctx-suppress-err?-set! ctx serr_2004)
+                                    (if pred_2005
                                         #f
-                                        (begin (parse-ctx-res-val-set! ctx #t) rcur_1981))))))
-                            (if sp_1984
-                                (let ((sv_1985 (parse-ctx-res-val ctx)))
-                                  (let ((sp_1988 (peg-ds:any-char ctx sp_1984)))
-                                      (if sp_1988
-                                          (let ((sv_1989 (parse-ctx-res-val ctx)))
+                                        (begin (parse-ctx-res-val-set! ctx #t) rcur_1999))))))
+                            (if sp_2002
+                                (let ((sv_2003 (parse-ctx-res-val ctx)))
+                                  (let ((sp_2006 (peg-ds:any-char ctx sp_2002)))
+                                      (if sp_2006
+                                          (let ((sv_2007 (parse-ctx-res-val ctx)))
                                             (begin
-                                                (parse-ctx-res-val-set! ctx (list sv_1985 sv_1989))
-                                                sp_1988))
+                                                (parse-ctx-res-val-set! ctx (list sv_2003 sv_2007))
+                                                sp_2006))
                                           #f)))
                                 #f))))
-                        (if (and rnext_1983 (> rnext_1983 rcur_1981))
-                            (rloop_1980 rnext_1983 (cons (parse-ctx-res-val ctx) racc_1982))
-                            (begin (parse-ctx-res-val-set! ctx (reverse racc_1982)) rcur_1981))))))
-                (if sp_1978
-                    (let ((sv_1979 (parse-ctx-res-val ctx)))
-                      (let ((sp_1990 (peg-ds:lit ctx sp_1978 "*/" 2 #\* "'*/'")))
-                          (if sp_1990
-                              (let ((sv_1991 (parse-ctx-res-val ctx)))
+                        (if (and rnext_2001 (> rnext_2001 rcur_1999))
+                            (rloop_1998 rnext_2001 (cons (parse-ctx-res-val ctx) racc_2000))
+                            (begin (parse-ctx-res-val-set! ctx (reverse racc_2000)) rcur_1999))))))
+                (if sp_1996
+                    (let ((sv_1997 (parse-ctx-res-val ctx)))
+                      (let ((sp_2008 (peg-ds:lit ctx sp_1996 "*/" 2 #\* "'*/'")))
+                          (if sp_2008
+                              (let ((sv_2009 (parse-ctx-res-val ctx)))
                                 (begin
-                                    (parse-ctx-res-val-set! ctx (list sv_1977 sv_1979 sv_1991))
-                                    sp_1990))
+                                    (parse-ctx-res-val-set! ctx (list sv_1995 sv_1997 sv_2009))
+                                    sp_2008))
                               #f)))
                     #f)))
           #f)))
 
 ;;; Rule: pp_line [bare]
 (define (c99ds-pp_line ctx env pos)
-  (let ((sp_1992 (peg-ds:lit1 ctx pos #\# "#" "'#'")))
-      (if sp_1992
-          (let ((sv_1993 (parse-ctx-res-val ctx)))
-            (let ((sp_1994 (let rloop_1996 ((rcur_1997 sp_1992) (racc_1998 '()))
-                      (let ((rnext_1999 (peg-ds:char-class ctx rcur_1997 *c99ds-cc-9* "[^\\r\\n]")))
-                        (if (and rnext_1999 (> rnext_1999 rcur_1997))
-                            (rloop_1996 rnext_1999 (cons (parse-ctx-res-val ctx) racc_1998))
-                            (begin (parse-ctx-res-val-set! ctx (reverse racc_1998)) rcur_1997))))))
-                (if sp_1994
-                    (let ((sv_1995 (parse-ctx-res-val ctx)))
+  (let ((sp_2010 (peg-ds:lit1 ctx pos #\# "#" "'#'")))
+      (if sp_2010
+          (let ((sv_2011 (parse-ctx-res-val ctx)))
+            (let ((sp_2012 (let rloop_2014 ((rcur_2015 sp_2010) (racc_2016 '()))
+                      (let ((rnext_2017 (peg-ds:char-class ctx rcur_2015 *c99ds-cc-9* "[^\\r\\n]")))
+                        (if (and rnext_2017 (> rnext_2017 rcur_2015))
+                            (rloop_2014 rnext_2017 (cons (parse-ctx-res-val ctx) racc_2016))
+                            (begin (parse-ctx-res-val-set! ctx (reverse racc_2016)) rcur_2015))))))
+                (if sp_2012
+                    (let ((sv_2013 (parse-ctx-res-val ctx)))
                       (begin
-                          (parse-ctx-res-val-set! ctx (list sv_1993 sv_1995))
-                          sp_1994))
+                          (parse-ctx-res-val-set! ctx (list sv_2011 sv_2013))
+                          sp_2012))
                     #f)))
           #f)))
 

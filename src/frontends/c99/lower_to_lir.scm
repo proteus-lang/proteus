@@ -502,6 +502,19 @@
           (bytevector-u8-set! bv (+ off i) (modulo (car bs) 256))
           (loop (+ i 1) (cdr bs))))))
 
+(define (%c99-su-type-bytes lenv su-ty)
+  (case su-ty
+    ((u8 i8) 1)
+    ((u16 i16) 2)
+    ((u24) 3)
+    ((u32 i32) 4)
+    ((u40) 5)
+    ((u48) 6)
+    ((u56) 7)
+    ((u64 i64) 8)
+    ((u72) 9)
+    (else (max 1 (c-type-size-in lenv su-ty)))))
+
 (define (%c99-bv-write-bitfield! bv su-off su-bytes bit-off bit-w val)
   (if (> bit-w 0)
       (let ((cur (let rloop ((k (- su-bytes 1)) (acc 0))
@@ -632,7 +645,7 @@
                                         (su-ty (list-ref ent 5))
                                         (fty (c-strip-atomic (list-ref ent 6))))
                                     (if bit-w
-                                        (+ su-off (max 1 (c-type-size-in lenv su-ty)))
+                                        (+ su-off (%c99-su-type-bytes lenv su-ty))
                                         (+ boff (max 1 (c-type-size-in lenv fty))))))))
                         (mloop (cdr es) (if (> end m) end m))))))
                (emit-sz (if (> max-end sz)
@@ -665,7 +678,7 @@
                          ((not sval)
                           (set-car! ok-box #f))
                          (bit-w
-                          (let ((su-bytes (c-type-size-in lenv su-ty)))
+                          (let ((su-bytes (%c99-su-type-bytes lenv su-ty)))
                             (if (integer? sval)
                                 (%c99-bv-write-bitfield! bv su-off su-bytes bit-off bit-w sval)
                                 (set-car! ok-box #f))))
