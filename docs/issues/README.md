@@ -8,6 +8,9 @@
 | **1258** | CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下およびドライバ互換拡張 | Feature | New | [1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md](1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) |
 | **1259** | CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルドおよび基本回帰実証 | Feature | New | [1259-cpython-phase-p3-core-libpython-build-and-regression.md](1259-cpython-phase-p3-core-libpython-build-and-regression.md) |
 | **1260** | CPython 3.12 Phase P4: 動的拡張モジュール (`.so`)・ELF TLS (`_Thread_local`/`__thread`)・Computed Goto (`&&label` / `goto *`) 実装と性能実証 | Feature | New | [1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md](1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) |
+| **1262** | CPython 3.13 コンパイル対応（標準 GIL ビルド・`mimalloc` 内蔵アロケータ・実験的 Free-Threaded `--disable-gil` ビルド） | Feature | New | [1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md](1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) |
+| **1263** | CPython 3.14 コンパイル対応（公式 Free-Threaded PEP 779・C11 公開ヘッダ・Tail-Calling インタプリタ `musttail` 評価） | Feature | New | [1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md](1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) |
+| **1264** | CPython 3.15 コンパイル対応（Free-Threaded `mimalloc` Raw 必須化・`abi3t` 安定 ABI・実験的トレース JIT ビルド検証） | Feature | New | [1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md](1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
