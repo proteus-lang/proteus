@@ -7,14 +7,14 @@
 (define (c-data-label lbl)
   (string-append "proteus_data_" (c-sanitize-label lbl)))
 
-(define (c99-collect-global-addr-vars prog)
+(define (c99-collect-addr-vars-by-op prog target-op)
   (let ((seen-box (cons '() '())))
     (let ((add-var! (lambda (v)
                       (if (and (symbol? v) (not (memq v (car seen-box))))
                           (set-car! seen-box (cons v (car seen-box)))))))
       (let ((scan-insts (lambda (insts)
                           (for-each (lambda (inst)
-                                      (if (and (pair? inst) (eq? (car inst) '%global-addr))
+                                      (if (and (pair? inst) (eq? (car inst) target-op))
                                           (add-var! (caddr inst))))
                                     insts)))
             (funcs-clause (assq '%lir-functions (cdr prog)))
@@ -28,6 +28,9 @@
             (let ((b (assq 'body (cdr main-clause))))
               (if b (scan-insts (cdr b)))))
         (reverse (car seen-box))))))
+
+(define (c99-collect-global-addr-vars prog)
+  (c99-collect-addr-vars-by-op prog '%global-addr))
 
 (define (%c99-escape-c-byte code)
   (cond
@@ -1408,7 +1411,7 @@
          (let ((g-lbl (mangle-gvar-label var)))
            (emit (string-append "    " (c-reg->str reg) " = " g-lbl ";")))))
 
-      ((%global-addr)
+      ((%global-addr %c-tls-addr)
        (let* ((reg (cadr inst))
               (var (caddr inst))
               (expr-str (cond

@@ -1031,6 +1031,9 @@
 (define (asm-strip-gotpcrel-suffix s)
   (asm-strip-suffix-ci s "@gotpcrel"))
 
+(define (asm-strip-tpoff-suffix s)
+  (asm-strip-suffix-ci s "@tpoff"))
+
 (define (asm-strip-plt-suffix s)
   (asm-strip-suffix-ci s "@plt"))
 
@@ -1071,9 +1074,12 @@
                           (else (char->integer (string-ref clean 2))))
                         (char->integer c)))))
       (else
-       ;; Label or symbol reference (strip optional @PLT suffix for direct calls)
-       (let ((plt-base (asm-strip-plt-suffix clean)))
-         (list 'rel-sym (if plt-base plt-base clean) 0))))))
+       ;; Label or symbol reference (strip optional @PLT or @TPOFF suffix)
+       (let ((tpoff-base (asm-strip-tpoff-suffix clean)))
+         (if tpoff-base
+             (list 'tpoff-sym tpoff-base 0)
+             (let ((plt-base (asm-strip-plt-suffix clean)))
+               (list 'rel-sym (if plt-base plt-base clean) 0))))))))
 
 ;; Shared SSE2 memory operand encoder with RIP-relative relocation emission
 (define (asm-emit-sse2-modrm-mem pfx-bytes w opc-list r-info mem-op curr-off)
@@ -1679,6 +1685,14 @@
             (list (append (if (or w (reg-ext? s-info) (reg-ext? d-info)) (list rex) '())
                           (list base-op modrm))
                   #f)))
+
+         ;; add r64, sym@TPOFF (R_X86_64_TPOFF32: REX.W 81 /0 imm32)
+         ((and (eq? mnem 'add) (eq? (car dst) 'reg) (eq? (car src) 'tpoff-sym))
+          (let* ((d-info (lookup-x86-reg (cadr dst)))
+                 (rex (make-rex #t #f #f (reg-ext? d-info)))
+                 (modrm (make-modrm 3 0 (reg-id d-info))))
+            (list (list rex 129 modrm 0 0 0 0)
+                  (list 'tpoff32 (+ curr-off 3) (cadr src) 0 0))))
 
          ;; op r64/r32, imm
          ((and (eq? (car dst) 'reg) (eq? (car src) 'imm))
@@ -3522,6 +3536,14 @@
     ((and (> (string-length sec-name) 5)
           (string-starts-with? sec-name ".bss."))
      (list 'bss 8 3 8))
+    ((or (string=? sec-name ".tdata")
+         (and (> (string-length sec-name) 7)
+              (string-starts-with? sec-name ".tdata.")))
+     (list 'data 1 1027 8))
+    ((or (string=? sec-name ".tbss")
+         (and (> (string-length sec-name) 6)
+              (string-starts-with? sec-name ".tbss.")))
+     (list 'bss 8 1027 8))
     ((string=? sec-name "proteus_hexp_sec")
      (list 'rodata 1 2097154 8))
     (else #f)))
@@ -4202,6 +4224,7 @@
                                         (stt (cond
                                                ((or (string=? type-tok "@function") (string=? type-tok "%function")) 2)
                                                ((or (string=? type-tok "@object") (string=? type-tok "%object")) 1)
+                                               ((or (string=? type-tok "@tls_object") (string=? type-tok "%tls_object")) 6)
                                                (else 0))))
                                    (symbol-map-set! sym-types-map sym stt)
                                    (vector-set! types-box 0 (cons (cons sym stt) (vector-ref types-box 0)))))
@@ -4553,6 +4576,7 @@
                                                 ((rip_disp32) 2)  ;; R_X86_64_PC32 (2)
                                                 ((gotpcrel) 9)    ;; R_X86_64_GOTPCREL (9)
                                                 ((rex_gotpcrelx) 42) ;; R_X86_64_REX_GOTPCRELX (42)
+                                                ((tpoff32) 23)    ;; R_X86_64_TPOFF32 (23)
                                                 ((abs64) 1)       ;; R_X86_64_64 (1)
                                                 ((abs32) 10)      ;; R_X86_64_32 (10)
                                                 ((abs32s) 11)     ;; R_X86_64_32S (11)
@@ -4560,12 +4584,16 @@
                                       (base-addend (case eff-type
                                                      ((rel32 rel32_xslice) (- addend 4))
                                                      ((rip_disp32 gotpcrel rex_gotpcrelx) (- (- addend 4) adj))
-                                                     ((abs64 abs32 abs32s) addend)
+                                                     ((abs64 abs32 abs32s tpoff32) addend)
                                                      (else addend))))
+                                 (if (and (eq? eff-type 'tpoff32) (not (symbol-map-contains? sym-types-map sym)))
+                                     (begin
+                                       (symbol-map-set! sym-types-map sym 6)
+                                       (vector-set! types-box 0 (cons (cons sym 6) (vector-ref types-box 0)))))
                                  (if (and sym-entry
                                           (not is-exported?)
                                           (not is-typed-sym?)
-                                          (not (memq eff-type '(gotpcrel rex_gotpcrelx))))
+                                          (not (memq eff-type '(gotpcrel rex_gotpcrelx tpoff32))))
                                      ;; Intra-function local label or local string/anon label: relocate against section symbol (1..N)
                                      (let* ((target-sec (cadr sym-entry))
                                             (sym-off (caddr sym-entry))
@@ -4605,7 +4633,7 @@
                                           (list (vector pdbg-shndx ".proteus_debug_meta" 'debug 1 0 8 pdbg-bv))))
                                 base-extra-sections-out))
                            (assembled (list text-bv rodata-bv data-bv bss-len init-bv globals-bv
-                                            sym-table globl-syms weak-syms sym-types (reverse rela-acc)
+                                            sym-table globl-syms weak-syms (vector-ref types-box 0) (reverse rela-acc)
                                             proteus-symtab-bv extra-sections-out base-aligns)))
                       (if profile?
                           (let* ((t2 (current-time-monotonic-us))

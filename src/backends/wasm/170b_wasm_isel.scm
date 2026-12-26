@@ -1411,7 +1411,7 @@
          (%wasm-emit-read-opnd! buf reg)
          (%wasm-emit-gset-sym! buf ctx gname)))
 
-      ((%global-addr)
+      ((%global-addr %c-tls-addr)
        (let* ((dst (cadr inst))
               (var (caddr inst))
               (key (%wasm-lbl-key var))

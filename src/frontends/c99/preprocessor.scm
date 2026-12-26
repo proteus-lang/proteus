@@ -352,6 +352,11 @@
           (vector-set! vec idx (%cpp-bucket-remove bucket name-sym))
           (cpp-ctx-macros-set! ctx (%cpp-bucket-remove (cpp-ctx-macros ctx) name-sym))))))
 
+(define *cpp-assembler-mode* (cons #f '()))
+
+(define (cpp-set-assembler-mode! flag)
+  (set-car! *cpp-assembler-mode* (and flag #t)))
+
 (define (cpp-define-object! ctx name-sym body-tokens . maybe-span)
   (let ((sp (if (pair? maybe-span) (car maybe-span) #f)))
     (%cpp-set-macro! ctx name-sym
@@ -909,13 +914,24 @@
                         (c-token-has-leading-space? call-tok)
                         (cons qsym (c-token-hide-set call-tok))))))
      '(__has_builtin __has_attribute __has_feature __has_extension))
+    ;; Predefine glibc redirection macros (sys/cdefs.h only enables them when __GNUC__ >= 2)
+    (cpp-define-object! ctx '__USER_LABEL_PREFIX__ '())
+    (let ((def-fn (lambda (name params body-str)
+                    (cpp-define-function!
+                     ctx name params #f
+                     (%cpp-strip-eof (c-tokenize-string body-str "<builtin>")) #f))))
+      (def-fn '__ASMNAME '(cname) "__ASMNAME2 (__USER_LABEL_PREFIX__, cname)")
+      (def-fn '__ASMNAME2 '(prefix cname) "__STRING (prefix) cname")
+      (def-fn '__REDIRECT '(name proto alias) "name proto __asm__ (__ASMNAME (#alias))")
+      (def-fn '__REDIRECT_NTH '(name proto alias) "name proto __asm__ (__ASMNAME (#alias))")
+      (def-fn '__REDIRECT_NTHNL '(name proto alias) "name proto __asm__ (__ASMNAME (#alias))"))
     ctx))
 
 (define (cpp-set-c-std! ctx std-sym)
   (cond
     ((memq std-sym '(c11 gnu11))
      (cpp-define-string! ctx "__STDC_VERSION__" "201112L")
-     (cpp-define-string! ctx "__STDC_NO_THREADS__" "1"))
+     (cpp-undef! ctx '__STDC_NO_THREADS__))
     ((memq std-sym '(c89 gnu89))
      (cpp-undef! ctx '__STDC_VERSION__)
      (cpp-undef! ctx '__STDC_NO_THREADS__))
@@ -956,7 +972,7 @@
     transparent_union cleanup mode))
 
 (define *cpp-supported-features*
-  '(c_static_assert c_alignas c_alignof c_generic_selections c_atomic))
+  '(c_static_assert c_alignas c_alignof c_generic_selections c_atomic c_thread_local))
 
 (define (%cpp-strip-attr-sym sym)
   (let* ((s (symbol->string sym))
@@ -2001,9 +2017,12 @@
                                             (loop next-lines cond-stack '() out2))))))))))
 
                           (else
-                           (%cpp-raise-error "C99-CPP-003" dir-sp
-                                             (string-append "Unknown preprocessor directive #"
-                                                            (c-token-lexeme dir-tok))))))))
+                           (if (car *cpp-assembler-mode*)
+                               ;; In .S assembler preprocessing mode, non-CPP '#' lines are GAS comments
+                               (loop next-lines cond-stack pending out)
+                               (%cpp-raise-error "C99-CPP-003" dir-sp
+                                                 (string-append "Unknown preprocessor directive #"
+                                                                (c-token-lexeme dir-tok)))))))))
                 ;; Non-directive line: fast-path macro-free top-level lines directly onto out
                 (if active?
                     (if (and (= (car depth-box) 0)

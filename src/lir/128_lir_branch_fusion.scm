@@ -478,7 +478,7 @@
                ((and (eq? op '%load-typed) (>= (length inst) 5) (eq? (caddr inst) '%ret))
                 (and (not (eq? (cadddr inst) '%ret))
                      (not (%bf-c99-tree-has? (car (cddddr inst)) '%ret))))
-               ((and (case op ((%global-addr %global-ref %str-ref %code-ref %pop %load-byte-zx) #t) (else #f))
+               ((and (case op ((%global-addr %c-tls-addr %global-ref %str-ref %code-ref %pop %load-byte-zx) #t) (else #f))
                      (pair? (cdr inst))
                      (eq? (cadr inst) '%ret))
                 (if (pair? (cddr inst))

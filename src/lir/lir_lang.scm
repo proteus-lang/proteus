@@ -245,6 +245,7 @@
     (%str-ref reg str)
     (%global-ref reg var)
     (%global-addr reg var)
+    (%c-tls-addr reg var)
     (%global-set! var reg)
 
     ;; Arithmetic / Logic / Primitives
@@ -340,7 +341,9 @@
     (reloc lbl offset))
   (DataEntry (de)
     (bss lbl al_val n)
-    (bytes lbl al_val dc ...))
+    (tbss lbl al_val n)
+    (bytes lbl al_val dc ...)
+    (tdata lbl al_val dc ...))
   (SafepointEntry (sm)
     (lbl frame_size bitmap)
     (str frame_size bitmap))

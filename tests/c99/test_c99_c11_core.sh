@@ -74,8 +74,8 @@ typedef uint32_t char32_t;
 #if __STDC_VERSION__ != 201112L
 #error "expected C11 __STDC_VERSION__"
 #endif
-#if !defined(__STDC_NO_THREADS__) || __STDC_NO_THREADS__ != 1
-#error "expected __STDC_NO_THREADS__ == 1"
+#ifdef __STDC_NO_THREADS__
+#error "expected __STDC_NO_THREADS__ undefined"
 #endif
 #if defined(__STDC_NO_VLA__)
 #error "expected VLA enabled"
@@ -86,7 +86,7 @@ typedef uint32_t char32_t;
 #if !defined(__has_attribute) || !__has_attribute(__noreturn__) || __has_attribute(no_such_attr)
 #error "bad __has_attribute"
 #endif
-#if !defined(__has_feature) || !__has_feature(c_static_assert) || __has_feature(c_thread_local)
+#if !defined(__has_feature) || !__has_feature(c_static_assert) || !__has_feature(c_thread_local)
 #error "bad __has_feature"
 #endif
 

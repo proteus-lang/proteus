@@ -134,8 +134,10 @@
 (define (lir-c99-safe-typed-float-slots insts escaped-ivs)
   ;; Scans C99 LIR body for stack slots whose EVERY overlapping access is a uniform
   ;; f64 or f32 %load-typed/%store-typed with an XMM register, non-escaped and safe.
-  (let ((stats-box (cons '() '()))
-        (all-acc-box (cons '() '())))
+  (if (> (length insts) 16000)
+      '()
+      (let ((stats-box (cons '() '()))
+            (all-acc-box (cons '() '())))
     (define (mark-bad! off)
       (let ((cur (assv off (car stats-box))))
         (if cur
@@ -209,7 +211,7 @@
                                          (chk (cdr as))))))))
                       (if (or esc? other-overlap?)
                           (loop (cdr ss) res)
-                          (loop (cdr ss) (cons (cons off ty) res)))))))))))
+                          (loop (cdr ss) (cons (cons off ty) res))))))))))))
 
 (define (lir-regalloc-slot-match-with-float inst c99? safe-float-slots)
   (let ((base-m (lir-regalloc-slot-match-mode inst c99?)))
@@ -306,14 +308,14 @@
         (lir-regalloc-mark-unsafe-range -16 -8 unsafe-box))
     (if (lir-peephole-has-self-prologue? insts)
         (lir-regalloc-mark-unsafe-range -8 0 unsafe-box))
-    (let loop ((xs insts) (prev #f) (written-ivs '()))
+    (let loop ((xs insts) (prev #f) (written-ivs '()) (wn 0))
       (if (null? xs)
           (car unsafe-box)
           (let ((inst (car xs))
                 (nxt (and (pair? (cdr xs)) (cadr xs))))
             (cond
               ((eq? (car unsafe-box) 'all) 'all)
-              ((not (pair? inst)) (loop (cdr xs) prev '()))
+              ((not (pair? inst)) (loop (cdr xs) prev '() 0))
               ((or (and c99? (lir-peephole-inst-returns-twice? inst))
                    (lir-dse-inst-modifies-rsp? inst))
                'all)
@@ -327,7 +329,7 @@
                           (lir-regalloc-mark-unsafe-range fk (+ k 65536) unsafe-box)))
                     (if (eq? (car unsafe-box) 'all)
                         'all
-                        (loop (cddr xs) nxt '()))))
+                        (loop (cddr xs) nxt '() 0))))
               ((lir-dse-inst-escapes-rsp? inst)
                'all)
               (else
@@ -335,13 +337,24 @@
                       (st-r (lir-dse-neg-store-range inst))
                       (next-written
                        (cond
-                         (st-r (lir-iv-insert written-ivs (car st-r) (cdr st-r)))
+                         (st-r (if (or (eq? written-ivs 'all) (>= wn 128))
+                                   'all
+                                   (lir-iv-insert written-ivs (car st-r) (cdr st-r))))
                          ((or (lir-label-inst? inst)
                               (lir-inst-terminates-block? inst)
                               (lir-dse-cfg-hard-barrier-mode? inst c99?)
                               (memq op '(%direct-call %call-closure %c-call %call-foreign %call-indirect)))
                           '())
-                         (else written-ivs))))
+                         (else written-ivs)))
+                      (next-wn
+                       (cond
+                         (st-r (if (or (eq? written-ivs 'all) (>= wn 128)) wn (+ wn 1)))
+                         ((or (lir-label-inst? inst)
+                              (lir-inst-terminates-block? inst)
+                              (lir-dse-cfg-hard-barrier-mode? inst c99?)
+                              (memq op '(%direct-call %call-closure %c-call %call-foreign %call-indirect)))
+                          0)
+                         (else wn))))
                  (cond
                    ((memq op '(%block %jump %return %inline-asm))
                     (let scan ((tree (cdr inst)))
@@ -398,7 +411,9 @@
                    ((memq op '(%push-handler %pop-handler %capture-cc))
                     (set-car! unsafe-box 'all))
                    ((and c99? (memq op '(%direct-call %c-call %call-foreign %call-indirect)))
-                    (let ((creads (lir-dse-c99-call-arg-reads inst written-ivs)))
+                    (let ((creads (if (eq? written-ivs 'all)
+                                      'all-except
+                                      (lir-dse-c99-call-arg-reads inst written-ivs))))
                       (if (eq? creads 'all-except)
                           (set-car! unsafe-box 'all)
                           (if include-call-reads?
@@ -424,7 +439,7 @@
                              (scan2 (car tree))
                              (if (not (eq? (car unsafe-box) 'all))
                                  (scan2 (cdr tree)))))))))
-                 (loop (cdr xs) (if (eq? op '%loc) prev inst) next-written)))))))))
+                 (loop (cdr xs) (if (eq? op '%loc) prev inst) next-written next-wn)))))))))
 
 (define (lir-regalloc-collect-unsafe-ivs insts)
   (lir-regalloc-collect-unsafe-ivs-with-mode insts #t))
@@ -600,7 +615,7 @@
            (cons 0 0))
           ;; Pure-write 1st-operand instructions
           ((and (case op
-                  ((%mov %fmov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr
+                  ((%mov %fmov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr %c-tls-addr
                     %alloc-stack %box-fixnum %unbox-fixnum %sitofp %uitofp %fptosi %fptoui
                     %bitcast-f64-to-i64 %bitcast-i64-to-f64
                     %setb %setbe %seta %setae %set-boolean)
@@ -1254,8 +1269,32 @@
 (define (lir-regalloc-local-segments insts unsafe-ivs)
   (lir-regalloc-local-segments-with-ctx insts unsafe-ivs #f))
 
+(define (%lir-ra-build-lbl-ht lbl-idx)
+  (if (vector? lbl-idx)
+      lbl-idx
+      (let ((ht (%lir-make-filled-vector 256 '())))
+        (let loop ((xs lbl-idx))
+          (if (null? xs)
+              ht
+              (let* ((e (car xs))
+                     (k (car e)))
+                (if (symbol? k)
+                    (let ((h (modulo (symbol->hash-idx k) 256)))
+                      (vector-set! ht h (cons e (vector-ref ht h)))))
+                (loop (cdr xs))))))))
+
+(define (%lir-ra-lbl-lookup lbl-idx lbl)
+  (cond
+    ((not lbl) #f)
+    ((vector? lbl-idx)
+     (if (symbol? lbl)
+         (assq lbl (vector-ref lbl-idx (modulo (symbol->hash-idx lbl) 256)))
+         #f))
+    (else (assq lbl lbl-idx))))
+
 (define (lir-collect-jump-edges ivec n lbl-idx)
-  (let ((jump-edges-box (cons '() '())))
+  (let ((jump-edges-box (cons '() '()))
+        (lbl-ht (%lir-ra-build-lbl-ht lbl-idx)))
     (let jloop ((j 0))
       (if (< j n)
           (let ((inst (vector-ref ivec j)))
@@ -1286,7 +1325,7 @@
                               (else '()))))
                   (for-each
                    (lambda (tgt)
-                     (let ((hit (and tgt (assq tgt lbl-idx))))
+                     (let ((hit (%lir-ra-lbl-lookup lbl-ht tgt)))
                        (if hit
                            (set-car! jump-edges-box (cons (cons j (cdr hit)) (car jump-edges-box))))))
                    tgts)))
@@ -1339,7 +1378,7 @@
                           ((memq (car inst) '(%return %raise)) #t)
                           ((or (eq? (car inst) '%jump) (eq? (car inst) '%direct-jump))
                            (let* ((lbl (and (pair? (cdr inst)) (cadr inst)))
-                                  (hit (and lbl (assq lbl lbl-idx))))
+                                  (hit (%lir-ra-lbl-lookup lbl-idx lbl)))
                              (if hit
                                  (%lir-slot-kill-target ivec lbl-idx (cdr hit) k lo-bound kill-lim slot-hi sb safe-typed-slots depth steps-box visited-box)
                                  (eq? (car inst) '%direct-jump))))
@@ -1349,7 +1388,7 @@
                            (let* ((lbl (if (eq? (car inst) '%jump-if-zero)
                                            (and (pair? (cdr inst)) (cadr inst))
                                            (and (pair? (cdr inst)) (pair? (cddr inst)) (caddr inst))))
-                                  (hit (and lbl (assq lbl lbl-idx))))
+                                  (hit (%lir-ra-lbl-lookup lbl-idx lbl)))
                              (and hit
                                   (or (> (+ k 1) slot-hi)
                                       (%lir-slot-entry-kills? ivec lbl-idx (+ k 1) lo-bound kill-lim slot-hi sb safe-typed-slots (+ depth 1) steps-box visited-box))
@@ -1359,21 +1398,22 @@
                                   (t2 (cond ((= (length inst) 4) (cadddr inst))
                                             ((pair? (cddddr inst)) (car (cddddr inst)))
                                             (else #f)))
-                                  (h1 (and t1 (assq t1 lbl-idx)))
-                                  (h2 (and t2 (assq t2 lbl-idx))))
+                                  (h1 (%lir-ra-lbl-lookup lbl-idx t1))
+                                  (h2 (%lir-ra-lbl-lookup lbl-idx t2)))
                              (and h1 h2
                                   (%lir-slot-kill-target ivec lbl-idx (cdr h1) k lo-bound kill-lim slot-hi sb safe-typed-slots depth steps-box visited-box)
                                   (%lir-slot-kill-target ivec lbl-idx (cdr h2) k lo-bound kill-lim slot-hi sb safe-typed-slots depth steps-box visited-box))))
                           ((eq? (car inst) '%switch)
                            (let* ((dl (and (pair? (cddr inst)) (caddr inst)))
-                                  (dh (and dl (assq dl lbl-idx)))
+                                  (dh (%lir-ra-lbl-lookup lbl-idx dl))
                                   (cases (lir-extract-switch-cases inst)))
                              (and dh
+                                  (<= (length cases) 16)
                                   (%lir-slot-kill-target ivec lbl-idx (cdr dh) k lo-bound kill-lim slot-hi sb safe-typed-slots depth steps-box visited-box)
                                   (let cloop ((cs cases))
                                     (or (null? cs)
                                         (let* ((cl (lir-extract-switch-case-label (car cs)))
-                                               (ch (and cl (assq cl lbl-idx))))
+                                               (ch (%lir-ra-lbl-lookup lbl-idx cl)))
                                           (and ch
                                                (%lir-slot-kill-target ivec lbl-idx (cdr ch) k lo-bound kill-lim slot-hi sb safe-typed-slots depth steps-box visited-box)
                                                (cloop (cdr cs)))))))))
@@ -1495,7 +1535,8 @@
                (loop (cdr ds)))))))
 
 (define (lir-extend-slot-backward-jumps-with-cold! slots ivec n lbl-idx safe-typed-slots get-sb get-fst get-lst set-lst! get-fk jump-edges cold-diamonds x86-c99? safe-float-slots)
-  (let* ((back-edges
+  (let* ((lbl-ht (%lir-ra-build-lbl-ht lbl-idx))
+         (back-edges
           (let sloop ((es jump-edges) (acc '()))
             (if (null? es)
                 acc
@@ -1537,7 +1578,7 @@
                                                         (<= tt cur-lst)
                                                         (or (< jj fst) (> jj cur-lst))
                                                         (not (lir-slot-entry-kills?
-                                                              ivec lbl-idx tt fst cur-lst cur-lst sb safe-typed-slots 0)))
+                                                              ivec lbl-ht tt fst cur-lst cur-lst sb safe-typed-slots 0)))
                                                    (eloop (cdr es)))))))))
                             (if (or (not first-is-store?)
                                     (< fst hdr)
@@ -1556,6 +1597,7 @@
    (lir-collect-jump-edges ivec n lbl-idx) '() #f '()))
 
 (define (lir-compute-slot-safe-bounds-with-cold slots ivec lbl-idx safe-typed-slots jump-edges c99? cold-diamonds x86-c99? safe-float-slots)
+  (let ((lbl-ht (%lir-ra-build-lbl-ht lbl-idx)))
   (map (lambda (s)
          (let* ((off (car s))
                 (fst (cadr s))
@@ -1576,14 +1618,14 @@
                            (and fk
                                 (<= hdr fst)
                                 (lir-slot-entry-kills?
-                                 ivec lbl-idx hdr hdr fst lst off safe-typed-slots 0))))
+                                 ivec lbl-ht hdr hdr fst lst off safe-typed-slots 0))))
                       (if (not killed?)
                           (begin
                             (if (< hdr (car sf-box)) (set-car! sf-box hdr))
                             (if (> j (car sl-box)) (set-car! sl-box j))))))))
             jump-edges)
            (list off (car sf-box) (car sl-box))))
-       slots))
+       slots)))
 
 (define (lir-compute-slot-safe-bounds slots ivec lbl-idx safe-typed-slots jump-edges c99?)
   (lir-compute-slot-safe-bounds-with-cold slots ivec lbl-idx safe-typed-slots jump-edges c99? '() #f '()))
@@ -2293,7 +2335,7 @@
   (and (pair? inst)
        (let ((op (car inst)))
          (cond
-           ((and (memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr
+           ((and (memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr %c-tls-addr
                              %alloc-stack %box-fixnum %unbox-fixnum %sitofp %uitofp %fptosi %fptoui
                              %bitcast-f64-to-i64 %bitcast-i64-to-f64
                              %setb %setbe %seta %setae %set-boolean))
@@ -2842,7 +2884,8 @@
 (define (lir-linear-scan-allocate-body-with-ctx insts dse-ctx)
   (if (or (null? insts)
           (not (lir-linear-scan-enabled?))
-          (lir-has-nested-blocks? insts))
+          (lir-has-nested-blocks? insts)
+          (and (not (lir-body-scheme-lir? insts)) (> (length insts) 16000)))
       insts
       (let ((local-unsafe (lir-regalloc-collect-unsafe-ivs-with-mode insts #f)))
         (if (eq? local-unsafe 'all)

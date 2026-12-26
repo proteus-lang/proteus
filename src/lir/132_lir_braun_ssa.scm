@@ -258,7 +258,7 @@
 
 (define (%mir-spill-write-only-dst-indices op len)
   (cond
-    ((memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr %pop
+    ((memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr %c-tls-addr %pop
                 %not %set-boolean %fmov %sitofp %uitofp %fptosi %fptoui %alloc %alloc-stack
                 %managed-alloc %managed-alloc-stack %box-fixnum %unbox-fixnum %box-flonum %unbox-flonum))
      '(1))

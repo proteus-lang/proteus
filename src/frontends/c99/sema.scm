@@ -102,7 +102,7 @@
                   static-globals curr-ret loop-depth switch-depth
                   switch-stack defined-labels goto-refs
                   va-tag-type curr-fn-variadic? curr-fn-last-param
-                  weak-fns weak-vars aliases top-asms noreturn-fns)
+                  weak-fns weak-vars aliases top-asms noreturn-fns tls-vars)
   c99-sema-env?
   (scopes             sema-env-scopes             sema-env-scopes-set!)
   (tag-scopes         sema-env-tag-scopes         sema-env-tag-scopes-set!)
@@ -124,14 +124,15 @@
   (weak-vars          sema-env-weak-vars          sema-env-weak-vars-set!)
   (aliases            sema-env-aliases            sema-env-aliases-set!)
   (top-asms           sema-env-top-asms           sema-env-top-asms-set!)
-  (noreturn-fns       sema-env-noreturn-fns       sema-env-noreturn-fns-set!))
+  (noreturn-fns       sema-env-noreturn-fns       sema-env-noreturn-fns-set!)
+  (tls-vars           sema-env-tls-vars           sema-env-tls-vars-set!))
 
 (define (make-c99-sema-env)
   (let* ((lenv (make-c99-layout-env))
          (env (%make-sema-env (list '()) (list '()) '() lenv
                               '() 0 '() 'i32 0 0 '() '() '()
                               #f #f #f
-                              '() '() '() '() '()))
+                              '() '() '() '() '() '()))
          (va-tag-ent (sema-alloc-tag! env '__va_list_tag 'struct #t))
          (va-tag-id (list-ref va-tag-ent 2))
          (va-tag-ty (make-c-struct-ref-type va-tag-id '__va_list_tag))
@@ -308,21 +309,30 @@
       (list-ref ent 5)
       (cadr ent)))
 
-(define (sema-register-fn! env sym fn-type defined? . maybe-static?)
-  (let* ((req-static? (and (pair? maybe-static?) (car maybe-static?) #t))
+(define (sema-register-fn! env sym fn-type defined? . maybe-opts)
+  (let* ((req-static? (and (pair? maybe-opts) (car maybe-opts) #t))
+         (asm-link-str (and (pair? maybe-opts) (pair? (cdr maybe-opts)) (string? (cadr maybe-opts))
+                            (> (string-length (cadr maybe-opts)) 0)
+                            (cadr maybe-opts)))
+         (asm-link-sym (and asm-link-str (string->symbol asm-link-str)))
          (slot (assq sym (sema-env-fn-table env))))
     (if slot
         (let* ((prev (cdr slot))
                (prev-def? (list-ref prev 3))
                (prev-stat? (and (>= (length prev) 5) (list-ref prev 4) #t))
-               (new-stat? (or prev-stat? req-static?))
-               (new-rsym (if prev-stat?
-                             (sema-fn-entry-runtime-sym prev)
-                             (if req-static? (%c99-static-fn-label sym) sym)))
+               (new-stat? (if asm-link-sym #f (or prev-stat? req-static?)))
+               (new-rsym (cond
+                           (asm-link-sym asm-link-sym)
+                           (prev-stat? (sema-fn-entry-runtime-sym prev))
+                           (req-static? (%c99-static-fn-label sym))
+                           (else (sema-fn-entry-runtime-sym prev))))
                (new-def? (or prev-def? (if defined? #t #f))))
           (set-cdr! prev (list sym fn-type new-def? new-stat? new-rsym))
           prev)
-        (let* ((rsym (if req-static? (%c99-static-fn-label sym) sym))
+        (let* ((rsym (cond
+                       (asm-link-sym asm-link-sym)
+                       (req-static? (%c99-static-fn-label sym))
+                       (else sym)))
                (ent (list 'fn sym fn-type (if defined? #t #f) req-static? rsym)))
           (sema-env-fn-table-set! env (cons (cons sym ent) (sema-env-fn-table env)))
           (sema-bind-ordinary! env sym ent)
@@ -1491,6 +1501,8 @@
             (cond
               ((memq it '(typedef extern static auto register))
                (loop (cdr xs) it signedness long-count short? complex? atomic-qual? base))
+              ((memq it '(_Thread_local __thread))
+               (loop (cdr xs) storage signedness long-count short? complex? atomic-qual? base))
               ((eq? it '_Atomic)
                (loop (cdr xs) storage signedness long-count short? complex? #t base))
               ((memq it '(const __const __const__
@@ -2062,7 +2074,8 @@
                   (if (and (c-pointer-type? inner-ty)
                            (or (c-function-type? (c-ptr-target inner-ty))
                                (and (eq? (c-ptr-target inner-ty) 'void)
-                                    (not (c99-gnu-extensions-enabled?)))))
+                                    (not (or (c99-gnu-extensions-enabled?)
+                                             (c99-posix-compat-enabled?))))))
                       (%c99-sema-error! "C99-PTR-002" "Cannot increment or decrement void* or function pointer" (or sp node)))
                   (if (c-float-type? inner-ty)
                       (make-c-typed inner-ty
@@ -2082,7 +2095,8 @@
                   (if (and (c-pointer-type? sty)
                            (or (c-function-type? (c-ptr-target sty))
                                (and (eq? (c-ptr-target sty) 'void)
-                                    (not (c99-gnu-extensions-enabled?)))))
+                                    (not (or (c99-gnu-extensions-enabled?)
+                                             (c99-posix-compat-enabled?))))))
                       (%c99-sema-error! "C99-PTR-002" "Cannot increment or decrement void* or function pointer" (or sp node)))
                   (if (and (c-pointer-type? sty)
                            (c-aggregate-ref-type? (c-ptr-target sty))
@@ -2150,7 +2164,8 @@
               ((and (c-pointer-type? lt) (c-integer-type? rt))
                (if (or (c-function-type? (c-ptr-target lt))
                        (and (eq? (c-ptr-target lt) 'void)
-                            (not (c99-gnu-extensions-enabled?))))
+                            (not (or (c99-gnu-extensions-enabled?)
+                                     (c99-posix-compat-enabled?)))))
                    (%c99-sema-error! "C99-PTR-002" "Pointer arithmetic on void* or function pointer" (or sp node)))
                (if (and (c-aggregate-ref-type? (c-ptr-target lt))
                         (not (c-type-complete? lenv (c-ptr-target lt))))
@@ -2159,7 +2174,8 @@
               ((and (eq? op '+) (c-integer-type? lt) (c-pointer-type? rt))
                (if (or (c-function-type? (c-ptr-target rt))
                        (and (eq? (c-ptr-target rt) 'void)
-                            (not (c99-gnu-extensions-enabled?))))
+                            (not (or (c99-gnu-extensions-enabled?)
+                                     (c99-posix-compat-enabled?)))))
                    (%c99-sema-error! "C99-PTR-002" "Pointer arithmetic on void* or function pointer" (or sp node)))
                (if (and (c-aggregate-ref-type? (c-ptr-target rt))
                         (not (c-type-complete? lenv (c-ptr-target rt))))
@@ -2173,7 +2189,8 @@
                (if (or (c-function-type? (c-ptr-target lt))
                        (c-function-type? (c-ptr-target rt))
                        (and (or (eq? (c-ptr-target lt) 'void) (eq? (c-ptr-target rt) 'void))
-                            (not (and (c99-gnu-extensions-enabled?)
+                            (not (and (or (c99-gnu-extensions-enabled?)
+                                          (c99-posix-compat-enabled?))
                                       (eq? (c-ptr-target lt) 'void)
                                       (eq? (c-ptr-target rt) 'void)))))
                    (%c99-sema-error! "C99-PTR-002" "Pointer subtraction on void* or function pointer" (or sp node)))
@@ -2326,7 +2343,8 @@
                                       (%c99-sema-error! "C99-PTR-001" "Pointer compound assignment requires integer operand" (or sp node)))
                                   (if (or (c-function-type? (c-ptr-target lt))
                                           (and (eq? (c-ptr-target lt) 'void)
-                                               (not (c99-gnu-extensions-enabled?))))
+                                               (not (or (c99-gnu-extensions-enabled?)
+                                                        (c99-posix-compat-enabled?)))))
                                       (%c99-sema-error! "C99-PTR-002" "Pointer compound assignment on void* or function pointer" (or sp node)))
                                   'i64)
                                  ((memq base-op '(rem << >> bit-and bit-xor bit-or))
@@ -2528,6 +2546,24 @@
                                               "' is subject to default argument promotions and cannot be read with va_arg")
                                (or sp node)))
          (make-c-typed target-ty (list 'c-va-arg ap-d target-ty))))
+
+      ((c-stmt-expr)
+       (let* ((blk-raw (ast-strip-span (cadr raw)))
+              (raw-items (if (and (pair? blk-raw) (eq? (car blk-raw) 'c-block))
+                             (cdr blk-raw)
+                             '())))
+         (sema-push-scope! env)
+         (let* ((typed-items (map (lambda (it) (sema-analyze-stmt env it)) raw-items))
+                (res-ty
+                 (if (null? typed-items)
+                     'void
+                     (let ((last-it (let lp ((xs typed-items))
+                                      (if (null? (cdr xs)) (car xs) (lp (cdr xs))))))
+                       (if (and (pair? last-it) (eq? (car last-it) 'c-expr-stmt) (cadr last-it))
+                           (c99-array-decay (c-typed-type (cadr last-it)))
+                           'void)))))
+           (sema-pop-scope! env)
+           (make-c-typed res-ty (list 'c-stmt-expr typed-items) sp))))
 
       ((c-call)
        (let* ((raw-callee (ast-strip-span (cadr raw)))
@@ -2818,7 +2854,8 @@
         (ty (c-field-layout-ctype dfl)))
     (cond
       ((and bw (not name)) #f) ; unnamed bit-field / : 0 skipped in initializer lists
-      ((and (not bw) (c-array-type? ty) (not (c-array-length ty))) #f) ; FAM skipped
+      ((and (not bw) (c-array-type? ty) (not (c-array-length ty)))
+       (or (c99-gnu-extensions-enabled?) (c99-posix-compat-enabled?))) ; GNU/C99 static FAM init
       (else #t))))
 
 (define (%c99-init-next-direct-idx sl from-idx)
@@ -2923,11 +2960,13 @@
               (decoded-units (list-ref sinfo 4))
               (slen (length decoded-units))
               (arr-len (c-array-length leaf-ty)))
-         (if (not arr-len)
+         (if (and (not arr-len)
+                  (not (or (c99-gnu-extensions-enabled?) (c99-posix-compat-enabled?))))
              (%c99-sema-error! "C99-LAY-001" "Unsized nested char array in initializer" sp))
-         (if (> slen arr-len)
-             (%c99-sema-error! "C99-LAY-002" "String initializer exceeds fixed char array size" sp))
-         (%c99-init-make-byte-entries lenv (c-array-elem leaf-ty) leaf-off decoded-units arr-len acc-rev)))
+         (let ((eff-len (or arr-len (+ slen 1))))
+           (if (> slen eff-len)
+               (%c99-sema-error! "C99-LAY-002" "String initializer exceeds fixed char array size" sp))
+           (%c99-init-make-byte-entries lenv (c-array-elem leaf-ty) leaf-off decoded-units eff-len acc-rev))))
       ((and (pair? rval) (eq? (car rval) 'c-init-list))
        (%c99-init-compound-list! env leaf-ty leaf-off (cadr rval) acc-rev sp))
       (else
@@ -2998,7 +3037,8 @@
                                        sp))
                  (if (and (not (c-field-layout-bit-width fl))
                           (c-array-type? (c-field-layout-ctype fl))
-                          (not (c-array-length (c-field-layout-ctype fl))))
+                          (not (c-array-length (c-field-layout-ctype fl)))
+                          (not (or (c99-gnu-extensions-enabled?) (c99-posix-compat-enabled?))))
                      (%c99-sema-error! "C99-LAY-002" "Cannot initialize flexible array member via designator" sp))
                  ;; Find top-level direct field index for positional resume & union clearing
                  (let* ((chain (c-field-layout-anon-chain fl))
@@ -3061,14 +3101,16 @@
        ;; Brace elision into fixed array elements until filled or next item has designation
        (let ((elem (c-array-elem sub-ty))
              (len (c-array-length sub-ty)))
-         (if (not len)
+         (if (and (not len)
+                  (not (or (c99-gnu-extensions-enabled?) (c99-posix-compat-enabled?))))
              (%c99-sema-error! "C99-LAY-001" "Unsized array subobject cannot be initialized" sp))
          (let loop ((i 0) (v val-node) (rem rest-items) (acc acc-rev))
            (let* ((sub-r (%c99-init-positional-subobject!
                           env elem (+ sub-off (* i (c-type-size-in lenv elem))) #f v rem acc sp))
                   (rem2 (car sub-r))
                   (acc2 (cdr sub-r)))
-             (if (and (< (+ i 1) len) (pair? rem2)
+             (if (and (or (not len) (< (+ i 1) len))
+                      (pair? rem2)
                       (let ((ni (ast-strip-span (car rem2))))
                         (not (cadr ni)))) ; stop before next designator
                  (let ((ni (ast-strip-span (car rem2))))
@@ -3356,6 +3398,14 @@
   (if (and sym (not (memq sym (sema-env-weak-vars env))))
       (sema-env-weak-vars-set! env (cons sym (sema-env-weak-vars env)))))
 
+(define (%sema-record-tls-var! env sym)
+  (if (and sym (not (memq sym (sema-env-tls-vars env))))
+      (sema-env-tls-vars-set! env (cons sym (sema-env-tls-vars env)))))
+
+(define (%sema-has-tls-kw? specs)
+  (let ((xs (%c-flatten-raw-specs specs)))
+    (if (or (memq '_Thread_local xs) (memq '__thread xs)) #t #f)))
+
 (define (%sema-resolve-alias-target env sym)
   (let ((fn-hit (sema-lookup-fn env sym)))
     (if fn-hit
@@ -3378,9 +3428,12 @@
          (al-info (%sema-extract-alignas env specs decl-node))
          (has-alignas? (car al-info))
          (req-align (cdr al-info))
-         (has-noreturn-kw? (if (memq '_Noreturn (%c-flatten-raw-specs specs)) #t #f)))
+         (has-noreturn-kw? (if (memq '_Noreturn (%c-flatten-raw-specs specs)) #t #f))
+         (has-tls-kw? (%sema-has-tls-kw? specs)))
     (if (eq? tag 'c-typedef)
         (begin
+          (if has-tls-kw?
+              (%c99-sema-error! "C99-SEMA-006" "_Thread_local cannot be applied to a typedef" decl-node))
           (if has-alignas?
               (%c99-sema-error! "C99-SEMA-006" "_Alignas cannot be applied to a typedef" decl-node))
           (if has-noreturn-kw?
@@ -3431,10 +3484,12 @@
                   ((not sym)
                    (loop (cdr xs) acc))
                   ((c-function-type? ty)
+                   (if has-tls-kw?
+                       (%c99-sema-error! "C99-SEMA-006" "_Thread_local cannot be applied to a function" decl-node))
                    (if has-alignas?
                        (%c99-sema-error! "C99-SEMA-006" "_Alignas cannot be applied to a function" decl-node))
                    (let ((rt-sym (sema-fn-entry-runtime-sym
-                                  (sema-register-fn! env sym ty #f (eq? storage 'static)))))
+                                  (sema-register-fn! env sym ty #f (eq? storage 'static) reg-pin))))
                      (if (list-ref attr-info 3)
                          (%sema-record-noreturn-fn! env rt-sym))
                      (if alias-target
@@ -3499,6 +3554,10 @@
                                            (string-append "Redefinition of local variable '"
                                                           (symbol->string sym) "'")
                                            decl-node))
+                     (if (and has-tls-kw? (memq storage '(auto register)))
+                         (%c99-sema-error! "C99-SEMA-006" "_Thread_local cannot be combined with auto or register" decl-node))
+                     (if (and has-tls-kw? (not in-glob?) (not (memq storage '(static extern))))
+                         (%c99-sema-error! "C99-SEMA-006" "Block-scope _Thread_local variable requires static or extern" decl-node))
                      (let* ((prev-link (and existing (list-ref existing 3)))
                             (linkage (cond
                                        ((eq? storage 'extern)
@@ -3507,11 +3566,25 @@
                                        (in-glob?
                                         (if (eq? prev-link 'static) 'static 'global))
                                        (else #f)))
+                            (asm-var-sym (and in-glob? (eq? linkage 'extern) (string? reg-pin)
+                                              (> (string-length reg-pin) 0)
+                                              (string->symbol reg-pin)))
                             (u-sym (cond
+                                     (asm-var-sym asm-var-sym)
                                      (existing (cadr existing))
                                      ((or (eq? linkage 'extern) (eq? linkage 'global)) sym)
                                      ((eq? linkage 'static) (c99-next-static-var-id! sym))
-                                     (else (c99-next-sema-var-id! sym)))))
+                                     (else (c99-next-sema-var-id! sym))))
+                            (prev-tls? (and existing (memq u-sym (sema-env-tls-vars env)) #t)))
+                       (if (and existing (not (eq? (if has-tls-kw? #t #f) prev-tls?))
+                                (not (and (not has-tls-kw?) (eq? linkage 'extern) prev-tls?))
+                                (not (and has-tls-kw? (eq? prev-link 'extern))))
+                           (%c99-sema-error! "C99-SEMA-006"
+                                             (string-append "Conflicting _Thread_local storage specifier for '"
+                                                            (symbol->string sym) "'")
+                                             decl-node))
+                       (if has-tls-kw?
+                           (%sema-record-tls-var! env u-sym))
                        ;; C99 §6.2.1p7: identifier is in scope at end of declarator (before initializer)
                        (sema-bind-ordinary! env sym (list 'var u-sym ty linkage #f reg-pin))
                        (let* ((const-qual?
@@ -3808,6 +3881,8 @@
                          (not (c-type-complete? lenv (cdr pr))))
                     (%c99-sema-error! "C99-LAY-001" "Function parameter has incomplete aggregate type" fn-node)))
               param-pairs)
+    (if (%sema-has-tls-kw? specs)
+        (%c99-sema-error! "C99-SEMA-006" "_Thread_local cannot be applied to a function definition" fn-node))
     (let ((al-info (%sema-extract-alignas env specs fn-node)))
       (if (car al-info)
           (%c99-sema-error! "C99-SEMA-006" "_Alignas cannot be applied to a function definition" fn-node)))
@@ -4021,6 +4096,7 @@
                 (cons 'aliases aliases-list)
                 (cons 'top-asm (reverse (sema-env-top-asms env)))
                 (cons 'noreturn-fns (reverse (sema-env-noreturn-fns env)))
+                (cons 'tls-vars (reverse (sema-env-tls-vars env)))
                 (cons 'use-extern-setjmp? (if (assq '__sigsetjmp (sema-env-fn-table env)) #t #f)))))
     (list 'c-typed-unit all-globals pruned-funcs (sema-env-layout-env env) ext-meta)))
 
@@ -4227,7 +4303,8 @@
         (cons 'weak-vars (sema-env-weak-vars env))
         (cons 'aliases (sema-env-aliases env))
         (cons 'top-asms (sema-env-top-asms env))
-        (cons 'noreturn-fns (sema-env-noreturn-fns env))))
+        (cons 'noreturn-fns (sema-env-noreturn-fns env))
+        (cons 'tls-vars (sema-env-tls-vars env))))
 
 (define (c99-analyze-header-for-pch ast)
   (c99-reset-sema-var-id!)
@@ -4257,6 +4334,7 @@
          (al-hit (assq 'aliases alist))
          (ta-hit (assq 'top-asms alist))
          (nr-hit (assq 'noreturn-fns alist))
+         (tls-hit (assq 'tls-vars alist))
          ;; Clone fn-table entries first so scopes share exact fresh cells with fn-table
          (new-fn-table
           (map (lambda (slot)
@@ -4291,7 +4369,8 @@
                               (if wv-hit (%c99-sema-copy-proper-list (cdr wv-hit)) '())
                               (if al-hit (%c99-sema-copy-proper-list (cdr al-hit)) '())
                               (if ta-hit (%c99-sema-copy-proper-list (cdr ta-hit)) '())
-                              (if nr-hit (%c99-sema-copy-proper-list (cdr nr-hit)) '()))))
+                              (if nr-hit (%c99-sema-copy-proper-list (cdr nr-hit)) '())
+                              (if tls-hit (%c99-sema-copy-proper-list (cdr tls-hit)) '()))))
     (set-car! *c99-sema-var-id-counter* var-id)
     (list env
           (map (lambda (g) (%c99-pch-xform-ast g #f)) raw-globs)

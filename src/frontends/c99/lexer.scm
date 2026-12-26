@@ -564,6 +564,11 @@
                #t)
               (else (loop (+ i 1)))))))))
 
+(define *c-lex-assembler-mode* (cons #f '()))
+
+(define (c-lex-set-assembler-mode! flag)
+  (set-car! *c-lex-assembler-mode* (and flag #t)))
+
 (define (c-tokenize-string src-text . maybe-filename)
   (let* ((fname (if (pair? maybe-filename) (car maybe-filename) "<c99-input>"))
          (nul-ch (integer->char 0)))
@@ -588,23 +593,49 @@
                          "C99-LEX-003" fname s-ln s-cl s-ln (+ s-cl 1)
                          "Unexpected NUL byte in C99 source")
                         (if (not (%c-scan-raw-token-into! src-text norm-len tok-pos tok-hit))
-                            (let ((e-cl (+ s-cl 1)))
-                              (if (or (char=? ch #\")
-                                      (char=? ch #\')
-                                      (and (memv ch '(#\L #\u #\U))
-                                           (< (+ tok-pos 1) norm-len)
-                                           (or (char=? (string-ref src-text (+ tok-pos 1)) #\")
-                                               (char=? (string-ref src-text (+ tok-pos 1)) #\')))
-                                      (and (char=? ch #\u)
-                                           (< (+ tok-pos 2) norm-len)
-                                           (char=? (string-ref src-text (+ tok-pos 1)) #\8)
-                                           (char=? (string-ref src-text (+ tok-pos 2)) #\")))
-                                  (%c-lex-raise-error
-                                   "C99-LEX-002" fname s-ln s-cl s-ln e-cl
-                                   "Unterminated character or string literal")
-                                  (%c-lex-raise-error
-                                   "C99-LEX-003" fname s-ln s-cl s-ln e-cl
-                                   (string-append "Invalid C99 token starting at '" (string ch) "'"))))
+                            (if (car *c-lex-assembler-mode*)
+                                (cond
+                                  ((char=? ch #\@)
+                                   (let* ((e-cl (+ s-cl 1))
+                                          (sp (make-source-span fname s-ln s-cl s-ln e-cl #f (next-source-span-id!)))
+                                          (tok (make-c-token 'punct "@" "@" sp at-bol? has-ws? '())))
+                                     (loop (+ tok-pos 1) s-ln e-cl #f (cons tok acc))))
+                                  ((and (char>=? ch #\0) (char<=? ch #\9))
+                                   (let alnum ((q (+ tok-pos 1)))
+                                     (if (and (< q norm-len)
+                                              (let ((c (string-ref src-text q)))
+                                                (or (and (char>=? c #\0) (char<=? c #\9))
+                                                    (and (char>=? c #\a) (char<=? c #\z))
+                                                    (and (char>=? c #\A) (char<=? c #\Z))
+                                                    (char=? c #\_))))
+                                         (alnum (+ q 1))
+                                         (let* ((e-cl (+ s-cl (- q tok-pos)))
+                                                (lx (substring src-text tok-pos q))
+                                                (sp (make-source-span fname s-ln s-cl s-ln e-cl #f (next-source-span-id!)))
+                                                (tok (make-c-token 'ident lx (string->symbol lx) sp at-bol? has-ws? '())))
+                                           (loop q s-ln e-cl #f (cons tok acc))))))
+                                  (else
+                                   (let ((e-cl (+ s-cl 1)))
+                                     (%c-lex-raise-error
+                                      "C99-LEX-003" fname s-ln s-cl s-ln e-cl
+                                      (string-append "Invalid C99 token starting at '" (string ch) "'")))))
+                                (let ((e-cl (+ s-cl 1)))
+                                  (if (or (char=? ch #\")
+                                          (char=? ch #\')
+                                          (and (memv ch '(#\L #\u #\U))
+                                               (< (+ tok-pos 1) norm-len)
+                                               (or (char=? (string-ref src-text (+ tok-pos 1)) #\")
+                                                   (char=? (string-ref src-text (+ tok-pos 1)) #\')))
+                                          (and (char=? ch #\u)
+                                               (< (+ tok-pos 2) norm-len)
+                                               (char=? (string-ref src-text (+ tok-pos 1)) #\8)
+                                               (char=? (string-ref src-text (+ tok-pos 2)) #\")))
+                                      (%c-lex-raise-error
+                                       "C99-LEX-002" fname s-ln s-cl s-ln e-cl
+                                       "Unterminated character or string literal")
+                                      (%c-lex-raise-error
+                                       "C99-LEX-003" fname s-ln s-cl s-ln e-cl
+                                       (string-append "Invalid C99 token starting at '" (string ch) "'")))))
                             (let* ((tag (car tok-hit))
                                    (next-pos (cdr tok-hit))
                                    (e-cl (+ s-cl (- next-pos tok-pos)))
@@ -640,27 +671,68 @@
                          "Unexpected NUL byte in C99 source")
                         (let ((hit (%c-scan-raw-token norm-text norm-len tok-pos)))
                           (if (not hit)
-                              (let ((s-ln (vector-ref line-vec tok-pos))
-                                    (s-cl (vector-ref col-vec tok-pos))
-                                    (e-idx (min norm-len (+ tok-pos 1))))
-                                (if (or (char=? ch #\")
-                                        (char=? ch #\')
-                                        (and (memv ch '(#\L #\u #\U))
-                                             (< (+ tok-pos 1) norm-len)
-                                             (or (char=? (string-ref norm-text (+ tok-pos 1)) #\")
-                                                 (char=? (string-ref norm-text (+ tok-pos 1)) #\')))
-                                        (and (char=? ch #\u)
-                                             (< (+ tok-pos 2) norm-len)
-                                             (char=? (string-ref norm-text (+ tok-pos 1)) #\8)
-                                             (char=? (string-ref norm-text (+ tok-pos 2)) #\")))
-                                    (%c-lex-raise-error
-                                     "C99-LEX-002" fname s-ln s-cl
-                                     (vector-ref line-vec e-idx) (vector-ref col-vec e-idx)
-                                     "Unterminated character or string literal")
-                                    (%c-lex-raise-error
-                                     "C99-LEX-003" fname s-ln s-cl
-                                     (vector-ref line-vec e-idx) (vector-ref col-vec e-idx)
-                                     (string-append "Invalid C99 token starting at '" (string ch) "'"))))
+                              (if (car *c-lex-assembler-mode*)
+                                  (cond
+                                    ((char=? ch #\@)
+                                     (let* ((e-idx (min norm-len (+ tok-pos 1)))
+                                            (sp (make-source-span fname
+                                                                  (vector-ref line-vec tok-pos)
+                                                                  (vector-ref col-vec tok-pos)
+                                                                  (vector-ref line-vec e-idx)
+                                                                  (vector-ref col-vec e-idx)
+                                                                  #f
+                                                                  (next-source-span-id!)))
+                                            (tok (make-c-token 'punct "@" "@" sp at-bol? has-ws? '())))
+                                       (loop (+ tok-pos 1) #f (cons tok acc))))
+                                    ((and (char>=? ch #\0) (char<=? ch #\9))
+                                     (let alnum ((q (+ tok-pos 1)))
+                                       (if (and (< q norm-len)
+                                                (let ((c (string-ref norm-text q)))
+                                                  (or (and (char>=? c #\0) (char<=? c #\9))
+                                                      (and (char>=? c #\a) (char<=? c #\z))
+                                                      (and (char>=? c #\A) (char<=? c #\Z))
+                                                      (char=? c #\_))))
+                                           (alnum (+ q 1))
+                                           (let* ((e-idx (min norm-len q))
+                                                  (lx (substring norm-text tok-pos q))
+                                                  (sp (make-source-span fname
+                                                                        (vector-ref line-vec tok-pos)
+                                                                        (vector-ref col-vec tok-pos)
+                                                                        (vector-ref line-vec e-idx)
+                                                                        (vector-ref col-vec e-idx)
+                                                                        #f
+                                                                        (next-source-span-id!)))
+                                                  (tok (make-c-token 'ident lx (string->symbol lx) sp at-bol? has-ws? '())))
+                                             (loop q #f (cons tok acc))))))
+                                    (else
+                                     (let ((s-ln (vector-ref line-vec tok-pos))
+                                           (s-cl (vector-ref col-vec tok-pos))
+                                           (e-idx (min norm-len (+ tok-pos 1))))
+                                       (%c-lex-raise-error
+                                        "C99-LEX-003" fname s-ln s-cl
+                                        (vector-ref line-vec e-idx) (vector-ref col-vec e-idx)
+                                        (string-append "Invalid C99 token starting at '" (string ch) "'")))))
+                                  (let ((s-ln (vector-ref line-vec tok-pos))
+                                        (s-cl (vector-ref col-vec tok-pos))
+                                        (e-idx (min norm-len (+ tok-pos 1))))
+                                    (if (or (char=? ch #\")
+                                            (char=? ch #\')
+                                            (and (memv ch '(#\L #\u #\U))
+                                                 (< (+ tok-pos 1) norm-len)
+                                                 (or (char=? (string-ref norm-text (+ tok-pos 1)) #\")
+                                                     (char=? (string-ref norm-text (+ tok-pos 1)) #\')))
+                                            (and (char=? ch #\u)
+                                                 (< (+ tok-pos 2) norm-len)
+                                                 (char=? (string-ref norm-text (+ tok-pos 1)) #\8)
+                                                 (char=? (string-ref norm-text (+ tok-pos 2)) #\")))
+                                        (%c-lex-raise-error
+                                         "C99-LEX-002" fname s-ln s-cl
+                                         (vector-ref line-vec e-idx) (vector-ref col-vec e-idx)
+                                         "Unterminated character or string literal")
+                                        (%c-lex-raise-error
+                                         "C99-LEX-003" fname s-ln s-cl
+                                         (vector-ref line-vec e-idx) (vector-ref col-vec e-idx)
+                                         (string-append "Invalid C99 token starting at '" (string ch) "'")))))
                               (let* ((tag      (car hit))
                                      (next-pos (cdr hit))
                                      (lexeme   (substring norm-text tok-pos next-pos))

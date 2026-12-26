@@ -276,3 +276,16 @@ test_c99_c11_p2: bin/proteus-cc build/compiler_passes.scm src/vm/lir_interpreter
 	@$(RUN_SCHEME) build/test_c99_c11_p2_runner.scm
 	@chmod +x tests/c99/test_c99_c11_p2.sh
 	@bash tests/c99/test_c99_c11_p2.sh
+
+test_c99_tls_le: bin/proteus-cc build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_tls_le.scm tests/c99/test_c99_tls_le.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,tests/c99/test_c99_tls_le.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_tls_le.scm > build/test_c99_tls_le_runner.scm
+	@$(RUN_SCHEME) build/test_c99_tls_le_runner.scm
+	@chmod +x tests/c99/test_c99_tls_le.sh
+	@bash tests/c99/test_c99_tls_le.sh
+
+test_cpython_p3: bin/proteus-cc tests/c99/test_cpython_p3_build.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_cpython_p3_build.sh
+	@bash tests/c99/test_cpython_p3_build.sh

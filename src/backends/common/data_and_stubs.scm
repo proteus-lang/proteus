@@ -69,6 +69,19 @@
        (or (string=? (substring lbl-str 0 9) ".L_c99_fp")
            (string=? (substring lbl-str 0 9) ".L_c99_ro"))))
 
+(define (backend-partition-tls-data-entries data-entries)
+  (let loop ((es data-entries) (tdata '()) (tbss '()))
+    (if (null? es)
+        (list (reverse tdata) (reverse tbss))
+        (let ((de (car es)))
+          (cond
+            ((and (pair? de) (eq? (car de) 'tdata))
+             (loop (cdr es) (cons de tdata) tbss))
+            ((and (pair? de) (eq? (car de) 'tbss))
+             (loop (cdr es) tdata (cons de tbss)))
+            (else
+             (loop (cdr es) tdata tbss)))))))
+
 (define (backend-partition-data-entries data-entries label->str)
   (let loop ((es data-entries) (ro '()) (rw '()) (bss '()))
     (if (null? es)

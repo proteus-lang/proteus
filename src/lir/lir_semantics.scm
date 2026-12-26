@@ -1039,6 +1039,16 @@
   (:mem-effect 'none)
   (:summary "グローバル変数／静的データのアドレス取得"))
 
+(define-lir-op %c-tls-addr
+  (:category 'memory)
+  (:syntax "(%c-tls-addr <dst> <var>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "C11 スレッドローカル変数 (TLS LE) のアドレス取得"))
+
 (define-lir-op %global-set!
   (:category 'memory)
   (:syntax "(%global-set! <var> <src>)")

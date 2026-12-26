@@ -580,7 +580,7 @@
     float for goto if inline int long register restrict return short signed
     sizeof static struct switch typedef union unsigned void volatile while
     _Bool _Atomic _Complex _Imaginary _Alignof __alignof__ __alignof
-    _Alignas _Noreturn _Static_assert _Generic
+    _Alignas _Noreturn _Static_assert _Generic _Thread_local __thread
     __builtin_offsetof __builtin_va_arg __builtin_types_compatible_p))
 
 (define (%c-ident-start-char? ch)
@@ -1200,7 +1200,7 @@
   '(void char short int long float double))
 
 (define *c99ds-decl-start-keywords*
-  '(typedef extern static auto register
+  '(typedef extern static _Thread_local __thread auto register
     inline __inline __inline__ _Noreturn
     _Alignas _Static_assert
     void char short int long float double signed unsigned
@@ -1632,7 +1632,9 @@
          (len (parse-ctx-length ctx)))
     (if (and (< pos len) (char=? (string-ref txt pos) #\())
         (let ((p1 (%c-scan-ws-end txt len (+ pos 1))))
-          (if (%c99ds-starts-type-name? env txt len p1)
+          (if (and (< p1 len) (char=? (string-ref txt p1) #\{))
+              (c99ds-override-postfix-expr ctx env pos)
+              (if (%c99ds-starts-type-name? env txt len p1)
               (let ((p2 (c99ds-type_name ctx env p1)))
                 (if (and p2 (< p2 len) (char=? (string-ref txt p2) #\)))
                     (let* ((tname (parse-ctx-res-val ctx))
@@ -1645,15 +1647,29 @@
                                                  (list 'c-cast tname (parse-ctx-res-val ctx)))
                                 (c99ds-unary_expr ctx env pos)))))
                     (c99ds-unary_expr ctx env pos)))
-              (c99ds-unary_expr ctx env pos)))
+              (c99ds-unary_expr ctx env pos))))
         (c99ds-unary_expr ctx env pos))))
 
 (define (c99ds-override-postfix-expr ctx env start-pos)
   (let* ((txt (parse-ctx-text ctx))
          (len (parse-ctx-length ctx))
+         ;; Try GNU statement expression first: '(' ws compound_stmt ')' ws
+         (se-end
+          (if (and (< start-pos len) (char=? (string-ref txt start-pos) #\())
+              (let ((p1 (%c-scan-ws-end txt len (+ start-pos 1))))
+                (if (and (< p1 len) (char=? (string-ref txt p1) #\{))
+                    (let ((p2 (c99ds-override-compound-stmt ctx env p1)))
+                      (if (and p2 (< p2 len) (char=? (string-ref txt p2) #\)))
+                          (let ((blk (parse-ctx-res-val ctx))
+                                (end-p (%c-scan-ws-end txt len (+ p2 1))))
+                            (%c99ds-ret-span env ctx start-pos end-p
+                                             (list 'c-stmt-expr blk)))
+                          #f))
+                    #f))
+              #f))
          ;; Try compound literal first: '(' ws type_name ')' ws '{' ws (initializer_list (',' ws)?)? '}' ws
          (cl-end
-          (if (and (< start-pos len) (char=? (string-ref txt start-pos) #\())
+          (if (and (not se-end) (< start-pos len) (char=? (string-ref txt start-pos) #\())
               (let ((p1 (%c-scan-ws-end txt len (+ start-pos 1))))
                 (if (%c99ds-starts-type-name? env txt len p1)
                     (let ((p2 (c99ds-type_name ctx env p1)))
@@ -1678,7 +1694,7 @@
                           #f))
                     #f))
               #f))
-         (base-end (or cl-end (c99ds-primary_expr ctx env start-pos))))
+         (base-end (or se-end cl-end (c99ds-primary_expr ctx env start-pos))))
     (if (not base-end)
         #f
         (let loop ((base (parse-ctx-res-val ctx)) (cur base-end))
@@ -2389,7 +2405,11 @@
                 (eq? (car (ast-strip-span (car res))) 'c-const))
            (car res))
           ((and (pair? res) (string? (car res)) (string=? (car res) "("))
-           (list-ref res 2))
+           (let ((inner (list-ref res 2)))
+             (if (and (pair? (ast-strip-span inner))
+                      (eq? (car (ast-strip-span inner)) 'c-block))
+                 (ast-with-span (list 'c-stmt-expr inner) sp)
+                 inner)))
           ((and (pair? res)
                 (pair? (car res))
                 (ast-has-span? (caar res))
@@ -2588,7 +2608,10 @@
     (if (and end-pos (= end-pos txt-len))
         (parse-ctx-res-val ctx)
         (let* ((err-pos (parse-ctx-max-pos ctx))
-               (lc (calc-line-col src-text err-pos))
+               (ls (c99-parse-env-line-starts env))
+               (lc (if (vector? ls)
+                       (%c99-lookup-line-col ls txt-len err-pos)
+                       (calc-line-col src-text err-pos)))
                (exp (parse-ctx-expected ctx))
                (sp (make-source-span filename (car lc) (cdr lc) (car lc) (cdr lc)
                                      #f (next-source-span-id!)))

@@ -272,10 +272,13 @@
               (let end ((j (+ i 1)))
                 (if (and (< j n) (x86-asm-word-char? (string-ref s j)))
                     (end (+ j 1))
-                    (let* ((tok (x86-asm-reg-str->sym (substring s i j)))
-                           (canon (and tok (x86-asm-reg-canon64 tok))))
-                      (if (eq? canon r64)
-                          #t
+                    (let ((wlen (- j i)))
+                      (if (and (>= wlen 2) (<= wlen 4))
+                          (let* ((tok (x86-asm-reg-str->sym (substring s i j)))
+                                 (canon (and tok (x86-asm-reg-canon64 tok))))
+                            (if (eq? canon r64)
+                                #t
+                                (loop j)))
                           (loop j)))))
               (loop (+ i 1)))))))
 

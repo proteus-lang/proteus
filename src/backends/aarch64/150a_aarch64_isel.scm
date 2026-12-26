@@ -1752,6 +1752,14 @@
          (list (list 'adrp dst g-lbl)
                (list 'add-lo12 dst dst g-lbl))))
 
+      ((%c-tls-addr)
+       (let* ((dst (arm-reg->sym (cadr inst)))
+              (var-str (arm-lbl->str (caddr inst)))
+              (dstr (symbol->string dst)))
+         (list (list '%raw-asm (string-append "    mrs " dstr ", tpidr_el0"))
+               (list '%raw-asm (string-append "    add " dstr ", " dstr ", #:tprel_hi12:" var-str))
+               (list '%raw-asm (string-append "    add " dstr ", " dstr ", #:tprel_lo12_nc:" var-str)))))
+
       ((%c-sp-adjust)
        (let ((delta (cadr inst)))
          (cond

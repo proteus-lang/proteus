@@ -599,13 +599,15 @@
 ;;; -----------------------------------------------------------------------
 
 (define (calc-line-col text pos)
-  (let loop ((i 0) (line 1) (col 1))
-    (if (or (>= i pos) (>= i (string-length text)))
-        (cons line col)
-        (let ((ch (string-ref text i)))
-          (if (char=? ch #\newline)
-              (loop (+ i 1) (+ line 1) 1)
-              (loop (+ i 1) line (+ col 1)))))))
+  (let* ((len (string-length text))
+         (limit (if (< pos len) pos len)))
+    (let loop ((i 0) (line 1) (col 1))
+      (if (>= i limit)
+          (cons line col)
+          (let ((ch (string-ref text i)))
+            (if (char=? ch #\newline)
+                (loop (+ i 1) (+ line 1) 1)
+                (loop (+ i 1) line (+ col 1))))))))
 
 (define (peg-parse-partial parser text . maybe-pos)
   (let* ((start-pos (if (pair? maybe-pos) (car maybe-pos) 0))

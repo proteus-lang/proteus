@@ -373,7 +373,7 @@
            (let ((d (and (>= len 2) (%mir-vreg-id (list-ref inst 1))))
                  (u (and (>= len 3) (%mir-vreg-id (list-ref inst 2)))))
              (list d (if u (list u) '()) #t #t #f (not d))))
-          ((%global-addr %global-ref %code-ref %str-ref)
+          ((%global-addr %c-tls-addr %global-ref %code-ref %str-ref)
            (let ((d (and (>= len 2) (%mir-vreg-id (list-ref inst 1)))))
              (list d '() #t #t #f (not d))))
           ((%trunc %zext %sext %fneg %fpext %fptrunc)
@@ -436,7 +436,7 @@
                                       (if (not (memq v (car us-box)))
                                           (set-car! us-box (cons v (car us-box))))))
                                 ((pair? t)
-                                 (if (not (memq (car t) '(%label %global-addr %code-ref %str-ref)))
+                                 (if (not (memq (car t) '(%label %global-addr %c-tls-addr %code-ref %str-ref)))
                                      (begin
                                        (scan (car t))
                                        (scan (cdr t)))))))))
@@ -1256,13 +1256,13 @@
                                 ep
                                 (cons new-inst acc))))
                       ;; Pure 2-operand unary/cast/global-addr with single-def vreg destination
-                      ((and (memq op '(%trunc %zext %sext %fneg %fpext %fptrunc %sitofp %uitofp %fptosi %fptoui %global-addr %code-ref %str-ref))
+                      ((and (memq op '(%trunc %zext %sext %fneg %fpext %fptrunc %sitofp %uitofp %fptosi %fptoui %global-addr %c-tls-addr %code-ref %str-ref))
                             (let ((rw (%mir-inst-def-and-uses inst)))
                               (and (car rw) (%mir-gvn-is-single-def? (car rw) def-counts))))
                        (let* ((dv (car (%mir-inst-def-and-uses inst)))
                               (dst-opnd (if (memq op '(%trunc %zext %sext %fneg %fpext %fptrunc)) (list-ref inst 2) (list-ref inst 1)))
                               (key (cond
-                                     ((memq op '(%global-addr %code-ref %str-ref))
+                                     ((memq op '(%global-addr %c-tls-addr %code-ref %str-ref))
                                       (list op (list-ref inst 2)))
                                      ((memq op '(%trunc %zext %sext %fneg %fpext %fptrunc))
                                       (list op (list-ref inst 1) (%mir-gvn-resolve-leader (list-ref inst 3) ld)))

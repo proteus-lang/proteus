@@ -60,12 +60,12 @@
       (s11 (c11-pp-std "long v = __STDC_VERSION__;\n" 'c11))
       (sg11 (c11-pp-std "long v = __STDC_VERSION__;\n" 'gnu11))
       (s89 (c11-pp-std "#ifdef __STDC_VERSION__\nint bad = 1;\n#else\nint ok = 1;\n#endif\n" 'c89))
-      (sthr (c11-pp-std "#if defined(__STDC_NO_THREADS__) && (__STDC_NO_THREADS__ == 1) && !defined(__STDC_NO_VLA__)\nint ok = 1;\n#endif\n" 'c11)))
+      (sthr (c11-pp-std "#if !defined(__STDC_NO_THREADS__) && !defined(__STDC_NO_VLA__)\nint ok = 1;\n#endif\n" 'c11)))
   (c11-check "1.1 -std=c99 __STDC_VERSION__ = 199901L" (string-contains? s99 "199901L"))
   (c11-check "1.2 -std=c11 __STDC_VERSION__ = 201112L" (string-contains? s11 "201112L"))
   (c11-check "1.3 -std=gnu11 __STDC_VERSION__ = 201112L" (string-contains? sg11 "201112L"))
   (c11-check "1.4 -std=c89 undefines __STDC_VERSION__" (string-contains? s89 "ok"))
-  (c11-check "1.5 -std=c11 sets __STDC_NO_THREADS__=1 and keeps VLA" (string-contains? sthr "ok")))
+  (c11-check "1.5 -std=c11 enables _Thread_local (no __STDC_NO_THREADS__) and keeps VLA" (string-contains? sthr "ok")))
 
 ;; 2. __has_builtin / __has_attribute / __has_feature / __has_extension
 (let ((hq (c11-pp-std
@@ -73,7 +73,7 @@
             "#define Q __builtin_expect\n"
             "#if defined(__has_builtin) && __has_builtin(__builtin_expect) && __has_builtin(Q) && !__has_builtin(__builtin_no_such_thing)\n"
             "#if defined(__has_attribute) && __has_attribute(__noreturn__) && __has_attribute(aligned) && !__has_attribute(bogus_attr)\n"
-            "#if defined(__has_feature) && __has_feature(c_static_assert) && __has_feature(c_generic_selections) && !__has_feature(c_thread_local)\n"
+            "#if defined(__has_feature) && __has_feature(c_static_assert) && __has_feature(c_generic_selections) && __has_feature(c_thread_local)\n"
             "#if defined(__has_extension) && __has_extension(c_alignas)\n"
             "int feat_ok = 1;\n"
             "#endif\n#endif\n#endif\n#endif\n")

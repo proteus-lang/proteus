@@ -1761,7 +1761,7 @@
                 ((and (memq op '(%trunc %zext %sext %load-typed)) (>= (length inst) 4) (symbol? (caddr inst)))
                  (%lir-opt-gpr-bit (caddr inst)))
                 ((and (pair? (cdr inst)) (symbol? (cadr inst))
-                      (memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr
+                      (memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr %c-tls-addr
                                  %alloc-stack %box-fixnum %unbox-fixnum %fptosi %fptoui %bitcast-f64-to-i64
                                  %add %raw-add %sub %raw-sub %imul %raw-mul %bit-and %bit-or %bit-xor
                                  %shl %shr %sar %neg %not %inc %dec %setb %setbe %seta %setae %set-boolean
@@ -1987,7 +1987,7 @@
   (and (memq op '(%loc %store %store-byte %store-typed %cmp %raw-cmp %test
                   %load %load-byte-zx %load-typed %mov %fmov
                   %trunc %zext %sext %fpext %fptrunc %fneg
-                  %code-ref %str-ref %global-ref %global-addr
+                  %code-ref %str-ref %global-ref %global-addr %c-tls-addr
                   %box-fixnum %unbox-fixnum %fptosi %fptoui
                   %bitcast-f64-to-i64 %bitcast-i64-to-f64
                   %add %raw-add %sub %raw-sub %imul %raw-mul

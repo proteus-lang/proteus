@@ -126,7 +126,7 @@ typedef_init_declarator:
     | pointer identifier ws '[' ws (expr ws)? ']' ('=' ws initializer)?
 
 storage_class_specifier:
-    | ('typedef' | 'extern' | 'static' | 'auto' | 'register') !ident_cont
+    | ('typedef' | 'extern' | 'static' | '_Thread_local' | '__thread' | 'auto' | 'register') !ident_cont
 
 builtin_type_specifier:
     | ('void' | 'char' | 'short' | 'int' | 'long' | 'float' | 'double' | '__signed__' | '__signed' | 'signed' | 'unsigned' | '_Bool' | '_Complex' | '_Imaginary') !ident_cont
@@ -458,6 +458,7 @@ primary_expr:
     | identifier ws
     | constant ws
     | (string_literal ws)+
+    | '(' ws compound_stmt ')' ws
     | '(' ws expr ')' ws
 
 # ==============================================================================
@@ -471,7 +472,7 @@ ident_cont:
     | [a-zA-Z0-9_$]
 
 c99_keyword:
-    | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Atomic' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '_Alignas' | '_Noreturn' | '_Static_assert' | '_Generic' | '__builtin_offsetof' | '__builtin_va_arg' | '__builtin_types_compatible_p' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont
+    | ('auto' | 'break' | 'case' | 'char' | '__const__' | '__const' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | '__inline__' | '__inline' | 'inline' | 'int' | 'long' | 'register' | '__restrict__' | '__restrict' | 'restrict' | 'return' | 'short' | '__signed__' | '__signed' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | '__volatile__' | '__volatile' | 'volatile' | 'while' | '_Bool' | '_Atomic' | '_Complex' | '_Imaginary' | '_Alignof' | '__alignof__' | '__alignof' | '_Alignas' | '_Noreturn' | '_Static_assert' | '_Generic' | '_Thread_local' | '__thread' | '__builtin_offsetof' | '__builtin_va_arg' | '__builtin_types_compatible_p' | '__asm__' | '__asm' | 'asm' | '__attribute__' | '__attribute' | '__extension__' | '__typeof__' | '__typeof' | 'typeof') !ident_cont
 
 constant:
     | float_constant

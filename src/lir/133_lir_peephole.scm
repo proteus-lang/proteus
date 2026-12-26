@@ -703,7 +703,7 @@
        (list '%load-typed (cadr inst) new-dst (cadddr inst) (car (cddddr inst))))
       ((%sext %zext %trunc)
        (list op (cadr inst) new-dst (cadddr inst)))
-      ((%mov %load %load-byte-zx %code-ref %str-ref %global-addr)
+      ((%mov %load %load-byte-zx %code-ref %str-ref %global-addr %c-tls-addr)
        (cons op (cons new-dst (cddr inst))))
       (else #f))))
 
@@ -743,7 +743,7 @@
                      (list dst (lir-regalloc-tree-reg-mask-all (cdddr inst)) #t)
                      #f))
                #f))
-          ((%code-ref %str-ref %global-addr)
+          ((%code-ref %str-ref %global-addr %c-tls-addr)
            (if (= (length inst) 3)
                (let ((dst (cadr inst)))
                  (if (> (%lir-opt-gpr-bit dst) 0)
@@ -825,7 +825,7 @@
                      (else flags-live?)))
                   (all-mentions (lir-regalloc-tree-reg-mask-all inst))
                   (d0 (cond
-                        ((and (memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-addr))
+                        ((and (memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-addr %c-tls-addr))
                               (pair? (cdr inst)))
                          (let* ((dst (cadr inst))
                                 (db (%lir-opt-gpr-bit dst))
@@ -1140,8 +1140,10 @@
             (lir-intra-block-dead-reg-dce-and-coalesce (lir-intra-block-copy-const-prop p2))))))
 
 (define (%lir-strip-unused-callee-saves insts)
-  (let ((escaped-ivs (lir-collect-escaped-stack-ivs insts))
-        (arg-ivs (lir-collect-call-arg-ivs insts)))
+  (if (and (not (lir-body-scheme-lir? insts)) (> (length insts) 16000))
+      insts
+      (let ((escaped-ivs (lir-collect-escaped-stack-ivs insts))
+            (arg-ivs (lir-collect-call-arg-ivs insts)))
     (if (or (eq? escaped-ivs 'all) (eq? arg-ivs 'all))
         insts
         (let ((dead-cs
@@ -1216,7 +1218,7 @@
                                             (and hit (= (cadddr inst) (cdr hit)))))))))
                       (if strip?
                           (flt (cdr xs) acc)
-                          (flt (cdr xs) (cons inst acc)))))))))))
+                          (flt (cdr xs) (cons inst acc))))))))))))
 
 (define (lir-floor8 n)
   (- n (modulo n 8)))
@@ -1306,7 +1308,7 @@
                                                    (equal? cr '())
                                                    (pair? (cddr inst))
                                                    (integer? (caddr inst))
-                                                   (> (caddr inst) min-call-sh))
+                                                   (not (= (caddr inst) min-call-sh)))
                                               (begin
                                                 (set-car! shrunk-box #t)
                                                 (cons (car inst)
@@ -1337,7 +1339,8 @@
 (define (lir-compact-stack-slots insts)
   (if (or (null? insts)
           (lir-body-scheme-lir? insts)
-          (lir-has-nested-blocks? insts))
+          (lir-has-nested-blocks? insts)
+          (> (length insts) 16000))
       insts
       (let ((escaped-ivs (lir-collect-escaped-stack-ivs insts))
             (arg-ivs (lir-collect-call-arg-ivs insts)))
@@ -1407,7 +1410,7 @@
                                                      c))))
                                   (rloop (cdr bs) (- nxt-cur 8) (cons nxt-cur acc))))))
                          (min-off (lir-slot-desc-list-last free-offs-desc 0))
-                         (use-hot-disp8? (and (< min-off -128) (lir-slot-has-calls? insts)))
+                         (use-hot-disp8? (and (< min-off -128) (lir-slot-has-calls? insts) (null? arg-ivs)))
                          (remap
                           (if (not use-hot-disp8?)
                               (let mloop ((bs sorted-bases) (fs free-offs-desc) (acc '()))
@@ -1444,6 +1447,7 @@
   (if (or (null? insts)
           (lir-body-scheme-lir? insts)
           (lir-has-nested-blocks? insts)
+          (> (length insts) 16000)
           (let has-mod? ((xs insts))
             (and (pair? xs)
                  (or (lir-dse-inst-modifies-rsp? (car xs))
@@ -1590,7 +1594,7 @@
                                           (ins (cdr ys) (cons (car ys) hd))))))))
                            (min-off (lir-slot-desc-list-last free-offs-desc 0))
                            (remap
-                            (if (not (< min-off -128))
+                            (if (or (not (< min-off -128)) (pair? arg-ivs))
                                 remap-raw
                                 (let* ((bin-counts-box (cons '() '()))
                                        (_accum

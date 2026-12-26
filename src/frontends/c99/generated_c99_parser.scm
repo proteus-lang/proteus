@@ -1256,6 +1256,8 @@
             (peg-ds:lit ctx pos "typedef" 7 #\t "'typedef'")
             (peg-ds:lit ctx pos "extern" 6 #\e "'extern'")
             (peg-ds:lit ctx pos "static" 6 #\s "'static'")
+            (peg-ds:lit ctx pos "_Thread_local" 13 #\_ "'_Thread_local'")
+            (peg-ds:lit ctx pos "__thread" 8 #\_ "'__thread'")
             (peg-ds:lit ctx pos "auto" 4 #\a "'auto'")
             (peg-ds:lit ctx pos "register" 8 #\r "'register'"))))
       (if sp_460

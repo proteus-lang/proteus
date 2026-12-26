@@ -114,7 +114,7 @@
       %fmov %fadd %fsub %fmul %fdiv %fneg %fpext %fptrunc
       %fcmp %fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge
       %sitofp %uitofp %fptosi %fptoui %bitcast-f64-to-i64 %bitcast-i64-to-f64
-      %global-addr %global-ref %global-set! %code-ref %str-ref %not %push %pop
+      %global-addr %c-tls-addr %global-ref %global-set! %code-ref %str-ref %not %push %pop
       %add-overflow %sub-overflow %mul-overflow
       %box-fixnum %unbox-fixnum %box-flonum %unbox-flonum)
      #t)
@@ -343,7 +343,7 @@
                              (equal? (caddr inst) reg)
                              (not (equal? (cadddr inst) reg)))
                         #t)
-                       ((and (memq op '(%code-ref %str-ref %global-addr))
+                       ((and (memq op '(%code-ref %str-ref %global-addr %c-tls-addr))
                              (equal? (cadr inst) reg))
                         #t)
                        ;; Consumers that only read low 8/16/32 bits of reg
@@ -758,11 +758,28 @@
                       (else
                        (loop rest '() (if changed? (cons inst acc) acc) changed?))))))))))
 
-(define (lir-prune-tree-has-lbl? tree lbl-idx)
+(define (%lir-fwd-build-lbl-ht lbl-idx)
+  (let ((ht (%lir-make-filled-vector 256 '())))
+    (let loop ((xs lbl-idx))
+      (if (null? xs)
+          ht
+          (let* ((e (car xs))
+                 (k (car e)))
+            (if (symbol? k)
+                (let ((h (modulo (symbol->hash-idx k) 256)))
+                  (vector-set! ht h (cons e (vector-ref ht h)))))
+            (loop (cdr xs)))))))
+
+(define (%lir-fwd-lbl-ht-ref ht lbl)
+  (if (symbol? lbl)
+      (assq lbl (vector-ref ht (modulo (symbol->hash-idx lbl) 256)))
+      #f))
+
+(define (lir-prune-tree-has-lbl? tree lbl-ht)
   (cond
-    ((symbol? tree) (and (assq tree lbl-idx) #t))
-    ((pair? tree) (or (lir-prune-tree-has-lbl? (car tree) lbl-idx)
-                      (lir-prune-tree-has-lbl? (cdr tree) lbl-idx)))
+    ((symbol? tree) (and (%lir-fwd-lbl-ht-ref lbl-ht tree) #t))
+    ((pair? tree) (or (lir-prune-tree-has-lbl? (car tree) lbl-ht)
+                      (lir-prune-tree-has-lbl? (cdr tree) lbl-ht)))
     (else #f)))
 
 (define (lir-prune-unreachable-blocks insts)
@@ -790,16 +807,17 @@
         (let ((lbl-idx (car lbl-box)))
           (if (null? lbl-idx)
               insts
-              (let ((taken?
-                     (let chk ((i 0))
-                       (and (< i n)
-                            (let* ((inst (vector-ref ivec i))
-                                   (op (car inst)))
-                              (or (and (not (memq op '(%label %jump %direct-jump %jump-cond
-                                                       %jump-if-zero %jump-if-false %jump-if
-                                                       %switch %loc)))
-                                       (lir-prune-tree-has-lbl? (cdr inst) lbl-idx))
-                                  (chk (+ i 1))))))))
+              (let* ((lbl-ht (%lir-fwd-build-lbl-ht lbl-idx))
+                     (taken?
+                      (let chk ((i 0))
+                        (and (< i n)
+                             (let* ((inst (vector-ref ivec i))
+                                    (op (car inst)))
+                               (or (and (not (memq op '(%label %jump %direct-jump %jump-cond
+                                                        %jump-if-zero %jump-if-false %jump-if
+                                                        %switch %loc)))
+                                        (lir-prune-tree-has-lbl? (cdr inst) lbl-ht))
+                                   (chk (+ i 1))))))))
                 (if taken?
                     insts
                     (let ((reach (%lir-make-filled-vector n #f))
@@ -820,7 +838,7 @@
                                               ((memq op '(%return %ret %raise %tail-call-closure))
                                                (wloop cw))
                                               ((memq op '(%jump %direct-jump))
-                                               (let ((h (and (pair? (cdr inst)) (assq (cadr inst) lbl-idx))))
+                                               (let ((h (and (pair? (cdr inst)) (%lir-fwd-lbl-ht-ref lbl-ht (cadr inst)))))
                                                  (if h
                                                      (wloop (cons (cdr h) cw))
                                                      (set-car! miss-box #t))))
@@ -828,7 +846,7 @@
                                                (let* ((tl (if (eq? op '%jump-if-zero)
                                                               (and (pair? (cdr inst)) (cadr inst))
                                                               (and (pair? (cdr inst)) (pair? (cddr inst)) (caddr inst))))
-                                                      (h (and tl (assq tl lbl-idx))))
+                                                      (h (and tl (%lir-fwd-lbl-ht-ref lbl-ht tl))))
                                                  (if h
                                                      (scan (+ i 1) (cons (cdr h) cw))
                                                      (set-car! miss-box #t))))
@@ -837,14 +855,14 @@
                                                       (el (cond ((= (length inst) 4) (cadddr inst))
                                                                 ((pair? (cddddr inst)) (car (cddddr inst)))
                                                                 (else #f)))
-                                                      (th (and tl (assq tl lbl-idx)))
-                                                      (eh (and el (assq el lbl-idx))))
+                                                      (th (and tl (%lir-fwd-lbl-ht-ref lbl-ht tl)))
+                                                      (eh (and el (%lir-fwd-lbl-ht-ref lbl-ht el))))
                                                  (if (and th eh)
                                                      (wloop (cons (cdr th) (cons (cdr eh) cw)))
                                                      (set-car! miss-box #t))))
                                               ((eq? op '%switch)
                                                (let* ((dl (and (pair? (cddr inst)) (caddr inst)))
-                                                      (dh (and dl (assq dl lbl-idx)))
+                                                      (dh (and dl (%lir-fwd-lbl-ht-ref lbl-ht dl)))
                                                       (cases (lir-extract-switch-cases inst))
                                                       (nw
                                                        (if (not dh)
@@ -853,7 +871,7 @@
                                                              (if (null? cs)
                                                                  acc
                                                                  (let* ((cl (lir-extract-switch-case-label (car cs)))
-                                                                        (ch (and cl (assq cl lbl-idx))))
+                                                                        (ch (and cl (%lir-fwd-lbl-ht-ref lbl-ht cl))))
                                                                    (if ch
                                                                        (collect (cdr cs) (cons (cdr ch) acc))
                                                                        #f)))))))
@@ -1065,23 +1083,33 @@
                  (loop (cdr xs) acc #t)
                  (loop (cdr xs) (cons e acc) changed?))))))))
 
+(define (%lir-fwd-blk-has-call? blk)
+  (let loop ((xs blk))
+    (and (pair? xs)
+         (let ((inst (car xs)))
+           (or (and (pair? inst)
+                    (memq (car inst) '(%direct-call %c-call %call-foreign %call-indirect)))
+               (loop (cdr xs)))))))
+
 (define (lir-collect-call-arg-ivs insts)
   (let aloop ((bs (lir-dse-split-blocks insts)) (acc '()))
     (if (null? bs)
         acc
-        (let ((crs (lir-dse-build-call-arg-reads-list (car bs))))
-          (let cloop ((cs crs) (cur acc))
-            (if (null? cs)
-                (aloop (cdr bs) cur)
-                (let ((cr (car cs)))
-                  (cond
-                    ((or (eq? cr 'all) (eq? cr 'all-except)) 'all)
-                    ((pair? cr)
-                     (let iloop ((rs cr) (cur2 cur))
-                       (if (null? rs)
-                           (cloop (cdr cs) cur2)
-                           (iloop (cdr rs) (lir-iv-insert cur2 (caar rs) (cdar rs))))))
-                    (else (cloop (cdr cs) cur))))))))))
+        (if (not (%lir-fwd-blk-has-call? (car bs)))
+            (aloop (cdr bs) acc)
+            (let ((crs (lir-dse-build-call-arg-reads-list (car bs))))
+              (let cloop ((cs crs) (cur acc))
+                (if (null? cs)
+                    (aloop (cdr bs) cur)
+                    (let ((cr (car cs)))
+                      (cond
+                        ((or (eq? cr 'all) (eq? cr 'all-except)) 'all)
+                        ((pair? cr)
+                         (let iloop ((rs cr) (cur2 cur))
+                           (if (null? rs)
+                               (cloop (cdr cs) cur2)
+                               (iloop (cdr rs) (lir-iv-insert cur2 (caar rs) (cdar rs))))))
+                        (else (cloop (cdr cs) cur)))))))))))
 
 (define (lir-fwd-cross-call-keep senv escaped-ivs arg-ivs)
   ;; Across C99 SysV calls (non-returns-twice), retain non-escaped non-arg slots whose
@@ -1145,7 +1173,7 @@
                           %store %store-byte %store-typed %cmp %raw-cmp %fcmp %return %ret %raise
                           %direct-call %c-call %call-foreign %call-indirect %call-closure %tail-call-closure)))
            #f)
-          ((memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-addr %global-ref
+          ((memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-addr %c-tls-addr %global-ref
                       %add %raw-add %sub %raw-sub %imul %raw-mul %neg %inc
                       %bit-and %bit-or %bit-xor %shl %shr %sar
                       %setb %setbe %seta %setae %set-boolean
@@ -1249,6 +1277,7 @@
                          (set-car! loads-box (cons (list off w lkind dst i) (car loads-box)))))))
                   (init (cdr xs) (+ i 1)))))
           (let ((edges (and (not (car bad-box))
+                            (<= (length (car stores-box)) 512)
                             (%lir-fwd-collect-all-edges ivec n (car lbl-idx-box)))))
             (if (or (car bad-box) (not edges) (null? (car loads-box)) (null? (car stores-box)))
                 insts
@@ -1451,6 +1480,7 @@
   (if (or (null? insts)
           (not (lir-linear-scan-enabled?))
           (lir-has-nested-blocks? insts)
+          (and (not (lir-body-scheme-lir? insts)) (> (length insts) 16000))
           (let has-mod? ((xs insts))
             (and (pair? xs)
                  (or (lir-dse-inst-modifies-rsp? (car xs))

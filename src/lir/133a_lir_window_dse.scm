@@ -217,7 +217,9 @@
   ;; Scans C99 insts and returns list of (sb . ty) for 8-byte-aligned negative %rsp
   ;; slots below esc-top whose overlapping accesses are uniformly integer type ty
   ;; (i32/u32/i16/u16/i8/u8) at exact offset sb.
-  (if (or (lir-body-scheme-lir? insts) (eq? escaped-ivs 'all))
+  (if (or (lir-body-scheme-lir? insts)
+          (eq? escaped-ivs 'all)
+          (> (length insts) 16000))
       '()
       (let ((tbl-box (cons '() '())))
         (let ((mark!
@@ -1155,36 +1157,55 @@
                  (loop (+ cur-lo 8) (lir-iv-insert acc cur-lo (+ cur-lo 8)))
                  acc))))))))
 
+(define (%lir-dse-blk-has-call? blk)
+  (let loop ((xs blk))
+    (and (pair? xs)
+         (let ((inst (car xs)))
+           (or (and (pair? inst)
+                    (memq (car inst) '(%direct-call %c-call %call-foreign %call-indirect)))
+               (loop (cdr xs)))))))
+
 (define (lir-dse-build-call-arg-reads-list blk)
   ;; Forward pass over blk returning list aligned with blk: each entry is
   ;; '() or 'all-except or ((lo . hi) ...) for C99 calls, #f otherwise.
-  (let loop ((xs blk) (written '()) (acc '()))
-    (if (null? xs)
-        (reverse acc)
-        (let ((inst (car xs)))
-          (cond
-            ((not (pair? inst))
-             (loop (cdr xs) '() (cons #f acc)))
-            ((lir-dse-neg-store-range inst)
-             => (lambda (st)
-                  (loop (cdr xs)
-                        (lir-iv-insert written (car st) (cdr st))
-                        (cons #f acc))))
-            ((let ((ld (lir-dse-rsp-load-range inst)))
-               (and (pair? ld) ld))
-             => (lambda (ld)
-                  (loop (cdr xs)
-                        (lir-iv-remove written (car ld) (cdr ld))
-                        (cons #f acc))))
-            ((memq (car inst) '(%direct-call %c-call %call-foreign %call-indirect))
-             (let ((reads (lir-dse-c99-call-arg-reads inst written)))
-               (loop (cdr xs) '() (cons reads acc))))
-            ((or (lir-label-inst? inst)
-                 (lir-inst-terminates-block? inst)
-                 (lir-dse-cfg-hard-barrier-mode? inst #t))
-             (loop (cdr xs) '() (cons #f acc)))
-            (else
-             (loop (cdr xs) written (cons #f acc))))))))
+  (if (not (%lir-dse-blk-has-call? blk))
+      (let fls ((xs blk) (acc '()))
+        (if (null? xs) acc (fls (cdr xs) (cons #f acc))))
+      (let loop ((xs blk) (written '()) (wn 0) (acc '()))
+        (if (null? xs)
+            (reverse acc)
+            (let ((inst (car xs)))
+              (cond
+                ((not (pair? inst))
+                 (loop (cdr xs) '() 0 (cons #f acc)))
+                ((lir-dse-neg-store-range inst)
+                 => (lambda (st)
+                      (if (or (eq? written 'all) (>= wn 128))
+                          (loop (cdr xs) 'all wn (cons #f acc))
+                          (loop (cdr xs)
+                                (lir-iv-insert written (car st) (cdr st))
+                                (+ wn 1)
+                                (cons #f acc)))))
+                ((let ((ld (lir-dse-rsp-load-range inst)))
+                   (and (pair? ld) ld))
+                 => (lambda (ld)
+                      (loop (cdr xs)
+                            (if (eq? written 'all)
+                                'all
+                                (lir-iv-remove written (car ld) (cdr ld)))
+                            wn
+                            (cons #f acc))))
+                ((memq (car inst) '(%direct-call %c-call %call-foreign %call-indirect))
+                 (let ((reads (if (eq? written 'all)
+                                  'all-except
+                                  (lir-dse-c99-call-arg-reads inst written))))
+                   (loop (cdr xs) '() 0 (cons reads acc))))
+                ((or (lir-label-inst? inst)
+                     (lir-inst-terminates-block? inst)
+                     (lir-dse-cfg-hard-barrier-mode? inst #t))
+                 (loop (cdr xs) '() 0 (cons #f acc)))
+                (else
+                 (loop (cdr xs) written wn (cons #f acc)))))))))
 
 (define (lir-dse-mark-ivs-read live ivs)
   (cond
@@ -1809,6 +1830,7 @@
 
 (define (lir-eliminate-dead-stack-stores-with-sp-ctx insts sp-table-box)
   (if (or (null? insts)
+          (and (not (lir-body-scheme-lir? insts)) (> (length insts) 16000))
           (not (let has-neg? ((xs insts))
                  (and (pair? xs)
                       (or (let ((r (lir-dse-neg-store-range (car xs))))

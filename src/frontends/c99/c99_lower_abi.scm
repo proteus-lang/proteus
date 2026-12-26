@@ -851,7 +851,8 @@
       (if (lower-ctx-sanitize-bounds? ctx) (%c99-lower-alloc-slot! ctx) #f))
     (for-each
      (lambda (g)
-       (%c99-lower-bind-data-global! ctx (list-ref g 1) (list-ref g 3)))
+       (let ((gsym (list-ref g 1)))
+         (%c99-lower-bind-data-global! ctx gsym (list-ref g 3) (if (memq gsym (car *c99-lower-tls-vars*)) #t #f))))
      globals)
     ;; Pre-allocate escaped parameters, address-taken locals, and local aggregates (>8B)
     ;; at top of frame so all non-escaped scalar locals & params sit below [min_escaped_off, 0)
