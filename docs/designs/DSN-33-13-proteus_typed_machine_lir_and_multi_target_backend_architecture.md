@@ -1,5 +1,5 @@
 # [DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重ターゲットバックエンド（x86-64 / Portable C / ELF リンカ）アーキテクチャ設計書
-## 〜 Pure Scheme / C99 / ステージ多相メタコンパイラを統一的に支える Core Machine LIR 最適化・実行バックエンド基盤 〜
+## 〜 Pure Scheme / C99・C11 / ステージ多相メタコンパイラを統一的に支える Core Machine LIR 最適化・実行バックエンド基盤 〜
 
 - **文書番号**: `DSN-33-13` *(旧 `DSN-33-08`)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
@@ -12,14 +12,16 @@
   - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
   - [[DSN-33-31] Proteus Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
+  - [[DSN-33-47] Proteus Gauche 0.9.15 (C言語実装) コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
   - [[DSN-33-41] ILisp・Proteus AOT・Proteus JIT 3種実行系 継続的性能評価・ベンチマーク基盤設計書](DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
   - [[DSN-33-42] Proteus LIR 実行可能形式意味論・参照 VM（<lir-vm>）＆ 翻訳検証・性質検証アーキテクチャ設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT`
 - **対象サブシステム**:
-  - `proteus/compiler/` (`pass_manager.scm`, `value_repr.scm`, `sbi.scm`)
-  - `proteus/lir/` (`lir_lang.scm`, `lir_verifier.scm`, `131_lower_managed_dialect.scm`, `132_braun_ssa.scm`, `133_lir_peephole.scm`)
-  - `proteus/backend/` (`140_backend_x86.scm`, `144a_assembler.scm`, `144_linker.scm`, `160_backend_c.scm`)
-  *(注: LIR 参照仮想マシン `proteus/vm/lir_interpreter.scm` の仕様は `DSN-33-42` へ移管)*
+  - `src/core/` (`pass_manager.scm`, `value_repr.scm`, `sbi.scm`)
+  - `src/lir/` (`lir_lang.scm`, `lir_verifier.scm`, `131_lower_managed_dialect.scm`, `132_lir_braun_ssa.scm`, `133_lir_peephole.scm`)
+  - `src/backends/x86_64/` (`140_backend_x86_64.scm`, `140a_x86_isel.scm`, `140c_x86_layout.scm`, `140d_x86_emit.scm`, `143_backend_x86_peephole.scm`, `144a_x86_assembler.scm`, `144_backend_x86_elf.scm`)
+  - `src/backends/c/` (`160_backend_c.scm`)
+  *(注: LIR 参照仮想マシン `src/vm/lir_interpreter.scm` の仕様は `DSN-33-42` へ移管)*
 - **関連設計書**:
   - [[DSN-31] ILisp R7RS Core Architecture Specification](DSN-31-ilisp_r7rs_intelligence_lisp_architecture_specification.md)
   - [[DSN-37] Synapse Dual-Plane Concurrent Runtime Architecture](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
@@ -51,6 +53,7 @@
   - [5.1 Pass 140 (x86-64 Backend): 命令選択・XMM SSE2・レジスタ割当](#51-pass-140-x86-64-backend-命令選択xmm-sse2レジスタ割当)
   - [5.2 複数 ELF セクション (.text/.rodata/.data/.bss) と再配置抽象化 (Issue #830)](#52-複数-elf-セクション-textrodatadatabss-と再配置抽象化-issue-830)
   - [5.3 DSN-33-21 ステージ多相メタコンパイラとの LIR/ELF 統合ブリッジ (Issue #889, #890)](#53-dsn-33-03-ステージ多相メタコンパイラとの-lirelf-統合ブリッジ-issue-889-890)
+  - [5.4 C11 / CPython 向けバックエンド拡張（-fPIC・ELF TLS・_Alignas・Computed Goto・Atomic RMW）](#54-c11--cpython-向けバックエンド拡張-fpicelf-tls_alignascomputed-gotoatomic-rmw)
 - [6. バックエンド差分検証 ＆ 決定論性基盤](#6-バックエンド差分検証--決定論性基盤)
   - [6.1 参照 VM（DSN-33-42）との連携によるフロントエンド／バックエンド分離検証](#61-参照-vmdsn-33-42との連携によるフロントエンドバックエンド分離検証)
   - [6.2 Pass 160 Portable C バックエンドのセマンティクス同期 ＆ 差分ファジング (Issue #831)](#62-pass-160-portable-c-バックエンドのセマンティクス同期--差分ファジング-issue-831)
@@ -65,7 +68,7 @@
 
 本設計書（`DSN-33-13`）は、上位文書 [[DSN-33] PROTEUS 包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md) における **ミドルエンド後半（LIR 最適化層）からターゲットバックエンド（x86-64 ネイティブ機械語生成・ELF リンカ・Portable C 生成）** までの全体アーキテクチャを規定する（LIR の形式意味論と参照 VM `<lir-vm>` の詳細仕様は [[DSN-33-42]](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) が担う）。
 
-Scheme、C99（[[DSN-33-11]](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)）、およびステージ多相部分評価器（[[DSN-33-21]](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)）から出力される多様な中間表現を、**単一の型付き機械語 LIR（Core Machine LIR）** に収束させ、バックエンド側の重複実装やランタイム依存を排除する。
+Scheme、C99/C11（[[DSN-33-11]](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)）、およびステージ多相部分評価器（[[DSN-33-21]](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)）から出力される多様な中間表現を、**単一の型付き機械語 LIR（Core Machine LIR）** に収束させ、バックエンド側の重複実装やランタイム依存を排除する。
 
 ### 1.2 責務境界：DSN-33-11（フロントエンド）、DSN-33-42（参照 VM）および DSN-33-44（Lua C コンパイル）との分離
 
@@ -73,7 +76,7 @@ Scheme、C99（[[DSN-33-11]](DSN-33-11-proteus_multilingual_frontend_and_ctfe_ar
 flowchart LR
     subgraph Frontend ["DSN-33-11 (フロントエンド層)"]
         SchemeFE["Scheme フロントエンド<br/>(CST → HIR → Managed Dialect)"]
-        C99FE["C99 フロントエンド<br/>(CPP → Parser/Sema → Core LIR)"]
+        C99FE["C99/C11 フロントエンド<br/>(CPP → Parser/Sema → Core LIR)"]
     end
 
     subgraph StagePoly ["DSN-33-21 (メタコンパイラ)"]
@@ -101,7 +104,7 @@ flowchart LR
 
 1. **フロントエンド（`DSN-33-11`）**: ソースコードの字句・構文・意味解析（Span、Binding ID、CTFE、C99 プリプロセッサ/型検査）を担い、Scheme は `Managed Dialect` へ、C99 は `Core Machine LIR` へ降格する。
 2. **バックエンド（`DSN-33-13`: 本書）**: 降格後の `Managed Dialect` / `Core Machine LIR` を受け取り、SSA 構築・レジスタ割り当て・SysV ABI 整合・ELF バイナリ生成または Portable C 出力を行う（LIR 参照 VM `<lir-vm>` による意味論検証は `DSN-33-42` が担当）。
-3. **Lua C コンパイル実証（`DSN-33-44`）**: `DSN-33-11` と `DSN-33-13` の両基盤を組み合わせ、Lua 5.x の C ソース群と `musl libc` をビルド・検証する統合応用プロジェクトを規定する。
+3. **実 C コードベース実証（`DSN-33-44` / `DSN-33-47` / CPython 3.12）**: `DSN-33-11` と `DSN-33-13` の両基盤を組み合わせ、Lua 5.x + `musl libc`（`DSN-33-44`）、Gauche 0.9.15 + Boehm GC + `-fPIC` 共有ライブラリ（`DSN-33-47`）、および CPython 3.12（C11 拡張・[Issue #1256](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）を段階的にビルド・検証する。
 
 ### 1.3 LLVM ミドルエンド・バックエンド対比マトリクス
 
@@ -302,6 +305,11 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
   - `R_X86_64_64`: 64bit 絶対アドレス解決（大域変数・関数ポインタ初期化子）。
   - `R_X86_64_PC32`: PC（RIP）相対 32bit 参照（`.rodata`/`.data`/`.bss` へのデータアクセス）。
   - `R_X86_64_PLT32`: 外部関数シンボルおよび動的ライブラリ呼び出し解決。
+  - `R_X86_64_GOTPCREL` (9) / `R_X86_64_REX_GOTPCRELX` (42): `-fPIC` / `-shared` 共有ライブラリ向け GOT 相対アドレッシングおよびクロスセクション `.rodata` 相対ジャンプテーブル（0 `TEXTREL`、[[Issue #1244]](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) 完了）。
+- **計画中の C11 TLS セクション・再配置（[[Issue #1260]](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
+  - `.tdata` / `.tbss`（`SHF_TLS`）、`STT_TLS` シンボル。
+  - `R_X86_64_TPOFF32`: Local-Exec モデル（`%fs:sym@TPOFF`）。
+  - `R_X86_64_GOTTPOFF`: `-fPIC` Initial-Exec モデル（`sym@GOTTPOFF(%rip)`）。
 
 ### 5.3 DSN-33-21 ステージ多相メタコンパイラとの LIR/ELF 統合ブリッジ (Issue #889, #890)
 
@@ -311,6 +319,26 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
    - `stage-poly-lower` が出力する `let-anf` / `let-call` 構文木を、Core Machine LIR（または Managed Dialect 経由）の仮想レジスタ形式へとダイレクトに降格するブリッジアダプター。
 2. **`freeze-serialize-to-rodata` の `.rodata` 直接配置 (Issue #890)**:
    - 部分評価で凍結された定数グラフの直列化バイト列を、Pass 144a/144 の `.rodata` セクションへ直接注入し、`[rip + symbol_rodata]` によるゼロコスト参照を保証する。
+
+### 5.4 C11 / CPython 向けバックエンド拡張（-fPIC・ELF TLS・_Alignas・Computed Goto・Atomic RMW）
+
+`DSN-33-11` の C99 → C11 段階的フロントエンド拡張と連携し、CPython 3.12（[Issue #1256](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）をコンパイル・実行するためのバックエンド拡張要件を以下の 6 柱として整理する。
+
+1. **PIC / 共有ライブラリ（`-fPIC` / `-shared`, [Issue #1244](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) 完了）**:
+   - `*x86-fpic*` / `*x86-no-pie*` 分離、`@GOTPCREL` / `@PLT`、`R_X86_64_REX_GOTPCRELX` (42) / `R_X86_64_GOTPCREL` (9)、クロスセクション `.rodata` 相対ジャンプテーブル、0 `TEXTREL` を実装済み。
+   - Gauche の `libgauche-0.98.so` および `ext/*.so` で実証済みであり、CPython の `libpython` / 動的拡張 `.so`（[Issue #1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md), [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）の直接の基盤となる。
+2. **`_Atomic` 暗黙ロード・ストア・RMW ＆ GNU ビルトイン命令選択（[Issue #1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)）**:
+   - `_Atomic` 変数への暗黙 load/store/RMW を既存の x86-64 アトミック実命令（`lock cmpxchg`, `lock xadd`, `xchg`, `mfence`）へ接続する。
+   - `__builtin_{clz,ctz,popcount,bswap}` の x86-64 命令選択を追加し、`__builtin_{add,sub,mul}_overflow` を §2.3 の既存 LIR オーバーフロー命令（`%add-overflow`, `%sub-overflow`, `%mul-overflow`）へ直結させる。
+3. **`_Alignas` / 過大アライメント対応（[Issue #1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）**:
+   - スタック `%alloca`（`src/backends/x86_64/140c_x86_layout.scm`）および ELF `.data` / `.bss` / `.rodata`（`src/backends/x86_64/144_backend_x86_elf.scm`）における任意の 2 冪アライメントを保証する。
+4. **ELF Thread-Local Storage（TLS: `_Thread_local` / `__thread`, [Issue #1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
+   - `.tdata` / `.tbss`（`SHF_TLS`）および `STT_TLS` シンボルを Pass 144a/144 に追加し、Local-Exec（`%fs:sym@TPOFF`, `R_X86_64_TPOFF32`）と `-fPIC` Initial-Exec（`sym@GOTTPOFF(%rip)`, `R_X86_64_GOTTPOFF`）をサポートする。
+5. **Computed Goto（`&&label` / `goto *expr`, [Issue #1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
+   - LIR に `%blockaddr` / `%indirect-br` を導入し、Pass 132 Braun SSA および Pass 133 Peephole での CFG エッジ保全を徹底する。
+   - x86-64 バックエンドでは `lea [rip + .Llabel]` および `jmp *reg` へ展開し、CPython `--with-computed-gotos`（`Python/ceval.c`）の高速ディスパッチを可能にする。
+6. **Scheme コード生成不変性ガード**:
+   - すべての C11 / CPython 拡張は `c-tu` モードまたは C 専用の LIR オペコードへ厳格に隔離し、`make check_scheme_no_diff`（0 diff）および 3-Stage ブートストラップ不動点一致（`stage2 == stage3`）を必須ゲートとして強制する。
 
 ---
 
@@ -322,7 +350,8 @@ LIR 命令セットを直接解釈実行する純粋 Scheme 製 LIR 参照仮想
 
 ### 6.2 Pass 160 Portable C バックエンドのセマンティクス同期 ＆ 差分ファジング (Issue #831)
 
-- **セマンティクス完全同期**: Typed Machine LIR の全命令（符号なし演算、ビット幅切り詰め、オーバーフロー検知、構造体ポインタ演算）を `160_backend_c.scm` に厳密実装し、x86-64 ネイティブコードと意味論を一致させる（C の未定義動作である符号付きオーバーフロー等は `uint64_t` キャスト等で回避する）。
+- **セマンティクス完全同期**: Typed Machine LIR の全命令（符号なし演算、ビット幅切り詰め、オーバーフロー検知、構造体ポインタ演算）を `src/backends/c/160_backend_c.scm` に厳密実装し、x86-64 ネイティブコードと意味論を一致させる（C の未定義動作である符号付きオーバーフロー等は `uint64_t` キャスト等で回避する）。
+- **C99/C11 互換出力と新命令同期**: Pass 160 は `--target=c` / `--target=c-lib` / `--target=wasm-via-c` 向けの依存ゼロ Portable C99/C11 互換出力を維持しつつ、C11 由来 LIR 命令（オーバーフロー・アトミック・アライメント・TLS・間接分岐、[Issue #1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)・[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）に対して C11 標準構文または安全なポータブル展開を同期し、3 者差分検証での意味論一致を保証する。
 - **差分ファジングハーネス (K3)**: ランダム生成または実アプリケーション由来の型付き LIR プログラムを「Reference VM（Issue #834）」「Pass 140 x86-64 ネイティブ実行」「Pass 160 Portable C（GCC/Clang コンパイル実行）」の 3 者で実行し、終了コード・出力・最終状態をビット単位で突合する。
 
 ### 6.3 出力の決定論性検証
@@ -349,3 +378,9 @@ LIR 命令セットを直接解釈実行する純粋 Scheme 製 LIR 参照仮想
 | **#840** | PassManager 解析キャッシュ自動無効化・再計算 | §4.2 | Closed |
 | **#889** | `L-Residual-ANF` $\to$ LIR 降格ブリッジ | §5.3 | Closed |
 | **#890** | `freeze-serialize-to-rodata` ＆ `.rodata` リンカ配線 | §5.3 | Closed |
+| **#1244** | [Gauche Phase G5: `-fPIC`（`GOTPCREL`）・`-shared` ＆ `libgauche-0.98.so` / `ext/*.so`](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) | §5.2, §5.4 | Closed |
+| **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §5.4 | Open (New) |
+| **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張（`_Alignas` 過大整列含む）](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §5.4 | Open (New) |
+| **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §5.4, §6.2 | Open (New) |
+| **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Open (New) |
+| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §5.2, §5.4, §6.2 | Open (New) |

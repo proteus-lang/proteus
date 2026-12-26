@@ -3,6 +3,11 @@
 | Issue ID | タイトル | 種別 | ステータス | 詳細リンク |
 | :---: | --- | :--- | :---: | :---: |
 | **1066** | R6RS `syntax-case` / 手続き的マクロ基盤の実装 ＆ 処理系標準構文としての `define-macro` サポート | Feature | New | [1066-implement-r6rs-syntax-case-and-native-define-macro.md](1066-implement-r6rs-syntax-case-and-native-define-macro.md) |
+| **1256** | CPython 3.12 Phase P0: C11 ベースライン実測および `proteus-cc` ギャップ台帳化 | Feature | New | [1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md](1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) |
+| **1257** | CPython 3.12 Phase P1: C フロントエンド C11 中核構文・意味解析拡張（`-std=c11` / `_Static_assert` / `_Alignas` / `_Noreturn` / `_Generic` / 同一型 `typedef` / UTF 文字列リテラル） | Feature | New | [1257-cpython-phase-p1-c11-core-syntax-and-semantics.md](1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) |
+| **1258** | CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下およびドライバ互換拡張 | Feature | New | [1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md](1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) |
+| **1259** | CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルドおよび基本回帰実証 | Feature | New | [1259-cpython-phase-p3-core-libpython-build-and-regression.md](1259-cpython-phase-p3-core-libpython-build-and-regression.md) |
+| **1260** | CPython 3.12 Phase P4: 動的拡張モジュール (`.so`)・ELF TLS (`_Thread_local`/`__thread`)・Computed Goto (`&&label` / `goto *`) 実装と性能実証 | Feature | New | [1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md](1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 

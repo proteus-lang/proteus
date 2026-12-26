@@ -18,14 +18,16 @@
   - [[DSN-33-43] Proteus 3方式統合・二村射影 Scheme インタプリタ自動生成・双対導出 ＆ メタ循環統合アーキテクチャ設計書](DSN-33-43-proteus_futamura_projection_scheme_interpreter_synthesis_architecture.md)
   - [[DSN-33-31] Proteus Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
+  - [[DSN-33-47] Proteus Gauche 0.9.15 (C言語実装) コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
   - [[DSN-33-41] ILisp・Proteus AOT・Proteus JIT 3種実行系 継続的性能評価・ベンチマーク基盤設計書](DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
 - **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT`
 - **対象サブシステム**:
-  - `proteus/frontend/` (Scheme CST to HIR, 構文位置情報 Span 伝播, 統一識別子 Binding)
-  - `frontend_c/` (`preprocessor.scm`, `parser.scm`, `sema.scm`, `lower_to_lir.scm`)
-  - `proteus/driver/` (`c_driver.scm`)
-  - `proteus/compiler/` (`nanopass.scm`, `binding.scm`, `diagnostic.scm`, `sbi.scm`)
-  - `lib/` (`bignum.scm`, `ieee754.scm` - 純粋 Scheme 数値塔標準ライブラリ)
+  - `src/frontends/scheme/` (Scheme CST to HIR, 構文位置情報 Span 伝播, 統一識別子 Binding)
+  - `src/frontends/c99/` (`preprocessor.scm`, `lexer.scm`, `parser.scm`, `generated_c99_parser.scm`, `c_lang.scm`, `sema.scm`, `type_layout.scm`, `lower_to_lir.scm`, `include/`)
+  - `src/peg/grammars/` (`c99.peg`)
+  - `src/driver/` (`c_driver.scm`)
+  - `src/core/` (`nanopass.scm`, `binding.scm`, `diagnostic.scm`, `sbi.scm`)
+  - `lib/core/` (`bignum.scm`, `ieee754.scm` - 純粋 Scheme 数値塔標準ライブラリ)
 - **関連設計書**:
   - [[DSN-31] ILisp R7RS Core Architecture Specification](DSN-31-ilisp_r7rs_intelligence_lisp_architecture_specification.md)
   - [[DSN-37] Synapse Dual-Plane Concurrent Runtime Architecture](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
@@ -53,6 +55,7 @@
   - [4.1 Compiler Driver ＆ 純粋 Scheme C99 プリプロセッサ](#41-compiler-driver--純粋-scheme-c99-プリプロセッサ)
   - [4.2 C99 Lexer / Parser / Sema と構造体・関数ポインタ型検査](#42-c99-lexer--parser--sema-と構造体関数ポインタ型検査)
   - [4.3 `lower_to_lir.scm` と DSN-33-13 Core Machine LIR 接続契約](#43-lower_to_lirscm-と-dsn-33-08-core-machine-lir-接続契約)
+  - [4.4 C99 → C11 段階的拡張アーキテクチャ（CPython 3.12 対応: Phase P0〜P4）](#44-c99--c11-段階的拡張アーキテクチャcpython-312-対応-phase-p0p4)
 - [5. プリコンパイル済みヘッダ (PCH / `.sbi` 拡張) による高速化 (Issue #839)](#5-プリコンパイル済みヘッダ-pch--sbi-拡張-による高速化-issue-839)
 - [6. フロントエンド関連 Issue トレーサビリティ ＆ 関連仕様書への委譲マップ](#6-フロントエンド関連-issue-トレーサビリティ--関連仕様書への委譲マップ)
 
@@ -200,6 +203,27 @@ C99 フロントエンド（`frontend_c/`）は、C 言語で書かれた実用�
 - 制御構造（`if`, `while`, `for`, `do-while`, `switch-case`, `goto`）はすべて基本ブロックと `%jump` / `%branch-if` / `%switch` に展開する。
 - 外部関数および C 関数定義には `'sysv` 呼出規約（[[DSN-33-13 §3.2]](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md#32-呼出規約の多重化sysv-amd64-abi-vs-scheme-高速規約-issue-829)）を明示付与し、一切の GC ランタイム命令（Managed Dialect）を出力しない。
 
+### 4.4 C99 → C11 段階的拡張アーキテクチャ（CPython 3.12 対応: Phase P0〜P4）
+
+CPython 3.12 等の C11 コードベースに対応するため、`src/frontends/c99/` を別系統へ複製せず、`-std=c11` / `-std=gnu11` モード切替による **段階的インクリメンタル C11 拡張** として実装する（既定・`-std=c99` の後方互換性を完全維持）。
+
+#### 実装済みの C11 / GNU 互換要素
+- `_Atomic` 修飾子／指定子および `<stdatomic.h>`（`__atomic_*` の x86-64 実命令）
+- `_Alignof`、無名 `struct` / `union`（`type_layout.scm`）、`__int128_t` / `__uint128_t`
+- `-fPIC` / `-shared` 共有ライブラリ生成基盤（`GOTPCREL` / `PLT` / `.rodata` 相対ジャンプテーブル、[[Issue #1244]](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md)）
+- `typeof`、`__attribute__`、`alloca`、`sigsetjmp`、インラインアセンブリ、`-std=c11` / `-std=gnu11` フラグ受理（`c_driver.scm`）
+
+#### CPython 3.12 Phase P0〜P4 ロードマップ
+バックエンド／ELF／Portable C 側の詳細要件は [[DSN-33-13 §5.4]](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md#54-c11--cpython-向けバックエンド拡張-fpicelf-tls_alignascomputed-gotoatomic-rmw) および [[§6.2]](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md#62-pass-160-portable-c-バックエンドのセマンティクス同期--差分ファジング-issue-831) を参照のこと。
+
+| Phase | Issue | 主なフロントエンド・統合スコープ | ステータス |
+| :---: | :---: | :--- | :---: |
+| **P0** | [#1256](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12 ベースライン実測および C11/GNU/ドライバ ギャップ台帳化 | Open (New) |
+| **P1** | [#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | 動的 `__STDC_VERSION__=201112L`・`__STDC_NO_THREADS__=1`・`__has_*`・`_Static_assert`・`_Alignas`/`<stdalign.h>`・`_Noreturn`/`<stdnoreturn.h>`・`_Generic`・同一型 `typedef`・`u8`/`u`/`U` リテラル | Open (New) |
+| **P2** | [#1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン（`clz`/`ctz`/`popcount`/`bswap`/`unreachable`/`constant_p`/`types_compatible_p`/`*_overflow`）・`_Atomic` 暗黙 load/store/RMW 降下・ドライバ互換フラグ | Open (New) |
+| **P3** | [#1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | CPython 3.12 コア `libpython` ＆ `python` 実行ファイルビルド（`--without-computed-gotos`）・基本回帰実証 | Open (New) |
+| **P4** | [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`・ELF TLS（`_Thread_local` / `__thread`）・Computed Goto（`&&label` / `goto *`）フロントエンド/LIR 配線と性能実証 | Open (New) |
+
 ---
 
 ## 5. プリコンパイル済みヘッダ (PCH / `.sbi` 拡張) による高速化 (Issue #839)
@@ -222,8 +246,14 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 | **#833** | 統合 Pretty Diagnostic Reporter | §3.5 | Closed |
 | **#837** | 統一束縛解決 (Binding ID) ＆ スコープ環境基盤 | §3.2 | Closed |
 | **#839** | 中間表現シリアライズ (`.sbi` 拡張 / PCH) | §5 | Closed |
+| **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §4.4 | Open (New) |
+| **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §4.4 | Open (New) |
+| **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW・ドライバ互換拡張](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §4.4 | Open (New) |
+| **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §4.4 | Open (New) |
+| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §4.4 | Open (New) |
 
 ### 6.2 関連設計書への責務委譲マップ
 
-- **バックエンド・LIR・ABI・ELF リンカ・参照 VM**: [[DSN-33-13] Proteus 型付き機械語 LIR ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)（Issue #826, #827, #828, #829, #830, #831, #834, #835, #836, #838, #840, #889, #890）
+- **バックエンド・LIR・ABI・ELF リンカ・参照 VM・C11 バックエンド拡張**: [[DSN-33-13] Proteus 型付き機械語 LIR ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)（Issue #826, #827, #828, #829, #830, #831, #834, #835, #836, #838, #840, #889, #890, #1244, #1256–#1260）
 - **C99 フロントエンド経由の Lua 5.x コンパイル ＆ musl libc セルフホスト実証（S0〜S9 ロードマップ・4大裁定規準・DDC）**: [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
+- **Gauche 0.9.15 コンパイル・Boehm GC・`-fPIC` 共有ライブラリ・クロス・ブートストラップ実証（Phase G0〜G5）**: [[DSN-33-47] Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
