@@ -20,7 +20,8 @@
                           file-prefix-maps profile-phases? profile-asm-parse?
                           force-includes iquote-dirs dep-mode dep-file
                           dep-target dep-phony? shared? pthread? gnu-ext?
-                          c-std version-query pedantic-errors?)
+                          c-std version-query pedantic-errors?
+                          debug-info? debug-prefix-maps)
   c-driver-options?
   (mode                c-drv-mode                c-drv-mode-set!)
   (target              c-drv-target              c-drv-target-set!)
@@ -56,12 +57,15 @@
   (gnu-ext?            c-drv-gnu-ext?            c-drv-gnu-ext-set!)
   (c-std               c-drv-c-std               c-drv-c-std-set!)
   (version-query       c-drv-version-query       c-drv-version-query-set!)
-  (pedantic-errors?    c-drv-pedantic-errors?    c-drv-pedantic-errors-set!))
+  (pedantic-errors?    c-drv-pedantic-errors?    c-drv-pedantic-errors-set!)
+  (debug-info?         c-drv-debug-info?         c-drv-debug-info-set!)
+  (debug-prefix-maps   c-drv-debug-prefix-maps   c-drv-debug-prefix-maps-set!))
 
 (define (make-default-c-driver-options)
   (%make-c-driver-options 'link 'x86_64 0 #f '() '() '() '() '() '() '() '() #f #f #f
                           'host #f #f #f "_start" '() #f #f
-                          '() '() #f #f #f #f #f #f #t 'gnu99 #f #f))
+                          '() '() #f #f #f #f #f #f #t 'gnu99 #f #f
+                          #f '()))
 
 (define (%c-drv-error! code msg fname)
   (let* ((sp (make-source-span fname 1 1 1 1 #f (next-source-span-id!)))
@@ -115,9 +119,9 @@
          (substring path (+ i 1) n))
         (else (loop (- i 1)))))))
 
-(define (%c-drv-parse-prefix-map arg)
-  (c99-assert-safe-arg! arg "-ffile-prefix-map")
-  (let* ((payload (substring arg 18 (string-length arg)))
+(define (%c-drv-parse-prefix-map-ex arg flag-name pfx-len)
+  (c99-assert-safe-arg! arg flag-name)
+  (let* ((payload (substring arg pfx-len (string-length arg)))
          (plen (string-length payload))
          (eq-idx
           (let loop ((i 0))
@@ -126,10 +130,13 @@
                   (else (loop (+ i 1)))))))
     (if (or (not eq-idx) (= eq-idx 0))
         (%c-drv-error! "C99-DRV-002"
-                       (string-append "Invalid -ffile-prefix-map argument (expected OLD=NEW): " arg)
+                       (string-append "Invalid " flag-name " argument (expected OLD=NEW): " arg)
                        "<c-driver>"))
     (cons (substring payload 0 eq-idx)
           (substring payload (+ eq-idx 1) plen))))
+
+(define (%c-drv-parse-prefix-map arg)
+  (%c-drv-parse-prefix-map-ex arg "-ffile-prefix-map" 18))
 
 (define (%c-drv-parse-uint s)
   (let ((n (string-length s)))
@@ -258,6 +265,10 @@
               ((string-starts-with? arg "-ffile-prefix-map=")
                (let ((pm (%c-drv-parse-prefix-map arg)))
                  (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags (cons pm prefix-maps))))
+              ((string-starts-with? arg "-fdebug-prefix-map=")
+               (let ((pm (%c-drv-parse-prefix-map-ex arg "-fdebug-prefix-map" 19)))
+                 (c-drv-debug-prefix-maps-set! opts (append (c-drv-debug-prefix-maps opts) (list pm)))
+                 (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps)))
               ((string=? arg "-E")
                (c-drv-mode-set! opts 'preprocess)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
@@ -435,8 +446,13 @@
                  (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps)))
               ((or (string=? arg "-g") (string=? arg "-g0") (string=? arg "-g1")
                    (string=? arg "-g2") (string=? arg "-g3")
-                   (string-starts-with? arg "-g")
-                   (string-starts-with? arg "-W"))
+                   (string-starts-with? arg "-g"))
+               (c99-assert-safe-arg! arg "-g")
+               (if (or (string=? arg "-g0") (string=? arg "-ggdb0"))
+                   (c-drv-debug-info-set! opts #f)
+                   (c-drv-debug-info-set! opts #t))
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string-starts-with? arg "-W")
                (if (string-starts-with? arg "-Wl,")
                    (begin
                      (%c-drv-validate-wl-arg! arg)
@@ -1140,6 +1156,30 @@
 
 ;; Phase-scoped helpers so conservative stack GC drops dead tokens/AST/typed IR
 ;; immediately after each frontend phase (Issue #1278).
+(define (%c99-tokens-build-line-map tokens)
+  (let* ((concat (c-concat-adjacent-string-tokens tokens))
+         (total-lines
+          (let cloop ((rs concat) (f? #t) (ln 1))
+            (if (null? rs)
+                ln
+                (let ((tok (car rs)))
+                  (if (eq? (c-token-kind tok) 'eof)
+                      (cloop (cdr rs) f? ln)
+                      (let ((ln1 (if (and (not f?) (c-token-at-bol? tok)) (+ ln 1) ln)))
+                        (cloop (cdr rs) #f ln1)))))))
+         (vec (make-vector (+ total-lines 1) #f)))
+    (let fload ((rs concat) (f? #t) (ln 1))
+      (if (null? rs)
+          vec
+          (let ((tok (car rs)))
+            (if (eq? (c-token-kind tok) 'eof)
+                (fload (cdr rs) f? ln)
+                (let* ((ln1 (if (and (not f?) (c-token-at-bol? tok)) (+ ln 1) ln))
+                       (sp (c-token-span tok)))
+                  (if (and (not (vector-ref vec ln1)) (source-span? sp))
+                      (vector-set! vec ln1 (cons (span-file sp) (span-start-line sp))))
+                  (fload (cdr rs) #f ln1))))))))
+
 (define (%c99-fe-parse-phase src-file opts pch-snap display-file profile?)
   (let* ((ctx (c-driver-build-cpp-context opts))
          (alist (if pch-snap
@@ -1150,20 +1190,26 @@
          (t1 (if profile? (%c-drv-now-us) 0))
          (pp-toks (%c-drv-preprocess-source ctx src-file opts)))
     (%c-drv-emit-depfile! opts src-file (c-drv-output opts) ctx)
-    (let* ((t2 (if profile? (%c-drv-now-us) 0))
+    (let* ((pp-lmap (if (debug-symbols-enabled?) (%c99-tokens-build-line-map pp-toks) #f))
+           (t2 (if profile? (%c-drv-now-us) 0))
            (ast (if alist
                     (parse-c99-tokens-with-pch pp-toks (cdr (assq 'parse-state alist)) display-file)
                     (parse-c99-tokens pp-toks display-file))))
-      (list ast t1 t2))))
+      (list ast t1 t2 pp-lmap))))
 
-(define (%c99-fe-sema-lower-phase ast opts pch-snap display-file profile?)
+(define (%c99-fe-sema-lower-phase ast opts pch-snap display-file profile? pp-lmap)
   (let* ((alist (if pch-snap (cdr pch-snap) #f))
          (t3 (if profile? (%c-drv-now-us) 0))
          (typed (if alist
                     (c99-analyze-program-with-pch ast (cdr (assq 'sema-state alist)))
                     (c99-analyze-program ast)))
          (t4 (if profile? (%c-drv-now-us) 0))
-         (lir (c99-lower-to-lir typed (list (cons 'sanitize-bounds? (c-drv-sanitize-bounds? opts))))))
+         (lir (c99-lower-to-lir typed
+                                (list (cons 'sanitize-bounds? (c-drv-sanitize-bounds? opts))
+                                      (cons 'file-prefix-maps
+                                            (append (c-drv-file-prefix-maps opts)
+                                                    (c-drv-debug-prefix-maps opts)))
+                                      (cons 'pp-line-map pp-lmap)))))
     (list lir t3 t4)))
 
 (define (%c99-fe-opt-mach-phase lir opts)
@@ -1203,7 +1249,7 @@
                               (sast-reset-violations!)
                               (sast-audit-c99-ast (car parse-res) display-file)
                               (set-car! *sast-current-file* prev-file))))
-             (lower-res (%c99-fe-sema-lower-phase (car parse-res) opts pch-snap display-file profile?))
+             (lower-res (%c99-fe-sema-lower-phase (car parse-res) opts pch-snap display-file profile? (list-ref parse-res 3)))
              (t3 (cadr lower-res))
              (t4 (caddr lower-res))
              (t5 (if profile? (%c-drv-now-us) 0))
@@ -1633,7 +1679,18 @@
                      (string-append "Input source file does not exist: " src-file)
                      src-file))
   (let ((mode (c-drv-mode opts))
-        (target (c-drv-target opts)))
+        (target (c-drv-target opts))
+        (prev-dbg (debug-symbols-enabled?))
+        (want-dbg? (and (c-drv-debug-info? opts) (not (eq? (c-drv-mode opts) 'preprocess)))))
+    (if want-dbg?
+        (begin
+          (enable-debug-symbols!)
+          (reset-source-file-table!))
+        (disable-debug-symbols!))
+    (guard (ex (else
+                (if prev-dbg (enable-debug-symbols!) (disable-debug-symbols!))
+                (raise ex)))
+      (let ((res
     (cond
       ((%c-drv-is-asm-source? src-file)
        (let* ((raw-text
@@ -1780,6 +1837,8 @@
                                      r)))))
                    (%c-drv-write-bytes-file! out-path obj-bv)
                    out-path))))))))
+        (if prev-dbg (enable-debug-symbols!) (disable-debug-symbols!))
+        res))))
 
 (define (%c-drv-string-contains? hay needle)
   (let ((hlen (string-length hay))

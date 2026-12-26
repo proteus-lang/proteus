@@ -716,6 +716,16 @@
                   (let ((hit (assq 'sanitize-bounds? opts)))
                     (if (and hit (cdr hit)) #t #f)))
                  (else #f)))
+         (pmaps (if (pair? opts)
+                    (let ((hit (assq 'file-prefix-maps opts)))
+                      (if (and hit (pair? (cdr hit))) (cdr hit) '()))
+                    '()))
+         (pp-lmap (if (pair? opts)
+                      (let ((hit (assq 'pp-line-map opts)))
+                        (if (and hit (vector? (cdr hit))) (cdr hit) #f))
+                      #f))
+         (prev-pmaps (car *c99-lower-file-prefix-maps*))
+         (prev-lmap (car *c99-lower-pp-line-map*))
          (globals (cadr typed-unit))
          (funcs   (caddr typed-unit))
          (layout-env (if (pair? (cdddr typed-unit)) (list-ref typed-unit 3) #f))
@@ -734,6 +744,15 @@
     (set-car! *c99-lower-noreturn-fns* nr-list)
     (set-car! *c99-lower-use-extern-setjmp?* (if (and ues-hit (cdr ues-hit)) #t #f))
     (set-car! *c99-lower-tls-vars* tls-list)
+    (set-car! *c99-lower-file-prefix-maps* pmaps)
+    (set-car! *c99-lower-pp-line-map* pp-lmap)
+    (set-car! *c99-lower-last-loc* #f)
+    (guard (ex (else
+                (set-car! *c99-lower-file-prefix-maps* prev-pmaps)
+                (set-car! *c99-lower-pp-line-map* prev-lmap)
+                (set-car! *c99-lower-last-loc* #f)
+                (raise ex)))
+      (let ((res (begin
     ;; Pre-bind globals so static address-of (&g) initializers resolve forward/mutual refs
     (lower-ctx-vars-set! ctx '())
     (for-each
@@ -839,7 +858,11 @@
                       acc
                       (tloop (cdr xs) (append acc (c99-att-asm->intel-asm (car xs) #t))))))
                (meta-clauses (lir-build-meta-clauses wf-list wd-list al-list ta-lines)))
-          (lir-make-program str-list data-list '() (append lir-funcs builtin-fns) main-clause meta-clauses))))))
+          (lir-make-program str-list data-list '() (append lir-funcs builtin-fns) main-clause meta-clauses)))))))
+        (set-car! *c99-lower-file-prefix-maps* prev-pmaps)
+        (set-car! *c99-lower-pp-line-map* prev-lmap)
+        (set-car! *c99-lower-last-loc* #f)
+        res))))
 
 (define (c99-compile-string-to-lir src-text . maybe-opts)
   (let* ((fname (if (and (pair? maybe-opts) (string? (car maybe-opts)))

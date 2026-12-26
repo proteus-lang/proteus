@@ -838,6 +838,7 @@
     (set-car! *c99-zero-stack-calls* '())
     (set-car! *c99-fn-frame-objects* '())
     (set-car! *c99-fn-frame-obj-id* 0)
+    (set-car! *c99-lower-last-loc* #f)
     (set-car! *c99-proof-dl-stack* '())
     (set-car! *c99-proof-escaped-vars* escaped-vars)
     (lower-ctx-next-si-set! ctx -16)

@@ -1841,11 +1841,53 @@
        #t)
       (else (loop (cdr xs))))))
 
+(define (%cpp-remap-line-tokens ln line-delta vfile)
+  (if (and (= line-delta 0) (not vfile))
+      ln
+      (map
+       (lambda (tok)
+         (let ((sp (c-token-span tok)))
+           (if (not (source-span? sp))
+               tok
+               (let* ((nf (if vfile vfile (span-file sp)))
+                      (nsl (max 1 (+ (span-start-line sp) line-delta)))
+                      (nel (max 1 (+ (span-end-line sp) line-delta)))
+                      (nsp (make-source-span nf nsl (span-start-col sp)
+                                             nel (span-end-col sp)
+                                             (span-macro-origin sp) (next-source-span-id!))))
+                 (make-c-token (c-token-kind tok)
+                               (c-token-lexeme tok)
+                               (c-token-value tok)
+                               nsp
+                               (c-token-at-bol? tok)
+                               (c-token-has-leading-space? tok)
+                               (c-token-hide-set tok))))))
+       ln)))
+
+(define (%cpp-parse-line-num tok)
+  (let ((v (c-token-value tok)))
+    (cond
+      ((and (integer? v) (> v 0)) v)
+      (else
+       (let* ((s (c-token-lexeme tok))
+              (n (string-length s)))
+         (if (= n 0)
+             #f
+             (let loop ((i 0) (acc 0))
+               (if (>= i n)
+                   (if (> acc 0) acc #f)
+                   (let ((c (char->integer (string-ref s i))))
+                     (if (and (>= c 48) (<= c 57))
+                         (loop (+ i 1) (+ (* acc 10) (- c 48)))
+                         #f))))))))))
+
 (define (%cpp-process-lines ctx lines current-file . maybe-eof-tok)
   (let* ((eof-tok (if (pair? maybe-eof-tok) (car maybe-eof-tok) #f))
          (norm-cur (%cpp-normalize-path current-file))
          (depth-box (cons 0 '()))
          (line-cnt-box (cons 0 '()))
+         (line-delta-box (cons 0 '()))
+         (vfile-box (cons #f '()))
          (flush-normal
           (lambda (pending out)
             (set-car! line-cnt-box 0)
@@ -1972,7 +2014,18 @@
                            (loop next-lines cond-stack pending out))
 
                           ((eq? dir-sym 'line)
-                           (loop next-lines cond-stack pending out))
+                           (let* ((out1 (flush-normal pending out))
+                                  (exp-args (if (pair? dir-args) (%cpp-expand-stream ctx dir-args) '())))
+                             (if (and (pair? exp-args) (eq? (c-token-kind (car exp-args)) 'int-lit))
+                                 (let ((new-ln (%cpp-parse-line-num (car exp-args))))
+                                   (if (and new-ln (source-span? dir-sp))
+                                       (begin
+                                         (set-car! line-delta-box (- new-ln (+ (span-start-line dir-sp) 1)))
+                                         (if (and (pair? (cdr exp-args))
+                                                  (eq? (c-token-kind (cadr exp-args)) 'string-lit)
+                                                  (string? (c-token-value (cadr exp-args))))
+                                             (set-car! vfile-box (c-token-value (cadr exp-args))))))))
+                             (loop next-lines cond-stack '() out1)))
 
                           ((eq? dir-sym 'include)
                            (let ((out1 (flush-normal pending out)))
@@ -2025,6 +2078,7 @@
                                                                 (c-token-lexeme dir-tok)))))))))
                 ;; Non-directive line: fast-path macro-free top-level lines directly onto out
                 (if active?
+                    (let ((ln (%cpp-remap-line-tokens ln (car line-delta-box) (car vfile-box))))
                     (if (and (= (car depth-box) 0)
                              (null? pending)
                              (not (%cpp-line-has-macro? ctx ln)))
@@ -2041,7 +2095,7 @@
                                    (= nd 0)
                                    (not (%cpp-pending-ends-with-fn-macro? ctx pending2)))
                               (loop next-lines cond-stack '() (flush-normal pending2 out))
-                              (loop next-lines cond-stack pending2 out))))
+                              (loop next-lines cond-stack pending2 out)))))
                     (loop next-lines cond-stack pending out))))))))
 
 ;;; -----------------------------------------------------------------------

@@ -3642,8 +3642,9 @@
   (let* ((lenv (sema-env-layout-env env))
          (sp (ast-source-span stmt-node))
          (raw (ast-strip-span stmt-node))
-         (tag (car raw)))
-    (case tag
+         (tag (car raw))
+         (res
+          (case tag
       ((c-decl c-typedef)
        (cons 'c-typed-decls (sema-analyze-decl env stmt-node)))
 
@@ -3845,6 +3846,12 @@
 
       (else
        (%c99-sema-error! "C99-SEMA-003" "Unsupported statement in sema" (or sp stmt-node))))))
+    (if (and (debug-symbols-enabled?)
+             (source-span? sp)
+             (pair? res)
+             (not (memq (car res) '(c-block c-loc-stmt))))
+        (list 'c-loc-stmt sp res)
+        res)))
 
 (define (sema-analyze-fn-def env fn-node)
   (let* ((lenv (sema-env-layout-env env))
@@ -3950,14 +3957,18 @@
           (sema-env-loop-depth-set! env prev-loop-depth)
           (sema-pop-scope! env)
           (let* ((flat-specs (%c-flatten-raw-specs specs))
+                 (fn-sp (and (ast-has-span? fn-node) (ast-source-span fn-node)))
+                 (emit-body (if (and (debug-symbols-enabled?) (source-span? fn-sp))
+                                (list 'c-loc-stmt fn-sp typed-body)
+                                typed-body))
                  (static-inline? (and (eq? storage 'static)
                                       (or (memq 'inline flat-specs)
                                           (memq '__inline flat-specs)
                                           (memq '__inline__ flat-specs))
                                       #t)))
             (if static-inline?
-                (list 'c-typed-fn rt-fn-sym ret-ty (c-fn-variadic? fn-type) typed-params typed-body #t)
-                (list 'c-typed-fn rt-fn-sym ret-ty (c-fn-variadic? fn-type) typed-params typed-body)))))))))
+                (list 'c-typed-fn rt-fn-sym ret-ty (c-fn-variadic? fn-type) typed-params emit-body #t)
+                (list 'c-typed-fn rt-fn-sym ret-ty (c-fn-variadic? fn-type) typed-params emit-body)))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 10. Tentative-Definition Deduplication & Program Entrypoint
@@ -4192,6 +4203,10 @@
                (list 'c-typed
                      (%c99-pch-xform-type (list-ref node 1) enc?)
                      (%c99-pch-xform-ast (list-ref node 2) enc?))))
+          ((c-loc-stmt)
+           (list 'c-loc-stmt
+                 (list-ref node 1)
+                 (%c99-pch-xform-ast (list-ref node 2) enc?)))
           ((c-typed-decl)
            (let ((base (list 'c-typed-decl
                              (list-ref node 1)

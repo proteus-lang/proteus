@@ -91,19 +91,52 @@
           (reverse (cons byte acc))
           (loop next-v (cons (+ byte 128) acc))))))
 
+(define *elf64-dwarf-max-lines* 262144)
+
+(define (elf64-list-sorted-by? lst key-fn)
+  (or (null? lst)
+      (null? (cdr lst))
+      (let loop ((cur (cdr lst)) (prev-k (key-fn (car lst))))
+        (if (null? cur)
+            #t
+            (let ((k (key-fn (car cur))))
+              (if (< k prev-k)
+                  #f
+                  (loop (cdr cur) k)))))))
+
+(define (elf64-merge-by a b key-fn)
+  (let loop ((xs a) (ys b) (acc '()))
+    (cond
+      ((null? xs) (append (reverse acc) ys))
+      ((null? ys) (append (reverse acc) xs))
+      ((<= (key-fn (car xs)) (key-fn (car ys)))
+       (loop (cdr xs) ys (cons (car xs) acc)))
+      (else
+       (loop xs (cdr ys) (cons (car ys) acc))))))
+
+(define (elf64-split-half lst)
+  (let loop ((slow lst) (fast lst) (left '()))
+    (if (or (null? fast) (null? (cdr fast)))
+        (cons (reverse left) slow)
+        (loop (cdr slow) (cddr fast) (cons (car slow) left)))))
+
+(define (elf64-merge-sort-by lst key-fn)
+  (if (elf64-list-sorted-by? lst key-fn)
+      lst
+      (let msort ((xs lst))
+        (if (or (null? xs) (null? (cdr xs)))
+            xs
+            (let ((sp (elf64-split-half xs)))
+              (elf64-merge-by (msort (car sp)) (msort (cdr sp)) key-fn))))))
+
+(define (elf64-take-at-most lst limit)
+  (let loop ((xs lst) (n 0) (acc '()))
+    (if (or (null? xs) (>= n limit))
+        (if (null? xs) lst (reverse acc))
+        (loop (cdr xs) (+ n 1) (cons (car xs) acc)))))
+
 (define (sort-line-table lines)
-  (let sort ((lst lines))
-    (if (or (null? lst) (null? (cdr lst)))
-        lst
-        (let* ((pivot (car lst))
-               (p-off (cadddr pivot))
-               (rest (cdr lst)))
-          (let partition ((items rest) (less '()) (more '()))
-            (if (null? items)
-                (dwarf-app3 (sort less) (list pivot) (sort more))
-                (if (< (cadddr (car items)) p-off)
-                    (partition (cdr items) (cons (car items) less) more)
-                    (partition (cdr items) less (cons (car items) more)))))))))
+  (elf64-merge-sort-by lines (lambda (x) (cadddr x))))
 
 ;; -----------------------------------------------------------------------
 ;; Section Header Table String Helpers
@@ -199,20 +232,21 @@
     (elf64-set-u32-le! bv 36 prod-str-off)            ; DW_AT_producer
     bv))
 
-(define (sort-file-table files)
-  (if (or (null? files) (null? (cdr files)))
-      files
-      (let* ((pivot (car files))
-             (p-id (if (pair? pivot) (car pivot) 1))
-             (less (filter (lambda (x) (< (if (pair? x) (car x) 1) p-id)) (cdr files)))
-             (more (filter (lambda (x) (>= (if (pair? x) (car x) 1) p-id)) (cdr files))))
-        (append (sort-file-table less) (cons pivot (sort-file-table more))))))
+(define (dwarf-make-debug-info-reloc-bytes)
+  (let ((bv (make-bytevector 40 0)))
+    (elf64-set-u32-le! bv 0 36)                       ; unit_length = 36
+    (elf64-set-u16-le! bv 4 3)                        ; version = 3
+    ;; offsets 6 (abbrev), 12 (stmt_list), 16 (low_pc), 24 (high_pc),
+    ;; 32 (name), 36 (producer) stay 0 so SHT_RELA addends carry exact values.
+    (elf64-set-u8! bv 10 8)                           ; address_size = 8
+    (elf64-set-u8! bv 11 1)                           ; abbrev_code = 1
+    bv))
 
-(define (build-debug-line-section file-table line-table text-vaddr text-len)
-  (let* ((raw-files (if (pair? file-table) file-table '((1 . "source.scm"))))
-         (files (sort-file-table raw-files))
-         (sorted-lines (sort-line-table line-table))
-         (min-insn 1)
+(define (sort-file-table files)
+  (elf64-merge-sort-by files (lambda (x) (if (pair? x) (car x) 1))))
+
+(define (%build-debug-line-header files)
+  (let* ((min-insn 1)
          (default-stmt 1)
          (line-base -5)
          (line-range 14)
@@ -227,13 +261,20 @@
                         (fn-chars (dwarf-string->bytes fname))
                         (fn-bytes (dwarf-app5 fn-chars '(0) (dwarf-uleb128 0) (dwarf-uleb128 0) (dwarf-uleb128 0))))
                    (loop (cdr fs) (append (reverse fn-bytes) acc))))))
-         (inc-dirs '(0))
-         (hdr-content (dwarf-app3 (list min-insn default-stmt
-                                    (modulo (if (< line-base 0) (+ line-base 256) line-base) 256)
-                                    line-range opcode-base)
-                              std-opcode-lens
-                              (append inc-dirs file-bytes)))
+         (inc-dirs '(0)))
+    (dwarf-app3 (list min-insn default-stmt
+                      (modulo (if (< line-base 0) (+ line-base 256) line-base) 256)
+                      line-range opcode-base)
+                std-opcode-lens
+                (append inc-dirs file-bytes))))
+
+(define (%build-debug-line-section-impl file-table line-table text-vaddr text-len reloc?)
+  (let* ((raw-files (if (pair? file-table) file-table '((1 . "source.scm"))))
+         (files (sort-file-table raw-files))
+         (sorted-lines (elf64-take-at-most (sort-line-table line-table) *elf64-dwarf-max-lines*))
+         (hdr-content (%build-debug-line-header files))
          (hdr-len (length hdr-content))
+         (first-off-box (cons #f '()))
          (prog-bytes
            (let loop ((entries sorted-lines)
                       (cur-pc 0)
@@ -258,14 +299,17 @@
                        (let ((line (elf64-clip-dwarf-line raw-line))
                              (col (elf64-clip-dwarf-col raw-col)))
                          (if first?
-                             (let* ((target-pc (+ text-vaddr off))
-                                    (set-addr-bytes (append '(0 9 2)
-                                                            (let ((bv (make-bytevector 8 0)))
-                                                              (elf64-set-u64-le! bv 0 target-pc)
-                                                              (let bloop ((i 0) (ba '()))
-                                                                (if (< i 8)
-                                                                    (bloop (+ i 1) (cons (bytevector-u8-ref bv i) ba))
-                                                                    (reverse ba))))))
+                             (let* ((_rec (set-car! first-off-box off))
+                                    (set-addr-bytes
+                                     (if reloc?
+                                         '(0 9 2 0 0 0 0 0 0 0 0)
+                                         (append '(0 9 2)
+                                                 (let ((bv (make-bytevector 8 0)))
+                                                   (elf64-set-u64-le! bv 0 (+ text-vaddr off))
+                                                   (let bloop ((i 0) (ba '()))
+                                                     (if (< i 8)
+                                                         (bloop (+ i 1) (cons (bytevector-u8-ref bv i) ba))
+                                                         (reverse ba)))))))
                                     (set-file (if (not (= fid cur-file)) (append '(4) (dwarf-uleb128 fid)) '()))
                                     (set-col (if (and (> col 0) (not (= col cur-col)))
                                                  (append '(5) (dwarf-uleb128 col))
@@ -304,7 +348,15 @@
           (begin
             (bytevector-u8-set! bv (+ (+ 10 hdr-len) i) (car rest))
             (loop (+ i 1) (cdr rest)))))
-    bv))
+    (if reloc?
+        (list bv (if (car first-off-box) (+ 13 hdr-len) #f) (or (car first-off-box) 0))
+        bv)))
+
+(define (build-debug-line-section file-table line-table text-vaddr text-len)
+  (%build-debug-line-section-impl file-table line-table text-vaddr text-len #f))
+
+(define (build-debug-line-section-reloc file-table line-table text-len)
+  (%build-debug-line-section-impl file-table line-table 0 text-len #t))
 
 ;;; -----------------------------------------------------------------------
 ;;; Guest PC -> Dual Source Span Unwind Table (.rodata, "PGUT" v1, Issue #1142)
@@ -1253,7 +1305,7 @@
          (proteus-symtab-off (elf64-align-up (+ globals-off globals-len) 8))
          (proteus-symtab-len (bytevector-length proteus-symtab-bv))
          (cur-off-box (vector (+ proteus-symtab-off proteus-symtab-len)))
-         ;; Extra section placements: #(shndx sh-type sh-flags off len align payload-bv-or-false)
+         ;; Extra section placements: #(shndx sh-type sh-flags off len align payload-bv-or-false entsize)
          (extra-placements
           (let ep-loop ((es extra-sections) (acc '()))
             (if (null? es)
@@ -1266,14 +1318,15 @@
                        (raw-al (vector-ref ex 5))
                        (al (if (> raw-al 0) raw-al 1))
                        (payload (vector-ref ex 6))
+                       (entsize (if (>= (vector-length ex) 8) (vector-ref ex 7) 0))
                        (off (elf64-align-up (vector-ref cur-off-box 0) al)))
                   (if (eq? kind 'bss)
                       (ep-loop (cdr es)
-                               (cons (vector sx sh-type sh-flags off payload al #f) acc))
+                               (cons (vector sx sh-type sh-flags off payload al #f entsize) acc))
                       (let ((len (bytevector-length payload)))
                         (vector-set! cur-off-box 0 (+ off len))
                         (ep-loop (cdr es)
-                                 (cons (vector sx sh-type sh-flags off len al payload) acc))))))))
+                                 (cons (vector sx sh-type sh-flags off len al payload entsize) acc))))))))
          (rela-text-off (elf64-align-up (vector-ref cur-off-box 0) 8))
          (rela-text-len (bytevector-length rela-text-bv))
          (rela-rodata-off (elf64-align-up (+ rela-text-off rela-text-len) 8))
@@ -1364,7 +1417,7 @@
                   (elf64-write-shdr! elf-bv shoff sx (sec-name-off sx)
                                      (vector-ref p 1) (vector-ref p 2) 0
                                      (vector-ref p 3) (vector-ref p 4)
-                                     0 0 (vector-ref p 5) 0)))
+                                     0 0 (vector-ref p 5) (vector-ref p 7))))
               extra-placements)
     ;; Base .rela.* sections (info=target, link=symtab-shndx)
     (elf64-write-shdr! elf-bv shoff (+ num-content-secs 1) (sec-name-off (+ num-content-secs 1)) 4 64 0 rela-text-off rela-text-len symtab-shndx 1 8 24)
@@ -1762,9 +1815,11 @@
                                      (target-sec (if (and (>= target-shndx 0) (< target-shndx (vector-length sec-vec)))
                                                      (vector-ref sec-vec target-shndx)
                                                      #f))
+                                     (target-flags (if target-sec (vector-ref target-sec 3) 0))
+                                     (target-alloc? (= (modulo (quotient target-flags 2) 2) 1))
                                      (target-sec-name (if target-sec (vector-ref target-sec 1) ""))
                                      (rela-bv (vector-ref s 8))
-                                     (rela-count (quotient (bytevector-length rela-bv) 24)))
+                                     (rela-count (if target-alloc? (quotient (bytevector-length rela-bv) 24) 0)))
                                 (let inner ((r-idx 0) (acc all-relocs))
                                   (if (< r-idx rela-count)
                                       (let* ((off (* r-idx 24))

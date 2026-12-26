@@ -723,16 +723,22 @@
 (define (sanitize-source-path path)
   (if (not (string? path))
       "source.scm"
-      (let loop ((i (- (string-length path) 1)) (acc '()))
-        (if (< i 0)
-            (list->string acc)
-            (let ((c (string-ref path i)))
-              (cond
-                ((char=? c #\") (loop (- i 1) acc))
-                ((char=? c #\\) (loop (- i 1) (cons #\/ acc)))
-                ((or (char=? c #\newline) (char=? c (integer->char 13)) (char=? c #\tab))
-                 (loop (- i 1) (cons #\_ acc)))
-                (else (loop (- i 1) (cons c acc)))))))))
+      (let* ((chars
+              (let loop ((i (- (string-length path) 1)) (acc '()))
+                (if (< i 0)
+                    acc
+                    (let* ((c (string-ref path i))
+                           (code (char->integer c)))
+                      (cond
+                        ((char=? c #\") (loop (- i 1) acc))
+                        ((char=? c #\\) (loop (- i 1) (cons #\/ acc)))
+                        ((or (char=? c #\newline) (char=? c (integer->char 13)) (char=? c #\tab))
+                         (loop (- i 1) (cons #\_ acc)))
+                        ((or (< code 32) (= code 127))
+                         (loop (- i 1) acc))
+                        (else (loop (- i 1) (cons c acc))))))))
+             (res (list->string chars)))
+        (if (= (string-length res) 0) "source.scm" res))))
 
 (define *source-file-table* (cons '() '()))
 (define *debug-dual-span-table* (cons '() '()))

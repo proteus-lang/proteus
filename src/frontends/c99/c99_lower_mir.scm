@@ -373,7 +373,64 @@
      '__proteus_longjmp)
     (else sym)))
 
+(define *c99-lower-file-prefix-maps* (cons '() '()))
+(define *c99-lower-pp-line-map* (cons #f '()))
+(define *c99-lower-last-loc* (cons #f '()))
+
+(define (%c99-lower-norm-slashes p)
+  (if (not (string? p))
+      ""
+      (let loop ((i (- (string-length p) 1)) (acc '()))
+        (if (< i 0)
+            (list->string acc)
+            (let ((c (string-ref p i)))
+              (loop (- i 1) (cons (if (char=? c #\\) #\/ c) acc)))))))
+
+(define (%c99-lower-apply-prefix-maps path)
+  (let ((maps (car *c99-lower-file-prefix-maps*)))
+    (if (or (not (string? path)) (null? maps))
+        path
+        (let ((norm (%c99-lower-norm-slashes path)))
+          (let loop ((ms maps))
+            (if (null? ms)
+                path
+                (let* ((old-p (%c99-lower-norm-slashes (caar ms)))
+                       (new-p (cdar ms))
+                       (olen (string-length old-p))
+                       (nlen (string-length norm)))
+                  (if (and (> olen 0)
+                           (>= nlen olen)
+                           (string=? (substring norm 0 olen) old-p))
+                      (string-append new-p (substring norm olen nlen))
+                      (loop (cdr ms))))))))))
+
+(define (%c99-lower-emit-loc! ctx sp)
+  (if (and (debug-symbols-enabled?) (source-span? sp))
+      (let* ((pp-line (span-start-line sp))
+             (lmap (car *c99-lower-pp-line-map*))
+             (hit (and (vector? lmap)
+                       (integer? pp-line)
+                       (> pp-line 0)
+                       (< pp-line (vector-length lmap))
+                       (vector-ref lmap pp-line)))
+             (raw-file (if hit (car hit) (span-file sp)))
+             (mapped (%c99-lower-apply-prefix-maps raw-file))
+             (line (if hit (cdr hit) pp-line))
+             (raw-col (span-start-col sp))
+             (col (if (and (integer? raw-col) (>= raw-col 0)) raw-col 0)))
+        (if (and (integer? line) (> line 0))
+            (let* ((fid (register-source-file! mapped))
+                   (prev (car *c99-lower-last-loc*)))
+              (if (not (and prev (= (car prev) fid) (= (cdr prev) line)))
+                  (begin
+                    (set-car! *c99-lower-last-loc* (cons fid line))
+                    (lower-ctx-insts-set! ctx
+                                          (cons (list '%loc fid line col)
+                                                (lower-ctx-insts ctx))))))))))
+
 (define (%c99-lower-emit! ctx inst)
+  (if (and (pair? inst) (eq? (car inst) '%label))
+      (set-car! *c99-lower-last-loc* #f))
   (lower-ctx-insts-set! ctx (cons inst (lower-ctx-insts ctx))))
 
 (define (%c99-lower-new-label ctx prefix)
@@ -4550,6 +4607,10 @@
          (list 'c-label
                (cadr stmt)
                (%c99-annotate-switch-body ctx (caddr stmt) cases-box def-box)))
+        ((c-loc-stmt)
+         (list 'c-loc-stmt
+               (cadr stmt)
+               (%c99-annotate-switch-body ctx (caddr stmt) cases-box def-box)))
         (else stmt))))
 
 (define (%c99-stmt-reclaimable-block? ctx stmt)
@@ -4566,6 +4627,10 @@
 (define (%c99-lower-stmt! ctx stmt)
   (let ((tag (car stmt)))
     (case tag
+      ((c-loc-stmt)
+       (%c99-lower-emit-loc! ctx (cadr stmt))
+       (%c99-lower-stmt! ctx (caddr stmt)))
+
       ((c-typed-decls)
        (for-each
         (lambda (d)

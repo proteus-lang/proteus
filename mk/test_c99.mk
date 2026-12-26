@@ -131,6 +131,9 @@ test_c99_e2e: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON
 	@$(RUN_SCHEME) build/test_c99_e2e_runner.scm
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_e2e_hello.sh
 
+test_c99_dwarf_debug: bin/proteus-cc tests/c99/test_c99_dwarf_debug.sh
+	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_c99_dwarf_debug.sh
+
 test_c99_gnu_ext: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_gnu_ext.scm tests/c99/test_c99_gnu_ext.sh
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm tests/c99/test_c99_gnu_ext.scm)
