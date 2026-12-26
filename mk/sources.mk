@@ -324,4 +324,24 @@ PASS_COMMON = tests/passes/common.scm
 # --- Pure Scheme PEG Parser Generator Tests (Issue #894 / #948) ---
 PEG_SOURCES = src/peg/runtime.scm src/peg/compiler/ast.scm src/peg/compiler/optimizer.scm src/peg/compiler/parser.scm src/peg/compiler/codegen.scm src/peg/compiler/emit_scheme.scm src/peg/compiler/generated_meta_parser.scm src/peg/peg.scm
 
-C99_FRONTEND_SOURCES = $(PEG_SOURCES) lib/core/c_runtime_builtins.scm src/runtime/c99_fast_rt.scm src/frontends/c99/c_lang.scm src/frontends/c99/float_ieee754.scm src/frontends/c99/type_layout.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm
+# C99 Frontend 2-Layer Split (Issue #1270 / DSN-33-50 Phase F0-c):
+#   1. C99_PARSE_SEMA_SOURCES: header/type/ABI extraction & semantic analysis (zero LIR lowering / VM deps)
+#   2. C99_LOWER_SOURCES: runtime builtins, fast C runtime, MIR/ABI/inline-asm lowering & static data emission
+C99_PARSE_SEMA_SOURCES = $(PEG_SOURCES) \
+                         src/frontends/c99/c_lang.scm \
+                         src/frontends/c99/float_ieee754.scm \
+                         src/frontends/c99/type_layout.scm \
+                         src/frontends/c99/parser.scm \
+                         src/frontends/c99/generated_c99_parser.scm \
+                         src/frontends/c99/lexer.scm \
+                         src/frontends/c99/preprocessor.scm \
+                         src/frontends/c99/sema.scm
+
+C99_LOWER_SOURCES = lib/core/c_runtime_builtins.scm \
+                    src/runtime/c99_fast_rt.scm \
+                    src/frontends/c99/c99_lower_mir.scm \
+                    src/frontends/c99/c99_lower_abi.scm \
+                    src/frontends/c99/c99_lower_inline_asm.scm \
+                    src/frontends/c99/lower_to_lir.scm
+
+C99_FRONTEND_SOURCES = $(C99_PARSE_SEMA_SOURCES) $(C99_LOWER_SOURCES)

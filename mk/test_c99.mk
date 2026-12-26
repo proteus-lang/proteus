@@ -35,9 +35,16 @@ test_c99_parser: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/fro
 	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm tests/c99/test_c99_parser.scm > build/test_c99_parser_runner.scm
 	@$(RUN_SCHEME) build/test_c99_parser_runner.scm
 
-test_c99_int_lowering: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(PEG_SOURCES) lib/core/c_runtime_builtins.scm src/frontends/c99/c_lang.scm src/frontends/c99/float_ieee754.scm src/frontends/c99/type_layout.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm
+test_c99_parse_sema_standalone: build/compiler_passes.scm $(PASS_COMMON) $(C99_PARSE_SEMA_SOURCES) bin/proteus-cc build/proteus-compiler.wasm build/proteus-cc.wasm tests/c99/test_c99_parse_sema_standalone.scm tests/c99/test_c99_parse_sema_standalone.sh
 	@mkdir -p build
-	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(PEG_SOURCES) lib/core/c_runtime_builtins.scm src/frontends/c99/c_lang.scm src/frontends/c99/float_ieee754.scm src/frontends/c99/type_layout.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm src/frontends/c99/sema.scm src/frontends/c99/c99_lower_mir.scm src/frontends/c99/c99_lower_abi.scm src/frontends/c99/c99_lower_inline_asm.scm src/frontends/c99/lower_to_lir.scm tests/c99/test_c99_int_lowering.scm > build/test_c99_int_lowering_runner.scm
+	$(call LINT_SEXPR_CHECK,$(C99_PARSE_SEMA_SOURCES) tests/c99/test_c99_parse_sema_standalone.scm)
+	cat build/compiler_passes.scm $(PASS_COMMON) $(C99_PARSE_SEMA_SOURCES) tests/c99/test_c99_parse_sema_standalone.scm > build/test_c99_parse_sema_standalone_runner.scm
+	@$(RUN_SCHEME) build/test_c99_parse_sema_standalone_runner.scm
+	@bash tests/c99/test_c99_parse_sema_standalone.sh
+
+test_c99_int_lowering: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES)
+	@mkdir -p build
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) tests/c99/test_c99_int_lowering.scm > build/test_c99_int_lowering_runner.scm
 	@$(RUN_SCHEME) build/test_c99_int_lowering_runner.scm
 
 test_c99_struct_union_layout: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_struct_union_layout.scm tests/c99/test_c99_struct_union_layout.sh

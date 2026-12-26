@@ -710,3 +710,28 @@
                (loop (cdr decls)))
               (else
                (%c99-report-parse-violation "Invalid top-level ExternalDecl node" d))))))))
+
+;;; -----------------------------------------------------------------------
+;;; C99 setjmp / longjmp / jmp_buf ABI Metadata (relocated from c_runtime_builtins.scm, Issue #1270)
+;;; Kept in the parse/sema layer so sema.scm stays independent of C99_LOWER_SOURCES.
+;;; -----------------------------------------------------------------------
+
+(define *c99-jmp-buf-slots* 8)
+(define *c99-jmp-buf-size* 64)
+(define *c99-jmp-buf-align* 8)
+
+(define *c99-setjmp-fn-names*
+  '(setjmp _setjmp sigsetjmp __sigsetjmp __proteus_setjmp))
+
+(define *c99-longjmp-fn-names*
+  '(longjmp _longjmp siglongjmp __proteus_longjmp))
+
+(define (c99-setjmp-fn-sym? sym)
+  (and (symbol? sym) (memq sym *c99-setjmp-fn-names*) #t))
+
+(define (c99-longjmp-fn-sym? sym)
+  (and (symbol? sym) (memq sym *c99-longjmp-fn-names*) #t))
+
+(define (c99-setjmp-or-longjmp-sym? sym)
+  (or (c99-setjmp-fn-sym? sym)
+      (c99-longjmp-fn-sym? sym)))

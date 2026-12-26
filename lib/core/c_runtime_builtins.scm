@@ -4,28 +4,14 @@
 ;;; Zero local `set!` (Proteus AOT safe).
 ;;; =======================================================================
 
-(define *c99-jmp-buf-slots* 8)
-(define *c99-jmp-buf-size* 64)
-(define *c99-jmp-buf-align* 8)
-
-(define *c99-setjmp-fn-names*
-  '(setjmp _setjmp sigsetjmp __sigsetjmp __proteus_setjmp))
-
-(define *c99-longjmp-fn-names*
-  '(longjmp _longjmp siglongjmp __proteus_longjmp))
+;;; Note: Pure C99 jmp_buf / setjmp / longjmp ABI constants & predicates
+;;; (*c99-jmp-buf-slots*, *c99-jmp-buf-size*, *c99-jmp-buf-align*,
+;;;  *c99-setjmp-fn-names*, *c99-longjmp-fn-names*, c99-setjmp-fn-sym?,
+;;;  c99-longjmp-fn-sym?, c99-setjmp-or-longjmp-sym?) live in
+;;; src/frontends/c99/c_lang.scm (Issue #1270).
 
 (define *c99-builtin-weak-fn-names*
   '(__proteus_setjmp __proteus_longjmp __proteus_san_trap))
-
-(define (c99-setjmp-fn-sym? sym)
-  (and (symbol? sym) (memq sym *c99-setjmp-fn-names*) #t))
-
-(define (c99-longjmp-fn-sym? sym)
-  (and (symbol? sym) (memq sym *c99-longjmp-fn-names*) #t))
-
-(define (c99-setjmp-or-longjmp-sym? sym)
-  (or (c99-setjmp-fn-sym? sym)
-      (c99-longjmp-fn-sym? sym)))
 
 (define (c99-builtin-weak-fn-sym? sym)
   (and (symbol? sym) (memq sym *c99-builtin-weak-fn-names*) #t))

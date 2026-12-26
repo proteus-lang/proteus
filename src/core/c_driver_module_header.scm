@@ -1,6 +1,6 @@
 ;;; =======================================================================
 ;;; Proteus C99 Compiler Driver Extra Extern Identifiers (c_driver_env.sbi)
-;;; Auto-enumerated for modular c99_vm / c99_frontend / c99_driver linkage
+;;; Auto-enumerated for modular c99_vm / c99_parse_sema / c99_lower / c99_driver linkage
 ;;; Conforms to Issue #932
 ;;; =======================================================================
 

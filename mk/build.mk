@@ -471,18 +471,32 @@ build/c99_vm.s: build/c99_vm_in.scm $(COMPILER_DEP)
 build/c99_vm.o: build/c99_vm.s
 	$(AS) $(ASFLAGS) $< -o $@
 
-build/c99_frontend_in.scm: $(C99_FRONTEND_SOURCES) build/c99_grammar_embedded.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+build/c99_parse_sema_in.scm: $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(LINT_SEXPR_CMD) $(C99_FRONTEND_SOURCES)
-	@echo '(!gc none) (!module-name c99_frontend) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
-	@cat $(C99_FRONTEND_SOURCES) build/c99_grammar_embedded.scm >> $@
+	@$(LINT_SEXPR_CMD) $(C99_PARSE_SEMA_SOURCES)
+	@echo '(!gc none) (!module-name c99_parse_sema) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
+	@cat $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm >> $@
 
-build/c99_frontend.s: build/c99_frontend_in.scm $(COMPILER_DEP)
+build/c99_parse_sema.s: build/c99_parse_sema_in.scm $(COMPILER_DEP)
 	@mkdir -p build
-	@echo "=== Compiling C99 Frontend & Embedded PEG Module (c99_frontend) ==="
-	$(call COMPILE_SCM_TO_S,build/c99_frontend_in.scm,$@)
+	@echo "=== Compiling C99 Parse/Sema & Embedded PEG Module (c99_parse_sema) ==="
+	$(call COMPILE_SCM_TO_S,build/c99_parse_sema_in.scm,$@)
 
-build/c99_frontend.o: build/c99_frontend.s
+build/c99_parse_sema.o: build/c99_parse_sema.s
+	$(AS) $(ASFLAGS) $< -o $@
+
+build/c99_lower_in.scm: $(C99_LOWER_SOURCES) build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+	@mkdir -p build
+	@$(LINT_SEXPR_CMD) $(C99_LOWER_SOURCES)
+	@echo '(!gc none) (!module-name c99_lower) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
+	@cat $(C99_LOWER_SOURCES) >> $@
+
+build/c99_lower.s: build/c99_lower_in.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling C99 Lowering & Builtins Module (c99_lower) ==="
+	$(call COMPILE_SCM_TO_S,build/c99_lower_in.scm,$@)
+
+build/c99_lower.o: build/c99_lower.s
 	$(AS) $(ASFLAGS) $< -o $@
 
 build/c99_driver_in.scm: src/driver/c_driver.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
@@ -528,7 +542,8 @@ C_DRIVER_OBJS = build/proteus_kernel_stdlib.o \
                 build/backend_x86_elf.o \
                 build/backend_multi_tools.o \
                 build/c99_vm.o \
-                build/c99_frontend.o \
+                build/c99_parse_sema.o \
+                build/c99_lower.o \
                 build/c99_driver.o \
                 build/c_driver_entry.o
 
