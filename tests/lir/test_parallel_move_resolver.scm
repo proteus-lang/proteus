@@ -277,4 +277,56 @@
   ;; Expected: xmm0=35, xmm1=10 => 35 - 10 = 25
   (assert-equal "4.4 Reference VM FPR %xmm0<->%xmm1 swap produces 25" 25 (eval-lir-program prog)))
 
+;;; =======================================================================
+;;; Group 5: AArch64 Register Aliasing & Parameter-Zipping Planner (#1273)
+;;; =======================================================================
+(assert-true "5.1 AArch64 x0 and w0 alias in same GPR family"
+             (lir-pmov-reg-aliases? 'x0 'w0))
+(assert-true "5.2 AArch64 x11 excluded from *lir-pmov-arm-gpr-scratch-pool*"
+             (not (memq 'x11 *lir-pmov-arm-gpr-scratch-pool*)))
+(assert-true "5.3 AArch64 sp excluded from *lir-pmov-arm-gpr-scratch-pool*"
+             (not (memq 'sp *lir-pmov-arm-gpr-scratch-pool*)))
+(assert-true "5.4 AArch64 sp recognized as stack pointer"
+             (lir-pmov-rsp-loc? 'sp))
+
+(let ((plan (lir-parallel-move-plan
+             '((x10 . x11) (x11 . x10))
+             *lir-pmov-arm-gpr-scratch-pool*
+             *lir-pmov-arm-fpr-scratch-pool*
+             #f)))
+  (assert-equal "5.5 AArch64 x10<->x11 cycle takes 3 moves" 3 (length plan))
+  (assert-true "5.6 AArch64 x10<->x11 cycle scratch is not x11 or x10"
+               (and (not (eq? (caar plan) 'x11))
+                    (not (eq? (caar plan) 'x10)))))
+
+(let ((plan (lir-parallel-move-plan
+             '((d0 . d1) (d1 . d0))
+             *lir-pmov-arm-gpr-scratch-pool*
+             *lir-pmov-arm-fpr-scratch-pool*
+             #f)))
+  (assert-equal "5.7 AArch64 d0<->d1 FPR cycle takes 3 moves" 3 (length plan))
+  (assert-true "5.8 AArch64 d0<->d1 FPR cycle uses ARM FPR scratch pool"
+               (if (memq (caar plan) *lir-pmov-arm-fpr-scratch-pool*) #t #f)))
+
+(let ((plan (lir-parallel-copy-plan-for-params
+             '(a b) '(b a)
+             (lambda (i p) p)
+             (lambda (x) (cond ((eq? x 'a) 'x0) ((eq? x 'b) 'x1) (else x)))
+             *lir-pmov-arm-gpr-scratch-pool*
+             *lir-pmov-arm-fpr-scratch-pool*
+             #f)))
+  (assert-equal "5.9 lir-parallel-copy-plan-for-params canonicalizes and resolves cycle" 3 (length plan)))
+
+(let ((orig-abort (car *compiler-abort-on-error*))
+      (orig-suppress (car *compiler-suppress-diagnostics*)))
+  (set-car! *compiler-abort-on-error* #f)
+  (set-car! *compiler-suppress-diagnostics* #t)
+  (assert-false "5.10 AArch64 sp destination rejected"
+                (lir-parallel-move-plan '((sp . x0))
+                                        *lir-pmov-arm-gpr-scratch-pool*
+                                        *lir-pmov-arm-fpr-scratch-pool*
+                                        #f))
+  (set-car! *compiler-abort-on-error* orig-abort)
+  (set-car! *compiler-suppress-diagnostics* orig-suppress))
+
 (test-end "General Parallel Move Resolver (Issue #969)")

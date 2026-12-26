@@ -740,35 +740,21 @@
              (add-export! (mangle-gvar-label v)))
            (car *top-level-vars*))
           (if (not (module-mode?))
-              (for-each
-               add-export!
-               '("proteus_fn_num_plus" "proteus_fn_num_" "proteus_fn_num_star" "proteus_fn_num_slash"
-                 "proteus_fn_num_eq" "proteus_fn_num_lt" "proteus_fn_num_lt_eq" "proteus_fn_num_gt" "proteus_fn_num_gt_eq"
-                 "proteus_fn_num_quotient" "proteus_fn_num_modulo" "proteus_fn_num_bitwise_and" "proteus_fn_num_bitwise_ior"
-                 "__proteus_slow_neg"
-                 "__proteus_slow_proteus_fn_num_plus_a8" "__proteus_slow_proteus_fn_num_plus_a16"
-                 "__proteus_slow_proteus_fn_num__a8" "__proteus_slow_proteus_fn_num__a16"
-                 "__proteus_slow_proteus_fn_num_star_a8" "__proteus_slow_proteus_fn_num_star_a16"
-                 "__proteus_slow_proteus_fn_num_slash_a8" "__proteus_slow_proteus_fn_num_slash_a16"
-                 "__proteus_slow_proteus_fn_num_modulo_a8" "__proteus_slow_proteus_fn_num_modulo_a16"
-                 "__proteus_slow_proteus_fn_num_quotient_a8" "__proteus_slow_proteus_fn_num_quotient_a16"
-                 "__proteus_slow_proteus_fn_num_eq_a8" "__proteus_slow_proteus_fn_num_eq_a16"
-                 "__proteus_slow_proteus_fn_num_lt_a8" "__proteus_slow_proteus_fn_num_lt_a16"
-                 "__proteus_slow_proteus_fn_num_lt_eq_a8" "__proteus_slow_proteus_fn_num_lt_eq_a16"
-                 "__proteus_slow_proteus_fn_num_gt_a8" "__proteus_slow_proteus_fn_num_gt_a16"
-                 "__proteus_slow_proteus_fn_num_gt_eq_a8" "__proteus_slow_proteus_fn_num_gt_eq_a16"
-                 "__proteus_slow_proteus_fn_num_bitwise_and_a8" "__proteus_slow_proteus_fn_num_bitwise_and_a16"
-                 "__proteus_slow_proteus_fn_num_bitwise_ior_a8" "__proteus_slow_proteus_fn_num_bitwise_ior_a16"
-                 "proteus_read_char" "proteus_write_char" "proteus_write_string" "proteus_flush"
-                 "proteus_emit_byte" "proteus_print_value" "proteus_print_gc_stats"
-                 "proteus_oom_panic" "proteus_arity_error"
-                 "proteus_environ" "proteus_symtab_bounds" "__proteus_symbol_table"
-                 "proteus_gc_state" "proteus_handler_chain" "proteus_values_count" "proteus_values_buf"
-                 "proteus_safepoint_flag" "proteus_peek_buf" "proteus_has_peek"
-                 "proteus_out_buf_len" "proteus_out_buf" "proteus_io_buf" "proteus_stack_base"
-                 "proteus_heap_limit" "proteus_alloc_slow_trampoline" "proteus_grow_nursery_for_large_alloc" "proteus_gc_write_barrier"
-                 "proteus_gc_stress_mode" "proteus_cng_globals_start" "proteus_cng_globals_stop"
-                 "proteus_fn_sys_initial_heap" "proteus_initial_heap")))
+              (begin
+                (for-each add-export! *backend-stdlib-num-fns*)
+                (for-each add-export! *backend-slow-stub-names*)
+                (for-each
+                 add-export!
+                 '("proteus_read_char" "proteus_write_char" "proteus_write_string" "proteus_flush"
+                   "proteus_emit_byte" "proteus_print_value" "proteus_print_gc_stats"
+                   "proteus_oom_panic" "proteus_arity_error"
+                   "proteus_environ" "proteus_symtab_bounds" "__proteus_symbol_table"
+                   "proteus_gc_state" "proteus_handler_chain" "proteus_values_count" "proteus_values_buf"
+                   "proteus_safepoint_flag" "proteus_peek_buf" "proteus_has_peek"
+                   "proteus_out_buf_len" "proteus_out_buf" "proteus_io_buf" "proteus_stack_base"
+                   "proteus_heap_limit" "proteus_alloc_slow_trampoline" "proteus_grow_nursery_for_large_alloc" "proteus_gc_write_barrier"
+                   "proteus_gc_stress_mode" "proteus_cng_globals_start" "proteus_cng_globals_stop"
+                   "proteus_fn_sys_initial_heap" "proteus_initial_heap"))))
           (let ((exports (reverse (car exports-box))))
             (if multi-hexp?
                 (begin

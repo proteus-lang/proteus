@@ -604,12 +604,9 @@
 
 (define (%wasm-emit-parallel-copy! buf target-lbl args ctx)
   (let* ((params (%wasm-ctx-lbl-params ctx target-lbl))
-         (pairs (let collect ((ps params) (as args) (i 0) (acc '()))
-                  (if (and (pair? ps) (pair? as))
-                      (collect (cdr ps) (cdr as) (+ i 1)
-                               (cons (cons (c-param-location i (car ps)) (car as)) acc))
-                      (reverse acc))))
-         (plan (lir-parallel-move-plan pairs *lir-pmov-gpr-scratch-pool* *lir-pmov-fpr-scratch-pool* #f)))
+         (plan (lir-parallel-copy-plan-for-params
+                params args c-param-location #f
+                *lir-pmov-gpr-scratch-pool* *lir-pmov-fpr-scratch-pool* #f)))
     (let sloop ((ss plan))
       (if (pair? ss)
           (let* ((step (car ss))

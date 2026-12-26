@@ -181,7 +181,11 @@ LIR_C99_OPT_PASSES = src/lir/133d_lir_c99_opt.scm \
 
 LIR_PASSES = $(LIR_CORE_PASSES) $(LIR_SSA_PASSES) $(LIR_PEEP_PASSES) $(LIR_C99_OPT_PASSES)
 
+BACKEND_COMMON_SRCS = src/backends/common/backend_driver.scm \
+                      src/backends/common/data_and_stubs.scm
+
 BACKEND_X86_CODEGEN_PASSES = src/backends/common/backend_lang.scm \
+                             $(BACKEND_COMMON_SRCS) \
                              src/backends/x86_64/140a_x86_isel.scm \
                              src/backends/x86_64/140c_x86_layout.scm \
                              src/backends/x86_64/140d_x86_emit.scm \
@@ -238,6 +242,7 @@ WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
                      $(WASM_COMPILER_BASE_SRCS) \
                      $(WASM_COMPILER_FRONTEND_SRCS) \
                      $(WASM_COMPILER_LIR_SRCS) \
+                     $(BACKEND_COMMON_SRCS) \
                      $(BACKEND_WASM_PASSES) \
                      src/driver/wasm_compiler_main.scm
 

@@ -769,41 +769,22 @@
 (define *c-block-params* (cons '() '()))
 
 (define (reset-c-block-params!)
-  (set-car! *c-block-params* '()))
+  (backend-reset-block-params! *c-block-params*))
 
 (define (record-c-block-params! lbl params)
-  (let ((entry (assq lbl (car *c-block-params*))))
-    (if entry
-        (set-cdr! entry params)
-        (set-car! *c-block-params* (cons (cons lbl params) (car *c-block-params*))))))
+  (backend-record-block-params! *c-block-params* lbl params))
 
 (define (get-c-block-params lbl)
-  (let ((entry (assq lbl (car *c-block-params*))))
-    (if entry (cdr entry) '())))
+  (backend-get-block-params *c-block-params* lbl))
 
 (define (scan-c-blocks! insts)
-  (reset-c-block-params!)
-  (let loop ((is insts))
-    (for-each
-     (lambda (inst)
-       (if (pair? inst)
-           (cond
-             ((eq? (car inst) '%block)
-              (record-c-block-params! (cadr inst) (caddr inst))
-              (if (pair? (cdddr inst))
-                  (loop (cdddr inst))))
-             ((eq? (car inst) '%label)
-              (record-c-block-params! (cadr inst) '())))))
-     is)))
+  (backend-scan-blocks! *c-block-params* insts #t #t))
 
 (define (emit-c-parallel-copy target-lbl args)
   (let* ((params (get-c-block-params target-lbl))
-         (pairs (let collect ((ps params) (as args) (i 0) (acc '()))
-                  (if (and (pair? ps) (pair? as))
-                      (collect (cdr ps) (cdr as) (+ i 1)
-                               (cons (cons (c-param-location i (car ps)) (car as)) acc))
-                      (reverse acc))))
-         (plan (lir-parallel-move-plan pairs *lir-pmov-gpr-scratch-pool* *lir-pmov-fpr-scratch-pool* #f)))
+         (plan (lir-parallel-copy-plan-for-params
+                params args c-param-location #f
+                *lir-pmov-gpr-scratch-pool* *lir-pmov-fpr-scratch-pool* #f)))
     (for-each
      (lambda (step)
        (let ((loc (car step))
@@ -1073,7 +1054,7 @@
          (cond
            ((or (eq? lbl '%arg2) (eq? lbl '%ret) (eq? lbl '%arg3) (eq? lbl '%tmp1))
             (emit (string-append "    ((void (*)(void))(uintptr_t)" (c-reg->str lbl) ")(); return;")))
-           ((assq lbl (car *c-block-params*))
+           ((backend-has-block-params? *c-block-params* lbl)
             (emit (string-append "    goto " (c-sanitize-label lbl) ";")))
            (else
             (emit "    reg_tmp0 = 0;")
@@ -1138,7 +1119,7 @@
               (args (if (pair? (cddr inst)) (caddr inst) '())))
          (if (pair? args)
              (emit-c-parallel-copy lbl args))
-         (if (assq lbl (car *c-block-params*))
+         (if (backend-has-block-params? *c-block-params* lbl)
              (emit (string-append "    goto " (c-sanitize-label lbl) ";"))
              (begin
                (emit "    reg_tmp0 = 0;")
@@ -1986,18 +1967,7 @@
        (error "Unknown LIR opcode in C backend:" inst)))))
 
 (define (c-with-fn-c-tu decl thunk)
-  (let* ((prev (car *c-backend-c-tu*))
-         (next (lir-decl-c99-mode decl prev)))
-    (if (eq? prev next)
-        (thunk)
-        (begin
-          (set-car! *c-backend-c-tu* next)
-          (let ((res (guard (ex (else
-                                 (set-car! *c-backend-c-tu* prev)
-                                 (raise ex)))
-                       (thunk))))
-            (set-car! *c-backend-c-tu* prev)
-            res)))))
+  (backend-with-fn-c-tu *c-backend-c-tu* decl thunk))
 
 ;;; Emits C code for a single %lir-function
 (define (emit-c-function fn)
@@ -2090,14 +2060,7 @@
          (tu-c99? (eq? gc-mode 'c-tu))
          (funcs-clause0 (assq '%lir-functions (cdr prog)))
          (funcs0 (if funcs-clause0 (cdr funcs-clause0) '()))
-         (c99-fn-syms (let flt ((fs funcs0) (acc '()))
-                        (cond
-                          ((null? fs) (reverse acc))
-                          ((and (pair? (car fs))
-                                (lir-decl-c99-mode (car fs) tu-c99?)
-                                (symbol? (cadar fs)))
-                           (flt (cdr fs) (cons (cadar fs) acc)))
-                          (else (flt (cdr fs) acc))))))
+         (c99-fn-syms (backend-collect-c99-fn-syms funcs0 tu-c99?)))
     (set-car! *c-backend-c-tu* tu-c99?)
     (set-car! *c-backend-c99-fn-syms* c99-fn-syms)
     (let ((res
@@ -2105,16 +2068,14 @@
                        (set-car! *c-backend-c-tu* prev-c-tu)
                        (set-car! *c-backend-c99-fn-syms* prev-c99-fns)
                        (raise ex)))
-             (let* ((data-clause (assq 'data (cdr prog)))
-                    (data-entries (if (and data-clause (pair? (cdr data-clause))) (cadr data-clause) '()))
+             (let* ((data-entries (backend-program-clause-val prog 'data '()))
                     (funcs-clause (assq '%lir-functions (cdr prog)))
                     (funcs (if funcs-clause (cdr funcs-clause) '()))
          (main-clause (assq '%lir-main (cdr prog)))
          (main-body (cdr (assq 'body (cdr main-clause)))))
     (set-car! *c-backend-data-syms* (map cadr data-entries))
     (set-car! *c-backend-fn-syms* (map cadr funcs))
-    (let* ((pstr-clause (assq 'strings (cdr prog)))
-           (pstrs (if (and pstr-clause (pair? (cdr pstr-clause))) (cadr pstr-clause) '())))
+    (let ((pstrs (backend-program-clause-val prog 'strings '())))
       (set-car! *c-backend-ext-code-refs*
                 (c99-collect-ext-code-refs prog (car *c-backend-fn-syms*) (car *c-backend-data-syms*) pstrs)))
     (emit "/* Generated by Proteus Portable C / WebAssembly Backend */")
@@ -3338,17 +3299,11 @@
                   (car *c-backend-ext-code-refs*)))
     (emit "")
     ;; Fallback definitions of runtime arithmetic operations if not defined in program
-    (let ((c-has-fn? (lambda (name)
-                       (let loop ((fs funcs))
-                         (cond
-                           ((null? fs) #f)
-                           ((string=? (c-backend-fn-label (cadar fs)) name) #t)
-                           (else (loop (cdr fs))))))))
-      (for-each
-       (lambda (name)
-         (if (not (c-has-fn? name))
-             (emit (string-append "static void " name "(void) { proteus_unhandled_exception(0); }"))))
-       '("proteus_fn_num_plus" "proteus_fn_num_" "proteus_fn_num_star" "proteus_fn_num_slash" "proteus_fn_num_eq" "proteus_fn_num_lt" "proteus_fn_num_lt_eq" "proteus_fn_num_gt" "proteus_fn_num_gt_eq" "proteus_fn_num_quotient" "proteus_fn_num_modulo" "proteus_fn_num_bitwise_and" "proteus_fn_num_bitwise_ior")))
+    (for-each
+     (lambda (name)
+       (if (not (backend-program-has-fn? funcs name c-backend-fn-label))
+           (emit (string-append "static void " name "(void) { proteus_unhandled_exception(0); }"))))
+     *backend-stdlib-num-fns*)
     ;; Shared slow-path trampoline stubs (Issue #957)
     (emit "static void __proteus_slow_neg(void) PROTEUS_UNUSED;")
     (emit "static void __proteus_slow_neg(void) {")
@@ -3357,8 +3312,8 @@
     (emit "}")
     (for-each
      (lambda (name)
-       (let ((fn-a8 (string-append "__proteus_slow_" name "_a8"))
-             (fn-a16 (string-append "__proteus_slow_" name "_a16")))
+       (let ((fn-a8 (backend-slow-stub-name name "a8"))
+             (fn-a16 (backend-slow-stub-name name "a16")))
          (emit (string-append "static void " fn-a8 "(void) PROTEUS_UNUSED;"))
          (emit (string-append "static void " fn-a8 "(void) {"))
          (emit (string-append "    reg_arg0 = *(uint64_t *)(reg_sp + 8); reg_arg1 = reg_ret; reg_ret = 8; reg_tmp0 = 0; " name "();"))
@@ -3367,7 +3322,7 @@
          (emit (string-append "static void " fn-a16 "(void) {"))
          (emit (string-append "    reg_arg0 = *(uint64_t *)(reg_sp + 16); reg_arg1 = reg_ret; reg_ret = 8; reg_tmp0 = 0; " name "();"))
          (emit "}")))
-     '("proteus_fn_num_plus" "proteus_fn_num_" "proteus_fn_num_star" "proteus_fn_num_slash" "proteus_fn_num_eq" "proteus_fn_num_lt" "proteus_fn_num_lt_eq" "proteus_fn_num_gt" "proteus_fn_num_gt_eq" "proteus_fn_num_quotient" "proteus_fn_num_modulo" "proteus_fn_num_bitwise_and" "proteus_fn_num_bitwise_ior"))
+     *backend-stdlib-num-fns*)
     (emit "")
     ;; Emit string literals
     (if (not (null? (car *strings*)))
@@ -3401,10 +3356,7 @@
                                             (string-append acc ", " (car xs))))))))
               (emit (string-append "static uint64_t " lbl-str "[" (number->string len) "] PROTEUS_UNUSED __attribute__((aligned(8))) = { " joined " };"))))
           (reverse (car *static-constants*))))
-    (let* ((prog-str-clause (assq 'strings (cdr prog)))
-           (prog-strs (if (and prog-str-clause (pair? (cdr prog-str-clause)))
-                          (cadr prog-str-clause)
-                          '()))
+    (let* ((prog-strs (backend-program-clause-val prog 'strings '()))
            (data-relocs-box (cons '() '())))
       (if (car *c-backend-c-tu*)
           (for-each (lambda (entry)

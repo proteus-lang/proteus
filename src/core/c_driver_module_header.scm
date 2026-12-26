@@ -3671,6 +3671,34 @@
   lir-pmov-loc-reads?
   lir-pmov-select-scratch
   lir-parallel-move-plan
+  *lir-pmov-arm-gpr-scratch-pool*
+  *lir-pmov-arm-fpr-scratch-pool*
+  lir-parallel-copy-plan-for-params
+  backend-make-block-params
+  backend-reset-block-params!
+  backend-record-block-params!
+  backend-get-block-params
+  backend-has-block-params?
+  backend-scan-blocks!
+  backend-with-box-state
+  backend-with-fn-c-tu
+  backend-with-fn-gc-mode
+  backend-program-clause-val
+  backend-program-extra-clauses
+  backend-program-has-fn?
+  backend-collect-c99-fn-syms
+  *backend-stdlib-num-fns*
+  *backend-stdlib-num-pred-fns*
+  *backend-slow-stub-names*
+  backend-num-pred-fn?
+  backend-slow-stub-name
+  backend-c99-fp-label?
+  backend-partition-data-entries
+  backend-string-needs-raw-bytes?
+  backend-string->cstr-bytes
+  backend-emit-gas-byte-group
+  backend-emit-gas-data-chunks
+  arm-pmov-canon-loc
   lir-emit-single-move
   lir-emit-parallel-moves
   lir-emit-parallel-moves-with-usage

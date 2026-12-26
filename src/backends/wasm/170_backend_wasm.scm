@@ -7,12 +7,7 @@
 ;;; from %lir-program with zero external toolchain dependencies.
 ;;; =======================================================================
 
-(define *wasm-stdlib-num-fns*
-  '("proteus_fn_num_plus" "proteus_fn_num_" "proteus_fn_num_star"
-    "proteus_fn_num_slash" "proteus_fn_num_eq" "proteus_fn_num_lt"
-    "proteus_fn_num_lt_eq" "proteus_fn_num_gt" "proteus_fn_num_gt_eq"
-    "proteus_fn_num_quotient" "proteus_fn_num_modulo"
-    "proteus_fn_num_bitwise_and" "proteus_fn_num_bitwise_ior"))
+(define *wasm-stdlib-num-fns* *backend-stdlib-num-fns*)
 
 (define *wasm-ctx-sizeof-bytes* 40) ; 8 fields: 3*i32(4) + align(4) + 2*i64(8) + 3*i32(4) -> 40 bytes
 ;; Field offsets inside proteus_ctx (all little-endian):
@@ -1937,8 +1932,8 @@
                                (if (null? ns)
                                    (reverse acc)
                                    (let* ((nm (car ns))
-                                          (n8 (string-append "__proteus_slow_" nm "_a8"))
-                                          (n16 (string-append "__proteus_slow_" nm "_a16"))
+                                          (n8 (backend-slow-stub-name nm "a8"))
+                                          (n16 (backend-slow-stub-name nm "a16"))
                                           (i8 (reg-fn! *wasm-ty-v->v*))
                                           (i16 (reg-fn! *wasm-ty-v->v*)))
                                      (%wasm-ht-set! fn-idx-ht n8 i8)
@@ -3231,8 +3226,8 @@
           (%wasm-ht-set! ht "__proteus_rt_gc_collect" (next!))))
     (%wasm-ht-set! ht "__proteus_slow_neg" (next!))
     (for-each (lambda (nm)
-                (%wasm-ht-set! ht (string-append "__proteus_slow_" nm "_a8") (next!))
-                (%wasm-ht-set! ht (string-append "__proteus_slow_" nm "_a16") (next!)))
+                (%wasm-ht-set! ht (backend-slow-stub-name nm "a8") (next!))
+                (%wasm-ht-set! ht (backend-slow-stub-name nm "a16") (next!)))
               *wasm-stdlib-num-fns*)
     (if has-recl?
         (%wasm-ht-set! ht "proteus_fn_gc_reclaim_if_over_excl" (next!)))

@@ -23,6 +23,13 @@
 (define *lir-pmov-fpr-scratch-pool*
   '(%f15 %f14 %f13 %f12))
 
+;; AArch64 scratch pools (Issue #1273): strictly excludes x11 (%tmp1), x10 (%tmp0), sp, x19..x22, x29, x30, x0..x9
+(define *lir-pmov-arm-gpr-scratch-pool*
+  '(x17 x16 x15 x14 x13 x12))
+
+(define *lir-pmov-arm-fpr-scratch-pool*
+  '(d15 d14 d13 d12))
+
 (define (lir-pmov-unwrap-reg x)
   (cond
     ((and (pair? x) (eq? (car x) '%reg) (pair? (cdr x)))
@@ -55,7 +62,14 @@
            %xmm0 %xmm1 %xmm2 %xmm3 %xmm4 %xmm5 %xmm6 %xmm7
            %xmm8 %xmm9 %xmm10 %xmm11 %xmm12 %xmm13 %xmm14 %xmm15
            xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7
-           xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15)
+           xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15
+           x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+           x16 x17 x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30
+           w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15
+           w16 w17 w18 w19 w20 w21 w22 w23 w24 w25 w26 w27 w28 w29 w30
+           sp
+           d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 d14 d15
+           d16 d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 d28 d29 d30 d31)
           #t)
          (else #f))))
 
@@ -102,13 +116,24 @@
       ((%r13 r13 %r13d r13d %r13b r13b %env) '%r13)
       ((%r14 r14 %r14d r14d %r14b r14b %hlim) '%r14)
       ((%r15 r15 %r15d r15d %r15b r15b %tmp3) '%r15)
+      ((x0 w0) 'x0)   ((x1 w1) 'x1)   ((x2 w2) 'x2)   ((x3 w3) 'x3)
+      ((x4 w4) 'x4)   ((x5 w5) 'x5)   ((x6 w6) 'x6)   ((x7 w7) 'x7)
+      ((x8 w8) 'x8)   ((x9 w9) 'x9)   ((x10 w10) 'x10) ((x11 w11) 'x11)
+      ((x12 w12) 'x12) ((x13 w13) 'x13) ((x14 w14) 'x14) ((x15 w15) 'x15)
+      ((x16 w16) 'x16) ((x17 w17) 'x17) ((x18 w18) 'x18) ((x19 w19) 'x19)
+      ((x20 w20) 'x20) ((x21 w21) 'x21) ((x22 w22) 'x22) ((x23 w23) 'x23)
+      ((x24 w24) 'x24) ((x25 w25) 'x25) ((x26 w26) 'x26) ((x27 w27) 'x27)
+      ((x28 w28) 'x28) ((x29 w29) 'x29) ((x30 w30) 'x30)
       (else u))))
 
 (define (lir-pmov-gpr-sym? r)
   (let ((fam (lir-pmov-canon-gpr-family r)))
     (and (symbol? fam)
          (memq fam '(%rax %rbx %rcx %rdx %rsi %rdi %rbp %rsp
-                     %r8 %r9 %r10 %r11 %r12 %r13 %r14 %r15)))))
+                     %r8 %r9 %r10 %r11 %r12 %r13 %r14 %r15
+                     x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+                     x16 x17 x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30
+                     sp)))))
 
 (define (lir-pmov-loc-equal? a b)
   (let ((ua (lir-pmov-unwrap-reg a))
@@ -142,7 +167,9 @@
     ((symbol? x)
      (let ((c (lir-pmov-canon-exact-reg x)))
        (if (memq c '(%xmm0 %xmm1 %xmm2 %xmm3 %xmm4 %xmm5 %xmm6 %xmm7
-                     %xmm8 %xmm9 %xmm10 %xmm11 %xmm12 %xmm13 %xmm14 %xmm15))
+                     %xmm8 %xmm9 %xmm10 %xmm11 %xmm12 %xmm13 %xmm14 %xmm15
+                     d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 d14 d15
+                     d16 d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 d28 d29 d30 d31))
            #t #f)))
     ((and (pair? x) (eq? (car x) '%freg)) #t)
     ((and (pair? x) (eq? (car x) '%reg) (pair? (cdr x)))
@@ -365,3 +392,17 @@
 
 (define (lir-emit-parallel-moves dsts srcs gpr-scratches fpr-scratches fallback-slot)
   (car (lir-emit-parallel-moves-with-usage dsts srcs gpr-scratches fpr-scratches fallback-slot)))
+
+;; Shared parameter-zipping parallel-copy planner (Issue #1273).
+;; Optionally canonicalizes dst/src locations via canon-loc-fn before conflict analysis.
+(define (lir-parallel-copy-plan-for-params params args param-loc-fn canon-loc-fn gpr-pool fpr-pool fallback-slot)
+  (let ((pairs (let collect ((ps params) (as args) (i 0) (acc '()))
+                 (if (and (pair? ps) (pair? as))
+                     (let* ((raw-dst (param-loc-fn i (car ps)))
+                            (raw-src (car as))
+                            (pair (if canon-loc-fn
+                                      (cons (canon-loc-fn raw-dst) (canon-loc-fn raw-src))
+                                      (cons raw-dst raw-src))))
+                       (collect (cdr ps) (cdr as) (+ i 1) (cons pair acc)))
+                     (reverse acc)))))
+    (lir-parallel-move-plan pairs gpr-pool fpr-pool fallback-slot)))

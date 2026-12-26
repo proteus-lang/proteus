@@ -1238,4 +1238,35 @@
   wasm-cps-transform-program
   wasm-cps-transform-if-needed)
 
+;; Shared backend driver, data/stub catalog & AArch64 parallel-move SSOT (Issue #1273)
+(%declare-extern-identifiers
+  backend-make-block-params
+  backend-reset-block-params!
+  backend-record-block-params!
+  backend-get-block-params
+  backend-has-block-params?
+  backend-scan-blocks!
+  backend-with-box-state
+  backend-with-fn-c-tu
+  backend-with-fn-gc-mode
+  backend-program-clause-val
+  backend-program-extra-clauses
+  backend-program-has-fn?
+  backend-collect-c99-fn-syms
+  *backend-stdlib-num-fns*
+  *backend-stdlib-num-pred-fns*
+  *backend-slow-stub-names*
+  backend-num-pred-fn?
+  backend-slow-stub-name
+  backend-c99-fp-label?
+  backend-partition-data-entries
+  backend-string-needs-raw-bytes?
+  backend-string->cstr-bytes
+  backend-emit-gas-byte-group
+  backend-emit-gas-data-chunks
+  *lir-pmov-arm-gpr-scratch-pool*
+  *lir-pmov-arm-fpr-scratch-pool*
+  lir-parallel-copy-plan-for-params
+  arm-pmov-canon-loc)
+
 

@@ -977,6 +977,12 @@ test_backend_opcode_conformance: build/compiler_passes.scm tests/backend/test_ba
 	@python3 scripts/verify_backend_opcode_conformance.py
 	@python3 scripts/verify_backend_opcode_conformance.py --self-test
 
+test_backend_common_shared: build/compiler_passes.scm tests/backend/test_backend_common_shared.scm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/backends/common/backend_driver.scm src/backends/common/data_and_stubs.scm tests/backend/test_backend_common_shared.scm)
+	cat build/compiler_passes.scm tests/backend/test_backend_common_shared.scm > build/test_backend_common_shared_runner.scm
+	@$(RUN_SCHEME) build/test_backend_common_shared_runner.scm
+
 test_cli_diagnostics: $(PROTEUS_BOOT) build/proteus_stdlib_gc.o
 	@bash tests/compiler/test_cli_diagnostics.sh
 

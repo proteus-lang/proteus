@@ -906,27 +906,16 @@
     cnt))
 
 (define (reset-x86-block-params!)
-  (set-car! *x86-block-params* '()))
+  (backend-reset-block-params! *x86-block-params*))
 
 (define (record-x86-block-params! lbl params)
-  (let ((entry (assq lbl (car *x86-block-params*))))
-    (if entry
-        (set-cdr! entry params)
-        (set-car! *x86-block-params* (cons (cons lbl params) (car *x86-block-params*))))))
+  (backend-record-block-params! *x86-block-params* lbl params))
 
 (define (get-x86-block-params lbl)
-  (let ((entry (assq lbl (car *x86-block-params*))))
-    (if entry (cdr entry) '())))
+  (backend-get-block-params *x86-block-params* lbl))
 
 (define (scan-x86-blocks! insts)
-  (reset-x86-block-params!)
-  (for-each
-   (lambda (inst)
-     (if (and (pair? inst) (eq? (car inst) '%block))
-         (let ((lbl (cadr inst))
-               (params (caddr inst)))
-           (record-x86-block-params! lbl params))))
-   insts))
+  (backend-scan-blocks! *x86-block-params* insts #f #f))
 
 (define (x86-param-location idx param)
   (cond
@@ -950,12 +939,9 @@
 
 (define (select-x86-parallel-copy target-lbl args)
   (let* ((params (get-x86-block-params target-lbl))
-         (pairs (let collect ((ps params) (as args) (i 0) (acc '()))
-                  (if (and (pair? ps) (pair? as))
-                      (collect (cdr ps) (cdr as) (+ i 1)
-                               (cons (cons (x86-param-location i (car ps)) (car as)) acc))
-                      (reverse acc))))
-         (plan (lir-parallel-move-plan pairs *lir-pmov-gpr-scratch-pool* *lir-pmov-fpr-scratch-pool* #f)))
+         (plan (lir-parallel-copy-plan-for-params
+                params args x86-param-location #f
+                *lir-pmov-gpr-scratch-pool* *lir-pmov-fpr-scratch-pool* #f)))
     (let emit-loop ((steps plan) (acc '()))
       (if (null? steps)
           (reverse acc)
@@ -1076,23 +1062,7 @@
       (else (loop (cdr xs))))))
 
 (define (x86-with-fn-gc-mode decl thunk)
-  (let* ((prev (car *backend-gc-mode*))
-         (prev-c-tu? (eq? prev 'c-tu))
-         (want-c-tu? (lir-decl-c99-mode decl prev-c-tu?))
-         (next (cond
-                 ((eq? prev-c-tu? want-c-tu?) prev)
-                 (want-c-tu? 'c-tu)
-                 (else 'none))))
-    (if (eq? prev next)
-        (thunk)
-        (begin
-          (set-car! *backend-gc-mode* next)
-          (let ((res (guard (ex (else
-                                 (set-car! *backend-gc-mode* prev)
-                                 (raise ex)))
-                       (thunk))))
-            (set-car! *backend-gc-mode* prev)
-            res)))))
+  (backend-with-fn-gc-mode *backend-gc-mode* decl thunk))
 
 (define (select-instructions-function fn)
   (x86-with-fn-gc-mode
@@ -1300,20 +1270,13 @@
          (funcs-clause (assq '%lir-functions (cdr prog)))
          (funcs (if funcs-clause (cdr funcs-clause) '()))
          (main-clause (assq '%lir-main (cdr prog))))
-    (set-car! *c-tu-weak-fns* (if (and weak-fns-clause (pair? (cdr weak-fns-clause))) (cadr weak-fns-clause) '()))
-    (set-car! *c-tu-weak-data* (if (and weak-data-clause (pair? (cdr weak-data-clause))) (cadr weak-data-clause) '()))
+    (set-car! *c-tu-weak-fns* (backend-program-clause-val prog 'weak-fns '()))
+    (set-car! *c-tu-weak-data* (backend-program-clause-val prog 'weak-data '()))
     (if (or (eq? (car *backend-gc-mode*) 'c-tu)
             (lir-program-has-c99-funcs? prog))
         (set-car! *c-tu-globals* (c99-collect-lir-globals prog))
         (set-car! *c-tu-globals* '()))
-    (let* ((extra-clauses
-            (append
-             (if weak-fns-clause (list weak-fns-clause) '())
-             (append
-              (if weak-data-clause (list weak-data-clause) '())
-              (append
-               (if aliases-clause (list aliases-clause) '())
-               (if top-asm-clause (list top-asm-clause) '())))))
+    (let* ((extra-clauses (backend-program-extra-clauses prog))
            (res
             (if data-clause
                 (append
