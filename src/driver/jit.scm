@@ -1825,7 +1825,8 @@
                        (%eval-set-library-finalize-hook! #f)
                        (%eval-set-library-body-eval-hook! #f)
                        (%eval-set-foreign-export-arg-hook! #f)
-(%eval-set-foreign-apply-hook! #f)
+                       (%eval-set-foreign-apply-hook! #f)
+                       (%eval-set-scheme-base-overrides! '())
                        (set-car! *vm-tier1-promoter* #f)
                        (set-car! *vm-tier2-promoter* #f)
                        (set-car! *vm-osr-promoter* #f)
@@ -1843,12 +1844,11 @@
                    (begin
                      (%eval-set-foreign-apply-hook!
                       (lambda (proc args)
-                        (if (vm-closure? proc)
-                            (vm-apply-closure proc args glob-env (cons vm-fuel '()))
-                            (error "proteus: not a procedure" proc))))
+                        (%vm-foreign-apply proc args glob-env (cons vm-fuel '()))))
                      (%eval-set-foreign-export-arg-hook!
                       (lambda (proc val)
                         (%vm-export-arg-for-proc proc val glob-env (cons vm-fuel '()))))
+                     (%eval-set-scheme-base-overrides! (%vm-build-scheme-base-overrides glob-env))
                      (%eval-set-library-finalize-hook! vm-bind-env-closures!)
                      (let ((lcache (ubc-get-lib-cache-dir)))
                        (if lcache
@@ -1887,7 +1887,8 @@
       (%eval-set-library-finalize-hook! #f)
       (%eval-set-library-body-eval-hook! #f)
       (%eval-set-foreign-export-arg-hook! #f)
-(%eval-set-foreign-apply-hook! #f)
+      (%eval-set-foreign-apply-hook! #f)
+      (%eval-set-scheme-base-overrides! '())
       (set-car! *vm-tier1-promoter* #f)
       (set-car! *vm-tier2-promoter* #f)
       (set-car! *vm-osr-promoter* #f)

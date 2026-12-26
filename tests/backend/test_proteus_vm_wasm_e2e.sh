@@ -335,6 +335,118 @@ console.log("  [PASS] Group 10: pure-computation libs (json, regex, charset, tex
 }
 console.log("  [PASS] Group 11: #1245 VM call/cc (6 scenarios + macro dynamic-wind), closure eqv?, UTF-8 #\\x10F700 I/O, apply guard, fuel-bounded bignum");
 
+// Group 12: #1255 (import (scheme base)) call/cc preservation, cross-form top-level continuation re-entry & CWE-400 fuel bound
+{
+  const userSample = [
+    "(import (scheme base)",
+    "        (scheme write))",
+    "(define (product-until-zero lst)",
+    "  (call/cc",
+    "   (lambda (exit)",
+    "     (let loop ((xs lst) (acc 1))",
+    "       (cond",
+    "         ((null? xs) acc)",
+    "         ((= (car xs) 0)",
+    '          (display "  [0を検出！残りをスキップします]")',
+    "          (newline)",
+    "          (exit 0))",
+    "         (else",
+    "          (loop (cdr xs) (* acc (car xs)))))))))",
+    '(display "=== 例1: 大域脱出 ===\\n")',
+    '(display "結果1 (2 3 4): ")',
+    "(display (product-until-zero '(2 3 4)))",
+    "(newline)",
+    '(display "結果2 (2 3 0 99): ")',
+    "(display (product-until-zero '(2 3 0 99)))",
+    "(newline)",
+    "(newline)",
+    "(define saved-cont #f)",
+    '(display "=== 例2: 継続の保存と再利用 ===\\n")',
+    "(let ((result (+ 10 (call/cc",
+    "                     (lambda (k)",
+    "                       (set! saved-cont k)",
+    "                       5)))))",
+    '  (display "計算結果 (+ 10 x): ")',
+    "  (display result)",
+    "  (newline))",
+    "(when saved-cont",
+    '  (display "保存した継続を 100 で呼び出します...\\n")',
+    "  (let ((k saved-cont))",
+    "    (set! saved-cont #f)",
+    "    (k 100)))",
+  ].join("\n");
+
+  const rUser = await runVm(`#!fuel=10000\n${userSample}`);
+  assert.equal(rUser.rc, 0, `user sample failed: rc=${rUser.rc} out=${rUser.out}`);
+  assert.ok(rUser.out.includes("結果1 (2 3 4): 24"), `missing 24: ${rUser.out}`);
+  assert.ok(rUser.out.includes("[0を検出！残りをスキップします]"), `missing zero msg: ${rUser.out}`);
+  assert.ok(rUser.out.includes("結果2 (2 3 0 99):   [0を検出！残りをスキップします]\n0"), `missing 0: ${rUser.out}`);
+  assert.ok(rUser.out.includes("計算結果 (+ 10 x): 15"), `missing 15: ${rUser.out}`);
+  assert.ok(rUser.out.includes("保存した継続を 100 で呼び出します..."), `missing reentry msg: ${rUser.out}`);
+  assert.ok(rUser.out.includes("計算結果 (+ 10 x): 110"), `missing 110: ${rUser.out}`);
+
+  // rename / r5rs / define-library preserve VM-native call/cc, dynamic-wind, values, call-with-values, procedure?
+  const rRename = await runVm("(import (rename (scheme base) (call/cc my-cc))) (list (procedure? my-cc) (my-cc (lambda (k) (+ 1 (k 41)))))");
+  assert.equal(rRename.rc, 0, `rename (scheme base) failed: ${rRename.out}`);
+  assert.equal(rRename.out, "\x1f(#t 41)");
+
+  const rR5rs = await runVm("(import (scheme r5rs)) (call-with-values (lambda () (call-with-current-continuation (lambda (k) (k 10 32)))) (lambda (a b) (+ a b)))");
+  assert.equal(rR5rs.rc, 0, `import (scheme r5rs) failed: ${rR5rs.out}`);
+  assert.equal(rR5rs.out, "\x1f42");
+
+  const rLib = await runVm("(define-library (cc-test) (export run) (import (scheme base)) (begin (define (run) (call/cc (lambda (k) (k 77)))))) (import (cc-test)) (run)");
+  assert.equal(rLib.rc, 0, `define-library call/cc failed: ${rLib.out}`);
+  assert.equal(rLib.out, "\x1f77");
+
+  // Cross-chunk continuation re-entry across define-syntax boundary
+  const rCross = await runVm([
+    "(import (scheme base) (scheme write))",
+    "(define saved #f)",
+    "(define out '())",
+    "(let ((v (+ 10 (call/cc (lambda (k) (set! saved k) 5)))))",
+    "  (set! out (cons v out)))",
+    "(define-syntax id-m (syntax-rules () ((id-m x) x)))",
+    "(when saved",
+    "  (let ((k saved))",
+    "    (set! saved #f)",
+    "    (k (id-m 100))))",
+    "(reverse out)",
+  ].join("\n"));
+  assert.equal(rCross.rc, 0, `cross-chunk re-entry failed: ${rCross.out}`);
+  assert.equal(rCross.out, "\x1f(15 110)");
+
+  // Tail-position call/cc cross-chunk re-entry (vm-cont-top-ret? path)
+  const rTail = await runVm([
+    "(import (scheme base))",
+    "(define saved #f)",
+    "(define done #f)",
+    "(define r (call/cc (lambda (k) (set! saved k) 1)))",
+    "(define-syntax id-t (syntax-rules () ((id-t x) x)))",
+    "(when (not done)",
+    "  (set! done #t)",
+    "  (saved (id-t 99)))",
+    "r",
+  ].join("\n"));
+  assert.equal(rTail.rc, 0, `tail cross-chunk re-entry failed: ${rTail.out}`);
+  assert.equal(rTail.out, "\x1f99");
+
+  // CWE-400 negative test: omitting (set! saved-cont #f) stops cleanly at fuel limit
+  const t0Loop = Date.now();
+  const rInf = await runVm([
+    "#!fuel=10000",
+    "(import (scheme base))",
+    "(define saved-cont #f)",
+    "(let ((r (+ 10 (call/cc (lambda (k) (set! saved-cont k) 5))))) r)",
+    "(define-syntax id-inf (syntax-rules () ((id-inf x) x)))",
+    "(when saved-cont (saved-cont (id-inf 100)))",
+  ].join("\n"));
+  const dtLoop = Date.now() - t0Loop;
+  assert.equal(rInf.rc, -1, `expected fuel error rc=-1 for infinite re-entry, got ${rInf.rc} out=${rInf.out}`);
+  assert.ok(rInf.out.includes("fuel limit exceeded"), `unexpected infinite re-entry out: ${rInf.out}`);
+  assert.ok(dtLoop < 5000, `infinite re-entry fuel guard took too long: ${dtLoop}ms`);
+}
+console.log("  [PASS] Group 12: #1255 (scheme base)/rename/r5rs/lib call/cc, user sample verbatim, cross-chunk re-entry, CWE-400 fuel bound");
+
 // Execute any vm-* curated snippets declared in site/playground.js
 {
   const pgJs = fs.readFileSync("site/playground.js", "utf8");
@@ -353,5 +465,5 @@ console.log("  [PASS] Group 11: #1245 VM call/cc (6 scenarios + macro dynamic-wi
   assert.ok(count >= 2, `expected >= 2 vm-* snippets in site/playground.js, found ${count}`);
 }
 
-console.log("PASS: test_proteus_vm_wasm_e2e (all 11 groups verified)");
+console.log("PASS: test_proteus_vm_wasm_e2e (all 12 groups verified)");
 MJS

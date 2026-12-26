@@ -23,17 +23,7 @@
            (guard (ex (else
                        (%vm-clear-eval-hooks!)
                        (raise ex)))
-             (let loop ((fs flat) (last-res (if #f #f)))
-               (if (null? fs)
-                   last-res
-                   (let ((f (car fs)))
-                     (if (and (pair? f) (eq? (car f) 'begin))
-                         (let ((sub (%vm-flatten-top-begins (cdr f))))
-                           (loop (append sub (cdr fs)) last-res))
-                         (if verify-only?
-                             (let ((proto (vm-compile-form f glob-env)))
-                               (loop (cdr fs) 'VERIFIED))
-                             (loop (cdr fs) (%vm-eval-form-with-fallback f glob-env fuel))))))))))
+             (%vm-eval-forms-batched flat glob-env fuel #f verify-only? #f))))
       (%vm-clear-eval-hooks!)
       res)))
 

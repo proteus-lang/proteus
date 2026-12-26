@@ -1278,8 +1278,15 @@
           (vector-set! *vm-buf-pool-vec* top entry)
           (vector-set! *vm-buf-pool-top* 0 (+ top 1))))))
 
+(define *vm-pending-resume* (cons #f '()))
+(define *vm-pending-epoch-cb* (cons #f '()))
+
 (define (%vm-execute-proto-core proto init-env glob-env fuel-box stack-args? argc a0 a1 a2)
-  (let* ((prim-tbl (%vm-init-prim-procs!))
+  (let* ((resume-pair (car *vm-pending-resume*))
+         (epoch-cb (car *vm-pending-epoch-cb*))
+         (_clr1 (if resume-pair (set-car! *vm-pending-resume* #f)))
+         (_clr2 (if epoch-cb (set-car! *vm-pending-epoch-cb* #f)))
+         (prim-tbl (%vm-init-prim-procs!))
          (init-fuel (car fuel-box))
          (unlimited-fuel? (not init-fuel))
          (has-tier1? (if (car *vm-tier1-promoter*) #t #f))
@@ -1293,46 +1300,84 @@
          (raw-stack (vector-ref buf-entry 0))
          (init-frames (vector-ref buf-entry 1))
          (vstate (vector-ref buf-entry 2))
-         (num-locals (if stack-args? (vm-proto-num-locals proto) 0))
-         (init-stack (if stack-args?
-                         (if (< (+ num-locals 64) (vector-length raw-stack))
-                             raw-stack
-                             (%vm-ensure-stack! raw-stack (+ num-locals 64)))
-                         raw-stack)))
-    (if stack-args?
-        (begin
-          (if (>= argc 1) (vector-set! init-stack 0 a0))
-          (if (>= argc 2) (vector-set! init-stack 1 a1))
-          (if (>= argc 3) (vector-set! init-stack 2 a2))
-          (if (> num-locals argc)
-              (%vm-clear-stack-range! init-stack argc num-locals))))
-    (vector-set! vstate 0 proto)
-    (vector-set! vstate 1 (vm-proto-consts proto))
-    (vector-set! vstate 2 (vm-proto-gcache proto))
-    (vector-set! vstate 3 init-env)
-    (vector-set! vstate 4 init-frames)
-    (vector-set! vstate 5 init-fuel)
-    (vector-set! vstate 6 fuel-box)
+         (resuming? (pair? resume-pair))
+         (r-k (if resuming? (car resume-pair) #f))
+         (r-val (if resuming? (cdr resume-pair) 0))
+         (num-locals (if (and (not resuming?) stack-args?) (vm-proto-num-locals proto) 0))
+         (init-stack (cond
+                       (resuming?
+                        (let ((r-sp (vm-cont-sp r-k)))
+                          (if (< (+ r-sp 64) (vector-length raw-stack))
+                              raw-stack
+                              (%vm-ensure-stack! raw-stack (+ r-sp 64)))))
+                       (stack-args?
+                        (if (< (+ num-locals 64) (vector-length raw-stack))
+                            raw-stack
+                            (%vm-ensure-stack! raw-stack (+ num-locals 64))))
+                       (else raw-stack)))
+         (start-frames (if resuming?
+                           (let ((r-fslots (* (vm-cont-fp r-k) *vm-frame-stride*)))
+                             (if (<= r-fslots (vector-length init-frames))
+                                 init-frames
+                                 (%vm-grow-vector init-frames (* (+ r-fslots 16) 2))))
+                           init-frames)))
     (if (and init-fuel (<= init-fuel 0))
-        (error "proteus-vm: fuel limit exceeded" *vm-default-fuel*))
-    (let* ((vm-epoch (cons 'vm-epoch '()))
+        (begin
+          (%vm-release-buf! buf-entry init-stack start-frames)
+          (error "proteus-vm: fuel limit exceeded" *vm-default-fuel*)))
+    (if resuming?
+        (let* ((r-sp (vm-cont-sp r-k))
+               (r-fp (vm-cont-fp r-k))
+               (r-proto (vm-cont-proto r-k))
+               (r-env (vm-cont-env r-k))
+               (r-fslots (* r-fp *vm-frame-stride*)))
+          (%vm-copy-into-vec! init-stack (vm-cont-stack r-k) r-sp)
+          (%vm-copy-into-vec! start-frames (vm-cont-frames r-k) r-fslots)
+          (vector-set! vstate 0 r-proto)
+          (vector-set! vstate 1 (vm-proto-consts r-proto))
+          (vector-set! vstate 2 (vm-proto-gcache r-proto))
+          (vector-set! vstate 3 r-env)
+          (vector-set! vstate 4 start-frames)
+          (vector-set! vstate 5 init-fuel)
+          (vector-set! vstate 6 fuel-box))
+        (begin
+          (if stack-args?
+              (begin
+                (if (>= argc 1) (vector-set! init-stack 0 a0))
+                (if (>= argc 2) (vector-set! init-stack 1 a1))
+                (if (>= argc 3) (vector-set! init-stack 2 a2))
+                (if (> num-locals argc)
+                    (%vm-clear-stack-range! init-stack argc num-locals))))
+          (vector-set! vstate 0 proto)
+          (vector-set! vstate 1 (vm-proto-consts proto))
+          (vector-set! vstate 2 (vm-proto-gcache proto))
+          (vector-set! vstate 3 init-env)
+          (vector-set! vstate 4 start-frames)
+          (vector-set! vstate 5 init-fuel)
+          (vector-set! vstate 6 fuel-box)))
+    (let* ((vm-epoch (if resuming? (vm-cont-epoch r-k) (cons 'vm-epoch '())))
+           (_ecb (if epoch-cb (epoch-cb vm-epoch)))
+           (start-proto (if resuming? (vm-cont-proto r-k) proto))
            (vm-res
-            (let resume ((cur-sp (if stack-args? num-locals 0))
-                         (cur-fp 0)
+            (let resume ((cur-sp (if resuming? (vm-cont-sp r-k) (if stack-args? num-locals 0)))
+                         (cur-fp (if resuming? (vm-cont-fp r-k) 0))
                          (cur-stack init-stack)
-                         (cur-code (vm-proto-code proto))
-                         (cur-loc (if stack-args? 0 -1))
-                         (cur-consts (vm-proto-consts proto))
-                         (cur-gcache (vm-proto-gcache proto))
-                         (cur-pc 0)
-                         (cur-val0 0))
+                         (cur-code (vm-proto-code start-proto))
+                         (cur-loc (if resuming? (vm-cont-loc r-k) (if stack-args? 0 -1)))
+                         (cur-consts (vm-proto-consts start-proto))
+                         (cur-gcache (vm-proto-gcache start-proto))
+                         (cur-pc (if resuming? (vm-cont-pc r-k) 0))
+                         (cur-val0 (if resuming? r-val 0)))
               (let ((caught
                      (guard (ex (else
                                  (if (and (pair? ex)
                                           (eq? (car ex) '%vm-cont-invoke)
                                           (eq? (vm-cont-epoch (cadr ex)) vm-epoch))
                                      ex
-                                     (raise ex))))
+                                     (begin
+                                       (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
+                                       (%vm-release-buf! buf-entry cur-stack (vector-ref vstate 4))
+                                       (raise ex)))))
                        (let loop ((sp cur-sp)
                                   (fp cur-fp)
                                   (stack cur-stack)
@@ -2630,7 +2675,8 @@
                             (vector-set! vstate 3 r-env)
                             (resume r-sp r-fp st2 r-code r-loc r-consts r-gcache r-pc val))))
                     caught)))))
-      (if (and stack-args? (> num-locals 0))
+      (if (not unlimited-fuel?) (%vm-sync-fuel-out! vstate))
+      (if (and (not resuming?) stack-args? (> num-locals 0))
           (%vm-clear-stack-range! init-stack 0 num-locals))
       (%vm-release-buf! buf-entry init-stack (vector-ref vstate 4))
       vm-res)))
@@ -3023,6 +3069,18 @@
     (else
      (error "proteus-vm: not a procedure" proc))))
 
+(define (%vm-build-scheme-base-overrides glob-env)
+  (let ((syms '(call/cc call-with-current-continuation dynamic-wind values
+                call-with-values procedure? list->string string
+                read-char peek-char write-char)))
+    (let loop ((xs syms) (acc '()))
+      (if (null? xs)
+          (reverse acc)
+          (let ((cell (%r7rs-env-find-cell glob-env (car xs))))
+            (if (pair? cell)
+                (loop (cdr xs) (cons (cons (car xs) (cdr cell)) acc))
+                (loop (cdr xs) acc)))))))
+
 (define (%vm-exec-ubc-entries! entries glob-env fuel verify-only?)
   (if (not verify-only?)
       (begin
@@ -3031,9 +3089,11 @@
            (%vm-foreign-apply proc args glob-env (cons fuel '()))))
         (%eval-set-foreign-export-arg-hook!
          (lambda (proc val)
-           (%vm-export-arg-for-proc proc val glob-env (cons fuel '()))))))
+           (%vm-export-arg-for-proc proc val glob-env (cons fuel '()))))
+        (%eval-set-scheme-base-overrides! (%vm-build-scheme-base-overrides glob-env))))
   (let ((res
          (guard (ex (else
+                     (%eval-set-scheme-base-overrides! '())
                      (%eval-set-foreign-export-arg-hook! #f)
                      (%eval-set-foreign-apply-hook! #f)
                      (raise ex)))
@@ -3047,16 +3107,32 @@
                                     (vm-run (cdr e) glob-env fuel)
                                     (eval (cdr e) glob-env))))
                          (loop (cdr es) v)))))))))
+    (%eval-set-scheme-base-overrides! '())
     (%eval-set-foreign-export-arg-hook! #f)
     (%eval-set-foreign-apply-hook! #f)
     res))
 
-(define (%vm-run-core proto glob-env fuel)
+(define (%vm-install-bignum-fuel-hook! fuel-box)
+  (if (car fuel-box)
+      (set-car! *bignum-fuel-limit-hook*
+                (lambda (cost limbs)
+                  (if (> limbs 256)
+                      (begin
+                        (set-car! fuel-box 0)
+                        (error "proteus-vm: fuel limit exceeded (bignum size limit)" limbs))
+                      (let ((nf (- (car fuel-box) cost)))
+                        (if (<= nf 0)
+                            (begin
+                              (set-car! fuel-box 0)
+                              (error "proteus-vm: fuel limit exceeded" *vm-default-fuel*))
+                            (set-car! fuel-box nf))))))
+      (set-car! *bignum-fuel-limit-hook* #f)))
+
+(define (%vm-run-core-with-fuel-box proto glob-env fuel-box epoch-cb)
   (let ((chk (verify-bytecode-proto proto)))
     (if (not (car chk))
         (error (cadr chk) (vm-proto-name proto))))
-  (let* ((fuel-box (cons fuel '()))
-         (num-locals (vm-proto-num-locals proto))
+  (let* ((num-locals (vm-proto-num-locals proto))
          (init-env (if (= num-locals 0)
                        '()
                        (cons (make-vector num-locals #f) '())))
@@ -3066,29 +3142,19 @@
          (prev-bn (car *bignum-fuel-limit-hook*)))
     (set-car! *vm-tier1-upcall-glob-env* glob-env)
     (set-car! *vm-tier1-upcall-fuel-box* fuel-box)
-    (set-car! *vm-tier1-upcall-has-fuel?* (if fuel #t #f))
-    (if fuel
-        (set-car! *bignum-fuel-limit-hook*
-                  (lambda (cost limbs)
-                    (if (> limbs 256)
-                        (begin
-                          (set-car! fuel-box 0)
-                          (error "proteus-vm: fuel limit exceeded (bignum size limit)" limbs))
-                        (let ((nf (- (car fuel-box) cost)))
-                          (if (<= nf 0)
-                              (begin
-                                (set-car! fuel-box 0)
-                                (error "proteus-vm: fuel limit exceeded" *vm-default-fuel*))
-                              (set-car! fuel-box nf))))))
-        (set-car! *bignum-fuel-limit-hook* #f))
+    (set-car! *vm-tier1-upcall-has-fuel?* (if (car fuel-box) #t #f))
+    (%vm-install-bignum-fuel-hook! fuel-box)
+    (if epoch-cb (set-car! *vm-pending-epoch-cb* epoch-cb))
     (let ((res
            (guard (ex (else
+                       (set-car! *vm-pending-epoch-cb* #f)
                        (set-car! *vm-tier1-upcall-glob-env* prev-ge)
                        (set-car! *vm-tier1-upcall-fuel-box* prev-fb)
                        (set-car! *vm-tier1-upcall-has-fuel?* prev-hf)
                        (set-car! *bignum-fuel-limit-hook* prev-bn)
                        (raise ex)))
              (vm-execute-proto-with-env proto init-env glob-env fuel-box))))
+      (set-car! *vm-pending-epoch-cb* #f)
       (set-car! *vm-tier1-upcall-glob-env* prev-ge)
       (set-car! *vm-tier1-upcall-fuel-box* prev-fb)
       (set-car! *vm-tier1-upcall-has-fuel?* prev-hf)
@@ -3096,6 +3162,46 @@
       (if (vm-mv? res)
           (values-list (vm-mv-vals res))
           res))))
+
+(define (%vm-resume-continuation k val glob-env fuel-box)
+  (let* ((prev-ge (car *vm-tier1-upcall-glob-env*))
+         (prev-fb (car *vm-tier1-upcall-fuel-box*))
+         (prev-hf (car *vm-tier1-upcall-has-fuel?*))
+         (prev-bn (car *bignum-fuel-limit-hook*)))
+    (if (car fuel-box)
+        (let ((nf (- (car fuel-box) 1)))
+          (set-car! fuel-box nf)
+          (if (<= nf 0)
+              (error "proteus-vm: fuel limit exceeded" *vm-default-fuel*))))
+    (set-car! *vm-tier1-upcall-glob-env* glob-env)
+    (set-car! *vm-tier1-upcall-fuel-box* fuel-box)
+    (set-car! *vm-tier1-upcall-has-fuel?* (if (car fuel-box) #t #f))
+    (%vm-install-bignum-fuel-hook! fuel-box)
+    (let ((res
+           (guard (ex (else
+                       (set-car! *vm-pending-resume* #f)
+                       (set-car! *vm-tier1-upcall-glob-env* prev-ge)
+                       (set-car! *vm-tier1-upcall-fuel-box* prev-fb)
+                       (set-car! *vm-tier1-upcall-has-fuel?* prev-hf)
+                       (set-car! *bignum-fuel-limit-hook* prev-bn)
+                       (raise ex)))
+             (%vm-wind-to (vm-cont-wind k) glob-env fuel-box)
+             (if (vm-cont-top-ret? k)
+                 val
+                 (begin
+                   (set-car! *vm-pending-resume* (cons k val))
+                   (vm-execute-proto-with-env (vm-cont-proto k) '() glob-env fuel-box))))))
+      (set-car! *vm-pending-resume* #f)
+      (set-car! *vm-tier1-upcall-glob-env* prev-ge)
+      (set-car! *vm-tier1-upcall-fuel-box* prev-fb)
+      (set-car! *vm-tier1-upcall-has-fuel?* prev-hf)
+      (set-car! *bignum-fuel-limit-hook* prev-bn)
+      (if (vm-mv? res)
+          (values-list (vm-mv-vals res))
+          res))))
+
+(define (%vm-run-core proto glob-env fuel)
+  (%vm-run-core-with-fuel-box proto glob-env (cons fuel '()) #f))
 
 (define vm-run
   (case-lambda
@@ -3107,6 +3213,7 @@
 ;; -----------------------------------------------------------------------
 
 (define (%vm-clear-eval-hooks!)
+  (%eval-set-scheme-base-overrides! '())
   (%eval-set-library-cache-hooks! #f)
   (%eval-set-library-finalize-hook! #f)
   (%eval-set-library-body-eval-hook! #f)
@@ -3230,23 +3337,192 @@
                           (cons 'ok stripped)
                           #f))))))))
 
-(define (%vm-eval-form-with-fallback form env fuel)
+(define (%vm-eval-form-with-fallback-fb form env fuel-box epoch-cb)
   (if (%vm-uses-dynamic-macro? form env)
       (let ((expanded (%vm-try-expand-top-macro form env)))
         (if (and (pair? expanded) (eq? (car expanded) 'ok))
             (let ((compiled (guard (ex (else (list '%vm-compile-fallback ex)))
                               (list '%vm-compiled (vm-compile-form (cdr expanded) env)))))
               (if (eq? (car compiled) '%vm-compiled)
-                  (vm-run (cadr compiled) env fuel)
+                  (%vm-run-core-with-fuel-box (cadr compiled) env fuel-box epoch-cb)
                   (eval form env)))
             (eval form env)))
       (let ((compiled (guard (ex (else (list '%vm-compile-fallback ex)))
                         (list '%vm-compiled (vm-compile-form form env)))))
         (if (eq? (car compiled) '%vm-compiled)
-            (vm-run (cadr compiled) env fuel)
+            (%vm-run-core-with-fuel-box (cadr compiled) env fuel-box epoch-cb)
             (eval form env)))))
 
+(define (%vm-eval-form-with-fallback form env fuel)
+  (%vm-eval-form-with-fallback-fb form env (cons fuel '()) #f))
+
+(define (%vm-boundary-form? f)
+  (and (pair? f)
+       (symbol? (car f))
+       (memq (car f) '(define-library import define-syntax define-syntax-parameter
+                       define-record-type cond-expand))))
+
+(define (%vm-record-epoch-tail! epoch-tails-box ep tail)
+  (let ((cur (car epoch-tails-box)))
+    (if (< (length cur) 1024)
+        (set-car! epoch-tails-box (cons (cons ep tail) cur))
+        (set-car! epoch-tails-box (list (cons ep tail))))))
+
+(define (%vm-collect-batch fs glob-env)
+  (let loop ((rem fs) (rev-chunk '()))
+    (if (null? rem)
+        (cons (reverse rev-chunk) '())
+        (let ((f (car rem)))
+          (cond
+            ((and (pair? f) (eq? (car f) 'begin))
+             (loop (append (%vm-flatten-top-begins (cdr f)) (cdr rem)) rev-chunk))
+            ((%vm-boundary-form? f)
+             (cons (reverse rev-chunk) rem))
+            ((%vm-uses-dynamic-macro? f glob-env)
+             (let ((expanded (%vm-try-expand-top-macro f glob-env)))
+               (if (and (pair? expanded) (eq? (car expanded) 'ok))
+                   (let ((exp (cdr expanded)))
+                     (cond
+                       ((and (pair? exp) (eq? (car exp) 'begin))
+                        (loop (append (%vm-flatten-top-begins (cdr exp)) (cdr rem)) rev-chunk))
+                       ((%vm-boundary-form? exp)
+                        (cons (reverse rev-chunk) (cons exp (cdr rem))))
+                       (else
+                        (loop (cdr rem) (cons exp rev-chunk)))))
+                   (cons (reverse rev-chunk) rem))))
+            (else
+             (loop (cdr rem) (cons f rev-chunk))))))))
+
+(define (%vm-format-batch-result vals multi-values?)
+  (if multi-values?
+      vals
+      (cond
+        ((null? vals) (if #f #f))
+        ((null? (cdr vals)) (car vals))
+        (else (values-list vals)))))
+
+;; st = #(done? resuming? fs last-vals rk rval result)
+(define (%vm-eval-batch-step! st glob-env fuel-box epoch-tails-box define-lib-fn multi-values?)
+  (let ((resuming? (vector-ref st 1))
+        (fs (vector-ref st 2))
+        (last-vals (vector-ref st 3))
+        (rk (vector-ref st 4))
+        (rval (vector-ref st 5)))
+    (if resuming?
+        (let ((out
+               (guard (ex ((and (pair? ex) (eq? (car ex) '%vm-cont-invoke))
+                           (cons '%vm-trampoline ex))
+                          (else (raise ex)))
+                 (cons '%vm-resumed
+                       (call-with-values
+                         (lambda () (%vm-resume-continuation rk rval glob-env fuel-box))
+                         (lambda vs vs))))))
+          (if (eq? (car out) '%vm-trampoline)
+              (let* ((inv (cdr out))
+                     (k2 (cadr inv))
+                     (val2 (cddr inv))
+                     (hit2 (assq (vm-cont-epoch k2) (car epoch-tails-box)))
+                     (target-rest2 (if hit2 (cdr hit2) '())))
+                (vector-set! st 1 #t)
+                (vector-set! st 2 target-rest2)
+                (vector-set! st 4 k2)
+                (vector-set! st 5 val2))
+              (begin
+                (vector-set! st 1 #f)
+                (vector-set! st 3 (cdr out))
+                (vector-set! st 4 #f)
+                (vector-set! st 5 #f))))
+        (let ((flat-fs (%vm-flatten-top-begins fs)))
+          (if (null? flat-fs)
+              (begin
+                (vector-set! st 6 (%vm-format-batch-result last-vals multi-values?))
+                (vector-set! st 0 #t))
+              (let ((outcome
+                     (guard (ex ((and (pair? ex) (eq? (car ex) '%vm-cont-invoke))
+                                 (cons '%vm-trampoline ex))
+                                (else (raise ex)))
+                       (let ((f (car flat-fs))
+                             (tail (cdr flat-fs)))
+                         (cond
+                           ((and (pair? f) (eq? (car f) 'define-library) (pair? (cdr f)) define-lib-fn)
+                            (define-lib-fn (cadr f) (cddr f) (car fuel-box))
+                            (cons '%vm-next (cons tail (list (if #f #f)))))
+                           ((%vm-boundary-form? f)
+                            (let* ((ecb (lambda (ep) (%vm-record-epoch-tail! epoch-tails-box ep tail)))
+                                   (cur-vals
+                                    (call-with-values
+                                      (lambda () (%vm-eval-form-with-fallback-fb f glob-env fuel-box ecb))
+                                      (lambda vs vs))))
+                              (cons '%vm-next (cons tail cur-vals))))
+                           (else
+                            (let* ((batch (%vm-collect-batch flat-fs glob-env))
+                                   (chunk (car batch))
+                                   (rest-fs (cdr batch)))
+                              (if (null? chunk)
+                                  (let ((cur-vals
+                                         (call-with-values
+                                           (lambda () (eval f glob-env))
+                                           (lambda vs vs))))
+                                    (cons '%vm-next (cons tail cur-vals)))
+                                  (let ((compiled (guard (cex (else (list '%vm-batch-fallback cex)))
+                                                    (list '%vm-batch-ok (vm-compile-program chunk glob-env)))))
+                                    (if (eq? (car compiled) '%vm-batch-ok)
+                                        (let* ((ecb (lambda (ep) (%vm-record-epoch-tail! epoch-tails-box ep rest-fs)))
+                                               (cur-vals
+                                                (call-with-values
+                                                  (lambda () (%vm-run-core-with-fuel-box (cadr compiled) glob-env fuel-box ecb))
+                                                  (lambda vs vs))))
+                                          (cons '%vm-next (cons rest-fs cur-vals)))
+                                        (let sub-loop ((sub chunk) (lv last-vals))
+                                          (if (null? sub)
+                                              (cons '%vm-next (cons rest-fs lv))
+                                              (let* ((sub-tail (append (cdr sub) rest-fs))
+                                                     (ecb (lambda (ep) (%vm-record-epoch-tail! epoch-tails-box ep sub-tail)))
+                                                     (sv (call-with-values
+                                                           (lambda () (%vm-eval-form-with-fallback-fb (car sub) glob-env fuel-box ecb))
+                                                           (lambda vs vs))))
+                                                (sub-loop (cdr sub) sv))))))))))))))
+                (if (eq? (car outcome) '%vm-trampoline)
+                    (let* ((inv (cdr outcome))
+                           (k (cadr inv))
+                           (val (cddr inv))
+                           (hit (assq (vm-cont-epoch k) (car epoch-tails-box)))
+                           (target-rest (if hit (cdr hit) '())))
+                      (vector-set! st 1 #t)
+                      (vector-set! st 2 target-rest)
+                      (vector-set! st 4 k)
+                      (vector-set! st 5 val))
+                    (begin
+                      (vector-set! st 1 #f)
+                      (vector-set! st 2 (cadr outcome))
+                      (vector-set! st 3 (cddr outcome))
+                      (vector-set! st 4 #f)
+                      (vector-set! st 5 #f)))))))))
+
+(define (%vm-eval-forms-batched forms glob-env fuel define-lib-fn verify-only? multi-values?)
+  (let ((flat (%vm-flatten-top-begins forms)))
+    (if verify-only?
+        (let vloop ((fs flat) (last-res (if #f #f)))
+          (if (null? fs)
+              last-res
+              (let ((f (car fs)))
+                (if (and (pair? f) (eq? (car f) 'begin))
+                    (vloop (append (%vm-flatten-top-begins (cdr f)) (cdr fs)) last-res)
+                    (begin
+                      (vm-compile-form f glob-env)
+                      (vloop (cdr fs) 'VERIFIED))))))
+        (let ((fuel-box (cons fuel '()))
+              (epoch-tails-box (cons '() '()))
+              (st (vector #f #f flat '() #f #f #f)))
+          (let loop ()
+            (if (vector-ref st 0)
+                (vector-ref st 6)
+                (begin
+                  (%vm-eval-batch-step! st glob-env fuel-box epoch-tails-box define-lib-fn multi-values?)
+                  (loop))))))))
+
 (define (%vm-install-eval-hooks! glob-env fuel lib-cache-hooks)
+  (%eval-set-scheme-base-overrides! (%vm-build-scheme-base-overrides glob-env))
   (%eval-set-foreign-apply-hook!
    (lambda (proc args)
      (%vm-foreign-apply proc args glob-env (cons fuel '()))))

@@ -223,8 +223,9 @@ if (fs.existsSync(vmWasmPath)) {
   }
 
   for (const [id, src] of snippets) {
-    // 1. Run in proteus-vm.wasm
-    const vh = createProteusHost({ stdin: `#!fuel=100000\n${src}`, maxOutputBytes: 256 * 1024 });
+    // 1. Run in proteus-vm.wasm (tak calls tak(12,6,0) twice under shared fuel-box)
+    const vmFuel = id === "tak" ? 200000 : 100000;
+    const vh = createProteusHost({ stdin: `#!fuel=${vmFuel}\n${src}`, maxOutputBytes: 256 * 1024 });
     const vinst = await WebAssembly.instantiate(vmMod, vh.imports);
     vh.setMemory(vinst.exports.memory);
     const vrc = Number(vinst.exports.proteus_main());
@@ -351,8 +352,63 @@ console.log("=== [10/10] Issue #1245 escape call/cc, dynamic-wind, multi-shot er
   assert.ok(chB.getStderr().includes("Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode"),
             `unexpected bare multi-shot stderr: ${JSON.stringify(chB.getStderr())}`);
   console.log(`  [PASS] multi-shot call/cc bare diagnostic on stderr (${JSON.stringify(chB.getStderr().trim())})`);
+
+  // [11/11] #1255: (set! global ...) inside lambda must NOT emit unresolved proteus_gvar_set_excl
+  const crSet = await runCompiler("#!mode=scheme\n(define x 1) ((lambda () (set! x 2))) (display x)");
+  assert.equal(crSet.rc, 0, `lambda set! compile failed: ${crSet.stdout} ${crSet.stderr}`);
+  const cpSet = parseOk(crSet.stdout);
+  const cmSet = await WebAssembly.compile(cpSet.wasmBytes);
+  const chSet = createProteusHost({ maxOutputBytes: 64 * 1024 });
+  const cinstSet = await WebAssembly.instantiate(cmSet, chSet.imports);
+  chSet.setMemory(cinstSet.exports.memory);
+  cinstSet.exports.scheme_entry();
+  assert.equal(chSet.getStdout(), "2", `lambda set! expected "2", got ${JSON.stringify(chSet.getStdout())}`);
+  console.log(`  [PASS] #1255 lambda set! global compiles & runs cleanly (${cpSet.wasmBytes.byteLength} B, out="2")`);
+
+  const userSampleComp = [
+    "(import (scheme base) (scheme write))",
+    "(define (product-until-zero lst)",
+    "  (call/cc",
+    "   (lambda (exit)",
+    "     (let loop ((xs lst) (acc 1))",
+    "       (cond",
+    "         ((null? xs) acc)",
+    "         ((= (car xs) 0) (display \"  [ZERO]\") (newline) (exit 0))",
+    "         (else (loop (cdr xs) (* acc (car xs)))))))))",
+    "(display (product-until-zero (quote (2 3 4)))) (newline)",
+    "(display (product-until-zero (quote (2 3 0 99)))) (newline)",
+    "(define saved-cont #f)",
+    "(let ((result (+ 10 (call/cc (lambda (k) (set! saved-cont k) 5)))))",
+    "  (display result) (newline))",
+    "(when saved-cont",
+    "  (let ((k saved-cont))",
+    "    (set! saved-cont #f)",
+    "    (k 100)))",
+  ].join("\n");
+  const crUS = await runCompiler(`#!mode=scheme\n${userSampleComp}`);
+  assert.equal(crUS.rc, 0, `user sample compile failed (expected no proteus_gvar_set_excl): ${crUS.stdout} ${crUS.stderr}`);
+  const cpUS = parseOk(crUS.stdout);
+  const cmUS = await WebAssembly.compile(cpUS.wasmBytes);
+  const chUS = createProteusHost({ maxOutputBytes: 256 * 1024 });
+  const cinstUS = await WebAssembly.instantiate(cmUS, chUS.imports);
+  chUS.setMemory(cinstUS.exports.memory);
+  let usTrapped = false;
+  let usRc = 0;
+  try {
+    usRc = Number(cinstUS.exports.proteus_main());
+  } catch (e) {
+    usTrapped = true;
+  }
+  const usOut = chUS.getStdout();
+  const usErr = chUS.getStderr();
+  assert.ok(usOut.includes("24\n") && usOut.includes("0\n") && usOut.includes("15"),
+            `user sample AOT expected 24, 0, 15 before re-entry, got: ${JSON.stringify(usOut)}`);
+  assert.ok(usTrapped || usRc !== 0, "user sample multi-shot re-entry must fail explicitly in Wasm32 AOT");
+  assert.ok(usErr.includes("Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode"),
+            `unexpected user sample AOT stderr: ${JSON.stringify(usErr)}`);
+  console.log(`  [PASS] #1255 user sample compiles cleanly & reports explicit multi-shot diagnostic (${cpUS.wasmBytes.byteLength} B)`);
 }
 
-console.log("PASS: test_proteus_compiler_wasm_e2e (all 10 groups verified)");
+console.log("PASS: test_proteus_compiler_wasm_e2e (all 11 groups verified)");
 '
 

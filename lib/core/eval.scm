@@ -1322,16 +1322,17 @@
   ))
 
 (define (%build-scheme-base-bindings)
-  (append (%build-scheme-base-numeric-1)
-          (append (%build-scheme-base-numeric-2)
-          (append (%build-scheme-base-bool-pair)
-          (append (%build-scheme-base-list)
-          (append (%build-scheme-base-sym-char)
-          (append (%build-scheme-base-string)
-          (append (%build-scheme-base-vector)
-          (append (%build-scheme-base-control)
-          (append (%build-scheme-base-io-1)
-          (%build-scheme-base-io-2)))))))))))
+  (%eval-apply-scheme-base-overrides
+    (append (%build-scheme-base-numeric-1)
+            (append (%build-scheme-base-numeric-2)
+            (append (%build-scheme-base-bool-pair)
+            (append (%build-scheme-base-list)
+            (append (%build-scheme-base-sym-char)
+            (append (%build-scheme-base-string)
+            (append (%build-scheme-base-vector)
+            (append (%build-scheme-base-control)
+            (append (%build-scheme-base-io-1)
+            (%build-scheme-base-io-2))))))))))))
 
 (define (%build-scheme-inexact-bindings)
   (list
@@ -2577,6 +2578,23 @@
 
 (define (%eval-set-foreign-apply-hook! fn)
   (set-car! *eval-foreign-apply-hook* fn))
+
+(define *eval-scheme-base-overrides* (cons '() '()))
+
+(define (%eval-set-scheme-base-overrides! alist)
+  (set-car! *eval-scheme-base-overrides* (if (pair? alist) alist '())))
+
+(define (%eval-apply-scheme-base-overrides bindings)
+  (let ((ov (car *eval-scheme-base-overrides*)))
+    (if (null? ov)
+        bindings
+        (let loop ((xs bindings) (acc '()))
+          (if (null? xs)
+              (reverse acc)
+              (let* ((ent (car xs))
+                     (hit (if (pair? ent) (assq (car ent) ov) #f)))
+                (loop (cdr xs)
+                      (cons (if hit (cons (car ent) (cdr hit)) ent) acc))))))))
 
 (define *eval-foreign-export-arg-hook* (cons #f '()))
 

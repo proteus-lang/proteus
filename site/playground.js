@@ -3914,7 +3914,7 @@ function applySnippet(kind) {
         '(display "tak(12, 6, 0) = ") (display (tak 12 6 0)) (newline)',
         "(tak 12 6 0)",
       ].join("\n");
-      fuelInput.value = "100000";
+      fuelInput.value = "200000";
     } else if (kind === "macro") {
       sourceArea.value = [
         "(define-syntax my-when",

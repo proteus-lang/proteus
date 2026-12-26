@@ -144,4 +144,28 @@
 (assert-false "contify-arities-match? checks all expressions in lambda body list"
               (contify-arities-match? 'f 2 '(lambda (x) (f 1) (f 1 2))))
 
+;;; --- Group 4: set! Special-Form Analysis (Issue #1255) ---
+(display "--- Group 4: set! Special-Form Analysis (Issue #1255) ---") (newline)
+
+(assert-equal "free-vars ignores set! keyword and global target"
+              '()
+              (free-vars '(lambda (k) (begin (set! g k) 5)) '()))
+
+(assert-equal "free-vars traverses set! RHS expression"
+              '(y)
+              (free-vars '(lambda (k) (begin (set! g (+ k y)) 5)) '()))
+
+(assert-true "escapes? detects variable on set! RHS"
+             (escapes? 'f '(set! g f)))
+
+(assert-false "escapes? ignores set! target name"
+              (escapes? 'g '(set! g 1)))
+
+(assert-false "tail-calls-only? rejects call inside set! RHS"
+              (tail-calls-only? 'f '(set! g (f 1))))
+
+(assert-equal "check-arity-all handles set! with valid RHS"
+              '(set! g (+ 1 2))
+              (check-arity-all '(set! g (+ 1 2))))
+
 (test-end "Pass 040 (Scope Analysis)")

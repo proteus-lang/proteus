@@ -160,22 +160,7 @@
                (error "define-library: unsupported declaration in wasm-minimal" d))))))))
 
 (define (%vm-wasm-eval-body forms env fuel)
-  (let loop ((fs (%vm-flatten-top-begins forms)) (last-vals '()))
-    (if (null? fs)
-        last-vals
-        (let ((f (car fs)))
-          (cond
-            ((and (pair? f) (eq? (car f) 'begin))
-             (loop (append (%vm-flatten-top-begins (cdr f)) (cdr fs)) last-vals))
-            ((and (pair? f) (eq? (car f) 'define-library) (pair? (cdr f)))
-             (%vm-wasm-define-library! (cadr f) (cddr f) fuel)
-             (loop (cdr fs) (list (if #f #f))))
-            (else
-             (let ((cur-vals
-                    (call-with-values
-                      (lambda () (%vm-eval-form-with-fallback f env fuel))
-                      (lambda vs vs))))
-               (loop (cdr fs) cur-vals))))))))
+  (%vm-eval-forms-batched forms env fuel %vm-wasm-define-library! #f #t))
 
 (define (%vm-wasm-eval-forms forms glob-env fuel)
   (let ((flat (%vm-flatten-top-begins forms)))
