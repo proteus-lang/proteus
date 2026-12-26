@@ -19,11 +19,14 @@ CPython 3.12 の完全なエコシステム互換性とインタプリタ実行�
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
+  - [DSN-33-49 Proteus CPython 3.12 (C11) コンパイル設計書（Phase P0 実測ベースライン）](../designs/DSN-33-49-proteus_cpython_c11_compilation_architecture.md)
   - [DSN-33-11 Proteus 多言語フロントエンド（C99 / Scheme）共通基盤設計書](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-13 Proteus 型付き機械語 LIR ＆ 多重ターゲットバックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 前提 Issue:
   - [Issue #1244 (Gauche Phase G5: `-fPIC`/`GOTPCREL`/`-shared` 基盤)](./closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md)
   - [Issue #1259 (Phase P3: コア `libpython` ＆ `python` 実行ファイルビルドと基本回帰実証)](./1259-cpython-phase-p3-core-libpython-build-and-regression.md)
+
+- **Phase P0 実測からのフィードバック（[#1256](./closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)）**: `Python/pystate.c:75` が `HAVE_THREAD_LOCAL` 未定義により `#error "no supported thread-local variable storage classifier"`（`C99-CPP-002`）で停止することを確認済み。本 Phase の ELF TLS（`_Thread_local` / `__thread`）実装および `Include/pyport.h:668` との整合が根本解決となる。
 
 ---
 

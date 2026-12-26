@@ -104,7 +104,7 @@ flowchart LR
 
 1. **フロントエンド（`DSN-33-11`）**: ソースコードの字句・構文・意味解析（Span、Binding ID、CTFE、C99 プリプロセッサ/型検査）を担い、Scheme は `Managed Dialect` へ、C99 は `Core Machine LIR` へ降格する。
 2. **バックエンド（`DSN-33-13`: 本書）**: 降格後の `Managed Dialect` / `Core Machine LIR` を受け取り、SSA 構築・レジスタ割り当て・SysV ABI 整合・ELF バイナリ生成または Portable C 出力を行う（LIR 参照 VM `<lir-vm>` による意味論検証は `DSN-33-42` が担当）。
-3. **実 C コードベース実証（`DSN-33-44` / `DSN-33-47` / CPython 3.12）**: `DSN-33-11` と `DSN-33-13` の両基盤を組み合わせ、Lua 5.x + `musl libc`（`DSN-33-44`）、Gauche 0.9.15 + Boehm GC + `-fPIC` 共有ライブラリ（`DSN-33-47`）、および CPython 3.12（C11 拡張・[Issue #1256](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）を段階的にビルド・検証する。
+3. **実 C コードベース実証（`DSN-33-44` / `DSN-33-47` / `DSN-33-49`）**: `DSN-33-11` と `DSN-33-13` の両基盤を組み合わせ、Lua 5.x + `musl libc`（`DSN-33-44`）、Gauche 0.9.15 + Boehm GC + `-fPIC` 共有ライブラリ（`DSN-33-47`）、および CPython 3.12.12（`DSN-33-49`・[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）を段階的にビルド・検証する。
 
 ### 1.3 LLVM ミドルエンド・バックエンド対比マトリクス
 
@@ -322,7 +322,7 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 
 ### 5.4 C11 / CPython 向けバックエンド拡張（-fPIC・ELF TLS・_Alignas・Computed Goto・Atomic RMW）
 
-`DSN-33-11` の C99 → C11 段階的フロントエンド拡張と連携し、CPython 3.12（[Issue #1256](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）をコンパイル・実行するためのバックエンド拡張要件を以下の 6 柱として整理する。
+`DSN-33-11` の C99 → C11 段階的フロントエンド拡張および [[DSN-33-49]](DSN-33-49-proteus_cpython_c11_compilation_architecture.md) と連携し、CPython 3.12.12（[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）をコンパイル・実行するためのバックエンド拡張要件を以下の 6 柱として整理する。
 
 1. **PIC / 共有ライブラリ（`-fPIC` / `-shared`, [Issue #1244](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) 完了）**:
    - `*x86-fpic*` / `*x86-no-pie*` 分離、`@GOTPCREL` / `@PLT`、`R_X86_64_REX_GOTPCRELX` (42) / `R_X86_64_GOTPCREL` (9)、クロスセクション `.rodata` 相対ジャンプテーブル、0 `TEXTREL` を実装済み。
@@ -379,7 +379,7 @@ LIR 命令セットを直接解釈実行する純粋 Scheme 製 LIR 参照仮想
 | **#889** | `L-Residual-ANF` $\to$ LIR 降格ブリッジ | §5.3 | Closed |
 | **#890** | `freeze-serialize-to-rodata` ＆ `.rodata` リンカ配線 | §5.3 | Closed |
 | **#1244** | [Gauche Phase G5: `-fPIC`（`GOTPCREL`）・`-shared` ＆ `libgauche-0.98.so` / `ext/*.so`](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) | §5.2, §5.4 | Closed |
-| **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §5.4 | Open (New) |
+| **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化（`DSN-33-49`）](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §5.4 | Closed |
 | **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張（`_Alignas` 過大整列含む）](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §5.4 | Open (New) |
 | **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §5.4, §6.2 | Open (New) |
 | **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Open (New) |

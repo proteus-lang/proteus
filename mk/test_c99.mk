@@ -196,6 +196,11 @@ test_gauche_fpic_ext: bin/proteus-cc tests/c99/test_gauche_fpic_ext.sh
 	@chmod +x tests/c99/test_gauche_fpic_ext.sh
 	@bash tests/c99/test_gauche_fpic_ext.sh
 
+probe_cpython_p0: bin/proteus-cc tests/c99/test_cpython_p0_probe.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_cpython_p0_probe.sh
+	@bash tests/c99/test_cpython_p0_probe.sh
+
 test_c99_lua_idioms: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_lua_idioms.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm)

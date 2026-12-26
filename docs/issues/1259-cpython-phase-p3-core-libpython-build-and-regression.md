@@ -14,11 +14,12 @@ Phase P1・P2 で拡張した `bin/proteus-cc` を用いて、CPython 3.12 の�
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書:
+  - [DSN-33-49 Proteus CPython 3.12 (C11) コンパイル設計書（Phase P0 実測ベースライン）](../designs/DSN-33-49-proteus_cpython_c11_compilation_architecture.md)
   - [DSN-33-11 Proteus 多言語フロントエンド（C99 / Scheme）共通基盤設計書](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-13 Proteus 型付き機械語 LIR ＆ 多重ターゲットバックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-47 Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](../designs/DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
 - 前提 Issue:
-  - [Issue #1256 (Phase P0: ベースライン実測・ギャップ台帳化)](./1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)
+  - [Issue #1256 (Phase P0: ベースライン実測・ギャップ台帳化)](./closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)
   - [Issue #1257 (Phase P1: C11 中核構文・意味解析拡張)](./1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)
   - [Issue #1258 (Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW・ドライバ互換拡張)](./1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)
 - 後続 Issue: [Issue #1260 (Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証)](./1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
@@ -39,9 +40,11 @@ Target Branch: `feat/1259-cpython-phase-p3-core-libpython-build`
 
 > （`polish-issue` フェーズで詳細化予定）
 
-1. `./configure CC=bin/proteus-cc --without-computed-gotos` 経由で CPython 3.12 コア全 TU をコンパイルし、残存エラー・タイムアウト・スタック違反等を順次修正する。
-2. `libpython` 静的ライブラリおよび `python` 実行ファイルをリンク・起動する。
-3. 標準 Python スクリプト群および基本 `unittest` サブセットを `python_proteus` と `python_gcc` で実行し、出力一致・回帰ゼロを検証する。
+1. **Phase P0 実測（`DSN-33-49`）基準**: CPython `3.12.12` コア **155 C TU**（＋アセンブリ 1 件 `Python/asm_trampoline.S`）。Mode A 初回時点で **102/155 PASS**（Mode A + `-D__STDC_VERSION__=201112L`: **103/155 PASS**）。
+2. ハーネスへ `-I $GCC_DIR/Python` を追加し、生成ヘッダ欠如 2 TU（`Modules/getpath.c`, `Python/frozen.c`: `frozen_modules/*.h`）を解消する。
+3. 残余 `C99-PTR-004`（`Modules/faulthandler.c:11036` `getrlimit64` `struct rlimit64*` vs `struct rlimit*`）および **`TIMEOUT >20s` 4 TU**（`Modules/posixmodule.c`, `Parser/parser.c`, `Python/deepfreeze/deepfreeze.c`、および **111 行ながら `-E` 後の後段で停滞する `Python/dynload_shlib.c`**）を解消する。
+4. `./configure CC=bin/proteus-cc --without-computed-gotos` 経由で CPython 3.12 コア全 TU をコンパイルし、`libpython` 静的ライブラリおよび `python` 実行ファイルをリンク・起動する。
+5. 標準 Python スクリプト群および基本 `unittest` サブセットを `python_proteus` と `python_gcc` で実行し、出力一致・回帰ゼロを検証する。
 
 ---
 

@@ -218,7 +218,7 @@ CPython 3.12 等の C11 コードベースに対応するため、`src/frontends
 
 | Phase | Issue | 主なフロントエンド・統合スコープ | ステータス |
 | :---: | :---: | :--- | :---: |
-| **P0** | [#1256](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12 ベースライン実測および C11/GNU/ドライバ ギャップ台帳化 | Open (New) |
+| **P0** | [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12.12 ベースライン実測および C11/GNU/ドライバ ギャップ台帳化（[[DSN-33-49]](DSN-33-49-proteus_cpython_c11_compilation_architecture.md)：Mode A `102/155 PASS`、flag `12/12`） | Closed |
 | **P1** | [#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | 動的 `__STDC_VERSION__=201112L`・`__STDC_NO_THREADS__=1`・`__has_*`・`_Static_assert`・`_Alignas`/`<stdalign.h>`・`_Noreturn`/`<stdnoreturn.h>`・`_Generic`・同一型 `typedef`・`u8`/`u`/`U` リテラル | Open (New) |
 | **P2** | [#1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン（`clz`/`ctz`/`popcount`/`bswap`/`unreachable`/`constant_p`/`types_compatible_p`/`*_overflow`）・`_Atomic` 暗黙 load/store/RMW 降下・ドライバ互換フラグ | Open (New) |
 | **P3** | [#1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | CPython 3.12 コア `libpython` ＆ `python` 実行ファイルビルド（`--without-computed-gotos`）・基本回帰実証 | Open (New) |
@@ -246,7 +246,7 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 | **#833** | 統合 Pretty Diagnostic Reporter | §3.5 | Closed |
 | **#837** | 統一束縛解決 (Binding ID) ＆ スコープ環境基盤 | §3.2 | Closed |
 | **#839** | 中間表現シリアライズ (`.sbi` 拡張 / PCH) | §5 | Closed |
-| **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化](../issues/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §4.4 | Open (New) |
+| **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §4.4 | Closed |
 | **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §4.4 | Open (New) |
 | **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW・ドライバ互換拡張](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §4.4 | Open (New) |
 | **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §4.4 | Open (New) |
@@ -257,3 +257,4 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 - **バックエンド・LIR・ABI・ELF リンカ・参照 VM・C11 バックエンド拡張**: [[DSN-33-13] Proteus 型付き機械語 LIR ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)（Issue #826, #827, #828, #829, #830, #831, #834, #835, #836, #838, #840, #889, #890, #1244, #1256–#1260）
 - **C99 フロントエンド経由の Lua 5.x コンパイル ＆ musl libc セルフホスト実証（S0〜S9 ロードマップ・4大裁定規準・DDC）**: [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
 - **Gauche 0.9.15 コンパイル・Boehm GC・`-fPIC` 共有ライブラリ・クロス・ブートストラップ実証（Phase G0〜G5）**: [[DSN-33-47] Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証設計書](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+- **CPython 3.12 (C11) コンパイル・Phase P0 実測ベースライン ＆ P1〜P4 ロードマップ**: [[DSN-33-49] Proteus CPython 3.12 (C11) コンパイル ＆ 段階的 C11 拡張アーキテクチャ設計書](DSN-33-49-proteus_cpython_c11_compilation_architecture.md)

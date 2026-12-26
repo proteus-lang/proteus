@@ -22,7 +22,7 @@ CPython 3.12 コンパイル対応基盤（#1256〜#1260）の上に、CPython 3
   - [DSN-33-11 Proteus 多言語フロントエンド（C99 / Scheme）共通基盤設計書](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-13 Proteus 型付き機械語 LIR ＆ 多重ターゲットバックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 前提 Issue:
-  - [Issue #1256 (CPython 3.12 Phase P0: ベースライン実測およびギャップ台帳化)](./1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)
+  - [Issue #1256 (CPython 3.12 Phase P0: ベースライン実測およびギャップ台帳化)](./closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)
   - [Issue #1257 (CPython 3.12 Phase P1: C11 中核構文・意味解析拡張)](./1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)
   - [Issue #1258 (CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張)](./1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)
   - [Issue #1259 (CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルドと基本回帰実証)](./1259-cpython-phase-p3-core-libpython-build-and-regression.md)

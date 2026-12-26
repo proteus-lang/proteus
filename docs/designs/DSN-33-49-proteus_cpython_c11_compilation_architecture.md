@@ -1,0 +1,191 @@
+# [DSN-33-49] Proteus CPython 3.12 (C11) コンパイル ＆ 段階的 C11 拡張アーキテクチャ設計書
+## 〜 Lua 5.4.7・Gauche 0.9.15 完動基盤から C11 システム処理系への成熟：Phase P0 実測ベースラインと P1〜P4 ロードマップ 〜
+
+> [!IMPORTANT]
+> **【本設計書の明確なスコープ定義】**  
+> 本設計書は、[[DSN-33-44]](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)（Lua 5.4.7）および [[DSN-33-47]](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)（Gauche 0.9.15）の完動基盤を受け、第 3 マイルストーンとして **CPython 3.12.12（C11 実装 / コア 155 C TU + 1 アセンブリ TU）** を Proteus の C フロントエンド（`proteus-cc`）でコンパイル・完動させるための設計仕様と **Phase P0 実測ベースライン** を定める。  
+> 既存の `src/frontends/c99/` を破棄・全面置換せず、`-std=c11` / `-std=gnu11` モード切替による段階的拡張として実装し、後続の CPython 3.13 / 3.14 / 3.15（[#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md)〜[#1264](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md)）へ繋ぐ。
+
+- **文書番号**: `DSN-33-49`
+- **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
+- **関連個別仕様書**:
+  - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
+  - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
+  - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](DSN-33-44-proteus_lua_c_codebase_compilation_and_self_hosting_architecture.md)
+  - [[DSN-33-47] Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](DSN-33-47-proteus_gauche_c_codebase_compilation_and_cross_bootstrap_architecture.md)
+- **文書ステータス**: `ACTIVE / PHASE-P0-EMPIRICAL-BASELINE-VERIFIED`
+- **検証ターゲット**: `CPython 3.12.12`（`Python-3.12.12.tar.xz`, SHA-256: `fb85a13414b028c49ba18bbd523c2d055a30b56b18b92ce454ea2c51edc656c4`）
+- **対象サブシステム**:
+  - `src/driver/c_driver.scm`（`configure` / Makefile 互換・`-std=c11` / `-std=gnu11` 言語規格状態）
+  - `src/frontends/c99/`（`preprocessor.scm`, `lexer.scm`, `parser.scm`, `sema.scm`, `type_layout.scm`, `lower_to_lir.scm`, `include/`）
+  - `src/lir/`・`src/backends/x86_64/`・`src/backends/c/160_backend_c.scm`（`_Alignas` 整列・ビルトイン命令選択・ELF TLS・Computed Goto）
+  - 再現可能プローブハーネス: [tests/c99/test_cpython_p0_probe.sh](../../tests/c99/test_cpython_p0_probe.sh)（`make probe_cpython_p0`）
+
+---
+
+## 体系目次
+
+- [1. エグゼクティブサマリー ＆ アーキテクチャ全体像](#1-エグゼクティブサマリー--アーキテクチャ全体像)
+- [2. Phase P0 実測ベースライン ＆ 定量ギャップ台帳](#2-phase-p0-実測ベースライン--定量ギャップ台帳)
+  - [2.1 ピン留めソース ＆ GCC 最小リファレンス結果](#21-ピン留めソース--gcc-最小リファレンス結果)
+  - [2.2 `CC=bin/proteus-cc ./configure` 直接プローブ結果](#22-ccbinproteus-cc-configure-直接プローブ結果)
+  - [2.3 `PY_CORE_CFLAGS` フラグ互換マトリクス](#23-py_core_cflags-フラグ互換マトリクス)
+  - [2.4 コア 155 C TU の 3 モード実測サマリー](#24-コア-155-c-tu-の-3-モード実測サマリー)
+  - [2.5 Mode A / Mode A-c11-shim 詳細ギャップ台帳（全 53 非 PASS TU）](#25-mode-a--mode-a-c11-shim-詳細ギャップ台帳全-53-非-pass-tu)
+- [3. Phase P1〜P4 技術設計方針](#3-phase-p1p4-技術設計方針)
+- [4. ロードマップ ＆ CPython 3.13〜3.15 展望](#4-ロードマップ--cpython-313315-展望)
+- [5. Issue トレーサビリティマトリクス](#5-issue-トレーサビリティマトリクス)
+
+---
+
+## 1. エグゼクティブサマリー ＆ アーキテクチャ全体像
+
+Phase P0（[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)）では、**コンパイラ／バックエンド本体を一切変更せず**、現時点の `bin/proteus-cc`（Gauche 0.9.15 Phase G0〜G5 および自己ホスティング PEG 統合済み）を CPython 3.12.12 コア全 **155 C TU** に対して実測した。
+
+結果、ホスト glibc ヘッダおよび `pyconfig.h` 併用時（Mode A）において、**初回試行から 102/155 TU（65.8%）が既に ELF64 `.o` 出力まで PASS** し、`-D__STDC_VERSION__=201112L` 付与時には **103/155 TU（66.5%）が PASS** した。残り 53 TU のブロッカーは極めて少数の明確な根本原因（関数ポインタ⇄`void*` 初期化・代入、`L"..."` ワイド文字列型、`Py_BUILD_ASSERT_EXPR` / `__builtin_types_compatible_p`、TLS、`TIMEOUT` 4 TU、およびプローブ側の `-I` 1 点）へ集中している。
+
+```mermaid
+flowchart LR
+    subgraph Baseline ["外部マイルストーン推移"]
+        Lua["Lua 5.4.7<br/>(DSN-33-44 / 完動)"]
+        Gauche["Gauche 0.9.15<br/>(DSN-33-47 / 完動)"]
+        Py312["CPython 3.12.12<br/>(DSN-33-49 / P0完了)"]
+        PyNext["CPython 3.13 / 3.14 / 3.15<br/>(#1262-#1264)"]
+    end
+
+    subgraph P0Findings ["Phase P0 実測 (Mode A: 102/155 PASS)"]
+        F1["C99-SEMA-003/PTR-004<br/>fn-ptr <-> void* (29 TU)"]
+        F2["C99-SEMA-005<br/>Py_BUILD_ASSERT_EXPR (9 TU)"]
+        F3["C99-PTR-004<br/>L\"...\" -> i8* (6 TU)"]
+        F4["C99-CPP-002<br/>_Thread_local (1 TU)"]
+        F5["TIMEOUT >20s<br/>(4 TU / dynload_shlib.c等)"]
+    end
+
+    subgraph Phases ["対応フェーズ"]
+        P1["Phase P1 (#1257)<br/>C11中核 + L\"...\" ワイド文字列"]
+        P2["Phase P2 (#1258)<br/>GNUビルトイン + fn-ptr<->void* + _Atomic"]
+        P3["Phase P3 (#1259)<br/>libpython/python + 性能/TIMEOUT解消"]
+        P4["Phase P4 (#1260)<br/>ext/*.so + ELF TLS + Computed Goto"]
+    end
+
+    Lua --> Gauche --> Py312 --> PyNext
+    F1 --> P2
+    F2 --> P2
+    F3 --> P1
+    F4 --> P4
+    F5 --> P3
+```
+
+---
+
+## 2. Phase P0 実測ベースライン ＆ 定量ギャップ台帳
+
+### 2.1 ピン留めソース ＆ GCC 最小リファレンス結果
+
+- **対象アーカイブ**: `Python-3.12.12.tar.xz`
+  - **URL**: `https://www.python.org/ftp/python/3.12.12/Python-3.12.12.tar.xz`
+  - **SHA-256**: `fb85a13414b028c49ba18bbd523c2d055a30b56b18b92ce454ea2c51edc656c4`（一致検証済み、CWE-494）
+  - **アーカイブ安全性**: `tar -tJf` 検証通過・`--no-same-owner` で `build/third_party/Python-3.12.12` に展開（CWE-22）
+- **ホスト環境**: Ubuntu 24.04（WSL2 x86_64）, GCC `13.3.0`, glibc `2.39`, 4 CPU / 11 GiB RAM
+- **GCC リファレンスビルド（`build/cpython312_gcc_min`）**:
+  - 構成: `configure CC=gcc --without-computed-gotos --disable-test-modules --without-ensurepip`
+  - ターゲット: `make -j4 python`（コア実行ファイルビルド成功）
+  - スモーク検証 1（`sys`/`json`）: `(3, 12, 12) 4950 {"ok": true}` — **PASS**
+  - スモーク検証 2（`unittest`）: `Ran 2 tests in 0.000s / OK / UNITTEST_OK 2` — **PASS**
+- **コア TU 棚卸し（`Makefile` の `LIBRARY_OBJS` + `OBJECT_OBJS` + `PYTHON_OBJS` + `PARSER_OBJS` + `MODULE_OBJS` + `Programs/python.o`）**:
+  - **C 翻訳単位: 155 TU**（`Python/`: 68, `Objects/`: 44, `Modules/`: 33, `Parser/`: 9, `Programs/`: 1）
+  - **非 C 翻訳単位（除外 1 件）**: `Python/asm_trampoline.o`（アセンブリ `.S` 由来）
+  - **既定 `PY_CORE_CFLAGS`**: `-fno-strict-overflow -Wsign-compare -DNDEBUG -g -O3 -Wall -std=c11 -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wstrict-prototypes -Werror=implicit-function-declaration -fvisibility=hidden ... -DPy_BUILD_CORE`
+
+### 2.2 `CC=bin/proteus-cc ./configure` 直接プローブ結果
+
+隔離ディレクトリ `build/cpython312_p0_probe/configure_probe/` で実行した `./configure CC=bin/proteus-cc --without-computed-gotos --disable-test-modules --without-ensurepip` の結果:
+
+- **終了コード**: `124`（120 秒タイムアウト）
+- **通過項目**: `host=x86_64-pc-linux-gnu`, `python3.12` 検出（`3.12.3`）, `MACHDEP="linux"`, `--version` / `-v` / `-V`（各 `rc=0`）
+- **無害な拒否（Autoconf バージョンプローブ）**: `-qversion`（`C99-DRV-002`）, `-version`（`C99-DRV-002`）
+- **停止箇所**: `config.log` L5137 `checking whether the C compiler works...` にて `bin/proteus-cc conftest.c >&5` が停止。
+  - 中間オブジェクト `a.out.tmp_0.o`（1,672 B、3 バイト `.text` を持つ正常な ELF64）は生成完了していた。
+  - 単体再現（`proteus-cc conftest.c` および `exec 5>fd5.log; proteus-cc conftest.c >&5 2>&5`）はいずれも `RC=0` で即座に終了し `a.out`（15,576 B）を生成した。
+  - したがって **`configure` サブシェル環境下でのリンク段階ハング原因特定（Phase P1/P2）** が必要である。
+
+### 2.3 `PY_CORE_CFLAGS` フラグ互換マトリクス
+
+`PY_CORE_CFLAGS` + `PY_CPPFLAGS` から抽出した非パス／非定義フラグ **12 種** すべてが `bin/proteus-cc -c` で **12/12 受理（拒否 0 件）**:
+
+- 受理済み（12）: `-fno-strict-overflow`, `-Wsign-compare`, `-g`, `-O3`, `-Wall`, `-std=c11`, `-Wextra`, `-Wno-unused-parameter`, `-Wno-missing-field-initializers`, `-Wstrict-prototypes`, `-Werror=implicit-function-declaration`, `-fvisibility=hidden`
+- 拒否（0）: なし
+
+> [!NOTE]
+> Phase P0 で `-std=c11` が受理されたのは、`c_driver.scm` が `gnu-ext?` を `#f` に切り替えるだけの暫定対応であるためである。`__STDC_VERSION__` の `201112L` 化および C11 構文／意味解析の実体実装は Phase P1（[#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）で実施する。
+
+### 2.4 コア 155 C TU の 3 モード実測サマリー
+
+実行条件: `CPYTHON_TU_TIMEOUT=20s`、`JOBS=4`（`bin/proteus-cc -c`、Phase P0 では `src/` 無改変）。
+
+| モード | Total | PASS | FAIL | TIMEOUT | Wall (s) | 備考 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Mode B**（内蔵ヘッダ 24 本のみ） | 155 | **2** (1.3%) | 153 | 0 | 7.22 | 全 153 FAIL が `wchar.h` 欠如（`C99-CPP-001`）。PASS 2: `Python/dynamic_annotations.c`, `Python/pyfpe.c` |
+| **Mode A**（ホスト glibc + `pyconfig.h`） | 155 | **102** (65.8%) | 49 | 4 | 169.40 | 主ベースライン（P1〜P3 基準） |
+| **Mode A + `-D__STDC_VERSION__=201112L`** | 155 | **103** (66.5%) | 49 | 3 | 176.05 | `Python/deepfreeze/deepfreeze.c` が 20s 境界を通過し PASS |
+
+**Mode A ディレクトリ別内訳**:
+
+| ディレクトリ | Total | PASS | FAIL | TIMEOUT |
+| :--- | :---: | :---: | :---: | :---: |
+| `Objects/` | 44 | **39** | 5 | 0 |
+| `Python/` | 68 | **49** | 17 | 2 |
+| `Parser/` | 9 | **8** | 0 | 1 |
+| `Programs/` | 1 | **1** | 0 | 0 |
+| `Modules/` | 33 | **5** | 27 | 1 |
+| **合計** | **155** | **102** | **49** | **4** |
+
+### 2.5 Mode A / Mode A-c11-shim 詳細ギャップ台帳（全 53 非 PASS TU）
+
+Mode A のカテゴリ別内訳: `Sema: 46`, `Timeout: 4`, `Header/Include: 2`, `Preprocessor: 1`（`Lexer: 0`, `Parser: 0`, `Lowering/LIR: 0`, `Backend/ELF: 0`, `Driver: 0`, `Crash/Other: 0`）。
+
+| 根本原因クラスタ | 診断コード | TU 数 | 代表例・観測箇所 | 対応フェーズ |
+| :--- | :---: | :---: | :--- | :---: |
+| **構造体／スロット初期化子での fn-ptr → `void*` 暗黙変換拒否** | `C99-SEMA-003` | **27** | `Modules/_abc.c:101` (`{Py_tp_new, abc_data_new}`), `Modules/_io/_iomodule.c`, `Modules/_collectionsmodule.c`, `Objects/structseq.c`, `Objects/typevarobject.c`, `Python/marshal.c`, `Python/_warnings.c` 等 | **P2** (#1258) |
+| **`Py_BUILD_ASSERT_EXPR` / `__builtin_types_compatible_p` 負サイズ配列** | `C99-SEMA-005` | **9** | `Include/pymacro.h:61-62,83` (`sizeof(char[1 - 2*!(cond)])`), `Modules/_io/fileio.c`, `Modules/_sre/sre.c`, `Python/bootstrap_hash.c`, `Python/fileutils.c`, `Python/import.c`, `Python/perf_trampoline.c`, `Python/pylifecycle.c`, `Python/sysmodule.c`, `Python/traceback.c` | **P2** (#1258) |
+| **`L"..."` ワイド文字列リテラルの型が `i8*`（`wchar_t*`=`i32*` との不一致）** | `C99-PTR-004` | **6** | `Modules/main.c:10478`, `Objects/unicodeobject.c:15646` (`wcscmp(errors, L"strict")`), `Python/getopt.c:5658`, `Python/initconfig.c:11203`, `Python/pathconfig.c:5980`, `Python/preconfig.c:9991` | **P1** (#1257) |
+| **`void*` → fn-ptr 代入／初期化・関数ポインタ比較・`struct rlimit` 不一致** | `C99-PTR-004` | **4** | `Objects/moduleobject.c:10328` (`create = cur_slot->value`), `Python/Python-ast.c:10704` (`freefunc free_func = PyType_GetSlot(...)`), `Objects/typeobject.c:18163` (`p->function == slot_tp_call`), `Modules/faulthandler.c:11036` (`getrlimit64(&rl)`) | **P2** (#1258) / **P3** (#1259) |
+| **大規模 TU・ポストプリプロセス停滞（`>20s`）** | `TIMEOUT` | **4**（Mode A） / **3**（shim） | `Modules/posixmodule.c` (17,116 行), `Parser/parser.c` (41,930 行), `Python/deepfreeze/deepfreeze.c` (147,914 行; shim で PASS), **`Python/dynload_shlib.c`（111 行のみ・`-E` は即終了、後段停滞）** | **P3** (#1259) |
+| **プローブハーネス側 `-I $GCC_DIR/Python` 未指定** | `C99-CPP-001` | **2** | `Modules/getpath.c` (`../Python/frozen_modules/getpath.h`), `Python/frozen.c` (`frozen_modules/importlib._bootstrap.h`) — 生成ヘッダは `build/cpython312_gcc_min/Python/frozen_modules/` に存在 | **P3** (#1259) |
+| **TLS 記憶クラス指定子未対応（`HAVE_THREAD_LOCAL` 未定義）** | `C99-CPP-002` | **1** | `Python/pystate.c:75` (`#error "no supported thread-local variable storage classifier"`), `Include/pyport.h:668` | **P1/P4** (#1257, #1260) |
+
+> [!TIP]
+> **最大レバレッジ**: `C99-SEMA-003`（fn-ptr → `void*` 初期化子）＋ `C99-PTR-004`（`void*` ↔ fn-ptr・`L"..."` ワイド文字列型）＋ `C99-SEMA-005`（`__builtin_types_compatible_p` / `Py_BUILD_ASSERT_EXPR`）の **3 クラスタを解消するだけで、Mode A の 49 FAIL 中 44〜46 TU（約 90% 超）が一挙に解消見込み** である。
+
+---
+
+## 3. Phase P1〜P4 技術設計方針
+
+- **Phase P1（[#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）**: `-std=c11` / `-std=gnu11` 連動の動的 `__STDC_VERSION__=201112L`・`__STDC_NO_THREADS__=1`・`__has_builtin` / `__has_attribute` / `__has_feature`、`_Static_assert`、`_Alignas` / `<stdalign.h>`、`_Noreturn` / `<stdnoreturn.h>`、`_Generic`、同一型 `typedef`、`u8`/`u`/`U` リテラルに加え、**P0 実測で判明した `L"..."` ワイド文字列リテラルの `wchar_t*`（`i32*`）型付け（6 TU 解消）** を実装する。
+- **Phase P2（[#1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)）**: GNU ビルトイン群（`clz`/`ctz`/`popcount`/`bswap`/`unreachable`/`constant_p`/`types_compatible_p`/`*_overflow`）、`_Atomic` 暗黙 load/store/RMW 降下、および **P0 実測の最大ブロッカーである構造体初期化子／代入／比較での fn-ptr ↔ `void*` 変換（計 30 TU）・`Py_BUILD_ASSERT_EXPR` / `__builtin_types_compatible_p` 評価（9 TU）・`configure` サブシェルでのリンク停止原因調査** を完遂する。
+- **Phase P3（[#1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md)）**: `-I $GCC_DIR/Python`（`frozen_modules/*.h`）を組み込んだ全 155 TU ビルド、`Modules/faulthandler.c`（`rlimit64`）等の残余互換修正、**4 TIMEOUT TU（特に 111 行の `Python/dynload_shlib.c` 後段停滞と `posixmodule.c` / `parser.c` / `deepfreeze.c`）** の解消、`libpython` / `python` 実行ファイルリンクと GCC 比較回帰を完遂する。
+- **Phase P4（[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**: ELF TLS（`_Thread_local` / `__thread`: `Python/pystate.c:75` 根本対応）、Computed Goto（`&&label` / `goto *`）、動的拡張 `.so`（0 `TEXTREL`）ビルド・`import`、および `python_proteus` vs `python_gcc` 性能ベースライン記録を行う。
+
+---
+
+## 4. ロードマップ ＆ CPython 3.13〜3.15 展望
+
+- **CPython 3.12 完動（P0〜P4）**: 本設計書（`DSN-33-49`）および [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)。
+- **CPython 3.13（[#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md)）**: 標準 GIL ビルド、内蔵 `Objects/mimalloc/`、`pycore_atomic.h`、実験的 Free-Threaded（`--disable-gil` / `python3.13t`）。
+- **CPython 3.14（[#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md)）**: 公開ヘッダ `Python.h` C11 要件、公式 Free-Threaded（PEP 779, `python3.14t`）、Tail-Calling インタプリタ（`musttail`）評価。
+- **CPython 3.15（[#1264](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md)）**: Free-Threaded `mimalloc` Raw 必須化、`abi3t` 安定 ABI、`PEP 782`/`PEP 788` C-API 更新、実験的トレース JIT 構成検証。
+
+---
+
+## 5. Issue トレーサビリティマトリクス
+
+| Phase | Issue ID | 概要 | ステータス |
+| :---: | :---: | :--- | :---: |
+| **P0** | [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12.12 ベースライン実測・再現可能プローブハーネス・ギャップ台帳・`DSN-33-49` 策定 | Closed |
+| **P1** | [#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | C11 中核構文・意味解析拡張（＋`L"..."` ワイド文字列 `i32*` 型付け） | Open (New) |
+| **P2** | [#1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン・`_Atomic` RMW・fn-ptr↔`void*` 変換・`configure` リンク停滞調査・ドライバ互換 | Open (New) |
+| **P3** | [#1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | コア `libpython` / `python` ビルド・`TIMEOUT` 4 TU 解消・基本回帰実証 | Open (New) |
+| **P4** | [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証 | Open (New) |
+| **3.13** | [#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) | CPython 3.13 コンパイル対応（`mimalloc` / 実験的 Free-Threaded） | Open (New) |
+| **3.14** | [#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) | CPython 3.14 コンパイル対応（PEP 779 / `musttail` 評価） | Open (New) |
+| **3.15** | [#1264](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md) | CPython 3.15 コンパイル対応（`mimalloc` Raw / `abi3t` / JIT 構成検証） | Open (New) |
