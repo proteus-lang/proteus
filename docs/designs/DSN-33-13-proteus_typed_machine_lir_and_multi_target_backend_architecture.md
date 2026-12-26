@@ -1,4 +1,4 @@
-# [DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重ターゲットバックエンド（x86-64 / Portable C / ELF リンカ）アーキテクチャ設計書
+# [DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重ターゲットバックエンド（x86-64 / AArch64 / Portable C / ELF リンカ）アーキテクチャ設計書
 ## 〜 Pure Scheme / C99・C11 / ステージ多相メタコンパイラを統一的に支える Core Machine LIR 最適化・実行バックエンド基盤 〜
 
 - **文書番号**: `DSN-33-13` *(旧 `DSN-33-08`)*
@@ -19,8 +19,10 @@
 - **対象サブシステム**:
   - `src/core/` (`pass_manager.scm`, `value_repr.scm`, `sbi.scm`)
   - `src/lir/` (`lir_lang.scm`, `lir_verifier.scm`, `131_lower_managed_dialect.scm`, `132_lir_braun_ssa.scm`, `133_lir_peephole.scm`)
+  - `src/backends/common/` (`backend_lang.scm`, `export_abi.scm`, `elf64_builder.scm`, `wasm_linker.scm`; 計画: `backend_driver.scm`, `data_and_stubs.scm`)
   - `src/backends/x86_64/` (`140_backend_x86_64.scm`, `140a_x86_isel.scm`, `140c_x86_layout.scm`, `140d_x86_emit.scm`, `143_backend_x86_peephole.scm`, `144a_x86_assembler.scm`, `144_backend_x86_elf.scm`)
-  - `src/backends/c/` (`160_backend_c.scm`)
+  - `src/backends/aarch64/` (`150_backend_aarch64.scm`, `154a_aarch64_assembler.scm`, `154_backend_aarch64_elf.scm`; 計画: `150a_aarch64_isel.scm`, `150b_aarch64_emit.scm`, `150c_aarch64_runtime_stubs.scm`, `153_backend_aarch64_peephole.scm`)
+  - `src/backends/c/` (`160_backend_c.scm`; 計画: `160a_c_runtime_header.scm`, `160b_c_isel.scm`, `160c_c_export.scm`)
   *(注: LIR 参照仮想マシン `src/vm/lir_interpreter.scm` の仕様は `DSN-33-42` へ移管)*
 - **関連設計書**:
   - [[DSN-31] ILisp R7RS Core Architecture Specification](DSN-31-ilisp_r7rs_intelligence_lisp_architecture_specification.md)
@@ -54,10 +56,12 @@
   - [5.2 複数 ELF セクション (.text/.rodata/.data/.bss) と再配置抽象化 (Issue #830)](#52-複数-elf-セクション-textrodatadatabss-と再配置抽象化-issue-830)
   - [5.3 DSN-33-21 ステージ多相メタコンパイラとの LIR/ELF 統合ブリッジ (Issue #889, #890)](#53-dsn-33-03-ステージ多相メタコンパイラとの-lirelf-統合ブリッジ-issue-889-890)
   - [5.4 C11 / CPython 向けバックエンド拡張（-fPIC・ELF TLS・_Alignas・Computed Goto・Atomic RMW）](#54-c11--cpython-向けバックエンド拡張-fpicelf-tls_alignascomputed-gotoatomic-rmw)
+  - [5.5 共通バックエンド基盤 ＆ AArch64 / Portable C バックエンド成熟化アーキテクチャ（Phase B0〜B4）](#55-共通バックエンド基盤--aarch64--portable-c-バックエンド成熟化アーキテクチャphase-b0b4)
 - [6. バックエンド差分検証 ＆ 決定論性基盤](#6-バックエンド差分検証--決定論性基盤)
   - [6.1 参照 VM（DSN-33-42）との連携によるフロントエンド／バックエンド分離検証](#61-参照-vmdsn-33-42との連携によるフロントエンドバックエンド分離検証)
   - [6.2 Pass 160 Portable C バックエンドのセマンティクス同期 ＆ 差分ファジング (Issue #831)](#62-pass-160-portable-c-バックエンドのセマンティクス同期--差分ファジング-issue-831)
   - [6.3 出力の決定論性検証](#63-出力の決定論性検証)
+  - [6.4 4 系統クロスバックエンド差動オラクル ＆ CI ゲート統合（Phase B4）](#64-4-系統クロスバックエンド差動オラクル--ci-ゲート統合phase-b4)
 - [7. バックエンド関連 Issue トレーサビリティマトリクス](#7-バックエンド関連-issue-トレーサビリティマトリクス)
 
 ---
@@ -340,6 +344,51 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 6. **Scheme コード生成不変性ガード**:
    - すべての C11 / CPython 拡張は `c-tu` モードまたは C 専用の LIR オペコードへ厳格に隔離し、`make check_scheme_no_diff`（0 diff）および 3-Stage ブートストラップ不動点一致（`stage2 == stage3`）を必須ゲートとして強制する。
 
+### 5.5 共通バックエンド基盤 ＆ AArch64 / Portable C バックエンド成熟化アーキテクチャ（Phase B0〜B4）
+
+#### 5.5.1 現行バックエンド成熟度ギャップ（実測ベースライン）
+
+| 観点 | x86-64 | AArch64 | Portable C |
+| :--- | :---: | :---: | :---: |
+| **ファイル構成** | 13 ファイルに責務分割（isel / layout / emit / stubs / gc / peephole 4 本 / asm） | ほぼ単一モノリス（[150_backend_aarch64.scm](../../src/backends/aarch64/150_backend_aarch64.scm): 2,249 行） | 単一モノリス（[160_backend_c.scm](../../src/backends/c/160_backend_c.scm): 3,705 行） |
+| **LIR オペコード網羅**（`lir_lang.scm` 127 命令） | **121/127**（残り 6 件は上流降格済み抽象/managed） | **106/127**（実欠落 11 件: `%c-atomic-*` 5 種, `%c-alloca`, `%inline-asm`, `%bitcast-f64↔i64`, `%push`/`%pop`） | **117/127**（メタ句・テーブル系が未対応） |
+| **構造化 IR + Peephole** | `L_asm_x86` + 4 パス peephole（`143*`） | `L_asm_aarch64` は [backend_lang.scm](../../src/backends/common/backend_lang.scm) に定義済みだが **未使用** | 文字列直出力（C 最適化はホスト CC 委譲） |
+| **C99 メタ句（`weak-fns`/`weak-data`/`aliases`/`top-asm`）** | 完全対応（119 箇所） | **未対応（0 箇所）** | **未対応（0 箇所）** |
+| **`-fPIC` / `switch` ジャンプテーブル** | 完全対応 | **未対応** | ホスト CC 任せ（`switch` 未最適化） |
+| **CI 継続検証（`.github/workflows/ci.yml`）** | ブートストラップ・全 C99/R7RS | **未実行（0 件）** | `make test_c` のみ（`#1271` 由来 `remainder` 未定義で破損中） |
+
+#### 5.5.2 共通化すべき基盤（`src/backends/common/`）と非対象境界
+
+- **共通化対象（ROI 高）**:
+  1. **共通プログラム走査・コンテキストドライバ（`src/backends/common/backend_driver.scm`）**: [lir_semantics.scm](../../src/lir/lir_semantics.scm) SSOT アクセサ上で `strings`/`data`/`stackmaps`/`weak-fns`/`weak-data`/`aliases`/`top-asm` 抽出、ブロックパラメータ事前スキャン、関数単位 `c-tu`/`gc-mode` 例外安全切替（`#1269` の `with-fn-*` 群）を統合する。
+  2. **並列コピー（SSA ブロック引数 φ 解消）の統一**: `emit-arm-parallel-copy` / `emit-c-parallel-copy` の独自実装を撤廃し、[lir_parallel_move.scm](../../src/lir/lir_parallel_move.scm) へ 1 本化（各バックエンドは `(emit-move dst src)` コールバックのみ提供）。
+  3. **静的データ直列化 ＆ スタブカタログ（`src/backends/common/data_and_stubs.scm`）**: `(data ...)` チャンク正規化および `__proteus_slow_*` トランポリン定義表を SSOT テーブル化する。
+  4. **LIR オペコード網羅契約テスト（Backend Conformance Matrix）**: `lir_lang.scm` / `lir_semantics.scm` を SSOT として、明示的非対応リスト以外の未実装命令を Fail-Closed で検出する（[Issue #1272](../issues/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md)）。
+- **非対象（ターゲット固有に保持する領域）**:
+  - 命令選択本体・レジスタ/アドレッシング制約（x86 2 オペランド・SIB・RIP 相対 vs AArch64 3 オペランド・12bit 即値・ADRP/LO12・16B SP アライン vs C 仮想レジスタ構造体）。
+  - ターゲット固有 Peephole 規則（x86 `lea`/32bit ゼロ拡張 vs AArch64 `ldp`/`stp` ペア化・`cbz`/`cbnz` 融合・`madd`/`msub`）。
+
+#### 5.5.3 Portable C バックエンド構造化（Phase B2）
+
+- [160_backend_c.scm](../../src/backends/c/160_backend_c.scm) を責務別に 4 分割する：`160a_c_runtime_header.scm`（型・マクロ・GC/IO ランタイム C コード群）、`160b_c_isel.scm`（LIR 命令 → C 文変換、`%inline-asm` 変換含む）、`160c_c_export.scm`（C ライブラリ輸出 `.h` 生成）、`160_backend_c.scm`（オーケストレータ）。
+- C99 メタ句（`weak-fns`/`weak-data` → `__attribute__((weak))`、`aliases` → `__attribute__((alias(...)))`、`top-asm` → `__asm__`）出力を対応させ、Wasm-via-C 専用の例外巻き戻しコードを隔離整理する。
+- 生成 C コードの未定義動作（符号付きオーバーフロー・厳密エイリアシング違反）を GCC/Clang `-fsanitize=undefined` 付き差動検証で継続監査する。
+
+#### 5.5.4 AArch64 バックエンド構造化 ＆ C99 パリティ（Phase B3）
+
+- [150_backend_aarch64.scm](../../src/backends/aarch64/150_backend_aarch64.scm) を既存の `L_asm_aarch64` IR を通す 3 段階構造へ分割する：`150a_aarch64_isel.scm`（LIR → `L_asm_aarch64`）、`150b_aarch64_emit.scm`（`L_asm_aarch64` → GAS テキスト）、`150c_aarch64_runtime_stubs.scm`、`153_backend_aarch64_peephole.scm`（冗長 `mov` 除去・`ldp`/`stp` ペア化・`cbz`/`cbnz` 融合）。
+- 欠落 11 命令（`%bitcast-f64-to-i64`/`%bitcast-i64-to-f64` → `fmov`、`%c-atomic-*` → `ldar`/`stlr` + `ldaxr`/`stlxr` ループ、`%c-alloca` → 16B アライン `sub sp`、`%inline-asm`、`%push`/`%pop`）、C99 メタ句（`.weak`/`.set`）、PC 相対 `.rodata` `switch` ジャンプテーブルを補完し、[154a_aarch64_assembler.scm](../../src/backends/aarch64/154a_aarch64_assembler.scm) へ対応エンコーダを同期追加する。
+
+#### 5.5.5 Phase B0〜B4 ロードマップ
+
+| Phase | Issue | 主な内容 | 完了条件（Exit Criteria） |
+| :---: | :---: | :--- | :--- |
+| **B0** | [#1272](../issues/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | `make test_c` の `remainder` 破損修正 + Fail-Closed LIR オペコード網羅契約テスト | `make test_c` 100% PASS・網羅契約ゲート PASS |
+| **B1** | [#1273](../issues/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | `backend_driver.scm`・`lir_parallel_move.scm` 統一・`data_and_stubs.scm` 抽出 | `check_scheme_no_diff` 0 差分・`./bootstrap.sh` `stage2 == stage3`・Wasm 予算維持 |
+| **B2** | [#1274](../issues/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | `160_backend_c.scm` 4 分割 + C99 メタ句 + Wasm-via-C 隔離 + UBSan 差動検証 | C99/R7RS 出力一致・UBSan 指摘 0 件 |
+| **B3** | [#1275](../issues/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | `L_asm_aarch64` 3 段階化・欠落 11 命令・メタ句・`switch` テーブル・Peephole・アセンブラ同期 | `L_asm_aarch64?` 検証・`test_aarch64` / `test_aarch64_elf_e2e` PASS |
+| **B4** | [#1276](../issues/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | 4 系統差動オラクル（`<lir-vm>` / x86-64 / C+UBSan / `qemu-aarch64`）＆ CI 常設化 | 4 系統 100% 一致・`.github/workflows/ci.yml` 常設 PASS |
+
 ---
 
 ## 6. バックエンド差分検証 ＆ 決定論性基盤
@@ -357,6 +406,10 @@ LIR 命令セットを直接解釈実行する純粋 Scheme 製 LIR 参照仮想
 ### 6.3 出力の決定論性検証
 
 同一の LIR モジュールから Pass 140 / 144a / 144 が生成する ELF64 オブジェクトファイルおよびバイナリは、タイムスタンプやメモリ番地の非決定性に依存せず、SHA-256 ハッシュレベルで 100% 再現可能（Deterministic）であることを保証する。
+
+### 6.4 4 系統クロスバックエンド差動オラクル ＆ CI ゲート統合（Phase B4）
+
+Phase B4（[Issue #1276](../issues/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md)）では、同一の Scheme・C99・混在 Polyglot LIR コーパスを **LIR 参照 VM（`<lir-vm>`, [[DSN-33-42]](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)）・x86-64 ELF64・Portable C（GCC/Clang + `-fsanitize=undefined`）・AArch64（`qemu-aarch64`）** の 4 系統で一括実行し、stdout と終了コードの一致を検証する。本ハーネスと AArch64 単体/ELF E2E スイートを `.github/workflows/ci.yml` の必須ジョブへ統合し、バックエンド間の継続的パリティを担保する。
 
 ---
 
@@ -384,3 +437,9 @@ LIR 命令セットを直接解釈実行する純粋 Scheme 製 LIR 参照仮想
 | **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §5.4, §6.2 | Open (New) |
 | **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Open (New) |
 | **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §5.2, §5.4, §6.2 | Open (New) |
+| **#1269** | [Polyglot Interop Phase F0-b: LIR・バックエンドの `c99?`/`c-tu` 関数単位ディスパッチ化](../issues/closed/1000-1499/1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md) | §5.5 | Closed |
+| **#1272** | [Backend Phase B0: `make test_c` `remainder` 破損修正 ＆ LIR オペコード網羅契約ゲート](../issues/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | §5.5, §6.2 | Open (New) |
+| **#1273** | [Backend Phase B1: `src/backends/common/` 共通ドライバ・並列コピー・データ／スタブ SSOT 抽出](../issues/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | §5.5 | Open (New) |
+| **#1274** | [Backend Phase B2: Portable C バックエンド 4 分割・C99 メタ句対応 ＆ UBSan 差動検証強化](../issues/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | §5.5, §6.2 | Open (New) |
+| **#1275** | [Backend Phase B3: AArch64 `L_asm_aarch64` 構造化・欠落 C99 命令補完 ＆ Peephole 導入](../issues/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | §5.5 | Open (New) |
+| **#1276** | [Backend Phase B4: 4 系統クロスバックエンド差動オラクル ＆ CI 常設化](../issues/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | §5.5, §6.4 | Open (New) |

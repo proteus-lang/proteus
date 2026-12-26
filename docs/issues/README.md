@@ -10,6 +10,12 @@
 | **1262** | CPython 3.13 コンパイル対応（標準 GIL ビルド・`mimalloc` 内蔵アロケータ・実験的 Free-Threaded `--disable-gil` ビルド） | Feature | New | [1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md](1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) |
 | **1263** | CPython 3.14 コンパイル対応（公式 Free-Threaded PEP 779・C11 公開ヘッダ・Tail-Calling インタプリタ `musttail` 評価） | Feature | New | [1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md](1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) |
 | **1264** | CPython 3.15 コンパイル対応（Free-Threaded `mimalloc` Raw 必須化・`abi3t` 安定 ABI・実験的トレース JIT ビルド検証） | Feature | New | [1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md](1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md) |
+| **1272** | Backend Phase B0: `make test_c` の `remainder` 未定義破損修正 ＆ LIR オペコード網羅契約ゲート導入 | Bug | New | [1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md](1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) |
+| **1273** | Backend Phase B1: `src/backends/common/` への共通ドライバ・並列コピー・静的データ／スタブ SSOT 抽出 | Feature | New | [1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md](1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) |
+| **1274** | Backend Phase B2: Portable C バックエンド 4 分割・C99 メタ句対応 ＆ UBSan 差動検証強化 | Feature | New | [1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md](1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) |
+| **1275** | Backend Phase B3: AArch64 バックエンドの `L_asm_aarch64` 構造化・欠落 C99 命令補完 ＆ Peephole 導入 | Feature | New | [1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md](1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) |
+| **1276** | Backend Phase B4: 4 系統クロスバックエンド差動オラクル（LIR VM / x86-64 / C / AArch64）＆ CI 常設化 | Feature | New | [1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md](1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) |
+| **1277** | Playground の Scheme 括弧バランス判定・構文ハイライトが R7RS パイプ記号 `\|...\|`・`#\|...\|#` ブロックコメント・文字リテラルを誤認識する不具合 | Bug | New | [1277-fix-playground-scheme-paren-checker-pipe-symbol-and-block-comment.md](1277-fix-playground-scheme-paren-checker-pipe-symbol-and-block-comment.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
