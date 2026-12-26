@@ -879,7 +879,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
       });
     }
   }
-  assert.equal(snippets.length, 35, `expected 35 snippets, got ${snippets.length}`);
+  assert.equal(snippets.length, 36, `expected 36 snippets, got ${snippets.length}`);
 
   const netMod = await load("site/playground-assets/proteus-net-vm.wasm");
   let runChecked = 0;
@@ -1017,7 +1017,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
       cgPass += 1;
     }
   }
-  console.log(`  [PASS] #1247 full matrix: ${runChecked}/34 runs, ${compPass}/22 live compiles, ${cgPass}/15 C99 codegen previews, UI guards`);
+  console.log(`  [PASS] #1247 full matrix: ${runChecked}/35 runs, ${compPass}/23 live compiles, ${cgPass}/15 C99 codegen previews, UI guards`);
 }
 
 // 10. Issue #1248: [hidden] overrides, compact #pg-input-net grid & srcdoc Live Preview guards

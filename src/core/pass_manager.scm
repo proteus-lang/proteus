@@ -2216,7 +2216,13 @@
       (lambda (forms) (rewrite-top-level forms)) #f 'L_src 'L_src '(pass-020-macro-expander) #t))
   (register-pass!
     (make-pass-descriptor 'pass-030-desugar "Core Desugar All" 'frontend 0
-      (lambda (forms) (desugar-all forms)) 'desugar 'L_src 'L_core '(pass-025-top-level) #t))
+      (lambda (forms)
+        (let ((out (desugar-all forms)))
+          (let ((hook (car *wasm-cps-post-desugar-hook*)))
+            (if (and (memq (current-target-arch) '(wasm wasm-js wat)) hook)
+                (hook out)
+                out))))
+      'desugar 'L_src 'L_core '(pass-025-top-level) #t))
   (register-pass!
     (make-pass-descriptor 'pass-035-scope-resolve "Lexical Scope Resolution and Alpha-Conversion" 'frontend 0
       (lambda (forms) (scope-resolve-all forms)) #f 'L_core 'L_core '(pass-030-desugar) #t))

@@ -195,17 +195,18 @@ for (const [label, expr, expected] of compProbes) {
   console.log(`  [PASS] ${label} => ${res.stdout}`);
 }
 const msInner = "(let ((k #f) (n 0)) (let ((r (call/cc (lambda (c) (set! k c) 1)))) (set! n (+ n 1)) (if (< n 2) (k 2) r)))";
-const msMsg = "Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode";
-const msG = await compileAndRun(`(guard (e (else (display (error-object-message e)) 99)) ${msInner})`, { useMain: true });
-assert.equal(msG.trapped, false, `guarded multi-shot call/cc trapped`);
-assert.equal(msG.rc, 99, `guarded multi-shot expected rc=99, got ${msG.rc}`);
-assert.ok(msG.stdout.includes(msMsg), `unexpected guarded multi-shot stdout: ${msG.stdout}`);
-console.log(`  [PASS] multi-shot call/cc guarded clean R7RS error (rc=${msG.rc})`);
+const msRes = await compileAndRun(`(display ${msInner}) 0`, { useMain: true });
+assert.equal(msRes.trapped, false, `multi-shot call/cc trapped: ${msRes.stderr}`);
+assert.equal(msRes.rc, 0, `multi-shot expected rc=0, got ${msRes.rc}: ${msRes.stderr}`);
+assert.equal(msRes.stdout, "2", `multi-shot expected "2", got ${JSON.stringify(msRes.stdout)}`);
+console.log(`  [PASS] multi-shot call/cc reentrant => ${msRes.stdout} (rc=0, 0 traps)`);
 
-const msB = await compileAndRun(`(display ${msInner})`, { useMain: true });
-assert.ok(msB.trapped || msB.rc !== 0, `bare multi-shot call/cc must not succeed with rc=0`);
-assert.ok(msB.stderr.includes(msMsg), `unexpected bare multi-shot stderr: ${msB.stderr}`);
-console.log(`  [PASS] multi-shot call/cc bare diagnostic on stderr`);
+const dwRe = "(define log '()) (define saved #f) (define flag #t) (let ((v (dynamic-wind (lambda () (set! log (cons 'in log))) (lambda () (call/cc (lambda (k) (set! saved k) 'first))) (lambda () (set! log (cons 'out log)))))) (set! log (cons v log))) (when flag (set! flag #f) (saved 'second)) (display (reverse log)) 0";
+const dwRes = await compileAndRun(dwRe, { useMain: true });
+assert.equal(dwRes.trapped, false, `dynamic-wind reentrant trapped: ${dwRes.stderr}`);
+assert.equal(dwRes.rc, 0, `dynamic-wind reentrant expected rc=0, got ${dwRes.rc}: ${dwRes.stderr}`);
+assert.equal(dwRes.stdout, "(in out first in out second)", `dynamic-wind reentrant mismatch: ${JSON.stringify(dwRes.stdout)}`);
+console.log(`  [PASS] multi-shot call/cc + dynamic-wind => ${dwRes.stdout}`);
 
 console.log("=== [3/3] Bundled Playground R7RS sample assets (Issue #1267) ===");
 const aotSamplePath = "site/playground-assets/r7rs_aot_sample.scm";

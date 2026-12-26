@@ -205,6 +205,7 @@ BACKEND_WASM_PASSES = src/backends/common/export_abi.scm \
                       src/backends/wasm/170b_wasm_isel.scm \
                       src/backends/wasm/170_backend_wasm.scm \
                       src/backends/wasm/170c_wasm_wat.scm \
+                      src/backends/wasm/170e_wasm_cps.scm \
                       src/backends/wasm/170d_wasm_pipeline.scm
 
 BACKEND_MULTI_TOOLS_PASSES = src/backends/aarch64/150_backend_aarch64.scm \

@@ -374,6 +374,8 @@
 (define (wasm-per-global-inits?) (car *wasm-per-global-inits*))
 (define (set-wasm-per-global-inits! val) (set-car! *wasm-per-global-inits* (if val #t #f)))
 
+(define *wasm-cps-post-desugar-hook* (cons #f '()))
+
 (define *wasm-ginit-table* (cons '() '()))
 (define (wasm-ginit-table) (reverse (car *wasm-ginit-table*)))
 (define (reset-wasm-ginit-table!) (set-car! *wasm-ginit-table* '()))

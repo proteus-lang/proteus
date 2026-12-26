@@ -204,7 +204,7 @@ if (fs.existsSync(vmWasmPath)) {
       : vm.runInNewContext(`(${mm[2]})`, Object.create(null));
     snippets.push([id, Array.isArray(src) ? src.join("\n") : src]);
   }
-  assert.equal(snippets.length, 10, `expected 10 non-infinite Scheme snippets, found ${snippets.length}`);
+  assert.equal(snippets.length, 11, `expected 11 non-infinite Scheme snippets, found ${snippets.length}`);
 
   function formatVal(rawVal, inst, host) {
     const v = BigInt(rawVal);
@@ -285,7 +285,7 @@ console.log("=== [9/9] Issues #1223, #1231, #1232, #1233 Wasm32 codegen regressi
   }
 }
 
-console.log("=== [10/10] Issue #1245 escape call/cc, dynamic-wind, multi-shot error, raise-continuable & stdlib ===");
+console.log("=== [10/10] Issue #1245 / #1265 escape & reentrant multi-shot call/cc, dynamic-wind, raise-continuable & stdlib ===");
 {
   const passCases = [
     ["escape call/cc", "(call/cc (lambda (k) (+ 1 (k 41))))", "41"],
@@ -316,42 +316,92 @@ console.log("=== [10/10] Issue #1245 escape call/cc, dynamic-wind, multi-shot er
     console.log(`  [PASS] ${label} (${cp.wasmBytes.byteLength} B, ${cr.ms} ms, result=${got})`);
   }
 
-  // Multi-shot reentrant call/cc:
-  // (a) Guarded: raises clean R7RS error-object with zero trap
+  // Multi-shot reentrant call/cc (#1265: opt-in CPS + O(1)-stack trampoline)
+  // (a) Basic multi-shot re-entry
   const msInner = "(let ((k #f) (n 0)) (let ((r (call/cc (lambda (c) (set! k c) 1)))) (set! n (+ n 1)) (if (< n 2) (k 2) r)))";
-  const msGuarded = `(guard (e (else (display (error-object-message e)) 99)) ${msInner})`;
-  const crG = await runCompiler(`#!mode=scheme\n${msGuarded}`);
-  assert.equal(crG.rc, 0, `guarded multi-shot compile failed: ${crG.stdout} ${crG.stderr}`);
-  const cpG = parseOk(crG.stdout);
-  const cmG = await WebAssembly.compile(cpG.wasmBytes);
-  const chG = createProteusHost({ maxOutputBytes: 256 * 1024 });
-  const cinstG = await WebAssembly.instantiate(cmG, chG.imports);
-  chG.setMemory(cinstG.exports.memory);
-  const rcG = Number(cinstG.exports.proteus_main());
-  assert.equal(rcG, 99, `guarded multi-shot expected rc=99, got rc=${rcG} out=${chG.getStdout()} err=${chG.getStderr()}`);
-  assert.ok(chG.getStdout().includes("Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode"),
-            `unexpected guarded multi-shot stdout: ${chG.getStdout()}`);
-  console.log(`  [PASS] multi-shot call/cc guarded clean R7RS error (rc=${rcG}, 0 trap)`);
+  const crMS = await runCompiler(`#!mode=scheme\n(display ${msInner}) 0`);
+  assert.equal(crMS.rc, 0, `multi-shot compile failed: ${crMS.stdout} ${crMS.stderr}`);
+  const cpMS = parseOk(crMS.stdout);
+  const cmMS = await WebAssembly.compile(cpMS.wasmBytes);
+  const chMS = createProteusHost({ maxOutputBytes: 256 * 1024 });
+  const cinstMS = await WebAssembly.instantiate(cmMS, chMS.imports);
+  chMS.setMemory(cinstMS.exports.memory);
+  const rcMS = Number(cinstMS.exports.proteus_main());
+  assert.equal(rcMS, 0, `multi-shot expected rc=0, got rc=${rcMS} out=${chMS.getStdout()} err=${chMS.getStderr()}`);
+  assert.equal(chMS.getStdout(), "2", `multi-shot expected "2", got ${JSON.stringify(chMS.getStdout())}`);
+  console.log(`  [PASS] #1265 multi-shot call/cc basic (${cpMS.wasmBytes.byteLength} B, result=2)`);
 
-  // (b) Bare unguarded: emits clear diagnostic to stderr before terminating
-  const crB = await runCompiler(`#!mode=scheme\n(display ${msInner})`);
-  assert.equal(crB.rc, 0, `bare multi-shot compile failed: ${crB.stdout} ${crB.stderr}`);
-  const cpB = parseOk(crB.stdout);
-  const cmB = await WebAssembly.compile(cpB.wasmBytes);
-  const chB = createProteusHost({ maxOutputBytes: 256 * 1024 });
-  const cinstB = await WebAssembly.instantiate(cmB, chB.imports);
-  chB.setMemory(cinstB.exports.memory);
-  let bareTrapped = false;
-  let rcB = 0;
-  try {
-    rcB = Number(cinstB.exports.proteus_main());
-  } catch (e) {
-    bareTrapped = true;
-  }
-  assert.ok(bareTrapped || rcB !== 0, `bare multi-shot call/cc must not succeed with rc=0`);
-  assert.ok(chB.getStderr().includes("Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode"),
-            `unexpected bare multi-shot stderr: ${JSON.stringify(chB.getStderr())}`);
-  console.log(`  [PASS] multi-shot call/cc bare diagnostic on stderr (${JSON.stringify(chB.getStderr().trim())})`);
+  // (b) dynamic-wind unwind + rewind trace on re-entering saved continuation
+  const dwReentrant = [
+    "(define log (quote ()))",
+    "(define (push-ev x) (set! log (cons x log)))",
+    "(define saved #f)",
+    "(define flag #t)",
+    "(let ((v (dynamic-wind",
+    "           (lambda () (push-ev (quote in)))",
+    "           (lambda () (call/cc (lambda (k) (set! saved k) (quote first))))",
+    "           (lambda () (push-ev (quote out))))))",
+    "  (push-ev v))",
+    "(when flag (set! flag #f) (saved (quote second)))",
+    "(display (reverse log))",
+  ].join("\n");
+  const crDW = await runCompiler(`#!mode=scheme\n${dwReentrant}\n0`);
+  assert.equal(crDW.rc, 0, `dw reentrant compile failed: ${crDW.stdout} ${crDW.stderr}`);
+  const cpDW = parseOk(crDW.stdout);
+  const cmDW = await WebAssembly.compile(cpDW.wasmBytes);
+  const chDW = createProteusHost({ maxOutputBytes: 256 * 1024 });
+  const cinstDW = await WebAssembly.instantiate(cmDW, chDW.imports);
+  chDW.setMemory(cinstDW.exports.memory);
+  const rcDW = Number(cinstDW.exports.proteus_main());
+  assert.equal(rcDW, 0, `dw reentrant expected rc=0, got rc=${rcDW} err=${chDW.getStderr()}`);
+  assert.equal(chDW.getStdout(), "(in out first in out second)", `dw reentrant mismatch: ${JSON.stringify(chDW.getStdout())}`);
+  console.log(`  [PASS] #1265 dynamic-wind reentrant unwind/rewind (${chDW.getStdout()})`);
+
+  // (c) Multi-value reentrant call/cc + guard/raise/raise-continuable + map/apply/case-lambda
+  const cpsCombo = [
+    "(define mk #f)",
+    "(define mflag #t)",
+    "(define mlog (quote ()))",
+    "(let-values (((a b) (call/cc (lambda (k) (set! mk k) (values 10 20)))))",
+    "  (set! mlog (cons (+ a b) mlog)))",
+    "(when mflag (set! mflag #f) (mk 30 40))",
+    "(define exc-res (guard (e (else (error-object-message e))) (apply + 3)))",
+    "(define rc-res (with-exception-handler (lambda (e) (+ e 1)) (lambda () (+ 10 (raise-continuable 31)))))",
+    "(define cl (case-lambda ((x) (* x 2)) ((x y) (+ x y))))",
+    "(define map-res (map (lambda (x) (call/cc (lambda (k) (k (cl x))))) (quote (1 2 3))))",
+    "(display (list (reverse mlog) (string? exc-res) rc-res map-res))",
+  ].join("\n");
+  const crCombo = await runCompiler(`#!mode=scheme\n${cpsCombo}\n0`);
+  assert.equal(crCombo.rc, 0, `cps combo compile failed: ${crCombo.stdout} ${crCombo.stderr}`);
+  const cpCombo = parseOk(crCombo.stdout);
+  const cmCombo = await WebAssembly.compile(cpCombo.wasmBytes);
+  const chCombo = createProteusHost({ maxOutputBytes: 256 * 1024 });
+  const cinstCombo = await WebAssembly.instantiate(cmCombo, chCombo.imports);
+  chCombo.setMemory(cinstCombo.exports.memory);
+  const rcCombo = Number(cinstCombo.exports.proteus_main());
+  assert.equal(rcCombo, 0, `cps combo expected rc=0, got rc=${rcCombo} out=${chCombo.getStdout()} err=${chCombo.getStderr()}`);
+  assert.equal(chCombo.getStdout(), "((30 70) #t 42 (2 4 6))", `cps combo mismatch: ${JSON.stringify(chCombo.getStdout())}`);
+  console.log(`  [PASS] #1265 CPS combo (mv + guard + raise-continuable + case-lambda + map)`);
+
+  // (d) CWE-400 O(1)-stack trampoline stress test: 3,000 reentrant bounces
+  const cpsStress = [
+    "(define sk #f)",
+    "(define sn 0)",
+    "(let ((v (call/cc (lambda (k) (set! sk k) 0))))",
+    "  (set! sn (+ sn 1))",
+    "  (if (< sn 3000) (sk sn) (display v)))",
+  ].join("\n");
+  const crStress = await runCompiler(`#!mode=scheme\n${cpsStress}\n0`);
+  assert.equal(crStress.rc, 0, `cps stress compile failed: ${crStress.stdout} ${crStress.stderr}`);
+  const cpStress = parseOk(crStress.stdout);
+  const cmStress = await WebAssembly.compile(cpStress.wasmBytes);
+  const chStress = createProteusHost({ maxOutputBytes: 256 * 1024 });
+  const cinstStress = await WebAssembly.instantiate(cmStress, chStress.imports);
+  chStress.setMemory(cinstStress.exports.memory);
+  const rcStress = Number(cinstStress.exports.proteus_main());
+  assert.equal(rcStress, 0, `cps stress expected rc=0, got rc=${rcStress} err=${chStress.getStderr()}`);
+  assert.equal(chStress.getStdout(), "2999", `cps stress mismatch: ${JSON.stringify(chStress.getStdout())}`);
+  console.log(`  [PASS] #1265 CWE-400 trampoline 3000 bounces with O(1) stack (result=${chStress.getStdout()})`);
 
   // [11/11] #1255: (set! global ...) inside lambda must NOT emit unresolved proteus_gvar_set_excl
   const crSet = await runCompiler("#!mode=scheme\n(define x 1) ((lambda () (set! x 2))) (display x)");
@@ -365,6 +415,7 @@ console.log("=== [10/10] Issue #1245 escape call/cc, dynamic-wind, multi-shot er
   assert.equal(chSet.getStdout(), "2", `lambda set! expected "2", got ${JSON.stringify(chSet.getStdout())}`);
   console.log(`  [PASS] #1255 lambda set! global compiles & runs cleanly (${cpSet.wasmBytes.byteLength} B, out="2")`);
 
+  // Exact original Japanese user-reported sample (#1265: MUST run cleanly with rc=0 and 0 traps)
   const userSampleComp = [
     "(import (scheme base) (scheme write))",
     "(define (product-until-zero lst)",
@@ -373,40 +424,42 @@ console.log("=== [10/10] Issue #1245 escape call/cc, dynamic-wind, multi-shot er
     "     (let loop ((xs lst) (acc 1))",
     "       (cond",
     "         ((null? xs) acc)",
-    "         ((= (car xs) 0) (display \"  [ZERO]\") (newline) (exit 0))",
+    "         ((= (car xs) 0)",
+    "          (display \"  [0を検出！残りをスキップします]\")",
+    "          (newline)",
+    "          (exit 0))",
     "         (else (loop (cdr xs) (* acc (car xs)))))))))",
-    "(display (product-until-zero (quote (2 3 4)))) (newline)",
-    "(display (product-until-zero (quote (2 3 0 99)))) (newline)",
+    "(display \"=== 例1: 大域脱出 ===\\n\")",
+    "(display \"結果1 (2 3 4): \") (display (product-until-zero (quote (2 3 4)))) (newline)",
+    "(display \"結果2 (2 3 0 99): \") (display (product-until-zero (quote (2 3 0 99)))) (newline)",
+    "(newline)",
     "(define saved-cont #f)",
+    "(display \"=== 例2: 継続の保存と再利用 ===\\n\")",
     "(let ((result (+ 10 (call/cc (lambda (k) (set! saved-cont k) 5)))))",
-    "  (display result) (newline))",
+    "  (display \"計算結果 (+ 10 x): \") (display result) (newline))",
     "(when saved-cont",
+    "  (display \"保存した継続を 100 で呼び出します...\\n\")",
     "  (let ((k saved-cont))",
     "    (set! saved-cont #f)",
     "    (k 100)))",
   ].join("\n");
   const crUS = await runCompiler(`#!mode=scheme\n${userSampleComp}`);
-  assert.equal(crUS.rc, 0, `user sample compile failed (expected no proteus_gvar_set_excl): ${crUS.stdout} ${crUS.stderr}`);
+  assert.equal(crUS.rc, 0, `user sample compile failed: ${crUS.stdout} ${crUS.stderr}`);
   const cpUS = parseOk(crUS.stdout);
   const cmUS = await WebAssembly.compile(cpUS.wasmBytes);
   const chUS = createProteusHost({ maxOutputBytes: 256 * 1024 });
   const cinstUS = await WebAssembly.instantiate(cmUS, chUS.imports);
   chUS.setMemory(cinstUS.exports.memory);
-  let usTrapped = false;
-  let usRc = 0;
-  try {
-    usRc = Number(cinstUS.exports.proteus_main());
-  } catch (e) {
-    usTrapped = true;
-  }
+  const usRc = Number(cinstUS.exports.proteus_main());
   const usOut = chUS.getStdout();
   const usErr = chUS.getStderr();
-  assert.ok(usOut.includes("24\n") && usOut.includes("0\n") && usOut.includes("15"),
-            `user sample AOT expected 24, 0, 15 before re-entry, got: ${JSON.stringify(usOut)}`);
-  assert.ok(usTrapped || usRc !== 0, "user sample multi-shot re-entry must fail explicitly in Wasm32 AOT");
-  assert.ok(usErr.includes("Wasm32 AOT does not support reentrant (multi-shot) call/cc; run in Playground VM mode"),
-            `unexpected user sample AOT stderr: ${JSON.stringify(usErr)}`);
-  console.log(`  [PASS] #1255 user sample compiles cleanly & reports explicit multi-shot diagnostic (${cpUS.wasmBytes.byteLength} B)`);
+  assert.equal(usRc, 47, `user sample AOT expected tagged #f (47) after re-entry, got rc=${usRc} out=${JSON.stringify(usOut)} err=${JSON.stringify(usErr)}`);
+  assert.ok(
+    usOut.includes("24\n") && usOut.includes("0\n") && usOut.includes("15\n") && usOut.includes("110\n"),
+    `user sample AOT expected 24, 0, 15, 110, got: ${JSON.stringify(usOut)}`
+  );
+  assert.equal(usErr, "", `unexpected user sample AOT stderr: ${JSON.stringify(usErr)}`);
+  console.log(`  [PASS] #1265 original Japanese user sample runs cleanly in Wasm32 AOT (${cpUS.wasmBytes.byteLength} B, ret=#f(47), 0 traps)`);
 
   // [12/12] #1261: Fail-Closed AOT import allowlist (reject unbundled SRFIs cleanly, allow bundled & in-file define-library)
   for (const [libLabel, impSrc] of [

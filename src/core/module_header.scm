@@ -1192,4 +1192,11 @@
   wasm-pipeline-specialize-guest-source
   wasm-pipeline-compile-cogen-source)
 
+;; Opt-in Wasm32 CPS transformation for reentrant call/cc (Issue #1265)
+(%declare-extern-identifiers
+  *wasm-cps-post-desugar-hook*
+  wasm-cps-needed?
+  wasm-cps-transform-program
+  wasm-cps-transform-if-needed)
+
 
