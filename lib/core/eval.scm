@@ -263,7 +263,7 @@
 (define %eval-char-ci>?  (%eval-chain-cmp (lambda (a b) (char-ci>? a b))))
 (define %eval-char-ci>=? (%eval-chain-cmp (lambda (a b) (char-ci>=? a b))))
 
-(define %eval-string=?  (%eval-chain-cmp (lambda (a b) (string=? a b))))
+(define %eval-string=?  (%eval-chain-cmp (lambda (a b) (string=? (%utf8-resolve-str a) (%utf8-resolve-str b)))))
 (define %eval-string<?  (%eval-chain-cmp (lambda (a b) (string<? a b))))
 (define %eval-string<=? (%eval-chain-cmp (lambda (a b) (string<=? a b))))
 (define %eval-string>?  (%eval-chain-cmp (lambda (a b) (string>? a b))))
@@ -383,7 +383,7 @@
     ((eq? a b) #t)
     ((or (boolean? a) (boolean? b) (null? a) (null? b)) #f)
     ((and (%number? a) (%number? b)) (%eqv? a b))
-    ((and (string? a) (string? b)) (string=? a b))
+    ((and (string? a) (string? b)) (string=? (%utf8-resolve-str a) (%utf8-resolve-str b)))
     ((and (char? a) (char? b)) (char=? a b))
     ((and (vector? a) (vector? b))
      (let ((len-a (vector-length a))
@@ -909,7 +909,16 @@
 (define %eval-write-char
   (case-lambda
     ((c) (write-char c))
-    ((c p) (write-char c p))))
+    ((c p)
+     (let ((cp (char->integer c)))
+       (if (and (pair? p) (string-output-port? p) (>= cp 256))
+           (let loop ((bs (reverse (%utf8-push-cp cp '()))))
+             (if (null? bs)
+                 #t
+                 (begin
+                   (write-char (car bs) p)
+                   (loop (cdr bs)))))
+           (write-char c p))))))
 
 (define %eval-read-string
   (case-lambda
@@ -1172,7 +1181,7 @@
     (cons 'string %eval-string)
     (cons 'string-length (lambda (s) (%utf8-string-length s)))
     (cons 'string-ref (lambda (s i) (%utf8-string-ref s i)))
-    (cons 'string-set! (lambda (s i c) (%utf8-invalidate-ascii-cache! s) (string-set! s i c)))
+    (cons 'string-set! (lambda (s i c) (%utf8-string-set! s i c)))
     (cons 'string=? %eval-string=?)
     (cons 'string<? %eval-string<?)
     (cons 'string>? %eval-string>?)
@@ -3902,9 +3911,38 @@
                 (map (lambda (cl)
                        (let* ((ipat (car cl))
                               (itmpl (cadr cl))
+                              (ipat-tail (if (pair? ipat) (cdr ipat) ipat))
                               (ipvars (%eval-collect-pattern-vars
-                                       (if (pair? ipat) (cdr ipat) ipat)
+                                       ipat-tail
                                        inner-ell inner-lits '()))
+                              ;; Rename template-introduced inner pattern variables so outer
+                              ;; substituted symbols cannot be captured (Issue #1271, 4.3 Macros).
+                              (ipvar-ren
+                               (let mk-ren ((ps ipvars) (acc '()))
+                                 (if (null? ps)
+                                     acc
+                                     (let ((pv (car ps)))
+                                       (mk-ren (cdr ps)
+                                               (if (assq pv bindings)
+                                                   acc
+                                                   (cons (cons pv (%eval-hyg-gensym pv)) acc)))))))
+                              ;; Rename outer-substituted symbols that collide with template-
+                              ;; introduced inner literals (R7RS bound-identifier=? hygiene).
+                              (clause-bindings
+                               (let fix-lits ((bs bindings) (acc '()))
+                                 (if (null? bs)
+                                     (reverse acc)
+                                     (let ((b (car bs)))
+                                       (if (and (pair? b)
+                                                (not (eq? (car b) '%ellipsis))
+                                                (symbol? (cdr b))
+                                                (memq (cdr b) inner-lits)
+                                                (not (assq (cdr b) bindings))
+                                                (%eval-tmpl-uses-any-var? ipat-tail (list (car b))))
+                                           (fix-lits (cdr bs)
+                                                     (cons (cons (car b) (%eval-hyg-gensym (cdr b))) acc))
+                                           (fix-lits (cdr bs) (cons b acc)))))))
+                              (eff-bindings (append clause-bindings ipvar-ren))
                               (sub-ren (let flt ((rs rename-map) (acc '()))
                                          (if (null? rs) (reverse acc)
                                              (flt (cdr rs)
@@ -3915,8 +3953,8 @@
                                                   (if (and (pair? (car ls)) (memq (caar ls) ipvars))
                                                       acc
                                                       (cons (car ls) acc)))))))
-                         (list (%eval-syntax-rules-expand ipat bindings ell literals '() '() #t)
-                               (%eval-syntax-rules-expand itmpl bindings ell literals sub-ren sub-lex #f))))
+                         (list (%eval-syntax-rules-expand ipat eff-bindings ell literals '() '() #t)
+                               (%eval-syntax-rules-expand itmpl eff-bindings ell literals sub-ren sub-lex #f))))
                      spec-clauses)))
           (append spec-head expanded-clauses)))
        ;; Ellipsis repetition in template: (elem ell . rest)

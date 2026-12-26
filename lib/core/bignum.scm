@@ -823,3 +823,11 @@
                   (let* ((digit (bignum->fixnum r))
                          (c (%digit->char digit)))
                     (loop q (cons c chars))))))))))
+
+(define (bignum-expt-10 n)
+  (let loop ((b (fixnum->bignum 10)) (e n) (acc (bignum-one)))
+    (if (<= e 0)
+        acc
+        (loop (bignum-mul b b)
+              (quotient e 2)
+              (if (= (modulo e 2) 0) acc (bignum-mul acc b))))))

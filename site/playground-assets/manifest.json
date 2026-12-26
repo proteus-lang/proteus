@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "compiler": {
     "wasm": "playground-assets/proteus-compiler.wasm",
-    "wasmBytes": 9493060,
+    "wasmBytes": 9575177,
     "imports": [
       "env.proteus_host_write",
       "env.proteus_host_read",
@@ -35,7 +35,7 @@
       "wasm": "playground-assets/proteus-vm.wasm",
       "wat": "playground-assets/proteus-vm.wat",
       "lir": "playground-assets/proteus-vm.lir.txt",
-      "wasmBytes": 7757427,
+      "wasmBytes": 7800273,
       "watLines": 21,
       "imports": [
         "env.proteus_host_write",
@@ -147,15 +147,15 @@
   "r7rsSamples": {
     "aot": {
       "path": "playground-assets/r7rs_aot_sample.scm",
-      "bytes": 15070,
-      "sha256": "9c188662b52abf9c9101175631c3249719356697b6e9c534cac4c74d5cc2a0b3",
+      "bytes": 15338,
+      "sha256": "a809b84b5446001392a963f15de3a4d4f19a0b7d422bf03453f7a0b6fb537157",
       "sections": 7,
       "defaultFuel": 200000
     },
     "full": {
       "path": "playground-assets/r7rs_full_sample.scm",
-      "bytes": 68699,
-      "sha256": "1ac382ebee455127f92cb7884638d6acf6508c6f48d4f7d3f435912b181bbfb2",
+      "bytes": 68967,
+      "sha256": "56df406bb9b159509120917073b6745fe97a2594733ed9c42e94888aa524c4fb",
       "sections": 19,
       "defaultFuel": 2000000
     }

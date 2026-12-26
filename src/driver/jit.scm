@@ -1702,7 +1702,7 @@
                          (%tiered-uses-dynamic-macro? (cdar cs) glob-env))
                     (cloop (cdr cs)))))))
     ((memq (car x) '(lambda* define* define-syntax define-syntax-parameter let-syntax letrec-syntax syntax-parameterize splicing-let-syntax splicing-letrec-syntax alias syntax-rules
-                      delay delay-force rationalize call/cc call-with-current-continuation))
+                      delay delay-force rationalize))
      #t)
     ((and (symbol? (car x)) glob-env (%r7rs-env-find-macro glob-env (car x)))
      #t)

@@ -541,6 +541,9 @@
 (define (make-flonum-micros micros-or-sym)
   (vector 'proteus-flonum-tag micros-or-sym))
 
+(define (make-flonum-hp micros mant exp10)
+  (vector 'proteus-flonum-tag micros (cons mant exp10)))
+
 (define (make-flonum int-part micro-frac)
   (vector 'proteus-flonum-tag (+ (* int-part 1000000) micro-frac)))
 
@@ -572,13 +575,23 @@
     ((bignum? z) z)
     ((ratnum? z) z)
     ((flonum? z)
-     (let ((v (vector-ref z 1)))
-       (cond
-         ((eq? v 'neg-zero) 0)
-         ((or (fixnum? v) (bignum? v))
-          (make-rational v 1000000))
-         (else
-          (error "exact: cannot convert non-finite flonum to exact" z)))))
+     (if (= (vector-length z) 3)
+         (let* ((p (vector-ref z 2))
+                (m (car p))
+                (e (cdr p)))
+           (cond
+             ((= e 0) m)
+             ((> e 0)
+              (bignum-demote (bignum-mul (%ensure-bignum m) (bignum-expt-10 e))))
+             (else
+              (make-rational m (bignum-demote (bignum-expt-10 (- 0 e)))))))
+         (let ((v (vector-ref z 1)))
+           (cond
+             ((eq? v 'neg-zero) 0)
+             ((or (fixnum? v) (bignum? v))
+              (make-rational v 1000000))
+             (else
+              (error "exact: cannot convert non-finite flonum to exact" z))))))
     ((compnum? z)
      (let ((re (exact (vector-ref z 1)))
            (im (exact (vector-ref z 2))))

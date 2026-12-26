@@ -175,6 +175,10 @@
 
 (define (vm-wasm-main)
   (proteus-set-frozen-modules! #t)
+  ;; Read-only synthetic sandbox env & canonical root dirs (Issue #1271, CWE-200 / CWE-22)
+  (set-wasm-sandbox-env! (list (cons "PATH" "/usr/bin:/bin")
+                               (cons "HOME" "/sandbox")))
+  (set-wasm-sandbox-vfs-dirs! (list "." "/"))
   (let* ((raw (%vm-wasm-read-all-stdin))
          (hdr (%vm-wasm-parse-header raw))
          (fuel (car hdr))

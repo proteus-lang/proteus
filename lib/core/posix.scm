@@ -150,9 +150,22 @@
 (define (sys-lseek fd offset whence)
   (%to-fixnum (%raw-syscall (%to-raw *sys-lseek*) (%to-raw fd) (%to-raw offset) (%to-raw whence) 0 0 0)))
 
+;; Wasm32 read-only sandbox overrides (Issue #1271, CWE-200 / CWE-22)
+(define *wasm-sandbox-env* (cons #f '()))
+(define *wasm-sandbox-vfs-dirs* (cons #f '()))
+
+(define (set-wasm-sandbox-env! alist)
+  (set-car! *wasm-sandbox-env* alist))
+
+(define (set-wasm-sandbox-vfs-dirs! dirs)
+  (set-car! *wasm-sandbox-vfs-dirs* dirs))
+
 ;; R7RS §6.14 File management
 (define (file-exists? filename)
-  (= (sys-access filename 0) 0))
+  (let ((vfs-dirs (car *wasm-sandbox-vfs-dirs*)))
+    (if (and vfs-dirs (string? filename) (member filename vfs-dirs))
+        #t
+        (= (sys-access filename 0) 0))))
 
 (define (delete-file filename)
   (let ((ret (sys-unlink filename)))
@@ -471,7 +484,11 @@
 (define (get-environment-variable name)
   (if (not (string? name))
       #f
-      (let ((envp (sys-environ-ptr)))
+      (let ((sb-env (car *wasm-sandbox-env*)))
+        (if sb-env
+            (let ((hit (assoc name sb-env)))
+              (if hit (cdr hit) #f))
+            (let ((envp (sys-environ-ptr)))
         (if (= envp 0)
             #f
             (let ((klen (string-length name)))
@@ -503,7 +520,7 @@
                                               (copy-val (+ i 1)))
                                             val)))
                                     ;; Did not end with '=', e.g. "NAME_OTHER=val"
-                                    (scan-loop (+ idx 1))))))))))))))
+                                    (scan-loop (+ idx 1))))))))))))))))
 
 (define (%posix-reverse lst)
   (let loop ((rest lst) (res '()))
@@ -512,7 +529,10 @@
         res)))
 
 (define (get-environment-variables)
-  (let ((envp (sys-environ-ptr)))
+  (let ((sb-env (car *wasm-sandbox-env*)))
+    (if sb-env
+        sb-env
+        (let ((envp (sys-environ-ptr)))
     (if (= envp 0)
         '()
         (let scan-loop ((idx 0) (acc '()))
@@ -543,7 +563,7 @@
                                   (begin
                                     (string-set! val j (integer->char (%raw-load-u8 entry-ptr (+ (+ eq-pos 1) j))))
                                     (copy-val (+ j 1)))))
-                            (scan-loop (+ idx 1) (cons (cons key val) acc))))))))))))
+                            (scan-loop (+ idx 1) (cons (cons key val) acc))))))))))))))
 
 ;; Environment variable query fallback (Issue #621)
 (define (sys-getenv name)

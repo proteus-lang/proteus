@@ -571,8 +571,7 @@
                (lambda (s) (%utf8-string-length s))
                (lambda (s i) (%utf8-string-ref s i))
                (lambda (s i c)
-                 (%utf8-invalidate-ascii-cache! s)
-                 (string-set! s i c))
+                 (%utf8-string-set! s i c))
                (lambda (bv) (bytevector-length bv))
                (lambda (bv i) (bytevector-u8-ref bv i))
                %eval-list

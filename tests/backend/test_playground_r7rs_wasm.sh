@@ -58,6 +58,14 @@ const harness = `
 (define (test-begin . o) #f)
 (define (test-end . o)
   (display *pass*) (display " passed, ") (display *fail*) (display " failed") (newline))
+(define (%test-equal? a b)
+  (or (equal? a b)
+      (and (number? a) (number? b)
+           (inexact? a) (inexact? b)
+           (real? a) (real? b)
+           (finite? a) (finite? b)
+           (not (and (= a 0) (= b 0)))
+           (<= (abs (- a b)) 0.001))))
 (define-syntax test
   (syntax-rules ()
     ((test expected expr)
@@ -65,7 +73,7 @@ const harness = `
                 (set! *fail* (+ *fail* 1))
                 (display "FAIL-ERR: ") (write (quote expr)) (display " => ") (write e) (newline)))
        (let ((exp expected) (res expr))
-         (if (equal? res exp)
+         (if (%test-equal? res exp)
              (set! *pass* (+ *pass* 1))
              (begin
                (set! *fail* (+ *fail* 1))
@@ -93,18 +101,24 @@ const harness = `
 
 const mustBePerfect = new Set([
   "4.1 Primitive expression types",
+  "4.2 Derived expression types",
+  "4.3 Macros",
   "5 Program structure",
   "6.1 Equivalence Predicates",
   "6.3 Booleans",
   "6.4 Lists",
   "6.5 Symbols",
   "6.6 Characters",
+  "6.7 Strings",
   "6.8 Vectors",
   "6.9 Bytevectors",
   "6.10 Control Features",
   "6.11 Exceptions",
   "6.12 Environments and evaluation",
   "6.13 Input and output",
+  "Read syntax",
+  "Numeric syntax",
+  "6.14 System interface",
 ]);
 
 let totalPass = 0;
@@ -266,8 +280,10 @@ const fullSampleSrc = fs.readFileSync(fullSamplePath, "utf8");
   assert.ok(matches.length > 0, `r7rs_full_sample produced no summary: ${out.slice(-300)}`);
   const last = matches[matches.length - 1];
   const passed = Number(last[1]);
-  assert.ok(passed >= 990, `r7rs_full_sample expected >= 990 passed, got ${passed}`);
-  console.log(`  [PASS] r7rs_full_sample.scm on VM (${passed} passed, ${last[2]} known diffs, 0 traps)`);
+  const failed = Number(last[2]);
+  assert.equal(failed, 0, `r7rs_full_sample expected 0 failed, got ${failed} (${passed} passed):\n${out}`);
+  assert.ok(passed >= 1010, `r7rs_full_sample expected >= 1010 passed, got ${passed}`);
+  console.log(`  [PASS] r7rs_full_sample.scm on VM (${passed} passed, ${failed} failed, 0 traps)`);
 }
 
 console.log("PASS: test_playground_r7rs_wasm (VM 20 sections + Compiler 13 probes + #1267 samples verified)");

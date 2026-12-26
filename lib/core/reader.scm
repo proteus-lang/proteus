@@ -139,6 +139,80 @@
                     (bignum-demote uval))
                 (if neg? (- 0 uval) uval))))))
 
+(define (%strip-decimal-zeros mant exp10)
+  (let ((ten (fixnum->bignum 10)))
+    (let loop ((m (if (bignum? mant) (bignum-demote mant) mant)) (e exp10))
+      (if (or (and (fixnum? m) (= m 0))
+              (and (bignum? m) (bignum-zero? m)))
+          (cons 0 0)
+          (if (bignum? m)
+              (call-with-values
+                  (lambda () (bignum-div-rem m ten))
+                (lambda (q r)
+                  (if (= (bignum->fixnum r) 0)
+                      (loop (bignum-demote q) (+ e 1))
+                      (cons m e))))
+              (if (= (modulo m 10) 0)
+                  (loop (quotient m 10) (+ e 1))
+                  (cons m e)))))))
+
+(define (%decimal-digit-count m)
+  (let ((am (if (bignum? m) (bignum-abs m) (if (< m 0) (- 0 m) m)))
+        (ten (fixnum->bignum 10)))
+    (if (and (fixnum? am) (= am 0))
+        1
+        (let loop ((v am) (n 0))
+          (if (or (and (fixnum? v) (= v 0))
+                  (and (bignum? v) (bignum-zero? v)))
+              n
+              (if (bignum? v)
+                  (call-with-values
+                      (lambda () (bignum-div-rem v ten))
+                    (lambda (q r)
+                      (loop (bignum-demote q) (+ n 1))))
+                  (loop (quotient v 10) (+ n 1))))))))
+
+(define (%make-inexact-hp-or-rat neg? mant-abs exp10 exactness-pref)
+  (let* ((signed-m (if neg?
+                       (if (bignum? mant-abs)
+                           (bignum-demote (bignum-negate mant-abs))
+                           (- 0 mant-abs))
+                       (if (bignum? mant-abs)
+                           (bignum-demote mant-abs)
+                           mant-abs)))
+         (norm (%strip-decimal-zeros signed-m exp10))
+         (m (car norm))
+         (e (cdr norm))
+         (dlen (%decimal-digit-count m))
+         (sci-exp (+ (- dlen 1) e)))
+    (cond
+      ((eq? exactness-pref 'exact)
+       (cond
+         ((= e 0) m)
+         ((> e 0) (bignum-demote (bignum-mul (%ensure-bignum m) (bignum-expt-10 e))))
+         (else (make-rational m (bignum-demote (bignum-expt-10 (- 0 e)))))))
+      ((or (< e -6) (>= sci-exp 15))
+       (let* ((shift (+ e 6))
+              (micros (cond
+                        ((= shift 0) m)
+                        ((> shift 0)
+                         (bignum-demote (bignum-mul (%ensure-bignum m) (bignum-expt-10 shift))))
+                        (else
+                         (let ((den (bignum-demote (bignum-expt-10 (- 0 shift)))))
+                           (if (or (bignum? m) (bignum? den))
+                               (call-with-values
+                                   (lambda () (bignum-div-rem (%ensure-bignum m) (%ensure-bignum den)))
+                                 (lambda (q r) (bignum-demote q)))
+                               (round-quotient m den)))))))
+         (make-flonum-hp micros m e)))
+      (else
+       (let ((exact-rat
+              (cond
+                ((= e 0) m)
+                ((> e 0) (* m (%int-expt 10 e)))
+                (else (make-rational m (%int-expt 10 (- 0 e)))))))
+         (inexact exact-rat))))))
+
 (define (%parse-decimal-or-exp-range str start end)
   (if (>= start end)
       #f
@@ -157,65 +231,48 @@
               (if dot-idx
                   (let* ((ilen (- dot-idx mstart))
                          (flen (- mend (+ dot-idx 1)))
-                         (eff-flen (if (> flen 12) 12 flen))
                          (ipart (if (= ilen 0)
                                     0
                                     (%parse-uint-range str mstart dot-idx 10 *proteus-fixnum-max*)))
                          (fpart-all (if (= flen 0)
                                         0
-                                        (%parse-uint-range str (+ dot-idx 1) mend 10 *proteus-fixnum-max*)))
-                         (fpart (if (= eff-flen 0)
-                                    0
-                                    (%parse-uint-range str (+ dot-idx 1) (+ (+ dot-idx 1) eff-flen) 10 *proteus-fixnum-max*))))
+                                        (%parse-uint-range str (+ dot-idx 1) mend 10 *proteus-fixnum-max*))))
                     (if (or (and (= ilen 0) (= flen 0))
                             (not ipart)
-                            (not fpart-all)
-                            (not fpart))
+                            (not fpart-all))
                         #f
                         (cond
-                          ((and (= ipart 0) (= fpart-all 0))
-                           (cons (if neg? 'inexact-neg-zero 'inexact-real) 0))
+                          ((and (equal? ipart 0) (equal? fpart-all 0))
+                           (cons (if neg? 'inexact-neg-zero 'inexact-dec) (cons 0 0)))
                           ((> exp-val 308)
                            (cons 'inexact-inf (vector 'proteus-flonum-tag (if neg? 'neg-inf 'pos-inf))))
                           ((< exp-val -15)
-                           (cons (if neg? 'inexact-neg-zero 'inexact-real) 0))
-                          ((>= exp-val eff-flen)
-                           (let* ((fscale (%int-expt 10 eff-flen))
-                                  (mant (+ (* ipart fscale) fpart))
-                                  (mag (if (= exp-val eff-flen)
-                                           mant
-                                           (* mant (%int-expt 10 (- exp-val eff-flen)))))
-                                  (signed-val (if neg? (- 0 mag) mag)))
-                             (cons 'inexact-real signed-val)))
+                           (cons (if neg? 'inexact-neg-zero 'inexact-dec) (cons 0 0)))
                           (else
-                           (let* ((fscale (%int-expt 10 eff-flen))
-                                  (base-rat (make-rational (+ (* ipart fscale) fpart) fscale))
-                                  (scaled-rat
-                                   (cond
-                                     ((= exp-val 0) base-rat)
-                                     ((> exp-val 0) (rat* base-rat (%int-expt 10 exp-val)))
-                                     (else (rat/ base-rat (%int-expt 10 (- 0 exp-val))))))
-                                  (signed-rat (if neg? (rat- scaled-rat) scaled-rat)))
-                             (cons 'inexact-real signed-rat))))))
+                           (let* ((fscale (if (= flen 0)
+                                              1
+                                              (bignum-demote (bignum-expt-10 flen))))
+                                  (mant-abs (if (= flen 0)
+                                                ipart
+                                                (bignum-demote
+                                                 (bignum-add (bignum-mul (%ensure-bignum ipart) (%ensure-bignum fscale))
+                                                             (%ensure-bignum fpart-all))))))
+                             (cons (if neg? 'inexact-dec-neg 'inexact-dec)
+                                   (cons mant-abs (- exp-val flen))))))))
                   ;; No dot, must have exp-idx
                   (let ((ipart (%parse-uint-range str mstart mend 10 *proteus-fixnum-max*)))
                     (if (not ipart)
                         #f
                         (cond
-                          ((= ipart 0)
-                           (cons (if neg? 'inexact-neg-zero 'inexact-real) 0))
+                          ((equal? ipart 0)
+                           (cons (if neg? 'inexact-neg-zero 'inexact-dec) (cons 0 0)))
                           ((> exp-val 308)
                            (cons 'inexact-inf (vector 'proteus-flonum-tag (if neg? 'neg-inf 'pos-inf))))
                           ((< exp-val -15)
-                           (cons (if neg? 'inexact-neg-zero 'inexact-real) 0))
+                           (cons (if neg? 'inexact-neg-zero 'inexact-dec) (cons 0 0)))
                           (else
-                           (let* ((scaled-rat
-                                   (cond
-                                     ((= exp-val 0) ipart)
-                                     ((> exp-val 0) (* ipart (%int-expt 10 exp-val)))
-                                     (else (make-rational ipart (%int-expt 10 (- 0 exp-val))))))
-                                  (signed-rat (if neg? (rat- scaled-rat) scaled-rat)))
-                             (cons 'inexact-real signed-rat))))))))))))
+                           (cons (if neg? 'inexact-dec-neg 'inexact-dec)
+                                 (cons ipart exp-val))))))))))))
 
 (define (%parse-real-token str start end radix exactness-pref)
   (cond
@@ -251,10 +308,11 @@
                        ((eq? (car dec-res) 'inexact-neg-zero)
                         (if (eq? exactness-pref 'exact) 0 (make-flonum-micros 'neg-zero)))
                        (else
-                        (let ((exact-rat (cdr dec-res)))
-                          (if (eq? exactness-pref 'exact)
-                              exact-rat
-                              (inexact exact-rat)))))))
+                        (%make-inexact-hp-or-rat
+                         (eq? (car dec-res) 'inexact-dec-neg)
+                         (car (cdr dec-res))
+                         (cdr (cdr dec-res))
+                         exactness-pref)))))
                (let ((ival (%parse-signed-int-range str start end radix)))
                  (if (not ival)
                      #f
@@ -313,16 +371,7 @@
                                         (else
                                          (%parse-real-token str split-idx (- end 1) radix exactness-pref)))))
                              (if (and re im)
-                                 (let ((re2 (if (and (inexact? im) (exact? re) (not (eq? exactness-pref 'exact)))
-                                                (inexact re)
-                                                re))
-                                       (im2 (if (and (inexact? re)
-                                                     (exact? im)
-                                                     (not (and (fixnum? im) (= im 0)))
-                                                     (not (eq? exactness-pref 'exact)))
-                                                (inexact im)
-                                                im)))
-                                   (make-rectangular re2 im2))
+                                 (make-rectangular re im)
                                  #f))
                            ;; Pure imaginary with sign at start: +4i, -2.5i
                            (let ((c0 (string-ref str start)))
@@ -642,7 +691,7 @@
       ;; List or Empty list: ( ... )
       ((proteus-char=? c #\()
        (port-read-char p) ; consume '('
-       (let read-list ()
+       (let read-list ((has-elem? #f))
          (let ((c2 (proteus-skip-ws-port p)))
            (cond
              ((eof-object? c2)
@@ -653,40 +702,44 @@
              ((proteus-char=? c2 #\.)
               (port-read-char p) ; consume '.'
               (if (proteus-is-delimiter? (port-peek-char p))
-                  ;; Lone '.': dotted pair tail
-                  (let ((cdr-val (port-read-top-datum p)))
-                    (if (eof-object? cdr-val)
-                        (%proteus-read-error "read: unexpected EOF while reading dotted pair tail" (port-filename p))
-                        (let wait-close ()
-                          (let ((c3 (proteus-skip-ws-port p)))
-                            (cond
-                              ((eof-object? c3)
-                               (%proteus-read-error "read: unexpected EOF expecting ')' after dotted pair" (port-filename p)))
-                              ((proteus-char=? c3 #\))
-                               (port-read-char p) ; consume ')'
-                               cdr-val)
-                              ((proteus-char=? c3 #\#)
-                               (port-read-char p) ; consume '#'
-                               (let ((c4 (port-read-char p)))
-                                 (cond
-                                   ((proteus-char=? c4 #\|)
-                                    (proteus-skip-block-comment! p)
-                                    (wait-close))
-                                   ((proteus-char=? c4 #\;)
-                                    (port-read-top-datum p)
-                                    (wait-close))
-                                   (else
-                                    (%proteus-read-error "read: expected ')' after dotted pair value" (port-filename p))))))
-                              (else
-                               (%proteus-read-error "read: expected ')' after dotted pair value" (port-filename p))))))))
+                  ;; Lone '.': dotted pair tail (must follow at least one datum, R7RS §7.1.2)
+                  (if (not has-elem?)
+                      (%proteus-read-error "read: unexpected '.' at start of list" (port-filename p))
+                      (let ((cdr-val (port-read-top-datum p)))
+                        (if (eof-object? cdr-val)
+                            (%proteus-read-error "read: unexpected EOF while reading dotted pair tail" (port-filename p))
+                            (let wait-close ()
+                              (let ((c3 (proteus-skip-ws-port p)))
+                                (cond
+                                  ((eof-object? c3)
+                                   (%proteus-read-error "read: unexpected EOF expecting ')' after dotted pair" (port-filename p)))
+                                  ((proteus-char=? c3 #\))
+                                   (port-read-char p) ; consume ')'
+                                   cdr-val)
+                                  ((proteus-char=? c3 #\#)
+                                   (port-read-char p) ; consume '#'
+                                   (let ((c4 (port-read-char p)))
+                                     (cond
+                                       ((proteus-char=? c4 #\|)
+                                        (proteus-skip-block-comment! p)
+                                        (wait-close))
+                                       ((proteus-char=? c4 #\;)
+                                        (let ((sk (port-read-top-datum p)))
+                                          (if (eof-object? sk)
+                                              (%proteus-read-error "read: unexpected EOF after #; comment" (port-filename p))))
+                                        (wait-close))
+                                       (else
+                                        (%proteus-read-error "read: expected ')' after dotted pair value" (port-filename p))))))
+                                  (else
+                                   (%proteus-read-error "read: expected ')' after dotted pair value" (port-filename p)))))))))
                   ;; Token starting with '.' (e.g. the ellipsis '...')
                   (let ((elem (proteus-read-dot-symbol p)))
-                    (cons elem (read-list)))))
+                    (cons elem (read-list #t)))))
              (else
               (let ((elem (port-read-or-skip p)))
                 (if (eq? elem *proteus-reader-skip*)
-                    (read-list)
-                    (cons elem (read-list)))))))))
+                    (read-list has-elem?)
+                    (cons elem (read-list #t)))))))))
 
       ;; Quote: 'datum => (quote datum)
       ((proteus-char=? c #\')
@@ -768,7 +821,9 @@
             (proteus-skip-block-comment! p)
             *proteus-reader-skip*)
            ((proteus-char=? c2 #\;)
-            (port-read-top-datum p)
+            (let ((sk (port-read-top-datum p)))
+              (if (eof-object? sk)
+                  (%proteus-read-error "read: unexpected EOF after #; comment" (port-filename p))))
             *proteus-reader-skip*)
            ((proteus-char=? c2 #\!)
             (let read-dir ((acc '()))
@@ -951,6 +1006,8 @@
                           (port-read-char p)
                           (%proteus-read-error "read: unexpected delimiter" next)))
                     #f)
+                   ((and (= len 1) (proteus-char=? (car chars) #\.))
+                    (%proteus-read-error "read: unexpected '.'" (port-filename p)))
                    ;; Check if number
                    ((and (>= len 1)
                          (or (proteus-is-digit? (car chars))

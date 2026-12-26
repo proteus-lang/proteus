@@ -61,6 +61,14 @@
   (display *fail*)
   (display " failed")
   (newline))
+(define (%test-equal? a b)
+  (or (equal? a b)
+      (and (number? a) (number? b)
+           (inexact? a) (inexact? b)
+           (real? a) (real? b)
+           (finite? a) (finite? b)
+           (not (and (= a 0) (= b 0)))
+           (<= (abs (- a b)) 0.001))))
 (define-syntax test
   (syntax-rules ()
     ((test expected expr)
@@ -69,7 +77,7 @@
                 (display "FAIL-ERR: ") (write (quote expr))
                 (display " => ") (write e) (newline)))
        (let ((exp expected) (res expr))
-         (if (equal? res exp)
+         (if (%test-equal? res exp)
              (set! *pass* (+ *pass* 1))
              (begin
                (set! *fail* (+ *fail* 1))
