@@ -2206,6 +2206,49 @@ function renderSyntaxHighlight(text, presetId) {
       i = j;
       continue;
     }
+    if (isScheme && ch === "#" && i + 1 < n && src[i + 1] === "|") {
+      let j = i + 2;
+      let depth = 1;
+      while (j < n && depth > 0) {
+        if (src[j] === "#" && j + 1 < n && src[j + 1] === "|") {
+          depth += 1;
+          j += 2;
+        } else if (src[j] === "|" && j + 1 < n && src[j + 1] === "#") {
+          depth -= 1;
+          j += 2;
+        } else {
+          j += 1;
+        }
+      }
+      appendTokSpan(frag, "tok-comment", src.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (isScheme && ch === "#" && i + 1 < n && src[i + 1] === "\\") {
+      let j = i + 2;
+      if (j < n) {
+        if (/[A-Za-z]/.test(src[j])) {
+          j += 1;
+          while (j < n && /[A-Za-z0-9_-]/.test(src[j])) j += 1;
+        } else {
+          j += 1;
+        }
+      }
+      appendTokSpan(frag, "tok-string", src.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (isScheme && ch === "|") {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === "\\" && j + 1 < n) { j += 2; continue; }
+        if (src[j] === "|") { j += 1; break; }
+        j += 1;
+      }
+      appendTokSpan(frag, "", src.slice(i, j));
+      i = j;
+      continue;
+    }
     if (ch === "\"") {
       let j = i + 1;
       while (j < n) {
@@ -2245,7 +2288,7 @@ function renderSyntaxHighlight(text, presetId) {
       continue;
     }
     let j = i + 1;
-    while (j < n && !/[;"()[\]0-9A-Za-z_?!+\-*/<>=#]/.test(src[j])) j += 1;
+    while (j < n && !/[;"|()[\]0-9A-Za-z_?!+\-*/<>=#]/.test(src[j])) j += 1;
     appendTokSpan(frag, "", src.slice(i, j));
     i = j;
   }
@@ -2274,12 +2317,26 @@ function analyzeParens(text, presetId) {
   let line = 1;
   let inString = false;
   let inChar = false;
+  let inPipeSymbol = false;
   let inComment = false;
   let inBlockComment = false;
+  let schemeBlockCommentDepth = 0;
   let escaped = false;
 
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
+    if (schemeBlockCommentDepth > 0) {
+      if (ch === "\n") {
+        line += 1;
+      } else if (ch === "#" && i + 1 < text.length && text[i + 1] === "|") {
+        schemeBlockCommentDepth += 1;
+        i += 1;
+      } else if (ch === "|" && i + 1 < text.length && text[i + 1] === "#") {
+        schemeBlockCommentDepth -= 1;
+        i += 1;
+      }
+      continue;
+    }
     if (ch === "\n") {
       line += 1;
       inComment = false;
@@ -2306,16 +2363,33 @@ function analyzeParens(text, presetId) {
       else if (ch === "'") inChar = false;
       continue;
     }
+    if (inPipeSymbol) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === "|") inPipeSymbol = false;
+      continue;
+    }
     if (isC99 && ch === "/" && i + 1 < text.length) {
       if (text[i + 1] === "/") { inComment = true; i += 1; continue; }
       if (text[i + 1] === "*") { inBlockComment = true; i += 1; continue; }
     }
     if (isScheme && ch === ";") { inComment = true; continue; }
     if (!isScheme && !isC99 && ch === "#") { inComment = true; continue; }
-    if (isScheme && ch === "#" && i + 1 < text.length && text[i + 1] === "\\") {
-      i += 2;
+    if (isScheme && ch === "#" && i + 1 < text.length && text[i + 1] === "|") {
+      schemeBlockCommentDepth = 1;
+      i += 1;
       continue;
     }
+    if (isScheme && ch === "#" && i + 1 < text.length && text[i + 1] === "\\") {
+      if (i + 2 < text.length) {
+        if (text[i + 2] === "\n") line += 1;
+        i += 2;
+      } else {
+        i += 1;
+      }
+      continue;
+    }
+    if (isScheme && ch === "|") { inPipeSymbol = true; continue; }
     if (ch === "\"") { inString = true; continue; }
     if (isC99 && ch === "'") { inChar = true; continue; }
     if (ch === "(" || (checkBrackets && ch === "[") || (checkBraces && ch === "{")) {

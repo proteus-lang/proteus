@@ -821,11 +821,46 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.equal(isLiveCompileSupported(presetMap.net), false);
   assert.equal(isLiveCompileSupported(presetMap.c99), false);
 
-  // analyzeParens behavioral check (net default & all c99 samples)
+  // analyzeParens behavioral check (net default, R7RS edge cases #1277 & all 36 samples)
   const parenMatch = pgSrc.match(/function analyzeParens\(text, presetId\)\s*\{[\s\S]*?\n\}/);
   assert.ok(parenMatch, "analyzeParens must exist in playground.js");
   const analyzeParens = new Function(`${parenMatch[0]}; return analyzeParens;`)();
   assert.deepEqual(analyzeParens(presetMap.net.defaultSource, "net"), { ok: true }, "net default source parens must be OK");
+  assert.deepEqual(analyzeParens("(test-write-syntax \"|\\\"|\" \x27|\\\"|)", "scheme"), { ok: true }, "#1277 pipe symbol with escaped quote");
+  assert.deepEqual(analyzeParens("(test-write-syntax \"|\\\\||\" \x27|\\||)", "scheme"), { ok: true }, "#1277 pipe symbol with escaped bar");
+  assert.deepEqual(analyzeParens("(define |a(b\"c| 1) |a(b\"c|", "scheme"), { ok: true }, "#1277 pipe symbol with paren and quote");
+  assert.deepEqual(analyzeParens("#| (unclosed \"str |# (+ 1 2)", "scheme"), { ok: true }, "#1277 block comment");
+  assert.deepEqual(analyzeParens("#| ( #| ) |# ( |# (+ 1 2)", "scheme"), { ok: true }, "#1277 nested block comment");
+  assert.deepEqual(analyzeParens("(list #\\( #\\) #\\\" #\\| #\\\\)", "scheme"), { ok: true }, "#1277 char literals");
+  assert.deepEqual(analyzeParens("#\\\n(+ 1 2", "scheme"), { ok: false, kind: "unclosed", ch: "(", line: 2 }, "#1277 newline after char literal increments line");
+  assert.deepEqual(analyzeParens("(+ 1 2))", "scheme"), { ok: false, kind: "unexpected", ch: ")", line: 1 }, "#1277 genuine unexpected paren");
+  assert.deepEqual(analyzeParens("([)]", "scheme"), { ok: false, kind: "mismatch", ch: ")", expected: "]", line: 1 }, "#1277 genuine mismatched bracket");
+  assert.deepEqual(analyzeParens("int f(int a, int b) { return (a | b); }", "c99"), { ok: true }, "#1277 C99 bitwise OR non-regression");
+
+  // renderSyntaxHighlight behavioral check (#1277: R7RS |...|, #|...|#, #\\...)
+  const hlMatch = pgSrc.match(/function renderSyntaxHighlight\(text, presetId\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(hlMatch, "renderSyntaxHighlight must exist in playground.js");
+  assert.ok(hlMatch[0].includes("!/[;\"|()[\\]0-9A-Za-z_?!+\\-*/<>=#]/"), "renderSyntaxHighlight fallback regex must stop at |");
+  const hlTokens = [];
+  const fakeFrag = { appendChild: (node) => hlTokens.push(node) };
+  const fakeLayer = { textContent: "", scrollTop: 0, scrollLeft: 0, appendChild: () => {} };
+  const fakeArea = { scrollTop: 0, scrollLeft: 0 };
+  const renderHL = new Function(
+    "highlightLayer", "HIGHLIGHT_MAX_CHARS", "C99_KEYWORDS", "SCHEME_KEYWORDS", "RULE_KEYWORDS",
+    "document", "appendTokSpan", "sourceArea",
+    `${hlMatch[0]}; return renderSyntaxHighlight;`
+  )(
+    fakeLayer, 200000, new Set(), new Set(["define"]), new Set(),
+    { createDocumentFragment: () => fakeFrag, createTextNode: (t) => ({ cls: "", text: t }) },
+    (_p, cls, text) => hlTokens.push({ cls, text }),
+    fakeArea
+  );
+  renderHL("(test-write-syntax \"|\\\"|\" \x27|\\\"|)\n#| (a |# #\\\" (+ 1 2)", "scheme");
+  assert.ok(hlTokens.some((tok) => tok.cls === "tok-comment" && tok.text === "#| (a |#"), "#1277 block comment highlighted as tok-comment");
+  assert.ok(hlTokens.some((tok) => tok.cls === "tok-string" && tok.text === "#\\\""), "#1277 char literal #\\\" highlighted as tok-string");
+  assert.ok(!hlTokens.some((tok) => tok.cls === "tok-string" && tok.text.includes("(+ 1 2)")), "#1277 pipe symbol must not spill tok-string onto (+ 1 2)");
+  assert.deepEqual(analyzeParens(fs.readFileSync("site/playground-assets/r7rs_aot_sample.scm", "utf8"), "scheme"), { ok: true }, "#1277 r7rs_aot_sample.scm parens OK");
+  assert.deepEqual(analyzeParens(fs.readFileSync("site/playground-assets/r7rs_full_sample.scm", "utf8"), "scheme"), { ok: true }, "#1277 r7rs_full_sample.scm parens OK");
 
   // Extract all 33 snippets
   const snippets = [];
@@ -884,6 +919,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   const netMod = await load("site/playground-assets/proteus-net-vm.wasm");
   let runChecked = 0;
   for (const s of snippets) {
+    assert.deepEqual(analyzeParens(s.source, s.presetId), { ok: true }, `${s.presetId}/${s.id} parens must be OK`);
     const p = presetMap[s.presetId];
     if (s.presetId === "scheme") {
       if (s.id === "loop-timeout") continue;
