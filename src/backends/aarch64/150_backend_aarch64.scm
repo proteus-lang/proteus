@@ -53,8 +53,11 @@
                 (set-car! *arm-weak-data* prev-weak-data)
                 (set-car! *arm-current-frame-size* prev-fs)
                 (raise ex)))
-      (let ((asm-opt (compile-aarch64-ir prog gc-mode)))
-        (emit-aarch64-asm-program asm-opt gc-mode)
+      (let ((asm-opt (compile-aarch64-ir prog gc-mode))
+            (dce-ok? (and (backend-dce-output?)
+                          (not (backend-program-has-asm? prog)))))
+        (backend-with-dce-asm-active dce-ok?
+          (lambda () (emit-aarch64-asm-program asm-opt gc-mode)))
         (set-car! *arm-c-tu-mode* prev-c-tu)
         (set-car! *arm-c-tu-has-alloca* prev-alloca)
         (set-car! *arm-weak-fns* prev-weak-fns)

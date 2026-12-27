@@ -1253,6 +1253,16 @@
   backend-program-extra-clauses
   backend-program-has-fn?
   backend-collect-c99-fn-syms
+  *backend-dce-asm-active*
+  backend-dce-asm-active?
+  backend-with-dce-asm-active
+  backend-capture-emitted-lines
+  backend-emit-captured-lines!
+  backend-program-has-asm?
+  backend-scan-c-idents
+  backend-scan-gas-idents
+  backend-treeshake-units
+  backend-split-gas-units
   *backend-stdlib-num-fns*
   *backend-stdlib-num-pred-fns*
   *backend-slow-stub-names*

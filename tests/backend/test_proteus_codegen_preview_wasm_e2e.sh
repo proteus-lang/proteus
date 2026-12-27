@@ -191,7 +191,7 @@ if (fs.existsSync(vmWasmPath)) {
     assert.equal(rTy.out, "\"ok\" Z #t#f()\n(1 2 3)\n#(4 5)\n#u8(6 7 8)\n\x1f99", `vm types ${target} mismatch`);
     console.log(`  [PASS] round-trip ${target} -> proteus-vm.wasm (pure/io/types)`);
   }
-  console.log("=== [7/7] #!dce=1 size reduction, VM parity & CWE-20 negative (Issue #1308) ===");
+  console.log("=== [7/7] #!dce=1 size reduction across all 5 targets, VM parity & CWE-20 negative (Issues #1308 / #1309) ===");
   for (const target of ["scheme", "scheme-high"]) {
     const gOff = await runPreview(`#!target=${target}\n#!mode=scheme\n${ioFibSrc}`);
     const gOn  = await runPreview(`#!dce=1\n#!target=${target}\n#!mode=scheme\n${ioFibSrc}`);
@@ -205,6 +205,24 @@ if (fs.existsSync(vmWasmPath)) {
     assert.equal(rOn.out, "1 + 1 = 2\nfib(10) = 55\n\x1f55", `vm dce ${target} mismatch`);
     const pct = (((offCode.length - onCode.length) / offCode.length) * 100).toFixed(1);
     console.log(`  [PASS] #!dce=1 ${target}: ${offCode.length} B -> ${onCode.length} B (-${pct}%), VM parity OK`);
+  }
+  for (const [target, minPct, markers] of [
+    ["c", 45, ["#include", "scheme_entry", "fib"]],
+    ["x86-64", 65, [".intel_syntax", "fib", "ret"]],
+    ["aarch64", 50, ["fib", "ret"]],
+  ]) {
+    const gOff = await runPreview(`#!target=${target}\n#!mode=scheme\n${fibSrc}`);
+    const gOn  = await runPreview(`#!dce=1\n#!target=${target}\n#!mode=scheme\n${fibSrc}`);
+    assert.equal(gOff.rc, 0, `dce off ${target} failed`);
+    assert.equal(gOn.rc, 0, `dce on ${target} failed`);
+    const [offCode] = gOff.out.slice(3).split("\x1f");
+    const [onCode]  = gOn.out.slice(3).split("\x1f");
+    const pct = ((offCode.length - onCode.length) / offCode.length) * 100;
+    assert.ok(pct >= minPct, `expected >= ${minPct}% DCE reduction for ${target}, got ${pct.toFixed(1)}% (${offCode.length} -> ${onCode.length})`);
+    for (const mk of markers) {
+      assert.ok(onCode.includes(mk), `dce ${target} output missing marker "${mk}"`);
+    }
+    console.log(`  [PASS] #!dce=1 ${target}: ${offCode.length} B -> ${onCode.length} B (-${pct.toFixed(1)}%)`);
   }
   const badDce = await runPreview(`#!dce=bad\n#!target=scheme\n(+ 1 1)`);
   assert.equal(badDce.rc, -1, "bad #!dce must fail closed");
