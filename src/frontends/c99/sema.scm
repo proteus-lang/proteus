@@ -1308,7 +1308,9 @@
                               (%c99-sema-error! "C99-LAY-002"
                                                 (string-append "Redeclaration of enumerator '" (symbol->string esym) "'")
                                                 (car es))))
-                        (sema-bind-ordinary! env esym (list 'enum-const val))))
+                        (sema-bind-ordinary! env esym (list 'enum-const val))
+                        (set-car! *c99-sema-enum-consts*
+                                  (cons (cons esym val) (car *c99-sema-enum-consts*)))))
                   (loop (cdr es) (+ val 1) (cons (cons esym val) pairs)))))))))
 
 (define (%c99-list-set! ls idx val)
@@ -3368,6 +3370,7 @@
 (define *c99-sema-emitted-ctors* (cons '() '()))
 (define *c99-sema-emitted-dtors* (cons '() '()))
 (define *c99-sema-static-fns* (cons '() '()))
+(define *c99-sema-enum-consts* (cons '() '()))
 
 (define (%c99-sema-reset-attr-state!)
   (set-car! *c99-sema-vis-emitted* '())
@@ -3375,7 +3378,8 @@
   (set-car! *c99-sema-pending-dtors* '())
   (set-car! *c99-sema-emitted-ctors* '())
   (set-car! *c99-sema-emitted-dtors* '())
-  (set-car! *c99-sema-static-fns* '()))
+  (set-car! *c99-sema-static-fns* '())
+  (set-car! *c99-sema-enum-consts* '()))
 
 (define (%sema-strip-int-suffix s)
   (let loop ((n (string-length s)))
@@ -4384,6 +4388,8 @@
                 (cons 'noreturn-fns (reverse (sema-env-noreturn-fns env)))
                 (cons 'tls-vars (reverse (sema-env-tls-vars env)))
                 (cons 'static-fns (reverse (car *c99-sema-static-fns*)))
+                (cons 'enum-consts (reverse (car *c99-sema-enum-consts*)))
+                (cons 'fn-protos (reverse (sema-env-fn-table env)))
                 (cons 'use-extern-setjmp? (if (assq '__sigsetjmp (sema-env-fn-table env)) #t #f)))))
     (list 'c-typed-unit all-globals pruned-funcs (sema-env-layout-env env) ext-meta)))
 

@@ -32,3 +32,9 @@
 (define (unboxed-ret-fn? name) #f)
 (define (record-unboxed-fn! name) #f)
 (define (record-unboxed-ret-fn! name) #f)
+
+;; Polyglot FFI hooks (excluded 011_polyglot_ffi.scm; keep browser Wasm lean)
+(define (expand-import-c-form form)
+  (error "POLYGLOT-001: import-c is not available in browser Wasm build" form))
+(define (polyglot-expand-define-foreign-with-helpers form)
+  (error "POLYGLOT-001: define-foreign is not available in browser Wasm build" form))

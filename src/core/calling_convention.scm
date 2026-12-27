@@ -26,7 +26,7 @@
 ;;; 2. Type Classification for ABI Placement
 ;;; -----------------------------------------------------------------------
 
-(define *abi-float-types* '(f32 f64 float double single-float double-float))
+(define *abi-float-types* '(f32 f64 f32-micros f64-micros float double single-float double-float))
 (define *abi-integer-types* '(i8 u8 i16 u16 i32 u32 i64 u64 int unsigned-int long unsigned-long size_t intptr_t uintptr_t ptr any obj fixnum))
 
 (define (arg-type-float? t)
@@ -187,7 +187,7 @@
                        (cons (make-abi-arg-loc idx t 'xmm reg #f) rev-locs))))
 
               ;; Case 2: Integer/pointer/any argument and GPR register is available
-              ((and (not is-float?) (pair? available-gprs))
+              ((and (not is-float?) (not (eq? t 'stack-i64)) (pair? available-gprs))
                (let ((reg (car available-gprs)))
                  (loop (cdr types)
                        (+ idx 1)

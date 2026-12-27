@@ -1095,7 +1095,7 @@
            '(set! %num-args %get-rsp %get-rbp gc-collect! gc-minor-collect!
              call/cc %raw-call/cc dynamic-wind %with-handler
              with-exception-handler guard %cont-fun %cont-call
-             %make-closure %make-closure-env %inline-asm error raise))
+             %make-closure %make-closure-env %inline-asm %call-foreign error raise))
      #t)
     ((and (symbol? (car expr)) (cp0-asm-or-runtime-stub-name? (car expr)))
      #t)

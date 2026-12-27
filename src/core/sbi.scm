@@ -2338,3 +2338,70 @@
                                   (string=? (sbi-bytes->hex actual-obj-sha-bv) expected-obj-sha))
                              (list 'ok iface)
                              (list 'corrupt 'obj-mismatch))))))))))))
+
+;;; -----------------------------------------------------------------------
+;;; Polyglot (callback #f) Static Call-Graph Verification (Issue #1291 / CWE-416)
+;;; Rejects any reachable edge from a (callback #f) C99 entrypoint to a
+;;; (lang scheme) function in the unified %lir-program.
+;;; -----------------------------------------------------------------------
+
+(define (%sbi-pg-sym-of x)
+  (cond
+    ((symbol? x) x)
+    ((string? x) (string->symbol x))
+    (else #f)))
+
+(define (%sbi-pg-collect-callees body)
+  (let lp ((is body) (acc '()))
+    (if (null? is)
+        acc
+        (let ((inst (car is)))
+          (if (and (pair? inst) (pair? (cdr inst))
+                   (memq (car inst) '(%direct-call %direct-jump %c-call %call-foreign)))
+              (let ((tgt (%sbi-pg-sym-of (cadr inst))))
+                (lp (cdr is) (if (and tgt (not (memq tgt acc))) (cons tgt acc) acc)))
+              (lp (cdr is) acc))))))
+
+(define (sbi-verify-polyglot-no-callback! merged-lir no-callback-syms)
+  (if (and (pair? no-callback-syms)
+           (pair? merged-lir)
+           (eq? (car merged-lir) '%lir-program))
+      (let* ((funcs (lir-program-functions merged-lir))
+             (lang-map-box (cons '() '()))
+             (graph-box (cons '() '())))
+        (for-each
+         (lambda (f)
+           (if (lir-func? f)
+               (let* ((name (lir-func-name f))
+                      (explicit-lang (lir-decl-explicit-lang f))
+                      (lang (if explicit-lang explicit-lang 'scheme))
+                      (body (lir-func-body f))
+                      (callees (%sbi-pg-collect-callees body)))
+                 (set-car! lang-map-box (cons (cons name lang) (car lang-map-box)))
+                 (set-car! graph-box (cons (cons name callees) (car graph-box))))))
+         funcs)
+        (let ((lang-map (car lang-map-box))
+              (graph (car graph-box)))
+          (for-each
+           (lambda (entry-raw)
+             (let ((entry (%sbi-pg-sym-of entry-raw)))
+               (if entry
+                   (let bfs ((queue (list entry)) (visited (list entry)))
+                     (if (pair? queue)
+                         (let* ((cur (car queue))
+                                (rest (cdr queue))
+                                (gh (assq cur graph))
+                                (edges (if gh (cdr gh) '())))
+                           (let elp ((es edges) (q rest) (v visited))
+                             (if (null? es)
+                                 (bfs q v)
+                                 (let* ((nxt (car es))
+                                        (lh (assq nxt lang-map)))
+                                   (if (and lh (eq? (cdr lh) 'scheme))
+                                       (error "POLYGLOT-CB-001: (callback #f) function can reach Scheme function (CWE-416)"
+                                              (list entry nxt)))
+                                   (if (memq nxt v)
+                                       (elp (cdr es) q v)
+                                       (elp (cdr es) (cons nxt q) (cons nxt v))))))))))))
+           no-callback-syms))))
+  #t)

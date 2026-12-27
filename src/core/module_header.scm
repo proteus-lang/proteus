@@ -1329,6 +1329,16 @@
   emit-scheme
   emit-scheme-high
   emit-scheme-high-opts
-  emit-scheme-lib)
+  emit-scheme-lib
+  *polyglot-c99-parse-header-hook*
+  *polyglot-collected-sources*
+  *polyglot-no-callback-syms*
+  *polyglot-dynamic-opt-in*
+  *polyglot-dynamic-libs*
+  polyglot-reset-state!
+  expand-import-c-form
+  expand-define-foreign
+  polyglot-expand-define-foreign-forms
+  sbi-verify-polyglot-no-callback!)
 
 

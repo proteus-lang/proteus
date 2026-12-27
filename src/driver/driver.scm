@@ -898,6 +898,9 @@
             ((string-starts-with? arg "--scheme-lib-mem=")
              (set-car! *cli-scheme-lib-mem* (substring arg 17 (string-length arg)))
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--dynamic")
+             (set-car! *polyglot-dynamic-opt-in* #t)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--scheme-lib-mem")
              (if (pair? (cdr rest))
                  (begin

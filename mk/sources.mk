@@ -125,6 +125,7 @@ COMPILER_BASE = $(COMPILER_BASE_CORE) $(COMPILER_BASE_PROOF) $(COMPILER_BASE_RUN
 
 FRONTEND_DESUGAR_PASSES = src/frontends/scheme/frontend_lang.scm \
                           src/frontends/scheme/010_library.scm \
+                          src/frontends/scheme/011_polyglot_ffi.scm \
                           src/frontends/scheme/015_dsl_expander.scm \
                           src/frontends/scheme/020_macro_expander.scm \
                           src/frontends/scheme/025_top_level.scm \
@@ -251,7 +252,7 @@ BACKEND_PASSES = $(BACKEND_X86_CODEGEN_PASSES) $(BACKEND_X86_PEEPHOLE_PASSES) $(
 WASM_COMPILER_BASE_SRCS = $(filter-out src/core/nanopass.scm src/core/verifier.scm src/core/sast.scm,$(COMPILER_BASE_CORE)) \
                           $(filter-out src/core/dataflow.scm src/core/eval_in_language.scm build/stdlib_bundle.scm src/core/stdlib_shaker.scm,$(COMPILER_BASE_RUNTIME))
 
-WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/015_dsl_expander.scm src/frontends/scheme/030_desugar.scm lib/proteus/synapse/passes/%,$(FRONTEND_DESUGAR_PASSES)) \
+WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/011_polyglot_ffi.scm src/frontends/scheme/015_dsl_expander.scm src/frontends/scheme/030_desugar.scm lib/proteus/synapse/passes/%,$(FRONTEND_DESUGAR_PASSES)) \
                               src/frontends/scheme/070_anf.scm \
                               src/frontends/scheme/100_contify.scm \
                               src/frontends/scheme/110_closure_convert.scm

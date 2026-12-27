@@ -913,3 +913,82 @@
      meta-list)
     (list (cons 'funcs (reverse (map (lambda (p) (cdr p)) (car fn-box))))
           (cons 'structs (reverse (map (lambda (p) (cdr p)) (car st-box)))))))
+
+;;; -----------------------------------------------------------------------
+;;; 9. Polyglot (import-c ...) Header Metadata Extraction (Issue #1291)
+;;; -----------------------------------------------------------------------
+
+(define (%c99-poly-agg-class lenv ty)
+  (if (and lenv (pair? ty) (or (eq? (car ty) 'struct-ref) (eq? (car ty) 'union-ref)))
+      (c99-classify-sysv-aggregate lenv ty)
+      #f))
+
+(define (c99-extract-polyglot-header-meta typed-unit)
+  (let* ((base (c99-extract-scheme-lib-api-meta typed-unit))
+         (funcs-body (cdr (assq 'funcs base)))
+         (lenv (if (pair? (cdddr typed-unit)) (list-ref typed-unit 3) #f))
+         (ext-meta (if (>= (length typed-unit) 5) (list-ref typed-unit 4) '()))
+         (ec-hit (assq 'enum-consts ext-meta))
+         (enums (if (and ec-hit (pair? (cdr ec-hit))) (cdr ec-hit) '()))
+         (fp-hit (assq 'fn-protos ext-meta))
+         (fn-protos (if (and fp-hit (pair? (cdr fp-hit))) (cdr fp-hit) '()))
+         (visited-box (cons '() '()))
+         (structs-box (cons '() '()))
+         (fn-acc-box (cons '() '()))
+         (add-fn!
+          (lambda (fn-sym ret-ty params variadic? static?)
+            (if (and (symbol? fn-sym)
+                     (not static?)
+                     (not (assq fn-sym (car fn-acc-box))))
+                (let* ((ret-cls (%c99-poly-agg-class lenv ret-ty))
+                       (params-with-cls
+                        (map (lambda (p)
+                               (if lenv (%c99-slib-collect-struct-types! (cdr p) lenv visited-box structs-box))
+                               (list (car p) (cdr p) (%c99-poly-agg-class lenv (cdr p))))
+                             params)))
+                  (if lenv (%c99-slib-collect-struct-types! ret-ty lenv visited-box structs-box))
+                  (set-car! fn-acc-box
+                            (cons (list fn-sym ret-ty ret-cls params-with-cls variadic?)
+                                  (car fn-acc-box))))))))
+    ;; 1. Defined functions from typed-unit body
+    (for-each
+     (lambda (fm)
+       (add-fn! (list-ref fm 0) (list-ref fm 1) (list-ref fm 2) (list-ref fm 3) (list-ref fm 4)))
+     funcs-body)
+    ;; 2. Header-only prototypes from sema-env fn-table
+    (for-each
+     (lambda (entry)
+       (let ((ent (cdr entry)))
+         (if (and (pair? ent) (eq? (car ent) 'fn) (>= (length ent) 5))
+             (let* ((fn-sym (list-ref ent 1))
+                    (fn-type (list-ref ent 2))
+                    (static? (if (list-ref ent 4) #t #f)))
+               (if (and (not static?) (c-function-type? fn-type))
+                   (let* ((ret-ty (c-fn-ret fn-type))
+                          (raw-params (c-fn-params fn-type))
+                          (variadic? (if (c-fn-variadic? fn-type) #t #f))
+                          (params
+                           (let plp ((ps raw-params) (idx 0) (acc '()))
+                             (if (null? ps)
+                                 (reverse acc)
+                                 (let* ((pt (car ps))
+                                        (pname (string->symbol (string-append "arg" (number->string idx)))))
+                                   (plp (cdr ps) (+ idx 1) (cons (cons pname pt) acc)))))))
+                     (add-fn! fn-sym ret-ty params variadic? #f)))))))
+     fn-protos)
+    ;; Also preserve any structs collected by base extraction
+    (for-each
+     (lambda (sm)
+       (set-car! structs-box (cons sm (car structs-box))))
+     (cdr (assq 'structs base)))
+    (let ((dedup-structs
+           (let slp ((ss (reverse (car structs-box))) (seen '()) (acc '()))
+             (if (null? ss)
+                 (reverse acc)
+                 (let ((tag (cadr (car ss))))
+                   (if (memq tag seen)
+                       (slp (cdr ss) seen acc)
+                       (slp (cdr ss) (cons tag seen) (cons (car ss) acc))))))))
+      (list (cons 'funcs (reverse (car fn-acc-box)))
+            (cons 'structs dedup-structs)
+            (cons 'enums enums)))))

@@ -3815,4 +3815,24 @@
   emit-scheme-lib
   c99-extract-scheme-lib-api-meta
   c99-merge-scheme-lib-api-meta
+  c99-extract-polyglot-header-meta
+  *polyglot-c99-parse-header-hook*
+  *polyglot-collected-sources*
+  *polyglot-no-callback-syms*
+  *polyglot-dynamic-opt-in*
+  *polyglot-dynamic-libs*
+  *polyglot-active-base-dir*
+  polyglot-reset-state!
+  expand-import-c-form
+  expand-define-foreign
+  polyglot-expand-define-foreign-forms
+  stdlib-link-reachable-forms
+  sbi-merge-lir-modules
+  sbi-verify-polyglot-no-callback!
+  build-wasm32-module-bv-opts
+  emit-x86-64-elf-obj
+  build-x86-64-elf-obj
+  desugar-libraries-and-imports
+  extract-dir-path
+  set-helpers-include-path-with-root-hook!
 )

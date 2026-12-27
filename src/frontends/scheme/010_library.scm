@@ -156,6 +156,14 @@
               ((and (pair? d) (eq? (car d) 'proteus-jit-hints))
                (loop (cdr rest) exports imports body-forms))
 
+              ;; (import-c "foo.h" ...) at library declaration level (Issue #1291)
+              ((and (pair? d) (eq? (car d) 'import-c))
+               (let ((gen-forms (expand-import-c-form d)))
+                 (loop (cdr rest)
+                       exports
+                       imports
+                       (append (reverse gen-forms) body-forms))))
+
               (else
                ;; Skip unrecognized or unsupported declaration silently
                (loop (cdr rest) exports imports body-forms))))))))
@@ -684,6 +692,8 @@
                    ((pair? fs) (formal-loop (cdr fs) (cons (car fs) f-acc)))
                    ((symbol? fs) (loop (cdr rest) (cons fs f-acc)))
                    (else (loop (cdr rest) f-acc))))))
+            ((and (pair? form) (eq? (car form) 'define-foreign) (pair? (cdr form)) (pair? (cadr form)))
+             (loop (cdr rest) (cons (car (cadr form)) acc)))
             ((and (pair? form)
                   (or (eq? (car form) 'define-syntax)
                       (eq? (car form) 'define-syntax-parameter))
@@ -847,8 +857,15 @@
 ;;; 3. Emits namespaced definitions and local binding aliases
 ;;; Returns a flat list of Scheme forms ready for macro expansion (Pass 00b).
 (define (desugar-libraries-and-imports forms)
-  ;; Pre-Step: Expand all top-level (cond-expand ...) and (include ...) forms recursively
-  (let ((all-forms (expand-includes-in-forms (expand-cond-expands-in-forms forms))))
+      ;; Pre-Step: Expand top-level cond-expand, include, and import-c forms (Issue #1291)
+      (let* ((pre-forms (expand-includes-in-forms (expand-cond-expands-in-forms forms)))
+             (all-forms
+              (let ic-lp ((fs pre-forms) (acc '()))
+                (cond
+                  ((null? fs) (reverse acc))
+                  ((and (pair? (car fs)) (eq? (car (car fs)) 'import-c))
+                   (ic-lp (cdr fs) (append (reverse (expand-import-c-form (car fs))) acc)))
+                  (else (ic-lp (cdr fs) (cons (car fs) acc)))))))
     ;; Step 1: Extract all library definitions into an alist: ((name . lib-rec) ...)
     (let loop-collect ((rest all-forms) (registry '()) (non-lib-forms '()))
       (if (not (null? rest))

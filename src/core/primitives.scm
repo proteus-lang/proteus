@@ -37,14 +37,16 @@
       %raw-load %raw-load-u8 %ptr-add %ptr-tag-add %jit-call-raw1 bitwise-and bitwise-ior bitwise-arithmetic-shift
       %raw-add %raw-sub %raw-mul %raw-cmp
       %fadd %fsub %fmul %fdiv %fcmp %fmov
-      %udiv %urem %shr)
+      %udiv %urem %shr
+      %bv-ref-f64 %bv-ref-f32)
      #t)
     (else #f)))
 
 (define (triop-prim? op)
   (case op
     ((string-set! bytevector-u8-set! vector-set! vector-set!/checked %raw-store! %raw-store-u8! %atomic-cas!
-      %udiv %urem %shr %setb %setbe %seta %setae)
+      %udiv %urem %shr %setb %setbe %seta %setae
+      %bv-set-f64! %bv-set-f32!)
      #t)
     (else #f)))
 
@@ -68,7 +70,8 @@
       (triop-prim? op)
       (quadrop-prim? op)
       (septop-prim? op)
-      (closure-prim? op)))
+      (closure-prim? op)
+      (eq? op '%call-foreign)))
 
 (define (pure-prim? op)
   (case op

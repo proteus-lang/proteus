@@ -42,3 +42,9 @@
 (define (optimize-x86-peephole prog) prog)
 (define (lir-func-frame-layout fn) #f)
 (define (lir-frame-layout-ref layout key default) default)
+
+;; Polyglot FFI hooks (excluded 011_polyglot_ffi.scm; keep browser Wasm lean)
+(define (expand-import-c-form form)
+  (error "POLYGLOT-001: import-c is not available in browser Wasm build" form))
+(define (polyglot-expand-define-foreign-with-helpers form)
+  (error "POLYGLOT-001: define-foreign is not available in browser Wasm build" form))

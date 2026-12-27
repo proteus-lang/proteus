@@ -94,7 +94,7 @@ jobs:
           make test_c_ubsan_diff
           UBSAN=1 make test_c
           make test_aarch64 test_aarch64_b3 test_aarch64_elf_e2e test_aarch64_qemu
-          make test_scheme_backend_s0 test_scheme_backend_s1 test_scheme_backend_s15 test_c_derived_sld_factory test_scheme_backend_s2 test_scheme_backend_s3
+          make test_scheme_backend_s0 test_scheme_backend_s1 test_scheme_backend_s15 test_c_derived_sld_factory test_polyglot_f1_f2 test_scheme_backend_s2 test_scheme_backend_s3
           make test_backend_5way_diff
 
       - name: Wasm32 & Browser Playground E2E Gates

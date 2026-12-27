@@ -1577,23 +1577,33 @@
          (%wasm-emit-exn-unwind-check! buf ctx dispatch-depth extra-depth)))
 
       ;; Host-abstracted runtime I/O & minimal POSIX syscall virtualization (:wasm-js)
+      ;; Issue #1291: If target is defined in the merged polyglot module, emit direct Wasm call!
       ((%c-call %call-foreign)
        (let* ((func (cadr inst))
               (frame-shift (if (pair? (cddr inst)) (caddr inst) 0))
-              (fname (if (symbol? func) (symbol->raw-name func) func)))
-         (if (not (eq? (%wasm-ctx-host-mode ctx) 'wasm-js))
-             (error "wasm-backend: %c-call requires --target=wasm-js" func))
-         (let ((slot (cond
-                       ((string=? fname "proteus_write_char")   *wasm-h-write-char*)
-                       ((string=? fname "proteus_write_string") *wasm-h-write-string*)
-                       ((string=? fname "proteus_flush")        *wasm-h-flush*)
-                       ((string=? fname "proteus_flush_stderr") *wasm-h-flush-stderr*)
-                       ((string=? fname "proteus_read_char")    *wasm-h-read-char*)
-                       ((string=? fname "proteus_peek_char")    *wasm-h-peek-char*)
-                       (else (error "wasm-backend: unsupported %c-call target in wasm-js" fname)))))
-           (%wasm-emit-sp-adjust! buf (- 0 (+ frame-shift 8)))
-           (%wasm-emit-helper-call! buf ctx slot)
-           (%wasm-emit-sp-adjust! buf (+ frame-shift 8)))))
+              (fname (if (symbol? func) (symbol->raw-name func) func))
+              (merged-idx (if (not (%wasm-ctx-reloc-rec ctx))
+                              (%wasm-ctx-fn-idx ctx fname)
+                              #f)))
+         (cond
+           (merged-idx
+            (%wasm-emit-sp-adjust! buf (- 0 (+ frame-shift 8)))
+            (%wasm-emit-call! buf merged-idx)
+            (%wasm-emit-sp-adjust! buf (+ frame-shift 8)))
+           ((not (eq? (%wasm-ctx-host-mode ctx) 'wasm-js))
+            (error "wasm-backend: %c-call requires --target=wasm-js" func))
+           (else
+            (let ((slot (cond
+                          ((string=? fname "proteus_write_char")   *wasm-h-write-char*)
+                          ((string=? fname "proteus_write_string") *wasm-h-write-string*)
+                          ((string=? fname "proteus_flush")        *wasm-h-flush*)
+                          ((string=? fname "proteus_flush_stderr") *wasm-h-flush-stderr*)
+                          ((string=? fname "proteus_read_char")    *wasm-h-read-char*)
+                          ((string=? fname "proteus_peek_char")    *wasm-h-peek-char*)
+                          (else (error "wasm-backend: unsupported %c-call target in wasm-js" fname)))))
+              (%wasm-emit-sp-adjust! buf (- 0 (+ frame-shift 8)))
+              (%wasm-emit-helper-call! buf ctx slot)
+              (%wasm-emit-sp-adjust! buf (+ frame-shift 8)))))))
 
       ((%syscall)
        (if (not (eq? (%wasm-ctx-host-mode ctx) 'wasm-js))

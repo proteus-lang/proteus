@@ -1035,6 +1035,12 @@ test_scheme_backend_s15: build/compiler_passes.scm tests/backend/test_scheme_bac
 test_c_derived_sld_factory: bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng scripts/gen_c_derived_sld.sh scripts/third_party_cache.sh tests/backend/test_c_derived_sld_factory.sh | $(LINT_SEXPR_DEP)
 	@PROTEUS_OFFLINE=1 PROTEUS_AOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" PROTEUS_VM="./bin/proteus-vm" PROTEUS_CNG="./bin/proteus-cng" LINT_BIN="./build/lint_sexpr" bash tests/backend/test_c_derived_sld_factory.sh
 
+test_polyglot_f1_f2: build/compiler_passes.scm bin/proteus-cc tests/backend/test_polyglot_f1_f2.scm tests/backend/test_polyglot_f1_f2.sh | $(LINT_SEXPR_DEP)
+	@$(LINT_SEXPR_CMD) tests/backend/test_polyglot_f1_f2.scm examples/polyglot/proteus/example/vec_math.sld
+	cat build/compiler_passes.scm tests/backend/test_polyglot_f1_f2.scm > build/test_polyglot_f1_f2_runner.scm
+	@$(RUN_SCHEME) build/test_polyglot_f1_f2_runner.scm
+	@PROTEUS_CC="./bin/proteus-cc" bash tests/backend/test_polyglot_f1_f2.sh
+
 test_aarch64_b3: build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,$(BACKEND_AARCH64_PASSES) src/backends/aarch64/154a_aarch64_assembler.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm)
