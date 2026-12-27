@@ -16,6 +16,11 @@
 | **1299** | 最適化基盤 Phase O3: 静的一意性解析（Femtopass）・GC 互換限定 FBIP（Drop-Reuse）＆ スコープリージョン推論 | Feature | New | [1299-opt-o3-static-uniqueness-fbip-and-region-inference.md](1299-opt-o3-static-uniqueness-fbip-and-region-inference.md) |
 | **1300** | 最適化基盤 Phase O4: MIR SSA 汎用ループ展開（予算制御）＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON） | Feature | New | [1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md](1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) |
 | **1301** | 最適化基盤 Phase O5: 選択的 Graph Coloring レジスタ割付・基本ブロック DAG 命令スケジューリング＆宣言的 Peephole + Axiom 等価性完結 | Feature | New | [1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md](1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) |
+| **1302** | 24-bit DJB2 シンボルハッシュ衝突の抜本解消（広幅ハッシュ化）＆ビルド時 `.proteus_symtab` 静的衝突検出ゲート | Bug | New | [1302-fix-symbol-hash-collision-wide-hash-and-static-symtab-gate.md](1302-fix-symbol-hash-collision-wide-hash-and-static-symtab-gate.md) |
+| **1303** | `proteus-codegen-preview.wasm` サイズダイエット（余白 300〜500 KiB 確保）＆ `site/playground-assets` 再同期 | Feature | New | [1303-wasm-codegen-preview-size-diet-and-site-resync.md](1303-wasm-codegen-preview-size-diet-and-site-resync.md) |
+| **1304** | Scheme ランタイムのネイティブ IEEE-754 ボックス化 `f64` 表現統一 ＆ FFI ビット完全往復マーシャリング | Feature | New | [1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md](1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md) |
+| **1305** | Dual-Mode `.sld` ファサード自動生成（`--scheme-lib-ctx-name` ＆ `gen_c_derived_sld.sh` 拡張）と `lz4`/`json` への横展開 | Feature | New | [1305-dual-mode-sld-facade-codegen-and-lz4-json-rollout.md](1305-dual-mode-sld-facade-codegen-and-lz4-json-rollout.md) |
+| **1306** | Polyglot ドライバ統合（`proteus`/`proteus-cc`）・0-import Wasm32 Dual-Mode 対応・`--keep-symtab` 監査 ＆ Phase F3 双方向 C99→Scheme コールバック | Feature | New | [1306-polyglot-driver-unification-wasm32-dual-mode-and-f3-callbacks.md](1306-polyglot-driver-unification-wasm32-dual-mode-and-f3-callbacks.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
