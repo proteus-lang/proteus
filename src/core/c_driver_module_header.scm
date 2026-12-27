@@ -3806,4 +3806,8 @@
   c99-lower-to-mir-ssa
   c99-compile-string-to-mir-ssa
   build-c99-fast-rt-ast
+  scheme-sanitize-ident
+  scheme-escape-string
+  scheme-emit-runtime-header!
+  emit-scheme
 )

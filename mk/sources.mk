@@ -225,11 +225,16 @@ BACKEND_C_PASSES = src/backends/c/160a_c_runtime_header.scm \
                    src/backends/c/160c_c_export.scm \
                    src/backends/c/160_backend_c.scm
 
+BACKEND_SCHEME_PASSES = src/backends/scheme/180a_scheme_runtime.scm \
+                        src/backends/scheme/180b_scheme_isel.scm \
+                        src/backends/scheme/180_backend_scheme.scm
+
 BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
                              src/backends/aarch64/154a_aarch64_assembler.scm \
                              src/backends/aarch64/154_backend_aarch64_elf.scm \
                              $(BACKEND_C_PASSES) \
                              $(BACKEND_WASM_PASSES) \
+                             $(BACKEND_SCHEME_PASSES) \
                              src/core/verify/verify_text.scm \
                              src/core/verify/analyze_diff.scm \
                              src/core/verify/peephole_exhaustive_verifier.scm

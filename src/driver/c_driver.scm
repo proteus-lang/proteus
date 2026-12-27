@@ -585,6 +585,9 @@
               ((string=? arg "--target=c")
                (c-drv-target-set! opts 'c)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--target=scheme")
+               (c-drv-target-set! opts 'scheme)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--target=vm")
                (c-drv-target-set! opts 'vm)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
@@ -1733,6 +1736,17 @@
       ((eq? target 'vm)
        (let ((lir (c99-compile-file-to-lir src-file opts)))
          (c-driver-run-vm lir)))
+      ((eq? target 'scheme)
+       (if (and out-path (not (diagnostic-safe-output-path? out-path)))
+           (%c-drv-error! "C99-DRV-002"
+                          (string-append "Unsafe output path (CWE-22): " out-path)
+                          out-path))
+       (let* ((lir (c99-compile-file-to-lir src-file opts))
+              (scm-text (%c-drv-capture-lines (lambda () (emit-scheme lir 'c-tu)))))
+         (if out-path
+             (%c-drv-write-text-file! out-path scm-text)
+             (display scm-text))
+         out-path))
       ((eq? mode 'asm)
        (let* ((lir (c99-compile-file-to-lir src-file opts))
               (text (%c-drv-capture-lines
@@ -2135,6 +2149,23 @@
               (reset-pass-timings!)
               (gc-reclaim-if-over! 128)))
           inputs)
+         0))
+
+      ((eq? target 'scheme)
+       (if (and out (not (diagnostic-safe-output-path? out)))
+           (%c-drv-error! "C99-DRV-002"
+                          (string-append "Unsafe output path (CWE-22): " out)
+                          out))
+       (let* ((c-inputs (let loop ((xs inputs) (acc '()))
+                          (cond ((null? xs) (reverse acc))
+                                ((%c-drv-is-c-source? (car xs)) (loop (cdr xs) (cons (car xs) acc)))
+                                (else (loop (cdr xs) acc)))))
+              (lirs (map (lambda (f) (c99-compile-file-to-lir f opts)) c-inputs))
+              (merged (if (= (length lirs) 1) (car lirs) (c99-merge-lir-programs lirs)))
+              (scm-text (%c-drv-capture-lines (lambda () (emit-scheme merged 'c-tu)))))
+         (if out
+             (%c-drv-write-text-file! out scm-text)
+             (display scm-text))
          0))
 
       ((eq? target 'vm)

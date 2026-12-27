@@ -1322,6 +1322,10 @@
   arm64-parse-sym-diff
   arm64-resolve-aliases!
   backend-string-literal-byte-len
-  backend-string-literal-gc-header)
+  backend-string-literal-gc-header
+  scheme-sanitize-ident
+  scheme-escape-string
+  scheme-emit-runtime-header!
+  emit-scheme)
 
 

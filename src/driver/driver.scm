@@ -333,9 +333,11 @@
          (c-target? (or c-lib-target?
                         (eq? target 'c) (eq? target 'c-windows) (eq? target 'c-win)
                         (eq? target 'c-macos) (eq? target 'c-darwin) (eq? target 'c-apple)))
+         (scheme-target? (eq? target 'scheme))
          (tgt-str (cond ((eq? target 'wat) "wat")
                         ((eq? wasm-host-mode 'wasm-js) "wasm-js")
                         (wasm-native? "wasm")
+                        (scheme-target? "scheme")
                         (c-target? "c")
                         ((eq? target 'aarch64-elf) "aarch64-elf")
                         ((eq? target 'aarch64-obj) "aarch64-obj")
@@ -344,6 +346,7 @@
                         ((or (eq? target 'obj) (eq? target 'elf-obj)) "elf-obj")
                         (else "x86-64")))
          (pass-id (cond (wasm-native? 'pass-170-backend-wasm)
+                        (scheme-target? 'pass-180-backend-scheme)
                         (c-target? 'pass-160-backend-c)
                         ((eq? target 'aarch64-elf) 'pass-154-backend-aarch64-elf)
                         ((eq? target 'aarch64-obj) 'pass-154-backend-aarch64-elf-obj)
@@ -363,6 +366,8 @@
                            (build-wasm32-wat-string-opts lir-ast gc-mode 'standalone))
                           (wasm-native?
                            (build-wasm32-module-bv-opts lir-ast gc-mode wasm-host-mode))
+                          (scheme-target?
+                           (emit-scheme lir-ast gc-mode))
                           (c-target?
                            (emit-c lir-ast gc-mode))
                           ((eq? target 'aarch64-elf)
@@ -388,6 +393,8 @@
                (build-wasm32-wat-string-opts lir-ast gc-mode 'standalone))
               (wasm-native?
                (build-wasm32-module-bv-opts lir-ast gc-mode wasm-host-mode))
+              (scheme-target?
+               (emit-scheme lir-ast gc-mode))
               (c-target?
                (emit-c lir-ast gc-mode))
               ((eq? target 'aarch64-elf)
@@ -1228,7 +1235,11 @@
 ;;; -----------------------------------------------------------------------
 (define (open-and-redirect-output-file! cli-out-file)
   (if (and cli-out-file (not (string=? cli-out-file "-")) (not (car *cli-active-output-file*)))
-      (if (not (and (procedure? sys-open) (procedure? sys-dup2) (procedure? sys-close)))
+      (if (not (diagnostic-safe-output-path? cli-out-file))
+          (begin
+            (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " cli-out-file "\n"))
+            (compiler-abort-and-cleanup! 1))
+          (if (not (and (procedure? sys-open) (procedure? sys-dup2) (procedure? sys-close)))
           (begin
             (display-stderr (string-append "proteus: error: -o output file redirection requires POSIX sys-open/sys-dup2 (use stdout redirection instead): " cli-out-file "\n"))
             (compiler-abort-and-cleanup! 1))
@@ -1242,7 +1253,7 @@
                     (compiler-abort-and-cleanup! 1))
                   (begin
                     (sys-dup2 out-fd 1)
-                    (sys-close out-fd))))))))
+                    (sys-close out-fd)))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Standard Library & 1-Step Executable Link Pipeline Helpers (Issue #786)

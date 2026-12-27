@@ -536,7 +536,7 @@ flowchart LR
 
 | Phase | Issue | 主な成果物 | 完了指標 |
 | :---: | :---: | :--- | :--- |
-| **S0** | [Issue #1284](../issues/1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md) | プロトタイプ実装: `src/backends/scheme/` 3 分割骨格、`letrec` 末尾呼出 CFG、`bytevector` リニアメモリ、`--target=scheme` CLI | Scheme/C99 最小 E2E が Proteus VM/AOT 上で一致動作 |
+| **S0** | [Issue #1284](../issues/closed/1000-1499/1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md) | プロトタイプ実装: `src/backends/scheme/` 3 分割骨格、`letrec` 末尾呼出 CFG、`bytevector` リニアメモリ、`--target=scheme` CLI | Scheme/C99 最小 E2E が Proteus VM/AOT 上で一致動作 |
 | **S1** | [Issue #1285](../issues/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md) | LIR 全 120 オペコード網羅、`verify_backend_opcode_conformance.py` 登録、構造体/FP/fn-ptr/`call/cc` `setjmp`/TLS/libc シム/Polyglot | コンフォーマンスラチェット PASS & C99 中核回帰一致 |
 | **S1.5** | [Issue #1289](../issues/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) | `--target=scheme-lib`（Phase S3 から前倒し）: 外部 `.sld` 出力・隔離アリーナ（`proteus_ctx_t` モデル）・C ヘッダ由来イディオマティック R7RS ファサード自動生成 | 多重 `.sld` 共存・`lint_sexpr`・`.ubc`/`.ucng` キャッシュ・カーネル境界 PASS |
 | **S2** | [Issue #1286](../issues/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | 5-way 差動オラクル統合・CI ゲート化、`C99 → Scheme → Proteus AOT/VM/Wasm` ラウンドトリップ、外部 R7RS 互換実証 | 24+ コーパス 5-way 100% 一致 & 外部処理系実行 PASS |
@@ -598,7 +598,7 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1274** | [Backend Phase B2: Portable C バックエンド 4 分割・C99 メタ句対応 ＆ UBSan 差動検証強化](../issues/closed/1000-1499/1274-backend-b2-modularize-portable-c-backend-meta-clauses-and-ubsan-diff.md) | §5.5, §6.2 | Closed |
 | **#1275** | [Backend Phase B3: AArch64 `L_asm_aarch64` 構造化・欠落 C99 命令補完 ＆ Peephole 導入](../issues/closed/1000-1499/1275-backend-b3-aarch64-structured-l-asm-pipeline-c99-opcodes-and-peephole.md) | §5.5 | Closed |
 | **#1276** | [Backend Phase B4: 4 系統クロスバックエンド差動オラクル ＆ CI 常設化](../issues/closed/1000-1499/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | §5.5, §6.4 | Closed |
-| **#1284** | [Scheme Backend Phase S0（プロトタイプ）: `src/backends/scheme/` 3 分割・`letrec` CFG・`bytevector` リニアメモリ](../issues/1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md) | §5.6 | Open (New) |
+| **#1284** | [Scheme Backend Phase S0（プロトタイプ）: `src/backends/scheme/` 3 分割・`letrec` CFG・`bytevector` リニアメモリ](../issues/closed/1000-1499/1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md) | §5.6 | Closed |
 | **#1285** | [Scheme Backend Phase S1: 全 120 LIR オペコード網羅・C99 フル互換・Polyglot 混在](../issues/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md) | §5.6 | Open (New) |
 | **#1289** | [Scheme Backend Phase S1.5: `--target=scheme-lib` 外部 `.sld` 出力・隔離アリーナ・イディオマティックファサード](../issues/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) | §5.6 | Open (New) |
 | **#1286** | [Scheme Backend Phase S2: 5-way 差動オラクル統合・ラウンドトリップ・外部 R7RS 実証](../issues/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | §5.6, §6.4 | Open (New) |
