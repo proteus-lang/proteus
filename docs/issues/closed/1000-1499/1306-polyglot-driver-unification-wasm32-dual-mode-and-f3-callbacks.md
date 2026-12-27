@@ -63,8 +63,8 @@ ID: 1306
 
 | 検証ゲート / スイート | 結果 | 備考 |
 | :--- | :---: | :--- |
-| `make test_polyglot_f3_callbacks` | **PASS (9/9)** | Group 1（`i32`/`u32`/`i64`/`bool`/`f64`/`void`/クロージャ捕捉/ネスト再入: `42 307 10.0 #t #f 42 45 990 21`）、Group 2（10,000× 再入 Moving GC ストレス、`proteus_gc_state` GC 発火確認: `173445000 #t #t`）、Group 3（`FFI-HANDLE-001/002`, `FFI-EXN-BARRIER-001` `raise`/`call/cc` exit `70`, `FFI-CALLBACK-001`, `POLYGLOT-CB-001`, `POLYGLOT-002`） |
-| `make test_dual_mode_sld` | **PASS (18/18 unit + 23/23 E2E)** | `--keep-symtab` 付与 `nm` 監査（Native: `T crc32`/`T compress_block`/`T inspect` 有、Portable: `0` 件）、スタンドアロン Wasm32 Dual-Mode（`sha256`+`lz4`+`json`, **`0 imports`**, GCC オラクル一致 `81063`）、統合 `bin/proteus` Native/Portable `-F` 一致＋CWE-20 `-F` 拒絶、全 9 エンジン/モード一致、エラーパリティ `14/14` |
+| `make test_polyglot_f3_callbacks` | **PASS (9/9)** | Group 1（`i32`/`u32`/`i64`/`bool`/`f64`/`void`/クロージャ捕捉/ネスト再入: `42 307 10.0 #t #f 42 45 990 21`）、Group 2（10,000× 再入 Moving GC ストレス、`proteus_gc_state[7]` Minor GC > 0 ＆ `proteus_gc_state[8]` Major GC > 0 ＆ スタックローカル生存ルート確認: `173445000 #t #t #t`）、Group 3（`FFI-HANDLE-001/002`, `FFI-EXN-BARRIER-001` `raise`/`call/cc` exit `70`, `FFI-CALLBACK-001`, `POLYGLOT-CB-001`, `POLYGLOT-002`） |
+| `make test_dual_mode_sld` | **PASS (18/18 unit + 25/25 E2E)** | `--keep-symtab` 付与 `nm` 監査（Native: `T crc32`/`T compress_block`/`T inspect` 有、Portable: `0` 件、`--keep-symtab --no-dce-output` 回帰ガードで `T crc32` 維持確認）、スタンドアロン Wasm32 Dual-Mode（`sha256`+`lz4`+`json`, **`0 imports`**, GCC オラクル一致 `81063`）、統合 `bin/proteus` Native/Portable `-F`/Wasm32（`0 imports`, `81063`）一致＋CWE-20 `-F` 拒絶、全 9 エンジン/モード一致、エラーパリティ `14/14` |
 | `make test_polyglot_f1_f2` | **PASS (16/16 unit + 10/10 E2E)** | `define-foreign` / `import-c` / 外部 `.sld` / Wasm32 `0 imports` / IEEE-754 往復 / 負例全件 PASS |
 | `make test_c_derived_sld_factory` | **PASS (52/52)** | `--check-fresh` 3/3、供給網負例、3 ライブラリ同時 `import` 全 7 処理系一致 |
 | `make test_scheme_backend_s15` | **PASS (21/21 unit + 43/43 E2E)** | 全 7 処理系＋隔離アリーナ＋セキュリティ負例 |

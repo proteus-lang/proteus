@@ -700,7 +700,6 @@
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--no-dce-output")
                (set-car! *c99-driver-dce-output* #f)
-  (set-car! *c99-driver-keep-symtab* #f)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--scheme-high-strict")
                (set-car! *c99-driver-scheme-high-strict* #t)
@@ -2544,8 +2543,6 @@
             (push! (string-append "    call " disp-str))
             (push! "    lea r11, [rip + proteus_gc_state]")
             (push! "    mov [r11 + 272], r12")
-            (push! "    lea r11, [rip + proteus_heap_limit]")
-            (push! "    mov [r11], r14")
             (case ret-ty
               ((void) (push! "    xor eax, eax"))
               ((bool)

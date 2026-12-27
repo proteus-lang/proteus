@@ -288,6 +288,17 @@ if command -v nm >/dev/null 2>&1; then
     fi
 fi
 
+# 1a-reg. Regression guard: --keep-symtab followed by --no-dce-output must preserve symtab
+(cd "$PROTEUS_DIR" && "$PROTEUS_CC" --target=elf --keep-symtab --no-dce-output -o "$TMP_DIR/dm_native_nodce" "$TMP_DIR/dm_app.scm")
+if command -v nm >/dev/null 2>&1; then
+    NODCE_SYMS="$(nm "$TMP_DIR/dm_native_nodce" 2>/dev/null | grep -E " T crc32$" || true)"
+    if [ -n "$NODCE_SYMS" ]; then
+        pass "native ELF (--keep-symtab --no-dce-output) preserves T crc32 via nm"
+    else
+        fail "native ELF (--keep-symtab --no-dce-output) lost T crc32 in nm"
+    fi
+fi
+
 # 1b. Portable arm forced on proteus-cc (-F -proteus-native-ffi --keep-symtab)
 (cd "$PROTEUS_DIR" && "$PROTEUS_CC" --target=elf -F -proteus-native-ffi --keep-symtab -o "$TMP_DIR/dm_port_cc" "$TMP_DIR/dm_app.scm")
 check_eq "3-lib dual-mode portable forced (proteus-cc -F -proteus-native-ffi --keep-symtab)" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_port_cc")"
@@ -360,12 +371,27 @@ WebAssembly.instantiate(mod, {}).then(inst => {
     check_eq "3-lib dual-mode standalone Wasm32 (0 imports vs GCC oracle)" "$WASM_EXPECTED" "$WASM_OUT"
 fi
 
-# 1h. Unified bin/proteus driver parity (Native & Portable via -F)
+# 1h. Unified bin/proteus driver parity (Native, Portable via -F, and 0-import Wasm32)
 if [ -x "$PROTEUS_BIN" ]; then
     (cd "$PROTEUS_DIR" && "$PROTEUS_BIN" --target=elf --keep-symtab -o "$TMP_DIR/dm_uni_nat" "$TMP_DIR/dm_app.scm")
     check_eq "3-lib dual-mode unified bin/proteus native" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_uni_nat")"
     (cd "$PROTEUS_DIR" && "$PROTEUS_BIN" --target=elf -F -proteus-native-ffi --keep-symtab -o "$TMP_DIR/dm_uni_port" "$TMP_DIR/dm_app.scm")
     check_eq "3-lib dual-mode unified bin/proteus portable (-F)" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_uni_port")"
+    if command -v node >/dev/null 2>&1; then
+        (cd "$PROTEUS_DIR" && "$PROTEUS_BIN" --target=wasm -o "$TMP_DIR/dm_uni_0imp.wasm" "$TMP_DIR/dm_wasm.scm")
+        UNI_WASM_OUT="$(timeout 30 node -e '
+const fs = require("fs");
+const bytes = fs.readFileSync(process.argv[1]);
+const mod = new WebAssembly.Module(bytes);
+const imps = WebAssembly.Module.imports(mod);
+if (imps.length !== 0) { console.error("IMPS=" + imps.length); process.exit(2); }
+WebAssembly.instantiate(mod, {}).then(inst => {
+  const fn = inst.exports.proteus_main || inst.exports.main || inst.exports._start;
+  console.log(String(fn()));
+}).catch(e => { console.error(e); process.exit(1); });
+' "$TMP_DIR/dm_uni_0imp.wasm")"
+        check_eq "3-lib dual-mode unified bin/proteus Wasm32 (0 imports)" "$WASM_EXPECTED" "$UNI_WASM_OUT"
+    fi
     expect_fail_msg "CWE-20 invalid -F on unified bin/proteus" "CWE-20" \
         "$PROTEUS_BIN" --target=elf -F "bad;id" -o "$TMP_DIR/neg_uni_f" "$TMP_DIR/dm_app.scm"
 fi

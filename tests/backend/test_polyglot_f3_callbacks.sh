@@ -172,8 +172,11 @@ int64_t c_stress_loop(cb_stress_t f, int64_t h, int64_t iters) {
     }
     return acc;
 }
-int64_t c_gc_count(void) {
-    return (int64_t)(proteus_gc_state[4] + proteus_gc_state[7]);
+int64_t c_minor_gc_count(void) {
+    return (int64_t)proteus_gc_state[7];
+}
+int64_t c_major_gc_count(void) {
+    return (int64_t)proteus_gc_state[8];
 }
 EOF
 
@@ -184,40 +187,51 @@ cat > "$TMP_DIR/g2.scm" <<'EOF'
   ((polyglot-handle-ref h) i))
 (define-foreign (c-stress-loop (f ptr) (h i64) (n i64)) -> i64
   (symbol "c_stress_loop") (abi sysv-abi) (callback #t))
-(define-foreign (c-gc-count) -> i64
-  (symbol "c_gc_count") (abi sysv-abi) (callback #f))
+(define-foreign (c-minor-gc-count) -> i64
+  (symbol "c_minor_gc_count") (abi sysv-abi) (callback #f))
+(define-foreign (c-major-gc-count) -> i64
+  (symbol "c_major_gc_count") (abi sysv-abi) (callback #f))
 
 (define live-vec (vector 'alpha 12345 "proteus-gc-sentinel" (list 10 20 30 40)))
-(define h-stress
-  (polyglot-handle-register
-    (lambda (i)
-      ;; Allocate ~2 KiB per iteration (20+ MiB total) to trigger real Moving GC inside callbacks
-      (let* ((tmp-vec (make-vector 256 i))
-             (tmp-pair (cons i tmp-vec))
-             (v (car tmp-pair)))
-        (+ v (vector-ref live-vec 1) (if (= (vector-ref tmp-vec 0) i) 0 1))))))
 
-(define outer-live (list (string-copy "keep-alive") (vector 7 8 9)))
-(define gc-before (c-gc-count))
-(define total (c-stress-loop cb-stress h-stress 10000))
-(define gc-after (c-gc-count))
-(polyglot-handle-release! h-stress)
+(define (run-stress)
+  (let* ((local-pair (cons (string-copy "stack-local-alive") (vector 11 22 33)))
+         (ring (make-vector 256 #f))
+         (h-stress
+          (polyglot-handle-register
+            (lambda (i)
+              ;; Retain ~8 KiB per slot across a 256-slot ring (~2 MiB live) over 10,000 iters
+              ;; to force both minor and major Moving GCs inside callbacks.
+              (let* ((tmp-vec (make-vector 1024 i))
+                     (tmp-pair (cons i tmp-vec))
+                     (v (car tmp-pair)))
+                (vector-set! ring (modulo i 256) tmp-vec)
+                (+ v (vector-ref live-vec 1) (if (= (vector-ref tmp-vec 0) i) 0 1))))))
+         (minor-before (c-minor-gc-count))
+         (major-before (c-major-gc-count))
+         (total (c-stress-loop cb-stress h-stress 10000))
+         (minor-after (c-minor-gc-count))
+         (major-after (c-major-gc-count)))
+    (polyglot-handle-release! h-stress)
+    ;; Expected: sum(0..9999) + 10000 * 12345 = 49995000 + 123450000 = 173445000
+    (let ((sentinel-ok
+           (and (eq? (vector-ref live-vec 0) 'alpha)
+                (= (vector-ref live-vec 1) 12345)
+                (string=? (vector-ref live-vec 2) "proteus-gc-sentinel")
+                (equal? (vector-ref live-vec 3) '(10 20 30 40))
+                (string=? (car local-pair) "stack-local-alive")
+                (equal? (cdr local-pair) '#(11 22 33))
+                (= (vector-ref (vector-ref ring (modulo 9999 256)) 0) 9999))))
+      (display total) (display " ") (display sentinel-ok)
+      (display " ") (display (> minor-after minor-before))
+      (display " ") (display (> major-after major-before))
+      (newline))))
 
-;; Expected: sum(0..9999) + 10000 * 12345 = 49995000 + 123450000 = 173445000
-(define sentinel-ok
-  (and (eq? (vector-ref live-vec 0) 'alpha)
-       (= (vector-ref live-vec 1) 12345)
-       (string=? (vector-ref live-vec 2) "proteus-gc-sentinel")
-       (equal? (vector-ref live-vec 3) '(10 20 30 40))
-       (string=? (car outer-live) "keep-alive")
-       (equal? (cadr outer-live) '#(7 8 9))))
-(display total) (display " ") (display sentinel-ok)
-(display " ") (display (> gc-after gc-before))
-(newline)
+(run-stress)
 EOF
 
 "$PROTEUS_CC" --target=elf -o "$TMP_DIR/g2_elf" "$TMP_DIR/g2.scm" "$TMP_DIR/g2.c"
-check_eq "g2 10,000x re-entrant Moving GC stress" "173445000 #t #t" "$(timeout 60 "$TMP_DIR/g2_elf")"
+check_eq "g2 10,000x re-entrant Moving GC stress (minor + major + stack-local)" "173445000 #t #t #t" "$(timeout 60 "$TMP_DIR/g2_elf")"
 
 echo "--- Group 3: Fail-Closed Security Negatives ---"
 # 3a. FFI-HANDLE-001 (released handle, stale generation, non-procedure)
