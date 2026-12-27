@@ -29,7 +29,7 @@ ID: 1284
   - [Issue #1285 (Phase S1: 全 120 オペコード・C99 フル互換・Polyglot 混在対応)](./1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md)
   - [Issue #1289 (Phase S1.5: `--target=scheme-lib` 外部 `.sld` 出力・隔離アリーナ・イディオマティックファサード)](../../1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
   - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
-  - [Issue #1287 (Phase S3: 高水準可読 `--target=scheme-high` ＆ Playground プレビュー)](../../1287-scheme-backend-s3-high-level-mode-and-playground-preview.md)
+  - [Issue #1287 (Phase S3: 高水準可読 `--target=scheme-high` ＆ Playground プレビュー)](./1287-scheme-backend-s3-high-level-mode-and-playground-preview.md)
 
 ---
 

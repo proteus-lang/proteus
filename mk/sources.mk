@@ -227,7 +227,8 @@ BACKEND_C_PASSES = src/backends/c/160a_c_runtime_header.scm \
 
 BACKEND_SCHEME_PASSES = src/backends/scheme/180a_scheme_runtime.scm \
                         src/backends/scheme/180b_scheme_isel.scm \
-                        src/backends/scheme/180_backend_scheme.scm
+                        src/backends/scheme/180_backend_scheme.scm \
+                        src/backends/scheme/180c_scheme_high.scm
 
 BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
                              src/backends/aarch64/154a_aarch64_assembler.scm \
@@ -276,6 +277,7 @@ WASM_CODEGEN_PREVIEW_SRCS = $(PROTEUS_KERNEL_LIBS) \
                             $(BACKEND_X86_CODEGEN_PASSES) \
                             $(BACKEND_AARCH64_PASSES) \
                             $(BACKEND_C_PASSES) \
+                            $(BACKEND_SCHEME_PASSES) \
                             src/driver/wasm_codegen_preview_main.scm
 
 # Declarative Wasm32 C99 Compiler & Checked LIR VM derivation (Issue #1237)

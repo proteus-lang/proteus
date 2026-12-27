@@ -8,7 +8,7 @@ ID: 1289
 # [FEAT/ENH] Scheme Backend Phase S1.5: --target=scheme-lib 外部 .sld ライブラリ出力・隔離アリーナ・イディオマティック R7RS ファサード自動生成 (ID: 1289)
 
 ## 1. 概要 / Summary
-[DSN-33-13](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) の Phase S1（[Issue #1285](./closed/1000-1499/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md)）直後の **Phase S1.5** として、従来 Phase S3（[Issue #1287](./1287-scheme-backend-s3-high-level-mode-and-playground-preview.md)）に配置していた `--target=scheme-lib` を前倒しで独立実装する。
+[DSN-33-13](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) の Phase S1（[Issue #1285](./closed/1000-1499/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md)）直後の **Phase S1.5** として、従来 Phase S3（[Issue #1287](./closed/1000-1499/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md)）に配置していた `--target=scheme-lib` を前倒しで独立実装する。
 
 `--target=scheme-high` や Playground UI を待たずに、C99 資産を外部 R7RS-small `.sld` ライブラリとして安全に量産できる基盤を確立する。主な柱は以下の 3 点とする。
 

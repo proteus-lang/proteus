@@ -412,14 +412,14 @@ const I18N = {
       watVm: (sz) => `VM 本体 (${sz}) の構造サマリー。Wasm 生成でコード専用 WAT に置き換わります。`,
       watLive: (sz) => `ライブ生成 Wasm (${sz}) の WAT テキストです。`,
       watPreset: (sz) => `Wasm のテキスト表現 (${sz}) です。`,
-      codegen: (sz) => `遅延ロード専用モジュール (${sz || "~6.4 MB"}) で x86-64 / AArch64 アセンブリと Portable C99 をインメモリ生成します。`,
+      codegen: (sz) => `遅延ロード専用モジュール (${sz || "~6.6 MB"}) で x86-64 / AArch64 アセンブリ・Portable C99・R7RS Scheme をインメモリ生成します。`,
       lir: "最適化・特化後の中間表現 (LIR) や PEG 文法を表示します。",
       abi: "自動生成 C99 ヘッダと最小 JS 呼び出し例です。",
       info: "バイナリサイズ・外部依存・公開関数の概要です。",
     },
     codegenRunBtn: "生成",
     codegenGenerating: "コード生成中...",
-    codegenIdle: "「生成」を押すかターゲットを選ぶと x86-64 / AArch64 / C99 コードを生成します。",
+    codegenIdle: "「生成」を押すかターゲットを選ぶと x86-64 / AArch64 / C99 / R7RS Scheme コードを生成します。",
     codegenMetaSummary: (target, bytes, ms, truncated) =>
       `${target} — ${formatBytes(bytes)}${ms !== null ? ` · ${ms} ms` : ""}${truncated ? " (256 KiB で省略)" : ""}`,
     codegenDlLabel: (ext) => `${ext} ↓`,
@@ -440,7 +440,7 @@ const I18N = {
       timeoutInput: "Worker 強制停止までの時間 (500〜10,000 ms)。",
       tabOutput: "標準出力・戻り値・エラーを表示します。",
       tabWat: "Wasm のテキスト形式 (WAT) を確認・保存します。",
-      tabCodegen: "遅延ロード Wasm で x86-64 / AArch64 / Portable C99 生成コードを表示します。",
+      tabCodegen: "遅延ロード Wasm で x86-64 / AArch64 / Portable C99 / R7RS Scheme 生成コードを表示します。",
       tabLir: "最適化後の中間表現 (LIR) を表示します。",
       lirPprint: "LIR の整形表示 (pprint) と 1 行の生表示を切り替えます。",
       tabAbi: "C / JavaScript からの呼び出し例を表示します。",
@@ -689,14 +689,14 @@ const I18N = {
       watVm: (sz) => `VM runtime summary (${sz}). Click Compile Wasm to inspect your own WAT.`,
       watLive: (sz) => `WAT text for your live-compiled Wasm (${sz}).`,
       watPreset: (sz) => `Human-readable Wasm text (${sz}).`,
-      codegen: (sz) => `Lazy-loaded preview engine (${sz || "~6.4 MB"}) generates x86-64 / AArch64 assembly and Portable C99 in-memory.`,
+      codegen: (sz) => `Lazy-loaded preview engine (${sz || "~6.6 MB"}) generates x86-64 / AArch64 assembly, Portable C99, and R7RS Scheme in-memory.`,
       lir: "Lowered/specialized IR (LIR) and PEG grammar.",
       abi: "Auto-generated C99 header and minimal JS host example.",
       info: "Binary size, external imports, and exported functions.",
     },
     codegenRunBtn: "Generate",
     codegenGenerating: "Generating code...",
-    codegenIdle: "Select a target or click Generate to preview x86-64 / AArch64 / C99 output.",
+    codegenIdle: "Select a target or click Generate to preview x86-64 / AArch64 / C99 / R7RS Scheme output.",
     codegenMetaSummary: (target, bytes, ms, truncated) =>
       `${target} — ${formatBytes(bytes)}${ms !== null ? ` · ${ms} ms` : ""}${truncated ? " (truncated at 256 KiB)" : ""}`,
     codegenDlLabel: (ext) => `${ext} ↓`,
@@ -717,7 +717,7 @@ const I18N = {
       timeoutInput: "Worker stop timeout in ms (500–10,000).",
       tabOutput: "Show stdout, return value, and errors.",
       tabWat: "Inspect and download WAT text.",
-      tabCodegen: "Preview x86-64 / AArch64 / Portable C99 output via lazy-loaded Wasm.",
+      tabCodegen: "Preview x86-64 / AArch64 / Portable C99 / R7RS Scheme output via lazy-loaded Wasm.",
       tabLir: "Inspect lowered IR (LIR).",
       lirPprint: "Toggle between pretty-printed (pprint) and raw single-line LIR display.",
       tabAbi: "Show C / JavaScript host call examples.",
@@ -3617,6 +3617,23 @@ function decodeShareHash(rawHash, validPresetIds) {
 /* --- Guides & Tour --- */
 function parseCodegenFunctions(lines, target) {
   const funcs = [];
+  if (target === "scheme" || target === "scheme-high") {
+    const reScm = /^\(define\s+\(([A-Za-z0-9_!$%&*+./:<=>?@^~-]+)/;
+    const preferred = [];
+    const other = [];
+    for (let i = 0; i < lines.length; i += 1) {
+      const m = lines[i].match(reScm);
+      if (!m) continue;
+      const sym = m[1];
+      const item = { line: i + 1, label: `${sym} (Ln ${i + 1})` };
+      if (/^(fn_|scm-run-main!|proteus_fn_)/.test(sym)) {
+        preferred.push(item);
+      } else {
+        other.push(item);
+      }
+    }
+    return preferred.concat(other);
+  }
   if (target === "c") {
     const reC = /^(?:static\s+)?(?:uint64_t|int64_t|int32_t|void|double)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/;
     for (let i = 0; i < lines.length; i += 1) {
@@ -3719,7 +3736,7 @@ function updateCodegenDownloadLink(target, text) {
     dlCodegenLink.setAttribute("href", "#");
     return;
   }
-  const ext = target === "c" ? ".c" : ".s";
+  const ext = (target === "scheme" || target === "scheme-high") ? ".scm" : (target === "c" ? ".c" : ".s");
   const safeTarget = target.replace(/[^a-z0-9]/gi, "_");
   const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
   codegenBlobUrl = URL.createObjectURL(blob);

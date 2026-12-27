@@ -72,6 +72,8 @@ for (const [target, markers] of [
   ["x86-64", [".intel_syntax", "fib", "ret"]],
   ["aarch64", ["fib", "ret"]],
   ["c", ["#include", "scheme_entry", "fib"]],
+  ["scheme", ["(import (scheme base)", "fn_proteus_fn_fib", "scm-run-main!"]],
+  ["scheme-high", ["(import (scheme base)", "fn_proteus_fn_fib", "scm-run-main!"]],
 ]) {
   const r = await runPreview(`#!target=${target}\n#!mode=scheme\n${fibSrc}`);
   assert.equal(r.rc, 0, `${target} rc=${r.rc} out=${r.out.slice(0, 200)}`);
@@ -88,12 +90,14 @@ for (const [target, markers] of [
   console.log(`  [PASS] scheme/${target} (${text.length.toLocaleString()} B, ${r.ms} ms)`);
 }
 
-console.log("=== [3/5] Direct Cogen mode -> x86-64 / aarch64 / c ===");
+console.log("=== [3/5] Direct Cogen mode -> x86-64 / aarch64 / c / scheme / scheme-high ===");
 const ruleSrc = "(status >= 500 || latency > 150) ? 2 : 0";
 for (const [target, markers] of [
   ["x86-64", ["proteus_fn_eval_rule", "ret"]],
   ["aarch64", ["proteus_fn_eval_rule", "ret"]],
   ["c", ["proteus_fn_eval_rule", "#include"]],
+  ["scheme", ["fn_proteus_fn_eval_rule", "scm-run-main!"]],
+  ["scheme-high", ["fn_proteus_fn_eval_rule", "scm-run-main!"]],
 ]) {
   const r = await runPreview(`#!target=${target}\n#!mode=cogen\n${ruleSrc}`);
   assert.equal(r.rc, 0, `cogen/${target} rc=${r.rc} out=${r.out.slice(0, 200)}`);
@@ -107,13 +111,13 @@ for (const [target, markers] of [
 }
 
 console.log("=== [4/5] Determinism check ===");
-for (const target of ["x86-64", "aarch64", "c"]) {
+for (const target of ["x86-64", "aarch64", "c", "scheme", "scheme-high"]) {
   const r2 = await runPreview(`#!target=${target}\n#!mode=scheme\n${fibSrc}`);
   assert.equal(r2.rc, 0);
   const [text2] = r2.out.slice(3).split("\x1f");
   assert.equal(text2, schemeResults[target], `${target} output is non-deterministic`);
 }
-console.log("  [PASS] deterministic emission verified across all 3 targets");
+console.log("  [PASS] deterministic emission verified across all 5 targets");
 
 console.log("=== [5/5] Security & boundary negatives (CWE-20 / CWE-400) ===");
 for (const [label, stdin, errSubstr] of [

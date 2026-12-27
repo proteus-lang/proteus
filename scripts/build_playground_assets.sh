@@ -610,7 +610,7 @@ manifest = {
         "wasm": "playground-assets/proteus-codegen-preview.wasm",
         "wasmBytes": (out / "proteus-codegen-preview.wasm").stat().st_size,
         "imports": read_imports(out / "proteus-codegen-preview.wasm"),
-        "targets": ["x86-64", "aarch64", "c"],
+        "targets": ["x86-64", "aarch64", "c", "scheme", "scheme-high"],
     },
     "r7rsSamples": r7rs_samples_meta,
     "presets": [

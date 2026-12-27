@@ -3810,4 +3810,6 @@
   scheme-escape-string
   scheme-emit-runtime-header!
   emit-scheme
+  emit-scheme-high
+  emit-scheme-high-opts
 )

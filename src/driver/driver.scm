@@ -333,10 +333,12 @@
          (c-target? (or c-lib-target?
                         (eq? target 'c) (eq? target 'c-windows) (eq? target 'c-win)
                         (eq? target 'c-macos) (eq? target 'c-darwin) (eq? target 'c-apple)))
-         (scheme-target? (eq? target 'scheme))
+         (scheme-high-target? (eq? target 'scheme-high))
+         (scheme-target? (or (eq? target 'scheme) scheme-high-target?))
          (tgt-str (cond ((eq? target 'wat) "wat")
                         ((eq? wasm-host-mode 'wasm-js) "wasm-js")
                         (wasm-native? "wasm")
+                        (scheme-high-target? "scheme-high")
                         (scheme-target? "scheme")
                         (c-target? "c")
                         ((eq? target 'aarch64-elf) "aarch64-elf")
@@ -366,6 +368,8 @@
                            (build-wasm32-wat-string-opts lir-ast gc-mode 'standalone))
                           (wasm-native?
                            (build-wasm32-module-bv-opts lir-ast gc-mode wasm-host-mode))
+                          (scheme-high-target?
+                           (emit-scheme-high-opts lir-ast gc-mode (car *cli-scheme-high-strict*)))
                           (scheme-target?
                            (emit-scheme lir-ast gc-mode))
                           (c-target?
@@ -393,6 +397,8 @@
                (build-wasm32-wat-string-opts lir-ast gc-mode 'standalone))
               (wasm-native?
                (build-wasm32-module-bv-opts lir-ast gc-mode wasm-host-mode))
+              (scheme-high-target?
+               (emit-scheme-high-opts lir-ast gc-mode (car *cli-scheme-high-strict*)))
               (scheme-target?
                (emit-scheme lir-ast gc-mode))
               (c-target?
@@ -604,6 +610,7 @@
   (display "  --entry-rule <rule>   Specify entry rule for --cogen\n")
   (display "  --opt-level <lvl>     Specify optimization level for --cogen (O0..O3)\n")
   (display "  --emit-scheme-only    Emit synthesized Cogen compiler Scheme source instead of ELF64 binary\n")
+  (display "  --scheme-high-strict  Fail closed (SCHEME-HIGH-001) when --target=scheme-high cannot lift\n")
   (display "  --emit-embedded-package <dir>\n")
   (display "                        Emit Zero-libc ELF + native Wasm32 + header + manifest package\n")
   (display "  -h, --help            Display this help information and exit\n")
@@ -618,6 +625,7 @@
 (define *cli-pch-files* (cons '() '()))
 (define *cli-emit-pch* (cons #f '()))
 (define *cli-emit-wat-path* (cons #f '()))
+(define *cli-scheme-high-strict* (cons #f '()))
 (define *cli-audit-only* (cons #f '()))
 (define *cli-batch-file* (cons #f '()))
 (define *cli-verify-equiv-file* (cons #f '()))
@@ -807,6 +815,9 @@
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--emit-scheme-only")
              (set-car! *cli-cogen-emit-scheme-only* #t)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--scheme-high-strict")
+             (set-car! *cli-scheme-high-strict* #t)
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--emit-embedded-package")
              (if (pair? (cdr rest))

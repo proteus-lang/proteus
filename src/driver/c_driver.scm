@@ -208,6 +208,7 @@
                (loop rem))))))))
 
 (define *c99-driver-vm-fuel* (cons *lir-vm-default-fuel* '()))
+(define *c99-driver-scheme-high-strict* (cons #f '()))
 (define *c99-driver-apply-patch-file* (cons #f '()))
 (define *c99-driver-benchmark-gate-file* (cons #f '()))
 (define *c99-driver-dump-hot-lir-file* (cons #f '()))
@@ -215,6 +216,7 @@
 
 (define (parse-c-driver-args argv)
   (set-car! *c99-driver-vm-fuel* *lir-vm-default-fuel*)
+  (set-car! *c99-driver-scheme-high-strict* #f)
   (set-car! *c99-driver-apply-patch-file* #f)
   (set-car! *c99-driver-benchmark-gate-file* #f)
   (axiom-reset-benchmark-gate!)
@@ -587,6 +589,12 @@
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--target=scheme")
                (c-drv-target-set! opts 'scheme)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--target=scheme-high")
+               (c-drv-target-set! opts 'scheme-high)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--scheme-high-strict")
+               (set-car! *c99-driver-scheme-high-strict* #t)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--target=vm")
                (c-drv-target-set! opts 'vm)
@@ -1736,13 +1744,17 @@
       ((eq? target 'vm)
        (let ((lir (c99-compile-file-to-lir src-file opts)))
          (c-driver-run-vm lir)))
-      ((eq? target 'scheme)
+      ((or (eq? target 'scheme) (eq? target 'scheme-high))
        (if (and out-path (not (diagnostic-safe-output-path? out-path)))
            (%c-drv-error! "C99-DRV-002"
                           (string-append "Unsafe output path (CWE-22): " out-path)
                           out-path))
        (let* ((lir (c99-compile-file-to-lir src-file opts))
-              (scm-text (%c-drv-capture-lines (lambda () (emit-scheme lir 'c-tu)))))
+              (scm-text (%c-drv-capture-lines
+                         (lambda ()
+                           (if (eq? target 'scheme-high)
+                               (emit-scheme-high-opts lir 'c-tu (car *c99-driver-scheme-high-strict*))
+                               (emit-scheme lir 'c-tu))))))
          (if out-path
              (%c-drv-write-text-file! out-path scm-text)
              (display scm-text))
@@ -2151,7 +2163,7 @@
           inputs)
          0))
 
-      ((eq? target 'scheme)
+      ((or (eq? target 'scheme) (eq? target 'scheme-high))
        (if (and out (not (diagnostic-safe-output-path? out)))
            (%c-drv-error! "C99-DRV-002"
                           (string-append "Unsafe output path (CWE-22): " out)
@@ -2162,7 +2174,11 @@
                                 (else (loop (cdr xs) acc)))))
               (lirs (map (lambda (f) (c99-compile-file-to-lir f opts)) c-inputs))
               (merged (if (= (length lirs) 1) (car lirs) (c99-merge-lir-programs lirs)))
-              (scm-text (%c-drv-capture-lines (lambda () (emit-scheme merged 'c-tu)))))
+              (scm-text (%c-drv-capture-lines
+                         (lambda ()
+                           (if (eq? target 'scheme-high)
+                               (emit-scheme-high-opts merged 'c-tu (car *c99-driver-scheme-high-strict*))
+                               (emit-scheme merged 'c-tu))))))
          (if out
              (%c-drv-write-text-file! out scm-text)
              (display scm-text))

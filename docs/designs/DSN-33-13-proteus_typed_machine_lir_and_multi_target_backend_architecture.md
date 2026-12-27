@@ -540,7 +540,7 @@ flowchart LR
 | **S1** | [Issue #1285](../issues/closed/1000-1499/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md) | LIR 全 120 オペコード網羅、`verify_backend_opcode_conformance.py` 登録、構造体/FP/fn-ptr/`call/cc` `setjmp`/TLS/libc シム/Polyglot | コンフォーマンスラチェット PASS & C99 中核回帰一致 |
 | **S1.5** | [Issue #1289](../issues/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) | `--target=scheme-lib`（Phase S3 から前倒し）: 外部 `.sld` 出力・隔離アリーナ（`proteus_ctx_t` モデル）・C ヘッダ由来イディオマティック R7RS ファサード自動生成 | 多重 `.sld` 共存・`lint_sexpr`・`.ubc`/`.ucng` キャッシュ・カーネル境界 PASS |
 | **S2** | [Issue #1286](../issues/closed/1000-1499/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | 5-way 差動オラクル統合・CI ゲート化、`C99 → Scheme → Proteus AOT/VM/Wasm` ラウンドトリップ、外部 R7RS 互換実証 | 24+ コーパス 5-way 100% 一致 & 外部処理系実行 PASS |
-| **S3** | [Issue #1287](../issues/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | 高水準可読 `--target=scheme-high`、Browser Playground プレビュー連携 | プレビュー E2E・純粋関数高水準出力検証 PASS |
+| **S3** | [Issue #1287](../issues/closed/1000-1499/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | 高水準可読 `--target=scheme-high`、Browser Playground プレビュー連携 | プレビュー E2E・純粋関数高水準出力検証 PASS |
 
 - 関連エコシステム拡張 Issue（外部 `.sld` ライブラリ層）: [Issue #1290](../issues/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)（Route 1 量産パイロット＆供給網・カーネル境界ガバナンス）および [Issue #1292](../issues/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)（Route 1+2 統合 Dual-Mode `cond-expand` `.sld` 規約）。
 
@@ -602,7 +602,7 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1285** | [Scheme Backend Phase S1: 全 120 LIR オペコード網羅・C99 フル互換・Polyglot 混在](../issues/closed/1000-1499/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md) | §5.6 | Closed |
 | **#1289** | [Scheme Backend Phase S1.5: `--target=scheme-lib` 外部 `.sld` 出力・隔離アリーナ・イディオマティックファサード](../issues/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) | §5.6 | Open (New) |
 | **#1286** | [Scheme Backend Phase S2: 5-way 差動オラクル統合・ラウンドトリップ・外部 R7RS 実証](../issues/closed/1000-1499/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | §5.6, §6.4 | Closed |
-| **#1287** | [Scheme Backend Phase S3: 高水準 `--target=scheme-high` ＆ Playground プレビュー](../issues/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | §5.6 | Open (New) |
+| **#1287** | [Scheme Backend Phase S3: 高水準 `--target=scheme-high` ＆ Playground プレビュー](../issues/closed/1000-1499/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | §5.6 | Closed (2026-12-27) |
 | **#1290** | [C 由来外部 `.sld` ライブラリ量産パイプライン（Route 1）パイロット＆ガバナンスゲート](../issues/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md) | §5.6 | Open (New) |
 | **#1292** | [Dual-Mode `cond-expand` 外部 `.sld` 規約（ネイティブ LTO / ポータブル R7RS 透過切替）](../issues/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) | §5.6 | Open (New) |
 | **#1297** | [最適化基盤 Phase O1: 6 大モノリス Pass の Nanopass / Picopass / Femtopass 物理分割](../issues/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md) | §4.1, §5.5 | Open (New) |

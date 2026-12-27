@@ -40,3 +40,5 @@
 (define (dump-pass-ir pass-id stage ast) #f)
 (define (current-time-monotonic-us) 0)
 (define (optimize-x86-peephole prog) prog)
+(define (lir-func-frame-layout fn) #f)
+(define (lir-frame-layout-ref layout key default) default)

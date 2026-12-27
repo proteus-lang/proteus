@@ -648,12 +648,14 @@ for (const [stdin, checkFn] of [
 }
 console.log("  [PASS] proteus-compiler.wasm live compile smoke (scheme + cogen)");
 
-// 6b. proteus-codegen-preview.wasm live smoke (x86-64 / aarch64 / c)
+// 6b. proteus-codegen-preview.wasm live smoke (x86-64 / aarch64 / c / scheme / scheme-high)
 const cgMod = await load("site/playground-assets/proteus-codegen-preview.wasm");
 for (const [target, marker] of [
   ["x86-64", ".intel_syntax"],
   ["aarch64", "ret"],
   ["c", "scheme_entry"],
+  ["scheme", "fn_proteus_fn_add2"],
+  ["scheme-high", "fn_proteus_fn_add2"],
 ]) {
   const h = createProteusHost({
     stdin: `#!target=${target}\n#!mode=scheme\n(define (add2 x y) (+ x y)) (add2 3 4)`,
@@ -668,7 +670,7 @@ for (const [target, marker] of [
   assert.equal(trunc, "0");
   assert.ok(text.includes(marker), `codegen-preview ${target} missing ${marker}`);
 }
-console.log("  [PASS] proteus-codegen-preview.wasm live smoke (x86-64, aarch64, c)");
+console.log("  [PASS] proteus-codegen-preview.wasm live smoke (x86-64, aarch64, c, scheme, scheme-high)");
 
 // 6c. proteus-cc.wasm live smoke (run + 2-stage codegen preview)
 const ccMod = await load("site/playground-assets/proteus-cc.wasm");

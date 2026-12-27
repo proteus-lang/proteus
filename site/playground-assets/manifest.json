@@ -12,7 +12,7 @@
   },
   "codegenPreview": {
     "wasm": "playground-assets/proteus-codegen-preview.wasm",
-    "wasmBytes": 6826235,
+    "wasmBytes": 7757229,
     "imports": [
       "env.proteus_host_write",
       "env.proteus_host_read",
@@ -22,7 +22,9 @@
     "targets": [
       "x86-64",
       "aarch64",
-      "c"
+      "c",
+      "scheme",
+      "scheme-high"
     ]
   },
   "presets": [

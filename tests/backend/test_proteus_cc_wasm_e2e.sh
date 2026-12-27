@@ -161,6 +161,8 @@ for (const [target, marker] of [
   ["x86-64", ".intel_syntax"],
   ["aarch64", "add2"],
   ["c", "add2"],
+  ["scheme", "fn_add2"],
+  ["scheme-high", "fn_add2"],
 ]) {
   const h = createProteusHost({
     stdin: `#!target=${target}\n#!mode=lir\n#!gc=c-tu\n${fullLir}`,
@@ -173,6 +175,9 @@ for (const [target, marker] of [
   assert.equal(rc, 0, `2-stage ${target} failed: ${out.slice(0, 200)}`);
   assert.ok(out.startsWith("OK\n") && out.includes(marker), `2-stage ${target} missing ${marker}`);
   const [txt] = out.slice(3).split("\x1f");
+  if (target === "scheme-high") {
+    assert.ok(!txt.includes("*scm-mem*"), `2-stage scheme-high should lift add2 without *scm-mem*: ${txt.slice(0, 300)}`);
+  }
   console.log(`  [PASS] 2-stage c99 -> ${target} (${txt.length.toLocaleString()} B)`);
 }
 

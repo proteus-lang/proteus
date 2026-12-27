@@ -1,9 +1,10 @@
 ;;; =======================================================================
 ;;; Proteus In-Memory Multi-Target Codegen Preview Driver (Issue #1236)
-;;; Targets: x86-64 (GNU Intel asm), aarch64 (GNU ARM64 asm), c (ANSI C99)
+;;; Targets: x86-64 (GNU Intel asm), aarch64 (GNU ARM64 asm), c (ANSI C99),
+;;;          scheme (R7RS-small Tier 1), scheme-high (Readable R7RS-small)
 ;;; Modes:   scheme (default, incl. define-export), cogen (mini_rules DSL)
 ;;; Protocol:
-;;;   stdin  : optional "#!target=<x86-64|aarch64|c>\n",
+;;;   stdin  : optional "#!target=<x86-64|aarch64|c|scheme|scheme-high>\n",
 ;;;            "#!mode=<scheme|cogen|lir>\n", and/or
 ;;;            "#!gc=<hybrid|c-tu|none>\n"
 ;;;            followed by source (<= 32 KiB for scheme/cogen; <= 512 KiB for lir)
@@ -65,9 +66,11 @@
                         (substring rest (+ nl 1) (string-length rest))
                         "")))
          (cond
-           ((string=? val "x86-64")  (loop next 'x86-64 mode gc-mode))
-           ((string=? val "aarch64") (loop next 'aarch64 mode gc-mode))
-           ((string=? val "c")       (loop next 'c mode gc-mode))
+           ((string=? val "x86-64")      (loop next 'x86-64 mode gc-mode))
+           ((string=? val "aarch64")     (loop next 'aarch64 mode gc-mode))
+           ((string=? val "c")           (loop next 'c mode gc-mode))
+           ((string=? val "scheme")      (loop next 'scheme mode gc-mode))
+           ((string=? val "scheme-high") (loop next 'scheme-high mode gc-mode))
            (else (error "unsupported target (CWE-20)" val)))))
       ((string-starts-with? rest "#!mode=")
        (let* ((nl (%wcp-find-newline rest 7))
@@ -170,15 +173,21 @@
 
 (define (%wcp-emit-target! target lir gc-mode)
   (cond
-    ((eq? target 'x86-64)  (emit-x86-64 lir gc-mode))
-    ((eq? target 'aarch64) (emit-aarch64 lir gc-mode))
-    ((eq? target 'c)       (emit-c lir gc-mode))
+    ((eq? target 'x86-64)      (emit-x86-64 lir gc-mode))
+    ((eq? target 'aarch64)     (emit-aarch64 lir gc-mode))
+    ((eq? target 'c)           (emit-c lir gc-mode))
+    ((eq? target 'scheme)      (emit-scheme lir gc-mode))
+    ((eq? target 'scheme-high) (emit-scheme-high lir gc-mode))
     (else (error "unsupported target (CWE-20)" target))))
 
 (define (%wcp-trunc-suffix target)
-  (if (eq? target 'x86-64)
-      "\n# ... truncated at 256 KiB for browser preview ...\n"
-      "\n// ... truncated at 256 KiB for browser preview ...\n"))
+  (cond
+    ((eq? target 'x86-64)
+     "\n# ... truncated at 256 KiB for browser preview ...\n")
+    ((or (eq? target 'scheme) (eq? target 'scheme-high))
+     "\n; ... truncated at 256 KiB for browser preview ...\n")
+    (else
+     "\n// ... truncated at 256 KiB for browser preview ...\n")))
 
 (define (%wcp-capture-emit target thunk)
   (let* ((out (open-output-string))

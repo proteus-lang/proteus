@@ -440,7 +440,7 @@ const ALLOWED_LIVE_IMPORTS = new Set([
   "env.proteus_host_clock_ns",
   "env.proteus_host_io",
 ]);
-const ALLOWED_CODEGEN_TARGETS = new Set(["x86-64", "aarch64", "c"]);
+const ALLOWED_CODEGEN_TARGETS = new Set(["x86-64", "aarch64", "c", "scheme", "scheme-high"]);
 const RULE_FIELD_WHITELIST = ["status", "latency", "port", "is_external"];
 const LIVE_COGEN_CACHE_MAX = 4;
 const liveCogenModuleCache = new Map();
