@@ -256,14 +256,14 @@
                                            (set-car! data-inits-box (cons (cons addr bs) (car data-inits-box)))
                                            (set-car! cur-addr (%scheme-align (+ addr (if (> (length bs) 0) (length bs) 8)) 8))))))))
                            data-entries)
-                 (let ((req-mem (let ((needed (+ (car cur-addr) 524288)))
-                                  (if (> needed *scheme-backend-default-mem-bytes*)
-                                      needed
-                                      *scheme-backend-default-mem-bytes*))))
+                 (let* ((uses-libc? (list-ref feats 3))
+                        (base-mem (if uses-libc? *scheme-backend-default-mem-bytes* 262144))
+                        (req-mem (let ((needed (+ (car cur-addr) (if uses-libc? 524288 131072))))
+                                   (if (> needed base-mem) needed base-mem))))
                    (scheme-emit-runtime-header-opts!
                     req-mem
                     (list-ref feats 0) (list-ref feats 1) (list-ref feats 2)
-                    (list-ref feats 3) (list-ref feats 4) (list-ref feats 5)))
+                    uses-libc? (list-ref feats 4) (list-ref feats 5)))
                  ;; Emit global variable boxes
                  (for-each (lambda (gv)
                              (emit (string-append "(define " (scheme-sanitize-ident "gb_" gv) " (cons 0 '()))")))

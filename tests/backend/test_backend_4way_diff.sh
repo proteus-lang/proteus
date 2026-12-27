@@ -2,15 +2,16 @@
 set -euo pipefail
 
 # =======================================================================
-# 4-Way Cross-Backend Differential Oracle Runner
-# Issue #1276 / DSN-33-13 §5.5 & §6.4 / DSN-33-42
+# 5-Way Cross-Backend Differential Oracle Runner
+# Issue #1276 / #1286 / DSN-33-13 §5.5, §5.6 & §6.4 / DSN-33-42
 #
-# Executes the SAME Canonical %lir-program across 4 engines (5 runs):
+# Executes the SAME Canonical %lir-program across 5 engines (6 runs):
 #   1. <lir-vm>          (Reference VM, bounded fuel)
 #   2. x86-64 ELF64      (as + ld -static)
 #   3. Portable C (GCC)  (-Wall -Wextra -Werror -O2 -fsanitize=undefined)
 #   4. Portable C (Clang)(-Wall -Wextra -Werror -O2 -fsanitize=undefined)
 #   5. AArch64 ELF64     (aarch64-linux-gnu-as + ld -static + qemu-aarch64)
+#   6. R7RS Scheme       (bin/proteus-vm executing emitted .scm)
 #
 # Fail-closed security invariants:
 #   - CWE-22: isolated mktemp workspace with EXIT trap cleanup
@@ -25,8 +26,8 @@ cd "$ROOT"
 UBSAN_FLAGS="-Wall -Wextra -Werror -Wno-unused-label -O2 -fsanitize=undefined -fno-sanitize-recover=all"
 
 # Strict comparator used by both real runs and --self-test negative checks.
-# Args: case_id kind vm_status vm_val vm_out x_val x_out cg_val cg_out cc_val cc_out arm_rc arm_out
-compare_4way_case() {
+# Args: case_id kind vm_status vm_val vm_out x_val x_out cg_val cg_out cc_val cc_out arm_rc arm_out scm_val scm_out
+compare_5way_case() {
     local cid="$1"
     local kind="$2"
     local vm_status="$3"
@@ -40,6 +41,8 @@ compare_4way_case() {
     local cc_out="${11}"
     local arm_rc="${12}"
     local arm_out="${13}"
+    local scm_val="${14}"
+    local scm_out="${15}"
 
     if [ "$vm_status" != "ok" ]; then
         echo "  [FAIL] $kind/$cid: <lir-vm> status='$vm_status' (val='$vm_val')" >&2
@@ -48,23 +51,27 @@ compare_4way_case() {
 
     if [ "$kind" = "c99" ]; then
         if [ "$vm_val" != "$x_val" ] || [ "$vm_val" != "$cg_val" ] || \
-           [ "$vm_val" != "$cc_val" ] || [ "$vm_val" != "$arm_rc" ]; then
-            echo "  [FAIL] $kind/$cid exit mismatch: vm=$vm_val x86=$x_val c-gcc=$cg_val c-clang=$cc_val arm64=$arm_rc" >&2
+           [ "$vm_val" != "$cc_val" ] || [ "$vm_val" != "$arm_rc" ] || \
+           [ "$vm_val" != "$scm_val" ]; then
+            echo "  [FAIL] $kind/$cid exit mismatch: vm=$vm_val x86=$x_val c-gcc=$cg_val c-clang=$cc_val arm64=$arm_rc scheme=$scm_val" >&2
             return 1
         fi
         if [ "$vm_out" != "$x_out" ] || [ "$vm_out" != "$cg_out" ] || \
-           [ "$vm_out" != "$cc_out" ] || [ "$vm_out" != "$arm_out" ]; then
+           [ "$vm_out" != "$cc_out" ] || [ "$vm_out" != "$arm_out" ] || \
+           [ "$vm_out" != "$scm_out" ]; then
             echo "  [FAIL] $kind/$cid stdout mismatch:" >&2
             echo "    vm     =[$vm_out]" >&2
             echo "    x86    =[$x_out]" >&2
             echo "    c-gcc  =[$cg_out]" >&2
             echo "    c-clang=[$cc_out]" >&2
             echo "    arm64  =[$arm_out]" >&2
+            echo "    scheme =[$scm_out]" >&2
             return 1
         fi
     else
-        if [ "$vm_val" != "$x_val" ] || [ "$vm_val" != "$cg_val" ] || [ "$vm_val" != "$cc_val" ]; then
-            echo "  [FAIL] $kind/$cid value mismatch: vm='$vm_val' x86='$x_val' c-gcc='$cg_val' c-clang='$cc_val'" >&2
+        if [ "$vm_val" != "$x_val" ] || [ "$vm_val" != "$cg_val" ] || \
+           [ "$vm_val" != "$cc_val" ] || [ "$vm_val" != "$scm_val" ]; then
+            echo "  [FAIL] $kind/$cid value mismatch: vm='$vm_val' x86='$x_val' c-gcc='$cg_val' c-clang='$cc_val' scheme='$scm_val'" >&2
             return 1
         fi
         # AArch64 freestanding _start returns (fixnum mod 256) as exit status.
@@ -79,11 +86,11 @@ compare_4way_case() {
 }
 
 run_self_test() {
-    echo "=== Running 4-Way Oracle Negative Divergence Self-Tests (#1276) ==="
+    echo "=== Running 5-Way Oracle Negative Divergence Self-Tests (#1276 / #1286) ==="
     local ok=0
 
     # 1. Exit code divergence (AArch64 returns 43 vs 42)
-    if compare_4way_case "neg_exit" "c99" "ok" "42" "hi" "42" "hi" "42" "hi" "42" "hi" "43" "hi" 2>/dev/null; then
+    if compare_5way_case "neg_exit" "c99" "ok" "42" "hi" "42" "hi" "42" "hi" "42" "hi" "43" "hi" "42" "hi" 2>/dev/null; then
         echo "  [FAIL] self-test/exit-divergence unexpectedly passed!" >&2
         exit 1
     fi
@@ -91,7 +98,7 @@ run_self_test() {
     ok=$((ok + 1))
 
     # 2. Stdout divergence (Clang prints "15" vs "16")
-    if compare_4way_case "neg_stdout" "c99" "ok" "7" "16" "7" "16" "7" "16" "7" "15" "7" "16" 2>/dev/null; then
+    if compare_5way_case "neg_stdout" "c99" "ok" "7" "16" "7" "16" "7" "16" "7" "15" "7" "16" "7" "16" 2>/dev/null; then
         echo "  [FAIL] self-test/stdout-divergence unexpectedly passed!" >&2
         exit 1
     fi
@@ -99,14 +106,30 @@ run_self_test() {
     ok=$((ok + 1))
 
     # 3. <lir-vm> trap / non-ok status
-    if compare_4way_case "neg_vm_trap" "scheme" "trap" "out-of-fuel" "" "42" "" "42" "" "42" "" "42" "" 2>/dev/null; then
+    if compare_5way_case "neg_vm_trap" "scheme" "trap" "out-of-fuel" "" "42" "" "42" "" "42" "" "42" "" "42" "" 2>/dev/null; then
         echo "  [FAIL] self-test/vm-trap unexpectedly passed!" >&2
         exit 1
     fi
     echo "  [PASS] self-test/vm-trap rejected (fail-closed)"
     ok=$((ok + 1))
 
-    echo "=== 4-Way Oracle Self-Test Summary: $ok/3 passed ==="
+    # 4. Scheme exit/value divergence (Scheme returns 43 vs 42)
+    if compare_5way_case "neg_scm_exit" "c99" "ok" "42" "hi" "42" "hi" "42" "hi" "42" "hi" "42" "hi" "43" "hi" 2>/dev/null; then
+        echo "  [FAIL] self-test/scheme-exit-divergence unexpectedly passed!" >&2
+        exit 1
+    fi
+    echo "  [PASS] self-test/scheme-exit-divergence rejected (fail-closed)"
+    ok=$((ok + 1))
+
+    # 5. Scheme stdout divergence (Scheme prints "wrong" vs "hi")
+    if compare_5way_case "neg_scm_stdout" "c99" "ok" "42" "hi" "42" "hi" "42" "hi" "42" "hi" "42" "hi" "42" "wrong" 2>/dev/null; then
+        echo "  [FAIL] self-test/scheme-stdout-divergence unexpectedly passed!" >&2
+        exit 1
+    fi
+    echo "  [PASS] self-test/scheme-stdout-divergence rejected (fail-closed)"
+    ok=$((ok + 1))
+
+    echo "=== 5-Way Oracle Self-Test Summary: $ok/5 passed ==="
 }
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -122,6 +145,7 @@ LD_X86="${LD:-ld}"
 CROSS_AS="${CROSS_AS_AARCH64:-aarch64-linux-gnu-as}"
 CROSS_LD="${CROSS_LD_AARCH64:-aarch64-linux-gnu-ld}"
 QEMU="${QEMU_AARCH64:-$(command -v qemu-aarch64 2>/dev/null || command -v qemu-aarch64-static 2>/dev/null || true)}"
+PROTEUS_VM="${PROTEUS_VM:-./bin/proteus-vm}"
 
 missing_tools=()
 for t in gcc clang python3 "$AS_X86" "$LD_X86" "$CROSS_AS" "$CROSS_LD"; do
@@ -132,23 +156,26 @@ done
 if [ -z "$QEMU" ] || [ ! -x "$QEMU" ]; then
     missing_tools+=("qemu-aarch64/qemu-aarch64-static")
 fi
+if [ ! -x "$PROTEUS_VM" ]; then
+    missing_tools+=("$PROTEUS_VM")
+fi
 if [ "${#missing_tools[@]}" -gt 0 ]; then
-    echo "[FAIL] Missing required 4-way differential oracle tool(s): ${missing_tools[*]}" >&2
+    echo "[FAIL] Missing required 5-way differential oracle tool(s): ${missing_tools[*]}" >&2
     exit 1
 fi
 
-TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/proteus_4way_diff_1276.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/proteus_5way_diff_1286.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 RUNNER="${RUNNER_SCM:-build/test_backend_4way_diff_runner.scm}"
 if [ ! -f "$RUNNER" ]; then
-    echo "[FAIL] Runner not found: $RUNNER (run via 'make test_backend_4way_diff')" >&2
+    echo "[FAIL] Runner not found: $RUNNER (run via 'make test_backend_5way_diff')" >&2
     exit 1
 fi
 
 echo "======================================================================"
-echo " Proteus 4-Way Cross-Backend Differential Oracle (#1276)"
-echo " Engines: <lir-vm> | x86-64 ELF64 | C (GCC+Clang UBSan) | AArch64 QEMU"
+echo " Proteus 5-Way Cross-Backend Differential Oracle (#1276 / #1286)"
+echo " Engines: <lir-vm> | x86-64 ELF64 | C (GCC+Clang UBSan) | AArch64 | Scheme"
 echo " UBSan  : $UBSAN_FLAGS"
 echo "======================================================================"
 
@@ -230,7 +257,7 @@ fi
 PASS=0
 TOTAL=0
 echo ""
-echo "--- Phase 2: Build, Execute & Compare All 4 Engines (5 runs/case) ---"
+echo "--- Phase 2: Build, Execute & Compare All 5 Engines (6 runs/case) ---"
 
 while read -r cid kind; do
     if [ -z "$cid" ]; then
@@ -261,6 +288,8 @@ while read -r cid kind; do
     cc_out=""
     arm_rc=0
     arm_out=""
+    scm_val=""
+    scm_out=""
 
     if [ "$kind" = "c99" ]; then
         # x86-64 (link with host libc via gcc -no-pie)
@@ -305,6 +334,18 @@ while read -r cid kind; do
         set -e
         arm_rc="${raw_arm##*$'\n__RC__='}"
         arm_out="${raw_arm%$'\n__RC__='*}"
+
+        # R7RS Scheme backend (executed on bin/proteus-vm)
+        set +e
+        raw_scm="$(timeout 15s "$PROTEUS_VM" "${base}.scm" 2>"${base}_scm.err"; printf '\n__RC__=%d' "$?")"
+        set -e
+        scm_val="${raw_scm##*$'\n__RC__='}"
+        scm_out="${raw_scm%$'\n__RC__='*}"
+        if [ -s "${base}_scm.err" ]; then
+            echo "  [FAIL] $kind/$cid Scheme stderr:" >&2
+            cat "${base}_scm.err" >&2
+            exit 1
+        fi
     else
         # Scheme / Polyglot (gc-mode = 'none)
         "$AS_X86" --64 "${base}.x86.s" -o "${base}_x86.o"
@@ -323,11 +364,14 @@ while read -r cid kind; do
         timeout 20s "$QEMU" "${base}_arm" >/dev/null 2>&1
         arm_rc=$?
         set -e
+
+        scm_val="$(timeout 15s env PROTEUS_PRINT_RESULT=1 "$PROTEUS_VM" "${base}.scm")"
     fi
 
-    if ! compare_4way_case "$cid" "$kind" "$vm_status" "$vm_val" "$vm_out" \
+    if ! compare_5way_case "$cid" "$kind" "$vm_status" "$vm_val" "$vm_out" \
                            "$x_val" "$x_out" "$cg_val" "$cg_out" \
-                           "$cc_val" "$cc_out" "$arm_rc" "$arm_out"; then
+                           "$cc_val" "$cc_out" "$arm_rc" "$arm_out" \
+                           "$scm_val" "$scm_out"; then
         exit 1
     fi
 
@@ -345,5 +389,5 @@ if [ "$TOTAL" -lt 24 ]; then
 fi
 
 echo "======================================================================"
-echo " ALL $PASS/$TOTAL 4-Way Cross-Backend Differential Cases PASSED!"
+echo " ALL $PASS/$TOTAL 5-Way Cross-Backend Differential Cases PASSED!"
 echo "======================================================================"

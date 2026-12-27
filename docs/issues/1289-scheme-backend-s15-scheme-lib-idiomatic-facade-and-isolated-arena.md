@@ -27,7 +27,7 @@ ID: 1289
 - 前提 Issue:
   - [Issue #1285 (Phase S1: 全 120 オペコード網羅・C99 フル互換・Polyglot 混在)](./closed/1000-1499/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md)
 - 後続 Issue:
-  - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
+  - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./closed/1000-1499/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
   - [Issue #1290 (C 由来外部 .sld ライブラリ量産パイロット＆ガバナンスゲート)](./1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)
   - [Issue #1292 (Dual-Mode cond-expand 外部 .sld 規約)](./1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)
 

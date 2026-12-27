@@ -23,7 +23,7 @@ ID: 1290
   - [DSN-33-42 LIR 実行可能形式意味論・参照 VM ＆ 翻訳検証設計書](../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - 前提 Issue:
   - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
-  - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
+  - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./closed/1000-1499/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
   - [Issue #1283 (共通サードパーティキャッシュ＆オフラインテスト完結化)](./closed/1000-1499/1283-c99-opt-level-differential-fuzzing-and-offline-test-reproducibility.md)
 - 後続 Issue:
   - [Issue #1292 (Dual-Mode cond-expand 外部 .sld 規約)](./1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)

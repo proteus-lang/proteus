@@ -1016,17 +1016,22 @@ test_scheme_backend_s1: build/compiler_passes.scm tests/backend/test_scheme_back
 	@$(RUN_SCHEME) build/test_scheme_backend_s1_runner.scm
 	@RUN_SCHEME="$(RUN_SCHEME)" PROTEUS_AOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" PROTEUS_VM="./bin/proteus-vm" bash tests/backend/test_scheme_backend_s1.sh
 
+test_scheme_backend_s2: tests/backend/test_scheme_backend_s2.sh bin/proteus bin/proteus-boot bin/proteus-cc bin/proteus-vm
+	@PROTEUS_BIN="./bin/proteus" PROTEUS_AOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" PROTEUS_VM="./bin/proteus-vm" RUN_SCHEME="$(RUN_SCHEME)" bash tests/backend/test_scheme_backend_s2.sh
+
 test_aarch64_b3: build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,$(BACKEND_AARCH64_PASSES) src/backends/aarch64/154a_aarch64_assembler.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm)
 	cat build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm > build/test_aarch64_b3_runner.scm
 	@$(RUN_SCHEME) build/test_aarch64_b3_runner.scm
 
-test_backend_4way_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/backend/test_backend_4way_diff_emit.scm tests/backend/test_backend_4way_diff.sh
+test_backend_5way_diff: test_backend_4way_diff
+
+test_backend_4way_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/backend/test_backend_4way_diff_emit.scm tests/backend/test_backend_4way_diff.sh bin/proteus-vm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,tests/backend/test_backend_4way_diff_emit.scm)
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/backend/test_backend_4way_diff_emit.scm > build/test_backend_4way_diff_runner.scm
-	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/backend/test_backend_4way_diff.sh
+	@RUN_SCHEME="$(RUN_SCHEME)" PROTEUS_VM="./bin/proteus-vm" bash tests/backend/test_backend_4way_diff.sh
 	@bash tests/backend/test_backend_4way_diff.sh --self-test
 
 test_cli_diagnostics: $(PROTEUS_BOOT) build/proteus_stdlib_gc.o

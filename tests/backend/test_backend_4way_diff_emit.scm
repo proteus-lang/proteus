@@ -92,6 +92,8 @@
       (b4-write-lines (string-append base ".c") c-lines))
     (let ((arm-lines (b4-capture-lines (lambda () (emit-aarch64 lir gc-mode)))))
       (b4-write-lines (string-append base ".arm.s") arm-lines))
+    (let ((scm-lines (b4-capture-lines (lambda () (emit-scheme lir gc-mode)))))
+      (b4-write-lines (string-append base ".scm") scm-lines))
     (list case-id kind)))
 
 (define (b4-run-scheme-case! out-dir case-id exprs)
@@ -597,7 +599,7 @@
 (define (b4-main)
   (let* ((out-dir (b4-safe-out-dir (get-environment-variable "PROTEUS_4WAY_OUT_DIR")))
          (manifest-box (cons '() '())))
-    (display "=== Emitting 4-Way Cross-Backend Differential Corpus (#1276) ===\n")
+    (display "=== Emitting 5-Way Cross-Backend Differential Corpus (#1276 / #1286) ===\n")
     (let s-lp ((cs *b4-scheme-cases*))
       (if (pair? cs)
           (let ((c (car cs)))
