@@ -94,11 +94,11 @@
 
 (define (%fl-check x)
   (if (srfi144-flonum? x)
-      (vector-ref x 1)
+      (if (%flonum-neg-zero? x) 'neg-zero (%to-flonum-val x))
       (error "flonum procedure: expected flonum" x)))
 
 (define (%fl-neg-zero? x)
-  (and (srfi144-flonum? x) (eq? (vector-ref x 1) 'neg-zero)))
+  (%flonum-neg-zero? x))
 
 (define (%fl-payload-kind v)
   (cond

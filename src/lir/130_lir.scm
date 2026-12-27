@@ -76,7 +76,7 @@
 
 (define (%lir-exact-fixnum? x)
   (and (integer? x)
-       (eqv? (- x x) 0)
+       (exact? x)
        (let ((q (quotient x 1073741824)))
          (and (<= q 2147483647)
               (or (> q -2147483648)
@@ -165,6 +165,12 @@
      (cond
        ((immediate? expr)
         (lir-compile-immediate expr))
+       ((and (vector? expr)
+             (= (vector-length expr) 2)
+             (eq? (vector-ref expr 0) 'proteus-flonum-tag)
+             (bytevector? (vector-ref expr 1))
+             (= (bytevector-length (vector-ref expr 1)) 8))
+        (lir-compile-expr (list 'quote expr) si env tail?))
        ((number? expr)
         (lir-compile-expr (list 'string->number-core (number->string expr) 10 #f) si env tail?))
        ((vector? expr)

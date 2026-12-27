@@ -17,7 +17,7 @@
 | **1300** | 最適化基盤 Phase O4: MIR SSA 汎用ループ展開（予算制御）＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON） | Feature | New | [1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md](1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) |
 | **1301** | 最適化基盤 Phase O5: 選択的 Graph Coloring レジスタ割付・基本ブロック DAG 命令スケジューリング＆宣言的 Peephole + Axiom 等価性完結 | Feature | New | [1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md](1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) |
 | **1303** | `proteus-codegen-preview.wasm` サイズダイエット（余白 690.8 KiB 確保）＆ `site/playground-assets` 再同期 | Feature | Closed | [1303-wasm-codegen-preview-size-diet-and-site-resync.md](closed/1000-1499/1303-wasm-codegen-preview-size-diet-and-site-resync.md) |
-| **1304** | Scheme ランタイムのネイティブ IEEE-754 ボックス化 `f64` 表現統一 ＆ FFI ビット完全往復マーシャリング | Feature | New | [1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md](1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md) |
+| **1304** | Scheme ランタイムのネイティブ IEEE-754 ボックス化 `f64` 表現統一 ＆ FFI ビット完全往復マーシャリング | Feature | Closed | [1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md](closed/1000-1499/1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md) |
 | **1305** | Dual-Mode `.sld` ファサード自動生成（`--scheme-lib-ctx-name` ＆ `gen_c_derived_sld.sh` 拡張）と `lz4`/`json` への横展開 | Feature | New | [1305-dual-mode-sld-facade-codegen-and-lz4-json-rollout.md](1305-dual-mode-sld-facade-codegen-and-lz4-json-rollout.md) |
 | **1306** | Polyglot ドライバ統合（`proteus`/`proteus-cc`）・0-import Wasm32 Dual-Mode 対応・`--keep-symtab` 監査 ＆ Phase F3 双方向 C99→Scheme コールバック | Feature | New | [1306-polyglot-driver-unification-wasm32-dual-mode-and-f3-callbacks.md](1306-polyglot-driver-unification-wasm32-dual-mode-and-f3-callbacks.md) |
 

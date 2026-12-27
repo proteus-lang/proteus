@@ -88,6 +88,7 @@
 
 (define (fixnum->bignum n)
   (cond
+    ((not (fixnum? n)) (error "fixnum->bignum: expected fixnum" n))
     ((= n 0) (bignum-zero))
     ((> n 0)
      (let loop ((val n) (acc '()))

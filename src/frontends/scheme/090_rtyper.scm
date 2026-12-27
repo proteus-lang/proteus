@@ -192,7 +192,7 @@
 
 (define (%rtyper-exact-fixnum? x)
   (and (integer? x)
-       (eqv? (- x x) 0)
+       (exact? x)
        (let ((q (quotient x 1073741824)))
          (and (<= q 2147483647)
               (or (> q -2147483648)

@@ -2360,7 +2360,7 @@
 (define (nanopass-atom-hash x)
   (cond
     ((symbol? x) (symbol->hash-idx x))
-    ((and (integer? x) (eqv? (- x x) 0)) (modulo (if (< x 0) (- 0 x) x) 1024))
+    ((and (integer? x) (exact? x)) (modulo (if (< x 0) (- 0 x) x) 1024))
     ((boolean? x) (if x 3 7))
     ((char? x) (modulo (char->integer x) 1024))
     ((null? x) 11)

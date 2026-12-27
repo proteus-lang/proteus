@@ -16,7 +16,7 @@
           (cond
             ((and (pair? item)
                   (symbol? (car item))
-                  (memq (car item) '(string cstr f32 f64 f32-micros f64-micros float double i8 u8 i16 u16 i32 u32 i64 u64 int ptr fixnum bool bv-slice raw-u64-bv tagged-ptr out-bv))
+                  (memq (car item) '(string cstr f32 f64 f32-micros f64-micros raw-f32-bv raw-f64-bv float double i8 u8 i16 u16 i32 u32 i64 u64 int ptr fixnum bool bv-slice raw-u64-bv tagged-ptr out-bv))
                   (pair? (cdr item))
                   (null? (cddr item)))
              (loop (cdr as)
@@ -119,7 +119,7 @@
           (let ((expr (car as))
                 (ty (car types)))
             (track-lir-si! curr-si)
-            (if (and (arg-type-float? ty) (not (memq ty '(f32-micros f64-micros))) (number? expr))
+            (if (and (arg-type-float? ty) (not (memq ty '(f32-micros f64-micros raw-f32-bv raw-f64-bv))) (number? expr))
                 (begin
                   (if (integer? expr)
                       (begin
@@ -195,6 +195,9 @@
                      (emit-lir! '(%sitofp %f1 %tmp0))
                      (emit-lir! '(%fdiv %f0 %f1))
                      (emit-lir! (list '%store-typed 'f64 '%sp curr-si '%f0)))
+                    ((memq ty '(raw-f32-bv raw-f64-bv))
+                     (emit-lir! '(%load-typed f64 %f0 %ret 1))
+                     (emit-lir! (list '%store-typed 'f64 '%sp curr-si '%f0)))
                     ((arg-type-float? ty)
                      (emit-lir! '(%unbox-flonum %f0 %ret))
                      (emit-lir! (list '%store-typed 'f64 '%sp curr-si '%f0)))
@@ -226,9 +229,14 @@
                     (cond
                       ((eq? kind 'scalar)
                        (if is-flt?
-                           (begin
-                             (emit-lir! (list '%load-typed 'f64 '%f0 '%sp temp-slot))
-                             (emit-lir! (list '%store-typed 'f64 '%sp target-slot '%f0)))
+                           (if (memq (abi-arg-loc-type loc) '(f32 f32-micros raw-f32-bv))
+                               (begin
+                                 (emit-lir! (list '%load-typed 'f64 '%f0 '%sp temp-slot))
+                                 (emit-lir! '(%fptrunc f32 %f0 %f0))
+                                 (emit-lir! (list '%store-typed 'f32 '%sp target-slot '%f0)))
+                               (begin
+                                 (emit-lir! (list '%load-typed 'f64 '%f0 '%sp temp-slot))
+                                 (emit-lir! (list '%store-typed 'f64 '%sp target-slot '%f0))))
                            (begin
                              (emit-lir! (list '%load '%tmp1 '%sp temp-slot))
                              (emit-lir! (list '%store '%sp target-slot '%tmp1)))))
@@ -268,7 +276,7 @@
                         (reg (abi-arg-loc-target loc))
                         (ty (abi-arg-loc-type loc)))
                    (if (eq? kind 'scalar)
-                       (if (memq ty '(f32 f32-micros))
+                       (if (memq ty '(f32 f32-micros raw-f32-bv))
                            (begin
                              (emit-lir! (list '%load-typed 'f64 reg '%sp temp-slot))
                              (emit-lir! (list '%fptrunc 'f32 reg reg)))
@@ -321,6 +329,15 @@
          (emit-lir! '(%shl %ret 32))
          (emit-lir! '(%sar %ret 32))
          (emit-lir! '(%shl %ret 2)))
+        ((eq? return-type 'out-f64-bv)
+         (emit-lir! (list '%load '%tmp1 '%sp out-bv-slot))
+         (emit-lir! '(%store-typed f64 %tmp1 1 %f0))
+         (emit-lir! '(%mov %ret %tmp1)))
+        ((eq? return-type 'out-f32-bv)
+         (emit-lir! '(%fpext f64 %f0 %f0))
+         (emit-lir! (list '%load '%tmp1 '%sp out-bv-slot))
+         (emit-lir! '(%store-typed f64 %tmp1 1 %f0))
+         (emit-lir! '(%mov %ret %tmp1)))
         ((eq? return-type 'f32-micros)
          (emit-lir! '(%fpext f64 %f0 %f0))
          (emit-lir! '(%mov %tmp0 2000000))

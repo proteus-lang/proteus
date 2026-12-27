@@ -187,6 +187,125 @@ EOF
 expect_fail_msg "Zero-libc POLYGLOT-DYN-001" "POLYGLOT-DYN-001" \
     "$PROTEUS_CC" --target=elf -o "$TMP_DIR/neg_dyn" "$TMP_DIR/neg_dyn.scm"
 
+echo "--- Group 4: IEEE-754 Bit-Exact f64/f32 FFI Round-Trip (Issue #1304) ---"
+cat > "$TMP_DIR/g4_ieee.c" <<'EOF'
+#include <stdint.h>
+double g4_id_f64(double x) { return x; }
+float g4_id_f32(float x) { return x; }
+uint64_t g4_f64_bits(double x) { union { double d; uint64_t u; } v; v.d = x; return v.u; }
+double g4_bits_f64(uint64_t u) { union { double d; uint64_t u; } v; v.u = u; return v.d; }
+uint32_t g4_f32_bits(float x) { union { float f; uint32_t u; } v; v.f = x; return v.u; }
+float g4_bits_f32(uint32_t u) { union { float f; uint32_t u; } v; v.u = u; return v.f; }
+struct G4Pair { double d; float f; uint32_t pad; };
+struct G4Pair g4_echo_pair(struct G4Pair p) { return p; }
+EOF
+
+cat > "$TMP_DIR/g4_ieee.scm" <<'EOF'
+(import (scheme base) (scheme write))
+(define-foreign (id-f64 (x f64)) -> f64 (symbol "g4_id_f64") (abi sysv-abi) (callback #f))
+(define-foreign (id-f32 (x f32)) -> f32 (symbol "g4_id_f32") (abi sysv-abi) (callback #f))
+(define-foreign (f64-bits-c (x f64)) -> u64 (symbol "g4_f64_bits") (abi sysv-abi) (callback #f))
+(define-foreign (bits-f64-c (u u64)) -> f64 (symbol "g4_bits_f64") (abi sysv-abi) (callback #f))
+(define-foreign (f32-bits-c (x f32)) -> u32 (symbol "g4_f32_bits") (abi sysv-abi) (callback #f))
+(define-foreign (bits-f32-c (u u32)) -> f32 (symbol "g4_bits_f32") (abi sysv-abi) (callback #f))
+(define-foreign (echo-pair (p (struct 16 SSE SSE))) -> (struct 16 SSE SSE)
+  (symbol "g4_echo_pair") (abi sysv-abi) (callback #f))
+
+(define fail-count 0)
+(define (chk name exp act)
+  (if (not (equal? exp act))
+      (begin
+        (set! fail-count (+ fail-count 1))
+        (display "FAIL:") (display name)
+        (display " exp=") (write exp)
+        (display " act=") (write act) (newline))))
+
+(define f64-cases
+  (list
+    #x400921fb54442d18 ; 3.141592653589793
+    #x3ff72f169eb99b3a ; 1.4489974452386991
+    #x3d719799812dea11 ; 1e-12
+    #x01a56e1fc2f8f359 ; 1e-300
+    #x0010000000000000 ; DBL_MIN
+    #x0000000000000001 ; DBL_TRUE_MIN (subnormal)
+    #x4415af1d78b58c40 ; 1e20
+    #x7e37e43c8800759c ; 1e300
+    #x7fe1ccf385ebc8a0 ; 1e308
+    #x7fefffffffffffff ; DBL_MAX
+    #x8000000000000000 ; -0.0
+    #x0000000000000000 ; +0.0
+    #x7ff0000000000000 ; +inf.0
+    #xfff0000000000000 ; -inf.0
+    #x7ff8000000000000 ; +nan.0
+    #x7ff8000000001234 ; quiet NaN payload
+  ))
+
+(for-each
+  (lambda (u)
+    (let ((fl (f64-bits->flonum u)))
+      (chk "f64-c-roundtrip" u (f64-bits-c (id-f64 fl)))
+      (chk "f64-from-c-bits" u (flonum->f64-bits (bits-f64-c u)))))
+  f64-cases)
+
+;; Decimal literal -> C raw bits
+(chk "f64-lit-pi" #x400921fb54442d18 (f64-bits-c (string->number "3.141592653589793")))
+(chk "f64-lit-1e-12" #x3d719799812dea11 (f64-bits-c (string->number "1e-12")))
+(chk "f64-lit-neg0" #x8000000000000000 (f64-bits-c (string->number "-0.0")))
+(chk "f64-lit-sub" 1 (f64-bits-c (string->number "4.9406564584124654e-324")))
+(chk "f64-lit-max" #x7fefffffffffffff (f64-bits-c (string->number "1.7976931348623157e+308")))
+
+(define f32-cases
+  (list
+    #x40490fdb ; ~pi
+    #x00000001 ; FLT_TRUE_MIN (subnormal)
+    #x80000000 ; -0.0f
+    #x00000000 ; +0.0f
+    #x7f800000 ; +inf
+    #xff800000 ; -inf
+    #x7fc01234 ; quiet NaN payload
+  ))
+
+(for-each
+  (lambda (u)
+    (let ((fl (bits-f32-c u)))
+      (chk "f32-c-roundtrip" u (f32-bits-c (id-f32 fl)))))
+  f32-cases)
+
+;; Struct f64 + f32 field roundtrip via bytevector
+(let ((in-bv (make-bytevector 16 0)))
+  (f64-bv-set-flonum! in-bv 0 (f64-bits->flonum #x7ff8000000001234))
+  (f32-bv-set-flonum! in-bv 8 (bits-f32-c #x7fc01234))
+  (let ((out-bv (echo-pair in-bv)))
+    (chk "struct-f64-qnan" #x7ff8000000001234 (flonum->f64-bits (f64-bv-ref-flonum out-bv 0)))
+    (chk "struct-f32-qnan" #x7fc01234 (f32-bits-c (f32-bv-ref-flonum out-bv 8)))))
+
+(let ((in-bv (make-bytevector 16 0)))
+  (f64-bv-set-flonum! in-bv 0 (f64-bits->flonum #x0000000000000001))
+  (f32-bv-set-flonum! in-bv 8 (bits-f32-c #x00000001))
+  (let ((out-bv (echo-pair in-bv)))
+    (chk "struct-f64-sub" 1 (flonum->f64-bits (f64-bv-ref-flonum out-bv 0)))
+    (chk "struct-f32-sub" 1 (f32-bits-c (f32-bv-ref-flonum out-bv 8)))))
+
+;; Negative security checks: CWE-704 / CWE-190 / CWE-374 / CWE-400
+(chk "cwe704-str-to-f64" #t (guard (ex (else #t)) (id-f64 "3.14") #f))
+(chk "cwe704-comp-to-f32" #t (guard (ex (else #t)) (id-f32 (make-rectangular 1 2)) #f))
+(chk "cwe190-bits-neg" #t (guard (ex (else #t)) (f64-bits->flonum -1) #f))
+(chk "cwe190-bits-over" #t (guard (ex (else #t)) (f64-bits->flonum 18446744073709551616) #f))
+(let* ((bv (flonum->f64-bv (f64-bits->flonum #x400921fb54442d18)))
+       (fl2 (f64-bv->flonum bv)))
+  (bytevector-u8-set! bv 0 0)
+  (chk "cwe374-def-copy" #x400921fb54442d18 (flonum->f64-bits fl2)))
+(chk "cwe400-huge-exp" +inf.0 (string->number "1e99999999"))
+(chk "cwe400-tiny-exp" 0 (flonum->f64-bits (string->number "1e-99999999")))
+
+(if (= fail-count 0)
+    (begin (display "IEEE754_FFI_OK") (newline))
+    (begin (display "IEEE754_FFI_FAIL=") (display fail-count) (newline) (exit 1)))
+EOF
+
+"$PROTEUS_CC" --target=elf -o "$TMP_DIR/g4_elf" "$TMP_DIR/g4_ieee.scm" "$TMP_DIR/g4_ieee.c"
+check_eq "g4 IEEE-754 bit-exact f64/f32 FFI round-trip" "IEEE754_FFI_OK" "$(timeout 30 "$TMP_DIR/g4_elf")"
+
 echo "======================================================================"
 echo " Summary: PASS=$PASS FAIL=$FAIL"
 echo "======================================================================"

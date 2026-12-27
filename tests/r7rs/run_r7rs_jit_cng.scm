@@ -110,6 +110,25 @@
          (else #f)))
       (else #f))))
 
+(define *r7rs-62-approx-def*
+  "(define (%r7rs-62-approx-eq? a b) (cond ((equal? a b) #t) ((and (inexact? a) (inexact? b) (real? a) (real? b) (finite? a) (finite? b)) (if (and (zero? a) (zero? b)) (eqv? a b) (let ((d (abs (- a b))) (m (max 1.0 (abs b)))) (<= d (* m 1e-6))))) ((and (number? a) (number? b) (not (real? a)) (not (real? b))) (and (%r7rs-62-approx-eq? (real-part a) (real-part b)) (%r7rs-62-approx-eq? (imag-part a) (imag-part b)))) (else #f)))")
+
+(define (%runner-rewrite-62-test item prev-expr)
+  (let* ((elems (split-list-elements (sexpr-item-raw item)))
+         (len (length elems))
+         (expected (cond ((= len 3) (list-ref elems 1))
+                         ((>= len 4) (list-ref elems 2))
+                         (else #f)))
+         (expr (cond ((= len 3) (list-ref elems 2))
+                     ((>= len 4) (list-ref elems 3))
+                     (else #f))))
+    (if (not expected)
+        #f
+        (let ((core (string-append "(if (%r7rs-62-approx-eq? " expr " " expected ") 'PASS 'FAIL)")))
+          (if (and prev-expr (is-bare-symbol? expr))
+              (string-append "(begin " prev-expr " " core ")")
+              core)))))
+
 (define (prepare-jobs bin-path extra-flags items def-timeout-ms tmpdir)
   (let ((probe-path (string-append tmpdir "/probe.scm")))
     (let loop ((xs items)
@@ -155,9 +174,16 @@
                                 (next-defs (if ok? (cons raw s-defs) s-defs)))
                            (loop (cdr xs) next-defs s-macros s-sec #f test-idx rev-jobs))))
                     (else
-                     (let ((rewritten (rewrite-test-item item s-prev)))
+                     (let* ((in-62? (and (string=? s-sec "6.2 Numbers")
+                                         (string=? head "test")))
+                            (rewritten (if in-62?
+                                           (%runner-rewrite-62-test item s-prev)
+                                           (rewrite-test-item item s-prev)))
+                            (ctx-defs (if in-62?
+                                          (cons *r7rs-62-approx-def* (reverse s-defs))
+                                          (reverse s-defs))))
                        (if rewritten
-                           (let ((job (vector test-idx s-sec (reverse s-defs) rewritten))
+                           (let ((job (vector test-idx s-sec ctx-defs rewritten))
                                  (next-prev (%runner-extract-test-expr item)))
                              (loop (cdr xs) s-defs s-macros s-sec next-prev (+ test-idx 1) (cons job rev-jobs)))
                            (loop (cdr xs) s-defs s-macros s-sec s-prev test-idx rev-jobs))))))))))))

@@ -191,27 +191,8 @@
          ((= e 0) m)
          ((> e 0) (bignum-demote (bignum-mul (%ensure-bignum m) (bignum-expt-10 e))))
          (else (make-rational m (bignum-demote (bignum-expt-10 (- 0 e)))))))
-      ((or (< e -6) (>= sci-exp 15))
-       (let* ((shift (+ e 6))
-              (micros (cond
-                        ((= shift 0) m)
-                        ((> shift 0)
-                         (bignum-demote (bignum-mul (%ensure-bignum m) (bignum-expt-10 shift))))
-                        (else
-                         (let ((den (bignum-demote (bignum-expt-10 (- 0 shift)))))
-                           (if (or (bignum? m) (bignum? den))
-                               (call-with-values
-                                   (lambda () (bignum-div-rem (%ensure-bignum m) (%ensure-bignum den)))
-                                 (lambda (q r) (bignum-demote q)))
-                               (round-quotient m den)))))))
-         (make-flonum-hp micros m e)))
       (else
-       (let ((exact-rat
-              (cond
-                ((= e 0) m)
-                ((> e 0) (* m (%int-expt 10 e)))
-                (else (make-rational m (%int-expt 10 (- 0 e)))))))
-         (inexact exact-rat))))))
+       (make-flonum-decimal neg? mant-abs exp10)))))
 
 (define (%parse-decimal-or-exp-range str start end)
   (if (>= start end)
@@ -225,7 +206,7 @@
              (exp-val (if exp-idx
                           (%parse-signed-int-range str (+ exp-idx 1) end 10)
                           0)))
-        (if (or (not exp-val) (>= mstart mend) (> exp-val 1024) (< exp-val -1024))
+        (if (or (not exp-val) (>= mstart mend))
             #f
             (let ((dot-idx (%find-char-in-range str mstart mend #\.)))
               (if dot-idx
@@ -244,9 +225,9 @@
                         (cond
                           ((and (equal? ipart 0) (equal? fpart-all 0))
                            (cons (if neg? 'inexact-neg-zero 'inexact-dec) (cons 0 0)))
-                          ((> exp-val 308)
-                           (cons 'inexact-inf (vector 'proteus-flonum-tag (if neg? 'neg-inf 'pos-inf))))
-                          ((< exp-val -15)
+                          ((> exp-val 310)
+                           (cons 'inexact-inf (make-flonum-micros (if neg? 'neg-inf 'pos-inf))))
+                          ((< exp-val -350)
                            (cons (if neg? 'inexact-neg-zero 'inexact-dec) (cons 0 0)))
                           (else
                            (let* ((fscale (if (= flen 0)
@@ -266,9 +247,9 @@
                         (cond
                           ((equal? ipart 0)
                            (cons (if neg? 'inexact-neg-zero 'inexact-dec) (cons 0 0)))
-                          ((> exp-val 308)
-                           (cons 'inexact-inf (vector 'proteus-flonum-tag (if neg? 'neg-inf 'pos-inf))))
-                          ((< exp-val -15)
+                          ((> exp-val 310)
+                           (cons 'inexact-inf (make-flonum-micros (if neg? 'neg-inf 'pos-inf))))
+                          ((< exp-val -350)
                            (cons (if neg? 'inexact-neg-zero 'inexact-dec) (cons 0 0)))
                           (else
                            (cons (if neg? 'inexact-dec-neg 'inexact-dec)
@@ -278,12 +259,12 @@
   (cond
     ((>= start end) #f)
     ((%str-ci-eq-range? str start end "+inf.0")
-     (if (eq? exactness-pref 'exact) #f (vector 'proteus-flonum-tag 'pos-inf)))
+     (if (eq? exactness-pref 'exact) #f (make-flonum-micros 'pos-inf)))
     ((%str-ci-eq-range? str start end "-inf.0")
-     (if (eq? exactness-pref 'exact) #f (vector 'proteus-flonum-tag 'neg-inf)))
+     (if (eq? exactness-pref 'exact) #f (make-flonum-micros 'neg-inf)))
     ((or (%str-ci-eq-range? str start end "+nan.0")
          (%str-ci-eq-range? str start end "-nan.0"))
-     (if (eq? exactness-pref 'exact) #f (vector 'proteus-flonum-tag 'nan)))
+     (if (eq? exactness-pref 'exact) #f (make-flonum-micros 'nan)))
     (else
      (let ((slash-idx (%find-char-in-range str start end #\/)))
        (if slash-idx

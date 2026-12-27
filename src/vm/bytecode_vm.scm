@@ -961,7 +961,8 @@
     (args (vm-apply-closure val args glob-env fuel-box))))
 
 (define *vm-mv-host-syms*
-  '(exact-integer-sqrt floor/ truncate/ round/ ceiling/ euclidean/ balanced/ centered/ apply))
+  '(exact-integer-sqrt floor/ truncate/ round/ ceiling/ euclidean/ balanced/ centered/ apply
+    flinteger-fraction flnormalized-fraction-exponent flremquo flloggamma))
 (define *vm-mv-host-cache* (cons #f '()))
 
 (define (%vm-mv-host-proc? proc glob-env)

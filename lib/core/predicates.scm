@@ -52,6 +52,79 @@
        (and (fixnum? im) (= im 0))))
     (else #f)))
 
+(define (%f64-bv? x)
+  (and (bytevector? x) (= (bytevector-length x) 8)))
+
+(define (%f64-bv-sign bv)
+  (quotient (bytevector-u8-ref bv 7) 128))
+
+(define (%f64-bv-exp bv)
+  (+ (* (modulo (bytevector-u8-ref bv 7) 128) 16)
+     (quotient (bytevector-u8-ref bv 6) 16)))
+
+(define (%f64-bv-frac-zero? bv)
+  (and (= (modulo (bytevector-u8-ref bv 6) 16) 0)
+       (= (bytevector-u8-ref bv 5) 0)
+       (= (bytevector-u8-ref bv 4) 0)
+       (= (bytevector-u8-ref bv 3) 0)
+       (= (bytevector-u8-ref bv 2) 0)
+       (= (bytevector-u8-ref bv 1) 0)
+       (= (bytevector-u8-ref bv 0) 0)))
+
+(define (%f64-bv-nan? bv)
+  (and (= (%f64-bv-exp bv) 2047)
+       (not (%f64-bv-frac-zero? bv))))
+
+(define (%f64-bv-inf? bv)
+  (and (= (%f64-bv-exp bv) 2047)
+       (%f64-bv-frac-zero? bv)))
+
+(define (%f64-bv-pos-inf? bv)
+  (and (= (%f64-bv-sign bv) 0) (%f64-bv-inf? bv)))
+
+(define (%f64-bv-neg-inf? bv)
+  (and (= (%f64-bv-sign bv) 1) (%f64-bv-inf? bv)))
+
+(define (%f64-bv-finite? bv)
+  (< (%f64-bv-exp bv) 2047))
+
+(define (%f64-bv-zero? bv)
+  (and (= (%f64-bv-exp bv) 0)
+       (%f64-bv-frac-zero? bv)))
+
+(define (%f64-bv-neg-zero? bv)
+  (and (= (%f64-bv-sign bv) 1) (%f64-bv-zero? bv)))
+
+(define (%f64-bv-pow2-small k)
+  (let loop ((i 0) (acc 1))
+    (if (>= i k) acc (loop (+ i 1) (* acc 2)))))
+
+(define (%f64-bv-integer? bv)
+  (let ((exp (%f64-bv-exp bv)))
+    (cond
+      ((= exp 2047) #f)
+      ((and (= exp 0) (%f64-bv-frac-zero? bv)) #t)
+      (else
+       (let ((e (- exp 1023)))
+         (cond
+           ((< e 0) #f)
+           ((>= e 52) #t)
+           (else
+            (let* ((fbits (- 52 e))
+                   (full-bytes (quotient fbits 8))
+                   (rem-bits (modulo fbits 8)))
+              (let loop ((i 0))
+                (cond
+                  ((< i full-bytes)
+                   (if (= (bytevector-u8-ref bv i) 0)
+                       (loop (+ i 1))
+                       #f))
+                  ((= rem-bits 0) #t)
+                  (else
+                   (= (modulo (bytevector-u8-ref bv full-bytes)
+                              (%f64-bv-pow2-small rem-bits))
+                      0))))))))))))
+
 (define (%rational? x)
   (cond
     ((fixnum? x) #t)
@@ -59,7 +132,9 @@
     ((ratnum? x) #t)
     ((flonum? x)
      (let ((v (vector-ref x 1)))
-       (or (fixnum? v) (bignum? v) (eq? v 'neg-zero))))
+       (cond
+         ((%f64-bv? v) (%f64-bv-finite? v))
+         (else (or (fixnum? v) (bignum? v) (eq? v 'neg-zero))))))
     ((compnum? x)
      (let ((im (vector-ref x 2)))
        (and (fixnum? im) (= im 0)
@@ -71,12 +146,15 @@
     ((fixnum? x) #t)
     ((bignum? x) #t)
     ((flonum? x)
-     (if (= (vector-length x) 3)
-         (>= (cdr (vector-ref x 2)) 0)
-         (let ((v (vector-ref x 1)))
-           (or (eq? v 'neg-zero)
-               (and (or (fixnum? v) (bignum? v))
-                    (= (modulo v 1000000) 0))))))
+     (let ((v (vector-ref x 1)))
+       (cond
+         ((%f64-bv? v) (%f64-bv-integer? v))
+         ((= (vector-length x) 3)
+          (>= (cdr (vector-ref x 2)) 0))
+         (else
+          (or (eq? v 'neg-zero)
+              (and (or (fixnum? v) (bignum? v))
+                   (= (modulo v 1000000) 0)))))))
     ((compnum? x)
      (let ((im (vector-ref x 2)))
        (and (fixnum? im) (= im 0)
@@ -159,7 +237,9 @@
     ((fixnum? z) #f)
     ((bignum? z) #f)
     ((ratnum? z) #f)
-    ((flonum? z) (eq? (vector-ref z 1) 'nan))
+    ((flonum? z)
+     (let ((v (vector-ref z 1)))
+       (if (%f64-bv? v) (%f64-bv-nan? v) (eq? v 'nan))))
     ((compnum? z)
      (or (nan? (vector-ref z 1))
          (nan? (vector-ref z 2))))
@@ -172,7 +252,9 @@
     ((ratnum? z) #f)
     ((flonum? z)
      (let ((v (vector-ref z 1)))
-       (or (eq? v 'pos-inf) (eq? v 'neg-inf))))
+       (if (%f64-bv? v)
+           (%f64-bv-inf? v)
+           (or (eq? v 'pos-inf) (eq? v 'neg-inf)))))
     ((compnum? z)
      (or (infinite? (vector-ref z 1))
          (infinite? (vector-ref z 2))))
@@ -185,7 +267,9 @@
     ((ratnum? z) #t)
     ((flonum? z)
      (let ((v (vector-ref z 1)))
-       (or (fixnum? v) (bignum? v) (eq? v 'neg-zero))))
+       (if (%f64-bv? v)
+           (%f64-bv-finite? v)
+           (or (fixnum? v) (bignum? v) (eq? v 'neg-zero)))))
     ((compnum? z)
      (and (finite? (vector-ref z 1))
           (finite? (vector-ref z 2))))

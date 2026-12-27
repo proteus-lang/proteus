@@ -972,9 +972,9 @@
                                 (string-append "/" (%show-int->base-str d radix)))
                  #f))))
     ((flonum? num)
-     (let ((v (vector-ref num 1)))
+     (let ((v (%to-flonum-val num)))
        (cond
-         ((eq? v 'neg-zero)
+         ((%flonum-neg-zero? num)
           (cons "0" (if (and prec (= prec 0))
                         #f
                         (if prec (make-string prec #\0) "0"))))
@@ -996,30 +996,20 @@
      (error "numeric: expected real number" num))))
 
 (define (%show-numeric-real-str num radix prec sign-rule comma-rule comma-sep dec-sep dec-align pad-ch)
-  ;; Check special flonum inf/nan
-  (if (flonum? num)
-      (let ((v (vector-ref num 1)))
-        (cond
-          ((eq? v 'pos-inf) "+inf.0")
-          ((eq? v 'neg-inf) "-inf.0")
-          ((eq? v 'nan) "+nan.0")
-          (else #f)))
-      #f)
+  (let ((fv (if (flonum? num) (%to-flonum-val num) #f)))
   (cond
-    ((and (flonum? num) (eq? (vector-ref num 1) 'pos-inf)) "+inf.0")
-    ((and (flonum? num) (eq? (vector-ref num 1) 'neg-inf)) "-inf.0")
-    ((and (flonum? num) (eq? (vector-ref num 1) 'nan)) "+nan.0")
+    ((eq? fv 'pos-inf) "+inf.0")
+    ((eq? fv 'neg-inf) "-inf.0")
+    ((eq? fv 'nan) "+nan.0")
     (else
      (let* ((neg? (cond
                     ((flonum? num)
-                     (let ((v (vector-ref num 1)))
-                       (or (eq? v 'neg-zero) (and (not (symbol? v)) (< v 0)))))
+                     (or (%flonum-neg-zero? num) (and (not (symbol? fv)) (< fv 0))))
                     (else (< num 0))))
             (mag (if (flonum? num)
-                     (let ((v (vector-ref num 1)))
-                       (if (eq? v 'neg-zero)
-                           (make-flonum-micros 0)
-                           (make-flonum-micros (if (< v 0) (- 0 v) v))))
+                     (if (%flonum-neg-zero? num)
+                         (make-flonum-micros 0)
+                         (make-flonum-micros (if (< fv 0) (- 0 fv) fv)))
                      (if (< num 0) (- 0 num) num)))
             (parts (%show-format-nonneg-mag mag radix prec))
             (int-raw (car parts))
@@ -1047,7 +1037,7 @@
            (string-append align-pad
                           (string-append left-str
                                          (string-append dec-s (string-append frac-raw neg-suffix))))
-           (string-append align-pad (string-append left-str neg-suffix)))))))
+           (string-append align-pad (string-append left-str neg-suffix))))))))
 
 (define (numeric num . opts)
   (if (not (number? num))

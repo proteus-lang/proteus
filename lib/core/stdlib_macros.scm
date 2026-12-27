@@ -151,10 +151,26 @@
 ;;; -----------------------------------------------------------------------
 ;;; §6.2.5 IEEE 754 Flonum Constants
 ;;; -----------------------------------------------------------------------
-(define +inf.0 (vector 'proteus-flonum-tag 'pos-inf))
-(define -inf.0 (vector 'proteus-flonum-tag 'neg-inf))
-(define +nan.0 (vector 'proteus-flonum-tag 'nan))
-(define -nan.0 (vector 'proteus-flonum-tag 'nan))
+(define +inf.0
+  (let ((bv (make-bytevector 8 0)))
+    (bytevector-u8-set! bv 6 240)
+    (bytevector-u8-set! bv 7 127)
+    (vector 'proteus-flonum-tag bv)))
+(define -inf.0
+  (let ((bv (make-bytevector 8 0)))
+    (bytevector-u8-set! bv 6 240)
+    (bytevector-u8-set! bv 7 255)
+    (vector 'proteus-flonum-tag bv)))
+(define +nan.0
+  (let ((bv (make-bytevector 8 0)))
+    (bytevector-u8-set! bv 6 248)
+    (bytevector-u8-set! bv 7 127)
+    (vector 'proteus-flonum-tag bv)))
+(define -nan.0
+  (let ((bv (make-bytevector 8 0)))
+    (bytevector-u8-set! bv 6 248)
+    (bytevector-u8-set! bv 7 255)
+    (vector 'proteus-flonum-tag bv)))
 
 ;;; -----------------------------------------------------------------------
 ;;; SRFI 64 Test Suite Macros (Issue #819, Issue #822)

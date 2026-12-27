@@ -43,7 +43,7 @@
 
 (define (desugar-case-small-fixnum? d)
   (and (integer? d)
-       (eqv? (- d d) 0)
+       (exact? d)
        (>= d -1073741824)
        (<= d 1073741823)))
 

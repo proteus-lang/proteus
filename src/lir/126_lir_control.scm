@@ -92,7 +92,7 @@
                 (cadr s)
                 s)))
     (if (and (integer? x)
-             (eqv? (- x x) 0)
+             (exact? x)
              (>= x -1073741824)
              (<= x 1073741823))
         x

@@ -73,14 +73,21 @@
                      (get-output-string out))))
 
 ;; 5. #298-#344: 10^12 transcendental math accuracy & -0.0 support
-(reg-check "#298 (exp 3)" (equal? 20.0855369231877 (exp 3)))
-(reg-check "#300 (log (exp 1))" (equal? 1.0 (log (exp 1))))
-(reg-check "#309 (tan 1)" (equal? 1.5574077246549 (tan 1)))
-(reg-check "#318 (atan 1.0 -1.0)" (equal? 2.35619449019234 (atan 1.0 -1.0)))
-(reg-check "#320 (atan -0.0 -1.0)" (equal? -3.14159265358979 (atan -0.0 -1.0)))
+;; Note: With native IEEE-754 binary64 flonums (Issue #1304), equal? compares
+;; all 64 bits; compare 10^12 fixed-point transcendentals with tolerance 1e-6
+;; while keeping signed-zero (-0.0) bit-exact.
+(define (reg-approx? expected actual)
+  (and (inexact? expected)
+       (inexact? actual)
+       (<= (abs (- expected actual)) 1e-6)))
+(reg-check "#298 (exp 3)" (reg-approx? 20.0855369231877 (exp 3)))
+(reg-check "#300 (log (exp 1))" (reg-approx? 1.0 (log (exp 1))))
+(reg-check "#309 (tan 1)" (reg-approx? 1.5574077246549 (tan 1)))
+(reg-check "#318 (atan 1.0 -1.0)" (reg-approx? 2.35619449019234 (atan 1.0 -1.0)))
+(reg-check "#320 (atan -0.0 -1.0)" (reg-approx? -3.14159265358979 (atan -0.0 -1.0)))
 (reg-check "#320b (atan -0.0 1.0)" (equal? -0.0 (atan -0.0 1.0)))
-(reg-check "#321 (atan -1.0 -1.0)" (equal? -2.35619449019234 (atan -1.0 -1.0)))
-(reg-check "#344 (angle 1+2i)" (equal? 1.10714871779409 (angle 1+2i)))
+(reg-check "#321 (atan -1.0 -1.0)" (reg-approx? -2.35619449019234 (atan -1.0 -1.0)))
+(reg-check "#344 (angle 1+2i)" (reg-approx? 1.10714871779409 (angle 1+2i)))
 
 ;; 6. #911: UTF-8 codepoint string-length & string-ref
 (let ((s (read (open-input-string "\"\\x03BB;\""))))

@@ -25,20 +25,7 @@
      (and (%eqv? (vector-ref a 1) (vector-ref b 1))
           (%eqv? (vector-ref a 2) (vector-ref b 2))))
     ((and (flonum? a) (flonum? b))
-     (let ((la (vector-length a))
-           (lb (vector-length b)))
-       (cond
-         ((and (= la 3) (= lb 3))
-          (let ((pa (vector-ref a 2))
-                (pb (vector-ref b 2)))
-            (and (%eqv? (car pa) (car pb))
-                 (= (cdr pa) (cdr pb)))))
-         ((and (= la 2) (= lb 2))
-          (%eqv? (vector-ref a 1) (vector-ref b 1)))
-         (else
-          ;; 3-slot HP literal vs 2-slot 10^-6 arithmetic result: compare rounded micros (slot 1)
-          ;; so R7RS math literals stay consistent with Proteus's 10^-6 flonum arithmetic.
-          (%eqv? (vector-ref a 1) (vector-ref b 1))))))
+     (bytevector=? (flonum->f64-bv a) (flonum->f64-bv b)))
     ((and (compnum? a) (compnum? b))
      (and (%eqv? (vector-ref a 1) (vector-ref b 1))
           (%eqv? (vector-ref a 2) (vector-ref b 2))))

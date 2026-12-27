@@ -118,6 +118,15 @@
     flonum?
     make-flonum
     make-flonum-micros
+    make-flonum-f64-bv
+    f64-bv->flonum
+    flonum->f64-bv
+    flonum->f64-bits
+    f64-bits->flonum
+    f64-bv-ref-flonum
+    f64-bv-set-flonum!
+    f32-bv-ref-flonum
+    f32-bv-set-flonum!
     +inf.0
     -inf.0
     +nan.0

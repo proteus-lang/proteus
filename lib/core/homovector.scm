@@ -86,9 +86,7 @@
 
 (define (%hv-fl-val x)
   (cond
-    ((flonum? x)
-     (let ((v (vector-ref x 1)))
-       (if (eq? v 'neg-zero) 0 v)))
+    ((flonum? x) (%to-flonum-val x))
     ((compnum? x)
      (%hv-fl-val (vector-ref x 1)))
     ((or (fixnum? x) (bignum? x))
@@ -102,6 +100,8 @@
     ((and (fixnum? a) (fixnum? b)) (= a b))
     ((and (%exact-integer? a) (%exact-integer? b))
      (bignum=? (%ensure-bignum a) (%ensure-bignum b)))
+    ((or (flonum? a) (flonum? b))
+     (flo= a b))
     (else
      (let ((va (%hv-fl-val a))
            (vb (%hv-fl-val b)))
@@ -116,6 +116,8 @@
     ((and (fixnum? a) (fixnum? b)) (< a b))
     ((and (%exact-integer? a) (%exact-integer? b))
      (bignum<? (%ensure-bignum a) (%ensure-bignum b)))
+    ((or (flonum? a) (flonum? b))
+     (flo< a b))
     (else
      (let ((va (%hv-fl-val a))
            (vb (%hv-fl-val b)))
@@ -149,15 +151,26 @@
     (modulo (+ (* (if (< h 0) (+ h %ht-hash-modulus) h) 265443) 13) %ht-hash-modulus)))
 
 (define (%hv-fl-hash x)
-  (let ((v (if (flonum? x)
-               (vector-ref x 1)
-               (%hv-fl-val x))))
-    (cond
-      ((eq? v 'neg-zero) 0)
-      ((eq? v 'pos-inf) 7919)
-      ((eq? v 'neg-inf) 7927)
-      ((eq? v 'nan) 7933)
-      (else (%hv-int-hash v)))))
+  (if (flonum? x)
+      (let ((bv (flonum->f64-bv x)))
+        (cond
+          ((%f64-bv-zero? bv) 0)
+          ((%f64-bv-pos-inf? bv) 7919)
+          ((%f64-bv-neg-inf? bv) 7927)
+          ((%f64-bv-nan? bv) 7933)
+          (else
+           (let loop ((i 0) (h 17))
+             (if (>= i 8)
+                 h
+                 (loop (+ i 1)
+                       (modulo (+ (* h 31) (bytevector-u8-ref bv i)) %ht-hash-modulus)))))))
+      (let ((v (%hv-fl-val x)))
+        (cond
+          ((eq? v 'neg-zero) 0)
+          ((eq? v 'pos-inf) 7919)
+          ((eq? v 'neg-inf) 7927)
+          ((eq? v 'nan) 7933)
+          (else (%hv-int-hash v))))))
 
 (define (%hv-comp-hash z)
   (let ((hr (%hv-fl-hash (real-part z)))
@@ -389,18 +402,16 @@
                     (make-flonum-micros (bignum-demote signed))))))))))))
 
 (define (%hv-get-f32 bv off)
-  (%hv-ieee-bits->flonum (%ensure-bignum (%hv-get-u32 bv off)) 127 23 255))
+  (f32-bv-ref-flonum bv off))
 
 (define (%hv-set-f32! bv off v)
-  (let ((bits (%hv-flonum->ieee-bits v 127 23 255)))
-    (%hv-set-u32! bv off bits)))
+  (f32-bv-set-flonum! bv off v))
 
 (define (%hv-get-f64 bv off)
-  (%hv-ieee-bits->flonum (%ensure-bignum (%hv-get-u64 bv off)) 1023 52 2047))
+  (f64-bv-ref-flonum bv off))
 
 (define (%hv-set-f64! bv off v)
-  (let ((bits (%hv-flonum->ieee-bits v 1023 52 2047)))
-    (%hv-set-u64! bv off bits)))
+  (f64-bv-set-flonum! bv off v))
 
 (define (%hv-get-c64 bv off)
   (let ((re (%hv-get-f32 bv off))
