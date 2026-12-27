@@ -619,11 +619,18 @@
              (cond
                ((and (pair? ty) (eq? (car ty) 'ptr))
                 (set-car! guards-box
-                          (cons (list 'if (list 'and an
-                                                (list 'not (list 'and (list 'vector? an)
-                                                                 (list '= (list 'vector-length an) 3)
-                                                                 (list 'eq? (list 'vector-ref an 0) (list 'quote '%foreign-ptr))
-                                                                 (list 'eq? (list 'vector-ref an 1) (list 'quote (cadr ty))))))
+                          (cons (list 'if (if cb?
+                                              (list 'and an
+                                                    (list 'not (list 'and (list 'vector? an)
+                                                                     (list '= (list 'vector-length an) 3)
+                                                                     (list 'eq? (list 'vector-ref an 0) (list 'quote '%foreign-ptr))
+                                                                     (list 'eq? (list 'vector-ref an 1) (list 'quote (cadr ty))))))
+                                              (list 'and an
+                                                    (list 'not (list 'or (list 'bytevector? an)
+                                                                     (list 'and (list 'vector? an)
+                                                                           (list '= (list 'vector-length an) 3)
+                                                                           (list 'eq? (list 'vector-ref an 0) (list 'quote '%foreign-ptr))
+                                                                           (list 'eq? (list 'vector-ref an 1) (list 'quote (cadr ty))))))))
                                       (list 'error "FFI-TAG-001: foreign pointer type tag mismatch (CWE-704)" an (list 'quote (cadr ty))))
                                 (car guards-box))))
                ((memq ty '(bv-slice bytevector))
@@ -641,7 +648,11 @@
                           (cons (list 'if (list 'not (list 'real? an))
                                       (list 'error "FFI-TAG-001: expected real number for foreign float/double (CWE-704)" an (list 'quote ty)))
                                 (car guards-box)))))
-             (set-car! m-types-box (cons (%df-ffi-arg-type ty) (car m-types-box)))
+             (set-car! m-types-box
+                       (cons (if (and (not cb?) (pair? ty) (eq? (car ty) 'ptr))
+                                 'tagged-ptr-or-bv
+                                 (%df-ffi-arg-type ty))
+                             (car m-types-box)))
              (set-car! m-exprs-box
                        (cons (cond
                                ((memq ty '(i64 u64))

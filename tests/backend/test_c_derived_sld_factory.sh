@@ -285,7 +285,10 @@ cp "$PROTEUS_DIR/lib/proteus/contrib/sha256.sld" \
    "$PROTEUS_DIR/lib/proteus/contrib/lz4.sld" \
    "$PROTEUS_DIR/lib/proteus/contrib/json.sld" \
    "$EXT_LIBS/proteus/contrib/"
-cp -R "$PROTEUS_DIR/lib/proteus/contrib/sha256" "$EXT_LIBS/proteus/contrib/"
+cp -R "$PROTEUS_DIR/lib/proteus/contrib/sha256" \
+      "$PROTEUS_DIR/lib/proteus/contrib/lz4" \
+      "$PROTEUS_DIR/lib/proteus/contrib/json" \
+      "$EXT_LIBS/proteus/contrib/"
 
 cat > "$TMP_DIR/test_g3.scm" <<'EOF'
 (import (scheme base)
@@ -426,7 +429,10 @@ fi
 # ------------------------------------------------------------------------------
 echo "--- Group 4: Static lint_sexpr, Traceability/Provenance & Path Hygiene ---"
 
-for sld in lib/proteus/contrib/sha256.sld lib/proteus/contrib/sha256/portable.sld lib/proteus/contrib/lz4.sld lib/proteus/contrib/json.sld; do
+for sld in \
+    lib/proteus/contrib/sha256.sld lib/proteus/contrib/sha256/portable.sld \
+    lib/proteus/contrib/lz4.sld lib/proteus/contrib/lz4/portable.sld \
+    lib/proteus/contrib/json.sld lib/proteus/contrib/json/portable.sld; do
     fp="$PROTEUS_DIR/$sld"
     if "$LINT_BIN" -q "$fp"; then
         pass "lint_sexpr $sld"
@@ -449,6 +455,29 @@ for sld in lib/proteus/contrib/sha256.sld lib/proteus/contrib/sha256/portable.sl
         pass "no absolute paths in $sld"
     fi
 done
+
+for dual in lib/proteus/contrib/sha256.sld lib/proteus/contrib/lz4.sld lib/proteus/contrib/json.sld; do
+    fp="$PROTEUS_DIR/$dual"
+    if grep -q '^;;; Header-Provenance: header=.*\.h header_sha256=[0-9a-f]\{64\}$' "$fp"; then
+        pass "header-provenance $dual"
+    else
+        fail "header-provenance missing in $dual"
+    fi
+done
+
+# Negative: Dual-Mode entry with missing sibling .h header must fail closed
+NOHDR_DIR="$TMP_DIR/nohdr"
+mkdir -p "$NOHDR_DIR/third_party/c_libs/sha256"
+cp "$PROTEUS_DIR/third_party/c_libs/sha256/sha256_crc32.c" "$NOHDR_DIR/third_party/c_libs/sha256/"
+cp "$PROTEUS_DIR/third_party/c_libs/sha256/test_vectors.c" "$NOHDR_DIR/third_party/c_libs/sha256/"
+printf 'sha256\t1.0.0\tvendored\tthird_party/c_libs/sha256/sha256_crc32.c\t%s\tMIT\tproteus.contrib.sha256.portable\tsha256-\t262144\tcrc32\t-std=c99\tthird_party/c_libs/sha256/test_vectors.c\t%s\tlib/proteus/contrib/sha256/portable.sld\n' \
+    "$GOOD_SRC_SHA" "$TV_SHA" > "$TMP_DIR/neg_nohdr.tsv"
+NOHDR_WORK="$TMP_DIR/nohdr_repo"
+mkdir -p "$NOHDR_WORK/scripts" "$NOHDR_WORK/third_party/c_libs/sha256"
+cp "$FACTORY" "$PROTEUS_DIR/scripts/third_party_cache.sh" "$NOHDR_WORK/scripts/"
+cp "$NOHDR_DIR/third_party/c_libs/sha256/"* "$NOHDR_WORK/third_party/c_libs/sha256/"
+expect_fail "neg7 Dual-Mode missing sibling .h header (CWE-22/494)" \
+    env PROTEUS_CC="$PROTEUS_CC" LINT_BIN="$LINT_BIN" bash "$NOHDR_WORK/scripts/gen_c_derived_sld.sh" --offline --verify --manifest="$TMP_DIR/neg_nohdr.tsv"
 
 echo "======================================================================"
 echo " Summary: PASS=$PASS FAIL=$FAIL"

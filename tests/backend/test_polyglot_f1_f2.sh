@@ -166,6 +166,34 @@ int32_t k_ptr(void *p) { return p ? 1 : 0; }' > "$TMP_DIR/neg_tag.c"
 "$PROTEUS_CC" --target=elf -o "$TMP_DIR/neg_tag_elf" "$TMP_DIR/neg_tag.scm" "$TMP_DIR/neg_tag.c"
 check_eq "runtime FFI-TAG-001 (CWE-704)" "#t" "$(timeout 30 "$TMP_DIR/neg_tag_elf")"
 
+# Issue #1305: (ptr <Tag>) bytevector marshaling allowed under (callback #f), rejected under (callback #t)
+cat > "$TMP_DIR/ptr_bv.c" <<'EOF'
+#include <stdint.h>
+struct OutBox { int32_t a; int32_t b; };
+int32_t k_fill_outbox(struct OutBox *p) {
+    if (!p) return -1;
+    p->a = 123;
+    p->b = 456;
+    return 7;
+}
+EOF
+cat > "$TMP_DIR/ptr_bv.scm" <<'EOF'
+(import (scheme base) (scheme write))
+(define-foreign (fill-box (p (ptr OutBox))) -> i32 (symbol "k_fill_outbox") (abi sysv-abi) (callback #f))
+(define-foreign (fill-box-cb (p (ptr OutBox))) -> i32 (symbol "k_fill_outbox") (abi sysv-abi) (callback #t))
+(define bv (make-bytevector 8 0))
+(define rc (fill-box bv))
+(define a (+ (bytevector-u8-ref bv 0) (* (bytevector-u8-ref bv 1) 256)))
+(define b (+ (bytevector-u8-ref bv 4) (* (bytevector-u8-ref bv 5) 256)))
+(define null-rc (fill-box #f))
+(define cb-rej (guard (ex (else #t)) (fill-box-cb bv) #f))
+(define wrong-tag (guard (ex (else #t)) (fill-box (vector '%foreign-ptr 'WrongTag (make-bytevector 8 0))) #f))
+(display rc) (display " ") (display a) (display " ") (display b) (display " ")
+(display null-rc) (display " ") (display cb-rej) (display " ") (display wrong-tag) (newline)
+EOF
+"$PROTEUS_CC" --target=elf -o "$TMP_DIR/ptr_bv_elf" "$TMP_DIR/ptr_bv.scm" "$TMP_DIR/ptr_bv.c"
+check_eq "ptr<Tag> bv under callback=#f + CWE-416 callback=#t reject" "7 123 456 -1 #t #t" "$(timeout 30 "$TMP_DIR/ptr_bv_elf")"
+
 # Compile-time CWE-22
 cat > "$TMP_DIR/neg_cwe22.scm" <<'EOF'
 (import-c "../../etc/passwd")

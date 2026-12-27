@@ -295,6 +295,35 @@ expect_fail "CWE-94 S-expr injection lib-name" "$PROTEUS_CC" --target=scheme-lib
 expect_fail "CWE-400 mem-bytes too small" "$PROTEUS_CC" --target=scheme-lib --scheme-lib-name=test.m1 --scheme-lib-mem=1024 -o "$TMP_DIR/r4.sld" "$TMP_DIR/lib_alpha.c"
 expect_fail "CWE-400 mem-bytes too large" "$PROTEUS_CC" --target=scheme-lib --scheme-lib-name=test.m2 --scheme-lib-mem=999999999 -o "$TMP_DIR/r5.sld" "$TMP_DIR/lib_alpha.c"
 
+# Issue #1305: --scheme-lib-ctx-name & Dual-Mode facade path validation
+"$PROTEUS_CC" --target=scheme-lib --scheme-lib-name=test.ctxmod.portable --scheme-lib-ctx-name=customctx --scheme-lib-prefix=cx- -o "$LIB_ROOT/test/ctxmod.sld" "$TMP_DIR/lib_alpha.c"
+if "$LINT_BIN" "$LIB_ROOT/test/ctxmod.sld" >/dev/null 2>&1 && grep -q "make-customctx-context" "$LIB_ROOT/test/ctxmod.sld" && grep -q "with-customctx-context" "$LIB_ROOT/test/ctxmod.sld" && ! grep -q "make-portable-context" "$LIB_ROOT/test/ctxmod.sld"; then
+  pass "--scheme-lib-ctx-name=customctx exports custom context API"
+else
+  fail "--scheme-lib-ctx-name=customctx output invalid"
+fi
+
+expect_fail_msg() {
+  local label="$1" needle="$2"; shift 2
+  if "$@" >"$TMP_DIR/neg_s15_out.log" 2>"$TMP_DIR/neg_s15_err.log"; then
+    fail "$label unexpectedly succeeded"
+  elif grep -q "$needle" "$TMP_DIR/neg_s15_err.log" || grep -q "$needle" "$TMP_DIR/neg_s15_out.log"; then
+    pass "$label rejected ($needle)"
+  else
+    fail "$label failed without expected '$needle': $(cat "$TMP_DIR/neg_s15_err.log" "$TMP_DIR/neg_s15_out.log")"
+  fi
+}
+
+expect_fail_msg "CWE-94 invalid --scheme-lib-ctx-name (SCHEME-LIB-004)" "SCHEME-LIB-004" \
+  "$PROTEUS_CC" --target=scheme-lib --scheme-lib-name=test.badctx "--scheme-lib-ctx-name=bad;name" -o "$TMP_DIR/r6.sld" "$TMP_DIR/lib_alpha.c"
+expect_fail_msg "CWE-22 unsafe --scheme-lib-dual-header (SCHEME-LIB-005)" "SCHEME-LIB-005" \
+  "$PROTEUS_CC" --target=scheme-lib --scheme-lib-name=test.badhdr \
+  --scheme-lib-dual-header="../evil.h" --scheme-lib-dual-source="third_party/c_libs/sha256/sha256_crc32.c" \
+  --scheme-lib-portable-lib="test.badhdr.portable" -o "$TMP_DIR/r7.sld" "$TMP_DIR/lib_alpha.c"
+expect_fail_msg "CWE-20 missing paired Dual-Mode options (SCHEME-LIB-005)" "SCHEME-LIB-005" \
+  "$PROTEUS_CC" --target=scheme-lib --scheme-lib-name=test.missdual \
+  --scheme-lib-dual-header="third_party/c_libs/sha256/sha256_crc32.h" -o "$TMP_DIR/r8.sld" "$TMP_DIR/lib_alpha.c"
+
 cat > "$TMP_DIR/test_neg_rt.scm" <<'EOF'
 (import (scheme base) (scheme write) (test facade))
 (define c-type (guard (ex (else #t)) (fac-add-i32 "not-an-int" 1) #f))

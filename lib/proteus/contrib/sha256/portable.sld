@@ -5,10 +5,10 @@
 ;;; Isolated bytevector arena, multi-instance context & idiomatic C99 facade
 (define-library (proteus contrib sha256 portable)
   (export
-    make-portable-context
-    portable-context?
-    portable-context-reset!
-    with-portable-context
+    make-sha256-context
+    sha256-context?
+    sha256-context-reset!
+    with-sha256-context
     sha256-alloc-bytes
     sha256-read-bytes
     sha256-write-bytes!
@@ -219,6 +219,56 @@
     (let loop ((i 0))
       (if (< i len) (begin (write-char (integer->char (scm-load-u8 (+ (+ ptr 8) i)))) (loop (+ i 1)))))
     63))
+(define (scm-decode-val v depth)
+  (let ((u (scm-u64 v)))
+    (cond
+      ((= (modulo u 4) 0) (scm-s64 (scm-sar u 2)))
+      ((= u 47) #f)
+      ((= u 111) #t)
+      ((= u 63) '())
+      ((= (modulo u 256) 14) (integer->char (scm-u8 (scm-sar u 8))))
+      ((and (= (modulo u 8) 3) (>= (- u 3) *scm-null-guard*) (<= (+ (- u 3) 8) (scm-mem-size)))
+       (let* ((ptr (- u 3))
+              (raw-len (scm-load-u64 ptr))
+              (max-len (- (scm-mem-size) (+ ptr 8)))
+              (lim (if (< raw-len 65536) raw-len 65536))
+              (len (if (< lim max-len) lim max-len))
+              (out (open-output-string)))
+         (let loop ((i 0))
+           (if (< i len)
+               (begin (write-char (integer->char (scm-load-u8 (+ (+ ptr 8) i))) out) (loop (+ i 1)))
+               (get-output-string out)))))
+      ((and (> depth 0) (= (modulo u 8) 1) (>= (- u 9) *scm-null-guard*) (<= (+ (- u 9) 24) (scm-mem-size)) (= (scm-load-u64 (- u 9)) 4196356))
+       (cons (scm-decode-val (scm-load-u64 (- u 1)) (- depth 1))
+             (scm-decode-val (scm-load-u64 (+ u 7)) (- depth 1))))
+      ((and (> depth 0) (= (modulo u 8) 5) (>= (- u 13) *scm-null-guard*) (<= (+ (- u 13) 16) (scm-mem-size)))
+       (let* ((ptr (- u 13))
+              (raw-len (quotient (scm-load-u64 (+ ptr 8)) 4))
+              (max-len (quotient (- (scm-mem-size) (+ ptr 16)) 8))
+              (lim (if (< raw-len 4096) raw-len 4096))
+              (len (if (< lim max-len) lim max-len))
+              (vec (make-vector len #f)))
+         (let loop ((i 0))
+           (if (< i len)
+               (begin (vector-set! vec i (scm-decode-val (scm-load-u64 (+ (+ ptr 16) (* i 8))) (- depth 1))) (loop (+ i 1)))
+               vec))))
+      ((and (= (modulo u 8) 7) (>= (- u 15) *scm-null-guard*) (<= (+ (- u 15) 16) (scm-mem-size)))
+       (let* ((ptr (- u 15))
+              (raw-len (quotient (scm-load-u64 (+ ptr 8)) 4))
+              (max-len (- (scm-mem-size) (+ ptr 16)))
+              (lim (if (< raw-len 65536) raw-len 65536))
+              (len (if (< lim max-len) lim max-len))
+              (bv (make-bytevector len 0)))
+         (let loop ((i 0))
+           (if (< i len)
+               (begin (bytevector-u8-set! bv i (scm-load-u8 (+ (+ ptr 16) i))) (loop (+ i 1)))
+               bv))))
+      (else u))))
+(define (scm-decode-value v) (scm-decode-val v 16))
+(define (scm-proteus-display v) (display (scm-decode-value v)) 63)
+(define (scm-proteus-write v) (write (scm-decode-value v)) 63)
+(define (scm-proteus-newline) (newline) 63)
+(define (scm-proteus-write-u8 v) (write-char (integer->char (scm-u8 (scm-s64 (scm-sar v 2))))) 63)
 (define (scm-print-value v)
   (let ((u (scm-u64 v)))
     (cond
@@ -226,8 +276,8 @@
       ((= u 47) (display "#f") (newline))
       ((= u 111) (display "#t") (newline))
       ((= u 63) (display "()") (newline))
-      ((= (modulo u 256) 15) (write (integer->char (scm-u8 (scm-sar u 8)))) (newline))
-      (else (display u) (newline)))))
+      ((= (modulo u 256) 14) (write (integer->char (scm-u8 (scm-sar u 8)))) (newline))
+      (else (display (scm-decode-value u)) (newline)))))
 
 ;; --- Library Call-Scoped Scratch Arena & Bounded Marshaling ---
 (define *scm-max-cstr-len* 65536)
@@ -466,7 +516,7 @@
 ;; --- Isolated Multi-Instance Context API ---
 (define-record-type <scm-lib-ctx>
   (%make-scm-lib-ctx state)
-  portable-context?
+  sha256-context?
   (state %scm-ctx-state))
 (define (%scm-capture-ctx-vec)
   (let ((gvs (make-vector 0 0)))
@@ -495,7 +545,7 @@
             (finish!)
             res))
         finish!))))
-(define (make-portable-context)
+(define (make-sha256-context)
   (let* ((sz (car *scm-mem-size*))
          (prev (%scm-capture-ctx-vec))
          (fresh (vector sz (make-bytevector sz 0) (- sz 64) 4128 '() 0 0 (make-vector 0 0) '() #f 0 '() '() 1))
@@ -507,8 +557,8 @@
         (set-car! out-box (%scm-capture-ctx-vec)))
       (lambda () (%scm-restore-ctx-vec! prev)))
     (%make-scm-lib-ctx (car out-box))))
-(define (portable-context-reset! ctx)
-  (if (not (portable-context? ctx)) (error "Expected library context (CWE-704)" ctx))
+(define (sha256-context-reset! ctx)
+  (if (not (sha256-context? ctx)) (error "Expected library context (CWE-704)" ctx))
   (let* ((st (%scm-ctx-state ctx))
          (sz (vector-ref st 0))
          (prev (%scm-capture-ctx-vec)))
@@ -529,8 +579,8 @@
           (let copy ((i 0)) (if (< i 14) (begin (vector-set! st i (vector-ref updated i)) (copy (+ i 1)))))))
       (lambda () (%scm-restore-ctx-vec! prev)))
     ctx))
-(define (with-portable-context ctx thunk)
-  (if (not (portable-context? ctx)) (error "Expected library context (CWE-704)" ctx))
+(define (with-sha256-context ctx thunk)
+  (if (not (sha256-context? ctx)) (error "Expected library context (CWE-704)" ctx))
   (if (not (procedure? thunk)) (error "Expected thunk procedure (CWE-704)" thunk))
   (let ((st (%scm-ctx-state ctx))
         (saved (%scm-capture-ctx-vec)))

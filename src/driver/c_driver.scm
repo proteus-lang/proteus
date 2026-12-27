@@ -214,6 +214,10 @@
 (define *c99-driver-scheme-lib-export* (cons #f '()))
 (define *c99-driver-scheme-lib-prefix* (cons #f '()))
 (define *c99-driver-scheme-lib-mem* (cons #f '()))
+(define *c99-driver-scheme-lib-ctx-name* (cons #f '()))
+(define *c99-driver-scheme-lib-dual-header* (cons #f '()))
+(define *c99-driver-scheme-lib-dual-source* (cons #f '()))
+(define *c99-driver-scheme-lib-portable-lib* (cons #f '()))
 (define *c99-driver-dynamic* (cons #f '()))
 (define *c99-driver-feature-specs* (cons '() '()))
 (define *c99-driver-feature-count* (cons 0 '()))
@@ -248,6 +252,10 @@
                                                   (string-append "Invalid --scheme-lib-mem value: " raw-mem)
                                                   "<c-driver>"))
                                #f))
+          (cons 'ctx-name (car *c99-driver-scheme-lib-ctx-name*))
+          (cons 'dual-header (car *c99-driver-scheme-lib-dual-header*))
+          (cons 'dual-source (car *c99-driver-scheme-lib-dual-source*))
+          (cons 'portable-lib (car *c99-driver-scheme-lib-portable-lib*))
           (cons 'api-meta api-meta))))
 
 (define (%c-drv-maybe-dce-lir lir opts target api-meta)
@@ -301,6 +309,10 @@
   (set-car! *c99-driver-scheme-lib-export* #f)
   (set-car! *c99-driver-scheme-lib-prefix* #f)
   (set-car! *c99-driver-scheme-lib-mem* #f)
+  (set-car! *c99-driver-scheme-lib-ctx-name* #f)
+  (set-car! *c99-driver-scheme-lib-dual-header* #f)
+  (set-car! *c99-driver-scheme-lib-dual-source* #f)
+  (set-car! *c99-driver-scheme-lib-portable-lib* #f)
   (set-car! *c99-driver-dynamic* #f)
   (set-car! *c99-driver-feature-specs* '())
   (set-car! *c99-driver-feature-count* 0)
@@ -716,6 +728,30 @@
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--scheme-lib-mem")
                (set-car! *c99-driver-scheme-lib-mem* (req-val "--scheme-lib-mem" rest))
+               (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string-starts-with? arg "--scheme-lib-ctx-name=")
+               (set-car! *c99-driver-scheme-lib-ctx-name* (substring arg 22 (string-length arg)))
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--scheme-lib-ctx-name")
+               (set-car! *c99-driver-scheme-lib-ctx-name* (req-val "--scheme-lib-ctx-name" rest))
+               (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string-starts-with? arg "--scheme-lib-dual-header=")
+               (set-car! *c99-driver-scheme-lib-dual-header* (substring arg 25 (string-length arg)))
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--scheme-lib-dual-header")
+               (set-car! *c99-driver-scheme-lib-dual-header* (req-val "--scheme-lib-dual-header" rest))
+               (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string-starts-with? arg "--scheme-lib-dual-source=")
+               (set-car! *c99-driver-scheme-lib-dual-source* (substring arg 25 (string-length arg)))
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--scheme-lib-dual-source")
+               (set-car! *c99-driver-scheme-lib-dual-source* (req-val "--scheme-lib-dual-source" rest))
+               (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string-starts-with? arg "--scheme-lib-portable-lib=")
+               (set-car! *c99-driver-scheme-lib-portable-lib* (substring arg 26 (string-length arg)))
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--scheme-lib-portable-lib")
+               (set-car! *c99-driver-scheme-lib-portable-lib* (req-val "--scheme-lib-portable-lib" rest))
                (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--target=vm")
                (c-drv-target-set! opts 'vm)
@@ -1560,6 +1596,58 @@
                    (else inst))))
            insts)))
 
+(define (c99-collect-local-label-map insts tu-idx)
+  (let ((suffix (string-append "_tu" (number->string tu-idx)))
+        (seen-box (cons '() '())))
+    (let scan ((xs insts))
+      (if (pair? xs)
+          (let ((inst (car xs)))
+            (if (pair? inst)
+                (cond
+                  ((and (eq? (car inst) '%label)
+                        (pair? (cdr inst))
+                        (symbol? (cadr inst))
+                        (string-starts-with? (symbol->string (cadr inst)) ".")
+                        (not (assq (cadr inst) (car seen-box))))
+                   (let ((lbl (cadr inst)))
+                     (set-car! seen-box
+                               (cons (cons lbl
+                                           (string->symbol (string-append (symbol->string lbl) suffix)))
+                                     (car seen-box)))))
+                  ((and (eq? (car inst) '%block)
+                        (pair? (cdr inst))
+                        (pair? (cddr inst)))
+                   (let ((lbl (cadr inst)))
+                     (if (and (symbol? lbl)
+                              (string-starts-with? (symbol->string lbl) ".")
+                              (not (assq lbl (car seen-box))))
+                         (set-car! seen-box
+                                   (cons (cons lbl
+                                               (string->symbol (string-append (symbol->string lbl) suffix)))
+                                         (car seen-box))))
+                     (scan (cdddr inst))))))
+            (scan (cdr xs)))))
+    (car seen-box)))
+
+(define (c99-rewrite-local-labels-tree x lbl-map)
+  (cond
+    ((null? lbl-map) x)
+    ((symbol? x)
+     (let ((hit (assq x lbl-map)))
+       (if hit (cdr hit) x)))
+    ((pair? x)
+     (cons (c99-rewrite-local-labels-tree (car x) lbl-map)
+           (c99-rewrite-local-labels-tree (cdr x) lbl-map)))
+    (else x)))
+
+(define (c99-rename-tu-local-labels tu-idx insts)
+  (if (or (= tu-idx 0) (null? insts))
+      insts
+      (let ((lbl-map (c99-collect-local-label-map insts tu-idx)))
+        (if (null? lbl-map)
+            insts
+            (c99-rewrite-local-labels-tree insts lbl-map)))))
+
 (define (c99-rename-tu-data tu-idx data-entries)
   (if (or (= tu-idx 0) (null? data-entries))
       (cons data-entries '())
@@ -1800,19 +1888,23 @@
                              (c99-rewrite-fn-body
                               fn
                               (lambda (body)
-                                (c99-rewrite-static-fn-refs
-                                 (c99-rewrite-global-addrs
-                                  (c99-rewrite-str-refs body str-map)
-                                  data-map)
-                                 fn-map))))
+                                (c99-rename-tu-local-labels
+                                 tu-idx
+                                 (c99-rewrite-static-fn-refs
+                                  (c99-rewrite-global-addrs
+                                   (c99-rewrite-str-refs body str-map)
+                                   data-map)
+                                  fn-map)))))
                            p-fns-renamed))
                (m-clause (assq '%lir-main (cdr p)))
                (m-body (if m-clause (cdr (assq 'body (cdr m-clause))) '()))
-               (p-inits (c99-rewrite-static-fn-refs
-                         (c99-rewrite-global-addrs
-                          (c99-rewrite-str-refs (c99-extract-global-init-insts m-body) str-map)
-                          data-map)
-                         fn-map))
+               (p-inits (c99-rename-tu-local-labels
+                         tu-idx
+                         (c99-rewrite-static-fn-refs
+                          (c99-rewrite-global-addrs
+                           (c99-rewrite-str-refs (c99-extract-global-init-insts m-body) str-map)
+                           data-map)
+                          fn-map)))
                (p-has-main? (let fl ((fs p-fns))
                               (cond ((null? fs) #f)
                                     ((eq? (cadar fs) 'main) #t)
@@ -2385,12 +2477,16 @@
                      (and (pair? ys) (or (string=? (car ys) (car xs)) (has? (cdr ys)))))
                    (dedup (cdr xs) acc))
                   (else (dedup (cdr xs) (cons (car xs) acc))))))
-         (c-lirs (map (lambda (cf)
-                        (%c-drv-strip-meta-clauses-from-c-main (c99-compile-file-to-lir cf opts)))
-                      all-c-inputs))
-         (merged (if (null? c-lirs)
+         (raw-c-lirs (map (lambda (cf)
+                            (c99-compile-file-to-lir cf opts))
+                          all-c-inputs))
+         (merged (if (null? raw-c-lirs)
                      scm-lir
-                     (sbi-merge-lir-modules (append c-lirs (list scm-lir))))))
+                     (let* ((merged-c-lir (if (pair? (cdr raw-c-lirs))
+                                              (c99-merge-lir-programs raw-c-lirs)
+                                              (car raw-c-lirs)))
+                            (c-merged (%c-drv-strip-meta-clauses-from-c-main merged-c-lir)))
+                       (sbi-merge-lir-modules (list c-merged scm-lir))))))
     ;; CWE-416: Static call-graph verification for all (callback #f) C99 entrypoints
     (sbi-verify-polyglot-no-callback! merged (car *polyglot-no-callback-syms*))
     ;; Reject dynamic libraries unless --dynamic was explicitly passed (Zero-libc)
