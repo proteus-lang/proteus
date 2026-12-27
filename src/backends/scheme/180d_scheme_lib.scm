@@ -862,7 +862,7 @@
                        (%slib-emit-raw-fn-wrapper! (string-append prefix "raw-" kname) sym)))))
                 selected-fns)
                ;; Initialize default module arena at library load time
-               (emit "    (scm-init-memory!)")
+               (emit "    (define _scm-init-done (scm-init-memory!))")
                (emit "  ))")
                #t))))
       (set-car! *scheme-backend-c-tu* prev-c-tu)

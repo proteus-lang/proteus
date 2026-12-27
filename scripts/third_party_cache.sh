@@ -147,6 +147,109 @@ proteus_fetch_tarball() {
     return 0
 }
 
+# ------------------------------------------------------------------------------
+# Manifest Source Verification & Acquisition Helpers (Issue #1290)
+# ------------------------------------------------------------------------------
+
+proteus_verify_safe_relpath() {
+    local rel="$1"
+    if [ -z "$rel" ]; then
+        echo "ERROR: Empty relative path rejected (CWE-22)" >&2
+        return 1
+    fi
+    # Reject control characters, newlines, or backslashes
+    if printf '%s' "$rel" | LC_ALL=C grep -q '[[:cntrl:]\\]'; then
+        echo "ERROR: Unsafe character in relative path (CWE-22): $rel" >&2
+        return 1
+    fi
+    # Reject absolute paths and any '..' path segment
+    case "$rel" in
+        /*|..|../*|*/..|*/../*)
+            echo "ERROR: Path traversal detected in relative path (CWE-22): $rel" >&2
+            return 1
+            ;;
+    esac
+    return 0
+}
+
+proteus_verify_file_sha256() {
+    local file="$1"
+    local expected_sha="$2"
+    local label="${3:-$(basename "$file")}"
+
+    if ! [[ "$expected_sha" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "ERROR: Invalid pinned SHA-256 format for $label: $expected_sha" >&2
+        return 1
+    fi
+    if [ ! -f "$file" ]; then
+        echo "ERROR: File not found: $file" >&2
+        return 1
+    fi
+    local actual_sha
+    actual_sha="$(sha256sum "$file" | awk '{print $1}')"
+    if [ "$actual_sha" != "$expected_sha" ]; then
+        echo "ERROR: SHA-256 mismatch for $label!" >&2
+        echo "       Expected: $expected_sha" >&2
+        echo "       Actual:   $actual_sha" >&2
+        return 1
+    fi
+    echo "  [PASS] Verified SHA-256 digest of $label"
+    return 0
+}
+
+proteus_fetch_manifest_source() {
+    local kind="$1"
+    local ref="$2"
+    local expected_sha="$3"
+    local dest_dir="$4"
+    local label="${5:-$ref}"
+
+    if ! [[ "$expected_sha" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "ERROR: Invalid pinned SHA-256 format for $label: $expected_sha" >&2
+        return 1
+    fi
+    mkdir -p "$dest_dir"
+
+    case "$kind" in
+        vendored)
+            proteus_verify_safe_relpath "$ref" || return 1
+            local src_path="$_TPC_PROTEUS_DIR/$ref"
+            proteus_verify_file_sha256 "$src_path" "$expected_sha" "$label" || return 1
+            cp -f "$src_path" "$dest_dir/$(basename "$ref")"
+            return 0
+            ;;
+        tarball)
+            local url="$ref"
+            local name
+            case "$url" in
+                https://*|http://*)
+                    name="$(basename "${url%%\?*}")"
+                    ;;
+                *)
+                    proteus_verify_safe_relpath "$url" || return 1
+                    name="$(basename "$url")"
+                    ;;
+            esac
+            if [ -z "$name" ] || [ "$name" = "." ] || [ "$name" = ".." ]; then
+                echo "ERROR: Invalid tarball archive name derived from '$ref' (CWE-22)" >&2
+                return 1
+            fi
+            local dest_tarball="$PROTEUS_THIRD_PARTY_DIR/$name"
+            proteus_fetch_tarball "$name" "$url" "$expected_sha" "$dest_tarball" || return $?
+            case "$dest_tarball" in
+                *.tar.xz|*.txz) tar -xJf "$dest_tarball" -C "$dest_dir" ;;
+                *.tar.gz|*.tgz) tar -xzf "$dest_tarball" -C "$dest_dir" ;;
+                *) tar -xf "$dest_tarball" -C "$dest_dir" ;;
+            esac
+            return 0
+            ;;
+        *)
+            echo "ERROR: Unknown manifest source_kind '$kind' (expected vendored or tarball)" >&2
+            return 1
+            ;;
+    esac
+}
+
 proteus_prefetch_all() {
     mkdir -p "$PROTEUS_THIRD_PARTY_DIR"
     echo "=== Prefetching pinned third-party archives into $PROTEUS_THIRD_PARTY_DIR (cache: $PROTEUS_CACHE_DIR) ==="

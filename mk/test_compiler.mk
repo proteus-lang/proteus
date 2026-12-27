@@ -3,6 +3,7 @@
 
 LINT_SEXPR_AUTO_LIBS = $(sort \
 	$(wildcard lib/core/*.scm) \
+	$(wildcard lib/proteus/contrib/*.sld) \
 	$(wildcard lib/srfi/*.sld) \
 	$(wildcard lib/srfi/*.scm) \
 	$(wildcard lib/srfi/*/*.sld) \
@@ -1031,6 +1032,9 @@ test_scheme_backend_s15: build/compiler_passes.scm tests/backend/test_scheme_bac
 	@$(RUN_SCHEME) build/test_scheme_backend_s15_runner.scm
 	@PROTEUS_AOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" PROTEUS_VM="./bin/proteus-vm" PROTEUS_CNG="./bin/proteus-cng" LINT_BIN="./build/lint_sexpr" bash tests/backend/test_scheme_backend_s15.sh
 
+test_c_derived_sld_factory: bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng scripts/gen_c_derived_sld.sh scripts/third_party_cache.sh tests/backend/test_c_derived_sld_factory.sh | $(LINT_SEXPR_DEP)
+	@PROTEUS_OFFLINE=1 PROTEUS_AOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" PROTEUS_VM="./bin/proteus-vm" PROTEUS_CNG="./bin/proteus-cng" LINT_BIN="./build/lint_sexpr" bash tests/backend/test_c_derived_sld_factory.sh
+
 test_aarch64_b3: build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,$(BACKEND_AARCH64_PASSES) src/backends/aarch64/154a_aarch64_assembler.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm)
@@ -1094,13 +1098,13 @@ verify_kernel_boundary: verify_compiler_kernel_boundary bin/proteus bin/proteus-
 	fi
 	@if [ "$(PROTEUS_STATIC_EMBED)" != "1" ]; then \
 		for b in bin/proteus bin/proteus-vm; do \
-			cnt=$$(nm "$$b" | grep -cE 'tcp_serve_|http_serve_|wb_make_evaluator|wb_specialize|stage_verify_tower_collapse' || true); \
+			cnt=$$(nm "$$b" | grep -cE 'tcp_serve_|http_serve_|wb_make_evaluator|wb_specialize|stage_verify_tower_collapse|sha256_crc32|sha256_digest|lz4_compress_bound|lz4_compress_block|lz4_decompress_block|json_validate|json_inspect|json_find_int|json_find_string|json_JsonStats' || true); \
 			if [ "$$cnt" != "0" ]; then \
-				echo "ERROR: $$b embeds $$cnt external Net/Workbench symbol(s) under PROTEUS_STATIC_EMBED=0!" >&2; \
+				echo "ERROR: $$b embeds $$cnt external Net/Workbench/Contrib symbol(s) under PROTEUS_STATIC_EMBED=0!" >&2; \
 				exit 1; \
 			fi; \
 		done; \
-		echo "  [PASS] nm zero-embed: bin/proteus=0, bin/proteus-vm=0 (Net + Workbench)"; \
+		echo "  [PASS] nm zero-embed: bin/proteus=0, bin/proteus-vm=0 (Net + Workbench + Contrib)"; \
 	fi
 	@echo "[PASS] Kernel boundary verified (0 upward refs in PROTEUS_KERNEL_LIBS)."
 
