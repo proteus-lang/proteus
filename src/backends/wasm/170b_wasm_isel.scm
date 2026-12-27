@@ -429,6 +429,19 @@
   (%wasm-buf-uleb! buf *wasm-ty-v->v*)
   (%wasm-buf-u8! buf #x00))
 
+(define (%wasm-inline-memarg-offset? offset)
+  (and (integer? offset) (>= offset 0) (<= offset 65535)))
+
+(define (%wasm-emit-memop! buf opcode offset)
+  (%wasm-buf-u8! buf opcode)
+  (%wasm-buf-u8! buf #x00)
+  (%wasm-buf-uleb! buf (if (%wasm-inline-memarg-offset? offset) offset 0)))
+
+(define (%wasm-emit-addr-base-i32! buf base offset)
+  (if (%wasm-inline-memarg-offset? offset)
+      (%wasm-emit-addr-offset-i32! buf base 0)
+      (%wasm-emit-addr-offset-i32! buf base offset)))
+
 (define (%wasm-emit-addr-offset-i32! buf base offset)
   ;; Pushes i32 effective address of (base + offset) onto stack
   (let ((bg (%wasm-reg->global-idx base)))
@@ -488,11 +501,11 @@
               (error "wasm-backend: unknown wrapped register operand" opnd))
           (%wasm-emit-gget! buf g)))
        ((%stack)
-        (%wasm-emit-addr-offset-i32! buf '%sp (cadr opnd))
-        (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)) ; i64.load
+        (%wasm-emit-addr-base-i32! buf '%sp (cadr opnd))
+        (%wasm-emit-memop! buf #x29 (cadr opnd))) ; i64.load
        ((%mem)
-        (%wasm-emit-addr-offset-i32! buf (cadr opnd) (caddr opnd))
-        (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)) ; i64.load
+        (%wasm-emit-addr-base-i32! buf (cadr opnd) (caddr opnd))
+        (%wasm-emit-memop! buf #x29 (caddr opnd))) ; i64.load
        (else
         (error "wasm-backend: unknown operand form" opnd))))
     (else
@@ -513,9 +526,9 @@
         (if (not (%wasm-reg->global-idx dst))
             (error "wasm-backend: unknown wrapped destination register" dst)))
        ((%stack)
-        (%wasm-emit-addr-offset-i32! buf '%sp (cadr dst)))
+        (%wasm-emit-addr-base-i32! buf '%sp (cadr dst)))
        ((%mem)
-        (%wasm-emit-addr-offset-i32! buf (cadr dst) (caddr dst)))
+        (%wasm-emit-addr-base-i32! buf (cadr dst) (caddr dst)))
        (else
         (error "wasm-backend: unknown destination operand" dst))))
     (else
@@ -540,8 +553,10 @@
           (if (not g)
               (error "wasm-backend: unknown wrapped destination register" dst))
           (%wasm-emit-gset! buf g)))
-       ((%stack %mem)
-        (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)) ; i64.store
+       ((%stack)
+        (%wasm-emit-memop! buf #x37 (cadr dst))) ; i64.store
+       ((%mem)
+        (%wasm-emit-memop! buf #x37 (caddr dst))) ; i64.store
        (else
         (error "wasm-backend: unknown destination operand" dst))))
     (else
@@ -577,6 +592,21 @@
   (%wasm-buf-u8! buf opcode)
   (%wasm-emit-dst-end! buf dst))
 
+(define (%wasm-cc-cmp-opcode cc-raw)
+  (let ((cc (if (symbol? cc-raw) (symbol->string cc-raw) cc-raw)))
+    (cond
+      ((or (string=? cc "je")  (string=? cc "sete"))  #x51) ; i64.eq
+      ((or (string=? cc "jne") (string=? cc "setne")) #x52) ; i64.ne
+      ((or (string=? cc "jl")  (string=? cc "setl"))  #x53) ; i64.lt_s
+      ((or (string=? cc "jb")  (string=? cc "setb"))  #x54) ; i64.lt_u
+      ((or (string=? cc "jg")  (string=? cc "setg"))  #x55) ; i64.gt_s
+      ((or (string=? cc "ja")  (string=? cc "seta"))  #x56) ; i64.gt_u
+      ((or (string=? cc "jle") (string=? cc "setle")) #x57) ; i64.le_s
+      ((or (string=? cc "jbe") (string=? cc "setbe")) #x58) ; i64.le_u
+      ((or (string=? cc "jge") (string=? cc "setge")) #x59) ; i64.ge_s
+      ((or (string=? cc "jae") (string=? cc "setae")) #x5A) ; i64.ge_u
+      (else #f))))
+
 (define (%wasm-emit-cond-i32! buf cc-raw)
   (let ((cc (if (symbol? cc-raw) (symbol->string cc-raw) cc-raw)))
     (cond
@@ -586,21 +616,53 @@
        (%wasm-emit-gget! buf *wasm-g-cmp-pf*)
        (%wasm-buf-u8! buf #x45)) ; i32.eqz
       (else
-       (%wasm-emit-gget! buf *wasm-g-cmp-s1*)
-       (%wasm-emit-gget! buf *wasm-g-cmp-s2*)
-       (cond
-         ((or (string=? cc "je")  (string=? cc "sete"))  (%wasm-buf-u8! buf #x51)) ; i64.eq
-         ((or (string=? cc "jne") (string=? cc "setne")) (%wasm-buf-u8! buf #x52)) ; i64.ne
-         ((or (string=? cc "jl")  (string=? cc "setl"))  (%wasm-buf-u8! buf #x53)) ; i64.lt_s
-         ((or (string=? cc "jb")  (string=? cc "setb"))  (%wasm-buf-u8! buf #x54)) ; i64.lt_u
-         ((or (string=? cc "jg")  (string=? cc "setg"))  (%wasm-buf-u8! buf #x55)) ; i64.gt_s
-         ((or (string=? cc "ja")  (string=? cc "seta"))  (%wasm-buf-u8! buf #x56)) ; i64.gt_u
-         ((or (string=? cc "jle") (string=? cc "setle")) (%wasm-buf-u8! buf #x57)) ; i64.le_s
-         ((or (string=? cc "jbe") (string=? cc "setbe")) (%wasm-buf-u8! buf #x58)) ; i64.le_u
-         ((or (string=? cc "jge") (string=? cc "setge")) (%wasm-buf-u8! buf #x59)) ; i64.ge_s
-         ((or (string=? cc "jae") (string=? cc "setae")) (%wasm-buf-u8! buf #x5A)) ; i64.ge_u
-         (else
-          (error "wasm-backend: unknown condition code" cc)))))))
+       (let ((op (%wasm-cc-cmp-opcode cc)))
+         (if (not op)
+             (error "wasm-backend: unknown condition code" cc))
+         (%wasm-emit-gget! buf *wasm-g-cmp-s1*)
+         (%wasm-emit-gget! buf *wasm-g-cmp-s2*)
+         (%wasm-buf-u8! buf op))))))
+
+(define (%wasm-emit-fused-cmp! buf ctx cmp-inst use-inst dispatch-depth extra-depth)
+  (let ((lhs (cadr cmp-inst))
+        (rhs (caddr cmp-inst))
+        (uop (car use-inst)))
+    (case uop
+      ((%jump-cond)
+       (%wasm-emit-read-opnd! buf lhs)
+       (%wasm-emit-read-opnd! buf rhs)
+       (%wasm-buf-u8! buf (%wasm-cc-cmp-opcode (cadr use-inst)))
+       (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+       (%wasm-emit-branch-to-target! buf (caddr use-inst) '() ctx dispatch-depth (+ extra-depth 1))
+       (%wasm-buf-u8! buf #x0B))
+      ((%jump-if-zero)
+       (%wasm-emit-read-opnd! buf lhs)
+       (%wasm-emit-read-opnd! buf rhs)
+       (%wasm-buf-u8! buf #x51) ; i64.eq
+       (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+       (%wasm-emit-branch-to-target! buf (cadr use-inst) '() ctx dispatch-depth (+ extra-depth 1))
+       (%wasm-buf-u8! buf #x0B))
+      ((%set-boolean)
+       (let ((dst (cadr use-inst)))
+         (%wasm-emit-dst-begin! buf dst)
+         (%wasm-emit-i64-const! buf *wasm-val-true*)
+         (%wasm-emit-i64-const! buf *wasm-val-false*)
+         (%wasm-emit-read-opnd! buf lhs)
+         (%wasm-emit-read-opnd! buf rhs)
+         (%wasm-buf-u8! buf (%wasm-cc-cmp-opcode (caddr use-inst)))
+         (%wasm-buf-u8! buf #x1B) ; select
+         (%wasm-emit-dst-end! buf dst)))
+      ((%setb %setbe %seta %setae)
+       (let ((dst (cadr use-inst))
+             (cmp-op (case uop ((%setb) #x54) ((%setbe) #x58) ((%seta) #x56) (else #x5A))))
+         (%wasm-emit-dst-begin! buf dst)
+         (%wasm-emit-read-opnd! buf lhs)
+         (%wasm-emit-read-opnd! buf rhs)
+         (%wasm-buf-u8! buf cmp-op)
+         (%wasm-buf-u8! buf #xAD) ; i64.extend_i32_u
+         (%wasm-emit-dst-end! buf dst)))
+      (else
+       (error "wasm-backend: invalid fused cmp consumer" uop)))))
 
 (define (%wasm-emit-parallel-copy! buf target-lbl args ctx)
   (let* ((params (%wasm-ctx-lbl-params ctx target-lbl))
@@ -621,13 +683,13 @@
                   (%wasm-emit-fdst-end! buf loc))
                  ((lir-pmov-float-loc? loc)
                   (%wasm-emit-fdst-begin! buf loc)
-                  (%wasm-emit-addr-offset-i32! buf '%sp (cadr arg))
-                  (%wasm-buf-u8! buf #x2B) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+                  (%wasm-emit-addr-base-i32! buf '%sp (cadr arg))
+                  (%wasm-emit-memop! buf #x2B (cadr arg))
                   (%wasm-emit-fdst-end! buf loc))
                  (else
-                  (%wasm-emit-addr-offset-i32! buf '%sp (cadr loc))
+                  (%wasm-emit-addr-base-i32! buf '%sp (cadr loc))
                   (%wasm-emit-read-f64! buf arg)
-                  (%wasm-buf-u8! buf #x39) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00))))
+                  (%wasm-emit-memop! buf #x39 (cadr loc)))))
               (else
                (%wasm-emit-dst-begin! buf loc)
                (%wasm-emit-read-opnd! buf arg)
@@ -839,42 +901,42 @@
       ((%load)
        (let ((dst (cadr inst)) (base (caddr inst)) (offset (cadddr inst)))
          (%wasm-emit-dst-begin! buf dst)
-         (%wasm-emit-addr-offset-i32! buf base offset)
-         (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+         (%wasm-emit-addr-base-i32! buf base offset)
+         (%wasm-emit-memop! buf #x29 offset)
          (%wasm-emit-dst-end! buf dst)))
 
       ((%store)
        (let ((base (cadr inst)) (offset (caddr inst)) (src (cadddr inst)))
-         (%wasm-emit-addr-offset-i32! buf base offset)
+         (%wasm-emit-addr-base-i32! buf base offset)
          (%wasm-emit-read-opnd! buf src)
-         (%wasm-buf-u8! buf #x37) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)))
+         (%wasm-emit-memop! buf #x37 offset)))
 
       ((%load-byte-zx)
        (let ((dst (cadr inst)) (base (caddr inst)) (offset (cadddr inst)))
          (%wasm-emit-dst-begin! buf dst)
-         (%wasm-emit-addr-offset-i32! buf base offset)
-         (%wasm-buf-u8! buf #x31) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00) ; i64.load8_u
+         (%wasm-emit-addr-base-i32! buf base offset)
+         (%wasm-emit-memop! buf #x31 offset) ; i64.load8_u
          (%wasm-emit-dst-end! buf dst)))
 
       ((%store-byte)
        (let ((base (cadr inst)) (offset (caddr inst)) (src (cadddr inst)))
-         (%wasm-emit-addr-offset-i32! buf base offset)
+         (%wasm-emit-addr-base-i32! buf base offset)
          (%wasm-emit-read-opnd! buf src)
-         (%wasm-buf-u8! buf #x3C) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00))) ; i64.store8
+         (%wasm-emit-memop! buf #x3C offset))) ; i64.store8
 
       ((%load-typed)
        (let ((mty (cadr inst)) (dst (caddr inst)) (base (cadddr inst)) (offset (car (cddddr inst))))
          (case mty
            ((f32)
             (%wasm-emit-fdst-begin! buf dst)
-            (%wasm-emit-addr-offset-i32! buf base offset)
-            (%wasm-buf-u8! buf #x2A) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+            (%wasm-emit-addr-base-i32! buf base offset)
+            (%wasm-emit-memop! buf #x2A offset)
             (%wasm-buf-u8! buf #xBB) ; f64.promote_f32
             (%wasm-emit-fdst-end! buf dst))
            ((f64)
             (%wasm-emit-fdst-begin! buf dst)
-            (%wasm-emit-addr-offset-i32! buf base offset)
-            (%wasm-buf-u8! buf #x2B) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+            (%wasm-emit-addr-base-i32! buf base offset)
+            (%wasm-emit-memop! buf #x2B offset)
             (%wasm-emit-fdst-end! buf dst))
            (else
             (let ((lop (case mty
@@ -883,31 +945,31 @@
                          ((i32) #x34) ((u32) #x35)
                          (else  #x29))))
               (%wasm-emit-dst-begin! buf dst)
-              (%wasm-emit-addr-offset-i32! buf base offset)
-              (%wasm-buf-u8! buf lop) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+              (%wasm-emit-addr-base-i32! buf base offset)
+              (%wasm-emit-memop! buf lop offset)
               (%wasm-emit-dst-end! buf dst))))))
 
       ((%store-typed)
        (let ((mty (cadr inst)) (base (caddr inst)) (offset (cadddr inst)) (src (car (cddddr inst))))
          (case mty
            ((f32)
-            (%wasm-emit-addr-offset-i32! buf base offset)
+            (%wasm-emit-addr-base-i32! buf base offset)
             (%wasm-emit-read-f64! buf src)
             (%wasm-buf-u8! buf #xB6) ; f32.demote_f64
-            (%wasm-buf-u8! buf #x38) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00))
+            (%wasm-emit-memop! buf #x38 offset))
            ((f64)
-            (%wasm-emit-addr-offset-i32! buf base offset)
+            (%wasm-emit-addr-base-i32! buf base offset)
             (%wasm-emit-read-f64! buf src)
-            (%wasm-buf-u8! buf #x39) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00))
+            (%wasm-emit-memop! buf #x39 offset))
            (else
             (let ((sop (case mty
                          ((i8 u8)   #x3C)
                          ((i16 u16) #x3D)
                          ((i32 u32) #x3E)
                          (else      #x37))))
-              (%wasm-emit-addr-offset-i32! buf base offset)
+              (%wasm-emit-addr-base-i32! buf base offset)
               (%wasm-emit-read-opnd! buf src)
-              (%wasm-buf-u8! buf sop) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00))))))
+              (%wasm-emit-memop! buf sop offset))))))
 
       ((%add %raw-add) (%wasm-emit-binop! buf (cadr inst) (caddr inst) #x7C))
       ((%sub %raw-sub) (%wasm-emit-binop! buf (cadr inst) (caddr inst) #x7D))
@@ -1128,12 +1190,8 @@
 
       ((%cmp %raw-cmp)
        (%wasm-emit-read-opnd! buf (cadr inst))
-       (%wasm-emit-lset! buf *wasm-loc-t0*)
-       (%wasm-emit-read-opnd! buf (caddr inst))
-       (%wasm-emit-lset! buf *wasm-loc-t1*)
-       (%wasm-emit-lget! buf *wasm-loc-t0*)
        (%wasm-emit-gset! buf *wasm-g-cmp-s1*)
-       (%wasm-emit-lget! buf *wasm-loc-t1*)
+       (%wasm-emit-read-opnd! buf (caddr inst))
        (%wasm-emit-gset! buf *wasm-g-cmp-s2*))
 
       ((%setb %setbe %seta %setae)
@@ -1333,14 +1391,14 @@
          (%wasm-buf-u8! buf #xAD)
          (%wasm-emit-dst-end! buf dst)))
       ((%box-flonum)
-       (%wasm-emit-addr-offset-i32! buf (cadr inst) 8)
+       (%wasm-emit-addr-base-i32! buf (cadr inst) 8)
        (%wasm-emit-read-f64! buf (caddr inst))
-       (%wasm-buf-u8! buf #x39) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00))
+       (%wasm-emit-memop! buf #x39 8))
       ((%unbox-flonum)
        (let ((dst (cadr inst)))
          (%wasm-emit-fdst-begin! buf dst)
-         (%wasm-emit-addr-offset-i32! buf (caddr inst) 8)
-         (%wasm-buf-u8! buf #x2B) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00)
+         (%wasm-emit-addr-base-i32! buf (caddr inst) 8)
+         (%wasm-emit-memop! buf #x2B 8)
          (%wasm-emit-fdst-end! buf dst)))
 
       ;; Allocation & references

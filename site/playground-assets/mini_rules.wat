@@ -2010,15 +2010,7 @@
                                         i64.and
                                         global.set 3
                                         global.get 3
-                                        local.set 2
                                         i64.const 0
-                                        local.set 3
-                                        local.get 2
-                                        global.set 16
-                                        local.get 3
-                                        global.set 17
-                                        global.get 16
-                                        global.get 17
                                         i64.ne
                                         if
                                           i32.const 13
@@ -2026,15 +2018,7 @@
                                           br 17
                                         end
                                         global.get 0
-                                        local.set 2
                                         i64.const 2000
-                                        local.set 3
-                                        local.get 2
-                                        global.set 16
-                                        local.get 3
-                                        global.set 17
-                                        global.get 16
-                                        global.get 17
                                         i64.lt_s
                                         if
                                           i32.const 3
@@ -2058,33 +2042,17 @@
                                       i64.and
                                       global.set 3
                                       global.get 3
-                                      local.set 2
                                       i64.const 0
-                                      local.set 3
-                                      local.get 2
-                                      global.set 16
-                                      local.get 3
-                                      global.set 17
-                                      global.get 16
-                                      global.get 17
                                       i64.ne
                                       if
                                         i32.const 14
                                         local.set 0
                                         br 16
                                       end
-                                      global.get 0
-                                      local.set 2
-                                      i64.const 800
-                                      local.set 3
-                                      local.get 2
-                                      global.set 16
-                                      local.get 3
-                                      global.set 17
                                       i64.const 111
                                       i64.const 47
-                                      global.get 16
-                                      global.get 17
+                                      global.get 0
+                                      i64.const 800
                                       i64.gt_s
                                       select
                                       global.set 0
@@ -2129,15 +2097,7 @@
                               i64.and
                               global.set 3
                               global.get 3
-                              local.set 2
                               i64.const 0
-                              local.set 3
-                              local.get 2
-                              global.set 16
-                              local.get 3
-                              global.set 17
-                              global.get 16
-                              global.get 17
                               i64.ne
                               if
                                 i32.const 15
@@ -2145,15 +2105,7 @@
                                 br 12
                               end
                               global.get 0
-                              local.set 2
                               i64.const 88
-                              local.set 3
-                              local.get 2
-                              global.set 16
-                              local.get 3
-                              global.set 17
-                              global.get 16
-                              global.get 17
                               i64.ne
                               if
                                 i32.const 8
@@ -2177,33 +2129,17 @@
                             i64.and
                             global.set 3
                             global.get 3
-                            local.set 2
                             i64.const 0
-                            local.set 3
-                            local.get 2
-                            global.set 16
-                            local.get 3
-                            global.set 17
-                            global.get 16
-                            global.get 17
                             i64.ne
                             if
                               i32.const 16
                               local.set 0
                               br 11
                             end
-                            global.get 0
-                            local.set 2
-                            i64.const 4
-                            local.set 3
-                            local.get 2
-                            global.set 16
-                            local.get 3
-                            global.set 17
                             i64.const 111
                             i64.const 47
-                            global.get 16
-                            global.get 17
+                            global.get 0
+                            i64.const 4
                             i64.eq
                             select
                             global.set 0
@@ -2267,15 +2203,7 @@
               i64.add
               global.set 15
               global.get 0
-              local.set 2
               i64.const 47
-              local.set 3
-              local.get 2
-              global.set 16
-              local.get 3
-              global.set 17
-              global.get 16
-              global.get 17
               i64.eq
               if
                 i32.const 3
@@ -2329,15 +2257,7 @@
           i64.add
           global.set 15
           global.get 0
-          local.set 2
           i64.const 47
-          local.set 3
-          local.get 2
-          global.set 16
-          local.get 3
-          global.set 17
-          global.get 16
-          global.get 17
           i64.eq
           if
             i32.const 8
@@ -2887,10 +2807,8 @@
     global.set 3
     global.get 0
     i32.wrap_i64
-    i32.const 7
-    i32.add
     global.get 3
-    i64.store
+    i64.store offset=7
     global.get 0
     global.set 45
     global.get 45

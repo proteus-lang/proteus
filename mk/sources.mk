@@ -84,8 +84,10 @@ WASM_NET_VM_SRCS = $(WASM_VM_STD_LIBS) \
 COMPILER_BASE_CORE = src/core/helpers.scm \
                      src/core/diagnostic.scm \
                      src/core/primitives.scm \
+                     src/lir/lir_program_accessors.scm \
                      src/lir/lir_semantics.scm \
                      src/core/nanopass_meta.scm \
+                     src/core/nanopass_meta_extra.scm \
                      src/core/nanopass.scm \
                      src/core/verifier.scm \
                      src/core/sast.scm
@@ -159,6 +161,7 @@ LIR_CORE_PASSES = src/lir/lir_lang.scm \
                   src/lir/lir_parallel_move.scm \
                   src/lir/123_lir_closures.scm \
                   src/lir/124_lir_call_abi.scm \
+                  src/lir/124b_lir_foreign_call.scm \
                   src/lir/125_lir_continuation.scm \
                   src/lir/126_lir_control.scm \
                   src/lir/127_lir_runtime.scm \
@@ -249,7 +252,7 @@ BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
 BACKEND_PASSES = $(BACKEND_X86_CODEGEN_PASSES) $(BACKEND_X86_PEEPHOLE_PASSES) $(BACKEND_X86_ELF_PASSES) $(BACKEND_MULTI_TOOLS_PASSES)
 
 # Declarative Wasm32 slim compiler derivation (Issue #1201)
-WASM_COMPILER_BASE_SRCS = $(filter-out src/core/nanopass.scm src/core/verifier.scm src/core/sast.scm,$(COMPILER_BASE_CORE)) \
+WASM_COMPILER_BASE_SRCS = $(filter-out src/lir/lir_semantics.scm src/core/nanopass_meta_extra.scm src/core/nanopass.scm src/core/verifier.scm src/core/sast.scm,$(COMPILER_BASE_CORE)) \
                           $(filter-out src/core/dataflow.scm src/core/eval_in_language.scm build/stdlib_bundle.scm src/core/stdlib_shaker.scm,$(COMPILER_BASE_RUNTIME))
 
 WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/011_polyglot_ffi.scm src/frontends/scheme/015_dsl_expander.scm src/frontends/scheme/030_desugar.scm lib/proteus/synapse/passes/%,$(FRONTEND_DESUGAR_PASSES)) \
@@ -257,7 +260,7 @@ WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/011_polyglot_ffi
                               src/frontends/scheme/100_contify.scm \
                               src/frontends/scheme/110_closure_convert.scm
 
-WASM_COMPILER_LIR_SRCS = $(filter-out src/lir/lir_verifier.scm,$(LIR_CORE_PASSES))
+WASM_COMPILER_LIR_SRCS = $(filter-out src/lir/lir_verifier.scm src/lir/124b_lir_foreign_call.scm,$(LIR_CORE_PASSES))
 
 WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
                      build/wasm_stdlib_macros.scm \
@@ -291,11 +294,13 @@ WASM_CC_SRCS = $(PROTEUS_KERNEL_LIBS) \
                src/core/helpers.scm \
                src/core/diagnostic.scm \
                src/core/primitives.scm \
+               src/lir/lir_program_accessors.scm \
                src/lir/lir_semantics.scm \
                src/lir/lir_parallel_move.scm \
                src/lir/132a_braun_ssa_core.scm \
                src/lir/132b_c99_mem2reg.scm \
                src/core/nanopass_meta.scm \
+               src/core/nanopass_meta_extra.scm \
                src/core/binding.scm \
                src/core/scope.scm \
                src/core/calling_convention.scm \

@@ -44,8 +44,12 @@
 (define (lir-func-frame-layout fn) #f)
 (define (lir-frame-layout-ref layout key default) default)
 
-;; Polyglot FFI hooks (excluded 011_polyglot_ffi.scm; keep browser Wasm lean)
+;; Polyglot FFI hooks (excluded 011_polyglot_ffi.scm / 124b_lir_foreign_call.scm; keep browser Wasm lean)
 (define (expand-import-c-form form)
   (error "POLYGLOT-001: import-c is not available in browser Wasm build" form))
 (define (polyglot-expand-define-foreign-with-helpers form)
   (error "POLYGLOT-001: define-foreign is not available in browser Wasm build" form))
+(define (lir-compile-c-call expr si env tail?)
+  (error "POLYGLOT-001: %c-call is not available in browser Wasm build" expr))
+(define (lir-compile-foreign-call-expr expr si env tail?)
+  (error "POLYGLOT-001: %call-foreign is not available in browser Wasm build" expr))

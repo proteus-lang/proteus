@@ -93,7 +93,8 @@ stubs_lines = len(stubs_src.splitlines())
 assert stubs_lines <= 45, f"wasm_compiler_stubs.scm too large: {stubs_lines} lines (budget <= 45)"
 stubs_code = strip_comments(stubs_src)
 stub_defs = re.findall(r'\(define\s+\(?([A-Za-z0-9_!?*+/<>=-]+)', stubs_code)
-assert len(stub_defs) <= 20, f"too many stub defs: {len(stub_defs)} (budget <= 20): {stub_defs}"
+# Note: #1291 added 2 POLYGLOT-001 frontend stubs and #1303 added 2 POLYGLOT-001 LIR stubs (23 total).
+assert len(stub_defs) <= 23, f"too many stub defs: {len(stub_defs)} (budget <= 23): {stub_defs}"
 for sym in (
     "c-param-location",
     "c99-flatten-data-chunks",
