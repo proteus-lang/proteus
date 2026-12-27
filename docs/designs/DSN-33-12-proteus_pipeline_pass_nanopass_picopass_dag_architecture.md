@@ -730,6 +730,17 @@ DSN-33-21 で完成した二村射影・ステージ多相部分評価エンジ�
 | **T7.1** | [#887](../issues/closed/0500-0999/887-register-stage-poly-lower-in-pass-manager-pipeline.md) | `pass-075-stage-poly-lower` の Pass Manager 常設登録と最適化レベル連動 | `compiler/pass_manager.scm`<br>`compiler/frontend_passes.scm` | ・`init-default-pass-registry!` に `pass-075-stage-poly-lower` を登録。<br>・Opt レベル連動およびメタ構文検知時条件付き実行により、標準 AOT ビルドでの Tower Collapse を有効化。 |
 | **T7.2** | [#888](../issues/closed/0500-0999/888-consolidate-legacy-ctfe-eval-into-stage-poly-evaluator.md) | 旧 `ctfe_eval` の `eval-in-stage (Now dict)` への一本化・二重実装解消 | `compiler/eval_in_language.scm` | ・旧 `ctfe_eval` を新設の `<stage-dict>` / `Now` 辞書評価器へ一本化し、重複保守を排除。 |
 
+#### Phase 8（最適化基盤 Phase O1〜O5）：6 大モノリス Pass の Nanopass / Picopass 再編 ＆ 先端最適化アルゴリズム導入
+既存のモノリス Pass 群を `Pipeline` / `Pass` / `Nanopass` / `Picopass`（`pico` / `femto` / `atto`）の 4 階層原則へ再編したうえで、Phase Ordering 解消・GC 負荷削減・並列化・バックエンド高度化を段階導入する。
+
+| Phase | Issue ID | テーマ | 主な対象・新設モジュール | 主な完了条件 (DoD) |
+| :---: | :---: | :--- | :--- | :--- |
+| **O1** | [#1297](../issues/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md) | 6 大モノリス Pass の物理分割・依存 DAG 厳格化（ゼロ挙動変更） | `050_cp0` / `080_annotator`+`090_rtyper` / `120_alias_escape` / `132c_mir_ssa_opts` / `128_lir_branch_fusion`+`133d_lir_c99_opt` / `133c_lir_regalloc`+`143c_x86_peephole_reg_mem` | 単一責務 Nanopass / `pico` / `femto` 分割、`check_scheme_no_diff` 0 diff、Auto-Bisect・`./bootstrap.sh` PASS |
+| **O2** | [#1298](../issues/1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md) | MIR 有界基本ブロック e-graph・C99 ローカル構造体 SRA・MIR 共通インライン＆選択的 1-CFA | `132c0_mir_egraph.scm`, `132b_c99_mem2reg.scm`, `080b_cfa_monomorph.scm` | CWE-400 予算・Axiom/4-way/UBSan/EMI PASS、SRA スタック負荷削減、選択的 1-CFA 予算内 PASS |
+| **O3** | [#1299](../issues/1299-opt-o3-static-uniqueness-fbip-and-region-inference.md) | 静的一意性解析（`femto`）・GC 互換限定 FBIP（Drop-Reuse）＆ スコープリージョン推論 | `120a_escape_analysis.scm`, `131_lower_managed_dialect.scm`, `typed_lir.scm` | ヒープ確保量削減、GC ストレス・`call/cc`/例外脱出負例 0 破壊、`test_r7rs_aot`・`./bootstrap.sh` PASS |
+| **O4** | [#1300](../issues/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) | MIR SSA 汎用ループ展開（予算制御）＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON） | `132c5_mir_loop_unroll.scm`, `132c7_mir_slp_vec.scm`, `lir_semantics.scm`, `140a`/`144a` | 数値/配列カーネル高速化、整列/エイリアス負例・コンフォーマンスラチェット・4/5-way 差動 PASS |
+| **O5** | [#1301](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) | 選択的 Graph Coloring・基本ブロック DAG 命令スケジューリング＆宣言的 Peephole + Axiom 等価性完結 | `133c_lir_regalloc.scm`, `143c_x86_peephole_reg_mem.scm`, `143e_x86_sched.scm` | `#1294` 事後チェッカー・Axiom 検証、`test_backend_4way_diff`・`test_lua_e2e`・`./bootstrap.sh` PASS |
+
 
 ---
 

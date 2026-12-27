@@ -451,7 +451,7 @@ flowchart LR
 
 | 層 | CLI モード | 入力 IR | 特徴 | 対象フェーズ |
 | :---: | :--- | :--- | :--- | :---: |
-| **Tier 1（既定）** | `--target=scheme` / `--target=scheme-lib` | `%lir-program`（`FuncAttr` 付き） | C99 / Scheme / DSL / Polyglot 混在を **100% 意味保存** して R7RS-small へ出力。`bytevector` リニアメモリ＋`letrec` 末尾呼出 CFG。 | Phase S0〜S2（`#1284`〜`#1286`） |
+| **Tier 1（既定）** | `--target=scheme` / `--target=scheme-lib` | `%lir-program`（`FuncAttr` 付き） | C99 / Scheme / DSL / Polyglot 混在を **100% 意味保存** して R7RS-small へ出力。`bytevector` リニアメモリ＋`letrec` 末尾呼出 CFG。 | Phase S0〜S2（`#1284`〜`#1286`, `#1289`） |
 | **Tier 2（将来オプトイン）** | `--target=scheme-high` | ANF / 非エスケープ LIR | `(lang scheme)` 関数・非エスケープ純粋関数をリニアメモリ不使用の **人間可読な高水準 R7RS** として出力。 | Phase S3（`#1287`） |
 
 - Tier 1 は「実行可能・完全互換トランスパイラ」を保証する正典出力であり、出力を Proteus 自身へ戻す **ラウンドトリップ（`C99 → Scheme → Proteus AOT/VM/Wasm`）** をサポートする。
@@ -507,7 +507,7 @@ flowchart LR
   - `src/backends/common/data_and_stubs.scm`（静的データ・TLS 区分出力）
   - `src/lir/lir_parallel_move.scm`（並列コピー解消）
 - **ドライバ・ビルド統合**:
-  - `src/driver/driver.scm` / `src/driver/c_driver.scm`: `--target=scheme`（および Phase S3 で `--target=scheme-lib` / `--target=scheme-high`）。複数 C99 TU マージは既存の `--target=c` / `--target=vm` 経路を再利用。
+  - `src/driver/driver.scm` / `src/driver/c_driver.scm`: `--target=scheme`（および Phase S1.5 `[#1289]` で `--target=scheme-lib`、Phase S3 `[#1287]` で `--target=scheme-high`）。複数 C99 TU マージは既存の `--target=c` / `--target=vm` 経路を再利用。
   - `mk/sources.mk` / `mk/build.mk`: `BACKEND_SCHEME_PASSES` を新設。`WASM_CC_SRCS` 等の既存 Wasm バンドルサイズへ影響させないよう分離する。
 
 ---
@@ -538,8 +538,11 @@ flowchart LR
 | :---: | :---: | :--- | :--- |
 | **S0** | [Issue #1284](../issues/1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md) | プロトタイプ実装: `src/backends/scheme/` 3 分割骨格、`letrec` 末尾呼出 CFG、`bytevector` リニアメモリ、`--target=scheme` CLI | Scheme/C99 最小 E2E が Proteus VM/AOT 上で一致動作 |
 | **S1** | [Issue #1285](../issues/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md) | LIR 全 120 オペコード網羅、`verify_backend_opcode_conformance.py` 登録、構造体/FP/fn-ptr/`call/cc` `setjmp`/TLS/libc シム/Polyglot | コンフォーマンスラチェット PASS & C99 中核回帰一致 |
+| **S1.5** | [Issue #1289](../issues/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) | `--target=scheme-lib`（Phase S3 から前倒し）: 外部 `.sld` 出力・隔離アリーナ（`proteus_ctx_t` モデル）・C ヘッダ由来イディオマティック R7RS ファサード自動生成 | 多重 `.sld` 共存・`lint_sexpr`・`.ubc`/`.ucng` キャッシュ・カーネル境界 PASS |
 | **S2** | [Issue #1286](../issues/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | 5-way 差動オラクル統合・CI ゲート化、`C99 → Scheme → Proteus AOT/VM/Wasm` ラウンドトリップ、外部 R7RS 互換実証 | 24+ コーパス 5-way 100% 一致 & 外部処理系実行 PASS |
-| **S3** | [Issue #1287](../issues/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | 高水準可読 `--target=scheme-high`、`--target=scheme-lib`（`define-library`）、Browser Playground プレビュー連携 | プレビュー E2E・純粋関数高水準出力検証 PASS |
+| **S3** | [Issue #1287](../issues/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | 高水準可読 `--target=scheme-high`、Browser Playground プレビュー連携 | プレビュー E2E・純粋関数高水準出力検証 PASS |
+
+- 関連エコシステム拡張 Issue（外部 `.sld` ライブラリ層）: [Issue #1290](../issues/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)（Route 1 量産パイロット＆供給網・カーネル境界ガバナンス）および [Issue #1292](../issues/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)（Route 1+2 統合 Dual-Mode `cond-expand` `.sld` 規約）。
 
 ---
 
@@ -597,5 +600,13 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1276** | [Backend Phase B4: 4 系統クロスバックエンド差動オラクル ＆ CI 常設化](../issues/closed/1000-1499/1276-backend-b4-cross-backend-4way-differential-oracle-and-ci-gate.md) | §5.5, §6.4 | Closed |
 | **#1284** | [Scheme Backend Phase S0（プロトタイプ）: `src/backends/scheme/` 3 分割・`letrec` CFG・`bytevector` リニアメモリ](../issues/1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md) | §5.6 | Open (New) |
 | **#1285** | [Scheme Backend Phase S1: 全 120 LIR オペコード網羅・C99 フル互換・Polyglot 混在](../issues/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md) | §5.6 | Open (New) |
+| **#1289** | [Scheme Backend Phase S1.5: `--target=scheme-lib` 外部 `.sld` 出力・隔離アリーナ・イディオマティックファサード](../issues/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) | §5.6 | Open (New) |
 | **#1286** | [Scheme Backend Phase S2: 5-way 差動オラクル統合・ラウンドトリップ・外部 R7RS 実証](../issues/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | §5.6, §6.4 | Open (New) |
 | **#1287** | [Scheme Backend Phase S3: 高水準 `--target=scheme-high` ＆ Playground プレビュー](../issues/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | §5.6 | Open (New) |
+| **#1290** | [C 由来外部 `.sld` ライブラリ量産パイプライン（Route 1）パイロット＆ガバナンスゲート](../issues/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md) | §5.6 | Open (New) |
+| **#1292** | [Dual-Mode `cond-expand` 外部 `.sld` 規約（ネイティブ LTO / ポータブル R7RS 透過切替）](../issues/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) | §5.6 | Open (New) |
+| **#1297** | [最適化基盤 Phase O1: 6 大モノリス Pass の Nanopass / Picopass / Femtopass 物理分割](../issues/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md) | §4.1, §5.5 | Open (New) |
+| **#1298** | [最適化基盤 Phase O2: MIR 有界 e-graph・C99 ローカル SRA・MIR 共通インライン＆選択的 1-CFA](../issues/1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md) | §4.1 | Open (New) |
+| **#1299** | [最適化基盤 Phase O3: 静的一意性解析・GC 互換限定 FBIP ＆ スコープリージョン推論](../issues/1299-opt-o3-static-uniqueness-fbip-and-region-inference.md) | §3.1, §4.1 | Open (New) |
+| **#1300** | [最適化基盤 Phase O4: MIR 汎用ループ展開 ＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON）](../issues/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) | §2.1, §4.1 | Open (New) |
+| **#1301** | [最適化基盤 Phase O5: 選択的 Graph Coloring・DAG 命令スケジューリング＆宣言的 Peephole + Axiom](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) | §4.1, §5.5 | Open (New) |

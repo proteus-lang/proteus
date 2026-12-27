@@ -22,6 +22,7 @@ ID: 1285
 - 前提 Issue:
   - [Issue #1284 (Phase S0 プロトタイプ実装)](./1284-scheme-backend-s0-prototype-letrec-cfg-and-linear-memory.md)
 - 後続 Issue:
+  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
   - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
 
 ---
