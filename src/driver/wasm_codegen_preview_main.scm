@@ -57,7 +57,7 @@
         (else (loop (+ i 1)))))))
 
 (define (%wcp-parse-headers raw)
-  (let loop ((rest raw) (target 'x86-64) (mode 'scheme) (gc-mode 'hybrid))
+  (let loop ((rest raw) (target 'x86-64) (mode 'scheme) (gc-mode 'hybrid) (dce? #f))
     (cond
       ((string-starts-with? rest "#!target=")
        (let* ((nl (%wcp-find-newline rest 9))
@@ -66,11 +66,11 @@
                         (substring rest (+ nl 1) (string-length rest))
                         "")))
          (cond
-           ((string=? val "x86-64")      (loop next 'x86-64 mode gc-mode))
-           ((string=? val "aarch64")     (loop next 'aarch64 mode gc-mode))
-           ((string=? val "c")           (loop next 'c mode gc-mode))
-           ((string=? val "scheme")      (loop next 'scheme mode gc-mode))
-           ((string=? val "scheme-high") (loop next 'scheme-high mode gc-mode))
+           ((string=? val "x86-64")      (loop next 'x86-64 mode gc-mode dce?))
+           ((string=? val "aarch64")     (loop next 'aarch64 mode gc-mode dce?))
+           ((string=? val "c")           (loop next 'c mode gc-mode dce?))
+           ((string=? val "scheme")      (loop next 'scheme mode gc-mode dce?))
+           ((string=? val "scheme-high") (loop next 'scheme-high mode gc-mode dce?))
            (else (error "unsupported target (CWE-20)" val)))))
       ((string-starts-with? rest "#!mode=")
        (let* ((nl (%wcp-find-newline rest 7))
@@ -79,9 +79,9 @@
                         (substring rest (+ nl 1) (string-length rest))
                         "")))
          (cond
-           ((string=? val "scheme") (loop next target 'scheme gc-mode))
-           ((string=? val "cogen")  (loop next target 'cogen gc-mode))
-           ((string=? val "lir")    (loop next target 'lir gc-mode))
+           ((string=? val "scheme") (loop next target 'scheme gc-mode dce?))
+           ((string=? val "cogen")  (loop next target 'cogen gc-mode dce?))
+           ((string=? val "lir")    (loop next target 'lir gc-mode dce?))
            (else (error "unsupported mode (CWE-20)" val)))))
       ((string-starts-with? rest "#!gc=")
        (let* ((nl (%wcp-find-newline rest 5))
@@ -90,12 +90,22 @@
                         (substring rest (+ nl 1) (string-length rest))
                         "")))
          (cond
-           ((string=? val "hybrid") (loop next target mode 'hybrid))
-           ((string=? val "c-tu")   (loop next target mode 'c-tu))
-           ((string=? val "none")   (loop next target mode 'none))
+           ((string=? val "hybrid") (loop next target mode 'hybrid dce?))
+           ((string=? val "c-tu")   (loop next target mode 'c-tu dce?))
+           ((string=? val "none")   (loop next target mode 'none dce?))
            (else (error "unsupported gc mode (CWE-20)" val)))))
+      ((string-starts-with? rest "#!dce=")
+       (let* ((nl (%wcp-find-newline rest 6))
+              (val (substring rest 6 nl))
+              (next (if (< nl (string-length rest))
+                        (substring rest (+ nl 1) (string-length rest))
+                        "")))
+         (cond
+           ((string=? val "0") (loop next target mode gc-mode #f))
+           ((string=? val "1") (loop next target mode gc-mode #t))
+           (else (error "unsupported dce mode (CWE-20)" val)))))
       (else
-       (vector target mode gc-mode rest)))))
+       (vector target mode gc-mode dce? rest)))))
 
 (define (%wcp-slim-compile-to-lir forms)
   (let* ((s1 (desugar-libraries-and-imports forms))
@@ -253,14 +263,28 @@
              (target (vector-ref hdr 0))
              (mode (vector-ref hdr 1))
              (gc-mode (vector-ref hdr 2))
-             (src (vector-ref hdr 3))
+             (dce? (vector-ref hdr 3))
+             (src (vector-ref hdr 4))
              (_ (if (and (not (eq? mode 'lir)) (> (string-length src) *wcp-max-input-bytes*))
                     (error "input exceeds 32 KiB limit (CWE-400)" *wcp-max-input-bytes*)))
              (lir (cond
                     ((eq? mode 'lir) (%wcp-prepare-raw-lir src target))
                     ((eq? mode 'cogen) (%wcp-compile-cogen-lir src target))
                     (else (%wcp-prepare-scheme-lir (%wcp-read-all-forms src) target "user_mod" #f))))
-             (cap (%wcp-capture-emit target (lambda () (%wcp-emit-target! target lir gc-mode)))))
+             (eff-lir (if dce?
+                          (lir-dce-program lir
+                                           (list (cons 'c-tu? (eq? gc-mode 'c-tu))
+                                                 (cons 'extra-roots (map car (c-export-specs)))))
+                          lir))
+             (cap (%wcp-capture-emit target
+                    (lambda ()
+                      (if dce?
+                          (begin
+                            (set-backend-dce-output! #t)
+                            (guard (ex (else (set-backend-dce-output! #f) (raise ex)))
+                              (%wcp-emit-target! target eff-lir gc-mode))
+                            (set-backend-dce-output! #f))
+                          (%wcp-emit-target! target eff-lir gc-mode))))))
         (flush-output-port)
         (write-string "OK\n")
         (write-string (vector-ref cap 0))

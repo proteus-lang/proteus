@@ -191,8 +191,27 @@ if (fs.existsSync(vmWasmPath)) {
     assert.equal(rTy.out, "\"ok\" Z #t#f()\n(1 2 3)\n#(4 5)\n#u8(6 7 8)\n\x1f99", `vm types ${target} mismatch`);
     console.log(`  [PASS] round-trip ${target} -> proteus-vm.wasm (pure/io/types)`);
   }
+  console.log("=== [7/7] #!dce=1 size reduction, VM parity & CWE-20 negative (Issue #1308) ===");
+  for (const target of ["scheme", "scheme-high"]) {
+    const gOff = await runPreview(`#!target=${target}\n#!mode=scheme\n${ioFibSrc}`);
+    const gOn  = await runPreview(`#!dce=1\n#!target=${target}\n#!mode=scheme\n${ioFibSrc}`);
+    assert.equal(gOff.rc, 0, `dce off ${target} failed`);
+    assert.equal(gOn.rc, 0, `dce on ${target} failed`);
+    const [offCode] = gOff.out.slice(3).split("\x1f");
+    const [onCode]  = gOn.out.slice(3).split("\x1f");
+    assert.ok(onCode.length < offCode.length, `expected DCE reduction for ${target}: ${onCode.length} >= ${offCode.length}`);
+    const rOn = await runVm(onCode);
+    assert.equal(rOn.rc, 0, `vm dce ${target} failed: ${JSON.stringify(rOn)}`);
+    assert.equal(rOn.out, "1 + 1 = 2\nfib(10) = 55\n\x1f55", `vm dce ${target} mismatch`);
+    const pct = (((offCode.length - onCode.length) / offCode.length) * 100).toFixed(1);
+    console.log(`  [PASS] #!dce=1 ${target}: ${offCode.length} B -> ${onCode.length} B (-${pct}%), VM parity OK`);
+  }
+  const badDce = await runPreview(`#!dce=bad\n#!target=scheme\n(+ 1 1)`);
+  assert.equal(badDce.rc, -1, "bad #!dce must fail closed");
+  assert.ok(badDce.out.includes("unsupported dce mode (CWE-20)"), `unexpected bad dce out: ${badDce.out}`);
+  console.log("  [PASS] #!dce=bad CWE-20 Fail-Closed rejected");
 } else {
   console.log("  [SKIP] proteus-vm.wasm not present (run scripts/build_playground_assets.sh)");
 }
-console.log("PASS: test_proteus_codegen_preview_wasm_e2e (all 6 groups verified)");
+console.log("PASS: test_proteus_codegen_preview_wasm_e2e (all 7 groups verified)");
 '

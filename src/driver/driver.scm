@@ -325,6 +325,47 @@
 (define (compile-to-lir forms verify-mode trace-mode)
   (run-pass-pipeline forms verify-mode trace-mode))
 
+(define (%cli-export-extra-roots)
+  (let ((acc-box (cons '() '())))
+    (for-each (lambda (spec)
+                (if (and (pair? spec) (car spec))
+                    (let* ((nm (car spec))
+                           (raw (if (symbol? nm) (symbol->raw-name nm) (if (string? nm) nm #f))))
+                      (if (and raw (> (string-length raw) 0))
+                          (begin
+                            (set-car! acc-box (cons (string->symbol raw) (car acc-box)))
+                            (set-car! acc-box (cons (string->symbol (string-append "proteus_fn_" raw)) (car acc-box))))))))
+              (c-export-specs))
+    (let ((raw-exp (car *cli-scheme-lib-export*)))
+      (if raw-exp
+          (for-each (lambda (s) (set-car! acc-box (cons s (car acc-box))))
+                    (%cli-split-csv-syms raw-exp))))
+    (car acc-box)))
+
+(define (%cli-maybe-dce-lir lir-ast target gc-mode)
+  (if (not (car *cli-dce-output*))
+      lir-ast
+      (let* ((preserve-all? (or (module-mode?)
+                                (car *cli-wasm-module-mode*)
+                                (if (memq target '(obj elf-obj aarch64-obj wasm-obj wasm-js-obj)) #t #f)))
+             (extra-roots (%cli-export-extra-roots)))
+        (lir-dce-program lir-ast
+                         (list (cons 'preserve-all-fns? preserve-all?)
+                               (cons 'extra-roots extra-roots)
+                               (cons 'c-tu? (eq? gc-mode 'c-tu)))))))
+
+(define (%cli-with-dce-flag thunk)
+  (if (not (car *cli-dce-output*))
+      (thunk)
+      (let ((prev (backend-dce-output?)))
+        (set-backend-dce-output! #t)
+        (let ((res (guard (ex (else
+                               (set-backend-dce-output! prev)
+                               (raise ex)))
+                     (thunk))))
+          (set-backend-dce-output! prev)
+          res))))
+
 (define (compile-backend lir-ast target gc-mode)
   (let* ((wasm-native? (%driver-wasm-target? target))
          (wasm-host-mode (%driver-wasm-host-mode target))
@@ -360,36 +401,39 @@
                         (else 'pass-140-backend-x86-64)))
          (pass-name (string-append "Backend Code Generation (" tgt-str ")")))
     (set-current-pass! pass-id)
-    (with-call-frame pass-id lir-ast
+    (let ((eff-lir (%cli-maybe-dce-lir lir-ast target gc-mode)))
+    (with-call-frame pass-id eff-lir
       (lambda ()
+        (%cli-with-dce-flag
+         (lambda ()
         (if (pipeline-time-passes?)
             (let* ((t0 (current-time-monotonic-us))
                    (m0 (current-heap-alloc-bytes))
                    (res (cond
                           ((eq? target 'wat)
-                           (build-wasm32-wat-string-opts lir-ast gc-mode 'standalone))
+                           (build-wasm32-wat-string-opts eff-lir gc-mode 'standalone))
                           (wasm-native?
-                           (build-wasm32-module-bv-opts lir-ast gc-mode wasm-host-mode))
+                           (build-wasm32-module-bv-opts eff-lir gc-mode wasm-host-mode))
                           (scheme-lib-target?
-                           (emit-scheme-lib lir-ast gc-mode (%cli-build-scheme-lib-opts)))
+                           (emit-scheme-lib eff-lir gc-mode (%cli-build-scheme-lib-opts)))
                           (scheme-high-target?
-                           (emit-scheme-high-opts lir-ast gc-mode (car *cli-scheme-high-strict*)))
+                           (emit-scheme-high-opts eff-lir gc-mode (car *cli-scheme-high-strict*)))
                           (scheme-target?
-                           (emit-scheme lir-ast gc-mode))
+                           (emit-scheme eff-lir gc-mode))
                           (c-target?
-                           (emit-c lir-ast gc-mode))
+                           (emit-c eff-lir gc-mode))
                           ((eq? target 'aarch64-elf)
-                           (emit-aarch64-elf lir-ast gc-mode))
+                           (emit-aarch64-elf eff-lir gc-mode))
                           ((eq? target 'aarch64-obj)
-                           (emit-aarch64-elf-obj lir-ast gc-mode))
+                           (emit-aarch64-elf-obj eff-lir gc-mode))
                           ((eq? target 'aarch64)
-                           (emit-aarch64 lir-ast gc-mode))
+                           (emit-aarch64 eff-lir gc-mode))
                           ((eq? target 'elf)
-                           (emit-x86-64-elf lir-ast gc-mode))
+                           (emit-x86-64-elf eff-lir gc-mode))
                           ((or (eq? target 'obj) (eq? target 'elf-obj))
-                           (emit-x86-64-elf-obj lir-ast gc-mode))
+                           (emit-x86-64-elf-obj eff-lir gc-mode))
                           (else
-                           (emit-x86-64 lir-ast gc-mode))))
+                           (emit-x86-64 eff-lir gc-mode))))
                    (t1 (current-time-monotonic-us))
                    (m1 (current-heap-alloc-bytes))
                    (elapsed-us (let ((d (- t1 t0))) (if (< d 0) 0 d)))
@@ -398,29 +442,29 @@
               res)
             (cond
               ((eq? target 'wat)
-               (build-wasm32-wat-string-opts lir-ast gc-mode 'standalone))
+               (build-wasm32-wat-string-opts eff-lir gc-mode 'standalone))
               (wasm-native?
-               (build-wasm32-module-bv-opts lir-ast gc-mode wasm-host-mode))
+               (build-wasm32-module-bv-opts eff-lir gc-mode wasm-host-mode))
               (scheme-lib-target?
-               (emit-scheme-lib lir-ast gc-mode (%cli-build-scheme-lib-opts)))
+               (emit-scheme-lib eff-lir gc-mode (%cli-build-scheme-lib-opts)))
               (scheme-high-target?
-               (emit-scheme-high-opts lir-ast gc-mode (car *cli-scheme-high-strict*)))
+               (emit-scheme-high-opts eff-lir gc-mode (car *cli-scheme-high-strict*)))
               (scheme-target?
-               (emit-scheme lir-ast gc-mode))
+               (emit-scheme eff-lir gc-mode))
               (c-target?
-               (emit-c lir-ast gc-mode))
+               (emit-c eff-lir gc-mode))
               ((eq? target 'aarch64-elf)
-               (emit-aarch64-elf lir-ast gc-mode))
+               (emit-aarch64-elf eff-lir gc-mode))
               ((eq? target 'aarch64-obj)
-               (emit-aarch64-elf-obj lir-ast gc-mode))
+               (emit-aarch64-elf-obj eff-lir gc-mode))
               ((eq? target 'aarch64)
-               (emit-aarch64 lir-ast gc-mode))
+               (emit-aarch64 eff-lir gc-mode))
               ((eq? target 'elf)
-               (emit-x86-64-elf lir-ast gc-mode))
+               (emit-x86-64-elf eff-lir gc-mode))
               ((or (eq? target 'obj) (eq? target 'elf-obj))
-               (emit-x86-64-elf-obj lir-ast gc-mode))
+               (emit-x86-64-elf-obj eff-lir gc-mode))
               (else
-               (emit-x86-64 lir-ast gc-mode))))))))
+               (emit-x86-64 eff-lir gc-mode)))))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Canonical LIR S-expression Serializer
@@ -616,6 +660,8 @@
   (display "  --entry-rule <rule>   Specify entry rule for --cogen\n")
   (display "  --opt-level <lvl>     Specify optimization level for --cogen (O0..O3)\n")
   (display "  --emit-scheme-only    Emit synthesized Cogen compiler Scheme source instead of ELF64 binary\n")
+  (display "  --dce-output          Eliminate unreachable LIR & unused Scheme runtime helpers in output\n")
+  (display "  --no-dce-output       Disable backend output dead-code elimination (default)\n")
   (display "  --scheme-high-strict  Fail closed (SCHEME-HIGH-001) when --target=scheme-high cannot lift\n")
   (display "  --scheme-lib-name <n> Library name (dot/slash separated) for --target=scheme-lib\n")
   (display "  --scheme-lib-export <csv> Comma-separated C/Scheme exports for --target=scheme-lib\n")
@@ -635,6 +681,7 @@
 (define *cli-pch-files* (cons '() '()))
 (define *cli-emit-pch* (cons #f '()))
 (define *cli-emit-wat-path* (cons #f '()))
+(define *cli-dce-output* (cons #f '()))
 (define *cli-scheme-high-strict* (cons #f '()))
 (define *cli-scheme-lib-name* (cons #f '()))
 (define *cli-scheme-lib-export* (cons #f '()))
@@ -864,6 +911,12 @@
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--emit-scheme-only")
              (set-car! *cli-cogen-emit-scheme-only* #t)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--dce-output")
+             (set-car! *cli-dce-output* #t)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--no-dce-output")
+             (set-car! *cli-dce-output* #f)
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--scheme-high-strict")
              (set-car! *cli-scheme-high-strict* #t)
@@ -2589,8 +2642,8 @@
                   (if (and cli-out-file (not (string=? cli-out-file "-")))
                       (begin
                         (set-car! *cli-active-output-file* cli-out-file)
-                        (build-aarch64-elf-to-file lir gc-mode cli-out-file))
-                      (emit-aarch64-elf lir gc-mode))
+                        (build-aarch64-elf-to-file (%cli-maybe-dce-lir lir target gc-mode) gc-mode cli-out-file))
+                      (emit-aarch64-elf (%cli-maybe-dce-lir lir target gc-mode) gc-mode))
                   (if (pipeline-time-passes?)
                       (print-pass-timing-report)))
                  ((eq? target 'aarch64-obj)
@@ -2642,7 +2695,7 @@
                         (compiler-abort-and-cleanup! 1)))
                   (set-car! *cli-active-output-file* cli-out-file)
                   (let* ((bv (wasm-pipeline-emit-scheme-bv
-                              lir
+                              (%cli-maybe-dce-lir lir target gc-mode)
                               wasm-prep
                               (list (cons 'host-mode wasm-host-mode)
                                     (cons 'gc-mode gc-mode)

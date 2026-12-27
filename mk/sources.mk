@@ -182,7 +182,8 @@ LIR_PEEP_PASSES = src/lir/133b_lir_liveness_forward.scm \
 
 LIR_C99_OPT_PASSES = src/lir/133d_lir_c99_opt.scm \
                      src/lir/133_lir_peephole.scm \
-                     src/lir/134_lir_frame_finalize.scm
+                     src/lir/134_lir_frame_finalize.scm \
+                     src/lir/135_lir_dce.scm
 
 LIR_PASSES = $(LIR_CORE_PASSES) $(LIR_SSA_PASSES) $(LIR_PEEP_PASSES) $(LIR_C99_OPT_PASSES)
 
@@ -282,6 +283,7 @@ WASM_CODEGEN_PREVIEW_SRCS = $(PROTEUS_KERNEL_LIBS) \
                             $(filter-out src/core/sbi.scm src/workbench/nan_boxing.scm src/workbench/value_tagging.scm,$(WASM_COMPILER_BASE_SRCS)) \
                             $(WASM_COMPILER_FRONTEND_SRCS) \
                             $(WASM_COMPILER_LIR_SRCS) \
+                            src/lir/135_lir_dce.scm \
                             src/backends/common/export_abi.scm \
                             $(BACKEND_X86_CODEGEN_PASSES) \
                             $(filter-out src/backends/aarch64/153_backend_aarch64_peephole.scm,$(BACKEND_AARCH64_PASSES)) \

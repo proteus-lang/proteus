@@ -783,6 +783,19 @@
 ;; 6. Public Entrypoints
 ;; -----------------------------------------------------------------------
 
+(define (%sh-build-extra-runtime-entries)
+  (let* ((div-forms (%scheme-capture-forms
+                     (lambda ()
+                       (%scheme-emit-blob! "(define (scm-idiv64 a b) (let ((sa (scm-s64 a)) (sb (scm-s64 b))) (cond ((= sb 0) (error \"Division by zero\")) ((and (= sa -9223372036854775808) (= sb -1)) *scm-sign64*) (else (scm-u64 (quotient sa sb))))))\n(define (scm-irem64 a b) (let ((sa (scm-s64 a)) (sb (scm-s64 b))) (cond ((= sb 0) (error \"Remainder by zero\")) ((and (= sa -9223372036854775808) (= sb -1)) 0) (else (scm-u64 (remainder sa sb))))))\n(define (scm-udiv64 a b) (let ((ua (scm-u64 a)) (ub (scm-u64 b))) (if (= ub 0) (error \"Unsigned division by zero\") (quotient ua ub))))\n(define (scm-urem64 a b) (let ((ua (scm-u64 a)) (ub (scm-u64 b))) (if (= ub 0) (error \"Unsigned remainder by zero\") (remainder ua ub))))"))))
+         (cmp-forms (%scheme-capture-forms
+                     (lambda ()
+                       (%scheme-emit-blob! "(define (scm-cc? s1 s2 cc)\n  (case cc\n    ((je sete) (= s1 s2))\n    ((jne setne) (not (= s1 s2)))\n    ((jl setl) (< (scm-s64 s1) (scm-s64 s2)))\n    ((jle setle) (<= (scm-s64 s1) (scm-s64 s2)))\n    ((jg setg) (> (scm-s64 s1) (scm-s64 s2)))\n    ((jge setge) (>= (scm-s64 s1) (scm-s64 s2)))\n    ((jb setb) (< s1 s2))\n    ((jbe setbe) (<= s1 s2))\n    ((ja seta) (> s1 s2))\n    ((jae setae) (>= s1 s2))\n    ((jp jpe) #f)\n    ((jnp jpo) #t)\n    (else (error \"Unknown condition code\" cc))))"))))
+         (bit-forms (%scheme-capture-forms %scheme-emit-bitop-runtime!))
+         (io-forms (%scheme-capture-forms
+                    (lambda ()
+                      (%scheme-emit-blob! "(define (scm-decode-value v)\n  (let ((u (scm-u64 v)))\n    (cond\n      ((= (modulo u 4) 0) (scm-s64 (scm-sar u 2)))\n      ((= u 47) #f)\n      ((= u 111) #t)\n      ((= u 63) '())\n      ((= (modulo u 256) 14) (integer->char (scm-u8 (scm-sar u 8))))\n      (else u))))\n(define (scm-print-value v)\n  (let ((u (scm-u64 v)))\n    (cond\n      ((= (modulo u 4) 0) (display (scm-s64 (scm-sar u 2))) (newline))\n      ((= u 47) (display \"#f\") (newline))\n      ((= u 111) (display \"#t\") (newline))\n      ((= u 63) (display \"()\") (newline))\n      ((= (modulo u 256) 14) (write (integer->char (scm-u8 (scm-sar u 8)))) (newline))\n      (else (display u) (newline)))))")))))
+    (append div-forms (append cmp-forms (append bit-forms io-forms)))))
+
 (define (emit-scheme-high-opts prog gc-mode strict?)
   (let ((top-asm (backend-program-clause-val prog 'top-asm '())))
     (if (pair? top-asm)
@@ -820,22 +833,32 @@
                           (let* ((fn (car fs)) (b (assq 'body (cddr fn))))
                             (backend-reset-block-params! *scheme-backend-block-params*)
                             (loop (cdr fs) (cons (cons (cadr fn) (scheme-split-mid-cond-blocks (scheme-flatten-body (if b (cdr b) '())))) acc))))))
-                   (fn-params-map (%sh-infer-all-params fn-blocks-map fn-syms)))
-              (%sh-emit-prelude! (car div-box) (car bit-box) (car cmp-box) c99-entry?)
-              (for-each
-               (lambda (fn)
-                 (let* ((fsym (cadr fn))
-                        (b (assq 'body (cddr fn))))
-                   (backend-reset-block-params! *scheme-backend-block-params*)
-                   (%sh-emit-function! fsym (scheme-split-mid-cond-blocks (scheme-flatten-body (if b (cdr b) '())))
-                                       (cdr (assq fsym fn-params-map)) fn-syms fn-params-map)))
-               funcs)
-              (if c99-entry?
-                                    (%scheme-emit-blob! "(define (scm-run-main!)\n  (exit (scm-u8 (fn_main))))\n\n(scm-run-main!)")
+                   (fn-params-map (%sh-infer-all-params fn-blocks-map fn-syms))
+                   (emit-body!
+                    (lambda ()
+                      (for-each
+                       (lambda (fn)
+                         (let* ((fsym (cadr fn))
+                                (b (assq 'body (cddr fn))))
+                           (backend-reset-block-params! *scheme-backend-block-params*)
+                           (%sh-emit-function! fsym (scheme-split-mid-cond-blocks (scheme-flatten-body (if b (cdr b) '())))
+                                               (cdr (assq fsym fn-params-map)) fn-syms fn-params-map)))
+                       funcs)
+                      (if c99-entry?
+                          (%scheme-emit-blob! "(define (scm-run-main!)\n  (exit (scm-u8 (fn_main))))\n\n(scm-run-main!)")
+                          (begin
+                            (backend-reset-block-params! *scheme-backend-block-params*)
+                            (%sh-emit-function! '__scheme_entry (scheme-split-mid-cond-blocks (scheme-flatten-body main-body)) '() fn-syms fn-params-map)
+                            (%scheme-emit-blob! "(define (scm-run-main!)\n  (let ((res (fn___scheme_entry)))\n    (if (equal? (get-environment-variable \"PROTEUS_PRINT_RESULT\") \"1\")\n        (begin (scm-print-value res) (exit 0))\n        (scm-decode-value res))))\n\n(scm-run-main!)"))))))
+              (if (backend-dce-output?)
+                  (let* ((body-lines (scheme-capture-emitted-lines emit-body!))
+                         (scan (scheme-scan-runtime-refs body-lines))
+                         (extra (%sh-build-extra-runtime-entries)))
+                    (scheme-emit-treeshaken-runtime! #f #f (car scan) extra (cdr scan))
+                    (for-each emit body-lines))
                   (begin
-                    (backend-reset-block-params! *scheme-backend-block-params*)
-                    (%sh-emit-function! '__scheme_entry (scheme-split-mid-cond-blocks (scheme-flatten-body main-body)) '() fn-syms fn-params-map)
-                                        (%scheme-emit-blob! "(define (scm-run-main!)\n  (let ((res (fn___scheme_entry)))\n    (if (equal? (get-environment-variable \"PROTEUS_PRINT_RESULT\") \"1\")\n        (begin (scm-print-value res) (exit 0))\n        (scm-decode-value res))))\n\n(scm-run-main!)")))
+                    (%sh-emit-prelude! (car div-box) (car bit-box) (car cmp-box) c99-entry?)
+                    (emit-body!)))
               (backend-reset-block-params! *scheme-backend-block-params*)
               (set-car! *scheme-backend-cont-seq* prev-cont)
               #t))))))

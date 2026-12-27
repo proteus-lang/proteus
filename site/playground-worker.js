@@ -978,6 +978,8 @@ async function runCodegenPreview(msg, manifest) {
   }
 
   let mode = msg.preset === "mini_rules" ? "cogen" : (msg.preset === "c99" ? "lir" : "scheme");
+  const dce = msg.dce === true;
+  const dceHdr = dce ? "#!dce=1\n" : "";
   let previewStdin;
   let preMs = 0;
 
@@ -1014,6 +1016,7 @@ async function runCodegenPreview(msg, manifest) {
         type: "codegen-preview",
         target,
         mode,
+        dce,
         text: "",
         totalBytes: 0,
         truncated: false,
@@ -1023,9 +1026,9 @@ async function runCodegenPreview(msg, manifest) {
         error: errMsg,
       };
     }
-    previewStdin = `#!target=${target}\n#!mode=lir\n#!gc=c-tu\n${ccOut.slice(4)}`;
+    previewStdin = `${dceHdr}#!target=${target}\n#!mode=lir\n#!gc=c-tu\n${ccOut.slice(4)}`;
   } else {
-    previewStdin = `#!target=${target}\n#!mode=${mode}\n${msg.source || ""}`;
+    previewStdin = `${dceHdr}#!target=${target}\n#!mode=${mode}\n${msg.source || ""}`;
   }
 
   const info = await getModuleInfo(`./${cgMeta.wasm}`, {
@@ -1055,6 +1058,7 @@ async function runCodegenPreview(msg, manifest) {
       type: "codegen-preview",
       target,
       mode,
+      dce,
       text: "",
       totalBytes: 0,
       truncated: false,
@@ -1076,6 +1080,7 @@ async function runCodegenPreview(msg, manifest) {
     type: "codegen-preview",
     target,
     mode,
+    dce,
     text,
     totalBytes: Number(totalBytesStr) || text.length,
     truncated: truncFlag === "1",

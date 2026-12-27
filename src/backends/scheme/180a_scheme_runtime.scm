@@ -237,3 +237,361 @@
 
 (define (scheme-emit-runtime-header! mem-size)
   (scheme-emit-runtime-header-opts! mem-size #t #t #t #t #t #t))
+
+;; -----------------------------------------------------------------------
+;; 3. Fine-Grained Dependency-Closure Runtime Tree-Shaking (Issue #1308)
+;;    SSOT: extracts (define ...) forms directly from the sub-emitters
+;;    above (zero text duplication, zero missing dependency edges).
+;; -----------------------------------------------------------------------
+
+(define (scheme-capture-emitted-lines thunk)
+  (let ((prev (get-emit-line-sink))
+        (buf (cons '() '())))
+    (set-emit-line-sink! (lambda (line) (set-car! buf (cons line (car buf)))))
+    (guard (ex (else
+                (set-emit-line-sink! prev)
+                (raise ex)))
+      (thunk))
+    (set-emit-line-sink! prev)
+    (reverse (car buf))))
+
+(define (%scheme-join-lines-pair xs)
+  (let loop ((cur xs) (acc '()))
+    (cond
+      ((null? cur) (reverse acc))
+      ((null? (cdr cur)) (reverse (cons (car cur) acc)))
+      (else
+       (loop (cddr cur)
+             (cons (string-append (car cur) (string-append "\n" (cadr cur))) acc))))))
+
+(define (%scheme-join-lines lines)
+  (let ((strs (let lp ((xs lines) (acc '()))
+                (if (null? xs)
+                    (reverse acc)
+                    (lp (cdr xs) (cons (if (string? (car xs)) (car xs) "") acc))))))
+    (cond
+      ((null? strs) "")
+      (else
+       (let reduce ((cur strs))
+         (if (null? (cdr cur))
+             (car cur)
+             (reduce (%scheme-join-lines-pair cur))))))))
+
+(define (%scheme-ident-delim? ch)
+  (or (char<=? ch #\space)
+      (char=? ch #\()
+      (char=? ch #\))
+      (char=? ch #\[)
+      (char=? ch #\])
+      (char=? ch #\")
+      (char=? ch #\;)
+      (char=? ch #\')
+      (char=? ch #\`)))
+
+(define (%scheme-str-starts-with-at? s idx pfx)
+  (let ((slen (string-length s))
+        (plen (string-length pfx)))
+    (if (> (+ idx plen) slen)
+        #f
+        (let loop ((k 0))
+          (cond
+            ((>= k plen) #t)
+            ((char=? (string-ref s (+ idx k)) (string-ref pfx k)) (loop (+ k 1)))
+            (else #f))))))
+
+(define (%scheme-add-unique-sym! box sym)
+  (if (not (memq sym (car box)))
+      (set-car! box (cons sym (car box)))))
+
+(define (scheme-scan-runtime-refs lines)
+  (let ((refs-box (cons '() '()))
+        (pctx-box (cons #f '())))
+    (let line-loop ((ls lines))
+      (if (pair? ls)
+          (begin
+            (let* ((s (if (string? (car ls)) (car ls) ""))
+                   (len (string-length s)))
+              (let ch-loop ((i 0) (in-str? #f))
+                (if (< i len)
+                    (let ((c (string-ref s i)))
+                      (cond
+                        (in-str?
+                         (cond
+                           ((char=? c #\\) (ch-loop (+ i 2) #t))
+                           ((char=? c #\") (ch-loop (+ i 1) #f))
+                           (else (ch-loop (+ i 1) #t))))
+                        ((char=? c #\;)
+                         (let cmt-loop ((j (+ i 1)))
+                           (cond
+                             ((>= j len) #f)
+                             ((char=? (string-ref s j) #\newline) (ch-loop (+ j 1) #f))
+                             (else (cmt-loop (+ j 1))))))
+                        ((char=? c #\") (ch-loop (+ i 1) #t))
+                        ((and (char=? c #\#) (< (+ i 1) len) (char=? (string-ref s (+ i 1)) #\\))
+                         (if (and (< (+ i 2) len) (not (%scheme-ident-delim? (string-ref s (+ i 2)))))
+                             (let skip ((j (+ i 3)))
+                               (if (and (< j len) (not (%scheme-ident-delim? (string-ref s j))))
+                                   (skip (+ j 1))
+                                   (ch-loop j #f)))
+                             (ch-loop (+ i 3) #f)))
+                        ((%scheme-ident-delim? c) (ch-loop (+ i 1) #f))
+                        (else
+                         (let end-loop ((j (+ i 1)))
+                           (if (and (< j len) (not (%scheme-ident-delim? (string-ref s j))))
+                               (end-loop (+ j 1))
+                               (begin
+                                 (if (or (%scheme-str-starts-with-at? s i "scm-")
+                                         (%scheme-str-starts-with-at? s i "*scm-"))
+                                     (%scheme-add-unique-sym! refs-box (string->symbol (substring s i j)))
+                                     (let ((tok-len (- j i)))
+                                       (cond
+                                         ((and (= tok-len 4) (%scheme-str-starts-with-at? s i "exit"))
+                                          (set-car! pctx-box #t))
+                                         ((and (= tok-len 24) (%scheme-str-starts-with-at? s i "get-environment-variable"))
+                                          (set-car! pctx-box #t)))))
+                                 (ch-loop j #f))))))))))
+            (line-loop (cdr ls)))))
+    (cons (car refs-box) (car pctx-box))))
+
+(define (%scheme-extract-defined-sym form-str)
+  (let ((len (string-length form-str)))
+    (let skip-open ((i 0))
+      (cond
+        ((>= i len) #f)
+        ((or (char<=? (string-ref form-str i) #\space)
+             (char=? (string-ref form-str i) #\())
+         (skip-open (+ i 1)))
+        (else
+         (if (not (%scheme-str-starts-with-at? form-str i "define"))
+             #f
+             (let skip-ws ((j (+ i 6)))
+               (cond
+                 ((>= j len) #f)
+                 ((char<=? (string-ref form-str j) #\space) (skip-ws (+ j 1)))
+                 (else
+                  (let ((ns (if (char=? (string-ref form-str j) #\()
+                                (let skip-ws2 ((k (+ j 1)))
+                                  (if (and (< k len) (char<=? (string-ref form-str k) #\space))
+                                      (skip-ws2 (+ k 1))
+                                      k))
+                                j)))
+                    (let name-end ((m ns))
+                      (if (and (< m len) (not (%scheme-ident-delim? (string-ref form-str m))))
+                          (name-end (+ m 1))
+                          (if (> m ns)
+                              (string->symbol (substring form-str ns m))
+                              #f)))))))))))))
+
+(define (%scheme-split-top-forms text)
+  (let ((len (string-length text)))
+    (let loop ((i 0) (depth 0) (start -1) (in-str? #f) (in-cmt? #f) (acc '()))
+      (if (>= i len)
+          (reverse acc)
+          (let ((c (string-ref text i)))
+            (cond
+              (in-cmt?
+               (loop (+ i 1) depth start #f (not (char=? c #\newline)) acc))
+              (in-str?
+               (cond
+                 ((char=? c #\\) (loop (+ i 2) depth start #t #f acc))
+                 ((char=? c #\") (loop (+ i 1) depth start #f #f acc))
+                 (else (loop (+ i 1) depth start #t #f acc))))
+              ((char=? c #\;)
+               (loop (+ i 1) depth start #f #t acc))
+              ((char=? c #\")
+               (loop (+ i 1) depth start #t #f acc))
+              ((and (char=? c #\#) (< (+ i 1) len) (char=? (string-ref text (+ i 1)) #\\))
+               (if (and (< (+ i 2) len) (not (%scheme-ident-delim? (string-ref text (+ i 2)))))
+                   (let skip ((j (+ i 3)))
+                     (if (and (< j len) (not (%scheme-ident-delim? (string-ref text j))))
+                         (skip (+ j 1))
+                         (loop j depth start #f #f acc)))
+                   (loop (+ i 3) depth start #f #f acc)))
+              ((char=? c #\()
+               (loop (+ i 1) (+ depth 1) (if (= depth 0) i start) #f #f acc))
+              ((char=? c #\))
+               (let ((nd (- depth 1)))
+                 (if (and (= nd 0) (>= start 0))
+                     (let* ((fstr (substring text start (+ i 1)))
+                            (sym (%scheme-extract-defined-sym fstr)))
+                       (loop (+ i 1) 0 -1 #f #f
+                             (if sym (cons (cons sym fstr) acc) acc)))
+                     (loop (+ i 1) (if (< nd 0) 0 nd) start #f #f acc))))
+              (else
+               (loop (+ i 1) depth start #f #f acc))))))))
+
+(define (%scheme-capture-forms thunk)
+  (%scheme-split-top-forms (%scheme-join-lines (scheme-capture-emitted-lines thunk))))
+
+(define (%scheme-union-sym-lists a b)
+  (let loop ((xs b) (acc a))
+    (if (null? xs)
+        acc
+        (loop (cdr xs) (if (memq (car xs) acc) acc (cons (car xs) acc))))))
+
+(define (%scheme-override-forms base overrides)
+  (let* ((ov-syms (let lp ((os overrides) (acc '()))
+                    (if (null? os) acc (lp (cdr os) (cons (caar os) acc)))))
+         (kept (let lp ((bs base) (acc '()))
+                 (cond ((null? bs) (reverse acc))
+                       ((memq (caar bs) ov-syms) (lp (cdr bs) acc))
+                       (else (lp (cdr bs) (cons (car bs) acc)))))))
+    (append kept overrides)))
+
+(define *scheme-bitop-cond-syms*
+  '(scm-u64 scm-u32 scm-u16 scm-u8 scm-bit-op scm-band scm-bor scm-bxor scm-shl scm-shr scm-sar))
+
+(define *scheme-inexact-libm-syms*
+  '(scm-libm-sqrt scm-libm-sin scm-libm-cos scm-libm-tan scm-libm-exp scm-libm-log))
+
+;; Entry format: (sym deps-list kind . payload)
+;;   kind 'single    -> payload = form-str
+;;   kind 'cond-both -> payload = (cons proteus-str portable-str)
+;;   kind 'cond-else -> payload = portable-str
+(define (%scheme-build-runtime-entries mem-size lib-mode? extra-entries)
+  (let* ((const-forms (%scheme-capture-forms %scheme-emit-core-arith-constants!))
+         (prot-forms (%scheme-capture-forms %scheme-emit-core-arith-proteus-bitops!))
+         (port-forms (%scheme-capture-forms %scheme-emit-core-arith-portable-bitops!))
+         (signed-forms (%scheme-capture-forms %scheme-emit-core-arith-signed-ops!))
+         (arena-forms (if mem-size
+                          (%scheme-capture-forms
+                           (lambda ()
+                             (%scheme-emit-arena-runtime-body! mem-size #t #t #t #t #t #t lib-mode?)))
+                          '()))
+         (mk-single (lambda (pair)
+                      (let* ((sym (car pair))
+                             (s (cdr pair))
+                             (deps (car (scheme-scan-runtime-refs (list s)))))
+                        (cons sym (cons deps (cons 'single s))))))
+         (const-entries (map mk-single const-forms))
+         (cond-entries
+          (let loop ((ps port-forms) (acc '()))
+            (if (null? ps)
+                (reverse acc)
+                (let* ((sym (caar ps))
+                       (port-s (cdar ps))
+                       (prot-hit (assq sym prot-forms))
+                       (port-deps (car (scheme-scan-runtime-refs (list port-s))))
+                       (prot-deps (if prot-hit (car (scheme-scan-runtime-refs (list (cdr prot-hit)))) '()))
+                       (deps (%scheme-union-sym-lists port-deps prot-deps)))
+                  (loop (cdr ps)
+                        (cons (if prot-hit
+                                  (cons sym (cons deps (cons 'cond-both (cons (cdr prot-hit) port-s))))
+                                  (cons sym (cons deps (cons 'cond-else port-s))))
+                              acc))))))
+         (base-tail (append signed-forms arena-forms))
+         (tail-forms (if (pair? extra-entries)
+                         (%scheme-override-forms base-tail extra-entries)
+                         base-tail))
+         (tail-entries (map mk-single tail-forms)))
+    (append const-entries (append cond-entries tail-entries))))
+
+(define (%scheme-rt-enqueue-list syms entries live q)
+  (let loop ((xs syms) (cur-live live) (cur-q q))
+    (if (null? xs)
+        (cons cur-live cur-q)
+        (let ((s (car xs)))
+          (if (and (assq s entries) (not (memq s cur-live)))
+              (loop (cdr xs) (cons s cur-live) (cons s cur-q))
+              (loop (cdr xs) cur-live cur-q))))))
+
+(define (%scheme-runtime-closure seed-syms entries)
+  (let ((init (%scheme-rt-enqueue-list seed-syms entries '() '())))
+    (let bfs ((live (car init)) (q (cdr init)))
+      (if (null? q)
+          live
+          (let* ((sym (car q))
+                 (rest (cdr q))
+                 (ent (assq sym entries)))
+            (if ent
+                (let ((next (%scheme-rt-enqueue-list (cadr ent) entries live rest)))
+                  (bfs (car next) (cdr next)))
+                (bfs live rest)))))))
+
+(define (%scheme-any-memq? candidates set-list)
+  (let loop ((xs candidates))
+    (cond
+      ((null? xs) #f)
+      ((memq (car xs) set-list) #t)
+      (else (loop (cdr xs))))))
+
+(define (scheme-compute-treeshaken-plan mem-size lib-mode? seed-syms extra-entries has-process-ctx?)
+  (let* ((entries (%scheme-build-runtime-entries mem-size lib-mode? extra-entries))
+         (live (%scheme-runtime-closure seed-syms entries))
+         (need-inexact? (%scheme-any-memq? *scheme-inexact-libm-syms* live))
+         (need-pctx? (and (not lib-mode?) (or has-process-ctx? (memq 'scm-c-exit live))))
+         (need-bitops? (%scheme-any-memq? *scheme-bitop-cond-syms* live)))
+    (list (cons 'entries entries)
+          (cons 'live live)
+          (cons 'need-inexact? need-inexact?)
+          (cons 'need-pctx? need-pctx?)
+          (cons 'need-bitops? need-bitops?))))
+
+(define (scheme-emit-treeshaken-entries! plan)
+  (let* ((entries (cdr (assq 'entries plan)))
+         (live (cdr (assq 'live plan)))
+         (need-bitops? (cdr (assq 'need-bitops? plan))))
+    ;; 1. Core constants before cond-expand
+    (let loop ((es entries))
+      (if (pair? es)
+          (let ((e (car es)))
+            (if (and (eq? (caddr e) 'single)
+                     (memq (car e) '(*scm-two64* *scm-sign64* *scm-two32* *scm-sign32* *scm-two16* *scm-sign16* scm-pow2))
+                     (memq (car e) live))
+                (%scheme-emit-blob! (cdddr e)))
+            (loop (cdr es)))))
+    ;; 2. Minimal cond-expand bitops (proteus native bitwise vs pure R7RS portable)
+    (if need-bitops?
+        (begin
+          (emit "(cond-expand")
+          (emit "  (proteus")
+          (let ploop ((es entries))
+            (if (pair? es)
+                (let ((e (car es)))
+                  (if (and (eq? (caddr e) 'cond-both) (memq (car e) live))
+                      (%scheme-emit-blob! (car (cdddr e))))
+                  (ploop (cdr es)))))
+          (emit "  )")
+          (emit "  (else")
+          (let qloop ((es entries))
+            (if (pair? es)
+                (let ((e (car es)))
+                  (if (memq (car e) live)
+                      (cond
+                        ((eq? (caddr e) 'cond-both) (%scheme-emit-blob! (cdr (cdddr e))))
+                        ((eq? (caddr e) 'cond-else) (%scheme-emit-blob! (cdddr e)))))
+                  (qloop (cdr es)))))
+          (emit "  ))")))
+    ;; 3. All remaining retained definitions in original topological order
+    (let rloop ((es entries))
+      (if (pair? es)
+          (let ((e (car es)))
+            (if (and (eq? (caddr e) 'single)
+                     (not (memq (car e) '(*scm-two64* *scm-sign64* *scm-two32* *scm-sign32* *scm-two16* *scm-sign16* scm-pow2)))
+                     (memq (car e) live))
+                (%scheme-emit-blob! (cdddr e)))
+            (rloop (cdr es)))))
+    (emit "")))
+
+(define (scheme-emit-treeshaken-runtime! mem-size lib-mode? seed-syms extra-entries has-process-ctx?)
+  (let* ((sz (if mem-size
+                 (if (and (integer? mem-size) (> mem-size 16384))
+                     mem-size
+                     *scheme-backend-default-mem-bytes*)
+                 #f))
+         (plan (scheme-compute-treeshaken-plan sz lib-mode? seed-syms extra-entries has-process-ctx?))
+         (need-inexact? (cdr (assq 'need-inexact? plan)))
+         (need-pctx? (cdr (assq 'need-pctx? plan))))
+    (if (not lib-mode?)
+        (begin
+          (if sz
+              (emit ";;; Generated by Proteus R7RS-small Scheme Backend (Phase S1, --dce-output)")
+              (begin
+                (emit ";;; Generated by Proteus R7RS-small Scheme Backend (Phase S3: --target=scheme-high, --dce-output)")
+                (emit ";;; Pure-functional high-level output (no linear memory, no regs/fregs vectors)")))
+          (emit (string-append "(import (scheme base) (scheme write)"
+                               (if need-pctx? " (scheme process-context)" "")
+                               (if need-inexact? " (scheme inexact)" "")
+                               ")"))
+          (emit "")))
+    (scheme-emit-treeshaken-entries! plan)))

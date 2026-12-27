@@ -218,6 +218,7 @@ const guideInfoEl = document.getElementById("pg-guide-info");
 
 const codegenTargetSelect = document.getElementById("pg-codegen-target");
 const codegenRunBtn = document.getElementById("pg-codegen-run");
+const codegenDceBtn = document.getElementById("pg-codegen-dce");
 const codegenExecVmBtn = document.getElementById("pg-codegen-exec-vm");
 const codegenFuncSelect = document.getElementById("pg-codegen-func-select");
 const codegenFilterInput = document.getElementById("pg-codegen-filter");
@@ -419,12 +420,14 @@ const I18N = {
       info: "バイナリサイズ・外部依存・公開関数の概要です。",
     },
     codegenRunBtn: "生成",
+    codegenDceOn: "DCE: ON",
+    codegenDceOff: "DCE: OFF",
     codegenExecVmBtn: "VM で実行",
     codegenExecVmMode: "生成 R7RS Scheme → proteus-vm.wasm",
     codegenGenerating: "コード生成中...",
     codegenIdle: "「生成」を押すかターゲットを選ぶと x86-64 / AArch64 / C99 / R7RS Scheme コードを生成します。",
-    codegenMetaSummary: (target, bytes, ms, truncated) =>
-      `${target} — ${formatBytes(bytes)}${ms !== null ? ` · ${ms} ms` : ""}${truncated ? " (256 KiB で省略)" : ""}`,
+    codegenMetaSummary: (target, bytes, ms, truncated, dce) =>
+      `${target}${dce ? " [DCE]" : ""} — ${formatBytes(bytes)}${ms !== null ? ` · ${ms} ms` : ""}${truncated ? " (256 KiB で省略)" : ""}`,
     codegenDlLabel: (ext) => `${ext} ↓`,
     tips: {
       runBtn: "ブラウザ内 VM で即時実行します (Ctrl/⌘+Enter)。",
@@ -444,6 +447,7 @@ const I18N = {
       tabOutput: "標準出力・戻り値・エラーを表示します。",
       tabWat: "Wasm のテキスト形式 (WAT) を確認・保存します。",
       tabCodegen: "遅延ロード Wasm で x86-64 / AArch64 / Portable C99 / R7RS Scheme 生成コードを表示します。",
+      codegenDce: "デッドコード除去 (--dce-output) で未到達 LIR と未使用ランタイム補助関数を除去します。",
       tabLir: "最適化後の中間表現 (LIR) を表示します。",
       lirPprint: "LIR の整形表示 (pprint) と 1 行の生表示を切り替えます。",
       tabAbi: "C / JavaScript からの呼び出し例を表示します。",
@@ -698,12 +702,14 @@ const I18N = {
       info: "Binary size, external imports, and exported functions.",
     },
     codegenRunBtn: "Generate",
+    codegenDceOn: "DCE: ON",
+    codegenDceOff: "DCE: OFF",
     codegenExecVmBtn: "Run in VM",
     codegenExecVmMode: "Generated R7RS Scheme → proteus-vm.wasm",
     codegenGenerating: "Generating code...",
     codegenIdle: "Select a target or click Generate to preview x86-64 / AArch64 / C99 / R7RS Scheme output.",
-    codegenMetaSummary: (target, bytes, ms, truncated) =>
-      `${target} — ${formatBytes(bytes)}${ms !== null ? ` · ${ms} ms` : ""}${truncated ? " (truncated at 256 KiB)" : ""}`,
+    codegenMetaSummary: (target, bytes, ms, truncated, dce) =>
+      `${target}${dce ? " [DCE]" : ""} — ${formatBytes(bytes)}${ms !== null ? ` · ${ms} ms` : ""}${truncated ? " (truncated at 256 KiB)" : ""}`,
     codegenDlLabel: (ext) => `${ext} ↓`,
     tips: {
       runBtn: "Run immediately in browser VM (Ctrl/⌘+Enter).",
@@ -723,6 +729,7 @@ const I18N = {
       tabOutput: "Show stdout, return value, and errors.",
       tabWat: "Inspect and download WAT text.",
       tabCodegen: "Preview x86-64 / AArch64 / Portable C99 / R7RS Scheme output via lazy-loaded Wasm.",
+      codegenDce: "Toggle dead-code elimination (--dce-output) to strip unreachable LIR and unused Scheme runtime helpers.",
       tabLir: "Inspect lowered IR (LIR).",
       lirPprint: "Toggle between pretty-printed (pprint) and raw single-line LIR display.",
       tabAbi: "Show C / JavaScript host call examples.",
@@ -1161,6 +1168,7 @@ let currentCodegenFuncs = [];
 let currentCodegenTarget = "x86-64";
 let currentCodegenCacheKey = "";
 let codegenShowFull = false;
+let codegenDceEnabled = false;
 let codegenBlobUrl = null;
 let lastCodegenMeta = null;
 
@@ -3695,7 +3703,7 @@ function renderCodegenView() {
     return;
   }
   const prefix = lastCodegenMeta
-    ? `${dict.codegenMetaSummary(lastCodegenMeta.target, lastCodegenMeta.totalBytes, lastCodegenMeta.compileMs, lastCodegenMeta.truncated)} · `
+    ? `${dict.codegenMetaSummary(lastCodegenMeta.target, lastCodegenMeta.totalBytes, lastCodegenMeta.compileMs, lastCodegenMeta.truncated, lastCodegenMeta.dce)} · `
     : "";
   const query = codegenFilterInput ? (codegenFilterInput.value || "").trim().toLowerCase() : "";
   if (query) {
@@ -3811,11 +3819,18 @@ function resetCodegenPreview(showIdle) {
   if (codegenPre) codegenPre.textContent = showIdle ? t().codegenIdle : "";
 }
 
+function updateCodegenDceButton() {
+  if (!codegenDceBtn) return;
+  codegenDceBtn.setAttribute("aria-pressed", String(codegenDceEnabled));
+  codegenDceBtn.textContent = codegenDceEnabled ? t().codegenDceOn : t().codegenDceOff;
+}
+
 function applyCodegenSuccess(msg, cacheKey) {
   currentCodegenTarget = msg.target;
   currentCodegenCacheKey = cacheKey;
   lastCodegenMeta = {
     target: msg.target,
+    dce: Boolean(msg.dce),
     totalBytes: msg.totalBytes,
     compileMs: msg.compileMs,
     truncated: Boolean(msg.truncated),
@@ -3849,7 +3864,7 @@ function renderCodegenResponse(msg) {
     return;
   }
   const preset = getCurrentPreset();
-  const cacheKey = `${preset ? preset.id : "scheme"}|${msg.target}|${sourceArea.value}`;
+  const cacheKey = `${preset ? preset.id : "scheme"}|${msg.target}|dce=${msg.dce ? 1 : 0}|${sourceArea.value}`;
   if (codegenPreviewCache.size >= CODEGEN_CACHE_MAX) {
     const oldest = codegenPreviewCache.keys().next().value;
     if (oldest !== undefined) codegenPreviewCache.delete(oldest);
@@ -3862,7 +3877,8 @@ function runCodegenPreview(force) {
   const preset = getCurrentPreset();
   if (!preset || (preset.id !== "scheme" && preset.id !== "mini_rules" && preset.id !== "c99")) return;
   const target = codegenTargetSelect ? codegenTargetSelect.value : "x86-64";
-  const cacheKey = `${preset.id}|${target}|${sourceArea.value}`;
+  const dce = codegenDceEnabled;
+  const cacheKey = `${preset.id}|${target}|dce=${dce ? 1 : 0}|${sourceArea.value}`;
   if (!force && codegenPreviewCache.has(cacheKey)) {
     applyCodegenSuccess(codegenPreviewCache.get(cacheKey), cacheKey);
     return;
@@ -3894,6 +3910,7 @@ function runCodegenPreview(force) {
     type: "codegen-preview",
     preset: preset.id,
     target,
+    dce,
     source: sourceArea.value,
   });
 }
@@ -4032,6 +4049,7 @@ function renderLocalizedUI() {
   readOnlyBanner.textContent = dict.readOnlyBanner;
   copyWatBtn.textContent = dict.copy;
   if (codegenRunBtn) codegenRunBtn.textContent = dict.codegenRunBtn;
+  updateCodegenDceButton();
   if (codegenExecVmBtn) codegenExecVmBtn.textContent = dict.codegenExecVmBtn;
   if (copyCodegenBtn) copyCodegenBtn.textContent = dict.copy;
   if (codegenFilterInput) codegenFilterInput.setAttribute("placeholder", dict.watFilterPlaceholder);
@@ -5169,6 +5187,15 @@ copySourceBtn.addEventListener("click", copySourceText);
 copyWatBtn.addEventListener("click", () => copyToClipboard(currentWatLines.join("\n"), copyWatBtn));
 if (codegenTargetSelect) codegenTargetSelect.addEventListener("change", () => runCodegenPreview(false));
 if (codegenRunBtn) codegenRunBtn.addEventListener("click", () => runCodegenPreview(true));
+if (codegenDceBtn) {
+  codegenDceBtn.addEventListener("click", () => {
+    codegenDceEnabled = !codegenDceEnabled;
+    updateCodegenDceButton();
+    if (lastCodegenMeta || (tabCodegenBtn && tabCodegenBtn.getAttribute("aria-selected") === "true")) {
+      runCodegenPreview(false);
+    }
+  });
+}
 if (codegenExecVmBtn) codegenExecVmBtn.addEventListener("click", runGeneratedSchemeInVm);
 if (codegenFuncSelect) codegenFuncSelect.addEventListener("change", () => { if (codegenFilterInput) codegenFilterInput.value = ""; renderCodegenView(); });
 if (codegenFilterInput) codegenFilterInput.addEventListener("input", renderCodegenView);

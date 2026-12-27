@@ -208,6 +208,7 @@
                (loop rem))))))))
 
 (define *c99-driver-vm-fuel* (cons *lir-vm-default-fuel* '()))
+(define *c99-driver-dce-output* (cons #f '()))
 (define *c99-driver-scheme-high-strict* (cons #f '()))
 (define *c99-driver-scheme-lib-name* (cons #f '()))
 (define *c99-driver-scheme-lib-export* (cons #f '()))
@@ -249,8 +250,52 @@
                                #f))
           (cons 'api-meta api-meta))))
 
+(define (%c-drv-maybe-dce-lir lir opts target api-meta)
+  (if (not (car *c99-driver-dce-output*))
+      lir
+      (let* ((is-slib? (eq? target 'scheme-lib))
+             (preserve-all? (or (eq? (c-drv-mode opts) 'compile)
+                                (c-drv-shared? opts)
+                                (and is-slib? (not api-meta))))
+             (extra-roots
+              (if is-slib?
+                  (let ((raw-exp (car *c99-driver-scheme-lib-export*)))
+                    (if raw-exp
+                        (%c-drv-split-csv-syms raw-exp)
+                        (let ((fn-metas (if (and (pair? api-meta) (assq 'funcs api-meta))
+                                            (cdr (assq 'funcs api-meta))
+                                            '())))
+                          (let loop ((fs fn-metas) (acc '()))
+                            (if (null? fs)
+                                acc
+                                (let* ((fm (car fs))
+                                       (sym (car fm))
+                                       (static? (list-ref fm 4)))
+                                  (loop (cdr fs)
+                                        (if (and (not static?) (not (eq? sym 'main)))
+                                            (cons sym acc)
+                                            acc))))))))
+                  '())))
+        (lir-dce-program lir
+                         (list (cons 'preserve-all-fns? preserve-all?)
+                               (cons 'extra-roots extra-roots)
+                               (cons 'c-tu? #t))))))
+
+(define (%c-drv-with-dce-flag thunk)
+  (if (not (car *c99-driver-dce-output*))
+      (thunk)
+      (let ((prev (backend-dce-output?)))
+        (set-backend-dce-output! #t)
+        (let ((res (guard (ex (else
+                               (set-backend-dce-output! prev)
+                               (raise ex)))
+                     (thunk))))
+          (set-backend-dce-output! prev)
+          res))))
+
 (define (parse-c-driver-args argv)
   (set-car! *c99-driver-vm-fuel* *lir-vm-default-fuel*)
+  (set-car! *c99-driver-dce-output* #f)
   (set-car! *c99-driver-scheme-high-strict* #f)
   (set-car! *c99-driver-scheme-lib-name* #f)
   (set-car! *c99-driver-scheme-lib-export* #f)
@@ -635,6 +680,12 @@
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--target=scheme-high")
                (c-drv-target-set! opts 'scheme-high)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--dce-output")
+               (set-car! *c99-driver-dce-output* #t)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--no-dce-output")
+               (set-car! *c99-driver-dce-output* #f)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--scheme-high-strict")
                (set-car! *c99-driver-scheme-high-strict* #t)
@@ -1864,26 +1915,32 @@
        (set-car! *c99-driver-api-metas* '())
        (let* ((lir (c99-compile-file-to-lir src-file opts))
               (api-meta (if (pair? (car *c99-driver-api-metas*)) (car (car *c99-driver-api-metas*)) #f))
+              (eff-lir (%c-drv-maybe-dce-lir lir opts target api-meta))
               (scm-text (%c-drv-capture-lines
                          (lambda ()
-                           (cond
-                             ((eq? target 'scheme-lib)
-                              (emit-scheme-lib lir 'c-tu (%c-drv-build-scheme-lib-opts api-meta)))
-                             ((eq? target 'scheme-high)
-                              (emit-scheme-high-opts lir 'c-tu (car *c99-driver-scheme-high-strict*)))
-                             (else
-                              (emit-scheme lir 'c-tu)))))))
+                           (%c-drv-with-dce-flag
+                            (lambda ()
+                              (cond
+                                ((eq? target 'scheme-lib)
+                                 (emit-scheme-lib eff-lir 'c-tu (%c-drv-build-scheme-lib-opts api-meta)))
+                                ((eq? target 'scheme-high)
+                                 (emit-scheme-high-opts eff-lir 'c-tu (car *c99-driver-scheme-high-strict*)))
+                                (else
+                                 (emit-scheme eff-lir 'c-tu)))))))))
          (if out-path
              (%c-drv-write-text-file! out-path scm-text)
              (display scm-text))
          out-path))
       ((eq? mode 'asm)
        (let* ((lir (c99-compile-file-to-lir src-file opts))
+              (eff-lir (%c-drv-maybe-dce-lir lir opts target #f))
               (text (%c-drv-capture-lines
                      (lambda ()
-                       (if (eq? target 'c)
-                           (emit-c lir 'c-tu)
-                           (emit-x86-64 lir 'c-tu))))))
+                       (%c-drv-with-dce-flag
+                        (lambda ()
+                          (if (eq? target 'c)
+                              (emit-c eff-lir 'c-tu)
+                              (emit-x86-64 eff-lir 'c-tu))))))))
          (if out-path
              (%c-drv-write-text-file! out-path text)
              (display text))
@@ -1967,7 +2024,9 @@
                out-path))
            (let ((lir (c99-compile-file-to-lir src-file opts)))
              (if (eq? target 'c)
-                 (let ((c-text (%c-drv-capture-lines (lambda () (emit-c lir 'c-tu)))))
+                 (let* ((eff-lir (%c-drv-maybe-dce-lir lir opts target #f))
+                        (c-text (%c-drv-capture-lines
+                                 (lambda () (%c-drv-with-dce-flag (lambda () (emit-c eff-lir 'c-tu)))))))
                    (%c-drv-write-text-file! out-path c-text)
                    out-path)
                  (let ((obj-bv (let ((prev-dis (car *pipeline-disabled-passes*)))
@@ -2470,7 +2529,9 @@
               (if (eq? target 'c)
                   (let* ((tmp-c (string-append tgt-out ".tmp_c99.c"))
                          (lir (c99-compile-file-to-lir src opts))
-                         (c-text (%c-drv-capture-lines (lambda () (emit-c lir 'c-tu)))))
+                         (eff-lir (%c-drv-maybe-dce-lir lir opts target #f))
+                         (c-text (%c-drv-capture-lines
+                                  (lambda () (%c-drv-with-dce-flag (lambda () (emit-c eff-lir 'c-tu)))))))
                     (%c-drv-write-text-file! tmp-c c-text)
                     (let ((rc (process-exec (list (%c-drv-find-host-cc) "-c" "-O1" tmp-c "-o" tgt-out))))
                       (if (file-exists? tmp-c) (delete-file tmp-c))
@@ -2505,15 +2566,18 @@
                             (let ((ms (reverse (car *c99-driver-api-metas*))))
                               (if (= (length ms) 1) (car ms) (c99-merge-scheme-lib-api-meta ms)))
                             #f))
+              (eff-merged (%c-drv-maybe-dce-lir merged opts target api-meta))
               (scm-text (%c-drv-capture-lines
                          (lambda ()
-                           (cond
-                             ((eq? target 'scheme-lib)
-                              (emit-scheme-lib merged 'c-tu (%c-drv-build-scheme-lib-opts api-meta)))
-                             ((eq? target 'scheme-high)
-                              (emit-scheme-high-opts merged 'c-tu (car *c99-driver-scheme-high-strict*)))
-                             (else
-                              (emit-scheme merged 'c-tu)))))))
+                           (%c-drv-with-dce-flag
+                            (lambda ()
+                              (cond
+                                ((eq? target 'scheme-lib)
+                                 (emit-scheme-lib eff-merged 'c-tu (%c-drv-build-scheme-lib-opts api-meta)))
+                                ((eq? target 'scheme-high)
+                                 (emit-scheme-high-opts eff-merged 'c-tu (car *c99-driver-scheme-high-strict*)))
+                                (else
+                                 (emit-scheme eff-merged 'c-tu)))))))))
          (if out
              (%c-drv-write-text-file! out scm-text)
              (display scm-text))
@@ -2540,7 +2604,9 @@
              (let* ((tmp-c (string-append out-bin ".tmp_c99.c"))
                     (lirs (map (lambda (f) (c99-compile-file-to-lir f opts)) c-inputs))
                     (merged (if (= (length lirs) 1) (car lirs) (c99-merge-lir-programs lirs)))
-                    (c-text (%c-drv-capture-lines (lambda () (emit-c merged 'c-tu))))
+                    (eff-merged (%c-drv-maybe-dce-lir merged opts target #f))
+                    (c-text (%c-drv-capture-lines
+                             (lambda () (%c-drv-with-dce-flag (lambda () (emit-c eff-merged 'c-tu))))))
                     (ldir-args (map (lambda (d) (string-append "-L" d)) (c-drv-lib-dirs opts)))
                     (lib-args  (map (lambda (l) (string-append "-l" l)) (c-drv-libs opts)))
                     (opt-flag  (cond ((>= (c-drv-opt-level opts) 2) "-O2")

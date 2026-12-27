@@ -3818,6 +3818,10 @@
   scheme-sanitize-ident
   scheme-escape-string
   scheme-emit-runtime-header!
+  *backend-dce-output*
+  backend-dce-output?
+  set-backend-dce-output!
+  lir-dce-program
   emit-scheme
   emit-scheme-high
   emit-scheme-high-opts

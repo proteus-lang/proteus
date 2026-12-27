@@ -127,6 +127,7 @@ for marker in (
     'id="pg-guide-codegen"',
     'id="pg-codegen-target"',
     'id="pg-codegen-run"',
+    'id="pg-codegen-dce"',
     'id="pg-codegen-exec-vm"',
     'id="pg-codegen-func-select"',
     'id="pg-codegen-filter"',
