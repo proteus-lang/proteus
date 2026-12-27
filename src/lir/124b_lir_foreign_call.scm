@@ -83,6 +83,18 @@
                      (cons (list idx 0 'scalar (arg-type-float? ty)) sdescs)))))))))
 
 (define (lir-compile-foreign-call-typed func arg-types arg-exprs si env convention return-type varargs?)
+  (if (eq? convention 'cb-ptr)
+      (let* ((out-expr (car arg-exprs))
+             (fn-name (cond
+                        ((string? func) func)
+                        ((symbol? func) (symbol->string func))
+                        (else func))))
+        (lir-compile-expr out-expr si env #f)
+        (emit-lir! (list '%code-ref '%tmp0 fn-name))
+        (emit-lir! '(%store %ret 1 %tmp0)))
+      (%lir-compile-foreign-call-typed-ex func arg-types arg-exprs si env convention return-type varargs? #f)))
+
+(define (%lir-compile-foreign-call-typed-ex func arg-types arg-exprs si env convention return-type varargs? cb-sync?)
   (let* ((expanded (%lir-ffi-expand-slots arg-types arg-exprs))
          (out-expr (list-ref expanded 0))
          (slot-types (list-ref expanded 1))
@@ -311,7 +323,13 @@
                        ((string? func) func)
                        ((symbol? func) (symbol->string func))
                        (else func))))
-        (emit-lir! (list '%c-call fn-name final-frame-shift al-val)))
+        (if cb-sync?
+            (let* ((bitmap (compute-stackmap-bitmap final-frame-shift aligned-si
+                                                    (if out-expr (list out-expr) '()) env))
+                   (safepoint-lbl (new-safepoint-label!)))
+              (record-safepoint! safepoint-lbl final-frame-shift bitmap)
+              (emit-lir! (list '%c-call fn-name final-frame-shift al-val (cons 'cb-sync safepoint-lbl))))
+            (emit-lir! (list '%c-call fn-name final-frame-shift al-val))))
 
       ;; 5. Handle return value
       (cond
@@ -419,15 +437,18 @@
   (if (and (pair? (cdr expr))
            (pair? (cadr expr))
            (eq? (car (cadr expr)) 'quote))
-      ;; New canonical form: (%call-foreign (quote (conv ret-spec c-sym arg-types varargs?)) expr0 ...)
+      ;; New canonical form: (%call-foreign (quote (conv ret-spec c-sym arg-types varargs? [cb-sync?])) expr0 ...)
       (let* ((spec (cadr (cadr expr)))
              (conv (list-ref spec 0))
              (ret-spec (list-ref spec 1))
              (func (list-ref spec 2))
              (arg-types (list-ref spec 3))
              (varargs? (if (>= (length spec) 5) (list-ref spec 4) #f))
+             (cb-sync? (if (>= (length spec) 6) (list-ref spec 5) #f))
              (arg-exprs (cddr expr)))
-        (lir-compile-foreign-call-typed func arg-types arg-exprs si env conv ret-spec varargs?))
+        (if (eq? conv 'cb-ptr)
+            (lir-compile-foreign-call-typed func arg-types arg-exprs si env conv ret-spec varargs?)
+            (%lir-compile-foreign-call-typed-ex func arg-types arg-exprs si env conv ret-spec varargs? cb-sync?)))
       ;; Legacy form: (%call-foreign conv ret-type func args [varargs?])
       (let* ((conv (cadr expr))
              (ret-type (caddr expr))

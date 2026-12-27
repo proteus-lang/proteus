@@ -319,6 +319,31 @@
 ;; -----------------------------------------------------------------------
 ;; 6. Public Entrypoint: stdlib-link-reachable-forms
 ;; -----------------------------------------------------------------------
+(define (stdlib-link-reachable-forms-standalone-wasm user-forms)
+  ;; Standalone 0-import Wasm32 (Issue #1306): provide a trap-only `error`
+  ;; definition so stdlib tree-shaking never pulls exception/port/syscall I/O.
+  (let ((has-error?
+         (let loop ((fs user-forms))
+           (and (pair? fs)
+                (let ((f (car fs)))
+                  (or (and (pair? f)
+                           (eq? (car f) 'define)
+                           (pair? (cdr f))
+                           (or (eq? (cadr f) 'error)
+                               (and (pair? (cadr f)) (eq? (caadr f) 'error))))
+                      (loop (cdr fs))))))))
+    (if has-error?
+        (stdlib-link-reachable-forms user-forms)
+        (let ((trap-err
+               '(define error
+                  (case-lambda
+                    ((m) (%c-unreachable))
+                    ((m a) (%c-unreachable))
+                    ((m a b) (%c-unreachable))
+                    ((m a b c) (%c-unreachable))
+                    ((m a b c d) (%c-unreachable))))))
+          (stdlib-link-reachable-forms (cons trap-err user-forms))))))
+
 (define (stdlib-link-reachable-forms user-forms)
   (if (or (null? user-forms)
           (not (%shaker-has-bundle?)))

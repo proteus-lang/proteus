@@ -479,7 +479,8 @@
                           (or (integer? (cadddr inst)) (not (cadddr inst)))
                           (or (= len 4)
                               (let ((ai (list-ref inst 4)))
-                                (and (integer? ai) (>= ai 0) (<= ai 511) (<= (modulo ai 16) 6) (<= (quotient ai 32) 8))))))
+                                (or (and (integer? ai) (>= ai 0) (<= ai 511) (<= (modulo ai 16) 6) (<= (quotient ai 32) 8))
+                                    (and (pair? ai) (eq? (car ai) 'cb-sync) (or (symbol? (cdr ai)) (string? (cdr ai)))))))))
                  #t
                  (lir-report-error "%c-call / %call-foreign format must be (%c-call <fn-name> <shift> [<al-val> [<abi-info>]])" inst))))
 

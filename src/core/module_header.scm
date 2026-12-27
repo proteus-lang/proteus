@@ -626,6 +626,7 @@
   *proteus-stdlib-bundle-blob*
   *proteus-stdlib-bundle-index*
   extract-define-export-forms
+  stdlib-link-reachable-forms-standalone-wasm
   stdlib-link-reachable-forms
   wasm-per-global-inits?
   set-wasm-per-global-inits!

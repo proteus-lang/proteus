@@ -3089,6 +3089,8 @@
   elf64-write-phdr-base!
   elf64-write-phdr-sizes!
   elf64-write-ehdr-ex!
+  *elf64-keep-symtab*
+  set-elf64-keep-symtab!
   link-elf64-relocatable-objects
   *x86-reg-table*
   reg->string
@@ -3849,9 +3851,11 @@
   expand-import-c-form
   expand-define-foreign
   polyglot-expand-define-foreign-forms
+  stdlib-link-reachable-forms-standalone-wasm
   stdlib-link-reachable-forms
   sbi-merge-lir-modules
   sbi-verify-polyglot-no-callback!
+  sbi-verify-polyglot-no-callback-ex!
   build-wasm32-module-bv-opts
   emit-x86-64-elf-obj
   build-x86-64-elf-obj

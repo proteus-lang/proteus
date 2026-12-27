@@ -154,6 +154,112 @@
       46 98 115 115 0               ; .bss\0
       46 115 104 115 116 114 116 97 98 0))) ; .shstrtab\0
 
+(define *elf64-keep-symtab* (cons #f '()))
+(define (set-elf64-keep-symtab! flag)
+  (set-car! *elf64-keep-symtab* (if flag #t #f)))
+
+;; Lightweight 8-section shstrtab for --keep-symtab (Issue #1306):
+;; "\x00.text\x00.rodata\x00.data\x00.bss\x00.symtab\x00.strtab\x00.shstrtab\x00"
+(define (elf64-make-symtab-shstrtab-bytes)
+  ;; 0: "", 1: ".text", 7: ".rodata", 15: ".data", 21: ".bss",
+  ;; 26: ".symtab", 34: ".strtab", 42: ".shstrtab"
+  (elf64-list->bytevector
+    '(0
+      46 116 101 120 116 0                  ; .text\0
+      46 114 111 100 97 116 97 0            ; .rodata\0
+      46 100 97 116 97 0                    ; .data\0
+      46 98 115 115 0                       ; .bss\0
+      46 115 121 109 116 97 98 0            ; .symtab\0
+      46 115 116 114 116 97 98 0            ; .strtab\0
+      46 115 104 115 116 114 116 97 98 0))) ; .shstrtab\0
+
+(define (elf64-sym-less? a b)
+  (let ((va (cadr a)) (vb (cadr b)))
+    (if (= va vb)
+        (string<? (car a) (car b))
+        (< va vb))))
+
+(define (elf64-merge-sorted-syms xs ys)
+  (let lp ((a xs) (b ys) (acc '()))
+    (cond
+      ((null? a) (reverse (let cp ((r b) (o acc)) (if (null? r) o (cp (cdr r) (cons (car r) o))))))
+      ((null? b) (reverse (let cp ((r a) (o acc)) (if (null? r) o (cp (cdr r) (cons (car r) o))))))
+      ((elf64-sym-less? (car a) (car b)) (lp (cdr a) b (cons (car a) acc)))
+      (else (lp a (cdr b) (cons (car b) acc))))))
+
+(define (elf64-sort-syms xs)
+  (if (or (null? xs) (null? (cdr xs)))
+      xs
+      (let split ((cur xs) (fast xs) (left '()))
+        (if (or (null? fast) (null? (cdr fast)))
+            (elf64-merge-sorted-syms (elf64-sort-syms (reverse left))
+                                     (elf64-sort-syms cur))
+            (split (cdr cur) (cddr fast) (cons (car cur) left))))))
+
+(define (elf64-build-linked-symtab-and-strtab resolved-globals text-base text-end rodata-base rodata-end data-base data-end bss-base bss-end)
+  (let ((collected-box (cons '() '()))
+        (count-box (cons 0 '()))
+        (nbuckets (vector-length resolved-globals)))
+    (let bloop ((bi 0))
+      (if (and (< bi nbuckets) (< (car count-box) 65536))
+          (let eloop ((bucket (vector-ref resolved-globals bi)))
+            (if (or (null? bucket) (>= (car count-box) 65536))
+                (bloop (+ bi 1))
+                (let* ((pair (car bucket))
+                       (name (car pair))
+                       (rec (cdr pair)))
+                  (if (and (string? name)
+                           (> (string-length name) 0)
+                           (vector? rec)
+                           (eq? (vector-ref rec 0) 'defined))
+                      (let* ((bind (vector-ref rec 1))
+                             (va (vector-ref rec 2))
+                             (shndx (cond
+                                      ((and (>= va text-base) (< va text-end)) 1)
+                                      ((and (>= va rodata-base) (< va rodata-end)) 2)
+                                      ((and (>= va data-base) (< va data-end)) 3)
+                                      ((and (>= va bss-base) (< va bss-end)) 4)
+                                      ((and (= text-base text-end) (= va text-base)) 1)
+                                      (else 3)))
+                             (stype (if (= shndx 1) 2 1)) ; STT_FUNC / STT_OBJECT
+                             (st-info (+ (* (if (= bind 2) 2 1) 16) stype)))
+                        (set-car! collected-box (cons (list name va shndx st-info) (car collected-box)))
+                        (set-car! count-box (+ (car count-box) 1))))
+                  (eloop (cdr bucket)))))))
+    (let* ((sorted (elf64-sort-syms (car collected-box)))
+           (syms-with-off
+            (let lp ((ss sorted) (off 1) (acc '()))
+              (if (null? ss)
+                  (reverse acc)
+                  (let* ((s (car ss))
+                         (slen (string-length (car s))))
+                    (lp (cdr ss) (+ (+ off slen) 1) (cons (cons off s) acc))))))
+           (strtab-bv
+            (let lp ((ss syms-with-off) (acc '(0)))
+              (if (null? ss)
+                  (elf64-list->bytevector (reverse acc))
+                  (let ((chars (dwarf-string->bytes (cadr (car ss)))))
+                    (lp (cdr ss) (dwarf-app3 '(0) (reverse chars) acc))))))
+           (num-syms (+ (length syms-with-off) 1))
+           (symtab-bv (make-bytevector (* num-syms 24) 0)))
+      (let lp ((ss syms-with-off) (idx 1))
+        (if (pair? ss)
+            (let* ((item (car ss))
+                   (stroff (car item))
+                   (s (cdr item))
+                   (va (cadr s))
+                   (shndx (caddr s))
+                   (st-info (cadddr s))
+                   (soff (* idx 24)))
+              (elf64-set-u32-le! symtab-bv soff stroff)
+              (elf64-set-u8! symtab-bv (+ soff 4) st-info)
+              (elf64-set-u8! symtab-bv (+ soff 5) 0)
+              (elf64-set-u16-le! symtab-bv (+ soff 6) shndx)
+              (elf64-set-u64-le! symtab-bv (+ soff 8) va)
+              (elf64-set-u64-le! symtab-bv (+ soff 16) 0)
+              (lp (cdr ss) (+ idx 1)))))
+      (list symtab-bv strtab-bv))))
+
 ;; Debug 12-section shstrtab (Issue #619):
 ;; "\x00.text\x00.rodata\x00.data\x00.bss\x00.debug_line\x00.debug_info\x00.debug_abbrev\x00.debug_str\x00.symtab\x00.strtab\x00.shstrtab\x00"
 (define (elf64-make-debug-shstrtab-bytes)
@@ -3504,13 +3610,46 @@
                     (if (and unwind-bv (> unwind-len 0))
                         (elf64-copy-bytes! seg1-bv (+ rodata-file-offset unwind-rodata-off) unwind-bv 0 unwind-len))
 
-                    ;; Assemble final binary bytevector (+ optional DWARF 3 sections & shdrs under -g)
+                    ;; Assemble final binary bytevector (+ optional --keep-symtab or DWARF 3 sections & shdrs under -g)
                     (if (not debug-info)
-                        (let* ((total-size (+ seg1-filesz seg2-filesz))
-                               (final-bv (make-bytevector total-size 0)))
-                          (elf64-copy-bytes! final-bv 0 seg1-bv 0 seg1-filesz)
-                          (elf64-copy-bytes! final-bv seg1-filesz seg2-bv 0 seg2-filesz)
-                          final-bv)
+                        (if (not (car *elf64-keep-symtab*))
+                            (let* ((total-size (+ seg1-filesz seg2-filesz))
+                                   (final-bv (make-bytevector total-size 0)))
+                              (elf64-copy-bytes! final-bv 0 seg1-bv 0 seg1-filesz)
+                              (elf64-copy-bytes! final-bv seg1-filesz seg2-bv 0 seg2-filesz)
+                              final-bv)
+                            (let* ((sym-res (elf64-build-linked-symtab-and-strtab
+                                             resolved-globals
+                                             text-base-vaddr (+ text-base-vaddr text-cur)
+                                             rodata-base-vaddr (+ rodata-base-vaddr eff-rodata-cur)
+                                             (+ seg2-base-vaddr data-start-off) (+ seg2-base-vaddr (+ data-start-off data-cur))
+                                             bss-base-vaddr (+ bss-base-vaddr total-bss-len)))
+                                   (symtab-bv (car sym-res))
+                                   (strtab-bv (cadr sym-res))
+                                   (shstrtab-bv (elf64-make-symtab-shstrtab-bytes))
+                                   (shstrtab-len (bytevector-length shstrtab-bv))
+                                   (base-end (+ seg1-filesz seg2-filesz))
+                                   (symtab-off (elf64-align-up base-end 8))
+                                   (strtab-off (elf64-align-up (+ symtab-off (bytevector-length symtab-bv)) 8))
+                                   (shoff (elf64-align-up (+ strtab-off (bytevector-length strtab-bv)) 8))
+                                   (shstrtab-off (+ shoff (* 8 64)))
+                                   (final-bv (make-bytevector (+ shstrtab-off shstrtab-len) 0)))
+                              (elf64-copy-bytes! final-bv 0 seg1-bv 0 seg1-filesz)
+                              (elf64-copy-bytes! final-bv seg1-filesz seg2-bv 0 seg2-filesz)
+                              (elf64-set-u64-le! final-bv 40 shoff)
+                              (elf64-set-u16-le! final-bv 60 8)
+                              (elf64-set-u16-le! final-bv 62 7)
+                              (elf64-copy-bytes! final-bv symtab-off symtab-bv 0 (bytevector-length symtab-bv))
+                              (elf64-copy-bytes! final-bv strtab-off strtab-bv 0 (bytevector-length strtab-bv))
+                              (elf64-copy-bytes! final-bv shstrtab-off shstrtab-bv 0 shstrtab-len)
+                              (elf64-write-shdr! final-bv shoff 1 1 1 6 text-base-vaddr text-file-offset text-cur 0 0 16 0)
+                              (elf64-write-shdr! final-bv shoff 2 7 1 2 rodata-base-vaddr rodata-file-offset eff-rodata-cur 0 0 8 0)
+                              (elf64-write-shdr! final-bv shoff 3 15 1 3 (+ seg2-base-vaddr data-start-off) (+ seg1-filesz data-start-off) data-cur 0 0 8 0)
+                              (elf64-write-shdr! final-bv shoff 4 21 8 3 bss-base-vaddr (+ seg1-filesz bss-start-off) total-bss-len 0 0 8 0)
+                              (elf64-write-shdr! final-bv shoff 5 26 2 0 0 symtab-off (bytevector-length symtab-bv) 6 1 8 24)
+                              (elf64-write-shdr! final-bv shoff 6 34 3 0 0 strtab-off (bytevector-length strtab-bv) 0 0 1 0)
+                              (elf64-write-shdr! final-bv shoff 7 42 3 0 0 shstrtab-off shstrtab-len 0 0 1 0)
+                              final-bv))
                         (let* ((d-files (car debug-info))
                                (d-locs (cadr debug-info))
                                (d-syms (caddr debug-info))

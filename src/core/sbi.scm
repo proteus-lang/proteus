@@ -2363,12 +2363,21 @@
               (lp (cdr is) acc))))))
 
 (define (sbi-verify-polyglot-no-callback! merged-lir no-callback-syms)
+  (sbi-verify-polyglot-no-callback-ex! merged-lir no-callback-syms '()))
+
+(define (sbi-verify-polyglot-no-callback-ex! merged-lir no-callback-syms extra-cb-syms)
   (if (and (pair? no-callback-syms)
            (pair? merged-lir)
            (eq? (car merged-lir) '%lir-program))
       (let* ((funcs (lir-program-functions merged-lir))
              (lang-map-box (cons '() '()))
              (graph-box (cons '() '())))
+        (for-each
+         (lambda (cb-raw)
+           (let ((cb-sym (%sbi-pg-sym-of cb-raw)))
+             (if cb-sym
+                 (set-car! lang-map-box (cons (cons cb-sym 'scheme) (car lang-map-box))))))
+         extra-cb-syms)
         (for-each
          (lambda (f)
            (if (lir-func? f)

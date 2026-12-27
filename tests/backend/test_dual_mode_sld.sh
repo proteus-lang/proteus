@@ -15,6 +15,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROTEUS_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PROTEUS_CC="${PROTEUS_CC:-$PROTEUS_DIR/bin/proteus-cc}"
+PROTEUS_BIN="${PROTEUS_BIN:-$PROTEUS_DIR/bin/proteus}"
 PROTEUS_AOT="${PROTEUS_AOT:-$PROTEUS_DIR/bin/proteus-boot}"
 PROTEUS_VM="${PROTEUS_VM:-$PROTEUS_DIR/bin/proteus-vm}"
 PROTEUS_CNG="${PROTEUS_CNG:-$PROTEUS_DIR/bin/proteus-cng}"
@@ -266,9 +267,9 @@ cat > "$TMP_DIR/dm_app.scm" <<'EOF'
 (newline)
 EOF
 
-# 1a. Native LTO arm (proteus-cc default)
-(cd "$PROTEUS_DIR" && "$PROTEUS_CC" --target=elf -o "$TMP_DIR/dm_native" "$TMP_DIR/dm_app.scm")
-check_eq "3-lib dual-mode native LTO (proteus-cc)" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_native")"
+# 1a. Native LTO arm (proteus-cc default + --keep-symtab direct nm audit)
+(cd "$PROTEUS_DIR" && "$PROTEUS_CC" --target=elf --keep-symtab -o "$TMP_DIR/dm_native" "$TMP_DIR/dm_app.scm")
+check_eq "3-lib dual-mode native LTO (proteus-cc --keep-symtab)" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_native")"
 
 # Verify ELF proves native C arm was actually selected (C symbols present, portable runtime absent)
 if ! grep -qa "Scratch arena collision with heap" "$TMP_DIR/dm_native" && ! grep -qa "Unknown condition code" "$TMP_DIR/dm_native"; then
@@ -277,21 +278,28 @@ else
     fail "native ELF unexpectedly contains portable linear-memory runtime strings"
 fi
 if command -v nm >/dev/null 2>&1; then
-    if nm "$TMP_DIR/dm_native" 2>/dev/null | grep -qE " T (crc32|compress_block|inspect|find_int)$"; then
-        pass "native ELF links raw C99 symbols (crc32/compress_block/inspect/find_int)"
+    NAT_SYMS="$(nm "$TMP_DIR/dm_native" 2>/dev/null | grep -E " T (crc32|compress_block|inspect|find_int)$" || true)"
+    if echo "$NAT_SYMS" | grep -q " T crc32$" && \
+       echo "$NAT_SYMS" | grep -q " T compress_block$" && \
+       echo "$NAT_SYMS" | grep -q " T inspect$"; then
+        pass "native ELF (--keep-symtab) exposes T crc32, T compress_block, T inspect via nm"
     else
-        pass "native ELF stripped (runtime absence check already proved native arm)"
+        fail "native ELF (--keep-symtab) missing expected C99 symbols in nm: $NAT_SYMS"
     fi
 fi
 
-# 1b. Portable arm forced on proteus-cc (-F -proteus-native-ffi)
-(cd "$PROTEUS_DIR" && "$PROTEUS_CC" --target=elf -F -proteus-native-ffi -o "$TMP_DIR/dm_port_cc" "$TMP_DIR/dm_app.scm")
-check_eq "3-lib dual-mode portable forced (proteus-cc -F -proteus-native-ffi)" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_port_cc")"
+# 1b. Portable arm forced on proteus-cc (-F -proteus-native-ffi --keep-symtab)
+(cd "$PROTEUS_DIR" && "$PROTEUS_CC" --target=elf -F -proteus-native-ffi --keep-symtab -o "$TMP_DIR/dm_port_cc" "$TMP_DIR/dm_app.scm")
+check_eq "3-lib dual-mode portable forced (proteus-cc -F -proteus-native-ffi --keep-symtab)" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_port_cc")"
 
 if grep -qa "Scratch arena collision with heap" "$TMP_DIR/dm_port_cc" || grep -qa "Unknown condition code" "$TMP_DIR/dm_port_cc"; then
     pass "portable ELF embeds portable linear-memory runtime (else arm active)"
 else
     fail "portable ELF missing portable linear-memory runtime strings"
+fi
+if command -v nm >/dev/null 2>&1; then
+    PORT_SYMS_CNT="$(nm "$TMP_DIR/dm_port_cc" 2>/dev/null | grep -cE " T (crc32|compress_block|inspect|find_int)$" || true)"
+    check_eq "portable ELF (--keep-symtab) has 0 raw C99 symbols in nm" "0" "$PORT_SYMS_CNT"
 fi
 
 # 1c. Proteus VM
@@ -322,6 +330,44 @@ fi
 if command -v chibi-scheme >/dev/null 2>&1; then
     check_eq "3-lib dual-mode portable (chibi-scheme)" "$ORACLE_EXPECTED" \
         "$(cd "$TMP_DIR" && timeout 60 chibi-scheme -I "$EXT_LIBS" "$TMP_DIR/dm_app.scm")"
+fi
+
+# 1g. Standalone 0-import Wasm32 Dual-Mode .sld (sha256 + lz4 + json)
+if command -v node >/dev/null 2>&1; then
+    cat > "$TMP_DIR/dm_wasm.scm" <<'EOF'
+(import (scheme base)
+        (proteus contrib sha256)
+        (proteus contrib lz4)
+        (proteus contrib json))
+(let* ((c (sha256-crc32 (string->utf8 "123456789") 9))
+       (b (lz4-compress-bound 64))
+       (v (json-validate (string->utf8 "{}") 2)))
+  (+ (modulo c 100000) (+ (* b 10) v)))
+EOF
+    (cd "$PROTEUS_DIR" && "$PROTEUS_CC" --target=wasm -o "$TMP_DIR/dm_0imp.wasm" "$TMP_DIR/dm_wasm.scm")
+    WASM_OUT="$(timeout 30 node -e '
+const fs = require("fs");
+const bytes = fs.readFileSync(process.argv[1]);
+const mod = new WebAssembly.Module(bytes);
+const imps = WebAssembly.Module.imports(mod);
+if (imps.length !== 0) { console.error("IMPS=" + imps.length); process.exit(2); }
+WebAssembly.instantiate(mod, {}).then(inst => {
+  const fn = inst.exports.proteus_main || inst.exports.main || inst.exports._start;
+  console.log(String(fn()));
+}).catch(e => { console.error(e); process.exit(1); });
+' "$TMP_DIR/dm_0imp.wasm")"
+    WASM_EXPECTED="$(echo "$ORACLE_BASE" | awk '{print ($1 % 100000) + ($8 * 10) + 1}')"
+    check_eq "3-lib dual-mode standalone Wasm32 (0 imports vs GCC oracle)" "$WASM_EXPECTED" "$WASM_OUT"
+fi
+
+# 1h. Unified bin/proteus driver parity (Native & Portable via -F)
+if [ -x "$PROTEUS_BIN" ]; then
+    (cd "$PROTEUS_DIR" && "$PROTEUS_BIN" --target=elf --keep-symtab -o "$TMP_DIR/dm_uni_nat" "$TMP_DIR/dm_app.scm")
+    check_eq "3-lib dual-mode unified bin/proteus native" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_uni_nat")"
+    (cd "$PROTEUS_DIR" && "$PROTEUS_BIN" --target=elf -F -proteus-native-ffi --keep-symtab -o "$TMP_DIR/dm_uni_port" "$TMP_DIR/dm_app.scm")
+    check_eq "3-lib dual-mode unified bin/proteus portable (-F)" "$ORACLE_EXPECTED" "$(timeout 30 "$TMP_DIR/dm_uni_port")"
+    expect_fail_msg "CWE-20 invalid -F on unified bin/proteus" "CWE-20" \
+        "$PROTEUS_BIN" --target=elf -F "bad;id" -o "$TMP_DIR/neg_uni_f" "$TMP_DIR/dm_app.scm"
 fi
 
 # Group 2: Cross-Mode Error Contract Parity (CWE-704 & CWE-125/787)

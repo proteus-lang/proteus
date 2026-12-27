@@ -1988,9 +1988,9 @@
   (let ((env-c (get-environment-variable "PROTEUS_COMPILER")))
     (%proteus-first-existing-bin
      (list env-c
-           "build/proteus-modular"
            (string-append exe-dir "/proteus-modular")
            "bin/proteus-modular"
+           "build/proteus-modular"
            (string-append exe-dir "/proteus-boot")
            "bin/proteus-boot"))))
 
