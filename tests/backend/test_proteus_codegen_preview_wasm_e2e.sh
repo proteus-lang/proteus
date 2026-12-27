@@ -145,5 +145,54 @@ assert.equal(bigTrunc, "1", `expected truncatedFlag=1, total=${bigTotalStr}`);
 assert.ok(bigText.includes("truncated at 256 KiB"), "expected truncation notice suffix");
 assert.ok(bigText.length <= 262144 + 128, `truncated text too large: ${bigText.length}`);
 console.log(`  [PASS] CWE-20/CWE-400 negatives + 256 KiB truncation (total=${Number(bigTotalStr).toLocaleString()} B -> text=${bigText.length.toLocaleString()} B)`);
-console.log("PASS: test_proteus_codegen_preview_wasm_e2e (all 5 groups verified)");
+console.log("=== [6/6] Round-trip execution of generated R7RS Scheme in proteus-vm.wasm (Issue #1307) ===");
+const vmWasmPath = fs.existsSync("site/playground-assets/proteus-vm.wasm")
+  ? "site/playground-assets/proteus-vm.wasm"
+  : "build/proteus-vm.wasm";
+if (fs.existsSync(vmWasmPath)) {
+  const vmMod = await WebAssembly.compile(fs.readFileSync(vmWasmPath));
+  const runVm = async (code, fuel = 2000000) => {
+    const h = createProteusHost({ stdin: `#!fuel=${fuel}\n${code}` });
+    const inst = await WebAssembly.instantiate(vmMod, h.imports);
+    h.setMemory(inst.exports.memory);
+    const rc = Number(inst.exports.proteus_main());
+    return { rc, out: h.getStdout(), err: h.getStderr() };
+  };
+  const ioFibSrc = `(define (fib n)
+  (if (<= n 1)
+      n
+      (+ (fib (- n 1)) (fib (- n 2)))))
+(display "1 + 1 = ")
+(display (+ 1 1))
+(newline)
+(display "fib(10) = ")
+(display (fib 10))
+(newline)
+(fib 10)
+`;
+  const typesSrc = `(write "ok") (display " ") (write-char #\\Z) (display " ") (display #t) (display #f) (display (quote ())) (newline) (display (list 1 2 3)) (newline) (display (vector 4 5)) (newline) (display (bytevector 6 7 8)) (newline) 99\n`;
+  for (const target of ["scheme", "scheme-high"]) {
+    const rPure = await runVm(schemeResults[target]);
+    assert.equal(rPure.rc, 0, `vm pure ${target} failed: ${JSON.stringify(rPure)}`);
+    assert.equal(rPure.out, "\x1f55", `vm pure ${target} expected 55, got ${JSON.stringify(rPure.out)}`);
+
+    const gIo = await runPreview(`#!target=${target}\n#!mode=scheme\n${ioFibSrc}`);
+    assert.equal(gIo.rc, 0, `preview io ${target} failed`);
+    const [ioCode] = gIo.out.slice(3).split("\x1f");
+    const rIo = await runVm(ioCode);
+    assert.equal(rIo.rc, 0, `vm io ${target} failed: ${JSON.stringify(rIo)}`);
+    assert.equal(rIo.out, "1 + 1 = 2\nfib(10) = 55\n\x1f55", `vm io ${target} mismatch`);
+
+    const gTy = await runPreview(`#!target=${target}\n#!mode=scheme\n${typesSrc}`);
+    assert.equal(gTy.rc, 0, `preview types ${target} failed`);
+    const [tyCode] = gTy.out.slice(3).split("\x1f");
+    const rTy = await runVm(tyCode);
+    assert.equal(rTy.rc, 0, `vm types ${target} failed: ${JSON.stringify(rTy)}`);
+    assert.equal(rTy.out, "\"ok\" Z #t#f()\n(1 2 3)\n#(4 5)\n#u8(6 7 8)\n\x1f99", `vm types ${target} mismatch`);
+    console.log(`  [PASS] round-trip ${target} -> proteus-vm.wasm (pure/io/types)`);
+  }
+} else {
+  console.log("  [SKIP] proteus-vm.wasm not present (run scripts/build_playground_assets.sh)");
+}
+console.log("PASS: test_proteus_codegen_preview_wasm_e2e (all 6 groups verified)");
 '

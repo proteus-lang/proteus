@@ -20,6 +20,7 @@
 | **1304** | Scheme ランタイムのネイティブ IEEE-754 ボックス化 `f64` 表現統一 ＆ FFI ビット完全往復マーシャリング | Feature | Closed | [1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md](closed/1000-1499/1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md) |
 | **1305** | Dual-Mode `.sld` ファサード自動生成（`--scheme-lib-ctx-name` ＆ `gen_c_derived_sld.sh` 拡張）と `lz4`/`json` への横展開 | Feature | New | [1305-dual-mode-sld-facade-codegen-and-lz4-json-rollout.md](1305-dual-mode-sld-facade-codegen-and-lz4-json-rollout.md) |
 | **1306** | Polyglot ドライバ統合（`proteus`/`proteus-cc`）・0-import Wasm32 Dual-Mode 対応・`--keep-symtab` 監査 ＆ Phase F3 双方向 C99→Scheme コールバック | Feature | New | [1306-polyglot-driver-unification-wasm32-dual-mode-and-f3-callbacks.md](1306-polyglot-driver-unification-wasm32-dual-mode-and-f3-callbacks.md) |
+| **1307** | Playground の R7RS Scheme バックエンド生成コードが Proteus VM で実行エラーになる（標準 I/O・戻り値デコード・UI 実行ボタン） | Bug | Closed | [1307-scheme-backend-runtime-io-vm-execution-and-playground-run-ui.md](closed/1000-1499/1307-scheme-backend-runtime-io-vm-execution-and-playground-run-ui.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 

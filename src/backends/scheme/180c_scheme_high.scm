@@ -776,7 +776,7 @@
             (%scheme-emit-blob! "(define (scm-cc? s1 s2 cc)\n  (case cc\n    ((je sete) (= s1 s2))\n    ((jne setne) (not (= s1 s2)))\n    ((jl setl) (< (scm-s64 s1) (scm-s64 s2)))\n    ((jle setle) (<= (scm-s64 s1) (scm-s64 s2)))\n    ((jg setg) (> (scm-s64 s1) (scm-s64 s2)))\n    ((jge setge) (>= (scm-s64 s1) (scm-s64 s2)))\n    ((jb setb) (< s1 s2))\n    ((jbe setbe) (<= s1 s2))\n    ((ja seta) (> s1 s2))\n    ((jae setae) (>= s1 s2))\n    ((jp jpe) #f)\n    ((jnp jpo) #t)\n    (else (error \"Unknown condition code\" cc))))"))
   (if uses-bitops? (%scheme-emit-bitop-runtime!))
   (if (not c99-entry?)
-            (%scheme-emit-blob! "(define (scm-print-value v)\n  (let ((u (scm-u64 v)))\n    (cond\n      ((= (modulo u 4) 0) (display (scm-s64 (scm-sar u 2))) (newline))\n      ((= u 47) (display \"#f\") (newline))\n      ((= u 111) (display \"#t\") (newline))\n      ((= u 63) (display \"()\") (newline))\n      ((= (modulo u 256) 15) (write (integer->char (scm-u8 (scm-sar u 8)))) (newline))\n      (else (display u) (newline)))))"))
+            (%scheme-emit-blob! "(define (scm-decode-value v)\n  (let ((u (scm-u64 v)))\n    (cond\n      ((= (modulo u 4) 0) (scm-s64 (scm-sar u 2)))\n      ((= u 47) #f)\n      ((= u 111) #t)\n      ((= u 63) '())\n      ((= (modulo u 256) 14) (integer->char (scm-u8 (scm-sar u 8))))\n      (else u))))\n(define (scm-print-value v)\n  (let ((u (scm-u64 v)))\n    (cond\n      ((= (modulo u 4) 0) (display (scm-s64 (scm-sar u 2))) (newline))\n      ((= u 47) (display \"#f\") (newline))\n      ((= u 111) (display \"#t\") (newline))\n      ((= u 63) (display \"()\") (newline))\n      ((= (modulo u 256) 14) (write (integer->char (scm-u8 (scm-sar u 8)))) (newline))\n      (else (display u) (newline)))))"))
   (emit ""))
 
 ;; -----------------------------------------------------------------------
@@ -835,7 +835,7 @@
                   (begin
                     (backend-reset-block-params! *scheme-backend-block-params*)
                     (%sh-emit-function! '__scheme_entry (scheme-split-mid-cond-blocks (scheme-flatten-body main-body)) '() fn-syms fn-params-map)
-                                        (%scheme-emit-blob! "(define (scm-run-main!)\n  (let ((res (fn___scheme_entry)))\n    (if (equal? (get-environment-variable \"PROTEUS_PRINT_RESULT\") \"1\")\n        (scm-print-value res))\n    (exit 0)))\n\n(scm-run-main!)")))
+                                        (%scheme-emit-blob! "(define (scm-run-main!)\n  (let ((res (fn___scheme_entry)))\n    (if (equal? (get-environment-variable \"PROTEUS_PRINT_RESULT\") \"1\")\n        (begin (scm-print-value res) (exit 0))\n        (scm-decode-value res))))\n\n(scm-run-main!)")))
               (backend-reset-block-params! *scheme-backend-block-params*)
               (set-car! *scheme-backend-cont-seq* prev-cont)
               #t))))))

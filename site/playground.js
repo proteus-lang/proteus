@@ -218,6 +218,7 @@ const guideInfoEl = document.getElementById("pg-guide-info");
 
 const codegenTargetSelect = document.getElementById("pg-codegen-target");
 const codegenRunBtn = document.getElementById("pg-codegen-run");
+const codegenExecVmBtn = document.getElementById("pg-codegen-exec-vm");
 const codegenFuncSelect = document.getElementById("pg-codegen-func-select");
 const codegenFilterInput = document.getElementById("pg-codegen-filter");
 const codegenToggleFullBtn = document.getElementById("pg-codegen-toggle-full");
@@ -418,6 +419,8 @@ const I18N = {
       info: "バイナリサイズ・外部依存・公開関数の概要です。",
     },
     codegenRunBtn: "生成",
+    codegenExecVmBtn: "VM で実行",
+    codegenExecVmMode: "生成 R7RS Scheme → proteus-vm.wasm",
     codegenGenerating: "コード生成中...",
     codegenIdle: "「生成」を押すかターゲットを選ぶと x86-64 / AArch64 / C99 / R7RS Scheme コードを生成します。",
     codegenMetaSummary: (target, bytes, ms, truncated) =>
@@ -695,6 +698,8 @@ const I18N = {
       info: "Binary size, external imports, and exported functions.",
     },
     codegenRunBtn: "Generate",
+    codegenExecVmBtn: "Run in VM",
+    codegenExecVmMode: "Generated R7RS Scheme → proteus-vm.wasm",
     codegenGenerating: "Generating code...",
     codegenIdle: "Select a target or click Generate to preview x86-64 / AArch64 / C99 / R7RS Scheme output.",
     codegenMetaSummary: (target, bytes, ms, truncated) =>
@@ -1226,6 +1231,7 @@ function setRunning(running, statusKey) {
   isRunningNow = Boolean(running);
   runBtn.disabled = isRunningNow;
   if (codegenRunBtn) codegenRunBtn.disabled = isRunningNow;
+  if (codegenExecVmBtn) codegenExecVmBtn.disabled = isRunningNow;
   if (cancelBtn) cancelBtn.disabled = !isRunningNow;
   if (topProgressEl) topProgressEl.setAttribute("data-active", isRunningNow ? "true" : "false");
   const runAttr = isRunningNow ? "true" : "false";
@@ -3746,6 +3752,49 @@ function updateCodegenDownloadLink(target, text) {
   dlCodegenLink.hidden = false;
 }
 
+function updateCodegenExecVmButton(target, text, truncated) {
+  if (!codegenExecVmBtn) return;
+  const canRun = (target === "scheme" || target === "scheme-high") && Boolean(text) && !truncated;
+  codegenExecVmBtn.hidden = !canRun;
+  codegenExecVmBtn.disabled = !canRun || isRunningNow;
+}
+
+function runGeneratedSchemeInVm() {
+  if (!lastCodegenMeta || lastCodegenMeta.error || lastCodegenMeta.truncated) return;
+  if (lastCodegenMeta.target !== "scheme" && lastCodegenMeta.target !== "scheme-high") return;
+  const generatedCode = currentCodegenLines.join("\n");
+  if (!generatedCode) return;
+  if (!worker) spawnWorker();
+  clearPendingTimer();
+  if (tabOutputBtn) tabOutputBtn.click();
+  const reqId = nextReqId;
+  nextReqId += 1;
+  activeReqId = reqId;
+  const fuel = Math.max(parseInt(fuelInput.value, 10) || 0, 2000000);
+  const rawTimeout = Math.min(10000, Math.max(500, parseInt(timeoutInput.value, 10) || 2000));
+  const timeoutMs = Math.max(rawTimeout, 10000);
+  setRunning(true);
+  if (modeLabel) modeLabel.textContent = t().codegenExecVmMode;
+
+  const onTimeout = createExecTimeoutHandler(timeoutMs, "Execution");
+  activeTimeoutConfig = { reqId, execMs: timeoutMs, onTimeout };
+  pendingTimer = window.setTimeout(() => {
+    if (activeReqId !== reqId) return;
+    activeReqId = 0;
+    activeTimeoutConfig = null;
+    onTimeout();
+  }, ASSET_LOAD_TIMEOUT_MS);
+
+  worker.postMessage({
+    id: reqId,
+    type: "run",
+    preset: "scheme",
+    source: generatedCode,
+    input: "",
+    fuelLimit: fuel,
+  });
+}
+
 function resetCodegenPreview(showIdle) {
   currentCodegenLines = [];
   currentCodegenFuncs = [];
@@ -3757,6 +3806,7 @@ function resetCodegenPreview(showIdle) {
   if (codegenToggleFullBtn) codegenToggleFullBtn.textContent = t().watShowFull;
   populateCodegenFuncSelect();
   updateCodegenDownloadLink(currentCodegenTarget, "");
+  updateCodegenExecVmButton(currentCodegenTarget, "", false);
   if (codegenMeta) codegenMeta.textContent = "";
   if (codegenPre) codegenPre.textContent = showIdle ? t().codegenIdle : "";
 }
@@ -3779,6 +3829,7 @@ function applyCodegenSuccess(msg, cacheKey) {
   populateCodegenFuncSelect();
   renderCodegenView();
   updateCodegenDownloadLink(msg.target, msg.text || "");
+  updateCodegenExecVmButton(msg.target, msg.text || "", Boolean(msg.truncated));
   setStatus("ok", "ok");
   badgeElapsed.textContent = `${msg.compileMs} ms`;
 }
@@ -3792,6 +3843,7 @@ function renderCodegenResponse(msg) {
     lastCodegenMeta = { error: msg.error || "Codegen preview failed" };
     populateCodegenFuncSelect();
     updateCodegenDownloadLink(msg.target || currentCodegenTarget, "");
+    updateCodegenExecVmButton(msg.target || currentCodegenTarget, "", false);
     if (codegenMeta) codegenMeta.textContent = lastCodegenMeta.error;
     if (codegenPre) codegenPre.textContent = lastCodegenMeta.error;
     return;
@@ -3980,11 +4032,13 @@ function renderLocalizedUI() {
   readOnlyBanner.textContent = dict.readOnlyBanner;
   copyWatBtn.textContent = dict.copy;
   if (codegenRunBtn) codegenRunBtn.textContent = dict.codegenRunBtn;
+  if (codegenExecVmBtn) codegenExecVmBtn.textContent = dict.codegenExecVmBtn;
   if (copyCodegenBtn) copyCodegenBtn.textContent = dict.copy;
   if (codegenFilterInput) codegenFilterInput.setAttribute("placeholder", dict.watFilterPlaceholder);
   if (codegenToggleFullBtn) codegenToggleFullBtn.textContent = codegenShowFull ? dict.watShowWindow : dict.watShowFull;
   if (dlCodegenLink && !dlCodegenLink.hidden) {
-    dlCodegenLink.textContent = dict.codegenDlLabel(currentCodegenTarget === "c" ? ".c" : ".s");
+    const ext = (currentCodegenTarget === "scheme" || currentCodegenTarget === "scheme-high") ? ".scm" : (currentCodegenTarget === "c" ? ".c" : ".s");
+    dlCodegenLink.textContent = dict.codegenDlLabel(ext);
   }
   if (lirPprintBtn) {
     lirPprintBtn.setAttribute("aria-pressed", String(lirPprintEnabled));
@@ -5115,6 +5169,7 @@ copySourceBtn.addEventListener("click", copySourceText);
 copyWatBtn.addEventListener("click", () => copyToClipboard(currentWatLines.join("\n"), copyWatBtn));
 if (codegenTargetSelect) codegenTargetSelect.addEventListener("change", () => runCodegenPreview(false));
 if (codegenRunBtn) codegenRunBtn.addEventListener("click", () => runCodegenPreview(true));
+if (codegenExecVmBtn) codegenExecVmBtn.addEventListener("click", runGeneratedSchemeInVm);
 if (codegenFuncSelect) codegenFuncSelect.addEventListener("change", () => { if (codegenFilterInput) codegenFilterInput.value = ""; renderCodegenView(); });
 if (codegenFilterInput) codegenFilterInput.addEventListener("input", renderCodegenView);
 if (codegenToggleFullBtn) {

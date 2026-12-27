@@ -302,6 +302,29 @@
     ((u32 i32) "scm-u32")
     (else "scm-u64")))
 
+(define *scheme-direct-call-runtime*
+  '(("proteus_fn_display" . "(vector-set! regs 0 (scm-proteus-display (vector-ref regs 5)))")
+    ("proteus_fn_port_display" . "(vector-set! regs 0 (scm-proteus-display (vector-ref regs 5)))")
+    ("proteus_fn_write" . "(vector-set! regs 0 (scm-proteus-write (vector-ref regs 5)))")
+    ("proteus_fn_port_write" . "(vector-set! regs 0 (scm-proteus-write (vector-ref regs 5)))")
+    ("proteus_fn_write_simple" . "(vector-set! regs 0 (scm-proteus-write (vector-ref regs 5)))")
+    ("proteus_fn_write_shared" . "(vector-set! regs 0 (scm-proteus-write (vector-ref regs 5)))")
+    ("proteus_fn_newline" . "(vector-set! regs 0 (scm-proteus-newline))")
+    ("proteus_fn_port_newline" . "(vector-set! regs 0 (scm-proteus-newline))")
+    ("proteus_fn_write_char" . "(vector-set! regs 0 (scm-proteus-write-char (vector-ref regs 5)))")
+    ("proteus_fn_port_write_char" . "(vector-set! regs 0 (scm-proteus-write-char (vector-ref regs 5)))")
+    ("proteus_write_char" . "(vector-set! regs 0 (scm-proteus-write-char (vector-ref regs 5)))")
+    ("proteus_fn_write_string" . "(vector-set! regs 0 (scm-proteus-write-string (vector-ref regs 5)))")
+    ("proteus_fn_port_write_string" . "(vector-set! regs 0 (scm-proteus-write-string (vector-ref regs 5)))")
+    ("proteus_write_string" . "(vector-set! regs 0 (scm-proteus-write-string (vector-ref regs 5)))")
+    ("proteus_fn_write_u8" . "(vector-set! regs 0 (scm-proteus-write-u8 (vector-ref regs 5)))")
+    ("proteus_fn_port_write_u8" . "(vector-set! regs 0 (scm-proteus-write-u8 (vector-ref regs 5)))")
+    ("proteus_fn_flush_output_port" . "(vector-set! regs 0 63)")
+    ("proteus_fn_port_flush_output" . "(vector-set! regs 0 63)")
+    ("proteus_flush" . "(vector-set! regs 0 63)")
+    ("proteus_fn_current_output_port" . "(vector-set! regs 0 63)")
+    ("proteus_fn_current_error_port" . "(vector-set! regs 0 63)")))
+
 (define *scheme-c-call-fixed*
   '(("__proteus_san_trap" . "(scm-c-san-trap! regs)")
     ("putchar" . "(vector-set! regs 0 (scm-c-putchar (vector-ref regs 5)))")
@@ -783,6 +806,8 @@
            ((memq lbl (car *scheme-backend-weak-fns*))
             (string-append "(scm-trap! \"Call to unresolved weak function: "
                            (scheme-escape-string (%scheme-sym-or-str->raw lbl)) "\")"))
+           ((assoc (%scheme-sym-or-str->raw lbl) *scheme-direct-call-runtime*)
+            (cdr (assoc (%scheme-sym-or-str->raw lbl) *scheme-direct-call-runtime*)))
            (else
             (string-append "(scm-unimpl-slow! \""
                            (scheme-escape-string (%scheme-sym-or-str->raw lbl)) "\")")))))

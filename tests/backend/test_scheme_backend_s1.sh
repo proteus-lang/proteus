@@ -386,5 +386,40 @@ check_eq "polyglot/mixed vm" "$poly_vm_out" "poly-ok42"
 poly_rt_out="$(PROTEUS_PRINT_RESULT=1 "$TMP_DIR/poly_rt")"
 check_eq "polyglot/mixed aot-rt" "$poly_rt_out" "poly-ok42"
 
+# 11. Issue #1307: Scheme backend runtime I/O (display/write/newline/write-char) + return value decoding on proteus-vm
+cat > "$TMP_DIR/io_fib_src.scm" <<'EOF'
+(!allow-extern #t)
+EOF
+cat lib/core/stdlib_macros.scm >> "$TMP_DIR/io_fib_src.scm"
+cat >> "$TMP_DIR/io_fib_src.scm" <<'EOF'
+(define (fib n)
+  (if (<= n 1)
+      n
+      (+ (fib (- n 1)) (fib (- n 2)))))
+(display "1 + 1 = ")
+(display (+ 1 1))
+(newline)
+(display "fib(10) = ")
+(display (fib 10))
+(newline)
+(write "ok")
+(display " ")
+(write-char #\A)
+(display " ")
+(display (list 1 #t #f '()))
+(newline)
+(fib 10)
+EOF
+for tgt in scheme scheme-high; do
+    emitted="$TMP_DIR/io_fib_${tgt}.scm"
+    "$PROTEUS_AOT" --target="$tgt" "$TMP_DIR/io_fib_src.scm" -o "$emitted"
+    want_io=$'1 + 1 = 2\nfib(10) = 55\n"ok" A (1 #t #f ())'
+    want_pr=$'1 + 1 = 2\nfib(10) = 55\n"ok" A (1 #t #f ())\n55'
+    got_io="$("$PROTEUS_VM" "$emitted")"
+    got_pr="$(PROTEUS_PRINT_RESULT=1 "$PROTEUS_VM" "$emitted")"
+    check_eq "io-vm/${tgt} stdout" "$got_io" "$want_io"
+    check_eq "io-vm/${tgt} print-result" "$got_pr" "$want_pr"
+done
+
 echo "Result: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

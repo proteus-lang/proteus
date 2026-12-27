@@ -127,6 +127,7 @@ for marker in (
     'id="pg-guide-codegen"',
     'id="pg-codegen-target"',
     'id="pg-codegen-run"',
+    'id="pg-codegen-exec-vm"',
     'id="pg-codegen-func-select"',
     'id="pg-codegen-filter"',
     'id="pg-codegen-toggle-full"',
@@ -1056,6 +1057,33 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
     }
   }
   console.log(`  [PASS] #1247 full matrix: ${runChecked}/35 runs, ${compPass}/23 live compiles, ${cgPass}/15 C99 codegen previews, UI guards`);
+
+  // Issue #1307: Generated R7RS Scheme (scheme / scheme-high) executes cleanly in proteus-vm.wasm
+  {
+    const ioFibSrc = `(define (fib n)\n  (if (<= n 1)\n      n\n      (+ (fib (- n 1)) (fib (- n 2)))))\n(display "1 + 1 = ")\n(display (+ 1 1))\n(newline)\n(display "fib(10) = ")\n(display (fib 10))\n(newline)\n(fib 10)\n`;
+    const runWasmCodegen = async (tgt, src) => {
+      const h = createProteusHost({ stdin: `#!target=${tgt}\n#!mode=scheme\n${src}` });
+      const inst = await WebAssembly.instantiate(cgMod, h.imports);
+      h.setMemory(inst.exports.memory);
+      return { rc: Number(inst.exports.proteus_main()), out: h.getStdout() };
+    };
+    const runWasmVm = async (src) => {
+      const h = createProteusHost({ stdin: `#!fuel=2000000\n${src}` });
+      const inst = await WebAssembly.instantiate(schemeMod, h.imports);
+      h.setMemory(inst.exports.memory);
+      return { rc: Number(inst.exports.proteus_main()), out: h.getStdout() };
+    };
+    for (const tgt of ["scheme", "scheme-high"]) {
+      const cg = await runWasmCodegen(tgt, ioFibSrc);
+      assert.equal(cg.rc, 0, `#1307 codegen ${tgt} failed`);
+      const [genCode] = cg.out.slice(3).split("\x1f");
+      const vr = await runWasmVm(genCode);
+      assert.equal(vr.rc, 0, `#1307 vm ${tgt} failed: ${JSON.stringify(vr.out)}`);
+      assert.equal(vr.out, "1 + 1 = 2\nfib(10) = 55\n\x1f55", `#1307 vm ${tgt} stdout mismatch`);
+    }
+    assert.ok(pgSrc.includes("runGeneratedSchemeInVm"), "playground.js must define runGeneratedSchemeInVm");
+    console.log("  [PASS] #1307 R7RS Scheme (scheme / scheme-high) -> proteus-vm.wasm round-trip + UI button");
+  }
 }
 
 // 10. Issue #1248: [hidden] overrides, compact #pg-input-net grid & srcdoc Live Preview guards
