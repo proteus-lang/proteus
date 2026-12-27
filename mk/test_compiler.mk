@@ -1041,6 +1041,12 @@ test_polyglot_f1_f2: build/compiler_passes.scm bin/proteus-cc tests/backend/test
 	@$(RUN_SCHEME) build/test_polyglot_f1_f2_runner.scm
 	@PROTEUS_CC="./bin/proteus-cc" bash tests/backend/test_polyglot_f1_f2.sh
 
+test_dual_mode_sld: build/compiler_passes.scm bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng tests/backend/test_dual_mode_sld.scm tests/backend/test_dual_mode_sld.sh | $(LINT_SEXPR_DEP)
+	@$(LINT_SEXPR_CMD) tests/backend/test_dual_mode_sld.scm lib/proteus/contrib/sha256.sld lib/proteus/contrib/sha256/portable.sld
+	cat build/compiler_passes.scm tests/backend/test_dual_mode_sld.scm > build/test_dual_mode_sld_runner.scm
+	@$(RUN_SCHEME) build/test_dual_mode_sld_runner.scm
+	@PROTEUS_CC="./bin/proteus-cc" PROTEUS_AOT="./bin/proteus-boot" PROTEUS_VM="./bin/proteus-vm" PROTEUS_CNG="./bin/proteus-cng" bash tests/backend/test_dual_mode_sld.sh
+
 test_aarch64_b3: build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,$(BACKEND_AARCH64_PASSES) src/backends/aarch64/154a_aarch64_assembler.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm)

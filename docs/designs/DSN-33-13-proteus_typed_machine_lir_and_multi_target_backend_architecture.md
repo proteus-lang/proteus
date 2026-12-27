@@ -542,7 +542,7 @@ flowchart LR
 | **S2** | [Issue #1286](../issues/closed/1000-1499/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | 5-way 差動オラクル統合・CI ゲート化、`C99 → Scheme → Proteus AOT/VM/Wasm` ラウンドトリップ、外部 R7RS 互換実証 | 24+ コーパス 5-way 100% 一致 & 外部処理系実行 PASS |
 | **S3** | [Issue #1287](../issues/closed/1000-1499/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | 高水準可読 `--target=scheme-high`、Browser Playground プレビュー連携 | プレビュー E2E・純粋関数高水準出力検証 PASS |
 
-- 関連エコシステム拡張 Issue（外部 `.sld` ライブラリ層）: [Issue #1290](../issues/closed/1000-1499/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)（Route 1 量産パイロット＆供給網・カーネル境界ガバナンス）および [Issue #1292](../issues/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)（Route 1+2 統合 Dual-Mode `cond-expand` `.sld` 規約）。
+- 関連エコシステム拡張 Issue（外部 `.sld` ライブラリ層）: [Issue #1290](../issues/closed/1000-1499/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)（Route 1 量産パイロット＆供給網・カーネル境界ガバナンス）および [Issue #1292](../issues/closed/1000-1499/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)（Route 1+2 統合 Dual-Mode `cond-expand` `.sld` 規約: 機能識別子 `proteus-native-ffi` と `lib/proteus/contrib/<name>.sld` ＋ `<name>/portable.sld` 2 層構造）。
 
 ---
 
@@ -604,7 +604,7 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1286** | [Scheme Backend Phase S2: 5-way 差動オラクル統合・ラウンドトリップ・外部 R7RS 実証](../issues/closed/1000-1499/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md) | §5.6, §6.4 | Closed |
 | **#1287** | [Scheme Backend Phase S3: 高水準 `--target=scheme-high` ＆ Playground プレビュー](../issues/closed/1000-1499/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | §5.6 | Closed (2026-12-27) |
 | **#1290** | [C 由来外部 `.sld` ライブラリ量産パイプライン（Route 1）パイロット＆ガバナンスゲート](../issues/closed/1000-1499/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md) | §5.6 | Closed (2026-12-27) |
-| **#1292** | [Dual-Mode `cond-expand` 外部 `.sld` 規約（ネイティブ LTO / ポータブル R7RS 透過切替）](../issues/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) | §5.6 | Open (New) |
+| **#1292** | [Dual-Mode `cond-expand` 外部 `.sld` 規約（`proteus-native-ffi` / ネイティブ LTO / `<name>/portable.sld` 透過切替）](../issues/closed/1000-1499/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) | §5.6 | Closed (2026-12-27) |
 | **#1297** | [最適化基盤 Phase O1: 6 大モノリス Pass の Nanopass / Picopass / Femtopass 物理分割](../issues/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md) | §4.1, §5.5 | Open (New) |
 | **#1298** | [最適化基盤 Phase O2: MIR 有界 e-graph・C99 ローカル SRA・MIR 共通インライン＆選択的 1-CFA](../issues/1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md) | §4.1 | Open (New) |
 | **#1299** | [最適化基盤 Phase O3: 静的一意性解析・GC 互換限定 FBIP ＆ スコープリージョン推論](../issues/1299-opt-o3-static-uniqueness-fbip-and-region-inference.md) | §3.1, §4.1 | Open (New) |

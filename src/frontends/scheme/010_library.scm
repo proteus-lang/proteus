@@ -118,7 +118,7 @@
                (loop (cdr rest)
                      exports
                      imports
-                     (append (reverse (cdr d)) body-forms)))
+                     (append (reverse (expand-cond-expands-in-forms (cdr d))) body-forms)))
 
               ;; (include "path" ...) or (include-ci "path" ...)
               ((and (pair? d) (or (eq? (car d) 'include) (eq? (car d) 'include-ci)))

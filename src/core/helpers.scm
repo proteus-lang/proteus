@@ -2520,20 +2520,75 @@
             cand
             (helpers-find-in-dirs (cdr dirs) path)))))
 
+(define *proteus-native-ffi-enabled* (cons #f '()))
+(define (proteus-native-ffi-enabled?) (car *proteus-native-ffi-enabled*))
+(define (set-proteus-native-ffi-enabled! flag)
+  (set-car! *proteus-native-ffi-enabled* (if flag #t #f)))
+
+(define *proteus-feature-overrides* (cons '() '()))
+(define *proteus-feature-override-count* (cons 0 '()))
+(define (proteus-reset-feature-overrides!)
+  (set-car! *proteus-feature-overrides* '())
+  (set-car! *proteus-feature-override-count* 0))
+
+(define (proteus-validate-feature-ident? s)
+  (and (string? s)
+       (let ((n (string-length s)))
+         (and (> n 0) (<= n 64)
+              (let ((c0 (char->integer (string-ref s 0))))
+                (and (or (and (>= c0 65) (<= c0 90))
+                         (and (>= c0 97) (<= c0 122))
+                         (and (>= c0 48) (<= c0 57))
+                         (= c0 95))
+                     (let lp ((i 1))
+                       (if (>= i n)
+                           #t
+                           (let ((c (char->integer (string-ref s i))))
+                             (if (or (and (>= c 65) (<= c 90))
+                                     (and (>= c 97) (<= c 122))
+                                     (and (>= c 48) (<= c 57))
+                                     (= c 95)
+                                     (= c 45))
+                                 (lp (+ i 1))
+                                 #f))))))))))
+
+(define (proteus-apply-feature-spec! raw)
+  (if (or (not (string? raw)) (= (string-length raw) 0))
+      (error "C99-DRV-002: Invalid -F feature identifier (CWE-20)" raw))
+  (if (>= (car *proteus-feature-override-count*) 64)
+      (error "C99-DRV-002: Too many -F feature options (CWE-400 limit 64)" raw))
+  (let* ((neg? (char=? (string-ref raw 0) #\-))
+         (name (if neg? (substring raw 1 (string-length raw)) raw)))
+    (if (not (proteus-validate-feature-ident? name))
+        (error "C99-DRV-002: Invalid -F feature identifier (CWE-20)" raw))
+    (set-car! *proteus-feature-overrides*
+              (cons (cons (string->symbol name) (not neg?))
+                    (car *proteus-feature-overrides*)))
+    (set-car! *proteus-feature-override-count*
+              (+ (car *proteus-feature-override-count*) 1))))
+
+(define (proteus-feature-override-lookup feat)
+  (assq feat (car *proteus-feature-overrides*)))
+
 (define (proteus-supported-feature? feat)
-  (let ((hook (car *helpers-feature-hook*)))
-    (if hook
-        (hook feat)
-        (cond
-          ((memq feat '(aarch64 arm64))
-           (let ((tgt (current-target-arch)))
-             (or (eq? tgt 'aarch64) (eq? tgt 'arm64))))
-          ((memq feat '(x86-64 x86_64))
-           (let ((tgt (current-target-arch)))
-             (or (eq? tgt 'x86_64) (eq? tgt 'x86-64) (eq? tgt 'elf) (eq? tgt 'asm) (eq? tgt 'obj) (eq? tgt 'elf-obj))))
-          ((memq feat '(proteus r7rs exact-closed little-endian posix linux unix srfi-14 srfi-35 srfi-64 srfi-78 srfi-88 srfi-89 srfi-116 srfi-117 srfi-127 srfi-134 srfi-139 srfi-146 srfi-166 srfi-178 srfi-179 srfi-188 srfi-190 srfi-193 srfi-194 srfi-196 srfi-209 srfi-210 srfi-212 srfi-213 srfi-216 srfi-217 srfi-222 srfi-223 srfi-224 srfi-225 srfi-228 srfi-252))
-           #t)
-          (else #f)))))
+  (let ((ov (proteus-feature-override-lookup feat)))
+    (if ov
+        (cdr ov)
+        (let ((hook (car *helpers-feature-hook*)))
+          (if hook
+              (hook feat)
+              (cond
+                ((eq? feat 'proteus-native-ffi)
+                 (car *proteus-native-ffi-enabled*))
+                ((memq feat '(aarch64 arm64))
+                 (let ((tgt (current-target-arch)))
+                   (or (eq? tgt 'aarch64) (eq? tgt 'arm64))))
+                ((memq feat '(x86-64 x86_64))
+                 (let ((tgt (current-target-arch)))
+                   (or (eq? tgt 'x86_64) (eq? tgt 'x86-64) (eq? tgt 'elf) (eq? tgt 'asm) (eq? tgt 'obj) (eq? tgt 'elf-obj))))
+                ((memq feat '(proteus r7rs exact-closed little-endian posix linux unix srfi-14 srfi-35 srfi-64 srfi-78 srfi-88 srfi-89 srfi-116 srfi-117 srfi-127 srfi-134 srfi-139 srfi-146 srfi-166 srfi-178 srfi-179 srfi-188 srfi-190 srfi-193 srfi-194 srfi-196 srfi-209 srfi-210 srfi-212 srfi-213 srfi-216 srfi-217 srfi-222 srfi-223 srfi-224 srfi-225 srfi-228 srfi-252))
+                 #t)
+                (else #f)))))))
 
 (define (builtin-library-name? name)
   (and (pair? name)

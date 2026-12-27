@@ -32,7 +32,7 @@ C99 資産をコンパイラカーネル外の外部 R7RS-small `.sld` ライブ
   - [Issue #1287 (Phase S3: 高水準 `--target=scheme-high` ＆ Playground プレビュー)](./1287-scheme-backend-s3-high-level-mode-and-playground-preview.md)
 - 後続 Issue:
   - [Issue #1290 (C 由来外部 .sld ライブラリ量産パイロット＆ガバナンスゲート)](./1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)
-  - [Issue #1292 (Dual-Mode cond-expand 外部 .sld 規約)](../../1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)
+  - [Issue #1292 (Dual-Mode cond-expand 外部 .sld 規約)](./1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)
 
 ---
 

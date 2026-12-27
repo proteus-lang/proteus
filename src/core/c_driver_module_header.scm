@@ -1985,6 +1985,15 @@
   *current-target-arch*
   current-target-arch
   set-current-target-arch!
+  set-helpers-feature-hook!
+  *proteus-feature-overrides*
+  *proteus-feature-override-count*
+  proteus-native-ffi-enabled?
+  set-proteus-native-ffi-enabled!
+  proteus-validate-feature-ident?
+  proteus-apply-feature-spec!
+  proteus-reset-feature-overrides!
+  proteus-feature-override-lookup
   proteus-supported-feature?
   builtin-library-name?
   library-name->sld-path

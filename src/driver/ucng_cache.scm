@@ -1399,6 +1399,8 @@
            (let ((matched (guard (ex (else '()))
                             (%eval-expand-cond-expand (cdr d)))))
              (%ucng-dep-walk-decls matched depth deps-box cnt-box read-all-fn)))
+          ((and (pair? d) (eq? (car d) 'import-c))
+           (error "POLYGLOT-001: import-c requires polyglot compiler driver (bin/proteus-cc)" d))
           ((and (pair? d) (eq? (car d) 'begin))
            (%ucng-dep-walk (cdr d) depth deps-box cnt-box read-all-fn)))
         (%ucng-dep-walk-decls (cdr ds) depth deps-box cnt-box read-all-fn))))

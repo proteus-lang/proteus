@@ -285,6 +285,7 @@ cp "$PROTEUS_DIR/lib/proteus/contrib/sha256.sld" \
    "$PROTEUS_DIR/lib/proteus/contrib/lz4.sld" \
    "$PROTEUS_DIR/lib/proteus/contrib/json.sld" \
    "$EXT_LIBS/proteus/contrib/"
+cp -R "$PROTEUS_DIR/lib/proteus/contrib/sha256" "$EXT_LIBS/proteus/contrib/"
 
 cat > "$TMP_DIR/test_g3.scm" <<'EOF'
 (import (scheme base)
@@ -425,7 +426,7 @@ fi
 # ------------------------------------------------------------------------------
 echo "--- Group 4: Static lint_sexpr, Traceability/Provenance & Path Hygiene ---"
 
-for sld in lib/proteus/contrib/sha256.sld lib/proteus/contrib/lz4.sld lib/proteus/contrib/json.sld; do
+for sld in lib/proteus/contrib/sha256.sld lib/proteus/contrib/sha256/portable.sld lib/proteus/contrib/lz4.sld lib/proteus/contrib/json.sld; do
     fp="$PROTEUS_DIR/$sld"
     if "$LINT_BIN" -q "$fp"; then
         pass "lint_sexpr $sld"

@@ -179,7 +179,7 @@
       bytevector? make-bytevector bytevector-length bytevector-u8-ref bytevector-u8-set!
       procedure? eof-object? eof-object
       list vector values call-with-values apply
-      modulo bitwise-and bitwise-ior bitwise-xor arithmetic-shift
+      modulo bitwise-and bitwise-ior
       define define-syntax define-library lambda case-lambda
       let let* letrec letrec* if cond case and or begin set!
       quote quasiquote unquote unquote-splicing else => ...

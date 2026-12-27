@@ -130,8 +130,8 @@ validate_entry() {
     fi
     proteus_verify_safe_relpath "$tv_src" || return 1
     proteus_verify_safe_relpath "$out_sld" || return 1
-    if ! [[ "$out_sld" =~ ^lib/proteus/contrib/[a-z][a-z0-9_-]*\.sld$ ]]; then
-        echo "ERROR: output_sld must reside under lib/proteus/contrib/<name>.sld (CWE-22): $out_sld" >&2; return 1
+    if ! [[ "$out_sld" =~ ^lib/proteus/contrib/[a-z][a-z0-9_-]*(/[a-z][a-z0-9_-]*)?\.sld$ ]]; then
+        echo "ERROR: output_sld must reside under lib/proteus/contrib/<name>[/<subname>].sld (CWE-22): $out_sld" >&2; return 1
     fi
     return 0
 }

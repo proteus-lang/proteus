@@ -557,7 +557,7 @@ Scheme の例外送出や継続ジャンプが C99 のスタックフレーム�
 | **F4** | **クロス言語 LIR 最適化 ＆ Shadow Memory / Playground 統合** | [133_lir_peephole.scm](../../src/lir/133_lir_peephole.scm), [133d_lir_c99_opt.scm](../../src/lir/133d_lir_c99_opt.scm), `site/playground*`, `tests/backend/` | 境界の小関数インライン化・unbox/box 消去によるオーバーヘッド低減、Shadow Memory 保護下での Scheme→C99 実行、Playground 混在デモの E2E PASS |
 
 > [!NOTE]
-> **Dual-Mode `.sld` 連携**: Phase F1/F2（[Issue #1291](../issues/closed/1000-1499/1291-polyglot-f1-f2-scheme-foreign-and-import-c-external-sld-bindings.md)）のネイティブ `(import-c ... (sources ...))` 経路と、`--target=scheme-lib`（[Issue #1289](../issues/closed/1000-1499/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) / [Issue #1290](../issues/closed/1000-1499/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)）の純 R7RS 変換経路は、[Issue #1292](../issues/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) の `cond-expand` Dual-Mode `.sld` 規約で単一公開ライブラリとして統合される。
+> **Dual-Mode `.sld` 連携**: Phase F1/F2（[Issue #1291](../issues/closed/1000-1499/1291-polyglot-f1-f2-scheme-foreign-and-import-c-external-sld-bindings.md)）のネイティブ `(import-c ... (sources ...))` 経路と、`--target=scheme-lib`（[Issue #1289](../issues/closed/1000-1499/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) / [Issue #1290](../issues/closed/1000-1499/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)）の純 R7RS 変換経路は、[Issue #1292](../issues/closed/1000-1499/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) の `cond-expand` 機能識別子 `proteus-native-ffi` と 2 層 Dual-Mode `.sld` 規約（公開ファサード `lib/proteus/contrib/<name>.sld` ＋自動生成 `lib/proteus/contrib/<name>/portable.sld`）で単一公開ライブラリとして統合される。
 
 #### 7.2 優先トラック選択マトリクス
 

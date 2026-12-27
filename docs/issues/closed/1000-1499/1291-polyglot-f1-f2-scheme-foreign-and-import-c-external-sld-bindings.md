@@ -32,7 +32,7 @@ ID: 1291
   - [Issue #1269 (Polyglot F0-b: LIR・バックエンド関数単位ディスパッチ)](./1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md)
   - [Issue #1270 (Polyglot F0-c: C99 フロントエンド 2 層分離)](./1270-polyglot-f0c-split-c99-frontend-sources.md)
 - 後続 Issue:
-  - [Issue #1292 (Dual-Mode cond-expand 外部 .sld 規約)](../../1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)
+  - [Issue #1292 (Dual-Mode cond-expand 外部 .sld 規約)](./1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)
 
 ---
 

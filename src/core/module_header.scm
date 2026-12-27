@@ -1339,6 +1339,15 @@
   expand-import-c-form
   expand-define-foreign
   polyglot-expand-define-foreign-forms
-  sbi-verify-polyglot-no-callback!)
+  sbi-verify-polyglot-no-callback!
+  *proteus-feature-overrides*
+  *proteus-feature-override-count*
+  proteus-native-ffi-enabled?
+  set-proteus-native-ffi-enabled!
+  proteus-validate-feature-ident?
+  proteus-apply-feature-spec!
+  proteus-reset-feature-overrides!
+  proteus-feature-override-lookup
+  set-helpers-feature-hook!)
 
 

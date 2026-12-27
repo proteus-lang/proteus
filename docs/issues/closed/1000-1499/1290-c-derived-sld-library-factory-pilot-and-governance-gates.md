@@ -15,7 +15,7 @@ ID: 1290
    - **`(proteus contrib sha256)` → `lib/proteus/contrib/sha256.sld`**: FIPS 180-4 SHA-256 ＆ IEEE 802.3 CRC32（暗号／チェックサム系・MIT）。
    - **`(proteus contrib lz4)` → `lib/proteus/contrib/lz4.sld`**: LZ4 ブロック圧縮・伸長コーデック（軽量圧縮系・BSD-2-Clause）。
    - **`(proteus contrib json)` → `lib/proteus/contrib/json.sld`**: RFC 8259 厳格 JSON 検証・`struct JsonStats`・キー検索（パーサ系・MIT）。
-   - [010_library.scm](../../../../src/frontends/scheme/010_library.scm) の `library-name->sld-path`（`lib/proteus/contrib/<name>.sld`）自動探索および後続 [Issue #1292](../../1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) の `(proteus contrib <name>)` 規約と完全整合する。
+   - [010_library.scm](../../../../src/frontends/scheme/010_library.scm) の `library-name->sld-path`（`lib/proteus/contrib/<name>.sld`）自動探索および後続 [Issue #1292](./1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) の `(proteus contrib <name>)` 規約と完全整合する。
 2. **供給網・再現性ガバナンス（オフライン完結）**:
    - 宣言的 TSV マニフェスト `third_party/c_libs/manifest.tsv` で上流識別子・バージョン・`source_kind`（`vendored` | `tarball`）・URL／相対パス・固定 SHA-256・SPDX ライセンス・許可 `cflags`・エクスポート一覧・`mem_bytes` を一元管理する。
    - 既存の [third_party_cache.sh](../../../../scripts/third_party_cache.sh) を再利用・拡張し、`vendored` と `tarball` の双方で固定 SHA-256 検証（CWE-494/354）・パス検証（CWE-22）・`PROTEUS_OFFLINE=1` オフライン完結ビルドを保証する。
@@ -38,7 +38,7 @@ ID: 1290
   - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
   - [Issue #1283 (共通サードパーティキャッシュ＆オフラインテスト完結化)](./1283-c99-opt-level-differential-fuzzing-and-offline-test-reproducibility.md)
 - 後続 Issue:
-  - [Issue #1292 (Dual-Mode cond-expand 外部 .sld 規約)](../../1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)
+  - [Issue #1292 (Dual-Mode cond-expand 外部 .sld 規約)](./1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md)
 
 ---
 
