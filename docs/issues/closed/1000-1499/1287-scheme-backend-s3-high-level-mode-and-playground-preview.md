@@ -14,7 +14,7 @@ ID: 1287
 1. **`--target=scheme-high`（高水準可読 R7RS 出力モード）**: 新設する LIR ベース構造化リフティング（`src/backends/scheme/180c_scheme_high.scm`）により、純粋スカラ関数・非エスケープローカル関数（Scheme / C99 / Guest DSL 共通）を `bytevector` リニアメモリ（`*scm-mem*`）や `regs`/`fregs`/`flags` ベクタを介さない人間可読な R7RS-small Scheme としてプリティプリント出力する。非対応命令（ポインタ・構造体・ヒープ/線形メモリ・`setjmp`・クロージャ・FFI 等）を含む場合は、既定では診断コメント付きで Tier 1（`emit-scheme`）へ安全にフォールバックし、厳格モード（`--scheme-high-strict` / `(emit-scheme-high-opts prog gc-mode #t)`）では Fail-Closed エラー（`SCHEME-HIGH-001`）を返す。
 2. **Browser Playground コード生成プレビュー統合**: 遅延ロード `proteus-codegen-preview.wasm`（サイズ予算 `< 7.5 MiB`・`<= 4 imports` 厳守）および Playground UI（[playground.html](../../../../site/playground.html)・[playground.js](../../../../site/playground.js)・[playground-worker.js](../../../../site/playground-worker.js)・[manifest.json](../../../../site/playground-assets/manifest.json)）のコード生成プレビュータブへ `scheme`（Tier 1）と `scheme-high`（High-Level）ターゲットを追加し、Scheme / Custom Rule DSL / C99（2-stage `#!mode=lir`）の全プレビュー対応プリセットからリアルタイム確認・関数ジャンプ・`.scm` ダウンロードを可能にする。
 
-> ※ `--target=scheme-lib`（R7RS `define-library` 出力）は Phase S1.5（[Issue #1289](../../1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)）へ前倒し・分離された。
+> ※ `--target=scheme-lib`（R7RS `define-library` 出力）は Phase S1.5（[Issue #1289](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)）へ前倒し・分離された。
 
 ---
 
@@ -25,7 +25,7 @@ ID: 1287
 - 前提 Issue（完了済み）:
   - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
 - 独立並列 Issue（非ブロッキング）:
-  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](../../1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)（`src/backends/scheme/` 基盤を共有するが Phase S3 の着手・完了をブロックしない）
+  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)（`src/backends/scheme/` 基盤を共有するが Phase S3 の着手・完了をブロックしない）
 
 ---
 

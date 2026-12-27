@@ -3812,4 +3812,7 @@
   emit-scheme
   emit-scheme-high
   emit-scheme-high-opts
+  emit-scheme-lib
+  c99-extract-scheme-lib-api-meta
+  c99-merge-scheme-lib-api-meta
 )

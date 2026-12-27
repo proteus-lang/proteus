@@ -1025,6 +1025,12 @@ test_scheme_backend_s3: build/compiler_passes.scm tests/backend/test_scheme_back
 	@$(RUN_SCHEME) build/test_scheme_backend_s3_runner.scm
 	@PROTEUS_AOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" PROTEUS_VM="./bin/proteus-vm" bash tests/backend/test_scheme_backend_s3.sh
 
+test_scheme_backend_s15: build/compiler_passes.scm tests/backend/test_scheme_backend_s15.scm tests/backend/test_scheme_backend_s15.sh bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng | $(LINT_SEXPR_DEP)
+	@$(LINT_SEXPR_CMD) src/backends/scheme/180d_scheme_lib.scm tests/backend/test_scheme_backend_s15.scm
+	cat build/compiler_passes.scm tests/backend/test_scheme_backend_s15.scm > build/test_scheme_backend_s15_runner.scm
+	@$(RUN_SCHEME) build/test_scheme_backend_s15_runner.scm
+	@PROTEUS_AOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" PROTEUS_VM="./bin/proteus-vm" PROTEUS_CNG="./bin/proteus-cng" LINT_BIN="./build/lint_sexpr" bash tests/backend/test_scheme_backend_s15.sh
+
 test_aarch64_b3: build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,$(BACKEND_AARCH64_PASSES) src/backends/aarch64/154a_aarch64_assembler.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm)

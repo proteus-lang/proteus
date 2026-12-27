@@ -343,15 +343,18 @@ for ln in lines:
             in_else = True
             continue
         if in_else:
+            if ln.strip() == "))":
+                in_ce = False
+                in_else = False
+                continue
             if ln == "":
                 in_ce = False
                 in_else = False
                 continue
-            # Strip trailing closing paren of (cond-expand ... (else ...)) on last line
             body.append(ln)
         continue
     body.append(ln)
-# Remove the 2 extra closing parens from (else ...) and (cond-expand ...) on the last else line
+# Remove the 2 extra closing parens from legacy single-line (else ...)) closing form
 for i in range(len(body) - 1, -1, -1):
     if body[i].endswith(")))))))))"):
         body[i] = body[i][:-2]

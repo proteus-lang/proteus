@@ -1328,6 +1328,7 @@
   scheme-emit-runtime-header!
   emit-scheme
   emit-scheme-high
-  emit-scheme-high-opts)
+  emit-scheme-high-opts
+  emit-scheme-lib)
 
 

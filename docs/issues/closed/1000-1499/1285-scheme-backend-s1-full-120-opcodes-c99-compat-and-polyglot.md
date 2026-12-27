@@ -28,7 +28,7 @@ ID: 1285
   - [Issue #1269 (Polyglot F0-b 関数単位ディスパッチ)](./1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md)
   - [Issue #1272 (LIR オペコード網羅契約ゲート)](./1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md)
 - 後続 Issue:
-  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](../../1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
+  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
   - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
 
 ---

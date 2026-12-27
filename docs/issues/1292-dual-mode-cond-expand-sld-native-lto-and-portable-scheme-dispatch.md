@@ -8,7 +8,7 @@ ID: 1292
 # [FEAT/ENH] Dual-Mode cond-expand 外部 .sld 規約: ネイティブ C99→LIR LTO と --target=scheme-lib ポータブル R7RS の透過切替 (ID: 1292)
 
 ## 1. 概要 / Summary
-Route 1（[Issue #1289](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) / [Issue #1290](./1290-c-derived-sld-library-factory-pilot-and-governance-gates.md) の `--target=scheme-lib` 純 R7RS 変換）と Route 2（[Issue #1291](./1291-polyglot-f1-f2-scheme-foreign-and-import-c-external-sld-bindings.md) の `(import-c ...)` 薄いネイティブ C バインディング）を、R7RS 標準の `cond-expand` による **単一の外部 `.sld` パッケージング規約（Dual-Mode `.sld`）** として統合する。
+Route 1（[Issue #1289](./closed/1000-1499/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md) / [Issue #1290](./1290-c-derived-sld-library-factory-pilot-and-governance-gates.md) の `--target=scheme-lib` 純 R7RS 変換）と Route 2（[Issue #1291](./1291-polyglot-f1-f2-scheme-foreign-and-import-c-external-sld-bindings.md) の `(import-c ...)` 薄いネイティブ C バインディング）を、R7RS 標準の `cond-expand` による **単一の外部 `.sld` パッケージング規約（Dual-Mode `.sld`）** として統合する。
 
 公開ライブラリ `(proteus contrib <name>)` は両モードで完全に同一のエクスポート手続きとエラー契約を提供し、実行環境に応じて最適な実装へ透過ディスパッチする。
 
@@ -24,7 +24,7 @@ Route 1（[Issue #1289](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-an
   - [DSN-33-13 Typed Machine LIR ＆ マルチターゲットバックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-14 Zero-Friction FFI ＆ Wasm 輸出ファクトリ設計書](../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
 - 前提 Issue:
-  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
+  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](./closed/1000-1499/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
   - [Issue #1290 (Route 1: C 由来外部 .sld ライブラリ量産パイロット)](./1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)
   - [Issue #1291 (Route 2: Polyglot Phase F1+F2 / (import-c) 解放)](./1291-polyglot-f1-f2-scheme-foreign-and-import-c-external-sld-bindings.md)
 

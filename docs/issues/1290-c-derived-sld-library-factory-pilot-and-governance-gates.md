@@ -8,7 +8,7 @@ ID: 1290
 # [FEAT/ENH] C 由来外部 .sld ライブラリ量産パイプライン（Route 1）パイロット実証＆供給網・カーネル境界ガバナンスゲート (ID: 1290)
 
 ## 1. 概要 / Summary
-`--target=scheme-lib`（[Issue #1289](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)）を用いて純粋な C ライブラリ資産を外部 `.sld` ライブラリへ再現可能に変換する **Route 1 量産パイプライン（ライブラリファクトリ）** を構築し、OS 依存の薄い純粋 C ライブラリ 3 本でパイロット実証する。
+`--target=scheme-lib`（[Issue #1289](./closed/1000-1499/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)）を用いて純粋な C ライブラリ資産を外部 `.sld` ライブラリへ再現可能に変換する **Route 1 量産パイプライン（ライブラリファクトリ）** を構築し、OS 依存の薄い純粋 C ライブラリ 3 本でパイロット実証する。
 
 - **パイロット対象（純粋 C 3 本）**: 暗号ハッシュ（`sha256` / CRC 系）、軽量圧縮（`miniz` / LZ4 系コーデック）、およびコンパクトな JSON パーサ等の OS 非依存 C ライブラリを選定し、コンパイラカーネル外の外部 `.sld`（例: `lib/contrib/` 配下または外部ライブラリ検索パス）として配置する。
 - **供給網・再現性ガバナンス**: 既存の [third_party_cache.sh](../../scripts/third_party_cache.sh) を再利用し、上流 URL・バージョン・SHA-256・SPDX ライセンス・ビルドフラグを固定したマニフェストで管理する（CWE-494 ハッシュ検証、CWE-22 パス制限、`PROTEUS_OFFLINE=1` オフライン再ビルド完結）。
@@ -22,7 +22,7 @@ ID: 1290
   - [DSN-33-13 Typed Machine LIR ＆ マルチターゲットバックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-42 LIR 実行可能形式意味論・参照 VM ＆ 翻訳検証設計書](../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - 前提 Issue:
-  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](./1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
+  - [Issue #1289 (Phase S1.5: --target=scheme-lib 外部 .sld 出力・隔離アリーナ・イディオマティックファサード)](./closed/1000-1499/1289-scheme-backend-s15-scheme-lib-idiomatic-facade-and-isolated-arena.md)
   - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./closed/1000-1499/1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
   - [Issue #1283 (共通サードパーティキャッシュ＆オフラインテスト完結化)](./closed/1000-1499/1283-c99-opt-level-differential-fuzzing-and-offline-test-reproducibility.md)
 - 後続 Issue:

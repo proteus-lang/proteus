@@ -3367,13 +3367,15 @@
 (define *c99-sema-pending-dtors* (cons '() '()))
 (define *c99-sema-emitted-ctors* (cons '() '()))
 (define *c99-sema-emitted-dtors* (cons '() '()))
+(define *c99-sema-static-fns* (cons '() '()))
 
 (define (%c99-sema-reset-attr-state!)
   (set-car! *c99-sema-vis-emitted* '())
   (set-car! *c99-sema-pending-ctors* '())
   (set-car! *c99-sema-pending-dtors* '())
   (set-car! *c99-sema-emitted-ctors* '())
-  (set-car! *c99-sema-emitted-dtors* '()))
+  (set-car! *c99-sema-emitted-dtors* '())
+  (set-car! *c99-sema-static-fns* '()))
 
 (define (%sema-strip-int-suffix s)
   (let loop ((n (string-length s)))
@@ -4235,6 +4237,10 @@
                                           (memq '__inline flat-specs)
                                           (memq '__inline__ flat-specs))
                                       #t)))
+            (if (and (eq? storage 'static)
+                     (not (memq rt-fn-sym (car *c99-sema-static-fns*))))
+                (set-car! *c99-sema-static-fns*
+                          (cons rt-fn-sym (car *c99-sema-static-fns*))))
             (if static-inline?
                 (list 'c-typed-fn rt-fn-sym ret-ty (c-fn-variadic? fn-type) typed-params emit-body #t)
                 (list 'c-typed-fn rt-fn-sym ret-ty (c-fn-variadic? fn-type) typed-params emit-body)))))))))
@@ -4377,6 +4383,7 @@
                 (cons 'top-asm (reverse (sema-env-top-asms env)))
                 (cons 'noreturn-fns (reverse (sema-env-noreturn-fns env)))
                 (cons 'tls-vars (reverse (sema-env-tls-vars env)))
+                (cons 'static-fns (reverse (car *c99-sema-static-fns*)))
                 (cons 'use-extern-setjmp? (if (assq '__sigsetjmp (sema-env-fn-table env)) #t #f)))))
     (list 'c-typed-unit all-globals pruned-funcs (sema-env-layout-env env) ext-meta)))
 
