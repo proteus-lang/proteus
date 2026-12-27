@@ -3270,7 +3270,7 @@
     ((r12b) 'r12) ((r13b) 'r13) ((r14b) 'r14) ((r15b) 'r15)
     (else #f)))
 
-;; String helper avoids (symbol->string 'cl) collision with 'e* (djb2 1501000706) in proteus_symtab_sec.
+;; Fast zero-alloc register-name string lookup helper (legacy DJB2 'cl/'e* collision resolved in #1302).
 (define (%x86-reg8-str r64)
   (case r64
     ((rax) "al") ((rcx) "cl") ((rdx) "dl") ((rbx) "bl")

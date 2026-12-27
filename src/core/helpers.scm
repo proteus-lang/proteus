@@ -1548,18 +1548,46 @@
 ;;; Symbol table for interned symbols
 (define *symbol-table* (cons '() '()))
 (define *symbol-table-buckets* (make-vector 1024 '()))
+(define *symbol-id-buckets* (make-vector 1024 '()))
 (define (reset-symbol-table!)
   (set-car! *symbol-table* '())
   (reset-label-caches!))
 
+;; Canonical 47-bit prime polynomial symbol hash (Issue #1302).
+;; Base 10007 > 256 eliminates DJB2 (base 33) algebraic collisions on 2-byte names
+;; and makes all length 0..3 ASCII strings mathematically injective.
+;; Modulus 140737488355213 (2^47 - 115, prime) keeps every intermediate product
+;; (incl. Unicode 0x10FFFF) and every tagged ID ((h * 256) + 2 < 2^55) inside
+;; positive 62-bit fixnums (zero bignum allocation).
 (define (symbol-hash-str str)
   (let ((len (string-length str)))
-    (let loop ((i 0) (h 5381))
+    (let loop ((i 0) (h 2166136261))
       (if (= i len)
-          (modulo h 16777213)
+          (modulo (+ (* h 10007) (+ len 1)) 140737488355213)
           (let ((c (char->integer (string-ref str i))))
             (loop (+ i 1)
-                  (modulo (+ (* h 33) c) 16777213)))))))
+                  (modulo (+ (* h 10007) (+ c 1)) 140737488355213)))))))
+
+(define (%sym-id-find id entries)
+  (let loop ((es entries))
+    (if (null? es)
+        #f
+        (if (= (car (car es)) id)
+            (cdr (car es))
+            (loop (cdr es))))))
+
+;; Layer 1 compile-time static symbol collision gate (Fail-Closed).
+(define (check-symbol-id-collision! id str)
+  (let* ((h (quotient id 256))
+         (pos-h (if (< h 0) (- 0 h) h))
+         (idx (modulo pos-h 1024))
+         (bucket (vector-ref *symbol-id-buckets* idx))
+         (prev (%sym-id-find id bucket)))
+    (if prev
+        (if (not (string=? prev str))
+            (error "SYMTAB-COLLISION-001: static symbol hash collision detected"
+                   (list id prev str)))
+        (vector-set! *symbol-id-buckets* idx (cons (cons id str) bucket)))))
 
 (define (string-fast-hash-1024 str)
   (let ((len (string-length str)))
@@ -1589,6 +1617,8 @@
                        (let ((h (symbol-hash-str str)))
                          (+ (* h 256) 2))))
                (new-entry (list sym id str)))
+          (if (not (string=? str "?"))
+              (check-symbol-id-collision! id str))
           (vector-set! *symbol-table-buckets* b-idx (cons new-entry bucket))
           (set-car! *symbol-table* (cons new-entry (car *symbol-table*)))
           id))))
@@ -2340,6 +2370,7 @@
     (if (< i 1024)
         (begin
           (vector-set! *symbol-table-buckets* i '())
+          (vector-set! *symbol-id-buckets* i '())
           (vector-set! *sanitized-str-cache* i '())
           (vector-set! *fn-label-cache* i '())
           (vector-set! *gvar-label-cache* i '())

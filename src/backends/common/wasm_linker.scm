@@ -1407,10 +1407,15 @@
           (for-each (lambda (tu)
                       (if (vector-ref active-tu-vec (vector-ref tu 0))
                           (for-each (lambda (sy)
-                                      (let ((k (number->string (car sy))))
-                                        (if (not (%wasm-link-ht-get seen-sym-ht k))
+                                      (let* ((k (number->string (car sy)))
+                                             (name (cdr sy))
+                                             (prev (%wasm-link-ht-get seen-sym-ht k)))
+                                        (if prev
+                                            (if (not (string=? prev name))
+                                                (error "SYMTAB-COLLISION-001: static symbol hash collision in proteus.symtab"
+                                                       (list (car sy) prev name)))
                                             (begin
-                                              (%wasm-link-ht-set! seen-sym-ht k #t)
+                                              (%wasm-link-ht-set! seen-sym-ht k name)
                                               (set-car! merged-syms-box (cons sy (car merged-syms-box)))))))
                                     (vector-ref tu 9))))
                     tus)

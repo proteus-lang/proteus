@@ -515,43 +515,12 @@
                        (list '> arg (cdr bounds)))
                  (list 'error "FFI-RANGE-001: integer out of range for foreign type (CWE-190)" arg (list 'quote ty))))))))
 
-(define (%df-norm-type ty)
-  ;; Normalize source-read type symbols by string name to avoid static DJB2
-  ;; hash collisions (e.g. "u8" vs "sz" in proteus-cc's symtab).
-  (if (not (symbol? ty))
-      ty
-      (let ((s (symbol->string ty)))
-        (cond
-          ((string=? s "void") 'void)
-          ((string=? s "bool") 'bool)
-          ((string=? s "i8") 'i8)
-          ((string=? s "u8") 'u8)
-          ((string=? s "i16") 'i16)
-          ((string=? s "u16") 'u16)
-          ((string=? s "i32") 'i32)
-          ((string=? s "u32") 'u32)
-          ((string=? s "i64") 'i64)
-          ((string=? s "u64") 'u64)
-          ((string=? s "int") 'int)
-          ((string=? s "fixnum") 'fixnum)
-          ((string=? s "f32") 'f32)
-          ((string=? s "f64") 'f64)
-          ((string=? s "float") 'float)
-          ((string=? s "double") 'double)
-          ((string=? s "cstr") 'cstr)
-          ((string=? s "string") 'string)
-          ((string=? s "bv-slice") 'bv-slice)
-          ((string=? s "bytevector") 'bytevector)
-          ((string=? s "ptr") 'ptr)
-          (else ty)))))
-
 (define (%df-type-supported? ty)
-  (let ((nty (%df-norm-type ty)))
-    (cond
-      ((memq nty '(void bool i8 u8 i16 u16 i32 u32 i64 u64 int fixnum f32 f64 float double cstr string bv-slice bytevector ptr)) #t)
-      ((and (pair? nty) (eq? (car nty) 'ptr) (pair? (cdr nty)) (symbol? (cadr nty))) #t)
-      ((and (pair? nty) (eq? (car nty) 'struct) (pair? (cdr nty)) (integer? (cadr nty)) (> (cadr nty) 0)) #t)
-      (else #f))))
+  (cond
+    ((memq ty '(void bool i8 u8 i16 u16 i32 u32 i64 u64 int fixnum f32 f64 float double cstr string bv-slice bytevector ptr)) #t)
+    ((and (pair? ty) (eq? (car ty) 'ptr) (pair? (cdr ty)) (symbol? (cadr ty))) #t)
+    ((and (pair? ty) (eq? (car ty) 'struct) (pair? (cdr ty)) (integer? (cadr ty)) (> (cadr ty) 0)) #t)
+    (else #f)))
 
 (define (%df-ffi-arg-type ty)
   (cond
@@ -581,7 +550,7 @@
   (let* ((sig (cadr form))
          (fn-name (car sig))
          (raw-params (cdr sig))
-         (ret-ty (%df-norm-type (cadddr form)))
+         (ret-ty (cadddr form))
          (clauses (cddddr form))
          (sym-box (cons #f '()))
          (abi-box (cons 'sysv-abi '()))
@@ -593,7 +562,7 @@
            (map (lambda (p)
                   (if (or (not (pair? p)) (not (symbol? (car p))) (not (pair? (cdr p))))
                       (error "FFI-001: Invalid define-foreign parameter spec (CWE-20)" p))
-                  (let ((pty (%df-norm-type (cadr p))))
+                  (let ((pty (cadr p)))
                     (if (not (%df-type-supported? pty))
                         (error "FFI-001: Invalid define-foreign parameter spec (CWE-20)" p))
                     (list (car p) pty)))

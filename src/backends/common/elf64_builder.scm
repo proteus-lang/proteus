@@ -1568,6 +1568,63 @@
         (hi (elf64-get-s32-le bv (+ off 4))))
     (+ lo (* hi 4294967296))))
 
+(define (elf64-read-cstr-bounded bv off max-len)
+  (let* ((bv-len (bytevector-length bv))
+         (limit (let ((end (+ off max-len)))
+                  (if (< end bv-len) end bv-len))))
+    (let loop ((i off) (chars '()))
+      (if (>= i limit)
+          (list->string (reverse chars))
+          (let ((b (bytevector-u8-ref bv i)))
+            (if (= b 0)
+                (list->string (reverse chars))
+                (loop (+ i 1) (cons (integer->char b) chars))))))))
+
+(define (%elf64-symtab-find-id id entries)
+  (let loop ((es entries))
+    (if (null? es)
+        #f
+        (if (= (car (car es)) id)
+            (cdr (car es))
+            (loop (cdr es))))))
+
+;; Layer 2 cross-TU ELF64 linker static symbol hash collision gate (Issue #1302).
+;; Fail-Closed on duplicate proteus_symtab_sec IDs mapping to distinct C strings.
+(define (elf64-verify-symtab-collisions! seg1-bv base-vaddr seg1-filesz
+                                         seg2-bv seg2-base-vaddr seg2-filesz
+                                         symtab-start-off symtab-cur)
+  (let ((count (quotient symtab-cur 16))
+        (buckets (make-vector 4096 '()))
+        (seg1-end (+ base-vaddr seg1-filesz))
+        (seg2-end (+ seg2-base-vaddr seg2-filesz)))
+    (let loop ((i 0))
+      (if (< i count)
+          (let* ((off (+ symtab-start-off (* i 16)))
+                 (id (elf64-get-u64-le seg2-bv off))
+                 (cstr-va (elf64-get-u64-le seg2-bv (+ off 8)))
+                 (cur-str
+                  (cond
+                    ((and (>= cstr-va base-vaddr) (< cstr-va seg1-end))
+                     (elf64-read-cstr-bounded seg1-bv (- cstr-va base-vaddr) 65536))
+                    ((and (>= cstr-va seg2-base-vaddr) (< cstr-va seg2-end))
+                     (elf64-read-cstr-bounded seg2-bv (- cstr-va seg2-base-vaddr) 65536))
+                    (else #f))))
+            (if (and cur-str (> (string-length cur-str) 0))
+                (let* ((h (quotient id 256))
+                       (pos-h (if (< h 0) (- 0 h) h))
+                       (bi (modulo pos-h 4096))
+                       (bkt (vector-ref buckets bi))
+                       (prev (%elf64-symtab-find-id id bkt)))
+                  (if prev
+                      (if (not (string=? prev cur-str))
+                          (elf64-linker-error!
+                           "SYMTAB-COLLISION-001"
+                           (string-append "Static symbol hash collision in proteus_symtab_sec: id="
+                                          (number->string id) " '" prev "' vs '" cur-str "'")
+                           cur-str))
+                      (vector-set! buckets bi (cons (cons id cur-str) bkt)))))
+            (loop (+ i 1)))))))
+
 (define (elf64-read-string-from-strtab bv off)
   (let ((len (bytevector-length bv)))
     (let loop ((i off) (chars '()))
@@ -3404,6 +3461,12 @@
                                             path)))))
                                   (apply-r (cdr rs)))))
                           (apply-o (+ oi 1)))))
+
+                  ;; Layer 2 static symbol hash collision audit across all linked objects (Issue #1302)
+                  (if (> symtab-cur 0)
+                      (elf64-verify-symtab-collisions! seg1-bv base-vaddr seg1-filesz
+                                                       seg2-bv seg2-base-vaddr seg2-filesz
+                                                       symtab-start-off symtab-cur))
 
                   ;; Resolve entry point symbol
                   (let* ((entry-name (if entry-sym entry-sym "_start"))

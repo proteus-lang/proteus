@@ -276,12 +276,12 @@ WASM_CODEGEN_PREVIEW_SRCS = $(PROTEUS_KERNEL_LIBS) \
                             build/wasm_stdlib_macros.scm \
                             src/core/stdlib_shaker.scm \
                             src/driver/wasm_codegen_preview_stubs.scm \
-                            $(WASM_COMPILER_BASE_SRCS) \
+                            $(filter-out src/core/sbi.scm src/workbench/nan_boxing.scm src/workbench/value_tagging.scm,$(WASM_COMPILER_BASE_SRCS)) \
                             $(WASM_COMPILER_FRONTEND_SRCS) \
                             $(WASM_COMPILER_LIR_SRCS) \
                             src/backends/common/export_abi.scm \
                             $(BACKEND_X86_CODEGEN_PASSES) \
-                            $(BACKEND_AARCH64_PASSES) \
+                            $(filter-out src/backends/aarch64/153_backend_aarch64_peephole.scm,$(BACKEND_AARCH64_PASSES)) \
                             $(BACKEND_C_PASSES) \
                             $(BACKEND_SCHEME_PASSES) \
                             src/driver/wasm_codegen_preview_main.scm

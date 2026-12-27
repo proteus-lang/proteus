@@ -379,14 +379,16 @@
             (cdr entry)
             (%string-find-symbol str (cdr entries))))))
 
+;; Canonical 47-bit prime polynomial symbol hash (Issue #1302).
+;; Must match src/core/helpers.scm symbol-hash-str bit-for-bit.
 (define (%symbol-hash-str str)
   (let ((len (string-length str)))
-    (let loop ((i 0) (h 5381))
+    (let loop ((i 0) (h 2166136261))
       (if (= i len)
-          (modulo h 16777213)
+          (modulo (+ (* h 10007) (+ len 1)) 140737488355213)
           (let ((c (char->integer (string-ref str i))))
             (loop (+ i 1)
-                  (modulo (+ (* h 33) c) 16777213)))))))
+                  (modulo (+ (* h 10007) (+ c 1)) 140737488355213)))))))
 
 (define (%sym-id-taken? sym entries)
   (if (or (null? entries) (not (pair? entries)))
@@ -419,7 +421,8 @@
   (if (not (car *static-symtab-seeded?*))
       (begin
         (set-car! *static-symtab-seeded?* #t)
-        (let ((bp (%get-symtab-bounds)))
+        (let ((bp (%get-symtab-bounds))
+              (seed-mismatch? (not (= (symbol->integer 'quote) (%symbol-hash-str "quote")))))
           (if (not (= bp 0))
               (let ((base (%raw-load bp 0))
                     (cnt (%to-fixnum (%raw-load bp 8))))
@@ -436,7 +439,23 @@
                                        (sbucket (vector-ref *static-sym-buckets* sb-idx)))
                                   (if (not (%static-sym-find-idx sym sbucket))
                                       (vector-set! *static-sym-buckets* sb-idx
-                                                   (cons (cons sym idx) sbucket)))))
+                                                   (cons (cons sym idx) sbucket)))
+                                  ;; Bootstrap Stage-1 transition only: when compiled by a legacy
+                                  ;; 24-bit seed compiler, also index static C strings under the
+                                  ;; new 47-bit hash so string->symbol resolves quoted symbols.
+                                  (if seed-mismatch?
+                                      (let* ((s (%symtab-cstr->string cstr))
+                                             (str-h (%symbol-hash-str s))
+                                             (pos-str-h (if (< str-h 0) (- 0 str-h) str-h))
+                                             (str-b-idx (bitwise-and pos-str-h 16383))
+                                             (str-bucket (vector-ref *symbol-str-buckets* str-b-idx))
+                                             (sym-bucket (vector-ref *symbol-sym-buckets* sb-idx)))
+                                        (if (not (%sym-id-taken? sym sym-bucket))
+                                            (vector-set! *symbol-sym-buckets* sb-idx
+                                                         (cons (cons s sym) sym-bucket)))
+                                        (if (not (%string-find-symbol s str-bucket))
+                                            (vector-set! *symbol-str-buckets* str-b-idx
+                                                         (cons (cons s sym) str-bucket)))))))
                             (sloop (+ idx 1)))))))))
         (let kloop ((ks *known-runtime-symbols*))
           (if (pair? ks)
@@ -489,11 +508,11 @@
                  (sym-b-idx (bitwise-and pos-cand 16383))
                  (sym-bucket (vector-ref *symbol-sym-buckets* sym-b-idx)))
             (if (%sym-id-taken? candidate sym-bucket)
-                (loop (modulo (+ (* cand-h 33) 1) 16777213))
+                (loop (modulo (+ (* cand-h 10007) 1) 140737488355213))
                 (let ((static-cstr (%static-sym-lookup-cstr candidate)))
                   (if (and (not (= static-cstr 0))
                            (not (%symtab-cstr-eq-str? static-cstr str)))
-                      (loop (modulo (+ (* cand-h 33) 1) 16777213))
+                      (loop (modulo (+ (* cand-h 10007) 1) 140737488355213))
                       (let ((entry (cons str candidate))
                             (c-idx (bitwise-and pos-cand 4095)))
                         (vector-set! *symbol-str-buckets* b-idx (cons entry bucket))

@@ -70,6 +70,9 @@ jobs:
           test "$(./bin/proteus-cng -p -e '(+ 20 22)')" = "42"
           test "$(./bin/proteus-vm -p -e '(+ 20 22)')" = "42"
 
+      - name: Symbol Hash Collision & Static Symtab Audit Gate (#1302)
+        run: make verify_symtab_collisions test_symbol_hash_collision
+
       - name: Extended SRFI 21 Suites (6 Interpreter Modes + AOT ELF)
         run: make -j4 test_srfi_extended
 

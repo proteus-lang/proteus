@@ -1047,6 +1047,15 @@ test_dual_mode_sld: build/compiler_passes.scm bin/proteus-boot bin/proteus-cc bi
 	@$(RUN_SCHEME) build/test_dual_mode_sld_runner.scm
 	@PROTEUS_CC="./bin/proteus-cc" PROTEUS_AOT="./bin/proteus-boot" PROTEUS_VM="./bin/proteus-vm" PROTEUS_CNG="./bin/proteus-cng" bash tests/backend/test_dual_mode_sld.sh
 
+verify_symtab_collisions:
+	@$(PYTHON) scripts/verify_symtab_collisions.py --self-test --allow-missing bin/proteus bin/proteus-cc bin/proteus-vm bin/proteus-cng
+
+test_symbol_hash_collision: build/compiler_passes.scm bin/proteus-boot bin/proteus-vm bin/proteus-cng bin/proteus-cc tests/compiler/test_symbol_hash_collision.scm tests/compiler/test_symbol_hash_collision.sh | $(LINT_SEXPR_DEP)
+	@$(LINT_SEXPR_CMD) tests/compiler/test_symbol_hash_collision.scm
+	cat build/compiler_passes.scm tests/compiler/test_symbol_hash_collision.scm > build/test_symbol_hash_collision_runner.scm
+	@$(RUN_SCHEME) build/test_symbol_hash_collision_runner.scm
+	@PROTEUS_AOT="./bin/proteus-boot" PROTEUS_VM="./bin/proteus-vm" PROTEUS_CNG="./bin/proteus-cng" PROTEUS_CC="./bin/proteus-cc" PROTEUS_FULL="./bin/proteus" bash tests/compiler/test_symbol_hash_collision.sh
+
 test_aarch64_b3: build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,$(BACKEND_AARCH64_PASSES) src/backends/aarch64/154a_aarch64_assembler.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm)
