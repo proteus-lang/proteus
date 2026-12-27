@@ -138,6 +138,7 @@
        (x86-lines (boc-capture-lines (lambda () (emit-x86-asm-program x86-asm 'c-tu))))
        (arm-lines (boc-capture-lines (lambda () (emit-aarch64 smoke-prog 'c-tu))))
        (c-lines (boc-capture-lines (lambda () (emit-c smoke-prog 'c-tu))))
+       (scm-lines (boc-capture-lines (lambda () (emit-scheme smoke-prog 'c-tu))))
        (wasm-bv (build-wasm32-module-bv smoke-prog 'none)))
   (boc-assert "2.1 x86-64 emits non-empty assembly with boc_arith_helper"
               (and (pair? x86-lines) (boc-lines-contain? x86-lines "boc_arith_helper:")))
@@ -151,7 +152,9 @@
                    (= (bytevector-u8-ref wasm-bv 0) 0)
                    (= (bytevector-u8-ref wasm-bv 1) 97)
                    (= (bytevector-u8-ref wasm-bv 2) 115)
-                   (= (bytevector-u8-ref wasm-bv 3) 109))))
+                   (= (bytevector-u8-ref wasm-bv 3) 109)))
+  (boc-assert "2.5 Scheme backend emits non-empty R7RS source with fn_boc_arith_helper"
+              (and (pair? scm-lines) (boc-lines-contain? scm-lines "fn_boc_arith_helper"))))
 
 (display "\n=======================================================\n")
 (display " Backend Opcode Conformance Summary: ")

@@ -29,6 +29,7 @@ BACKENDS: Dict[str, str] = {
     "c": "src/backends/c/*.scm",
     "wasm": "src/backends/wasm/*.scm",
     "aarch64": "src/backends/aarch64/*.scm",
+    "scheme": "src/backends/scheme/*.scm",
 }
 
 DEFERRED_ALLOWLIST: Dict[str, Dict[str, str]] = {
@@ -79,6 +80,17 @@ DEFERRED_ALLOWLIST: Dict[str, Dict[str, str]] = {
         "%nop": "legacy-pseudo: no-op pseudo instruction",
         "%tail-call-closure": "lowered-upstream: lowered before AArch64 emission",
         "%loc": "dwarf-meta: DWARF line metadata deferred on AArch64",
+    },
+    "scheme": {
+        "%managed-alloc": "pass131-managed (#835): lowered before backend",
+        "%managed-alloc-stack": "pass131-managed (#835): lowered before backend",
+        "%managed-box": "pass131-managed (#835): lowered before backend",
+        "%managed-safepoint-poll": "pass131-managed (#835): lowered before backend",
+        "%managed-unbox": "pass131-managed (#835): lowered before backend",
+        "%managed-write-barrier": "pass131-managed (#835): lowered before backend",
+        "%nop": "legacy-pseudo: no-op pseudo instruction",
+        "%tail-call-closure": "lowered-upstream: lowered before Scheme emission",
+        "%loc": "dwarf-meta: DWARF line metadata ignored by R7RS Scheme backend",
     },
 }
 
@@ -177,7 +189,7 @@ def run_conformance() -> int:
         for e in all_errors:
             print(f"  - {e}", file=sys.stderr)
         return 1
-    print("[PASS] All 4 backends satisfy the Fail-Closed LIR opcode ratchet.")
+    print("[PASS] All 5 backends satisfy the Fail-Closed LIR opcode ratchet.")
     return 0
 
 

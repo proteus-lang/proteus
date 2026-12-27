@@ -322,6 +322,44 @@
                    (= (bytevector-u8-ref wasm-bv 2) 115)
                    (= (bytevector-u8-ref wasm-bv 3) 109))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 6: R7RS Scheme Backend on Mixed TU (Issue #1285)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 6: Scheme Backend Mixed TU Dispatch ---\n")
+
+(let* ((saved-scm-c-tu (car *scheme-backend-c-tu*))
+       (saved-scm-fns (car *scheme-backend-fn-syms*))
+       (scm-caller (lir-make-function
+                    'scm_call_c99 '() 16
+                    '((%str-ref %ret .L_pgd_s0)
+                      (%mov %arg0 38)
+                      (%direct-call c99_add_pgd 0)
+                      (%return %ret))
+                    '((lang scheme))))
+       (c99-callee (lir-make-function
+                    'c99_add_pgd '(x) 16
+                    '((%mov %ret %arg0)
+                      (%raw-add %ret 4)
+                      (%return %ret))
+                    '((lang c99) (abi sysv-abi))))
+       (mixed-scm (lir-make-program
+                   '((.L_pgd_s0 "poly"))
+                   '((bytes g_pgd_val 8 7 0 0 0 0 0 0 0))
+                   '()
+                   (list scm-caller c99-callee)
+                   '(%lir-main (frame-size 16) (body (%direct-call scm_call_c99 0) (%return %ret)))))
+       (scm-lines (pgd-capture-lines (lambda () (emit-scheme mixed-scm 'gc)))))
+  (pgd-assert "6.1 Scheme backend emits both fn_scm_call_c99 and fn_c99_add_pgd"
+              (and (pgd-lines-contain? scm-lines "fn_scm_call_c99")
+                   (pgd-lines-contain? scm-lines "fn_c99_add_pgd")))
+  (pgd-assert "6.2 Scheme backend emits unified string (+ s_... 3) and data d_g_pgd_val"
+              (and (pgd-lines-contain? scm-lines "(+ s__x2e_L_pgd_s0 3)")
+                   (pgd-lines-contain? scm-lines "d_g_pgd_val")))
+  (pgd-assert "6.3 *scheme-backend-c-tu* restored after emit-scheme"
+              (eq? (car *scheme-backend-c-tu*) saved-scm-c-tu))
+  (pgd-assert "6.4 *scheme-backend-fn-syms* restored after emit-scheme"
+              (equal? (car *scheme-backend-fn-syms*) saved-scm-fns)))
+
 (display "\n=======================================================\n")
 (display " Polyglot Per-Function Dispatch Summary: ")
 (display (car *pgd-passed*))

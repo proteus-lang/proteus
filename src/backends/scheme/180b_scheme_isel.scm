@@ -1,7 +1,7 @@
 ;;; =======================================================================
 ;;; Proteus Compiler Pass 7c: R7RS-small Scheme Backend Instruction Selection
 ;;; Path: src/backends/scheme/180b_scheme_isel.scm
-;;; Conforms to DSN-33-13 §5.6 & Issue #1284 (Scheme Backend Phase S0)
+;;; Conforms to DSN-33-13 §5.6 & Issue #1285 (Scheme Backend Phase S1)
 ;;;
 ;;; Self-hosting constraints:
 ;;;   - Fixed-arity definitions only (no variadic define)
@@ -11,7 +11,7 @@
 ;;; =======================================================================
 
 ;; -----------------------------------------------------------------------
-;; 1. Unified Register Slot Mapping (SSOT matching lir_parallel_move.scm)
+;; 1. Unified Register Slot Mapping: GPR (regs) / FPR (fregs) / Local vregs
 ;; -----------------------------------------------------------------------
 
 (define (scheme-phys-reg-slot r)
@@ -34,28 +34,58 @@
     ((%r15 r15 %tmp3 %r15d r15d %r15b r15b) 15)
     (else #f)))
 
-(define (scheme-unwrap-reg r)
-  (if (and (pair? r) (eq? (car r) '%reg) (pair? (cdr r)))
-      (if (pair? (cddr r)) (caddr r) (cadr r))
-      r))
+(define (scheme-phys-fpr-slot r)
+  (case r
+    ((%xmm0 xmm0 %f0) 0)
+    ((%xmm1 xmm1 %f1) 1)
+    ((%xmm2 xmm2 %f2) 2)
+    ((%xmm3 xmm3 %f3) 3)
+    ((%xmm4 xmm4 %f4) 4)
+    ((%xmm5 xmm5 %f5) 5)
+    ((%xmm6 xmm6 %f6) 6)
+    ((%xmm7 xmm7 %f7) 7)
+    ((%xmm8 xmm8 %f8) 8)
+    ((%xmm9 xmm9 %f9) 9)
+    ((%xmm10 xmm10 %f10) 10)
+    ((%xmm11 xmm11 %f11) 11)
+    ((%xmm12 xmm12 %f12) 12)
+    ((%xmm13 xmm13 %f13) 13)
+    ((%xmm14 xmm14 %f14) 14)
+    ((%xmm15 xmm15 %f15) 15)
+    (else #f)))
 
-(define (scheme-reg-slot r vreg-map)
-  (let* ((u (scheme-unwrap-reg r))
-         (p (if (symbol? u) (scheme-phys-reg-slot u) #f)))
+(define (scheme-unwrap-reg r)
+  (cond
+    ((and (pair? r) (eq? (car r) '%reg) (pair? (cdr r)))
+     (if (pair? (cddr r)) (caddr r) (cadr r)))
+    ((and (pair? r) (eq? (car r) '%freg) (pair? (cdr r)))
+     (cadr r))
+    (else r)))
+
+;; Returns (vec-name . index) where vec-name is "regs", "fregs", or "vregs"
+(define (scheme-reg-loc r vreg-map)
+  (let* ((freg-tag? (and (pair? r) (eq? (car r) '%freg)))
+         (u (scheme-unwrap-reg r))
+         (gp (if (and (not freg-tag?) (symbol? u)) (scheme-phys-reg-slot u) #f))
+         (fp (if (symbol? u) (scheme-phys-fpr-slot u) #f)))
     (cond
-      (p p)
+      (gp (cons "regs" gp))
+      (fp (cons "fregs" fp))
       ((and (symbol? u) (assq u (car vreg-map)))
-       (cdr (assq u (car vreg-map))))
+       (cons "vregs" (cdr (assq u (car vreg-map)))))
       ((symbol? u)
        (let ((next (cdr vreg-map)))
          (set-car! vreg-map (cons (cons u next) (car vreg-map)))
          (set-cdr! vreg-map (+ next 1))
-         next))
+         (cons "vregs" next)))
       (else
        (error "Invalid register in Scheme backend:" r)))))
 
+(define (scheme-reg-slot r vreg-map)
+  (cdr (scheme-reg-loc r vreg-map)))
+
 (define (scheme-vreg-map-make)
-  (cons '() 16))
+  (cons '() 0))
 
 ;; -----------------------------------------------------------------------
 ;; 2. Operand Read / Write Expressions
@@ -72,12 +102,12 @@
     (else (scheme-reg-read off vreg-map))))
 
 (define (scheme-reg-read r vreg-map)
-  (let ((idx (scheme-reg-slot r vreg-map)))
-    (string-append "(vector-ref regs " (number->string idx) ")")))
+  (let ((loc (scheme-reg-loc r vreg-map)))
+    (string-append "(vector-ref " (car loc) " " (number->string (cdr loc)) ")")))
 
 (define (scheme-reg-write r val-expr vreg-map)
-  (let ((idx (scheme-reg-slot r vreg-map)))
-    (string-append "(vector-set! regs " (number->string idx) " (scm-u64 " val-expr "))")))
+  (let ((loc (scheme-reg-loc r vreg-map)))
+    (string-append "(vector-set! " (car loc) " " (number->string (cdr loc)) " (scm-u64 " val-expr "))")))
 
 (define (scheme-addr-expr base off vreg-map)
   (string-append "(+ " (scheme-reg-read base vreg-map) " " (scheme-offset-expr off vreg-map) ")"))
@@ -88,12 +118,14 @@
      (if (< opnd 0)
          (string-append "(scm-u64 " (number->string opnd) ")")
          (number->string opnd)))
+    ((number? opnd)
+     (string-append "(scm-f64->u64 " (number->string opnd) ")"))
     ((symbol? opnd)
      (scheme-reg-read opnd vreg-map))
     ((pair? opnd)
      (let ((tag (car opnd)))
        (cond
-         ((eq? tag '%reg) (scheme-reg-read opnd vreg-map))
+         ((or (eq? tag '%reg) (eq? tag '%freg)) (scheme-reg-read opnd vreg-map))
          ((eq? tag '%stack)
           (string-append "(scm-load-u64 " (scheme-addr-expr '%sp (cadr opnd) vreg-map) ")"))
          ((eq? tag '%mem)
@@ -110,7 +142,7 @@
     ((pair? dst)
      (let ((tag (car dst)))
        (cond
-         ((eq? tag '%reg) (scheme-reg-write dst val-expr vreg-map))
+         ((or (eq? tag '%reg) (eq? tag '%freg)) (scheme-reg-write dst val-expr vreg-map))
          ((eq? tag '%stack)
           (string-append "(scm-store-u64! " (scheme-addr-expr '%sp (cadr dst) vreg-map) " " val-expr ")"))
          ((eq? tag '%mem)
@@ -121,7 +153,7 @@
      (error "Invalid destination operand in Scheme backend:" dst))))
 
 (define (scheme-param-location i p)
-  (if (and (pair? p) (memq (car p) '(%stack %mem %reg)))
+  (if (and (pair? p) (memq (car p) '(%stack %mem %reg %freg)))
       p
       (if (symbol? p) p (cons '%stack (list 0)))))
 
@@ -143,7 +175,7 @@
                         acc)))))))
 
 ;; -----------------------------------------------------------------------
-;; 3. Basic-Block Partitioning & Implicit Continuation Splitting
+;; 3. Basic-Block Partitioning & Mid-Block Continuation Splitting
 ;; -----------------------------------------------------------------------
 
 (define (scheme-next-cont-label!)
@@ -187,9 +219,7 @@
                      (loop (cdr xs) #f '() (append (reverse inner) next-blocks))))))
             (else
              (loop (cdr xs)
-                   (if cur-lbl
-                       cur-lbl
-                       (scheme-next-cont-label!))
+                   (if cur-lbl cur-lbl (scheme-next-cont-label!))
                    (cons inst cur-insts) blocks)))))))
 
 (define (scheme-flatten-subblock lbl body)
@@ -232,7 +262,7 @@
               ((null? is)
                (loop (cdr bs) (append (cons (cons cur-lbl (reverse cur)) out) acc)))
               ((and (pair? (car is))
-                    (memq (caar is) '(%jump-cond %jump-if-false %jump-if-zero))
+                    (memq (caar is) '(%jump-cond %jump-if-false %jump-if-zero %push-handler %capture-cc))
                     (pair? (cdr is)))
                (let ((cont-lbl (scheme-next-cont-label!)))
                  (split (cdr is) cont-lbl '()
@@ -241,7 +271,7 @@
                (split (cdr is) cur-lbl (cons (car is) cur) out))))))))
 
 ;; -----------------------------------------------------------------------
-;; 4. Code Resolution Helpers
+;; 4. Code Resolution & Atomic / libc Helpers
 ;; -----------------------------------------------------------------------
 
 (define (scheme-fn-id sym)
@@ -249,27 +279,138 @@
     (if hit (cdr hit) 0)))
 
 (define (scheme-fn-call-target-expr sym)
-  (string-append "(" (scheme-sanitize-ident "fn_" sym) " regs flags)"))
+  (string-append "(" (scheme-sanitize-ident "fn_" sym) " regs fregs flags)"))
 
-(define (scheme-c-call-expr func-name)
-  (cond
-    ((or (string=? func-name "putchar") (string=? func-name "proteus_write_char"))
-     (if (string=? func-name "putchar")
-         "(vector-set! regs 0 (scm-c-putchar (vector-ref regs 5)))"
-         "(vector-set! regs 0 (scm-proteus-write-char (vector-ref regs 5)))"))
-    ((string=? func-name "puts")
-     "(vector-set! regs 0 (scm-c-puts (vector-ref regs 5)))")
-    ((string=? func-name "proteus_write_string")
-     "(vector-set! regs 0 (scm-proteus-write-string (vector-ref regs 5)))")
-    ((string=? func-name "proteus_flush")
-     "(vector-set! regs 0 63)")
-    ((string=? func-name "exit")
-     "(scm-c-exit (vector-ref regs 5))")
-    ((memq (string->symbol func-name) (car *scheme-backend-fn-syms*))
-     (scheme-fn-call-target-expr (string->symbol func-name)))
-    (else
-     (string-append "(scm-unimpl-foreign! \""
-                    (scheme-escape-string func-name) "\")"))))
+(define (scheme-mty-load-fn mty)
+  (case mty
+    ((u8 i8) "scm-load-u8")
+    ((u16 i16) "scm-load-u16")
+    ((u32 i32) "scm-load-u32")
+    (else "scm-load-u64")))
+
+(define (scheme-mty-store-fn mty)
+  (case mty
+    ((u8 i8) "scm-store-u8!")
+    ((u16 i16) "scm-store-u16!")
+    ((u32 i32) "scm-store-u32!")
+    (else "scm-store-u64!")))
+
+(define (scheme-mty-norm-fn mty)
+  (case mty
+    ((u8 i8) "scm-u8")
+    ((u16 i16) "scm-u16")
+    ((u32 i32) "scm-u32")
+    (else "scm-u64")))
+
+(define (scheme-c-call-expr func-name fshift)
+  (let ((rsp-out (string-append "(scm-sub (vector-ref regs 7) " (number->string fshift) ")"))
+        (fsym (string->symbol func-name)))
+    (cond
+      ((memq fsym '(__proteus_setjmp setjmp _setjmp sigsetjmp __sigsetjmp))
+       "(vector-set! regs 0 (call/cc (lambda (_k) (scm-c-setjmp! regs fregs _k))))")
+      ((memq fsym '(__proteus_longjmp longjmp _longjmp siglongjmp))
+       "(scm-c-longjmp! regs)")
+      ((string=? func-name "__proteus_san_trap")
+       "(scm-c-san-trap! regs)")
+      ((string=? func-name "putchar")
+       "(vector-set! regs 0 (scm-c-putchar (vector-ref regs 5)))")
+      ((string=? func-name "puts")
+       "(vector-set! regs 0 (scm-c-puts (vector-ref regs 5)))")
+      ((string=? func-name "proteus_write_char")
+       "(vector-set! regs 0 (scm-proteus-write-char (vector-ref regs 5)))")
+      ((string=? func-name "proteus_write_string")
+       "(vector-set! regs 0 (scm-proteus-write-string (vector-ref regs 5)))")
+      ((string=? func-name "proteus_flush")
+       "(vector-set! regs 0 63)")
+      ((string=? func-name "exit")
+       "(scm-c-exit (vector-ref regs 5))")
+      ((string=? func-name "abort")
+       "(scm-trap! \"C abort() called\")")
+      ((or (string=? func-name "__errno_location") (string=? func-name "__errno"))
+       "(vector-set! regs 0 *scm-errno-addr*)")
+      ((string=? func-name "malloc")
+       "(vector-set! regs 0 (scm-c-malloc regs))")
+      ((string=? func-name "calloc")
+       "(vector-set! regs 0 (scm-c-calloc regs))")
+      ((string=? func-name "realloc")
+       "(vector-set! regs 0 (scm-c-realloc regs))")
+      ((string=? func-name "free")
+       "(vector-set! regs 0 (scm-c-free regs))")
+      ((or (string=? func-name "memcpy") (string=? func-name "memmove"))
+       "(vector-set! regs 0 (scm-c-memcpy (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3)))")
+      ((string=? func-name "memset")
+       "(vector-set! regs 0 (scm-c-memset (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3)))")
+      ((string=? func-name "memcmp")
+       "(vector-set! regs 0 (scm-c-memcmp (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3)))")
+      ((string=? func-name "memchr")
+       "(vector-set! regs 0 (scm-c-memchr (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3)))")
+      ((string=? func-name "strlen")
+       "(vector-set! regs 0 (scm-c-strlen (vector-ref regs 5)))")
+      ((string=? func-name "strcpy")
+       "(vector-set! regs 0 (scm-c-strcpy (vector-ref regs 5) (vector-ref regs 4)))")
+      ((string=? func-name "strncpy")
+       "(vector-set! regs 0 (scm-c-strncpy (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3)))")
+      ((string=? func-name "strcat")
+       "(vector-set! regs 0 (scm-c-strcat (vector-ref regs 5) (vector-ref regs 4)))")
+      ((string=? func-name "strcmp")
+       "(vector-set! regs 0 (scm-c-strcmp (vector-ref regs 5) (vector-ref regs 4)))")
+      ((string=? func-name "strncmp")
+       "(vector-set! regs 0 (scm-c-strncmp (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3)))")
+      ((string=? func-name "strchr")
+       "(vector-set! regs 0 (scm-c-strchr (vector-ref regs 5) (vector-ref regs 4)))")
+      ((string=? func-name "strrchr")
+       "(vector-set! regs 0 (scm-c-strrchr (vector-ref regs 5) (vector-ref regs 4)))")
+      ((string=? func-name "strstr")
+       "(vector-set! regs 0 (scm-c-strstr (vector-ref regs 5) (vector-ref regs 4)))")
+      ((string=? func-name "strspn")
+       "(vector-set! regs 0 (scm-c-strspn (vector-ref regs 5) (vector-ref regs 4) #t))")
+      ((string=? func-name "strcspn")
+       "(vector-set! regs 0 (scm-c-strspn (vector-ref regs 5) (vector-ref regs 4) #f))")
+      ((string=? func-name "strpbrk")
+       "(vector-set! regs 0 (scm-c-strpbrk (vector-ref regs 5) (vector-ref regs 4)))")
+      ((string=? func-name "atoi")
+       "(vector-set! regs 0 (scm-c-strtol (vector-ref regs 5) 0 10 #t #f))")
+      ((string=? func-name "atol")
+       "(vector-set! regs 0 (scm-c-strtol (vector-ref regs 5) 0 10 #t #t))")
+      ((or (string=? func-name "strtol") (string=? func-name "strtoll"))
+       "(vector-set! regs 0 (scm-c-strtol (vector-ref regs 5) (vector-ref regs 4) (scm-s32 (vector-ref regs 3)) #t #t))")
+      ((or (string=? func-name "strtoul") (string=? func-name "strtoull"))
+       "(vector-set! regs 0 (scm-c-strtol (vector-ref regs 5) (vector-ref regs 4) (scm-s32 (vector-ref regs 3)) #f #t))")
+      ((string=? func-name "abs")
+       "(let ((_v (scm-s32 (vector-ref regs 5)))) (vector-set! regs 0 (scm-u64 (scm-s32 (if (< _v 0) (- 0 _v) _v)))))")
+      ((or (string=? func-name "labs") (string=? func-name "llabs"))
+       "(let ((_v (scm-s64 (vector-ref regs 5)))) (vector-set! regs 0 (scm-u64 (if (< _v 0) (- 0 _v) _v))))")
+      ((string=? func-name "printf")
+       (string-append "(vector-set! regs 0 (scm-c-printf regs fregs " rsp-out "))"))
+      ((string=? func-name "snprintf")
+       (string-append "(vector-set! regs 0 (scm-c-snprintf regs fregs " rsp-out "))"))
+      ((string=? func-name "sprintf")
+       (string-append "(vector-set! regs 0 (scm-c-sprintf regs fregs " rsp-out "))"))
+      ((string=? func-name "vsnprintf")
+       "(vector-set! regs 0 (scm-c-vsnprintf regs fregs))")
+      ((string=? func-name "vsprintf")
+       "(vector-set! regs 0 (scm-c-vsprintf regs fregs))")
+      ((string=? func-name "qsort")
+       "(vector-set! regs 0 (scm-c-qsort! regs fregs flags))")
+      ((string=? func-name "bsearch")
+       "(vector-set! regs 0 (scm-c-bsearch regs fregs flags))")
+      ((string=? func-name "fabs") "(scm-libm-fabs fregs)")
+      ((string=? func-name "sqrt") "(scm-libm-sqrt fregs)")
+      ((string=? func-name "floor") "(scm-libm-floor fregs)")
+      ((string=? func-name "ceil") "(scm-libm-ceil fregs)")
+      ((string=? func-name "sin") "(scm-libm-sin fregs)")
+      ((string=? func-name "cos") "(scm-libm-cos fregs)")
+      ((string=? func-name "tan") "(scm-libm-tan fregs)")
+      ((string=? func-name "exp") "(scm-libm-exp fregs)")
+      ((string=? func-name "log") "(scm-libm-log fregs)")
+      ((memq fsym (car *scheme-backend-fn-syms*))
+       (scheme-fn-call-target-expr fsym))
+      ((memq fsym (car *scheme-backend-weak-fns*))
+       (string-append "(scm-trap! \"Call to unresolved weak function: "
+                      (scheme-escape-string func-name) "\")"))
+      (else
+       (string-append "(scm-unimpl-foreign! \""
+                      (scheme-escape-string func-name) "\")")))))
 
 (define (scheme-wrap-begin exprs)
   (cond
@@ -285,6 +426,23 @@
   (let* ((pcopy (if (pair? args) (scheme-parallel-copy-exprs target-lbl args vreg-map) '()))
          (call-expr (string-append "(" (scheme-sanitize-ident "bb_" target-lbl) ")")))
     (scheme-wrap-begin (append pcopy (list call-expr)))))
+
+(define (scheme-resolve-sym-addr var)
+  (cond
+    ((memq var (car *scheme-backend-data-syms*))
+     (scheme-sanitize-ident "d_" var))
+    ((memq var (car *scheme-backend-fn-syms*))
+     (number->string (scheme-fn-id var)))
+    ((assq var (car *scheme-backend-str-syms*))
+     (string-append "(+ " (scheme-sanitize-ident "s_" var) " 8)"))
+    ((or (memq var (car *scheme-backend-weak-fns*))
+         (memq var (car *scheme-backend-weak-data*)))
+     "0")
+    (else "0")))
+
+;; -----------------------------------------------------------------------
+;; 5. Instruction Selection (111/120 SSOT LIR Opcodes, %inline-asm Fail-Closed)
+;; -----------------------------------------------------------------------
 
 (define (scheme-emit-nonterm-inst inst vreg-map)
   (let ((op (car inst)))
@@ -315,20 +473,17 @@
            (string-append "(scm-mul " (scheme-operand-read dst vreg-map) " " (scheme-operand-read src vreg-map) ")")
            vreg-map)))
       ((%neg)
-       (let ((dst (cadr inst)))
-         (scheme-operand-write dst
-           (string-append "(scm-neg " (scheme-operand-read dst vreg-map) ")")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-neg " (scheme-operand-read (cadr inst) vreg-map) ")")
+         vreg-map))
       ((%not)
-       (let ((dst (cadr inst)))
-         (scheme-operand-write dst
-           (string-append "(scm-bnot " (scheme-operand-read dst vreg-map) ")")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-bnot " (scheme-operand-read (cadr inst) vreg-map) ")")
+         vreg-map))
       ((%inc)
-       (let ((dst (cadr inst)))
-         (scheme-operand-write dst
-           (string-append "(scm-add " (scheme-operand-read dst vreg-map) " 1)")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-add " (scheme-operand-read (cadr inst) vreg-map) " 1)")
+         vreg-map))
       ((%add-overflow)
        (let* ((dv (cadr inst)) (df (caddr inst))
               (s1 (scheme-operand-read (cadddr inst) vreg-map))
@@ -377,38 +532,43 @@
              (string-append "(scm-urem64 " (scheme-operand-read (caddr inst) vreg-map) " " (scheme-operand-read (cadddr inst) vreg-map) ")")
              vreg-map)))
       ((%shl)
-       (let ((dst (cadr inst)) (cnt (caddr inst)))
-         (scheme-operand-write dst
-           (string-append "(scm-shl " (scheme-operand-read dst vreg-map) " " (scheme-operand-read cnt vreg-map) ")")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-shl " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
       ((%shr)
        (if (= (length inst) 3)
-           (let ((dst (cadr inst)) (cnt (caddr inst)))
-             (scheme-operand-write dst
-               (string-append "(scm-shr " (scheme-operand-read dst vreg-map) " " (scheme-operand-read cnt vreg-map) ")")
-               vreg-map))
+           (scheme-operand-write (cadr inst)
+             (string-append "(scm-shr " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+             vreg-map)
            (scheme-operand-write (cadr inst)
              (string-append "(scm-shr " (scheme-operand-read (caddr inst) vreg-map) " " (scheme-operand-read (cadddr inst) vreg-map) ")")
              vreg-map)))
       ((%sar)
-       (let ((dst (cadr inst)) (cnt (caddr inst)))
-         (scheme-operand-write dst
-           (string-append "(scm-sar " (scheme-operand-read dst vreg-map) " " (scheme-operand-read cnt vreg-map) ")")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-sar " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
       ((%bit-and)
-       (let ((dst (cadr inst)) (src (caddr inst)))
-         (scheme-operand-write dst
-           (string-append "(scm-band " (scheme-operand-read dst vreg-map) " " (scheme-operand-read src vreg-map) ")")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-band " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
       ((%bit-or)
-       (let ((dst (cadr inst)) (src (caddr inst)))
-         (scheme-operand-write dst
-           (string-append "(scm-bor " (scheme-operand-read dst vreg-map) " " (scheme-operand-read src vreg-map) ")")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-bor " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
       ((%bit-xor)
-       (let ((dst (cadr inst)) (src (caddr inst)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-bxor " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%c-bitop)
+       (let* ((opk (cadr inst)) (dst (caddr inst)) (src (cadddr inst))
+              (fn (case opk
+                    ((clz32) "scm-clz32") ((clz64) "scm-clz64")
+                    ((ctz32) "scm-ctz32") ((ctz64) "scm-ctz64")
+                    ((popcnt32) "scm-popcnt32") ((popcnt64) "scm-popcnt64")
+                    ((bswap16) "scm-bswap16") ((bswap32) "scm-bswap32")
+                    ((bswap64) "scm-bswap64") (else "scm-clz64"))))
          (scheme-operand-write dst
-           (string-append "(scm-bxor " (scheme-operand-read dst vreg-map) " " (scheme-operand-read src vreg-map) ")")
+           (string-append "(" fn " " (scheme-operand-read src vreg-map) ")")
            vreg-map)))
       ((%box-fixnum)
        (scheme-operand-write (cadr inst)
@@ -418,26 +578,112 @@
        (scheme-operand-write (cadr inst)
          (string-append "(scm-sar " (scheme-operand-read (caddr inst) vreg-map) " 2)")
          vreg-map))
-      ((%trunc %zext)
-       (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))
-         (let ((s (scheme-operand-read src vreg-map)))
-           (scheme-operand-write dst
-             (case mty
-               ((i8 u8) (string-append "(scm-u8 " s ")"))
-               ((i16 u16) (string-append "(scm-u16 " s ")"))
-               ((i32 u32) (string-append "(scm-u32 " s ")"))
-               (else (string-append "(scm-u64 " s ")")))
-             vreg-map))))
+      ((%trunc)
+       (let* ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst))
+              (s (scheme-operand-read src vreg-map)))
+         (scheme-operand-write dst
+           (case mty
+             ((f32) (string-append "(scm-f32-u32->f64-u64 (scm-f64-u64->f32-u32 " s "))"))
+             ((i8 u8) (string-append "(scm-u8 " s ")"))
+             ((i16 u16) (string-append "(scm-u16 " s ")"))
+             ((i32 u32) (string-append "(scm-u32 " s ")"))
+             (else (string-append "(scm-u64 " s ")")))
+           vreg-map)))
+      ((%zext)
+       (let* ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst))
+              (s (scheme-operand-read src vreg-map)))
+         (scheme-operand-write dst
+           (case mty
+             ((f64) (string-append "(scm-u64 " s ")"))
+             ((i8 u8) (string-append "(scm-u8 " s ")"))
+             ((i16 u16) (string-append "(scm-u16 " s ")"))
+             ((i32 u32) (string-append "(scm-u32 " s ")"))
+             (else (string-append "(scm-u64 " s ")")))
+           vreg-map)))
       ((%sext)
+       (let* ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst))
+              (s (scheme-operand-read src vreg-map)))
+         (scheme-operand-write dst
+           (case mty
+             ((i8 u8) (string-append "(scm-u64 (scm-s8 " s "))"))
+             ((i16 u16) (string-append "(scm-u64 (scm-s16 " s "))"))
+             ((i32 u32) (string-append "(scm-u64 (scm-s32 " s "))"))
+             (else (string-append "(scm-u64 " s ")")))
+           vreg-map)))
+      ;; Floating-Point / SSE2 (23 opcodes, IEEE-754 u64 bits in fregs)
+      ((%fmov)
+       (scheme-operand-write (cadr inst) (scheme-operand-read (caddr inst) vreg-map) vreg-map))
+      ((%fadd)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-fadd " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%fsub)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-fsub " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%fmul)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-fmul " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%fdiv)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-fdiv " (scheme-operand-read (cadr inst) vreg-map) " " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%fneg)
        (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))
-         (let ((s (scheme-operand-read src vreg-map)))
-           (scheme-operand-write dst
-             (case mty
-               ((i8 u8) (string-append "(scm-u64 (scm-s8 " s "))"))
-               ((i16 u16) (string-append "(scm-u64 (scm-s16 " s "))"))
-               ((i32 u32) (string-append "(scm-u64 (scm-s32 " s "))"))
-               (else (string-append "(scm-u64 " s ")")))
-             vreg-map))))
+         (scheme-operand-write dst
+           (string-append (if (eq? mty 'f32) "(scm-fneg-f32 " "(scm-fneg-f64 ")
+                          (scheme-operand-read src vreg-map) ")")
+           vreg-map)))
+      ((%fpext)
+       (scheme-operand-write (caddr inst) (scheme-operand-read (cadddr inst) vreg-map) vreg-map))
+      ((%fptrunc)
+       (scheme-operand-write (caddr inst)
+         (string-append "(scm-f32-u32->f64-u64 (scm-f64-u64->f32-u32 " (scheme-operand-read (cadddr inst) vreg-map) "))")
+         vreg-map))
+      ((%sitofp)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-s64->f64-u64 " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%uitofp)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-u64->f64-u64 " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%fptosi)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-f64-u64->s64 " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%fptoui)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-f64-u64->u64 " (scheme-operand-read (caddr inst) vreg-map) ")")
+         vreg-map))
+      ((%fcmp)
+       (string-append "(scm-fcmp! flags "
+                      (scheme-operand-read (cadr inst) vreg-map) " "
+                      (scheme-operand-read (caddr inst) vreg-map) ")"))
+      ((%fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge)
+       (let ((fn (case op
+                   ((%fcmp-oeq) "scm-fcmp-oeq")
+                   ((%fcmp-une) "scm-fcmp-une")
+                   ((%fcmp-olt) "scm-fcmp-olt")
+                   ((%fcmp-ole) "scm-fcmp-ole")
+                   ((%fcmp-ogt) "scm-fcmp-ogt")
+                   (else "scm-fcmp-oge"))))
+         (scheme-operand-write (cadr inst)
+           (string-append "(" fn " "
+                          (scheme-operand-read (caddr inst) vreg-map) " "
+                          (scheme-operand-read (cadddr inst) vreg-map) ")")
+           vreg-map)))
+      ((%bitcast-f64-to-i64 %bitcast-i64-to-f64)
+       (scheme-operand-write (cadr inst) (scheme-operand-read (caddr inst) vreg-map) vreg-map))
+      ((%box-flonum)
+       (string-append "(scm-store-u64! (+ " (scheme-operand-read (cadr inst) vreg-map) " 8) "
+                      (scheme-operand-read (caddr inst) vreg-map) ")"))
+      ((%unbox-flonum)
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-load-u64 (+ " (scheme-operand-read (caddr inst) vreg-map) " 8))")
+         vreg-map))
+      ;; Comparisons & Flags
       ((%cmp %raw-cmp)
        (string-append "(scm-set-cmp! flags "
                       (scheme-operand-read (cadr inst) vreg-map) " "
@@ -457,22 +703,21 @@
                (scheme-reg-write (cadr inst)
                  (string-append "(if (" cmp-op " (scm-u64 " a ") (scm-u64 " b ")) 1 0)")
                  vreg-map)))))
+      ;; Memory Access
       ((%load)
-       (let ((dst (cadr inst)) (base (caddr inst)) (off (cadddr inst)))
-         (scheme-reg-write dst
-           (string-append "(scm-load-u64 " (scheme-addr-expr base off vreg-map) ")")
-           vreg-map)))
+       (scheme-reg-write (cadr inst)
+         (string-append "(scm-load-u64 " (scheme-addr-expr (caddr inst) (cadddr inst) vreg-map) ")")
+         vreg-map))
       ((%store)
-       (let ((base (cadr inst)) (off (caddr inst)) (src (cadddr inst)))
-         (string-append "(scm-store-u64! " (scheme-addr-expr base off vreg-map) " " (scheme-operand-read src vreg-map) ")")))
+       (string-append "(scm-store-u64! " (scheme-addr-expr (cadr inst) (caddr inst) vreg-map) " "
+                      (scheme-operand-read (cadddr inst) vreg-map) ")"))
       ((%load-byte-zx)
-       (let ((dst (cadr inst)) (base (caddr inst)) (off (cadddr inst)))
-         (scheme-reg-write dst
-           (string-append "(scm-load-u8 " (scheme-addr-expr base off vreg-map) ")")
-           vreg-map)))
+       (scheme-reg-write (cadr inst)
+         (string-append "(scm-load-u8 " (scheme-addr-expr (caddr inst) (cadddr inst) vreg-map) ")")
+         vreg-map))
       ((%store-byte)
-       (let ((base (cadr inst)) (off (caddr inst)) (src (cadddr inst)))
-         (string-append "(scm-store-u8! " (scheme-addr-expr base off vreg-map) " " (scheme-operand-read src vreg-map) ")")))
+       (string-append "(scm-store-u8! " (scheme-addr-expr (cadr inst) (caddr inst) vreg-map) " "
+                      (scheme-operand-read (cadddr inst) vreg-map) ")"))
       ((%load-typed)
        (let* ((mty (cadr inst)) (dst (caddr inst)) (base (cadddr inst)) (off (car (cddddr inst)))
               (addr (scheme-addr-expr base off vreg-map))
@@ -480,6 +725,7 @@
                     ((i8) "scm-load-s8") ((u8) "scm-load-u8")
                     ((i16) "scm-load-s16") ((u16) "scm-load-u16")
                     ((i32) "scm-load-s32") ((u32) "scm-load-u32")
+                    ((f32) "scm-load-f32")
                     (else "scm-load-u64"))))
          (scheme-operand-write dst (string-append "(" ld " " addr ")") vreg-map)))
       ((%store-typed)
@@ -489,74 +735,182 @@
                     ((i8 u8) "scm-store-u8!")
                     ((i16 u16) "scm-store-u16!")
                     ((i32 u32) "scm-store-u32!")
+                    ((f32) "scm-store-f32!")
                     (else "scm-store-u64!"))))
          (string-append "(" st " " addr " " (scheme-operand-read src vreg-map) ")")))
+      ;; C11 Atomics (6 opcodes, sequential RMW on checked linear memory)
+      ((%atomic-cas!)
+       (let ((dst (cadr inst)) (box (caddr inst)) (newv (cadddr inst)))
+         (string-append "(let* ((_a (+ " (scheme-reg-read box vreg-map) " 11)) "
+                        "(_cur (scm-load-u64 _a)) (_exp " (scheme-reg-read dst vreg-map) ")) "
+                        "(if (= _cur _exp) "
+                        "(begin (scm-store-u64! _a " (scheme-reg-read newv vreg-map) ") "
+                        (scheme-reg-write dst "111" vreg-map) ") "
+                        (scheme-reg-write dst "47" vreg-map) "))")))
+      ((%c-atomic-load)
+       (let ((mty (cadr inst)) (dst (caddr inst)) (ptr (cadddr inst)))
+         (scheme-reg-write dst
+           (string-append "(" (scheme-mty-load-fn mty) " " (scheme-reg-read ptr vreg-map) ")")
+           vreg-map)))
+      ((%c-atomic-store)
+       (let ((mty (cadr inst)) (ptr (caddr inst)) (val (cadddr inst)))
+         (string-append "(" (scheme-mty-store-fn mty) " "
+                        (scheme-reg-read ptr vreg-map) " "
+                        (scheme-reg-read val vreg-map) ")")))
+      ((%c-atomic-xchg)
+       (let* ((mty (cadr inst)) (dst (caddr inst)) (ptr (cadddr inst)) (val (list-ref inst 4))
+              (ld (scheme-mty-load-fn mty)) (st (scheme-mty-store-fn mty)))
+         (string-append "(let* ((_p " (scheme-reg-read ptr vreg-map) ") "
+                        "(_old (" ld " _p)) (_nv " (scheme-reg-read val vreg-map) ")) "
+                        "(" st " _p _nv) " (scheme-reg-write dst "_old" vreg-map) ")")))
+      ((%c-atomic-cmpxchg)
+       (let* ((mty (cadr inst)) (dst (caddr inst)) (ptr (cadddr inst))
+              (ep (list-ref inst 4)) (des (list-ref inst 5))
+              (ld (scheme-mty-load-fn mty)) (st (scheme-mty-store-fn mty)) (nm (scheme-mty-norm-fn mty)))
+         (string-append "(let* ((_p " (scheme-reg-read ptr vreg-map) ") "
+                        "(_ep " (scheme-reg-read ep vreg-map) ") "
+                        "(_cur (" ld " _p)) (_exp (" ld " _ep))) "
+                        "(if (= _cur _exp) "
+                        "(begin (" st " _p (" nm " " (scheme-reg-read des vreg-map) ")) "
+                        (scheme-reg-write dst "1" vreg-map) ") "
+                        "(begin (" st " _ep _cur) "
+                        (scheme-reg-write dst "0" vreg-map) ")))")))
+      ((%c-atomic-fetch-op)
+       (let* ((aop (cadr inst)) (mty (caddr inst)) (dst (cadddr inst))
+              (ptr (list-ref inst 4)) (val (list-ref inst 5))
+              (ld (scheme-mty-load-fn mty)) (st (scheme-mty-store-fn mty)) (nm (scheme-mty-norm-fn mty))
+              (expr (case aop
+                      ((add) "(scm-add _old _v)")
+                      ((sub) "(scm-sub _old _v)")
+                      ((and) "(scm-band _old _v)")
+                      ((or)  "(scm-bor _old _v)")
+                      ((xor) "(scm-bxor _old _v)")
+                      ((nand) "(scm-bnot (scm-band _old _v))")
+                      (else "(scm-add _old _v)"))))
+         (string-append "(let* ((_p " (scheme-reg-read ptr vreg-map) ") "
+                        "(_v (" nm " " (scheme-reg-read val vreg-map) ")) "
+                        "(_old (" ld " _p)) (_nv (" nm " " expr "))) "
+                        "(" st " _p _nv) " (scheme-reg-write dst "_old" vreg-map) ")")))
+      ;; Allocation & Stack
       ((%alloc)
-       (let ((dst (cadr inst)) (bytes (caddr inst)) (tag (cadddr inst)))
-         (scheme-operand-write dst
-           (string-append "(scm-alloc! " (number->string bytes) " " (number->string tag) " regs)")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(scm-alloc! " (number->string (caddr inst)) " " (number->string (cadddr inst)) " regs)")
+         vreg-map))
       ((%alloc-stack)
-       (let ((dst (cadr inst)) (off (caddr inst)) (tag (cadddr inst)))
-         (scheme-operand-write dst
-           (string-append "(+ (+ (vector-ref regs 7) " (number->string off) ") " (number->string tag) ")")
-           vreg-map)))
+       (scheme-operand-write (cadr inst)
+         (string-append "(+ (+ (vector-ref regs 7) " (number->string (caddr inst)) ") " (number->string (cadddr inst)) ")")
+         vreg-map))
       ((%c-alloca)
-       (let ((dst (cadr inst)) (sz (caddr inst)))
-         (let ((s (scheme-operand-read sz vreg-map)))
-           (string-append "(let* ((_asz (* (quotient (+ " s " 15) 16) 16)) "
-                          "(_nsp (scm-sub (vector-ref regs 7) _asz))) "
-                          "(vector-set! regs 7 _nsp) "
-                          (scheme-reg-write dst "_nsp" vreg-map) ")"))))
+       (let ((s (scheme-operand-read (caddr inst) vreg-map)))
+         (string-append "(let* ((_asz (* (quotient (+ " s " 15) 16) 16)) "
+                        "(_nsp (scm-sub (vector-ref regs 7) _asz))) "
+                        "(vector-set! regs 7 _nsp) "
+                        (scheme-reg-write (cadr inst) "_nsp" vreg-map) ")")))
       ((%c-sp-adjust %safepoint-poll %memory-fence) "0")
       ((%c-unreachable) "(scm-trap! \"Reached %c-unreachable\")")
+      ;; Strings / Globals / Code References (Unified Polyglot Layout)
       ((%str-ref)
        (scheme-operand-write (cadr inst)
-         (string-append "(+ " (scheme-sanitize-ident "s_" (caddr inst)) " 3)")
+         (string-append "(+ " (scheme-sanitize-ident "s_" (caddr inst))
+                        (if (car *scheme-backend-c-tu*) " 11)" " 3)"))
          vreg-map))
       ((%global-addr %c-tls-addr)
-       (let ((dst (cadr inst)) (var (caddr inst)))
-         (cond
-           ((memq var (car *scheme-backend-data-syms*))
-            (scheme-reg-write dst (scheme-sanitize-ident "d_" var) vreg-map))
-           ((memq var (car *scheme-backend-fn-syms*))
-            (scheme-reg-write dst (number->string (scheme-fn-id var)) vreg-map))
-           ((assq var (car *scheme-backend-str-syms*))
-            (scheme-reg-write dst (scheme-sanitize-ident "s_" var) vreg-map))
-           (else
-            (scheme-reg-write dst "0" vreg-map)))))
+       (scheme-reg-write (cadr inst) (scheme-resolve-sym-addr (caddr inst)) vreg-map))
       ((%code-ref)
-       (let ((dst (cadr inst)) (lbl (caddr inst)))
-         (cond
-           ((memq lbl (car *scheme-backend-fn-syms*))
-            (scheme-operand-write dst (number->string (scheme-fn-id lbl)) vreg-map))
-           ((memq lbl (car *scheme-backend-data-syms*))
-            (scheme-operand-write dst (scheme-sanitize-ident "d_" lbl) vreg-map))
-           ((assq lbl (car *scheme-backend-str-syms*))
-            (scheme-operand-write dst (scheme-sanitize-ident "s_" lbl) vreg-map))
-           (else
-            (scheme-operand-write dst "0" vreg-map)))))
+       (scheme-operand-write (cadr inst) (scheme-resolve-sym-addr (caddr inst)) vreg-map))
       ((%global-ref)
        (scheme-reg-write (cadr inst)
          (string-append "(car " (scheme-sanitize-ident "gb_" (caddr inst)) ")")
          vreg-map))
       ((%global-set!)
        (string-append "(set-car! " (scheme-sanitize-ident "gb_" (cadr inst)) " " (scheme-reg-read (caddr inst) vreg-map) ")"))
+      ;; Exceptions / Multi-Values / Syscall
+      ((%pop-handler)
+       (string-append "(scm-pop-handler! (+ (vector-ref regs 7) " (number->string (cadr inst)) "))"))
+      ((%raise)
+       "(scm-raise! (vector-ref regs 0))")
+      ((%set-values-count)
+       (string-append "(set-car! *scm-values-count* " (number->string (cadr inst)) ")"))
+      ((%store-values-buf)
+       (let ((base-si (cadr inst)) (cnt (caddr inst)))
+         (let loop ((i 0) (acc '()))
+           (if (>= i cnt)
+               (scheme-wrap-begin (reverse acc))
+               (let ((off (+ base-si (* -8 i))))
+                 (loop (+ i 1)
+                       (cons (string-append "(vector-set! *scm-values-buf* " (number->string i)
+                                            " (scm-load-u64 (+ (vector-ref regs 7) " (number->string off) ")))")
+                             acc)))))))
+      ((%dispatch-consumer)
+       (let* ((consumer-si (cadr inst))
+              (aligned-si (caddr inst))
+              (fshift (if (pair? (cdddr inst)) (+ (cadddr inst) 8) 8)))
+         (string-append
+          "(let ((_vc (car *scm-values-count*))) "
+          "(set-car! *scm-values-count* 1) "
+          "(let* ((_cobj (scm-load-u64 (+ (vector-ref regs 7) " (number->string consumer-si) "))) "
+          "(_cid (scm-load-u64 (scm-sub _cobj 1))) "
+          "(_sp (vector-ref regs 7))) "
+          "(vector-set! regs 10 _cobj) "
+          "(cond "
+          "((= _vc 0) (vector-set! regs 0 0)) "
+          "((= _vc 1) (let ((_v0 (vector-ref regs 0))) (scm-store-u64! (+ _sp " (number->string aligned-si) ") _v0) (vector-set! regs 5 _v0) (vector-set! regs 0 4))) "
+          "(else (let ((_lim (if (> _vc 64) 64 _vc))) "
+          "(let _vl ((_i 0)) (if (< _i _lim) (begin (if (< _i 6) (scm-store-u64! (+ _sp (+ " (number->string aligned-si) " (* -8 _i))) (vector-ref *scm-values-buf* _i)) (scm-store-u64! (+ _sp (+ " (number->string aligned-si) " (* (- _i 6) 8))) (vector-ref *scm-values-buf* _i))) (_vl (+ _i 1))))) "
+          "(if (> _lim 0) (vector-set! regs 5 (vector-ref *scm-values-buf* 0))) "
+          "(if (> _lim 1) (vector-set! regs 4 (vector-ref *scm-values-buf* 1))) "
+          "(if (> _lim 2) (vector-set! regs 3 (vector-ref *scm-values-buf* 2))) "
+          "(if (> _lim 3) (vector-set! regs 2 (vector-ref *scm-values-buf* 3))) "
+          "(if (> _lim 4) (vector-set! regs 8 (vector-ref *scm-values-buf* 4))) "
+          "(if (> _lim 5) (vector-set! regs 9 (vector-ref *scm-values-buf* 5))) "
+          "(vector-set! regs 0 (* _lim 4)))) "
+          "(if (= _cid 0) (scm-invoke-cc! regs) "
+          "(let ((_fn (vector-ref *scm-fn-table* _cid))) "
+          "(if (procedure? _fn) "
+          "(begin (vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
+          "(_fn regs fregs flags) "
+          "(vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) "))) "
+          "(scm-trap! \"Invalid values consumer\")))))))")))
+      ((%syscall)
+       (if (pair? (cdr inst))
+           (let ((si (cadr inst)))
+             (string-append "(vector-set! regs 0 (scm-syscall! "
+                            "(scm-load-u64 (+ (vector-ref regs 7) " (number->string si) ")) "
+                            "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 8)) ")) "
+                            "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 16)) ")) "
+                            "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 24)) ")) "
+                            "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 32)) ")) "
+                            "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 40)) ")) "
+                            "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 48)) "))))"))
+           "(vector-set! regs 0 (scm-syscall! (vector-ref regs 0) (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3) (vector-ref regs 10) (vector-ref regs 8) (vector-ref regs 9)))"))
+      ;; Calls
       ((%direct-call)
        (let* ((lbl (cadr inst))
               (fshift (if (pair? (cddr inst)) (+ (caddr inst) 8) 8)))
-         (if (memq lbl (car *scheme-backend-fn-syms*))
-             (string-append "(begin (vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
-                            (scheme-fn-call-target-expr lbl)
-                            " (vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) ")))")
-             (string-append "(scm-unimpl-slow! \""
-                            (scheme-escape-string (%scheme-sym-or-str->raw lbl)) "\")"))))
+         (cond
+           ((eq? lbl '__proteus_setjmp)
+            "(vector-set! regs 0 (call/cc (lambda (_k) (scm-c-setjmp! regs fregs _k))))")
+           ((eq? lbl '__proteus_longjmp)
+            "(scm-c-longjmp! regs)")
+           ((eq? lbl '__proteus_san_trap)
+            "(scm-c-san-trap! regs)")
+           ((memq lbl (car *scheme-backend-fn-syms*))
+            (string-append "(begin (vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
+                           (scheme-fn-call-target-expr lbl)
+                           " (vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) ")))"))
+           ((memq lbl (car *scheme-backend-weak-fns*))
+            (string-append "(scm-trap! \"Call to unresolved weak function: "
+                           (scheme-escape-string (%scheme-sym-or-str->raw lbl)) "\")"))
+           (else
+            (string-append "(scm-unimpl-slow! \""
+                           (scheme-escape-string (%scheme-sym-or-str->raw lbl)) "\")")))))
       ((%c-call %call-foreign)
        (let* ((fn (cadr inst))
               (fshift (if (pair? (cddr inst)) (caddr inst) 0))
               (fname (if (symbol? fn) (symbol->raw-name fn) fn))
-              (call-s (scheme-c-call-expr fname)))
-         (if (> fshift 0)
+              (call-s (scheme-c-call-expr fname fshift)))
+         (if (and (> fshift 0)
+                  (not (memq (string->symbol fname) '(__proteus_setjmp setjmp _setjmp sigsetjmp __sigsetjmp __proteus_longjmp longjmp _longjmp siglongjmp printf snprintf sprintf))))
              (string-append "(begin (vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
                             call-s
                             " (vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) ")))")
@@ -568,20 +922,66 @@
               (al-expr (if (number? al-val) (string-append "(vector-set! regs 0 " (number->string al-val) ") ") "")))
          (string-append "(begin " al-expr
                         "(vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
-                        "(let ((_fn (vector-ref *scm-fn-table* " (scheme-reg-read treg vreg-map) "))) "
-                        "(if (procedure? _fn) (_fn regs flags) (error \"Invalid indirect call target\"))) "
+                        "(let* ((_tid " (scheme-reg-read treg vreg-map) ") "
+                        "(_fn (if (and (> _tid 0) (< _tid (vector-length *scm-fn-table*))) (vector-ref *scm-fn-table* _tid) #f))) "
+                        "(if (procedure? _fn) (_fn regs fregs flags) (scm-trap! \"Invalid indirect call target\"))) "
                         "(vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) ")))")))
       ((%call-closure)
        (let ((fshift (if (pair? (cdr inst)) (+ (cadr inst) 8) 8)))
          (string-append "(begin (vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
                         "(let ((_id (scm-load-u64 (scm-sub (vector-ref regs 10) 1)))) "
-                        "(let ((_fn (vector-ref *scm-fn-table* _id))) "
-                        "(if (procedure? _fn) (_fn regs flags) (error \"Invalid closure call target\")))) "
+                        "(if (= _id 0) (scm-invoke-cc! regs) "
+                        "(let ((_fn (if (< _id (vector-length *scm-fn-table*)) (vector-ref *scm-fn-table* _id) #f))) "
+                        "(if (procedure? _fn) (_fn regs fregs flags) (scm-trap! \"Invalid closure call target\"))))) "
                         "(vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) ")))")))
       ((%inline-asm)
        (error "Scheme backend Fail-Closed: %inline-asm is not supported" inst))
       (else
        (error "Unknown LIR opcode in Scheme backend:" inst)))))
+
+(define (scheme-emit-cbranch br fall-lbl vreg-map)
+  (let ((bop (car br)))
+    (cond
+      ((eq? bop '%jump-cond)
+       (let ((cc (if (symbol? (cadr br)) (symbol->string (cadr br)) (cadr br)))
+             (tgt (caddr br)))
+         (string-append "(if (scm-cc? flags '" cc ") ("
+                        (scheme-sanitize-ident "bb_" tgt) ") ("
+                        (scheme-sanitize-ident "bb_" fall-lbl) "))")))
+      ((eq? bop '%jump-if-false)
+       (let ((reg (cadr br))
+             (tgt (caddr br))
+             (args (if (pair? (cdddr br)) (cadddr br) '())))
+         (string-append "(if (= " (scheme-reg-read reg vreg-map) " 47) "
+                        (scheme-wrap-target-call tgt args vreg-map)
+                        " (" (scheme-sanitize-ident "bb_" fall-lbl) "))")))
+      ((eq? bop '%jump-if-zero)
+       (let ((tgt (cadr br)))
+         (string-append "(if (scm-cc? flags 'je) ("
+                        (scheme-sanitize-ident "bb_" tgt) ") ("
+                        (scheme-sanitize-ident "bb_" fall-lbl) "))")))
+      ((eq? bop '%push-handler)
+       (let ((catch-lbl (cadr br))
+             (frame-si (caddr br))
+             (handler-si (cadddr br)))
+         (string-append
+          "(let ((_p_fa (+ (vector-ref regs 7) " (number->string frame-si) ")) "
+          "(_p_sp (vector-ref regs 7)) "
+          "(_p_hv (scm-load-u64 (+ (vector-ref regs 7) " (number->string handler-si) ")))) "
+          "(let ((_exn (call/cc (lambda (_hk) (scm-push-handler! _p_fa _hk _p_sp _p_hv) '(__scm_ok))))) "
+          "(if (and (pair? _exn) (eq? (car _exn) '__scm_ok)) "
+          "(" (scheme-sanitize-ident "bb_" fall-lbl) ") "
+          "(begin (vector-set! regs 5 _exn) (vector-set! regs 7 _p_sp) (vector-set! regs 0 _p_hv) (vector-set! regs 10 _p_hv) "
+          "(" (scheme-sanitize-ident "bb_" catch-lbl) ")))))")))
+      ((eq? bop '%capture-cc)
+       (let ((ret-lbl (cadr br))
+             (k-si (caddr br)))
+         (string-append
+          "(let ((_cv (call/cc (lambda (_k) (scm-register-cc! _k regs fregs))))) "
+          "(if (and (pair? _cv) (eq? (car _cv) '__scm_cc_resume)) "
+          "(begin (vector-set! regs 5 (cdr _cv)) (vector-set! regs 0 (cdr _cv)) (" (scheme-sanitize-ident "bb_" ret-lbl) ")) "
+          "(begin (vector-set! regs 0 _cv) (scm-store-u64! (+ (vector-ref regs 7) " (number->string k-si) ") _cv) (" (scheme-sanitize-ident "bb_" fall-lbl) "))))")))
+      (else (error "Internal error: unexpected cbranch" br)))))
 
 (define (scheme-emit-block-body insts next-lbl vreg-map)
   (let loop ((is insts) (stmts '()))
@@ -594,31 +994,10 @@
                (op (car inst)))
           (cond
             ((eq? op '__scm_cbranch)
-             (let* ((br (cadr inst))
-                    (fall-lbl (caddr inst))
-                    (bop (car br))
-                    (tail
-                     (cond
-                       ((eq? bop '%jump-cond)
-                        (let ((cc (if (symbol? (cadr br)) (symbol->string (cadr br)) (cadr br)))
-                              (tgt (caddr br)))
-                          (string-append "(if (scm-cc? flags '" cc ") ("
-                                         (scheme-sanitize-ident "bb_" tgt) ") ("
-                                         (scheme-sanitize-ident "bb_" fall-lbl) "))")))
-                       ((eq? bop '%jump-if-false)
-                        (let ((reg (cadr br))
-                              (tgt (caddr br))
-                              (args (if (pair? (cdddr br)) (cadddr br) '())))
-                          (string-append "(if (= " (scheme-reg-read reg vreg-map) " 47) "
-                                         (scheme-wrap-target-call tgt args vreg-map)
-                                         " (" (scheme-sanitize-ident "bb_" fall-lbl) "))")))
-                       ((eq? bop '%jump-if-zero)
-                        (let ((tgt (cadr br)))
-                          (string-append "(if (scm-cc? flags 'je) ("
-                                         (scheme-sanitize-ident "bb_" tgt) ") ("
-                                         (scheme-sanitize-ident "bb_" fall-lbl) "))")))
-                       (else (error "Internal error: unexpected cbranch" br)))))
-               (scheme-wrap-begin (reverse (cons tail stmts)))))
+             (scheme-wrap-begin (reverse (cons (scheme-emit-cbranch (cadr inst) (caddr inst) vreg-map) stmts))))
+            ((or (eq? op '%push-handler) (eq? op '%capture-cc))
+             (let ((fall-lbl (if next-lbl next-lbl (scheme-next-cont-label!))))
+               (scheme-wrap-begin (reverse (cons (scheme-emit-cbranch inst fall-lbl vreg-map) stmts)))))
             ((eq? op '%return)
              (scheme-wrap-begin (reverse (cons "(vector-ref regs 0)" stmts))))
             ((eq? op '%jump)
@@ -626,7 +1005,9 @@
                     (args (if (pair? (cddr inst)) (caddr inst) '()))
                     (tail (cond
                             ((memq lbl '(%arg2 %ret %arg3 %tmp1))
-                             (string-append "(let ((_fn (vector-ref *scm-fn-table* " (scheme-reg-read lbl vreg-map) "))) (_fn regs flags))"))
+                             (string-append "(let* ((_tid " (scheme-reg-read lbl vreg-map) ") "
+                                            "(_fn (if (and (> _tid 0) (< _tid (vector-length *scm-fn-table*))) (vector-ref *scm-fn-table* _tid) #f))) "
+                                            "(if (procedure? _fn) (_fn regs fregs flags) (scm-trap! \"Invalid indirect jump target\")))"))
                             ((backend-has-block-params? *scheme-backend-block-params* lbl)
                              (scheme-wrap-target-call lbl args vreg-map))
                             (else
@@ -718,20 +1099,30 @@
   (let* ((vreg-map (scheme-vreg-map-make))
          (raw-blocks (scheme-flatten-body body))
          (blocks (scheme-split-mid-cond-blocks raw-blocks))
-         (entry-lbl (caar blocks)))
-    (emit (string-append "(define (" fn-name-str " regs flags)"))
+         (entry-lbl (caar blocks))
+         ;; Emit block lines into a buffer first so exact local vreg count is known
+         (block-lines (let loop ((bs blocks) (acc '()))
+                        (if (null? bs)
+                            (reverse acc)
+                            (let* ((blk (car bs))
+                                   (lbl (car blk))
+                                   (insts (cdr blk))
+                                   (next-lbl (if (pair? (cdr bs)) (caadr bs) #f))
+                                   (bname (scheme-sanitize-ident "bb_" lbl))
+                                   (bexpr (scheme-emit-block-body insts next-lbl vreg-map)))
+                              (loop (cdr bs)
+                                    (cons (string-append "     (" bname " (lambda () " bexpr "))") acc))))))
+         (n-vregs (cdr vreg-map)))
+    (emit (string-append "(define (" fn-name-str " regs fregs flags)"))
+    (if (> n-vregs 0)
+        (emit (string-append "  (let ((vregs (make-vector " (number->string n-vregs) " 0)))")))
     (emit "  (letrec")
     (emit "    (")
-    (let loop ((bs blocks))
-      (if (pair? bs)
-          (let* ((blk (car bs))
-                 (lbl (car blk))
-                 (insts (cdr blk))
-                 (next-lbl (if (pair? (cdr bs)) (caadr bs) #f))
-                 (bname (scheme-sanitize-ident "bb_" lbl))
-                 (bexpr (scheme-emit-block-body insts next-lbl vreg-map)))
-            (emit (string-append "     (" bname " (lambda () " bexpr "))"))
-            (loop (cdr bs)))))
+    (let ploop ((ls block-lines))
+      (if (pair? ls)
+          (begin (emit (car ls)) (ploop (cdr ls)))))
     (emit "    )")
-    (emit (string-append "    (" (scheme-sanitize-ident "bb_" entry-lbl) ")))"))
+    (if (> n-vregs 0)
+        (emit (string-append "    (" (scheme-sanitize-ident "bb_" entry-lbl) "))))"))
+        (emit (string-append "    (" (scheme-sanitize-ident "bb_" entry-lbl) ")))")))
     (emit "")))

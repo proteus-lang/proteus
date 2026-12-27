@@ -8,7 +8,7 @@ ID: 1289
 # [FEAT/ENH] Scheme Backend Phase S1.5: --target=scheme-lib 外部 .sld ライブラリ出力・隔離アリーナ・イディオマティック R7RS ファサード自動生成 (ID: 1289)
 
 ## 1. 概要 / Summary
-[DSN-33-13](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) の Phase S1（[Issue #1285](./1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md)）直後の **Phase S1.5** として、従来 Phase S3（[Issue #1287](./1287-scheme-backend-s3-high-level-mode-and-playground-preview.md)）に配置していた `--target=scheme-lib` を前倒しで独立実装する。
+[DSN-33-13](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) の Phase S1（[Issue #1285](./closed/1000-1499/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md)）直後の **Phase S1.5** として、従来 Phase S3（[Issue #1287](./1287-scheme-backend-s3-high-level-mode-and-playground-preview.md)）に配置していた `--target=scheme-lib` を前倒しで独立実装する。
 
 `--target=scheme-high` や Playground UI を待たずに、C99 資産を外部 R7RS-small `.sld` ライブラリとして安全に量産できる基盤を確立する。主な柱は以下の 3 点とする。
 
@@ -25,7 +25,7 @@ ID: 1289
   - [DSN-33-13 Typed Machine LIR ＆ マルチターゲットバックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)（§5.6 Scheme バックエンド）
   - [DSN-33-14 Zero-Friction FFI ＆ Wasm 輸出ファクトリ設計書](../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
 - 前提 Issue:
-  - [Issue #1285 (Phase S1: 全 120 オペコード網羅・C99 フル互換・Polyglot 混在)](./1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md)
+  - [Issue #1285 (Phase S1: 全 120 オペコード網羅・C99 フル互換・Polyglot 混在)](./closed/1000-1499/1285-scheme-backend-s1-full-120-opcodes-c99-compat-and-polyglot.md)
 - 後続 Issue:
   - [Issue #1286 (Phase S2: 5-way 差動オラクル統合・ラウンドトリップ検証)](./1286-scheme-backend-s2-5way-diff-oracle-and-roundtrip-verification.md)
   - [Issue #1290 (C 由来外部 .sld ライブラリ量産パイロット＆ガバナンスゲート)](./1290-c-derived-sld-library-factory-pilot-and-governance-gates.md)
