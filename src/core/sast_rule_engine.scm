@@ -65,7 +65,7 @@
     str-lit? non-literal? tainted? secret? bounds-checked? sealed? in-loop? fact-has?
     same-var? sym-eq? sym-in? str-eq? str-contains? sizeof-ptr-arg?
     arity-> arity-= null-val?
-    float-type? dst-array-overflow? sizeof-ptr-mismatch? any-arg-fact?
+    float-type? dst-array-overflow? src-array-overread? sizeof-ptr-mismatch? any-arg-fact?
     wasm-import-forbidden?))
 
 (define (sast-rule-engine-reset!)
@@ -966,6 +966,12 @@
        (if (and (integer? eb) (> (caddr ty) 0)) (* eb (caddr ty)) #f)))
     (else #f)))
 
+(define (%sast-c99-fam-member-node? node len)
+  (and (integer? len)
+       (<= len 1)
+       (let ((u (%sast-rule-unwrap-casts node)))
+         (and (pair? u) (eq? (car u) 'c-member)))))
+
 (define (%sast-dst-array-bytes node depth)
   (if (or (> depth 8) (not (pair? node)))
       #f
@@ -974,7 +980,9 @@
           ((and (eq? tag 'c-typed) (pair? (cdr node)))
            (let ((ty (cadr node)))
              (if (and (pair? ty) (memq (car ty) '(array c-array)) (>= (length ty) 3) (integer? (caddr ty)))
-                 (%sast-prim-type-bytes ty)
+                 (if (%sast-c99-fam-member-node? node (caddr ty))
+                     #f
+                     (%sast-prim-type-bytes ty))
                  (if (pair? (cddr node))
                      (%sast-dst-array-bytes (caddr node) (+ depth 1))
                      #f))))
@@ -982,9 +990,65 @@
            (%sast-dst-array-bytes (caddr node) (+ depth 1)))
           (else #f)))))
 
-(define (%sast-dst-array-overflow? dst len)
+(define (%sast-src-array-bytes node depth)
+  (let ((arr-bytes (%sast-dst-array-bytes node depth)))
+    (if (integer? arr-bytes)
+        arr-bytes
+        (let ((u (%sast-rule-unwrap-casts node)))
+          (cond
+            ((not (pair? u)) #f)
+            ((and (eq? (car u) 'c-str-val) (pair? (cdr u)))
+             (let ((payload (cadr u)))
+               (cond
+                 ((string? payload) (+ (string-length payload) 1))
+                 ((and (pair? payload) (eq? (car payload) 'bytes))
+                  (+ (length (cdr payload)) 1))
+                 ((and (pair? payload) (eq? (car payload) 'aligned-bytes)
+                       (>= (length payload) 3) (list? (caddr payload)))
+                  (length (caddr payload)))
+                 (else #f))))
+            ((and (eq? (car u) 'c-str) (pair? (cdr u)) (string? (cadr u)))
+             (+ (string-length (cadr u)) 1))
+            (else #f))))))
+
+(define (%sast-rule-bounds-get ctx var)
+  (let* ((facts (%sast-ctx-get ctx 'facts '()))
+         (bn (if (pair? facts) (assq ':bounds facts) #f))
+         (hit (if (and bn (list? (cdr bn)) (symbol? var)) (assq var (cdr bn)) #f)))
+    (if hit (cdr hit) #f)))
+
+(define (%sast-rule-len-lower-bound-d len ctx depth)
+  (if (> depth 8)
+      #f
+      (let ((cv (%sast-rule-const-int len)))
+        (if (integer? cv)
+            cv
+            (let ((u (%sast-rule-unwrap-casts len)))
+              (cond
+                ((and (pair? u) (eq? (car u) 'c-var-ref) (pair? (cdr u)) (symbol? (cadr u)))
+                 (let ((iv (%sast-rule-bounds-get ctx (cadr u))))
+                   (if (and (pair? iv)
+                            (integer? (car iv))
+                            (or (not (integer? (cdr iv))) (<= (car iv) (cdr iv))))
+                       (car iv)
+                       #f)))
+                ((and (pair? u) (eq? (car u) 'c-binop) (>= (length u) 4) (eq? (cadr u) '+))
+                 (let ((la (%sast-rule-len-lower-bound-d (caddr u) ctx (+ depth 1)))
+                       (lb (%sast-rule-len-lower-bound-d (cadddr u) ctx (+ depth 1))))
+                   (if (and (integer? la) (integer? lb)) (+ la lb) #f)))
+                (else #f)))))))
+
+(define (%sast-rule-len-lower-bound len ctx)
+  (%sast-rule-len-lower-bound-d len ctx 0))
+
+(define (%sast-dst-array-overflow? dst len ctx)
   (let ((bytes (%sast-dst-array-bytes dst 0))
-        (lval (%sast-rule-const-int len)))
+        (lval (%sast-rule-len-lower-bound len ctx)))
+    (and (integer? bytes) (integer? lval) (> lval bytes))))
+
+(define (%sast-src-array-overread? src len ctx)
+  (let ((bytes (%sast-src-array-bytes src 0))
+        (lval (%sast-rule-len-lower-bound len ctx)))
     (and (integer? bytes) (integer? lval) (> lval bytes))))
 
 (define (%sast-ptr-to-ptr-node? node)
@@ -1183,7 +1247,14 @@
               (and (>= (length args) 2)
                    (%sast-dst-array-overflow?
                     (%sast-eval-arg (car args) env)
-                    (%sast-eval-arg (cadr args) env))))
+                    (%sast-eval-arg (cadr args) env)
+                    ctx)))
+             ((eq? head 'src-array-overread?)
+              (and (>= (length args) 2)
+                   (%sast-src-array-overread?
+                    (%sast-eval-arg (car args) env)
+                    (%sast-eval-arg (cadr args) env)
+                    ctx)))
              ((eq? head 'sizeof-ptr-mismatch?)
               (and (>= (length args) 3)
                    (%sast-sizeof-ptr-mismatch?

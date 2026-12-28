@@ -405,6 +405,8 @@ int main(int argc, char **argv) {
 echo "--- 10. Real C99 Codebase Zero-FP Audit (Lua 5.4.7 & third_party/c_libs) ---"
 NEW_RULES=(
   "SAST-CWE-120-MEMCPY"
+  "SAST-CWE-125-MEMCPY-SRC"
+  "SAST-CWE-787-LOOP-OOB"
   "SAST-CWE-476-NULL-DEREF"
   "SAST-CWE-415-416-UAF"
   "SAST-CWE-401-REALLOC"

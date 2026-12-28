@@ -1087,5 +1087,209 @@
 (sast-rule-engine-reset!)
 (sast-set-eval-fuel! *sast-rule-default-fuel*)
 
+;; -----------------------------------------------------------------------
+;; 13. C99 Member Arrays, memcpy Src/Var-Len & Loop Bounds (#1315)
+;; -----------------------------------------------------------------------
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(set-diagnostic-format-mode! 'sarif)
+(sast-enable-c99-builtin-rules!)
+(sast-ensure-c99-security-rules!)
+
+;; 13a. Struct/union member fixed-array OOB, FAM exemption, &addr[N] exemption
+(let ((make-fn (lambda (body)
+                 (list 'c-typed-unit '()
+                       (list (list 'c-typed-fn 'test_fn 'i32 #f '() body))
+                       #f '()))))
+  ;; Negative: s.buf[4] where buf is int[4]
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-false "Struct member fixed array s.buf[4] rejected"
+                (sast-audit-c99-ast
+                 (make-fn
+                  '(c-block
+                     (c-expr-stmt
+                      (c-typed i32
+                               (c-index (c-typed (array i32 4)
+                                                 (c-member (c-typed (struct-ref 1 S) (c-var-ref s_0 s #f)) buf #f))
+                                        (c-typed i64 (c-const-val 4 "4")))))))
+                 "test_1315_member_oob.c"))
+  ;; Negative: p->buf[4] where buf is int[4]
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-false "Struct pointer member fixed array p->buf[4] rejected"
+                (sast-audit-c99-ast
+                 (make-fn
+                  '(c-block
+                     (c-expr-stmt
+                      (c-typed i32
+                               (c-index (c-typed (array i32 4)
+                                                 (c-member (c-typed (ptr (struct-ref 1 S)) (c-var-ref p_0 p #f)) buf #t))
+                                        (c-typed i64 (c-const-val 4 "4")))))))
+                 "test_1315_arrow_oob.c"))
+  ;; Positive: s.buf[3] in bounds
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-true "Struct member fixed array s.buf[3] accepted"
+               (sast-audit-c99-ast
+                (make-fn
+                 '(c-block
+                    (c-expr-stmt
+                     (c-typed i32
+                              (c-index (c-typed (array i32 4)
+                                                (c-member (c-typed (struct-ref 1 S) (c-var-ref s_0 s #f)) buf #f))
+                                       (c-typed i64 (c-const-val 3 "3")))))))
+                "test_1315_member_ok.c"))
+  ;; Positive: FAM p->tag[5] (array i8 1) and q->data[5] (array i8 #f)
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-true "FAM member p->tag[5] (len 1) and q->data[5] (len #f) exempted"
+               (sast-audit-c99-ast
+                (make-fn
+                 '(c-block
+                    (c-expr-stmt
+                     (c-typed i8
+                              (c-index (c-typed (array i8 1)
+                                                (c-member (c-typed (ptr (struct-ref 1 F)) (c-var-ref p_0 p #f)) tag #t))
+                                       (c-typed i64 (c-const-val 5 "5")))))
+                    (c-expr-stmt
+                     (c-typed i8
+                              (c-index (c-typed (array i8 #f)
+                                                (c-member (c-typed (ptr (struct-ref 2 F2)) (c-var-ref q_0 q #f)) data #t))
+                                       (c-typed i64 (c-const-val 5 "5")))))))
+                "test_1315_fam.c"))
+  ;; Positive: legal one-past-the-end &s.buf[4]
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-true "One-past-the-end &s.buf[4] accepted"
+               (sast-audit-c99-ast
+                (make-fn
+                 '(c-block
+                    (c-expr-stmt
+                     (c-typed (ptr i32)
+                              (c-unop addr
+                                      (c-typed i32
+                                               (c-index (c-typed (array i32 4)
+                                                                 (c-member (c-typed (struct-ref 1 S) (c-var-ref s_0 s #f)) buf #f))
+                                                        (c-typed i64 (c-const-val 4 "4")))))))))
+                "test_1315_one_past.c"))
+
+  ;; 13b. dst-array-overflow? & src-array-overread? predicates (member, FAM, interval bounds, string literal)
+  (let* ((mem-dst '(c-typed (ptr void)
+                            (c-implicit-cast (ptr void)
+                                             (c-typed (array i8 16)
+                                                      (c-member (c-typed (struct-ref 1 S) (c-var-ref s_0 s #f)) buf #f)))))
+         (fam-dst '(c-typed (array i8 1)
+                            (c-member (c-typed (ptr (struct-ref 1 F)) (c-var-ref p_0 p #f)) data #t)))
+         (var-n '(c-typed u64 (c-implicit-cast u64 (c-typed i32 (c-var-ref n_0 n #f)))))
+         (ctx-oob '((facts (:bounds (n_0 . (32 . 32))))))
+         (ctx-dead '((facts (:bounds (n_0 . (32 . 16))))))
+         (ctx-guarded '((facts (:bounds (n_0 . (#f . 16))))))
+         (str-hi '(c-typed (ptr i8) (c-str-val "hi")))
+         (len-3 '(c-typed u64 (c-const-val 3 "3")))
+         (len-10 '(c-typed u64 (c-const-val 10 "10"))))
+    (assert-true "dst-array-overflow? catches c-member buf[16] with var n=(32.32)"
+                 (sast-eval-where '(dst-array-overflow? ?d ?l)
+                                  (list (cons '?d mem-dst) (cons '?l var-n)) ctx-oob mem-dst))
+    (assert-false "dst-array-overflow? ignores dead-branch contradiction (32.16)"
+                  (sast-eval-where '(dst-array-overflow? ?d ?l)
+                                   (list (cons '?d mem-dst) (cons '?l var-n)) ctx-dead mem-dst))
+    (assert-false "dst-array-overflow? ignores guarded (#f.16)"
+                  (sast-eval-where '(dst-array-overflow? ?d ?l)
+                                   (list (cons '?d mem-dst) (cons '?l var-n)) ctx-guarded mem-dst))
+    (assert-false "dst-array-overflow? exempts FAM member"
+                  (sast-eval-where '(dst-array-overflow? ?d ?l)
+                                   (list (cons '?d fam-dst) (cons '?l len-10)) '() fam-dst))
+    (assert-true "src-array-overread? catches string \"hi\" with len=10 (> 3)"
+                 (sast-eval-where '(src-array-overread? ?s ?l)
+                                  (list (cons '?s str-hi) (cons '?l len-10)) '() str-hi))
+    (assert-false "src-array-overread? allows string \"hi\" with len=3 (incl NUL)"
+                  (sast-eval-where '(src-array-overread? ?s ?l)
+                                   (list (cons '?s str-hi) (cons '?l len-3)) '() str-hi))
+    (assert-false "src-array-overread? exempts FAM member"
+                  (sast-eval-where '(src-array-overread? ?s ?l)
+                                   (list (cons '?s fam-dst) (cons '?l len-10)) '() fam-dst)))
+
+  ;; 13c. Simple for/while loop off-by-one (SAST-CWE-787-LOOP-OOB)
+  (let* ((arr-ref '(c-typed (array i32 4) (c-var-ref arr_0 arr #f)))
+         (idx-i   '(c-typed i64 (c-implicit-cast i64 (c-typed i32 (c-var-ref i_0 i #f)))))
+         (idx-ip1 '(c-typed i64 (c-binop + (c-typed i32 (c-var-ref i_0 i #f)) (c-typed i32 (c-const-val 1 "1")))))
+         (for-body (list 'c-block (list 'c-expr-stmt (list 'c-typed 'i32 (list 'c-index arr-ref idx-i)))))
+         (for-body-p1 (list 'c-block (list 'c-expr-stmt (list 'c-typed 'i32 (list 'c-index arr-ref idx-ip1)))))
+         (for-oob (list 'c-for
+                        '(c-typed-decls (c-typed-decl i_0 i i32 #f (c-typed i32 (c-const-val 0 "0"))))
+                        '(c-typed i32 (c-binop <= (c-typed i32 (c-var-ref i_0 i #f)) (c-typed i32 (c-const-val 4 "4"))))
+                        '(c-typed i32 (c-unop post++ (c-typed i32 (c-var-ref i_0 i #f))))
+                        for-body))
+         (for-ok  (list 'c-for
+                        '(c-typed-decls (c-typed-decl i_0 i i32 #f (c-typed i32 (c-const-val 0 "0"))))
+                        '(c-typed i32 (c-binop < (c-typed i32 (c-var-ref i_0 i #f)) (c-typed i32 (c-const-val 4 "4"))))
+                        '(c-typed i32 (c-unop post++ (c-typed i32 (c-var-ref i_0 i #f))))
+                        for-body))
+         (for-p1  (list 'c-for
+                        '(c-typed-decls (c-typed-decl i_0 i i32 #f (c-typed i32 (c-const-val 0 "0"))))
+                        '(c-typed i32 (c-binop < (c-typed i32 (c-var-ref i_0 i #f)) (c-typed i32 (c-const-val 4 "4"))))
+                        '(c-typed i32 (c-unop post++ (c-typed i32 (c-var-ref i_0 i #f))))
+                        for-body-p1))
+         (for-if-guard (list 'c-for
+                             '(c-typed-decls (c-typed-decl i_0 i i32 #f (c-typed i32 (c-const-val 0 "0"))))
+                             '(c-typed i32 (c-binop <= (c-typed i32 (c-var-ref i_0 i #f)) (c-typed i32 (c-const-val 4 "4"))))
+                             '(c-typed i32 (c-unop post++ (c-typed i32 (c-var-ref i_0 i #f))))
+                             (list 'c-block
+                                   (list 'c-if
+                                         '(c-typed i32 (c-binop < (c-typed i32 (c-var-ref i_0 i #f)) (c-typed i32 (c-const-val 4 "4"))))
+                                         for-body #f))))
+         (for-break (list 'c-for
+                          '(c-typed-decls (c-typed-decl i_0 i i32 #f (c-typed i32 (c-const-val 0 "0"))))
+                          '(c-typed i32 (c-binop <= (c-typed i32 (c-var-ref i_0 i #f)) (c-typed i32 (c-const-val 4 "4"))))
+                          '(c-typed i32 (c-unop post++ (c-typed i32 (c-var-ref i_0 i #f))))
+                          (list 'c-block
+                                '(c-if (c-typed i32 (c-binop == (c-typed i32 (c-var-ref i_0 i #f)) (c-typed i32 (c-const-val 4 "4"))))
+                                       (c-break) #f)
+                                (list 'c-expr-stmt (list 'c-typed 'i32 (list 'c-index arr-ref idx-i)))))))
+    (reset-diagnostic-state!)
+    (sast-reset-violations!)
+    (assert-false "for (i=0; i<=4; i++) arr[i] triggers SAST-CWE-787-LOOP-OOB"
+                  (sast-audit-c99-ast (make-fn for-oob) "test_1315_loop_oob.c"))
+    (let ((sarif (format-diagnostics-sarif-json)))
+      (assert-true "SARIF emits SAST-CWE-787-LOOP-OOB and CWE-125/CWE-787"
+                   (and (%sast-test-str-contains? sarif "\"ruleId\":\"SAST-CWE-787-LOOP-OOB\"")
+                        (%sast-test-str-contains? sarif "\"cwe\":\"CWE-125/CWE-787\""))))
+    (reset-diagnostic-state!)
+    (sast-reset-violations!)
+    (assert-true "for (i=0; i<4; i++) arr[i] accepted"
+                 (sast-audit-c99-ast (make-fn for-ok) "test_1315_loop_ok.c"))
+    (reset-diagnostic-state!)
+    (sast-reset-violations!)
+    (assert-false "for (i=0; i<4; i++) arr[i+1] rejected"
+                  (sast-audit-c99-ast (make-fn for-p1) "test_1315_loop_p1.c"))
+    (reset-diagnostic-state!)
+    (sast-reset-violations!)
+    (assert-true "for loop with if (i < 4) guard exempted"
+                 (sast-audit-c99-ast (make-fn for-if-guard) "test_1315_loop_guard.c"))
+    (reset-diagnostic-state!)
+    (sast-reset-violations!)
+    (assert-true "for loop with if (i == 4) break exempted"
+                 (sast-audit-c99-ast (make-fn for-break) "test_1315_loop_break.c"))
+    (reset-diagnostic-state!)
+    (sast-reset-violations!)
+    (assert-true "for loop with genuine :bounds-checked seal exempted"
+                 (sast-audit-c99-ast (make-fn (proof-make-seal '(:bounds-checked) for-oob)) "test_1315_loop_sealed.c"))
+    (reset-diagnostic-state!)
+    (sast-reset-violations!)
+    (assert-false "for loop with forged :bounds-checked seal emits PROOF-CWE-807"
+                  (sast-audit-c99-ast
+                   (make-fn (list '%proof-seal (vector '%proof-seal-cap) '(:bounds-checked) for-oob))
+                   "test_1315_loop_forged.c"))
+    (assert-true "Forged seal on loop emits PROOF-CWE-807"
+                 (let loop ((ds (diagnostic-collected-list)))
+                   (and (pair? ds)
+                        (or (eq? (diagnostic-code (car ds)) 'PROOF-CWE-807)
+                            (loop (cdr ds))))))))
+
+(sast-rule-engine-reset!)
+(sast-set-eval-fuel! *sast-rule-default-fuel*)
+
 (test-end)
 (assert-report)

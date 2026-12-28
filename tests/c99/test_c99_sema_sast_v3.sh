@@ -311,6 +311,206 @@ else
 fi
 check_sarif "$TMPDIR/cwe94.sarif" "SAST-RULE-001" "cwe94.sarif contains SAST-RULE-001"
 
+echo "--- Group 5: Struct/Union Member Arrays, memcpy Src/Var-Len & Simple Loop Bounds (#1315) ---"
+
+check_sarif_props() {
+  local sarif_file="$1"
+  local rule="$2"
+  local expected_cwe="$3"
+  local label="$4"
+  if python3 - "$sarif_file" "$rule" "$expected_cwe" <<'PY'
+import json, sys
+path, rule, exp_cwe = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(path, "r", encoding="utf-8") as f:
+    doc = json.load(f)
+hits = [r for r in doc["runs"][0]["results"] if r.get("ruleId") == rule]
+assert hits, f"missing {rule}"
+props = hits[0].get("properties", {})
+assert props.get("cwe") == exp_cwe, f"bad cwe: {props}"
+assert props.get("astPath"), f"missing astPath: {props}"
+assert props.get("fixHint"), f"missing fixHint: {props}"
+PY
+  then
+    pass "$label"
+  else
+    fail "$label" "SARIF props check failed for $rule / $expected_cwe"
+  fi
+}
+
+run_pos_1315() {
+  local name="$1"
+  local src="$2"
+  local cfile="$TMPDIR/${name}.c"
+  local sfile="$TMPDIR/${name}.sarif"
+  printf '%s\n' "$src" > "$cfile"
+  if "$PROTEUS_CC" --sast-only --sarif-out "$sfile" "$cfile" >/dev/null 2>"$TMPDIR/${name}.err"; then
+    pass "$name accepted under --sast-only"
+  else
+    fail "$name accepted under --sast-only" "$(cat "$TMPDIR/${name}.err")"
+  fi
+  check_sarif "$sfile" "__EMPTY__" "$name SARIF is empty"
+}
+
+run_neg_1315() {
+  local name="$1"
+  local rule="$2"
+  local cwe="$3"
+  local src="$4"
+  run_neg_case "$name" "$rule" "$src"
+  check_sarif_props "$TMPDIR/${name}.sarif" "$rule" "$cwe" "$name SARIF has cwe/astPath/fixHint"
+}
+
+# Negatives
+run_neg_1315 "m1315_struct_dot_oob" "SAST-CWE-20" "CWE-20" '
+struct S { int buf[4]; };
+int main(void) {
+    struct S s;
+    s.buf[4] = 1;
+    return s.buf[0];
+}
+'
+
+run_neg_1315 "m1315_struct_arrow_oob" "SAST-CWE-20" "CWE-20" '
+struct S { int buf[4]; };
+int f(struct S *p) {
+    p->buf[4] = 1;
+    return p->buf[0];
+}
+int main(void) { struct S s; return f(&s); }
+'
+
+run_neg_1315 "m1315_union_oob" "SAST-CWE-20" "CWE-20" '
+union U { int buf[4]; double d; };
+int main(void) {
+    union U u;
+    u.buf[4] = 7;
+    return u.buf[0];
+}
+'
+
+run_neg_1315 "m1315_memcpy_member_var_len" "SAST-CWE-120-MEMCPY" "CWE-120" '
+void *memcpy(void *dst, const void *src, unsigned long n);
+struct S { char buf[16]; };
+int main(void) {
+    struct S s;
+    char src[64];
+    int n = 32;
+    memcpy(s.buf, src, n);
+    return 0;
+}
+'
+
+run_neg_1315 "m1315_memcpy_src_overread" "SAST-CWE-125-MEMCPY-SRC" "CWE-125" '
+void *memcpy(void *dst, const void *src, unsigned long n);
+int main(void) {
+    char dst[32];
+    char src[8];
+    memcpy(dst, src, 16);
+    return 0;
+}
+'
+
+run_neg_1315 "m1315_memmove_member_src_var_len" "SAST-CWE-125-MEMCPY-SRC" "CWE-125" '
+void *memmove(void *dst, const void *src, unsigned long n);
+struct S { char src[8]; };
+int main(void) {
+    struct S s;
+    char dst[32];
+    int n = 16;
+    memmove(dst, s.src, n);
+    return 0;
+}
+'
+
+run_neg_1315 "m1315_memcpy_str_overread" "SAST-CWE-125-MEMCPY-SRC" "CWE-125" '
+void *memcpy(void *dst, const void *src, unsigned long n);
+int main(void) {
+    char dst[32];
+    memcpy(dst, "hi", 10);
+    return 0;
+}
+'
+
+run_neg_1315 "m1315_for_off_by_one" "SAST-CWE-787-LOOP-OOB" "CWE-125/CWE-787" '
+int main(void) {
+    int arr[4];
+    for (int i = 0; i <= 4; i++) {
+        arr[i] = i;
+    }
+    return arr[0];
+}
+'
+
+run_neg_1315 "m1315_while_off_by_one" "SAST-CWE-787-LOOP-OOB" "CWE-125/CWE-787" '
+struct S { int buf[4]; };
+int main(void) {
+    struct S s;
+    int j = 0;
+    while (j <= 4) {
+        s.buf[j] = j;
+        j++;
+    }
+    return s.buf[0];
+}
+'
+
+# Positives (zero FP)
+run_pos_1315 "p1315_fam_compat" '
+void *memcpy(void *dst, const void *src, unsigned long n);
+struct F1 { int n; char data[1]; };
+struct F2 { int n; char data[]; };
+int f(struct F1 *p, struct F2 *q) {
+    char src[8];
+    p->data[5] = 0;
+    q->data[5] = 0;
+    memcpy(p->data, src, 8);
+    return 0;
+}
+int main(void) { return 0; }
+'
+
+run_pos_1315 "p1315_clamped_len" '
+void *memcpy(void *dst, const void *src, unsigned long n);
+int main(void) {
+    char dst[16];
+    char src[32];
+    int n = 32;
+    if (n > 16) n = 16;
+    memcpy(dst, src, n);
+    if (n <= (int)sizeof(dst)) {
+        memcpy(dst, src, n);
+    }
+    return 0;
+}
+'
+
+run_pos_1315 "p1315_strncpy_str_lit" '
+char *strncpy(char *dst, const char *src, unsigned long n);
+int main(void) {
+    char dst[32];
+    strncpy(dst, "hi", 32);
+    return 0;
+}
+'
+
+run_pos_1315 "p1315_safe_loops_and_one_past" '
+int main(void) {
+    int arr[4];
+    for (int i = 0; i < 4; i++) {
+        arr[i] = i;
+    }
+    for (int i = 0; i <= 4; i++) {
+        if (i < 4) arr[i] = i;
+    }
+    for (int i = 0; i <= 4; i++) {
+        if (i == 4) break;
+        arr[i] = i;
+    }
+    int *endp = &arr[4];
+    return endp ? arr[0] : 1;
+}
+'
+
 echo "===================================================================="
 echo " Summary: PASS=$PASS FAIL=$FAIL"
 echo "===================================================================="
