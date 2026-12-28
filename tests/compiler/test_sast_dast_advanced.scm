@@ -305,6 +305,348 @@
        (adv-run-4way-check "4.2 Metamorphic 4-way oracle" clean-mut)))
    seeds))
 
+;;; -----------------------------------------------------------------------
+;;; Group 5: Common MIR/LIR Taint & Constant-Time SAST Rule Pack (#1319)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 5: Common MIR/LIR Taint & Constant-Time SAST Rule Pack (#1319) ---\n")
+
+(define (adv-has-diag-code? code)
+  (let loop ((ds (diagnostic-collected-list)))
+    (and (pair? ds)
+         (or (eq? (diagnostic-code (car ds)) code)
+             (loop (cdr ds))))))
+
+(define (adv-reset-sast!)
+  (sast-rule-engine-reset!)
+  (sast-enable-mir-taint-rules!)
+  (sast-ensure-mir-taint-rules!)
+  (reset-diagnostic-state!)
+  (sast-reset-violations!))
+
+;; 5.1 sast-analyze-mir-taint-ext 4-tuple API & backward compat
+(let* ((insts '((%taint-source %tmp0)
+                (%secret-source %rdi)
+                (%cmp %tmp0 64)
+                (%jump-cond jae L_ok)
+                (%label L_ok)
+                (%return 0)))
+       (old-res (sast-analyze-mir-taint insts))
+       (ext-res (sast-analyze-mir-taint-ext insts)))
+  (assert-equal "5.1a Legacy sast-analyze-mir-taint keeps 2-element return" 2 (length old-res))
+  (assert-equal "5.1b Extended sast-analyze-mir-taint-ext returns 4-tuple" 4 (length ext-res))
+  (assert-true "5.1c ext-res reports tainted %tmp0" (pair? (memq '%tmp0 (list-ref ext-res 0))))
+  (assert-true "5.1d ext-res reports secret %rdi" (pair? (memq '%rdi (list-ref ext-res 2))))
+  (assert-true "5.1e ext-res reports bounds-checked %tmp0" (pair? (memq '%tmp0 (list-ref ext-res 3)))))
+
+;; 5.2 SAST-TAINT-001-ALLOC-SIZE (CWE-789)
+(adv-reset-sast!)
+(let ((bad-alloc
+       '(%lir-program
+         (%lir-functions
+          (%lir-function bad_alloc ()
+            (frame-size 16)
+            (body
+              (%taint-source %tmp0)
+              (%alloc %ret %tmp0 1)
+              (%managed-alloc %tmp1 %tmp0 1)
+              (%mov %arg0 %tmp0)
+              (%c-call "malloc" 0)
+              (%return %ret))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-false "5.2a Unchecked tainted %alloc/%managed-alloc/malloc rejected"
+                (sast-audit-lir-program bad-alloc))
+  (assert-true "5.2b Emits SAST-TAINT-001-ALLOC-SIZE"
+               (adv-has-diag-code? 'SAST-TAINT-001-ALLOC-SIZE)))
+
+(adv-reset-sast!)
+(let ((good-alloc
+       (list '%lir-program
+             (list '%lir-functions
+                   (list '%lir-function 'good_alloc '()
+                         '(frame-size 16)
+                         (list 'body
+                               '(%taint-source %tmp0)
+                               '(%cmp %tmp0 1024)
+                               '(%jump-cond jae L_err)
+                               '(%alloc %ret %tmp0 1)
+                               '(%mov %arg0 %tmp0)
+                               '(%c-call "malloc" 0)
+                               '(%label L_err)
+                               '(%return %ret)))
+                   (list '%lir-function 'good_alloc_scheme_bool '()
+                         '(frame-size 16)
+                         (list 'body
+                               '(%taint-source %tmp0)
+                               '(%cmp %tmp0 1024)
+                               '(%set-boolean %tmp1 lt)
+                               '(%jump-if-false %tmp1 L_err2)
+                               '(%managed-alloc %ret %tmp0 1)
+                               '(%label L_err2)
+                               '(%return %ret)))
+                   (list '%lir-function 'good_alloc_sealed '()
+                         '(frame-size 16)
+                         (list 'body
+                               '(%taint-source %tmp0)
+                               (proof-make-seal '(:bounds-checked) '(%alloc %ret %tmp0 1))
+                               '(%return %ret))))
+             '(%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-true "5.2c Bounds-checked and genuinely sealed allocs pass"
+               (sast-audit-lir-program good-alloc))
+  (assert-false "5.2d Zero SAST-TAINT-001-ALLOC-SIZE false positives"
+                (adv-has-diag-code? 'SAST-TAINT-001-ALLOC-SIZE)))
+
+;; 5.3 SAST-TAINT-002-INDEX (CWE-129)
+(adv-reset-sast!)
+(let ((bad-idx
+       '(%lir-program
+         (%lir-functions
+          (%lir-function bad_idx ()
+            (frame-size 32)
+            (body
+              (%taint-source %tmp0)
+              (%load %ret %arg0 %tmp0)
+              (%store-typed i64 %arg0 %tmp0 %tmp1)
+              (%return %ret))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-false "5.3a Unchecked tainted memory index rejected"
+                (sast-audit-lir-program bad-idx))
+  (assert-true "5.3b Emits SAST-TAINT-002-INDEX"
+               (adv-has-diag-code? 'SAST-TAINT-002-INDEX)))
+
+(adv-reset-sast!)
+(let ((good-idx
+       (list '%lir-program
+             (list '%lir-functions
+                   (list '%lir-function 'good_idx '()
+                         '(frame-size 32)
+                         (list 'body
+                               '(%taint-source %tmp0)
+                               '(%store-typed i64 %sp -8 %tmp0)
+                               '(%load-typed i64 %tmp1 %sp -8)
+                               '(%cmp %tmp1 16)
+                               '(%jump-cond jae L_oob)
+                               '(%load %ret %arg0 %tmp1)
+                               (proof-make-seal '(:bounds-checked) '(%store %arg0 %tmp0 %ret))
+                               '(%label L_oob)
+                               '(%return %ret))))
+             '(%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-true "5.3c Stack spill, checked index, and sealed store pass"
+               (sast-audit-lir-program good-idx))
+  (assert-false "5.3d Zero SAST-TAINT-002-INDEX false positives"
+                (adv-has-diag-code? 'SAST-TAINT-002-INDEX)))
+
+;; 5.4 SAST-TAINT-003-IND-CALL (CWE-94)
+(adv-reset-sast!)
+(let ((bad-icall
+       '(%lir-program
+         (%lir-functions
+          (%lir-function bad_icall ()
+            (frame-size 16)
+            (body
+              (%taint-source %tmp1)
+              (%call-indirect %tmp1 0)
+              (%return %ret))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-false "5.4a Tainted %call-indirect target rejected"
+                (sast-audit-lir-program bad-icall))
+  (assert-true "5.4b Emits SAST-TAINT-003-IND-CALL"
+               (adv-has-diag-code? 'SAST-TAINT-003-IND-CALL)))
+
+(adv-reset-sast!)
+(let ((good-icall
+       '(%lir-program
+         (%lir-functions
+          (%lir-function good_icall ()
+            (frame-size 16)
+            (body
+              (%call-indirect %tmp1 0)
+              (%taint-source %tmp2)
+              (%cmp %tmp2 4096)
+              (%jump-cond jne L_deny)
+              (%call-indirect %tmp2 0)
+              (%label L_deny)
+              (%return %ret))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-true "5.4c Untainted & allowlist-checked %call-indirect pass"
+               (sast-audit-lir-program good-icall))
+  (assert-false "5.4d Zero SAST-TAINT-003-IND-CALL false positives"
+                (adv-has-diag-code? 'SAST-TAINT-003-IND-CALL)))
+
+;; 5.5 SAST-CRYPTO-001-TIMING (CWE-208)
+(adv-reset-sast!)
+(let ((bad-ct-branch
+       '(%lir-program
+         (%lir-functions
+          (%lir-function bad_ct_branch ()
+            (frame-size 16)
+            (body
+              (%secret-source %rdi)
+              (%cmp %rdi %rsi)
+              (%jump-cond jne L_leak)
+              (%return 0)
+              (%label L_leak)
+              (%return 1))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-false "5.5a Secret-dependent %jump-cond rejected"
+                (sast-audit-lir-program bad-ct-branch))
+  (assert-true "5.5b Emits SAST-CRYPTO-001-TIMING on branch"
+               (adv-has-diag-code? 'SAST-CRYPTO-001-TIMING)))
+
+(adv-reset-sast!)
+(let ((bad-ct-sbox
+       '(%lir-program
+         (%lir-functions
+          (%lir-function bad_ct_sbox ()
+            (frame-size 16)
+            (:secret %rdi)
+            (body
+              (%mov %r8 %rdx)
+              (%add %r8 %rdi)
+              (%load %ret %r8 0)
+              (%return %ret))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-false "5.5c Secret-indexed S-box %load (via :secret fact) rejected"
+                (sast-audit-lir-program bad-ct-sbox))
+  (assert-true "5.5d Emits SAST-CRYPTO-001-TIMING on S-box lookup"
+               (adv-has-diag-code? 'SAST-CRYPTO-001-TIMING)))
+
+(adv-reset-sast!)
+(let ((bad-ct-cmov-branch
+       '(%lir-program
+         (%lir-functions
+          (%lir-function bad_ct_cmov_branch ()
+            (frame-size 16)
+            (body
+              (%secret-source %rdi)
+              (%cmp %rdi 0)
+              (%mov %rax 0)
+              (%mov %r9 1)
+              (%cmovne %rax %r9)
+              (%cmp %rax 0)
+              (%jump-cond jne L_leak)
+              (%return 0)
+              (%label L_leak)
+              (%return 1))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-false "5.5e Secret-tainted %cmovne flowing into branch rejected"
+                (sast-audit-lir-program bad-ct-cmov-branch))
+  (assert-true "5.5f Emits SAST-CRYPTO-001-TIMING on cmov->branch leak"
+               (adv-has-diag-code? 'SAST-CRYPTO-001-TIMING)))
+
+(adv-reset-sast!)
+(let ((good-ct
+       (list '%lir-program
+             (list '%lir-functions
+                   (list '%lir-function 'good_ct_cmov '()
+                         '(frame-size 16)
+                         '(:secret %rdi %rsi)
+                         (list 'body
+                               '(%store-typed i64 %sp -8 %rdi)
+                               '(%load-typed i64 %r10 %sp -8)
+                               '(%xor %r10 %rsi)
+                               '(%cmp %r10 0)
+                               '(%mov %rax 0)
+                               '(%mov %r9 1)
+                               '(%cmovne %rax %r9)
+                               '(%xor %r11 %rdi %rdi)
+                               '(%cmp %r11 0)
+                               '(%jump-cond jne L_never)
+                               (proof-make-seal '(:constant-time) '(%load %tmp0 %arg0 %rdi))
+                               '(%label L_never)
+                               '(%return %rax))))
+             '(%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-true "5.5g Branchless xor/cmov, self-cancel, stack spill, and sealed :constant-time pass"
+               (sast-audit-lir-program good-ct))
+  (assert-false "5.5h Zero SAST-CRYPTO-001-TIMING false positives"
+                (adv-has-diag-code? 'SAST-CRYPTO-001-TIMING)))
+
+;; 5.6 Cross-Frontend E2E: C99 Lowering & Scheme Lowering
+(adv-reset-sast!)
+(let ((c99-bad-alloc
+       (c99-compile-string-to-lir
+        "char *getenv(const char *k); int atoi(const char *s); void *malloc(unsigned long n);
+         void *vuln(void) {
+             char *s = getenv(\"SZ\");
+             int n = atoi(s);
+             return malloc((unsigned long)n);
+         }"
+        "<taint_c99_bad_alloc>"
+        '((opt-level . 0)))))
+  (assert-false "5.6a C99 E2E getenv->atoi->malloc without guard rejected"
+                (sast-audit-lir-program c99-bad-alloc))
+  (assert-true "5.6b C99 E2E emits SAST-TAINT-001-ALLOC-SIZE"
+               (adv-has-diag-code? 'SAST-TAINT-001-ALLOC-SIZE)))
+
+(adv-reset-sast!)
+(let ((c99-good-alloc
+       (c99-compile-string-to-lir
+        "char *getenv(const char *k); int atoi(const char *s); void *malloc(unsigned long n);
+         void *safe_alloc(void) {
+             char *s = getenv(\"SZ\");
+             int n = atoi(s);
+             if (n <= 0 || n > 1024) return 0;
+             return malloc((unsigned long)n);
+         }"
+        "<taint_c99_good_alloc>"
+        '((opt-level . 0)))))
+  (sast-audit-lir-program c99-good-alloc)
+  (assert-false "5.6c C99 E2E guarded getenv->atoi->malloc produces 0 SAST-TAINT-001-ALLOC-SIZE"
+                (adv-has-diag-code? 'SAST-TAINT-001-ALLOC-SIZE)))
+
+(adv-reset-sast!)
+(let* ((scheme-clean-lir (run-pass-pipeline '((define (add1 x) (+ x 1)) (add1 41)) #f #f))
+       (scheme-bad-lir
+        (list '%lir-program
+              (list '%lir-functions
+                    (list '%lir-function 'scheme_tainted_alloc '()
+                          '(frame-size 32)
+                          (list 'body
+                                '(%taint-source %tmp0)
+                                '(%alloc %ret %tmp0 1)
+                                '(%load %tmp1 %arg0 %tmp0)
+                                '(%return %tmp1))))
+              '(%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-true "5.6d Scheme E2E lowered clean program passes sast-audit-lir-program"
+               (sast-audit-lir-program scheme-clean-lir))
+  (assert-equal "5.6e Scheme E2E clean program has 0 violations"
+                0 (sast-violation-count))
+  (assert-false "5.6f Scheme E2E tainted %alloc/%load rejected"
+                (sast-audit-lir-program scheme-bad-lir))
+  (assert-true "5.6g Scheme E2E emits SAST-TAINT-001-ALLOC-SIZE and SAST-TAINT-002-INDEX"
+               (and (adv-has-diag-code? 'SAST-TAINT-001-ALLOC-SIZE)
+                    (adv-has-diag-code? 'SAST-TAINT-002-INDEX))))
+
+;; 5.7 Combined SARIF 2.1.0 check covering all 4 rules & CWEs
+(adv-reset-sast!)
+(let ((all4-lir
+       '(%lir-program
+         (%lir-functions
+          (%lir-function all4_vuln ()
+            (frame-size 32)
+            (body
+              (%taint-source %tmp0)
+              (%secret-source %rdi)
+              (%alloc %ret %tmp0 1)
+              (%load %tmp1 %arg0 %tmp0)
+              (%call-indirect %tmp0 0)
+              (%cmp %rdi 0)
+              (%jump-cond jne L_end)
+              (%label L_end)
+              (%return 0))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (sast-audit-lir-program all4-lir)
+  (let ((sarif (format-diagnostics-sarif-json)))
+    (assert-true "5.7a SARIF contains all 4 ruleIds"
+                 (and (adv-string-contains? sarif "SAST-TAINT-001-ALLOC-SIZE")
+                      (adv-string-contains? sarif "SAST-TAINT-002-INDEX")
+                      (adv-string-contains? sarif "SAST-TAINT-003-IND-CALL")
+                      (adv-string-contains? sarif "SAST-CRYPTO-001-TIMING")))
+    (assert-true "5.7b SARIF contains all 4 CWE tags (789, 129, 94, 208)"
+                 (and (adv-string-contains? sarif "\"cwe\":\"CWE-789\"")
+                      (adv-string-contains? sarif "\"cwe\":\"CWE-129\"")
+                      (adv-string-contains? sarif "\"cwe\":\"CWE-94\"")
+                      (adv-string-contains? sarif "\"cwe\":\"CWE-208\"")))))
+
 (set-diagnostic-suppress-output! #f)
 (process-exec (list "rm" "-rf" *adv-tmp-dir*))
 (test-end)

@@ -823,13 +823,13 @@ test_pass_vm_tv: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COM
 
 test_self_sast: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm
 	@mkdir -p build
-	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_rule_engine.scm src/core/sast_c99_rules.scm src/core/sast_boundary_rules.scm src/core/diagnostic.scm src/core/nanopass_meta.scm src/core/nanopass.scm tests/compiler/test_self_sast.scm)
+	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_rule_engine.scm src/core/sast_c99_rules.scm src/core/sast_boundary_rules.scm src/core/sast_mir_taint_rules.scm src/core/diagnostic.scm src/core/nanopass_meta.scm src/core/nanopass.scm tests/compiler/test_self_sast.scm)
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm > build/test_self_sast_runner.scm
 	@$(RUN_SCHEME) build/test_self_sast_runner.scm
 
 test_sast_dast_advanced: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm
 	@mkdir -p build
-	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/dataflow.scm src/core/diagnostic.scm $(BACKEND_C_PASSES) lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm)
+	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_mir_taint_rules.scm src/core/dataflow.scm src/core/diagnostic.scm $(BACKEND_C_PASSES) lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm)
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm > build/test_sast_dast_advanced_runner.scm
 	@$(RUN_SCHEME) build/test_sast_dast_advanced_runner.scm
 

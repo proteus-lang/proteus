@@ -801,5 +801,132 @@
                   (not (car *sast-boundary-rules-registered*))))
 (assert-equal "Rule count is 0 after multi-reset" 0 (sast-rule-count))
 
+;; -----------------------------------------------------------------------
+;; 11. MIR/LIR Taint & Constant-Time SAST Rule Pack Checks (Issue #1319)
+;; -----------------------------------------------------------------------
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(sast-enable-c99-builtin-rules!)
+(sast-enable-boundary-rules!)
+(sast-enable-mir-taint-rules!)
+(sast-ensure-c99-security-rules!)
+(sast-ensure-boundary-rules!)
+(sast-ensure-mir-taint-rules!)
+(assert-true "All 3 rule packs (c99, boundary, mir-taint) register simultaneously"
+             (and (car *sast-c99-rules-registered*)
+                  (car *sast-boundary-rules-registered*)
+                  (car *sast-mir-taint-rules-registered*)))
+(assert-true "MIR taint pack registers rules for lir (%alloc, %load, %call-indirect, %jump-cond)"
+             (and (> (length (sast-rules-for-head-tag 'lir '%alloc)) 0)
+                  (> (length (sast-rules-for-head-tag 'lir '%load)) 0)
+                  (> (length (sast-rules-for-head-tag 'lir '%call-indirect)) 0)
+                  (> (length (sast-rules-for-head-tag 'lir '%jump-cond)) 0)))
+(sast-rule-engine-reset!)
+(assert-true "Multi-reset hook resets all 3 packs (c99, boundary, mir-taint)"
+             (and (not (car *sast-c99-rules-registered*))
+                  (not (car *sast-boundary-rules-registered*))
+                  (not (car *sast-mir-taint-rules-registered*))))
+(assert-equal "Rule count is 0 after 3-pack reset" 0 (sast-rule-count))
+
+;; Predicate unit checks: secret? (including %flags) and bounds-checked?
+(let* ((sec-ctx (list (cons 'secret-regs '(%rdi))
+                      (cons 'flags-secret? #t)))
+       (plain-ctx (list (cons 'secret-regs '(%rdi))
+                        (cons 'flags-secret? #f)))
+       (chk-ctx (list (cons 'tainted-regs '(%tmp0 %tmp1))
+                      (cons 'checked-regs '(%tmp0))))
+       (good-seal (proof-make-seal '(:bounds-checked) '(%alloc %ret %tmp1 1)))
+       (seal-ctx (list (cons 'seals (list good-seal))
+                       (cons 'tainted-regs '(%tmp1))))
+       (bad-seal (list '%proof-seal (vector '%proof-seal-cap) '(:bounds-checked) '(%alloc %ret %tmp1 1)))
+       (bad-seal-ctx (list (cons 'seals (list bad-seal))
+                           (cons 'tainted-regs '(%tmp1)))))
+  (assert-true "secret? detects secret register %rdi"
+               (sast-eval-where '(secret? ?x) '((?x . %rdi)) sec-ctx '%rdi))
+  (assert-false "secret? ignores non-secret register %rsi"
+                (sast-eval-where '(secret? ?x) '((?x . %rsi)) sec-ctx '%rsi))
+  (assert-true "secret? detects %flags when flags-secret?=#t"
+               (sast-eval-where '(secret? '%flags) '() sec-ctx '%jump-cond))
+  (assert-false "secret? returns #f for %flags when flags-secret?=#f"
+                (sast-eval-where '(secret? '%flags) '() plain-ctx '%jump-cond))
+  (assert-true "bounds-checked? accepts register in checked-regs"
+               (sast-eval-where '(bounds-checked? ?x) '((?x . %tmp0)) chk-ctx '%tmp0))
+  (assert-false "bounds-checked? rejects unchecked tainted register"
+                (sast-eval-where '(bounds-checked? ?x) '((?x . %tmp1)) chk-ctx '%tmp1))
+  (assert-true "bounds-checked? accepts genuine *proof-seal-cap* :bounds-checked seal"
+               (sast-eval-where '(bounds-checked? ?x) '((?x . %tmp1)) seal-ctx '%tmp1))
+  (assert-false "bounds-checked? rejects forged %proof-seal without *proof-seal-cap*"
+                (sast-eval-where '(bounds-checked? ?x) '((?x . %tmp1)) bad-seal-ctx '%tmp1)))
+
+;; Forged %proof-seal rejected (PROOF-CWE-807) on SAST-TAINT-001-ALLOC-SIZE & SAST-CRYPTO-001-TIMING
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(sast-ensure-mir-taint-rules!)
+(let ((forged-alloc-lir
+       (list '%lir-program
+             (list '%lir-functions
+                   (list '%lir-function 'forged_alloc '()
+                         '(frame-size 16)
+                         (list 'body
+                               '(%taint-source %tmp0)
+                               (list '%proof-seal (vector '%proof-seal-cap) '(:bounds-checked) '(%alloc %ret %tmp0 1))
+                               '(%return %ret))))
+             '(%lir-main))))
+  (assert-false "Forged :bounds-checked seal on tainted %alloc rejected"
+                (sast-audit-lir-program forged-alloc-lir))
+  (assert-true "Forged alloc seal emits PROOF-CWE-807"
+               (let loop ((ds (diagnostic-collected-list)))
+                 (and (pair? ds)
+                      (or (eq? (diagnostic-code (car ds)) 'PROOF-CWE-807)
+                          (loop (cdr ds)))))))
+
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(let ((forged-ct-lir
+       (list '%lir-program
+             (list '%lir-functions
+                   (list '%lir-function 'forged_ct '()
+                         '(frame-size 16)
+                         (list 'body
+                               '(%secret-source %rdi)
+                               '(%cmp %rdi 0)
+                               (list '%proof-seal (vector '%proof-seal-cap) '(:constant-time) '(%jump-cond je L_end))
+                               '(%label L_end)
+                               '(%return 0))))
+             '(%lir-main))))
+  (assert-false "Forged :constant-time seal on secret branch rejected"
+                (sast-audit-lir-program forged-ct-lir))
+  (assert-true "Forged constant-time seal emits PROOF-CWE-807"
+               (let loop ((ds (diagnostic-collected-list)))
+                 (and (pair? ds)
+                      (or (eq? (diagnostic-code (car ds)) 'PROOF-CWE-807)
+                          (loop (cdr ds)))))))
+
+;; Single-walk visit count invariant holds with MIR taint rule pack active
+(let* ((sample-ir
+        '(%lir-program
+          (%lir-functions
+           (%lir-function safe-mir-taint ((a) (b))
+             (frame-size 32)
+             (body
+              (%label %L0)
+              (%add %ret %tmp2)
+              (%safepoint-poll)
+              (%return %ret))))
+          (%lir-main
+           (frame-size 16)
+           (body (%mov %ret 0) (%ret)))))
+       (expected-nodes (%sast-test-count-sexpr-nodes sample-ir)))
+  (attopass-reset-visit-counter!)
+  (assert-true "Fused suite with MIR taint pack passes clean LIR"
+               (run-fused-attopass-suite sast-lir-suite sample-ir))
+  (assert-equal "Single-walk visit count invariant holds with MIR taint pack"
+                expected-nodes (attopass-visit-counter)))
+
+(sast-rule-engine-reset!)
+(sast-set-eval-fuel! *sast-rule-default-fuel*)
+
 (test-end)
 (assert-report)

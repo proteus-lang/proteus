@@ -575,6 +575,14 @@
   (cond
     ((symbol? opnd) opnd)
     ((and (pair? opnd) (or (eq? (car opnd) '%reg) (eq? (car opnd) '%freg))) opnd)
+    ((and (pair? opnd) (eq? (car opnd) '%stack) (pair? (cdr opnd)) (integer? (cadr opnd))) opnd)
+    ((and (pair? opnd)
+          (eq? (car opnd) '%mem)
+          (pair? (cdr opnd))
+          (memq (cadr opnd) '(%sp %rsp))
+          (pair? (cddr opnd))
+          (integer? (caddr opnd)))
+     (list '%stack (caddr opnd)))
     (else #f)))
 
 (define (%taint-key-equal? k1 k2)
@@ -674,6 +682,443 @@
                        (step (cdr xs) cur-tainted (if hit? (cons inst sinks) sinks))))
                     (else
                      (step (cdr xs) cur-tainted sinks))))))))))
+
+;;; -----------------------------------------------------------------------
+;;; 7b. Extended MIR/LIR Taint, Secret & Bounds Analyzer (Issue #1319)
+;;; Backward-compatible extension returning:
+;;;   (list tainted-regs sinks secret-regs checked-regs [node-facts])
+;;; Keeps bounded fixpoint iteration cap (iter <= 8, CWE-400).
+;;; -----------------------------------------------------------------------
+
+(define *taint-passthrough-c-calls*
+  '("atoi" "atol" "atoll" "strtol" "strtoul" "strtoll" "strtoull" "strlen"))
+
+(define *taint-order-conds*
+  '(jl jle jg jge jb jbe ja jae lt le gt ge ult ule ugt uge))
+
+(define *taint-eq-conds*
+  '(je jne eq ne z nz))
+
+(define *taint-cmov-ops*
+  '(%cmov %cmove %cmovne %cmovl %cmovle %cmovg %cmovge %cmovz %cmovnz %sel))
+
+(define *taint-cmov-conds*
+  '(eq ne lt le gt ge ule ult uge ugt z nz e je jne))
+
+(define *taint-copy-ops*
+  '(%mov %mov64 %movq %movzx %movsx %movsxd %box-fixnum %unbox-fixnum %raw-neg %neg %not))
+
+(define *taint-alu-ops*
+  '(%add %raw-add %add64 %sub %raw-sub %sub64 %mul %imul %raw-mul
+    %div %idiv %mod %shl %shr %sar
+    %and %bit-and %raw-and %or %bit-or %raw-or %xor %bit-xor %raw-xor %lea))
+
+(define *taint-self-cancel-ops*
+  '(%xor %bit-xor %raw-xor %sub %raw-sub))
+
+(define (%taint-stack-slot-key base off)
+  (if (and (memq base '(%sp %rsp)) (integer? off))
+      (list '%stack off)
+      #f))
+
+(define (%taint-add-regs regs lst)
+  (let loop ((rs regs) (acc lst))
+    (if (null? rs)
+        acc
+        (loop (cdr rs) (%taint-add-reg (car rs) acc)))))
+
+(define (%taint-update-reg reg flag lst)
+  (if flag (%taint-add-reg reg lst) (%taint-del-reg reg lst)))
+
+(define (%taint-extract-cmp-regs s1 s2)
+  (let* ((k1 (%taint-reg-key s1))
+         (k2 (%taint-reg-key s2))
+         (acc (if k1 (list k1) '())))
+    (if (and k2 (not (%taint-opnd-tainted? k2 acc)))
+        (cons k2 acc)
+        acc)))
+
+(define (%taint-extract-cmp-regs-with-origins s1 s2 r-org)
+  (let* ((base (%taint-extract-cmp-regs s1 s2))
+         (o1 (%taint-bool-origin-get r-org s1))
+         (o2 (%taint-bool-origin-get r-org s2)))
+    (%taint-add-regs o2 (%taint-add-regs o1 base))))
+
+(define (%taint-cmp-nonzero? s1 s2)
+  (not (or (and (integer? s1) (= s1 0))
+           (and (integer? s2) (= s2 0)))))
+
+(define (%taint-alist-del al key)
+  (let loop ((xs al) (acc '()))
+    (cond
+      ((null? xs) (reverse acc))
+      ((%taint-key-equal? (caar xs) key) (loop (cdr xs) acc))
+      (else (loop (cdr xs) (cons (car xs) acc))))))
+
+(define (%taint-bool-origin-set al dst regs)
+  (let ((k (%taint-reg-key dst)))
+    (if (not k)
+        al
+        (let ((cleaned (%taint-alist-del al k)))
+          (if (pair? regs)
+              (cons (cons k regs) cleaned)
+              cleaned)))))
+
+(define (%taint-bool-origin-get al reg)
+  (let ((k (%taint-reg-key reg)))
+    (if (not k)
+        '()
+        (let loop ((xs al))
+          (cond
+            ((null? xs) '())
+            ((%taint-key-equal? (caar xs) k) (cdar xs))
+            (else (loop (cdr xs))))))))
+
+(define (%taint-record-node-fact! nf-box inst tainted secret checked flags-secret?)
+  (if (or (pair? tainted) (pair? secret) flags-secret?)
+      (let ((val (list tainted secret checked flags-secret?))
+            (hit (assq inst (car nf-box))))
+        (if hit
+            (set-cdr! hit val)
+            (set-car! nf-box (cons (cons inst val) (car nf-box)))))))
+
+(define (%taint-extract-load-parts inst)
+  (let ((op (car inst))
+        (len (length inst)))
+    (cond
+      ((and (eq? op '%load-typed) (>= len 5))
+       (list (list-ref inst 2) (list-ref inst 3) (list-ref inst 4)))
+      ((and (memq op '(%load %load-byte-zx)) (>= len 4))
+       (list (cadr inst) (caddr inst) (cadddr inst)))
+      ((and (memq op '(%load %load-byte-zx)) (= len 3) (pair? (caddr inst)))
+       (let ((m (caddr inst)))
+         (cond
+           ((and (eq? (car m) '%mem) (pair? (cdr m)))
+            (list (cadr inst) (cadr m) (if (pair? (cddr m)) (caddr m) 0)))
+           ((and (eq? (car m) '%stack) (pair? (cdr m)))
+            (list (cadr inst) '%sp (cadr m)))
+           (else #f))))
+      (else #f))))
+
+(define (%taint-extract-store-parts inst)
+  (let ((op (car inst))
+        (len (length inst)))
+    (cond
+      ((and (eq? op '%store-typed) (>= len 5))
+       (list (list-ref inst 2) (list-ref inst 3) (list-ref inst 4)))
+      ((and (memq op '(%store %store-byte)) (>= len 4))
+       (list (cadr inst) (caddr inst) (cadddr inst)))
+      ((and (memq op '(%store %store-byte)) (= len 3) (pair? (cadr inst)))
+       (let ((m (cadr inst)))
+         (cond
+           ((and (eq? (car m) '%mem) (pair? (cdr m)))
+            (list (cadr m) (if (pair? (cddr m)) (caddr m) 0) (caddr inst)))
+           ((and (eq? (car m) '%stack) (pair? (cdr m)))
+            (list '%sp (cadr m) (caddr inst)))
+           (else #f))))
+      (else #f))))
+
+(define (%taint-call-name-str fn-name)
+  (cond
+    ((string? fn-name) fn-name)
+    ((symbol? fn-name) (symbol->string fn-name))
+    (else "")))
+
+;; State vector: #(tainted secret checked sinks flags-secret? last-cmp-regs last-cmp-nz? bool-origins reg-origins)
+(define (%taint-ext-process-inst st inst sealed-bounds? nf-box)
+  (let ((cur-t (vector-ref st 0))
+        (cur-s (vector-ref st 1))
+        (cur-c (vector-ref st 2))
+        (sinks (vector-ref st 3))
+        (fl-s? (vector-ref st 4))
+        (cmp-r (vector-ref st 5))
+        (cmp-nz? (vector-ref st 6))
+        (b-org (vector-ref st 7))
+        (r-org (vector-ref st 8)))
+    (if (not (pair? inst))
+        st
+        (let ((op (car inst)))
+          (cond
+            ((eq? op '%proof-seal)
+             (if (proof-valid-seal? inst)
+                 (%taint-ext-process-inst
+                  st
+                  (proof-seal-inner inst)
+                  (or sealed-bounds? (proof-seal-has-attr? inst ':bounds-checked))
+                  nf-box)
+                 st))
+            ((or (eq? op '%taint-source) (eq? op '%ffi-entry-taint))
+             (if (pair? (cdr inst))
+                 (vector (%taint-add-reg (cadr inst) cur-t)
+                         cur-s
+                         (%taint-del-reg (cadr inst) cur-c)
+                         sinks fl-s? cmp-r cmp-nz?
+                         (%taint-bool-origin-set b-org (cadr inst) '())
+                         (%taint-bool-origin-set r-org (cadr inst) '()))
+                 st))
+            ((or (eq? op '%secret-source) (eq? op '%secret-param))
+             (if (pair? (cdr inst))
+                 (vector cur-t
+                         (%taint-add-reg (cadr inst) cur-s)
+                         cur-c sinks fl-s? cmp-r cmp-nz? b-org r-org)
+                 st))
+            ((or (eq? op '%c-call) (eq? op '%call-foreign))
+             (%taint-record-node-fact! nf-box inst cur-t cur-s cur-c fl-s?)
+             (let* ((s-name (if (pair? (cdr inst)) (%taint-call-name-str (cadr inst)) ""))
+                    (new-sinks
+                     (if (and (eq? op '%c-call)
+                              (not sealed-bounds?)
+                              (member s-name *taint-sink-c-calls*)
+                              (or (%taint-opnd-tainted? '%arg0 cur-t)
+                                  (%taint-opnd-tainted? '%arg1 cur-t)))
+                         (cons inst sinks)
+                         sinks))
+                    (src-hit? (member s-name *taint-source-c-calls*))
+                    (pass-hit? (member s-name *taint-passthrough-c-calls*))
+                    (next-t (cond
+                              (src-hit? (%taint-add-reg '%ret cur-t))
+                              (pass-hit? (%taint-update-reg '%ret (%taint-opnd-tainted? '%arg0 cur-t) cur-t))
+                              (else (%taint-del-reg '%ret cur-t))))
+                    (next-s (if pass-hit?
+                                (%taint-update-reg '%ret (%taint-opnd-tainted? '%arg0 cur-s) cur-s)
+                                (%taint-del-reg '%ret cur-s))))
+               (vector next-t next-s (%taint-del-reg '%ret cur-c) new-sinks
+                       #f '() #f
+                       (%taint-bool-origin-set b-org '%ret '())
+                       (%taint-bool-origin-set r-org '%ret '()))))
+            ((memq op '(%alloc %managed-alloc))
+             (%taint-record-node-fact! nf-box inst cur-t cur-s cur-c fl-s?)
+             (if (pair? (cdr inst))
+                 (let ((dst (cadr inst)))
+                   (vector (%taint-del-reg dst cur-t)
+                           (%taint-del-reg dst cur-s)
+                           (%taint-del-reg dst cur-c)
+                           sinks fl-s? cmp-r cmp-nz?
+                           (%taint-bool-origin-set b-org dst '())
+                           (%taint-bool-origin-set r-org dst '())))
+                 st))
+            ((eq? op '%call-indirect)
+             (%taint-record-node-fact! nf-box inst cur-t cur-s cur-c fl-s?)
+             (vector (%taint-del-reg '%ret cur-t)
+                     (%taint-del-reg '%ret cur-s)
+                     (%taint-del-reg '%ret cur-c)
+                     sinks #f '() #f
+                     (%taint-bool-origin-set b-org '%ret '())
+                     (%taint-bool-origin-set r-org '%ret '())))
+            ((memq op '(%cmp %raw-cmp %test))
+             (if (and (pair? (cdr inst)) (pair? (cddr inst)))
+                 (let* ((s1 (cadr inst))
+                        (s2 (caddr inst))
+                        (new-fl-s? (or (%taint-opnd-tainted? s1 cur-s)
+                                       (%taint-opnd-tainted? s2 cur-s))))
+                   (vector cur-t cur-s cur-c sinks
+                           new-fl-s?
+                           (%taint-extract-cmp-regs-with-origins s1 s2 r-org)
+                           (%taint-cmp-nonzero? s1 s2)
+                           b-org r-org))
+                 st))
+            ((eq? op '%set-boolean)
+             (if (and (pair? (cdr inst)) (pair? (cddr inst)))
+                 (let* ((dst (cadr inst))
+                        (cond-tok (caddr inst))
+                        (keep-org? (or (memq cond-tok *taint-order-conds*)
+                                       (and (memq cond-tok *taint-eq-conds*) cmp-nz?))))
+                   (vector (%taint-del-reg dst cur-t)
+                           (%taint-update-reg dst fl-s? cur-s)
+                           (%taint-del-reg dst cur-c)
+                           sinks fl-s? cmp-r cmp-nz?
+                           (%taint-bool-origin-set b-org dst (if keep-org? cmp-r '()))
+                           (%taint-bool-origin-set r-org dst '())))
+                 st))
+            ((eq? op '%jump-cond)
+             (%taint-record-node-fact! nf-box inst cur-t cur-s cur-c fl-s?)
+             (let* ((cc (if (pair? (cdr inst)) (cadr inst) #f))
+                    (checks? (or (memq cc *taint-order-conds*)
+                                 (and (memq cc *taint-eq-conds*) cmp-nz?)))
+                    (next-c (if checks? (%taint-add-regs cmp-r cur-c) cur-c)))
+               (vector cur-t cur-s next-c sinks fl-s? cmp-r cmp-nz? b-org r-org)))
+            ((eq? op '%jump-if-zero)
+             (%taint-record-node-fact! nf-box inst cur-t cur-s cur-c fl-s?)
+             st)
+            ((memq op '(%jump-if-false %jump-if))
+             (%taint-record-node-fact! nf-box inst cur-t cur-s cur-c fl-s?)
+             (let* ((reg (if (pair? (cdr inst)) (cadr inst) #f))
+                    (orgs (if reg (%taint-bool-origin-get b-org reg) '()))
+                    (next-c (if (pair? orgs) (%taint-add-regs orgs cur-c) cur-c)))
+               (vector cur-t cur-s next-c sinks fl-s? cmp-r cmp-nz? b-org r-org)))
+            ((memq op *taint-cmov-ops*)
+             (if (pair? (cdr inst))
+                 (let* ((has-cond? (and (memq (cadr inst) *taint-cmov-conds*)
+                                        (>= (length inst) 4)))
+                        (dst (if has-cond? (caddr inst) (cadr inst)))
+                        (src (if has-cond?
+                                 (cadddr inst)
+                                 (if (>= (length inst) 3) (caddr inst) #f))))
+                   (if src
+                       (let ((t? (or (%taint-opnd-tainted? dst cur-t)
+                                     (%taint-opnd-tainted? src cur-t)))
+                             (s? (or fl-s?
+                                     (%taint-opnd-tainted? dst cur-s)
+                                     (%taint-opnd-tainted? src cur-s)))
+                             (c? (and (%taint-opnd-tainted? dst cur-c)
+                                      (%taint-opnd-tainted? src cur-c))))
+                         (vector (%taint-update-reg dst t? cur-t)
+                                 (%taint-update-reg dst s? cur-s)
+                                 (%taint-update-reg dst c? cur-c)
+                                 sinks fl-s? cmp-r cmp-nz?
+                                 (%taint-bool-origin-set b-org dst '())
+                                 (%taint-bool-origin-set r-org dst '())))
+                       st))
+                 st))
+            ((memq op '(%sext %zext %trunc))
+             (if (>= (length inst) 4)
+                 (let* ((dst (caddr inst))
+                        (src (cadddr inst)))
+                   (vector (%taint-update-reg dst (%taint-opnd-tainted? src cur-t) cur-t)
+                           (%taint-update-reg dst (%taint-opnd-tainted? src cur-s) cur-s)
+                           (%taint-update-reg dst (%taint-opnd-tainted? src cur-c) cur-c)
+                           sinks fl-s? cmp-r cmp-nz?
+                           (%taint-bool-origin-set b-org dst '())
+                           (%taint-bool-origin-set r-org dst (%taint-bool-origin-get r-org src))))
+                 st))
+            ((memq op *taint-copy-ops*)
+             (if (and (pair? (cdr inst)) (pair? (cddr inst)))
+                 (let* ((dst (cadr inst))
+                        (src (caddr inst)))
+                   (vector (%taint-update-reg dst (%taint-opnd-tainted? src cur-t) cur-t)
+                           (%taint-update-reg dst (%taint-opnd-tainted? src cur-s) cur-s)
+                           (%taint-update-reg dst (%taint-opnd-tainted? src cur-c) cur-c)
+                           sinks fl-s? cmp-r cmp-nz?
+                           (%taint-bool-origin-set b-org dst '())
+                           (%taint-bool-origin-set r-org dst (%taint-bool-origin-get r-org src))))
+                 st))
+            ((memq op *taint-alu-ops*)
+             (if (and (pair? (cdr inst)) (pair? (cddr inst)))
+                 (let* ((dst (cadr inst))
+                        (three-arg? (pair? (cdddr inst)))
+                        (in1 (if three-arg? (caddr inst) dst))
+                        (in2 (if three-arg? (cadddr inst) (caddr inst)))
+                        (k1 (%taint-reg-key in1))
+                        (k2 (%taint-reg-key in2))
+                        (self-cancel? (and (memq op *taint-self-cancel-ops*)
+                                           k1 k2
+                                           (%taint-key-equal? k1 k2))))
+                   (if self-cancel?
+                       (vector (%taint-del-reg dst cur-t)
+                               (%taint-del-reg dst cur-s)
+                               (%taint-del-reg dst cur-c)
+                               sinks #f cmp-r cmp-nz?
+                               (%taint-bool-origin-set b-org dst '())
+                               (%taint-bool-origin-set r-org dst '()))
+                       (let ((t? (or (%taint-opnd-tainted? in1 cur-t)
+                                     (%taint-opnd-tainted? in2 cur-t)))
+                             (s? (or (%taint-opnd-tainted? in1 cur-s)
+                                     (%taint-opnd-tainted? in2 cur-s))))
+                         (vector (%taint-update-reg dst t? cur-t)
+                                 (%taint-update-reg dst s? cur-s)
+                                 (%taint-del-reg dst cur-c)
+                                 sinks #f cmp-r cmp-nz?
+                                 (%taint-bool-origin-set b-org dst '())
+                                 (%taint-bool-origin-set r-org dst '())))))
+                 st))
+            ((memq op '(%load %load-byte-zx %load-typed))
+             (let ((parts (%taint-extract-load-parts inst)))
+               (if (not parts)
+                   st
+                   (let* ((dst (car parts))
+                          (base (cadr parts))
+                          (off (caddr parts))
+                          (slot (%taint-stack-slot-key base off)))
+                     (if slot
+                         (vector (%taint-update-reg dst (%taint-opnd-tainted? slot cur-t) cur-t)
+                                 (%taint-update-reg dst (%taint-opnd-tainted? slot cur-s) cur-s)
+                                 (%taint-update-reg dst (%taint-opnd-tainted? slot cur-c) cur-c)
+                                 sinks fl-s? cmp-r cmp-nz?
+                                 (%taint-bool-origin-set b-org dst '())
+                                 (%taint-bool-origin-set r-org dst (list slot)))
+                         (begin
+                           (%taint-record-node-fact! nf-box inst cur-t cur-s cur-c fl-s?)
+                           (let* ((base-t? (%taint-opnd-tainted? base cur-t))
+                                  (off-t? (%taint-opnd-tainted? off cur-t))
+                                  (addr-t? (or base-t? off-t?))
+                                  (addr-s? (or (%taint-opnd-tainted? base cur-s)
+                                               (%taint-opnd-tainted? off cur-s)))
+                                  (addr-checked? (and (or (not base-t?) (%taint-opnd-tainted? base cur-c))
+                                                      (or (not off-t?) (%taint-opnd-tainted? off cur-c))))
+                                  (new-sinks (if (and addr-t? (not addr-checked?) (not sealed-bounds?))
+                                                 (cons inst sinks)
+                                                 sinks)))
+                             (vector (%taint-update-reg dst addr-t? cur-t)
+                                     (%taint-update-reg dst addr-s? cur-s)
+                                     (%taint-del-reg dst cur-c)
+                                     new-sinks fl-s? cmp-r cmp-nz?
+                                     (%taint-bool-origin-set b-org dst '())
+                                     (%taint-bool-origin-set r-org dst '())))))))))
+            ((memq op '(%store %store-byte %store-typed))
+             (let ((parts (%taint-extract-store-parts inst)))
+               (if (not parts)
+                   st
+                   (let* ((base (car parts))
+                          (off (cadr parts))
+                          (val (caddr parts))
+                          (slot (%taint-stack-slot-key base off)))
+                     (if slot
+                         (vector (%taint-update-reg slot (%taint-opnd-tainted? val cur-t) cur-t)
+                                 (%taint-update-reg slot (%taint-opnd-tainted? val cur-s) cur-s)
+                                 (%taint-update-reg slot (%taint-opnd-tainted? val cur-c) cur-c)
+                                 sinks fl-s? cmp-r cmp-nz? b-org r-org)
+                         (begin
+                           (%taint-record-node-fact! nf-box inst cur-t cur-s cur-c fl-s?)
+                           (let* ((base-t? (%taint-opnd-tainted? base cur-t))
+                                  (off-t? (%taint-opnd-tainted? off cur-t))
+                                  (val-t? (%taint-opnd-tainted? val cur-t))
+                                  (all-checked? (and (or (not base-t?) (%taint-opnd-tainted? base cur-c))
+                                                     (or (not off-t?) (%taint-opnd-tainted? off cur-c))
+                                                     (or (not val-t?) (%taint-opnd-tainted? val cur-c))))
+                                  (new-sinks (if (and (or base-t? off-t? val-t?)
+                                                      (not all-checked?)
+                                                      (not sealed-bounds?))
+                                                 (cons inst sinks)
+                                                 sinks)))
+                             (vector cur-t cur-s cur-c new-sinks fl-s? cmp-r cmp-nz? b-org r-org))))))))
+            (else st))))))
+
+(define (sast-analyze-mir-taint-full insts unary-facts)
+  (let ((init-secret (if (pair? unary-facts)
+                         (axiom-extract-secret-regs unary-facts #f)
+                         '()))
+        (nf-box (cons '() '())))
+    (let pass-loop ((tainted '()) (secret init-secret) (checked '()) (iter 0))
+      (set-car! nf-box '())
+      (let ((init-st (vector tainted secret checked '() #f '() #f '() '())))
+        (let step ((xs insts) (st init-st))
+          (if (null? xs)
+              (let ((cur-t (vector-ref st 0))
+                    (cur-s (vector-ref st 1))
+                    (cur-c (vector-ref st 2))
+                    (sinks (vector-ref st 3)))
+                (if (or (and (equal? cur-t tainted)
+                             (equal? cur-s secret)
+                             (equal? cur-c checked))
+                        (>= iter 8))
+                    (list cur-t (reverse sinks) cur-s cur-c (car nf-box))
+                    (pass-loop cur-t cur-s cur-c (+ iter 1))))
+              (let ((inst (car xs)))
+                (cond
+                  ((not (pair? inst))
+                   (step (cdr xs) st))
+                  ((eq? (car inst) '%label)
+                   (step (cdr xs) st))
+                  ((eq? (car inst) '%block)
+                   (if (and (pair? (cdr inst)) (pair? (cddr inst)))
+                       (step (append (cdddr inst) (cdr xs)) st)
+                       (step (cdr xs) st)))
+                  (else
+                   (step (cdr xs) (%taint-ext-process-inst st inst #f nf-box)))))))))))
+
+(define (sast-analyze-mir-taint-ext insts)
+  (let ((r (sast-analyze-mir-taint-full insts '())))
+    (list (list-ref r 0) (list-ref r 1) (list-ref r 2) (list-ref r 3))))
 
 ;;; =======================================================================
 ;;; 8. Unary Fact Exporter for Proof Verifier v2 (Issue #1016 / DSN-33-46)

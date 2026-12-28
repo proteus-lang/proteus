@@ -2353,6 +2353,9 @@
   *sast-max-frame-bytes*
   *sast-verified-seal-map*
   *sast-current-tainted-regs*
+  *sast-current-secret-regs*
+  *sast-current-checked-regs*
+  *sast-current-lir-node-facts*
   enable-self-sast!
   disable-self-sast!
   self-sast-enabled?
@@ -2426,6 +2429,14 @@
   sast-analyze-scheme-boundary-facts
   sast-boundary-node-facts-lookup
   sast-audit-wasm-imports
+  *sast-mir-taint-rules-enabled*
+  *sast-mir-taint-rules-registered*
+  sast-enable-mir-taint-rules!
+  sast-disable-mir-taint-rules!
+  sast-mir-taint-rules-enabled?
+  sast-register-mir-taint-rules!
+  sast-ensure-mir-taint-rules!
+  axiom-extract-secret-regs
   *taint-untainted*
   *taint-tainted*
   *taint-top*
@@ -2436,6 +2447,8 @@
   make-taint-lattice
   *taint-default-lattice*
   sast-analyze-mir-taint
+  sast-analyze-mir-taint-ext
+  sast-analyze-mir-taint-full
   ;; Issue #994: Proof DSL, Difference Logic, Tactics & Seal Verifier
   *proof-max-vars*
   *proof-max-edges*

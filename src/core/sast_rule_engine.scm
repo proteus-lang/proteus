@@ -62,7 +62,7 @@
 
 (define *sast-rule-allowed-predicates*
   '(type-is? ptr-type? const-int? const-< const-<= const-= const-> const->=
-    str-lit? non-literal? tainted? sealed? in-loop? fact-has?
+    str-lit? non-literal? tainted? secret? bounds-checked? sealed? in-loop? fact-has?
     same-var? sym-eq? sym-in? str-eq? str-contains? sizeof-ptr-arg?
     arity-> arity-= null-val?
     float-type? dst-array-overflow? sizeof-ptr-mismatch? any-arg-fact?
@@ -897,6 +897,31 @@
           (and vs (pair? t-vars) (memq vs t-vars) #t))
         (and (pair? t-vars) (%sast-expr-has-tainted-var? val t-vars 0)))))
 
+(define (%sast-eval-node-secret? val ctx)
+  (if (eq? val '%flags)
+      (if (%sast-ctx-get ctx 'flags-secret? #f) #t #f)
+      (let ((s-regs (%sast-ctx-get ctx 'secret-regs '())))
+        (and (pair? s-regs) (%sast-form-uses-tainted? val s-regs)))))
+
+(define (%sast-eval-node-bounds-checked? val ctx)
+  (if (%sast-seals-have-attr? (%sast-ctx-get ctx 'seals '()) ':bounds-checked)
+      #t
+      (let ((c-regs (%sast-ctx-get ctx 'checked-regs '()))
+            (t-regs (%sast-ctx-get ctx 'tainted-regs '())))
+        (cond
+          ((null? c-regs) #f)
+          ((and (pair? val) (eq? (car val) '%mem) (pair? (cdr val)))
+           (let ((base (cadr val))
+                 (off (if (pair? (cddr val)) (caddr val) 0)))
+             (and (or (not (%sast-form-uses-tainted? base t-regs))
+                      (%sast-form-uses-tainted? base c-regs))
+                  (or (not (%sast-form-uses-tainted? off t-regs))
+                      (%sast-form-uses-tainted? off c-regs))
+                  (or (%sast-form-uses-tainted? base c-regs)
+                      (%sast-form-uses-tainted? off c-regs)))))
+          (else
+           (%sast-form-uses-tainted? val c-regs))))))
+
 (define (%sast-ptr-type? ty)
   (or (eq? ty 'ptr)
       (and (pair? ty) (memq (car ty) '(c-ptr ptr *)))))
@@ -1089,6 +1114,12 @@
              ((eq? head 'tainted?)
               (and (pair? args)
                    (%sast-eval-node-tainted? (%sast-eval-arg (car args) env) ctx)))
+             ((eq? head 'secret?)
+              (and (pair? args)
+                   (%sast-eval-node-secret? (%sast-eval-arg (car args) env) ctx)))
+             ((eq? head 'bounds-checked?)
+              (and (pair? args)
+                   (%sast-eval-node-bounds-checked? (%sast-eval-arg (car args) env) ctx)))
              ((eq? head 'sealed?)
               (and (pair? args)
                    (%sast-seals-have-attr?
