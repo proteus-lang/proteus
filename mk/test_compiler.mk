@@ -812,13 +812,23 @@ test_ir_mutation_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.sc
 	$(call LINT_SEXPR_CHECK,tests/lir/test_ir_mutation_dast.scm)
 	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_ir_mutation_dast.scm > build/test_ir_mutation_dast_runner.scm
 	@$(RUN_SCHEME) build/test_ir_mutation_dast_runner.scm
-	@$(AS) --64 build/ir_mutation_dast/native_check.s -o build/ir_mutation_dast/native_check.o
-	@$(LD) -m elf_x86_64 -static build/ir_mutation_dast/native_check.o -o build/ir_mutation_dast/native_check
-	@exp=$$(cat build/ir_mutation_dast/expected.txt); \
-	got=$$(PROTEUS_PRINT_RESULT=1 build/ir_mutation_dast/native_check); \
-	echo "  [NATIVE] expected=$$exp actual=$$got"; \
-	test "$$exp" = "$$got"
-	@echo "  [PASS] Structure-aware IR mutation DAST native x86-64 cross-check matched <lir-vm>."
+	@$(AS) --64 "build/ir_mutation_dast/native_check.s" -o "build/ir_mutation_dast/native_check.o"
+	@$(LD) -m elf_x86_64 -static "build/ir_mutation_dast/native_check.o" -o "build/ir_mutation_dast/native_check"
+	@$(CC) -std=c99 -O2 -Wall -Wextra -Werror -pedantic "build/ir_mutation_dast/native_check.c" -o "build/ir_mutation_dast/native_check_c"
+	@exp="$$(cat "build/ir_mutation_dast/expected.txt")"; \
+	got_x86="$$(PROTEUS_PRINT_RESULT=1 "build/ir_mutation_dast/native_check")"; \
+	got_c="$$(PROTEUS_PRINT_RESULT=1 "build/ir_mutation_dast/native_check_c")"; \
+	echo "  [TRIPLE-LIR] vm=$$exp x86-64=$$got_x86 c99=$$got_c"; \
+	test "$$exp" = "$$got_x86" && test "$$exp" = "$$got_c"
+	@$(AS) --64 "build/ir_mutation_dast/mir_ssa_check.s" -o "build/ir_mutation_dast/mir_ssa_check.o"
+	@$(LD) -m elf_x86_64 -static "build/ir_mutation_dast/mir_ssa_check.o" -o "build/ir_mutation_dast/mir_ssa_check"
+	@$(CC) -std=c99 -O2 -Wall -Wextra -Werror -pedantic "build/ir_mutation_dast/mir_ssa_check.c" -o "build/ir_mutation_dast/mir_ssa_check_c"
+	@exp_m="$$(cat "build/ir_mutation_dast/mir_ssa_expected.txt")"; \
+	got_mx86="$$(PROTEUS_PRINT_RESULT=1 "build/ir_mutation_dast/mir_ssa_check")"; \
+	got_mc="$$(PROTEUS_PRINT_RESULT=1 "build/ir_mutation_dast/mir_ssa_check_c")"; \
+	echo "  [TRIPLE-MIR] vm=$$exp_m x86-64=$$got_mx86 c99=$$got_mc"; \
+	test "$$exp_m" = "$$got_mx86" && test "$$exp_m" = "$$got_mc"
+	@echo "  [PASS] Structure-aware LIR + MIR SSA mutation DAST triple oracle (<lir-vm> == x86-64 == C99) matched."
 
 test_lir_interpreter: src/lir/lir_semantics.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
 	@mkdir -p build

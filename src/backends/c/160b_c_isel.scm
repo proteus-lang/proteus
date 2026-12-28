@@ -274,7 +274,7 @@
     ((%env) "reg_env")
     ((%hlim) "reg_hlim")
     ((%tmp3) "reg_tmp3")
-    ((%sp) "reg_sp")
+    ((%sp %rsp rsp) "reg_sp")
     ((%ret8)  "((uint8_t)reg_ret)")
     ((%f0) "reg_f0")
     ((%f1) "reg_f1")
@@ -304,7 +304,7 @@
 
 (define (c-base-ptr-str base)
   (case base
-    ((%sp) "reg_sp")
+    ((%sp %rsp rsp) "reg_sp")
     (else (string-append "((char *)(uintptr_t)" (c-reg->str base) ")"))))
 
 (define (c-offset->str offset)
@@ -742,7 +742,9 @@
       ((%return)
        (if (car *c-fn-uses-fp*)
            (emit "    reg_fp = _saved_fp;"))
-       (emit "    return;"))
+       (if (car *c-in-scheme-entry*)
+           (emit "    return reg_ret;")
+           (emit "    return;")))
 
       ((%push)
        (let ((src (cadr inst)))
