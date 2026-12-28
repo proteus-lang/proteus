@@ -928,5 +928,164 @@
 (sast-rule-engine-reset!)
 (sast-set-eval-fuel! *sast-rule-default-fuel*)
 
+;; -----------------------------------------------------------------------
+;; 12. Compiler Hygiene & PEG ReDoS SAST Rule Pack Checks (Issue #1320)
+;; -----------------------------------------------------------------------
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(sast-enable-c99-builtin-rules!)
+(sast-enable-boundary-rules!)
+(sast-enable-mir-taint-rules!)
+(sast-enable-hygiene-rules!)
+(sast-ensure-c99-security-rules!)
+(sast-ensure-boundary-rules!)
+(sast-ensure-mir-taint-rules!)
+(sast-ensure-hygiene-rules!)
+(assert-true "All 4 rule packs (c99, boundary, mir-taint, hygiene) register simultaneously"
+             (and (car *sast-c99-rules-registered*)
+                  (car *sast-boundary-rules-registered*)
+                  (car *sast-mir-taint-rules-registered*)
+                  (car *sast-hygiene-rules-registered*)))
+(assert-true "Hygiene pack registers peg and scheme rules"
+             (and (> (length (sast-rules-for-head-tag 'peg 'peg-repeat)) 0)
+                  (> (length (sast-rules-for-head-tag 'scheme 'sast-export-issue)) 0)
+                  (> (length (sast-rules-for-head-tag 'scheme 'let)) 0)))
+(sast-rule-engine-reset!)
+(assert-true "Multi-reset hook resets all 4 packs"
+             (and (not (car *sast-c99-rules-registered*))
+                  (not (car *sast-boundary-rules-registered*))
+                  (not (car *sast-mir-taint-rules-registered*))
+                  (not (car *sast-hygiene-rules-registered*))))
+(assert-equal "Rule count is 0 after 4-pack reset" 0 (sast-rule-count))
+
+;; 12a. SAST-PEG-001-REDOS (CWE-1333)
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(set-diagnostic-format-mode! 'sarif)
+(sast-ensure-hygiene-rules!)
+(assert-false "PEG ReDoS catches nullable repeat (* (? (lit \"a\")))"
+              (sast-audit-peg-grammar
+               '(grammar NullOpt (directives) (rules (rule r (* (? (lit "a"))))))))
+(assert-false "PEG ReDoS catches nested nullable repeat (* (* (lit \"a\")))"
+              (sast-audit-peg-grammar
+               '(grammar NullStar (directives) (rules (rule r (* (* (lit "a"))))))))
+(assert-false "PEG ReDoS catches indirect nullable rule ref"
+              (sast-audit-peg-grammar
+               '(grammar NullInd (directives)
+                  (rules
+                   (rule a (* b))
+                   (rule b (? (lit "x")))))))
+(assert-false "PEG ReDoS catches delimiter-free nested repeat (+ (+ (lit \"a\")))"
+              (sast-audit-peg-grammar
+               '(grammar NestDirect (directives) (rules (rule r (+ (+ (lit "a"))))))))
+(assert-false "PEG ReDoS catches indirect nested repeat via rule ref"
+              (sast-audit-peg-grammar
+               '(grammar NestInd (directives)
+                  (rules
+                   (rule a (+ b))
+                   (rule b (+ (lit "x")))))))
+(let ((sarif (format-diagnostics-sarif-json)))
+  (assert-true "SARIF emits SAST-PEG-001-REDOS and CWE-1333"
+               (and (%sast-test-str-contains? sarif "\"ruleId\":\"SAST-PEG-001-REDOS\"")
+                    (%sast-test-str-contains? sarif "\"cwe\":\"CWE-1333\""))))
+
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-true "PEG ReDoS allows bounded repeat (repeat (? (lit \"a\")) 0 4)"
+             (sast-audit-peg-grammar
+              '(grammar BoundedOk (directives) (rules (rule r (repeat (? (lit "a")) 0 4))))))
+(assert-true "PEG ReDoS allows non-nullable repeat (* (lit \"a\"))"
+             (sast-audit-peg-grammar
+              '(grammar NonNullOk (directives) (rules (rule r (* (lit "a")))))))
+(assert-true "PEG ReDoS allows delimiter-guarded repeat (* (: (lit \";\") (* (char-class-inv \"\\r\\n\"))))"
+             (sast-audit-peg-grammar
+              '(grammar DelimOk (directives)
+                 (rules (rule ws (* (: (lit ";") (* (char-class-inv "\r\n")))))))))
+
+;; 12b. SAST-SELFHOST-007-EXPORT (CWE-710, #1310 bridge)
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(set-diagnostic-format-mode! 'sarif)
+(sast-ensure-hygiene-rules!)
+(assert-false "Export auditor catches duplicate export"
+              (sast-audit-module-header-forms
+               '((%declare-extern-identifiers foo bar foo))
+               '(foo bar)
+               "test_dup_header.scm"))
+(assert-false "Export auditor catches undefined export"
+              (sast-audit-module-header-forms
+               '((%declare-extern-identifiers foo ghost_sym))
+               '(foo)
+               "test_undef_header.scm"))
+(assert-false "sast-report-export-mismatch! (#1310 bridge) emits error"
+              (sast-report-export-mismatch! 'missing 'missing_fn "bridge_header.scm"))
+(let ((sarif (format-diagnostics-sarif-json)))
+  (assert-true "SARIF emits SAST-SELFHOST-007-EXPORT and CWE-710"
+               (and (%sast-test-str-contains? sarif "\"ruleId\":\"SAST-SELFHOST-007-EXPORT\"")
+                    (%sast-test-str-contains? sarif "\"cwe\":\"CWE-710\""))))
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-true "Real src/core/module_header.scm passes duplicate export audit"
+             (sast-audit-module-header-file "src/core/module_header.scm" '()))
+(assert-true "Real src/core/c_driver_module_header.scm passes duplicate export audit"
+             (sast-audit-module-header-file "src/core/c_driver_module_header.scm" '()))
+
+;; 12c. SAST-SELFHOST-008-FUEL (CWE-400)
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(set-diagnostic-format-mode! 'sarif)
+(sast-ensure-hygiene-rules!)
+(assert-false "Fuel rule catches unbounded fixpoint-loop"
+              (sast-audit-scheme-expr
+               '(let fixpoint-loop ((cur init))
+                  (let ((nxt (step-fn cur)))
+                    (if (equal? nxt cur) cur (fixpoint-loop nxt))))))
+(assert-false "Fuel rule catches unbounded iter-loop"
+              (sast-audit-scheme-expr
+               '(let iter-loop ((state s0))
+                  (if (done? state) state (iter-loop (advance state))))))
+(let ((sarif (format-diagnostics-sarif-json)))
+  (assert-true "SARIF emits SAST-SELFHOST-008-FUEL and CWE-400"
+               (and (%sast-test-str-contains? sarif "\"ruleId\":\"SAST-SELFHOST-008-FUEL\"")
+                    (%sast-test-str-contains? sarif "\"cwe\":\"CWE-400\""))))
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-true "Fuel rule allows counter-bounded (>= iter 8) loop"
+             (sast-audit-scheme-expr
+              '(let fixpoint-loop ((iter 0) (cur init))
+                 (if (>= iter 8) cur (fixpoint-loop (+ iter 1) (step-fn cur))))))
+(assert-true "Fuel rule allows fuel-bounded (<= fuel 0) loop"
+             (sast-audit-scheme-expr
+              '(let iter-loop ((fuel 100) (cur init))
+                 (if (<= fuel 0) cur (iter-loop (- fuel 1) (step-fn cur))))))
+(assert-true "Fuel rule allows structural (cdr xs) loop"
+             (sast-audit-scheme-expr
+              '(let pass-loop ((xs items) (acc init))
+                 (if (null? xs) acc (pass-loop (cdr xs) (combine acc (car xs)))))))
+(assert-true "Fuel rule allows genuinely sealed :terminating fixpoint-loop"
+             (sast-audit-scheme-expr
+              (proof-make-seal '(:terminating)
+                               '(let fixpoint-loop ((cur init))
+                                  (if (done? cur) cur (fixpoint-loop (advance cur)))))))
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-false "Fuel rule rejects forged :terminating seal (PROOF-CWE-807)"
+              (sast-audit-scheme-expr
+               (list '%proof-seal (vector '%proof-seal-cap) '(:terminating)
+                     '(let fixpoint-loop ((cur init))
+                        (if (done? cur) cur (fixpoint-loop (advance cur)))))))
+(assert-true "Forged :terminating seal on fixpoint-loop emits PROOF-CWE-807"
+             (let loop ((ds (diagnostic-collected-list)))
+               (and (pair? ds)
+                    (or (eq? (diagnostic-code (car ds)) 'PROOF-CWE-807)
+                        (loop (cdr ds))))))
+
+(sast-rule-engine-reset!)
+(sast-set-eval-fuel! *sast-rule-default-fuel*)
+
 (test-end)
 (assert-report)

@@ -710,9 +710,9 @@ test_peg_compiler: $(PASS_COMMON) $(PEG_SOURCES)
 	cat $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_compiler.scm > build/test_peg_compiler_runner.scm
 	@$(RUN_SCHEME) build/test_peg_compiler_runner.scm
 
-test_peg_self_hosting: $(PASS_COMMON) $(PEG_SOURCES)
+test_peg_self_hosting: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES)
 	@mkdir -p build
-	cat $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_self_hosting.scm > build/test_peg_self_hosting_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) tests/peg/test_peg_self_hosting.scm > build/test_peg_self_hosting_runner.scm
 	@$(RUN_SCHEME) build/test_peg_self_hosting_runner.scm
 
 test_peg_emit_scheme: $(PASS_COMMON) $(PEG_SOURCES)
@@ -823,7 +823,7 @@ test_pass_vm_tv: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COM
 
 test_self_sast: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm
 	@mkdir -p build
-	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_rule_engine.scm src/core/sast_c99_rules.scm src/core/sast_boundary_rules.scm src/core/sast_mir_taint_rules.scm src/core/diagnostic.scm src/core/nanopass_meta.scm src/core/nanopass.scm tests/compiler/test_self_sast.scm)
+	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_rule_engine.scm src/core/sast_c99_rules.scm src/core/sast_boundary_rules.scm src/core/sast_mir_taint_rules.scm src/core/sast_hygiene_rules.scm src/core/diagnostic.scm src/core/nanopass_meta.scm src/core/nanopass.scm tests/compiler/test_self_sast.scm)
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm > build/test_self_sast_runner.scm
 	@$(RUN_SCHEME) build/test_self_sast_runner.scm
 

@@ -58,7 +58,7 @@
   '(error warning note))
 
 (define *sast-rule-valid-target-irs*
-  '(c99-typed lir mir scheme wasm))
+  '(c99-typed lir mir scheme wasm peg))
 
 (define *sast-rule-allowed-predicates*
   '(type-is? ptr-type? const-int? const-< const-<= const-= const-> const->=
@@ -431,8 +431,8 @@
                        ((not (memq raw-ir *sast-rule-valid-target-irs*))
                         (%sast-rule-reject!
                          'SAST-RULE-001 form
-                         "Invalid sast-rule target-ir (expected c99-typed, lir, mir, or scheme)"
-                         "Set (target-ir c99-typed|lir|mir|scheme)."))
+                         "Invalid sast-rule target-ir (expected c99-typed, lir, mir, scheme, wasm, or peg)"
+                         "Set (target-ir c99-typed|lir|mir|scheme|wasm|peg)."))
                        ((not norm-tags)
                         (%sast-rule-reject!
                          'SAST-RULE-001 form

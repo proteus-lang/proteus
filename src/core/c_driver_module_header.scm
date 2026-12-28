@@ -2436,6 +2436,20 @@
   sast-mir-taint-rules-enabled?
   sast-register-mir-taint-rules!
   sast-ensure-mir-taint-rules!
+  *sast-hygiene-rules-enabled*
+  *sast-hygiene-rules-registered*
+  sast-enable-hygiene-rules!
+  sast-disable-hygiene-rules!
+  sast-hygiene-rules-enabled?
+  sast-register-hygiene-rules!
+  sast-ensure-hygiene-rules!
+  sast-audit-peg-grammar
+  sast-collect-defined-symbols
+  sast-report-export-mismatch!
+  sast-audit-module-header-forms
+  sast-audit-module-header-file
+  sast-analyze-scheme-hygiene-facts
+  sast-hygiene-node-facts-lookup
   axiom-extract-secret-regs
   *taint-untainted*
   *taint-tainted*

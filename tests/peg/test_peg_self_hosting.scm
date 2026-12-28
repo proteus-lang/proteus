@@ -206,10 +206,23 @@ term: [0-9]+
 
 ;; Security: CWE-400 recursion depth limit preserved on Direct-Style meta-parser
 (let ((depth-hit?
-       (guard (ex (else #t))
-         (let ((ctx (make-parse-context "grammar T\nr: ((((((((\"a\"))))))))\n" 1)))
-           (peg-meta-grammar_file ctx 0)
-           #f))))
+       (let ((prev-abort (car *compiler-abort-on-error*)))
+         (reset-diagnostic-state!)
+         (set-diagnostic-suppress-output! #t)
+         (set-car! *compiler-abort-on-error* #f)
+         (let ((res (guard (ex (else 'raised))
+                      (let ((ctx (make-parse-context "grammar T\nr: ((((((((\"a\"))))))))\n" 1)))
+                        (peg-meta-grammar_file ctx 0)
+                        #f))))
+           (set-car! *compiler-abort-on-error* prev-abort)
+           (set-diagnostic-suppress-output! #f)
+           (or (eq? res 'raised)
+               (let loop ((ds (diagnostic-collected-list)))
+                 (and (pair? ds)
+                      (or (and (eq? (diagnostic-code (car ds)) 'COMPILER_ERROR)
+                               (string=? (diagnostic-message (car ds))
+                                         "Maximum parsing recursion depth exceeded"))
+                          (loop (cdr ds))))))))))
   (assert-true "CWE-400 max-depth guard rejects deep nesting" depth-hit?))
 
 ;; Phase 1 (Issue #1252): Verify peg_meta.peg contains zero legacy Python code
@@ -225,5 +238,45 @@ term: [0-9]+
   (assert-false "peg_meta.peg has zero 'import '" (contains-substr? meta-grammar-text "import "))
   (assert-false "peg_meta.peg has zero 'def '" (contains-substr? meta-grammar-text "def "))
   (assert-false "peg_meta.peg has zero 'return '" (contains-substr? meta-grammar-text "return ")))
+
+;;; -----------------------------------------------------------------------
+;;; Group 6: SAST-PEG-001-REDOS Audit Across Synthetic & All 17 Grammars (#1320)
+;;; -----------------------------------------------------------------------
+
+(display "--- Group 6: SAST-PEG-001-REDOS Audit (Issue #1320) ---\n")
+
+(sast-rule-engine-reset!)
+(sast-enable-hygiene-rules!)
+(sast-ensure-hygiene-rules!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(if (not (%pass-verbose?))
+    (set-diagnostic-suppress-output! #t))
+
+(assert-false "SAST-PEG-001-REDOS detects nullable repeat (\"a\"?)*"
+              (sast-audit-peg-grammar (ast->sexpr (parse-peg-grammar "grammar BadNull\nr: (\"a\"?)*\n"))))
+(assert-false "SAST-PEG-001-REDOS detects direct nested repeat (\"a\"+)+"
+              (sast-audit-peg-grammar (ast->sexpr (parse-peg-grammar "grammar BadNest\nr: (\"a\"+)+\n"))))
+(assert-false "SAST-PEG-001-REDOS detects indirect nested repeat via rule ref"
+              (sast-audit-peg-grammar (ast->sexpr (parse-peg-grammar "grammar BadInd\na: b+\nb: \"x\"+\n"))))
+
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-true "Clean delimiter-separated PEG grammar passes SAST-PEG-001-REDOS"
+             (sast-audit-peg-grammar (ast->sexpr (parse-peg-grammar "grammar Good\nr: [a-z]+ (\",\" [a-z]+)*\n"))))
+
+(for-each
+ (lambda (fpath)
+   (let* ((src (read-all-file-text fpath))
+          (raw-ast (parse-peg-grammar src))
+          (opt-ast (optimize-grammar raw-ast)))
+     (assert-true (string-append "SAST-PEG-001-REDOS raw 0 FP: " fpath)
+                  (sast-audit-peg-grammar (ast->sexpr raw-ast)))
+     (assert-true (string-append "SAST-PEG-001-REDOS opt 0 FP: " fpath)
+                  (sast-audit-peg-grammar (ast->sexpr opt-ast)))))
+ oracle-17-grammars)
+(assert-equal "All 17 grammars (raw + optimized) produce 0 ReDoS violations"
+              0 (sast-violation-count))
+(set-diagnostic-suppress-output! #f)
 
 (display "\n[PASS] All PEG Self-Hosting tests passed successfully.\n\n")
