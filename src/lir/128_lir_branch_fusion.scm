@@ -301,7 +301,7 @@
 ;;; Nanopass DSL Pass: lir-fuse-branches (fuse-window-rules)
 ;;; -----------------------------------------------------------------------
 
-(define-pass %lir-fuse-branches-window : L_lir_core (ir) -> L_lir_core ()
+(define-pass %lir-fuse-branches-window : L_lir_managed (ir) -> L_lir_managed ()
   (fuse-window-rules
     rule-lir-fuse-cmp-branch-invert
     rule-lir-fuse-set-boolean-branch

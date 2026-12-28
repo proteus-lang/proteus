@@ -2172,7 +2172,7 @@
                                              (let* ((dst (cadr inst))
                                                     (off (cadddr inst))
                                                     (root (cond ((memv off imm-slots-64) off)
-                                                                ((assv off cmap-64) => cdr)
+                                                                ((assv off cmap-64) => (lambda (e) (cdr e)))
                                                                 (else #f)))
                                                     (re1 (lir-dedup-kill-mask reg-env (%lir-opt-gpr-bit dst)))
                                                     (ce1 (lir-dedup-kill-mask const-env (%lir-opt-gpr-bit dst)))
@@ -2192,12 +2192,12 @@
                                                      (cond
                                                        ((lir-fsa-ptr-ty? mty)
                                                         (let ((rt (cond ((memv off imm-slots-64) off)
-                                                                        ((assv off cmap-64) => cdr)
+                                                                        ((assv off cmap-64) => (lambda (e) (cdr e)))
                                                                         (else #f))))
                                                           (and rt (cons rt 64))))
                                                        ((lir-fsa-i32-ty? mty)
                                                         (let ((rt (cond ((memv off imm-slots-32) off)
-                                                                        ((assv off cmap-32) => cdr)
+                                                                        ((assv off cmap-32) => (lambda (e) (cdr e)))
                                                                         (else #f))))
                                                           (and rt (cons rt 32))))
                                                        (else #f)))
@@ -2219,7 +2219,7 @@
                                                                   (>= src -2147483648)
                                                                   (<= src 2147483647))
                                                              src)
-                                                            ((and (lir-fsa-gpr? src) (assq src const-env)) => cdr)
+                                                            ((and (lir-fsa-gpr? src) (assq src const-env)) => (lambda (e) (cdr e)))
                                                             (else #f)))
                                                     (ce2 (if cval (cons (cons dst cval) ce1) ce1)))
                                                (p2 (cdr xs) re2 ce2 cmap-64 cmap-32 const-map-64 const-map-32)))
@@ -2251,7 +2251,7 @@
                                                     (gpr? (lir-fsa-gpr? val))
                                                     (cval (cond
                                                             ((integer? val) val)
-                                                            ((and gpr? (assq val const-env)) => cdr)
+                                                            ((and gpr? (assq val const-env)) => (lambda (e) (cdr e)))
                                                             (else #f)))
                                                     (ok-const?
                                                      (and (not (car has-rt-box))
@@ -2296,7 +2296,7 @@
                                                   (let* ((gpr? (lir-fsa-gpr? val))
                                                          (cval (cond
                                                                  ((integer? val) val)
-                                                                 ((and gpr? (assq val const-env)) => cdr)
+                                                                 ((and gpr? (assq val const-env)) => (lambda (e) (cdr e)))
                                                                  (else #f)))
                                                          (ok-const?
                                                           (and (not (car has-rt-box))
@@ -2334,7 +2334,7 @@
                                                   (let* ((gpr? (lir-fsa-gpr? val))
                                                          (cval (cond
                                                                  ((integer? val) val)
-                                                                 ((and gpr? (assq val const-env)) => cdr)
+                                                                 ((and gpr? (assq val const-env)) => (lambda (e) (cdr e)))
                                                                  (else #f)))
                                                          (ok-const?
                                                           (and (not (car has-rt-box))

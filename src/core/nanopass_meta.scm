@@ -391,7 +391,7 @@
     ((pair pair?) (pair? val))
     ((null null?) (null? val))
     ((constant constant?)
-     (or (number? val) (string? val) (boolean? val) (char? val)))
+     (or (number? val) (string? val) (boolean? val) (char? val) (bytevector? val) (vector? val)))
     (else #t)))
 
 ;;; AST Validation & Parser Engine

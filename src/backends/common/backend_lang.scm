@@ -13,7 +13,8 @@
     (symbol (lbl var op cc x))
     (integer (n disp imm scale bitmap frame_size offset al_val align))
     (string (str))
-    (boolean (bool_val)))
+    (boolean (bool_val))
+    (pair (str_pair)))
   (Register (reg)
     rax rbx rcx rdx rsi rdi rbp rsp
     r8  r9  r10 r11 r12 r13 r14 r15
@@ -25,21 +26,48 @@
     r8b r9b r10b r11b r12b r13b r14b r15b
     xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7
     xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15
-    (%reg var))
+    %rax %rbx %rcx %rdx %rsi %rdi %rbp %rsp
+    %r8  %r9  %r10 %r11 %r12 %r13 %r14 %r15
+    %eax %ebx %ecx %edx %esi %edi %ebp %esp
+    %r8d %r9d %r10d %r11d %r12d %r13d %r14d %r15d
+    %ax  %bx  %cx  %dx  %si  %di  %bp  %sp
+    %r8w %r9w %r10w %r11w %r12w %r13w %r14w %r15w
+    %al  %bl  %cl  %dl  %sil %dil %bpl %spl
+    %r8b %r9b %r10b %r11b %r12b %r13b %r14b %r15b
+    %xmm0 %xmm1 %xmm2 %xmm3 %xmm4 %xmm5 %xmm6 %xmm7
+    %xmm8 %xmm9 %xmm10 %xmm11 %xmm12 %xmm13 %xmm14 %xmm15
+    %ret %ret8 %sp %fp %arg0 %arg1 %arg2 %arg3 %arg4 %arg5
+    %hp %env %hlim %tmp0 %tmp1 %tmp2 %tmp3
+    %f0 %f1 %f2 %f3 %f4 %f5 %f6 %f7
+    %f8 %f9 %f10 %f11 %f12 %f13 %f14 %f15
+    (%reg var)
+    (%reg var x)
+    (%freg var))
   (Memory (mem)
+    (%stack disp)
     (%disp disp reg)
+    (%disp reg1 reg2)
+    (%disp (%sib reg1 scale disp) reg2)
     (%index reg reg scale disp)
     (%mem reg disp)
+    (%mem reg1 reg2)
+    (%mem reg1 (%sib reg2 scale disp))
     (%mem-typed x opnd offset)
-    (%rip-rel lbl))
+    (%mem-typed x opnd reg)
+    (%mem-typed x opnd (%sib reg scale disp))
+    (%rip-rel lbl)
+    (%rip-rel str))
   (Operand (opnd)
     reg
     mem
     (%imm imm)
     imm
-    lbl)
+    lbl
+    str)
   (Inst (inst)
+    (%loc n1 n2 n3)
     (%label lbl)
+    (%label str)
     (%p2align align)
     (%align align)
     (%raw-asm str)
@@ -73,10 +101,18 @@
     (cmp opnd1 opnd2)
     (test opnd1 opnd2)
     (set cc opnd)
+    (set str opnd)
     (jmp lbl)
+    (jmp str)
+    (jmp opnd)
     (jmp-jt reg lbl x)
+    (jmp-jt opnd lbl x)
+    (jmp-jt opnd str x)
     (jmp-ind opnd)
     (jcc cc lbl)
+    (jcc cc str)
+    (jcc str lbl)
+    (jcc str1 str2)
     (call opnd)
     (call-ind opnd)
     (ret)
@@ -93,16 +129,31 @@
     (rep-movsb))
   (StringEntry (se)
     (lbl str)
-    (lbl (bytes n ...)))
+    (lbl (bytes n ...))
+    (str1 str2)
+    (str (bytes n ...))
+    str_pair)
   (DataChunk (dc)
     n
     (zero n)
-    (reloc lbl offset))
+    (reloc lbl offset)
+    (reloc lbl)
+    (reloc str offset)
+    (reloc str)
+    (addr lbl offset)
+    (addr lbl)
+    (addr str offset)
+    (addr str)
+    (sym lbl)
+    (sym str))
   (DataEntry (de)
     (bss lbl al_val n)
-    (bytes lbl al_val dc ...))
+    (bytes lbl al_val dc ...)
+    (tbss lbl al_val n)
+    (tdata lbl al_val dc ...))
   (SafepointEntry (sm)
-    (lbl frame_size bitmap))
+    (lbl frame_size bitmap)
+    (str frame_size bitmap))
   (AliasEntry (ae)
     (lbl1 lbl2 bool_val))
   (MetaClause (mc)
@@ -131,7 +182,8 @@
     (symbol (lbl var op cc x))
     (integer (n disp imm shift bitmap frame_size offset al_val align))
     (string (txt))
-    (boolean (bool_val)))
+    (boolean (bool_val))
+    (pair (str_pair)))
   (Register (reg)
     x0  x1  x2  x3  x4  x5  x6  x7  x8  x9  x10 x11 x12 x13 x14 x15
     x16 x17 x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30 sp xzr
@@ -257,16 +309,20 @@
     (fcvtzu opnd1 opnd2))
   (StringEntry (se)
     (lbl txt)
-    (lbl (bytes n ...)))
+    (lbl (bytes n ...))
+    str_pair)
   (DataChunk (dc)
     n
     (zero n)
     (reloc lbl offset))
   (DataEntry (de)
     (bss lbl al_val n)
-    (bytes lbl al_val dc ...))
+    (bytes lbl al_val dc ...)
+    (tbss lbl al_val n)
+    (tdata lbl al_val dc ...))
   (SafepointEntry (sm)
-    (lbl frame_size bitmap))
+    (lbl frame_size bitmap)
+    (txt frame_size bitmap))
   (AliasEntry (ae)
     (lbl1 lbl2 bool_val))
   (MetaClause (mc)

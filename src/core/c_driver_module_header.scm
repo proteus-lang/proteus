@@ -2830,6 +2830,21 @@
   dump-pass-ir
   run-single-pass
   run-pass-pipeline
+  *verify-ir-profile*
+  verify-ir-profile
+  verify-ir-profile-active?
+  parse-verify-ir-profile-str
+  set-verify-ir-profile!
+  verify-ir-axiom-security-audit-lir!
+  enable-post-pass-checkers!
+  disable-post-pass-checkers!
+  post-pass-checkers-enabled?
+  enable-verify-each-pass-vm!
+  disable-verify-each-pass-vm!
+  verify-each-pass-vm-vectors
+  current-pass-vm-tv-hook
+  lir-verify-program-stack-frames
+  axiom-security-check
   *current-pipeline-name*
   current-pipeline-name
   select-pipeline!

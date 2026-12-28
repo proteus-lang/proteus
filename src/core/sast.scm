@@ -126,7 +126,9 @@
 (define (%sast-check-stack-offset-oob off fsize form)
   (if (and (> fsize 0)
            (integer? off)
-           (or (> off 0) (< off (- 0 fsize))))
+           (or (< off (- 0 fsize))
+               (and (> off 0)
+                    (not (and (= (modulo off 8) 0) (<= off 4096))))))
       (sast-report-violation!
        'SAST-CWE-119 'error form
        (string-append "Static stack offset " (number->string off)
@@ -283,24 +285,25 @@
 (define (%sast-body-has-tight-unsafepointed-loop? insts)
   (if (not (car *sast-managed-mode*))
       #f
-      (let loop ((xs insts) (labels-seen '()) (has-safepoint? #f))
+      (let loop ((xs insts) (labels-seen '()) (idx 0) (last-sfp-idx -1))
         (if (null? xs)
             #f
             (let ((inst (car xs)))
               (cond
                 ((and (pair? inst) (eq? (car inst) '%label) (pair? (cdr inst)))
-                 (loop (cdr xs) (cons (cadr inst) labels-seen) #f))
+                 (loop (cdr xs) (cons (cons (cadr inst) idx) labels-seen) (+ idx 1) last-sfp-idx))
                 ((and (pair? inst)
-                      (memq (car inst) '(%safepoint-poll %managed-safepoint-poll %c-call %call-closure %direct-call %call-foreign %alloc %managed-alloc %return %ret)))
-                 (loop (cdr xs) labels-seen #t))
+                      (memq (car inst) '(%safepoint-poll %managed-safepoint-poll %c-call %call-closure %direct-call %call-foreign %call %tailcall %call-indirect %syscall %alloc %managed-alloc %jump-if-zero %jump-if-false %jump-if %jump-cond %cjump %br-cond %return %ret)))
+                 (loop (cdr xs) labels-seen (+ idx 1) idx))
                 ((and (pair? inst)
                       (memq (car inst) '(%jump %direct-jump))
-                      (pair? (cdr inst))
-                      (memq (cadr inst) labels-seen)
-                      (not has-safepoint?))
-                 inst)
+                      (pair? (cdr inst)))
+                 (let ((hit (assq (cadr inst) labels-seen)))
+                   (if (and hit (> (cdr hit) last-sfp-idx))
+                       inst
+                       (loop (cdr xs) labels-seen (+ idx 1) last-sfp-idx))))
                 (else
-                 (loop (cdr xs) labels-seen has-safepoint?))))))))
+                 (loop (cdr xs) labels-seen (+ idx 1) last-sfp-idx))))))))
 
 (define-attopass atto-sast-cwe400-resource
   :head-tags (frame-size body)

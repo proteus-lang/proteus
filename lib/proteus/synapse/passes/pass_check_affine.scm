@@ -57,9 +57,9 @@
 
 (define (lookup-affine-signature-impl fn-name sig-env)
   (cond
-    ((assq fn-name sig-env) => cdr)
-    ((assq fn-name (car *affine-sig-registry*)) => cdr)
-    ((assq fn-name *default-affine-signatures*) => cdr)
+    ((assq fn-name sig-env) => (lambda (e) (cdr e)))
+    ((assq fn-name (car *affine-sig-registry*)) => (lambda (e) (cdr e)))
+    ((assq fn-name *default-affine-signatures*) => (lambda (e) (cdr e)))
     (else #f)))
 
 (define lookup-affine-signature

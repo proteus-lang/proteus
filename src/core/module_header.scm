@@ -793,6 +793,12 @@
   disable-verify-each-pass-vm!
   lir-tv-eligible-lang?
   pass-vm-tv-verify-step!
+  *verify-ir-profile*
+  verify-ir-profile
+  verify-ir-profile-active?
+  parse-verify-ir-profile-str
+  set-verify-ir-profile!
+  verify-ir-axiom-security-audit-lir!
   *diagnostic-finalize-hook*
   *diagnostic-format-mode*
   *diagnostic-sarif-out-path*

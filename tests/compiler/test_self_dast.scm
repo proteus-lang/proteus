@@ -20,9 +20,7 @@
     (and v (string=? v "1"))))
 
 (define *dast-tmp-dir*
-  (cond-expand
-    (gauche (string-append "build/dast_tmp_" (number->string (sys-getpid))))
-    (else "build/dast_tmp")))
+  (string-append "build/dast_tmp_" (number->string (sys-getpid))))
 
 ;; CWE-22 / THREAT-996-2 sandbox path guard
 (define (%dast-safe-leaf-name? name)
@@ -56,43 +54,86 @@
 (dast-ensure-tmp!)
 
 (define (dast-run-elf-status bin-path arg-list)
-  (cond-expand
-    (gauche
-     (let* ((p (run-process (cons bin-path arg-list) :wait #t))
-            (st (process-exit-status p)))
-       (if (sys-wait-signaled? st)
-           (list 'trap #f (list 'signal (sys-wait-termsig st)))
-           (let ((code (bitwise-and (sys-wait-exit-status st) 255)))
-             (if (>= code 128)
-                 (list 'trap #f (list 'exit-trap code))
-                 (list 'ok code #f))))))
-    (else
-     (let ((code (bitwise-and (process-exec (cons bin-path arg-list)) 255)))
-       (if (>= code 128)
-           (list 'trap #f (list 'exit-trap code))
-           (list 'ok code #f))))))
+  (let ((code (bitwise-and (process-exec (cons bin-path arg-list)) 255)))
+    (if (>= code 128)
+        (list 'trap #f (list 'exit-trap code))
+        (list 'ok code #f))))
 
-(define (dast-run-scheme-elf-value bin-path out-path)
-  (cond-expand
-    (gauche
-     (let* ((p (run-process (list "env" "PROTEUS_PRINT_RESULT=1" bin-path)
-                            :output out-path
-                            :wait #t))
-            (st (process-exit-status p)))
-       (if (sys-wait-signaled? st)
-           (list 'trap #f (list 'signal (sys-wait-termsig st)))
-           (let ((code (sys-wait-exit-status st)))
-             (if (not (= code 0))
-                 (list 'trap #f (list 'exit-code code))
-                 (let ((val (call-with-input-file out-path
-                              (lambda (in) (read in)))))
-                   (if (eof-object? val)
-                       (list 'trap #f 'eof-output)
-                       (list 'ok val #f))))))))
-    (else
-     (list 'trap #f 'unsupported-host))))
+(define (%dast-bv-u32-le bv off)
+  (let ((b0 (bytevector-u8-ref bv off))
+        (b1 (bytevector-u8-ref bv (+ off 1)))
+        (b2 (bytevector-u8-ref bv (+ off 2)))
+        (b3 (bytevector-u8-ref bv (+ off 3))))
+    (+ (+ b0 (* b1 256))
+       (+ (* b2 65536) (* b3 16777216)))))
+
+(define (%dast-read-all-fd rfd max-bytes)
+  (let ((tmp (make-bytevector 4096 0)))
+    (let loop ((chunks '()) (total 0))
+      (if (>= total max-bytes)
+          (let ((out (make-bytevector total 0)))
+            (let cp ((cs (reverse chunks)) (off 0))
+              (if (null? cs)
+                  out
+                  (let* ((c (car cs))
+                         (cl (bytevector-length c)))
+                    (bytevector-copy! out off c 0 cl)
+                    (cp (cdr cs) (+ off cl))))))
+          (let* ((rem (- max-bytes total))
+                 (want (if (< rem 4096) rem 4096))
+                 (n (sys-read-bv rfd tmp want)))
+            (cond
+              ((= n -4) (loop chunks total)) ; EINTR
+              ((<= n 0)
+               (let ((out (make-bytevector total 0)))
+                 (let cp ((cs (reverse chunks)) (off 0))
+                   (if (null? cs)
+                       out
+                       (let* ((c (car cs))
+                              (cl (bytevector-length c)))
+                         (bytevector-copy! out off c 0 cl)
+                         (cp (cdr cs) (+ off cl)))))))
+              (else
+               (let ((c (make-bytevector n 0)))
+                 (bytevector-copy! c 0 tmp 0 n)
+                 (loop (cons c chunks) (+ total n))))))))))
+
+(define (dast-run-scheme-elf-value bin-path _out-path)
+  (let* ((fds (make-bytevector 8 0))
+         (prc (sys-pipe fds)))
+    (if (< prc 0)
+        (list 'trap #f (list 'pipe-error prc))
+        (let* ((rfd (%dast-bv-u32-le fds 0))
+               (wfd (%dast-bv-u32-le fds 4))
+               (sp (%posix-spawn-with-fds
+                    (list bin-path)
+                    (list (cons "PROTEUS_PRINT_RESULT" "1"))
+                    #f -1 wfd -1 (list rfd wfd))))
+          (sys-close wfd)
+          (if (not (eq? (car sp) 'ok))
+              (begin
+                (sys-close rfd)
+                (list 'trap #f (list 'spawn-error (cdr sp))))
+              (let* ((pid (cdr sp))
+                     (out-bv (%dast-read-all-fd rfd 65536))
+                     (_cr (sys-close rfd))
+                     (wst (sys-waitpid-status pid 0))
+                     (code (bitwise-and (cdr wst) 255)))
+                (cond
+                  ((>= code 128)
+                   (list 'trap #f (list 'signal (- code 128))))
+                  ((not (= code 0))
+                   (list 'trap #f (list 'exit-code code)))
+                  (else
+                   (let* ((txt (utf8->string out-bv))
+                          (val (guard (ex (else (eof-object)))
+                                 (read (open-input-string txt)))))
+                     (if (eof-object? val)
+                         (list 'trap #f 'eof-output)
+                         (list 'ok val #f)))))))))))
 
 (define (dast-write-bytevector-file path bv)
+  (if (file-exists? path) (delete-file path))
   (call-with-output-file path
     (lambda (port)
       (if (binary-port? port)
@@ -102,8 +143,7 @@
               (if (< i len)
                   (begin
                     (write-char (integer->char (bytevector-u8-ref bv i)) port)
-                    (loop (+ i 1))))))))
-    :if-exists :supersede))
+                    (loop (+ i 1))))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Residual ANF -> Scheme Converter (for LIR & Native ELF Lowering)
@@ -164,13 +204,13 @@
     n))
 
 (define (dast-write-lines-file path lines)
+  (if (file-exists? path) (delete-file path))
   (call-with-output-file path
     (lambda (port)
       (for-each (lambda (line)
                   (display line port)
                   (newline port))
-                lines))
-    :if-exists :supersede))
+                lines))))
 
 (define (dast-scheme-lir-runner residual-ast env)
   (let* ((scm-form (dast-wrap-env (dast-anf->scheme residual-ast) env))
@@ -404,7 +444,8 @@
          (c-path (dast-tmp-path (string-append "c99_" (number->string seq) ".c")))
          (ref-bin (dast-tmp-path (string-append "c99_" (number->string seq) "_ref.bin")))
          (nat-bin (dast-tmp-path (string-append "c99_" (number->string seq) "_nat.bin"))))
-    (call-with-output-file c-path (lambda (p) (display c-src p)) :if-exists :supersede)
+    (if (file-exists? c-path) (delete-file c-path))
+    (call-with-output-file c-path (lambda (p) (display c-src p)))
     ;; Leg 1: Reference host C (-O0)
     (let ((cc-rc (process-exec (list "cc" "-O0" c-path "-o" ref-bin))))
       (assert-equal (string-append label " [cc -O0 ref compile]") 0 cc-rc))
@@ -536,7 +577,8 @@
        (c-path (dast-tmp-path (string-append "c99_oob_" (number->string seq) ".c")))
        (unprot-bin (dast-tmp-path (string-append "c99_oob_unprot_" (number->string seq) ".bin")))
        (prot-bin (dast-tmp-path (string-append "c99_oob_prot_" (number->string seq) ".bin"))))
-  (call-with-output-file c-path (lambda (p) (display oob-c-src p)) :if-exists :supersede)
+  (if (file-exists? c-path) (delete-file c-path))
+  (call-with-output-file c-path (lambda (p) (display oob-c-src p)))
   ;; Leg 2: LIR Shadow VM with sanitize-bounds? = #t MUST trap on OOB!
   (let* ((lir-checked (c99-compile-string-to-lir oob-c-src c-path '((sanitize-bounds? . #t))))
          (vm-res (eval-lir-dast-oracle lir-checked 200000))

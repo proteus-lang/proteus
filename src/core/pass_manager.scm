@@ -1353,6 +1353,100 @@
         #t)))
 
 ;;; -----------------------------------------------------------------------
+;;; 6d. Unified IR Verification Profile (Issue #1293: off | fast | full)
+;;; -----------------------------------------------------------------------
+
+(define *verify-ir-profile* (cons 'off '()))
+
+(define (verify-ir-profile)
+  (car *verify-ir-profile*))
+
+(define (verify-ir-profile-active?)
+  (not (eq? (car *verify-ir-profile*) 'off)))
+
+(define (parse-verify-ir-profile-str s)
+  (cond
+    ((not (string? s)) #f)
+    ((string=? s "off") 'off)
+    ((string=? s "fast") 'fast)
+    ((string=? s "full") 'full)
+    (else #f)))
+
+(define (set-verify-ir-profile! mode)
+  (cond
+    ((eq? mode 'off)
+     (set-car! *verify-ir-profile* 'off)
+     (disable-verifier!)
+     (set-verifier-strict! #f)
+     (disable-self-sast!)
+     (disable-post-pass-checkers!)
+     (disable-verify-each-pass-vm!)
+     'off)
+    ((eq? mode 'fast)
+     (set-car! *verify-ir-profile* 'fast)
+     (enable-verifier!)
+     (set-verifier-level! 2)
+     (set-verifier-strict! #t)
+     (enable-self-sast!)
+     (enable-post-pass-checkers!)
+     (disable-verify-each-pass-vm!)
+     'fast)
+    ((eq? mode 'full)
+     (set-car! *verify-ir-profile* 'full)
+     (enable-verifier!)
+     (set-verifier-level! 2)
+     (set-verifier-strict! #t)
+     (enable-self-sast!)
+     (enable-post-pass-checkers!)
+     (if (current-pass-vm-tv-hook)
+         (enable-verify-each-pass-vm! 8)
+         (disable-verify-each-pass-vm!))
+     'full)
+    (else
+     (error "DRV-VERIFY-001: Invalid --verify-ir profile (expected off|fast|full, CWE-20)" mode))))
+
+(define (%verify-ir-inst-is-pure-core-leaf? inst)
+  (if (not (and (pair? inst) (symbol? (car inst))))
+      #f
+      (let ((op (car inst)))
+        (and (not (managed-dialect-opcode? op))
+             (not (memq op '(%call-indirect %jmp-indirect %br-indirect %call-closure
+                             %call %direct-call %direct-jump %tailcall %c-call %call-foreign
+                             %syscall %inline-asm %raw-asm %c-alloca %c-sp-adjust
+                             %push %pop %push64 %pop64 %block)))
+             (not (and (eq? op '%jump)
+                       (pair? (cdr inst))
+                       (lir-valid-register? (cadr inst))))))))
+
+(define (verify-ir-axiom-security-audit-lir! prog)
+  (if (and (eq? (car *verify-ir-profile*) 'full)
+           (pair? prog)
+           (eq? (car prog) '%lir-program))
+      (let ((funcs (lir-program-functions prog)))
+        (let loop ((fs funcs))
+          (if (null? fs)
+              #t
+              (let ((fn (car fs)))
+                (if (and (pair? fn) (eq? (car fn) '%lir-function))
+                    (let ((body (lir-func-body fn)))
+                      (if (and (list? body)
+                               (pair? body)
+                               (let chk ((xs body))
+                                 (or (null? xs)
+                                     (and (%verify-ir-inst-is-pure-core-leaf? (car xs))
+                                          (chk (cdr xs))))))
+                          (let* ((fsize (lir-func-frame-size fn))
+                                 (eff-frame (if (and (integer? fsize) (> fsize 0))
+                                                fsize
+                                                65536))
+                                 (res (axiom-security-check body '(%ret) eff-frame '() '())))
+                            (if (not (car res))
+                                (error "AXIOM-SEC-GATE: Axiom security check failed under --verify-ir=full"
+                                       (list (lir-func-name fn) (cadr res))))))))
+                (loop (cdr fs))))))
+      #t))
+
+;;; -----------------------------------------------------------------------
 ;;; 7. Pipeline Execution Engine
 ;;; -----------------------------------------------------------------------
 
@@ -1456,12 +1550,13 @@
   (nanopass-term-memo-reset!)
   (nanopass-hash-cons-reset!)
   (reset-proof-state!)
-  (if verify-mode
-      (begin
-        (enable-verifier!)
-        (if (eq? verify-mode 'strict)
-            (set-verifier-strict! #t))))
-  (let ((prev-trace (nanopass-trace-enabled?)))
+  (let* ((eff-verify (if (verify-ir-profile-active?) 'strict verify-mode))
+         (_vinit (if eff-verify
+                     (begin
+                       (enable-verifier!)
+                       (if (eq? eff-verify 'strict)
+                           (set-verifier-strict! #t)))))
+         (prev-trace (nanopass-trace-enabled?)))
     (if trace-mode
         (enable-nanopass-trace!))
     (let* ((opt-level (pipeline-opt-level))
@@ -1481,9 +1576,15 @@
             (begin
               (if (not prev-trace)
                   (disable-nanopass-trace!))
-              (if verify-mode
+              (if eff-verify
                   (if (not (verify-pass-output final-lir-phase current-ast))
                       (error "IR Verifier Invariant Violation in final LIR" current-ast)))
+              (if (verify-ir-profile-active?)
+                  (begin
+                    (if (not (lir-verify-program-stack-frames current-ast))
+                        (error "LIR-FRAME: Stack frame invariant violation in final LIR" current-ast))
+                    (if (eq? (verify-ir-profile) 'full)
+                        (verify-ir-axiom-security-audit-lir! current-ast))))
               current-ast)
             (cond
               ((frontend-fixpoint-pass-id? (pass-id (car ps)))
@@ -1496,9 +1597,9 @@
                                  (run-pass-fixpoint-opts ordered current-ast
                                                          (list ':max-iterations (frontend-fixpoint-max-iterations)
                                                                ':equiv? *pm-default-equiv*
-                                                               ':verify verify-mode
+                                                               ':verify eff-verify
                                                                ':trace trace-mode))
-                                 (run-single-pass (car ordered) current-ast verify-mode trace-mode))))
+                                 (run-single-pass (car ordered) current-ast eff-verify trace-mode))))
                        (pm-post-pass-cleanup! 'frontend-fixpoint)
                        (loop rem next-ast)))))
               ((and (>= opt-level 2) (lir-core-fixpoint-pass-id? (pass-id (car ps))))
@@ -1511,14 +1612,14 @@
                                  (run-pass-fixpoint-opts ordered current-ast
                                                          (list ':max-iterations (lir-core-fixpoint-max-iterations)
                                                                ':equiv? *pm-default-equiv*
-                                                               ':verify verify-mode
+                                                               ':verify eff-verify
                                                                ':trace trace-mode))
-                                 (run-single-pass (car ordered) current-ast verify-mode trace-mode))))
+                                 (run-single-pass (car ordered) current-ast eff-verify trace-mode))))
                        (pm-post-pass-cleanup! 'lir-core-fixpoint)
                        (loop rem next-ast)))))
               (else
                (let* ((desc (car ps))
-                      (next-ast (run-single-pass desc current-ast verify-mode trace-mode)))
+                      (next-ast (run-single-pass desc current-ast eff-verify trace-mode)))
                  (pm-post-pass-cleanup! (pass-id desc))
                  (loop (cdr ps) next-ast)))))))))
 

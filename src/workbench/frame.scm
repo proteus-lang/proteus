@@ -250,9 +250,8 @@
 
 ;;; Restores ((slot-name . val) ...) into a concrete guest frame vector.
 ;;; Optional 3rd arg base-vec is shallow-copied so untouched slots are preserved.
-(define (gfd-alist->frame-vec gfd alist . opt-base-vec)
-  (let* ((cnt (%gfd-check-snapshot-bounds! gfd))
-         (base (if (pair? opt-base-vec) (car opt-base-vec) #f)))
+(define (%gfd-alist->frame-vec-impl gfd alist base)
+  (let ((cnt (%gfd-check-snapshot-bounds! gfd)))
     (cond
       ((not (integer? cnt)) cnt)
       ((and base (not (vector? base)))
@@ -282,11 +281,15 @@
                                (vector-set! out idx (cdr entry))))))
                  (rloop (cdr xs))))))))))
 
+(define gfd-alist->frame-vec
+  (case-lambda
+    ((gfd alist) (%gfd-alist->frame-vec-impl gfd alist #f))
+    ((gfd alist base-vec) (%gfd-alist->frame-vec-impl gfd alist base-vec))))
+
 ;;; Builds a pure-data %deopt-snapshot S-expression from a <guest-frame-descriptor>.
 ;;; slot-state may be either a vector frame or an alist of (slot-name . loc-or-val).
-(define (gfd->deopt-snapshot pc gfd slot-state . opt-virtuals)
-  (let* ((cnt (%gfd-check-snapshot-bounds! gfd))
-         (v-defs (if (pair? opt-virtuals) (car opt-virtuals) '())))
+(define (%gfd->deopt-snapshot-impl pc gfd slot-state v-defs)
+  (let ((cnt (%gfd-check-snapshot-bounds! gfd)))
     (if (not (integer? cnt))
         cnt
         (let ((frame-vars (cond
@@ -310,3 +313,8 @@
                     (list '%pc pc)
                     (list '%frame-vars frame-vars)
                     (list '%virtual-objects v-defs)))))))
+
+(define gfd->deopt-snapshot
+  (case-lambda
+    ((pc gfd slot-state) (%gfd->deopt-snapshot-impl pc gfd slot-state '()))
+    ((pc gfd slot-state virtuals) (%gfd->deopt-snapshot-impl pc gfd slot-state virtuals))))

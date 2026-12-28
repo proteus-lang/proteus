@@ -2647,12 +2647,22 @@
              (vm-dispatch-c-call! vm fn shift)))
 
           ((%syscall)
-           (vm-record-syscall! vm (list 'syscall
-                                        (vm-get-reg vm '%rax)
-                                        (vm-get-reg vm '%rdi)
-                                        (vm-get-reg vm '%rsi)
-                                        (vm-get-reg vm '%rdx)))
-           (vm-set-reg! vm '%rax 0))
+           (if (and (pair? (cdr inst)) (integer? (cadr inst)))
+               (let* ((si (cadr inst))
+                      (sp (vm-get-reg vm '%rsp))
+                      (a0 (vm-mem-read-i64 vm (+ sp si)))
+                      (a1 (vm-mem-read-i64 vm (+ sp (- si 8))))
+                      (a2 (vm-mem-read-i64 vm (+ sp (- si 16))))
+                      (a3 (vm-mem-read-i64 vm (+ sp (- si 24)))))
+                 (vm-record-syscall! vm (list 'syscall a0 a1 a2 a3))
+                 (vm-set-reg! vm '%rax 0))
+               (begin
+                 (vm-record-syscall! vm (list 'syscall
+                                              (vm-get-reg vm '%rax)
+                                              (vm-get-reg vm '%rdi)
+                                              (vm-get-reg vm '%rsi)
+                                              (vm-get-reg vm '%rdx)))
+                 (vm-set-reg! vm '%rax 0))))
 
           ((%alloc %managed-alloc)
            (let* ((dst (cadr inst))

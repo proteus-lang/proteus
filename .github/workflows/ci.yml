@@ -82,6 +82,12 @@ jobs:
           make test_pass_split_planes test_pass_check_affine test_pass_fbip test_pass_inline_hotpath test_pass_inject_safepoints
           make test_bytecode_vm test_call_cc test_lir test_backend test_axiom_kernel test_workbench_cogen
 
+      - name: IR Verification Phase V1 Gates (Self-SAST, Self-DAST, TV, Exhaustive Peephole, Proof Check, Post-Pass, Axiom & EMI)
+        run: |
+          make test_self_sast self_sast test_self_dast_smoke test_pass_vm_tv test_peephole_exhaustive proof_check test_post_pass_checkers test_ir_verify_fast
+          make test_axiom_kernel test_axiom_simulation test_axiom_security_check test_axiom_typed_lir test_axiom_bv_solver test_axiom_audit test_axiom_equiv_of_meets test_axiom_trace_refinement test_axiom_superopt_pipeline
+          EMI_COUNT=4 NUM_CASES=4 EMI_CASES=2 make test_emi_csmith_diff
+
       - name: PEG Self-Hosting, Freshness & Native AOT Gate
         run: |
           make test_peg_meta_parser_freshness test_peg_self_hosting test_peg_self_hosting_aot

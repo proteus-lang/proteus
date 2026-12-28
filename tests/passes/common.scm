@@ -75,10 +75,7 @@
 
 (define (%safe-flush)
   (guard (ex (else #f))
-    (cond
-      ((procedure? (guard (e (else #f)) flush-output-port)) (flush-output-port))
-      ((procedure? (guard (e (else #f)) flush)) (flush))
-      (else #f))))
+    (flush-output-port)))
 
 (define (test-begin suite-name)
   (set! *current-pass-suite* suite-name)

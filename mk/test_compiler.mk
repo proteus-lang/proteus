@@ -376,17 +376,35 @@ test_stage_oracle: build/compiler_passes.scm $(PASS_COMMON)
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_stage_oracle.scm > build/test_stage_oracle_runner.scm
 	@$(RUN_SCHEME) build/test_stage_oracle_runner.scm
 
-test_self_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm
+build/test_self_dast_smoke_bin: $(COMPILER_DEP) build/meta/c_driver_env.sbi $(filter-out build/gc_c_driver_entry.o,$(C_DRIVER_GC_OBJS)) $(PASS_COMMON) lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm | $(LINT_SEXPR_DEP)
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm)
+	@echo '(!gc cc) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > build/test_self_dast_entry_in.scm
+	@cat $(PASS_COMMON) lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm >> build/test_self_dast_entry_in.scm
+	$(call COMPILE_SCM_TO_S,build/test_self_dast_entry_in.scm,build/test_self_dast_entry.s)
+	$(AS) $(ASFLAGS) build/test_self_dast_entry.s -o build/test_self_dast_entry.o
+	$(LD) $(LDFLAGS) $(filter-out build/gc_c_driver_entry.o,$(C_DRIVER_GC_OBJS)) build/test_self_dast_entry.o -o $@
+	@chmod +x $@
+
+test_self_dast_smoke: $(if $(filter 1,$(HOST_NATIVE_X86_64)),build/test_self_dast_smoke_bin,build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm)
+ifeq ($(HOST_NATIVE_X86_64),1)
+	@./build/test_self_dast_smoke_bin
+else
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm)
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm > build/test_self_dast_runner.scm
 	@$(RUN_SCHEME) build/test_self_dast_runner.scm
+endif
 
-fuzz_self_dast_deep: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm
+fuzz_self_dast_deep: $(if $(filter 1,$(HOST_NATIVE_X86_64)),build/test_self_dast_smoke_bin,build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm)
+ifeq ($(HOST_NATIVE_X86_64),1)
+	@PROTEUS_DAST_DEEP=1 ./build/test_self_dast_smoke_bin
+else
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm)
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm lib/core/shrink.scm tests/compiler/test_self_dast.scm > build/test_self_dast_runner.scm
 	@PROTEUS_DAST_DEEP=1 $(RUN_SCHEME) build/test_self_dast_runner.scm
+endif
 
 test_nanopass_pbt: build/compiler_passes.scm src/vm/lir_interpreter.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm tests/compiler/test_nanopass_pbt.scm bin/proteus-cng
 	@mkdir -p build
@@ -1052,6 +1070,9 @@ test_polyglot_f1_f2: build/compiler_passes.scm bin/proteus-cc tests/backend/test
 test_polyglot_f3_callbacks: bin/proteus-cc build/proteus-modular tests/backend/test_polyglot_f3_callbacks.sh
 	@PROTEUS_CC="./bin/proteus-cc" PROTEUS_MODULAR="./build/proteus-modular" bash tests/backend/test_polyglot_f3_callbacks.sh
 
+test_ir_verify_fast: bin/proteus bin/proteus-boot bin/proteus-cc tests/compiler/test_ir_verify_fast.sh
+	@PROTEUS_BIN="./bin/proteus" PROTEUS_BOOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" bash tests/compiler/test_ir_verify_fast.sh
+
 test_dual_mode_sld: build/compiler_passes.scm bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng tests/backend/test_dual_mode_sld.scm tests/backend/test_dual_mode_sld.sh | $(LINT_SEXPR_DEP)
 	@$(LINT_SEXPR_CMD) tests/backend/test_dual_mode_sld.scm lib/proteus/contrib/sha256.sld lib/proteus/contrib/sha256/portable.sld lib/proteus/contrib/lz4.sld lib/proteus/contrib/lz4/portable.sld lib/proteus/contrib/json.sld lib/proteus/contrib/json/portable.sld
 	cat build/compiler_passes.scm tests/backend/test_dual_mode_sld.scm > build/test_dual_mode_sld_runner.scm
@@ -1148,7 +1169,7 @@ test_incremental_library_build: build/proteus-modular build/proteus_stdlib_gc.o 
 
 verify_zero_gauche:
 	@echo "=== Checking for unexpected Gauche references in compiler & runner sources ==="
-	@if git grep -n "([g]auche" -- src/core/ src/backends/ src/runtime/ src/driver/ src/workbench/ src/peg/ build/*.scm 2>/dev/null; then \
+	@if git grep -n "([g]auche" -- src/core/ src/backends/ src/runtime/ src/driver/ src/workbench/ src/peg/ tests/compiler/test_self_dast.scm build/*.scm 2>/dev/null; then \
 		echo "ERROR: Unexpected Gauche branch found in compiler/runner sources!" && exit 1; \
 	fi
 	@if git grep -n "[g]osh" -- bin/proteus-cogen src/workbench/cogen.scm src/peg/ tests/peg/test_peg_self_hosting_aot.sh 2>/dev/null; then \

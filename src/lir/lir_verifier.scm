@@ -1217,7 +1217,8 @@
            (lir-sp-scan (cdr insts) label-set arity-tbl pending fn-name))))))
 
 (define (lir-sp-target-known? target label-set known-fn-set)
-  (or (symbol-hash-set-contains? label-set target)
+  (or (lir-valid-register? target)
+      (symbol-hash-set-contains? label-set target)
       (symbol-hash-set-contains? known-fn-set target)))
 
 (define (lir-sp-arity-mismatch? target argc arity-tbl)
@@ -1325,7 +1326,8 @@
                       (args (if (pair? (cddr inst)) (caddr inst) '()))
                       (expected-arity (symbol-hash-table-ref arity-tbl target #f)))
                  (cond
-                   ((and (not (symbol-hash-set-contains? label-set target))
+                   ((and (not (lir-valid-register? target))
+                         (not (symbol-hash-set-contains? label-set target))
                          (not (symbol-hash-set-contains? known-set target)))
                     (lir-report-error "Undefined jump target label" target))
                    ((and expected-arity (not (= (length args) expected-arity)))
@@ -1709,10 +1711,79 @@
                #t)
            #t)))
 
+(define *lowered-managed-dialect-opcodes*
+  '(%alloc
+    %alloc-stack
+    %managed-alloc
+    %managed-alloc-stack
+    %managed-safepoint-poll
+    %managed-write-barrier
+    %managed-box
+    %managed-unbox
+    %box-fixnum
+    %unbox-fixnum
+    %box-flonum
+    %unbox-flonum))
+
+(define (lowered-managed-dialect-opcode? op)
+  (if (memq op *lowered-managed-dialect-opcodes*) #t #f))
+
+(define (lir-check-no-lowered-managed-insts insts fn-name)
+  (let loop ((is insts))
+    (if (null? is)
+        #t
+        (let ((inst (car is)))
+          (cond
+            ((not (pair? inst))
+             (loop (cdr is)))
+            ((eq? (car inst) '%block)
+             (and (lir-check-no-lowered-managed-insts (cdddr inst) fn-name)
+                  (loop (cdr is))))
+            ((lowered-managed-dialect-opcode? (car inst))
+             (lir-report-error
+              (string-append "Managed runtime dialect opcode forbidden in Core Machine LIR: "
+                             (symbol->string (car inst)))
+              inst)
+             #f)
+            (else
+             (loop (cdr is))))))))
+
+(define (lir-verify-lowered-core-purity prog)
+  (let* ((funcs-clause (assq '%lir-functions (cdr prog)))
+         (main-clause (assq '%lir-main (cdr prog)))
+         (funcs (if funcs-clause (cdr funcs-clause) '())))
+    (and
+     (let f-loop ((fs funcs))
+       (if (null? fs)
+           #t
+           (let* ((fn (car fs))
+                  (lbl (if (pair? (cdr fn)) (cadr fn) '%unknown-fn))
+                  (body-clause (assq 'body (cdr fn)))
+                  (body-insts (if body-clause (cdr body-clause) '())))
+             (and (with-verifier-context (list (cons 'phase 'core-lir) (cons 'function lbl))
+                    (lambda () (lir-check-no-lowered-managed-insts body-insts lbl)))
+                  (f-loop (cdr fs))))))
+     (if main-clause
+         (let* ((body-clause (assq 'body (cdr main-clause)))
+                (body-insts (if body-clause (cdr body-clause) '())))
+           (with-verifier-context (list (cons 'phase 'core-lir) (cons 'function '%lir-main))
+             (lambda () (lir-check-no-lowered-managed-insts body-insts '%lir-main))))
+         #t))))
+
 (define (verify-core-lir prog)
   (if (not (verifier-enabled?))
       #t
-      (validate-core-lir prog)))
+      (and (validate-lir prog)
+           (lir-verify-lowered-core-purity prog)
+           (lir-verify-no-x86-physical-regs prog)
+           (if (and (>= (verifier-level) 3)
+                    (assq 'L_lir_core (nanopass-get-languages)))
+               (if (not (nanopass-ast-valid? 'L_lir_core prog))
+                   (begin
+                     (lir-report-error "Program violates L_lir_core schema invariants" prog)
+                     #f)
+                   #t)
+               #t))))
 
 (define (validate-mir-ssa prog)
   (and (validate-lir-general prog)
@@ -1730,7 +1801,17 @@
 (define (verify-mir-ssa prog)
   (if (not (verifier-enabled?))
       #t
-      (validate-mir-ssa prog)))
+      (and (validate-lir-general prog)
+           (lir-verify-lowered-core-purity prog)
+           (lir-verify-no-x86-physical-regs prog)
+           (if (and (>= (verifier-level) 3)
+                    (assq 'L_mir_ssa (nanopass-get-languages)))
+               (if (not (nanopass-ast-valid? 'L_mir_ssa prog))
+                   (begin
+                     (lir-report-error "Program violates L_mir_ssa schema invariants" prog)
+                     #f)
+                   #t)
+               #t))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Stack Frame Invariant Verifier (Issue #1280, LIR-FRAME-001..005)
@@ -2192,7 +2273,18 @@
 (define (verify-mach-lir prog)
   (if (not (verifier-enabled?))
       #t
-      (validate-mach-lir prog)))
+      (and (validate-lir-general prog)
+           (lir-verify-lowered-core-purity prog)
+           (lir-verify-mach-purity prog)
+           (lir-verify-program-stack-frames prog)
+           (if (and (>= (verifier-level) 3)
+                    (assq 'L_lir_mach (nanopass-get-languages)))
+               (if (not (nanopass-ast-valid? 'L_lir_mach prog))
+                   (begin
+                     (lir-report-error "Program violates L_lir_mach schema invariants" prog)
+                     #f)
+                   #t)
+               #t))))
 
 (define validate-lir
   (case-lambda
@@ -3464,12 +3556,18 @@
         (for-each
          (lambda (e)
            (if (not (car err-box))
-               (if (and (list? e) (= (length e) 3)
-                        (symbol? (car e))
-                        (integer? (cadr e)) (>= (cadr e) 0) (= (modulo (cadr e) 8) 0)
-                        (integer? (caddr e)) (>= (caddr e) 0))
-                   (symbol-hash-table-put! sm-tbl (car e) (cons (cadr e) (caddr e)))
-                   (set-car! err-box (list 'stackmap-invalid-frame e)))))
+               (let ((lbl (if (and (list? e) (= (length e) 3))
+                              (cond
+                                ((symbol? (car e)) (car e))
+                                ((and (string? (car e)) (> (string-length (car e)) 0))
+                                 (string->symbol (car e)))
+                                (else #f))
+                              #f)))
+                 (if (and lbl
+                          (integer? (cadr e)) (>= (cadr e) 0) (= (modulo (cadr e) 8) 0)
+                          (integer? (caddr e)) (>= (caddr e) 0))
+                     (symbol-hash-table-put! sm-tbl lbl (cons (cadr e) (caddr e)))
+                     (set-car! err-box (list 'stackmap-invalid-frame e))))))
          entries)
         (if (car err-box)
             (list #f (caar err-box) (cadar err-box))

@@ -2018,6 +2018,8 @@
                   (string=? a "--ld")
                   (string=? a "--wasm-ld")
                   (string=? a "--module-mode")
+                  (string=? a "--verify-ir")
+                  (cli-str-starts-with? a "--verify-ir=")
                   (cli-str-starts-with? a "--wasm-stdlib-mode=")
                   (cli-str-starts-with? a "--emit-wat=")
                   (cli-str-starts-with? a "--target=")

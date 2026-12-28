@@ -146,9 +146,10 @@
   (entry Program)
   (terminals
     (symbol (x lbl var cond_op sp_lbl mty kind))
-    (integer (n id sz align offset shift frame_size tag si cnt bitmap line col al_val abi_info))
+    (integer (n id sz align offset scale disp shift frame_size tag si cnt bitmap line col al_val abi_info))
     (string (str fn_name))
-    (boolean (bool_val escaped_flag)))
+    (boolean (bool_val escaped_flag))
+    (pair (str_pair)))
   (Register (reg)
     %ret %arg0 %arg1 %arg2 %arg3 %arg4 %arg5
     %tmp0 %tmp1 %tmp2 %tmp3
@@ -158,12 +159,17 @@
     (%reg x)
     (%reg mty x)
     (%freg x))
+  (MemOffset (moff)
+    offset
+    reg
+    (%sib reg scale disp))
   (StackSlot (stk)
     (%stack offset)
     (%fi id offset))
   (MemRef (mem)
     (%mem reg offset)
-    (%mem reg reg))
+    (%mem reg reg)
+    (%mem reg (%sib reg scale disp)))
   (LValue (lval)
     reg
     stk
@@ -187,14 +193,18 @@
     (:inputs (asm_in ...))
     (:clobbers (asm_clob ...))
     (:volatile? bool_val))
+  (BlockParam (bp)
+    x
+    lval)
   (Inst (inst)
     ;; Debug & Source Location
     (%loc n line col)
 
     ;; Control Flow
     (%label lbl)
-    (%block lbl (x ...) inst ...)
+    (%block lbl (bp ...) inst ...)
     (%jump lbl)
+    (%jump reg)
     (%jump lbl (opnd ...))
     (%jump-if-false reg lbl)
     (%jump-if-false reg lbl (opnd ...))
@@ -234,10 +244,10 @@
 
     ;; Memory & Data Transfer
     (%mov lval opnd)
-    (%load reg1 reg2 offset)
-    (%store reg1 offset opnd)
-    (%load-byte-zx reg1 reg2 offset)
-    (%store-byte reg1 offset opnd)
+    (%load reg1 reg2 moff)
+    (%store reg1 moff opnd)
+    (%load-byte-zx reg1 reg2 moff)
+    (%store-byte reg1 moff opnd)
     (%push reg)
     (%pop reg)
     (%code-ref reg lbl)
@@ -262,18 +272,23 @@
     (%idiv opnd)
     (%shl opnd shift)
     (%shl opnd %arg3)
+    (%shl opnd reg)
     (%shr opnd shift)
     (%shr opnd %arg3)
+    (%shr opnd reg)
     (%shr reg opnd shift)
     (%shr reg opnd %arg3)
+    (%shr reg1 opnd reg2)
     (%sar opnd shift)
     (%sar opnd %arg3)
+    (%sar opnd reg)
     (%bit-and opnd1 opnd2)
     (%bit-or opnd1 opnd2)
     (%bit-xor opnd1 opnd2)
     (%cmp opnd1 opnd2)
     (%raw-cmp opnd1 opnd2)
     (%set-boolean opnd cond_op)
+    (%set-boolean opnd str)
 
     ;; Overflow-Checked Arithmetic & Unsigned Operations (Issue #828)
     (%add-overflow reg1 reg2 opnd1 opnd2)
@@ -291,8 +306,8 @@
     (%seta reg opnd1 opnd2)
     (%setae reg)
     (%setae reg opnd1 opnd2)
-    (%load-typed mty reg1 reg2 offset)
-    (%store-typed mty reg1 offset opnd)
+    (%load-typed mty reg1 reg2 moff)
+    (%store-typed mty reg1 moff opnd)
     (%fmov reg1 reg2)
     (%fadd opnd1 opnd2)
     (%fsub opnd1 opnd2)
@@ -335,7 +350,8 @@
   (StringEntry (se)
     (lbl str)
     (lbl (bytes n ...))
-    (str1 str2))
+    (str1 str2)
+    str_pair)
   (DataChunk (dc)
     n
     (zero n)

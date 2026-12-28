@@ -124,8 +124,11 @@
     (assert-equal "3.3c ast-path contains matching point pair"
                   '(equiv (L_loop_head R_loop_head))
                   (diagnostic-ast-path last-d))
-    (assert-equal "3.3d fix-hint contains concrete counterexample"
-                  '(counterexample ((%rdi . 1) (%rsi . 1)))
+    (assert-equal "3.3d counterexample contains concrete inputs"
+                  '(inputs ((%rdi . 1) (%rsi . 1)))
+                  (diagnostic-counterexample last-d))
+    (assert-equal "3.3e fix-hint recommends rejecting unsafe opt"
+                  '(patch reject-unsafe-opt)
                   (diagnostic-fix-hint last-d)))
   (set-diagnostic-format-mode! prev-mode))
 
