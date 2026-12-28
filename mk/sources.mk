@@ -90,7 +90,8 @@ COMPILER_BASE_CORE = src/core/helpers.scm \
                      src/core/nanopass_meta_extra.scm \
                      src/core/nanopass.scm \
                      src/core/verifier.scm \
-                     src/core/sast.scm
+                     src/core/sast.scm \
+                     src/core/sast_rule_engine.scm
 
 COMPILER_BASE_PROOF = lib/proteus/axiom/diff_logic.scm \
                       lib/proteus/axiom/tactics.scm \
@@ -253,7 +254,7 @@ BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
 BACKEND_PASSES = $(BACKEND_X86_CODEGEN_PASSES) $(BACKEND_X86_PEEPHOLE_PASSES) $(BACKEND_X86_ELF_PASSES) $(BACKEND_MULTI_TOOLS_PASSES)
 
 # Declarative Wasm32 slim compiler derivation (Issue #1201)
-WASM_COMPILER_BASE_SRCS = $(filter-out src/lir/lir_semantics.scm src/core/nanopass_meta_extra.scm src/core/nanopass.scm src/core/verifier.scm src/core/sast.scm,$(COMPILER_BASE_CORE)) \
+WASM_COMPILER_BASE_SRCS = $(filter-out src/lir/lir_semantics.scm src/core/nanopass_meta_extra.scm src/core/nanopass.scm src/core/verifier.scm src/core/sast.scm src/core/sast_rule_engine.scm,$(COMPILER_BASE_CORE)) \
                           $(filter-out src/core/dataflow.scm src/core/eval_in_language.scm build/stdlib_bundle.scm src/core/stdlib_shaker.scm,$(COMPILER_BASE_RUNTIME))
 
 WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/011_polyglot_ffi.scm src/frontends/scheme/015_dsl_expander.scm src/frontends/scheme/030_desugar.scm lib/proteus/synapse/passes/%,$(FRONTEND_DESUGAR_PASSES)) \

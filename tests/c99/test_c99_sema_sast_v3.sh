@@ -214,6 +214,103 @@ if [ -f build/compiler_passes.scm ]; then
   fi
 fi
 
+echo "--- Group 4: Declarative External Rule Pack CLI E2E (Issue #1316) ---"
+cat > "$TMPDIR/custom_rules.sast" <<'EOF'
+(sast-rule
+  (id "SAST-CUSTOM-BAN-FOO")
+  (cwe "CWE-676")
+  (severity error)
+  (target-ir c99-typed)
+  (head-tags (c-call))
+  (:match (c-call (c-fn-ref dangerous_foo) ?arg))
+  (message "dangerous_foo called with ?arg")
+  (fix-hint "Replace dangerous_foo with safe_foo"))
+EOF
+
+cat > "$TMPDIR/uses_foo.c" <<'EOF'
+int dangerous_foo(int x);
+int main(void) {
+    return dangerous_foo(7);
+}
+EOF
+
+cat > "$TMPDIR/clean_foo.c" <<'EOF'
+int safe_foo(int x) {
+    return x + 1;
+}
+int main(void) {
+    return safe_foo(7);
+}
+EOF
+
+if "$PROTEUS_CC" --sast-rules="$TMPDIR/custom_rules.sast" --sast-only --sarif-out "$TMPDIR/decl_hit.sarif" "$TMPDIR/uses_foo.c" -o "$TMPDIR/should_not_exist_1" >/dev/null 2>"$TMPDIR/decl_hit.err"; then
+  fail "custom rule pack rejects uses_foo.c fail-closed" "unexpected exit 0"
+else
+  pass "custom rule pack rejects uses_foo.c fail-closed"
+fi
+if [ ! -e "$TMPDIR/should_not_exist_1" ]; then
+  pass "--sast-only does not emit output binary on violation"
+else
+  fail "--sast-only does not emit output binary on violation" "binary was created"
+fi
+check_sarif "$TMPDIR/decl_hit.sarif" "SAST-CUSTOM-BAN-FOO" "decl_hit.sarif contains SAST-CUSTOM-BAN-FOO"
+if python3 - "$TMPDIR/decl_hit.sarif" <<'PY'
+import json, sys
+with open(sys.argv[1], "r", encoding="utf-8") as f:
+    doc = json.load(f)
+hits = [r for r in doc["runs"][0]["results"] if r.get("ruleId") == "SAST-CUSTOM-BAN-FOO"]
+assert hits, "missing custom rule hit"
+props = hits[0].get("properties", {})
+assert props.get("cwe") == "CWE-676", f"bad cwe: {props}"
+assert "astPath" in props and props["astPath"], f"missing astPath: {props}"
+assert "fixHint" in props and "safe_foo" in props["fixHint"], f"bad fixHint: {props}"
+PY
+then
+  pass "decl_hit.sarif includes cwe, astPath, and fixHint properties"
+else
+  fail "decl_hit.sarif includes cwe, astPath, and fixHint properties" "$(cat "$TMPDIR/decl_hit.sarif")"
+fi
+
+if "$PROTEUS_CC" --sast-rules="$TMPDIR/custom_rules.sast" --sast-only --sarif-out "$TMPDIR/decl_clean.sarif" "$TMPDIR/clean_foo.c" -o "$TMPDIR/should_not_exist_2" >/dev/null 2>"$TMPDIR/decl_clean.err"; then
+  pass "custom rule pack accepts clean_foo.c under --sast-only"
+else
+  fail "custom rule pack accepts clean_foo.c under --sast-only" "$(cat "$TMPDIR/decl_clean.err")"
+fi
+if [ ! -e "$TMPDIR/should_not_exist_2" ]; then
+  pass "--sast-only does not emit output binary on clean file"
+else
+  fail "--sast-only does not emit output binary on clean file" "binary was created"
+fi
+check_sarif "$TMPDIR/decl_clean.sarif" "__EMPTY__" "decl_clean.sarif emits valid empty SARIF 2.1.0"
+
+# CWE-22 path traversal rejection
+if "$PROTEUS_CC" --sast-rules="../bad_rules.scm" --sast-only --sarif-out "$TMPDIR/cwe22_1.sarif" "$TMPDIR/clean_foo.c" >/dev/null 2>"$TMPDIR/cwe22_1.err"; then
+  fail "CWE-22 rejects --sast-rules=../bad_rules.scm" "unexpected exit 0"
+else
+  pass "CWE-22 rejects --sast-rules=../bad_rules.scm"
+fi
+check_sarif "$TMPDIR/cwe22_1.sarif" "SAST-RULE-003" "cwe22_1.sarif contains SAST-RULE-003"
+
+# CWE-22 invalid extension rejection
+echo "(sast-rule)" > "$TMPDIR/bad_ext.txt"
+if "$PROTEUS_CC" --sast-rules="$TMPDIR/bad_ext.txt" --sast-only --sarif-out "$TMPDIR/cwe22_2.sarif" "$TMPDIR/clean_foo.c" >/dev/null 2>"$TMPDIR/cwe22_2.err"; then
+  fail "CWE-22 rejects .txt rule pack extension" "unexpected exit 0"
+else
+  pass "CWE-22 rejects .txt rule pack extension"
+fi
+check_sarif "$TMPDIR/cwe22_2.sarif" "SAST-RULE-003" "cwe22_2.sarif contains SAST-RULE-003"
+
+# CWE-94 unsafe external rule pack rejection
+cat > "$TMPDIR/evil_rules.scm" <<'EOF'
+(system "echo pwned")
+EOF
+if "$PROTEUS_CC" --sast-rules="$TMPDIR/evil_rules.scm" --sast-only --sarif-out "$TMPDIR/cwe94.sarif" "$TMPDIR/clean_foo.c" >/dev/null 2>"$TMPDIR/cwe94.err"; then
+  fail "CWE-94 rejects unsafe external rule pack" "unexpected exit 0"
+else
+  pass "CWE-94 rejects unsafe external rule pack"
+fi
+check_sarif "$TMPDIR/cwe94.sarif" "SAST-RULE-001" "cwe94.sarif contains SAST-RULE-001"
+
 echo "===================================================================="
 echo " Summary: PASS=$PASS FAIL=$FAIL"
 echo "===================================================================="

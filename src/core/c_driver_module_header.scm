@@ -2351,6 +2351,8 @@
   *sast-current-frame-size*
   *sast-managed-mode*
   *sast-max-frame-bytes*
+  *sast-verified-seal-map*
+  *sast-current-tainted-regs*
   enable-self-sast!
   disable-self-sast!
   self-sast-enabled?
@@ -2360,6 +2362,7 @@
   atto-sast-cwe119-bounds
   atto-sast-cwe843-type-abi
   atto-sast-cwe400-resource
+  atto-sast-declarative-lir
   sast-lir-suite
   sast-audit-lir-program
   atto-selfhost-subset
@@ -2371,6 +2374,34 @@
   sast-report-violation-with-patch!
   sast-needs-instrumentation?
   sast-audit-c99-ast
+  *sast-rule-max-nesting*
+  *sast-rule-max-pack-bytes*
+  *sast-rule-max-rules*
+  *sast-rule-default-fuel*
+  *sast-rule-eval-fuel*
+  *sast-rule-fuel-rem*
+  *sast-rule-fuel-exhausted*
+  *sast-rule-list*
+  *sast-rule-count*
+  *sast-rule-index*
+  *sast-rule-ir-counts*
+  *sast-rule-loaded-packs*
+  sast-rule-engine-reset!
+  sast-set-eval-fuel!
+  sast-reset-eval-fuel!
+  sast-eval-fuel-remaining
+  sast-rule-count
+  sast-rule-count-for-ir
+  sast-has-rules-for-lir-or-mir?
+  sast-safe-rule-pack-path?
+  sast-validate-rule-form
+  sast-register-declarative-rule!
+  sast-load-rule-pack!
+  sast-rules-for-head-tag
+  sast-match-pattern
+  sast-eval-where
+  sast-format-template
+  sast-eval-node-rules!
   *taint-untainted*
   *taint-tainted*
   *taint-top*

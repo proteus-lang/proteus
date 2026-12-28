@@ -829,10 +829,22 @@
           (display "]}" p)))
     (display "}" p)))
 
+(define (%sarif-value-to-str val)
+  (if (string? val)
+      val
+      (let ((p (open-output-string)))
+        (write val p)
+        (get-output-string p))))
+
 (define (%sarif-emit-result-json diag p)
   (let* ((code (diagnostic-code diag))
          (id-str (%diag-code-str code))
          (cwe (%diag-rule-cwe code))
+         (ast-path (diagnostic-ast-path diag))
+         (fix-hint (diagnostic-fix-hint diag))
+         (has-cwe? (and (string? cwe) (> (string-length cwe) 0)))
+         (has-path? (if ast-path #t #f))
+         (has-hint? (if fix-hint #t #f))
          (lvl (%sarif-level-str (diagnostic-level diag)))
          (sp (diagnostic-span diag))
          (file (if (and sp (string? (span-file sp)) (> (string-length (span-file sp)) 0))
@@ -855,10 +867,26 @@
     (display ",\"startColumn\":" p)
     (display (number->string col) p)
     (display "}}}]" p)
-    (if (and (string? cwe) (> (string-length cwe) 0))
-        (begin
-          (display ",\"properties\":{\"cwe\":" p)
-          (display (sarif-json-escape-string cwe) p)
+    (if (or has-cwe? has-path? has-hint?)
+        (let ((first-prop (cons #t '())))
+          (display ",\"properties\":{" p)
+          (if has-cwe?
+              (begin
+                (display "\"cwe\":" p)
+                (display (sarif-json-escape-string cwe) p)
+                (set-car! first-prop #f)))
+          (if has-path?
+              (begin
+                (if (not (car first-prop)) (display "," p))
+                (display "\"astPath\":" p)
+                (display (sarif-json-escape-string (%sarif-value-to-str ast-path)) p)
+                (set-car! first-prop #f)))
+          (if has-hint?
+              (begin
+                (if (not (car first-prop)) (display "," p))
+                (display "\"fixHint\":" p)
+                (display (sarif-json-escape-string (%sarif-value-to-str fix-hint)) p)
+                (set-car! first-prop #f)))
           (display "}" p)))
     (display "}" p)))
 

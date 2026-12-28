@@ -35,6 +35,8 @@
 (define *sast-current-frame-size* (cons 0 '()))
 (define *sast-managed-mode* (cons #t '()))
 (define *sast-max-frame-bytes* 1048576)
+(define *sast-verified-seal-map* (cons '() '()))
+(define *sast-current-tainted-regs* (cons '() '()))
 
 (define (enable-self-sast!)
   (set-car! *self-sast-enabled* #t))
@@ -324,8 +326,41 @@
             "Insert %safepoint-poll or disable managed GC mode via (!gc none).")
            #t)))))
 
+(define (%sast-lir-seals-for node)
+  (let ((hit (assq node (car *sast-verified-seal-map*))))
+    (if hit (cdr hit) '())))
+
+(define-attopass atto-sast-declarative-lir
+  :head-tags *
+  (Expr
+    ((,op . ,args)
+     (guard (symbol? op))
+     (cond
+       ((eq? op '%proof-seal)
+        (if (proof-valid-seal? ir)
+            (let* ((inner (proof-seal-inner ir))
+                   (parent-seals (%sast-lir-seals-for ir))
+                   (new-seals (cons ir parent-seals)))
+              (set-car! *sast-verified-seal-map*
+                        (cons (cons inner new-seals) (car *sast-verified-seal-map*)))
+              #t)
+            (begin
+              (sast-report-violation!
+               'PROOF-CWE-807 'error ir
+               "Untrusted or forged %proof-seal attribute detected in LIR (CWE-807)."
+               "Remove manual %proof-seal forms; only genuine *proof-seal-cap* seals are accepted.")
+              #f)))
+       ((not (sast-has-rules-for-lir-or-mir?)) #t)
+       (else
+        (let* ((seals (%sast-lir-seals-for ir))
+               (ctx (list (cons 'seals seals)
+                          (cons 'tainted-regs (car *sast-current-tainted-regs*))))
+               (lir-ok? (sast-eval-node-rules! 'lir ir (list '%lir-function (car *sast-current-fn*)) ctx))
+               (mir-ok? (sast-eval-node-rules! 'mir ir (list '%lir-function (car *sast-current-fn*)) ctx)))
+          (and lir-ok? mir-ok?)))))))
+
 (define-attopass-suite sast-lir-suite
-  (atto-sast-cwe119-bounds atto-sast-cwe843-type-abi atto-sast-cwe400-resource))
+  (atto-sast-cwe119-bounds atto-sast-cwe843-type-abi atto-sast-cwe400-resource atto-sast-declarative-lir))
 
 (define (%sast-extract-frame-size clause)
   (let ((fs (and (list? clause) (assq 'frame-size clause))))
@@ -341,7 +376,11 @@
              (main-clause (assq '%lir-main (cdr lir)))
              (prev-fn (car *sast-current-fn*))
              (prev-fs (car *sast-current-frame-size*))
+             (prev-seals (car *sast-verified-seal-map*))
+             (prev-taint (car *sast-current-tainted-regs*))
              (ok-box (cons #t '())))
+        (set-car! *sast-verified-seal-map* '())
+        (sast-reset-eval-fuel!)
         (if (and fns-clause (pair? (cdr fns-clause)))
             (for-each
              (lambda (fn)
@@ -351,50 +390,55 @@
                           (body-clause (%sast-extract-body rest))
                           (insts (if (and body-clause (pair? (cdr body-clause)))
                                      (cdr body-clause)
-                                     '())))
+                                     '()))
+                          (taint-res (sast-analyze-mir-taint insts))
+                          (tainted-regs (car taint-res))
+                          (taint-sinks (cadr taint-res)))
                      (set-car! *sast-current-fn* fn-name)
                      (set-car! *sast-current-frame-size* (%sast-extract-frame-size rest))
+                     (set-car! *sast-current-tainted-regs* tainted-regs)
+                     (set-car! *sast-verified-seal-map* '())
                      (if (not (run-fused-attopass-suite sast-lir-suite fn))
                          (set-car! ok-box #f))
-                     (let* ((taint-res (sast-analyze-mir-taint insts))
-                            (tainted-regs (car taint-res))
-                            (taint-sinks (cadr taint-res)))
-                       (for-each
-                        (lambda (sink)
-                          (if (sast-needs-instrumentation? sink fn-name tainted-regs)
-                              (begin
-                                (set-car! ok-box #f)
-                                (sast-report-violation-with-patch!
-                                 'SAST-CWE-20 'error sink
-                                 "Tainted value reaches memory or C-call sink without proof seal"
-                                 "Validate bounds/sanitize FFI input or compile with --emit-hardened-c99."
-                                 (list '%lir-function fn-name (car sink))
-                                 (list 'patch 'wrap-bounds-check (car sink))))))
-                        taint-sinks)))))
+                     (for-each
+                      (lambda (sink)
+                        (if (sast-needs-instrumentation? sink fn-name tainted-regs)
+                            (begin
+                              (set-car! ok-box #f)
+                              (sast-report-violation-with-patch!
+                               'SAST-CWE-20 'error sink
+                               "Tainted value reaches memory or C-call sink without proof seal"
+                               "Validate bounds/sanitize FFI input or compile with --emit-hardened-c99."
+                               (list '%lir-function fn-name (car sink))
+                               (list 'patch 'wrap-bounds-check (car sink))))))
+                      taint-sinks))))
              (cdr fns-clause)))
         (if (and main-clause (pair? (cdr main-clause)))
-            (begin
+            (let* ((taint-res (sast-analyze-mir-taint (cdr main-clause)))
+                   (tainted-regs (car taint-res))
+                   (taint-sinks (cadr taint-res)))
               (set-car! *sast-current-fn* '%main)
               (set-car! *sast-current-frame-size* (%sast-extract-frame-size (cdr main-clause)))
+              (set-car! *sast-current-tainted-regs* tainted-regs)
+              (set-car! *sast-verified-seal-map* '())
               (if (not (run-fused-attopass-suite sast-lir-suite main-clause))
                   (set-car! ok-box #f))
-              (let* ((taint-res (sast-analyze-mir-taint (cdr main-clause)))
-                     (tainted-regs (car taint-res))
-                     (taint-sinks (cadr taint-res)))
-                (for-each
-                 (lambda (sink)
-                   (if (sast-needs-instrumentation? sink '%main tainted-regs)
-                       (begin
-                         (set-car! ok-box #f)
-                         (sast-report-violation-with-patch!
-                          'SAST-CWE-20 'error sink
-                          "Tainted value reaches memory or C-call sink in main without proof seal"
-                          "Validate bounds/sanitize FFI input or compile with --emit-hardened-c99."
-                          (list '%lir-main (car sink))
-                          (list 'patch 'wrap-bounds-check (car sink))))))
-                 taint-sinks))))
+              (for-each
+               (lambda (sink)
+                 (if (sast-needs-instrumentation? sink '%main tainted-regs)
+                     (begin
+                       (set-car! ok-box #f)
+                       (sast-report-violation-with-patch!
+                        'SAST-CWE-20 'error sink
+                        "Tainted value reaches memory or C-call sink in main without proof seal"
+                        "Validate bounds/sanitize FFI input or compile with --emit-hardened-c99."
+                        (list '%lir-main (car sink))
+                        (list 'patch 'wrap-bounds-check (car sink))))))
+               taint-sinks)))
         (set-car! *sast-current-fn* prev-fn)
         (set-car! *sast-current-frame-size* prev-fs)
+        (set-car! *sast-verified-seal-map* prev-seals)
+        (set-car! *sast-current-tainted-regs* prev-taint)
         (car ok-box))))
 
 ;;; -----------------------------------------------------------------------
@@ -556,27 +600,27 @@
             (loop (cdr as) ok?)))))
 
 (define (sast-audit-scheme-expr expr)
-  (let walk ((e expr) (qq-depth 0) (ok? #t))
+  (let walk ((e expr) (qq-depth 0) (seals '()) (ok? #t))
     (cond
       ((not (pair? e)) ok?)
       ((ast-has-span? e)
-       (walk (ast-strip-span e) qq-depth ok?))
+       (walk (ast-strip-span e) qq-depth seals ok?))
       ((eq? (car e) '%source-loc)
        (if (and (pair? (cdr e)) (pair? (cdddr e)) (pair? (cddddr e)))
-           (walk (car (cddddr e)) qq-depth ok?)
+           (walk (car (cddddr e)) qq-depth seals ok?)
            ok?))
       ((> qq-depth 0)
        (cond
          ((eq? (car e) 'quasiquote)
-          (if (pair? (cdr e)) (walk (cadr e) (+ qq-depth 1) ok?) ok?))
+          (if (pair? (cdr e)) (walk (cadr e) (+ qq-depth 1) seals ok?) ok?))
          ((memq (car e) '(unquote unquote-splicing))
-          (if (pair? (cdr e)) (walk (cadr e) (- qq-depth 1) ok?) ok?))
+          (if (pair? (cdr e)) (walk (cadr e) (- qq-depth 1) seals ok?) ok?))
          (else
           (let qloop ((xs e) (acc ok?))
             (if (null? xs)
                 acc
                 (if (pair? xs)
-                    (qloop (cdr xs) (walk (car xs) qq-depth acc))
+                    (qloop (cdr xs) (walk (car xs) qq-depth seals acc))
                     acc))))))
       (else
        (let ((head (car e))
@@ -585,15 +629,15 @@
            ((memq head *sast-skip-forms*) ok?)
            ((eq? head '%proof-seal)
             (if (proof-valid-seal? e)
-                (walk (proof-seal-inner e) 0 ok?)
+                (walk (proof-seal-inner e) 0 (cons e seals) ok?)
                 (begin
                   (sast-report-violation!
                    'PROOF-CWE-807 'error e
                    "Untrusted or forged %proof-seal attribute detected by Self-SAST (CWE-807)."
                    "Remove manual %proof-seal forms and use define/total or define-theorem.")
-                  #f)))
+                  (walk (proof-seal-inner e) 0 seals #f))))
            ((eq? head 'quasiquote)
-            (if (pair? args) (walk (car args) (+ qq-depth 1) ok?) ok?))
+            (if (pair? args) (walk (car args) (+ qq-depth 1) seals ok?) ok?))
            ((eq? head 'cond-expand)
             (let ((proteus-br (let find-u ((bs args))
                               (cond
@@ -602,7 +646,7 @@
                                 (else (find-u (cdr bs)))))))
               (if proteus-br
                   (let bloop ((fs proteus-br) (acc ok?))
-                    (if (null? fs) acc (bloop (cdr fs) (walk (car fs) 0 acc))))
+                    (if (null? fs) acc (bloop (cdr fs) (walk (car fs) 0 seals acc))))
                   (let ((else-br (let find-e ((bs args))
                                    (cond
                                      ((null? bs) #f)
@@ -610,79 +654,94 @@
                                      (else (find-e (cdr bs)))))))
                     (if else-br
                         (let eloop ((fs else-br) (acc ok?))
-                          (if (null? fs) acc (eloop (cdr fs) (walk (car fs) 0 acc))))
+                          (if (null? fs) acc (eloop (cdr fs) (walk (car fs) 0 seals acc))))
                         ok?)))))
            ((eq? head 'define)
             (let* ((node-ok? (fused-attopass-suite-check-node sast-scheme-suite e))
+                   (decl-ok? (if (> (sast-rule-count-for-ir 'scheme) 0)
+                                 (sast-eval-node-rules! 'scheme e '() (list (cons 'seals seals)))
+                                 #t))
                    (body-ok? (if (pair? args)
-                                 (let dloop ((bs (cdr args)) (acc (and ok? node-ok?)))
+                                 (let dloop ((bs (cdr args)) (acc (and ok? node-ok? decl-ok?)))
                                    (if (null? bs)
                                        acc
                                        (if (and (pair? (car bs)) (eq? (caar bs) 'declare))
                                            (dloop (cdr bs) acc)
-                                           (dloop (cdr bs) (walk (car bs) 0 acc)))))
-                                 (and ok? node-ok?))))
+                                           (dloop (cdr bs) (walk (car bs) 0 seals acc)))))
+                                 (and ok? node-ok? decl-ok?))))
               body-ok?))
            ((eq? head 'lambda)
-            (let ((node-ok? (fused-attopass-suite-check-node sast-scheme-suite e)))
+            (let* ((node-ok? (fused-attopass-suite-check-node sast-scheme-suite e))
+                   (decl-ok? (if (> (sast-rule-count-for-ir 'scheme) 0)
+                                 (sast-eval-node-rules! 'scheme e '() (list (cons 'seals seals)))
+                                 #t)))
               (if (and (pair? args) (pair? (cdr args)))
-                  (let lloop ((bs (cdr args)) (acc (and ok? node-ok?)))
-                    (if (null? bs) acc (lloop (cdr bs) (walk (car bs) 0 acc))))
-                  (and ok? node-ok?))))
+                  (let lloop ((bs (cdr args)) (acc (and ok? node-ok? decl-ok?)))
+                    (if (null? bs) acc (lloop (cdr bs) (walk (car bs) 0 seals acc))))
+                  (and ok? node-ok? decl-ok?))))
            ((eq? head 'case-lambda)
-            (let ((node-ok? (fused-attopass-suite-check-node sast-scheme-suite e)))
-              (let cloop ((cs args) (acc (and ok? node-ok?)))
+            (let* ((node-ok? (fused-attopass-suite-check-node sast-scheme-suite e))
+                   (decl-ok? (if (> (sast-rule-count-for-ir 'scheme) 0)
+                                 (sast-eval-node-rules! 'scheme e '() (list (cons 'seals seals)))
+                                 #t)))
+              (let cloop ((cs args) (acc (and ok? node-ok? decl-ok?)))
                 (if (null? cs)
                     acc
                     (if (and (pair? (car cs)) (pair? (cdar cs)))
                         (let bloop ((bs (cdar cs)) (bacc acc))
-                          (if (null? bs) (cloop (cdr cs) bacc) (bloop (cdr bs) (walk (car bs) 0 bacc))))
+                          (if (null? bs) (cloop (cdr cs) bacc) (bloop (cdr bs) (walk (car bs) 0 seals bacc))))
                         (cloop (cdr cs) acc))))))
            ((memq head '(let let* letrec letrec*))
             (if (null? args)
                 ok?
-                (let* ((b-idx (if (symbol? (car args)) 1 0))
+                (let* ((decl-ok? (if (> (sast-rule-count-for-ir 'scheme) 0)
+                                     (sast-eval-node-rules! 'scheme e '() (list (cons 'seals seals)))
+                                     #t))
+                       (b-idx (if (symbol? (car args)) 1 0))
                        (tail (if (= b-idx 1) (cdr args) args)))
                   (if (null? tail)
-                      ok?
+                      (and ok? decl-ok?)
                       (let* ((bindings (car tail))
                              (body (cdr tail))
                              (b-ok? (if (list? bindings)
-                                        (let bloop ((bs bindings) (acc ok?))
+                                        (let bloop ((bs bindings) (acc (and ok? decl-ok?)))
                                           (if (null? bs)
                                               acc
                                               (if (pair? (car bs))
                                                   (let iloop ((es (cdar bs)) (iacc acc))
                                                     (if (null? es)
                                                         (bloop (cdr bs) iacc)
-                                                        (iloop (cdr es) (walk (car es) 0 iacc))))
+                                                        (iloop (cdr es) (walk (car es) 0 seals iacc))))
                                                   (bloop (cdr bs) acc))))
-                                        ok?)))
+                                        (and ok? decl-ok?))))
                         (let body-loop ((fs body) (acc b-ok?))
-                          (if (null? fs) acc (body-loop (cdr fs) (walk (car fs) 0 acc)))))))))
+                          (if (null? fs) acc (body-loop (cdr fs) (walk (car fs) 0 seals acc)))))))))
            ((eq? head 'do)
             (if (or (null? args) (null? (cdr args)))
                 ok?
-                (let* ((inits (car args))
+                (let* ((decl-ok? (if (> (sast-rule-count-for-ir 'scheme) 0)
+                                     (sast-eval-node-rules! 'scheme e '() (list (cons 'seals seals)))
+                                     #t))
+                       (inits (car args))
                        (term (cadr args))
                        (cmds (cddr args))
                        (i-ok? (if (list? inits)
-                                  (let iloop ((bs inits) (acc ok?))
+                                  (let iloop ((bs inits) (acc (and ok? decl-ok?)))
                                     (if (null? bs)
                                         acc
                                         (if (pair? (car bs))
                                             (let sloop ((es (cdar bs)) (sacc acc))
                                               (if (null? es)
                                                   (iloop (cdr bs) sacc)
-                                                  (sloop (cdr es) (walk (car es) 0 sacc))))
+                                                  (sloop (cdr es) (walk (car es) 0 seals sacc))))
                                             (iloop (cdr bs) acc))))
-                                  ok?))
+                                  (and ok? decl-ok?)))
                        (t-ok? (if (list? term)
                                   (let tloop ((es term) (acc i-ok?))
-                                    (if (null? es) acc (tloop (cdr es) (walk (car es) 0 acc))))
+                                    (if (null? es) acc (tloop (cdr es) (walk (car es) 0 seals acc))))
                                   i-ok?)))
                   (let cloop ((cs cmds) (acc t-ok?))
-                    (if (null? cs) acc (cloop (cdr cs) (walk (car cs) 0 acc)))))))
+                    (if (null? cs) acc (cloop (cdr cs) (walk (car cs) 0 seals acc)))))))
            ((eq? head 'define-pass)
             (let ploop ((items args) (acc ok?))
               (if (null? items)
@@ -690,7 +749,7 @@
                   (let ((it (car items)))
                     (cond
                       ((and (pair? it) (memq (car it) '(fuse-rules begin)))
-                       (ploop (cdr items) (walk it 0 acc)))
+                       (ploop (cdr items) (walk it 0 seals acc)))
                       ((and (pair? it) (pair? (cdr it)) (eq? (cadr it) ':))
                        (let ((saw-arrow-box (cons #f '())))
                          (let sloop ((subs (cdr it)) (sacc acc))
@@ -710,8 +769,8 @@
                                                 (let gloop ((gs (cdr act)) (gacc aacc))
                                                   (if (null? gs)
                                                       (aloop (cdr acts) gacc)
-                                                      (gloop (cdr gs) (walk (car gs) 0 gacc))))
-                                                (aloop (cdr acts) (walk act 0 aacc)))))))
+                                                      (gloop (cdr gs) (walk (car gs) 0 seals gacc))))
+                                                (aloop (cdr acts) (walk act 0 seals aacc)))))))
                                    (else
                                     (sloop (cdr subs) sacc))))))))
                       (else
@@ -740,8 +799,8 @@
                                                (let gloop ((gs (cdr sub)) (gacc sacc))
                                                  (if (null? gs)
                                                      (sloop (cdr subs) gacc)
-                                                     (gloop (cdr gs) (walk (car gs) 0 gacc))))
-                                               (sloop (cdr subs) (walk sub 0 sacc))))))
+                                                     (gloop (cdr gs) (walk (car gs) 0 seals gacc))))
+                                               (sloop (cdr subs) (walk sub 0 seals sacc))))))
                                    (rloop (cdr rs) racc))))))
                       (else
                        (ploop (cdr items) acc)))))))
@@ -764,14 +823,14 @@
                                                 (let gloop ((gs (cdr sub)) (gacc sacc))
                                                   (if (null? gs)
                                                       (sloop (cdr subs) gacc)
-                                                      (gloop (cdr gs) (walk (car gs) 0 gacc))))
-                                                (sloop (cdr subs) (walk sub 0 sacc))))))
+                                                      (gloop (cdr gs) (walk (car gs) 0 seals gacc))))
+                                                (sloop (cdr subs) (walk sub 0 seals sacc))))))
                                     (rloop (cdr rs) racc)))))
                         (ploop (cdr nts) acc))))))
            ((eq? head 'case)
             (if (null? args)
                 ok?
-                (let ((key-ok? (walk (car args) 0 ok?)))
+                (let ((key-ok? (walk (car args) 0 seals ok?)))
                   (let cloop ((cs (cdr args)) (acc key-ok?))
                     (if (null? cs)
                         acc
@@ -784,19 +843,22 @@
                                 (let bloop ((bs body) (bacc acc))
                                   (if (null? bs)
                                       (cloop (cdr cs) bacc)
-                                      (bloop (cdr bs) (walk (car bs) 0 bacc)))))
+                                      (bloop (cdr bs) (walk (car bs) 0 seals bacc)))))
                               (cloop (cdr cs) acc))))))))
            (else
             (let* ((node-ok? (fused-attopass-suite-check-node sast-scheme-suite e))
+                   (decl-ok? (if (> (sast-rule-count-for-ir 'scheme) 0)
+                                 (sast-eval-node-rules! 'scheme e '() (list (cons 'seals seals)))
+                                 #t))
                    (prim-ok? (%sast-check-first-class-prims args e))
                    (head-ok? (if (symbol? head)
-                                 (and ok? node-ok? prim-ok?)
-                                 (walk head 0 (and ok? node-ok? prim-ok?)))))
+                                 (and ok? node-ok? decl-ok? prim-ok?)
+                                 (walk head 0 seals (and ok? node-ok? decl-ok? prim-ok?)))))
               (let aloop ((as args) (acc head-ok?))
                 (if (null? as)
                     acc
                     (if (pair? as)
-                        (aloop (cdr as) (walk (car as) 0 acc))
+                        (aloop (cdr as) (walk (car as) 0 seals acc))
                         acc)))))))))))
 
 (define (sast-audit-scheme-forms forms filename)
@@ -804,6 +866,7 @@
         (ok-box (cons #t '())))
     (if (string? filename)
         (set-car! *sast-current-file* filename))
+    (sast-reset-eval-fuel!)
     (for-each
      (lambda (f)
        (if (not (sast-audit-scheme-expr f))
@@ -952,135 +1015,159 @@
         (ok-box (cons #t '())))
     (if (string? filename)
         (set-car! *sast-current-file* filename))
-    (let walk ((node ast) (path '(tu)))
+    (sast-reset-eval-fuel!)
+    (let walk ((node ast) (path '(tu)) (seals '()) (in-loop? #f))
       (if (pair? node)
           (let ((head (car node)))
-            (cond
-              ((eq? head 'c-typed-unit)
-               (if (>= (length node) 3)
-                   (walk (caddr node) path)))
-              ((or (eq? head 'c-fn-def) (eq? head 'c-typed-fn))
-               (let ((fname (if (pair? (cdr node)) (cadr node) 'fn))
-                     (sub (if (eq? head 'c-typed-fn)
-                              (if (>= (length node) 6) (list-ref node 5) '())
-                              (cddr node))))
-                 (walk sub (append path (list (list head fname))))))
-              ((eq? head 'c-call)
-               (let* ((fn-expr (if (pair? (cdr node)) (cadr node) #f))
-                      (raw-args (if (pair? (cddr node))
-                                    (if (and (= (length node) 3) (list? (caddr node))
-                                             (or (null? (caddr node)) (pair? (car (caddr node)))))
-                                        (caddr node)
-                                        (cddr node))
-                                    '()))
-                      (args (let strip-sp ((xs raw-args) (acc '()))
-                              (cond
-                                ((null? xs) (reverse acc))
-                                ((and (null? (cdr xs)) (source-span? (car xs)))
-                                 (reverse acc))
-                                (else (strip-sp (cdr xs) (cons (car xs) acc))))))
-                      (callee (%sast-c99-var-name fn-expr))
-                      (fmt-idx (and callee (%sast-c99-fmt-arg-index callee)))
-                      (sz-idxs (if callee (%sast-c99-size-arg-indices callee) '())))
-                 ;; Rule 1: CWE-134 Non-literal format string
-                 (if (and fmt-idx (< fmt-idx (length args)))
-                     (let ((fmt-arg (list-ref args fmt-idx)))
-                       (if (not (%sast-c99-str-literal? fmt-arg))
+            (if (eq? head '%proof-seal)
+                (if (proof-valid-seal? node)
+                    (walk (proof-seal-inner node) path (cons node seals) in-loop?)
+                    (begin
+                      (set-car! ok-box #f)
+                      (sast-report-violation!
+                       'PROOF-CWE-807 'error node
+                       "Untrusted or forged %proof-seal attribute detected in C99 AST (CWE-807)."
+                       "Remove manual %proof-seal forms; only genuine *proof-seal-cap* seals are accepted.")
+                      (walk (proof-seal-inner node) path seals in-loop?)))
+                (begin
+                  (if (> (sast-rule-count-for-ir 'c99-typed) 0)
+                      (if (not (sast-eval-node-rules!
+                                'c99-typed node path
+                                (list (cons 'seals seals)
+                                      (cons 'in-loop? in-loop?))))
+                          (set-car! ok-box #f)))
+                  (cond
+                    ((eq? head 'c-typed-unit)
+                     (if (>= (length node) 3)
+                         (walk (caddr node) path seals in-loop?)))
+                    ((or (eq? head 'c-fn-def) (eq? head 'c-typed-fn))
+                     (let ((fname (if (pair? (cdr node)) (cadr node) 'fn))
+                           (sub (if (eq? head 'c-typed-fn)
+                                    (if (>= (length node) 6) (list-ref node 5) '())
+                                    (cddr node))))
+                       (walk sub (append path (list (list head fname))) seals #f)))
+                    ((memq head '(c-while c-for c-do-while))
+                     (let loop ((xs (cdr node)))
+                       (if (pair? xs)
+                           (begin
+                             (walk (car xs) (append path (list head)) seals #t)
+                             (loop (cdr xs))))))
+                    ((eq? head 'c-call)
+                     (let* ((fn-expr (if (pair? (cdr node)) (cadr node) #f))
+                            (raw-args (if (pair? (cddr node))
+                                          (if (and (= (length node) 3) (list? (caddr node))
+                                                   (or (null? (caddr node)) (pair? (car (caddr node)))))
+                                              (caddr node)
+                                              (cddr node))
+                                          '()))
+                            (args (let strip-sp ((xs raw-args) (acc '()))
+                                    (cond
+                                      ((null? xs) (reverse acc))
+                                      ((and (null? (cdr xs)) (source-span? (car xs)))
+                                       (reverse acc))
+                                      (else (strip-sp (cdr xs) (cons (car xs) acc))))))
+                            (callee (%sast-c99-var-name fn-expr))
+                            (fmt-idx (and callee (%sast-c99-fmt-arg-index callee)))
+                            (sz-idxs (if callee (%sast-c99-size-arg-indices callee) '())))
+                       ;; Rule 1: CWE-134 Non-literal format string
+                       (if (and fmt-idx (< fmt-idx (length args)))
+                           (let ((fmt-arg (list-ref args fmt-idx)))
+                             (if (not (%sast-c99-str-literal? fmt-arg))
+                                 (begin
+                                   (set-car! ok-box #f)
+                                   (sast-report-violation-with-patch!
+                                    'SAST-CWE-134 'error node
+                                    (string-append "Non-literal format string passed to " (symbol->string callee))
+                                    "Pass a constant string literal format such as \"%s\"."
+                                    (append path (list (list 'c-call callee 'format-arg)))
+                                    (list 'patch 'replace (list 'c-call callee fmt-arg)
+                                          (list 'c-call callee '(c-str "%s") fmt-arg)))))))
+                       ;; Rule 2: CWE-676 Dangerous unsafe C library calls
+                       (if (memq callee '(gets strcpy strcat sprintf))
                            (begin
                              (set-car! ok-box #f)
                              (sast-report-violation-with-patch!
-                              'SAST-CWE-134 'error node
-                              (string-append "Non-literal format string passed to " (symbol->string callee))
-                              "Pass a constant string literal format such as \"%s\"."
-                              (append path (list (list 'c-call callee 'format-arg)))
-                              (list 'patch 'replace (list 'c-call callee fmt-arg)
-                                    (list 'c-call callee '(c-str "%s") fmt-arg)))))))
-                 ;; Rule 2: CWE-676 Dangerous unsafe C library calls
-                 (if (memq callee '(gets strcpy strcat sprintf))
-                     (begin
-                       (set-car! ok-box #f)
-                       (sast-report-violation-with-patch!
-                        'SAST-MACRO-001 'error node
-                        (string-append "Dangerous unsafe C function call: " (symbol->string callee))
-                        "Replace gets/strcpy/strcat/sprintf with bounds-checked fgets/snprintf."
-                        (append path (list (list 'c-call callee)))
-                        (list 'patch 'replace callee 'snprintf))))
-                 ;; Rule 3: CWE-20 Negative constant size/count argument
-                 (let sloop ((si sz-idxs))
-                   (if (pair? si)
-                       (let ((idx (car si)))
-                         (if (< idx (length args))
-                             (let ((cv (%sast-c99-const-int (list-ref args idx))))
-                               (if (and (integer? cv) (< cv 0))
-                                   (begin
-                                     (set-car! ok-box #f)
-                                     (sast-report-violation-with-patch!
-                                      'SAST-CWE-20 'error node
-                                      (string-append "Negative constant size/count argument passed to " (symbol->string callee))
-                                      "Validate that buffer sizes and counts are non-negative before calling memory/alloc functions."
-                                      (append path (list (list 'c-call callee 'size-arg idx)))
-                                      (list 'patch 'guard-nonneg (list-ref args idx)))))))
-                         (sloop (cdr si)))))
-                 (let loop ((xs args) (idx 0))
-                   (if (pair? xs)
-                       (begin
-                         (walk (car xs) (append path (list (list 'arg idx))))
-                         (loop (cdr xs) (+ idx 1)))))))
-              ((eq? head 'c-index)
-               (if (>= (length node) 3)
-                   (let* ((base (cadr node))
-                          (idx-expr (caddr node))
-                          (alen (%sast-c99-array-length base))
-                          (ival (%sast-c99-const-int idx-expr)))
-                     (if (and (integer? alen) (integer? ival)
-                              (or (< ival 0) (>= ival alen)))
-                         (begin
-                           (set-car! ok-box #f)
-                           (sast-report-violation-with-patch!
-                            'SAST-CWE-20 'error node
-                            "Constant array index out of bounds"
-                            "Ensure array subscript is within [0, length)."
-                            (append path (list (list 'c-index ival alen)))
-                            (list 'patch 'bounds-check idx-expr alen))))
-                     (walk base path)
-                     (walk idx-expr path))))
-              ((or (eq? head 'c-cast) (eq? head 'c-implicit-cast))
-               (let* ((ty (if (pair? (cdr node)) (cadr node) #f))
-                      (inner (if (pair? (cddr node)) (caddr node) #f))
-                      (inner-u (%sast-c99-unwrap inner))
-                      (src-w (%sast-c99-int-width (%sast-c99-node-type inner)))
-                      (dst-w (%sast-c99-int-width ty)))
-                 (if (and (%sast-c99-unsigned-type? ty)
-                          (%sast-c99-negative-expr? inner))
-                     (begin
-                       (set-car! ok-box #f)
-                       (sast-report-violation-with-patch!
-                        'SAST-CWE-195 'error node
-                        "Signed negative expression converted implicitly or explicitly to unsigned type"
-                        "Check signed value >= 0 before casting to unsigned/size_t."
-                        (append path (list head))
-                        (list 'patch 'guard-nonneg inner ty))))
-                 (if (and (pair? inner-u)
-                          (eq? (car inner-u) 'c-binop)
-                          (pair? (cdr inner-u))
-                          (memq (cadr inner-u) '(* + <<))
-                          (memq ty '(i8 u8 i16 u16 i32 u32))
-                          (or (eq? head 'c-cast)
-                              (and src-w dst-w (> src-w dst-w))))
-                     (begin
-                       (set-car! ok-box #f)
-                       (sast-report-violation-with-patch!
-                        'SAST-CWE-190 'warning node
-                        "Potential integer overflow or narrowing cast on arithmetic expression"
-                        "Use checked arithmetic (__builtin_add_overflow / --emit-hardened-c99)."
-                        (append path (list head 'c-binop))
-                        (list 'patch 'wrap-checked-arith inner-u ty))))
-                 (walk inner (append path (list head)))))
-              (else
-               (let loop ((xs node) (idx 0))
-                 (if (pair? xs)
-                     (begin
-                       (walk (car xs) (if (= idx 0) path path))
-                       (loop (cdr xs) (+ idx 1))))))))))
+                              'SAST-MACRO-001 'error node
+                              (string-append "Dangerous unsafe C function call: " (symbol->string callee))
+                              "Replace gets/strcpy/strcat/sprintf with bounds-checked fgets/snprintf."
+                              (append path (list (list 'c-call callee)))
+                              (list 'patch 'replace callee 'snprintf))))
+                       ;; Rule 3: CWE-20 Negative constant size/count argument
+                       (let sloop ((si sz-idxs))
+                         (if (pair? si)
+                             (let ((idx (car si)))
+                               (if (< idx (length args))
+                                   (let ((cv (%sast-c99-const-int (list-ref args idx))))
+                                     (if (and (integer? cv) (< cv 0))
+                                         (begin
+                                           (set-car! ok-box #f)
+                                           (sast-report-violation-with-patch!
+                                            'SAST-CWE-20 'error node
+                                            (string-append "Negative constant size/count argument passed to " (symbol->string callee))
+                                            "Validate that buffer sizes and counts are non-negative before calling memory/alloc functions."
+                                            (append path (list (list 'c-call callee 'size-arg idx)))
+                                            (list 'patch 'guard-nonneg (list-ref args idx)))))))
+                               (sloop (cdr si)))))
+                       (let loop ((xs args) (idx 0))
+                         (if (pair? xs)
+                             (begin
+                               (walk (car xs) (append path (list (list 'arg idx))) seals in-loop?)
+                               (loop (cdr xs) (+ idx 1)))))))
+                    ((eq? head 'c-index)
+                     (if (>= (length node) 3)
+                         (let* ((base (cadr node))
+                                (idx-expr (caddr node))
+                                (alen (%sast-c99-array-length base))
+                                (ival (%sast-c99-const-int idx-expr)))
+                           (if (and (integer? alen) (integer? ival)
+                                    (or (< ival 0) (>= ival alen)))
+                               (begin
+                                 (set-car! ok-box #f)
+                                 (sast-report-violation-with-patch!
+                                  'SAST-CWE-20 'error node
+                                  "Constant array index out of bounds"
+                                  "Ensure array subscript is within [0, length)."
+                                  (append path (list (list 'c-index ival alen)))
+                                  (list 'patch 'bounds-check idx-expr alen))))
+                           (walk base path seals in-loop?)
+                           (walk idx-expr path seals in-loop?))))
+                    ((or (eq? head 'c-cast) (eq? head 'c-implicit-cast))
+                     (let* ((ty (if (pair? (cdr node)) (cadr node) #f))
+                            (inner (if (pair? (cddr node)) (caddr node) #f))
+                            (inner-u (%sast-c99-unwrap inner))
+                            (src-w (%sast-c99-int-width (%sast-c99-node-type inner)))
+                            (dst-w (%sast-c99-int-width ty)))
+                       (if (and (%sast-c99-unsigned-type? ty)
+                                (%sast-c99-negative-expr? inner))
+                           (begin
+                             (set-car! ok-box #f)
+                             (sast-report-violation-with-patch!
+                              'SAST-CWE-195 'error node
+                              "Signed negative expression converted implicitly or explicitly to unsigned type"
+                              "Check signed value >= 0 before casting to unsigned/size_t."
+                              (append path (list head))
+                              (list 'patch 'guard-nonneg inner ty))))
+                       (if (and (pair? inner-u)
+                                (eq? (car inner-u) 'c-binop)
+                                (pair? (cdr inner-u))
+                                (memq (cadr inner-u) '(* + <<))
+                                (memq ty '(i8 u8 i16 u16 i32 u32))
+                                (or (eq? head 'c-cast)
+                                    (and src-w dst-w (> src-w dst-w))))
+                           (begin
+                             (set-car! ok-box #f)
+                             (sast-report-violation-with-patch!
+                              'SAST-CWE-190 'warning node
+                              "Potential integer overflow or narrowing cast on arithmetic expression"
+                              "Use checked arithmetic (__builtin_add_overflow / --emit-hardened-c99)."
+                              (append path (list head 'c-binop))
+                              (list 'patch 'wrap-checked-arith inner-u ty))))
+                       (walk inner (append path (list head)) seals in-loop?)))
+                    (else
+                     (let loop ((xs node) (idx 0))
+                       (if (pair? xs)
+                           (begin
+                             (walk (car xs) (if (= idx 0) path path) seals in-loop?)
+                             (loop (cdr xs) (+ idx 1))))))))))))
     (set-car! *sast-current-file* prev-file)
     (car ok-box)))

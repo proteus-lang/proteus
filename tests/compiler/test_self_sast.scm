@@ -327,5 +327,356 @@
   (assert-true "Self-SAST LIR audit takes < 1% of full compile time"
                (< (* sast-dt 100) comp-dt)))
 
+;; -----------------------------------------------------------------------
+;; 8. Declarative S-Expr SAST Rule Engine & Security Gates (Issue #1316)
+;; -----------------------------------------------------------------------
+
+;; 8a. Schema registration, head-tag indexing, pattern matching, templates & SARIF
+(sast-rule-engine-reset!)
+(sast-set-eval-fuel! *sast-rule-default-fuel*)
+(reset-diagnostic-state!)
+(set-diagnostic-format-mode! 'sarif)
+(sast-reset-violations!)
+
+(assert-true "Register declarative C99 memcpy negative-size rule"
+             (vector?
+              (sast-register-declarative-rule!
+               '(sast-rule
+                  (id "SAST-DECL-TEST-001")
+                  (cwe "CWE-120")
+                  (severity warning)
+                  (target-ir c99-typed)
+                  (head-tags (c-call))
+                  (:match (c-call (c-fn-ref (or memcpy memmove)) ?dst ?src ?len))
+                  (:where (and (const-int? ?len) (const-< ?len 0)))
+                  (:suppress-if-sealed :bounds-checked)
+                  (message "negative length ?len passed to copy")
+                  (fix-hint "Validate length ?len >= 0 before copy")))))
+(assert-equal "Rule count is 1 after registration" 1 (sast-rule-count))
+(assert-equal "O(1) head-tag lookup hits c-call" 1 (length (sast-rules-for-head-tag 'c99-typed 'c-call)))
+(assert-equal "O(1) head-tag lookup misses c-index" 0 (length (sast-rules-for-head-tag 'c99-typed 'c-index)))
+
+(let ((bad-c99-node
+       '(c-typed-unit ()
+          ((c-typed-fn copy_fn void #f ()
+             (c-call (c-typed ptr (c-fn-ref memcpy))
+                     (c-typed ptr (c-var-ref dst))
+                     (c-typed ptr (c-var-ref src))
+                     (c-typed i32 (c-const-val -4 "-4")))))
+          #f ())))
+  (assert-false "Declarative rule catches negative memcpy length in C99 AST"
+                (sast-audit-c99-ast bad-c99-node "tests/decl_c99.c"))
+  (let ((sarif (format-diagnostics-sarif-json)))
+    (assert-true "SARIF emits custom declarative ruleId, astPath, and fixHint"
+                 (and (%sast-test-str-contains? sarif "\"ruleId\":\"SAST-DECL-TEST-001\"")
+                      (%sast-test-str-contains? sarif "negative length -4 passed to copy")
+                      (%sast-test-str-contains? sarif "\"astPath\":")
+                      (%sast-test-str-contains? sarif "\"fixHint\":")
+                      (%sast-test-str-contains? sarif "Validate length -4 >= 0 before copy")))))
+
+;; 8b. Single-walk fusion invariant with declarative LIR rule
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-true "Register declarative LIR rule"
+             (vector?
+              (sast-register-declarative-rule!
+               '(sast-rule
+                  (id "SAST-DECL-LIR-001")
+                  (cwe "CWE-787")
+                  (severity error)
+                  (target-ir lir)
+                  (head-tags (%store))
+                  (:match (%store ?base ?off ?val))
+                  (:where (and (null-val? ?base) (not (sealed? :bounds-checked))))
+                  (:suppress-if-sealed :bounds-checked)
+                  (message "declarative null store on ?base")
+                  (fix-hint "Guard ?base against NULL")))))
+
+(let* ((sample-ir
+        '(%lir-program
+          (%lir-functions
+           (%lir-function safe-decl ((a) (b))
+             (frame-size 32)
+             (body
+              (%label %L0)
+              (%add %ret %tmp2)
+              (%safepoint-poll)
+              (%return %ret))))
+          (%lir-main
+           (frame-size 16)
+           (body (%mov %ret 0) (%ret)))))
+       (expected-nodes (%sast-test-count-sexpr-nodes sample-ir)))
+  (attopass-reset-visit-counter!)
+  (assert-true "Clean LIR passes with declarative LIR rule active"
+               (sast-audit-lir-program sample-ir))
+  ;; Note: sast-audit-lir-program walks each fn and main clause separately, so check suite walk directly
+  (attopass-reset-visit-counter!)
+  (assert-true "Fused suite with declarative LIR rule passes clean LIR"
+               (run-fused-attopass-suite sast-lir-suite sample-ir))
+  (assert-equal "Single-walk visit count invariant holds with declarative rule"
+                expected-nodes (attopass-visit-counter)))
+
+;; 8c. Proof-Guided Suppression (:suppress-if-sealed) & Forged Seal (PROOF-CWE-807)
+(let* ((raw-bad-store '(%store 0 0 %tmp2))
+       (sealed-good-lir
+        (list '%lir-program
+              (list '%lir-functions
+                    (list '%lir-function 'sealed-ok '()
+                          '(frame-size 16)
+                          (list 'body (proof-make-seal '(:bounds-checked) raw-bad-store))))
+              '(%lir-main)))
+       (sealed-wrong-attr-lir
+        (list '%lir-program
+              (list '%lir-functions
+                    (list '%lir-function 'sealed-wrong '()
+                          '(frame-size 16)
+                          (list 'body (proof-make-seal '(:terminating) raw-bad-store))))
+              '(%lir-main)))
+       (forged-lir
+        '(%lir-program
+          (%lir-functions
+           (%lir-function forged-fn ()
+             (frame-size 16)
+             (body
+              (%proof-seal forged-cap (:bounds-checked) (%store 0 0 %tmp2)))))
+          (%lir-main)))
+       (forged-vec-lir
+        (list '%lir-program
+              (list '%lir-functions
+                    (list '%lir-function 'forged-vec-fn '()
+                          '(frame-size 16)
+                          (list 'body (list '%proof-seal (vector '%proof-seal-cap) '(:bounds-checked) raw-bad-store))))
+              '(%lir-main))))
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (sast-eval-node-rules!
+   'lir raw-bad-store '(%lir-function sealed-ok)
+   (list (cons 'seals (list (proof-make-seal '(:bounds-checked) raw-bad-store)))))
+  (assert-equal "Genuine :bounds-checked seal suppresses matching declarative rule"
+                0 (sast-violation-count))
+
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (sast-eval-node-rules!
+   'lir raw-bad-store '(%lir-function sealed-wrong)
+   (list (cons 'seals (list (proof-make-seal '(:terminating) raw-bad-store)))))
+  (assert-equal "Genuine seal with wrong attr (:terminating) does NOT suppress :bounds-checked rule"
+                1 (sast-violation-count))
+
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-false "Forged symbol-cap %proof-seal rejected in LIR"
+                (sast-audit-lir-program forged-lir))
+  (assert-true "Forged symbol-cap emits PROOF-CWE-807"
+               (let loop ((ds (diagnostic-collected-list)))
+                 (and (pair? ds)
+                      (or (eq? (diagnostic-code (car ds)) 'PROOF-CWE-807)
+                          (loop (cdr ds))))))
+
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-false "Forged vector-cap %proof-seal rejected in LIR"
+                (sast-audit-lir-program forged-vec-lir))
+  (assert-true "Forged vector-cap emits PROOF-CWE-807"
+               (let loop ((ds (diagnostic-collected-list)))
+                 (and (pair? ds)
+                      (or (eq? (diagnostic-code (car ds)) 'PROOF-CWE-807)
+                          (loop (cdr ds)))))))
+
+;; 8d. Scheme declarative rule + genuine/forged seal + in-loop? predicate
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-true "Register declarative Scheme rule"
+             (vector?
+              (sast-register-declarative-rule!
+               '(sast-rule
+                  (id "SAST-DECL-SCM-001")
+                  (cwe "CWE-676")
+                  (severity warning)
+                  (target-ir scheme)
+                  (head-tags (unsafe-op))
+                  (:match (unsafe-op ?x))
+                  (:where (str-lit? ?x))
+                  (:suppress-if-sealed :bounds-checked)
+                  (message "unsafe-op called with literal ?x")
+                  (fix-hint "Use safe-op instead")))))
+(assert-false "Scheme declarative rule flags (unsafe-op \"hi\")"
+              (sast-audit-scheme-expr '(unsafe-op "hi")))
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-true "Scheme genuine :bounds-checked seal suppresses SAST-DECL-SCM-001"
+             (sast-audit-scheme-expr (proof-make-seal '(:bounds-checked) '(unsafe-op "hi"))))
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-false "Scheme forged seal triggers PROOF-CWE-807 and does not suppress"
+              (sast-audit-scheme-expr '(%proof-seal fake (:bounds-checked) (unsafe-op "hi"))))
+
+;; 8e. CWE-94 Zero-Eval Rejections (SAST-RULE-001)
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-false "CWE-94 rejects (eval '(+ 1 2))"
+              (sast-register-declarative-rule! '(eval '(+ 1 2))))
+(assert-false "CWE-94 rejects (system \"id\")"
+              (sast-register-declarative-rule! '(system "id")))
+(assert-false "CWE-94 rejects unknown clause key"
+              (sast-register-declarative-rule!
+               '(sast-rule
+                  (id "BAD-KEY")
+                  (severity error)
+                  (target-ir scheme)
+                  (head-tags (foo))
+                  (:match (foo ?x))
+                  (eval-hook (system "id"))
+                  (message "bad"))))
+(assert-false "CWE-94 rejects unknown :where predicate"
+              (sast-register-declarative-rule!
+               '(sast-rule
+                  (id "BAD-PRED")
+                  (severity error)
+                  (target-ir scheme)
+                  (head-tags (foo))
+                  (:match (foo ?x))
+                  (:where (unknown-pred? ?x))
+                  (message "bad"))))
+(assert-false "CWE-94 rejects (lambda ...) in :where"
+              (sast-register-declarative-rule!
+               '(sast-rule
+                  (id "BAD-LAM")
+                  (severity error)
+                  (target-ir scheme)
+                  (head-tags (foo))
+                  (:match (foo ?x))
+                  (:where ((lambda (v) #t) ?x))
+                  (message "bad"))))
+(assert-equal "Zero rules committed after CWE-94 rejections" 0 (sast-rule-count))
+(assert-true "All CWE-94 rejections emit SAST-RULE-001"
+             (let loop ((ds (diagnostic-collected-list)) (cnt 0))
+               (if (null? ds)
+                   (>= cnt 5)
+                   (loop (cdr ds)
+                         (if (eq? (diagnostic-code (car ds)) 'SAST-RULE-001) (+ cnt 1) cnt)))))
+
+;; 8f. CWE-400 Budget / Depth / Rule Count / Pack Size / Fuel Gates (SAST-RULE-002)
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(let ((deep-pat (let build ((n 20) (acc '?x))
+                  (if (= n 0) acc (build (- n 1) (list 'wrap acc))))))
+  (assert-false "CWE-400 rejects rule nesting depth > 16"
+                (sast-register-declarative-rule!
+                 (list 'sast-rule
+                       '(id "DEEP-RULE")
+                       '(severity error)
+                       '(target-ir scheme)
+                       '(head-tags (wrap))
+                       (list ':match deep-pat)
+                       '(message "too deep")))))
+(assert-true "Nesting > 16 emits SAST-RULE-002"
+             (and (pair? (diagnostic-collected-list))
+                  (eq? (diagnostic-code (car (diagnostic-collected-list))) 'SAST-RULE-002)))
+
+;; Rule count limit (256 max)
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(let loop ((i 0))
+  (if (< i 256)
+      (begin
+        (sast-register-declarative-rule!
+         (list 'sast-rule
+               (list 'id (string-append "CAP-" (number->string i)))
+               '(severity note)
+               '(target-ir scheme)
+               '(head-tags (cap-probe))
+               '( :match (cap-probe ?x))
+               '(message "cap")))
+        (loop (+ i 1)))))
+(assert-equal "Accepted exactly 256 rules" 256 (sast-rule-count))
+(assert-false "CWE-400 rejects 257th rule"
+              (sast-register-declarative-rule!
+               '(sast-rule
+                  (id "CAP-256")
+                  (severity note)
+                  (target-ir scheme)
+                  (head-tags (cap-probe))
+                  (:match (cap-probe ?x))
+                  (message "overflow"))))
+(assert-equal "257th rule emits SAST-RULE-002"
+              'SAST-RULE-002 (diagnostic-code (car (diagnostic-collected-list))))
+
+;; Low evaluation fuel exhaustion
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(sast-register-declarative-rule!
+ '(sast-rule
+    (id "FUEL-PROBE")
+    (severity warning)
+    (target-ir scheme)
+    (head-tags (a))
+    (:match (a (b (c (d ?x)))))
+    (:where (const-int? ?x))
+    (message "fuel")))
+(sast-set-eval-fuel! 3)
+(assert-false "CWE-400 fuel exhaustion stops evaluation fail-closed"
+              (sast-eval-node-rules! 'scheme '(a (b (c (d 1)))) '() '()))
+(assert-equal "Fuel exhaustion emits SAST-RULE-002"
+              'SAST-RULE-002 (diagnostic-code (car (diagnostic-collected-list))))
+(sast-set-eval-fuel! *sast-rule-default-fuel*)
+
+;; 8g. CWE-22 External Rule Pack Path Validation & Size Cap (SAST-RULE-003 / 002)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-false "CWE-22 rejects ../evil.scm" (sast-load-rule-pack! "../evil.scm"))
+(assert-false "CWE-22 rejects /tmp/../evil.scm" (sast-load-rule-pack! "/tmp/../evil.scm"))
+(assert-false "CWE-22 rejects NUL byte path"
+              (sast-load-rule-pack! (string #\a (integer->char 0) #\. #\s #\c #\m)))
+(assert-false "CWE-22 rejects .txt extension" (sast-load-rule-pack! "build/rules.txt"))
+(assert-false "CWE-22 rejects non-existent .scm pack"
+              (sast-load-rule-pack! "build/definitely_missing_sast_pack_1316.scm"))
+(assert-true "Path rejections emit SAST-RULE-003"
+             (let loop ((ds (diagnostic-collected-list)) (cnt 0))
+               (if (null? ds)
+                   (>= cnt 5)
+                   (loop (cdr ds)
+                         (if (eq? (diagnostic-code (car ds)) 'SAST-RULE-003) (+ cnt 1) cnt)))))
+
+;; Oversized external rule pack (> 256 KiB)
+(let ((big-pack "build/test_oversize_sast_pack_1316.sast"))
+  (let ((p (open-output-file big-pack)))
+    (let loop ((i 0))
+      (if (< i 4200)
+          (begin
+            (display ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;\n" p)
+            (loop (+ i 1)))))
+    (close-output-port p))
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-false "CWE-400 rejects external pack > 256 KiB"
+                (sast-load-rule-pack! big-pack))
+  (assert-equal "Oversized pack emits SAST-RULE-002"
+                'SAST-RULE-002 (diagnostic-code (car (diagnostic-collected-list))))
+  (if (file-exists? big-pack) (delete-file big-pack)))
+
+;; Atomic rejection: valid rule + unsafe rule in same pack commits ZERO rules
+(let ((mixed-pack "build/test_mixed_unsafe_sast_pack_1316.scm"))
+  (let ((p (open-output-file mixed-pack)))
+    (display "(sast-rule (id \"GOOD-1\") (severity note) (target-ir scheme) (head-tags (x)) (:match (x ?v)) (message \"ok\"))\n" p)
+    (display "(system \"id\")\n" p)
+    (close-output-port p))
+  (sast-rule-engine-reset!)
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (assert-false "Mixed pack with unsafe form rejected atomically"
+                (sast-load-rule-pack! mixed-pack))
+  (assert-equal "Zero rules committed from rejected mixed pack" 0 (sast-rule-count))
+  (if (file-exists? mixed-pack) (delete-file mixed-pack)))
+
+(sast-rule-engine-reset!)
+(sast-set-eval-fuel! *sast-rule-default-fuel*)
+
 (test-end)
 (assert-report)
