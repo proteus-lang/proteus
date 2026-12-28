@@ -474,6 +474,8 @@
   disable-picopass!
   enable-picopass!
   auto-bisect-picopasses
+  check-pass-registry-contracts
+  validate-pass-registry-contracts
   with-disabled-picopasses
   reset-disabled-picopasses!
   reset-picopass-provenance!

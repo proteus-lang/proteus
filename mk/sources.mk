@@ -149,15 +149,24 @@ FRONTEND_DESUGAR_PASSES = src/frontends/scheme/frontend_lang.scm \
                           lib/proteus/synapse/passes/pass_fbip.scm \
                           lib/proteus/synapse/passes/pass_inject_safepoints.scm
 
-FRONTEND_OPT_PASSES = src/frontends/scheme/050_cp0.scm \
+FRONTEND_OPT_PASSES = src/frontends/scheme/048_inline.scm \
+                      src/frontends/scheme/049_loop_fusion.scm \
+                      src/frontends/scheme/050_cp0.scm \
                       src/frontends/scheme/060_lvn.scm \
                       src/frontends/scheme/070_anf.scm \
                       src/frontends/scheme/072_r7rs_frontend_ssot.scm \
+                      src/frontends/scheme/080a_absint_types.scm \
+                      src/frontends/scheme/080b_cfa_monomorph.scm \
                       src/frontends/scheme/080_annotator.scm \
+                      src/frontends/scheme/090a_rtyper_unbox.scm \
+                      src/frontends/scheme/090b_tail_unroll.scm \
                       src/frontends/scheme/090_rtyper.scm \
                       src/frontends/scheme/100_contify.scm \
                       src/frontends/scheme/110_closure_convert.scm \
-                      src/frontends/scheme/120_alias_escape.scm
+                      src/frontends/scheme/120a_escape_analysis.scm \
+                      src/frontends/scheme/120b_stack_promotion.scm \
+                      src/frontends/scheme/120_alias_escape.scm \
+                      src/frontends/scheme/121_sra.scm
 
 FRONTEND_PASSES = $(FRONTEND_DESUGAR_PASSES) $(FRONTEND_OPT_PASSES)
 
@@ -170,6 +179,8 @@ LIR_CORE_PASSES = src/lir/lir_lang.scm \
                   src/lir/125_lir_continuation.scm \
                   src/lir/126_lir_control.scm \
                   src/lir/127_lir_runtime.scm \
+                  src/lir/128a_branch_fusion.scm \
+                  src/lir/128b_hot_cold_split.scm \
                   src/lir/128_lir_branch_fusion.scm \
                   src/lir/129_lir_primitives.scm \
                   src/lir/130_lir.scm \
@@ -179,13 +190,27 @@ LIR_CORE_PASSES = src/lir/lir_lang.scm \
 LIR_SSA_PASSES = src/lir/132a_braun_ssa_core.scm \
                  src/lir/132b_c99_mem2reg.scm \
                  src/lir/132c_mir_ssa_opts.scm \
+                 src/lir/132c1_mir_sccp.scm \
+                 src/lir/132c2_mir_gvn.scm \
+                 src/lir/132c3_mir_licm.scm \
+                 src/lir/132c4_mir_loop_unswitch_bce.scm \
+                 src/lir/132c6_mir_adce.scm \
                  src/lir/132_lir_braun_ssa.scm \
                  src/lir/133a_lir_window_dse.scm
 
 LIR_PEEP_PASSES = src/lir/133b_lir_liveness_forward.scm \
+                  src/lir/133c1_regalloc_liveness.scm \
+                  src/lir/133c2_regalloc_global_callfree.scm \
+                  src/lir/133c3_regalloc_folds.scm \
                   src/lir/133c_lir_regalloc.scm
 
-LIR_C99_OPT_PASSES = src/lir/133d_lir_c99_opt.scm \
+LIR_C99_OPT_PASSES = src/lir/133d1_c99_inliner.scm \
+                     src/lir/133d2_c99_local_addr_fold.scm \
+                     src/lir/133d3_c99_diamond_join.scm \
+                     src/lir/133d4_c99_pco.scm \
+                     src/lir/133d5_c99_ebb_cse.scm \
+                     src/lir/133d6_c99_entry_dedup.scm \
+                     src/lir/133d_lir_c99_opt.scm \
                      src/lir/133_lir_peephole.scm \
                      src/lir/134_lir_frame_finalize.scm \
                      src/lir/135_lir_dce.scm
@@ -208,6 +233,11 @@ BACKEND_X86_CODEGEN_PASSES = src/backends/common/backend_lang.scm \
 BACKEND_X86_PEEPHOLE_PASSES = src/backends/x86_64/143d_x86_cfg_liveness.scm \
                               src/backends/x86_64/143a_x86_peephole_rules.scm \
                               src/backends/x86_64/143b_x86_peephole_cf.scm \
+                              src/backends/x86_64/143c1_x86_peephole_addr_cmp.scm \
+                              src/backends/x86_64/143c2_x86_peephole_spill_fwd.scm \
+                              src/backends/x86_64/143c3_x86_peephole_callee_saved.scm \
+                              src/backends/x86_64/143c4_x86_peephole_mov_zext.scm \
+                              src/backends/x86_64/143c5_x86_peephole_shift_fold.scm \
                               src/backends/x86_64/143c_x86_peephole_reg_mem.scm \
                               src/backends/x86_64/143_backend_x86_peephole.scm
 

@@ -1110,4 +1110,74 @@
   (reset-pipeline-options!)
   (reset-pass-timings!))
 
+;;; -----------------------------------------------------------------------
+;;; 15. Phase O1 Pass DAG Contracts & Decomposed Picopass/Femtopass (#1297)
+;;; -----------------------------------------------------------------------
+(print-group "=== Group 15: Phase O1 Pass DAG Contracts & Rules (#1297) ===")
+
+(init-default-pass-registry!)
+(init-default-analysis-properties!)
+
+(assert-true "15.1 validate-pass-registry-contracts passes for *aot-native-pipeline-passes*"
+             (validate-pass-registry-contracts *aot-native-pipeline-passes*))
+
+(assert-true "15.2 validate-pass-registry-contracts passes for Phase O1 split subpasses"
+             (validate-pass-registry-contracts
+               '(pass-128b-hot-cold-split
+                 pass-133n-c99-pco
+                 pass-133o-c99-entry-dedup
+                 pass-c99-lower-mir
+                 pass-c99-lower-abi
+                 pass-c99-lower-inline-asm)))
+
+;; Negative test: unknown analysis property must be rejected
+(register-pass!
+  (make-pass-descriptor-with-opts 'pass-test-bad-contract-1297 "Bad Contract Test" 'frontend 1
+    (lambda (x) x) #f 'L_core 'L_core '() #f
+    (list ':requires '(nonexistent-analysis-prop-1297))))
+(assert-false "15.3 check-pass-registry-contracts rejects unknown analysis property"
+              (check-pass-registry-contracts '(pass-test-bad-contract-1297)))
+(init-default-pass-registry!)
+
+;; Verify declarative picopass/femtopass rules added during Phase O1 decomposition
+(let ((expected-rules
+       '((rule-fusion-map-map . pico)
+         (rule-fusion-map-filter . pico)
+         (rule-fusion-fold-map . pico)
+         (rule-fusion-fold-iota . pico)
+         (rule-fusion-stream-map-map . pico)
+         (femto-absint-const-type . femto)
+         (femto-escape-alloc-kind . femto)
+         (rule-escape-stack-promote-cons . pico)
+         (rule-sra-pair-proj . pico)
+         (femto-lir-reg-def-use-mask . femto)
+         (rule-lir-regalloc-self-mov . pico)
+         (rule-x86-regmem-self-copy-test . pico)
+         (rule-x86-regmem-redundant-zext32 . pico))))
+  (let rloop ((rs expected-rules))
+    (if (not (null? rs))
+        (let* ((rname (caar rs))
+               (rkind (cdar rs))
+               (desc (nanopass-lookup-rule rname)))
+          (assert-true (string-append "15.4 rule registered: " (symbol->string rname))
+                       (and (rule-descriptor? desc)
+                            (eq? (rule-kind desc) rkind)))
+          (rloop (cdr rs))))))
+
+;; Verify auto-bisect-picopasses isolates a synthetic defect among split Phase O1 picopasses
+(let* ((o1-pico-rules '(rule-fusion-map-map
+                        rule-fusion-map-filter
+                        rule-fusion-fold-map
+                        rule-fusion-fold-iota
+                        rule-escape-stack-promote-cons
+                        rule-sra-pair-proj
+                        rule-lir-regalloc-self-mov
+                        rule-x86-regmem-self-copy-test))
+       (isolated (auto-bisect-picopasses
+                   o1-pico-rules
+                   (lambda () (memq 'rule-sra-pair-proj (disabled-picopasses))))))
+  (assert-equal "15.5 auto-bisect-picopasses isolates culprit rule among Phase O1 split rules"
+                'rule-sra-pair-proj
+                isolated))
+
 (test-end "Unified Pass Manager")

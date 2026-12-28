@@ -1066,6 +1066,80 @@
                                  'to pid 'in-lang in-lang)))))
           (loop (cdr ids) desc)))))
 
+;;; Non-throwing predicate matching check-pipeline-continuity-by-ids.
+(define (check-pass-registry-contracts pass-ids)
+  (if (null? (car *analysis-property-registry*))
+      (init-default-analysis-properties!))
+  (let ((check-prop-list
+         (lambda (props allow-all?)
+           (let ploop ((rem (if (list? props) props '())))
+             (if (null? rem)
+                 #t
+                 (let ((prop (car rem)))
+                   (if (or (and allow-all? (eq? prop 'all))
+                           (analysis-property-registered? prop))
+                       (ploop (cdr rem))
+                       #f)))))))
+    (let loop ((ids pass-ids))
+      (if (null? ids)
+          #t
+          (let* ((pid (car ids))
+                 (desc (if (pass-registered? pid) (lookup-pass pid) #f)))
+            (if (not desc)
+                #f
+                (let* ((contract (pass-analysis-contract desc))
+                       (reqs (pass-requires-analyses desc))
+                       (pres (pass-preserves-analyses desc))
+                       (invs (pass-invalidates-analyses desc)))
+                  (if (or (not (pair? contract))
+                          (and (null? reqs) (null? pres) (null? invs))
+                          (not (check-prop-list reqs #f))
+                          (not (check-prop-list pres #t))
+                          (not (check-prop-list invs #f))
+                          (memq pid (pass-prerequisites desc)))
+                      #f
+                      (loop (cdr ids))))))))))
+
+;;; Validate that every pass in pass-ids is registered, carries an explicit
+;;; :requires/:preserves/:invalidates contract referencing only registered
+;;; analysis properties (or 'all in :preserves), and has acyclic prerequisites.
+(define (validate-pass-registry-contracts pass-ids)
+  (if (null? (car *analysis-property-registry*))
+      (init-default-analysis-properties!))
+  (let ((check-prop-list
+         (lambda (pid role props allow-all?)
+           (let ploop ((rem (if (list? props) props '())))
+             (if (null? rem)
+                 #t
+                 (let ((prop (car rem)))
+                   (if (or (and allow-all? (eq? prop 'all))
+                           (analysis-property-registered? prop))
+                       (ploop (cdr rem))
+                       (error "validate-pass-registry-contracts: unknown analysis property"
+                              (list 'pass pid 'role role 'property prop)))))))))
+    (let loop ((ids pass-ids) (seen '()))
+      (if (null? ids)
+          #t
+          (let* ((pid (car ids))
+                 (desc (lookup-pass pid)))
+            (if (not desc)
+                (error "validate-pass-registry-contracts: unregistered pass" pid))
+            (let* ((contract (pass-analysis-contract desc))
+                   (reqs (pass-requires-analyses desc))
+                   (pres (pass-preserves-analyses desc))
+                   (invs (pass-invalidates-analyses desc)))
+              (if (or (not (pair? contract))
+                      (and (null? reqs) (null? pres) (null? invs)))
+                  (error "validate-pass-registry-contracts: missing explicit analysis contract"
+                         (list 'pass pid 'contract contract)))
+              (check-prop-list pid ':requires reqs #f)
+              (check-prop-list pid ':preserves pres #t)
+              (check-prop-list pid ':invalidates invs #f)
+              ;; Cycle/self-dependency guard on declared prerequisites
+              (if (memq pid (pass-prerequisites desc))
+                  (error "validate-pass-registry-contracts: self-prerequisite cycle" pid))
+              (loop (cdr ids) (cons pid seen))))))))
+
 ;;; -----------------------------------------------------------------------
 ;;; 5. Pass Timing & Profiling Statistics
 ;;; -----------------------------------------------------------------------
@@ -2304,67 +2378,84 @@
       (init-default-analysis-properties!))
   ;; Frontend Passes (Opt 0 = Mandatory, Opt 1/2 = Optimization)
   (register-pass!
-    (make-pass-descriptor 'pass-010-library "Desugar Libraries and Imports" 'frontend 0
-      (lambda (forms) (desugar-libraries-and-imports forms)) #f 'L_cst 'L_cst '() #t))
+    (make-pass-descriptor-with-opts 'pass-010-library "Desugar Libraries and Imports" 'frontend 0
+      (lambda (forms) (desugar-libraries-and-imports forms)) #f 'L_cst 'L_cst '() #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-015-dsl-expander "DSL Expander" 'frontend 0
-      (lambda (forms) (expand-dsl-forms forms)) #f 'L_cst 'L_cst '(pass-010-library) #t))
+    (make-pass-descriptor-with-opts 'pass-015-dsl-expander "DSL Expander" 'frontend 0
+      (lambda (forms) (expand-dsl-forms forms)) #f 'L_cst 'L_cst '(pass-010-library) #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-020-macro-expander "Hygienic Macro Expander" 'frontend 0
-      (lambda (forms) (expand-macros-in-forms forms)) #f 'L_cst 'L_src '(pass-015-dsl-expander) #t))
+    (make-pass-descriptor-with-opts 'pass-020-macro-expander "Hygienic Macro Expander" 'frontend 0
+      (lambda (forms) (expand-macros-in-forms forms)) #f 'L_cst 'L_src '(pass-015-dsl-expander) #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-025-top-level "Rewrite Top-Level" 'frontend 0
-      (lambda (forms) (rewrite-top-level forms)) #f 'L_src 'L_src '(pass-020-macro-expander) #t))
+    (make-pass-descriptor-with-opts 'pass-025-top-level "Rewrite Top-Level" 'frontend 0
+      (lambda (forms) (rewrite-top-level forms)) #f 'L_src 'L_src '(pass-020-macro-expander) #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-030-desugar "Core Desugar All" 'frontend 0
+    (make-pass-descriptor-with-opts 'pass-030-desugar "Core Desugar All" 'frontend 0
       (lambda (forms)
         (let ((out (desugar-all forms)))
           (let ((hook (car *wasm-cps-post-desugar-hook*)))
             (if (and (memq (current-target-arch) '(wasm wasm-js wat)) hook)
                 (hook out)
                 out))))
-      'desugar 'L_src 'L_core '(pass-025-top-level) #t))
+      'desugar 'L_src 'L_core '(pass-025-top-level) #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-035-scope-resolve "Lexical Scope Resolution and Alpha-Conversion" 'frontend 0
-      (lambda (forms) (scope-resolve-all forms)) #f 'L_core 'L_core '(pass-030-desugar) #t))
+    (make-pass-descriptor-with-opts 'pass-035-scope-resolve "Lexical Scope Resolution and Alpha-Conversion" 'frontend 0
+      (lambda (forms) (scope-resolve-all forms)) #f 'L_core 'L_core '(pass-030-desugar) #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-040-analysis "Static Arity & Scope Analysis" 'frontend 0
       (lambda (forms) (check-arity-all forms)) #f 'L_core 'L_core '(pass-030-desugar) #t
       (list ':preserves '(all))))
   (register-pass!
-    (make-pass-descriptor 'pass-048-inline "General Inliner and Beta-Reduction" 'frontend 1
-      (lambda (forms) (frontend-inline-pass forms)) #f 'L_core 'L_core '(pass-030-desugar) #f))
+    (make-pass-descriptor-with-opts 'pass-048-inline "General Inliner and Beta-Reduction" 'frontend 1
+      (lambda (forms) (frontend-inline-pass forms)) #f 'L_core 'L_core '(pass-030-desugar) #f
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-049-loop-fusion "List and Stream Loop Fusion / Deforestation" 'frontend 2
-      (lambda (forms) (loop-fusion-optimize forms)) #f 'L_core 'L_core '(pass-030-desugar) #f))
+    (make-pass-descriptor-with-opts 'pass-049-loop-fusion "List and Stream Loop Fusion / Deforestation" 'frontend 2
+      (lambda (forms) (loop-fusion-optimize forms)) #f 'L_core 'L_core '(pass-030-desugar) #f
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-050-cp0 "CP0 Source Optimization" 'frontend 1
-      (lambda (forms) (cp0-optimize forms)) 'cp0 'L_core 'L_core '(pass-030-desugar) #f))
+    (make-pass-descriptor-with-opts 'pass-050-cp0 "CP0 Source Optimization" 'frontend 1
+      (lambda (forms) (cp0-optimize forms)) 'cp0 'L_core 'L_core '(pass-030-desugar) #f
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-060-lvn "Local Value Numbering" 'frontend 2
-      (lambda (forms) (lvn-all forms)) 'lvn 'L_core 'L_core '(pass-030-desugar) #f))
+    (make-pass-descriptor-with-opts 'pass-060-lvn "Local Value Numbering" 'frontend 2
+      (lambda (forms) (lvn-all forms)) 'lvn 'L_core 'L_core '(pass-030-desugar) #f
+      (list ':invalidates '(use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-070-anf "A-Normal Form Conversion" 'frontend 0
-      (lambda (forms) (anf-all forms)) 'anf 'L_core 'L_anf '(pass-030-desugar) #t))
+    (make-pass-descriptor-with-opts 'pass-070-anf "A-Normal Form Conversion" 'frontend 0
+      (lambda (forms) (anf-all forms)) 'anf 'L_core 'L_anf '(pass-030-desugar) #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-075-stage-poly-lower "Stage-Polymorphic Partial Evaluator" 'frontend 1
+    (make-pass-descriptor-with-opts 'pass-075-stage-poly-lower "Stage-Polymorphic Partial Evaluator" 'frontend 1
       (lambda (forms)
         (if (contains-stage-meta-syntax? forms)
             (stage-poly-lower-all forms)
             forms))
-      'stage-poly-lower 'L-StagePoly 'L-Residual-ANF '(pass-070-anf) #f))
+      'stage-poly-lower 'L-StagePoly 'L-Residual-ANF '(pass-070-anf) #f
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-080-annotator "Abstract Interpretation Annotator" 'frontend 2
-      (lambda (forms) (annotate-all forms)) #f 'L_anf 'L_anf '(pass-070-anf) #f))
+    (make-pass-descriptor-with-opts 'pass-080-annotator "Abstract Interpretation Annotator" 'frontend 2
+      (lambda (forms) (annotate-all forms)) #f 'L_anf 'L_anf '(pass-070-anf) #f
+      (list ':preserves '(free-vars)
+            ':invalidates '(use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-090-rtyper "Representation Typer & Unboxing" 'frontend 2
-      (lambda (forms) (rtyper-all forms)) 'rtyper 'L_anf 'L_anf '(pass-070-anf) #f))
+    (make-pass-descriptor-with-opts 'pass-090-rtyper "Representation Typer & Unboxing" 'frontend 2
+      (lambda (forms) (rtyper-all forms)) 'rtyper 'L_anf 'L_anf '(pass-070-anf) #f
+      (list ':invalidates '(use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-100-contify "Contification" 'frontend 2
-      (lambda (forms) (contify-all forms)) 'contify 'L_anf 'L_anf '(pass-070-anf) #f))
+    (make-pass-descriptor-with-opts 'pass-100-contify "Contification" 'frontend 2
+      (lambda (forms) (contify-all forms)) 'contify 'L_anf 'L_anf '(pass-070-anf) #f
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
-    (make-pass-descriptor 'pass-110-closure-convert "Closure Conversion" 'frontend 0
-      (lambda (forms) (closure-convert forms)) 'closure 'L_anf 'L_lifted '(pass-070-anf) #t))
+    (make-pass-descriptor-with-opts 'pass-110-closure-convert "Closure Conversion" 'frontend 0
+      (lambda (forms) (closure-convert forms)) 'closure 'L_anf 'L_lifted '(pass-070-anf) #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-120-alias-escape "TBAA and Escape Analysis" 'frontend 2
       (lambda (forms) (alias-escape-all forms)) 'alias-escape 'L_lifted 'L_lifted '(pass-110-closure-convert) #f
@@ -2378,14 +2469,17 @@
             ':invalidates '(variable-liveness alias-sets))))
   ;; Middle-End / LIR Passes
   (register-pass!
-    (make-pass-descriptor 'pass-130-lir "LIR Lowering and Generation" 'middle 0
-      (lambda (forms) (generate-lir forms)) #f 'L_lifted 'L_lir_managed '(pass-110-closure-convert) #t))
+    (make-pass-descriptor-with-opts 'pass-130-lir "LIR Lowering and Generation" 'middle 0
+      (lambda (forms) (generate-lir forms)) #f 'L_lifted 'L_lir_managed '(pass-110-closure-convert) #t
+      (list ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
-    (make-pass-descriptor 'pass-131-lower-managed-dialect "Lower Managed Runtime Dialect" 'middle 0
-      (lambda (lir) (lower-managed-dialect lir)) 'core-lir 'L_lir_managed 'L_lir_core '(pass-130-lir) #t))
+    (make-pass-descriptor-with-opts 'pass-131-lower-managed-dialect "Lower Managed Runtime Dialect" 'middle 0
+      (lambda (lir) (lower-managed-dialect lir)) 'core-lir 'L_lir_managed 'L_lir_core '(pass-130-lir) #t
+      (list ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
-    (make-pass-descriptor 'pass-132-mir-ssa "Construct Virtual-Register Braun MIR SSA" 'middle 0
-      (lambda (lir) (lir-to-mir-ssa lir)) 'mir-ssa 'L_lir_core 'L_mir_ssa '(pass-130-lir pass-131-lower-managed-dialect) #t))
+    (make-pass-descriptor-with-opts 'pass-132-mir-ssa "Construct Virtual-Register Braun MIR SSA" 'middle 0
+      (lambda (lir) (lir-to-mir-ssa lir)) 'mir-ssa 'L_lir_core 'L_mir_ssa '(pass-130-lir pass-131-lower-managed-dialect) #t
+      (list ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a-mir-sccp "MIR SSA Sparse Conditional Constant Propagation" 'middle 2
       (lambda (mir) (mir-ssa-sccp-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
@@ -2414,8 +2508,9 @@
       (list ':preserves '(cfg-dominators loop-info)
             ':invalidates '(variable-liveness reaching-defs alias-sets))))
   (register-pass!
-    (make-pass-descriptor 'pass-132b-lower-mir-to-mach "Lower MIR SSA to Physical Machine LIR" 'middle 0
-      (lambda (mir) (lower-mir-ssa-to-mach-lir mir)) 'mach-lir 'L_mir_ssa 'L_lir_mach '(pass-132-mir-ssa) #t))
+    (make-pass-descriptor-with-opts 'pass-132b-lower-mir-to-mach "Lower MIR SSA to Physical Machine LIR" 'middle 0
+      (lambda (mir) (lower-mir-ssa-to-mach-lir mir)) 'mach-lir 'L_mir_ssa 'L_lir_mach '(pass-132-mir-ssa) #t
+      (list ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132-c99-mem2reg "C99 LIR mem2reg Scalar Promotion" 'c99-opt 2
       (lambda (lir) (c99-lir-mem2reg-optimize lir)) #f 'L_lir_core 'L_lir_core '(pass-130-lir) #f
@@ -2424,19 +2519,27 @@
             ':invalidates '(variable-liveness alias-sets))))
   ;; C99 Frontend Modular Lowering Passes (Issue #967)
   (register-pass!
-    (make-pass-descriptor 'pass-c99-lower-mir "C99 MIR Control-Flow & Scalar/Lvalue Lowering" 'c99-fe 0
-      (lambda (ir) (c99-lower-mir-pass-run ir)) 'mir-ssa 'L_lir_core 'L_mir_ssa '() #f))
+    (make-pass-descriptor-with-opts 'pass-c99-lower-mir "C99 MIR Control-Flow & Scalar/Lvalue Lowering" 'c99-fe 0
+      (lambda (ir) (c99-lower-mir-pass-run ir)) 'mir-ssa 'L_lir_core 'L_mir_ssa '() #f
+      (list ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
-    (make-pass-descriptor 'pass-c99-lower-abi "C99 System V AMD64 Aggregate & Variadic ABI Lowering" 'c99-fe 0
-      (lambda (ir) (c99-lower-abi-pass-run ir)) 'core-lir 'L_mir_ssa 'L_lir_core '(pass-c99-lower-mir) #f))
+    (make-pass-descriptor-with-opts 'pass-c99-lower-abi "C99 System V AMD64 Aggregate & Variadic ABI Lowering" 'c99-fe 0
+      (lambda (ir) (c99-lower-abi-pass-run ir)) 'core-lir 'L_mir_ssa 'L_lir_core '(pass-c99-lower-mir) #f
+      (list ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
-    (make-pass-descriptor 'pass-c99-lower-inline-asm "C99 AT&T to Intel Inline Asm Normalization" 'c99-fe 0
-      (lambda (ir) (c99-lower-inline-asm-pass-run ir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-c99-lower-abi) #f))
+    (make-pass-descriptor-with-opts 'pass-c99-lower-inline-asm "C99 AT&T to Intel Inline Asm Normalization" 'c99-fe 0
+      (lambda (ir) (c99-lower-inline-asm-pass-run ir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-c99-lower-abi) #f
+      (list ':preserves '(cfg-dominators loop-info)
+            ':invalidates '(variable-liveness))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-128-lir-branch-fusion "LIR Branch Fusion" 'middle 2
       (lambda (lir) (lir-fuse-branches lir)) #f 'L_lir_core 'L_lir_core '(pass-130-lir) #f
       (list ':requires '(variable-liveness)
             ':invalidates '(cfg-dominators variable-liveness))))
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-128b-hot-cold-split "LIR Hot/Cold Block Splitting" 'lir-subpass 2
+      (lambda (lir) (lir-split-hot-cold-blocks lir)) #f 'L_lir_core 'L_lir_core '(pass-130-lir) #f
+      (list ':invalidates '(cfg-dominators loop-info variable-liveness))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-133-lir-peephole "LIR Peephole Optimization" 'middle 1
       (lambda (lir) (lir-peephole-optimize lir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-130-lir) #f
@@ -2511,6 +2614,17 @@
     (make-pass-descriptor-with-opts 'pass-133m-c99-stack-slot-forward "C99 LIR Post-Coloring Stack-Slot Forwarding" 'c99-opt 2
       (lambda (lir) (lir-forward-stack-slots-in-ir lir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-130-lir) #f
       (list ':preserves '(cfg-dominators)
+            ':invalidates '(variable-liveness alias-sets))))
+  ;; Decomposed Sub-Passes Registered in Phase O1 (Issue #1297)
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-133n-c99-pco "C99 LIR Proof-Carrying Optimization Consumer" 'c99-opt 2
+      (lambda (lir) (lir-pco-optimize lir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-130-lir) #f
+      (list ':preserves '(cfg-dominators loop-info)
+            ':invalidates '(variable-liveness))))
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-133o-c99-entry-dedup "C99 LIR Immutable Entry Stack-Slot Copy Dedup" 'c99-opt 2
+      (lambda (lir) (lir-dedup-immutable-slot-copies-in-ir lir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-130-lir) #f
+      (list ':preserves '(cfg-dominators loop-info)
             ':invalidates '(variable-liveness alias-sets))))
   ;; Execute external pluggable pass initialization hooks (e.g. Synapse Reduction Safepoints)
   (let loop ((hooks (car *pass-registry-init-hooks*)))

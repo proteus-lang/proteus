@@ -8,7 +8,7 @@ ID: 1298
 # [FEAT/ENH] 最適化基盤 Phase O2: MIR 有界基本ブロック e-graph（等式飽和）・C99 ローカル構造体 SRA・MIR 共通インライン＆選択的 1-CFA (ID: 1298)
 
 ## 1. 概要 / Summary
-Phase O1（[Issue #1297](./1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md)）で整備した単一責務 Nanopass 基盤の上に、**Phase Ordering 問題の根本解決とデータ表現最適化** を担う 3 つの高 ROI アルゴリズムを導入する（**最適化基盤 Phase O2**）。
+Phase O1（[Issue #1297](./closed/1000-1499/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md)）で整備した単一責務 Nanopass 基盤の上に、**Phase Ordering 問題の根本解決とデータ表現最適化** を担う 3 つの高 ROI アルゴリズムを導入する（**最適化基盤 Phase O2**）。
 
 - **有界基本ブロック e-graph（`src/lir/132c0_mir_egraph.scm`）**: [normalize.scm](../../src/axiom/equiv/normalize.scm)（`419` 行）の Hash-Consing DAG 設計を応用し、`L_mir_ssa` 基本ブロック内の純粋算術・ビット演算 DAG に等式飽和とコスト最小抽出を適用する。ノード数・e-class 数・反復回数に厳格な上限（CWE-400 防御）を設け、手書き畳み込み規則の順序依存・肥大化を解消する。
 - **C99 ローカル構造体 SRA（MIR 層）**: [132b_c99_mem2reg.scm](../../src/lir/132b_c99_mem2reg.scm)（`1,032` 行）を拡張し、アドレス非エスケープの C99 ローカル `struct` 各フィールドを独立した SSA 仮想レジスタへ分解する（Lua / CPython の短命構造体スタックスロット負荷を削減）。
@@ -29,7 +29,7 @@ Phase O1（[Issue #1297](./1297-opt-o1-decompose-monolith-passes-into-nanopass-p
   - [DSN-33-13 Typed Machine LIR ＆ マルチターゲットバックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-42 LIR 形式意味論・参照 VM・内蔵 SAST/DAST ＆ Axiom 統合設計書](../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - 前提・連携 Issue:
-  - [Issue #1297 (Phase O1: 6 大モノリス Pass の Nanopass / Picopass 分割)](./1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md)
+  - [Issue #1297 (Phase O1: 6 大モノリス Pass の Nanopass / Picopass 分割)](./closed/1000-1499/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md)
   - [Issue #1294 (IR 検証 Phase V2: MIR/LIR 事後チェッカー＆Axiom 自動検証ブリッジ)](./closed/1000-1499/1294-ir-verify-v2-mir-lir-post-checkers-and-axiom-pass-bridge.md)
   - [Issue #1295 (IR 検証 Phase V3: HIR 盲点の解消＆C99 sema 型付き AST / Self-SAST 監査)](./closed/1000-1499/1295-ir-verify-v3-hir-invariants-and-c99-sema-sast-audit.md)
   - [Issue #1296 (IR 検証 Phase V4: PCO ＆ IR Mutation DAST)](./closed/1000-1499/1296-ir-verify-v4-proof-carrying-opts-and-ir-mutation-dast.md)
