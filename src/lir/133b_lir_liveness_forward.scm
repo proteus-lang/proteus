@@ -896,11 +896,14 @@
                               (else (count-dead (+ i 1))))))))))))))
 
 (define (lir-peephole-fold-consts-in-ir ir)
-  (%lir-transform-ir-bodies
-   ir
-   (lambda (body)
-     (lir-prune-unreachable-blocks (lir-peephole-fold-int-const-ops body)))
-   #f))
+  (let ((out (%lir-transform-ir-bodies
+              ir
+              (lambda (body)
+                (lir-prune-unreachable-blocks (lir-peephole-fold-int-const-ops body)))
+              #f)))
+    (if (and (car *peephole-trace-bridge*) (not (eq? ir out)))
+        (peephole-trace-diff-lir-ir! 'pass-133-lir-const-fold ir out))
+    out))
 
 ;;; -----------------------------------------------------------------------
 ;;; Distance-Independent Intra-Block Stack-Slot Forwarding (Issue #961)

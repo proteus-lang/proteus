@@ -68,8 +68,14 @@
                                         (and p1 (string=? (car p1) (cdr p0))
                                              (string=? (cdr p1) (car p0))
                                              (x86-xmm-dead-next? (car p0) (cdr rem1) lbl-tails #f)
-                                             (list (cdr rem1) locs1))))))))
+                                             (list (cdr rem1) locs1 (car p0)))))))))
                    => (lambda (hit)
+                        (if (car *peephole-trace-bridge*)
+                            (peephole-trace-record-meta!
+                             'pass-143c-xmm-coalesce
+                             (list i0 (car (cdr (x86-split-locs r0))))
+                             '()
+                             (list (cons 'dead-regs (list (string->symbol (caddr hit)))))))
                         (let ((cur-acc (if changed? acc (x86-peep-copy-prefix insts xs))))
                           (loop (car hit) (append (cadr hit) cur-acc) #t))))
                   ;; Pattern 1: movsd/cvtsi2sd xmm0, <rhs>; movsd <xmmK>, xmm0 -> movsd/cvtsi2sd <xmmK>, <rhs> (when xmm0 dead next)
@@ -90,6 +96,12 @@
                                              (list (cdr rem1) locs1
                                                    (list '%raw-asm (string-append op-pfx (car p1) ", " (cdr p0)))))))))))
                    => (lambda (hit)
+                        (if (car *peephole-trace-bridge*)
+                            (peephole-trace-record-meta!
+                             'pass-143c-xmm-coalesce
+                             (list i0 (car (cdr (x86-split-locs r0))))
+                             (list (caddr hit))
+                             (list (cons 'dead-regs '(xmm0)))))
                         (let ((cur-acc (if changed? acc (x86-peep-copy-prefix insts xs))))
                           (loop (car hit) (cons (caddr hit) (append (cadr hit) cur-acc)) #t))))
                   ;; Pattern 2: movsd xmm1, <xmmB>; <op> xmm0, xmm1 -> <op> xmm0, <xmmB> (when xmm1 dead after)
@@ -108,6 +120,12 @@
                                                    (list '%raw-asm
                                                          (string-append (substring s1 0 16) (cdr p0)))))))))))
                    => (lambda (hit)
+                        (if (car *peephole-trace-bridge*)
+                            (peephole-trace-record-meta!
+                             'pass-143c-xmm-coalesce
+                             (list i0 (car (cdr (x86-split-locs r0))))
+                             (list (caddr hit))
+                             (list (cons 'dead-regs '(xmm1)))))
                         (let ((cur-acc (if changed? acc (x86-peep-copy-prefix insts xs))))
                           (loop (car hit) (cons (caddr hit) (append (cadr hit) cur-acc)) #t))))
                   ;; Pattern 3: movsd xmm0, <xmmA>; <op> xmm0, <xmmB>; movsd <mem>, xmm0 -> <op> <xmmA>, <xmmB>; movsd <mem>, <xmmA>
@@ -135,8 +153,15 @@
                                       (x86-xmm-dead-next? xmmA (cdr rem2) lbl-tails #t)
                                       (list (cdr rem2) locs1 locs2
                                             (list '%raw-asm (string-append (car bo) xmmA ", " xmmB))
-                                            (list '%raw-asm (string-append "    movsd " (car p2) ", " xmmA))))))))
+                                            (list '%raw-asm (string-append "    movsd " (car p2) ", " xmmA))
+                                            (string->symbol xmmA)))))))
                    => (lambda (hit)
+                        (if (car *peephole-trace-bridge*)
+                            (peephole-trace-record-meta!
+                             'pass-143c-xmm-coalesce
+                             (list i0 (car (cdr (x86-split-locs r0))) (car (cdr (x86-split-locs (cdr (cdr (x86-split-locs r0)))))))
+                             (list (list-ref hit 3) (list-ref hit 4))
+                             (list (cons 'dead-regs (list 'xmm0 (list-ref hit 5))))))
                         (let ((cur-acc (if changed? acc (x86-peep-copy-prefix insts xs))))
                           (loop (car hit)
                                 (cons (list-ref hit 4)
@@ -264,6 +289,13 @@
                                (emit-rev (if use-skip? (cons (car rem3) core-rev) core-rev))
                                (mid-locs (if use-skip? (append locs4 locs3) locs3))
                                (cur-acc (if changed? acc (x86-peep-copy-prefix insts xs))))
+                          (if (car *peephole-trace-bridge*)
+                              (peephole-trace-record-meta!
+                               'pass-143c-bitfield-shift
+                               (list i0 (car rem1) (car rem2) (car rem4))
+                               (reverse core-rev)
+                               (list (cons 'dead-regs (if (eq? r2 r1) '() (list r1)))
+                                     (cons 'flags-dead #t))))
                           (loop (cdr rem4)
                                 (append emit-rev (append mid-locs (append locs2 (append locs1 cur-acc))))
                                 #t))
@@ -4766,6 +4798,12 @@
                                   (let ((cur-acc (if changed? acc (x86-peep-copy-prefix insts xs)))
                                         (n1 (list (car sh1) rS (caddr sh1)))
                                         (n2 (list (car i2) (cadr i2) rS)))
+                                    (if (car *peephole-trace-bridge*)
+                                        (peephole-trace-record-meta!
+                                         'pass-143c-shift-copy-alu
+                                         (list i0 (car rem1) i2)
+                                         (list n1 n2)
+                                         (list (cons 'dead-regs (list rS r2)))))
                                     (loop (cdr rem2)
                                           (cons n2 (append locs2 (cons n1 (append locs1 cur-acc))))
                                           #t))
@@ -4783,6 +4821,12 @@
                               (eq? (car mv1) rB) (eq? (cadr mv1) rA)
                               (x86-reg-dead-all-paths? rA '() (cdr rem1) lbl-tails))
                          (let ((cur-acc (if changed? acc (x86-peep-copy-prefix insts xs))))
+                           (if (car *peephole-trace-bridge*)
+                               (peephole-trace-record-meta!
+                                'pass-143c-shift-copy-alu
+                                (list i0 (car rem1))
+                                (list (list 'add rB rA))
+                                (list (cons 'dead-regs (list rA)))))
                            (loop (cdr rem1)
                                  (cons (list 'add rB rA) (append locs1 cur-acc))
                                  #t))

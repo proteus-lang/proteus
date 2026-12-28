@@ -453,7 +453,10 @@
                (p4 (lir-peephole-window-pass-4 p3)))
           (if (%lir-program-bodies-unchanged? cur p4)
               p4
-              (loop p4 (+ iter 1)))))))
+              (begin
+                (if (car *peephole-trace-bridge*)
+                    (peephole-trace-diff-lir-ir! 'pass-133-lir-window cur p4))
+                (loop p4 (+ iter 1))))))))
 
 (define (%lir-opt-gpr-bit r)
   (case r

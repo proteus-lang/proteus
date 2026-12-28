@@ -1147,10 +1147,30 @@
   enable-post-pass-checkers!
   disable-post-pass-checkers!
   register-post-pass-checkers-hook!
+  post-pass-checkers-verify-step!
   verify-ssa-dominance-and-phis
+  verify-mem2reg-no-escaped-promotion
   verify-regalloc-equivalence
   verify-safepoint-stackmaps
   verify-post-pass-invariants
+  *peephole-trace-bridge*
+  peephole-trace-enabled?
+  peephole-trace-enable!
+  peephole-trace-disable!
+  peephole-trace-reset!
+  peephole-trace-set-cap!
+  peephole-trace-entries
+  peephole-trace-count
+  peephole-trace-record!
+  peephole-trace-record-meta!
+  peephole-trace-diff-insts!
+  peephole-trace-diff-lir-ir!
+  peephole-trace-diff-x86-prog!
+  peephole-bridge-normalize-window
+  peephole-bridge-bv-check
+  verify-peephole-trace-entry
+  verify-peephole-trace-bridge!
+  verify-peephole-trace-bridge-strict!
   lrat-max-steps
   lrat-set-max-steps!
   lrat-verify-unsat

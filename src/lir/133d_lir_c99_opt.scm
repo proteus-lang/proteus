@@ -2458,7 +2458,10 @@
                                      (p3 (cdr xs) (cons inst acc) chg?)))))))))))))))
 
 (define (lir-dedup-immutable-slot-copies-in-ir ir)
-  (%lir-transform-ir-bodies ir lir-dedup-immutable-slot-copies #f))
+  (let ((out (%lir-transform-ir-bodies ir lir-dedup-immutable-slot-copies #f)))
+    (if (and (car *peephole-trace-bridge*) (not (eq? ir out)))
+        (peephole-trace-diff-lir-ir! 'pass-133d-dedup-slots ir out))
+    out))
 
 ;; -----------------------------------------------------------------------
 ;; Dead Sign/Zero-Extension Elimination Before Narrow Typed Store (Issue #1279)
@@ -2521,6 +2524,13 @@
                          (src (cadddr i0)))
                     (if (and ew (lir-edebs-only-narrow-store? r0 dst ew src))
                         (let ((cur-acc (if changed? acc (%lir-copy-prefix body xs))))
+                          (if (car *peephole-trace-bridge*)
+                              (peephole-trace-record-meta!
+                               'pass-133d-elim-dead-ext
+                               (list i0)
+                               (if (eq? dst src) '() (list (list '%mov dst src)))
+                               (list (cons 'kind 'narrow-store-dead-ext)
+                                     (cons 'width ew))))
                           (if (eq? dst src)
                               (loop r0 cur-acc #t)
                               (loop r0 (cons (list '%mov dst src) cur-acc) #t)))

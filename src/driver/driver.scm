@@ -1197,6 +1197,8 @@
                          (exit 1)))
                    (set-car! *cli-verify-ir-profile* mode)
                    (set-verify-ir-profile! mode)
+                   (if (not (eq? mode 'off))
+                       (register-post-pass-checkers-hook! verify-post-pass-invariants))
                    (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
                  (begin
                    (display-stderr "DRV-VERIFY-001: --verify-ir requires a profile argument (off|fast|full, CWE-20)\n")
@@ -1210,6 +1212,8 @@
                      (exit 1)))
                (set-car! *cli-verify-ir-profile* mode)
                (set-verify-ir-profile! mode)
+               (if (not (eq? mode 'off))
+                   (register-post-pass-checkers-hook! verify-post-pass-invariants))
                (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib)))
             ((string=? arg "--verify-each-pass-vm")
              (enable-verify-each-pass-vm! 8)

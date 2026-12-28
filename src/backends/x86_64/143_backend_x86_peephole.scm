@@ -1447,9 +1447,13 @@
 
 (define (optimize-x86-peephole prog)
   (let* ((p1 (x86-peephole-compact-pass (x86-peephole-pass prog)))
+         (_t1 (if (car *peephole-trace-bridge*)
+                  (peephole-trace-diff-x86-prog! 'pass-143-x86-window prog p1)))
          (p2 (if (memq 'x86-post-peephole (pipeline-disabled-passes))
                  p1
-                 (x86-transform-inst-lists p1 x86-post-peephole-insts))))
+                 (x86-transform-inst-lists p1 x86-post-peephole-insts)))
+         (_t2 (if (car *peephole-trace-bridge*)
+                  (peephole-trace-diff-x86-prog! 'pass-143-x86-post p1 p2))))
     (if (or (eq? p1 p2) (equal? p1 p2))
         p1
         (let ((p3 (x86-peephole-compact-pass (x86-peephole-pass p2))))
