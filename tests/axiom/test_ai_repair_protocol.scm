@@ -64,8 +64,8 @@
 
   ;; Group 4: proof-superopt-verify-file (valid vs invalid bundle)
   (display "--- Group 4: proof-superopt-verify-file ---\n")
-  (let ((valid-p "build/test_1137_valid_bundle.sexpr")
-        (bad-p "build/test_1137_bad_bundle.sexpr"))
+  (let ((valid-p (test-build-path "build" "test_1137_valid_bundle.sexpr"))
+        (bad-p (test-build-path "build" "test_1137_bad_bundle.sexpr")))
     (call-with-output-file valid-p
       (lambda (p)
         (write '(equiv-bundle

@@ -73,6 +73,37 @@
          (not (string=? v ""))
          (not (string=? v "0")))))
 
+;; CWE-22 safe isolated test build directory helpers (Issue #1314)
+(define (%test-safe-build-dir? dir)
+  (and (string? dir)
+       (> (string-length dir) 0)
+       (not (char=? (string-ref dir 0) #\/))
+       (let ((len (string-length dir)))
+         (let loop ((i 0) (seg-start 0))
+           (cond
+             ((= i len)
+              (not (and (= (- i seg-start) 2)
+                        (char=? (string-ref dir seg-start) #\.)
+                        (char=? (string-ref dir (+ seg-start 1)) #\.))))
+             ((= (char->integer (string-ref dir i)) 0) #f)
+             ((char=? (string-ref dir i) #\/)
+              (if (and (= (- i seg-start) 2)
+                       (char=? (string-ref dir seg-start) #\.)
+                       (char=? (string-ref dir (+ seg-start 1)) #\.))
+                  #f
+                  (loop (+ i 1) (+ i 1))))
+             (else (loop (+ i 1) seg-start)))))))
+
+(define (test-build-dir default-dir)
+  (let ((v (or (guard (ex (else #f)) (sys-getenv "PROTEUS_TEST_BUILD_DIR"))
+               (guard (ex (else #f)) (get-environment-variable "PROTEUS_TEST_BUILD_DIR")))))
+    (if (and (string? v) (%test-safe-build-dir? v))
+        v
+        default-dir)))
+
+(define (test-build-path default-dir rel-name)
+  (string-append (test-build-dir default-dir) "/" rel-name))
+
 (define (%safe-flush)
   (guard (ex (else #f))
     (flush-output-port)))

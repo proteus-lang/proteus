@@ -8,7 +8,14 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROTEUS_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 cd "$PROTEUS_DIR"
-BUILD_DIR="$PROTEUS_DIR/build/diff_fuzz"
+BUILD_REL="${PROTEUS_TEST_BUILD_DIR:-build/diff_fuzz}"
+case "$BUILD_REL" in
+    /*|*..*|"")
+        echo "ERROR: Invalid PROTEUS_TEST_BUILD_DIR (CWE-22): $BUILD_REL" >&2
+        exit 1
+        ;;
+esac
+BUILD_DIR="$PROTEUS_DIR/$BUILD_REL"
 
 mkdir -p "$BUILD_DIR"
 
@@ -27,15 +34,17 @@ if [ -z "${RUN_SCHEME:-}" ]; then
     fi
 fi
 
-# Step 1: Ensure compiler passes are generated
-make -C "$PROTEUS_DIR" build/compiler_passes.scm
+# Step 1: Ensure compiler passes are generated (skip recursive make under prebuilt parallel runs)
+if [ ! -f "$PROTEUS_DIR/build/compiler_passes.scm" ]; then
+    make -C "$PROTEUS_DIR" build/compiler_passes.scm
+fi
 
-# Step 2: Generate test cases
+# Step 2: Generate test cases inside isolated workdir
 cat "$PROTEUS_DIR/build/compiler_passes.scm" \
     "$PROTEUS_DIR/tests/passes/common.scm" \
-    "$PROTEUS_DIR/tests/lir/fuzz_lir_differential.scm" > "$PROTEUS_DIR/build/fuzz_generator_runner.scm"
+    "$PROTEUS_DIR/tests/lir/fuzz_lir_differential.scm" > "$BUILD_DIR/fuzz_generator_runner.scm"
 
-$RUN_SCHEME "$PROTEUS_DIR/build/fuzz_generator_runner.scm"
+PROTEUS_TEST_BUILD_DIR="$BUILD_REL" $RUN_SCHEME "$BUILD_DIR/fuzz_generator_runner.scm"
 
 MANIFEST="$BUILD_DIR/manifest.txt"
 if [ ! -f "$MANIFEST" ]; then

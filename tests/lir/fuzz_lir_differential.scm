@@ -15,7 +15,7 @@
 (display " Generating Differential LIR Test Cases (Issue #831)\n")
 (display "=======================================================\n")
 
-(define *out-dir* "build/diff_fuzz")
+(define *out-dir* (test-build-dir "build/diff_fuzz"))
 
 ;; Deterministic LCG PRNG (Linear Congruential Generator)
 (define *prng-state* 20261115)

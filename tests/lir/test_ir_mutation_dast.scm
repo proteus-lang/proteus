@@ -33,7 +33,7 @@
 (define *ir-dast-max-iters* 24)
 (define *ir-dast-vm-fuel* 50000)
 (define *ir-dast-max-shrink-steps* 200)
-(define *ir-dast-out-dir* "build/ir_mutation_dast")
+(define *ir-dast-out-dir* (test-build-dir "build/ir_mutation_dast"))
 
 (define (ir-dast-rand-next!)
   (let* ((s (car *ir-dast-rng*))

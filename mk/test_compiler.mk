@@ -602,9 +602,9 @@ test_mini_rules_e2e: bin/proteus bin/proteus-cng bin/proteus-vm bin/proteus-cc c
 	@bash tests/workbench/test_mini_rules_e2e.sh
 
 test_ai_repair_protocol: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_ai_repair_protocol.scm
-	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_ai_repair_protocol.scm > build/test_ai_repair_protocol_runner.scm
-	@$(RUN_SCHEME) build/test_ai_repair_protocol_runner.scm
+	@mkdir -p "build/tests/$@"
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_ai_repair_protocol.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_proteus_guide: bin/proteus tests/compiler/test_proteus_guide.sh
 	@echo "=== Running proteus guide CLI E2E Suite (#1187) ==="
@@ -772,14 +772,14 @@ test_typed_lir: build/compiler_passes.scm $(PASS_COMMON)
 	@$(RUN_SCHEME) build/test_typed_lir_runner.scm
 
 test_braun_ssa_arbitrary_cfg: build/compiler_passes.scm $(PASS_COMMON)
-	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_braun_ssa_arbitrary_cfg.scm > build/test_braun_ssa_arbitrary_cfg_runner.scm
-	@$(RUN_SCHEME) build/test_braun_ssa_arbitrary_cfg_runner.scm
+	@mkdir -p "build/tests/$@"
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_braun_ssa_arbitrary_cfg.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_loop_unswitch_bce: build/compiler_passes.scm $(PASS_COMMON)
-	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_loop_unswitch_bce.scm > build/test_loop_unswitch_bce_runner.scm
-	@$(RUN_SCHEME) build/test_loop_unswitch_bce_runner.scm
+	@mkdir -p "build/tests/$@"
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_loop_unswitch_bce.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_loop_fusion: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
@@ -811,27 +811,28 @@ test_gc_sections_tree_shaking: build/proteus-modular build/proteus_kernel_stdlib
 	@bash tests/backend/test_gc_sections_tree_shaking.sh
 
 test_fuzz_lir: build/compiler_passes.scm $(PASS_COMMON)
-	@tests/lir/test_fuzz_lir.sh
+	@mkdir -p "build/tests/$@"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" bash tests/lir/test_fuzz_lir.sh
 
 test_ir_mutation_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_ir_mutation_dast.scm
-	@mkdir -p build/ir_mutation_dast
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,tests/lir/test_ir_mutation_dast.scm)
-	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_ir_mutation_dast.scm > build/test_ir_mutation_dast_runner.scm
-	@$(RUN_SCHEME) build/test_ir_mutation_dast_runner.scm
-	@$(AS) --64 "build/ir_mutation_dast/native_check.s" -o "build/ir_mutation_dast/native_check.o"
-	@$(LD) -m elf_x86_64 -static "build/ir_mutation_dast/native_check.o" -o "build/ir_mutation_dast/native_check"
-	@$(CC) -std=c99 -O2 -Wall -Wextra -Werror -pedantic "build/ir_mutation_dast/native_check.c" -o "build/ir_mutation_dast/native_check_c"
-	@exp="$$(cat "build/ir_mutation_dast/expected.txt")"; \
-	got_x86="$$(PROTEUS_PRINT_RESULT=1 "build/ir_mutation_dast/native_check")"; \
-	got_c="$$(PROTEUS_PRINT_RESULT=1 "build/ir_mutation_dast/native_check_c")"; \
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_ir_mutation_dast.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
+	@$(AS) --64 "build/tests/$@/native_check.s" -o "build/tests/$@/native_check.o"
+	@$(LD) -m elf_x86_64 -static "build/tests/$@/native_check.o" -o "build/tests/$@/native_check"
+	@$(CC) -std=c99 -O2 -Wall -Wextra -Werror -pedantic "build/tests/$@/native_check.c" -o "build/tests/$@/native_check_c"
+	@exp="$$(cat "build/tests/$@/expected.txt")"; \
+	got_x86="$$(PROTEUS_PRINT_RESULT=1 "build/tests/$@/native_check")"; \
+	got_c="$$(PROTEUS_PRINT_RESULT=1 "build/tests/$@/native_check_c")"; \
 	echo "  [TRIPLE-LIR] vm=$$exp x86-64=$$got_x86 c99=$$got_c"; \
 	test "$$exp" = "$$got_x86" && test "$$exp" = "$$got_c"
-	@$(AS) --64 "build/ir_mutation_dast/mir_ssa_check.s" -o "build/ir_mutation_dast/mir_ssa_check.o"
-	@$(LD) -m elf_x86_64 -static "build/ir_mutation_dast/mir_ssa_check.o" -o "build/ir_mutation_dast/mir_ssa_check"
-	@$(CC) -std=c99 -O2 -Wall -Wextra -Werror -pedantic "build/ir_mutation_dast/mir_ssa_check.c" -o "build/ir_mutation_dast/mir_ssa_check_c"
-	@exp_m="$$(cat "build/ir_mutation_dast/mir_ssa_expected.txt")"; \
-	got_mx86="$$(PROTEUS_PRINT_RESULT=1 "build/ir_mutation_dast/mir_ssa_check")"; \
-	got_mc="$$(PROTEUS_PRINT_RESULT=1 "build/ir_mutation_dast/mir_ssa_check_c")"; \
+	@$(AS) --64 "build/tests/$@/mir_ssa_check.s" -o "build/tests/$@/mir_ssa_check.o"
+	@$(LD) -m elf_x86_64 -static "build/tests/$@/mir_ssa_check.o" -o "build/tests/$@/mir_ssa_check"
+	@$(CC) -std=c99 -O2 -Wall -Wextra -Werror -pedantic "build/tests/$@/mir_ssa_check.c" -o "build/tests/$@/mir_ssa_check_c"
+	@exp_m="$$(cat "build/tests/$@/mir_ssa_expected.txt")"; \
+	got_mx86="$$(PROTEUS_PRINT_RESULT=1 "build/tests/$@/mir_ssa_check")"; \
+	got_mc="$$(PROTEUS_PRINT_RESULT=1 "build/tests/$@/mir_ssa_check_c")"; \
 	echo "  [TRIPLE-MIR] vm=$$exp_m x86-64=$$got_mx86 c99=$$got_mc"; \
 	test "$$exp_m" = "$$got_mx86" && test "$$exp_m" = "$$got_mc"
 	@echo "  [PASS] Structure-aware LIR + MIR SSA mutation DAST triple oracle (<lir-vm> == x86-64 == C99) matched."
@@ -849,40 +850,40 @@ test_lir_semantics: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_
 	@$(RUN_SCHEME) build/test_lir_semantics_runner.scm
 
 test_pass_vm_tv: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) tests/lir/test_pass_vm_tv.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/core/pass_manager.scm tests/lir/test_pass_vm_tv.scm)
-	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) tests/lir/test_pass_vm_tv.scm > build/test_pass_vm_tv_runner.scm
-	@$(RUN_SCHEME) build/test_pass_vm_tv_runner.scm
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) tests/lir/test_pass_vm_tv.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_self_sast: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_rule_engine.scm src/core/sast_c99_rules.scm src/core/sast_boundary_rules.scm src/core/sast_mir_taint_rules.scm src/core/sast_hygiene_rules.scm src/core/diagnostic.scm src/core/nanopass_meta.scm src/core/nanopass.scm tests/compiler/test_self_sast.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm > build/test_self_sast_runner.scm
-	@$(RUN_SCHEME) build/test_self_sast_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_sast_dast_advanced: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_mir_taint_rules.scm src/core/dataflow.scm src/core/diagnostic.scm $(BACKEND_C_PASSES) lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm)
-	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm > build/test_sast_dast_advanced_runner.scm
-	@$(RUN_SCHEME) build/test_sast_dast_advanced_runner.scm
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm lib/core/random.scm src/peg/fuzzer.scm tests/compiler/test_sast_dast_advanced.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_post_pass_checkers: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/compiler/test_post_pass_checkers.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/lir/lir_verifier.scm tests/compiler/test_post_pass_checkers.scm)
-	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/compiler/test_post_pass_checkers.scm > build/test_post_pass_checkers_runner.scm
-	@$(RUN_SCHEME) build/test_post_pass_checkers_runner.scm
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/compiler/test_post_pass_checkers.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_ir_verify_v2_bridge: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/lir/test_ir_verify_v2_bridge.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/lir/lir_verifier.scm src/core/pass_manager.scm src/core/verify/peephole_exhaustive_verifier.scm src/lir/133_lir_peephole.scm src/lir/133b_lir_liveness_forward.scm src/lir/133d_lir_c99_opt.scm src/backends/x86_64/143_backend_x86_peephole.scm src/backends/x86_64/143c_x86_peephole_reg_mem.scm tests/lir/test_ir_verify_v2_bridge.scm)
-	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/lir/test_ir_verify_v2_bridge.scm > build/test_ir_verify_v2_bridge_runner.scm
-	@$(RUN_SCHEME) build/test_ir_verify_v2_bridge_runner.scm
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/lir/test_ir_verify_v2_bridge.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_hir_verify_v3: build/compiler_passes.scm lib/core/box.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm tests/compiler/test_hir_verify_v3.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/core/verifier.scm src/core/pass_manager.scm tests/compiler/test_hir_verify_v3.scm)
-	@cat build/compiler_passes.scm lib/core/box.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm tests/compiler/test_hir_verify_v3.scm > build/test_hir_verify_v3_runner.scm
-	@$(RUN_SCHEME) build/test_hir_verify_v3_runner.scm
+	@cat build/compiler_passes.scm lib/core/box.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm tests/compiler/test_hir_verify_v3.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_c99_sema_sast_v3: bin/proteus-cc tests/c99/test_c99_sema_sast_v3.sh
 	@PROTEUS_CC="./bin/proteus-cc" RUN_SCHEME="$(RUN_SCHEME)" bash tests/c99/test_c99_sema_sast_v3.sh
@@ -891,111 +892,111 @@ test_c99_sast_pack: bin/proteus-cc tests/c99/test_c99_security_sast_pack.sh
 	@PROTEUS_CC="./bin/proteus-cc" bash tests/c99/test_c99_security_sast_pack.sh
 
 test_sast_boundary_pack: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_sast_boundary_pack.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/core/sast_boundary_rules.scm tests/compiler/test_sast_boundary_pack.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_sast_boundary_pack.scm > build/test_sast_boundary_pack_runner.scm
-	@$(RUN_SCHEME) build/test_sast_boundary_pack_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_sast_boundary_pack.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 self_sast: build/compiler_passes.scm $(PASS_COMMON) $(PASSES)
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	@echo "=== Running Self-SAST Gate over Proteus Compiler Sources ==="
-	@cp build/compiler_passes.scm build/self_sast_runner.scm
-	@printf '(reset-diagnostic-state!)\n(sast-reset-violations!)\n(enable-self-sast!)\n' >> build/self_sast_runner.scm
+	@cp build/compiler_passes.scm "build/tests/$@/runner.scm"
+	@printf '(reset-diagnostic-state!)\n(sast-reset-violations!)\n(enable-self-sast!)\n' >> "build/tests/$@/runner.scm"
 	@for f in $(PASSES); do \
-		printf '(sast-audit-scheme-file "%s")\n' "$$f" >> build/self_sast_runner.scm; \
+		printf '(sast-audit-scheme-file "%s")\n' "$$f" >> "build/tests/$@/runner.scm"; \
 	done
-	@printf '(let ((n (sast-violation-count)))\n  (display "Self-SAST compiler audit complete: ") (display n) (display " violation(s).") (newline)\n  (when (> n 0) (exit 1)))\n' >> build/self_sast_runner.scm
-	@$(RUN_SCHEME) build/self_sast_runner.scm
+	@printf '(let ((n (sast-violation-count)))\n  (display "Self-SAST compiler audit complete: ") (display n) (display " violation(s).") (newline)\n  (when (> n 0) (exit 1)))\n' >> "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_proof_dsl: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) tests/axiom/test_proof_dsl.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,lib/proteus/axiom/diff_logic.scm lib/proteus/axiom/tactics.scm src/axiom/proof_verifier.scm tests/axiom/test_proof_dsl.scm)
-	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) $(PASS_COMMON) tests/axiom/test_proof_dsl.scm > build/test_proof_dsl_runner.scm
-	@$(RUN_SCHEME) build/test_proof_dsl_runner.scm
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) $(PASS_COMMON) tests/axiom/test_proof_dsl.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_proof_equiv_v2: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_proof_equiv_v2.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm src/core/dataflow.scm tests/axiom/test_proof_equiv_v2.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_proof_equiv_v2.scm > build/test_proof_equiv_v2_runner.scm
-	@$(RUN_SCHEME) build/test_proof_equiv_v2_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_proof_equiv_v2.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_kernel: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_kernel.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/security_check.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm tests/axiom/test_axiom_kernel.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_kernel.scm > build/test_axiom_kernel_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_kernel_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_kernel.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_simulation: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_simulation.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/security_check.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm tests/axiom/test_axiom_simulation.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_simulation.scm > build/test_axiom_simulation_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_simulation_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_simulation.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_bv_solver: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_bv_solver.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/security_check.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm tests/axiom/test_axiom_bv_solver.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_bv_solver.scm > build/test_axiom_bv_solver_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_bv_solver_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_bv_solver.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_security_check: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_security_check.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/security_check.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/lir_semantics.scm tests/axiom/test_axiom_security_check.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_security_check.scm > build/test_axiom_security_check_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_security_check_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_security_check.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_prefilter: build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_prefilter.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/prefilter.scm src/vm/lir_interpreter.scm tests/axiom/test_axiom_prefilter.scm)
-	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_prefilter.scm > build/test_axiom_prefilter_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_prefilter_runner.scm
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_prefilter.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_superopt_pipeline: build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_superopt_pipeline.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/patch_apply.scm src/axiom/equiv/prefilter.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/lir/133_lir_peephole.scm src/driver/driver.scm src/driver/c_driver.scm tests/axiom/test_axiom_superopt_pipeline.scm)
-	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_superopt_pipeline.scm > build/test_axiom_superopt_pipeline_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_superopt_pipeline_runner.scm
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm $(PASS_COMMON) tests/axiom/test_axiom_superopt_pipeline.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_typed_lir: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_typed_lir.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/typed_lir.scm src/axiom/equiv/kernel.scm src/lir/lir_verifier.scm src/frontends/scheme/120_alias_escape.scm src/axiom/proof_verifier.scm src/lir/132c_mir_ssa_opts.scm src/lir/133d_lir_c99_opt.scm tests/axiom/test_axiom_typed_lir.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_typed_lir.scm > build/test_axiom_typed_lir_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_typed_lir_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_typed_lir.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_equiv_of_meets: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_equiv_of_meets.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/normalize.scm src/axiom/equiv/lrat_checker.scm src/axiom/equiv/bv_search.scm src/axiom/equiv/bv_solver.scm src/axiom/equiv/kernel.scm src/axiom/typed_lir.scm src/core/dataflow.scm src/axiom/proof_verifier.scm tests/axiom/test_axiom_equiv_of_meets.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_equiv_of_meets.scm > build/test_axiom_equiv_of_meets_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_equiv_of_meets_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_equiv_of_meets.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_audit: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_audit.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/audit.scm src/axiom/equiv/simulation.scm src/axiom/equiv/kernel.scm src/axiom/proof_verifier.scm src/driver/driver.scm tests/axiom/test_axiom_audit.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_audit.scm > build/test_axiom_audit_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_audit_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_axiom_audit.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_axiom_trace_refinement: build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/runtime/deopt.scm src/workbench/scheme_interp.scm $(PEG_SOURCES) $(PASS_COMMON) tests/axiom/test_axiom_trace_refinement.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/axiom/equiv/obs_spec.scm src/axiom/equiv/symexec.scm src/axiom/equiv/simulation.scm src/axiom/equiv/kernel.scm src/lir/lir_semantics.scm src/jit/runtime/deopt.scm src/workbench/scheme_interp.scm tests/axiom/test_axiom_trace_refinement.scm)
-	cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/runtime/deopt.scm src/workbench/scheme_interp.scm $(PEG_SOURCES) $(PASS_COMMON) tests/axiom/test_axiom_trace_refinement.scm > build/test_axiom_trace_refinement_runner.scm
-	@$(RUN_SCHEME) build/test_axiom_trace_refinement_runner.scm
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/runtime/deopt.scm src/workbench/scheme_interp.scm $(PEG_SOURCES) $(PASS_COMMON) tests/axiom/test_axiom_trace_refinement.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_verify_text: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_verify_text.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/core/verify/verify_text.scm src/backends/common/elf64_builder.scm src/backends/x86_64/144_backend_x86_elf.scm src/driver/driver.scm src/axiom/proof_verifier.scm tests/compiler/test_verify_text.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_verify_text.scm > build/test_verify_text_runner.scm
-	@$(RUN_SCHEME) build/test_verify_text_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_verify_text.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_analyze_diff: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_analyze_diff.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/core/verify/verify_text.scm src/core/verify/analyze_diff.scm src/driver/driver.scm src/core/module_header.scm tests/compiler/test_analyze_diff.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_analyze_diff.scm > build/test_analyze_diff_runner.scm
-	@$(RUN_SCHEME) build/test_analyze_diff_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_analyze_diff.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_peephole_exhaustive: build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_peephole_exhaustive.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/lir/lir_semantics.scm src/lir/133_lir_peephole.scm src/backends/x86_64/143_backend_x86_peephole.scm src/core/verify/peephole_exhaustive_verifier.scm src/core/module_header.scm tests/lir/test_peephole_exhaustive.scm)
-	cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_peephole_exhaustive.scm > build/test_peephole_exhaustive_runner.scm
-	@$(RUN_SCHEME) build/test_peephole_exhaustive_runner.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_peephole_exhaustive.scm > "build/tests/$@/runner.scm"
+	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
 test_mix_equation_property: build/compiler_passes.scm lib/core/box.scm lib/core/test.scm lib/core/random.scm lib/core/random_gen.scm lib/core/property.scm lib/core/shrink.scm lib/core/property_ext.scm $(PASS_COMMON) tests/workbench/test_mix_equation_property.scm
 	@mkdir -p build
@@ -1004,20 +1005,33 @@ test_mix_equation_property: build/compiler_passes.scm lib/core/box.scm lib/core/
 	@$(RUN_SCHEME) build/test_mix_equation_property_runner.scm
 
 proof_check: $(COMPILER_DEP) build/proteus_stdlib.o tests/axiom/test_proof_compiler_contracts.scm
-	@mkdir -p build
+	@mkdir -p "build/tests/$@"
 	@echo "=== Running Native Proof Contract & 0-Byte Theorem Erasure Verification (Issue #994) ==="
 	$(call LINT_SEXPR_CHECK,tests/axiom/test_proof_compiler_contracts.scm)
-	@echo "(!gc none) (!allow-extern #t) (!verify-proofs) (!proof-stats)" > build/proof_contracts_input.scm
-	@cat lib/core/stdlib_macros.scm tests/axiom/test_proof_compiler_contracts.scm >> build/proof_contracts_input.scm
-	$(PROTEUS_COMPILER) build/proof_contracts_input.scm > build/proof_contracts.s
-	@if grep -qE "thm_sum_add_zero|thm_abs_nonneg|thm_list_append_len|thm_arith_id" build/proof_contracts.s; then \
+	@echo "(!gc none) (!allow-extern #t) (!verify-proofs) (!proof-stats)" > "build/tests/$@/proof_contracts_input.scm"
+	@cat lib/core/stdlib_macros.scm tests/axiom/test_proof_compiler_contracts.scm >> "build/tests/$@/proof_contracts_input.scm"
+	$(PROTEUS_COMPILER) "build/tests/$@/proof_contracts_input.scm" > "build/tests/$@/proof_contracts.s"
+	@if grep -qE "thm_sum_add_zero|thm_abs_nonneg|thm_list_append_len|thm_arith_id" "build/tests/$@/proof_contracts.s"; then \
 		echo "ERROR: Erased define-theorem symbols leaked into assembly output!" && exit 1; \
 	fi
 	@echo "[PASS] Confirmed 0-byte theorem erasure in compiled assembly output."
-	$(AS) $(ASFLAGS) build/proof_contracts.s -o build/proof_contracts.o
-	$(LD) $(LDFLAGS) build/proof_contracts.o build/proteus_stdlib.o -o build/proof_contracts
-	@res=$$(./build/proof_contracts); echo "Output: $$res"; test "$$res" = "PROOF_CONTRACTS_OK"
+	$(AS) $(ASFLAGS) "build/tests/$@/proof_contracts.s" -o "build/tests/$@/proof_contracts.o"
+	$(LD) $(LDFLAGS) "build/tests/$@/proof_contracts.o" build/proteus_stdlib.o -o "build/tests/$@/proof_contracts"
+	@res="$$("./build/tests/$@/proof_contracts")"; echo "Output: $$res"; test "$$res" = "PROOF_CONTRACTS_OK"
 	@echo "[PASS] Native proof contracts & BCE executable passed!"
+
+# --- Parallel IR Verification & Axiom Gate (#1314) ---
+IR_VERIFY_PREBUILD_TARGETS = build/compiler_passes.scm build/c99_grammar_embedded.scm build/proteus_stdlib.o bin/proteus bin/proteus-boot bin/proteus-cc lint_sexpr
+IR_VERIFY_CORE_18_TARGETS = test_self_sast self_sast test_self_dast_smoke test_ir_mutation_dast_smoke test_pass_vm_tv test_peephole_exhaustive proof_check test_post_pass_checkers test_ir_verify_fast test_axiom_kernel test_axiom_simulation test_axiom_security_check test_axiom_typed_lir test_axiom_bv_solver test_axiom_audit test_axiom_equiv_of_meets test_axiom_trace_refinement test_axiom_superopt_pipeline
+IR_VERIFY_PARALLEL_TARGETS = $(IR_VERIFY_CORE_18_TARGETS) test_ir_verify_v2_bridge test_hir_verify_v3 test_c99_sema_sast_v3 test_sast_boundary_pack
+
+test_ir_verify_parallel:
+	@echo "=== [test_ir_verify_parallel Phase 1/2] Prebuilding read-only artifacts & batch lint ==="
+	@$(MAKE) --no-print-directory $(IR_VERIFY_PREBUILD_TARGETS)
+	@$(MAKE) --no-print-directory build/test_self_dast_smoke_bin
+	@echo "=== [test_ir_verify_parallel Phase 2/2] Running $(words $(IR_VERIFY_PARALLEL_TARGETS)) IR/Axiom gates in parallel (TEST_JOBS=$(TEST_JOBS)) ==="
+	@$(MAKE) --no-print-directory -j$(TEST_JOBS) SKIP_PER_TEST_LINT=1 $(IR_VERIFY_PARALLEL_TARGETS)
+	@echo "[PASS] test_ir_verify_parallel completed successfully."
 
 test_lir_dialect_separation: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
 	@mkdir -p build

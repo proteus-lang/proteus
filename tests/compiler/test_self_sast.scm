@@ -645,7 +645,7 @@
                          (if (eq? (diagnostic-code (car ds)) 'SAST-RULE-003) (+ cnt 1) cnt)))))
 
 ;; Oversized external rule pack (> 256 KiB)
-(let ((big-pack "build/test_oversize_sast_pack_1316.sast"))
+(let ((big-pack (test-build-path "build" "test_oversize_sast_pack_1316.sast")))
   (let ((p (open-output-file big-pack)))
     (let loop ((i 0))
       (if (< i 4200)
@@ -662,7 +662,7 @@
   (if (file-exists? big-pack) (delete-file big-pack)))
 
 ;; Atomic rejection: valid rule + unsafe rule in same pack commits ZERO rules
-(let ((mixed-pack "build/test_mixed_unsafe_sast_pack_1316.scm"))
+(let ((mixed-pack (test-build-path "build" "test_mixed_unsafe_sast_pack_1316.scm")))
   (let ((p (open-output-file mixed-pack)))
     (display "(sast-rule (id \"GOOD-1\") (severity note) (target-ir scheme) (head-tags (x)) (:match (x ?v)) (message \"ok\"))\n" p)
     (display "(system \"id\")\n" p)

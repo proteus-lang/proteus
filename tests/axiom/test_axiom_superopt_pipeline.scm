@@ -276,8 +276,8 @@
 (display "\n--- Group 4: File Bundle --dump-hot-lir & --apply-verified-patch Round-Trip ---\n")
 
 (axiom-reset-verified-patches!)
-(let* ((patch-path "build/test_1043_verified_patch.scm")
-       (dump-path  "build/test_1043_hot_lir.scm")
+(let* ((patch-path (test-build-path "build" "test_1043_verified_patch.scm"))
+       (dump-path  (test-build-path "build" "test_1043_hot_lir.scm"))
        (orig-body '((%mov %rax %rdi) (%add %rax %rdi) (%return)))
        (opt-body  '((%mov %rax %rdi) (%shl %rax 1) (%return)))
        (prog (list '%lir-program
@@ -377,7 +377,7 @@
     (assert-equal "5.4b reason is benchmark-insufficient-samples" 'benchmark-insufficient-samples (cadr insuf-res)))
 
   ;; 5.5 Monotonic clock measurement smoke test + file loader + CWE-22 path defense
-  (let* ((gate-path "build/test_1062_bench_gate.scm")
+  (let* ((gate-path (test-build-path "build" "test_1062_bench_gate.scm"))
          (out-p (open-output-file gate-path)))
     (write '(benchmark-gate
               (min-samples 5)

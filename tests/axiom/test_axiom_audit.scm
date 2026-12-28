@@ -152,8 +152,8 @@
   (assert-true  "4.1d lists continuous-monitoring"
                 (pair? (cadr (assq 'continuous-monitoring (cdr mb))))))
 
-(let ((valid-path "build/test_audit_valid_bundle.scm")
-      (bad-path   "build/test_audit_bad_bundle.scm"))
+(let ((valid-path (test-build-path "build" "test_audit_valid_bundle.scm"))
+      (bad-path   (test-build-path "build" "test_audit_bad_bundle.scm")))
   (let ((p1 (open-output-file valid-path)))
     (write '(equiv-bundle
               (:fn audit_e2e_ok)
