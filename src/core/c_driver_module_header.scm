@@ -734,6 +734,8 @@
   %c99-verify-expr-node
   %c99-verify-stmt-node
   verify-c99-ast
+  register-c99-typed-verifier!
+  verify-c99-typed-unit
   *c99-f64-pos-zero*
   *c99-f64-neg-zero*
   *c99-f64-pos-inf*

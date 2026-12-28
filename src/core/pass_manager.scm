@@ -2339,10 +2339,10 @@
       (lambda (forms) (loop-fusion-optimize forms)) #f 'L_core 'L_core '(pass-030-desugar) #f))
   (register-pass!
     (make-pass-descriptor 'pass-050-cp0 "CP0 Source Optimization" 'frontend 1
-      (lambda (forms) (cp0-optimize forms)) #f 'L_core 'L_core '(pass-030-desugar) #f))
+      (lambda (forms) (cp0-optimize forms)) 'cp0 'L_core 'L_core '(pass-030-desugar) #f))
   (register-pass!
     (make-pass-descriptor 'pass-060-lvn "Local Value Numbering" 'frontend 2
-      (lambda (forms) (lvn-all forms)) #f 'L_core 'L_core '(pass-030-desugar) #f))
+      (lambda (forms) (lvn-all forms)) 'lvn 'L_core 'L_core '(pass-030-desugar) #f))
   (register-pass!
     (make-pass-descriptor 'pass-070-anf "A-Normal Form Conversion" 'frontend 0
       (lambda (forms) (anf-all forms)) 'anf 'L_core 'L_anf '(pass-030-desugar) #t))
@@ -2358,16 +2358,16 @@
       (lambda (forms) (annotate-all forms)) #f 'L_anf 'L_anf '(pass-070-anf) #f))
   (register-pass!
     (make-pass-descriptor 'pass-090-rtyper "Representation Typer & Unboxing" 'frontend 2
-      (lambda (forms) (rtyper-all forms)) #f 'L_anf 'L_anf '(pass-070-anf) #f))
+      (lambda (forms) (rtyper-all forms)) 'rtyper 'L_anf 'L_anf '(pass-070-anf) #f))
   (register-pass!
     (make-pass-descriptor 'pass-100-contify "Contification" 'frontend 2
-      (lambda (forms) (contify-all forms)) #f 'L_anf 'L_anf '(pass-070-anf) #f))
+      (lambda (forms) (contify-all forms)) 'contify 'L_anf 'L_anf '(pass-070-anf) #f))
   (register-pass!
     (make-pass-descriptor 'pass-110-closure-convert "Closure Conversion" 'frontend 0
       (lambda (forms) (closure-convert forms)) 'closure 'L_anf 'L_lifted '(pass-070-anf) #t))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-120-alias-escape "TBAA and Escape Analysis" 'frontend 2
-      (lambda (forms) (alias-escape-all forms)) #f 'L_lifted 'L_lifted '(pass-110-closure-convert) #f
+      (lambda (forms) (alias-escape-all forms)) 'alias-escape 'L_lifted 'L_lifted '(pass-110-closure-convert) #f
       (list ':requires '(escape-summary tbaa-alias)
             ':preserves '(escape-summary tbaa-alias)
             ':invalidates '(variable-liveness alias-sets))))

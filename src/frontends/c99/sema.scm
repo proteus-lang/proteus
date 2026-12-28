@@ -4686,3 +4686,171 @@
                         (%c99-sema-error! "C99-SEMA-003" "Expected c-translation-unit" ast)))
          (res (%c99-analyze-ext-decls! env ext-decls init-globs init-funcs)))
     (%c99-finalize-typed-unit env (car res) (cdr res))))
+
+;;; -----------------------------------------------------------------------
+;;; 12. Post-Sema Typed AST & Layout / SysV ABI Verifier (Issue #1295)
+;;; -----------------------------------------------------------------------
+
+(define (%c99-tv-pow2? n)
+  (and (integer? n)
+       (>= n 1)
+       (let loop ((x n))
+         (cond
+           ((= x 1) #t)
+           ((= (modulo x 2) 1) #f)
+           (else (loop (quotient x 2)))))))
+
+(define (%c99-tv-valid-type? ty)
+  (cond
+    ((not ty) #f)
+    ((symbol? ty)
+     (and (not (eq? ty 'unresolved))
+          (not (eq? ty 'c-typedef-name))))
+    ((pair? ty)
+     (not (eq? (car ty) 'c-typedef-name)))
+    (else #f)))
+
+(define (%c99-tv-valid-abi-class? cls)
+  (cond
+    ((memq cls '(VOID MEMORY empty)) #t)
+    ((list? cls)
+     (and (<= (length cls) 2)
+          (let loop ((cs cls))
+            (or (null? cs)
+                (and (memq (car cs) '(INTEGER SSE NO_CLASS X87 X87UP COMPLEX_X87))
+                     (loop (cdr cs)))))))
+    (else #f)))
+
+(define (%c99-tv-check-layout-env lenv)
+  (if (not (c-layout-env? lenv))
+      #t
+      (let ((vec (car (c-layout-env-vec-box lenv)))
+            (limit (car (c-layout-env-next-id lenv))))
+        (let loop ((i 0))
+          (if (>= i limit)
+              #t
+              (let ((e (vector-ref vec i)))
+                (if (and (c-struct-layout? e) (c-struct-layout-complete? e))
+                    (let ((sz (c-struct-layout-size e))
+                          (al (c-struct-layout-align e))
+                          (kind (c-struct-layout-kind e))
+                          (fam? (c-struct-layout-has-fam? e))
+                          (fields (c-struct-layout-direct-fields e)))
+                      (cond
+                        ((or (not (integer? sz)) (< sz 0))
+                         (begin
+                           (display "C99-VERIFY-002: Invalid struct/union size\n" (current-error-port))
+                           #f))
+                        ((not (%c99-tv-pow2? al))
+                         (begin
+                           (display "C99-VERIFY-002: Non-power-of-2 struct/union alignment\n" (current-error-port))
+                           #f))
+                        ((and (> sz 0) (not (= (modulo sz al) 0)))
+                         (begin
+                           (display "C99-VERIFY-002: Struct/union size not aligned to alignment\n" (current-error-port))
+                           #f))
+                        ((not (let floop ((fs fields))
+                                (if (null? fs)
+                                    #t
+                                    (let* ((f (car fs))
+                                           (foff (if (c-field-layout? f) (c-field-layout-offset f) 0)))
+                                      (if (or (not (integer? foff))
+                                              (< foff 0)
+                                              (and (not fam?) (> sz 0) (> foff sz)))
+                                          #f
+                                          (floop (cdr fs)))))))
+                         (begin
+                           (display "C99-VERIFY-002: Struct/union field offset out of bounds\n" (current-error-port))
+                           #f))
+                        (else
+                         (let* ((ref-ty (if (eq? kind 'union)
+                                            (make-c-union-ref-type i (c-struct-layout-tag e))
+                                            (make-c-struct-ref-type i (c-struct-layout-tag e))))
+                                (cls (c99-sysv-type-abi-class lenv ref-ty)))
+                           (if (not (%c99-tv-valid-abi-class? cls))
+                               (begin
+                                 (display "C99-VERIFY-002: Invalid SysV ABI classification\n" (current-error-port))
+                                 #f)
+                               (loop (+ i 1)))))))
+                    (loop (+ i 1)))))))))
+
+(define (%c99-tv-lvalue-node? node)
+  (if (not (pair? node))
+      #f
+      (let* ((stripped (ast-strip-span (if (c-typed? node) (c-typed-inner node) node)))
+             (tag (if (pair? stripped) (car stripped) #f)))
+        (cond
+          ((memq tag '(c-var-ref c-index c-member c-arrow c-compound-lit c-str c-fn-ref)) #t)
+          ((and (eq? tag 'c-unop) (>= (length stripped) 2) (eq? (cadr stripped) 'deref)) #t)
+          (else #f)))))
+
+(define (%c99-tv-check-node node)
+  (cond
+    ((not (pair? node)) #t)
+    ((eq? (car node) 'c-typed)
+     (if (or (< (length node) 3) (not (%c99-tv-valid-type? (cadr node))))
+         (begin
+           (display "C99-VERIFY-002: c-typed node missing valid resolved type\n" (current-error-port))
+           #f)
+         (%c99-tv-check-node (caddr node))))
+    ((eq? (car node) 'c-typed-fn)
+     (if (< (length node) 6)
+         #f
+         (let ((ret-ty (caddr node))
+               (params (list-ref node 4))
+               (body (list-ref node 5)))
+           (and (%c99-tv-valid-type? ret-ty)
+                (or (not (list? params))
+                    (let ploop ((ps params))
+                      (if (null? ps)
+                          #t
+                          (let ((p (car ps)))
+                            (if (and (pair? p) (>= (length p) 2) (%c99-tv-valid-type? (cadr p)))
+                                (ploop (cdr ps))
+                                #t)))))
+                (%c99-tv-check-node body)))))
+    ((memq (car node) '(c-cast c-implicit-cast))
+     (if (or (< (length node) 3) (not (%c99-tv-valid-type? (cadr node))))
+         (begin
+           (display "C99-VERIFY-002: Cast node missing valid target type\n" (current-error-port))
+           #f)
+         (%c99-tv-check-node (caddr node))))
+    ((memq (car node) '(c-assign c-assign-op))
+     (if (or (< (length node) 4) (not (%c99-tv-lvalue-node? (caddr node))))
+         (begin
+           (display "C99-VERIFY-002: Assignment target is not a valid lvalue\n" (current-error-port))
+           #f)
+         (and (%c99-tv-check-node (caddr node))
+              (%c99-tv-check-node (cadddr node)))))
+    ((eq? (car node) 'c-typedef-name)
+     (begin
+       (display "C99-VERIFY-002: Unresolved c-typedef-name after sema\n" (current-error-port))
+       #f))
+    (else
+     (let loop ((xs (cdr node)))
+       (cond
+         ((null? xs) #t)
+         ((pair? xs)
+          (and (%c99-tv-check-node (car xs))
+               (loop (cdr xs))))
+         (else #t))))))
+
+(define (verify-c99-typed-unit typed-unit)
+  (if (not (and (pair? typed-unit)
+                (eq? (car typed-unit) 'c-typed-unit)
+                (>= (length typed-unit) 4)
+                (list? (cadr typed-unit))
+                (list? (caddr typed-unit))))
+      (begin
+        (display "C99-VERIFY-002: Malformed c-typed-unit root\n" (current-error-port))
+        #f)
+      (let ((funcs (caddr typed-unit))
+            (lenv (list-ref typed-unit 3)))
+        (and (%c99-tv-check-layout-env lenv)
+             (let floop ((fs funcs))
+               (if (null? fs)
+                   #t
+                   (and (%c99-tv-check-node (car fs))
+                        (floop (cdr fs)))))))))
+
+(register-c99-typed-verifier! verify-c99-typed-unit)

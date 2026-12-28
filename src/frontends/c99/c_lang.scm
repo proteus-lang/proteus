@@ -725,32 +725,46 @@
           (else
            (%c99-report-parse-violation "Unknown C99 statement tag" node))))))
 
+(define *c99-verify-typed-unit-hook* (cons #f '()))
+
+(define (register-c99-typed-verifier! proc)
+  (set-car! *c99-verify-typed-unit-hook* proc)
+  proc)
+
 (define (verify-c99-ast ast)
-  (if (not (ast-has-span? ast))
-      (%c99-report-parse-violation "TranslationUnit root missing <source-span>" ast))
-  (let ((raw (ast-strip-span ast)))
-    (if (not (and (pair? raw) (eq? (car raw) 'c-translation-unit)))
-        (%c99-report-parse-violation "AST root is not c-translation-unit" ast))
-    (let loop ((decls (cdr raw)))
-      (if (null? decls)
-          #t
-          (let* ((d (car decls))
-                 (di (ast-strip-span d))
-                 (tag (if (pair? di) (car di) #f)))
-            (if (not (ast-has-span? d))
-                (%c99-report-parse-violation "Top-level declaration missing <source-span>" d))
-            (case tag
-              ((c-fn-def)
-               (let ((body (if (>= (length di) 7) (list-ref di 6) (list-ref di 5))))
-                 (%c99-verify-stmt-node body)
-                 (loop (cdr decls))))
-              ((c-decl c-typedef c-top-asm)
-               (loop (cdr decls)))
-              ((c-static-assert)
-               (%c99-verify-expr-node (cadr di))
-               (loop (cdr decls)))
-              (else
-               (%c99-report-parse-violation "Invalid top-level ExternalDecl node" d))))))))
+  (if (and (pair? ast) (eq? (car ast) 'c-typed-unit))
+      (let ((hook (car *c99-verify-typed-unit-hook*)))
+        (if hook
+            (hook ast)
+            (and (>= (length ast) 4)
+                 (list? (cadr ast))
+                 (list? (caddr ast)))))
+      (begin
+        (if (not (ast-has-span? ast))
+            (%c99-report-parse-violation "TranslationUnit root missing <source-span>" ast))
+        (let ((raw (ast-strip-span ast)))
+          (if (not (and (pair? raw) (eq? (car raw) 'c-translation-unit)))
+              (%c99-report-parse-violation "AST root is not c-translation-unit" ast))
+          (let loop ((decls (cdr raw)))
+            (if (null? decls)
+                #t
+                (let* ((d (car decls))
+                       (di (ast-strip-span d))
+                       (tag (if (pair? di) (car di) #f)))
+                  (if (not (ast-has-span? d))
+                      (%c99-report-parse-violation "Top-level declaration missing <source-span>" d))
+                  (case tag
+                    ((c-fn-def)
+                     (let ((body (if (>= (length di) 7) (list-ref di 6) (list-ref di 5))))
+                       (%c99-verify-stmt-node body)
+                       (loop (cdr decls))))
+                    ((c-decl c-typedef c-top-asm)
+                     (loop (cdr decls)))
+                    ((c-static-assert)
+                     (%c99-verify-expr-node (cadr di))
+                     (loop (cdr decls)))
+                    (else
+                     (%c99-report-parse-violation "Invalid top-level ExternalDecl node" d))))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; C99 setjmp / longjmp / jmp_buf ABI Metadata (relocated from c_runtime_builtins.scm, Issue #1270)

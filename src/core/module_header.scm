@@ -1153,6 +1153,11 @@
   verify-regalloc-equivalence
   verify-safepoint-stackmaps
   verify-post-pass-invariants
+  verify-cp0-ast
+  verify-lvn-ast
+  verify-rtyper-ast
+  verify-contify-ast
+  verify-alias-escape-ast
   *peephole-trace-bridge*
   peephole-trace-enabled?
   peephole-trace-enable!

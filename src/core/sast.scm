@@ -847,30 +847,59 @@
                                (and (symbol? fn-name) (proof-fn-terminating-sealed? fn-name)))))
               (not sealed?))))))
 
-(define (%sast-c99-var-name node)
+(define (%sast-c99-unwrap node)
+  (cond
+    ((not (pair? node)) node)
+    ((and (eq? (car node) 'c-typed) (pair? (cdr node)) (pair? (cddr node)))
+     (%sast-c99-unwrap (caddr node)))
+    ((and (eq? (car node) 'c-span) (pair? (cdr node)) (pair? (cddr node)))
+     (%sast-c99-unwrap (caddr node)))
+    (else node)))
+
+(define (%sast-c99-node-type node)
   (cond
     ((not (pair? node)) #f)
-    ((and (eq? (car node) 'c-var-ref) (pair? (cdr node)) (symbol? (cadr node)))
+    ((and (eq? (car node) 'c-typed) (pair? (cdr node)))
      (cadr node))
-    ((and (eq? (car node) 'c-typed) (pair? (cdr node)) (pair? (cddr node)))
-     (%sast-c99-var-name (caddr node)))
+    ((and (eq? (car node) 'c-span) (pair? (cdr node)) (pair? (cddr node)))
+     (%sast-c99-node-type (caddr node)))
     (else #f)))
 
+(define (%sast-c99-const-int node)
+  (let ((u (%sast-c99-unwrap node)))
+    (cond
+      ((integer? u) u)
+      ((and (pair? u) (eq? (car u) 'c-const-val) (pair? (cdr u)) (integer? (cadr u)))
+       (cadr u))
+      ((and (pair? u) (eq? (car u) 'c-int) (pair? (cdr u)) (integer? (cadr u)))
+       (cadr u))
+      ((and (pair? u) (eq? (car u) 'c-unop) (pair? (cdr u)) (memq (cadr u) '(- neg)) (pair? (cddr u)))
+       (let ((inner (%sast-c99-const-int (caddr u))))
+         (if (integer? inner) (- 0 inner) #f)))
+      ((and (pair? u) (memq (car u) '(c-cast c-implicit-cast)) (pair? (cdr u)) (pair? (cddr u)))
+       (%sast-c99-const-int (caddr u)))
+      (else #f))))
+
+(define (%sast-c99-var-name node)
+  (let ((u (%sast-c99-unwrap node)))
+    (cond
+      ((not (pair? u)) #f)
+      ((and (memq (car u) '(c-var-ref c-fn-ref)) (pair? (cdr u)) (symbol? (cadr u)))
+       (cadr u))
+      (else #f))))
+
 (define (%sast-c99-str-literal? node)
-  (and (pair? node)
-       (or (eq? (car node) 'c-str)
-           (and (eq? (car node) 'c-typed)
-                (pair? (cddr node))
-                (%sast-c99-str-literal? (caddr node))))))
+  (let ((u (%sast-c99-unwrap node)))
+    (and (pair? u) (memq (car u) '(c-str c-str-val)))))
 
 (define (%sast-c99-negative-expr? node)
-  (and (pair? node)
-       (or (and (eq? (car node) 'c-unop)
-                (pair? (cdr node))
-                (eq? (cadr node) '-))
-           (and (eq? (car node) 'c-typed)
-                (pair? (cddr node))
-                (%sast-c99-negative-expr? (caddr node))))))
+  (let ((u (%sast-c99-unwrap node)))
+    (cond
+      ((not (pair? u)) #f)
+      ((and (eq? (car u) 'c-unop) (pair? (cdr u)) (memq (cadr u) '(- neg))) #t)
+      (else
+       (let ((iv (%sast-c99-const-int u)))
+         (and (integer? iv) (< iv 0)))))))
 
 (define (%sast-c99-unsigned-type? ty)
   (or (memq ty '(u8 u16 u32 u64 bool))
@@ -882,12 +911,41 @@
                (memq 'uint32_t ty)
                (memq 'uint64_t ty)))))
 
+(define (%sast-c99-int-width ty)
+  (cond
+    ((memq ty '(i8 u8 bool)) 8)
+    ((memq ty '(i16 u16)) 16)
+    ((memq ty '(i32 u32)) 32)
+    ((memq ty '(i64 u64)) 64)
+    (else #f)))
+
+(define (%sast-c99-array-length node)
+  (let ((ty (%sast-c99-node-type node)))
+    (cond
+      ((and (pair? ty) (eq? (car ty) 'c-array) (>= (length ty) 3) (integer? (caddr ty)))
+       (caddr ty))
+      ((and (pair? ty) (eq? (car ty) 'array) (>= (length ty) 3) (integer? (caddr ty)))
+       (caddr ty))
+      (else
+       (let ((u (%sast-c99-unwrap node)))
+         (if (and (pair? u) (memq (car u) '(c-implicit-cast c-cast)) (>= (length u) 3))
+             (%sast-c99-array-length (caddr u))
+             #f))))))
+
 (define (%sast-c99-fmt-arg-index sym)
   (cond
     ((memq sym '(printf)) 0)
     ((memq sym '(fprintf sprintf syslog)) 1)
     ((memq sym '(snprintf)) 2)
     (else #f)))
+
+(define (%sast-c99-size-arg-indices sym)
+  (cond
+    ((memq sym '(malloc)) '(0))
+    ((memq sym '(calloc)) '(0 1))
+    ((memq sym '(realloc snprintf)) '(1))
+    ((memq sym '(memcpy memmove memset strncpy read write)) '(2))
+    (else '())))
 
 (define (sast-audit-c99-ast ast filename)
   (let ((prev-file (car *sast-current-file*))
@@ -898,15 +956,32 @@
       (if (pair? node)
           (let ((head (car node)))
             (cond
-              ((eq? head 'c-fn-def)
+              ((eq? head 'c-typed-unit)
+               (if (>= (length node) 3)
+                   (walk (caddr node) path)))
+              ((or (eq? head 'c-fn-def) (eq? head 'c-typed-fn))
                (let ((fname (if (pair? (cdr node)) (cadr node) 'fn))
-                     (sub (cddr node)))
-                 (walk sub (append path (list (list 'c-fn-def fname))))))
+                     (sub (if (eq? head 'c-typed-fn)
+                              (if (>= (length node) 6) (list-ref node 5) '())
+                              (cddr node))))
+                 (walk sub (append path (list (list head fname))))))
               ((eq? head 'c-call)
                (let* ((fn-expr (if (pair? (cdr node)) (cadr node) #f))
-                      (args (if (pair? (cddr node)) (cddr node) '()))
+                      (raw-args (if (pair? (cddr node))
+                                    (if (and (= (length node) 3) (list? (caddr node))
+                                             (or (null? (caddr node)) (pair? (car (caddr node)))))
+                                        (caddr node)
+                                        (cddr node))
+                                    '()))
+                      (args (let strip-sp ((xs raw-args) (acc '()))
+                              (cond
+                                ((null? xs) (reverse acc))
+                                ((and (null? (cdr xs)) (source-span? (car xs)))
+                                 (reverse acc))
+                                (else (strip-sp (cdr xs) (cons (car xs) acc))))))
                       (callee (%sast-c99-var-name fn-expr))
-                      (fmt-idx (and callee (%sast-c99-fmt-arg-index callee))))
+                      (fmt-idx (and callee (%sast-c99-fmt-arg-index callee)))
+                      (sz-idxs (if callee (%sast-c99-size-arg-indices callee) '())))
                  ;; Rule 1: CWE-134 Non-literal format string
                  (if (and fmt-idx (< fmt-idx (length args)))
                      (let ((fmt-arg (list-ref args fmt-idx)))
@@ -930,14 +1005,51 @@
                         "Replace gets/strcpy/strcat/sprintf with bounds-checked fgets/snprintf."
                         (append path (list (list 'c-call callee)))
                         (list 'patch 'replace callee 'snprintf))))
+                 ;; Rule 3: CWE-20 Negative constant size/count argument
+                 (let sloop ((si sz-idxs))
+                   (if (pair? si)
+                       (let ((idx (car si)))
+                         (if (< idx (length args))
+                             (let ((cv (%sast-c99-const-int (list-ref args idx))))
+                               (if (and (integer? cv) (< cv 0))
+                                   (begin
+                                     (set-car! ok-box #f)
+                                     (sast-report-violation-with-patch!
+                                      'SAST-CWE-20 'error node
+                                      (string-append "Negative constant size/count argument passed to " (symbol->string callee))
+                                      "Validate that buffer sizes and counts are non-negative before calling memory/alloc functions."
+                                      (append path (list (list 'c-call callee 'size-arg idx)))
+                                      (list 'patch 'guard-nonneg (list-ref args idx)))))))
+                         (sloop (cdr si)))))
                  (let loop ((xs args) (idx 0))
                    (if (pair? xs)
                        (begin
                          (walk (car xs) (append path (list (list 'arg idx))))
                          (loop (cdr xs) (+ idx 1)))))))
+              ((eq? head 'c-index)
+               (if (>= (length node) 3)
+                   (let* ((base (cadr node))
+                          (idx-expr (caddr node))
+                          (alen (%sast-c99-array-length base))
+                          (ival (%sast-c99-const-int idx-expr)))
+                     (if (and (integer? alen) (integer? ival)
+                              (or (< ival 0) (>= ival alen)))
+                         (begin
+                           (set-car! ok-box #f)
+                           (sast-report-violation-with-patch!
+                            'SAST-CWE-20 'error node
+                            "Constant array index out of bounds"
+                            "Ensure array subscript is within [0, length)."
+                            (append path (list (list 'c-index ival alen)))
+                            (list 'patch 'bounds-check idx-expr alen))))
+                     (walk base path)
+                     (walk idx-expr path))))
               ((or (eq? head 'c-cast) (eq? head 'c-implicit-cast))
                (let* ((ty (if (pair? (cdr node)) (cadr node) #f))
-                      (inner (if (pair? (cddr node)) (caddr node) #f)))
+                      (inner (if (pair? (cddr node)) (caddr node) #f))
+                      (inner-u (%sast-c99-unwrap inner))
+                      (src-w (%sast-c99-int-width (%sast-c99-node-type inner)))
+                      (dst-w (%sast-c99-int-width ty)))
                  (if (and (%sast-c99-unsigned-type? ty)
                           (%sast-c99-negative-expr? inner))
                      (begin
@@ -948,11 +1060,13 @@
                         "Check signed value >= 0 before casting to unsigned/size_t."
                         (append path (list head))
                         (list 'patch 'guard-nonneg inner ty))))
-                 (if (and (memq ty '(i8 u8 i16 u16 i32 u32))
-                          (pair? inner)
-                          (eq? (car inner) 'c-binop)
-                          (pair? (cdr inner))
-                          (memq (cadr inner) '(* + <<)))
+                 (if (and (pair? inner-u)
+                          (eq? (car inner-u) 'c-binop)
+                          (pair? (cdr inner-u))
+                          (memq (cadr inner-u) '(* + <<))
+                          (memq ty '(i8 u8 i16 u16 i32 u32))
+                          (or (eq? head 'c-cast)
+                              (and src-w dst-w (> src-w dst-w))))
                      (begin
                        (set-car! ok-box #f)
                        (sast-report-violation-with-patch!
@@ -960,7 +1074,7 @@
                         "Potential integer overflow or narrowing cast on arithmetic expression"
                         "Use checked arithmetic (__builtin_add_overflow / --emit-hardened-c99)."
                         (append path (list head 'c-binop))
-                        (list 'patch 'wrap-checked-arith inner ty))))
+                        (list 'patch 'wrap-checked-arith inner-u ty))))
                  (walk inner (append path (list head)))))
               (else
                (let loop ((xs node) (idx 0))
