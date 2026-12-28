@@ -1036,7 +1036,11 @@
                   (if uop
                       (begin
                         (proof-record-scheme-bce!)
-                        (rtyper-expr-scoped (cons uop (cdr inner)) raw-env unboxed-fns))
+                        (let ((tok (proof-mint-bce-site-token! uop))
+                              (lowered (rtyper-expr-scoped (cons uop (cdr inner)) raw-env unboxed-fns)))
+                          (if (integer? tok)
+                              (list 'begin (list '%pco-bce-site tok) lowered)
+                              lowered)))
                       (rtyper-expr-scoped inner raw-env unboxed-fns))))))
          ((eq? op 'if)
           (let* ((test (cadr expr))

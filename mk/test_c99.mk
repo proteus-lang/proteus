@@ -131,6 +131,11 @@ test_c99_e2e: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON
 	@$(RUN_SCHEME) build/test_c99_e2e_runner.scm
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_e2e_hello.sh
 
+test_c99_pco_e2e: bin/proteus-cc tests/c99/test_c99_pco_e2e.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_c99_pco_e2e.sh
+	@bash tests/c99/test_c99_pco_e2e.sh
+
 test_c99_dwarf_debug: bin/proteus-cc tests/c99/test_c99_dwarf_debug.sh
 	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_c99_dwarf_debug.sh
 

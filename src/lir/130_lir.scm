@@ -228,6 +228,7 @@
                   (if uop
                       (begin
                         (proof-record-scheme-bce!)
+                        (emit-lir! (proof-make-seal '(:bounds-checked) '(%bounds-check %ret %tmp0 0)))
                         (lir-compile-expr (cons uop (cdr inner)) si env tail?))
                       (lir-compile-expr inner si env tail?))))))
          ((memq op '(vector-ref/checked vector-set!/checked string-ref/checked bytevector-u8-ref/checked))

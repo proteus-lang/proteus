@@ -1420,6 +1420,7 @@
   %sema-prune-unused-static-inlines
   %c99-finalize-typed-unit
   c99-analyze-program
+  c99-sema-fn-restrict-params
   %c99-sema-copy-proper-list
   c99-sema-pch-state->sexpr
   c99-analyze-header-for-pch

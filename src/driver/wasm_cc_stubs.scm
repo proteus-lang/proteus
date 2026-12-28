@@ -8,6 +8,10 @@
 (define (register-case-a-lir-vm-runner! runner-proc) #f)
 (define (lir-to-mir-ssa ir) ir)
 (define (proof-mint-c99-bce-seal!) #f)
+(define (proof-make-seal attrs expr) expr)
+(define (proof-reset-fn-disjoint-bases!) #f)
+(define (proof-record-fn-disjoint-bases! fn-name pairs) #f)
+(define (proof-fn-has-disjoint-bases? fn-name) #f)
 
 ;; Excluded pass_manager hook cells populated by c99_lower_{mir,abi,inline_asm}.scm
 (define *c99-lower-mir-hook* (cons (lambda (ir) ir) '()))

@@ -23,7 +23,7 @@
       raise %raise
       %set-heap-ptr! %ptr-tag %ptr-untag
       %to-raw %to-fixnum
-      %box-fixnum %unbox-fixnum
+      %box-fixnum %unbox-fixnum %pco-bce-site
       %box-flonum %unbox-flonum %sitofp %fptosi
       %udiv %urem %setb %setbe %seta %setae)
      #t)

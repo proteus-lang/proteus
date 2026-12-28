@@ -16,6 +16,11 @@
 (define (proof-report-forged-seal! expr) #f)
 (define (proof-seal-has-attr? expr attr) #f)
 (define (proof-record-scheme-bce!) #f)
+(define (proof-mint-bce-site-token! tag-sym) #f)
+(define (proof-valid-bce-site-token? tok) #f)
+(define (proof-reset-fn-disjoint-bases!) #f)
+(define (proof-record-fn-disjoint-bases! fn-name pairs) #f)
+(define (proof-fn-has-disjoint-bases? fn-name) #f)
 (define (frontend-dirty-mask) #f)
 
 ;; CTFE environment & nanopass verifier hooks (excluded eval_in_language / verifier)

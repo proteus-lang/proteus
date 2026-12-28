@@ -49,6 +49,10 @@
        (emit-lir! (list '%mov '%ret (repr-encode-void)))))))
 
 (define (lir-compile-unary op arg si env)
+  (if (eq? op '%pco-bce-site)
+      (if (and (integer? arg) (proof-valid-bce-site-token? arg))
+          (emit-lir! (proof-make-seal '(:bounds-checked) '(%bounds-check %ret %tmp0 0)))
+          (proof-report-forged-seal! (list op arg)))
   (if (and (eq? op '%unbox-fixnum) (integer? arg))
       (emit-lir! (list '%mov '%ret arg))
       (if (and (eq? op '%unbox-fixnum) (symbol? arg) (memq arg (get-raw-vars env)))
@@ -384,7 +388,7 @@
        (emit-lir! '(%add %arg3 13))
        (emit-lir! '(%add %ret 8))
        (emit-lir! '(%add %hp %ret))
-       (emit-lir! '(%mov %ret %arg3)))))))))
+       (emit-lir! '(%mov %ret %arg3))))))))))
 
 (define (lir-compile-operand-for-op op e si env)
   (if (and (integer? e) (memq op '(%raw-add %raw-sub %raw-mul %raw-cmp)))

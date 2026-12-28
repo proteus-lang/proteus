@@ -531,7 +531,78 @@
     (assert-true "7.5 *proof-error-count* incremented for every fail-closed rejection"
                  (>= (proof-error-count) 8))))
 
+(display "\n--- Group 8: Issue #1311 PCO Auto-Seal Registries, Mangled Lookup & Flat-LIR PCO ---\n")
+
 (reset-proof-state!)
+(proof-reset-fn-disjoint-bases!)
+(axiom-reset-lir-contracts!)
+
+;; 8.1 Mangled LIR function lookup for define/total :terminating
+(proof-record-verified-fn! 'spin-total '(:terminating) 'n)
+(assert-true "8.1a unmangled spin-total is terminating-sealed"
+             (proof-fn-terminating-sealed? 'spin-total))
+(assert-true "8.1b mangled proteus_fn_spin_total is terminating-sealed"
+             (proof-fn-terminating-sealed? (mangle-fn-label 'spin-total)))
+
+;; 8.2 Authenticated %pco-bce-site token & forged token rejection (PROOF-CWE-807)
+(let ((tok (proof-mint-bce-site-token! 'vector-ref)))
+  (assert-true "8.2a minted BCE site token is valid"
+               (proof-valid-bce-site-token? tok))
+  (assert-false "8.2b forged integer token rejected"
+                (proof-valid-bce-site-token? (+ tok 999)))
+  (assert-false "8.2c raw (%pco-bce-site 999) rejected by proof-scan-for-forged-seal!"
+                (proof-scan-for-forged-seal! (list '(%pco-bce-site 999)))))
+
+;; 8.3 Disjoint base registry + entry-prologue single-def copy closure + reset
+(proof-record-fn-disjoint-bases! 'copy_fn (list (cons '%arg0 '%arg1)))
+(assert-true "8.3a proof-fn-has-disjoint-bases? sees recorded pair"
+             (proof-fn-has-disjoint-bases? 'copy_fn))
+(let* ((copy-body '((%mov %tmp2 %arg0)
+                    (%mov %hp %arg1)
+                    (%load-typed i32 %ret %hp 0)
+                    (%store-typed i32 %tmp2 0 %ret)
+                    (%return)))
+       (dp (pco-fn-disjoint-base-pairs 'copy_fn copy-body)))
+  (assert-true "8.3b prologue copy closure derives (%tmp2 . %hp) from (%arg0 . %arg1)"
+               (pco-bases-non-overlapping? '%tmp2 '%hp dp)))
+(proof-reset-fn-disjoint-bases!)
+(assert-false "8.3c proof-reset-fn-disjoint-bases! clears registry"
+              (proof-fn-has-disjoint-bases? 'copy_fn))
+
+;; 8.4 mir-pco-optimize on flat LIR body (pco-bce + pco-fuel on %safepoint-poll + pco-meets)
+(reset-proof-state!)
+(let* ((bc-inst (proof-make-seal '(:bounds-checked) '(%bounds-check %ret %tmp0 0)))
+       (flat-prog (list '%lir-program
+                        (list '%lir-functions
+                              (list '%lir-function
+                                    (mangle-fn-label 'spin-total)
+                                    '(params (n acc))
+                                    '(frame-size 16)
+                                    (list 'body
+                                          bc-inst
+                                          '(%label .L_spin_hdr)
+                                          '(%safepoint-poll)
+                                          '(%sub %arg0 1)
+                                          '(%cmp %arg0 0)
+                                          '(%jump-cond jg .L_spin_hdr)
+                                          '(%return))))
+                        '(%lir-main (frame-size 16) (body (%return))))))
+  (proof-record-verified-fn! 'spin-total '(:terminating) 'n)
+  (let* ((opt (mir-pco-optimize flat-prog))
+         (fns (assq '%lir-functions (cdr opt)))
+         (fn-body (cdr (assq 'body (cddr (cadr fns)))))
+         (stats (proof-stats-summary)))
+    (assert-false "8.4a flat-LIR %bounds-check eliminated"
+                  (assq '%bounds-check fn-body))
+    (assert-false "8.4b flat-LIR leaf-loop %safepoint-poll eliminated"
+                  (assq '%safepoint-poll fn-body))
+    (assert-true "8.4c pco-bce incremented on flat LIR"
+                 (>= (cdr (assq 'pco-bce stats)) 1))
+    (assert-true "8.4d pco-fuel incremented on flat LIR %safepoint-poll"
+                 (>= (cdr (assq 'pco-fuel stats)) 1))))
+
+(reset-proof-state!)
+(proof-reset-fn-disjoint-bases!)
 (axiom-reset-lir-contracts!)
 
 (test-end)

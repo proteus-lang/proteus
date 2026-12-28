@@ -152,12 +152,79 @@
    "Untrusted or forged %proof-seal / proof attribute detected in input AST (CWE-807)."
    "Remove raw %proof-seal or manual :terminating/:bounds-checked attributes; use define/total or define-theorem."))
 
+(define *proof-bce-site-counter* (cons 0 '()))
+(define *proof-bce-site-table* (cons '() '()))
+(define *proof-fn-disjoint-table* (cons '() '()))
+
+(define (proof-mint-bce-site-token! tag-sym)
+  (let ((tok (+ (car *proof-bce-site-counter*) 1)))
+    (set-car! *proof-bce-site-counter* tok)
+    (set-car! *proof-bce-site-table*
+              (cons (list tok *proof-seal-cap* tag-sym)
+                    (car *proof-bce-site-table*)))
+    tok))
+
+(define (proof-valid-bce-site-token? tok)
+  (and (integer? tok)
+       (let ((hit (assv tok (car *proof-bce-site-table*))))
+         (and hit
+              (pair? (cdr hit))
+              (eq? (cadr hit) *proof-seal-cap*)
+              #t))))
+
+(define (proof-reset-fn-disjoint-bases!)
+  (set-car! *proof-fn-disjoint-table* '()))
+
+(define (proof-record-fn-disjoint-bases! fn-name pairs)
+  (if (and (symbol? fn-name) (pair? pairs))
+      (let ((valid-pairs
+             (let loop ((xs pairs) (acc '()))
+               (if (null? xs)
+                   (reverse acc)
+                   (let ((p (car xs)))
+                     (if (and (pair? p)
+                              (symbol? (car p))
+                              (symbol? (cdr p))
+                              (not (eq? (car p) (cdr p))))
+                         (loop (cdr xs) (cons p acc))
+                         (loop (cdr xs) acc)))))))
+        (if (pair? valid-pairs)
+            (let ((filtered
+                   (let flt ((xs (car *proof-fn-disjoint-table*)) (acc '()))
+                     (cond
+                       ((null? xs) (reverse acc))
+                       ((eq? (caar xs) fn-name) (flt (cdr xs) acc))
+                       (else (flt (cdr xs) (cons (car xs) acc)))))))
+              (set-car! *proof-fn-disjoint-table*
+                        (cons (list fn-name *proof-seal-cap* valid-pairs)
+                              filtered))
+              #t)
+            #f))
+      #f))
+
+(define (proof-fn-has-disjoint-bases? fn-name)
+  (if (symbol? fn-name)
+      (let ((hit (assq fn-name (car *proof-fn-disjoint-table*))))
+        (and hit
+             (pair? (cdr hit))
+             (eq? (cadr hit) *proof-seal-cap*)
+             (pair? (cddr hit))
+             (pair? (caddr hit))
+             #t))
+      #f))
+
 (define (proof-record-verified-fn! fn-name attrs measure)
   (if (symbol? fn-name)
       (let* ((idx (modulo (symbol->hash-idx fn-name) 256))
              (entry (list fn-name *proof-seal-cap* attrs measure)))
         (vector-set! *proof-verified-table* idx
                      (cons entry (vector-ref *proof-verified-table* idx)))
+        (let ((mangled (mangle-fn-label fn-name)))
+          (if (and (symbol? mangled) (not (eq? mangled fn-name)))
+              (let* ((midx (modulo (symbol->hash-idx mangled) 256))
+                     (mentry (list mangled *proof-seal-cap* attrs measure)))
+                (vector-set! *proof-verified-table* midx
+                             (cons mentry (vector-ref *proof-verified-table* midx))))))
         entry)
       #f))
 
@@ -192,7 +259,7 @@
   (let ((stripped (ast-strip-span item)))
     (cond
       ((symbol? stripped)
-       (memq stripped '(%proof-seal :terminating :bounds-checked terminating bounds-checked)))
+       (memq stripped '(%proof-seal %pco-bce-site :terminating :bounds-checked terminating bounds-checked)))
       ((pair? stripped)
        (or (proof-forged-declare-item? (car stripped))
            (proof-forged-declare-item? (cdr stripped))))
@@ -232,6 +299,14 @@
                          (set-car! ok-box #f)
                          (proof-report-forged-seal! plain))
                        (walk (proof-seal-inner plain)))))
+                ((eq? head '%pco-bce-site)
+                 (let ((plain (ast-strip-span-all node)))
+                   (if (not (and (pair? (cdr plain))
+                                 (integer? (cadr plain))
+                                 (proof-valid-bce-site-token? (cadr plain))))
+                       (begin
+                         (set-car! ok-box #f)
+                         (proof-report-forged-seal! plain)))))
                 ((eq? head 'declare)
                  (if (proof-forged-declare-item? (cdr node))
                      (begin
@@ -1369,6 +1444,102 @@
   '(:bounds-checked :terminating :meets-verified non-overlapping?
     :non-overlapping :equiv-verified :total-equiv))
 
+(define *pco-callee-saved-regs*
+  '(%tmp2 %hp %fp %env %hlim %tmp3 %rbx %r12 %r13 %r14 %r15))
+
+(define (%pco-inst-has-call? body)
+  (let loop ((xs body))
+    (if (not (pair? xs))
+        #f
+        (let ((inst (car xs)))
+          (or (and (pair? inst)
+                   (memq (car inst) '(%call %direct-call %c-call %call-closure %call-foreign %call-indirect %tailcall %syscall)))
+              (loop (cdr xs)))))))
+
+(define (%pco-count-reg-defs body target)
+  (let loop ((xs body) (cnt 0))
+    (if (not (pair? xs))
+        cnt
+        (let ((inst (car xs)))
+          (cond
+            ((not (pair? inst)) (loop (cdr xs) cnt))
+            ((eq? (car inst) '%block)
+             (loop (cdr xs) (+ cnt (%pco-count-reg-defs (cdddr inst) target))))
+            ((and (memq (car inst) '(%mov %mov64 %movq %lea %load %load-byte-zx %add %sub %raw-add %raw-sub %imul %bit-and %bit-or %bit-xor %shl %shr %sar %sext %zext))
+                  (>= (length inst) 3)
+                  (eq? (cadr inst) target))
+             (loop (cdr xs) (+ cnt 1)))
+            ((and (eq? (car inst) '%load-typed) (>= (length inst) 4) (eq? (caddr inst) target))
+             (loop (cdr xs) (+ cnt 1)))
+            (else (loop (cdr xs) cnt)))))))
+
+(define (%pco-expand-prologue-disjoint-pairs body base-pairs)
+  (if (or (null? base-pairs) (null? body))
+      base-pairs
+      (let* ((has-call? (%pco-inst-has-call? body))
+             (flat-entry (if (and (pair? (car body)) (eq? (caar body) '%block))
+                             (cdddar body)
+                             body))
+             (copies
+              (let scan ((xs flat-entry) (acc '()))
+                (if (not (pair? xs))
+                    (reverse acc)
+                    (let ((inst (car xs)))
+                      (cond
+                        ((not (pair? inst)) (scan (cdr xs) acc))
+                        ((eq? (car inst) '%loc) (scan (cdr xs) acc))
+                        ((memq (car inst) '(%label %jump %direct-jump %jump-cond %jump-if-zero %jump-if-false %switch %return %call %direct-call %c-call %call-closure %call-foreign %call-indirect %tailcall %syscall))
+                         (reverse acc))
+                        ((and (eq? (car inst) '%mov)
+                              (= (length inst) 3)
+                              (symbol? (cadr inst))
+                              (symbol? (caddr inst))
+                              (not (eq? (cadr inst) (caddr inst)))
+                              (or (not has-call?)
+                                  (memq (cadr inst) *pco-callee-saved-regs*))
+                              (= (%pco-count-reg-defs body (cadr inst)) 1))
+                         (scan (cdr xs) (cons (cons (cadr inst) (caddr inst)) acc)))
+                        (else (scan (cdr xs) acc))))))))
+        (if (null? copies)
+            base-pairs
+            (let* ((add-pair!
+                    (lambda (a b box)
+                      (if (and (symbol? a) (symbol? b) (not (eq? a b)))
+                          (let ((cur (car box)))
+                            (if (not (let dup ((ps cur))
+                                       (and (pair? ps)
+                                            (or (and (eq? (caar ps) a) (eq? (cdar ps) b))
+                                                (and (eq? (caar ps) b) (eq? (cdar ps) a))
+                                                (dup (cdr ps))))))
+                                (set-car! box (cons (cons a b) cur)))))))
+                   (box (cons base-pairs '())))
+              ;; Close under entry-prologue single-def copies (including dst1/dst2 pairs)
+              (for-each
+               (lambda (bp)
+                 (let* ((a (car bp))
+                        (b (cdr bp))
+                        (a-aliases (let aloop ((cs copies) (acc (list a)))
+                                     (if (null? cs)
+                                         acc
+                                         (if (memq (cdar cs) acc)
+                                             (aloop (cdr cs) (cons (caar cs) acc))
+                                             (aloop (cdr cs) acc)))))
+                        (b-aliases (let bloop ((cs copies) (acc (list b)))
+                                     (if (null? cs)
+                                         acc
+                                         (if (memq (cdar cs) acc)
+                                             (bloop (cdr cs) (cons (caar cs) acc))
+                                             (bloop (cdr cs) acc))))))
+                   (for-each
+                    (lambda (aa)
+                      (for-each
+                       (lambda (bb)
+                         (add-pair! aa bb box))
+                       b-aliases))
+                    a-aliases)))
+               base-pairs)
+              (car box))))))
+
 (define (pco-form-has-any-marker? form)
   (let walk ((node form))
     (cond
@@ -1495,7 +1666,23 @@
                                   (not (eq? (cadr fact) (caddr fact))))
                              (set-car! pairs-box (cons (cons (cadr fact) (caddr fact)) (car pairs-box)))))
                        (axiom-contract->unary-facts c))))))))
-    (car pairs-box)))
+    ;; 3. From *proof-seal-cap*-authenticated per-function disjoint base registry (Issue #1311)
+    (if (symbol? fn-name)
+        (let ((hit (assq fn-name (car *proof-fn-disjoint-table*))))
+          (if (and hit
+                   (pair? (cdr hit))
+                   (eq? (cadr hit) *proof-seal-cap*)
+                   (pair? (cddr hit))
+                   (list? (caddr hit)))
+              (for-each
+               (lambda (p)
+                 (if (and (pair? p)
+                          (symbol? (car p))
+                          (symbol? (cdr p))
+                          (not (eq? (car p) (cdr p))))
+                     (set-car! pairs-box (cons p (car pairs-box)))))
+               (caddr hit)))))
+    (%pco-expand-prologue-disjoint-pairs body (car pairs-box))))
 
 (define (pco-bases-non-overlapping? b1 b2 disjoint-pairs)
   (and (symbol? b1)

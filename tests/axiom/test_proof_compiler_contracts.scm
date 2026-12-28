@@ -33,6 +33,13 @@
       0
       (+ 1 (list-len-total (cdr xs)))))
 
+(define/total (spin-total n acc) :measure n
+  (if (<= n 0)
+      acc
+      (begin
+        (%safepoint-poll!)
+        (spin-total (- n 1) (+ acc 1)))))
+
 (define-theorem thm_sum_add_zero
   (forall (x) (= (add-zero x) x))
   :proof ((unfold add-zero) simp-arithmetic))
@@ -60,11 +67,13 @@
        (csum (str-sum-bytes "ABC" 0 0))
        (llen (list-len-total '(10 20 30 40)))
        (tot (sum-total 10 0))
+       (spin (spin-total 10 0))
        (oob (unproved-oob-ref v 9)))
   (if (and (= vsum 15)
            (= csum 198)
            (= llen 4)
            (= tot 55)
+           (= spin 10)
            (eq? oob 'bounds-error))
       (begin
         (display "PROOF_CONTRACTS_OK")

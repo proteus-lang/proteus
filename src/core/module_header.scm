@@ -1052,6 +1052,11 @@
   proof-record-verified-fn!
   proof-fn-terminating-sealed?
   proof-mint-c99-bce-seal!
+  proof-mint-bce-site-token!
+  proof-valid-bce-site-token?
+  proof-reset-fn-disjoint-bases!
+  proof-record-fn-disjoint-bases!
+  proof-fn-has-disjoint-bases?
   proof-record-scheme-bce!
   proof-record-fuel-elided!
   *pco-forged-raw-attrs*
@@ -1067,6 +1072,7 @@
   pco-fn-has-verified-meets?
   pco-fn-has-verified-bounds-checked?
   pco-fn-verified-borrows
+  axiom-reset-lir-contracts!
   axiom-lookup-lir-contract
   axiom-check-lir-meets
   axiom-contract->unary-facts

@@ -278,8 +278,12 @@
               #f
               (let* ((ub-op (if one-past-end? '<= '<))
                      (goal (list 'and (list '<= 0 idx-sexpr) (list ub-op idx-sexpr arr-len))))
-                (and (eq? (proof-dl-entails? hyps goal) #t)
-                     (eq? (proof-mint-c99-bce-seal!) *proof-seal-cap*))))))))
+                (if (and (eq? (proof-dl-entails? hyps goal) #t)
+                         (eq? (proof-mint-c99-bce-seal!) *proof-seal-cap*))
+                    (begin
+                      (%c99-lower-emit! ctx (proof-make-seal '(:bounds-checked) '(%bounds-check %ret %tmp0 0)))
+                      #t)
+                    #f)))))))
 
 (define-record-type <c99-lower-ctx>
   (%make-lower-ctx vars strings data-entries str-cnt lbl-cnt insts next-si min-si

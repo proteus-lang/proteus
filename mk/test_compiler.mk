@@ -1010,7 +1010,14 @@ proof_check: $(COMPILER_DEP) build/proteus_stdlib.o tests/axiom/test_proof_compi
 	$(call LINT_SEXPR_CHECK,tests/axiom/test_proof_compiler_contracts.scm)
 	@echo "(!gc none) (!allow-extern #t) (!verify-proofs) (!proof-stats)" > "build/tests/$@/proof_contracts_input.scm"
 	@cat lib/core/stdlib_macros.scm tests/axiom/test_proof_compiler_contracts.scm >> "build/tests/$@/proof_contracts_input.scm"
-	$(PROTEUS_COMPILER) "build/tests/$@/proof_contracts_input.scm" > "build/tests/$@/proof_contracts.s"
+	$(PROTEUS_COMPILER) "build/tests/$@/proof_contracts_input.scm" > "build/tests/$@/proof_contracts.s" 2> "build/tests/$@/proof_stats.log"
+	@cat "build/tests/$@/proof_stats.log" >&2
+	@if ! grep -qE "pco-bce=[1-9][0-9]*" "build/tests/$@/proof_stats.log"; then \
+		echo "ERROR: Expected non-zero pco-bce in [proof-stats] (Issue #1311)!" && exit 1; \
+	fi
+	@if ! grep -qE "pco-fuel=[1-9][0-9]*" "build/tests/$@/proof_stats.log"; then \
+		echo "ERROR: Expected non-zero pco-fuel in [proof-stats] (Issue #1311)!" && exit 1; \
+	fi
 	@if grep -qE "thm_sum_add_zero|thm_abs_nonneg|thm_list_append_len|thm_arith_id" "build/tests/$@/proof_contracts.s"; then \
 		echo "ERROR: Erased define-theorem symbols leaked into assembly output!" && exit 1; \
 	fi

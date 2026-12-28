@@ -21,7 +21,7 @@
                           force-includes iquote-dirs dep-mode dep-file
                           dep-target dep-phony? shared? pthread? gnu-ext?
                           c-std version-query pedantic-errors?
-                          debug-info? debug-prefix-maps)
+                          debug-info? debug-prefix-maps proof-stats?)
   c-driver-options?
   (mode                c-drv-mode                c-drv-mode-set!)
   (target              c-drv-target              c-drv-target-set!)
@@ -59,13 +59,14 @@
   (version-query       c-drv-version-query       c-drv-version-query-set!)
   (pedantic-errors?    c-drv-pedantic-errors?    c-drv-pedantic-errors-set!)
   (debug-info?         c-drv-debug-info?         c-drv-debug-info-set!)
-  (debug-prefix-maps   c-drv-debug-prefix-maps   c-drv-debug-prefix-maps-set!))
+  (debug-prefix-maps   c-drv-debug-prefix-maps   c-drv-debug-prefix-maps-set!)
+  (proof-stats?        c-drv-proof-stats?        c-drv-proof-stats-set!))
 
 (define (make-default-c-driver-options)
   (%make-c-driver-options 'link 'x86_64 0 #f '() '() '() '() '() '() '() '() #f #f #f
                           'host #f #f #f "_start" '() #f #f
                           '() '() #f #f #f #f #f #f #t 'gnu99 #f #f
-                          #f '()))
+                          #f '() #f))
 
 (define (%c-drv-error! code msg fname)
   (let* ((sp (make-source-span fname 1 1 1 1 #f (next-source-span-id!)))
@@ -491,6 +492,10 @@
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--sanitize-bounds")
                (c-drv-sanitize-bounds-set! opts #t)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--proof-stats")
+               (c-drv-proof-stats-set! opts #t)
+               (enable-proof-stats!)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--verify-ir")
                (let* ((val (req-val "--verify-ir" rest))
@@ -1226,20 +1231,23 @@
                    (%c-drv-write-text-file! auto-d text)))))))))
 
 (define (%c-drv-optimize-lir lir opts)
-  (let ((lvl (c-drv-opt-level opts))
-        (disabled (pipeline-disabled-passes)))
+  (let* ((lvl (c-drv-opt-level opts))
+         (disabled (pipeline-disabled-passes))
+         (lir-pco (if (pco-form-has-any-marker? lir)
+                      (lir-pco-optimize lir)
+                      lir)))
     (lir-set-c99-mode! #t)
     (let ((res (cond
-                 ((<= lvl 0) (lir-finalize-frame-ir lir #f))
+                 ((<= lvl 0) (lir-finalize-frame-ir lir-pco #f))
                  ((= lvl 1)
                   (if (or (memq 'pass-133-lir-peephole disabled)
                           (memq 'lir-peephole disabled))
-                      lir
-                      (let ((out (optimize-peephole-fixpoint lir)))
+                      lir-pco
+                      (let ((out (optimize-peephole-fixpoint lir-pco)))
                         (if (post-pass-checkers-enabled?)
-                            (post-pass-checkers-verify-step! 'pass-133-lir-peephole lir out))
+                            (post-pass-checkers-verify-step! 'pass-133-lir-peephole lir-pco out))
                         out)))
-                 (else (run-c99-o2-fixpoint-pipeline lir)))))
+                 (else (run-c99-o2-fixpoint-pipeline lir-pco)))))
       (lir-set-c99-mode! #f)
       (if (car *c99-driver-dump-hot-lir-file*)
           (if (not (proof-dump-hot-lir-file res
@@ -1513,6 +1521,8 @@
                 (c99-set-posix-compat! prev-posix)
                 (raise ex)))
       (c99-reset-tu-determinism-counters! (not pch-snap))
+      (proof-reset-fn-disjoint-bases!)
+      (axiom-reset-lir-contracts!)
       (let* ((parse-res (%c99-fe-parse-phase src-file opts pch-snap display-file profile?))
              (t1 (cadr parse-res))
              (t2 (caddr parse-res))
@@ -2818,6 +2828,8 @@
                   (let* ((display-file (if (string=? src "-") "<stdin>" src))
                          (pch-snap (%c-drv-load-pch-for-opts opts)))
                     (c99-reset-tu-determinism-counters! (not pch-snap))
+      (proof-reset-fn-disjoint-bases!)
+      (axiom-reset-lir-contracts!)
                     (let* ((parse-res (%c99-fe-parse-phase src opts pch-snap display-file #f))
                            (alist (if pch-snap (cdr pch-snap) #f))
                            (typed (if alist
@@ -3100,5 +3112,7 @@
                      (newline (current-error-port))
                      1))
               (c-driver-main argv))))
+    (if (proof-stats-enabled?)
+        (print-proof-stats-report))
     (finalize-diagnostics!)
     rc))
