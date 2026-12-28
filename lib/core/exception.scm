@@ -101,6 +101,10 @@
 ;; ---------------------------------------------------------------------
 (define *r7rs-handler-stack* (cons '() '()))
 (define *r7rs-guard-escape-tag* (cons 'guard-escape '()))
+(define *vm-exit-escape-tag* (cons '%vm-exit-escape '()))
+
+(define (%vm-exit-escape? obj)
+  (and (pair? obj) (eq? (car obj) *vm-exit-escape-tag*)))
 
 (define (%get-exception-handlers)
   (car *r7rs-handler-stack*))
@@ -112,10 +116,11 @@
   (let* ((saved (car *r7rs-handler-stack*))
          (wrapped-handler
           (lambda (exn)
-            (if (and (pair? exn)
-                     (or (eq? (car exn) *r7rs-guard-escape-tag*)
-                         (eq? (car exn) '%wasm-cc-escape)
-                         (eq? (car exn) '%vm-cont-invoke)))
+            (if (or (%vm-exit-escape? exn)
+                    (and (pair? exn)
+                         (or (eq? (car exn) *r7rs-guard-escape-tag*)
+                             (eq? (car exn) '%wasm-cc-escape)
+                             (eq? (car exn) '%vm-cont-invoke))))
                 (raise exn)
                 (begin
                   (set-car! *r7rs-handler-stack* saved)
@@ -139,21 +144,27 @@
          (h-box (cons #f '()))
          (guard-h
           (lambda (exn)
-            (set-car! *r7rs-handler-stack* saved)
-            (set-car! handled-box #t)
-            (let ((res (matcher exn (lambda () miss-tag))))
-              (if (eq? res miss-tag)
-                  (begin
-                    (set-car! handled-box #f)
-                    (let ((rv (raise-continuable exn)))
-                      (set-car! *r7rs-handler-stack* (cons (car h-box) saved))
-                      rv))
-                  (raise (cons *r7rs-guard-escape-tag* (cons esc-tag res))))))))
+            (if (%vm-exit-escape? exn)
+                (begin
+                  (set-car! *r7rs-handler-stack* saved)
+                  (raise exn))
+                (begin
+                  (set-car! *r7rs-handler-stack* saved)
+                  (set-car! handled-box #t)
+                  (let ((res (matcher exn (lambda () miss-tag))))
+                    (if (eq? res miss-tag)
+                        (begin
+                          (set-car! handled-box #f)
+                          (let ((rv (raise-continuable exn)))
+                            (set-car! *r7rs-handler-stack* (cons (car h-box) saved))
+                            rv))
+                        (raise (cons *r7rs-guard-escape-tag* (cons esc-tag res))))))))))
     (set-car! h-box guard-h)
     (guard (caught
-            ((and (pair? caught)
-                  (or (eq? (car caught) '%wasm-cc-escape)
-                      (eq? (car caught) '%vm-cont-invoke)))
+            ((or (%vm-exit-escape? caught)
+                 (and (pair? caught)
+                      (or (eq? (car caught) '%wasm-cc-escape)
+                          (eq? (car caught) '%vm-cont-invoke))))
              (set-car! *r7rs-handler-stack* saved)
              (raise caught))
             ((and (pair? caught) (eq? (car caught) *r7rs-guard-escape-tag*))

@@ -442,11 +442,14 @@
 (define (%net-wasm-eval-forms forms glob-env fuel)
   (let ((flat (%vm-flatten-top-begins forms)))
     (%vm-install-eval-hooks! glob-env fuel #f)
+    (%vm-install-wasm-exit-hook! glob-env fuel)
     (let ((vals
            (guard (ex (else
+                       (%vm-clear-wasm-exit-hook!)
                        (%vm-clear-eval-hooks!)
                        (raise ex)))
              (%net-wasm-eval-body flat glob-env fuel))))
+      (%vm-clear-wasm-exit-hook!)
       (%vm-clear-eval-hooks!)
       vals)))
 
@@ -461,7 +464,13 @@
          (src (vector-ref hdr 3))
          (sep (integer->char 31)))
     (command-line (list "proteus-net" port max-conns))
-    (guard (ex (else
+    (guard (ex ((%vm-exit-escape? ex)
+                (flush-output-port)
+                (write-char sep)
+                (write (cdr ex))
+                (flush-output-port)
+                0)
+               (else
                 (flush-output-port)
                 (write-char sep)
                 (display "Error: ")

@@ -325,9 +325,13 @@ console.log("  [PASS] Group 10: pure-computation libs (json, regex, charset, tex
   assert.equal(rApplyErr.rc, 0, `apply error guard failed: ${rApplyErr.out}`);
   assert.equal(rApplyErr.out, "\x1f(ok1 ok2)");
 
-  // 11f. Fuel-bounded bignum doubling (single-float-epsilon) exits cleanly in < 3s
+  // 11f. #1304 IEEE-754 binary64 flonum epsilon convergence + CWE-400 exact bignum fuel guard
+  const rEps = await runVm('(do ((eps 1.0 (* eps 2.0))) ((= eps (+ eps 1.0)) eps))');
+  assert.equal(rEps.rc, 0, `expected binary64 epsilon convergence rc=0, got ${rEps.rc} out=${rEps.out}`);
+  assert.equal(rEps.out, "\x1f9007199254740992.0");
+
   const t0 = Date.now();
-  const rBnFuel = await runVm('#!fuel=400000\n(do ((eps 1.0 (* eps 2.0))) ((= eps (+ eps 1.0)) eps))');
+  const rBnFuel = await runVm('#!fuel=400000\n(do ((n 1 (* n 2))) (#f n))');
   const elapsed = Date.now() - t0;
   assert.equal(rBnFuel.rc, -1, `expected fuel error rc=-1, got ${rBnFuel.rc} out=${rBnFuel.out}`);
   assert.ok(rBnFuel.out.includes("fuel limit exceeded"), `unexpected bignum fuel output: ${rBnFuel.out}`);
@@ -447,6 +451,77 @@ console.log("  [PASS] Group 11: #1245 VM call/cc (6 scenarios + macro dynamic-wi
 }
 console.log("  [PASS] Group 12: #1255 (scheme base)/rename/r5rs/lib call/cc, user sample verbatim, cross-chunk re-entry, CWE-400 fuel bound");
 
+// Group 13: #1324 Controlled non-trapping (exit) / (emergency-exit), non-forgeable sentinel, dynamic-wind & CWE-400 fuel bound
+{
+  const rExit0 = await runVm("(exit)");
+  assert.equal(rExit0.rc, 0);
+  assert.equal(rExit0.out, "\x1f0");
+
+  const rExitDisp0 = await runVm('(display "hi") (exit 0) (display "never")');
+  assert.equal(rExitDisp0.rc, 0);
+  assert.equal(rExitDisp0.out, "hi\x1f0");
+
+  const rExit42 = await runVm('(display "hi") (exit 42) (display "never")');
+  assert.equal(rExit42.rc, 0);
+  assert.equal(rExit42.out, "hi\x1f42");
+
+  for (const [expr, expected] of [
+    ["(exit #t)", "\x1f0"],
+    ["(exit #f)", "\x1f1"],
+    ["(exit -1)", "\x1f-1"],
+    ['(exit "bad")', "\x1f1"],
+  ]) {
+    const r = await runVm(expr);
+    assert.equal(r.rc, 0, `${expr} failed: ${r.out}`);
+    assert.equal(r.out, expected, `${expr} unexpected output: ${JSON.stringify(r.out)}`);
+  }
+
+  const rExitImp = await runVm("(import (scheme base) (scheme process-context)) (exit 55)");
+  assert.equal(rExitImp.rc, 0);
+  assert.equal(rExitImp.out, "\x1f55");
+
+  const rExitRen = await runVm("(import (scheme base) (rename (scheme process-context) (exit my-exit))) (my-exit 7)");
+  assert.equal(rExitRen.rc, 0);
+  assert.equal(rExitRen.out, "\x1f7");
+
+  // Uncatchable by user guard / with-exception-handler
+  const rGuard = await runVm("(guard (e (else (quote caught))) (exit 13))");
+  assert.equal(rGuard.rc, 0);
+  assert.equal(rGuard.out, "\x1f13");
+
+  const rWeh = await runVm("(with-exception-handler (lambda (e) (quote caught)) (lambda () (exit 14)))");
+  assert.equal(rWeh.rc, 0);
+  assert.equal(rWeh.out, "\x1f14");
+
+  // Non-forgeable exit sentinel (CWE-704 / CWE-755)
+  const rForge = await runVm("(guard (e (else (quote forged-caught))) (raise (cons (quote %vm-exit-escape) 0)))");
+  assert.equal(rForge.rc, 0);
+  assert.equal(rForge.out, "\x1fforged-caught");
+
+  // dynamic-wind after-thunk runs on exit, skipped on emergency-exit
+  const rDwExit = await runVm('(dynamic-wind (lambda () #f) (lambda () (exit 5)) (lambda () (display "after")))');
+  assert.equal(rDwExit.rc, 0);
+  assert.equal(rDwExit.out, "after\x1f5");
+
+  const rDwEm = await runVm('(dynamic-wind (lambda () #f) (lambda () (emergency-exit 6)) (lambda () (display "after")))');
+  assert.equal(rDwEm.rc, 0);
+  assert.equal(rDwEm.out, "\x1f6");
+
+  // Re-entrant (exit 99) inside dynamic-wind after-thunk terminates cleanly
+  const rDwReExit = await runVm('(dynamic-wind (lambda () #f) (lambda () (exit 5)) (lambda () (exit 99)))');
+  assert.equal(rDwReExit.rc, 0);
+  assert.equal(rDwReExit.out, "\x1f99");
+
+  // Infinite loop inside dynamic-wind after-thunk during exit stays Fuel-bounded (CWE-400)
+  const t0Dw = Date.now();
+  const rDwFuel = await runVm("#!fuel=20000\n(dynamic-wind (lambda () #f) (lambda () (exit 0)) (lambda () (let loop () (loop))))");
+  const dtDw = Date.now() - t0Dw;
+  assert.equal(rDwFuel.rc, -1, `expected fuel error rc=-1 inside after-thunk, got ${rDwFuel.rc} out=${rDwFuel.out}`);
+  assert.ok(rDwFuel.out.includes("fuel limit exceeded"), `unexpected after-thunk fuel out: ${rDwFuel.out}`);
+  assert.ok(dtDw < 5000, `after-thunk fuel guard took too long: ${dtDw}ms`);
+}
+console.log("  [PASS] Group 13: #1324 controlled (exit)/(emergency-exit), import/rename, non-forgeable tag, dynamic-wind & CWE-400 fuel bound");
+
 // Execute any vm-* curated snippets declared in site/playground.js
 {
   const pgJs = fs.readFileSync("site/playground.js", "utf8");
@@ -465,5 +540,5 @@ console.log("  [PASS] Group 12: #1255 (scheme base)/rename/r5rs/lib call/cc, use
   assert.ok(count >= 2, `expected >= 2 vm-* snippets in site/playground.js, found ${count}`);
 }
 
-console.log("PASS: test_proteus_vm_wasm_e2e (all 12 groups verified)");
+console.log("PASS: test_proteus_vm_wasm_e2e (all 13 groups verified)");
 MJS

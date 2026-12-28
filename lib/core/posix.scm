@@ -67,11 +67,25 @@
           ((and (integer? v) (exact? v)) v)
           (else 1)))))
 
+(define *posix-exit-hook* (cons #f '()))
+
+(define (%posix-set-exit-hook! fn)
+  (set-car! *posix-exit-hook* fn)
+  #t)
+
 (define (exit . args)
-  (sys-exit (%normalize-exit-code args)))
+  (let ((code (%normalize-exit-code args))
+        (hk (car *posix-exit-hook*)))
+    (if hk
+        (hk code #f)
+        (sys-exit code))))
 
 (define (emergency-exit . args)
-  (sys-exit (%normalize-exit-code args)))
+  (let ((code (%normalize-exit-code args))
+        (hk (car *posix-exit-hook*)))
+    (if hk
+        (hk code #t)
+        (sys-exit code))))
 
 ;; sys-write: sys_write(fd, buf_ptr, count)
 (define (sys-write fd buf-ptr count)

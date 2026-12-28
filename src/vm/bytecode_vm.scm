@@ -3289,6 +3289,38 @@
   (%eval-set-foreign-export-arg-hook! #f)
   (%eval-set-foreign-apply-hook! #f))
 
+(define (%vm-exit-fuel-error? ex)
+  (or (fuel-exhausted-error? ex)
+      (and (error-object? ex)
+           (let ((msg (error-object-message ex)))
+             (and (string? msg)
+                  (>= (string-length msg) 31)
+                  (string=? (substring msg 0 31)
+                            "proteus-vm: fuel limit exceeded"))))))
+
+(define (%vm-install-wasm-exit-hook! glob-env fuel)
+  (let ((exiting-box (cons #f '())))
+    (%posix-set-exit-hook!
+     (lambda (code emergency?)
+       (if (car exiting-box)
+           (raise (cons *vm-exit-escape-tag* code))
+           (begin
+             (set-car! exiting-box #t)
+             (if emergency?
+                 (set-wind-chain! '())
+                 (let ((fb (or (car *vm-tier1-upcall-fuel-box*) (cons fuel '()))))
+                   (guard (ex
+                           ((%vm-exit-escape? ex) (raise ex))
+                           (else
+                            (if (%vm-exit-fuel-error? ex)
+                                (raise ex)
+                                #f)))
+                     (%vm-wind-to '() glob-env fb))))
+             (raise (cons *vm-exit-escape-tag* code))))))))
+
+(define (%vm-clear-wasm-exit-hook!)
+  (%posix-set-exit-hook! #f))
+
 (define (%vm-unhyg-head h)
   (let ((cell (assq h '((%hyg-if . if)
                          (%hyg-begin . begin)

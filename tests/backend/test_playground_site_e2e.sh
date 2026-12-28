@@ -1217,7 +1217,56 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
 }
 '
 
-echo "=== [4/4] Local 127.0.0.1 HTTP smoke test ==="
+echo "=== [4/4] Local 127.0.0.1 HTTP smoke test & 3-stage C99->Scheme->VM E2E (#1324) ==="
+node --input-type=module <<'MJS'
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import { createProteusHost } from "./examples/export/wasm/proteus-wasm-host.js";
+
+const manifest = JSON.parse(fs.readFileSync("site/playground-assets/manifest.json", "utf8"));
+const c99Preset = manifest.presets.find((p) => p.id === "c99");
+assert.ok(c99Preset && c99Preset.defaultSource, "manifest.json missing c99 preset defaultSource");
+
+const ccMod = await WebAssembly.compile(fs.readFileSync("site/playground-assets/proteus-cc.wasm"));
+const cgMod = await WebAssembly.compile(fs.readFileSync("site/playground-assets/proteus-codegen-preview.wasm"));
+const vmMod = await WebAssembly.compile(fs.readFileSync("site/playground-assets/proteus-vm.wasm"));
+
+async function runWasm(mod, stdin, maxOutputBytes = 512 * 1024) {
+  const host = createProteusHost({ stdin, maxOutputBytes });
+  const inst = await WebAssembly.instantiate(mod, host.imports);
+  host.setMemory(inst.exports.memory);
+  const rc = Number(inst.exports.proteus_main());
+  return { rc, out: host.getStdout(), err: host.getStderr() };
+}
+
+const rCc = await runWasm(ccMod, `#!mode=lir\n${c99Preset.defaultSource}`, 2 * 1024 * 1024);
+assert.equal(rCc.rc, 0, `proteus-cc.wasm failed: ${rCc.out}`);
+assert.ok(rCc.out.startsWith("LIR\n"), `unexpected proteus-cc.wasm header: ${rCc.out.slice(0, 40)}`);
+const lirText = rCc.out.slice(4);
+
+const expectedStdout = "Hello from Proteus C99 in Wasm32!\nfib(10) = 55\n!\n";
+for (const target of ["scheme", "scheme-high"]) {
+  for (const dce of [false, true]) {
+    const dceHdr = dce ? "#!dce=1\n" : "";
+    const rCg = await runWasm(cgMod, `${dceHdr}#!target=${target}\n#!mode=lir\n#!gc=c-tu\n${lirText}`);
+    assert.equal(rCg.rc, 0, `codegen preview ${target} dce=${dce} failed: ${rCg.out}`);
+    assert.ok(rCg.out.startsWith("OK\n"), `codegen preview ${target} dce=${dce} unexpected header`);
+    const parts = rCg.out.slice(3).split("\x1f");
+    assert.equal(parts.length, 3, `codegen preview ${target} dce=${dce} expected 3 fields`);
+    const genScheme = parts[0];
+
+    const rVm = await runWasm(vmMod, `#!fuel=2000000\n${genScheme}`);
+    assert.equal(rVm.rc, 0, `VM exec ${target} dce=${dce} failed: rc=${rVm.rc} out=${rVm.out}`);
+    const sep = rVm.out.indexOf("\x1f");
+    assert.ok(sep >= 0, `VM exec ${target} dce=${dce} missing U+001F separator`);
+    const userOut = rVm.out.slice(0, sep);
+    const tailVal = rVm.out.slice(sep + 1);
+    assert.equal(userOut, expectedStdout, `VM exec ${target} dce=${dce} stdout mismatch: ${JSON.stringify(userOut)}`);
+    assert.equal(tailVal, "55", `VM exec ${target} dce=${dce} exit code mismatch: ${JSON.stringify(tailVal)}`);
+  }
+}
+console.log("  [PASS] #1324 3-stage c99-hello -> proteus-codegen-preview.wasm -> proteus-vm.wasm (scheme/scheme-high x dce=0/1)");
+MJS
 python3 - <<'PY'
 import functools, http.server, threading, urllib.request
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory="site")
