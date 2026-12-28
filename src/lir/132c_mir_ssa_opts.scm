@@ -674,7 +674,106 @@
                                                           (append insts hoisted-insts))))))))
            blocks)))
 
-(define (%mir-licm-hoist-loop blocks loop-desc)
+(define (%mir-licm-base-sym x)
+  (let ((v (%mir-vreg-id x)))
+    (if v
+        v
+        (if (symbol? x) x #f))))
+
+(define (%mir-licm-store-base-sym inst)
+  (and (pair? inst)
+       (cond
+         ((and (memq (car inst) '(%store %store-byte)) (>= (length inst) 4))
+          (%mir-licm-base-sym (cadr inst)))
+         ((and (eq? (car inst) '%store-typed) (>= (length inst) 5))
+          (%mir-licm-base-sym (caddr inst)))
+         (else #f))))
+
+(define (%mir-licm-load-base-sym inst)
+  (and (pair? inst)
+       (cond
+         ((and (eq? (car inst) '%load) (>= (length inst) 4))
+          (%mir-licm-base-sym (caddr inst)))
+         ((and (eq? (car inst) '%load-typed) (>= (length inst) 5))
+          (%mir-licm-base-sym (cadddr inst)))
+         (else #f))))
+
+(define (%mir-licm-load-disjoint-from-stores? inst store-bases disjoint-pairs)
+  (let ((lb (%mir-licm-load-base-sym inst)))
+    (and lb
+         (pair? store-bases)
+         (pair? disjoint-pairs)
+         (let loop ((sbs store-bases))
+           (or (null? sbs)
+               (and (pco-bases-non-overlapping? lb (car sbs) disjoint-pairs)
+                    (loop (cdr sbs))))))))
+
+(define (%mir-blocks->flat-insts blocks)
+  (let loop ((bs blocks) (acc '()))
+    (if (null? bs)
+        (reverse acc)
+        (let ((b (car bs)))
+          (if (and (pair? b) (eq? (car b) '%block) (pair? (cdr b)) (pair? (cddr b)))
+              (let ((hdr (list '%label (cadr b))))
+                (loop (cdr bs)
+                      (let iloop ((is (cdddr b)) (cur (cons hdr acc)))
+                        (if (null? is)
+                            cur
+                            (iloop (cdr is) (cons (car is) cur))))))
+              (loop (cdr bs) acc))))))
+
+(define (%mir-transform-fn-blocks-with-name ir blocks-fn)
+  (letrec ((tx-fn
+            (lambda (form)
+              (if (not (pair? form))
+                  form
+                  (case (car form)
+                    ((%lir-function)
+                     (let* ((fname (if (pair? (cdr form)) (cadr form) #f))
+                            (new-rest
+                             (map (lambda (sub)
+                                   (if (and (pair? sub) (eq? (car sub) 'body) (%mir-block-list? (cdr sub)))
+                                       (let* ((ob (cdr sub))
+                                              (nb (blocks-fn fname ob)))
+                                         (if (eq? nb ob) sub (cons 'body nb)))
+                                       sub))
+                                 (cddr form))))
+                       (if (equal? new-rest (cddr form))
+                           form
+                           (cons '%lir-function (cons fname new-rest)))))
+                    ((%lir-main)
+                     (let ((new-rest
+                            (map (lambda (sub)
+                                   (if (and (pair? sub) (eq? (car sub) 'body) (%mir-block-list? (cdr sub)))
+                                       (let* ((ob (cdr sub))
+                                              (nb (blocks-fn #f ob)))
+                                         (if (eq? nb ob) sub (cons 'body nb)))
+                                       sub))
+                                 (cdr form))))
+                       (if (equal? new-rest (cdr form))
+                           form
+                           (cons '%lir-main new-rest))))
+                    ((%lir-functions)
+                     (let ((nfs (map tx-fn (cdr form))))
+                       (if (equal? nfs (cdr form)) form (cons '%lir-functions nfs))))
+                    (else form))))))
+    (cond
+      ((null? ir) '())
+      ((%mir-block-list? ir) (blocks-fn #f ir))
+      ((and (pair? ir) (eq? (car ir) '%lir-program))
+       (let ((nc (map tx-fn (cdr ir))))
+         (if (equal? nc (cdr ir)) ir (cons '%lir-program nc))))
+      ((and (pair? ir) (memq (car ir) '(%lir-function %lir-main)))
+       (tx-fn ir))
+      (else ir))))
+
+(define (%mir-ir-has-pco-hooks? fn-name blocks)
+  (or (pco-form-has-any-marker? blocks)
+      (and (symbol? fn-name)
+           (or (and (axiom-lookup-lir-contract fn-name) #t)
+               (proof-fn-terminating-sealed? fn-name)))))
+
+(define (%mir-licm-hoist-loop-with-disjoint blocks loop-desc disjoint-pairs)
   (let* ((hdr (cdr (assq 'header loop-desc)))
          (body (cdr (assq 'body loop-desc)))
          (reducible? (cdr (assq 'reducible? loop-desc)))
@@ -690,7 +789,9 @@
               (let* ((def-counts-box (cons '() '()))
                      (use-before-def-box (cons '() '()))
                      (seen-def-box (cons '() '()))
-                     (has-mem-writes-box (cons #f '())))
+                     (has-mem-writes-box (cons #f '()))
+                     (has-opaque-writes-box (cons #f '()))
+                     (store-bases-box (cons '() '())))
                 (for-each
                  (lambda (lbl)
                    (let* ((b (assq lbl (map (lambda (x) (cons (cadr x) x)) blks1)))
@@ -718,7 +819,15 @@
                                            %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
                                            %alloc-stack %managed-alloc-stack %store-values-buf
                                            %dispatch-consumer %push %pop)))
-                              (set-car! has-mem-writes-box #t))
+                              (begin
+                                (set-car! has-mem-writes-box #t)
+                                (if (memq (car inst) '(%store %store-byte %store-typed))
+                                    (let ((sb (%mir-licm-store-base-sym inst)))
+                                      (if sb
+                                          (if (not (memq sb (car store-bases-box)))
+                                              (set-car! store-bases-box (cons sb (car store-bases-box))))
+                                          (set-car! has-opaque-writes-box #t)))
+                                    (set-car! has-opaque-writes-box #t))))
                           (for-each
                            (lambda (u)
                              (if (and (not (memq u (car seen-def-box)))
@@ -738,6 +847,8 @@
                 (let* ((def-counts (car def-counts-box))
                        (use-before-def (car use-before-def-box))
                        (has-writes? (car has-mem-writes-box))
+                       (has-opaque-writes? (car has-opaque-writes-box))
+                       (store-bases (car store-bases-box))
                        ;; Track variables originally defined in the loop that remain unhoisted
                        (remaining-defs-box
                         (cons (map (lambda (e) (car e)) def-counts) '()))
@@ -760,7 +871,13 @@
                                               (pure? (list-ref rw 3))
                                               (is-ld? (list-ref rw 4))
                                               (side? (list-ref rw 5))
-                                              (dc (if d (let ((e (assq d def-counts))) (if e (cdr e) 0)) 0)))
+                                              (dc (if d (let ((e (assq d def-counts))) (if e (cdr e) 0)) 0))
+                                              (pco-disjoint-ld?
+                                               (and is-ld?
+                                                    has-writes?
+                                                    (not has-opaque-writes?)
+                                                    (eq? lbl hdr)
+                                                    (%mir-licm-load-disjoint-from-stores? inst store-bases disjoint-pairs))))
                                          (if (and d
                                                   (= dc 1)
                                                   wo?
@@ -768,12 +885,16 @@
                                                   (not (memq d use-before-def))
                                                   (or pure?
                                                       ;; Guarantee-to-execute load in header with zero loop stores/calls (THREAT-976-1 & -2)
-                                                      (and is-ld? (not has-writes?) (eq? lbl hdr)))
+                                                      (and is-ld? (not has-writes?) (eq? lbl hdr))
+                                                      ;; Phase V4 PCO: borrow/seal-proven non-overlapping? load hoist past disjoint stores
+                                                      pco-disjoint-ld?)
                                                   (let uchk ((xs us))
                                                     (or (null? xs)
                                                         (and (not (memq (car xs) (car remaining-defs-box)))
                                                              (uchk (cdr xs))))))
                                              (begin
+                                               (if pco-disjoint-ld?
+                                                   (proof-stat-inc! 7))
                                                (set-car! removed-tags-box (cons tag (car removed-tags-box)))
                                                (set-car! hoisted-insts-box (cons inst (car hoisted-insts-box)))
                                                (set-car! remaining-defs-box
@@ -803,26 +924,41 @@
                                      blks1)))
                           (%mir-licm-append-to-block stripped ph-lbl hoisted)))))))))))
 
-(define (braun-ssa-licm-blocks blocks)
+(define (%mir-licm-hoist-loop blocks loop-desc)
+  (%mir-licm-hoist-loop-with-disjoint blocks loop-desc '()))
+
+(define (braun-ssa-licm-blocks-for-fn fn-name blocks)
   (if (not (%mir-block-list? blocks))
       blocks
-      (let loop ((cur blocks) (iter 0))
-        (if (>= iter 8)
-            cur
-            (let ((loops (braun-detect-natural-loops cur)))
-              (if (null? loops)
-                  cur
-                  (let apply-ls ((ls loops) (b cur) (changed? #f))
-                    (if (null? ls)
-                        cur
-                        (let ((nxt (%mir-licm-hoist-loop b (car ls))))
-                          (if (not (eq? nxt b))
-                              ;; Recompute loop tree after structural preheader insertion / hoisting
-                              (loop nxt (+ iter 1))
-                              (apply-ls (cdr ls) b changed?)))))))))))
+      (let* ((has-pco? (%mir-ir-has-pco-hooks? fn-name blocks))
+             (flat (if has-pco? (%mir-blocks->flat-insts blocks) '()))
+             (disjoint-pairs (if has-pco? (pco-fn-disjoint-base-pairs fn-name flat) '()))
+             (work-blocks (if (and has-pco? (pco-form-has-any-marker? blocks))
+                              (pco-unwrap-verified-seals blocks)
+                              blocks)))
+        (let loop ((cur work-blocks) (iter 0))
+          (if (>= iter 8)
+              cur
+              (let ((loops (braun-detect-natural-loops cur)))
+                (if (null? loops)
+                    cur
+                    (let apply-ls ((ls loops) (b cur) (changed? #f))
+                      (if (null? ls)
+                          cur
+                          (let ((nxt (%mir-licm-hoist-loop-with-disjoint b (car ls) disjoint-pairs)))
+                            (if (not (eq? nxt b))
+                                ;; Recompute loop tree after structural preheader insertion / hoisting
+                                (loop nxt (+ iter 1))
+                                (apply-ls (cdr ls) b changed?))))))))))))
+
+(define (braun-ssa-licm-blocks blocks)
+  (braun-ssa-licm-blocks-for-fn #f blocks))
 
 (define (mir-ssa-licm-optimize ir)
-  (%mir-transform-fn-blocks ir braun-ssa-licm-blocks))
+  (let ((chk (pco-validate-ir-seals ir)))
+    (if (not (car chk))
+        ir
+        (%mir-transform-fn-blocks-with-name ir braun-ssa-licm-blocks-for-fn))))
 
 (define (braun-ssa-licm ir)
   (mir-ssa-licm-optimize ir))
@@ -1922,7 +2058,194 @@
                                    b))
                              cur)))))))))
 
+;;; -----------------------------------------------------------------------
+;;; Phase V4 (Issue #1296): *proof-seal-cap*-Verified PCO MIR Consumption
+;;; -----------------------------------------------------------------------
+
+(define *pco-non-leaf-ops*
+  '(%call %direct-call %c-call %call-foreign %call-indirect %call-closure
+    %tail-call-closure %alloc %managed-alloc %alloc-cons %alloc-vector
+    %alloc-string %alloc-closure %alloc-stack %managed-alloc-stack %syscall))
+
+(define *pco-fuel-check-ops*
+  '(%safepoint %fuel-check %check-fuel %poll-safepoint))
+
+(define *pco-tag-check-ops*
+  '(%tag-check %check-fixnum %assert-type))
+
+(define (%pco-leaf-loop-labels blocks)
+  (let ((loops (braun-detect-natural-loops blocks)))
+    (let loop ((ls loops) (acc '()))
+      (if (null? ls)
+          acc
+          (let* ((body-lbls (cdr (assq 'body (car ls))))
+                 (leaf?
+                  (let bloop ((lbls body-lbls))
+                    (or (null? lbls)
+                        (let ((bnode (%mir-loop-find-block blocks (car lbls))))
+                          (and (or (not bnode)
+                                   (let iloop ((is (cdddr bnode)))
+                                     (or (null? is)
+                                         (let ((inst (if (and (pair? (car is))
+                                                              (eq? (caar is) '%proof-seal)
+                                                              (proof-valid-seal? (car is)))
+                                                         (proof-seal-inner (car is))
+                                                         (car is))))
+                                           (and (not (and (pair? inst)
+                                                          (memq (car inst) *pco-non-leaf-ops*)))
+                                                (iloop (cdr is)))))))
+                               (bloop (cdr lbls))))))))
+            (loop (cdr ls) (if leaf? (append body-lbls acc) acc)))))))
+
+(define (%pco-inst-refs-sym? inst sym)
+  (cond
+    ((symbol? inst) (eq? inst sym))
+    ((pair? inst)
+     (or (%pco-inst-refs-sym? (car inst) sym)
+         (%pco-inst-refs-sym? (cdr inst) sym)))
+    (else #f)))
+
+(define (%pco-sym-used-in-rest? rest sym)
+  (let loop ((xs rest))
+    (and (pair? xs)
+         (or (%pco-inst-refs-sym? (car xs) sym)
+             (loop (cdr xs))))))
+
+(define (%pco-meets-identity-action inst)
+  ;; Returns 'drop, replacement-inst, or #f
+  (if (not (pair? inst))
+      #f
+      (let ((op (car inst))
+            (len (length inst)))
+        (cond
+          ((and (= len 3)
+                (memq op '(%add %raw-add %sub %raw-sub %bit-or %bit-xor))
+                (eqv? (caddr inst) 0))
+           'drop)
+          ((and (= len 3)
+                (memq op '(%imul %raw-mul))
+                (eqv? (caddr inst) 1))
+           'drop)
+          ((and (= len 4)
+                (memq op '(%add %raw-add %sub %raw-sub %bit-or %bit-xor))
+                (eqv? (cadddr inst) 0))
+           (if (equal? (cadr inst) (caddr inst))
+               'drop
+               (list '%mov (cadr inst) (caddr inst))))
+          ((and (= len 4)
+                (memq op '(%imul %raw-mul))
+                (eqv? (cadddr inst) 1))
+           (if (equal? (cadr inst) (caddr inst))
+               'drop
+               (list '%mov (cadr inst) (caddr inst))))
+          ((memq op *pco-tag-check-ops*)
+           'drop)
+          (else #f)))))
+
+(define (%pco-transform-inst-list insts fn-bc? fn-term? fn-meets? borrows in-leaf-loop?)
+  (let loop ((xs insts) (acc '()) (changed? #f))
+    (if (null? xs)
+        (if changed? (reverse acc) insts)
+        (let* ((raw (car xs))
+               (rest (cdr xs))
+               (sealed? (and (pair? raw) (eq? (car raw) '%proof-seal) (proof-valid-seal? raw)))
+               (inst (if sealed? (proof-seal-inner raw) raw))
+               (bc? (or fn-bc? (and sealed? (proof-seal-has-attr? raw ':bounds-checked))))
+               (term? (or fn-term? (and sealed? (proof-seal-has-attr? raw ':terminating))))
+               (meets? (or fn-meets? (and sealed? (proof-seal-has-attr? raw ':meets-verified)))))
+          (cond
+            ;; :bounds-checked -> eliminate proven bounds-check trap
+            ((and (pair? inst)
+                  (memq (car inst) '(%bounds-check %check-bounds))
+                  (or (and sealed? (proof-seal-has-attr? raw ':bounds-checked))
+                      (and (pair? borrows) (%tl-safe-bounds-check-removable? inst borrows))
+                      bc?))
+             (proof-stat-inc! 6)
+             (loop rest acc #t))
+            ;; :terminating -> elide leaf-loop or explicitly sealed Fuel / safepoint
+            ((and (pair? inst)
+                  (memq (car inst) *pco-fuel-check-ops*)
+                  (or (and sealed? (proof-seal-has-attr? raw ':terminating))
+                      (and term? in-leaf-loop?)))
+             (proof-stat-inc! 8)
+             (proof-stat-inc! 5)
+             (loop rest acc #t))
+            ;; :meets-verified -> box/unbox pair cancellation
+            ((and meets?
+                  (pair? inst)
+                  (eq? (car inst) '%box-fixnum)
+                  (= (length inst) 3)
+                  (pair? rest)
+                  (let* ((nxt-raw (car rest))
+                         (nxt-s? (and (pair? nxt-raw) (eq? (car nxt-raw) '%proof-seal) (proof-valid-seal? nxt-raw)))
+                         (nxt (if nxt-s? (proof-seal-inner nxt-raw) nxt-raw)))
+                    (and (pair? nxt)
+                         (eq? (car nxt) '%unbox-fixnum)
+                         (= (length nxt) 3)
+                         (equal? (caddr nxt) (cadr inst)))))
+             (let* ((nxt-raw (car rest))
+                    (nxt-s? (and (pair? nxt-raw) (eq? (car nxt-raw) '%proof-seal) (proof-valid-seal? nxt-raw)))
+                    (nxt (if nxt-s? (proof-seal-inner nxt-raw) nxt-raw))
+                    (boxed (cadr inst))
+                    (src (caddr inst))
+                    (dst (cadr nxt))
+                    (tail (cdr rest)))
+               (proof-stat-inc! 9)
+               (if (and (symbol? boxed) (not (%pco-sym-used-in-rest? tail boxed)))
+                   (if (equal? dst src)
+                       (loop tail acc #t)
+                       (loop tail (cons (list '%mov dst src) acc) #t))
+                   (loop tail (cons (list '%mov dst src) (cons inst acc)) #t))))
+            ;; :meets-verified -> identity & redundant tag-check elimination
+            ((and meets? (%pco-meets-identity-action inst))
+             => (lambda (act)
+                  (proof-stat-inc! 9)
+                  (if (eq? act 'drop)
+                      (loop rest acc #t)
+                      (loop rest (cons act acc) #t))))
+            (sealed?
+             (loop rest (cons (pco-unwrap-verified-seals inst) acc) #t))
+            (else
+             (loop rest (cons raw acc) changed?)))))))
+
+(define (%mir-pco-optimize-blocks fn-name blocks)
+  (if (not (%mir-ir-has-pco-hooks? fn-name blocks))
+      blocks
+      (let* ((flat (%mir-blocks->flat-insts blocks))
+             (fn-bc? (pco-fn-has-verified-bounds-checked? fn-name flat))
+             (fn-term? (pco-fn-has-verified-terminating? fn-name flat))
+             (fn-meets? (pco-fn-has-verified-meets? fn-name flat))
+             (borrows (pco-fn-verified-borrows fn-name flat))
+             (leaf-lbls (if fn-term? (%pco-leaf-loop-labels blocks) '())))
+        (if (and (not fn-bc?)
+                 (not fn-term?)
+                 (not fn-meets?)
+                 (null? borrows)
+                 (not (pco-form-has-any-marker? blocks)))
+            blocks
+            (let loop ((bs blocks) (acc '()) (changed? #f))
+              (if (null? bs)
+                  (if changed? (reverse acc) blocks)
+                  (let* ((b (car bs))
+                         (lbl (cadr b))
+                         (params (caddr b))
+                         (insts (cdddr b))
+                         (in-leaf? (and (memq lbl leaf-lbls) #t))
+                         (new-insts (%pco-transform-inst-list insts fn-bc? fn-term? fn-meets? borrows in-leaf?)))
+                    (if (eq? new-insts insts)
+                        (loop (cdr bs) (cons b acc) changed?)
+                        (loop (cdr bs) (cons (cons '%block (cons lbl (cons params new-insts))) acc) #t)))))))))
+
+(define (mir-pco-optimize ir)
+  (let ((chk (pco-validate-ir-seals ir)))
+    (if (not (car chk))
+        ir
+        (%mir-transform-fn-blocks-with-name ir %mir-pco-optimize-blocks))))
+
 (define (mir-ssa-loop-unswitch-bce-optimize ir)
-  (%mir-transform-fn-blocks
-    (%mir-transform-fn-blocks ir %mir-loop-unswitch-blocks)
-    %mir-loop-bce-blocks))
+  (let ((chk (pco-validate-ir-seals ir)))
+    (if (not (car chk))
+        ir
+        (let* ((unsw (%mir-transform-fn-blocks ir %mir-loop-unswitch-blocks))
+               (bce (%mir-transform-fn-blocks unsw %mir-loop-bce-blocks)))
+          (mir-pco-optimize bce)))))

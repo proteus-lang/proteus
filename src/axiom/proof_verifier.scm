@@ -43,8 +43,9 @@
 (define *proof-theorem-env* (cons '() '()))
 ;;; Note: *proof-equiv-max-nodes*, *proof-equiv-max-steps*, *proof-rewrite-lemmas* live in axiom/equiv/normalize.scm.
 
-;; Stats: #(total-proved theorem-proved theorem-erased scheme-bce c99-bce fuel-elided)
-(define *proof-stats* (vector 0 0 0 0 0 0))
+;; Stats: #(total-proved theorem-proved theorem-erased scheme-bce c99-bce fuel-elided
+;;          pco-bce pco-alias pco-fuel pco-meets)
+(define *proof-stats* (vector 0 0 0 0 0 0 0 0 0 0))
 
 (define (enable-proof-verification!)
   (set-car! *proof-verify-enabled* #t))
@@ -73,7 +74,11 @@
         (cons 'theorem-erased (vector-ref *proof-stats* 2))
         (cons 'scheme-bce (vector-ref *proof-stats* 3))
         (cons 'c99-bce (vector-ref *proof-stats* 4))
-        (cons 'fuel-elided (vector-ref *proof-stats* 5))))
+        (cons 'fuel-elided (vector-ref *proof-stats* 5))
+        (cons 'pco-bce (vector-ref *proof-stats* 6))
+        (cons 'pco-alias (vector-ref *proof-stats* 7))
+        (cons 'pco-fuel (vector-ref *proof-stats* 8))
+        (cons 'pco-meets (vector-ref *proof-stats* 9))))
 
 (define *axiom-last-failure-exit-code* (cons 0 '()))
 
@@ -96,7 +101,7 @@
           (vector-set! *proof-verified-table* i '())
           (loop (+ i 1)))))
   (let sloop ((i 0))
-    (if (< i 6)
+    (if (< i 10)
         (begin
           (vector-set! *proof-stats* i 0)
           (sloop (+ i 1))))))
@@ -110,6 +115,10 @@
                     " scheme-bce=" (number->string (cdr (assq 'scheme-bce s)))
                     " c99-bce=" (number->string (cdr (assq 'c99-bce s)))
                     " fuel-elided=" (number->string (cdr (assq 'fuel-elided s)))
+                    " pco-bce=" (number->string (cdr (assq 'pco-bce s)))
+                    " pco-alias=" (number->string (cdr (assq 'pco-alias s)))
+                    " pco-fuel=" (number->string (cdr (assq 'pco-fuel s)))
+                    " pco-meets=" (number->string (cdr (assq 'pco-meets s)))
                     "\n"))))
 
 ;;; -----------------------------------------------------------------------
@@ -1351,3 +1360,210 @@
               (newline p)
               (close-output-port p)
               #t)))))
+
+;;; -----------------------------------------------------------------------
+;;; Phase V4 (Issue #1296): Proof-Carrying Optimization (PCO) Seal Helpers
+;;; -----------------------------------------------------------------------
+
+(define *pco-forged-raw-attrs*
+  '(:bounds-checked :terminating :meets-verified non-overlapping?
+    :non-overlapping :equiv-verified :total-equiv))
+
+(define (pco-form-has-any-marker? form)
+  (let walk ((node form))
+    (cond
+      ((symbol? node)
+       (or (eq? node '%proof-seal)
+           (and (memq node *pco-forged-raw-attrs*) #t)))
+      ((pair? node)
+       (let ((h (car node)))
+         (cond
+           ((memq h '(quote strings stackmaps)) #f)
+           (else (or (walk h) (walk (cdr node)))))))
+      (else #f))))
+
+(define (pco-scan-forged-in-ir form)
+  (let walk ((node form))
+    (cond
+      ((symbol? node)
+       (if (memq node *pco-forged-raw-attrs*)
+           (list 'raw-attr node)
+           #f))
+      ((pair? node)
+       (let ((head (car node)))
+         (cond
+           ((memq head '(quote strings stackmaps)) #f)
+           ((eq? head '%proof-seal)
+            (if (proof-valid-seal? node)
+                (walk (proof-seal-inner node))
+                (list 'forged-seal node)))
+           ((eq? head '%lir-program)
+            (let sloop ((xs (cdr node)))
+              (if (null? xs)
+                  #f
+                  (let ((hit (walk (car xs))))
+                    (if hit hit (sloop (cdr xs)))))))
+           (else
+            (let ((hres (walk head)))
+              (if hres hres (walk (cdr node))))))))
+      (else #f))))
+
+(define (pco-validate-ir-seals form)
+  (if (not (pco-form-has-any-marker? form))
+      (list #t 'ok)
+      (let ((bad (pco-scan-forged-in-ir form)))
+        (if bad
+            (begin
+              (proof-report-forged-seal! bad)
+              (list #f 'PROOF-CWE-807 'AXIOM-MEETS-003 bad))
+            (list #t 'ok)))))
+
+(define (pco-validate-body-seals body)
+  (pco-validate-ir-seals body))
+
+(define (pco-collect-verified-seals-attrs form)
+  (let ((acc-box (cons '() '())))
+    (let walk ((node form))
+      (if (pair? node)
+          (let ((head (car node)))
+            (cond
+              ((memq head '(quote strings stackmaps)) #f)
+              ((eq? head '%proof-seal)
+               (if (proof-valid-seal? node)
+                   (begin
+                     (let ((attrs (caddr node)))
+                       (if (list? attrs)
+                           (for-each
+                            (lambda (a)
+                              (if (not (member a (car acc-box)))
+                                  (set-car! acc-box (cons a (car acc-box)))))
+                            attrs)))
+                     (walk (proof-seal-inner node)))))
+              (else
+               (walk head)
+               (walk (cdr node)))))))
+    (reverse (car acc-box))))
+
+(define (pco-unwrap-verified-seals form)
+  (if (not (pair? form))
+      form
+      (let ((head (car form)))
+        (cond
+          ((memq head '(quote strings stackmaps)) form)
+          ((eq? head '%proof-seal)
+           (if (proof-valid-seal? form)
+               (pco-unwrap-verified-seals (proof-seal-inner form))
+               form))
+          (else
+           (let ((nh (pco-unwrap-verified-seals head))
+                 (nt (pco-unwrap-verified-seals (cdr form))))
+             (if (and (eq? nh head) (eq? nt (cdr form)))
+                 form
+                 (cons nh nt))))))))
+
+(define (pco-fn-disjoint-base-pairs fn-name body)
+  (let ((pairs-box (cons '() '())))
+    ;; 1. From verified %proof-seal attrs: (non-overlapping? r1 r2)
+    (if (pco-form-has-any-marker? body)
+        (let ((attrs (pco-collect-verified-seals-attrs body)))
+          (for-each
+           (lambda (a)
+             (if (and (pair? a)
+                      (eq? (car a) 'non-overlapping?)
+                      (= (length a) 3)
+                      (symbol? (cadr a))
+                      (symbol? (caddr a))
+                      (not (eq? (cadr a) (caddr a))))
+                 (set-car! pairs-box (cons (cons (cadr a) (caddr a)) (car pairs-box)))))
+           attrs)))
+    ;; 2. From registered define-lir-contract passing axiom-check-lir-meets
+    (if (symbol? fn-name)
+        (let ((c (axiom-lookup-lir-contract fn-name)))
+          (if c
+              (let ((plain-body (if (pco-form-has-any-marker? body)
+                                    (pco-unwrap-verified-seals body)
+                                    body)))
+                (let ((mres (axiom-check-lir-meets fn-name plain-body c '())))
+                  (if (car mres)
+                      (for-each
+                       (lambda (fact)
+                         (if (and (pair? fact)
+                                  (eq? (car fact) 'disjoint-base)
+                                  (= (length fact) 3)
+                                  (symbol? (cadr fact))
+                                  (symbol? (caddr fact))
+                                  (not (eq? (cadr fact) (caddr fact))))
+                             (set-car! pairs-box (cons (cons (cadr fact) (caddr fact)) (car pairs-box)))))
+                       (axiom-contract->unary-facts c))))))))
+    (car pairs-box)))
+
+(define (pco-bases-non-overlapping? b1 b2 disjoint-pairs)
+  (and (symbol? b1)
+       (symbol? b2)
+       (not (eq? b1 b2))
+       (pair? disjoint-pairs)
+       (let loop ((ps disjoint-pairs))
+         (and (pair? ps)
+              (let ((p (car ps)))
+                (or (and (eq? (car p) b1) (eq? (cdr p) b2))
+                    (and (eq? (car p) b2) (eq? (cdr p) b1))
+                    (loop (cdr ps))))))))
+
+(define (pco-fn-has-verified-terminating? fn-name body)
+  (cond
+    ((and (symbol? fn-name) (proof-fn-terminating-sealed? fn-name)) #t)
+    ((and (pco-form-has-any-marker? body)
+          (memq ':terminating (pco-collect-verified-seals-attrs body)))
+     #t)
+    ((symbol? fn-name)
+     (let ((c (axiom-lookup-lir-contract fn-name)))
+       (and c
+            (lir-contract-decreases c)
+            (car (axiom-check-lir-meets
+                  fn-name
+                  (if (pco-form-has-any-marker? body) (pco-unwrap-verified-seals body) body)
+                  c '()))
+            #t)))
+    (else #f)))
+
+(define (pco-fn-has-verified-meets? fn-name body)
+  (cond
+    ((and (pco-form-has-any-marker? body)
+          (memq ':meets-verified (pco-collect-verified-seals-attrs body)))
+     #t)
+    ((symbol? fn-name)
+     (let ((c (axiom-lookup-lir-contract fn-name)))
+       (and c
+            (car (axiom-check-lir-meets
+                  fn-name
+                  (if (pco-form-has-any-marker? body) (pco-unwrap-verified-seals body) body)
+                  c '()))
+            #t)))
+    (else #f)))
+
+(define (pco-fn-has-verified-bounds-checked? fn-name body)
+  (cond
+    ((and (pco-form-has-any-marker? body)
+          (memq ':bounds-checked (pco-collect-verified-seals-attrs body)))
+     #t)
+    ((symbol? fn-name)
+     (let ((c (axiom-lookup-lir-contract fn-name)))
+       (and c
+            (car (axiom-check-lir-meets
+                  fn-name
+                  (if (pco-form-has-any-marker? body) (pco-unwrap-verified-seals body) body)
+                  c '()))
+            #t)))
+    (else #f)))
+
+(define (pco-fn-verified-borrows fn-name body)
+  (if (symbol? fn-name)
+      (let ((c (axiom-lookup-lir-contract fn-name)))
+        (if (and c
+                 (car (axiom-check-lir-meets
+                       fn-name
+                       (if (pco-form-has-any-marker? body) (pco-unwrap-verified-seals body) body)
+                       c '())))
+            (lir-contract-borrows c)
+            '()))
+      '()))

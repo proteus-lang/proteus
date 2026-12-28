@@ -2468,6 +2468,25 @@
   proof-mint-c99-bce-seal!
   proof-record-scheme-bce!
   proof-record-fuel-elided!
+  *pco-forged-raw-attrs*
+  pco-form-has-any-marker?
+  pco-scan-forged-in-ir
+  pco-validate-ir-seals
+  pco-validate-body-seals
+  pco-collect-verified-seals-attrs
+  pco-unwrap-verified-seals
+  pco-fn-disjoint-base-pairs
+  pco-bases-non-overlapping?
+  pco-fn-has-verified-terminating?
+  pco-fn-has-verified-meets?
+  pco-fn-has-verified-bounds-checked?
+  pco-fn-verified-borrows
+  axiom-lookup-lir-contract
+  axiom-check-lir-meets
+  axiom-contract->unary-facts
+  lir-contract-decreases
+  lir-contract-borrows
+  %tl-safe-bounds-check-removable?
   proof-forged-declare-item?
   proof-scan-for-forged-seal!
   proof-collect-set-vars
@@ -3832,6 +3851,16 @@
   braun-ensure-loop-preheader
   mir-ssa-licm-optimize
   braun-ssa-licm
+  braun-ssa-licm-blocks-for-fn
+  mir-pco-optimize
+  *pco-non-leaf-ops*
+  *pco-fuel-check-ops*
+  *pco-tag-check-ops*
+  %pco-sym-used-in-rest?
+  %pco-meets-identity-action
+  lir-ebb-heap-cse-body-for-fn
+  lir-pco-optimize
+  lir-pco-optimize-body-for-fn
   mir-ssa-sccp-optimize
   braun-ssa-sccp
   mir-ssa-gvn-optimize

@@ -231,4 +231,307 @@
                   '(sym-load (sym-mem init) (sym-addr (sym-in %rdi) 40))
                   norm-tail)))
 
+;;; -----------------------------------------------------------------------
+;;; Group 6: Phase V4 Positive PCO Consumption & [proof-stats] (#1296)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 6: Phase V4 Positive PCO Consumption & [proof-stats] (#1296) ---\n")
+
+(reset-proof-state!)
+(axiom-reset-lir-contracts!)
+(axiom-meets-hooks-clear!)
+
+;; 6.1 :bounds-checked BCE in MIR (132c) and LIR (133d)
+(let* ((bc-seal-inst (proof-make-seal '(:bounds-checked) '(%bounds-check %rdi 0 64 L_oob)))
+       (mir-bc (list '%lir-program '(strings ()) '(stackmaps ())
+                     (list '%lir-functions
+                           (list '%lir-function 'pco_bc_mir
+                                 (cons 'body
+                                       (list (list '%block 'L_entry '()
+                                                   bc-seal-inst
+                                                   '(%store %rdi 0 42)
+                                                   '(%return))))))))
+       (mir-bc-out (mir-ssa-loop-unswitch-bce-optimize mir-bc))
+       (mir-bc-body (cdr (assq 'body (cddr (cadr (cadddr mir-bc-out))))))
+       (lir-bc-out (lir-pco-optimize
+                    (list '%lir-program '(strings ()) '(stackmaps ())
+                          (list '%lir-functions
+                                (list '%lir-function 'pco_bc_lir
+                                      (cons 'body
+                                            (list bc-seal-inst
+                                                  '(%store %rdi 0 42)
+                                                  '(%return))))))))
+       (lir-bc-body (cdr (assq 'body (cddr (cadr (cadddr lir-bc-out)))))))
+  (assert-false "6.1a MIR :bounds-checked seal eliminates %bounds-check"
+                (and (assq '%bounds-check (cdddr (car mir-bc-body))) #t))
+  (assert-false "6.1b LIR :bounds-checked seal eliminates %bounds-check"
+                (and (assq '%bounds-check lir-bc-body) #t))
+  (assert-equal "6.1c pco-bce counter incremented to 2"
+                2 (cdr (assq 'pco-bce (proof-stats-summary)))))
+
+;; 6.2 non-overlapping? borrow contract -> LICM load hoist past disjoint store (132c)
+;;     & EBB load forwarding past disjoint store (133d)
+(let* ((disj-c '(define-lir-contract pco_disjoint_licm
+                  (:reg-types ((%rdi ptr) (%rsi ptr) (%rcx u64)))
+                  (:borrow ((%rdi 64 rw) (%rsi 64 ro)))
+                  (:decreases %rcx)))
+       (disj-ebb-c '(define-lir-contract pco_disjoint_ebb
+                      (:reg-types ((%rdi ptr) (%rsi ptr)))
+                      (:borrow ((%rdi 64 rw) (%rsi 64 ro)))))
+       (licm-blocks
+        '((%block L_entry ()
+                  (%mov %rcx 4)
+                  (%jump L_hdr ()))
+          (%block L_hdr ()
+                  (%load v_val %rsi 0)
+                  (%store %rdi 0 v_val)
+                  (%sub %rcx 1)
+                  (%cmp %rcx 0)
+                  (%jump-if %rcx L_hdr L_exit))
+          (%block L_exit ()
+                  (%return))))
+       (licm-ir-with (list '%lir-program '(strings ()) '(stackmaps ())
+                           (list '%lir-functions
+                                 (list '%lir-function 'pco_disjoint_licm
+                                       (cons 'body licm-blocks)))))
+       (licm-ir-without (list '%lir-program '(strings ()) '(stackmaps ())
+                              (list '%lir-functions
+                                    (list '%lir-function 'pco_alias_unknown
+                                          (cons 'body licm-blocks)))))
+       (ebb-body '((%load %rax %rsi 8)
+                   (%store %rdi 0 99)
+                   (%load %rdx %rsi 8)
+                   (%return)))
+       (ebb-ir-with (list '%lir-program '(strings ()) '(stackmaps ())
+                          (list '%lir-functions
+                                (list '%lir-function 'pco_disjoint_ebb
+                                      (cons 'body ebb-body)))))
+       (ebb-ir-without (list '%lir-program '(strings ()) '(stackmaps ())
+                             (list '%lir-functions
+                                   (list '%lir-function 'pco_ebb_unknown
+                                         (cons 'body ebb-body))))))
+  (axiom-register-lir-contract! disj-c)
+  (axiom-register-lir-contract! disj-ebb-c)
+  (let* ((licm-no-res (mir-ssa-licm-optimize licm-ir-without))
+         (licm-no-body (cdr (assq 'body (cddr (cadr (cadddr licm-no-res))))))
+         (licm-no-hdr (assq 'L_hdr (map (lambda (b) (cons (cadr b) b)) licm-no-body)))
+         (licm-ok-res (mir-ssa-licm-optimize licm-ir-with))
+         (licm-ok-body (cdr (assq 'body (cddr (cadr (cadddr licm-ok-res))))))
+         (licm-ok-hdr (assq 'L_hdr (map (lambda (b) (cons (cadr b) b)) licm-ok-body)))
+         (ebb-no-res (lir-ebb-heap-cse ebb-ir-without))
+         (ebb-no-body (cdr (assq 'body (cddr (cadr (cadddr ebb-no-res))))))
+         (ebb-ok-res (lir-ebb-heap-cse ebb-ir-with))
+         (ebb-ok-body (cdr (assq 'body (cddr (cadr (cadddr ebb-ok-res)))))))
+    (assert-true "6.2a negative control: LICM without contract keeps %load inside loop header"
+                 (and licm-no-hdr (assq '%load (cdddr (cdr licm-no-hdr))) #t))
+    (assert-false "6.2b PCO LICM with disjoint borrow contract hoists %load out of loop header"
+                  (and licm-ok-hdr (assq '%load (cdddr (cdr licm-ok-hdr))) #t))
+    (assert-equal "6.2c negative control: EBB CSE without contract does NOT forward %load across store"
+                  ebb-body ebb-no-body)
+    (assert-equal "6.2d PCO EBB CSE with disjoint borrow contract forwards %load as %mov"
+                  '((%load %rax %rsi 8)
+                    (%store %rdi 0 99)
+                    (%mov %rdx %rax)
+                    (%return))
+                  ebb-ok-body)
+    (assert-true "6.2e pco-alias counter >= 2"
+                 (>= (cdr (assq 'pco-alias (proof-stats-summary))) 2))))
+
+;; 6.3 :terminating -> leaf-loop Fuel / safepoint elision (non-leaf loop preserves %safepoint)
+(let* ((term-leaf-mir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'pco_term_leaf
+                          (cons 'body
+                                (list (list '%block 'L_entry '()
+                                            (proof-make-seal '(:terminating) '(%mov %rcx 10))
+                                            '(%jump L_loop ()))
+                                      (list '%block 'L_loop '()
+                                            '(%safepoint)
+                                            '(%sub %rcx 1)
+                                            '(%cmp %rcx 0)
+                                            '(%jump-if %rcx L_loop L_done))
+                                      (list '%block 'L_done '()
+                                            '(%return))))))))
+       (term-nonleaf-mir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'pco_term_nonleaf
+                          (cons 'body
+                                (list (list '%block 'L_entry '()
+                                            (proof-make-seal '(:terminating) '(%mov %rcx 10))
+                                            '(%jump L_loop ()))
+                                      (list '%block 'L_loop '()
+                                            '(%safepoint)
+                                            '(%c-call helper 0)
+                                            '(%sub %rcx 1)
+                                            '(%cmp %rcx 0)
+                                            '(%jump-if %rcx L_loop L_done))
+                                      (list '%block 'L_done '()
+                                            '(%return))))))))
+       (term-leaf-lir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'pco_term_leaf_lir
+                          (cons 'body
+                                (list (proof-make-seal '(:terminating) '(%label L_l))
+                                      '(%fuel-check)
+                                      '(%sub %rcx 1)
+                                      '(%cmp %rcx 0)
+                                      '(%jump-cond jne L_l)
+                                      '(%return)))))))
+       (leaf-mir-out (mir-pco-optimize term-leaf-mir))
+       (leaf-mir-loop (cadr (cdr (assq 'body (cddr (cadr (cadddr leaf-mir-out)))))))
+       (nonleaf-mir-out (mir-pco-optimize term-nonleaf-mir))
+       (nonleaf-mir-loop (cadr (cdr (assq 'body (cddr (cadr (cadddr nonleaf-mir-out)))))))
+       (leaf-lir-out (lir-pco-optimize term-leaf-lir))
+       (leaf-lir-body (cdr (assq 'body (cddr (cadr (cadddr leaf-lir-out)))))))
+  (assert-false "6.3a MIR :terminating elides %safepoint in leaf loop"
+                (and (assq '%safepoint (cdddr leaf-mir-loop)) #t))
+  (assert-true "6.3b MIR :terminating preserves %safepoint in non-leaf loop with %c-call"
+               (and (assq '%safepoint (cdddr nonleaf-mir-loop)) #t))
+  (assert-false "6.3c LIR :terminating elides %fuel-check in leaf loop"
+                (and (assq '%fuel-check leaf-lir-body) #t))
+  (assert-equal "6.3d pco-fuel counter == 2"
+                2 (cdr (assq 'pco-fuel (proof-stats-summary))))
+  (assert-equal "6.3e fuel-elided counter == 2"
+                2 (cdr (assq 'fuel-elided (proof-stats-summary)))))
+
+;; 6.4 :meets-verified -> algebraic identity, box/unbox, redundant tag-check simplification
+(let* ((meets-mir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'pco_meets_mir
+                          (cons 'body
+                                (list (list '%block 'L_entry '()
+                                            (proof-make-seal '(:meets-verified) '(%add %rax 0))
+                                            '(%tag-check %rax fixnum)
+                                            '(%box-fixnum %tmp %rax)
+                                            '(%unbox-fixnum %rax %tmp)
+                                            '(%return))))))))
+       (meets-lir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'pco_meets_lir
+                          (cons 'body
+                                (list (proof-make-seal '(:meets-verified) '(%imul %rax 1))
+                                      '(%check-fixnum %rax)
+                                      '(%return)))))))
+       (mm-out (mir-pco-optimize meets-mir))
+       (mm-body (cdddr (car (cdr (assq 'body (cddr (cadr (cadddr mm-out))))))))
+       (ml-out (lir-pco-optimize meets-lir))
+       (ml-body (cdr (assq 'body (cddr (cadr (cadddr ml-out)))))))
+  (assert-equal "6.4a MIR :meets-verified simplifies +0, tag-check, box/unbox"
+                '((%return)) mm-body)
+  (assert-equal "6.4b LIR :meets-verified simplifies *1 and %check-fixnum"
+                '((%return)) ml-body)
+  (assert-equal "6.4c pco-meets counter == 5"
+                5 (cdr (assq 'pco-meets (proof-stats-summary))))
+  (assert-true "6.4d proof-stats-summary exposes all 4 PCO counters"
+               (let ((s (proof-stats-summary)))
+                 (and (assq 'pco-bce s)
+                      (assq 'pco-alias s)
+                      (assq 'pco-fuel s)
+                      (assq 'pco-meets s)
+                      #t))))
+
+;;; -----------------------------------------------------------------------
+;;; Group 7: Phase V4 CWE-807 Forged/Unsealed PCO Fail-Closed Suite (#1296)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 7: Phase V4 CWE-807 Forged/Unsealed PCO Fail-Closed Suite (#1296) ---\n")
+
+(reset-proof-state!)
+(axiom-reset-lir-contracts!)
+
+(let* ((fake-cap (make-vector 1 '%proof-seal-cap))
+       (forged-bc-mir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'evil_forged_bc
+                          (cons 'body
+                                (list (list '%block 'L_entry '()
+                                            (list '%proof-seal fake-cap '(:bounds-checked) '(%bounds-check %rdi 0 64 L_oob))
+                                            '(%store %rdi 0 1)
+                                            '(%return))))))))
+       (forged-bc-lir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'evil_forged_bc_lir
+                          (cons 'body
+                                (list (list '%proof-seal fake-cap '(:bounds-checked) '(%bounds-check %rdi 0 64 L_oob))
+                                      '(%store %rdi 0 1)
+                                      '(%return)))))))
+       (forged-alias-lir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'evil_forged_alias
+                          (cons 'body
+                                (list (list '%proof-seal fake-cap '((non-overlapping? %rdi %rsi)) '(%load %rax %rsi 8))
+                                      '(%store %rdi 0 99)
+                                      '(%load %rdx %rsi 8)
+                                      '(%return)))))))
+       (raw-bc-mir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'evil_raw_bc
+                          (cons 'body
+                                (list (list '%block 'L_entry '()
+                                            '(:bounds-checked (%bounds-check %rdi 0 64 L_oob))
+                                            '(%return))))))))
+       (raw-nonoverlap-lir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'evil_raw_alias
+                          (cons 'body
+                                '((non-overlapping? %rdi %rsi)
+                                  (%load %rax %rsi 8)
+                                  (%store %rdi 0 99)
+                                  (%load %rdx %rsi 8)
+                                  (%return)))))))
+       (raw-term-mir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'evil_raw_term
+                          (cons 'body
+                                (list (list '%block 'L_loop '()
+                                            ':terminating
+                                            '(%safepoint)
+                                            '(%return))))))))
+       (raw-meets-lir
+        (list '%lir-program '(strings ()) '(stackmaps ())
+              (list '%lir-functions
+                    (list '%lir-function 'evil_raw_meets
+                          (cons 'body
+                                '(:meets-verified (%add %rax 0) (%return))))))))
+  (let* ((r1 (pco-validate-ir-seals forged-bc-mir))
+         (m1 (mir-ssa-loop-unswitch-bce-optimize forged-bc-mir))
+         (l1 (lir-pco-optimize forged-bc-lir))
+         (l2 (lir-ebb-heap-cse forged-alias-lir))
+         (m2 (mir-ssa-loop-unswitch-bce-optimize raw-bc-mir))
+         (l3 (lir-ebb-heap-cse raw-nonoverlap-lir))
+         (m3 (mir-pco-optimize raw-term-mir))
+         (l4 (lir-pco-optimize raw-meets-lir)))
+    (assert-false "7.1a forged %proof-seal rejected by pco-validate-ir-seals" (car r1))
+    (assert-equal "7.1b rejection emits PROOF-CWE-807" 'PROOF-CWE-807 (cadr r1))
+    (assert-equal "7.1c rejection carries AXIOM-MEETS-003" 'AXIOM-MEETS-003 (caddr r1))
+    (assert-equal "7.2a MIR BCE leaves forged %proof-seal IR untouched (fail-closed)" forged-bc-mir m1)
+    (assert-equal "7.2b LIR PCO leaves forged %proof-seal IR untouched (fail-closed)" forged-bc-lir l1)
+    (assert-equal "7.2c LIR EBB CSE leaves forged non-overlapping? seal untouched" forged-alias-lir l2)
+    (assert-equal "7.3a MIR BCE rejects raw unsealed :bounds-checked attr" raw-bc-mir m2)
+    (assert-equal "7.3b LIR EBB CSE rejects raw unsealed non-overlapping? attr" raw-nonoverlap-lir l3)
+    (assert-equal "7.3c MIR PCO rejects raw unsealed :terminating attr" raw-term-mir m3)
+    (assert-equal "7.3d LIR PCO rejects raw unsealed :meets-verified attr" raw-meets-lir l4)
+    (assert-equal "7.4a pco-bce remains 0 after all forged/unsealed rejections"
+                  0 (cdr (assq 'pco-bce (proof-stats-summary))))
+    (assert-equal "7.4b pco-alias remains 0 after all forged/unsealed rejections"
+                  0 (cdr (assq 'pco-alias (proof-stats-summary))))
+    (assert-equal "7.4c pco-fuel remains 0 after all forged/unsealed rejections"
+                  0 (cdr (assq 'pco-fuel (proof-stats-summary))))
+    (assert-equal "7.4d pco-meets remains 0 after all forged/unsealed rejections"
+                  0 (cdr (assq 'pco-meets (proof-stats-summary))))
+    (assert-true "7.5 *proof-error-count* incremented for every fail-closed rejection"
+                 (>= (proof-error-count) 8))))
+
+(reset-proof-state!)
+(axiom-reset-lir-contracts!)
+
 (test-end)

@@ -502,6 +502,58 @@
     (gen-random-fuzz-test i)
     (loop (+ i 1))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 8: Structure-Aware Mutated LIR Variants (Issue #1296 / Phase V4)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 8: Structure-Aware Mutated LIR Variants ---\n")
+
+(emit-fuzz-pair "mut_block_split"
+  '((%mov %ret 21)
+    (%jump L_m_bs_1)
+    (%label L_m_bs_1)
+    (%imul %ret 2)
+    (%jump L_m_bs_2)
+    (%label L_m_bs_2)
+    (%box-fixnum %ret %ret)
+    (%return)))
+
+(emit-fuzz-pair "mut_emi_dead_branch"
+  '((%mov %ret 35)
+    (%mov %tmp2 0)
+    (%cmp %tmp2 0)
+    (%jump-cond jne L_m_emi_dead)
+    (%jump L_m_emi_live)
+    (%label L_m_emi_dead)
+    (%add %ret 9999)
+    (%label L_m_emi_live)
+    (%add %ret 7)
+    (%box-fixnum %ret %ret)
+    (%return)))
+
+(emit-fuzz-pair "mut_reg_pressure"
+  '((%mov %ret 19)
+    (%store %sp -8 %ret)
+    (%store %sp -16 %tmp2)
+    (%mov %tmp2 13)
+    (%add %ret %tmp2)
+    (%sub %ret %tmp2)
+    (%load %tmp2 %sp -16)
+    (%load %ret %sp -8)
+    (%add %ret 23)
+    (%box-fixnum %ret %ret)
+    (%return)))
+
+(emit-fuzz-pair "mut_alg_identity"
+  '((%mov %ret 50)
+    (%add %ret 0)
+    (%sub %ret 0)
+    (%bit-xor %ret 85)
+    (%bit-xor %ret 85)
+    (%add %ret 17)
+    (%sub %ret 17)
+    (%box-fixnum %ret %ret)
+    (%return)))
+
 ;; Write manifest file
 (with-output-to-file (string-append *out-dir* "/manifest.txt")
   (lambda ()
