@@ -1690,35 +1690,6 @@
               (loop (append (cdr f) (cdr fs)) acc)
               (loop (cdr fs) (cons f acc)))))))
 
-(define (%tiered-uses-dynamic-macro? x glob-env)
-  (cond
-    ((not (pair? x)) #f)
-    ((eq? (car x) 'quote) #f)
-    ((and (eq? (car x) 'case) (pair? (cdr x)))
-     (or (%tiered-uses-dynamic-macro? (cadr x) glob-env)
-         (let cloop ((cs (cddr x)))
-           (and (pair? cs)
-                (or (and (pair? (car cs))
-                         (%tiered-uses-dynamic-macro? (cdar cs) glob-env))
-                    (cloop (cdr cs)))))))
-    ((memq (car x) '(lambda* define* define-syntax define-syntax-parameter let-syntax letrec-syntax syntax-parameterize splicing-let-syntax splicing-letrec-syntax alias syntax-rules
-                      delay delay-force rationalize))
-     #t)
-    ((and (symbol? (car x)) glob-env (%r7rs-env-find-macro glob-env (car x)))
-     #t)
-    ((and (memq (car x) '(let let* letrec letrec*))
-          (pair? (cdr x))
-          (list? (cadr x))
-          (let loop ((bs (cadr x)))
-            (and (pair? bs)
-                 (or (and (pair? (car bs))
-                          (memq (caar bs) '(=> else)))
-                     (loop (cdr bs))))))
-     #t)
-    (else
-     (or (%tiered-uses-dynamic-macro? (car x) glob-env)
-         (%tiered-uses-dynamic-macro? (cdr x) glob-env)))))
-
 (define (run-tiered-jit-execute-ubc load-ubc forms print-result? show-stats? fuel-limit tier1-threshold tier2-threshold)
   (set-car! *cng-native-exec-enabled* #t)
   (register-core-anf-trace-hook! #f)
@@ -1842,47 +1813,12 @@
                (if (null? flat)
                    ubc-res
                    (begin
-                     (%eval-set-foreign-apply-hook!
-                      (lambda (proc args)
-                        (%vm-foreign-apply proc args glob-env (cons vm-fuel '()))))
-                     (%eval-set-foreign-export-arg-hook!
-                      (lambda (proc val)
-                        (%vm-export-arg-for-proc proc val glob-env (cons vm-fuel '()))))
-                     (%eval-set-scheme-base-overrides! (%vm-build-scheme-base-overrides glob-env))
-                     (%eval-set-library-finalize-hook! vm-bind-env-closures!)
                      (let ((lcache (ubc-get-lib-cache-dir)))
-                       (if lcache
-                           (%eval-set-library-cache-hooks! (ubc-make-lib-cache-hooks lcache vm-fuel))
-                           (%eval-set-library-cache-hooks! #f)))
-                     (%eval-set-library-body-eval-hook!
-                      (lambda (lib-forms lib-env)
-                        (let loop ((fs (%tiered-flatten-begins lib-forms)) (last-v (if #f #f)))
-                          (if (null? fs)
-                              last-v
-                              (let ((f (car fs)))
-                                (if (%tiered-uses-dynamic-macro? f lib-env)
-                                    (loop (cdr fs) (%eval-core f '() lib-env))
-                                    (let ((c (guard (cex (else (list '%vm-lib-fallback cex)))
-                                               (list '%vm-lib-compiled (vm-compile-form f lib-env)))))
-                                      (let ((v (if (eq? (car c) '%vm-lib-compiled)
-                                                   (vm-run (cadr c) lib-env vm-fuel)
-                                                   (%eval-core f '() lib-env))))
-                                        (loop (cdr fs) v)))))))))
-                     (let loop ((fs flat) (last-val ubc-res))
-                       (if (null? fs)
-                           last-val
-                           (let ((f (car fs)))
-                             (if (and (pair? f) (eq? (car f) 'begin))
-                                 (loop (append (%tiered-flatten-begins (cdr f)) (cdr fs)) last-val)
-                                 (let* ((use-eval? (%tiered-uses-dynamic-macro? f glob-env))
-                                        (compiled (if use-eval?
-                                                      '(%vm-compile-fallback dynamic)
-                                                      (guard (cex (else (list '%vm-compile-fallback cex)))
-                                                        (list '%vm-compiled (vm-compile-form f glob-env))))))
-                                   (let ((v (if (and (not use-eval?) (eq? (car compiled) '%vm-compiled))
-                                                (vm-run (cadr compiled) glob-env vm-fuel)
-                                                (eval f glob-env))))
-                                     (loop (cdr fs) v)))))))))))))
+                       (%vm-install-eval-hooks!
+                        glob-env
+                        vm-fuel
+                        (if lcache (ubc-make-lib-cache-hooks lcache vm-fuel) #f)))
+                     (%vm-eval-forms-batched flat glob-env vm-fuel #f #f #f)))))))
       (%eval-set-library-cache-hooks! #f)
       (%eval-set-library-finalize-hook! #f)
       (%eval-set-library-body-eval-hook! #f)

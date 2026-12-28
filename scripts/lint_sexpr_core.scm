@@ -372,6 +372,40 @@
              (else
               (loop (+ k 1) l (%lint-col-step c b) depth)))))))))
 
+(define (%lint-pass1-check-leading-dot bv n start-i line col filepath)
+  ;; Entered right after '('. Returns lint-error if first datum is standalone '.' (R7RS §7.1.2).
+  (let loop ((k start-i) (l line) (c col))
+    (if (>= k n)
+        #f
+        (let ((b (bytevector-u8-ref bv k)))
+          (cond
+            ((= b 10) ; '\n'
+             (loop (+ k 1) (+ l 1) 1))
+            ((or (= b 32) (= b 9) (= b 11) (= b 12) (= b 13))
+             (loop (+ k 1) l (+ c 1)))
+            ((= b 59) ; ';' line comment
+             (let cloop ((ck (+ k 1)) (cc (+ c 1)))
+               (cond
+                 ((>= ck n) #f)
+                 ((= (bytevector-u8-ref bv ck) 10)
+                  (loop (+ ck 1) (+ l 1) 1))
+                 (else
+                  (cloop (+ ck 1) (%lint-col-step cc (bytevector-u8-ref bv ck)))))))
+            ((and (= b 35) (< (+ k 1) n) (= (bytevector-u8-ref bv (+ k 1)) 124)) ; '#|' block comment
+             (let ((res (%lint-pass1-skip-block-comment bv n k l c filepath)))
+               (if (car res)
+                   (loop (car (cdr res))
+                         (car (cdr (cdr res)))
+                         (car (cdr (cdr (cdr res)))))
+                   #f)))
+            ((and (= b 46)
+                  (or (>= (+ k 1) n)
+                      (%lint-tok-delim? (bytevector-u8-ref bv (+ k 1)))))
+             (make-lint-error filepath l c
+                              "unexpected '.' at start of list"
+                              (%lint-get-line-text bv l)))
+            (else #f))))))
+
 (define (%lint-pass1-bv filepath bv)
   (let ((n (bytevector-length bv)))
     (let loop ((i 0) (line 1) (col 1) (pstack '()))
@@ -414,7 +448,10 @@
                            pstack)
                      (list (car (cdr (cdr (cdr (cdr res)))))))))
               ((= c 40) ; '('
-               (loop (+ i 1) line (+ col 1) (cons (list line col "(") pstack)))
+               (let ((dot-err (%lint-pass1-check-leading-dot bv n (+ i 1) line (+ col 1) filepath)))
+                 (if dot-err
+                     (list dot-err)
+                     (loop (+ i 1) line (+ col 1) (cons (list line col "(") pstack)))))
               ((= c 41) ; ')'
                (if (null? pstack)
                    (list (make-lint-error filepath line col
@@ -783,6 +820,15 @@
                                 (else 'list))))
                    (%ast-list (reverse rev-elems) dotted-tail line col lkind)))
                 ((and (eq? k 'DOT) (eq? open-kind 'LPAREN))
+                 (let ((dtok (vector-ref toks (cur-pos))))
+                   (if (and (null? rev-elems) (not (vector-ref st 1)))
+                       (vector-set! st 1
+                                    (make-lint-error
+                                      filepath
+                                      (%tok-line dtok)
+                                      (%tok-col dtok)
+                                      "unexpected '.' at start of list"
+                                      (%lint-get-line-text bv (%tok-line dtok))))))
                  (set-pos! (+ (cur-pos) 1))
                  (let ((dtail (read-expr depth)))
                    (let skip-tail ()

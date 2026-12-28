@@ -221,7 +221,7 @@
 (define stream-constant
   (case-lambda
     (() stream-null)
-    (( . objs)
+    (objs
      (stream-let loop ((cur objs))
        (if (null? cur)
            (loop objs)
@@ -271,7 +271,7 @@
   (case-lambda
     (() stream-null)
     ((s) s)
-    (( . strms)
+    (strms
      (%stream-append-list strms))))
 
 (define (stream-concat strms)
@@ -414,7 +414,7 @@
      (stream-map (lambda (x) (list x)) s))
     ((s1 s2)
      (stream-map (lambda (a b) (list a b)) s1 s2))
-    (( . strms)
+    (strms
      (stream-let loop ((ss strms))
        (if (%any-stream-null? ss)
            stream-null

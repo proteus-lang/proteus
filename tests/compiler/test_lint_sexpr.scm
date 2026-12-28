@@ -230,6 +230,30 @@
     (assert-eq "utf8 col line" 1 (lint-error-line (car errs)))
     (assert-eq "utf8 col char index" 17 (lint-error-col (car errs)))))
 
+(define (test-rejects-leading-dot-list)
+  (let ((e1 (lint-scheme-source "lib/core/foo.scm" "(case-lambda (() 0) (( . args) args))\n"))
+        (e2 (lint-scheme-source "lib/core/foo.scm" "( ; comment\n . x)\n"))
+        (e3 (lint-scheme-source "lib/core/foo.scm" "( #| blk |# . y)\n"))
+        (e4 (lint-scheme-source-opts "lib/core/foo.scm" "(#;skip . bar)\n" #t)))
+    (assert-eq "leading dot case-lambda count" 1 (length e1))
+    (assert-true "leading dot case-lambda msg" (str-contains? (lint-error-message (car e1)) "unexpected '.' at start of list"))
+    (assert-eq "leading dot after line comment" 1 (length e2))
+    (assert-eq "leading dot after block comment" 1 (length e3))
+    (assert-eq "leading dot after datum comment" 1 (length e4))))
+
+(define (test-allows-valid-dots-and-ellipses)
+  (let* ((code (string-append
+                 "(define-syntax m (syntax-rules () ((_ x ...) (list x ...))))\n"
+                 "(define f (+ .5 1.5))\n"
+                 "(define s '(a . b))\n"
+                 "(define sym '.foo)\n"
+                 "(define str \"( . ok)\")\n"
+                 "(define ch #\\.)\n"
+                 "; ( . comment)\n"
+                 "(define cl (case-lambda (() 0) (args args)))\n"))
+         (errs (lint-scheme-source "lib/core/ok.scm" code)))
+    (assert-eq "valid dots and ellipses count" 0 (length errs))))
+
 (define (main)
   (run-test "test_balanced_simple" test-balanced-simple)
   (run-test "test_unclosed_paren" test-unclosed-paren)
@@ -258,6 +282,8 @@
   (run-test "test_cwe22_path_normalization_enforces_compat" test-cwe22-path-normalization-enforces-compat)
   (run-test "test_cwe674_deep_nesting_no_crash" test-cwe674-deep-nesting-no-crash)
   (run-test "test_utf8_multibyte_column_tracking" test-utf8-multibyte-column-tracking)
+  (run-test "test_rejects_leading_dot_list" test-rejects-leading-dot-list)
+  (run-test "test_allows_valid_dots_and_ellipses" test-allows-valid-dots-and-ellipses)
   (display "[PASS] Ran ")
   (display *test-pass-count*)
   (display " tests in lint_sexpr Scheme unit suite.\n"))

@@ -1528,8 +1528,20 @@
                   (cons (cons lib-name builder-thunk)
                         (car *eval-registered-libraries*))))))
 
+(define *eval-hash-table-bindings-cache* (cons #f '()))
+(define *eval-list-bindings-cache* (cons #f '()))
+
+(define (%eval-copy-binding-cells bs)
+  (let loop ((xs bs) (acc '()))
+    (if (null? xs)
+        (reverse acc)
+        (let ((p (car xs)))
+          (loop (cdr xs) (cons (cons (car p) (cdr p)) acc))))))
+
 (define (%build-scheme-hash-table-bindings)
-  (list
+  (let ((cached (or (car *eval-hash-table-bindings-cache*)
+                    (let ((built
+                           (list
     (cons 'make-hash-table make-hash-table)
     (cons 'hash-table hash-table)
     (cons 'hash-table? (lambda (x) (hash-table? x)))
@@ -1562,10 +1574,15 @@
     (cons 'symbol-hash symbol-hash)
     (cons 'number-hash number-hash)
     (cons 'hash hash)
-    (cons 'hash-by-identity hash-by-identity)))
+    (cons 'hash-by-identity hash-by-identity))))
+                      (set-car! *eval-hash-table-bindings-cache* built)
+                      built))))
+    (%eval-copy-binding-cells cached)))
 
 (define (%build-scheme-list-bindings)
-  (list
+  (let ((cached (or (car *eval-list-bindings-cache*)
+                    (let ((built
+                           (list
     (cons 'xcons xcons)
     (cons 'cons* cons*)
     (cons 'make-list make-list)
@@ -1653,7 +1670,10 @@
     (cons 'cadddr cadddr)
     (cons 'cddddr cddddr)
     (cons 'map %eval-map)
-    (cons 'for-each %eval-for-each)))
+    (cons 'for-each %eval-for-each))))
+                      (set-car! *eval-list-bindings-cache* built)
+                      built))))
+    (%eval-copy-binding-cells cached)))
 
 (define (%build-scheme-sort-bindings)
   (list

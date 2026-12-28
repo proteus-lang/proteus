@@ -25,12 +25,12 @@
 (define generator
   (case-lambda
     (() (lambda () (eof-object)))
-    (( . args)
+    (args
      (list->generator args))))
 
 (define circular-generator
   (case-lambda
-    (( . args)
+    (args
      (if (null? args)
          (error "circular-generator: requires at least one argument" args)
          (let ((cell (cons args '())))
@@ -223,7 +223,7 @@
     ((gen) gen)
     ((a gen) (%gcons*-core (list a) gen))
     ((a b gen) (%gcons*-core (list a b) gen))
-    (( . args)
+    (args
      (let loop ((cur args) (prefix '()))
        (if (null? (cdr cur))
            (%gcons*-core (reverse prefix) (car cur))
@@ -246,7 +246,7 @@
 (define gappend
   (case-lambda
     (() (generator))
-    (( . gens) (%gappend-list gens))))
+    (gens (%gappend-list gens))))
 
 (define (gflatten gen)
   (let ((cur-cell (cons '() '())))
