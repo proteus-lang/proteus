@@ -999,6 +999,58 @@ build/lint_sexpr.o: build/lint_sexpr.s
 build/lint_sexpr: build/lint_sexpr.o build/proteus_kernel_stdlib_gc.o
 	$(LD) $(LDFLAGS) $^ -o $@
 
+# --- Standalone AOT Static Module Header Export Checker Binary: build/verify_module_headers (Issue #1310) ---
+build/verify_module_headers_input.scm: lib/core/stdlib_macros.scm scripts/verify_module_headers_core.scm scripts/verify_module_headers.scm
+	@mkdir -p build
+	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat $^ >> $@
+
+build/verify_module_headers.s: build/verify_module_headers_input.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling AOT Static Module Header Export Checker (build/verify_module_headers) ==="
+	$(call COMPILE_SCM_TO_S,build/verify_module_headers_input.scm,$@)
+
+build/verify_module_headers.o: build/verify_module_headers.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
+build/verify_module_headers: build/verify_module_headers.o build/proteus_kernel_stdlib_gc.o
+	$(LD) $(LDFLAGS) $^ -o $@
+
+# Declarative module manifest generated directly from mk/sources.mk (Issue #1310)
+build/meta/module_manifest.scm: mk/sources.mk mk/build.mk
+	@mkdir -p build/meta
+	@{ \
+		echo '(module-manifest'; \
+		echo '  (headers'; \
+		echo '    ("src/core/module_header.scm" compiler)'; \
+		echo '    ("src/core/c_driver_module_header.scm" c99))'; \
+		printf '  (stdlib\n    ('; \
+		for f in $(PROTEUS_KERNEL_LIBS) $(PROTEUS_RUNTIME_LIBS); do printf '"%s" ' "$$f"; done; \
+		echo '))'; \
+		echo '  (groups'; \
+		echo '    (compiler'; \
+		printf '      (module compiler_base_core ('; for f in $(COMPILER_BASE_CORE); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module compiler_base_proof ('; for f in $(COMPILER_BASE_PROOF); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module compiler_base_runtime ('; for f in $(COMPILER_BASE_RUNTIME); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module frontend_desugar_passes ('; for f in $(FRONTEND_DESUGAR_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module frontend_opt_passes ('; for f in $(FRONTEND_OPT_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module lir_passes ('; for f in $(LIR_CORE_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module lir_ssa_passes ('; for f in $(LIR_SSA_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module lir_peep_passes ('; for f in $(LIR_PEEP_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module lir_c99_opt_passes ('; for f in $(LIR_C99_OPT_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module backend_x86_codegen ('; for f in $(BACKEND_X86_CODEGEN_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module backend_x86_peephole ('; for f in $(BACKEND_X86_PEEPHOLE_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module backend_x86_elf ('; for f in $(BACKEND_X86_ELF_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module backend_multi_tools ('; for f in $(BACKEND_MULTI_TOOLS_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		echo '      (module compiler_driver ("src/driver/driver.scm")))'; \
+		echo '    (c99'; \
+		echo '      (module c99_vm ("src/vm/lir_interpreter.scm"))'; \
+		printf '      (module c99_parse_sema ('; for f in $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm; do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module c99_lower ('; for f in $(C99_LOWER_SOURCES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		echo '      (module c99_driver ("src/driver/c_driver.scm"))'; \
+		echo '      (module c_driver_entry ("src/driver/entries/c_driver_entry.scm")))))'; \
+	} > $@
+
 # --- Standalone AOT R7RS Traceability Verifier Binary: build/verify_r7rs_traceability (Issue #1110) ---
 build/verify_r7rs_traceability_input.scm: scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
 	@mkdir -p build

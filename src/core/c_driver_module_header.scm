@@ -1629,7 +1629,6 @@
   %c99-bv-write-bytes!
   %c99-bv-write-bitfield!
   %c99-serialize-bv-to-chunks
-  %c99-filter-relocs-out
   %c99-lower-emit-static-data-object!
   c99-lower-to-lir
   c99-compile-string-to-lir
@@ -1711,8 +1710,6 @@
   %c-drv-error!
   c99-safe-cli-arg?
   c99-assert-safe-arg!
-  %c-drv-starts-with?
-  %c-drv-ends-with?
   %c-drv-strip-ext
   %c-drv-basename
   %c-drv-parse-prefix-map
@@ -1767,9 +1764,7 @@
   abs
   safe-car
   safe-cdr
-  string-starts-with?
   string-ends-with?
-  car*
   cadr
   cddr
   cdar
@@ -1787,8 +1782,6 @@
   memq
   assq
   escape-gas-string
-  backend-string-literal-byte-len
-  backend-string-literal-gc-header
   equal?
   assoc
   length
@@ -1802,7 +1795,6 @@
   *current-source-file*
   *current-source-line*
   *current-source-col*
-  *compiler-in-error*
   *allow-extern-symbols*
   allow-extern-symbols?
   set-allow-extern-symbols!
@@ -1834,7 +1826,6 @@
   set-current-source-col!
   %make-dual-source-span-with-id
   make-dual-source-span-with-id
-  *source-span-id-counter*
   next-source-span-id!
   reset-source-span-id-counter!
   *no-source-span*
@@ -1850,7 +1841,6 @@
   ast-strip-span-all
   ast-with-span
   ast-propagate-span
-  strip-source-loc
   *current-ast-span*
   current-ast-span
   set-current-ast-span!
@@ -1900,10 +1890,8 @@
   make-error-object-with-traceback
   *compiler-stderr-port*
   get-compiler-error-port
-  display-stderr
   newline-stderr
   write-stderr
-  *cli-active-output-file*
   compiler-abort-and-cleanup!
   display-call-stack-traceback
   string-join-lines
@@ -1937,9 +1925,7 @@
   format-power-assert-diagram
   power-assert-report
   power-assert-expand
-  *symbol-counter*
   unique-symbol
-  *label-counter*
   unique-label
   unique-label-sym
   set-diff
@@ -1955,14 +1941,7 @@
   *aot-fast-sym-hash?*
   symbol->raw-name
   get-all-symbols
-  *string-counter*
-  *strings*
   intern-string
-  *static-const-counter*
-  *static-constants*
-  can-emit-static-quoted-datum?
-  intern-static-constant!
-  value-repr-name
   *offset-str-cache*
   offset->string
   align-frame-shift
@@ -1979,23 +1958,12 @@
   *fn-label-cache*
   *gvar-label-cache*
   reset-label-caches!
-  asm-label->str
   mangle-fn-label
-  mangle-gvar-label
   mangle-mod-init-label
   make-body-expr
   *current-target-arch*
   current-target-arch
   set-current-target-arch!
-  set-helpers-feature-hook!
-  *proteus-feature-overrides*
-  *proteus-feature-override-count*
-  proteus-native-ffi-enabled?
-  set-proteus-native-ffi-enabled!
-  proteus-validate-feature-ident?
-  proteus-apply-feature-spec!
-  proteus-reset-feature-overrides!
-  proteus-feature-override-lookup
   proteus-supported-feature?
   builtin-library-name?
   library-name->sld-path
@@ -2122,7 +2090,6 @@
   nanopass-lookup-rule-opt
   nanopass-lookup-rule
   rule-descriptor
-  *disabled-picopasses*
   disabled-picopasses
   picopass-fail
   nanopass-pattern-head-tag
@@ -2203,7 +2170,6 @@
   *femto-cache-stats*
   *femto-attr-tag-dependencies*
   femto-filter-bucket-attrs
-  *nanopass-hash-cons-table*
   nanopass-hash-cons-reset!
   nanopass-hash-cons
   nanopass-hash-cons-list
@@ -2223,9 +2189,7 @@
   nanopass-term-memo-hit-rate
   with-nanopass-term-memo
   nanopass-memoize-step
-  lir-peephole-reg?
   lir-unconditional-terminator?
-  lir-label-inst?
   lir-reg-aliases?
   inline-asm-inst?
   inline-asm-string-downcase
@@ -2320,305 +2284,10 @@
   nanopass-expand-define-picopass
   nanopass-expand-define-femtopass
   nanopass-expand-define-attopass
-  nanopass-expand-define-attopass-suite
   nanopass-parse-pipeline-clauses
   nanopass-expand-define-pipeline
-  *diagnostic-finalize-hook*
   *diagnostic-color-mode*
-  *diagnostic-format-mode*
-  *diagnostic-sarif-out-path*
-  *diagnostic-collected-list*
-  *diagnostic-sarif-emitted*
-  *sast-rule-catalog*
-  *diagnostic-meta-table*
-  diagnostic-set-ast-path!
-  diagnostic-ast-path
-  diagnostic-set-fix-hint!
-  diagnostic-fix-hint
-  *attopass-visit-counter*
-  attopass-reset-visit-counter!
-  attopass-visit-counter
-  make-fused-attopass-suite
-  fused-attopass-suite?
-  fused-attopass-suite-name
-  fused-attopass-suite-rules
-  fused-attopass-suite-check-node
-  run-fused-attopass-suite
-  *self-sast-enabled*
-  *sast-violation-count*
-  *sast-current-file*
-  *sast-current-fn*
-  *sast-current-frame-size*
-  *sast-managed-mode*
-  *sast-max-frame-bytes*
-  *sast-verified-seal-map*
-  *sast-current-tainted-regs*
-  *sast-current-secret-regs*
-  *sast-current-checked-regs*
-  *sast-current-lir-node-facts*
-  enable-self-sast!
-  disable-self-sast!
-  self-sast-enabled?
-  sast-reset-violations!
-  sast-violation-count
-  sast-report-violation!
-  atto-sast-cwe119-bounds
-  atto-sast-cwe843-type-abi
-  atto-sast-cwe400-resource
-  atto-sast-declarative-lir
-  sast-lir-suite
-  sast-audit-lir-program
-  atto-selfhost-subset
-  atto-stage-poly-csp
-  sast-scheme-suite
-  sast-audit-scheme-expr
-  sast-audit-scheme-forms
-  sast-audit-scheme-file
-  sast-report-violation-with-patch!
-  sast-needs-instrumentation?
-  sast-audit-c99-ast
-  *sast-rule-max-nesting*
-  *sast-rule-max-pack-bytes*
-  *sast-rule-max-rules*
-  *sast-rule-default-fuel*
-  *sast-rule-eval-fuel*
-  *sast-rule-fuel-rem*
-  *sast-rule-fuel-exhausted*
-  *sast-rule-list*
-  *sast-rule-count*
-  *sast-rule-index*
-  *sast-rule-ir-counts*
-  *sast-rule-loaded-packs*
-  *sast-rule-reset-hook*
-  *sast-rule-reset-hooks*
-  sast-add-reset-hook!
-  sast-rule-engine-reset!
-  sast-set-eval-fuel!
-  sast-reset-eval-fuel!
-  sast-eval-fuel-remaining
-  sast-rule-count
-  sast-rule-count-for-ir
-  sast-has-rules-for-lir-or-mir?
-  sast-safe-rule-pack-path?
-  sast-validate-rule-form
-  sast-register-declarative-rule!
-  sast-load-rule-pack!
-  sast-rules-for-head-tag
-  sast-match-pattern
-  sast-eval-where
-  sast-format-template
-  sast-eval-node-rules!
-  *sast-c99-builtin-pack-enabled*
-  *sast-c99-rules-registered*
-  *sast-c99-analysis-step-cap*
-  *sast-c99-analysis-depth-cap*
-  sast-enable-c99-builtin-rules!
-  sast-disable-c99-builtin-rules!
-  sast-c99-builtin-rules-enabled?
-  sast-register-c99-security-rules!
-  sast-ensure-c99-security-rules!
-  sast-analyze-c99-fn-facts
-  sast-c99-node-facts-lookup
-  *sast-boundary-rules-enabled*
-  *sast-boundary-rules-registered*
-  sast-enable-boundary-rules!
-  sast-disable-boundary-rules!
-  sast-boundary-rules-enabled?
-  sast-register-boundary-rules!
-  sast-ensure-boundary-rules!
-  sast-analyze-scheme-boundary-facts
-  sast-boundary-node-facts-lookup
-  sast-audit-wasm-imports
-  *sast-mir-taint-rules-enabled*
-  *sast-mir-taint-rules-registered*
-  sast-enable-mir-taint-rules!
-  sast-disable-mir-taint-rules!
-  sast-mir-taint-rules-enabled?
-  sast-register-mir-taint-rules!
-  sast-ensure-mir-taint-rules!
-  *sast-hygiene-rules-enabled*
-  *sast-hygiene-rules-registered*
-  sast-enable-hygiene-rules!
-  sast-disable-hygiene-rules!
-  sast-hygiene-rules-enabled?
-  sast-register-hygiene-rules!
-  sast-ensure-hygiene-rules!
-  sast-audit-peg-grammar
-  sast-collect-defined-symbols
-  sast-report-export-mismatch!
-  sast-audit-module-header-forms
-  sast-audit-module-header-file
-  sast-analyze-scheme-hygiene-facts
-  sast-hygiene-node-facts-lookup
-  axiom-extract-secret-regs
-  *taint-untainted*
-  *taint-tainted*
-  *taint-top*
-  taint-leq?
-  taint-join
-  taint-meet
-  taint-tainted?
-  make-taint-lattice
-  *taint-default-lattice*
-  sast-analyze-mir-taint
-  sast-analyze-mir-taint-ext
-  sast-analyze-mir-taint-full
   ;; Issue #994: Proof DSL, Difference Logic, Tactics & Seal Verifier
-  *proof-max-vars*
-  *proof-max-edges*
-  *proof-max-tactic-steps*
-  *proof-safe-int-bound*
-  proof-safe-int?
-  proof-safe-add
-  proof-safe-sub
-  proof-safe-mul
-  proof-len-sym
-  proof-len-sym?
-  proof-make-affine
-  proof-affine?
-  proof-affine-const
-  proof-affine-terms
-  proof-affine-insert-term
-  proof-affine-add
-  proof-affine-scale
-  proof-affine-sub
-  proof-affine-zero?
-  proof-affine-equal?
-  proof-normalize-affine
-  proof-dl-empty
-  proof-dl-ctx?
-  proof-dl-vars
-  proof-dl-edges
-  proof-dl-ensure-var
-  proof-dl-add-edge
-  proof-dl-add-affine-le
-  proof-dl-add-cmp
-  proof-dl-add-formula-impl
-  proof-dl-add-formula
-  proof-dl-unsat?
-  proof-dl-build-ctx-from-hyps
-  proof-dl-entails?
-  *proof-tactic-gensym-counter*
-  proof-tactic-gensym
-  proof-make-goal
-  proof-goal-hyps
-  proof-goal-target
-  proof-make-state
-  proof-state-goals
-  proof-state-fn-defs
-  proof-state-thm-env
-  proof-state-step-box
-  proof-state-with-goals
-  proof-tactic-tick!
-  proof-subst-expr
-  proof-match-pattern
-  proof-rewrite-first
-  proof-unfold-expr
-  proof-simp-expr
-  proof-find-first-if
-  proof-replace-exact-node
-  proof-goal-discharged?
-  proof-apply-tactic-to-goal
-  proof-run-tactics
-  *proof-seal-cap*
-  *proof-verify-enabled*
-  *proof-stats-enabled*
-  *proof-error-count*
-  *proof-verified-table*
-  *proof-fn-defs*
-  *proof-theorem-env*
-  *proof-stats*
-  enable-proof-verification!
-  disable-proof-verification!
-  proof-verification-enabled?
-  enable-proof-stats!
-  proof-stats-enabled?
-  proof-error-count
-  proof-stat-inc!
-  proof-stats-summary
-  reset-proof-state!
-  print-proof-stats-report
-  %proof-make-span
-  proof-report-error!
-  proof-make-seal
-  proof-valid-seal?
-  proof-seal-has-attr?
-  proof-seal-inner
-  proof-report-forged-seal!
-  proof-record-verified-fn!
-  proof-fn-terminating-sealed?
-  proof-mint-c99-bce-seal!
-  proof-record-scheme-bce!
-  proof-record-fuel-elided!
-  *pco-forged-raw-attrs*
-  pco-form-has-any-marker?
-  pco-scan-forged-in-ir
-  pco-validate-ir-seals
-  pco-validate-body-seals
-  pco-collect-verified-seals-attrs
-  pco-unwrap-verified-seals
-  pco-fn-disjoint-base-pairs
-  pco-bases-non-overlapping?
-  pco-fn-has-verified-terminating?
-  pco-fn-has-verified-meets?
-  pco-fn-has-verified-bounds-checked?
-  pco-fn-verified-borrows
-  axiom-lookup-lir-contract
-  axiom-check-lir-meets
-  axiom-contract->unary-facts
-  lir-contract-decreases
-  lir-contract-borrows
-  %tl-safe-bounds-check-removable?
-  proof-forged-declare-item?
-  proof-scan-for-forged-seal!
-  proof-collect-set-vars
-  proof-checked-prim-spec
-  proof-negate-formula
-  proof-branch-hyps-true
-  proof-branch-hyps-false
-  proof-hyps-have-pair?
-  proof-structural-cdr-of?
-  proof-try-seal-checked-access
-  proof-parse-define-total
-  proof-verify-call-measure
-  proof-verify-and-seal-expr
-  proof-expand-define-total
-  proof-parse-forall-preds
-  proof-parse-define-theorem
-  proof-expand-define-theorem
-  proof-record-and-seal-form
-  *proof-equiv-max-nodes*
-  *proof-equiv-max-steps*
-  *proof-rewrite-lemmas*
-  lir-sem-op-sym-kind
-  dataflow-export-unary-facts
-  proof-register-rewrite-lemma!
-  equiv-norm-expr
-  proof-sym-init-state
-  proof-sym-step
-  proof-sym-exec-block
-  proof-sym-exec-cfg
-  proof-verify-partial-equiv
-  proof-verify-equiv-certificate
-  proof-verify-total-equiv
-  proof-verify-superopt-candidate
-  proof-export-lean4-obligation
-  proof-verify-equiv-file
-  *axiom-verified-patches*
-  axiom-reset-verified-patches!
-  axiom-reset-benchmark-gate!
-  axiom-evaluate-benchmark-gate
-  axiom-register-benchmark-gate!
-  axiom-load-benchmark-gate-file!
-  axiom-verify-and-seal-patch-bundle
-  axiom-apply-verified-patches
-  axiom-extract-hot-lir-functions
-  proof-apply-verified-patch-file
-  proof-dump-hot-lir-file
-  *ctfe-elided-hard-limit*
-  *ctfe-fuel-elided-active*
-  *ctfe-elided-steps*
-  ctfe-step-fuel
   *diagnostic-error-count*
   *diagnostic-warning-count*
   *diagnostic-isatty-override*
@@ -2660,25 +2329,11 @@
   truncate-diagnostic-line
   string-contains?
   diagnostic-register-source-lines!
-  diagnostic-register-source-string!
   diagnostic-load-file-lines
   diagnostic-get-source-line
   %diagnostic-make-string-fill
   diagnostic-pad-spaces
   format-diagnostic
-  format-diagnostic-sexpr
-  sarif-json-escape-string
-  format-diagnostics-sarif-json
-  write-sarif-file!
-  finalize-diagnostics!
-  diagnostic-collected-list
-  set-diagnostic-format-mode!
-  diagnostic-format-mode
-  diagnostic-safe-output-path?
-  set-diagnostic-sarif-out!
-  diagnostic-sarif-out
-  register-sast-rule!
-  lookup-sast-rule
   diagnostic-default-error-port
   render-diagnostic
   render-diagnostic-default
@@ -2686,7 +2341,6 @@
   emit-diagnostic-error
   emit-diagnostic-warning
   emit-diagnostic-note
-  *scope-id-counter*
   *scope-strict-redefinition*
   *last-resolved-scope-tree*
   reset-scope-id-counter!
@@ -2734,7 +2388,6 @@
   scope-manager-lookup-local
   scope-manager-lookup-kind
   scope-manager-typedef-name?
-  *alpha-symbol-counter*
   reset-alpha-symbol-counter!
   alpha-next-id!
   make-alpha-symbol
@@ -2761,8 +2414,6 @@
   detect-unbound-variables
   scope-check-unbound!
   binding-error!
-  *binding-id-counter*
-  *hygiene-scope-counter*
   reset-binding-id-counter!
   next-binding-id!
   reset-hygiene-scope-counter!
@@ -2789,7 +2440,6 @@
   reset-binding-registry!
   register-binding!
   all-registered-bindings
-  binding-id-set-empty
   binding-id-set-member?
   binding-id-set-add
   binding-id-set-remove
@@ -2933,44 +2583,6 @@
   dump-pass-ir
   run-single-pass
   run-pass-pipeline
-  *verify-ir-profile*
-  verify-ir-profile
-  verify-ir-profile-active?
-  parse-verify-ir-profile-str
-  set-verify-ir-profile!
-  verify-ir-axiom-security-audit-lir!
-  enable-post-pass-checkers!
-  disable-post-pass-checkers!
-  post-pass-checkers-enabled?
-  register-post-pass-checkers-hook!
-  post-pass-checkers-verify-step!
-  verify-ssa-dominance-and-phis
-  verify-mem2reg-no-escaped-promotion
-  verify-regalloc-equivalence
-  verify-safepoint-stackmaps
-  verify-post-pass-invariants
-  *peephole-trace-bridge*
-  peephole-trace-enabled?
-  peephole-trace-enable!
-  peephole-trace-disable!
-  peephole-trace-reset!
-  peephole-trace-set-cap!
-  peephole-trace-entries
-  peephole-trace-count
-  peephole-trace-record!
-  peephole-trace-record-meta!
-  peephole-trace-diff-insts!
-  peephole-trace-diff-lir-ir!
-  peephole-trace-diff-x86-prog!
-  peephole-bridge-normalize-window
-  peephole-bridge-bv-check
-  verify-peephole-trace-entry
-  verify-peephole-trace-bridge!
-  verify-peephole-trace-bridge-strict!
-  enable-verify-each-pass-vm!
-  disable-verify-each-pass-vm!
-  verify-each-pass-vm-vectors
-  current-pass-vm-tv-hook
   lir-verify-program-stack-frames
   axiom-security-check
   *current-pipeline-name*
@@ -2986,26 +2598,7 @@
   *static-check-pipeline-passes*
   init-default-pipeline-registry!
   init-default-pass-registry!
-  run-registered-pass
   run-c99-o2-fixpoint-pipeline
-  expand-macros-in-forms-with-env
-  *frontend-default-macro-fuel*
-  make-frontend-env
-  frontend-env?
-  frontend-env-mode
-  frontend-env-macros
-  frontend-env-set-macros!
-  frontend-env-imports
-  frontend-env-add-import!
-  frontend-env-r7rs-env
-  frontend-env-set-r7rs-env!
-  frontend-env-fuel-limit
-  frontend-env-seed-macros!
-  frontend-validate-import-spec!
-  frontend-validate-forms-imports!
-  r7rs-frontend-compile-to-core-anf
-  r7rs-frontend-compile-to-core-anf-fast
-  compile-forms-to-core-anf
   picopass-split-list
   *sbi-magic-0*
   *sbi-magic-1*
@@ -3079,11 +2672,8 @@
   *sbi-sha256-k*
   sbi-sha256-pad-bytevector
   sbi-sha256-bytevector-range
-  sbi-bytes->hex
   sbi-coerce-path
-  sbi-read-file-bytes
   sbi-write-file-bytes
-  sbi-safe-dep-path?
   sbi-ir-kind->code
   sbi-code->ir-kind
   sbi-split-list
@@ -3109,7 +2699,6 @@
   sbi-coerce-lir-program
   sbi-merge-assoc-by-key
   sbi-strip-trailing-main-ret
-  sbi-extract-lir-clause-list
   *max-rodata-size*
   sbi-node-byte-size
   freeze-graph-internal
@@ -3232,7 +2821,6 @@
   elf64-write-phdr-base!
   elf64-write-phdr-sizes!
   elf64-write-ehdr-ex!
-  *elf64-keep-symtab*
   set-elf64-keep-symtab!
   link-elf64-relocatable-objects
   *x86-reg-table*
@@ -3305,9 +2893,6 @@
   assemble-x86-lines-at-base
   assemble-x86-lines-at-base-with-externs
   assemble-x86-lines-at-base-with-externs-relocs
-  make-x86-streaming-assembler
-  x86-stream-feed!
-  x86-stream-finalize!
   asm-sec->shndx
   asm-extract-section-name
   asm-extra-sec-spec
@@ -3325,7 +2910,6 @@
   *emit-line-sink*
   set-emit-line-sink!
   get-emit-line-sink
-  emit
   emit-inst2
   emit-inst3
   *small-int-cache*
@@ -3342,13 +2926,8 @@
   operand->str
   asm-opnd->str
   *x86-block-params*
-  *backend-gc-mode*
-  *alloc-counter*
-  *x86-cold-asm-insts*
   *c-tu-globals*
   *c-tu-has-init?*
-  *x86-switch-jump-tables*
-  *x86-switch-jt-counter*
   *x86-no-pie*
   *x86-fpic*
   *x86-c-tu-hoist-frame*
@@ -3396,13 +2975,8 @@
   select-x86-parallel-copy
   emit-x86-parallel-copy
   lower-lir-reg
-  lower-lir-reg8
   lower-lir-opnd
-  canonical-x86-set-cc
   canonical-x86-cc
-  x86-reg8->reg64
-  x86-set-overflow-cc?
-  x86-set-eq-ne-cc?
   lower-lir-instruction
   *inline-asm-frame-size*
   inline-asm-raw
@@ -3411,7 +2985,6 @@
   inline-asm-x86-opnd-str
   inline-asm-x86-min-stack-off
   *c-tu-weak-fns*
-  *c-tu-weak-data*
   inline-asm-x86-xmm-reg?
   inline-asm-x86-mov-op
   inline-asm-x86-mov-reg-reg-op
@@ -3436,11 +3009,8 @@
   %c99-emit-x86-data-chunks
   emit-c-tu-x86-asm-program
   emit-x86-asm-program
-  emit-x86-asm-program-prologue
-  emit-x86-asm-program-epilogue
   emit-gc-stats-printer
   emit-x86-64
-  emit-x86-64-streaming
   *c-backend-c-tu*
   *c-backend-data-syms*
   *c-backend-fn-syms*
@@ -3479,14 +3049,6 @@
   c99-flatten-data-chunks
   c99-emit-c-byte-array!
   emit-c
-  *c-backend-hardened-mode*
-  *c-backend-libfuzzer-mode*
-  enable-c-hardened-mode!
-  disable-c-hardened-mode!
-  c-hardened-mode?
-  enable-c-libfuzzer-mode!
-  disable-c-libfuzzer-mode!
-  c-libfuzzer-mode?
   make-braun-cfg
   braun-rep-bot
   braun-rep-raw-i64
@@ -3566,28 +3128,16 @@
   c99-lir-mem2reg-function-body
   %c99-m2r-transform-clause
   c99-lir-mem2reg-optimize
-  lir-iv-insert
   lir-iv-remove
   lir-iv-subsumed?
-  lir-iv-overlaps?
-  lir-dse-type-width
-  lir-dse-tree-contains-sym?
-  lir-dse-inst-escapes-rsp?
-  lir-dse-inst-modifies-rsp?
   lir-dse-inst-indirect-read?
-  lir-dse-neg-store-range
-  lir-dse-rsp-load-range
   lir-dse-live-dead?
   lir-dse-live-mark-read
   lir-dse-live-mark-written
   lir-dse-fold-stack-opnds
   lir-dse-collect-leaf-reads
   lir-eliminate-dead-stack-stores
-  %lir-map-keep-eq
-  %lir-transform-fn-body
-  %lir-transform-ir-bodies
   lir-dse-transform-clause
-  lir-eliminate-dead-stack-stores-in-ir
   lir-ext-inst->kind
   lir-ext-kind-width
   lir-ext-normalize-const
@@ -3597,35 +3147,18 @@
   lir-ext-env-kill
   lir-ext-env-set
   lir-ext-env-kill-by-inst
-  lir-ext-safe-intra-block-op?
   lir-ext-try-fold-imm-prev
   lir-ext-try-overwrite-prev
   lir-ext-shr-nonneg
   lir-ext-uint-range-fact
   lir-ext-post-inst-env
-  %lir-copy-prefix
-  lir-fold-redundant-extensions
   lir-ext-transform-clause
-  lir-fold-redundant-extensions-in-ir
-  lir-peephole-imm32?
   lir-peephole-eval-unary-const
   lir-peephole-eval-bin-const
-  lir-peephole-fold-int-const-ops
-  lir-peephole-fold-consts-in-ir
-  %lir-make-filled-vector
-  lir-has-nested-blocks?
-  lir-peephole-stack-op-subst-safe?
   lir-peephole-replace-stack-in-opnd
-  lir-peephole-subst-stack-read
   lir-dse-linear-eliminate-dead-stack-stores
   lir-dse-cfg-hard-barrier?
-  lir-dse-call-read-ivs
-  lir-dse-live-union
-  lir-dse-split-blocks
-  lir-dse-block-succs
-  lir-dse-build-prev-nonloc-list
   lir-dse-step-live
-  lir-sp-label-hash
   lir-dse-inst-cannot-have-stack-opnd?
   lir-dse-fold-inst-stack-opnds
   lir-dse-prune-safepoint-bitmap
@@ -3634,15 +3167,10 @@
   lir-fwd-reg-overlaps?
   lir-fwd-kill-reg
   lir-fwd-kill-slot-range
-  lir-regalloc-inst-clobbers-rcx?
   lir-regalloc-inst-mentions-or-writes?
   lir-fwd-kill-by-inst
   lir-fwd-subst-inst-stack-reads
-  lir-peephole-has-argc-prologue?
   lir-peephole-has-self-prologue?
-  lir-forward-stack-slots
-  lir-forward-stack-slots-in-ir
-  lir-regalloc-inst-branches-to-cold-slow?
   lir-regalloc-any-call-or-gc?
   lir-regalloc-caller-pool
   lir-regalloc-slot-match
@@ -3663,18 +3191,12 @@
   lir-regalloc-global-callfree
   lir-regalloc-cleanup-movs
   lir-linear-scan-allocate-body
-  lir-linear-scan-allocate-ir
   lir-post-window-optimize-program
   %lir-all-eq?
   %lir-program-bodies-unchanged?
-  *enable-lir-linear-scan*
-  lir-linear-scan-enabled?
-  set-lir-linear-scan-enabled!
-  lir-imm32-constant
   lir-simple-var-loc
   lir-simple-cons-arg
   lir-emit-cons-field!
-  optimize-peephole-fixpoint
   lir-cmp-false-cc
   lir-cmp-true-cc
   lir-invert-cond-op
@@ -3702,19 +3224,11 @@
   %bf-c99-transform-clause
   lir-fuse-c99-branches-in-ir
   %lir-bf-str-has-substr?
-  lir-cold-label-sym?
-  lir-hot-exit-label-sym?
-  lir-split-unconditional-terminator?
-  lir-split-extract-flat-label
-  lir-cold-raise-or-trap-block?
   %lir-split-take-cold-tail
   %lir-split-trailing-hot-exit?
   %lir-body-has-inline-cold-block?
-  lir-split-hot-cold-in-body
   %lir-split-map-keep-eq
   %lir-split-transform-clause
-  lir-split-hot-cold-blocks
-  lir-fuse-branches
   optimize-branch-fusion
   *lir-vm-errno-addr*
   vm-extract-meta-list
@@ -3752,224 +3266,7 @@
   %c99-rewrite-alias-entry
   c99-eval-lir-program-checked
   c-driver-run-vm
-  L_mir_ssa
-  L_lir_mach
-  __lang_L_mir_ssa
-  __lang_L_lir_mach
-  parse-L_mir_ssa
-  unparse-L_mir_ssa
-  parse-L_lir_mach
-  unparse-L_lir_mach
-  L_mir_ssa?
-  L_lir_mach?
-  *abstract-lir-registers*
-  *abstract-lir-float-registers*
-  *x86-mach-registers*
-  *x86-mach-float-registers*
-  lir-abstract-register?
-  lir-x86-physical-register?
-  lir-abstract-reg->x86
-  lir-lower-abstract-regs-to-x86
-  lir-program?
-  lir-program-strings
-  lir-program-data
-  lir-program-stackmaps
-  lir-program-functions
-  lir-program-main
-  lir-program-weak-fns
-  lir-program-weak-data
-  lir-program-aliases
-  lir-program-top-asm
-  lir-program-meta-clauses
-  lir-build-meta-clauses
-  lir-make-program
-  lir-func?
-  lir-func-name
-  lir-func-params
-  lir-func-frame-size
-  lir-func-body
-  lir-func-attrs
-  lir-func-lang
-  lir-func-abi
-  lir-func-no-callback?
-  lir-func-c99?
-  lir-make-function
-  lir-func-with-body
-  lir-func-with-frame-and-body
-  lir-main?
-  lir-main-frame-size
-  lir-main-body
-  lir-main-attrs
-  lir-main-with-body
-  lir-main-with-frame-and-body
-  lir-decl-explicit-lang
-  lir-decl-c99-mode
-  lir-program-has-c99-funcs?
-  asm-program-has-c99-funcs?
-  lir-with-fn-c99-mode
-  x86-with-fn-gc-mode
-  *c-backend-c99-fn-syms*
-  lir-verify-no-x86-physical-regs
-  lir-physical-register-sym?
-  lir-virtual-register?
-  lir-tree-has-virtual-reg?
-  lir-block-param-physical?
-  lir-check-no-virtual-regs
-  lir-verify-mach-purity
-  validate-mir-ssa
-  verify-mir-ssa
-  validate-mach-lir
-  verify-mach-lir
-  lir-verify-parallel-move-plan
-  *lir-pmov-gpr-scratch-pool*
-  *lir-pmov-fpr-scratch-pool*
-  lir-pmov-unwrap-reg
-  lir-pmov-phys-reg-sym?
-  lir-pmov-canon-exact-reg
-  lir-pmov-canon-gpr-family
-  lir-pmov-loc-equal?
-  lir-pmov-reg-aliases?
-  lir-pmov-float-loc?
-  lir-pmov-stack-loc?
-  lir-pmov-mem-loc?
-  lir-pmov-rsp-loc?
-  lir-pmov-loc-reads?
-  lir-pmov-select-scratch
-  lir-parallel-move-plan
-  *lir-pmov-arm-gpr-scratch-pool*
-  *lir-pmov-arm-fpr-scratch-pool*
-  lir-parallel-copy-plan-for-params
-  backend-make-block-params
-  backend-reset-block-params!
-  backend-record-block-params!
-  backend-get-block-params
-  backend-has-block-params?
-  backend-scan-blocks!
-  backend-with-box-state
-  backend-with-fn-c-tu
-  backend-with-fn-gc-mode
-  backend-program-clause-val
-  backend-program-extra-clauses
-  backend-program-has-fn?
-  backend-collect-c99-fn-syms
-  *backend-dce-asm-active*
-  backend-dce-asm-active?
-  backend-with-dce-asm-active
-  backend-capture-emitted-lines
-  backend-emit-captured-lines!
-  backend-program-has-asm?
-  backend-scan-c-idents
-  backend-scan-gas-idents
-  backend-treeshake-units
-  backend-split-gas-units
-  *backend-stdlib-num-fns*
-  *backend-stdlib-num-pred-fns*
-  *backend-slow-stub-names*
-  backend-num-pred-fn?
-  backend-slow-stub-name
-  backend-c99-fp-label?
-  backend-partition-data-entries
-  backend-string-needs-raw-bytes?
-  backend-string->cstr-bytes
-  backend-emit-gas-byte-group
-  backend-emit-gas-data-chunks
-  arm-pmov-canon-loc
-  *c-backend-weak-fns*
-  *c-backend-weak-data*
-  c-backend-weak-fn?
-  c-backend-weak-data?
-  %c-emit-runtime-headers-and-regs!
-  %c-emit-runtime-stubs-and-constants!
-  %c-emit-hexp-tables!
-  %c-emit-standalone-main!
-  c99-emit-c-byte-array-with-linkage!
-  %c-escape-top-asm-str
-  %c-emit-top-asm!
-  %c-emit-aliases!
-  *arm-current-frame-size*
-  *arm-c-tu-mode*
-  *arm-c-tu-has-alloca*
-  *arm-block-params*
-  *arm-switch-jump-tables*
-  *arm-switch-jt-counter*
-  *arm-weak-fns*
-  *arm-weak-data*
-  reset-arm-switch-tables!
-  next-arm-switch-jt-id!
-  arm-with-fn-c-tu
-  arm-frame-base-sym
-  arm-security-error
-  arm-str-has-nul?
-  arm-reg->sym
-  arm-w-reg->sym
-  arm-s-reg->sym
-  arm-d-reg->sym
-  arm-lower-inline-asm
-  select-arm-lir-instruction
-  select-arm-body
-  select-arm-function
-  select-instructions-aarch64
-  aarch64-peephole-insts
-  optimize-aarch64-peephole
-  emit-arm-parallel-copy
-  emit-aarch64-asm-inst
-  emit-aarch64-asm-function
-  emit-aarch64-asm-program
-  emit-aarch64-scheme-prologue!
-  emit-aarch64-scheme-epilogue!
-  emit-aarch64-runtime-stubs!
-  compile-aarch64-ir
-  arm64-parse-sym-diff
-  arm64-resolve-aliases!
-  lir-emit-single-move
-  lir-emit-parallel-moves
-  lir-emit-parallel-moves-with-usage
-  lir-to-mir-ssa
-  braun-ssa-transform-program
-  lower-mir-ssa-to-mach-lir
-  braun-dominates?
-  braun-detect-natural-loops
-  pm-compute-loop-info
-  braun-ensure-loop-preheader
-  mir-ssa-licm-optimize
-  braun-ssa-licm
-  braun-ssa-licm-blocks-for-fn
-  mir-pco-optimize
-  *pco-non-leaf-ops*
-  *pco-fuel-check-ops*
-  *pco-tag-check-ops*
-  %pco-sym-used-in-rest?
-  %pco-meets-identity-action
-  lir-ebb-heap-cse-body-for-fn
-  lir-pco-optimize
-  lir-pco-optimize-body-for-fn
-  mir-ssa-sccp-optimize
-  braun-ssa-sccp
-  mir-ssa-gvn-optimize
-  braun-ssa-gvn
-  mir-ssa-adce-optimize
-  braun-ssa-adce
-  lir-compact-stack-slots
-  lir-compact-stack-slots-in-ir
-  lir-color-stack-slots
-  lir-color-stack-slots-in-ir
-  lir-collect-escaped-stack-ivs
-  lir-pass-133a-const-fold
-  lir-pass-133b-window-peephole
-  lir-pass-133c-ext-fold
-  lir-pass-133d-stack-forward
-  lir-pass-133e-dse
-  lir-pass-133f-linear-scan
-  lir-pass-133g-reg-coalesce
-  lir-extract-switch-cases
-  lir-extract-switch-case-label
   c99-diff-vm-vs-native
-  *c99-lower-mir-hook*
-  *c99-lower-abi-hook*
-  *c99-lower-inline-asm-hook*
-  c99-lower-mir-pass-run
-  c99-lower-abi-pass-run
-  c99-lower-inline-asm-pass-run
   c99-lower-mir-unit
   c99-lower-mir-run
   c99-lower-abi-fn
@@ -3980,39 +3277,14 @@
   c99-lower-to-mir-ssa
   c99-compile-string-to-mir-ssa
   build-c99-fast-rt-ast
-  scheme-sanitize-ident
-  scheme-escape-string
-  scheme-emit-runtime-header!
-  *backend-dce-output*
-  backend-dce-output?
-  set-backend-dce-output!
-  lir-dce-program
-  emit-scheme
-  emit-scheme-high
-  emit-scheme-high-opts
-  emit-scheme-lib
   c99-extract-scheme-lib-api-meta
   c99-merge-scheme-lib-api-meta
   c99-extract-polyglot-header-meta
-  *polyglot-c99-parse-header-hook*
-  *polyglot-collected-sources*
-  *polyglot-no-callback-syms*
-  *polyglot-dynamic-opt-in*
-  *polyglot-dynamic-libs*
   *polyglot-active-base-dir*
-  polyglot-reset-state!
-  expand-import-c-form
-  expand-define-foreign
-  polyglot-expand-define-foreign-forms
-  stdlib-link-reachable-forms-standalone-wasm
-  stdlib-link-reachable-forms
-  sbi-merge-lir-modules
-  sbi-verify-polyglot-no-callback!
   sbi-verify-polyglot-no-callback-ex!
   build-wasm32-module-bv-opts
-  emit-x86-64-elf-obj
-  build-x86-64-elf-obj
-  desugar-libraries-and-imports
   extract-dir-path
-  set-helpers-include-path-with-root-hook!
+  c-lex-set-assembler-mode!
+  cpp-set-assembler-mode!
+  cpp-set-c-std!
 )

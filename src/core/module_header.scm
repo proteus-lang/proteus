@@ -1502,6 +1502,60 @@
   proteus-apply-feature-spec!
   proteus-reset-feature-overrides!
   proteus-feature-override-lookup
-  set-helpers-feature-hook!)
+  set-helpers-feature-hook!
+  *alloc-counter*
+  *alpha-symbol-counter*
+  *backend-gc-mode*
+  *binding-id-counter*
+  *c-tu-weak-data*
+  *cli-active-output-file*
+  *compiler-in-error*
+  *declared-no-safepoint-names*
+  *disabled-picopasses*
+  *elf64-keep-symtab*
+  *emit-structured-mode*
+  *helpers-append-paths*
+  *helpers-include-path-hook*
+  *helpers-prepend-paths*
+  *hygiene-counter*
+  *hygiene-scope-counter*
+  *label-counter*
+  *lir-c99-fn-frame-regions*
+  *nanopass-hash-cons-table*
+  *polyglot-callbacks*
+  *safepoint-counter*
+  *scope-id-counter*
+  *source-span-id-counter*
+  *stage-poly-lower-counter*
+  *string-counter*
+  *strings*
+  *symbol-counter*
+  *sysv-gpr-arg-registers*
+  *sysv-va-fp-base*
+  *sysv-va-list-size*
+  *sysv-va-reg-save-area-size*
+  *sysv-xmm-arg-registers*
+  *x86-cth-uid*
+  *x86-kz-uid*
+  *x86-sw-id*
+  *x86-switch-jt-counter*
+  *x86-switch-jump-tables*
+  asm-label->str
+  binding-id-set-empty
+  car*
+  diagnostic-register-source-string!
+  display-stderr
+  emit
+  lir-finalize-frame-ir
+  mangle-gvar-label
+  pipeline-disable-passes-csv!
+  pipeline-split-csv
+  pipeline-valid-ident-str?
+  register-case-a-lir-vm-runner!
+  sbi-read-file-bytes
+  set-pipeline-dump-fn!
+  string-starts-with?
+  strip-source-loc
+  validate-core-lir)
 
 
