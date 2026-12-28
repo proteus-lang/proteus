@@ -331,11 +331,11 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 
 1. **PIC / 共有ライブラリ（`-fPIC` / `-shared`, [Issue #1244](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) 完了）**:
    - `*x86-fpic*` / `*x86-no-pie*` 分離、`@GOTPCREL` / `@PLT`、`R_X86_64_REX_GOTPCRELX` (42) / `R_X86_64_GOTPCREL` (9)、クロスセクション `.rodata` 相対ジャンプテーブル、0 `TEXTREL` を実装済み。
-   - Gauche の `libgauche-0.98.so` および `ext/*.so` で実証済みであり、CPython の `libpython` / 動的拡張 `.so`（[Issue #1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md), [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）の直接の基盤となる。
-2. **`_Atomic` 暗黙ロード・ストア・RMW ＆ GNU ビルトイン命令選択（[Issue #1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)）**:
+   - Gauche の `libgauche-0.98.so` および `ext/*.so` で実証済みであり、CPython の `libpython` / 動的拡張 `.so`（[Issue #1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md), [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）の直接の基盤となる。
+2. **`_Atomic` 暗黙ロード・ストア・RMW ＆ GNU ビルトイン命令選択（[Issue #1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)）**:
    - `_Atomic` 変数への暗黙 load/store/RMW を既存の x86-64 アトミック実命令（`lock cmpxchg`, `lock xadd`, `xchg`, `mfence`）へ接続する。
    - `__builtin_{clz,ctz,popcount,bswap}` の x86-64 命令選択を追加し、`__builtin_{add,sub,mul}_overflow` を §2.3 の既存 LIR オーバーフロー命令（`%add-overflow`, `%sub-overflow`, `%mul-overflow`）へ直結させる。
-3. **`_Alignas` / 過大アライメント対応（[Issue #1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）**:
+3. **`_Alignas` / 過大アライメント対応（[Issue #1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）**:
    - スタック `%alloca`（`src/backends/x86_64/140c_x86_layout.scm`）および ELF `.data` / `.bss` / `.rodata`（`src/backends/x86_64/144_backend_x86_elf.scm`）における任意の 2 冪アライメントを保証する。
 4. **ELF Thread-Local Storage（TLS: `_Thread_local` / `__thread`, [Issue #1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
    - `.tdata` / `.tbss`（`SHF_TLS`）および `STT_TLS` シンボルを Pass 144a/144 に追加し、Local-Exec（`%fs:sym@TPOFF`, `R_X86_64_TPOFF32`）と `-fPIC` Initial-Exec（`sym@GOTTPOFF(%rip)`, `R_X86_64_GOTTPOFF`）をサポートする。
@@ -555,7 +555,7 @@ LIR 命令セットを直接解釈実行する純粋 Scheme 製 LIR 参照仮想
 ### 6.2 Pass 160 Portable C バックエンドのセマンティクス同期 ＆ 差分ファジング (Issue #831)
 
 - **セマンティクス完全同期**: Typed Machine LIR の全命令（符号なし演算、ビット幅切り詰め、オーバーフロー検知、構造体ポインタ演算）を `src/backends/c/160_backend_c.scm` に厳密実装し、x86-64 ネイティブコードと意味論を一致させる（C の未定義動作である符号付きオーバーフロー等は `uint64_t` キャスト等で回避する）。
-- **C99/C11 互換出力と新命令同期**: Pass 160 は `--target=c` / `--target=c-lib` / `--target=wasm-via-c` 向けの依存ゼロ Portable C99/C11 互換出力を維持しつつ、C11 由来 LIR 命令（オーバーフロー・アトミック・アライメント・TLS・間接分岐、[Issue #1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)・[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）に対して C11 標準構文または安全なポータブル展開を同期し、3 者差分検証での意味論一致を保証する。
+- **C99/C11 互換出力と新命令同期**: Pass 160 は `--target=c` / `--target=c-lib` / `--target=wasm-via-c` 向けの依存ゼロ Portable C99/C11 互換出力を維持しつつ、C11 由来 LIR 命令（オーバーフロー・アトミック・アライメント・TLS・間接分岐、[Issue #1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)・[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）に対して C11 標準構文または安全なポータブル展開を同期し、3 者差分検証での意味論一致を保証する。
 - **差分ファジングハーネス (K3)**: ランダム生成または実アプリケーション由来の型付き LIR プログラムを「Reference VM（Issue #834）」「Pass 140 x86-64 ネイティブ実行」「Pass 160 Portable C（GCC/Clang コンパイル実行）」の 3 者で実行し、終了コード・出力・最終状態をビット単位で突合する。
 
 ### 6.3 出力の決定論性検証
@@ -588,9 +588,9 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#890** | `freeze-serialize-to-rodata` ＆ `.rodata` リンカ配線 | §5.3 | Closed |
 | **#1244** | [Gauche Phase G5: `-fPIC`（`GOTPCREL`）・`-shared` ＆ `libgauche-0.98.so` / `ext/*.so`](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) | §5.2, §5.4 | Closed |
 | **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化（`DSN-33-49`）](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §5.4 | Closed |
-| **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張（`_Alignas` 過大整列含む）](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §5.4 | Open (New) |
-| **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §5.4, §6.2 | Open (New) |
-| **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Open (New) |
+| **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張（`_Alignas` 過大整列含む）](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §5.4 | Open (New) |
+| **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §5.4, §6.2 | Open (New) |
+| **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Open (New) |
 | **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §5.2, §5.4, §6.2 | Open (New) |
 | **#1269** | [Polyglot Interop Phase F0-b: LIR・バックエンドの `c99?`/`c-tu` 関数単位ディスパッチ化](../issues/closed/1000-1499/1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md) | §5.5 | Closed |
 | **#1272** | [Backend Phase B0: `make test_c` `remainder` 破損修正 ＆ LIR オペコード網羅契約ゲート](../issues/closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | §5.5, §6.2 | Closed |

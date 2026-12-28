@@ -17,7 +17,7 @@ ID: 1297
 5. [128_lir_branch_fusion.scm](../../src/lir/128_lir_branch_fusion.scm)（1,043 行）＋ [133d_lir_c99_opt.scm](../../src/lir/133d_lir_c99_opt.scm)（2,528 行）→ `128a_branch_fusion.scm`（`pico`） / `128b_hot_cold_split.scm`（独立 Pass）、および `133d` の 5 サブパス個別ファイル化
 6. [133c_lir_regalloc.scm](../../src/lir/133c_lir_regalloc.scm)（2,916 行）＋ [143c_x86_peephole_reg_mem.scm](../../src/backends/x86_64/143c_x86_peephole_reg_mem.scm)（4,792 行）→ 生存区間/干渉解析（`femto`）・割付器コア・書き換え/窓規則（`pico` + `fuse-window-rules`）への分離
 
-あわせて [pass_manager.scm](../../src/core/pass_manager.scm) の `:requires` / `:preserves` / `:invalidates` を厳格化し、ルール単位 Auto-Bisect（`DSN-33-12 §7.3`）および [Issue #1294](./1294-ir-verify-v2-mir-lir-post-checkers-and-axiom-pass-bridge.md) の Axiom 実パス検証ブリッジを差し込める土台を整える。
+あわせて [pass_manager.scm](../../src/core/pass_manager.scm) の `:requires` / `:preserves` / `:invalidates` を厳格化し、ルール単位 Auto-Bisect（`DSN-33-12 §7.3`）および [Issue #1294](./closed/1000-1499/1294-ir-verify-v2-mir-lir-post-checkers-and-axiom-pass-bridge.md) の Axiom 実パス検証ブリッジを差し込める土台を整える。
 
 ---
 
@@ -26,7 +26,7 @@ ID: 1297
   - [DSN-33-12 階層型パス融合（Pipeline / Pass / Nanopass / Picopass）＆ DAG 最適化基盤設計書](../designs/DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
   - [DSN-33-13 Typed Machine LIR ＆ マルチターゲットバックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 関連 Issue:
-  - [Issue #1294 (IR 検証 Phase V2: MIR/LIR 事後チェッカー＆Axiom 自動検証ブリッジ)](./1294-ir-verify-v2-mir-lir-post-checkers-and-axiom-pass-bridge.md)
+  - [Issue #1294 (IR 検証 Phase V2: MIR/LIR 事後チェッカー＆Axiom 自動検証ブリッジ)](./closed/1000-1499/1294-ir-verify-v2-mir-lir-post-checkers-and-axiom-pass-bridge.md)
 - 後続 Issue:
   - [Issue #1298 (Phase O2: MIR 有界 e-graph・C99 ローカル SRA・選択的 1-CFA)](./1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md)
   - [Issue #1299 (Phase O3: 静的一意性解析・GC 互換限定 FBIP・スコープリージョン推論)](./1299-opt-o3-static-uniqueness-fbip-and-region-inference.md)

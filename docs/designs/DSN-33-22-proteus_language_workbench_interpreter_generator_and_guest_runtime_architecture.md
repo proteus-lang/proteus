@@ -453,9 +453,9 @@ graph TD
 
 現行コードベース監査により、[`cogen.scm`](../../src/workbench/cogen.scm#L366-L458) の `synthesize-compiler-cli-source` / `run-cogen-cli` が入力評価器を解釈しないスタブおよび `#!/usr/bin/env gosh` シバン出力に留まっていることが確認された。これを解消し言語ワークベンチとしての実用性を確立するため、統合設計書 [[DSN-33-25]](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md) §2 および [[DSN-33-14]](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md) を新設し、以下の通り課題起票を行った：
 
-- [Issue #1134](../issues/1134-realize-zero-gauche-direct-cogen-and-workbench-library.md): Direct Cogen (`proteus-cogen`) のスタブ・Gauche 依存撤廃と `(proteus workbench)` 標準ライブラリ整備
-- [Issue #1135](../issues/1135-add-30min-verified-dsl-tutorial-and-unified-cli-entry.md): 「30分で検証付き小言語を作る」トップレベル DSL チュートリアル (`examples/dsl/`) ＆ 統一 `proteus` サブコマンド導線整備
-- [Issue #1138](../issues/1138-implement-c-abi-shared-library-export-and-ffi-templates.md): Cgen/Scheme 成果物の C ABI 共有ライブラリ（`.so`）・C99 ライブラリ（`.c` + `.h`）輸出工場統合
+- [Issue #1134](../issues/closed/1000-1499/1134-realize-zero-gauche-direct-cogen-and-workbench-library.md): Direct Cogen (`proteus-cogen`) のスタブ・Gauche 依存撤廃と `(proteus workbench)` 標準ライブラリ整備
+- [Issue #1135](../issues/closed/1000-1499/1135-add-30min-verified-dsl-tutorial-and-unified-cli-entry.md): 「30分で検証付き小言語を作る」トップレベル DSL チュートリアル (`examples/dsl/`) ＆ 統一 `proteus` サブコマンド導線整備
+- [Issue #1138](../issues/closed/1000-1499/1138-implement-c-abi-shared-library-export-and-ffi-templates.md): Cgen/Scheme 成果物の C ABI 共有ライブラリ（`.so`）・C99 ライブラリ（`.c` + `.h`）輸出工場統合
 
 ---
 
@@ -468,7 +468,7 @@ graph TD
 
 #### 2.1 `proteus-cogen` のスタブ・Gauche 依存撤廃と実 AOT 合成
 
-[DSN-33-22](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md) で設計された Direct Cogen パイプラインを、実際の実行可能アーキテクチャとして完成させる（[Issue #1134](../issues/1134-realize-zero-gauche-direct-cogen-and-workbench-library.md)）。
+[DSN-33-22](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md) で設計された Direct Cogen パイプラインを、実際の実行可能アーキテクチャとして完成させる（[Issue #1134](../issues/closed/1000-1499/1134-realize-zero-gauche-direct-cogen-and-workbench-library.md)）。
 
 1. **スタブと `#!/usr/bin/env gosh` の完全撤廃**:
    - [cogen.scm](../../src/workbench/cogen.scm#L366-L458) の `synthesize-compiler-cli-source` および `run-cogen-cli` から、ハードコード出力と Gauche シバンを完全に削除する。
@@ -496,7 +496,7 @@ graph TD
 
 #### 3.1 構造化 S 式診断プロトコル ＆ 終了コード規約
 
-AI エージェントが自律的に言語仕様変更・バグ修正・最適化パッチ修復を行えるよう、全コンポーネント（フロントエンド、SAST、Cogen、Synapse アフィン検査、Axiom 証明検証器）の診断出力を統一する（[Issue #1137](../issues/1137-unify-axiom-ai-repair-protocol-and-cogen-differential-oracle.md)）。
+AI エージェントが自律的に言語仕様変更・バグ修正・最適化パッチ修復を行えるよう、全コンポーネント（フロントエンド、SAST、Cogen、Synapse アフィン検査、Axiom 証明検証器）の診断出力を統一する（[Issue #1137](../issues/closed/1000-1499/1137-unify-axiom-ai-repair-protocol-and-cogen-differential-oracle.md)）。
 
 1. **統一 S 式診断スキーマ（`--diag-format=sexpr` / `sexpr-pretty`）**:
    ```scheme
@@ -547,7 +547,7 @@ AI エージェントが自律的に言語仕様変更・バグ修正・最適�
 
 #### 4.1 Synapse Nanopass 群の本流パイプライン統合
 
-[DSN-37](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md) で構築された二層分離（R7RS Control Plane vs GC レス Affine Data Plane）は現在 [mk/test_runtime.mk](../../mk/test_runtime.mk#L227-L250) の単体テスト経路に閉じている。これをメインコンパイラ（`build/compiler.scm` ＆ [driver.scm](../../src/driver/driver.scm)）へ統合する（[Issue #1139](../issues/1139-integrate-synapse-dual-plane-passes-and-http-data-plane.md)）。
+[DSN-37](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md) で構築された二層分離（R7RS Control Plane vs GC レス Affine Data Plane）は現在 [mk/test_runtime.mk](../../mk/test_runtime.mk#L227-L250) の単体テスト経路に閉じている。これをメインコンパイラ（`build/compiler.scm` ＆ [driver.scm](../../src/driver/driver.scm)）へ統合する（[Issue #1139](../issues/closed/1000-1499/1139-integrate-synapse-dual-plane-passes-and-http-data-plane.md)）。
 
 1. **フロントエンド境界構文とコンパイラフラグ**:
    - ユーザーコード側では `(define-data-plane (name arg ...) ...)` またはモジュール単位プラグマで Data Plane 領域を宣言可能とし、`--enable-synapse-planes` フラグ時に本流の Nanopass パイプラインへ [pass_split_planes.scm](../../lib/proteus/synapse/passes/pass_split_planes.scm) → [pass_check_affine.scm](../../lib/proteus/synapse/passes/pass_check_affine.scm) → [pass_fbip.scm](../../lib/proteus/synapse/passes/pass_fbip.scm) → [pass_inject_safepoints.scm](../../lib/proteus/synapse/passes/pass_inject_safepoints.scm) を組み込む（通常ビルド時は `make check_scheme_no_diff` 完全不変を維持）。
@@ -582,7 +582,7 @@ OSS（`proteus-lang/proteus` / `proteus-lang.org`）の初期普及において�
 
 #### 5.2 「30分で検証付き小言語を作る」最短オンボーディング導線 ＆ 統一 CLI
 
-1. **看板チュートリアル `examples/dsl/mini_rules/` の新設（[Issue #1135](../issues/1135-add-30min-verified-dsl-tutorial-and-unified-cli-entry.md)）**:
+1. **看板チュートリアル `examples/dsl/mini_rules/` の新設（[Issue #1135](../issues/closed/1000-1499/1135-add-30min-verified-dsl-tutorial-and-unified-cli-entry.md)）**:
    - リポジトリ最上位の `examples/` 直下に `examples/dsl/mini_rules/` とガイド文書（`docs/guide_dsl_workbench.md`）を配置し、以下 4 ステップ（合計約 30 分、60 秒クイックデモ付き）でワークベンチの価値を体験可能にする:
      1. *Step 1 (5分)*: 約 20 行の PEG 文法（アクセス判定・レート制限ルール DSL）を定義する。
      2. *Step 2 (10分)*: 約 40 行のステージ多相評価器を書き、`proteus run` で即時解釈する。
@@ -594,7 +594,7 @@ OSS（`proteus-lang/proteus` / `proteus-lang.org`）の初期普及において�
 
 #### 5.3 ドキュメント／Web サイト刷新 ＆ 第三者再現可能検証マニフェスト
 
-「何でも屋」に見える印象と主張と実測のズレを解消するため、以下を実施する（[Issue #1136](../issues/1136-reposition-readme-site-as-verified-language-workbench-and-sync-hashes.md)）。
+「何でも屋」に見える印象と主張と実測のズレを解消するため、以下を実施する（[Issue #1136](../issues/closed/1000-1499/1136-reposition-readme-site-as-verified-language-workbench-and-sync-hashes.md)）。
 
 1. **[README.md](../../README.md) ＆ [site/index.html](../../site/index.html) のリフレーム**:
    - タイトル／Hero コピーを **「Verified Meta-Compiler & Language Workbench（人間と AI エージェントのための検証付き言語ワークベンチ）」** に統一する。

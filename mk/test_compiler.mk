@@ -41,6 +41,12 @@ test_verify_module_headers: $(VERIFY_MODULE_HEADERS_DEP)
 		fi; \
 	fi
 
+verify_md_links:
+	@python3 scripts/verify_markdown_links.py --check
+
+test_verify_md_links:
+	@python3 tests/compiler/test_verify_markdown_links.py
+
 # --- AOT Nanopass Tests ---
 test_nanopass: build/compiler_passes.scm
 	@mkdir -p build

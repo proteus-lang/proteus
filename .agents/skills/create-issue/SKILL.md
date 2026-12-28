@@ -32,5 +32,5 @@ This skill dictates how to initialize a new issue file to ensure uniformity and 
    - For bugs, fill in steps to reproduce or known environments. Keep other technical planning/DoD sections blank or placeholders. These will be filled in during the `polish-issue` phase.
 
 4. **Register in Issue Ledger**:
-   - Right after creating the issue file, open [docs/issues/README.md](README.md) (Issue台帳).
+   - Right after creating the issue file, open [docs/issues/README.md](../../../docs/issues/README.md) (Issue台帳).
    - Append a new row to the **1. アクティブIssue一覧** table with the status set to `New` and linking to the newly created issue file.

@@ -19,9 +19,9 @@
   - [[DSN-37] Synapse 二面並行処理ランタイム設計書](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
   - [[DSN-33-25] 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
 - **関連 Issue**:
-  - [Issue #1138 (C ABI ライブラリ輸出 `--target=c-lib` / `--target=shared` ＆ Python/Go/Rust FFI 実証)](../issues/1138-implement-c-abi-shared-library-export-and-ffi-templates.md)
-  - [Issue #1140 (Zero-dep C99 経由の Wasm32 / WASI 輸出 `--target=wasm-via-c`)](../issues/1140-add-wasm32-wasi-export-via-zero-dep-c99-backend.md)
-  - [Issue #1141 (LIR 直接出力ネイティブ Wasm32 バックエンド ＆ 組み込み Cogen DSL)](../issues/1141-implement-native-wasm32-backend-and-embedded-dsl-package.md)
+  - [Issue #1138 (C ABI ライブラリ輸出 `--target=c-lib` / `--target=shared` ＆ Python/Go/Rust FFI 実証)](../issues/closed/1000-1499/1138-implement-c-abi-shared-library-export-and-ffi-templates.md)
+  - [Issue #1140 (Zero-dep C99 経由の Wasm32 / WASI 輸出 `--target=wasm-via-c`)](../issues/closed/1000-1499/1140-add-wasm32-wasi-export-via-zero-dep-c99-backend.md)
+  - [Issue #1141 (LIR 直接出力ネイティブ Wasm32 バックエンド ＆ 組み込み Cogen DSL)](../issues/closed/1000-1499/1141-implement-native-wasm32-backend-and-embedded-dsl-package.md)
 - **【主査・報告】**: Systems Architect (SA) / IT Specialist (PLC) / Software Development (SWD)
 - **【共同主査】**: Embedded Systems Specialist (EMB) / Information Security Specialist (SEC) / Project Manager (PM)
 - **【参画・協調】**: 全 16 大専門エージェント参画（PM, SEC, SA, QA, DB, NET, IR, STR, SM, EMB, AUD, DES, EDU, SWD, APS, PLC）
@@ -111,7 +111,7 @@ flowchart LR
 
 ### 2.1 `(define-export ...)` 宣言構文と ABI 型マッピング
 
-外部から呼び出し可能なエントリポイントを明示するため、コンパイル時に検証される型付き輸出宣言 `(define-export ...)` を導入する（[Issue #1138](../issues/1138-implement-c-abi-shared-library-export-and-ffi-templates.md)）。
+外部から呼び出し可能なエントリポイントを明示するため、コンパイル時に検証される型付き輸出宣言 `(define-export ...)` を導入する（[Issue #1138](../issues/closed/1000-1499/1138-implement-c-abi-shared-library-export-and-ffi-templates.md)）。
 
 ```scheme
 (define-export (eval-discount (tier i64) (amount f64) (payload bytes-slice)) -> status-i32
@@ -184,7 +184,7 @@ Wasm 輸出は、最小コストで早期に実用化する Phase 1 と、外部
 
 ### 4.1 Phase 1: Zero-dep C99 経由輸出（`--target=wasm-via-c`）
 
-[Issue #1140](../issues/1140-add-wasm32-wasi-export-via-zero-dep-c99-backend.md) として以下を実施する。
+[Issue #1140](../issues/closed/1000-1499/1140-add-wasm32-wasi-export-via-zero-dep-c99-backend.md) として以下を実施する。
 
 1. **C99 Wasm32 ポータビリティ契約の確立**:
    - `--target=c-lib` が出力するコードが 32-bit アドレス空間（ILP32 / Wasm32）でも破綻しないよう、Tagged Value 表現（`int64_t` 固定、ポインタ→整数キャスト時の `uintptr_t` 明示、構造体アライメントの `sizeof(void*)` 非依存化）を保証する。
@@ -195,7 +195,7 @@ Wasm 輸出は、最小コストで早期に実用化する Phase 1 と、外部
 
 ### 4.2 Phase 2: ネイティブ Wasm32 バックエンド（`src/backends/wasm/`）
 
-[Issue #1141](../issues/1141-implement-native-wasm32-backend-and-embedded-dsl-package.md) として、外部 `clang` / LLVM すら不要な **純粋 Scheme 実装の LIR → Wasm32 直接コードジェネレータ** を構築する。
+[Issue #1141](../issues/closed/1000-1499/1141-implement-native-wasm32-backend-and-embedded-dsl-package.md) として、外部 `clang` / LLVM すら不要な **純粋 Scheme 実装の LIR → Wasm32 直接コードジェネレータ** を構築する。
 
 1. **LIR → Wasm 構造化制御フロー復元**:
    - Typed Machine LIR（`%lir-program` / Braun SSA CFG）から、Wasm 構造化制御フロー（`block` / `loop` / `if` / `br` / `br_if` / `br_table`）へ変換する Stackifier パスを実装する。

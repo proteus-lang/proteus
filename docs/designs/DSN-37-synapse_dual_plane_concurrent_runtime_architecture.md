@@ -85,7 +85,7 @@
 
 | Issue ID | タイトル | 担当プレーン / コンポーネント | ステータス | 詳細リンク |
 | :---: | :--- | :--- | :---: | :--- |
-| **#1139** | Synapse 二層分離パス群（`split_planes` / `check_affine` / `fbip` / `inject_safepoints`）のメインコンパイラ統合 ＆ `(proteus net http)`・組み込み DSL Data Plane 実証 | Nanopass 統合・Data Plane (`build/compiler.scm`, `lib/proteus/net/http_impl.scm`) | Open (New) | [Issue #1139](../issues/1139-integrate-synapse-dual-plane-passes-and-http-data-plane.md) |
+| **#1139** | Synapse 二層分離パス群（`split_planes` / `check_affine` / `fbip` / `inject_safepoints`）のメインコンパイラ統合 ＆ `(proteus net http)`・組み込み DSL Data Plane 実証 | Nanopass 統合・Data Plane (`build/compiler.scm`, `lib/proteus/net/http_impl.scm`) | Open (New) | [Issue #1139](../issues/closed/1000-1499/1139-integrate-synapse-dual-plane-passes-and-http-data-plane.md) |
 
 ---
 

@@ -302,5 +302,5 @@ PROTEUS_PBT_SEED=<seed> PROTEUS_PBT_RUNS=40 make test_nanopass_pbt
 PROTEUS_PBT_DEEP=1 PROTEUS_PBT_RUNS=200 make fuzz_pbt_deep
 ```
 
-- 関連 Issue: [Issue #1180](issues/closed/1000-1499/1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md)、[Issue #1185](issues/1185-fix-vm-export-arg-nested-vm-closure-in-aot-host-calls.md)（ネスト `%vm-closure` 境界）、[Issue #1186](issues/1186-fix-printer-write-char-null-unicode-and-symbol-bar-escaping.md)（`write` 文字切り詰め・シンボル `|...|` エスケープ）。
+- 関連 Issue: [Issue #1180](issues/closed/1000-1499/1180-expand-pbt-suites-across-numeric-tower-reader-compiler-and-synapse.md)、[Issue #1185](./issues/closed/1000-1499/1185-fix-vm-export-arg-nested-vm-closure-in-aot-host-calls.md)（ネスト `%vm-closure` 境界）、[Issue #1186](./issues/closed/1000-1499/1186-fix-printer-write-char-null-unicode-and-symbol-bar-escaping.md)（`write` 文字切り詰め・シンボル `|...|` エスケープ）。
 

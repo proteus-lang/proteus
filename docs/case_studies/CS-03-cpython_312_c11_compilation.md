@@ -117,7 +117,7 @@ flowchart LR
 - 拒否（0）: なし
 
 > [!NOTE]
-> Phase P0 で `-std=c11` が受理されたのは、`c_driver.scm` が `gnu-ext?` を `#f` に切り替えるだけの暫定対応であるためである。`__STDC_VERSION__` の `201112L` 化および C11 構文／意味解析の実体実装は Phase P1（[#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）で実施する。
+> Phase P0 で `-std=c11` が受理されたのは、`c_driver.scm` が `gnu-ext?` を `#f` に切り替えるだけの暫定対応であるためである。`__STDC_VERSION__` の `201112L` 化および C11 構文／意味解析の実体実装は Phase P1（[#1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）で実施する。
 
 ### 2.4 コア 155 C TU の 3 モード実測サマリー
 
@@ -161,9 +161,9 @@ Mode A のカテゴリ別内訳: `Sema: 46`, `Timeout: 4`, `Header/Include: 2`, 
 
 ## 3. Phase P1〜P4 技術設計方針
 
-- **Phase P1（[#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）**: `-std=c11` / `-std=gnu11` 連動の動的 `__STDC_VERSION__=201112L`・`__STDC_NO_THREADS__=1`・`__has_builtin` / `__has_attribute` / `__has_feature`、`_Static_assert`、`_Alignas` / `<stdalign.h>`、`_Noreturn` / `<stdnoreturn.h>`、`_Generic`、同一型 `typedef`、`u8`/`u`/`U` リテラルに加え、**P0 実測で判明した `L"..."` ワイド文字列リテラルの `wchar_t*`（`i32*`）型付け（6 TU 解消）** を実装する。
-- **Phase P2（[#1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)）**: GNU ビルトイン群（`clz`/`ctz`/`popcount`/`bswap`/`unreachable`/`constant_p`/`types_compatible_p`/`*_overflow`）、`_Atomic` 暗黙 load/store/RMW 降下、および **P0 実測の最大ブロッカーである構造体初期化子／代入／比較での fn-ptr ↔ `void*` 変換（計 30 TU）・`Py_BUILD_ASSERT_EXPR` / `__builtin_types_compatible_p` 評価（9 TU）・`configure` サブシェルでのリンク停止原因調査** を完遂する。
-- **Phase P3（[#1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md)）**: `-I $GCC_DIR/Python`（`frozen_modules/*.h`）を組み込んだ全 155 TU ビルド、`Modules/faulthandler.c`（`rlimit64`）等の残余互換修正、**4 TIMEOUT TU（特に 111 行の `Python/dynload_shlib.c` 後段停滞と `posixmodule.c` / `parser.c` / `deepfreeze.c`）** の解消、`libpython` / `python` 実行ファイルリンクと GCC 比較回帰を完遂する。
+- **Phase P1（[#1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）**: `-std=c11` / `-std=gnu11` 連動の動的 `__STDC_VERSION__=201112L`・`__STDC_NO_THREADS__=1`・`__has_builtin` / `__has_attribute` / `__has_feature`、`_Static_assert`、`_Alignas` / `<stdalign.h>`、`_Noreturn` / `<stdnoreturn.h>`、`_Generic`、同一型 `typedef`、`u8`/`u`/`U` リテラルに加え、**P0 実測で判明した `L"..."` ワイド文字列リテラルの `wchar_t*`（`i32*`）型付け（6 TU 解消）** を実装する。
+- **Phase P2（[#1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)）**: GNU ビルトイン群（`clz`/`ctz`/`popcount`/`bswap`/`unreachable`/`constant_p`/`types_compatible_p`/`*_overflow`）、`_Atomic` 暗黙 load/store/RMW 降下、および **P0 実測の最大ブロッカーである構造体初期化子／代入／比較での fn-ptr ↔ `void*` 変換（計 30 TU）・`Py_BUILD_ASSERT_EXPR` / `__builtin_types_compatible_p` 評価（9 TU）・`configure` サブシェルでのリンク停止原因調査** を完遂する。
+- **Phase P3（[#1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md)）**: `-I $GCC_DIR/Python`（`frozen_modules/*.h`）を組み込んだ全 155 TU ビルド、`Modules/faulthandler.c`（`rlimit64`）等の残余互換修正、**4 TIMEOUT TU（特に 111 行の `Python/dynload_shlib.c` 後段停滞と `posixmodule.c` / `parser.c` / `deepfreeze.c`）** の解消、`libpython` / `python` 実行ファイルリンクと GCC 比較回帰を完遂する。
 - **Phase P4（[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**: ELF TLS（`_Thread_local` / `__thread`: `Python/pystate.c:75` 根本対応）、Computed Goto（`&&label` / `goto *`）、動的拡張 `.so`（0 `TEXTREL`）ビルド・`import`、および `python_proteus` vs `python_gcc` 性能ベースライン記録を行う。
 
 ---
@@ -197,9 +197,9 @@ Mode A のカテゴリ別内訳: `Sema: 46`, `Timeout: 4`, `Header/Include: 2`, 
 | Phase | Issue ID | 概要 | ステータス |
 | :---: | :---: | :--- | :---: |
 | **P0** | [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12.12 ベースライン実測・再現可能プローブハーネス・ギャップ台帳・`DSN-33-49` 策定 | Closed |
-| **P1** | [#1257](../issues/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | C11 中核構文・意味解析拡張（＋`L"..."` ワイド文字列 `i32*` 型付け） | Open (New) |
-| **P2** | [#1258](../issues/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン・`_Atomic` RMW・fn-ptr↔`void*` 変換・`configure` リンク停滞調査・ドライバ互換 | Open (New) |
-| **P3** | [#1259](../issues/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | コア `libpython` / `python` ビルド・`TIMEOUT` 4 TU 解消・基本回帰実証 | Open (New) |
+| **P1** | [#1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | C11 中核構文・意味解析拡張（＋`L"..."` ワイド文字列 `i32*` 型付け） | Open (New) |
+| **P2** | [#1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン・`_Atomic` RMW・fn-ptr↔`void*` 変換・`configure` リンク停滞調査・ドライバ互換 | Open (New) |
+| **P3** | [#1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | コア `libpython` / `python` ビルド・`TIMEOUT` 4 TU 解消・基本回帰実証 | Open (New) |
 | **P4** | [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証 | Open (New) |
 | **3.13** | [#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) | CPython 3.13 コンパイル対応（`mimalloc` / 実験的 Free-Threaded） | Open (New) |
 | **3.14** | [#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) | CPython 3.14 コンパイル対応（PEP 779 / `musttail` 評価） | Open (New) |
