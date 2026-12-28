@@ -2386,6 +2386,7 @@
   *sast-rule-index*
   *sast-rule-ir-counts*
   *sast-rule-loaded-packs*
+  *sast-rule-reset-hook*
   sast-rule-engine-reset!
   sast-set-eval-fuel!
   sast-reset-eval-fuel!
@@ -2402,6 +2403,17 @@
   sast-eval-where
   sast-format-template
   sast-eval-node-rules!
+  *sast-c99-builtin-pack-enabled*
+  *sast-c99-rules-registered*
+  *sast-c99-analysis-step-cap*
+  *sast-c99-analysis-depth-cap*
+  sast-enable-c99-builtin-rules!
+  sast-disable-c99-builtin-rules!
+  sast-c99-builtin-rules-enabled?
+  sast-register-c99-security-rules!
+  sast-ensure-c99-security-rules!
+  sast-analyze-c99-fn-facts
+  sast-c99-node-facts-lookup
   *taint-untainted*
   *taint-tainted*
   *taint-top*

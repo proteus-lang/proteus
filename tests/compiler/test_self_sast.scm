@@ -678,5 +678,109 @@
 (sast-rule-engine-reset!)
 (sast-set-eval-fuel! *sast-rule-default-fuel*)
 
+;; -----------------------------------------------------------------------
+;; 9. C99 Security SAST Rule Pack Unit Checks (Issue #1317)
+;; -----------------------------------------------------------------------
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(sast-enable-c99-builtin-rules!)
+(assert-true "sast-register-c99-security-rules! registers all 9 C99 rules"
+             (sast-register-c99-security-rules!))
+(assert-true "Registered rule count covers all 9 C99 rules (>= 15 entries)"
+             (>= (sast-rule-count) 15))
+(assert-true "Reset hook clears *sast-c99-rules-registered*"
+             (begin
+               (sast-rule-engine-reset!)
+               (not (car *sast-c99-rules-registered*))))
+(sast-ensure-c99-security-rules!)
+(assert-true "sast-ensure-c99-security-rules! re-registers after reset"
+             (car *sast-c99-rules-registered*))
+
+;; Predicate unit checks: dst-array-overflow?, sizeof-ptr-mismatch?, float-type?, any-arg-fact?
+(let* ((arr-dst '(c-typed (array i8 8) (c-var-ref buf)))
+       (len-ok '(c-typed u64 (c-const-val 8 "8")))
+       (len-oob '(c-typed u64 (c-const-val 16 "16")))
+       (sz-ptr '(c-typed u64 (c-const-val 8 "8" (sizeof-ptr (ptr i8) src))))
+       (sz-anon '(c-typed u64 (c-const-val 8 "8" (sizeof-ptr (ptr i8) #f))))
+       (src-var '(c-typed (ptr i8) (c-var-ref src)))
+       (src-addr '(c-typed (ptr i8) (c-unop addr (c-var-ref x))))
+       (dst-pp '(c-typed (ptr (ptr i8)) (c-var-ref dstpp)))
+       (f-rhs '(c-typed f64 (c-const-val 0 "0")))
+       (i-rhs '(c-typed i32 (c-const-val 0 "0"))))
+  (assert-true "dst-array-overflow? detects 16 > 8"
+               (sast-eval-where '(dst-array-overflow? ?d ?l) (list (cons '?d arr-dst) (cons '?l len-oob)) '() arr-dst))
+  (assert-false "dst-array-overflow? allows 8 <= 8"
+                (sast-eval-where '(dst-array-overflow? ?d ?l) (list (cons '?d arr-dst) (cons '?l len-ok)) '() arr-dst))
+  (assert-true "sizeof-ptr-mismatch? detects sizeof(src) on char* copy"
+               (sast-eval-where '(sizeof-ptr-mismatch? ?d ?s ?l)
+                                (list (cons '?d arr-dst) (cons '?s src-var) (cons '?l sz-ptr)) '() sz-ptr))
+  (assert-false "sizeof-ptr-mismatch? ignores &x source"
+                (sast-eval-where '(sizeof-ptr-mismatch? ?d ?s ?l)
+                                 (list (cons '?d arr-dst) (cons '?s src-addr) (cons '?l sz-ptr)) '() sz-ptr))
+  (assert-false "sizeof-ptr-mismatch? ignores T** destination"
+                (sast-eval-where '(sizeof-ptr-mismatch? ?d ?s ?l)
+                                 (list (cons '?d dst-pp) (cons '?s src-var) (cons '?l sz-ptr)) '() sz-ptr))
+  (assert-false "sizeof-ptr-mismatch? ignores anonymous sizeof(T*)"
+                (sast-eval-where '(sizeof-ptr-mismatch? ?d ?s ?l)
+                                 (list (cons '?d arr-dst) (cons '?s src-var) (cons '?l sz-anon)) '() sz-anon))
+  (assert-true "float-type? accepts f64"
+               (sast-eval-where '(float-type? ?r) (list (cons '?r f-rhs)) '() f-rhs))
+  (assert-false "float-type? rejects i32"
+                (sast-eval-where '(float-type? ?r) (list (cons '?r i-rhs)) '() i-rhs))
+  (assert-true "any-arg-fact? finds :freed arg"
+               (sast-eval-where '(any-arg-fact? :freed ?args)
+                                (list (cons '?args (list src-var)))
+                                (list (cons 'facts (list (cons ':freed '(src)))))
+                                src-var))
+  (assert-false "any-arg-fact? ignores non-freed arg"
+                (sast-eval-where '(any-arg-fact? :freed ?args)
+                                 (list (cons '?args (list src-var)))
+                                 (list (cons 'facts (list (cons ':freed '(other)))))
+                                 src-var)))
+
+;; Intraprocedural fact analyzer unit check (uninit + freed + nullable)
+(let* ((uninit-ref '(c-var-ref x_1))
+       (free-call '(c-call (c-fn-ref free) (c-var-ref p_1)))
+       (fn-ast (list 'c-typed-fn 'f 'i32 #f '()
+                     (list 'c-block
+                           '(c-typed-decls
+                             (c-typed-decl x_1 x i32 #f #f)
+                             (c-typed-decl p_1 p (ptr i8) #f (c-call (c-fn-ref malloc) (c-const-val 16 "16"))))
+                           '(c-expr-stmt (c-call (c-fn-ref free) (c-var-ref p_1)))
+                           (list 'c-expr-stmt free-call)
+                           (list 'c-return uninit-ref))))
+       (facts (sast-analyze-c99-fn-facts fn-ast))
+       (nf-free (sast-c99-node-facts-lookup facts free-call))
+       (nf-uninit (sast-c99-node-facts-lookup facts uninit-ref)))
+  (assert-true "Fact analyzer marks second free(p_1) as :freed"
+               (and nf-free
+                    (let ((b (assq ':freed (car nf-free))))
+                      (and b (memq 'p_1 (cdr b)) #t))))
+  (assert-true "Fact analyzer marks uninitialized read of x_1 as :uninit"
+               (and nf-uninit
+                    (let ((b (assq ':uninit (car nf-uninit))))
+                      (and b (memq 'x_1 (cdr b)) #t)))))
+
+;; Direct AST audit check for SAST-CWE-369-DIVZERO on constant 0 divisor
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(assert-false "SAST-CWE-369-DIVZERO catches constant 0 divisor in c-typed-unit"
+              (sast-audit-c99-ast
+               '(c-typed-unit ()
+                  ((c-typed-fn div0 i32 #f ()
+                     (c-return (c-typed i32 (c-binop / (c-typed i32 (c-const-val 10 "10"))
+                                                       (c-typed i32 (c-const-val 0 "0")))))))
+                  #f ())
+               "tests/div0.c"))
+(assert-true "Constant 0 divisor emits SAST-CWE-369-DIVZERO"
+             (let loop ((ds (diagnostic-collected-list)))
+               (and (pair? ds)
+                    (or (eq? (diagnostic-code (car ds)) 'SAST-CWE-369-DIVZERO)
+                        (loop (cdr ds))))))
+
+(sast-rule-engine-reset!)
+(sast-set-eval-fuel! *sast-rule-default-fuel*)
+
 (test-end)
 (assert-report)

@@ -823,7 +823,7 @@ test_pass_vm_tv: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COM
 
 test_self_sast: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm
 	@mkdir -p build
-	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_rule_engine.scm src/core/diagnostic.scm src/core/nanopass_meta.scm src/core/nanopass.scm tests/compiler/test_self_sast.scm)
+	$(call LINT_SEXPR_CHECK,src/core/sast.scm src/core/sast_rule_engine.scm src/core/sast_c99_rules.scm src/core/diagnostic.scm src/core/nanopass_meta.scm src/core/nanopass.scm tests/compiler/test_self_sast.scm)
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_self_sast.scm > build/test_self_sast_runner.scm
 	@$(RUN_SCHEME) build/test_self_sast_runner.scm
 
@@ -853,6 +853,9 @@ test_hir_verify_v3: build/compiler_passes.scm lib/core/box.scm lib/core/random.s
 
 test_c99_sema_sast_v3: bin/proteus-cc tests/c99/test_c99_sema_sast_v3.sh
 	@PROTEUS_CC="./bin/proteus-cc" RUN_SCHEME="$(RUN_SCHEME)" bash tests/c99/test_c99_sema_sast_v3.sh
+
+test_c99_sast_pack: bin/proteus-cc tests/c99/test_c99_security_sast_pack.sh
+	@PROTEUS_CC="./bin/proteus-cc" bash tests/c99/test_c99_security_sast_pack.sh
 
 self_sast: build/compiler_passes.scm $(PASS_COMMON) $(PASSES)
 	@mkdir -p build

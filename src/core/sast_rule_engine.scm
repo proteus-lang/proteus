@@ -40,6 +40,7 @@
 ;; ((target-ir . count) ...)
 (define *sast-rule-ir-counts* (cons '() '()))
 (define *sast-rule-loaded-packs* (cons '() '()))
+(define *sast-rule-reset-hook* (cons #f '()))
 
 (define *sast-rule-allowed-keys*
   '(id cwe severity target-ir head-tags :match :where :suppress-if-sealed message fix-hint))
@@ -57,7 +58,8 @@
   '(type-is? ptr-type? const-int? const-< const-<= const-= const-> const->=
     str-lit? non-literal? tainted? sealed? in-loop? fact-has?
     same-var? sym-eq? sym-in? str-eq? str-contains? sizeof-ptr-arg?
-    arity-> arity-= null-val?))
+    arity-> arity-= null-val?
+    float-type? dst-array-overflow? sizeof-ptr-mismatch? any-arg-fact?))
 
 (define (sast-rule-engine-reset!)
   (set-car! *sast-rule-list* '())
@@ -67,6 +69,8 @@
   (set-car! *sast-rule-loaded-packs* '())
   (set-car! *sast-rule-fuel-rem* (car *sast-rule-eval-fuel*))
   (set-car! *sast-rule-fuel-exhausted* #f)
+  (let ((hk (car *sast-rule-reset-hook*)))
+    (if (procedure? hk) (hk)))
   #t)
 
 (define (sast-set-eval-fuel! n)
@@ -220,7 +224,7 @@
     (get-output-string p)))
 
 (define (%sast-rule-val-to-short-str v)
-  (let* ((u (%sast-rule-unwrap v))
+  (let* ((u (%sast-rule-unwrap-casts v))
          (raw (cond
                 ((symbol? u) (symbol->string u))
                 ((string? u) u)
@@ -710,8 +714,26 @@
        (%sast-rule-const-int (caddr u)))
       (else #f))))
 
+(define (%sast-rule-unwrap-casts node)
+  (cond
+    ((not (pair? node)) node)
+    ((and (memq (car node) '(c-typed c-span c-implicit-cast c-cast))
+          (pair? (cdr node))
+          (pair? (cddr node)))
+     (%sast-rule-unwrap-casts (caddr node)))
+    (else node)))
+
+(define (%sast-rule-unwrap-implicit node)
+  (cond
+    ((not (pair? node)) node)
+    ((and (memq (car node) '(c-typed c-span c-implicit-cast))
+          (pair? (cdr node))
+          (pair? (cddr node)))
+     (%sast-rule-unwrap-implicit (caddr node)))
+    (else node)))
+
 (define (%sast-rule-var-sym node)
-  (let ((u (%sast-rule-unwrap node)))
+  (let ((u (%sast-rule-unwrap-casts node)))
     (cond
       ((symbol? u) u)
       ((and (pair? u) (memq (car u) '(c-var-ref c-fn-ref)) (pair? (cdr u)) (symbol? (cadr u)))
@@ -760,9 +782,13 @@
                  (if res res (loop (cdr alts)))))))
         ((pair? pat)
          (let* ((phead (car pat))
-                (target (if (or (eq? phead 'c-typed) (eq? phead 'c-span))
-                            node
-                            (%sast-rule-unwrap node))))
+                (target (cond
+                          ((memq phead '(c-typed c-span c-implicit-cast c-cast))
+                           node)
+                          ((memq phead '(c-call c-binop))
+                           (%sast-rule-unwrap-casts node))
+                          (else
+                           (%sast-rule-unwrap-implicit node)))))
            (if (not (pair? target))
                #f
                (let ((tlist (if (and (eq? (car target) 'c-call)
@@ -841,12 +867,23 @@
             #t
             (loop (cdr ss))))))
 
+(define (%sast-expr-has-tainted-var? node t-vars depth)
+  (cond
+    ((or (null? t-vars) (> depth 16)) #f)
+    ((not (pair? node)) #f)
+    ((and (eq? (car node) 'c-var-ref) (pair? (cdr node)) (symbol? (cadr node)))
+     (if (memq (cadr node) t-vars) #t #f))
+    (else
+     (or (%sast-expr-has-tainted-var? (car node) t-vars (+ depth 1))
+         (%sast-expr-has-tainted-var? (cdr node) t-vars (+ depth 1))))))
+
 (define (%sast-eval-node-tainted? val ctx)
   (let ((t-regs (%sast-ctx-get ctx 'tainted-regs '()))
         (t-vars (%sast-ctx-get ctx 'tainted-vars '())))
     (or (and (pair? t-regs) (%sast-form-uses-tainted? val t-regs))
         (let ((vs (%sast-rule-var-sym val)))
-          (and vs (pair? t-vars) (memq vs t-vars) #t)))))
+          (and vs (pair? t-vars) (memq vs t-vars) #t))
+        (and (pair? t-vars) (%sast-expr-has-tainted-var? val t-vars 0)))))
 
 (define (%sast-ptr-type? ty)
   (or (eq? ty 'ptr)
@@ -869,12 +906,84 @@
           (and bucket (list? (cdr bucket)) (memq vs (cdr bucket)) #t)))))
 
 (define (%sast-sizeof-ptr-arg? val)
-  (let ((u (%sast-rule-unwrap val)))
+  (let ((u (%sast-rule-unwrap-casts val)))
     (and (pair? u)
          (eq? (car u) 'c-const-val)
          (>= (length u) 4)
          (pair? (list-ref u 3))
          (eq? (car (list-ref u 3)) 'sizeof-ptr))))
+
+(define (%sast-prim-type-bytes ty)
+  (cond
+    ((memq ty '(bool i8 u8)) 1)
+    ((memq ty '(i16 u16)) 2)
+    ((memq ty '(i32 u32 f32)) 4)
+    ((memq ty '(i64 u64 f64)) 8)
+    ((and (pair? ty) (memq (car ty) '(ptr c-ptr *))) 8)
+    ((and (pair? ty) (eq? (car ty) 'enum)) 4)
+    ((and (pair? ty) (eq? (car ty) 'enum-ref)) 4)
+    ((and (pair? ty) (eq? (car ty) 'atomic) (pair? (cdr ty)))
+     (%sast-prim-type-bytes (cadr ty)))
+    ((and (pair? ty) (memq (car ty) '(array c-array)) (>= (length ty) 3) (integer? (caddr ty)))
+     (let ((eb (%sast-prim-type-bytes (cadr ty))))
+       (if (and (integer? eb) (> (caddr ty) 0)) (* eb (caddr ty)) #f)))
+    (else #f)))
+
+(define (%sast-dst-array-bytes node depth)
+  (if (or (> depth 8) (not (pair? node)))
+      #f
+      (let ((tag (car node)))
+        (cond
+          ((and (eq? tag 'c-typed) (pair? (cdr node)))
+           (let ((ty (cadr node)))
+             (if (and (pair? ty) (memq (car ty) '(array c-array)) (>= (length ty) 3) (integer? (caddr ty)))
+                 (%sast-prim-type-bytes ty)
+                 (if (pair? (cddr node))
+                     (%sast-dst-array-bytes (caddr node) (+ depth 1))
+                     #f))))
+          ((and (memq tag '(c-span c-implicit-cast c-cast)) (pair? (cddr node)))
+           (%sast-dst-array-bytes (caddr node) (+ depth 1)))
+          (else #f)))))
+
+(define (%sast-dst-array-overflow? dst len)
+  (let ((bytes (%sast-dst-array-bytes dst 0))
+        (lval (%sast-rule-const-int len)))
+    (and (integer? bytes) (integer? lval) (> lval bytes))))
+
+(define (%sast-ptr-to-ptr-node? node)
+  (let ((ty (%sast-rule-node-type node)))
+    (and (pair? ty)
+         (memq (car ty) '(ptr c-ptr *))
+         (pair? (cdr ty))
+         (pair? (cadr ty))
+         (memq (car (cadr ty)) '(ptr c-ptr *)))))
+
+(define (%sast-addr-expr? node)
+  (let ((u (%sast-rule-unwrap-casts node)))
+    (and (pair? u) (eq? (car u) 'c-unop) (pair? (cdr u)) (eq? (cadr u) 'addr))))
+
+(define (%sast-sizeof-ptr-mismatch? dst arg2 len)
+  (let ((u (%sast-rule-unwrap-casts len)))
+    (and (pair? u)
+         (eq? (car u) 'c-const-val)
+         (>= (length u) 4)
+         (let ((meta (list-ref u 3)))
+           (and (pair? meta)
+                (eq? (car meta) 'sizeof-ptr)
+                (>= (length meta) 3)
+                (symbol? (list-ref meta 2))
+                (not (%sast-addr-expr? dst))
+                (not (%sast-addr-expr? arg2))
+                (not (%sast-ptr-to-ptr-node? dst)))))))
+
+(define (%sast-any-arg-fact? tag args ctx)
+  (if (not (list? args))
+      #f
+      (let loop ((xs args))
+        (cond
+          ((null? xs) #f)
+          ((%sast-fact-has? tag (car xs) ctx) #t)
+          (else (loop (cdr xs)))))))
 
 (define (sast-eval-where expr env ctx node)
   (if (not (%sast-consume-fuel! node))
@@ -1009,6 +1118,27 @@
               (and (pair? args)
                    (let ((iv (%sast-rule-const-int (%sast-eval-arg (car args) env))))
                      (and (integer? iv) (= iv 0)))))
+             ((eq? head 'float-type?)
+              (and (pair? args)
+                   (let ((ty (%sast-rule-node-type (%sast-eval-arg (car args) env))))
+                     (and (memq ty '(f32 f64)) #t))))
+             ((eq? head 'dst-array-overflow?)
+              (and (>= (length args) 2)
+                   (%sast-dst-array-overflow?
+                    (%sast-eval-arg (car args) env)
+                    (%sast-eval-arg (cadr args) env))))
+             ((eq? head 'sizeof-ptr-mismatch?)
+              (and (>= (length args) 3)
+                   (%sast-sizeof-ptr-mismatch?
+                    (%sast-eval-arg (car args) env)
+                    (%sast-eval-arg (cadr args) env)
+                    (%sast-eval-arg (caddr args) env))))
+             ((eq? head 'any-arg-fact?)
+              (and (>= (length args) 2)
+                   (%sast-any-arg-fact?
+                    (%sast-eval-arg (car args) env)
+                    (%sast-eval-arg (cadr args) env)
+                    ctx)))
              (else #f)))))))
 
 ;;; -----------------------------------------------------------------------
