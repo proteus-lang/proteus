@@ -15,6 +15,20 @@
 | **1303** | `proteus-codegen-preview.wasm` サイズダイエット（余白 690.8 KiB 確保）＆ `site/playground-assets` 再同期 | Feature | Closed | [1303-wasm-codegen-preview-size-diet-and-site-resync.md](closed/1000-1499/1303-wasm-codegen-preview-size-diet-and-site-resync.md) |
 | **1304** | Scheme ランタイムのネイティブ IEEE-754 ボックス化 `f64` 表現統一 ＆ FFI ビット完全往復マーシャリング | Feature | Closed | [1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md](closed/1000-1499/1304-native-ieee754-flonum-and-bit-exact-ffi-marshaling.md) |
 | **1307** | Playground の R7RS Scheme バックエンド生成コードが Proteus VM で実行エラーになる（標準 I/O・戻り値デコード・UI 実行ボタン） | Bug | Closed | [1307-scheme-backend-runtime-io-vm-execution-and-playground-run-ui.md](closed/1000-1499/1307-scheme-backend-runtime-io-vm-execution-and-playground-run-ui.md) |
+| **1310** | モジュールヘッダ二重管理解消とクロスモジュール export 静的整合性ゲート | Feature | New | [1310-static-module-header-export-checker-and-ssot-unification.md](1310-static-module-header-export-checker-and-ssot-unification.md) |
+| **1311** | PCO（`%proof-seal` / `define-lir-contract`）の自動発行↔消費 E2E パイプライン接続 | Feature | New | [1311-pco-auto-seal-contract-emission-e2e-pipeline.md](1311-pco-auto-seal-contract-emission-e2e-pipeline.md) |
+| **1312** | IR 直接ミューテーション DAST の MIR SSA 対応・3 重オラクル化および CI 常設化 | Feature | New | [1312-ir-mutation-dast-mir-ssa-triple-oracle-and-ci-integration.md](1312-ir-mutation-dast-mir-ssa-triple-oracle-and-ci-integration.md) |
+| **1313** | Markdown 相対リンク実在・絶対パス禁止チェックの pre-commit 組み込みと DSN-33-42 既存リンク修復 | Feature | New | [1313-precommit-markdown-relative-link-audit-and-dsn-link-fix.md](1313-precommit-markdown-relative-link-audit-and-dsn-link-fix.md) |
+| **1314** | `build/` 共有制約の解消によるテスト並列実行化および検証ゲート高速化 | Feature | New | [1314-isolated-test-build-dirs-and-parallel-verification-speedup.md](1314-isolated-test-build-dirs-and-parallel-verification-speedup.md) |
+| **1315** | C99 `sema` 後 Self-SAST（Phase V3）の構造体メンバ配列・`memcpy` 長さ・単純ループ境界検査拡充 | Feature | New | [1315-c99-sema-sast-struct-array-memcpy-and-loop-bound-audit.md](1315-c99-sema-sast-struct-array-memcpy-and-loop-bound-audit.md) |
+| **1316** | 宣言的 S 式 SAST ルールベースエンジン基盤（ゼロ `eval`・`head-tag` 単一走査融合・外部ルールパック対応） | Feature | New | [1316-declarative-sast-rule-engine-and-external-rule-packs.md](1316-declarative-sast-rule-engine-and-external-rule-packs.md) |
+| **1317** | C99 セキュリティ SAST ルールパック拡張（`memcpy`/`sizeof`・NULL・UAF/二重解放・`realloc`・除算/乗算・注入系） | Feature | New | [1317-c99-security-sast-rule-pack-memory-null-uaf-and-injection.md](1317-c99-security-sast-rule-pack-memory-null-uaf-and-injection.md) |
+| **1318** | Scheme / Polyglot FFI / Wasm / ネットワーク境界 SAST 対象拡大およびルールパック実装 | Feature | New | [1318-polyglot-ffi-wasm-and-network-boundary-sast-rule-pack.md](1318-polyglot-ffi-wasm-and-network-boundary-sast-rule-pack.md) |
+| **1319** | 共通 MIR / LIR データフロー・テイント連動および定数時間性 SAST ルールパック実装 | Feature | New | [1319-mir-lir-taint-dataflow-and-constant-time-sast-rule-pack.md](1319-mir-lir-taint-dataflow-and-constant-time-sast-rule-pack.md) |
+| **1320** | コンパイラ自己健全性（不動点 Fuel・export 整合）および PEG 文法 ReDoS 検出 SAST ルールパック実装 | Feature | New | [1320-compiler-hygiene-and-peg-redos-sast-rule-pack.md](1320-compiler-hygiene-and-peg-redos-sast-rule-pack.md) |
+| **1321** | CPython 3.12 公式 `Lib/test` 検証 Tier 1: `sysconfigdata`＋最小静的拡張＋コア差動スイートおよび 155 `.o` オブジェクト二分探索基盤 | Feature | New | [1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md](1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) |
+| **1322** | CPython 3.12 公式 `regrtest` 検証 Tier 2: 動的 `.so` フルビルド（`make build_all`）および全 406 スイート GCC 差動オラクル | Feature | New | [1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md](1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md) |
+| **1324** | Playground の C99「Hello + fib(10)」→「R7RS Scheme (Tier 1)」生成コードを「VM で実行」すると `(scm-c-exit)` / `(exit)` により `proteus-vm.wasm` が `RuntimeError: unreachable` で失敗する | Bug | New | [1324-fix-playground-wasm-vm-exit-unreachable-on-c99-scheme-tier1.md](1324-fix-playground-wasm-vm-exit-unreachable-on-c99-scheme-tier1.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
