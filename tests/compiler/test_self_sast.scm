@@ -782,5 +782,24 @@
 (sast-rule-engine-reset!)
 (sast-set-eval-fuel! *sast-rule-default-fuel*)
 
+;; -----------------------------------------------------------------------
+;; 10. Boundary SAST Pack & Multi-Reset Hook Checks (Issue #1318)
+;; -----------------------------------------------------------------------
+(sast-rule-engine-reset!)
+(reset-diagnostic-state!)
+(sast-reset-violations!)
+(sast-enable-c99-builtin-rules!)
+(sast-enable-boundary-rules!)
+(sast-ensure-c99-security-rules!)
+(sast-ensure-boundary-rules!)
+(assert-true "Both C99 and boundary packs registered simultaneously"
+             (and (car *sast-c99-rules-registered*)
+                  (car *sast-boundary-rules-registered*)))
+(sast-rule-engine-reset!)
+(assert-true "Multi-reset hook resets both C99 and boundary packs"
+             (and (not (car *sast-c99-rules-registered*))
+                  (not (car *sast-boundary-rules-registered*))))
+(assert-equal "Rule count is 0 after multi-reset" 0 (sast-rule-count))
+
 (test-end)
 (assert-report)

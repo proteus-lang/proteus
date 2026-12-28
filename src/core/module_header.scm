@@ -886,6 +886,8 @@
   *sast-rule-ir-counts*
   *sast-rule-loaded-packs*
   *sast-rule-reset-hook*
+  *sast-rule-reset-hooks*
+  sast-add-reset-hook!
   sast-rule-engine-reset!
   sast-set-eval-fuel!
   sast-reset-eval-fuel!
@@ -913,6 +915,16 @@
   sast-ensure-c99-security-rules!
   sast-analyze-c99-fn-facts
   sast-c99-node-facts-lookup
+  *sast-boundary-rules-enabled*
+  *sast-boundary-rules-registered*
+  sast-enable-boundary-rules!
+  sast-disable-boundary-rules!
+  sast-boundary-rules-enabled?
+  sast-register-boundary-rules!
+  sast-ensure-boundary-rules!
+  sast-analyze-scheme-boundary-facts
+  sast-boundary-node-facts-lookup
+  sast-audit-wasm-imports
   *taint-untainted*
   *taint-tainted*
   *taint-top*

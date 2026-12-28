@@ -41,6 +41,12 @@
 (define *sast-rule-ir-counts* (cons '() '()))
 (define *sast-rule-loaded-packs* (cons '() '()))
 (define *sast-rule-reset-hook* (cons #f '()))
+(define *sast-rule-reset-hooks* (cons '() '()))
+
+(define (sast-add-reset-hook! proc)
+  (if (and (procedure? proc) (not (memq proc (car *sast-rule-reset-hooks*))))
+      (set-car! *sast-rule-reset-hooks* (cons proc (car *sast-rule-reset-hooks*))))
+  #t)
 
 (define *sast-rule-allowed-keys*
   '(id cwe severity target-ir head-tags :match :where :suppress-if-sealed message fix-hint))
@@ -52,14 +58,15 @@
   '(error warning note))
 
 (define *sast-rule-valid-target-irs*
-  '(c99-typed lir mir scheme))
+  '(c99-typed lir mir scheme wasm))
 
 (define *sast-rule-allowed-predicates*
   '(type-is? ptr-type? const-int? const-< const-<= const-= const-> const->=
     str-lit? non-literal? tainted? sealed? in-loop? fact-has?
     same-var? sym-eq? sym-in? str-eq? str-contains? sizeof-ptr-arg?
     arity-> arity-= null-val?
-    float-type? dst-array-overflow? sizeof-ptr-mismatch? any-arg-fact?))
+    float-type? dst-array-overflow? sizeof-ptr-mismatch? any-arg-fact?
+    wasm-import-forbidden?))
 
 (define (sast-rule-engine-reset!)
   (set-car! *sast-rule-list* '())
@@ -71,6 +78,11 @@
   (set-car! *sast-rule-fuel-exhausted* #f)
   (let ((hk (car *sast-rule-reset-hook*)))
     (if (procedure? hk) (hk)))
+  (let hloop ((hs (car *sast-rule-reset-hooks*)))
+    (if (pair? hs)
+        (begin
+          ((car hs))
+          (hloop (cdr hs)))))
   #t)
 
 (define (sast-set-eval-fuel! n)
@@ -976,6 +988,20 @@
                 (not (%sast-addr-expr? arg2))
                 (not (%sast-ptr-to-ptr-node? dst)))))))
 
+(define *sast-wasm-js-allowed-imports*
+  '("proteus_host_write" "proteus_host_read" "proteus_host_clock_ns" "proteus_host_io"))
+
+(define (%sast-wasm-import-forbidden? mod field ctx)
+  (let ((mode (%sast-ctx-get ctx 'wasm-host-mode 'standalone)))
+    (cond
+      ((eq? mode 'wasm-js)
+       (not (and (string? mod)
+                 (string? field)
+                 (string=? mod "env")
+                 (member field *sast-wasm-js-allowed-imports*)
+                 #t)))
+      (else #t))))
+
 (define (%sast-any-arg-fact? tag args ctx)
   (if (not (list? args))
       #f
@@ -1136,6 +1162,12 @@
              ((eq? head 'any-arg-fact?)
               (and (>= (length args) 2)
                    (%sast-any-arg-fact?
+                    (%sast-eval-arg (car args) env)
+                    (%sast-eval-arg (cadr args) env)
+                    ctx)))
+             ((eq? head 'wasm-import-forbidden?)
+              (and (>= (length args) 2)
+                   (%sast-wasm-import-forbidden?
                     (%sast-eval-arg (car args) env)
                     (%sast-eval-arg (cadr args) env)
                     ctx)))

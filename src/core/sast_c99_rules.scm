@@ -1002,6 +1002,6 @@
       #f))
 
 ;; Keep registration flag synchronized with sast-rule-engine-reset!
-(set-car! *sast-rule-reset-hook*
-          (lambda ()
-            (set-car! *sast-c99-rules-registered* #f)))
+(sast-add-reset-hook!
+ (lambda ()
+   (set-car! *sast-c99-rules-registered* #f)))
