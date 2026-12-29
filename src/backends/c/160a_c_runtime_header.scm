@@ -573,7 +573,7 @@
     (%c-rt-unit! units-box #f '("cmp_f1" "cmp_f2" "cmp_pf") '()
       (lambda ()
         (%c-emit-blob! "PROTEUS_TLS double cmp_f1 PROTEUS_UNUSED = 0.0;\nPROTEUS_TLS double cmp_f2 PROTEUS_UNUSED = 0.0;\nPROTEUS_TLS int cmp_pf PROTEUS_UNUSED = 0;")))
-    (%c-rt-unit! units-box #t '() '()
+    (%c-rt-unit! units-box #f '("stack_mem") '()
       (lambda ()
         (if (c-wasm-mode?)
             (emit "static char stack_mem[256 * 1024] PROTEUS_UNUSED;")
@@ -589,14 +589,14 @@
       (lambda () (emit "PROTEUS_TLS uint64_t proteus_values_count PROTEUS_UNUSED = 1;")))
     (%c-rt-unit! units-box #f '("proteus_values_buf") '()
       (lambda () (emit "PROTEUS_TLS uint64_t proteus_values_buf[64] PROTEUS_UNUSED = {0};")))
-    (%c-rt-unit! units-box #t '() '()
-      (lambda ()
-        (let loop ((gvs (car *top-level-vars*)))
-          (if (pair? gvs)
-              (let* ((v (car gvs))
-                     (g-lbl (mangle-gvar-label v)))
-                (emit (string-append "static uint64_t " g-lbl " PROTEUS_UNUSED = 63;"))
-                (loop (cdr gvs)))))))
+    (let loop ((gvs (car *top-level-vars*)))
+      (if (pair? gvs)
+          (let* ((v (car gvs))
+                 (g-lbl (mangle-gvar-label v)))
+            (%c-rt-unit! units-box #f (list g-lbl) '()
+              (lambda ()
+                (emit (string-append "static uint64_t " g-lbl " PROTEUS_UNUSED = 63;"))))
+            (loop (cdr gvs)))))
     (if (car *c-backend-c-tu*)
         (begin
           (%c-rt-unit! units-box #f
@@ -814,7 +814,7 @@
 (define (%c-emit-runtime-stubs-and-constants! funcs)
   (%c-emit-runtime-stubs-and-constants-with-units! funcs #f))
 
-(define (%c-emit-hexp-tables! funcs)
+(define (%c-emit-hexp-tables-opts! funcs dce-omit-empty?)
       ;; Emit Host Export Table initializer when (!emit-host-exports #t) (Issue #1193)
       (if (and (emit-host-exports?) (pair? funcs))
           (let ((hexp-cnt (length funcs)))
@@ -841,16 +841,34 @@
             (emit (string-append "    proteus_hexp_bounds[1] = " (number->string hexp-cnt) "ULL;"))
             (emit "}")
             (emit ""))
-          (begin
-            (emit "static void proteus_init_hexp_tables(void) {}")
-            (emit "")))
-)
+          (if (not dce-omit-empty?)
+              (begin
+                (emit "static void proteus_init_hexp_tables(void) {}")
+                (emit "")))))
 
-(define (%c-emit-standalone-main!)
+(define (%c-emit-hexp-tables! funcs)
+  (%c-emit-hexp-tables-opts! funcs #f))
+
+(define (%c-emit-standalone-main-opts! zero-heap? fn-seeds)
     (if (and (c-wasm-js-mode?) (null? (c-export-specs)))
-        (begin
-          (%c-emit-blob! "static char *g_wasm_main_heap = NULL;\nPROTEUS_API __attribute__((export_name(\"proteus_main\"))) int64_t proteus_main(void) {\n    if (!g_wasm_main_heap) {\n        semi_space_size = PROTEUS_WASM_DEFAULT_SEMI_BYTES;\n        g_wasm_main_heap = (char *)proteus_platform_alloc_heap((size_t)(semi_space_size * 2ULL));\n        if (!g_wasm_main_heap) { proteus_oom_exit(); return -1; }\n    }\n    proteus_exn_active = 0;\n    proteus_handler_chain = NULL;\n    proteus_symtab_bounds[0] = (uint64_t)(uintptr_t)proteus_symbol_table;\n    proteus_symtab_bounds[1] = (uint64_t)proteus_symbol_count;\n    uint64_t res = scheme_entry(g_wasm_main_heap);\n    proteus_flush();\n    if ((res & FIXNUM_MASK) == FIXNUM_TAG) {\n        return ((int64_t)res) >> FIXNUM_SHIFT;\n    }\n    return 0;\n}")
-          (emit "")))
+        (if zero-heap?
+            (begin
+              (emit "PROTEUS_API __attribute__((export_name(\"proteus_main\"))) int64_t proteus_main(void) {")
+              (if (member "proteus_exn_active" fn-seeds) (emit "    proteus_exn_active = 0;"))
+              (if (member "proteus_handler_chain" fn-seeds) (emit "    proteus_handler_chain = NULL;"))
+              (if (member "proteus_symtab_bounds" fn-seeds)
+                  (begin
+                    (emit "    proteus_symtab_bounds[0] = (uint64_t)(uintptr_t)proteus_symbol_table;")
+                    (emit "    proteus_symtab_bounds[1] = (uint64_t)proteus_symbol_count;")))
+              (emit "    uint64_t res = scheme_entry(NULL);")
+              (emit "    proteus_flush();")
+              (emit "    if ((res & FIXNUM_MASK) == FIXNUM_TAG) { return ((int64_t)res) >> FIXNUM_SHIFT; }")
+              (emit "    return 0;")
+              (emit "}")
+              (emit ""))
+            (begin
+              (%c-emit-blob! "static char *g_wasm_main_heap = NULL;\nPROTEUS_API __attribute__((export_name(\"proteus_main\"))) int64_t proteus_main(void) {\n    if (!g_wasm_main_heap) {\n        semi_space_size = PROTEUS_WASM_DEFAULT_SEMI_BYTES;\n        g_wasm_main_heap = (char *)proteus_platform_alloc_heap((size_t)(semi_space_size * 2ULL));\n        if (!g_wasm_main_heap) { proteus_oom_exit(); return -1; }\n    }\n    proteus_exn_active = 0;\n    proteus_handler_chain = NULL;\n    proteus_symtab_bounds[0] = (uint64_t)(uintptr_t)proteus_symbol_table;\n    proteus_symtab_bounds[1] = (uint64_t)proteus_symbol_count;\n    uint64_t res = scheme_entry(g_wasm_main_heap);\n    proteus_flush();\n    if ((res & FIXNUM_MASK) == FIXNUM_TAG) {\n        return ((int64_t)res) >> FIXNUM_SHIFT;\n    }\n    return 0;\n}")
+              (emit ""))))
     ;; Standalone main() entrypoint (omitted completely in c-lib/shared mode)
     (if (not (c-lib-mode?))
         (begin
@@ -858,11 +876,33 @@
         (emit "#ifndef PROTEUS_LIBFUZZER_HARNESS"))
     (emit "#ifndef PROTEUS_NO_MAIN")
     (emit "int main(int argc, char **argv, char **envp) {")
-    (if (car *c-backend-c-tu*)
-        (begin
-          (%c-emit-blob! "    (void)argc; (void)argv; (void)envp;\n    uint64_t result = scheme_entry(NULL);\n    return (int)(int64_t)result;\n}\n#endif")
-          (emit ""))
-        (begin
+    (cond
+      ((car *c-backend-c-tu*)
+       (%c-emit-blob! "    (void)argc; (void)argv; (void)envp;\n    uint64_t result = scheme_entry(NULL);\n    return (int)(int64_t)result;\n}\n#endif")
+       (emit ""))
+      ((and zero-heap? (not (c-libfuzzer-mode?)))
+       (emit "    (void)argc; (void)argv; (void)envp;")
+       (if (member "proteus_argc" fn-seeds) (emit "    proteus_argc[0] = (uint64_t)argc;"))
+       (if (member "proteus_argv" fn-seeds) (emit "    proteus_argv[0] = (uint64_t)(uintptr_t)argv;"))
+       (if (member "proteus_environ" fn-seeds)
+           (begin
+             (emit "    proteus_environ[0] = (uint64_t)(uintptr_t)(envp ? envp : proteus_get_environ());")
+             (emit "    proteus_environ[1] = (uint64_t)argc;")
+             (emit "    proteus_environ[2] = (uint64_t)(uintptr_t)argv;")))
+       (if (member "proteus_symtab_bounds" fn-seeds)
+           (begin
+             (emit "    proteus_symtab_bounds[0] = (uint64_t)(uintptr_t)proteus_symbol_table;")
+             (emit "    proteus_symtab_bounds[1] = (uint64_t)proteus_symbol_count;")))
+       (emit "    int print_result = 0;")
+       (emit "    char *pr_env = getenv(\"PROTEUS_PRINT_RESULT\");")
+       (emit "    if (pr_env != NULL && *pr_env != '0' && *pr_env != '\\0') { print_result = 1; }")
+       (emit "    uint64_t result = scheme_entry(NULL);")
+       (emit "    if (print_result) { print_scheme_value(result); }")
+       (emit "    return 0;")
+       (emit "}")
+       (emit "#endif")
+       (emit ""))
+      (else
     (%c-emit-blob! "#ifdef _WIN32\n    proteus_argc[0] = (uint64_t)argc;\n    proteus_argv[0] = (uint64_t)(uintptr_t)argv;\n    proteus_environ[0] = (uint64_t)(uintptr_t)(envp ? envp : proteus_get_environ());\n    proteus_environ[1] = (uint64_t)argc;\n    proteus_environ[2] = (uint64_t)(uintptr_t)argv;\n    proteus_symtab_bounds[0] = (uint64_t)(uintptr_t)proteus_symbol_table;\n    proteus_symtab_bounds[1] = (uint64_t)proteus_symbol_count;\n    signal(SIGSEGV, crash_handler);\n    _setmode(_fileno(stdin), _O_BINARY);\n    _setmode(_fileno(stdout), _O_BINARY);\n    _setmode(_fileno(stderr), _O_BINARY);\n#else\n    proteus_argc[0] = (uint64_t)argc;\n    proteus_argv[0] = (uint64_t)(uintptr_t)argv;\n    proteus_environ[0] = (uint64_t)(uintptr_t)(envp ? envp : proteus_get_environ());\n    proteus_environ[1] = (uint64_t)argc;\n    proteus_environ[2] = (uint64_t)(uintptr_t)argv;\n    proteus_symtab_bounds[0] = (uint64_t)(uintptr_t)proteus_symbol_table;\n    proteus_symtab_bounds[1] = (uint64_t)proteus_symbol_count;\n    struct sigaction sa;\n    memset(&sa, 0, sizeof(sa));\n    sa.sa_sigaction = crash_handler;\n    sa.sa_flags = SA_SIGINFO;\n    sigaction(SIGSEGV, &sa, NULL);\n#endif\n\n    int print_result = 0;\n    char *pr_env = getenv(\"PROTEUS_PRINT_RESULT\");\n    if (pr_env != NULL && *pr_env != '0' && *pr_env != '\\0') {\n        print_result = 1;\n    }\n\n    char *heap = (char *)proteus_platform_alloc_heap(HEAP_SIZE);\n    if (heap == NULL) {\n        fprintf(stderr, \"Failed to allocate %zu bytes of heap\\n\", (size_t)HEAP_SIZE);\n        return 1;\n    }\n\n    uint64_t n_size = 4194304ULL;\n    uint64_t m_size = 67108864ULL;\n    uint64_t max_size = 1073741824ULL;\n    uint64_t profile_id = 0;\n\n    char *prof = getenv(\"PROTEUS_GC_PROFILE\");\n    if (prof != NULL) {\n        if (prof[0] == 'c' || prof[0] == 'C') {\n            n_size = 2147483648ULL;\n            m_size = 2147483648ULL;\n            max_size = 8589934592ULL;\n            profile_id = 1;\n        } else if ((prof[0] == 's' || prof[0] == 'S') && prof[1] != 't' && prof[1] != 'T') {\n            n_size = 16777216ULL;\n            m_size = 268435456ULL;\n            max_size = 4294967296ULL;\n            profile_id = 2;\n        } else if (prof[0] == 'l' || prof[0] == 'L') {\n            n_size = 524288ULL;\n            m_size = 8388608ULL;\n            max_size = 536870912ULL;\n            profile_id = 6;\n        }\n    }\n    char *nkb_env = getenv(\"PROTEUS_NURSERY_KB\");\n    if (nkb_env != NULL && nkb_env[0] >= '0' && nkb_env[0] <= '9') {\n        char *ep = NULL;\n        unsigned long long v = strtoull(nkb_env, &ep, 10);\n        if (ep != nkb_env && *ep == '\\0') {\n            if (v < 256ULL) v = 256ULL;\n            if (v > 262144ULL) v = 262144ULL;\n            n_size = (v << 10) & ~4095ULL;\n        }\n    }\n    char *mmb_env = getenv(\"PROTEUS_MATURE_MB\");\n    if (mmb_env != NULL && mmb_env[0] >= '0' && mmb_env[0] <= '9') {\n        char *ep = NULL;\n        unsigned long long v = strtoull(mmb_env, &ep, 10);\n        if (ep != mmb_env && *ep == '\\0') {\n            if (v < 4ULL) v = 4ULL;\n            if (v > 4096ULL) v = 4096ULL;\n            m_size = v << 20;\n            if (m_size > max_size) max_size = m_size;\n        }\n    }\n    char *dbg = getenv(\"DEBUG_GC\");\n    uint64_t debug_gc = (dbg != NULL && dbg[0] != '0') ? 1ULL : 0ULL;\n    char *stress = getenv(\"PROTEUS_GC_STRESS\");\n    if (stress != NULL && strcmp(stress, \"0\") != 0) {\n        g_gc_stress_mode = 1;\n    }\n    char *gc_stats = getenv(\"PROTEUS_GC_STATS\");\n    if (gc_stats != NULL && strcmp(gc_stats, \"0\") != 0) {\n        proteus_gc_state[20] = 1;\n        proteus_get_monotonic_time(&g_prog_start_time);\n    }\n\n    proteus_gc_state[0] = (uint64_t)heap;\n    proteus_gc_state[1] = n_size;\n    proteus_gc_state[2] = (uint64_t)heap + n_size;\n    proteus_gc_state[3] = (uint64_t)heap + n_size + m_size;\n    proteus_gc_state[4] = m_size;\n    proteus_gc_state[5] = (uint64_t)heap + n_size;\n    proteus_gc_state[8] = 0;\n    proteus_gc_state[11] = 1;\n    proteus_gc_state[12] = max_size;\n    proteus_gc_state[13] = 0;\n    proteus_gc_state[14] = profile_id;\n    proteus_gc_state[15] = debug_gc;\n\n    uint64_t result = scheme_entry(heap);\n    if (print_result) {\n        print_scheme_value(result);\n    }\n\n    if (proteus_gc_state[15] & 1) {\n        fprintf(stderr, \"[DEBUG_GC] Execution complete. Rescued unmapped pointers: %llu\\n\",\n                (unsigned long long)(proteus_gc_state[15] >> 1));\n    }\n")
     (%c-emit-blob! "    if (proteus_gc_state[20] == 1) {\n        if (reg_hp > (uint64_t)(uintptr_t)from_space) {\n            proteus_gc_state[17] += (reg_hp - (uint64_t)(uintptr_t)from_space);\n        }\n        struct timespec prog_end_time = {0, 0};\n        proteus_get_monotonic_time(&prog_end_time);\n        uint64_t total_prog_ns = (prog_end_time.tv_sec - g_prog_start_time.tv_sec) * 1000000000ULL + (prog_end_time.tv_nsec - g_prog_start_time.tv_nsec);\n        uint64_t gc_pct = 0;\n        if (total_prog_ns > 0) {\n            gc_pct = (proteus_gc_state[19] * 100ULL) / total_prog_ns;\n        }\n        fprintf(stderr, \"[PROTEUS GC STATS] Collections: %llu (Minor: %llu, Major: %llu), Alloc: %llu bytes, Copied: %llu bytes, GC Time: %llu ms (%llu%% of total)\\n\",\n                (unsigned long long)proteus_gc_state[8],\n                (unsigned long long)proteus_gc_state[8],\n                0ULL,\n                (unsigned long long)proteus_gc_state[17],\n                (unsigned long long)proteus_gc_state[18],\n                (unsigned long long)(proteus_gc_state[19] / 1000000ULL),\n                (unsigned long long)gc_pct);\n    }\n\n    proteus_platform_free_heap(heap, HEAP_SIZE);\n    return 0;\n}\n#endif")
     (if (c-libfuzzer-mode?)
@@ -874,3 +914,6 @@
           (emit "}")))
     (emit "")))))
 )
+
+(define (%c-emit-standalone-main!)
+  (%c-emit-standalone-main-opts! #f '()))

@@ -144,8 +144,8 @@
                (c-reset-blockaddr-ids! prog)
                (set-car! *c-backend-ext-code-refs*
                          (c99-collect-ext-code-refs prog fn-syms data-syms prog-strs))
-               (let ((emit-body!
-                      (lambda ()
+               (let ((emit-pre-entry!
+                      (lambda (dce-omit-hexp?)
                         (if (car *c-backend-c-tu*)
                             (for-each (lambda (entry)
                                         (let* ((lbl-str (c-sanitize-label (car entry)))
@@ -183,7 +183,7 @@
                                            (c99-emit-c-byte-array-with-linkage! c-name align byte-list weak?))))))
                                   data-entries)
                         (emit "")
-                        (%c-emit-hexp-tables! funcs)
+                        (%c-emit-hexp-tables-opts! funcs dce-omit-hexp?)
                         ;; Forward declare C99 function aliases before function bodies
                         (if (pair? fn-alias-syms)
                             (begin
@@ -194,26 +194,9 @@
                         ;; Emit lifted function bodies
                         (for-each emit-c-function funcs)
                         ;; Emit C99 aliases after target definitions
-                        (%c-emit-aliases! aliases-list fn-syms data-syms)
-                        ;; Emit scheme_entry
-                        (emit "uint64_t scheme_entry(char *heap_base) {")
-                        (emit "    proteus_init_hexp_tables();")
-                        (if (not (car *c-backend-c-tu*))
-                            (if (c-wasm-mode?)
-                                (begin
-                                  (emit "    if (semi_space_size == 0) { semi_space_size = PROTEUS_WASM_DEFAULT_SEMI_BYTES; }")
-                                  (emit "    from_space = heap_base;")
-                                  (emit "    to_space = heap_base + semi_space_size;")
-                                  (emit "    to_space_free = (uint64_t)(uintptr_t)to_space;")
-                                  (emit "    reg_hp = (uint64_t)(uintptr_t)from_space;"))
-                                (begin
-                                  (emit "    semi_space_size = (1024ULL * 1024 * 1024);")
-                                  (emit "    from_space = heap_base;")
-                                  (emit "    to_space = heap_base + semi_space_size;")
-                                  (emit "    to_space_free = (uint64_t)(uintptr_t)to_space;")
-                                  (emit "    reg_hp = (uint64_t)(uintptr_t)from_space;"))))
-                        (emit "    reg_sp = stack_mem + sizeof(stack_mem) - 1024;")
-                        (emit "    reg_fp = (uint64_t)(uintptr_t)reg_sp;")
+                        (%c-emit-aliases! aliases-list fn-syms data-syms)))
+                     (emit-entry-inner!
+                      (lambda ()
                         (let* ((all-entry-handlers (%c-collect-push-handlers main-body))
                                (entry-handlers (if (c-wasm-mode?) all-entry-handlers '())))
                           (set-car! *c-fn-handlers* entry-handlers)
@@ -261,15 +244,69 @@
                           (if (pair? entry-handlers)
                               (%c-emit-wasm-exn-dispatch! #t))
                           (set-car! *c-fn-handlers* '())
-                          (set-car! *c-in-scheme-entry* #f))
-                        (emit "}")
-                        (emit "")
-                        (if (and (c-lib-mode?) (pair? (c-export-specs)))
-                            (%c-export-emit-runtime-and-wrappers! funcs))
-                        (%c-emit-standalone-main!)
-                        (emit ""))))
+                          (set-car! *c-in-scheme-entry* #f)))))
                  (if (and (backend-dce-output?) (not (backend-program-has-asm? prog)))
-                     (let* ((body-lines (backend-capture-emitted-lines emit-body!))
+                     (let* ((pre-lines (backend-capture-emitted-lines (lambda () (emit-pre-entry! #t))))
+                            (entry-inner-lines (backend-capture-emitted-lines emit-entry-inner!))
+                            (fn-seeds (backend-scan-c-idents (append pre-lines entry-inner-lines)))
+                            (any-in? (lambda (names)
+                                       (let lp ((xs names))
+                                         (cond ((null? xs) #f)
+                                               ((member (car xs) fn-seeds) #t)
+                                               (else (lp (cdr xs)))))))
+                            (c-uses-heap?
+                             (or (c-lib-mode?)
+                                 (c-libfuzzer-mode?)
+                                 (eq? gc-mode 'stress)
+                                 (emit-host-exports?)
+                                 (any-in? '("reg_hp" "reg_hlim" "from_space" "to_space"
+                                            "to_space_free" "semi_space_size" "proteus_alloc"
+                                            "proteus_gc_collect" "proteus_gc_state"
+                                            "proteus_gc_grow_mature"
+                                            "proteus_fn_gc_reclaim_if_over_excl"
+                                            "copy_if_heap" "g_gc_stress_mode"
+                                            "proteus_platform_alloc_heap"))))
+                            (c-uses-stack?
+                             (or c-uses-heap?
+                                 (c-lib-mode?)
+                                 (c-libfuzzer-mode?)
+                                 (any-in? '("reg_sp" "reg_fp" "stack_mem"
+                                            "proteus_handler_chain"
+                                            "proteus_continuation_invoke"))))
+                            (zero-heap? (not c-uses-heap?))
+                            (tail-lines
+                             (backend-capture-emitted-lines
+                              (lambda ()
+                                (emit "uint64_t scheme_entry(char *heap_base) {")
+                                (if (and (emit-host-exports?) (pair? funcs))
+                                    (emit "    proteus_init_hexp_tables();"))
+                                (if (or zero-heap? (car *c-backend-c-tu*))
+                                    (emit "    (void)heap_base;")
+                                    (if (c-wasm-mode?)
+                                        (begin
+                                          (emit "    if (semi_space_size == 0) { semi_space_size = PROTEUS_WASM_DEFAULT_SEMI_BYTES; }")
+                                          (emit "    from_space = heap_base;")
+                                          (emit "    to_space = heap_base + semi_space_size;")
+                                          (emit "    to_space_free = (uint64_t)(uintptr_t)to_space;")
+                                          (emit "    reg_hp = (uint64_t)(uintptr_t)from_space;"))
+                                        (begin
+                                          (emit "    semi_space_size = (1024ULL * 1024 * 1024);")
+                                          (emit "    from_space = heap_base;")
+                                          (emit "    to_space = heap_base + semi_space_size;")
+                                          (emit "    to_space_free = (uint64_t)(uintptr_t)to_space;")
+                                          (emit "    reg_hp = (uint64_t)(uintptr_t)from_space;"))))
+                                (if c-uses-stack?
+                                    (begin
+                                      (emit "    reg_sp = stack_mem + sizeof(stack_mem) - 1024;")
+                                      (emit "    reg_fp = (uint64_t)(uintptr_t)reg_sp;")))
+                                (backend-emit-captured-lines! entry-inner-lines)
+                                (emit "}")
+                                (emit "")
+                                (if (and (c-lib-mode?) (pair? (c-export-specs)))
+                                    (%c-export-emit-runtime-and-wrappers! funcs))
+                                (%c-emit-standalone-main-opts! zero-heap? fn-seeds)
+                                (emit ""))))
+                            (body-lines (append pre-lines tail-lines))
                             (seeds (backend-scan-c-idents body-lines))
                             (units-box (cons '() '())))
                        (%c-emit-runtime-headers-and-regs-with-units! prog gc-mode funcs data-entries units-box)
@@ -285,7 +322,32 @@
                        (%c-emit-runtime-headers-and-regs! prog gc-mode funcs data-entries)
                        (%c-emit-top-asm! top-asm-lines)
                        (%c-emit-runtime-stubs-and-constants! funcs)
-                       (emit-body!))))))))
+                       (emit-pre-entry! #f)
+                       (emit "uint64_t scheme_entry(char *heap_base) {")
+                       (emit "    proteus_init_hexp_tables();")
+                       (if (not (car *c-backend-c-tu*))
+                           (if (c-wasm-mode?)
+                               (begin
+                                 (emit "    if (semi_space_size == 0) { semi_space_size = PROTEUS_WASM_DEFAULT_SEMI_BYTES; }")
+                                 (emit "    from_space = heap_base;")
+                                 (emit "    to_space = heap_base + semi_space_size;")
+                                 (emit "    to_space_free = (uint64_t)(uintptr_t)to_space;")
+                                 (emit "    reg_hp = (uint64_t)(uintptr_t)from_space;"))
+                               (begin
+                                 (emit "    semi_space_size = (1024ULL * 1024 * 1024);")
+                                 (emit "    from_space = heap_base;")
+                                 (emit "    to_space = heap_base + semi_space_size;")
+                                 (emit "    to_space_free = (uint64_t)(uintptr_t)to_space;")
+                                 (emit "    reg_hp = (uint64_t)(uintptr_t)from_space;"))))
+                       (emit "    reg_sp = stack_mem + sizeof(stack_mem) - 1024;")
+                       (emit "    reg_fp = (uint64_t)(uintptr_t)reg_sp;")
+                       (emit-entry-inner!)
+                       (emit "}")
+                       (emit "")
+                       (if (and (c-lib-mode?) (pair? (c-export-specs)))
+                           (%c-export-emit-runtime-and-wrappers! funcs))
+                       (%c-emit-standalone-main!)
+                       (emit ""))))))))
       (set-car! *c-backend-c-tu* prev-c-tu)
       (set-car! *c-backend-c99-fn-syms* prev-c99-fns)
       (set-car! *c-backend-weak-fns* prev-weak-fns)

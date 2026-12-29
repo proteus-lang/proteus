@@ -1787,7 +1787,9 @@
 
 (define (%driver-emit-wasm-and-wat! lir gc-mode host-mode target cli-out-file)
   (let* ((wat-only? (or (eq? target 'wat) (string-ends-with? cli-out-file ".wat")))
-         (bv (build-wasm32-module-bv-opts lir gc-mode host-mode))
+         (eff-lir (%cli-maybe-dce-lir lir target gc-mode))
+         (bv (%cli-with-dce-flag
+              (lambda () (build-wasm32-module-bv-opts eff-lir gc-mode host-mode))))
          (wat-path (car *cli-emit-wat-path*)))
     (if wat-only?
         (%driver-write-text-file cli-out-file (wasm32-bv->wat-string bv))
@@ -3005,18 +3007,20 @@
                         (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " cli-out-file "\n"))
                         (compiler-abort-and-cleanup! 1)))
                   (set-car! *cli-active-output-file* cli-out-file)
-                  (let* ((bv (wasm-pipeline-emit-scheme-bv
-                              (%cli-maybe-dce-lir lir target gc-mode)
-                              wasm-prep
-                              (list (cons 'host-mode wasm-host-mode)
-                                    (cons 'gc-mode gc-mode)
-                                    (cons 'stdlib-mode wasm-stdlib-mode)
-                                    (cons 'module-mode? (car *cli-wasm-module-mode*))
-                                    (cons 'wasm-obj? wasm-obj?)
-                                    (cons 'stdlib-obj-thunk
-                                          (if wasm-stdlib-obj-path
-                                              (lambda () (sbi-read-file-bytes wasm-stdlib-obj-path))
-                                              #f)))))
+                  (let* ((bv (%cli-with-dce-flag
+                              (lambda ()
+                                (wasm-pipeline-emit-scheme-bv
+                                 (%cli-maybe-dce-lir lir target gc-mode)
+                                 wasm-prep
+                                 (list (cons 'host-mode wasm-host-mode)
+                                       (cons 'gc-mode gc-mode)
+                                       (cons 'stdlib-mode wasm-stdlib-mode)
+                                       (cons 'module-mode? (car *cli-wasm-module-mode*))
+                                       (cons 'wasm-obj? wasm-obj?)
+                                       (cons 'stdlib-obj-thunk
+                                             (if wasm-stdlib-obj-path
+                                                 (lambda () (sbi-read-file-bytes wasm-stdlib-obj-path))
+                                                 #f)))))))
                          (wat-only? (or (eq? target 'wat) (string-ends-with? cli-out-file ".wat")))
                          (wat-path (car *cli-emit-wat-path*)))
                     (if wat-only?

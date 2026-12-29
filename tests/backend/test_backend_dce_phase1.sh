@@ -94,6 +94,8 @@ off_s = open(sys.argv[1]).read()
 on_s  = open(sys.argv[2]).read()
 off_rt = off_s.find("(define (scm-init-memory!)")
 on_rt  = on_s.find("(define (scm-init-memory!)")
+if on_rt < 0:
+    on_rt = on_s.find("(define (fn___scheme_entry")
 assert off_rt > 0 and on_rt > 0
 red = (off_rt - on_rt) * 100.0 / off_rt
 print(f"  [INFO] min_add runtime header: {off_rt} B -> {on_rt} B (-{red:.1f}%)")

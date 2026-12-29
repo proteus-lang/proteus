@@ -833,7 +833,10 @@
          (string-append "(car " (scheme-sanitize-ident "gb_" (caddr inst)) ")")
          vreg-map))
       ((%global-set!)
-       (string-append "(set-car! " (scheme-sanitize-ident "gb_" (cadr inst)) " " (scheme-reg-read (caddr inst) vreg-map) ")"))
+       (if (and (backend-dce-output?)
+                (memq (cadr inst) (car *scheme-backend-write-only-gvars*)))
+           "0"
+           (string-append "(set-car! " (scheme-sanitize-ident "gb_" (cadr inst)) " " (scheme-reg-read (caddr inst) vreg-map) ")")))
       ;; Exceptions / Multi-Values / Syscall
       ((%pop-handler)
        (string-append "(scm-pop-handler! (+ (vector-ref regs 7) " (number->string (cadr inst)) "))"))

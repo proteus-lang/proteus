@@ -15,6 +15,7 @@
 (define *scheme-backend-data-syms* (cons '() '()))
 (define *scheme-backend-str-syms* (cons '() '()))
 (define *scheme-backend-gvar-syms* (cons '() '()))
+(define *scheme-backend-write-only-gvars* (cons '() '()))
 (define *scheme-backend-fn-id-map* (cons '() '()))
 (define *scheme-backend-weak-fns* (cons '() '()))
 (define *scheme-backend-weak-data* (cons '() '()))

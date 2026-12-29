@@ -27,7 +27,7 @@ ID: 1349
   - [Issue #1309 (バックエンド出力 DCE Phase 2)](./1309-backend-output-dce-phase2-c99-and-asm-runtime-treeshake.md)
 - 連携・後続 Issue:
   - [Issue #1350 (LIR CFG 簡約：空ブロック除去・ジャンプスレッディング・単一先行統合)](./1350-dce-phase3-lir-cfg-simplify-jump-threading-and-block-merging.md)
-  - [Issue #1351 (メモリ非使用時の線形メモリ・ヒープ初期化丸ごと省略)](../../1351-dce-phase3-memory-free-zero-heap-init-and-write-only-global-elim.md)
+  - [Issue #1351 (メモリ非使用時の線形メモリ・ヒープ初期化丸ごと省略)](./1351-dce-phase3-memory-free-zero-heap-init-and-write-only-global-elim.md)
   - [Issue #1354 (Pass 135 不動点反復 DCE ＆ 死命令・死ストア除去)](../../1354-dce-phase3-fixpoint-iterative-lir-dce-and-dead-store-elim.md)
   - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](../../1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
 
