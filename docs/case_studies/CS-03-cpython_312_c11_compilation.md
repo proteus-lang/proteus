@@ -217,7 +217,7 @@ Phase P4（[Issue #1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so
 - **分析と今後の最適化余地**:
   - `proteus_p4_cgoto` は `loop_arith`（`223.4ms` vs `226.6ms`）および `fib_26`（`59.6ms` vs `60.8ms`）で `proteus_p3_switch` を上回った一方、分岐密度の高い `state_machine` / `comprehension` ではわずかに劣後した。
   - 主因は、256-way `%indirect-br` を含む `_PyEval_EvalFrameDefault` に対して CFG 爆発防止のため `132b` mem2reg と `133c` 線形スキャンレジスタ割付を安全バイパスしており、ホット変数（`next_instr`, `stack_pointer`, `opcode`）が Callee-saved レジスタではなくスタックスロット経由となっている点にある。
-  - Phase O5（[#1301](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)）で仮想ハブ縮約 CFG 上のグラフ彩色レジスタ割付を `%indirect-br` 関数へ開放することで、`proteus_p4_cgoto` の間接分岐予測利得をフルに引き出せる見込みである。
+  - Phase O5（[#1301](../issues/closed/1000-1499/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)）で仮想ハブ縮約 CFG 上のグラフ彩色レジスタ割付を `%indirect-br` 関数へ開放することで、`proteus_p4_cgoto` の間接分岐予測利得をフルに引き出せる見込みである。
 
 ---
 

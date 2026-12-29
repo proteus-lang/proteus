@@ -835,6 +835,13 @@ test_opt_o4: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
 	@$(RUN_SCHEME) "build/tests/$@/runner.scm"
 	@bash tests/c99/test_c99_opt_o4_unroll_slp_e2e.sh
 
+test_opt_o5: build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_opt_o5_coloring_sched_peephole.scm bin/proteus-cc tests/c99/test_c99_opt_o5_e2e.sh
+	@mkdir -p "build/tests/$@"
+	$(call LINT_SEXPR_CHECK,src/lir/133c2_regalloc_coloring.scm src/lir/133c_lir_regalloc.scm src/backends/x86_64/143e_x86_sched.scm src/backends/x86_64/143a_x86_peephole_rules.scm src/backends/x86_64/143_backend_x86_peephole.scm src/backends/aarch64/153_backend_aarch64_peephole.scm src/core/verify/peephole_exhaustive_verifier.scm tests/lir/test_opt_o5_coloring_sched_peephole.scm)
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_opt_o5_coloring_sched_peephole.scm > "build/tests/$@/runner.scm"
+	@$(RUN_SCHEME) "build/tests/$@/runner.scm"
+	@bash tests/c99/test_c99_opt_o5_e2e.sh
+
 test_ir_mutation_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_ir_mutation_dast.scm
 	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,tests/lir/test_ir_mutation_dast.scm)

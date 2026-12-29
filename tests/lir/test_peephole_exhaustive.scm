@@ -109,4 +109,24 @@
                      (%pevt-str-contains? smt2 "(_ BitVec 64)")
                      (%pevt-str-contains? smt2 "(check-sat)"))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 5: Zero-Z3 Built-In 64-Bit Axiom BV + LRAT Equivalence Closure (#1301)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 5: Zero-Z3 64-Bit Axiom BV + LRAT Equivalence Closure (#1301) ---\n")
+
+(let* ((ax-res (verify-all-registered-peephole-rules-axiom))
+       (bad-cf-rule '(bug-add-to-inc-bv64 x86 1 (zf sf of cf) ((add r0 1)) ((inc r0))))
+       (bad-neg-rule '(bug-neg-to-not-bv64 x86 1 () ((neg r0)) ((not r0))))
+       (r-bad-cf (verify-peephole-rule-bv64 bad-cf-rule))
+       (r-bad-neg (verify-peephole-rule-bv64 bad-neg-rule)))
+  (assert-equal "5.1 ALL registered rules PASS Zero-Z3 W=4/W=8 + 64-bit Axiom LRAT BV proof"
+                'ok (car ax-res))
+  (assert-true  "5.2 >= 30 registered rules verified at 64-bit BV without external Z3"
+                (and (eq? (car ax-res) 'ok)
+                     (>= (cdr (assq 'bv64-ok (cadr ax-res))) 30)))
+  (assert-equal "5.3 64-bit Axiom BV rejects CF-clobbering add->inc with live CF"
+                'counterexample (car r-bad-cf))
+  (assert-equal "5.4 64-bit Axiom BV rejects unsound neg->not rewrite"
+                'counterexample (car r-bad-neg)))
+
 (test-end)

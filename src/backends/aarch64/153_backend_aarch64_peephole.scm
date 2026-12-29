@@ -241,3 +241,127 @@
                   (aarch64-peephole-decl clause))
                  (else clause)))
              (cdr asm-prog))))
+
+;;; -----------------------------------------------------------------------
+;;; Shared Basic-Block DAG Scheduler Descriptor Hook (Issue #1301 Phase O5)
+;;; Aligns L_asm_aarch64 with backend-dag-schedule-insts-with-desc
+;;; (#(sem-fn latency-fn barrier?-fn mem-alias?-fn)) for future 153b_aarch64_sched.scm.
+;;; -----------------------------------------------------------------------
+
+(define *arm-sched-flags-bit* 4294967296)
+(define *arm-sched-all-regs*  8589934591)
+
+(define (%arm-sched-reg->mask r)
+  (if (not (symbol? r))
+      0
+      (cond
+        ((or (eq? r 'xzr) (eq? r 'wzr)) 0)
+        ((or (eq? r 'sp) (eq? r 'wsp)) 2147483648)
+        (else
+         (let ((s (symbol->string r)))
+           (if (< (string-length s) 2)
+               0
+               (let ((c0 (string-ref s 0))
+                     (num (string->number (substring s 1 (string-length s)))))
+                 (cond
+                   ((and (or (char=? c0 #\x) (char=? c0 #\w))
+                         (integer? num) (>= num 0) (<= num 30))
+                    (let loop ((k num) (p 1))
+                      (if (<= k 0) p (loop (- k 1) (* p 2)))))
+                   (else 0)))))))))
+
+(define (%arm-sched-opnd-regs opnd)
+  (cond
+    ((symbol? opnd) (%arm-sched-reg->mask opnd))
+    ((pair? opnd)
+     (case (car opnd)
+       ((%mem) (%arm-sched-reg->mask (cadr opnd)))
+       ((%stack) 2147483648)
+       ((%imm) 0)
+       (else *arm-sched-all-regs*)))
+    (else 0)))
+
+(define (aarch64-sched-inst-semantics inst)
+  ;; Fail-Closed L_asm_aarch64 semantics vector: #(reads writes mem-r mem-w cf-kind targets)
+  (if (not (pair? inst))
+      (vector *arm-sched-all-regs* *arm-sched-all-regs* #t #t 'unknown-cf '())
+      (let ((op (car inst)))
+        (case op
+          ((%label %p2align %align %loc nop)
+           (vector 0 0 #f #f 'seq '()))
+          ((mov)
+           (if (= (length inst) 3)
+               (vector (%arm-sched-opnd-regs (caddr inst)) (%arm-sched-reg->mask (cadr inst)) #f #f 'seq '())
+               (vector *arm-sched-all-regs* *arm-sched-all-regs* #t #t 'unknown-cf '())))
+          ((add sub mul and orr eor lsl lsr asr)
+           (if (= (length inst) 4)
+               (vector (bitwise-ior (%arm-sched-opnd-regs (caddr inst)) (%arm-sched-opnd-regs (cadddr inst)))
+                       (%arm-sched-reg->mask (cadr inst))
+                       #f #f 'seq '())
+               (vector *arm-sched-all-regs* *arm-sched-all-regs* #t #t 'unknown-cf '())))
+          ((adds subs)
+           (if (= (length inst) 4)
+               (vector (bitwise-ior (%arm-sched-opnd-regs (caddr inst)) (%arm-sched-opnd-regs (cadddr inst)))
+                       (bitwise-ior *arm-sched-flags-bit* (%arm-sched-reg->mask (cadr inst)))
+                       #f #f 'seq '())
+               (vector *arm-sched-all-regs* *arm-sched-all-regs* #t #t 'unknown-cf '())))
+          ((cmp)
+           (if (= (length inst) 3)
+               (vector (bitwise-ior (%arm-sched-opnd-regs (cadr inst)) (%arm-sched-opnd-regs (caddr inst)))
+                       *arm-sched-flags-bit* #f #f 'seq '())
+               (vector *arm-sched-all-regs* *arm-sched-all-regs* #t #t 'unknown-cf '())))
+          ((ldr ldrh ldrb ldrsb ldrsh ldrsw)
+           (if (= (length inst) 3)
+               (vector (%arm-sched-opnd-regs (caddr inst)) (%arm-sched-reg->mask (cadr inst)) #t #f 'seq '())
+               (vector *arm-sched-all-regs* *arm-sched-all-regs* #t #t 'unknown-cf '())))
+          ((str strh strb)
+           (if (= (length inst) 3)
+               (vector (bitwise-ior (%arm-sched-reg->mask (cadr inst)) (%arm-sched-opnd-regs (caddr inst)))
+                       0 #f #t 'seq '())
+               (vector *arm-sched-all-regs* *arm-sched-all-regs* #t #t 'unknown-cf '())))
+          (else
+           (vector *arm-sched-all-regs* *arm-sched-all-regs* #t #t 'unknown-cf '()))))))
+
+(define (aarch64-sched-inst-latency inst sem)
+  (if (not (pair? inst))
+      1
+      (cond
+        ((vector-ref sem 2) 4)
+        ((eq? (car inst) 'mul) 3)
+        (else 1))))
+
+(define (aarch64-sched-is-barrier? inst sem)
+  (or (not (pair? inst))
+      (not (eq? (vector-ref sem 4) 'seq))
+      (not (= (bitwise-and (vector-ref sem 1) 2147483648) 0))
+      (if (memq (car inst) '(%label %p2align %align %raw-asm %inline-asm
+                             %safepoint %safepoint-poll %managed-safepoint-poll
+                             b b.cc bl blr br-reg cbz cbnz ret dmb casal clrex
+                             ldar ldarh ldarb stlr stlrh stlrb sdiv udiv))
+          #t
+          #f)))
+
+(define (aarch64-sched-mem-may-alias? inst-i sem-i inst-j sem-j i j ivec svec)
+  ;; Fail-Closed: only same unmodified base with non-overlapping constant 8B offsets is disjoint.
+  (let ((mi (and (pair? inst-i) (= (length inst-i) 3) (arm-peep-norm-mem (caddr inst-i))))
+        (mj (and (pair? inst-j) (= (length inst-j) 3) (arm-peep-norm-mem (caddr inst-j)))))
+    (if (not (and mi mj (eq? (car mi) (car mj))))
+        #t
+        (let* ((oi (cdr mi))
+               (oj (cdr mj))
+               (disjoint? (or (<= (+ oi 8) oj) (<= (+ oj 8) oi)))
+               (bmask (%arm-sched-reg->mask (car mi))))
+          (if (not disjoint?)
+              #t
+              (let chk ((k i))
+                (if (> k j)
+                    #f
+                    (if (not (= (bitwise-and (vector-ref (vector-ref svec k) 1) bmask) 0))
+                        #t
+                        (chk (+ k 1))))))))))
+
+(define (aarch64-sched-make-descriptor)
+  (vector aarch64-sched-inst-semantics
+          aarch64-sched-inst-latency
+          aarch64-sched-is-barrier?
+          aarch64-sched-mem-may-alias?))

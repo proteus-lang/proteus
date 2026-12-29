@@ -365,7 +365,7 @@
 
 (define (%bv-vec-mul-const ctx v k)
   (let ((w (%bv-ctx-width ctx)))
-    (let loop ((i 0) (rem k) (acc (%bv-const w 0)))
+    (let loop ((i 0) (rem (lir-sem-u64 k)) (acc (%bv-const w 0)))
       (if (or (>= i w) (= rem 0))
           acc
           (let ((next-acc (if (= (remainder rem 2) 1)

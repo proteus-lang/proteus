@@ -1268,7 +1268,9 @@
     (pass-132a5-mir-loop-unswitch-bce . "pass-132a5-mir-loop-unswitch-bce")
     (pass-128-lir-branch-fusion . "pass-128-lir-branch-fusion")
     (pass-133-lir-peephole . "pass-133-lir-peephole")
+    (pass-133c2-regalloc-coloring . "pass-133c2-regalloc-coloring")
     (pass-140-backend-x86-64 . "pass-140-backend-x86-64")
+    (pass-143e-x86-sched . "pass-143e-x86-sched")
     (pass-144-backend-x86-elf . "pass-144-backend-x86-elf")
     (pass-150-backend-aarch64 . "pass-150-backend-aarch64")
     (pass-160-backend-c . "pass-160-backend-c")))
@@ -2622,6 +2624,19 @@
       (list ':requires '(variable-liveness)
             ':preserves '(cfg-dominators loop-info)
             ':invalidates '(variable-liveness))))
+  ;; Phase O5 Selective Adaptive Chaitin-Briggs Graph Coloring Regalloc (Issue #1301)
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-133c2-regalloc-coloring "LIR Selective Chaitin-Briggs Graph Coloring Register Allocator" 'lir-subpass 2
+      (lambda (lir) (lir-pass-133c2-regalloc-coloring lir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-130-lir) #f
+      (list ':requires '(variable-liveness)
+            ':preserves '(cfg-dominators loop-info)
+            ':invalidates '(variable-liveness))))
+  ;; Phase O5 Basic-Block DAG Instruction Scheduler (Issue #1301)
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-143e-x86-sched "x86-64 Basic-Block DAG Instruction Scheduler" 'x86-subpass 2
+      (lambda (asm) (x86-dag-schedule-program asm)) #f 'L_asm_x86 'L_asm_x86 '() #f
+      (list ':preserves '(cfg-dominators loop-info)
+            ':invalidates '())))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-133g-lir-reg-coalesce "LIR Register Copy Propagation and Slot Compaction" 'lir-subpass 2
       (lambda (lir) (lir-pass-133g-reg-coalesce lir)) 'core-lir 'L_lir_core 'L_lir_core '(pass-130-lir) #f
@@ -2968,17 +2983,30 @@
            (let ((t-a (assq 'text (cdr pre-prog)))
                  (t-b (assq 'text (cdr post-prog))))
              (if (and t-a t-b (list? (cdr t-a)) (list? (cdr t-b)))
-                 (peephole-trace-diff-insts! pass-id (cdr t-a) (cdr t-b)))
-             (let ((fs-a (assq 'functions (cdr pre-prog)))
-                   (fs-b (assq 'functions (cdr post-prog))))
-               (if (and fs-a fs-b (pair? (cdr fs-a)) (pair? (cdr fs-b))
-                        (list? (cadr fs-a)) (list? (cadr fs-b)))
-                   (let loop ((fa (cadr fs-a)) (fb (cadr fs-b)))
-                     (if (and (pair? fa) (pair? fb)
-                              (< (car *peephole-trace-count*) (car *peephole-trace-cap*)))
-                         (begin
-                           (walk-pair (car fa) (car fb))
-                           (loop (cdr fa) (cdr fb)))))))))
+                 (peephole-trace-diff-insts! pass-id (cdr t-a) (cdr t-b))))
+           (let ((m-a (assq '%asm-main (cdr pre-prog)))
+                 (m-b (assq '%asm-main (cdr post-prog))))
+             (if (and m-a m-b)
+                 (walk-pair m-a m-b)))
+           (let ((afs-a (assq '%asm-functions (cdr pre-prog)))
+                 (afs-b (assq '%asm-functions (cdr post-prog))))
+             (if (and afs-a afs-b (list? (cdr afs-a)) (list? (cdr afs-b)))
+                 (let loop ((fa (cdr afs-a)) (fb (cdr afs-b)))
+                   (if (and (pair? fa) (pair? fb)
+                            (< (car *peephole-trace-count*) (car *peephole-trace-cap*)))
+                       (begin
+                         (walk-pair (car fa) (car fb))
+                         (loop (cdr fa) (cdr fb)))))))
+           (let ((fs-a (assq 'functions (cdr pre-prog)))
+                 (fs-b (assq 'functions (cdr post-prog))))
+             (if (and fs-a fs-b (pair? (cdr fs-a)) (pair? (cdr fs-b))
+                      (list? (cadr fs-a)) (list? (cadr fs-b)))
+                 (let loop ((fa (cadr fs-a)) (fb (cadr fs-b)))
+                   (if (and (pair? fa) (pair? fb)
+                            (< (car *peephole-trace-count*) (car *peephole-trace-cap*)))
+                       (begin
+                         (walk-pair (car fa) (car fb))
+                         (loop (cdr fa) (cdr fb))))))))
           ((and (list? pre-prog) (list? post-prog))
            (if (and (pair? pre-prog) (pair? (car pre-prog)) (symbol? (caar pre-prog))
                     (not (memq (caar pre-prog) '(%asm-function %asm-main %asm-text))))

@@ -173,6 +173,7 @@
 (include "src/lir/133b_lir_liveness_forward.scm")
 (include "src/lir/133c1_regalloc_liveness.scm")
 (include "src/lir/133c2_regalloc_global_callfree.scm")
+(include "src/lir/133c2_regalloc_coloring.scm")
 (include "src/lir/133c3_regalloc_folds.scm")
 (include "src/lir/133c_lir_regalloc.scm")
 
@@ -198,7 +199,8 @@
 (include "src/backends/x86_64/141_backend_x86_gc.scm")
 (include "src/backends/x86_64/142_backend_x86_freestanding.scm")
 
-;; Backend x86-64 Peephole Passes
+;; Backend x86-64 Peephole & DAG Scheduler Passes
+(include "src/backends/x86_64/143d_x86_cfg_liveness.scm")
 (include "src/backends/x86_64/143a_x86_peephole_rules.scm")
 (include "src/backends/x86_64/143b_x86_peephole_cf.scm")
 (include "src/backends/x86_64/143c1_x86_peephole_addr_cmp.scm")
@@ -207,6 +209,7 @@
 (include "src/backends/x86_64/143c4_x86_peephole_mov_zext.scm")
 (include "src/backends/x86_64/143c5_x86_peephole_shift_fold.scm")
 (include "src/backends/x86_64/143c_x86_peephole_reg_mem.scm")
+(include "src/backends/x86_64/143e_x86_sched.scm")
 (include "src/backends/x86_64/143_backend_x86_peephole.scm")
 
 ;; Backend x86-64 ELF Assembler Passes

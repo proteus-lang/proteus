@@ -411,6 +411,45 @@
   lir-pass-133e-dse
   lir-pass-133f-linear-scan
   lir-pass-133g-reg-coalesce
+  ;; Phase O5: Adaptive Chaitin-Briggs Graph Coloring (Issue #1301)
+  lir-graph-coloring-enabled?
+  set-lir-graph-coloring-enabled!
+  lir-coloring-max-vregs
+  set-lir-coloring-max-vregs!
+  lir-coloring-max-edges
+  set-lir-coloring-max-edges!
+  lir-coloring-max-rounds
+  set-lir-coloring-max-rounds!
+  lir-coloring-stats
+  lir-coloring-reset-stats!
+  lir-coloring-solve-graph
+  lir-regalloc-graph-color
+  lir-regalloc-adaptive-global
+  lir-regalloc-graph-color-body
+  lir-pass-133c2-regalloc-coloring
+  ;; Phase O5: Basic-Block DAG Instruction Scheduler & Shared AArch64 Hook (Issue #1301)
+  x86-dag-sched-enabled?
+  set-x86-dag-sched-enabled!
+  x86-dag-sched-max-region
+  set-x86-dag-sched-max-region!
+  x86-dag-sched-pressure-cap
+  set-x86-dag-sched-pressure-cap!
+  x86-dag-sched-stats
+  x86-dag-sched-reset-stats!
+  backend-dag-schedule-region
+  backend-dag-schedule-insts-with-desc
+  x86-sched-is-barrier?
+  x86-sched-inst-latency
+  x86-sched-mem-may-alias?
+  x86-sched-make-descriptor
+  x86-dag-schedule-insts
+  x86-dag-schedule-program
+  x86-peephole-c99-picopass
+  aarch64-sched-inst-semantics
+  aarch64-sched-inst-latency
+  aarch64-sched-is-barrier?
+  aarch64-sched-mem-may-alias?
+  aarch64-sched-make-descriptor
   *x86-cold-asm-insts*
   lir-physical-register-sym?
   lir-virtual-register?
@@ -1203,6 +1242,8 @@
   get-registered-peephole-verif-rules
   verify-peephole-rule-w
   verify-all-registered-peephole-rules
+  verify-peephole-rule-bv64
+  verify-all-registered-peephole-rules-axiom
   rewrite-rule->smt2
   *ctfe-elided-hard-limit*
   *ctfe-fuel-elided-active*

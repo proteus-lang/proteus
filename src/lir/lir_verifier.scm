@@ -4042,7 +4042,9 @@
                     r-sm
                     (if (and pre-prog
                              (or (not pass-id)
-                                 (memq pass-id '(pass-133f-lir-linear-scan pass-133g-lir-reg-coalesce))))
+                                 (memq pass-id '(pass-133f-lir-linear-scan
+                                                 pass-133c2-regalloc-coloring
+                                                 pass-133g-lir-reg-coalesce))))
                         (verify-regalloc-equivalence pre-prog prog)
                         (list #t 'ok (append (caddr r-ssa) (caddr r-sm)))))))))))
 

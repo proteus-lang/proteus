@@ -39,6 +39,27 @@
     rule-x86-add-sub-one-inc-dec
     rule-x86-dead-reg-coalesce))
 
+;; Fused declarative Picopass suite for Phase O5 (Issue #1301).
+;; Preserves *symbol-counter* across DSL expansion (check_scheme_no_diff = 0).
+(define *o5-sym-save-143* (car *symbol-counter*))
+
+(define-pass x86-peephole-c99-picopass : L_asm_x86 (ir) -> L_asm_x86 ()
+  (fuse-window-rules
+    rule-x86-movsxd-compact
+    rule-x86-shl-add-to-lea
+    rule-x86-sub-self-to-xor
+    rule-x86-and-zero-to-xor
+    rule-x86-and-neg1-elim
+    rule-x86-xor-zero-elim
+    rule-x86-shift-zero-elim
+    rule-x86-double-neg-not-elim
+    rule-x86-imul-const-fold
+    rule-x86-xmm-mov-elim
+    rule-x86-shift-combine
+    rule-x86-bitop-idemp-cancel))
+
+(set-car! *symbol-counter* *o5-sym-save-143*)
+
 (define (x86-str-contains? hay needle)
   (let ((hlen (string-length hay))
         (nlen (string-length needle)))
@@ -1451,22 +1472,32 @@
               p3)))))
 
 (define (optimize-x86-peephole prog)
-  (let* ((p1 (x86-peephole-compact-pass (x86-peephole-pass prog)))
+  (let* ((is-c99? (or (eq? (car *backend-gc-mode*) 'c-tu)
+                      (asm-program-has-c99-funcs? prog)))
+         (p0 (x86-peephole-compact-pass (x86-peephole-pass prog)))
+         (p1 (if is-c99? (x86-peephole-c99-picopass p0) p0))
          (_t1 (if (car *peephole-trace-bridge*)
                   (peephole-trace-diff-x86-prog! 'pass-143-x86-window prog p1)))
          (p2 (if (memq 'x86-post-peephole (pipeline-disabled-passes))
                  p1
                  (x86-transform-inst-lists p1 x86-post-peephole-insts)))
          (_t2 (if (car *peephole-trace-bridge*)
-                  (peephole-trace-diff-x86-prog! 'pass-143-x86-post p1 p2))))
-    (if (or (eq? p1 p2) (equal? p1 p2))
-        p1
-        (let ((p3 (x86-peephole-compact-pass (x86-peephole-pass p2))))
-          (if (and (or (eq? (car *backend-gc-mode*) 'c-tu)
-                       (asm-program-has-c99-funcs? p3))
-                   (not (memq 'x86-post-peephole (pipeline-disabled-passes))))
-              (x86-transform-inst-lists p3 x86-post-cleanup-outline-insts)
-              p3)))))
+                  (peephole-trace-diff-x86-prog! 'pass-143-x86-post p1 p2)))
+         (p-final
+          (if (or (eq? p1 p2) (equal? p1 p2))
+              p1
+              (let* ((p3a (x86-peephole-compact-pass (x86-peephole-pass p2)))
+                     (p3 (if is-c99? (x86-peephole-c99-picopass p3a) p3a)))
+                (if (and is-c99?
+                         (not (memq 'x86-post-peephole (pipeline-disabled-passes))))
+                    (x86-transform-inst-lists p3 x86-post-cleanup-outline-insts)
+                    p3)))))
+    (if (and is-c99?
+             (x86-dag-sched-enabled?)
+             (>= (pipeline-opt-level) 2)
+             (not (memq 'pass-143e-x86-sched (pipeline-disabled-passes))))
+        (x86-dag-schedule-program p-final)
+        p-final)))
 
 ;;; -----------------------------------------------------------------------
 ;;; Declarative x86-64 Peephole Equivalence Verification Specs (Issue #1048)
@@ -1541,3 +1572,104 @@
   'rule-x86-redundant-movzx-elim 'x86 1 '(zf sf of cf)
   '((movzx-half r0 r0) (movzx-half r0 r0))
   '((movzx-half r0 r0)))
+
+;; Phase O5 Migrated Declarative Picopass Equivalence Specs (Issue #1301, Zero-Z3 Axiom)
+(register-peephole-verif-rule!
+  'rule-x86-sub-self-to-xor 'x86 1 '(zf sf of cf)
+  '((sub r0 r0))
+  '((xor r0 r0)))
+
+(register-peephole-verif-rule!
+  'rule-x86-and-zero-to-xor 'x86 1 '(zf sf of cf)
+  '((and r0 0))
+  '((xor r0 r0)))
+
+(register-peephole-verif-rule!
+  'rule-x86-and-neg1-elim 'x86 1 '()
+  '((and r0 -1))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-xor-zero-elim 'x86 1 '()
+  '((xor r0 0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-shl-zero-elim 'x86 1 '(zf sf of cf)
+  '((shl r0 0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-shr-zero-elim 'x86 1 '(zf sf of cf)
+  '((shr r0 0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-sar-zero-elim 'x86 1 '(zf sf of cf)
+  '((sar r0 0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-double-neg-elim 'x86 1 '()
+  '((neg r0) (neg r0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-double-not-elim 'x86 1 '(zf sf of cf)
+  '((not r0) (not r0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-imul-one-elim 'x86 1 '()
+  '((imul r0 1))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-imul-zero-to-xor 'x86 1 '()
+  '((imul r0 0))
+  '((xor r0 r0)))
+
+(register-peephole-verif-rule!
+  'rule-x86-shl-combine 'x86 1 '()
+  '((shl r0 1) (shl r0 2))
+  '((shl r0 3)))
+
+(register-peephole-verif-rule!
+  'rule-x86-shr-combine 'x86 1 '()
+  '((shr r0 1) (shr r0 2))
+  '((shr r0 3)))
+
+(register-peephole-verif-rule!
+  'rule-x86-sar-combine 'x86 1 '()
+  '((sar r0 1) (sar r0 2))
+  '((sar r0 3)))
+
+(register-peephole-verif-rule!
+  'rule-x86-and-self-elim 'x86 1 '()
+  '((and r0 r0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-or-self-elim 'x86 1 '()
+  '((or r0 r0))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-and-const-idemp 'x86 1 '()
+  '((and r0 5) (and r0 5))
+  '((and r0 5)))
+
+(register-peephole-verif-rule!
+  'rule-x86-or-const-idemp 'x86 1 '()
+  '((or r0 5) (or r0 5))
+  '((or r0 5)))
+
+(register-peephole-verif-rule!
+  'rule-x86-xor-const-cancel 'x86 1 '()
+  '((xor r0 5) (xor r0 5))
+  '((nop)))
+
+(register-peephole-verif-rule!
+  'rule-x86-shl-add-to-lea 'x86 2 '()
+  '((shl r0 1) (add r0 r1))
+  '((lea-scale r0 r1 r0 2)))

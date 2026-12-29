@@ -543,7 +543,7 @@
                    (u2 (if (eq? s1 insts)
                            (lir-regalloc-collect-unsafe-ivs-with-mode s1 #t)
                            (lir-regalloc-collect-unsafe-ivs-with-mode s1 #t)))
-                   (s2 (if (eq? u2 'all) s1 (lir-regalloc-global-callfree s1 u2))))
+                   (s2 (if (eq? u2 'all) s1 (lir-regalloc-adaptive-global s1 u2))))
               (if (eq? s2 insts)
                   (if (lir-body-scheme-lir? s2)
                       s2

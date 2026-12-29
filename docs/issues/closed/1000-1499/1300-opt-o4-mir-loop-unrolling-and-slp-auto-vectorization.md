@@ -32,7 +32,7 @@ ID: 1300
   - [Issue #1314 (テストビルドディレクトリ分離＆並列検証高速化)](./1314-isolated-test-build-dirs-and-parallel-verification-speedup.md)
   - [Issue #1320 (コンパイラ衛生・PEG ReDoS Self-SAST ルールパック)](./1320-compiler-hygiene-and-peg-redos-sast-rule-pack.md)
 - 後続 Issue:
-  - [Issue #1301 (Phase O5: Graph Coloring・DAG 命令スケジューリング＆宣言的 Peephole)](../../1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
+  - [Issue #1301 (Phase O5: Graph Coloring・DAG 命令スケジューリング＆宣言的 Peephole)](./1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
 
 ---
 

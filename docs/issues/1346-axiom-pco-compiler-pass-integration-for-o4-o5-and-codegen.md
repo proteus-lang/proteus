@@ -12,7 +12,7 @@ ID: 1346
 
 次の段階として、現在開発中の高度な最適化群と Verified Superoptimization を Axiom の数学的保証へ全面直結する。
 1. **Phase O4（[Issue #1300](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)）との PCO 接続**: `define-lir-contract` の非重複証明（`non-overlapping?`）および `:bounds-checked` シールを MIR ループ展開・SLP 自動ベクトル化パスが消費し、冗長な実行時エイリアスガードおよびスカラー末尾チェックを安全に省略する。
-2. **Phase O5（[Issue #1301](./1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)）との網羅等価検証接続**: `define-picopass` + `fuse-window-rules` で宣言的化された全 x86-64 / AArch64 ピープホール規則を、CI ビルドゲートで [peephole_exhaustive_verifier.scm](../../src/core/verify/peephole_exhaustive_verifier.scm) ＋ [bv_solver.scm](../../src/axiom/equiv/bv_solver.scm)（LRAT 検証）により自動全件証明する。
+2. **Phase O5（[Issue #1301](./closed/1000-1499/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)）との網羅等価検証接続**: `define-picopass` + `fuse-window-rules` で宣言的化された全 x86-64 / AArch64 ピープホール規則を、CI ビルドゲートで [peephole_exhaustive_verifier.scm](../../src/core/verify/peephole_exhaustive_verifier.scm) ＋ [bv_solver.scm](../../src/axiom/equiv/bv_solver.scm)（LRAT 検証）により自動全件証明する。
 3. **プロファイラ駆動 Verified Superopt ループの実運用統合**: [patch_apply.scm](../../src/axiom/equiv/patch_apply.scm)（`--superopt-verify`）をベンチマークプロファイラと接続し、ホット関数パッチを「Prefilter → TCB 4 段監査＋LRAT 等価証明 → 実測ベンチゲート → 自動適用」まで一気通貫で回せる運用ワークフローを確立する。
 
 ---
@@ -25,7 +25,7 @@ ID: 1346
   - [patch_apply.scm](../../src/axiom/equiv/patch_apply.scm)
 - 前提・連携 Issue:
   - [Issue #1300 (最適化基盤 Phase O4: MIR ループ展開・SLP 自動ベクトル化)](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
-  - [Issue #1301 (最適化基盤 Phase O5: グラフ彩色・DAG スケジュール・宣言的ピープホール)](./1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
+  - [Issue #1301 (最適化基盤 Phase O5: グラフ彩色・DAG スケジュール・宣言的ピープホール)](./closed/1000-1499/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
   - [Issue #1343 (bv_solver / symexec の演算カバレッジ拡張 ＆ LRAT キャッシュ)](./1343-axiom-bv-solver-div-rem-simd-fp-and-incremental-lrat.md)
 
 ---

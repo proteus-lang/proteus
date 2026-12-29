@@ -12,7 +12,7 @@ x86-64 バックエンドでは O1〜O3 最適化・ピープホール分割・C
 
 - **ピープホール最適化規模の格差**: [153_backend_aarch64_peephole.scm](../../src/backends/aarch64/153_backend_aarch64_peephole.scm) は約 11 KB（x86-64 ピープホール群は約 450 KB）に留まり、`ldp`/`stp` ペア化・定数/アドレス融合・冗長ムーブ/ゼロ拡張除去が未整備。
 - **共有ライブラリ / C11 ABI 機能の欠如**: `-fPIC`（ADRP+GOT / `:got_lo12:` リロケーション）、共有ライブラリ `.so` 生成、ELF TLS（`TPIDR_EL0` / `TLSDESC`・`TPREL`）、および Computed Goto（`%blockaddr`/`%indirect-br`）の AArch64 対応が未完。
-- **O4 / O5 との接続**: [Issue #1300 (Phase O4)](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) の 128-bit SLP ベクトル命令（AArch64 NEON `v0..v31`）および [Issue #1301 (Phase O5)](./1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) の BB DAG スケジューラ・宣言的 `define-picopass` + `fuse-window-rules` を AArch64 へ横展開する受け皿が必要。
+- **O4 / O5 との接続**: [Issue #1300 (Phase O4)](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) の 128-bit SLP ベクトル命令（AArch64 NEON `v0..v31`）および [Issue #1301 (Phase O5)](./closed/1000-1499/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) の BB DAG スケジューラ・宣言的 `define-picopass` + `fuse-window-rules` を AArch64 へ横展開する受け皿が必要。
 
 本 Issue では Apple Silicon / AWS Graviton / Arm64 サーバ・組込み環境での実戦投入に向け、AArch64 バックエンドの機能・最適化パリティを x86-64 水準へ引き上げる。
 
@@ -25,7 +25,7 @@ x86-64 バックエンドでは O1〜O3 最適化・ピープホール分割・C
 - 連携 Issue:
   - [Issue #1260 (CPython Phase P4: 動的 .so・ELF TLS・Computed Goto)](./closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
   - [Issue #1300 (最適化基盤 Phase O4: ループ展開・SLP 自動ベクトル化)](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
-  - [Issue #1301 (最適化基盤 Phase O5: グラフ彩色・DAG スケジュール・宣言的ピープホール)](./1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
+  - [Issue #1301 (最適化基盤 Phase O5: グラフ彩色・DAG スケジュール・宣言的ピープホール)](./closed/1000-1499/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
 
 ---
 

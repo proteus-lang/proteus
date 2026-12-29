@@ -28,7 +28,7 @@ Proteus のセルフホストネイティブバイナリ（`bin/proteus-boot` �
   - [140d_x86_emit.scm](../../src/backends/x86_64/140d_x86_emit.scm)
   - [144a_x86_assembler.scm](../../src/backends/x86_64/144a_x86_assembler.scm)
 - 連携 Issue:
-  - [Issue #1301 (最適化基盤 Phase O5: 宣言的 Peephole)](./1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
+  - [Issue #1301 (最適化基盤 Phase O5: 宣言的 Peephole)](./closed/1000-1499/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
   - [Issue #1373 (単一スレッド時 Safepoint 消去 ＆ コールドアウトライン化)](./1373-perf-single-thread-safepoint-elision-and-budget-poll.md)
 
 ---

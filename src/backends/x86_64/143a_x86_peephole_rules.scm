@@ -1551,3 +1551,229 @@
                       (else (loop r0 (if changed? (cons i0 acc) acc) changed?))))
                   (loop r0 (if changed? (cons i0 acc) acc) changed?)))))))
 
+;;; -----------------------------------------------------------------------
+;;; Declarative Picopass Peephole Rules Phase O5 (Issue #1301)
+;;; Migrated fixed-window rules from 143c/143 with explicit live-flags
+;;; guards (143d Fail-Closed x86-cfg-flags-dead-tail? / x86-cfg-reg-dead-next?).
+;;; Preserves *symbol-counter* across DSL expansion (check_scheme_no_diff = 0).
+;;; -----------------------------------------------------------------------
+(define *o5-sym-save-143a* (car *symbol-counter*))
+
+(define (x86-asm-xmm-reg? opnd)
+  (and (symbol? opnd)
+       (memq opnd '(xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7
+                    xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15))
+       #t))
+
+;; Rule 21: Declarative shl + add -> scaled lea (migrated from 143c4, live-flags: ())
+(define-picopass rule-x86-shl-add-to-lea
+  (InstWindow
+    (((mov ,rt ,ridx) (shl ,rt2 ,k) (add ,rbase ,rt3) . ,rest)
+     (guard (let ((iv (x86-imm-int k)))
+              (and (x86-asm-reg64? rt) (x86-asm-reg64? ridx) (x86-asm-reg64? rbase)
+                   (eq? rt rt2) (eq? rt rt3)
+                   (not (eq? rt 'rsp)) (not (eq? ridx 'rsp)) (not (eq? rbase 'rsp))
+                   (not (eq? rt ridx)) (not (eq? rt rbase))
+                   (integer? iv) (>= iv 1) (<= iv 3)
+                   (x86-cfg-flags-dead-tail? rest '() 16)
+                   (x86-cfg-reg-dead-next? rt rest 16 #f))))
+     (let* ((iv (x86-imm-int k))
+            (sc (if (= iv 1) "2" (if (= iv 2) "4" "8")))
+            (rb (symbol->string rbase))
+            (ri (symbol->string ridx)))
+       (cons (list '%raw-asm (string-append "    lea " (string-append rb (string-append ", [" (string-append rb (string-append " + " (string-append ri (string-append "*" (string-append sc "]")))))))))
+             rest)))
+    (((shl ,rt ,k) (add ,rbase ,rt2) . ,rest)
+     (guard (let ((iv (x86-imm-int k)))
+              (and (x86-asm-reg64? rt) (x86-asm-reg64? rbase)
+                   (eq? rt rt2)
+                   (not (eq? rt 'rsp)) (not (eq? rbase 'rsp))
+                   (not (eq? rt rbase))
+                   (integer? iv) (>= iv 1) (<= iv 3)
+                   (x86-cfg-flags-dead-tail? rest '() 16)
+                   (x86-cfg-reg-dead-next? rt rest 16 #f))))
+     (let* ((iv (x86-imm-int k))
+            (sc (if (= iv 1) "2" (if (= iv 2) "4" "8")))
+            (rb (symbol->string rbase))
+            (ri (symbol->string rt)))
+       (cons (list '%raw-asm (string-append "    lea " (string-append rb (string-append ", [" (string-append rb (string-append " + " (string-append ri (string-append "*" (string-append sc "]")))))))))
+             rest)))))
+
+;; Rule 22: Declarative movsxd copy/test compaction (migrated from 143_backend_x86_peephole.scm)
+(define-picopass rule-x86-movsxd-compact
+  (InstWindow
+    (((movsxd ,rd ,src32) (mov ,r2 ,rd2) . ,rest)
+     (guard (and (x86-asm-reg64? rd) (x86-asm-reg32? src32)
+                 (x86-asm-reg64? r2) (x86-asm-reg64? rd2)
+                 (eq? (x86-asm-reg->sym rd2) rd)
+                 (not (eq? (x86-asm-reg-canon64 rd2) (x86-asm-reg-canon64 r2)))
+                 (not (eq? (x86-asm-reg-canon64 r2) 'rsp))
+                 (x86-cfg-reg-dead-next? (x86-asm-reg-canon64 rd2) rest 16 #f)))
+     (cons (list 'movsxd (x86-asm-reg->sym r2) src32) rest))
+    (((movsxd ,rd ,src32) (test ,t1 ,t2) . ,rest)
+     (guard (and (x86-asm-reg64? rd) (x86-asm-reg32? src32)
+                 (equal? t1 t2) (x86-asm-reg64? t1)
+                 (eq? (x86-asm-reg->sym t1) rd)
+                 (x86-cfg-reg-dead-next? (x86-asm-reg-canon64 t1) rest 16 #f)))
+     (cons (list 'test src32 src32) rest))))
+
+;; Rule 23: sub r, r -> xor r, r (exact flag-preserving: ZF=1, SF=0, OF=0, CF=0)
+(define-picopass rule-x86-sub-self-to-xor
+  (InstWindow
+    (((sub ,r1 ,r2) . ,rest)
+     (guard (and (x86-asm-gpr64-32? r1)
+                 (equal? r1 r2)
+                 (not (eq? (x86-asm-reg-canon64 r1) 'rsp))))
+     (cons (list 'xor r1 r1) rest))))
+
+;; Rule 24: and r, 0 -> xor r, r (exact flag-preserving: ZF=1, SF=0, OF=0, CF=0)
+(define-picopass rule-x86-and-zero-to-xor
+  (InstWindow
+    (((and ,r ,imm) . ,rest)
+     (guard (and (x86-asm-gpr64-32? r)
+                 (not (eq? (x86-asm-reg-canon64 r) 'rsp))
+                 (x86-asm-zero-imm? imm)))
+     (cons (list 'xor r r) rest))))
+
+;; Rule 25: and r64, -1 -> empty when flags dead (strictly reg64 to preserve 32-bit zero-ext!)
+(define-picopass rule-x86-and-neg1-elim
+  (InstWindow
+    (((and ,r ,imm) . ,rest)
+     (guard (and (x86-asm-reg64? r)
+                 (not (eq? (x86-asm-reg-canon64 r) 'rsp))
+                 (eqv? (x86-imm-int imm) -1)
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     rest)))
+
+;; Rule 26: xor r64, 0 -> empty when flags dead (strictly reg64!)
+(define-picopass rule-x86-xor-zero-elim
+  (InstWindow
+    (((xor ,r ,imm) . ,rest)
+     (guard (and (x86-asm-reg64? r)
+                 (not (eq? (x86-asm-reg-canon64 r) 'rsp))
+                 (x86-asm-zero-imm? imm)
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     rest)))
+
+;; Rule 27: shl/shr/sar r64, 0 -> empty (x86 shift-by-0 preserves all flags; strictly reg64!)
+(define-picopass rule-x86-shift-zero-elim
+  (InstWindow
+    (((shl ,r ,imm) . ,rest)
+     (guard (and (x86-asm-reg64? r) (not (eq? (x86-asm-reg-canon64 r) 'rsp))
+                 (x86-asm-zero-imm? imm)))
+     rest)
+    (((shr ,r ,imm) . ,rest)
+     (guard (and (x86-asm-reg64? r) (not (eq? (x86-asm-reg-canon64 r) 'rsp))
+                 (x86-asm-zero-imm? imm)))
+     rest)
+    (((sar ,r ,imm) . ,rest)
+     (guard (and (x86-asm-reg64? r) (not (eq? (x86-asm-reg-canon64 r) 'rsp))
+                 (x86-asm-zero-imm? imm)))
+     rest)))
+
+;; Rule 28: Double involution elimination: neg+neg (live-flags: ()), not+not (preserves ALL flags!)
+(define-picopass rule-x86-double-neg-not-elim
+  (InstWindow
+    (((neg ,r1) (neg ,r2) . ,rest)
+     (guard (and (x86-asm-reg64? r1) (equal? r1 r2)
+                 (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     rest)
+    (((not ,r1) (not ,r2) . ,rest)
+     (guard (and (x86-asm-reg64? r1) (equal? r1 r2)
+                 (not (eq? (x86-asm-reg-canon64 r1) 'rsp))))
+     rest)))
+
+;; Rule 29: imul r64, 1 -> empty, imul r64, 0 -> xor r64, r64 (live-flags: ())
+(define-picopass rule-x86-imul-const-fold
+  (InstWindow
+    (((imul ,r ,imm) . ,rest)
+     (guard (and (x86-asm-reg64? r) (not (eq? (x86-asm-reg-canon64 r) 'rsp))
+                 (eqv? (x86-imm-int imm) 1)
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     rest)
+    (((imul ,r ,imm) . ,rest)
+     (guard (and (x86-asm-reg64? r) (not (eq? (x86-asm-reg-canon64 r) 'rsp))
+                 (x86-asm-zero-imm? imm)
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     (cons (list 'xor r r) rest))))
+
+;; Rule 30: XMM self-move & roundtrip-move elimination (migrated from 143c1)
+(define-picopass rule-x86-xmm-mov-elim
+  (InstWindow
+    (((movsd ,x1 ,x2) . ,rest)
+     (guard (and (x86-asm-xmm-reg? x1) (eq? x1 x2)))
+     rest)
+    (((movss ,x1 ,x2) . ,rest)
+     (guard (and (x86-asm-xmm-reg? x1) (eq? x1 x2)))
+     rest)
+    (((movupd ,x1 ,x2) . ,rest)
+     (guard (and (x86-asm-xmm-reg? x1) (eq? x1 x2)))
+     rest)
+    (((movdqu ,x1 ,x2) . ,rest)
+     (guard (and (x86-asm-xmm-reg? x1) (eq? x1 x2)))
+     rest)
+    (((movsd ,x1 ,x2) (movsd ,x3 ,x4) . ,rest)
+     (guard (and (x86-asm-xmm-reg? x1) (x86-asm-xmm-reg? x2)
+                 (eq? x1 x4) (eq? x2 x3)))
+     (cons (list 'movsd x1 x2) rest))))
+
+;; Rule 31: Consecutive constant shifts combine (shl/shr/sar r64, k1; op r64, k2 -> op r64, k1+k2; live-flags: ())
+(define-picopass rule-x86-shift-combine
+  (InstWindow
+    (((shl ,r1 ,k1) (shl ,r2 ,k2) . ,rest)
+     (guard (let ((v1 (x86-imm-int k1)) (v2 (x86-imm-int k2)))
+              (and (x86-asm-reg64? r1) (equal? r1 r2)
+                   (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                   (integer? v1) (integer? v2) (> v1 0) (> v2 0) (< (+ v1 v2) 64)
+                   (x86-cfg-flags-dead-tail? rest '() 16))))
+     (cons (list 'shl r1 (+ (x86-imm-int k1) (x86-imm-int k2))) rest))
+    (((shr ,r1 ,k1) (shr ,r2 ,k2) . ,rest)
+     (guard (let ((v1 (x86-imm-int k1)) (v2 (x86-imm-int k2)))
+              (and (x86-asm-reg64? r1) (equal? r1 r2)
+                   (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                   (integer? v1) (integer? v2) (> v1 0) (> v2 0) (< (+ v1 v2) 64)
+                   (x86-cfg-flags-dead-tail? rest '() 16))))
+     (cons (list 'shr r1 (+ (x86-imm-int k1) (x86-imm-int k2))) rest))
+    (((sar ,r1 ,k1) (sar ,r2 ,k2) . ,rest)
+     (guard (let ((v1 (x86-imm-int k1)) (v2 (x86-imm-int k2)))
+              (and (x86-asm-reg64? r1) (equal? r1 r2)
+                   (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                   (integer? v1) (integer? v2) (> v1 0) (> v2 0) (< (+ v1 v2) 64)
+                   (x86-cfg-flags-dead-tail? rest '() 16))))
+     (cons (list 'sar r1 (+ (x86-imm-int k1) (x86-imm-int k2))) rest))))
+
+;; Rule 32: Idempotent / self-canceling bitwise window rules (live-flags: (), strictly reg64!)
+(define-picopass rule-x86-bitop-idemp-cancel
+  (InstWindow
+    (((and ,r1 ,r2) . ,rest)
+     (guard (and (x86-asm-reg64? r1) (equal? r1 r2)
+                 (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     rest)
+    (((or ,r1 ,r2) . ,rest)
+     (guard (and (x86-asm-reg64? r1) (equal? r1 r2)
+                 (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     rest)
+    (((and ,r1 ,k1) (and ,r2 ,k2) . ,rest)
+     (guard (and (x86-asm-reg64? r1) (equal? r1 r2)
+                 (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                 (integer? (x86-imm-int k1)) (eqv? (x86-imm-int k1) (x86-imm-int k2))
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     (cons (list 'and r1 k1) rest))
+    (((or ,r1 ,k1) (or ,r2 ,k2) . ,rest)
+     (guard (and (x86-asm-reg64? r1) (equal? r1 r2)
+                 (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                 (integer? (x86-imm-int k1)) (eqv? (x86-imm-int k1) (x86-imm-int k2))
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     (cons (list 'or r1 k1) rest))
+    (((xor ,r1 ,k1) (xor ,r2 ,k2) . ,rest)
+     (guard (and (x86-asm-reg64? r1) (equal? r1 r2)
+                 (not (eq? (x86-asm-reg-canon64 r1) 'rsp))
+                 (integer? (x86-imm-int k1)) (eqv? (x86-imm-int k1) (x86-imm-int k2))
+                 (x86-cfg-flags-dead-tail? rest '() 16)))
+     rest)))
+
+(set-car! *symbol-counter* *o5-sym-save-143a*)
+

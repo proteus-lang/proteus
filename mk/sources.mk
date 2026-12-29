@@ -208,6 +208,7 @@ LIR_SSA_PASSES = src/lir/132a_braun_ssa_core.scm \
 LIR_PEEP_PASSES = src/lir/133b_lir_liveness_forward.scm \
                   src/lir/133c1_regalloc_liveness.scm \
                   src/lir/133c2_regalloc_global_callfree.scm \
+                  src/lir/133c2_regalloc_coloring.scm \
                   src/lir/133c3_regalloc_folds.scm \
                   src/lir/133c_lir_regalloc.scm
 
@@ -246,6 +247,7 @@ BACKEND_X86_PEEPHOLE_PASSES = src/backends/x86_64/143d_x86_cfg_liveness.scm \
                               src/backends/x86_64/143c4_x86_peephole_mov_zext.scm \
                               src/backends/x86_64/143c5_x86_peephole_shift_fold.scm \
                               src/backends/x86_64/143c_x86_peephole_reg_mem.scm \
+                              src/backends/x86_64/143e_x86_sched.scm \
                               src/backends/x86_64/143_backend_x86_peephole.scm
 
 BACKEND_X86_ELF_PASSES = src/backends/common/elf64_builder.scm \
