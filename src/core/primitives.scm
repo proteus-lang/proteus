@@ -34,7 +34,7 @@
     ((+ - * = < <= > >= modulo quotient / string-ref cons set-car! set-cdr! eq? eqv? char=? boolean=? symbol=?
       bytevector-u8-ref vector-ref
       vector-ref/checked string-ref/checked bytevector-u8-ref/checked
-      %raw-load %raw-load-u8 %ptr-add %ptr-tag-add %jit-call-raw1 bitwise-and bitwise-ior bitwise-arithmetic-shift
+      %raw-load %raw-load-u8 %ptr-add %ptr-tag-add %jit-call-raw1 bitwise-and bitwise-ior bitwise-xor arithmetic-shift bitwise-arithmetic-shift
       %raw-add %raw-sub %raw-mul %raw-cmp
       %fadd %fsub %fmul %fdiv %fcmp %fmov
       %udiv %urem %shr

@@ -97,7 +97,9 @@
 (define *vm-op-lref0-lref0-add*         79)  ; [79 s1 s2]
 (define *vm-op-lref0-add-imm-set!*      80)  ; [80 src imm dst]
 (define *vm-op-lref0-lref0-add-set!*    81)  ; [81 s1 s2 dst]
-(define *vm-op-max*                     81)
+(define *vm-op-ash2*                    82)  ; [82] (arithmetic-shift a b) (#1370)
+(define *vm-op-bitwise-xor2*            83)  ; [83] (bitwise-xor a b) (#1370)
+(define *vm-op-max*                     83)
 
 (define (vm-op-size op)
   (cond

@@ -348,7 +348,7 @@
                 %box-flonum %fadd %fsub %fmul %fdiv))
      (type-flonum))
     ;; Arithmetic
-    ((memq op '(+ - * modulo quotient / bitwise-and bitwise-ior bitwise-arithmetic-shift))
+    ((memq op '(+ - * modulo quotient / bitwise-and bitwise-ior bitwise-xor arithmetic-shift bitwise-arithmetic-shift))
      (let ((t1 (if (pair? arg-types) (car arg-types) (type-top)))
            (t2 (if (and (pair? arg-types) (pair? (cdr arg-types))) (cadr arg-types) (type-top))))
        (abstract-eval-arith op t1 t2)))

@@ -613,6 +613,8 @@
                   ((modulo) 'num-modulo)
                   ((bitwise-and) 'num-bitwise-and)
                   ((bitwise-ior) 'num-bitwise-ior)
+                  ((bitwise-xor) 'num-bitwise-xor)
+                  ((arithmetic-shift bitwise-arithmetic-shift) 'num-arithmetic-shift)
                   (else #f))))
     (if target
         (cc-mark-reachable-fn! target fn-buckets visited-buckets worklist-box))))
@@ -668,7 +670,7 @@
                 (lambda (num-fn)
                   (cc-mark-reachable-fn! num-fn fn-buckets visited-buckets worklist-box))
                 '(num+ num- num* num/ num= num< num<= num> num>=
-                  num-quotient num-modulo num-bitwise-and num-bitwise-ior))
+                  num-quotient num-modulo num-bitwise-and num-bitwise-ior num-bitwise-xor num-arithmetic-shift))
               ;; 3. Drain worklist for transitive call/reference closure
               (let loop ()
                 (if (pair? (car worklist-box))

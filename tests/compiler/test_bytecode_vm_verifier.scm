@@ -18,13 +18,19 @@
 (assert-verifier 'reject-empty-code #f
   (vm-make-proto 'empty '#() '#() 0 #f 0 0))
 
-;; 3. Invalid opcode (> *vm-op-max* = 81)
+;; 3. Invalid opcode (> *vm-op-max* = 83)
 (assert-verifier 'reject-invalid-opcode #f
   (vm-make-proto 'badop '#(99 15) '#() 0 #f 0 0))
 
-;; 3b. Boundary invalid opcode (*vm-op-max* + 1 = 82) (#1086)
-(assert-verifier 'reject-boundary-opcode-82 #f
-  (vm-make-proto 'badop82 (vector (+ *vm-op-max* 1) 15) '#() 0 #f 0 0))
+;; 3b. Boundary invalid opcode (*vm-op-max* + 1 = 84) (#1086 / #1370)
+(assert-verifier 'reject-boundary-opcode-oob #f
+  (vm-make-proto 'badop-oob (vector (+ *vm-op-max* 1) 15) '#() 0 #f 0 0))
+
+;; 3c. Valid ASH2 (82) & BITWISE-XOR2 (83) opcodes (#1370)
+(assert-verifier 'valid-ash2 #t
+  (vm-make-proto 'okash2 '#(0 0 0 1 82 15) '#(1 4) 0 #f 0 8))
+(assert-verifier 'valid-bitxor2 #t
+  (vm-make-proto 'okbitxor2 '#(0 0 0 1 83 15) '#(6 3) 0 #f 0 8))
 
 ;; 4. Truncated operand
 (assert-verifier 'reject-truncated #f

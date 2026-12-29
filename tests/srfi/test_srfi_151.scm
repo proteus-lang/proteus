@@ -269,4 +269,73 @@
 (assert-equal "7.6 copy-bit-field" (copy-bit-field 0 1 4 5) 10)
 (assert-equal "7.7 ash" (ash 1 4) 16)
 
+;; =======================================================================
+;; Group 8: Inline Shift & XOR Boundary, Bignum & CWE-400 Tests (Issue #1370)
+;; =======================================================================
+(write-string "--- Group 8: Inline Shift & XOR Boundary, Bignum & CWE-400 ---")
+(write-char #\newline)
+
+(define (dyn-ash x k) (arithmetic-shift x k))
+(define (dyn-xor a b) (bitwise-xor a b))
+
+(define *srfi151-fx-max* 2305843009213693951)   ; 2^61 - 1
+(define *srfi151-fx-min* -2305843009213693952)  ; -2^61
+(define *srfi151-1shl60* 1152921504606846976)   ; 2^60
+(define *srfi151-1shl61* 2305843009213693952)   ; 2^61 (bignum)
+
+;; Constant shift boundary & floor rounding
+(assert-equal "8.1 const right -3 >> 1" (arithmetic-shift -3 -1) -2)
+(assert-equal "8.2 const right -4 >> 1" (arithmetic-shift -4 -1) -2)
+(assert-equal "8.3 const right -1 >> 61" (arithmetic-shift -1 -61) -1)
+(assert-equal "8.4 const right -1 >> 62" (arithmetic-shift -1 -62) -1)
+(assert-equal "8.5 const right -1 >> 1000" (arithmetic-shift -1 -1000) -1)
+(assert-equal "8.6 const right fx-max >> 60" (arithmetic-shift *srfi151-fx-max* -60) 1)
+(assert-equal "8.7 const right fx-max >> 61" (arithmetic-shift *srfi151-fx-max* -61) 0)
+(assert-equal "8.8 const right fx-max >> 62" (arithmetic-shift *srfi151-fx-max* -62) 0)
+(assert-equal "8.9 const right fx-min >> 61" (arithmetic-shift *srfi151-fx-min* -61) -1)
+(assert-equal "8.10 const right fx-min >> 60" (arithmetic-shift *srfi151-fx-min* -60) -2)
+(assert-equal "8.11 const right fx-min >> 62" (arithmetic-shift *srfi151-fx-min* -62) -1)
+(assert-equal "8.12 const left 1 << 60" (arithmetic-shift 1 60) *srfi151-1shl60*)
+(assert-equal "8.13 const left 1 << 61 (bignum)" (arithmetic-shift 1 61) *srfi151-1shl61*)
+(assert-equal "8.14 const left -1 << 61 (fx-min)" (arithmetic-shift -1 61) *srfi151-fx-min*)
+(assert-equal "8.15 const left -2 << 61 (bignum)" (arithmetic-shift -2 61) (* -2 *srfi151-1shl61*))
+(assert-equal "8.16 const left 0 << 100" (arithmetic-shift 0 100) 0)
+(assert-equal "8.17 const right 0 >> 1000" (arithmetic-shift 0 -1000) 0)
+(assert-equal "8.18 const left 1 << 100 demote" (arithmetic-shift (arithmetic-shift 1 100) -100) 1)
+(assert-equal "8.19 const left -1 << 100 demote" (arithmetic-shift (arithmetic-shift -1 100) -100) -1)
+
+;; Dynamic shift boundary & bignum promotion/demotion
+(assert-equal "8.20 dyn shift 0" (dyn-ash 42 0) 42)
+(assert-equal "8.21 dyn right -3 >> 1" (dyn-ash -3 -1) -2)
+(assert-equal "8.22 dyn right -1 >> 62" (dyn-ash -1 -62) -1)
+(assert-equal "8.23 dyn right -1 >> 1000" (dyn-ash -1 -1000) -1)
+(assert-equal "8.24 dyn right fx-max >> 61" (dyn-ash *srfi151-fx-max* -61) 0)
+(assert-equal "8.25 dyn right fx-min >> 61" (dyn-ash *srfi151-fx-min* -61) -1)
+(assert-equal "8.26 dyn right fx-min >> 1000" (dyn-ash *srfi151-fx-min* -1000) -1)
+(assert-equal "8.27 dyn right fx-min >> fx-min" (dyn-ash *srfi151-fx-min* *srfi151-fx-min*) -1)
+(assert-equal "8.28 dyn right pos >> fx-min" (dyn-ash 12345 *srfi151-fx-min*) 0)
+(assert-equal "8.29 dyn left 1 << 60" (dyn-ash 1 60) *srfi151-1shl60*)
+(assert-equal "8.30 dyn left 1 << 61 (bignum)" (dyn-ash 1 61) *srfi151-1shl61*)
+(assert-equal "8.31 dyn left -1 << 61 (fx-min)" (dyn-ash -1 61) *srfi151-fx-min*)
+(assert-equal "8.32 dyn left -2 << 61 (bignum)" (dyn-ash -2 61) (* -2 *srfi151-1shl61*))
+(assert-equal "8.33 dyn left 0 << 100" (dyn-ash 0 100) 0)
+(assert-equal "8.34 dyn bignum shift roundtrip" (dyn-ash (dyn-ash 37 90) -90) 37)
+(assert-equal "8.35 dyn neg bignum shift roundtrip" (dyn-ash (dyn-ash -37 90) -90) -37)
+
+;; First-class usage of arithmetic-shift & bitwise-xor
+(assert-equal "8.36 apply arithmetic-shift" (apply arithmetic-shift '(13 5)) 416)
+(assert-equal "8.37 apply arithmetic-shift neg" (apply arithmetic-shift '(-5 -1)) -3)
+(assert-equal "8.38 apply bitwise-xor" (apply bitwise-xor '(#x55aa #x0ff0)) #x5a5a)
+
+;; bitwise-xor edge cases & bignum
+(assert-equal "8.39 dyn bitwise-xor fx-max fx-min" (dyn-xor *srfi151-fx-max* *srfi151-fx-min*) -1)
+(assert-equal "8.40 dyn bitwise-xor u32" (dyn-xor #xdeadbeef #xcafebabe) #x14530451)
+(assert-equal "8.41 bitwise-xor bignum" (bitwise-xor (arithmetic-shift 1 80) 255) (+ (arithmetic-shift 1 80) 255))
+
+;; CWE-400 shift cap defense (must error fail-closed without OOM)
+(assert-equal "8.42 CWE-400 huge left shift fails closed"
+  (guard (ex (else 'cwe400-caught))
+    (arithmetic-shift 1 1000000000))
+  'cwe400-caught)
+
 (test-end "srfi-151")

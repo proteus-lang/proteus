@@ -602,6 +602,8 @@
            ((eq? sym 'append) *vm-op-append2*)
            ((eq? sym 'bitwise-and) *vm-op-bitwise-and2*)
            ((eq? sym 'bitwise-ior) *vm-op-bitwise-ior2*)
+           ((eq? sym 'bitwise-xor) *vm-op-bitwise-xor2*)
+           ((or (eq? sym 'arithmetic-shift) (eq? sym 'bitwise-arithmetic-shift)) *vm-op-ash2*)
            ((eq? sym 'assv) *vm-op-assv*)
            ((eq? sym 'memv) *vm-op-memv*)
            ((eq? sym 'quotient) *vm-op-quotient*)
@@ -626,7 +628,7 @@
     string-ref string-length string=?
     bytevector-length bytevector-u8-ref
     char->integer integer->char char=? char<? char<=? char>? char>=?
-    bitwise-and bitwise-ior bitwise-xor bitwise-not arithmetic-shift
+    bitwise-and bitwise-ior bitwise-xor bitwise-not arithmetic-shift bitwise-arithmetic-shift
     fx+ fx- fx* symbol->integer))
 
 (define *vm-tier1-alloc-prims*

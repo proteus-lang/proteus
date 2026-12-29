@@ -28,7 +28,9 @@
     "proteus_fn_num_quotient"
     "proteus_fn_num_modulo"
     "proteus_fn_num_bitwise_and"
-    "proteus_fn_num_bitwise_ior"))
+    "proteus_fn_num_bitwise_ior"
+    "proteus_fn_num_bitwise_xor"
+    "proteus_fn_num_arithmetic_shift"))
 
 (define *backend-stdlib-num-pred-fns*
   '("proteus_fn_num_eq"

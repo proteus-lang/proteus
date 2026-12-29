@@ -1669,6 +1669,8 @@
     (proteus_fn_num_gt_eq . "proteus_fn_num_gt_eq")
     (proteus_fn_num_bitwise_and . "proteus_fn_num_bitwise_and")
     (proteus_fn_num_bitwise_ior . "proteus_fn_num_bitwise_ior")
+    (proteus_fn_num_bitwise_xor . "proteus_fn_num_bitwise_xor")
+    (proteus_fn_num_arithmetic_shift . "proteus_fn_num_arithmetic_shift")
     (__proteus_slow_neg . "__proteus_slow_neg")
     (__proteus_slow_proteus_fn_num_plus_a8 . "__proteus_slow_proteus_fn_num_plus_a8")
     (__proteus_slow_proteus_fn_num_plus_a16 . "__proteus_slow_proteus_fn_num_plus_a16")
@@ -1696,6 +1698,10 @@
     (__proteus_slow_proteus_fn_num_bitwise_and_a16 . "__proteus_slow_proteus_fn_num_bitwise_and_a16")
     (__proteus_slow_proteus_fn_num_bitwise_ior_a8 . "__proteus_slow_proteus_fn_num_bitwise_ior_a8")
     (__proteus_slow_proteus_fn_num_bitwise_ior_a16 . "__proteus_slow_proteus_fn_num_bitwise_ior_a16")
+    (__proteus_slow_proteus_fn_num_bitwise_xor_a8 . "__proteus_slow_proteus_fn_num_bitwise_xor_a8")
+    (__proteus_slow_proteus_fn_num_bitwise_xor_a16 . "__proteus_slow_proteus_fn_num_bitwise_xor_a16")
+    (__proteus_slow_proteus_fn_num_arithmetic_shift_a8 . "__proteus_slow_proteus_fn_num_arithmetic_shift_a8")
+    (__proteus_slow_proteus_fn_num_arithmetic_shift_a16 . "__proteus_slow_proteus_fn_num_arithmetic_shift_a16")
     (... . "...")
     (_ . "_")
     (guard . "guard")
@@ -2810,21 +2816,13 @@
 
 (define (ctfe-arithmetic-shift n count)
   (cond
-    ((= count 0) n)
-    ((> count 0)
-     (let loop ((val n) (c count))
-       (if (<= c 0) val (loop (* val 2) (- c 1)))))
+    ((or (= count 0) (= n 0)) n)
+    ((<= count -62)
+     (if (and (>= n -2305843009213693952) (<= n 2305843009213693951))
+         (if (< n 0) -1 0)
+         (arithmetic-shift n count)))
     (else
-     (let loop ((val n) (c (- count)))
-       (if (<= c 0)
-           val
-           (let ((next (if (>= val 0)
-                           (quotient val 2)
-                           (let ((q (quotient val 2)))
-                             (if (= (* q 2) val)
-                                 q
-                                 (- q 1))))))
-             (loop next (- c 1))))))))
+     (arithmetic-shift n count))))
 
 
 

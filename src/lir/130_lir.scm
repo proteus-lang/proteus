@@ -39,6 +39,106 @@
 (define (set-raw-vars rvars env)
   (cons (cons '%raw-vars rvars) env))
 
+;; Sound unsigned fixnum bit-width tracking (0..60 bits, Issue #1370).
+;; Entries in '%ubits map SSA let-bound symbols to B (meaning value is provably
+;; an exact fixnum in [0, 2^B - 1]) or #f (shadowed / unknown).
+(define (get-ubits-env env)
+  (let ((entry (assq '%ubits env)))
+    (if entry (cdr entry) '())))
+
+(define (set-ubits-env ubits env)
+  (cons (cons '%ubits ubits) env))
+
+(define (shadow-ubits-vars vars env)
+  (let ((cur (get-ubits-env env)))
+    (if (null? cur)
+        env
+        (let loop ((vs vars) (acc cur))
+          (if (null? vs)
+              (if (eq? acc cur) env (set-ubits-env acc env))
+              (let ((v (car vs)))
+                (loop (cdr vs)
+                      (if (assq v acc) (cons (cons v #f) acc) acc))))))))
+
+(define (lir-uint-bits n)
+  (if (and (integer? n) (exact? n) (>= n 0) (<= n 4294967295))
+      (let loop ((b 0) (lim 1))
+        (if (< n lim)
+            b
+            (loop (+ b 1) (* lim 2))))
+      #f))
+
+(define (lir-known-u-bits expr-raw env)
+  (let ((expr (if (ast-has-span? expr-raw) (ast-strip-span expr-raw) expr-raw)))
+    (cond
+      ((symbol? expr)
+       (let ((hit (assq expr (get-ubits-env env))))
+         (if hit (cdr hit) #f)))
+      ((and (integer? expr) (exact? expr))
+       (lir-uint-bits expr))
+      ((not (pair? expr)) #f)
+      (else
+       (let ((op (car expr)))
+         (cond
+           ((and (eq? op 'annotate) (= (length expr) 3))
+            (lir-known-u-bits (caddr expr) env))
+           ((and (memq op '(let let-anf)) (= (length expr) 3) (list? (cadr expr)))
+            (let loop ((bs (cadr expr)) (e2 env))
+              (if (null? bs)
+                  (lir-known-u-bits (caddr expr) e2)
+                  (let* ((b (car bs))
+                         (v (car b))
+                         (ub (lir-known-u-bits (cadr b) e2))
+                         (cur (get-ubits-env e2))
+                         (next (if (or ub (assq v cur)) (cons (cons v ub) cur) cur)))
+                    (loop (cdr bs) (set-ubits-env next e2))))))
+           ((and (eq? op 'begin) (pair? (cdr expr)))
+            (let loop ((es (cdr expr)))
+              (if (null? (cdr es))
+                  (lir-known-u-bits (car es) env)
+                  (loop (cdr es)))))
+           ((and (eq? op 'if) (= (length expr) 4))
+            (let ((u1 (lir-known-u-bits (caddr expr) env))
+                  (u2 (lir-known-u-bits (cadddr expr) env)))
+              (if (and u1 u2) (if (> u1 u2) u1 u2) #f)))
+           ((eq? op 'bytevector-u8-ref) 8)
+           ((and (eq? op 'bitwise-and) (= (length expr) 3))
+            (let ((e1 (cadr expr)) (e2 (caddr expr)))
+              (let ((b2 (if (and (integer? e2) (exact? e2)) (lir-uint-bits e2) #f)))
+                (if b2
+                    b2
+                    (let ((b1 (if (and (integer? e1) (exact? e1)) (lir-uint-bits e1) #f)))
+                      (if b1
+                          b1
+                          (let ((u1 (lir-known-u-bits e1 env))
+                                (u2 (lir-known-u-bits e2 env)))
+                            (if (and u1 u2) (if (< u1 u2) u1 u2) #f))))))))
+           ((and (memq op '(bitwise-ior bitwise-xor)) (= (length expr) 3))
+            (let ((u1 (lir-known-u-bits (cadr expr) env))
+                  (u2 (lir-known-u-bits (caddr expr) env)))
+              (if (and u1 u2) (if (> u1 u2) u1 u2) #f)))
+           ((and (memq op '(arithmetic-shift bitwise-arithmetic-shift)) (= (length expr) 3)
+                 (integer? (caddr expr)) (exact? (caddr expr)))
+            (let ((u1 (lir-known-u-bits (cadr expr) env))
+                  (k (caddr expr)))
+              (if (not u1)
+                  #f
+                  (if (< k 0)
+                      (let ((r (+ u1 k))) (if (< r 0) 0 r))
+                      (let ((r (+ u1 k))) (if (<= r 60) r #f))))))
+           ((and (eq? op '+) (= (length expr) 3))
+            (let ((u1 (lir-known-u-bits (cadr expr) env))
+                  (u2 (lir-known-u-bits (caddr expr) env)))
+              (if (and u1 u2)
+                  (let ((r (+ (if (> u1 u2) u1 u2) 1)))
+                    (if (<= r 60) r #f))
+                  #f)))
+           ((and (eq? op '-) (= (length expr) 3)
+                 (integer? (cadr expr)) (exact? (cadr expr)) (= (cadr expr) 4294967295))
+            (let ((u2 (lir-known-u-bits (caddr expr) env)))
+              (if (and u2 (<= u2 32)) 32 #f)))
+           (else #f)))))))
+
 (define (raw-expr? expr raw-env)
   (cond
     ((not (pair? expr))

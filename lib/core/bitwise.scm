@@ -33,11 +33,9 @@
 ;; Note: bitwise-and and bitwise-ior are compiler builtin primitives desugared
 ;; variadically (0-ary, 1-ary, 2-ary, and n-ary) by Pass 026 into native CPU instructions.
 
-;; bitwise-xor: n-ary bitwise exclusive OR
+;; bitwise-xor: n-ary bitwise exclusive OR (2-arg direct calls inlined to %bit-xor by Pass 129)
 (define (%bitwise-xor2 a b)
-  (if (or (bignum? a) (bignum? b))
-      (bignum-demote (bignum-bitwise-xor (%ensure-bignum a) (%ensure-bignum b)))
-      (- (bitwise-ior a b) (bitwise-and a b))))
+  (num-bitwise-xor a b))
 
 (define bitwise-xor
   (case-lambda
@@ -93,22 +91,11 @@
 ;; §2 / SRFI 151: Integer Operations & Shift (4 Procedures)
 ;; =======================================================================
 
-;; arithmetic-shift: Arithmetic shift i by count bits (bignum-safe, Issue #932)
+;; arithmetic-shift: Arithmetic shift i by count bits (bignum-safe, Issues #932 / #1370)
+;; Direct 2-arg calls are inlined to native LIR %shl/%sar by Pass 129;
+;; this top-level definition preserves first-class procedure usage & Stage-1 compatibility.
 (define (arithmetic-shift i count)
-  (cond
-    ((zero? count) i)
-    ((or (bignum? i) (>= count 60) (<= count -60))
-     (bignum-demote
-      (if (> count 0)
-          (bignum-shift-left (%ensure-bignum i) count)
-          (bignum-shift-right (%ensure-bignum i) (- 0 count)))))
-    ((> count 0)
-     (* i (%bitwise-expt-2 count)))
-    (else
-     (let ((shift (- count)))
-       (if (>= i 0)
-           (quotient i (%bitwise-expt-2 shift))
-           (%bitwise-ashr i shift))))))
+  (num-arithmetic-shift i count))
 
 ;; bit-count: Population count of set bits (for negative, count of cleared bits)
 (define (bit-count i)

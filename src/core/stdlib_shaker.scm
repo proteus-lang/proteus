@@ -206,13 +206,13 @@
       numerator denominator rationalize expt sqrt
       display write write-simple write-shared
       num+ num- num* num/ num= num< num<= num> num>=
-      num-quotient num-modulo num-bitwise-and num-bitwise-ior)
+      num-quotient num-modulo num-bitwise-and num-bitwise-ior num-bitwise-xor num-arithmetic-shift)
      #t)
     (else #f)))
 
 (define *shaker-numeric-slow-fns*
   '("num+" "num-" "num*" "num/" "num=" "num<" "num<=" "num>" "num>="
-    "num-quotient" "num-modulo" "num-bitwise-and" "num-bitwise-ior"))
+    "num-quotient" "num-modulo" "num-bitwise-and" "num-bitwise-ior" "num-bitwise-xor" "num-arithmetic-shift"))
 
 (define (%shaker-collect-user-defs! forms user-ht)
   (let walk ((fs forms))

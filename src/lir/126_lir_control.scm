@@ -428,6 +428,11 @@
                   (rvars (get-raw-vars new-env))
                   (is-raw (raw-expr? val rvars))
                   (next-rvars (if is-raw (cons var rvars) rvars))
+                  (ubits (get-ubits-env new-env))
+                  (val-ubits (if is-raw #f (lir-known-u-bits val new-env)))
+                  (next-ubits (if (or val-ubits (assq var ubits))
+                                  (cons (cons var val-ubits) ubits)
+                                  ubits))
                   (extra-bytes (stack-alloc-bytes val))
                   (svars (get-stack-vars new-env))
                   (next-svars (if (> extra-bytes 0) (cons var svars) svars))
@@ -456,7 +461,8 @@
                    (loop (cdr bs)
                          next-si
                          (cons (cons var curr-si)
-                               (set-stack-vars next-svars (set-raw-vars next-rvars new-env)))))))))))))
+                               (set-ubits-env next-ubits
+                                              (set-stack-vars next-svars (set-raw-vars next-rvars new-env))))))))))))))
 
 (define (lir-compile-if test then else-opt si env tail?)
   (let ((sw (%lir-collect-int-switch test then else-opt '() env)))

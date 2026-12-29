@@ -276,8 +276,12 @@
   port-flush-output
   num-bitwise-and
   num-bitwise-ior
+  num-bitwise-xor
+  num-arithmetic-shift
   proteus_fn_num_bitwise_and
   proteus_fn_num_bitwise_ior
+  proteus_fn_num_bitwise_xor
+  proteus_fn_num_arithmetic_shift
   bitwise-not
   bitwise-xor
   arithmetic-shift

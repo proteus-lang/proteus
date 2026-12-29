@@ -1226,6 +1226,9 @@ test_backend_4way_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C
 test_cli_diagnostics: $(PROTEUS_BOOT) build/proteus_stdlib_gc.o
 	@bash tests/compiler/test_cli_diagnostics.sh
 
+test_bitwise_shift_inline_perf: $(PROTEUS_BOOT) bin/proteus bin/proteus-vm bin/proteus-cng
+	@bash tests/compiler/test_bitwise_shift_inline_perf.sh
+
 test_freestanding: compiler
 	@echo "=== Running Zero-libc Bare-Metal Freestanding Tests ==="
 	@PYTHONPATH=$(ROOT_DIR) $(PYTHON) -m pytest $(ROOT_DIR)/tests/backend/test_bare_metal_proteus.py -v

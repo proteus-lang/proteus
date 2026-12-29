@@ -39,6 +39,33 @@
 (define (num-bitwise-ior a b)
   (bignum-demote (bignum-bitwise-ior (%ensure-bignum a) (%ensure-bignum b))))
 
+(define (num-bitwise-xor a b)
+  (bignum-demote (bignum-bitwise-xor (%ensure-bignum a) (%ensure-bignum b))))
+
+(define (num-arithmetic-shift i count)
+  (cond
+    ((not (or (fixnum? i) (bignum? i)))
+     (error "arithmetic-shift: expected exact integer" i))
+    ((not (or (fixnum? count) (bignum? count)))
+     (error "arithmetic-shift: expected exact integer shift count" count))
+    ((if (bignum? count) (bignum-zero? count) (= count 0))
+     i)
+    ((if (bignum? i) (bignum-zero? i) (= i 0))
+     0)
+    ((bignum? count)
+     (if (bignum-positive? count)
+         (error "arithmetic-shift: shift count exceeds maximum bignum limb bound" count)
+         (if (if (bignum? i) (bignum-negative? i) (< i 0)) -1 0)))
+    ((> count 0)
+     (if (> count (* *bignum-max-limbs* *bignum-radix-bits*))
+         (error "arithmetic-shift: shift count exceeds maximum bignum limb bound" count)
+         (bignum-demote (bignum-shift-left (%ensure-bignum i) count))))
+    (else
+     (let ((max-bits (* *bignum-max-limbs* *bignum-radix-bits*)))
+       (if (< count (- 0 max-bits))
+           (if (if (bignum? i) (bignum-negative? i) (< i 0)) -1 0)
+           (bignum-demote (bignum-shift-right (%ensure-bignum i) (- 0 count))))))))
+
 ;; ---------------------------------------------------------------------
 ;; §6.2.6 square
 ;; ---------------------------------------------------------------------

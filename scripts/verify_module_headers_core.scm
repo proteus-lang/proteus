@@ -29,7 +29,7 @@
     lambda let let* letrec if begin set! define
     %program entry %declare-extern-identifiers
     L_x86_64 L_aarch64 L_c
-    proteus_fn_num_bitwise_and proteus_fn_num_bitwise_ior
+    proteus_fn_num_bitwise_and proteus_fn_num_bitwise_ior proteus_fn_num_bitwise_xor proteus_fn_num_arithmetic_shift
     sys-bench-passes? %file-input-port define-value-repr))
 
 ;; Special forms skipped as free references during AST reference collection.

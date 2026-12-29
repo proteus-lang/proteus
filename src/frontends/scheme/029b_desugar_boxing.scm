@@ -220,7 +220,7 @@
                  char->integer integer->char))
      `(lambda (%ea) (,sym %ea)))
     ((memq sym '(cons eq? eqv? quotient modulo remainder string-ref vector-ref bytevector-u8-ref
-                 char=? char<?))
+                 char=? char<? arithmetic-shift bitwise-arithmetic-shift))
      `(lambda (%ea %eb) (,sym %ea %eb)))
     ((eq? sym '+) (%desugar-eta-variadic-fold '+ 0 lower-fn))
     ((eq? sym '*) (%desugar-eta-variadic-fold '* 1 lower-fn))
