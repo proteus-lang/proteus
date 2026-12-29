@@ -203,7 +203,7 @@
                                           (loop (cdr xs) rest-cs m next-nl has-asm? (+ call-cnt 1)
                                                 (or has-ind? (eq? op '%call-indirect)) #t
                                                 in-entry? (or entry-calls? in-entry?) has-esc?)))))
-                                    ((memq op '(%inline-asm %raw-asm %blockaddr %indirect-br)) #f)
+                                    ((memq op '(%inline-asm %raw-asm %blockaddr %indirect-br %f80-ret-load %f80-ret-store)) #f)
                                     ((memq op '(%label %jump %direct-jump %jump-cond %jump-if-false %jump-if-zero %jump-if %switch %return))
                                      (loop (cdr xs) rest-cs min-off next-nl has-asm? call-cnt has-ind? #t #f entry-calls? has-esc?))
                                     ((and (memq op '(%store %store-byte)) (>= (length inst) 4)

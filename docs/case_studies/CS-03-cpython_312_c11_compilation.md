@@ -276,7 +276,7 @@ Tier 1 コア 101 スイートの初回実行で 2 件の実退行を検出し�
 | **`MATCH_SKIP`** | **24** | 両者同一 SKIP（Windows/macOS 固有・ホスト未導入 `_lzma`/`_dbm`/`_tkinter` 等） |
 | **`MATCH_FAIL`** | **9** | 両者同一非 PASS（`-u none` 無効リソース依存 9 件: `test_curses`, `test_ossaudiodev`, `test_smtpnet`, `test_socketserver`, `test_urllib2net`, `test_urllibnet`, `test_winsound`, `test_xmlrpc_net`, `test_zipfile64`） |
 | **`FLAKY_ENV`** | **0** | リトライ揺らぎゼロ |
-| **`TRACKED_FEATURE_GAP`** | **3** | 未実装言語／デバッグ機能由来（クラッシュ 0・全件原因特定＆追跡 Issue 起票済）:<br/>• `test_ctypes`（521/524 PASS、x86-64 x87 80-bit `long double` / `libffi` 3 件のみ）→ [#1386](../issues/1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md)<br/>• `test.test_gdb.test_misc`・`test.test_gdb.test_pretty_print`（DWARF-4 `.debug_info` 型・静的関数 DIE 未出力）→ [#1387](../issues/1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md) |
+| **`TRACKED_FEATURE_GAP`** | **3 → 2** | 未実装言語／デバッグ機能由来（クラッシュ 0・全件原因特定＆追跡 Issue 起票済）:<br/>• `test_ctypes`（Tier 2 時点 521/524 PASS → **[#1386](../issues/closed/1000-1499/1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md) 完了により 524/524 100% PASS 解消済**）<br/>• `test.test_gdb.test_misc`・`test.test_gdb.test_pretty_print`（DWARF-4 `.debug_info` 型・静的関数 DIE 未出力）→ [#1387](../issues/1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md) |
 | **`COMPILER_REGRESSION`** | **0** | **未追跡コンパイラ退行 0 件・クラッシュ 0 件（489/492 = 99.4% が GCC と完全一致）** |
 | **累計実行時間** | `1134.73s` vs `818.69s` | 全 492 スイート累計で GCC `-O3` 比 **`1.39x`** |
 
@@ -298,7 +298,7 @@ Tier 1 コア 101 スイートの初回実行で 2 件の実退行を検出し�
 ## 8. ロードマップ ＆ CPython 3.13〜3.15 展望
 
 - **CPython 3.12 完動（P0〜P4 ＆ Tier 1/Tier 2 全 492 スイート完了）**: 本設計書（`CS-03`）、[#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)、[#1321](../issues/closed/1000-1499/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)（Tier 1 101 スイート 0 退行 + オブジェクト二分探索）、[#1322](../issues/closed/1000-1499/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)（Tier 2 73/73 `.so` 0 `TEXTREL` + 全 492 スイート 0 未追跡退行）。
-- **CPython 3.12 残余機能ギャップ（非バグ拡張 2 件）**: [#1386](../issues/1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md)（x87 80-bit `long double` / `test_ctypes` 残り 3 件）、[#1387](../issues/1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md)（DWARF-4 `.debug_info` 型・静的関数 DIE / `test_gdb` 2 件）。
+- **CPython 3.12 残余機能ギャップ（非バグ拡張 1 件残）**: [#1386](../issues/closed/1000-1499/1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md)（x87 80-bit `long double` / `test_ctypes` **524/524 PASS 完了**）、[#1387](../issues/1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md)（DWARF-4 `.debug_info` 型・静的関数 DIE / `test_gdb` 2 件）。
 - **CPython 3.13（[#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md)）**: 標準 GIL ビルド、内蔵 `Objects/mimalloc/`、`pycore_atomic.h`、実験的 Free-Threaded（`--disable-gil` / `python3.13t`）。
 - **CPython 3.14（[#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md)）**: 公開ヘッダ `Python.h` C11 要件、公式 Free-Threaded（PEP 779, `python3.14t`）、Tail-Calling インタプリタ（`musttail`）評価。
 - **CPython 3.15（[#1264](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md)）**: Free-Threaded `mimalloc` Raw 必須化、`abi3t` 安定 ABI、`PEP 782`/`PEP 788` C-API 更新、実験的トレース JIT 構成検証。
@@ -316,7 +316,7 @@ Tier 1 コア 101 スイートの初回実行で 2 件の実退行を検出し�
 | **P4** | [#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`（62/62, 0 `TEXTREL`）・`-fPIC` ELF TLS（`GOTTPOFF`）・Computed Goto 実装と性能実証 | Closed |
 | **Tier 1** | [#1321](../issues/closed/1000-1499/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) | CPython 3.12 公式 `Lib/test` Tier 1 差動検証（101 スイート 0 退行）＆ オブジェクト二分探索基盤 | Closed |
 | **Tier 2** | [#1322](../issues/closed/1000-1499/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md) | CPython 3.12 公式 `regrtest` Tier 2（73/73 `.so` 0 `TEXTREL`・全 492 スイート 0 未追跡退行）差動検証・実不具合 3 件修正 | Closed |
-| **Ext-f80** | [#1386](../issues/1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md) | x86-64 SysV ABI 80-bit x87 `long double`（`f80`）対応（`test_ctypes` 残り 3/524 件） | Open (New) |
+| **Ext-f80** | [#1386](../issues/closed/1000-1499/1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md) | x86-64 SysV ABI 80-bit x87 `long double`（`f80`）対応（`test_ctypes` **524/524 PASS**） | Closed |
 | **Ext-GDB** | [#1387](../issues/1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md) | DWARF-4 `.debug_info` 型・静的関数 DIE 出力（`test_gdb` 2 件） | Open (New) |
 | **3.13** | [#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) | CPython 3.13 コンパイル対応（`mimalloc` / 実験的 Free-Threaded） | Open (New) |
 | **3.14** | [#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) | CPython 3.14 コンパイル対応（PEP 779 / `musttail` 評価） | Open (New) |

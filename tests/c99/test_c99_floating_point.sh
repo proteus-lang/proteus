@@ -9,7 +9,7 @@
 #      - Float pre/post ++/-- and mixed compound assignments (int += double, float += double)
 #      - All 8 control-flow condition sites (if/while/do-while/for/?:/struct?:/&&/||) & !x
 #      - Int <-> Float conversions (negative s64, u64 >= 2^63, i64/u64 -> f32 single-rounding,
-#        double -> u64 >= 2^63) and long double = double
+#        double -> u64 >= 2^63) and 80-bit x87 long double (f80, sizeof=16, st(0)) (#1386)
 #      - Bit-exact static global/struct/array float initializers (-0.0, -0.0f, subnormals)
 #   2. x86-64 Assembly (-S -O2) .section .rodata & .L_c99_fp64_/fp32_ pool verification
 #   3. Multi-TU separate compilation (-c + ld & --target=c merge) shared .rodata dedup
@@ -246,7 +246,43 @@ int main(void) {
     printf("I2:%016llx:%016llx:%016llx\n",
            (unsigned long long)u_from_d,
            (unsigned long long)u_from_neg,
-           (unsigned long long)d2bits((long double)3.25));
+           (unsigned long long)d2bits((double)(long double)3.25L));
+
+    /* 7. 80-bit x87 long double (f80) precision, NaN, u64 roundtrip, zero padding (#1386) */
+    {
+        unsigned long long sig = 0, hi = 0;
+        long double ld1 = 1.0L + 1e-18L;
+        long double ld2 = 1.0L / 3.0L;
+        long double ld_nz = -0.0L;
+        long double ld_z = 0.0L;
+        long double ld_nan = ld_z / ld_z;
+        u64_t umax = 0xffffffffffffffffULL;
+        long double ld_umax = (long double)umax;
+        u64_t uback = (u64_t)ld_umax;
+        unsigned char raw16[16];
+        for (int k = 0; k < 16; k++) raw16[k] = 0xAA;
+        memcpy(raw16, &ld1, 16);
+        memcpy(&sig, raw16, 8);
+        memcpy(&hi, raw16 + 8, 8);
+        int ld_nan_ok = (!(ld_nan == ld_nan) && (ld_nan != ld_nan) &&
+                         !(ld_nan < 1.0L) && !(ld_nan <= 1.0L) &&
+                         !(ld_nan > 1.0L) && !(ld_nan >= 1.0L) &&
+                         (ld_nz == ld_z) && !(ld_nz != ld_z) &&
+                         (ld_nan ? 1 : 0) && !(ld_nz ? 1 : 0));
+        u64_t sig2 = 0, hi2 = 0;
+        memcpy(&sig2, &ld2, 8);
+        memcpy(&hi2, ((const char *)&ld2) + 8, 8);
+        printf("LD1:%lu:%lu:%016llx:%04llx\n",
+               (unsigned long)sizeof(long double),
+               (unsigned long)_Alignof(long double),
+               (unsigned long long)sig,
+               (unsigned long long)(hi & 0xffffULL));
+        printf("LD2:%016llx:%04llx:%016llx:%d\n",
+               (unsigned long long)sig2,
+               (unsigned long long)(hi2 & 0xffffULL),
+               (unsigned long long)uback,
+               ld_nan_ok);
+    }
     return 0;
 }
 EOF
@@ -341,6 +377,162 @@ check_neg "Reject malformed hex float without p" "C99-LEX-003|C99-PARSE-001|C99-
 check_neg "Reject malformed decimal suffix" "C99-LEX-003|C99-PARSE-001|C99-FP-002" "int main(void) { double d = 1.5ff; return 0; }"
 check_neg "Reject pointer cast from float" "C99-FP-002" "int main(void) { double d = 1.0; int *p = (int *)d; return p != 0; }"
 check_neg "Reject float assignment from pointer" "C99-FP-002" "int main(void) { int x = 1; double d = 0.0; d = &x; return 0; }"
+
+# ------------------------------------------------------------------------------
+# 5. GCC <-> Proteus Bidirectional 80-bit x87 long double Cross-Link & libffi (#1386)
+# ------------------------------------------------------------------------------
+cat > "$BUILD_DIR/ld_proteus.c" << 'EOF'
+#include <stdarg.h>
+#include <float.h>
+
+struct LDWrap { long double v; };
+
+long double p_tf_D(long double c) { return c / 3.0L; }
+long double p_tf_bD(signed char x, long double c) { return (c + (long double)x) / 3.0L; }
+long double p_testfunc_Ddd(double a, double b) { return (long double)(a * b); }
+long double p_testfunc_DDD(long double a, long double b) { return a * b; }
+long double p_testfunc_D_bhilfD(signed char b, short h, int i, long l, float f, long double d) {
+    return (long double)(b + h + i + l + f + d);
+}
+struct LDWrap p_ret_wrap(struct LDWrap w) { w.v = w.v + 0.5L; return w; }
+long double _Complex p_ret_cf80(long double _Complex z) { return z + 1.0L; }
+long double p_sum_va(int n, ...) {
+    va_list ap;
+    va_start(ap, n);
+    long double acc = 0.0L;
+    for (int i = 0; i < n; i++) {
+        acc += va_arg(ap, long double);
+    }
+    va_end(ap);
+    return acc;
+}
+int p_ldbl_macros(void) {
+    return (sizeof(long double) == 16 &&
+            _Alignof(long double) == 16 &&
+            LDBL_MANT_DIG == 64 &&
+            LDBL_DIG == 18 &&
+            LDBL_MIN_EXP == -16381 &&
+            LDBL_MAX_EXP == 16384 &&
+            LDBL_MIN_10_EXP == -4931 &&
+            LDBL_MAX_10_EXP == 4932) ? 1 : 0;
+}
+/* Proteus calls GCC-compiled function returning/taking long double & strtold */
+extern long double gcc_mul_add(long double a, long double b, long double c);
+extern long double strtold(const char *nptr, char **endptr);
+long double p_call_gcc_and_strtold(const char *s, long double b) {
+    long double parsed = strtold(s, (char **)0);
+    return gcc_mul_add(parsed, b, 1.0L);
+}
+/* CWE-457 upper 6 padding bytes zero check */
+void p_write_f80(long double *dst, long double val) {
+    *dst = val + 1.0L;
+}
+EOF
+
+cat > "$BUILD_DIR/ld_gcc_driver.c" << 'EOF'
+#include <stdio.h>
+#include <string.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <complex.h>
+#ifdef HAVE_LIBFFI
+#include <ffi.h>
+#endif
+
+struct LDWrap { long double v; };
+
+extern long double p_tf_D(long double c);
+extern long double p_tf_bD(signed char x, long double c);
+extern long double p_testfunc_Ddd(double a, double b);
+extern long double p_testfunc_DDD(long double a, long double b);
+extern long double p_testfunc_D_bhilfD(signed char b, short h, int i, long l, float f, long double d);
+extern struct LDWrap p_ret_wrap(struct LDWrap w);
+extern long double _Complex p_ret_cf80(long double _Complex z);
+extern long double p_sum_va(int n, ...);
+extern int p_ldbl_macros(void);
+extern long double p_call_gcc_and_strtold(const char *s, long double b);
+extern void p_write_f80(long double *dst, long double val);
+
+long double gcc_mul_add(long double a, long double b, long double c) {
+    return a * b + c;
+}
+
+static void check_ld(const char *name, long double got, long double exp) {
+    uint64_t gs = 0, es = 0; uint16_t ge = 0, ee = 0;
+    memcpy(&gs, &got, 8); memcpy(&ge, ((const char*)&got) + 8, 2);
+    memcpy(&es, &exp, 8); memcpy(&ee, ((const char*)&exp) + 8, 2);
+    if (gs != es || ge != ee) {
+        fprintf(stderr, "FAIL %s: got=%04x:%016llx (%.21Lg) exp=%04x:%016llx (%.21Lg)\n",
+                name, ge, (unsigned long long)gs, got, ee, (unsigned long long)es, exp);
+        _exit(1);
+    }
+}
+
+int main(void) {
+    if (p_ldbl_macros() != 1) { fprintf(stderr, "FAIL p_ldbl_macros\n"); return 1; }
+    check_ld("tf_D(42)", p_tf_D(42.0L), 14.0L);
+    check_ld("tf_bD(0,42)", p_tf_bD(0, 42.0L), 14.0L);
+    check_ld("tf_bD(3,39)", p_tf_bD(3, 39.0L), 14.0L);
+    check_ld("testfunc_Ddd", p_testfunc_Ddd(6.0, 3.5), 21.0L);
+    check_ld("testfunc_DDD", p_testfunc_DDD(1.0L + 1e-18L, 2.0L), (1.0L + 1e-18L) * 2.0L);
+    check_ld("D_bhilfD", p_testfunc_D_bhilfD(1, 2, 3, 4, 5.0f, 6.0L), 21.0L);
+    struct LDWrap w = p_ret_wrap((struct LDWrap){ 13.5L });
+    check_ld("ret_wrap", w.v, 14.0L);
+    long double _Complex z = p_ret_cf80(2.0L + 3.0Li);
+    check_ld("ret_cf80.re", creall(z), 3.0L);
+    check_ld("ret_cf80.im", cimagl(z), 3.0L);
+    check_ld("va_arg_ld", p_sum_va(3, 1.0L, 1e-18L, 2.5L), 1.0L + 1e-18L + 2.5L);
+    check_ld("call_gcc_strtold", p_call_gcc_and_strtold("3.5", 4.0L), 15.0L);
+
+    /* CWE-457 upper 6B zero padding check */
+    unsigned char buf[16];
+    memset(buf, 0xCC, 16);
+    p_write_f80((long double *)buf, 41.0L);
+    long double got_v = 0.0L;
+    memcpy(&got_v, buf, 16);
+    check_ld("write_f80", got_v, 42.0L);
+    for (int i = 10; i < 16; i++) {
+        if (buf[i] != 0) {
+            fprintf(stderr, "FAIL CWE-457 padding byte %d = 0x%02x != 0\n", i, buf[i]);
+            return 1;
+        }
+    }
+
+#ifdef HAVE_LIBFFI
+    {
+        ffi_cif cif;
+        ffi_type *args1[1] = { &ffi_type_longdouble };
+        if (ffi_prep_cif(&cif, FFI_DEFAULT_ABI, 1, &ffi_type_longdouble, args1) != FFI_OK) return 2;
+        long double in1 = 42.0L, out1 = 0.0L;
+        void *vals1[1] = { &in1 };
+        ffi_call(&cif, FFI_FN(p_tf_D), &out1, vals1);
+        check_ld("libffi tf_D(42)", out1, 14.0L);
+
+        ffi_type *args2[2] = { &ffi_type_schar, &ffi_type_longdouble };
+        if (ffi_prep_cif(&cif, FFI_DEFAULT_ABI, 2, &ffi_type_longdouble, args2) != FFI_OK) return 3;
+        signed char b0 = 0; long double in2 = 42.0L, out2 = 0.0L;
+        void *vals2[2] = { &b0, &in2 };
+        ffi_call(&cif, FFI_FN(p_tf_bD), &out2, vals2);
+        check_ld("libffi tf_bD(0,42)", out2, 14.0L);
+    }
+#endif
+    printf("XLINK_F80_OK\n");
+    return 0;
+}
+EOF
+
+for opt in "-O0" "-O2"; do
+    run_ucc $opt -c "$BUILD_DIR/ld_proteus.c" -o "$BUILD_DIR/ld_proteus_${opt}.o"
+    if pkg-config --exists libffi 2>/dev/null; then
+        FFI_CFLAGS="$(pkg-config --cflags libffi) -DHAVE_LIBFFI"
+        FFI_LIBS="$(pkg-config --libs libffi)"
+    else
+        FFI_CFLAGS=""
+        FFI_LIBS=""
+    fi
+    gcc -O2 $FFI_CFLAGS "$BUILD_DIR/ld_gcc_driver.c" "$BUILD_DIR/ld_proteus_${opt}.o" $FFI_LIBS -lm -o "$BUILD_DIR/ld_xlink_${opt}"
+    assert_eq "GCC <-> Proteus bidirectional 80-bit f80 cross-link + libffi ($opt)" "XLINK_F80_OK" "$("$BUILD_DIR/ld_xlink_${opt}")"
+done
 
 echo "========================================================================"
 echo " C99 Floating-Point Shell Oracle Passed: $PASS_COUNT / $TOTAL_COUNT checks"

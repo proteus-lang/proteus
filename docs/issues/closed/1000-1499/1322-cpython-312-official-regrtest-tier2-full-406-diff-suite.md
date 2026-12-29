@@ -26,7 +26,7 @@ ID: 1322
   - [Issue #1260 (CPython 3.12 Phase P4: 動的拡張 .so・ELF TLS・Computed Goto)](./1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
   - [Issue #1321 (CPython 3.12 公式 Lib/test 検証 Tier 1: コア差動＆オブジェクト二分探索)](./1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)
 - 後続追跡 Issue（Tier 2 で確定した未実装機能ギャップ 2 件）:
-  - [Issue #1386 (x86-64 SysV ABI 80-bit x87 `long double` (`f80`) 対応 / `test_ctypes` 残り 3/524 件)](../../1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md)
+  - [Issue #1386 (x86-64 SysV ABI 80-bit x87 `long double` (`f80`) 対応 / `test_ctypes` 残り 3/524 件 → 524/524 完了)](./1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md)
   - [Issue #1387 (DWARF-4 `.debug_info` 型・静的関数 DIE 出力 / `test_gdb` 2 件)](../../1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md)
 
 ---
@@ -74,7 +74,7 @@ Target Branch: `feat/1322-cpython-official-regrtest-tier2`
 ## 5. 完了条件 / Success Criteria (DoD)
 - [x] `python_proteus` の `make build_all`（`sharedmods`・`checksharedmods`・`Programs/_testembed` 含む）が完走し、全動的拡張 `.so`（**73 / 73**）が **0 `TEXTREL`** で GCC 版と同一モジュール集合をビルドできること
 - [x] `make test_cpython_official_full` が全 **492 / 492** スイートを完走し、`build/cpython312_full_test_report.json` と `build/cpython312_full_test_summary.md` を生成すること
-- [x] `COMPILER_REGRESSION`（未追跡退行・クラッシュ）が **0 件** であること（実不具合 3 件を本 Issue 内で修正・回帰固定し、残余未実装機能ギャップ 3 スイートを [#1386](../../1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md) / [#1387](../../1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md) へ最小再現付きで起票済み）
+- [x] `COMPILER_REGRESSION`（未追跡退行・クラッシュ）が **0 件** であること（実不具合 3 件を本 Issue 内で修正・回帰固定し、残余未実装機能ギャップ 3 スイートを [#1386](./1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md) / [#1387](../../1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md) へ最小再現付きで起票済み）
 - [x] 全 492 スイート検証結果・動的 `.so` 一覧・`--with-computed-gotos` 性能計測が [CS-03](../../../case_studies/CS-03-cpython_312_c11_compilation.md) §7 に記録されること
 
 ---

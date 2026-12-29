@@ -798,11 +798,28 @@
                        (loop (cdr xs) s-env1 reg-env (cons inst acc))))
 
                     ;; 5. Store to non-%rsp memory only aliases slots in [esc-floor, 0)
-                    ((memq op '(%store %store-byte %store-typed))
+                    ((memq op '(%store %store-byte %store-typed %vstore-128))
                      (loop (cdr xs)
                            (%c99-m2r-slot-env-drop-escaped slot-env esc-floor)
                            reg-env
                            (cons inst acc)))
+
+                    ;; 5b. 80-bit x87 memory-backed ops may read/write escaped slots and write dst reg
+                    ((memq op '(%f80-from-f64 %f80-to-f64 %f80-from-f32 %f80-to-f32
+                                %f80-from-i64 %f80-from-u64 %f80-to-i64 %f80-to-u64
+                                %f80-add %f80-sub %f80-mul %f80-div %f80-neg %f80-cmp
+                                %f80-ret-load %f80-ret-store))
+                     (let* ((s-env0 (%c99-m2r-slot-env-drop-escaped slot-env esc-floor))
+                            (r-env1 (%c99-m2r-reg-env-kill reg-env inst))
+                            (s-env1
+                             (let loop-kill ((rs (%c99-m2r-all-kill-regs)) (se s-env0))
+                               (if (null? rs)
+                                   se
+                                   (loop-kill (cdr rs)
+                                              (if (lir-inst-defines-reg? inst (car rs))
+                                                  (%c99-m2r-slot-env-kill-reg se (car rs))
+                                                  se))))))
+                       (loop (cdr xs) s-env1 r-env1 (cons inst acc))))
 
                     ;; 6. Load from negative %rsp slot
                     ((and ld (< (cadr ld) 0))
@@ -941,7 +958,12 @@
                      (w (caddr ld)))
                  (loop (cdr xs) (lir-iv-remove dead-ivs off (+ off w)) (cons inst acc))))
               ((or (%c99-m2r-tree-has? inst '%load)
-                   (and (pair? inst) (memq (car inst) '(%load-typed %load-byte-zx))))
+                   (and (pair? inst)
+                        (memq (car inst) '(%load-typed %load-byte-zx %vload-128
+                                           %f80-from-f64 %f80-to-f64 %f80-from-f32 %f80-to-f32
+                                           %f80-from-i64 %f80-from-u64 %f80-to-i64 %f80-to-u64
+                                           %f80-add %f80-sub %f80-mul %f80-div %f80-neg %f80-cmp
+                                           %f80-ret-load %f80-ret-store))))
                (let ((next-dead
                       (cond
                         ((eq? esc-floor 'all) '())

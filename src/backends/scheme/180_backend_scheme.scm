@@ -93,6 +93,8 @@
           (let ((hd (car x)))
             (cond
               ((memq hd '(%fmov %fadd %fsub %fmul %fdiv %fneg %fcmp %fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge %sitofp %uitofp %fptosi %fptoui %fpext %fptrunc %bitcast-f64-to-i64 %bitcast-i64-to-f64 %box-flonum %unbox-flonum
+                          %f80-from-f64 %f80-to-f64 %f80-from-f32 %f80-to-f32 %f80-from-i64 %f80-from-u64 %f80-to-i64 %f80-to-u64
+                          %f80-add %f80-sub %f80-mul %f80-div %f80-neg %f80-cmp %f80-ret-load %f80-ret-store
                           %vload-128 %vstore-128 %vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
                           %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2 %vxor-128 %vand-128 %vor-128
                           %vpack-f64x2 %vextract-f64x2 %vsplat-i32x4 %vsplat-i64x2))

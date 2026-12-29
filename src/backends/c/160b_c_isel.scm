@@ -1103,6 +1103,57 @@
        (let ((dst (cadr inst)) (src (caddr inst)))
          (emit (string-append "    memcpy(&" (c-operand->str dst) ", &" (c-operand->str src) ", 8);"))))
 
+      ;; --- 80-bit x87 Extended Precision long double (Issue #1386) ---
+      ((%f80-from-f64)
+       (emit (string-append "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", (long double)(double)" (c-operand->str (caddr inst)) ");")))
+
+      ((%f80-to-f64)
+       (emit (string-append "    " (c-operand->str (cadr inst)) " = (double)proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) ");")))
+
+      ((%f80-from-f32)
+       (emit (string-append "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", (long double)(float)(double)" (c-operand->str (caddr inst)) ");")))
+
+      ((%f80-to-f32)
+       (emit (string-append "    " (c-operand->str (cadr inst)) " = (double)(float)proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) ");")))
+
+      ((%f80-from-i64)
+       (emit (string-append "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", (long double)(int64_t)" (c-operand->str (caddr inst)) ");")))
+
+      ((%f80-from-u64)
+       (emit (string-append "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", (long double)(uint64_t)" (c-operand->str (caddr inst)) ");")))
+
+      ((%f80-to-i64)
+       (emit (string-append "    { long double _fv = proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) "); "
+                            (c-operand->str (cadr inst))
+                            " = (_fv != _fv || _fv < -9223372036854775808.0L || _fv >= 9223372036854775808.0L) ? 0x8000000000000000ULL : (uint64_t)((int64_t)_fv); }")))
+
+      ((%f80-to-u64)
+       (emit (string-append "    { long double _fv = proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) "); "
+                            (c-operand->str (cadr inst))
+                            " = (_fv != _fv || _fv <= -1.0L || _fv >= 18446744073709551616.0L) ? 0x8000000000000000ULL : ((_fv < 0.0L) ? 0ULL : (uint64_t)_fv); }")))
+
+      ((%f80-add %f80-sub %f80-mul %f80-div)
+       (let ((cop (case op ((%f80-add) "+") ((%f80-sub) "-") ((%f80-mul) "*") (else "/"))))
+         (emit (string-append "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst))
+                              ", proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) ") "
+                              cop " proteus_f80_load((uint64_t)" (c-operand->str (cadddr inst)) "));"))))
+
+      ((%f80-neg)
+       (emit (string-append "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", -proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) "));")))
+
+      ((%f80-cmp)
+       (let ((cop (case (cadr inst)
+                    ((oeq) "==") ((une) "!=") ((olt) "<") ((ole) "<=") ((ogt) ">") (else ">="))))
+         (emit (string-append "    " (c-operand->str (caddr inst))
+                              " = (proteus_f80_load((uint64_t)" (c-operand->str (cadddr inst)) ") "
+                              cop " proteus_f80_load((uint64_t)" (c-operand->str (list-ref inst 4)) ")) ? 1ULL : 0ULL;"))))
+
+      ((%f80-ret-load)
+       (emit (string-append "    reg_f80_st[(reg_f80_sp++) & 3] = proteus_f80_load((uint64_t)" (c-operand->str (cadr inst)) ");")))
+
+      ((%f80-ret-store)
+       (emit (string-append "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", reg_f80_st[(--reg_f80_sp) & 3]);")))
+
       ;; --- 128-bit Packed Vector SIMD (UB-Safe ANSI C99 Scalar Lowering, Issue #1300) ---
       ((%vload-128)
        (let ((dst (cadr inst))

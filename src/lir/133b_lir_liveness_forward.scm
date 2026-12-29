@@ -1710,6 +1710,10 @@
                            %managed-region-mark %managed-region-rewind
                            %c-atomic-load %c-atomic-store %c-atomic-xchg
                            %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
+                           %f80-from-f64 %f80-to-f64 %f80-from-f32 %f80-to-f32
+                           %f80-from-i64 %f80-from-u64 %f80-to-i64 %f80-to-u64
+                           %f80-add %f80-sub %f80-mul %f80-div %f80-neg %f80-cmp
+                           %f80-ret-load %f80-ret-store
                            %store-values-buf %set-values-count %dispatch-consumer
                            %push-handler %pop-handler %capture-cc %syscall)
                           #t)

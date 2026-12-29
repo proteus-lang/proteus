@@ -1497,6 +1497,72 @@
              (src (arm-reg->sym (caddr inst))))
          (list (list 'fmov dst src))))
 
+      ;; --- 80-bit Extended Precision long double (AArch64 f64 Codec Fallback, Issue #1386) ---
+      ((%f80-from-f64 %f80-from-f32 %f80-from-i64 %f80-from-u64)
+       (let* ((dst (arm-reg->sym (cadr inst)))
+              (src (if (memq op '(%f80-from-f64 %f80-from-f32))
+                       (arm-d-reg->sym (caddr inst))
+                       (arm-reg->sym (caddr inst))))
+              (prep (case op
+                      ((%f80-from-f64) (list (list 'fmov 'd30 src)))
+                      ((%f80-from-f32) (list (list 'fcvt 'd30 (arm-s-reg->sym (caddr inst)))))
+                      ((%f80-from-i64) (list (list 'scvtf 'd30 src)))
+                      (else            (list (list 'ucvtf 'd30 src))))))
+         (append prep
+                 (list (list 'str 'd30 (list '%mem dst 0))
+                       (list 'str 'xzr (list '%mem dst 8))))))
+
+      ((%f80-to-f64 %f80-to-f32 %f80-to-i64 %f80-to-u64)
+       (let ((src (arm-reg->sym (caddr inst))))
+         (append (list (list 'ldr 'd30 (list '%mem src 0)))
+                 (case op
+                   ((%f80-to-f64) (list (list 'fmov (arm-d-reg->sym (cadr inst)) 'd30)))
+                   ((%f80-to-f32) (list (list 'fcvt (arm-s-reg->sym (cadr inst)) 'd30)))
+                   ((%f80-to-i64) (list (list 'fcvtzs (arm-reg->sym (cadr inst)) 'd30)))
+                   (else          (list (list 'fcvtzu (arm-reg->sym (cadr inst)) 'd30)))))))
+
+      ((%f80-add %f80-sub %f80-mul %f80-div)
+       (let ((dst (arm-reg->sym (cadr inst)))
+             (lhs (arm-reg->sym (caddr inst)))
+             (rhs (arm-reg->sym (cadddr inst)))
+             (aop (case op ((%f80-add) 'fadd) ((%f80-sub) 'fsub) ((%f80-mul) 'fmul) (else 'fdiv))))
+         (list (list 'ldr 'd30 (list '%mem lhs 0))
+               (list 'ldr 'd31 (list '%mem rhs 0))
+               (list aop 'd30 'd30 'd31)
+               (list 'str 'd30 (list '%mem dst 0))
+               (list 'str 'xzr (list '%mem dst 8)))))
+
+      ((%f80-neg)
+       (let ((dst (arm-reg->sym (cadr inst)))
+             (src (arm-reg->sym (caddr inst))))
+         (list (list 'ldr 'd30 (list '%mem src 0))
+               (list 'fneg 'd30 'd30)
+               (list 'str 'd30 (list '%mem dst 0))
+               (list 'str 'xzr (list '%mem dst 8)))))
+
+      ((%f80-cmp)
+       (let ((cc (case (cadr inst)
+                   ((oeq) 'eq) ((une) 'ne) ((olt) 'mi)
+                   ((ole) 'ls) ((ogt) 'gt) (else 'ge)))
+             (dst (arm-reg->sym (caddr inst)))
+             (lhs (arm-reg->sym (cadddr inst)))
+             (rhs (arm-reg->sym (list-ref inst 4))))
+         (list (list 'ldr 'd30 (list '%mem lhs 0))
+               (list 'ldr 'd31 (list '%mem rhs 0))
+               (list 'fcmp 'd30 'd31)
+               (list 'cset dst cc))))
+
+      ((%f80-ret-load)
+       (let ((src (arm-reg->sym (cadr inst))))
+         (list (list 'fmov 'd31 'd30)
+               (list 'ldr 'd30 (list '%mem src 0)))))
+
+      ((%f80-ret-store)
+       (let ((dst (arm-reg->sym (cadr inst))))
+         (list (list 'str 'd30 (list '%mem dst 0))
+               (list 'str 'xzr (list '%mem dst 8))
+               (list 'fmov 'd30 'd31))))
+
       ;; --- 128-bit Packed Vector SIMD (AArch64 Dual-D-Reg Scalar Lowering, Issue #1300) ---
       ((%vload-128)
        (let ((dlo (arm-d-reg->sym (cadr inst)))

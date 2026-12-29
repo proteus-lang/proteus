@@ -586,8 +586,8 @@
    "#define FLT_MAX 3.40282347e+38F\n#define FLT_MIN 1.17549435e-38F\n#define FLT_EPSILON 1.19209290e-7F\n"
    "#define DBL_MANT_DIG 53\n#define DBL_DIG 15\n#define DBL_MIN_EXP (-1021)\n#define DBL_MAX_EXP 1024\n#define DBL_MIN_10_EXP (-307)\n#define DBL_MAX_10_EXP 308\n"
    "#define DBL_MAX 1.7976931348623157e+308\n#define DBL_MIN 2.2250738585072014e-308\n#define DBL_EPSILON 2.2204460492503131e-16\n"
-   "#define LDBL_MANT_DIG 53\n#define LDBL_DIG 15\n#define LDBL_MIN_EXP (-1021)\n#define LDBL_MAX_EXP 1024\n#define LDBL_MIN_10_EXP (-307)\n#define LDBL_MAX_10_EXP 308\n"
-   "#define LDBL_MAX 1.7976931348623157e+308\n#define LDBL_MIN 2.2250738585072014e-308\n#define LDBL_EPSILON 2.2204460492503131e-16\n"
+   "#define LDBL_MANT_DIG 64\n#define LDBL_DIG 18\n#define LDBL_MIN_EXP (-16381)\n#define LDBL_MAX_EXP 16384\n#define LDBL_MIN_10_EXP (-4931)\n#define LDBL_MAX_10_EXP 4932\n"
+   "#define LDBL_MAX 1.18973149535723176502126385303097021e+4932L\n#define LDBL_MIN 3.36210314311209350626267781732175260e-4932L\n#define LDBL_EPSILON 1.08420217248550443400745280086994171e-19L\n"
    "#endif\n"))
 
 (define *c99-builtin-assert-h*
@@ -883,6 +883,7 @@
     (cpp-define-string! ctx "__SIZEOF_SHORT__" "2")
     (cpp-define-string! ctx "__SIZEOF_SIZE_T__" "8")
     (cpp-define-string! ctx "__SIZEOF_LONG_LONG__" "8")
+    (cpp-define-string! ctx "__SIZEOF_LONG_DOUBLE__" "16")
     (cpp-define-string! ctx "__SIZE_TYPE__" "long unsigned int")
     (cpp-define-string! ctx "__PTRDIFF_TYPE__" "long int")
     (cpp-define-string! ctx "__WCHAR_TYPE__" "int")
@@ -906,7 +907,12 @@
     (cpp-define-string! ctx "__CHAR_BIT__" "8")
     (cpp-define-string! ctx "__DBL_MANT_DIG__" "53")
     (cpp-define-string! ctx "__FLT_MANT_DIG__" "24")
-    (cpp-define-string! ctx "__LDBL_MANT_DIG__" "53")
+    (cpp-define-string! ctx "__LDBL_MANT_DIG__" "64")
+    (cpp-define-string! ctx "__LDBL_DIG__" "18")
+    (cpp-define-string! ctx "__LDBL_MIN_EXP__" "(-16381)")
+    (cpp-define-string! ctx "__LDBL_MAX_EXP__" "16384")
+    (cpp-define-string! ctx "__LDBL_MIN_10_EXP__" "(-4931)")
+    (cpp-define-string! ctx "__LDBL_MAX_10_EXP__" "4932")
     (for-each
      (lambda (qsym)
        (%cpp-register-builtin!

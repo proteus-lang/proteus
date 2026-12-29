@@ -1635,6 +1635,167 @@
   (:mem-effect 'none)
   (:summary "64-bit GPR ビット列をそのまま XMM レジスタへ転送"))
 
+;; --- 80-bit x87 Extended Precision long double (Net-Zero Stack Depth, Issue #1386) ---
+(define-lir-op %f80-from-f64
+  (:category 'float-sse2)
+  (:syntax "(%f80-from-f64 <dst-ptr-gpr> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'write)
+  (:summary "f64 値を 80-bit 拡張倍精度へ変換し `[dst]` へ 16B 書込（上位 6B ゼロクリア）"))
+
+(define-lir-op %f80-to-f64
+  (:category 'float-sse2)
+  (:syntax "(%f80-to-f64 <dst-freg> <src-ptr-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'read)
+  (:summary "`[src]` の 80-bit 拡張倍精度を f64 へ丸めて XMM レジスタへ格納"))
+
+(define-lir-op %f80-from-f32
+  (:category 'float-sse2)
+  (:syntax "(%f80-from-f32 <dst-ptr-gpr> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'write)
+  (:summary "f32 値を 80-bit 拡張倍精度へ変換し `[dst]` へ 16B 書込（上位 6B ゼロクリア）"))
+
+(define-lir-op %f80-to-f32
+  (:category 'float-sse2)
+  (:syntax "(%f80-to-f32 <dst-freg> <src-ptr-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'read)
+  (:summary "`[src]` の 80-bit 拡張倍精度を f32 へ丸めて XMM レジスタへ格納"))
+
+(define-lir-op %f80-from-i64
+  (:category 'float-sse2)
+  (:syntax "(%f80-from-i64 <dst-ptr-gpr> <src-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'write)
+  (:summary "符号付き 64-bit 整数を 80-bit 拡張倍精度へ変換し `[dst]` へ 16B 書込"))
+
+(define-lir-op %f80-from-u64
+  (:category 'float-sse2)
+  (:syntax "(%f80-from-u64 <dst-ptr-gpr> <src-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'clobber)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'write)
+  (:summary "符号なし 64-bit 整数を 80-bit 拡張倍精度へ変換し `[dst]` へ 16B 書込"))
+
+(define-lir-op %f80-to-i64
+  (:category 'float-sse2)
+  (:syntax "(%f80-to-i64 <dst-gpr> <src-ptr-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'clobber)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'read)
+  (:summary "`[src]` の 80-bit 拡張倍精度をゼロ方向切捨てで符号付き i64 へ変換"))
+
+(define-lir-op %f80-to-u64
+  (:category 'float-sse2)
+  (:syntax "(%f80-to-u64 <dst-gpr> <src-ptr-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'clobber)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'read)
+  (:summary "`[src]` の 80-bit 拡張倍精度をゼロ方向切捨てで符号なし u64 へ変換（>=2^63 対応）"))
+
+(define-lir-op %f80-add
+  (:category 'float-sse2)
+  (:syntax "(%f80-add <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'read-write)
+  (:summary "80-bit 拡張倍精度加算 `[dst] <- [lhs] + [rhs]`（ネット x87 深度 0）"))
+
+(define-lir-op %f80-sub
+  (:category 'float-sse2)
+  (:syntax "(%f80-sub <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'read-write)
+  (:summary "80-bit 拡張倍精度減算 `[dst] <- [lhs] - [rhs]`（ネット x87 深度 0）"))
+
+(define-lir-op %f80-mul
+  (:category 'float-sse2)
+  (:syntax "(%f80-mul <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'read-write)
+  (:summary "80-bit 拡張倍精度乗算 `[dst] <- [lhs] * [rhs]`（ネット x87 深度 0）"))
+
+(define-lir-op %f80-div
+  (:category 'float-sse2)
+  (:syntax "(%f80-div <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'read-write)
+  (:summary "80-bit 拡張倍精度除算 `[dst] <- [lhs] / [rhs]`（ネット x87 深度 0）"))
+
+(define-lir-op %f80-neg
+  (:category 'float-sse2)
+  (:syntax "(%f80-neg <dst-ptr-gpr> <src-ptr-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'read-write)
+  (:summary "80-bit 拡張倍精度符号反転 `[dst] <- -[src]`（`fchs`・ネット x87 深度 0）"))
+
+(define-lir-op %f80-cmp
+  (:category 'float-sse2)
+  (:syntax "(%f80-cmp <oeq|une|olt|ole|ogt|oge> <dst-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)")
+  (:arity '(5 5))
+  (:flags-effect 'clobber)
+  (:writes 'op2)
+  (:clobbers 'none)
+  (:mem-effect 'read)
+  (:summary "80-bit 拡張倍精度 IEEE 754 比較（NaN unordered 厳密判定・ネット x87 深度 0）"))
+
+(define-lir-op %f80-ret-load
+  (:category 'float-sse2)
+  (:syntax "(%f80-ret-load <src-ptr-gpr>)")
+  (:arity '(2 2))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'read)
+  (:summary "SysV AMD64 戻り値境界：`[src]` を x87 `st(0)` へプッシュ（`%return` 直前）"))
+
+(define-lir-op %f80-ret-store
+  (:category 'float-sse2)
+  (:syntax "(%f80-ret-store <dst-ptr-gpr>)")
+  (:arity '(2 2))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'write)
+  (:summary "SysV AMD64 戻り値境界：x87 `st(0)` を `[dst]` へポップ＆上位 6B ゼロクリア（呼出直後）"))
+
 ;; --- 128-bit Packed Vector SIMD (SSE2 / Multi-Target Fallback, Issue #1300) ---
 (define-lir-op %vload-128
   (:category 'vector-simd)

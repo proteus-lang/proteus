@@ -220,6 +220,22 @@ LIR は、高水準 Scheme の意味論（ラムダ式、レキシカルスコ�
 | `%fcmp-oge` | `(%fcmp-oge <dst-gpr> <lhs-freg> <rhs-fopnd>)` | 3引数 | なし | 順序付き浮動小数点 `>=` 比較 |
 | `%bitcast-f64-to-i64` | `(%bitcast-f64-to-i64 <dst-gpr> <src-freg>)` | 2引数 | なし | f64 ビット列をそのまま 64-bit GPR へ転送 |
 | `%bitcast-i64-to-f64` | `(%bitcast-i64-to-f64 <dst-freg> <src-gpr>)` | 2引数 | なし | 64-bit GPR ビット列をそのまま XMM レジスタへ転送 |
+| `%f80-from-f64` | `(%f80-from-f64 <dst-ptr-gpr> <src-freg>)` | 2引数 | 書込 | f64 値を 80-bit 拡張倍精度へ変換し `[dst]` へ 16B 書込（上位 6B ゼロクリア） |
+| `%f80-to-f64` | `(%f80-to-f64 <dst-freg> <src-ptr-gpr>)` | 2引数 | 読出 | `[src]` の 80-bit 拡張倍精度を f64 へ丸めて XMM レジスタへ格納 |
+| `%f80-from-f32` | `(%f80-from-f32 <dst-ptr-gpr> <src-freg>)` | 2引数 | 書込 | f32 値を 80-bit 拡張倍精度へ変換し `[dst]` へ 16B 書込（上位 6B ゼロクリア） |
+| `%f80-to-f32` | `(%f80-to-f32 <dst-freg> <src-ptr-gpr>)` | 2引数 | 読出 | `[src]` の 80-bit 拡張倍精度を f32 へ丸めて XMM レジスタへ格納 |
+| `%f80-from-i64` | `(%f80-from-i64 <dst-ptr-gpr> <src-gpr>)` | 2引数 | 書込 | 符号付き 64-bit 整数を 80-bit 拡張倍精度へ変換し `[dst]` へ 16B 書込 |
+| `%f80-from-u64` | `(%f80-from-u64 <dst-ptr-gpr> <src-gpr>)` | 2引数 | 書込 | 符号なし 64-bit 整数を 80-bit 拡張倍精度へ変換し `[dst]` へ 16B 書込 |
+| `%f80-to-i64` | `(%f80-to-i64 <dst-gpr> <src-ptr-gpr>)` | 2引数 | 読出 | `[src]` の 80-bit 拡張倍精度をゼロ方向切捨てで符号付き i64 へ変換 |
+| `%f80-to-u64` | `(%f80-to-u64 <dst-gpr> <src-ptr-gpr>)` | 2引数 | 読出 | `[src]` の 80-bit 拡張倍精度をゼロ方向切捨てで符号なし u64 へ変換（>=2^63 対応） |
+| `%f80-add` | `(%f80-add <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)` | 3引数 | なし | 80-bit 拡張倍精度加算 `[dst] <- [lhs] + [rhs]`（ネット x87 深度 0） |
+| `%f80-sub` | `(%f80-sub <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)` | 3引数 | なし | 80-bit 拡張倍精度減算 `[dst] <- [lhs] - [rhs]`（ネット x87 深度 0） |
+| `%f80-mul` | `(%f80-mul <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)` | 3引数 | なし | 80-bit 拡張倍精度乗算 `[dst] <- [lhs] * [rhs]`（ネット x87 深度 0） |
+| `%f80-div` | `(%f80-div <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)` | 3引数 | なし | 80-bit 拡張倍精度除算 `[dst] <- [lhs] / [rhs]`（ネット x87 深度 0） |
+| `%f80-neg` | `(%f80-neg <dst-ptr-gpr> <src-ptr-gpr>)` | 2引数 | なし | 80-bit 拡張倍精度符号反転 `[dst] <- -[src]`（`fchs`・ネット x87 深度 0） |
+| `%f80-cmp` | `(%f80-cmp <oeq\|une\|olt\|ole\|ogt\|oge> <dst-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)` | 4引数 | 読出 | 80-bit 拡張倍精度 IEEE 754 比較（NaN unordered 厳密判定・ネット x87 深度 0） |
+| `%f80-ret-load` | `(%f80-ret-load <src-ptr-gpr>)` | 1引数 | 読出 | SysV AMD64 戻り値境界：`[src]` を x87 `st(0)` へプッシュ（`%return` 直前） |
+| `%f80-ret-store` | `(%f80-ret-store <dst-ptr-gpr>)` | 1引数 | 書込 | SysV AMD64 戻り値境界：x87 `st(0)` を `[dst]` へポップ＆上位 6B ゼロクリア（呼出直後） |
 
 ### 3.5.1 128-bit パックドベクトル SIMD 命令 (128-bit Packed Vector SIMD / #1300)
 

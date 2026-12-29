@@ -32,6 +32,10 @@
              ((%alloc %managed-alloc %box-flonum %inline-asm %atomic-cas!
                %c-atomic-load %c-atomic-store %c-atomic-xchg
                %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
+               %f80-from-f64 %f80-to-f64 %f80-from-f32 %f80-to-f32
+               %f80-from-i64 %f80-from-u64 %f80-to-i64 %f80-to-u64
+               %f80-add %f80-sub %f80-mul %f80-div %f80-neg %f80-cmp
+               %f80-ret-load %f80-ret-store
                %managed-write-barrier %managed-region-mark %managed-region-rewind %managed-box %managed-unbox
                %store-values-buf %set-values-count %dispatch-consumer
                %push-handler %pop-handler %capture-cc %syscall)
@@ -673,7 +677,10 @@
           ((lir-regalloc-any-call-or-gc? inst)
            (cons (bitwise-ior (lir-regalloc-tree-reg-mask inst)
                               (if (lir-regalloc-inst-clobbers-rcx? inst) 8 0))
-                 1073725503))
+                 (bitwise-ior 1073725503
+                              (if (memq op '(%f80-to-f64 %f80-to-f32 %f80-to-i64 %f80-to-u64 %f80-cmp))
+                                  (lir-regalloc-tree-reg-mask inst)
+                                  0))))
           (else
            (let* ((tm (lir-regalloc-tree-reg-mask inst))
                   (tm1 (if (and (eq? op '%return)

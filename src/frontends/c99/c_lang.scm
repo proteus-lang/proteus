@@ -23,8 +23,10 @@
 (define (c-type-u64)  'u64)
 (define (c-type-f32)  'f32)
 (define (c-type-f64)  'f64)
+(define (c-type-f80)  'f80)
 (define (c-type-cf32) 'cf32)
 (define (c-type-cf64) 'cf64)
+(define (c-type-cf80) 'cf80)
 
 (define (make-c-ptr-type target)
   (list 'ptr target))
@@ -84,16 +86,23 @@
   (or (memq t '(i8 i16 i32 i64))
       (c-enum-type? t)))
 
+(define (c-f80-type? t)
+  (eq? (c-strip-atomic t) 'f80))
+
+(define (c-sse-float-type? t)
+  (if (memq (c-strip-atomic t) '(f32 f64)) #t #f))
+
 (define (c-float-type? t)
-  (if (memq t '(f32 f64)) #t #f))
+  (if (memq t '(f32 f64 f80)) #t #f))
 
 (define (c-complex-type? t)
-  (if (memq t '(cf32 cf64)) #t #f))
+  (if (memq t '(cf32 cf64 cf80)) #t #f))
 
 (define (c-complex-elem-type t)
   (case t
     ((cf32) 'f32)
     ((cf64) 'f64)
+    ((cf80) 'f80)
     (else #f)))
 
 (define (c-arithmetic-type? t)
@@ -197,7 +206,8 @@
     ((memq t '(i16 u16)) 2)
     ((memq t '(i32 u32 f32)) 4)
     ((memq t '(i64 u64 f64 cf32)) 8)
-    ((eq? t 'cf64) 16)
+    ((memq t '(f80 cf64)) 16)
+    ((eq? t 'cf80) 32)
     ((c-enum-type? t) 4)
     ((c-pointer-type? t) 8)
     ((c-function-type? t) 8)
@@ -232,6 +242,7 @@
     ((memq t '(i16 u16)) 2)
     ((memq t '(i32 u32 f32 cf32)) 4)
     ((memq t '(i64 u64 f64 cf64)) 8)
+    ((memq t '(f80 cf80)) 16)
     ((c-enum-type? t) 4)
     ((c-pointer-type? t) 8)
     ((c-function-type? t) 8)
@@ -257,8 +268,10 @@
     ((memq t '(i64 u64)) 5)
     ((eq? t 'f32) 6)
     ((eq? t 'f64) 7)
-    ((eq? t 'cf32) 8)
-    ((eq? t 'cf64) 9)
+    ((eq? t 'f80) 8)
+    ((eq? t 'cf32) 9)
+    ((eq? t 'cf64) 10)
+    ((eq? t 'cf80) 11)
     (else 0)))
 
 (define (c-type->signed-counterpart t)
@@ -349,8 +362,10 @@
 
 (define (c-type->string t)
   (cond
+    ((eq? t 'f80) "long double")
     ((eq? t 'cf32) "float _Complex")
     ((eq? t 'cf64) "double _Complex")
+    ((eq? t 'cf80) "long double _Complex")
     ((symbol? t) (symbol->string t))
     ((and (c-pointer-type? t) (c-function-type? (c-ptr-target t)))
      (let* ((ft (c-ptr-target t))
@@ -425,13 +440,17 @@
           (let ((final-ty
                  (cond
                    ((or (and base (not (symbol? base)))
-                        (memq base '(i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 cf32 cf64)))
+                        (memq base '(i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 f80 cf32 cf64 cf80)))
                     base)
                    (complex?
-                    (if (eq? base 'float) 'cf32 'cf64))
+                    (cond
+                      ((eq? base 'float) 'cf32)
+                      ((and (eq? base 'double) (>= long-count 1)) 'cf80)
+                      (else 'cf64)))
                    ((eq? base 'void) 'void)
                    ((eq? base 'bool) 'bool)
                    ((eq? base 'float) 'f32)
+                   ((and (eq? base 'double) (>= long-count 1)) 'f80)
                    ((eq? base 'double) 'f64)
                    ((eq? base 'char)
                     (if (eq? signedness 'unsigned) 'u8 'i8))

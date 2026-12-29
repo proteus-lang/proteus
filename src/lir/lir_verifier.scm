@@ -1055,6 +1055,61 @@
                #t
                (lir-report-error "%bitcast-i64-to-f64 format must be (%bitcast-i64-to-f64 <dst-freg> <src-gpr>)" inst)))
 
+          ((%f80-from-f64 %f80-from-f32)
+           (if (and (= (length inst) 3)
+                    (lir-valid-register? (cadr inst))
+                    (not (lir-float-register? (cadr inst)))
+                    (lir-float-register? (caddr inst)))
+               #t
+               (lir-report-error (string-append (symbol->string op) " format must be (op <dst-ptr-gpr> <src-freg>)") inst)))
+
+          ((%f80-to-f64 %f80-to-f32)
+           (if (and (= (length inst) 3)
+                    (lir-float-register? (cadr inst))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst))))
+               #t
+               (lir-report-error (string-append (symbol->string op) " format must be (op <dst-freg> <src-ptr-gpr>)") inst)))
+
+          ((%f80-from-i64 %f80-from-u64 %f80-to-i64 %f80-to-u64 %f80-neg)
+           (if (and (= (length inst) 3)
+                    (lir-valid-register? (cadr inst))
+                    (not (lir-float-register? (cadr inst)))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst))))
+               #t
+               (lir-report-error (string-append (symbol->string op) " format must be (op <gpr1> <gpr2>)") inst)))
+
+          ((%f80-add %f80-sub %f80-mul %f80-div)
+           (if (and (= (length inst) 4)
+                    (lir-valid-register? (cadr inst))
+                    (not (lir-float-register? (cadr inst)))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst)))
+                    (lir-valid-register? (cadddr inst))
+                    (not (lir-float-register? (cadddr inst))))
+               #t
+               (lir-report-error (string-append (symbol->string op) " format must be (op <dst-ptr-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)") inst)))
+
+          ((%f80-cmp)
+           (if (and (= (length inst) 5)
+                    (memq (cadr inst) '(oeq une olt ole ogt oge))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst)))
+                    (lir-valid-register? (cadddr inst))
+                    (not (lir-float-register? (cadddr inst)))
+                    (lir-valid-register? (list-ref inst 4))
+                    (not (lir-float-register? (list-ref inst 4))))
+               #t
+               (lir-report-error "%f80-cmp format must be (%f80-cmp <oeq|une|olt|ole|ogt|oge> <dst-gpr> <lhs-ptr-gpr> <rhs-ptr-gpr>)" inst)))
+
+          ((%f80-ret-load %f80-ret-store)
+           (if (and (= (length inst) 2)
+                    (lir-valid-register? (cadr inst))
+                    (not (lir-float-register? (cadr inst))))
+               #t
+               (lir-report-error (string-append (symbol->string op) " format must be (op <ptr-gpr>)") inst)))
+
           ((%vload-128)
            (if (and (= (length inst) 4)
                     (lir-float-register? (cadr inst))
@@ -2842,13 +2897,13 @@
            (if (and (>= (length inst) 4) (symbol? (cadr inst)) (ppc-ssa-norm-ty (cadr inst)))
                (ppc-ssa-norm-ty (cadr inst))
                'f64))
-          ((memq op '(%fmov %sitofp %uitofp %bitcast-i64-to-f64
+          ((memq op '(%fmov %sitofp %uitofp %bitcast-i64-to-f64 %f80-to-f64 %f80-to-f32
                       %vload-128 %vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
                       %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
                       %vxor-128 %vand-128 %vor-128 %vpack-f64x2 %vextract-f64x2
                       %vsplat-i32x4 %vsplat-i64x2))
            'f64)
-          ((memq op '(%fptosi %fptoui %bitcast-f64-to-i64))
+          ((memq op '(%fptosi %fptoui %bitcast-f64-to-i64 %f80-to-i64 %f80-to-u64 %f80-cmp))
            'i64)
           ((and (eq? op '%mov) (>= (length inst) 3))
            (ppc-ssa-operand-type (caddr inst) vreg-tbl))
@@ -2936,9 +2991,12 @@
                       %set-boolean %setb %setbe %seta %setae %code-ref %blockaddr %str-ref
                       %global-ref %global-addr %c-tls-addr %sitofp %uitofp %fptosi %fptoui
                       %bitcast-f64-to-i64 %bitcast-i64-to-f64
+                      %f80-to-f64 %f80-to-f32 %f80-to-i64 %f80-to-u64
                       %vload-128 %vmov-128 %vpack-f64x2 %vextract-f64x2
                       %vsplat-i32x4 %vsplat-i64x2))
            (ppc-operand-vreg (cadr inst)))
+          ((eq? op '%f80-cmp)
+           (if (>= (length inst) 3) (ppc-operand-vreg (caddr inst)) #f))
           ((memq op '(%sext %zext %trunc %load-typed %fadd %fsub %fmul %fdiv))
            (if (and (>= (length inst) 4) (symbol? (cadr inst)) (not (ppc-operand-vreg (cadr inst))))
                (ppc-operand-vreg (caddr inst))

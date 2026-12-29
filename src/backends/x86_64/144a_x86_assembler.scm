@@ -183,7 +183,12 @@
        ("inc" . inc) ("dec" . dec) ("mfence" . mfence) ("lfence" . lfence) ("sfence" . sfence)
        ("pause" . pause) ("cpuid" . cpuid) ("rdtsc" . rdtsc) ("rdtscp" . rdtscp)
        ("bswap" . bswap) ("xchg" . xchg) ("xadd" . xadd)
-       ("cmpxchg" . cmpxchg) ("cmpxchgq" . cmpxchg)))
+       ("cmpxchg" . cmpxchg) ("cmpxchgq" . cmpxchg)
+       ("fld" . fld) ("fstp" . fstp) ("fild" . fild) ("fistp" . fistp)
+       ("fnstcw" . fnstcw) ("fldcw" . fldcw)
+       ("faddp" . faddp) ("fsubp" . fsubp) ("fsubrp" . fsubrp)
+       ("fmulp" . fmulp) ("fdivp" . fdivp) ("fdivrp" . fdivrp)
+       ("fchs" . fchs) ("fucomip" . fucomip) ("fldz" . fldz) ("fld1" . fld1)))
     m))
 
 (define (canonical-mnem sym-or-str)
@@ -225,6 +230,11 @@
         ((lfence) 'lfence) ((sfence) 'sfence) ((pause) 'pause)
         ((cpuid) 'cpuid) ((rdtsc) 'rdtsc) ((rdtscp) 'rdtscp)
         ((bswap) 'bswap) ((xchg) 'xchg) ((xadd) 'xadd)
+        ((fld) 'fld) ((fstp) 'fstp) ((fild) 'fild) ((fistp) 'fistp)
+        ((fnstcw) 'fnstcw) ((fldcw) 'fldcw)
+        ((faddp) 'faddp) ((fsubp) 'fsubp) ((fsubrp) 'fsubrp)
+        ((fmulp) 'fmulp) ((fdivp) 'fdivp) ((fdivrp) 'fdivrp)
+        ((fchs) 'fchs) ((fucomip) 'fucomip) ((fldz) 'fldz) ((fld1) 'fld1)
         (else 'unknown))
       (if (string? sym-or-str)
           (let ((hit (symbol-map-get *x86-mnem-str-map* (safe-string-downcase sym-or-str))))
@@ -895,9 +905,10 @@
          (is-word? (string-starts-with? low "word ptr"))
          (is-dword? (string-starts-with? low "dword ptr"))
          (is-qword? (string-starts-with? low "qword ptr"))
+         (is-tbyte? (string-starts-with? low "tbyte ptr"))
          (is-oword? (or (string-starts-with? low "xmmword ptr")
                         (string-starts-with? low "oword ptr")))
-         (size (cond (is-byte? 1) (is-word? 2) (is-dword? 4) (is-oword? 16) (else 8)))
+         (size (cond (is-byte? 1) (is-word? 2) (is-dword? 4) (is-tbyte? 10) (is-oword? 16) (else 8)))
          ;; extract bracket contents or segment-only fs:disp
          (lb (let loop ((i 0)) (if (or (>= i (string-length clean)) (char=? (string-ref clean i) #\[)) i (loop (+ i 1)))))
          (rb (let loop ((i (- (string-length clean) 1))) (if (or (< i 0) (char=? (string-ref clean i) #\])) i (loop (- i 1)))))
@@ -912,6 +923,7 @@
                                                (is-word? (substring clean 8 (string-length clean)))
                                                (is-dword? (substring clean 9 (string-length clean)))
                                                (is-qword? (substring clean 9 (string-length clean)))
+                                               (is-tbyte? (substring clean 9 (string-length clean)))
                                                (is-oword? (substring clean 11 (string-length clean)))
                                                (else clean)))))
                            s-trim)))
@@ -1062,6 +1074,7 @@
            (string-starts-with? low "word ptr")
            (string-starts-with? low "dword ptr")
            (string-starts-with? low "qword ptr")
+           (string-starts-with? low "tbyte ptr")
            (string-starts-with? low "xmmword ptr")
            (string-starts-with? low "oword ptr"))
        (parse-mem-operand-str clean))
@@ -2038,6 +2051,48 @@
             (rex (make-rex #f #f #f (reg-ext? d-info)))
             (modrm (make-modrm 3 ext (reg-id d-info))))
        (list (asm-flatten (list '(102) (if (reg-ext? d-info) (list rex) '()) (list 15 115 modrm imm8))) #f)))
+
+    ;; x87 80-bit Extended Precision Floating-Point Instructions (Issue #1386)
+    ((fld)
+     (let* ((op (car opnds))
+            (sz (if (op-is-mem? op) (mem-size op) 10)))
+       (cond
+         ((= sz 4)  (asm-emit-sse2-modrm-mem '() #f '(217) (list 0 8 #f) op curr-off)) ;; D9 /0
+         ((= sz 8)  (asm-emit-sse2-modrm-mem '() #f '(221) (list 0 8 #f) op curr-off)) ;; DD /0
+         (else      (asm-emit-sse2-modrm-mem '() #f '(219) (list 5 8 #f) op curr-off))))) ;; DB /5
+
+    ((fstp)
+     (let ((op (car opnds)))
+       (if (op-is-mem? op)
+           (let ((sz (mem-size op)))
+             (cond
+               ((= sz 4)  (asm-emit-sse2-modrm-mem '() #f '(217) (list 3 8 #f) op curr-off)) ;; D9 /3
+               ((= sz 8)  (asm-emit-sse2-modrm-mem '() #f '(221) (list 3 8 #f) op curr-off)) ;; DD /3
+               (else      (asm-emit-sse2-modrm-mem '() #f '(219) (list 7 8 #f) op curr-off)))) ;; DB /7
+           (list '(221 216) #f)))) ;; DD D8: fstp st(0)
+
+    ((fild)
+     (asm-emit-sse2-modrm-mem '() #f '(223) (list 5 8 #f) (car opnds) curr-off)) ;; DF /5
+
+    ((fistp)
+     (asm-emit-sse2-modrm-mem '() #f '(223) (list 7 8 #f) (car opnds) curr-off)) ;; DF /7
+
+    ((fnstcw)
+     (asm-emit-sse2-modrm-mem '() #f '(217) (list 7 8 #f) (car opnds) curr-off)) ;; D9 /7
+
+    ((fldcw)
+     (asm-emit-sse2-modrm-mem '() #f '(217) (list 5 8 #f) (car opnds) curr-off)) ;; D9 /5
+
+    ((faddp)  (list '(222 193) #f)) ;; DE C1: faddp st(1), st(0)
+    ((fsubp)  (list '(222 233) #f)) ;; DE E9: fsubp st(1), st(0)
+    ((fsubrp) (list '(222 225) #f)) ;; DE E1: fsubrp st(1), st(0)
+    ((fmulp)  (list '(222 201) #f)) ;; DE C9: fmulp st(1), st(0)
+    ((fdivp)  (list '(222 249) #f)) ;; DE F9: fdivp st(1), st(0)
+    ((fdivrp) (list '(222 241) #f)) ;; DE F1: fdivrp st(1), st(0)
+    ((fchs)   (list '(217 224) #f)) ;; D9 E0
+    ((fucomip) (list '(223 233) #f)) ;; DF E9: fucomip st(0), st(1)
+    ((fld1)   (list '(217 232) #f)) ;; D9 E8
+    ((fldz)   (list '(217 238) #f)) ;; D9 EE
 
     ;; MFENCE / LFENCE / SFENCE / PAUSE / CPUID / RDTSC / RDTSCP
     ((mfence)

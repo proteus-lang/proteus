@@ -686,7 +686,11 @@
   c-integer-type?
   c-unsigned-type?
   c-signed-type?
+  c-f80-type?
+  c-sse-float-type?
   c-float-type?
+  c-type-f80
+  c-type-cf80
   c-arithmetic-type?
   c-pointer-type?
   c-array-type?
@@ -762,6 +766,38 @@
   %c99-pow2-cmp-gt
   %c99-round-ties-to-even
   c99-ratio->ieee754-bits
+  *c99-f80-pos-zero*
+  *c99-f80-neg-zero*
+  *c99-f80-pos-inf*
+  *c99-f80-neg-inf*
+  *c99-f80-qnan*
+  *c99-f80-one*
+  c99-ieee754-f80-pair?
+  c99-ieee754-f80-signed-zero
+  c99-ieee754-f80-signed-inf
+  c99-ieee754-f80-pair-neg
+  c99-ieee754-f80-zero?
+  c99-ieee754-f80-neg?
+  c99-ieee754-f80-inf?
+  c99-ieee754-f80-nan?
+  c99-ieee754-f80-unpack
+  c99-ratio->f80-pair
+  c99-ieee754-int->f80-pair
+  c99-ieee754-f32-bits->f80-pair
+  c99-ieee754-f64-bits->f80-pair
+  c99-ieee754-f80-pair->f64-bits
+  c99-ieee754-f80-pair->f32-bits
+  c99-ieee754-f80-pair->inexact
+  c99-ieee754-f80-pair->16bytes
+  c99-ieee754-f80-pair->hex20
+  c99-ieee754-f80-cmp
+  c99-ieee754-f80-add-sub
+  c99-ieee754-f80-mul
+  c99-ieee754-f80-div
+  c99-ieee754-f80-to-exact-trunc
+  c99-ieee754-f80-to-i64
+  c99-ieee754-f80-to-u64
+  c99-f80->le-bytes
   c99-ieee754-int->f64-bits
   c99-ieee754-int->f32-bits
   c99-ieee754-f32-bits->f64-bits

@@ -256,7 +256,9 @@
                                (wo? (list-ref rw 2)))
                           (if (and (pair? inst)
                                    (memq (car inst)
-                                         '(%store %store-byte %store-typed %global-set!
+                                         '(%store %store-byte %store-typed %vstore-128 %global-set!
+                                           %f80-from-f64 %f80-from-f32 %f80-from-i64 %f80-from-u64
+                                           %f80-add %f80-sub %f80-mul %f80-div %f80-neg %f80-ret-store
                                            %direct-call %c-call %call-foreign %call-indirect %call-closure
                                            %syscall %atomic-cas! %inline-asm %alloc %managed-alloc
                                            %c-atomic-load %c-atomic-store %c-atomic-xchg

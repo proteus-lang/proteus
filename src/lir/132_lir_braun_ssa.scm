@@ -297,9 +297,10 @@
     ((memq op '(%mov %load %load-byte-zx %code-ref %blockaddr %str-ref %global-ref %global-addr %c-tls-addr %pop
                 %not %set-boolean %fmov %sitofp %uitofp %fptosi %fptoui %alloc %alloc-stack
                 %managed-alloc %managed-alloc-stack %box-fixnum %unbox-fixnum %box-flonum %unbox-flonum
+                %f80-to-f64 %f80-to-f32 %f80-to-i64 %f80-to-u64
                 %vload-128 %vmov-128 %vpack-f64x2 %vextract-f64x2 %vsplat-i32x4 %vsplat-i64x2))
      '(1))
-    ((memq op '(%load-typed %fneg %fpext %fptrunc %trunc %zext %sext %managed-box %managed-unbox))
+    ((memq op '(%load-typed %fneg %fpext %fptrunc %trunc %zext %sext %managed-box %managed-unbox %f80-cmp))
      '(2))
     ((memq op '(%add-overflow %sub-overflow %mul-overflow))
      '(1 2))

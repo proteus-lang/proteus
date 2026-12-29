@@ -717,8 +717,9 @@
                    (bits (caddr parsed))
                    (approx (cadddr parsed)))
                (if imag?
-                   (let ((cty (if (eq? fty 'f32) 'cf32 'cf64)))
-                     (cons (list 'c-complex-bits cty 0 bits 0.0 approx) cty))
+                   (let ((cty (cond ((eq? fty 'f32) 'cf32) ((eq? fty 'f80) 'cf80) (else 'cf64)))
+                         (zero-b (if (eq? fty 'f80) *c99-f80-pos-zero* 0)))
+                     (cons (list 'c-complex-bits cty zero-b bits 0.0 approx) cty))
                    (cons (list 'c-float-bits bits approx) fty)))
              (cons (list 'c-float-error (cadr parsed)) 'f64))))
       (else
@@ -1068,9 +1069,15 @@
   (let ((p1 (c99-integer-promote t1))
         (p2 (c99-integer-promote t2)))
     (cond
-      ((or (eq? p1 'cf64) (eq? p2 'cf64)) 'cf64)
+      ((or (eq? p1 'cf80) (eq? p2 'cf80)) 'cf80)
+      ((or (eq? p1 'cf64) (eq? p2 'cf64))
+       (if (or (eq? p1 'f80) (eq? p2 'f80)) 'cf80 'cf64))
       ((or (eq? p1 'cf32) (eq? p2 'cf32))
-       (if (or (eq? p1 'f64) (eq? p2 'f64)) 'cf64 'cf32))
+       (cond
+         ((or (eq? p1 'f80) (eq? p2 'f80)) 'cf80)
+         ((or (eq? p1 'f64) (eq? p2 'f64)) 'cf64)
+         (else 'cf32)))
+      ((or (eq? p1 'f80) (eq? p2 'f80)) 'f80)
       ((or (eq? p1 'f64) (eq? p2 'f64)) 'f64)
       ((or (eq? p1 'f32) (eq? p2 'f32)) 'f32)
       ((eq? p1 p2) p1)
@@ -1493,13 +1500,17 @@
           (let* ((raw-ty
                   (cond
                     ((or (and base (not (symbol? base)))
-                         (memq base '(i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 cf32 cf64)))
+                         (memq base '(i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 f80 cf32 cf64 cf80)))
                      base)
                     (complex?
-                     (if (eq? base 'float) 'cf32 'cf64))
+                     (cond
+                       ((eq? base 'float) 'cf32)
+                       ((and (eq? base 'double) (>= long-count 1)) 'cf80)
+                       (else 'cf64)))
                     ((eq? base 'void) 'void)
                     ((eq? base 'bool) 'bool)
                     ((eq? base 'float) 'f32)
+                    ((and (eq? base 'double) (>= long-count 1)) 'f80)
                     ((eq? base 'double) 'f64)
                     ((eq? base 'char)
                      (if (eq? signedness 'unsigned) 'u8 'i8))
@@ -2626,9 +2637,10 @@
               (if (not (= (length arg-nodes) 1))
                   (%c99-sema-error! "C99-SEMA-004" "creal/cimag expects 1 argument" (or sp node)))
               (let* ((is-f32? (memq callee-sym '(crealf cimagf)))
+                     (is-f80? (memq callee-sym '(creall cimagl)))
                      (is-im? (memq callee-sym '(cimag cimagf cimagl)))
-                     (cty (if is-f32? 'cf32 'cf64))
-                     (rty (if is-f32? 'f32 'f64))
+                     (cty (cond (is-f32? 'cf32) (is-f80? 'cf80) (else 'cf64)))
+                     (rty (cond (is-f32? 'f32) (is-f80? 'f80) (else 'f64)))
                      (ae (c99-apply-implicit-cast (c99-analyze-expr env (car arg-nodes)) cty)))
                 (make-c-typed rty (list 'c-complex-part (if is-im? 'im 're) ae)))))
            ((eq? callee-sym '__builtin_expect)

@@ -127,7 +127,18 @@
   (check-lit "1.000000059604644775390625001f dec single-round up" "1.000000059604644775390625001f" 'f32 #x3f800001)
   (check-lit "0x1.00000100000000000001p0f single-round up" "0x1.00000100000000000001p0f" 'f32 #x3f800001)
   (check-lit "0x1.000001p0f tie-to-even" "0x1.000001p0f" 'f32 #x3f800000)
-  (check-lit "3.14L long double->f64" "3.14L" 'f64 #x40091eb851eb851f))
+  (check-lit "3.14L 80-bit extended" "3.14L" 'f80 (cons #xc8f5c28f5c28f5c3 #x4000))
+  (check-lit "0.0L +0" "0.0L" 'f80 (cons 0 0))
+  (check-lit "-0.0L -0" "-0.0L" 'f80 (cons 0 #x8000))
+  (check-lit "1.0L" "1.0L" 'f80 (cons #x8000000000000000 #x3fff))
+  (check-lit "0x1p-16445L min subnormal" "0x1p-16445L" 'f80 (cons 1 0))
+  (check-lit "1e5000L +Inf" "1e5000L" 'f80 (cons #x8000000000000000 #x7fff))
+  (check-lit "-1e5000L -Inf" "-1e5000L" 'f80 (cons #x8000000000000000 #xffff))
+  (check-lit "1e-5000L underflow +0" "1e-5000L" 'f80 (cons 0 0))
+  (check-lit "-1e-5000L underflow -0" "-1e-5000L" 'f80 (cons 0 #x8000))
+  (check-lit "LDBL_MAX 80-bit" "1.18973149535723176502126385303097021e+4932L" 'f80 (cons #xffffffffffffffff #x7ffe))
+  (check-lit "LDBL_MIN 80-bit" "3.36210314311209350626267781732175260e-4932L" 'f80 (cons #x8000000000000000 #x0001))
+  (check-lit "LDBL_EPSILON 80-bit" "1.08420217248550443400745280086994171e-19L" 'f80 (cons #x8000000000000000 #x3fc0)))
 
 (fp-assert-equal "malformed hex float without p" 'error (car (c99-parse-float-literal "0x1.0")))
 (fp-assert-equal "malformed double suffix ff" 'error (car (c99-parse-float-literal "1.5ff")))
@@ -326,7 +337,73 @@ int main(void) {
            (uz == 0ULL) &&
            (dmax.u == 0x43efffffffffffffULL) &&
            (dovf.u == 0x43f0000000000000ULL) &&
-           (sizeof(long double) == 8);
+           (sizeof(long double) == 16) &&
+           (_Alignof(long double) == 16);
+}
+"))
+
+;; 4f. 80-bit x87 long double (f80) precision, ABI, NaN, u64 roundtrip & zero-padding (#1386)
+(fp-assert-equal "80-bit long double arithmetic, 64-bit mantissa, NaN, u64 & CWE-457 zero pad" 1
+  (fp-run-c "
+struct LDWrap { long double v; };
+union LDMem { long double ld; unsigned long long q[2]; unsigned char b[16]; };
+
+static long double g_ld_pi = 3.14L;
+static long double g_ld_nz = -0.0L;
+
+static long double tf_D(long double c) { return c / 3.0L; }
+static long double tf_bD(signed char x, long double c) { return (c + (long double)x) / 3.0L; }
+static struct LDWrap pass_wrap(struct LDWrap w) { w.v = w.v + 1.0L; return w; }
+
+int main(void) {
+    int ok = 1;
+    /* 1. 64-bit significand precision beyond 53-bit double */
+    long double a = 1.0L;
+    long double eps = 1e-18L;
+    long double sum = a + eps;
+    if (!(sum > 1.0L)) ok = 0;
+    if (sum == 1.0L) ok = 0;
+
+    /* 2. Exact 1/3 and tf_D / tf_bD ABI */
+    long double r1 = tf_D(42.0L);
+    long double r2 = tf_bD(0, 42.0L);
+    long double r3 = tf_bD(3, 39.0L);
+    if (!(r1 == 14.0L && r2 == 14.0L && r3 == 14.0L)) ok = 0;
+
+    /* 3. Struct wrapping long double (SysV X87/X87UP return) */
+    struct LDWrap w0 = { 41.0L };
+    struct LDWrap w1 = pass_wrap(w0);
+    if (!(w1.v == 42.0L)) ok = 0;
+
+    /* 4. Exact 64-bit integer roundtrip (u64 >= 2^63 & UINT64_MAX) */
+    unsigned long long umax = 0xffffffffffffffffULL;
+    long double ld_umax = (long double)umax;
+    unsigned long long uback = (unsigned long long)ld_umax;
+    if (uback != umax) ok = 0;
+    long long smin = -9223372036854775807LL - 1LL;
+    long double ld_smin = (long double)smin;
+    if ((long long)ld_smin != smin) ok = 0;
+
+    /* 5. Static init, unary neg -0.0L, NaN unordered compares */
+    union LDMem m_pi, m_nz, m_res;
+    m_pi.ld = g_ld_pi;
+    m_nz.ld = g_ld_nz;
+    if (m_pi.q[0] != 0xc8f5c28f5c28f5c3ULL || (m_pi.q[1] & 0xffffULL) != 0x4000ULL) ok = 0;
+    if (m_nz.q[0] != 0ULL || (m_nz.q[1] & 0xffffULL) != 0x8000ULL) ok = 0;
+    long double z = 0.0L;
+    long double nz = -z;
+    long double nanv = z / z;
+    if (!(nz == z) || (nz != z)) ok = 0;
+    if ((nanv == nanv) || !(nanv != nanv)) ok = 0;
+    if ((nanv < 1.0L) || (nanv <= 1.0L) || (nanv > 1.0L) || (nanv >= 1.0L)) ok = 0;
+    if (!nanv || z || nz || !a) ok = 0;
+
+    /* 6. CWE-457 upper 6 padding bytes must be zero-cleared on f80 store */
+    m_res.q[0] = 0xdeadbeefdeadbeefULL;
+    m_res.q[1] = 0xdeadbeefdeadbeefULL;
+    m_res.ld = a + 2.0L;
+    if ((m_res.q[1] >> 16) != 0ULL) ok = 0;
+    return ok;
 }
 "))
 
