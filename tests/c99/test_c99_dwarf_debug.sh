@@ -280,7 +280,153 @@ run_ucc -g -nostdlib --linker=proteus "$BUILD_DIR/free.c" -o "$BUILD_DIR/free_bi
 check "7.1 --linker=proteus links -g object cleanly and exits 42" \
     bash -c "rc=0; '$BUILD_DIR/free_bin' || rc=\$?; [ \$rc -eq 42 ]"
 
+# ------------------------------------------------------------------------------
+# Group 8: Static Function STB_LOCAL/STT_FUNC & Multi-TU Duplicate Static Isolation (#1387)
+# ------------------------------------------------------------------------------
+echo "--- Group 8: Static Function STB_LOCAL & Multi-TU Isolation (#1387) ---"
+cat > "$BUILD_DIR/static_a.c" <<'EOF'
+static int dup_helper(int x) {
+    return x + 10;
+}
+int call_static_a(int x) {
+    return dup_helper(x);
+}
+EOF
+
+cat > "$BUILD_DIR/static_b.c" <<'EOF'
+static int dup_helper(int x) {
+    return x * 3;
+}
+int call_static_b(int x) {
+    return dup_helper(x);
+}
+EOF
+
+cat > "$BUILD_DIR/static_main.c" <<'EOF'
+int call_static_a(int x);
+int call_static_b(int x);
+int main(void) {
+    return (call_static_a(4) + call_static_b(9)) - 41;
+}
+EOF
+
+run_ucc -g -c -O0 "$BUILD_DIR/static_a.c" -o "$BUILD_DIR/static_a.o"
+run_ucc -g -c -O0 "$BUILD_DIR/static_b.c" -o "$BUILD_DIR/static_b.o"
+run_ucc -g -c -O0 "$BUILD_DIR/static_main.c" -o "$BUILD_DIR/static_main.o"
+check "8.1 static_a.o preserves dup_helper as LOCAL FUNC in .symtab" \
+    bash -c "readelf -sW '$BUILD_DIR/static_a.o' | grep -qE 'FUNC[[:space:]]+LOCAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+dup_helper$'"
+check "8.2 static_a.o contains .debug_frame and .rela.debug_frame" \
+    bash -c "readelf -S '$BUILD_DIR/static_a.o' | grep -q '\.debug_frame' && readelf -S '$BUILD_DIR/static_a.o' | grep -q '\.rela\.debug_frame'"
+gcc -no-pie "$BUILD_DIR/static_a.o" "$BUILD_DIR/static_b.o" "$BUILD_DIR/static_main.o" -o "$BUILD_DIR/static_multi"
+check "8.3 Multi-TU duplicate static function names link cleanly and return 0" \
+    "$BUILD_DIR/static_multi"
+
+# ------------------------------------------------------------------------------
+# Group 9: Full DWARF-4 Type/Struct/Bitfield/Enum/Args/Locals/Globals & GDB Inspection (#1387)
+# ------------------------------------------------------------------------------
+echo "--- Group 9: Full DWARF-4 Types, Bitfields, Typedefs, Globals & GDB (#1387) ---"
+cat > "$BUILD_DIR/dwarf4_types.c" <<'EOF'
+typedef struct _d4_type D4Type;
+typedef struct _d4_obj {
+    long refcnt;
+    D4Type *ob_type;
+    struct {
+        unsigned int interned : 2;
+        unsigned int kind : 3;
+        unsigned int compact : 1;
+        unsigned int ascii : 1;
+    } state;
+    union {
+        int i_val;
+        double d_val;
+    };
+} D4Obj;
+struct _d4_type {
+    const char *tp_name;
+    int tp_flags;
+};
+enum D4Color { D4_RED = 1, D4_GREEN = 2, D4_BLUE = 42 };
+D4Obj g_d4_dummy = { 99, 0, { 1, 2, 1, 1 }, { .i_val = 777 } };
+static D4Type d4_int_type = { "int", 123 };
+
+static long d4_inspect_static(D4Obj *v, int scale) {
+    long local_sum = v->refcnt * scale + v->i_val;
+    return local_sum;
+}
+
+static long d4_oneline_static(D4Obj *v) { return v->refcnt + 1; }
+
+int main(void) {
+    D4Obj x = { 7, &d4_int_type, { 2, 1, 1, 1 }, { .i_val = 100 } };
+    enum D4Color c = D4_BLUE;
+    return (int)(d4_inspect_static(&x, 3) + d4_oneline_static(&x) + c - 171);
+}
+EOF
+
+run_ucc -g -c -O0 "$BUILD_DIR/dwarf4_types.c" -o "$BUILD_DIR/dwarf4_o0.o"
+run_ucc -g -c -O1 "$BUILD_DIR/dwarf4_types.c" -o "$BUILD_DIR/dwarf4_o1.o"
+check "9.1 readelf --debug-dump=info,frames,decodedline has 0 warnings (-O0)" \
+    bash -c "out=\$(readelf --debug-dump=info,frames,decodedline '$BUILD_DIR/dwarf4_o0.o' 2>&1); echo \"\$out\" | grep -q 'DW_TAG_structure_type' && echo \"\$out\" | grep -q 'DW_TAG_typedef' && echo \"\$out\" | grep -q 'DW_TAG_enumeration_type' && echo \"\$out\" | grep -q 'd4_inspect_static' && ! echo \"\$out\" | grep -qiE 'warning|error|corrupt'"
+check "9.2 readelf --debug-dump=info,frames,decodedline has 0 warnings (-O1)" \
+    bash -c "out=\$(readelf --debug-dump=info,frames,decodedline '$BUILD_DIR/dwarf4_o1.o' 2>&1); echo \"\$out\" | grep -q 'd4_inspect_static' && ! echo \"\$out\" | grep -qiE 'warning|error|corrupt'"
+gcc -no-pie "$BUILD_DIR/dwarf4_o0.o" -o "$BUILD_DIR/dwarf4_o0"
+gcc -no-pie "$BUILD_DIR/dwarf4_o1.o" -o "$BUILD_DIR/dwarf4_o1"
+check "9.3 dwarf4_o0 executes and returns 0" "$BUILD_DIR/dwarf4_o0"
+check "9.4 dwarf4_o1 executes and returns 0" "$BUILD_DIR/dwarf4_o1"
+
+if command -v gdb >/dev/null 2>&1; then
+    GDB_O0_OUT=$(gdb -q -nx --batch \
+        -ex "b d4_inspect_static" \
+        -ex "b d4_oneline_static" \
+        -ex "run" \
+        -ex "bt" \
+        -ex "info args" \
+        -ex "ptype D4Obj" \
+        -ex "p *v" \
+        -ex "p v->ob_type->tp_name" \
+        -ex "p v->state.kind" \
+        -ex "p v->state.ascii" \
+        -ex "p g_d4_dummy.refcnt" \
+        -ex "n" \
+        -ex "p local_sum" \
+        -ex "c" \
+        -ex "p v->refcnt" \
+        -ex "c" \
+        "$BUILD_DIR/dwarf4_o0" 2>&1 || true)
+    check "9.5 GDB (-O0) hits static fn d4_inspect_static & unwinds to main" \
+        bash -c "echo \"\$1\" | grep -q 'd4_inspect_static' && echo \"\$1\" | grep -q '#1 .* in main'" _ "$GDB_O0_OUT"
+    check "9.6 GDB (-O0) prints D4Obj struct fields, bitfields, tp_name, global, and local_sum" \
+        bash -c "echo \"\$1\" | grep -q 'refcnt = 7' && echo \"\$1\" | grep -q 'kind = 1' && echo \"\$1\" | grep -q 'ascii = 1' && echo \"\$1\" | grep -q '\"int\"' && echo \"\$1\" | grep -q '= 99' && echo \"\$1\" | grep -q '= 121'" _ "$GDB_O0_OUT"
+    check "9.7 GDB (-O0) skips prologue on 1-line static fn d4_oneline_static" \
+        bash -c "echo \"\$1\" | grep -q 'd4_oneline_static' && echo \"\$1\" | grep -q '= 7'" _ "$GDB_O0_OUT"
+
+    GDB_O1_OUT=$(gdb -q -nx --batch \
+        -ex "b d4_inspect_static" \
+        -ex "run" \
+        -ex "bt" \
+        -ex "info args" \
+        -ex "p *v" \
+        -ex "p v->ob_type->tp_name" \
+        -ex "c" \
+        "$BUILD_DIR/dwarf4_o1" 2>&1 || true)
+    check "9.8 GDB (-O1) preserves pinned params v & scale and unwinds to main" \
+        bash -c "echo \"\$1\" | grep -q 'scale = 3' && echo \"\$1\" | grep -q 'refcnt = 7' && echo \"\$1\" | grep -q '\"int\"' && echo \"\$1\" | grep -q '#1 .* in main'" _ "$GDB_O1_OUT"
+fi
+
+# ------------------------------------------------------------------------------
+# Group 10: Non-g Zero-Overhead Static Symbol & DWARF Absence (#1387)
+# ------------------------------------------------------------------------------
+echo "--- Group 10: Non-g Zero-Overhead & No Static Alias Leakage (#1387) ---"
+run_ucc -c -O1 "$BUILD_DIR/dwarf4_types.c" -o "$BUILD_DIR/dwarf4_nog.o"
+run_ucc -g0 -c -O1 "$BUILD_DIR/dwarf4_types.c" -o "$BUILD_DIR/dwarf4_g0.o"
+check "10.1 non-g .o contains zero .debug_* sections" \
+    bash -c "! readelf -S '$BUILD_DIR/dwarf4_nog.o' | grep -q '\.debug_'"
+check "10.2 non-g .o does not emit plain static alias d4_inspect_static in .symtab" \
+    bash -c "! readelf -sW '$BUILD_DIR/dwarf4_nog.o' | grep -qE '[[:space:]]d4_inspect_static$'"
+check "10.3 -g0 -O1 .o is bit-identical to plain -O1 .o" \
+    cmp -s "$BUILD_DIR/dwarf4_nog.o" "$BUILD_DIR/dwarf4_g0.o"
+
 echo "========================================================================"
-echo " C99 DWARF Debug Suite (#1281): $PASS passed, $FAIL failed"
+echo " C99 DWARF Debug Suite (#1281 + #1387): $PASS passed, $FAIL failed"
 echo "========================================================================"
 [ "$FAIL" -eq 0 ]

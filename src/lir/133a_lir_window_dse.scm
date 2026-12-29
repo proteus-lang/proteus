@@ -795,8 +795,23 @@
            inst))
       (else inst))))
 
+(define (lir-dse-pinned-ivs-for-current-fn)
+  (if (not (debug-symbols-enabled?))
+      '()
+      (let ((ps (get-c99-dwarf-fn-pinned-slots (car *lir-current-fn-sym*))))
+        (if (null? ps)
+            '()
+            (let loop ((xs ps) (ivs '()))
+              (if (null? xs)
+                  ivs
+                  (let* ((p (car xs))
+                         (lo (car p))
+                         (hi (+ lo (cdr p))))
+                    (loop (cdr xs) (lir-iv-insert ivs lo hi)))))))))
+
 (define (lir-dse-linear-eliminate-dead-stack-stores insts)
-  (let* ((has-escape?
+  (let* ((pinned-ivs (lir-dse-pinned-ivs-for-current-fn))
+         (has-escape?
           (let loop ((xs insts))
             (and (pair? xs)
                  (or (lir-dse-inst-escapes-rsp? (car xs))
@@ -824,9 +839,10 @@
             (if st
                 (let* ((lo (car st))
                        (hi (cdr st))
-                       (dead? (or (and leaf-exact-reads?
-                                       (not (lir-iv-overlaps? leaf-read-ivs lo hi)))
-                                  (lir-dse-live-dead? live lo hi))))
+                       (dead? (and (not (and (pair? pinned-ivs) (lir-iv-overlaps? pinned-ivs lo hi)))
+                                   (or (and leaf-exact-reads?
+                                            (not (lir-iv-overlaps? leaf-read-ivs lo hi)))
+                                       (lir-dse-live-dead? live lo hi)))))
                   (if dead?
                       (loop (cdr xs) live acc #t)
                       (loop (cdr xs) (lir-dse-live-mark-written live lo hi) (cons inst acc) changed?)))
@@ -903,7 +919,7 @@
   ;; non-const rsp load/store, or unanalyzable %rsp reference exists; otherwise returns
   ;; sorted interval list covering all address-taken frame regions.
   (let ((c99? (not (lir-body-scheme-lir? insts))))
-    (let loop ((xs insts) (ivs '()))
+    (let loop ((xs insts) (ivs (if c99? (lir-dse-pinned-ivs-for-current-fn) '())))
       (if (null? xs)
           ivs
           (let ((inst (car xs))
@@ -1846,10 +1862,17 @@
                                    (pinst (car ps))
                                    (cinst (if cs (car cs) #f))
                                    (st (let ((r (lir-dse-neg-store-range-with-typed inst safe-typed-slots)))
-                                         (and r (not (lir-dse-tree-contains-sym? inst '%stack)) r))))
+                                         (and r (not (lir-dse-tree-contains-sym? inst '%stack)) r)))
+                                   (pinned-ivs (if c99? (lir-dse-pinned-ivs-for-current-fn) '())))
                               (if st
-                                  (let ((lo (car st)) (hi (cdr st)))
+                                  (let ((lo (car st)) (hi (cdr st))
+                                        (pin? (and (pair? pinned-ivs) (lir-iv-overlaps? pinned-ivs (car st) (cdr st)))))
                                     (cond
+                                      (pin?
+                                       (iloop (cdr xs) (cdr ps) (if cs (cdr cs) #f)
+                                              live
+                                              (cons inst acc)
+                                              bchanged?))
                                       ((= bm-mode 1)
                                        (let ((idx (lir-dse-off->idx lo)))
                                          (if (lir-bm1-dead? live idx)

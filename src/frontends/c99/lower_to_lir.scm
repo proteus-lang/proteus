@@ -840,6 +840,10 @@
     (set-car! *c99-lower-file-prefix-maps* pmaps)
     (set-car! *c99-lower-pp-line-map* pp-lmap)
     (set-car! *c99-lower-last-loc* #f)
+    (set-car! *c99-lower-curr-fn-dbg-locals* '())
+    (set-car! *c99-lower-tu-dbg-fn-vars* '())
+    (reset-c99-dwarf-pinned-slots!)
+    (reset-c99-dwarf-debug-meta!)
     (guard (ex (else
                 (set-car! *c99-lower-file-prefix-maps* prev-pmaps)
                 (set-car! *c99-lower-pp-line-map* prev-lmap)
@@ -871,6 +875,29 @@
        globals)
       ;; Lower functions (functions also collect any string literals & static compound lits)
       (let ((lir-funcs (map (lambda (f) (%c99-lower-function ctx f globals)) funcs)))
+        ;; Under -g, extract reachable DWARF-4 type/struct/fn/var debug metadata for backend & assembler
+        (if (debug-symbols-enabled?)
+            (let ((resolve-sp
+                   (lambda (sp)
+                     (let* ((pp-line (if (source-span? sp) (span-start-line sp) 1))
+                            (lmap (car *c99-lower-pp-line-map*))
+                            (hit (and (vector? lmap)
+                                      (integer? pp-line)
+                                      (> pp-line 0)
+                                      (< pp-line (vector-length lmap))
+                                      (vector-ref lmap pp-line)))
+                            (raw-file (if hit (car hit) (if (source-span? sp) (span-file sp) "")))
+                            (mapped (%c99-lower-apply-prefix-maps raw-file))
+                            (line (if hit (cdr hit) pp-line))
+                            (fid (if (and (string? mapped) (> (string-length mapped) 0))
+                                     (register-source-file! mapped)
+                                     1)))
+                       (cons fid (if (and (integer? line) (> line 0)) line 1))))))
+              (set-c99-dwarf-debug-meta!
+               (c99-extract-dwarf-debug-meta typed-unit
+                                             (reverse (car *c99-lower-tu-dbg-fn-vars*))
+                                             resolve-sp
+                                             (%c99-lower-apply-prefix-maps ".")))))
         ;; Build %lir-main for deferred runtime global inits + C main() invocation
         (lower-ctx-vars-set! ctx '())
         (lower-ctx-insts-set! ctx '())

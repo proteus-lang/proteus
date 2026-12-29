@@ -720,6 +720,28 @@
 (define (enable-debug-symbols!) (set-car! *debug-symbols-enabled* #t))
 (define (disable-debug-symbols!) (set-car! *debug-symbols-enabled* #f))
 
+;; Issue #1387: C99 DWARF-4 debug metadata & pinned parameter home slots (only active when -g)
+(define *c99-dwarf-debug-meta* (cons #f '()))
+(define (get-c99-dwarf-debug-meta) (car *c99-dwarf-debug-meta*))
+(define (set-c99-dwarf-debug-meta! meta) (set-car! *c99-dwarf-debug-meta* meta))
+(define (reset-c99-dwarf-debug-meta!) (set-car! *c99-dwarf-debug-meta* #f))
+
+(define *c99-dwarf-pinned-slots* (cons '() '()))
+(define (reset-c99-dwarf-pinned-slots!) (set-car! *c99-dwarf-pinned-slots* '()))
+(define (set-c99-dwarf-fn-pinned-slots! fn-sym slots)
+  (if (and (symbol? fn-sym) (pair? slots))
+      (set-car! *c99-dwarf-pinned-slots*
+                (cons (cons fn-sym slots) (car *c99-dwarf-pinned-slots*)))))
+(define (get-c99-dwarf-fn-pinned-slots fn-sym)
+  (if (and (debug-symbols-enabled?) (symbol? fn-sym))
+      (let ((hit (assq fn-sym (car *c99-dwarf-pinned-slots*))))
+        (if hit (cdr hit) '()))
+      '()))
+
+(define *c99-dwarf-opt-level* (cons 0 '()))
+(define (get-c99-dwarf-opt-level) (car *c99-dwarf-opt-level*))
+(define (set-c99-dwarf-opt-level! lvl) (set-car! *c99-dwarf-opt-level* lvl))
+
 (define (sanitize-source-path path)
   (if (not (string? path))
       "source.scm"

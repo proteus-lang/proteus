@@ -1662,6 +1662,17 @@
   set-pipeline-dump-fn!
   string-starts-with?
   strip-source-loc
-  validate-core-lir)
+  validate-core-lir
+  get-c99-dwarf-debug-meta
+  set-c99-dwarf-debug-meta!
+  reset-c99-dwarf-debug-meta!
+  reset-c99-dwarf-pinned-slots!
+  set-c99-dwarf-fn-pinned-slots!
+  get-c99-dwarf-fn-pinned-slots
+  get-c99-dwarf-opt-level
+  set-c99-dwarf-opt-level!
+  dwarf4-make-debug-abbrev-bytes
+  dwarf4-build-debug-frame
+  dwarf4-build-sections)
 
 

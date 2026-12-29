@@ -214,6 +214,7 @@
 
 ;; Backend x86-64 ELF Assembler Passes
 (include "src/backends/common/elf64_builder.scm")
+(include "src/backends/common/dwarf4_builder.scm")
 (include "src/backends/x86_64/144a_x86_assembler.scm")
 (include "src/backends/x86_64/144_backend_x86_elf.scm")
 

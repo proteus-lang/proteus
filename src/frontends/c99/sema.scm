@@ -3445,6 +3445,17 @@
               #t)))
       (else #f))))
 
+(define *c99-sema-dbg-fn-info* (cons '() '()))
+(define *c99-sema-dbg-var-td* (cons '() '()))
+
+(define (%c99-specs-extract-typedef-sym specs)
+  (let loop ((xs (%c-flatten-raw-specs specs)))
+    (cond
+      ((null? xs) #f)
+      ((and (pair? (car xs)) (eq? (caar xs) 'c-typedef-name) (pair? (cdar xs)))
+       (cadar xs))
+      (else (loop (cdr xs))))))
+
 (define (%c99-sema-reset-attr-state!)
   (set-car! *c99-sema-vis-emitted* '())
   (set-car! *c99-sema-pending-ctors* '())
@@ -3456,7 +3467,9 @@
   (set-car! *c99-sema-curr-fn-rt-sym* #f)
   (set-car! *c99-sema-curr-fn-addr-labels* '())
   (set-car! *c99-sema-fn-addr-labels* '())
-  (set-car! *c99-sema-restrict-params* '()))
+  (set-car! *c99-sema-restrict-params* '())
+  (set-car! *c99-sema-dbg-fn-info* '())
+  (set-car! *c99-sema-dbg-var-td* '()))
 
 (define (%sema-strip-int-suffix s)
   (let loop ((n (string-length s)))
@@ -3977,6 +3990,11 @@
                                 (decl-rec (if (> eff-req-align 0)
                                               (list 'c-typed-decl u-sym sym final-ty linkage typed-init eff-req-align)
                                               (list 'c-typed-decl u-sym sym final-ty linkage typed-init))))
+                           (if (debug-symbols-enabled?)
+                               (let ((td-s (%c99-specs-extract-typedef-sym specs)))
+                                 (if td-s
+                                     (set-car! *c99-sema-dbg-var-td*
+                                               (cons (cons u-sym td-s) (car *c99-sema-dbg-var-td*))))))
                            (if (and (eq? linkage 'static) (not in-glob?))
                                (begin
                                  ;; Hoist function-local static to TU globals; omit runtime re-init inside fn
@@ -4387,7 +4405,25 @@
               (if (pair? restrict-u-syms)
                   (set-car! *c99-sema-restrict-params*
                             (cons (cons rt-fn-sym restrict-u-syms)
-                                  (car *c99-sema-restrict-params*)))))
+                                  (car *c99-sema-restrict-params*))))
+              (if (debug-symbols-enabled?)
+                  (let* ((ret-td (%c99-specs-extract-typedef-sym specs))
+                         (p-tds
+                          (let plp ((ps typed-params) (rps raw-param-list) (acc '()))
+                            (if (or (null? ps) (null? rps))
+                                (reverse acc)
+                                (let* ((tp (car ps))
+                                       (u-sym (list-ref tp 0))
+                                       (rp (ast-strip-span (car rps)))
+                                       (pspecs (if (and (pair? rp) (pair? (cdr rp))) (cadr rp) '()))
+                                       (td-s (%c99-specs-extract-typedef-sym pspecs)))
+                                  (plp (cdr ps) (cdr rps)
+                                       (if td-s (cons (cons u-sym td-s) acc) acc))))))
+                         (fn-sp-val (if (source-span? fn-sp) fn-sp #f)))
+                    (set-car! *c99-sema-dbg-fn-info*
+                              (cons (list rt-fn-sym fn-sym (if (eq? storage 'static) #t #f)
+                                          fn-sp-val ret-td p-tds)
+                                    (car *c99-sema-dbg-fn-info*))))))
             (if static-inline?
                 (list 'c-typed-fn rt-fn-sym ret-ty (c-fn-variadic? fn-type) typed-params emit-body #t)
                 (list 'c-typed-fn rt-fn-sym ret-ty (c-fn-variadic? fn-type) typed-params emit-body)))))))))
@@ -4537,8 +4573,25 @@
                 (cons 'fn-addr-labels (reverse (car *c99-sema-fn-addr-labels*)))
                 (cons 'enum-consts (reverse (car *c99-sema-enum-consts*)))
                 (cons 'fn-protos (reverse (sema-env-fn-table env)))
-                (cons 'use-extern-setjmp? (if (assq '__sigsetjmp (sema-env-fn-table env)) #t #f)))))
-    (list 'c-typed-unit all-globals pruned-funcs (sema-env-layout-env env) ext-meta)))
+                (cons 'use-extern-setjmp? (if (assq '__sigsetjmp (sema-env-fn-table env)) #t #f))))
+         (ext-meta-final
+          (if (debug-symbols-enabled?)
+              (let* ((glob-scope (let last-sc ((scs (sema-env-scopes env)))
+                                   (if (null? (cdr scs)) (car scs) (last-sc (cdr scs)))))
+                     (dbg-tds
+                      (let tlp ((xs glob-scope) (acc '()))
+                        (if (null? xs)
+                            (reverse acc)
+                            (let ((e (car xs)))
+                              (if (and (pair? e) (pair? (cdr e)) (eq? (cadr e) 'typedef) (pair? (cddr e)))
+                                  (tlp (cdr xs) (cons (cons (car e) (caddr e)) acc))
+                                  (tlp (cdr xs) acc)))))))
+                (append ext-meta
+                        (list (cons 'dbg-typedefs dbg-tds)
+                              (cons 'dbg-fn-info (reverse (car *c99-sema-dbg-fn-info*)))
+                              (cons 'dbg-var-td (reverse (car *c99-sema-dbg-var-td*))))))
+              ext-meta)))
+    (list 'c-typed-unit all-globals pruned-funcs (sema-env-layout-env env) ext-meta-final)))
 
 (define (c99-analyze-program ast)
   (c99-reset-sema-var-id!)

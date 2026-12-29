@@ -4,6 +4,7 @@
 
 (include "lib/core/bytevector.scm")
 (include "src/backends/common/elf64_builder.scm")
+(include "src/backends/common/dwarf4_builder.scm")
 (include "src/backends/x86_64/144a_x86_assembler.scm")
 
 ;; Helper to write bytevector to binary file

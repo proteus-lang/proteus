@@ -257,7 +257,7 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 | **#1321** | [CPython 3.12 公式 `Lib/test` 差動検証 Tier 1（101 スイート 0 退行）＆ `.o` 二分探索](../issues/closed/1000-1499/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) | §4.4 | Closed |
 | **#1322** | [CPython 3.12 公式 `regrtest` 差動検証 Tier 2（73/73 `.so`・全 492 スイート 0 未追跡退行）](../issues/closed/1000-1499/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md) | §4.4 | Closed |
 | **#1386** | [x86-64 SysV ABI 80-bit x87 `long double` (`f80`, `sizeof=16`, `st(0)`) 対応（`test_ctypes` 524/524 PASS）](../issues/closed/1000-1499/1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md) | §4.4 | Closed |
-| **#1387** | [DWARF-4 `.debug_info` 型・静的関数 DIE 出力（`test_gdb` 2 件）](../issues/1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md) | §4.4 | Open |
+| **#1387** | [DWARF-4 `.debug_info` 型・静的関数 DIE ＆ `.debug_frame` 出力（`test_gdb` 5/5 `MATCH_PASS`・`-u cpu` 27/27 OK）](../issues/closed/1000-1499/1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md) | §4.4 | Closed |
 | **#1375** | [コンパイル時 Peak RSS 削減（`cp0`/`0-CFA`/`cogen` 特殊化共通予算・メモ表一本化 ＆ ソースピン留め監査）](../issues/1375-mem-compile-time-unified-spec-budget-and-source-pinning-audit.md) | §3.1, §3.3 | Open |
 
 ### 6.2 関連設計書への責務委譲マップ

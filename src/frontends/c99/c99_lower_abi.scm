@@ -1076,6 +1076,9 @@
     (set-car! *c99-fn-frame-objects* '())
     (set-car! *c99-fn-frame-obj-id* 0)
     (set-car! *c99-lower-last-loc* #f)
+    (if (and (debug-symbols-enabled?) (pair? body) (eq? (car body) 'c-loc-stmt))
+        (%c99-lower-emit-loc! ctx (cadr body)))
+    (set-car! *c99-lower-curr-fn-dbg-locals* '())
     (set-car! *c99-proof-dl-stack* '())
     (set-car! *c99-proof-escaped-vars* escaped-vars)
     (lower-ctx-next-si-set! ctx -16)
@@ -1190,6 +1193,25 @@
                       (%c99-lower-memcpy-regs! ctx '%arg2 0 '%sp (+ (if has-alloca? 16 8) st-off) psz))
                     (%c99-lower-memcpy-regs! ctx '%sp si '%sp (+ (if has-alloca? 16 8) st-off) psz)))))))
        param-slots)
+      ;; Under -g, pin all parameter home slots so DSE/mem2reg/coloring preserve live GDB frame args
+      (if (debug-symbols-enabled?)
+          (let ((dbg-params
+                 (%c99-map2
+                  (lambda (p ps)
+                    (list (list-ref p 1) (list-ref p 0) (list-ref p 2) (list-ref ps 0) (list-ref ps 2)))
+                  params param-slots))
+                (pin-ranges
+                 (map (lambda (ps)
+                        (let ((si (list-ref ps 0))
+                              (al? (list-ref ps 2))
+                              (fsz (list-ref ps 4)))
+                          (cons si (if al? 8 (max 8 fsz)))))
+                      param-slots)))
+            (if (pair? pin-ranges)
+                (set-c99-dwarf-fn-pinned-slots! fn-sym pin-ranges))
+            (set-car! *c99-lower-tu-dbg-fn-vars*
+                      (cons (list fn-sym dbg-params '())
+                            (car *c99-lower-tu-dbg-fn-vars*)))))
       ;; Record *proof-seal-cap*-authenticated disjoint base pairs for unmodified/non-escaped restrict params (#1311)
       (let ((restrict-syms (c99-sema-fn-restrict-params fn-sym)))
         (if (and (pair? restrict-syms) (not (c99-fn-has-setjmp? fn-node)))
@@ -1225,7 +1247,11 @@
                         (oloop (cdr xs)))))
                 (if (pair? (car dpairs-box))
                     (proof-record-fn-disjoint-bases! fn-sym (reverse (car dpairs-box)))))))))
-    (%c99-lower-stmt! ctx body)
+    (if (debug-symbols-enabled?)
+        (begin
+          (set-car! *c99-lower-last-loc* #f)
+          (%c99-lower-stmt! ctx (if (and (pair? body) (eq? (car body) 'c-loc-stmt)) (caddr body) body)))
+        (%c99-lower-stmt! ctx body))
     (if (and (pair? (lower-ctx-insts ctx))
              (equal? (car (lower-ctx-insts ctx)) (list '%direct-jump ret-lbl)))
         (lower-ctx-insts-set! ctx (cdr (lower-ctx-insts ctx)))
@@ -1278,6 +1304,11 @@
            (base-attrs (if (pair? fobjs)
                            (list '(lang c99) '(abi sysv-abi) (list 'frame-objects fobjs))
                            '((lang c99) (abi sysv-abi)))))
+      (if (and (debug-symbols-enabled?)
+               (pair? (car *c99-lower-tu-dbg-fn-vars*))
+               (eq? (caar (car *c99-lower-tu-dbg-fn-vars*)) fn-sym))
+          (set-car! (cddr (car (car *c99-lower-tu-dbg-fn-vars*)))
+                    (reverse (car *c99-lower-curr-fn-dbg-locals*))))
       (lir-make-function
             fn-sym
             param-names

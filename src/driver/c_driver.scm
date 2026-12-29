@@ -2056,13 +2056,20 @@
   (let ((mode (c-drv-mode opts))
         (target (c-drv-target opts))
         (prev-dbg (debug-symbols-enabled?))
+        (prev-opt (get-c99-dwarf-opt-level))
         (want-dbg? (and (c-drv-debug-info? opts) (not (eq? (c-drv-mode opts) 'preprocess)))))
+    (reset-c99-dwarf-debug-meta!)
+    (reset-c99-dwarf-pinned-slots!)
     (if want-dbg?
         (begin
           (enable-debug-symbols!)
+          (set-c99-dwarf-opt-level! (c-drv-opt-level opts))
           (reset-source-file-table!))
         (disable-debug-symbols!))
     (guard (ex (else
+                (reset-c99-dwarf-debug-meta!)
+                (reset-c99-dwarf-pinned-slots!)
+                (set-c99-dwarf-opt-level! prev-opt)
                 (if prev-dbg (enable-debug-symbols!) (disable-debug-symbols!))
                 (raise ex)))
       (let ((res
@@ -2241,6 +2248,9 @@
                                      r)))))
                    (%c-drv-write-bytes-file! out-path obj-bv)
                    out-path))))))))
+        (reset-c99-dwarf-debug-meta!)
+        (reset-c99-dwarf-pinned-slots!)
+        (set-c99-dwarf-opt-level! prev-opt)
         (if prev-dbg (enable-debug-symbols!) (disable-debug-symbols!))
         res))))
 

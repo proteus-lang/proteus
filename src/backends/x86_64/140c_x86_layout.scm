@@ -1069,6 +1069,23 @@
 (define (x86-with-fn-gc-mode decl thunk)
   (backend-with-fn-gc-mode *backend-gc-mode* decl thunk))
 
+(define (%x86-dwarf-safe-static-alias? name)
+  (and (string? name)
+       (> (string-length name) 0)
+       (not (member (safe-string-downcase name)
+                    '("rax" "rbx" "rcx" "rdx" "rsi" "rdi" "rbp" "rsp" "rip"
+                      "eax" "ebx" "ecx" "edx" "esi" "edi" "ebp" "esp" "eip"
+                      "ax" "bx" "cx" "dx" "si" "di" "bp" "sp" "ip"
+                      "al" "bl" "cl" "dl" "ah" "bh" "ch" "dh" "sil" "dil" "bpl" "spl"
+                      "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15"
+                      "r8d" "r9d" "r10d" "r11d" "r12d" "r13d" "r14d" "r15d"
+                      "r8w" "r9w" "r10w" "r11w" "r12w" "r13w" "r14w" "r15w"
+                      "r8b" "r9b" "r10b" "r11b" "r12b" "r13b" "r14b" "r15b"
+                      "cs" "ds" "es" "fs" "gs" "ss" "st"
+                      "xmm0" "xmm1" "xmm2" "xmm3" "xmm4" "xmm5" "xmm6" "xmm7"
+                      "xmm8" "xmm9" "xmm10" "xmm11" "xmm12" "xmm13" "xmm14" "xmm15"
+                      "mm0" "mm1" "mm2" "mm3" "mm4" "mm5" "mm6" "mm7")))))
+
 (define (select-instructions-function fn)
   (x86-with-fn-gc-mode
    fn
@@ -1164,11 +1181,29 @@
                                            (list '%raw-asm (string-append "    .section .text." label-str ",\"ax\",@progbits")))))
                          (if c-tu?
                              (append init-acc
-                                     (list (list '%raw-asm (string-append "    .type " label-str ", @function"))))
+                                     (if (and (debug-symbols-enabled?)
+                                              (string-starts-with? label-str ".L_c99_static_fn_")
+                                              (> (string-length label-str) 17))
+                                         (let ((orig-str (substring label-str 17 (string-length label-str))))
+                                           (if (%x86-dwarf-safe-static-alias? orig-str)
+                                               (list (list '%raw-asm (string-append "    .set " orig-str ", " label-str))
+                                                     (list '%raw-asm (string-append "    .type " orig-str ", @function"))
+                                                     (list '%raw-asm (string-append "    .type " label-str ", @function")))
+                                               (list (list '%raw-asm (string-append "    .type " label-str ", @function")))))
+                                         (list (list '%raw-asm (string-append "    .type " label-str ", @function")))))
                              (append init-acc
                                      (list (list '%raw-asm (string-append "    .section .text." label-str ",\"ax\",@progbits")))))))
+           (entry-loc (if (and c-tu?
+                               (debug-symbols-enabled?)
+                               (pair? opt-body)
+                               (pair? (car opt-body))
+                               (eq? (caar opt-body) '%loc))
+                          (car opt-body)
+                          #f))
+           (eff-opt-body (if entry-loc (cdr opt-body) opt-body))
+           (base-acc-with-loc (if entry-loc (cons entry-loc base-acc) base-acc))
            (push-base-acc
-            (let ploop ((ps push-regs) (pacc base-acc))
+            (let ploop ((ps push-regs) (pacc base-acc-with-loc))
               (if (null? ps)
                   pacc
                   (ploop (cdr ps) (cons (list 'push (lower-lir-opnd (car ps))) pacc)))))
@@ -1177,11 +1212,11 @@
               (has-alloca?
                (cons (list 'sub 'rsp (list '%imm alloca-frame))
                      (cons (list 'mov 'rbp 'rsp)
-                           (cons (list 'push 'rbp) base-acc))))
+                           (cons (list 'push 'rbp) base-acc-with-loc))))
               ((> hoist-f 0)
                (cons (list 'sub 'rsp (list '%imm hoist-f)) push-base-acc))
               (else push-base-acc))))
-      (let loop ((rest opt-body) (acc hoist-base-acc))
+      (let loop ((rest eff-opt-body) (acc hoist-base-acc))
         (if (null? rest)
             (let* ((cold-raw (car *x86-cold-asm-insts*))
                    (cold-allocs (if (and (list? cold-raw) (pair? cold-raw))

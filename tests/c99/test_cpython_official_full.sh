@@ -130,7 +130,7 @@ EOF
   fi
   (cd "$PCC_BUILD" && "$SRC_DIR/configure" CC="$PCC" \
     CPPFLAGS="-isystem /usr/include/x86_64-linux-gnu -isystem /usr/include" \
-    CFLAGS="-std=c11 -isystem /usr/include/x86_64-linux-gnu -isystem /usr/include" \
+    CFLAGS="-g -std=c11 -isystem /usr/include/x86_64-linux-gnu -isystem /usr/include" \
     LDFLAGS="-Wl,-Bsymbolic-functions" \
     --with-computed-gotos --without-ensurepip > configure.log 2>&1)
   run_capped bash -c "cd '$PCC_BUILD' && make -j'$BUILD_JOBS' \
@@ -243,17 +243,10 @@ limit = max(0, int(limit_s))
 # Explicitly tracked unimplemented language/debug features (NOT silent skips:
 # every suite still executes and any CRASH or TIMEOUT immediately fails as a
 # hard COMPILER_REGRESSION).
-# Note: test_ctypes (524/524) graduated to full MATCH_PASS via Issue #1386 (80-bit x87 f80 ABI).
-TRACKED_FEATURE_GAPS = {
-    "test.test_gdb.test_misc": {
-        "issue": "#1387",
-        "reason": "DWARF-4 .debug_info type/static-subprogram DIE emission for gdb python-gdb.py",
-    },
-    "test.test_gdb.test_pretty_print": {
-        "issue": "#1387",
-        "reason": "DWARF-4 .debug_info type/static-subprogram DIE emission for gdb python-gdb.py",
-    },
-}
+# Note: test_ctypes (524/524) graduated to full MATCH_PASS via Issue #1386 (80-bit x87 f80 ABI);
+# test.test_gdb.test_misc & test.test_gdb.test_pretty_print graduated to full MATCH_PASS via
+# Issue #1387 (DWARF-4 .debug_info type/static-subprogram DIEs & .debug_frame).
+TRACKED_FEATURE_GAPS = {}
 
 gcc_py = os.path.join(gcc_dir, "python")
 pcc_py = os.path.join(pcc_dir, "python")

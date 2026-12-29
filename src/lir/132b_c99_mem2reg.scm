@@ -475,14 +475,21 @@
                              (fst (car (list-ref rec 5)))
                              (lst (car (list-ref rec 6)))
                              (hi (+ off w))
+                             (dbg-pinned?
+                              (let ((ps (get-c99-dwarf-fn-pinned-slots (car *lir-current-fn-sym*))))
+                                (let plp ((xs ps))
+                                  (and (pair? xs)
+                                       (or (%c99-m2r-intervals-overlap? off hi (caar xs) (+ (caar xs) (cdar xs)))
+                                           (plp (cdr xs)))))))
                              (escaped?
-                              (and esc-min
-                                   (or (> hi esc-min)
-                                       (memv off escaped-offs)
-                                       (let chk-e ((es escaped-offs))
-                                         (and (pair? es)
-                                              (or (%c99-m2r-intervals-overlap? off hi (car es) (+ (car es) 8))
-                                                  (chk-e (cdr es))))))))
+                              (or dbg-pinned?
+                                  (and esc-min
+                                       (or (> hi esc-min)
+                                           (memv off escaped-offs)
+                                           (let chk-e ((es escaped-offs))
+                                             (and (pair? es)
+                                                  (or (%c99-m2r-intervals-overlap? off hi (car es) (+ (car es) 8))
+                                                      (chk-e (cdr es)))))))))
                              (overlaps?
                               (let chk ((ys stats))
                                 (if (null? ys)
@@ -927,7 +934,8 @@
     ))
 
 (define (%c99-m2r-elim-dead-stores-intra-block insts)
-  (let* ((esc-floor (%c99-m2r-compute-escape-floor insts)))
+  (let* ((esc-floor (%c99-m2r-compute-escape-floor insts))
+         (dbg-pins (get-c99-dwarf-fn-pinned-slots (car *lir-current-fn-sym*))))
     (let loop ((xs (reverse insts)) (dead-ivs '()) (acc '()))
       (if (null? xs)
           acc
@@ -949,10 +957,16 @@
                (let* ((off (car st))
                       (w (cadr st))
                       (hi (+ off w))
-                      (subsumed? (lir-iv-subsumed? dead-ivs off hi)))
+                      (pinned? (let plp ((ps dbg-pins))
+                                 (and (pair? ps)
+                                      (or (%c99-m2r-intervals-overlap? off hi (caar ps) (+ (caar ps) (cdar ps)))
+                                          (plp (cdr ps))))))
+                      (subsumed? (and (not pinned?) (lir-iv-subsumed? dead-ivs off hi))))
                  (if subsumed?
                      (loop (cdr xs) dead-ivs acc)
-                     (loop (cdr xs) (lir-iv-insert dead-ivs off hi) (cons inst acc)))))
+                     (loop (cdr xs)
+                           (if pinned? dead-ivs (lir-iv-insert dead-ivs off hi))
+                           (cons inst acc)))))
               ((and ld (< (cadr ld) 0))
                (let ((off (cadr ld))
                      (w (caddr ld)))
@@ -1003,17 +1017,20 @@
          (%c99-m2r-run-with-mode
           form
           (lambda ()
-            (let ((new-clauses
-                   (map (lambda (sub)
-                          (if (and (pair? sub) (eq? (car sub) 'body))
-                              (let* ((old-b (cdr sub))
-                                     (new-b (c99-lir-mem2reg-function-body old-b)))
-                                (if (eq? new-b old-b) sub (cons 'body new-b)))
-                              sub))
-                        (cdr form))))
-              (if (equal? new-clauses (cdr form))
-                  form
-                  (cons '%lir-function new-clauses))))))
+            (let ((prev-fn (car *lir-current-fn-sym*)))
+              (set-car! *lir-current-fn-sym* (cadr form))
+              (let ((new-clauses
+                     (map (lambda (sub)
+                            (if (and (pair? sub) (eq? (car sub) 'body))
+                                (let* ((old-b (cdr sub))
+                                       (new-b (c99-lir-mem2reg-function-body old-b)))
+                                  (if (eq? new-b old-b) sub (cons 'body new-b)))
+                                sub))
+                          (cdr form))))
+                (set-car! *lir-current-fn-sym* prev-fn)
+                (if (equal? new-clauses (cdr form))
+                    form
+                    (cons '%lir-function new-clauses)))))))
         ((%lir-main)
          (%c99-m2r-run-with-mode
           form

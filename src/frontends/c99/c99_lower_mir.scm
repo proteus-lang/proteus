@@ -385,6 +385,8 @@
 (define *c99-lower-file-prefix-maps* (cons '() '()))
 (define *c99-lower-pp-line-map* (cons #f '()))
 (define *c99-lower-last-loc* (cons #f '()))
+(define *c99-lower-curr-fn-dbg-locals* (cons '() '()))
+(define *c99-lower-tu-dbg-fn-vars* (cons '() '()))
 
 (define (%c99-lower-norm-slashes p)
   (if (not (string? p))
@@ -5243,6 +5245,12 @@
                                    (%c99-lower-bind-local! ctx u-sym ty req-al)))
                            (vent (cdr (assq u-sym (lower-ctx-vars ctx))))
                            (aligned? (eq? (car vent) 'aligned-local)))
+                      (if (debug-symbols-enabled?)
+                          (let ((orig-sym (list-ref d 2)))
+                            (if orig-sym
+                                (set-car! *c99-lower-curr-fn-dbg-locals*
+                                          (cons (list orig-sym u-sym ty si aligned?)
+                                                (car *c99-lower-curr-fn-dbg-locals*))))))
                       (if init
                           (let ((reclaim-init? (%c99-stmt-reclaimable-block? ctx init))
                                 (init-saved-si (lower-ctx-next-si ctx))

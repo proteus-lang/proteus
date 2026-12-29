@@ -855,7 +855,7 @@ build/test_jit_optimizer_runner.scm: src/jit/core/delimcc.scm src/jit/core/annot
 test_jit_optimizer: build/test_jit_optimizer_runner.scm
 	@$(RUN_SCHEME) build/test_jit_optimizer_runner.scm
 
-build/test_jit_buffer_runner.scm: lib/core/bytevector.scm src/backends/common/elf64_builder.scm src/backends/x86_64/144a_x86_assembler.scm src/jit/core/delimcc.scm src/jit/core/annotations.scm src/jit/tracer/tracer.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm $(PASS_COMMON) tests/jit/test_jit_buffer.scm
+build/test_jit_buffer_runner.scm: lib/core/bytevector.scm src/backends/common/elf64_builder.scm src/backends/common/dwarf4_builder.scm src/backends/x86_64/144a_x86_assembler.scm src/jit/core/delimcc.scm src/jit/core/annotations.scm src/jit/tracer/tracer.scm src/jit/optimizer/pe.scm src/jit/optimizer/virtuals.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/jit/bridge/to_lir.scm $(PASS_COMMON) tests/jit/test_jit_buffer.scm
 	@mkdir -p build
 	cat $^ > $@
 

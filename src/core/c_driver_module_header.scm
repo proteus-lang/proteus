@@ -3325,4 +3325,7 @@
   c-lex-set-assembler-mode!
   cpp-set-assembler-mode!
   cpp-set-c-std!
+  c99-extract-dwarf-debug-meta
+  *c99-lower-curr-fn-dbg-locals*
+  *c99-lower-tu-dbg-fn-vars*
 )

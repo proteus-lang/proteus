@@ -317,6 +317,9 @@
         (lir-regalloc-mark-unsafe-range -16 -8 unsafe-box))
     (if (lir-peephole-has-self-prologue? insts)
         (lir-regalloc-mark-unsafe-range -8 0 unsafe-box))
+    (if c99?
+        (for-each (lambda (iv) (lir-regalloc-mark-unsafe-range (car iv) (cdr iv) unsafe-box))
+                  (lir-dse-pinned-ivs-for-current-fn)))
     (let loop ((xs insts) (prev #f) (written-ivs '()) (wn 0))
       (if (null? xs)
           (car unsafe-box)

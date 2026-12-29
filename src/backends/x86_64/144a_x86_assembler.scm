@@ -4761,7 +4761,9 @@
                            (dbg-files (reverse (vector-ref file-table-box 0)))
                            (dbg-locs (reverse (vector-ref loc-out-box 0)))
                            (dbg-duals (reverse (vector-ref dual-meta-box 0)))
-                           (emit-dbg? (or (pair? dbg-files) (pair? dbg-locs)))
+                           (c99-dbg-meta (if (debug-symbols-enabled?) (get-c99-dwarf-debug-meta) #f))
+                           (has-c99-dwarf? (and (pair? c99-dbg-meta) (eq? (car c99-dbg-meta) 'c99-dwarf-meta)))
+                           (emit-dbg? (or (pair? dbg-files) (pair? dbg-locs) has-c99-dwarf?))
                            (dwarf-res
                             (if (not emit-dbg?)
                                 (cons base-extra-sections-out (reverse rela-acc))
@@ -4772,8 +4774,19 @@
                                        (dabbr-shndx (+ pdbg-shndx 3))
                                        (dstr-shndx (+ pdbg-shndx 4))
                                        (text-len (bytevector-length text-bv))
+                                       (fn-start-set
+                                        (if has-c99-dwarf?
+                                            (let ((ht (make-symbol-map 256)))
+                                              (for-each
+                                               (lambda (f)
+                                                 (let ((sp (symbol-map-get sym-map (list-ref f 1))))
+                                                   (if (and sp (pair? (cdr sp)) (eq? (cadr sp) 'text))
+                                                       (symbol-map-set! ht (number->string (caddr sp)) #t))))
+                                               (list-ref c99-dbg-meta 4))
+                                              ht)
+                                            #f))
                                        (text-lines
-                                        (let tll ((ls dbg-locs) (prev-fid #f) (prev-ln #f) (acc '()))
+                                        (let tll ((ls dbg-locs) (prev-fid #f) (prev-ln #f) (prev-off -1) (await-pro-end? #f) (acc '()))
                                           (if (null? ls)
                                               (reverse acc)
                                               (let* ((e (car ls))
@@ -4782,11 +4795,21 @@
                                                      (fid (caddr e))
                                                      (ln (cadddr e))
                                                      (col (car (cddddr e))))
-                                                (if (or (not (= sx 1))
-                                                        (<= ln 0)
-                                                        (and prev-fid (= prev-fid fid) (= prev-ln ln)))
-                                                    (tll (cdr ls) prev-fid prev-ln acc)
-                                                    (tll (cdr ls) fid ln (cons (list fid ln col off) acc)))))))
+                                                (if (or (not (= sx 1)) (<= ln 0))
+                                                    (tll (cdr ls) prev-fid prev-ln prev-off await-pro-end? acc)
+                                                    (let ((is-fn-start? (and fn-start-set
+                                                                             (not (= off prev-off))
+                                                                             (symbol-map-contains? fn-start-set (number->string off)))))
+                                                      (cond
+                                                        (is-fn-start?
+                                                         (tll (cdr ls) fid ln off #t (cons (list fid ln col off #f) acc)))
+                                                        ((and await-pro-end? (> off prev-off))
+                                                         (tll (cdr ls) fid ln off #f (cons (list fid ln col off #t) acc)))
+                                                        ((and prev-fid (= prev-fid fid) (= prev-ln ln))
+                                                         (tll (cdr ls) prev-fid prev-ln prev-off await-pro-end? acc))
+                                                        (else
+                                                         (tll (cdr ls) fid ln off await-pro-end?
+                                                              (cons (list fid ln col off (and await-pro-end? #t)) acc))))))))))
                                        (main-file
                                         (let mf ((fs dbg-files))
                                           (cond
@@ -4797,35 +4820,60 @@
                                             ((and (pair? (car fs)) (= (caar fs) 1)) (cdar fs))
                                             (else (mf (cdr fs))))))
                                        (safe-main (sanitize-source-path main-file))
-                                       (prod-off (+ (length (dwarf-string->bytes safe-main)) 1))
                                        (dl-res (build-debug-line-section-reloc dbg-files text-lines text-len))
                                        (debug-line-bv (car dl-res))
                                        (dl-patch-off (cadr dl-res))
-                                       (dl-first-off (caddr dl-res))
-                                       (debug-info-bv (dwarf-make-debug-info-reloc-bytes))
-                                       (debug-abbrev-bv (dwarf-make-debug-abbrev-bytes))
-                                       (debug-str-bv (dwarf-make-debug-str-bytes safe-main))
-                                       (dbg-secs
-                                        (list
-                                         (vector pdbg-shndx ".proteus_debug_meta" 'debug 1 0 8 pdbg-bv 0)
-                                         (vector dline-shndx ".debug_line" 'debug 1 0 1 debug-line-bv 0)
-                                         (vector dinfo-shndx ".debug_info" 'debug 1 0 1 debug-info-bv 0)
-                                         (vector dabbr-shndx ".debug_abbrev" 'debug 1 0 1 debug-abbrev-bv 0)
-                                         (vector dstr-shndx ".debug_str" 'debug 1 48 1 debug-str-bv 1)))
-                                       (base-info-relas
-                                        (list
-                                         (list dinfo-shndx 6 dabbr-shndx 10 0)
-                                         (list dinfo-shndx 12 dline-shndx 10 0)
-                                         (list dinfo-shndx 16 1 1 0)
-                                         (list dinfo-shndx 24 1 1 text-len)
-                                         (list dinfo-shndx 32 dstr-shndx 10 0)
-                                         (list dinfo-shndx 36 dstr-shndx 10 prod-off)))
-                                       (dbg-relas
-                                        (if (integer? dl-patch-off)
-                                            (cons (list dline-shndx dl-patch-off 1 1 dl-first-off) base-info-relas)
-                                            base-info-relas)))
-                                  (cons (append base-extra-sections-out dbg-secs)
-                                        (append (reverse rela-acc) dbg-relas)))))
+                                       (dl-first-off (caddr dl-res)))
+                                  (if has-c99-dwarf?
+                                      (let* ((dframe-shndx (+ pdbg-shndx 5))
+                                             (d4-res (dwarf4-build-sections
+                                                      c99-dbg-meta safe-main text-len sym-map text-bv
+                                                      dline-shndx dinfo-shndx dabbr-shndx dstr-shndx dframe-shndx
+                                                      (get-c99-dwarf-opt-level)))
+                                             (debug-info-bv (list-ref d4-res 0))
+                                             (debug-abbrev-bv (list-ref d4-res 1))
+                                             (debug-str-bv (list-ref d4-res 2))
+                                             (debug-frame-bv (list-ref d4-res 3))
+                                             (d4-relas (list-ref d4-res 4))
+                                             (dbg-secs
+                                              (list
+                                               (vector pdbg-shndx ".proteus_debug_meta" 'debug 1 0 8 pdbg-bv 0)
+                                               (vector dline-shndx ".debug_line" 'debug 1 0 1 debug-line-bv 0)
+                                               (vector dinfo-shndx ".debug_info" 'debug 1 0 1 debug-info-bv 0)
+                                               (vector dabbr-shndx ".debug_abbrev" 'debug 1 0 1 debug-abbrev-bv 0)
+                                               (vector dstr-shndx ".debug_str" 'debug 1 48 1 debug-str-bv 1)
+                                               (vector dframe-shndx ".debug_frame" 'debug 1 0 8 debug-frame-bv 0)))
+                                             (dbg-relas
+                                              (if (integer? dl-patch-off)
+                                                  (cons (list dline-shndx dl-patch-off 1 1 dl-first-off) d4-relas)
+                                                  d4-relas)))
+                                        (cons (append base-extra-sections-out dbg-secs)
+                                              (append (reverse rela-acc) dbg-relas)))
+                                      (let* ((prod-off (+ (length (dwarf-string->bytes safe-main)) 1))
+                                             (debug-info-bv (dwarf-make-debug-info-reloc-bytes))
+                                             (debug-abbrev-bv (dwarf-make-debug-abbrev-bytes))
+                                             (debug-str-bv (dwarf-make-debug-str-bytes safe-main))
+                                             (dbg-secs
+                                              (list
+                                               (vector pdbg-shndx ".proteus_debug_meta" 'debug 1 0 8 pdbg-bv 0)
+                                               (vector dline-shndx ".debug_line" 'debug 1 0 1 debug-line-bv 0)
+                                               (vector dinfo-shndx ".debug_info" 'debug 1 0 1 debug-info-bv 0)
+                                               (vector dabbr-shndx ".debug_abbrev" 'debug 1 0 1 debug-abbrev-bv 0)
+                                               (vector dstr-shndx ".debug_str" 'debug 1 48 1 debug-str-bv 1)))
+                                             (base-info-relas
+                                              (list
+                                               (list dinfo-shndx 6 dabbr-shndx 10 0)
+                                               (list dinfo-shndx 12 dline-shndx 10 0)
+                                               (list dinfo-shndx 16 1 1 0)
+                                               (list dinfo-shndx 24 1 1 text-len)
+                                               (list dinfo-shndx 32 dstr-shndx 10 0)
+                                               (list dinfo-shndx 36 dstr-shndx 10 prod-off)))
+                                             (dbg-relas
+                                              (if (integer? dl-patch-off)
+                                                  (cons (list dline-shndx dl-patch-off 1 1 dl-first-off) base-info-relas)
+                                                  base-info-relas)))
+                                        (cons (append base-extra-sections-out dbg-secs)
+                                              (append (reverse rela-acc) dbg-relas)))))))
                            (extra-sections-out (car dwarf-res))
                            (final-relas (cdr dwarf-res))
                            (assembled (list text-bv rodata-bv data-bv bss-len init-bv globals-bv
