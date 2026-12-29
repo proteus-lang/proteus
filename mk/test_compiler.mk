@@ -1293,6 +1293,9 @@ test_incremental_library_build: build/proteus-modular build/proteus_stdlib_gc.o 
 test_quality_gates_parallel:
 	@bash tests/compiler/test_quality_gates_parallel.sh
 
+test_compiler_emit_perf_and_determinism: build/compiler_passes.scm
+	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/compiler/test_compiler_emit_perf_and_determinism.sh
+
 verify_zero_gauche:
 	@echo "=== Checking for unexpected Gauche references in compiler & runner sources ==="
 	@if git grep -n "([g]auche" -- src/core/ src/backends/ src/runtime/ src/driver/ src/workbench/ src/peg/ tests/compiler/test_self_dast.scm build/*.scm 2>/dev/null; then \

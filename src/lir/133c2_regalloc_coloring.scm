@@ -1085,6 +1085,8 @@
                                                                (mbuild (+ i 1)))))
                                                        (let* ((slot-reg-map (car slot-reg-map-box))
                                                               (callee-saves-used (car callee-saves-box))
+                                                              (lbl-ht (and (pair? callee-saves-used)
+                                                                           (%lir-ra-build-lbl-ht lbl-idx)))
                                                               (rewritten
                                                                (let rloop ((k (- n 1)) (acc '()))
                                                                  (if (< k 0)
@@ -1101,7 +1103,7 @@
                                                                                (or (eq? (car inst) '%return)
                                                                                    (and (eq? (car inst) '%direct-jump)
                                                                                         (pair? (cdr inst))
-                                                                                        (not (assq (cadr inst) lbl-idx)))))
+                                                                                        (not (%lir-ra-lbl-lookup lbl-ht (cadr inst))))))
                                                                           (let ((restores (map (lambda (cs) (list '%load (car cs) '%sp (cdr cs)))
                                                                                                callee-saves-used)))
                                                                             (rloop (- k 1) (append restores (cons inst acc)))))

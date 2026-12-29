@@ -200,7 +200,7 @@
                                       (set-car! ok-box #f)
                                       (wloop cur-work)))
                                  ((memq op '(%jump %direct-jump))
-                                  (let ((hit (and (pair? (cdr inst)) (assq (cadr inst) lbl-idx))))
+                                  (let ((hit (and (pair? (cdr inst)) (%lir-ra-lbl-lookup lbl-idx (cadr inst)))))
                                     (if hit
                                         (wloop (cons (cdr hit) cur-work))
                                         (set-car! ok-box #f))))
@@ -208,14 +208,14 @@
                                   (let* ((tl (if (eq? op '%jump-if-zero)
                                                  (and (pair? (cdr inst)) (cadr inst))
                                                  (and (pair? (cdr inst)) (pair? (cddr inst)) (caddr inst))))
-                                         (hit (and tl (assq tl lbl-idx))))
+                                         (hit (and tl (%lir-ra-lbl-lookup lbl-idx tl))))
                                     (if hit
                                         (scan (+ k 1) (cons (cdr hit) cur-work))
                                         (set-car! ok-box #f))))
                                  ((eq? op '%indirect-br)
                                   (set-car! ok-box #f))
                                  ((eq? op '%switch)
-                                  (let* ((dhit (and (pair? (cddr inst)) (assq (caddr inst) lbl-idx)))
+                                  (let* ((dhit (and (pair? (cddr inst)) (%lir-ra-lbl-lookup lbl-idx (caddr inst))))
                                          (cs (lir-extract-switch-cases inst))
                                          (nw-box (cons (if dhit (cons (cdr dhit) cur-work) cur-work) '()))
                                          (all-ok? (and dhit #t)))
@@ -224,7 +224,7 @@
                                           (if (or (not ok2) (null? xs))
                                               (if ok2 (wloop (car nw-box)) (set-car! ok-box #f))
                                               (let* ((clbl (lir-extract-switch-case-label (car xs)))
-                                                     (chit (and clbl (assq clbl lbl-idx))))
+                                                     (chit (and clbl (%lir-ra-lbl-lookup lbl-idx clbl))))
                                                 (if chit
                                                     (begin
                                                       (set-car! nw-box (cons (cdr chit) (car nw-box)))

@@ -45,6 +45,73 @@
           (write-string a2)
           (write-char #\newline)))))
 
+(define (emit-pieces2 a b)
+  (let ((sink (car *emit-line-sink*)))
+    (if sink
+        (sink (string-append a b))
+        (begin
+          (write-string a)
+          (write-string b)
+          (write-char #\newline)))))
+
+(define (emit-pieces3 a b c)
+  (let ((sink (car *emit-line-sink*)))
+    (if sink
+        (sink (string-append a b c))
+        (begin
+          (write-string a)
+          (write-string b)
+          (write-string c)
+          (write-char #\newline)))))
+
+(define (emit-pieces4 a b c d)
+  (let ((sink (car *emit-line-sink*)))
+    (if sink
+        (sink (string-append a b c d))
+        (begin
+          (write-string a)
+          (write-string b)
+          (write-string c)
+          (write-string d)
+          (write-char #\newline)))))
+
+(define (emit-pieces5 a b c d e)
+  (let ((sink (car *emit-line-sink*)))
+    (if sink
+        (sink (string-append a b c d e))
+        (begin
+          (write-string a)
+          (write-string b)
+          (write-string c)
+          (write-string d)
+          (write-string e)
+          (write-char #\newline)))))
+
+(define (emit-pieces6 a b c d e f)
+  (let ((sink (car *emit-line-sink*)))
+    (if sink
+        (sink (string-append a b c d e f))
+        (begin
+          (write-string a)
+          (write-string b)
+          (write-string c)
+          (write-string d)
+          (write-string e)
+          (write-string f)
+          (write-char #\newline)))))
+
+(define (emit-pieces-list pieces)
+  (let ((sink (car *emit-line-sink*)))
+    (if sink
+        (sink (apply string-append pieces))
+        (begin
+          (let loop ((xs pieces))
+            (if (pair? xs)
+                (begin
+                  (write-string (car xs))
+                  (loop (cdr xs)))))
+          (write-char #\newline)))))
+
 (define *small-int-cache* (make-vector 1024 #f))
 (define (small-int->string n)
   (if (and (>= n 0) (< n 1024))

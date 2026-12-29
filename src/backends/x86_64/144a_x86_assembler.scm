@@ -2307,7 +2307,16 @@
                     (ext-sym-rev-box (cons '() '()))
                     (ext-sym-cnt-box (cons 0 '()))
                     (local-relocs-box (cons '() '()))
-                    (ext-relocs-box (cons '() '())))
+                    (ext-relocs-box (cons '() '()))
+                    (weak-map (if (pair? weak-list)
+                                  (let ((wm (make-symbol-map 64)))
+                                    (let wloop ((ws weak-list))
+                                      (if (pair? ws)
+                                          (begin
+                                            (symbol-map-set! wm (car ws) #t)
+                                            (wloop (cdr ws)))))
+                                    wm)
+                                  #f)))
                 (let ((reloc-res
                        (let reloc-loop ((rels relocs))
                          (if (not (pair? rels))
@@ -2351,7 +2360,7 @@
                                           (unresolved-nonweak? (and (not local-entry)
                                                                     (not ext-entry)
                                                                     (integer? eff-base)
-                                                                    (not (member sym weak-list)))))
+                                                                    (not (and weak-map (symbol-map-get weak-map sym))))))
                                      (if unresolved-nonweak?
                                          (list '%asm-unresolved-symbol sym)
                                          (let ((rec-err

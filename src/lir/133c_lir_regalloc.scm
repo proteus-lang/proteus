@@ -367,23 +367,28 @@
 (define (%lir-ra-build-lbl-ht lbl-idx)
   (if (vector? lbl-idx)
       lbl-idx
-      (let ((ht (%lir-make-filled-vector 256 '())))
-        (let loop ((xs lbl-idx))
-          (if (null? xs)
-              ht
-              (let* ((e (car xs))
-                     (k (car e)))
-                (if (symbol? k)
-                    (let ((h (modulo (symbol->hash-idx k) 256)))
-                      (vector-set! ht h (cons e (vector-ref ht h)))))
-                (loop (cdr xs))))))))
+      (let check-sz ((xs lbl-idx) (k 0))
+        (cond
+          ((null? xs) lbl-idx)
+          ((>= k 12)
+           (let ((ht (%lir-make-filled-vector 256 '())))
+             (let loop ((ys lbl-idx))
+               (if (null? ys)
+                   ht
+                   (let* ((e (car ys))
+                          (key (car e)))
+                     (if (symbol? key)
+                         (let ((h (bitwise-and (symbol->hash-idx key) 255)))
+                           (vector-set! ht h (cons e (vector-ref ht h)))))
+                     (loop (cdr ys)))))))
+          (else (check-sz (cdr xs) (+ k 1)))))))
 
 (define (%lir-ra-lbl-lookup lbl-idx lbl)
   (cond
     ((not lbl) #f)
     ((vector? lbl-idx)
      (if (symbol? lbl)
-         (assq lbl (vector-ref lbl-idx (modulo (symbol->hash-idx lbl) 256)))
+         (assq lbl (vector-ref lbl-idx (bitwise-and (symbol->hash-idx lbl) 255)))
          #f))
     (else (assq lbl lbl-idx))))
 

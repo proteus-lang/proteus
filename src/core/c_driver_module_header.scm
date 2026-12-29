@@ -2950,6 +2950,12 @@
   get-emit-line-sink
   emit-inst2
   emit-inst3
+  emit-pieces2
+  emit-pieces3
+  emit-pieces4
+  emit-pieces5
+  emit-pieces6
+  emit-pieces-list
   *small-int-cache*
   small-int->string
   *stack-opnd-cache*
