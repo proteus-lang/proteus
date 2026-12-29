@@ -1,0 +1,35 @@
+# Strict whitelist .dockerignore (NIST SP 800-190 §4.1: exclude VCS, secrets,
+# build intermediates, debug symbols, host binaries, and third-party caches).
+*
+
+!LICENSE
+!Makefile
+!SECURITY.md
+!bootstrap.sh
+
+!mk/
+!mk/**
+
+!src/
+!src/**
+
+!lib/
+!lib/**
+
+!scripts/
+!scripts/**
+
+!examples/
+!examples/**
+
+!bin/
+!bin/proteus-boot
+
+# Re-exclude any transient or sensitive artifacts inside allowed directories
+**/*.debug
+**/*.env
+**/.env*
+**/*.pem
+**/*.key
+**/__pycache__/
+**/*.pyc

@@ -1,0 +1,169 @@
+name: Container Hardening & NIST SP 800-190 Audit
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'Makefile'
+      - 'scripts/verify_docker_hardening.sh'
+      - 'scripts/gen_lib_registry*.scm'
+      - 'scripts/gen_interp_sbi.scm'
+      - '.github/workflows/container.yml'
+      - 'mk/build.mk'
+      - 'mk/sources.mk'
+      - 'src/driver/**'
+      - 'lib/core/posix.scm'
+      - 'bin/proteus-boot'
+      - 'SECURITY.md'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'Makefile'
+      - 'scripts/verify_docker_hardening.sh'
+      - 'scripts/gen_lib_registry*.scm'
+      - 'scripts/gen_interp_sbi.scm'
+      - '.github/workflows/container.yml'
+      - 'mk/build.mk'
+      - 'mk/sources.mk'
+      - 'src/driver/**'
+      - 'lib/core/posix.scm'
+      - 'bin/proteus-boot'
+      - 'SECURITY.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  container-security-gates:
+    name: Scratch Containers (runtime / vm), Hardening & Trivy Audit
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_DEFAULT_HASH: sha256
+
+      - name: Hadolint Dockerfile Static Security Audit
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+
+      - name: Trivy Dockerfile Misconfiguration Audit
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'config'
+          scan-ref: 'Dockerfile'
+          format: 'table'
+          exit-code: '1'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build Minimal Bytecode VM Scratch Image (vm)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          target: vm
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          sbom: false
+          tags: proteus:ci-vm
+          build-args: |
+            VCS_REF=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build Full Runtime Scratch Image (runtime)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          target: runtime
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          sbom: false
+          tags: proteus:ci-runtime
+          build-args: |
+            VCS_REF=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify BuildKit SBOM & SLSA Provenance OCI Export (runtime)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          target: runtime
+          platforms: linux/amd64
+          push: false
+          sbom: true
+          provenance: mode=max
+          outputs: type=oci,dest=/tmp/oci-runtime.tar
+          build-args: |
+            VCS_REF=${{ github.sha }}
+          cache-from: type=gha
+
+      - name: Assert OCI Export Contains SBOM & Provenance Attestations
+        run: |
+          test -s /tmp/oci-runtime.tar
+          python3 - <<'PY'
+          import json, tarfile
+          with tarfile.open("/tmp/oci-runtime.tar", "r") as tf:
+              index = json.load(tf.extractfile("index.json"))
+              anns = []
+              for m in index.get("manifests", []):
+                  digest = m["digest"].split(":", 1)[1]
+                  sub = json.load(tf.extractfile(f"blobs/sha256/{digest}"))
+                  for sm in sub.get("manifests", []):
+                      anns.append(sm.get("annotations", {}))
+              has_att = any(a.get("vnd.docker.reference.type") == "attestation-manifest" for a in anns)
+              assert has_att, f"Missing attestation-manifest in OCI index: {anns}"
+          print("[PASS] BuildKit OCI export includes SBOM/provenance attestation manifest.")
+          PY
+          rm -f /tmp/oci-runtime.tar
+
+      - name: Run NIST SP 800-190 Container Hardening & E2E Smoke Suite
+        run: |
+          chmod +x scripts/verify_docker_hardening.sh
+          bash scripts/verify_docker_hardening.sh \
+            --runtime-image proteus:ci-runtime \
+            --vm-image proteus:ci-vm \
+            --max-runtime-mb 65 \
+            --max-vm-mb 18
+
+      - name: Trivy Image Vulnerability Scan (runtime)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'proteus:ci-runtime'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: false
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Trivy Image Vulnerability Scan (vm)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'proteus:ci-vm'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: false
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'

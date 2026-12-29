@@ -102,7 +102,53 @@ Proteus currently includes a pre-built bootstrap seed (`bin/proteus-boot`, SHA-2
 
 ---
 
-## 5. Repository Layout
+## 5. Try Instantly with Standalone `docker` (`FROM scratch`, NIST SP 800-190)
+
+Because Proteus produces Zero-libc statically linked ELF64 binaries, both container targets in [Dockerfile](Dockerfile) run directly on **`FROM scratch`** with zero OS packages, zero libc, zero shell (`/bin/sh`), and non-root numeric `USER 65532:65532` (no `compose.yaml` required):
+
+- **`runtime` (default)**: `proteus`, `proteus-cng`, `proteus-modular`, `lib/`, prebuilt stdlib `.o`, and `examples/` (Scheme evaluation, Direct Cogen, Zero-libc ELF64 AOT build, Self-SAST).
+- **`vm` (strict W^X)**: `proteus-vm` + `lib/` only (pure bytecode VM with zero `PROT_EXEC` JIT memory).
+
+```bash
+# Build images (linux/amd64; optional --build-arg PROTEUS_BOOTSTRAP_FROM_GOSH=1 for zero-trust Gauche rebuild)
+docker build -t proteus:runtime .
+docker build --target vm -t proteus:vm .
+
+# Evaluate Scheme / stdin under strict NIST SP 800-190 sandbox flags
+docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --network=none --pids-limit=64 --memory=256m \
+  proteus:runtime -p -e '(+ 20 22)'
+
+printf '(import (scheme base) (srfi 1)) (fold + 0 (list 1 2 3 4))\n' | \
+  docker run --rm -i --read-only --cap-drop=ALL --security-opt=no-new-privileges:true \
+    --network=none --pids-limit=64 --memory=256m \
+    proteus:vm -p
+
+# Run flagship examples/dsl/mini_rules/ at Now stage (expected exit=2 ALERT)
+docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --network=none --pids-limit=64 --memory=256m \
+  proteus:runtime run /usr/local/share/proteus/examples/dsl/mini_rules/rules_interp.scm \
+    --grammar /usr/local/share/proteus/examples/dsl/mini_rules/rules.peg \
+    --input /usr/local/share/proteus/examples/dsl/mini_rules/sample.rules \
+    -- 503 250 443 1; echo "Now exit=$?"
+
+# Emit a standalone Zero-libc ELF64 binary into a mounted scratch directory
+mkdir -p out && chmod 0777 out
+docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --network=none --pids-limit=64 --memory=256m \
+  --tmpfs /tmp:rw,nosuid,nodev,size=64m -v "$PWD/out:/work:rw" \
+  proteus:runtime build --target=elf -e '(display "hello from scratch ELF\n")' -o /work/hello
+./out/hello
+
+# Run full container hardening & E2E audit suite (also enforced in CI via .github/workflows/container.yml)
+bash scripts/verify_docker_hardening.sh --runtime-image proteus:runtime --vm-image proteus:vm
+```
+
+See [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), [scripts/verify_docker_hardening.sh](scripts/verify_docker_hardening.sh), and [.github/workflows/container.yml](.github/workflows/container.yml) for details.
+
+---
+
+## 6. Repository Layout
 
 ```text
 proteus/
@@ -111,13 +157,15 @@ proteus/
 ├── examples/          ; Flagship DSL tutorial (dsl/mini_rules/) & TCP/HTTP Dual Execution servers (tcp/, http/)
 ├── tests/             ; Domain-structured test suites (workbench/, axiom/, c99/, r7rs/, srfi/, lir/, backend/, ...) & runners/
 ├── benchmarks/        ; VERIFIED_MANIFEST.md, BASELINE.md, baselines/latest.json & benchmark harnesses
-├── scripts/           ; verify_public_claims.py, verify_pages_site.py, lint_sexpr.scm & codegen helpers
+├── scripts/           ; verify_public_claims.py, verify_pages_site.py, verify_docker_hardening.sh, lint_sexpr.scm & helpers
 ├── tools/             ; Standalone developer utilities (macro loader, differential tester)
 ├── mk/                ; Modular Makefile definitions included by root Makefile
 ├── docs/              ; Specifications, guide_dsl_workbench.md, DSN-33-25, MNG-01, and issue ledger
 ├── site/              ; Static GitHub Pages landing site (deployed via .github/workflows/pages.yml)
 ├── bin/               ; Compiled CLI binaries & bootstrap seed (bin/proteus-boot)
 ├── build/             ; Generated build artifacts & unified compiler (build/compiler.scm)
+├── Dockerfile         ; NIST SP 800-190 multi-stage FROM scratch container build (runtime / vm)
+├── .dockerignore      ; Strict whitelist build context filter
 ├── bootstrap.sh       ; 3-stage self-hosting bootstrap & fixed-point verification script
 ├── LICENSE            ; MIT License
 ├── CONTRIBUTING.md    ; Contributor workflow & quality gates

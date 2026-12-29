@@ -127,6 +127,10 @@ ifneq ($(FULL_BOOTSTRAP),1)
     VERIFY_MODULE_HEADERS_CMD = ./build/verify_module_headers
     VERIFY_R7RS_TRACEABILITY_DEP = build/verify_r7rs_traceability
     VERIFY_R7RS_TRACEABILITY_CMD = ./build/verify_r7rs_traceability
+    GEN_LIB_REGISTRY_DEP = build/gen_lib_registry
+    GEN_LIB_REGISTRY_CMD = ./build/gen_lib_registry
+    GEN_INTERP_SBI_DEP = build/gen_interp_sbi
+    GEN_INTERP_SBI_CMD = ./build/gen_interp_sbi
 else
     LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
     LINT_SEXPR_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
@@ -134,6 +138,10 @@ else
     VERIFY_MODULE_HEADERS_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_module_headers_core.scm scripts/verify_module_headers.scm
     VERIFY_R7RS_TRACEABILITY_DEP = scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
     VERIFY_R7RS_TRACEABILITY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
+    GEN_LIB_REGISTRY_DEP = scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+    GEN_LIB_REGISTRY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+    GEN_INTERP_SBI_DEP = scripts/gen_interp_sbi.scm
+    GEN_INTERP_SBI_CMD = $(RUN_PROTEUS_SCRIPT) scripts/gen_interp_sbi.scm
 endif
 else
     LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
@@ -142,6 +150,10 @@ else
     VERIFY_MODULE_HEADERS_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_module_headers_core.scm scripts/verify_module_headers.scm
     VERIFY_R7RS_TRACEABILITY_DEP = scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
     VERIFY_R7RS_TRACEABILITY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
+    GEN_LIB_REGISTRY_DEP = scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+    GEN_LIB_REGISTRY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+    GEN_INTERP_SBI_DEP = scripts/gen_interp_sbi.scm
+    GEN_INTERP_SBI_CMD = $(RUN_PROTEUS_SCRIPT) scripts/gen_interp_sbi.scm
 endif
 
 all: test

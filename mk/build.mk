@@ -663,21 +663,21 @@ build/gen_proteus_large_keep.scm: build/proteus_lib_profile.mode src/driver/prot
 		cp src/driver/proteus_large_keep_template.scm $@; \
 	fi
 
-build/gen_proteus_net_registry.scm: $(PROTEUS_NET_SLDS) $(PROTEUS_NET_LIBS) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+build/gen_proteus_net_registry.scm: $(PROTEUS_NET_SLDS) $(PROTEUS_NET_LIBS) $(GEN_LIB_REGISTRY_DEP)
 	@mkdir -p build
-	$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=registry --output $@ $(PROTEUS_NET_SLDS)
+	$(GEN_LIB_REGISTRY_CMD) --mode=registry --output $@ $(PROTEUS_NET_SLDS)
 
-build/gen_proteus_net_keep.scm: $(PROTEUS_NET_SLDS) $(PROTEUS_NET_LIBS) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm build/proteus_static_embed.mode
+build/gen_proteus_net_keep.scm: $(PROTEUS_NET_SLDS) $(PROTEUS_NET_LIBS) $(GEN_LIB_REGISTRY_DEP) build/proteus_static_embed.mode
 	@mkdir -p build
-	$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=keep-fn --fn-name proteus-net-static-keep-list --flag-name '*proteus-net-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output $@ $(PROTEUS_NET_SLDS)
+	$(GEN_LIB_REGISTRY_CMD) --mode=keep-fn --fn-name proteus-net-static-keep-list --flag-name '*proteus-net-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output $@ $(PROTEUS_NET_SLDS)
 
-build/gen_proteus_workbench_registry.scm: $(PROTEUS_WORKBENCH_SLDS) $(PROTEUS_WORKBENCH_LIBS) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+build/gen_proteus_workbench_registry.scm: $(PROTEUS_WORKBENCH_SLDS) $(PROTEUS_WORKBENCH_LIBS) $(GEN_LIB_REGISTRY_DEP)
 	@mkdir -p build
-	$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=registry --output $@ $(PROTEUS_WORKBENCH_SLDS)
+	$(GEN_LIB_REGISTRY_CMD) --mode=registry --output $@ $(PROTEUS_WORKBENCH_SLDS)
 
-build/gen_proteus_workbench_keep.scm: $(PROTEUS_WORKBENCH_SLDS) $(PROTEUS_WORKBENCH_LIBS) scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm build/proteus_static_embed.mode
+build/gen_proteus_workbench_keep.scm: $(PROTEUS_WORKBENCH_SLDS) $(PROTEUS_WORKBENCH_LIBS) $(GEN_LIB_REGISTRY_DEP) build/proteus_static_embed.mode
 	@mkdir -p build
-	$(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm --mode=keep-fn --fn-name proteus-workbench-static-keep-list --flag-name '*proteus-workbench-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output $@ $(PROTEUS_WORKBENCH_SLDS)
+	$(GEN_LIB_REGISTRY_CMD) --mode=keep-fn --fn-name proteus-workbench-static-keep-list --flag-name '*proteus-workbench-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output $@ $(PROTEUS_WORKBENCH_SLDS)
 
 # --- Modular GC-Enabled Interpreter Build & Library Profiles (Issue #1184) ---
 #   PROTEUS_LIB_PROFILE = minimal  : R7RS-small core + eval/gc/kernel_abi only
@@ -694,54 +694,21 @@ INTERP_JIT_DRIVER_SRCS = src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm
                          src/driver/compile_and_go.scm src/driver/ucng_cache.scm \
                          src/driver/guide.scm src/driver/jit.scm
 
-# Run scripts with built binary if available, falling back cleanly during bootstrap
-GEN_INTERP_SBI_CMD = if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-                         ./bin/proteus-vm scripts/gen_interp_sbi.scm; \
-                     elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-                         ./bin/proteus scripts/gen_interp_sbi.scm; \
-                     else \
-                         $(RUN_SCHEME) scripts/gen_interp_sbi.scm; \
-                     fi
-
-build/meta/interp_stdlib_env.sbi: $(INTERP_STD_CORE_LIBS) scripts/gen_interp_sbi.scm
+build/meta/interp_stdlib_env.sbi: $(INTERP_STD_CORE_LIBS) $(GEN_INTERP_SBI_DEP)
 	@mkdir -p build/meta
-	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(INTERP_STD_CORE_LIBS); \
-	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(INTERP_STD_CORE_LIBS); \
-	else \
-		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_STD_CORE_LIBS); \
-	fi
+	$(GEN_INTERP_SBI_CMD) --output $@ $(INTERP_STD_CORE_LIBS)
 
-build/meta/interp_large_env.sbi: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm scripts/gen_interp_sbi.scm
+build/meta/interp_large_env.sbi: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm $(GEN_INTERP_SBI_DEP)
 	@mkdir -p build/meta
-	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm; \
-	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm; \
-	else \
-		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm; \
-	fi
+	$(GEN_INTERP_SBI_CMD) --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm
 
-build/meta/interp_net_wb_env.sbi: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm scripts/gen_interp_sbi.scm
+build/meta/interp_net_wb_env.sbi: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm $(GEN_INTERP_SBI_DEP)
 	@mkdir -p build/meta
-	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm; \
-	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm; \
-	else \
-		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm; \
-	fi
+	$(GEN_INTERP_SBI_CMD) --output $@ $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm
 
-build/meta/interp_vm_env.sbi: $(INTERP_VM_BASE_SRCS) scripts/gen_interp_sbi.scm
+build/meta/interp_vm_env.sbi: $(INTERP_VM_BASE_SRCS) $(GEN_INTERP_SBI_DEP)
 	@mkdir -p build/meta
-	@if [ -x bin/proteus-vm ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus-vm scripts/gen_interp_sbi.scm --output $@ $(INTERP_VM_BASE_SRCS); \
-	elif [ -x bin/proteus ] && [ "$(HOST_NATIVE_X86_64)" = "1" ]; then \
-		./bin/proteus scripts/gen_interp_sbi.scm --output $@ $(INTERP_VM_BASE_SRCS); \
-	else \
-		$(RUN_SCHEME) scripts/gen_interp_sbi.scm --output $@ $(INTERP_VM_BASE_SRCS); \
-	fi
+	$(GEN_INTERP_SBI_CMD) --output $@ $(INTERP_VM_BASE_SRCS)
 
 build/meta/interp_jit_env.sbi: build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
 	@mkdir -p build/meta
@@ -997,6 +964,39 @@ build/lint_sexpr.o: build/lint_sexpr.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/lint_sexpr: build/lint_sexpr.o build/proteus_kernel_stdlib_gc.o
+	$(LD) $(LDFLAGS) $^ -o $@
+
+# --- Standalone AOT Build Helper Binaries (Zero-Gauche Clean Build, Issue #1399) ---
+build/gen_lib_registry_input.scm: lib/core/stdlib_macros.scm scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+	@mkdir -p build
+	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat $^ >> $@
+
+build/gen_lib_registry.s: build/gen_lib_registry_input.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling AOT Library Registry Generator (build/gen_lib_registry) ==="
+	$(call COMPILE_SCM_TO_S,build/gen_lib_registry_input.scm,$@)
+
+build/gen_lib_registry.o: build/gen_lib_registry.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
+build/gen_lib_registry: build/gen_lib_registry.o build/proteus_kernel_stdlib_gc.o
+	$(LD) $(LDFLAGS) $^ -o $@
+
+build/gen_interp_sbi_input.scm: lib/core/stdlib_macros.scm scripts/gen_interp_sbi.scm
+	@mkdir -p build
+	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat $^ >> $@
+
+build/gen_interp_sbi.s: build/gen_interp_sbi_input.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling AOT Interpreter SBI Generator (build/gen_interp_sbi) ==="
+	$(call COMPILE_SCM_TO_S,build/gen_interp_sbi_input.scm,$@)
+
+build/gen_interp_sbi.o: build/gen_interp_sbi.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
+build/gen_interp_sbi: build/gen_interp_sbi.o build/proteus_kernel_stdlib_gc.o
 	$(LD) $(LDFLAGS) $^ -o $@
 
 # --- Standalone AOT Static Module Header Export Checker Binary: build/verify_module_headers (Issue #1310) ---
