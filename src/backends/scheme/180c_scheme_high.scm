@@ -707,20 +707,23 @@
 
 (define (%sh-single-block-simple? blocks)
   (and (= (length blocks) 1)
-       (let ((lbl (caar blocks)))
-         (let loop ((is (cdar blocks)) (has-ret? #f))
-           (if (null? is)
-               has-ret?
-               (let ((inst (car is)))
-                 (if (not (pair? inst))
-                     (loop (cdr is) has-ret?)
-                     (let ((op (car inst)))
-                       (cond
-                         ((memq op '(__scm_cbranch %jump-cond %jump-if %jump-if-false %jump-if-zero %switch)) #f)
-                         ((memq op '(%jump %direct-jump)) (not (eq? (cadr inst) lbl)))
-                         ((eq? op '%return) #t)
-                         (else (loop (cdr is)
-                                     (or has-ret? (memq op '(%mov %direct-call %c-call %call-foreign %add %raw-add %sub %raw-sub %imul %raw-mul %load %load-typed))))))))))))))
+       (let ((lbl (caar blocks))
+             (dce? (backend-dce-output?)))
+         (if (and dce? (null? (cdar blocks)))
+             #t
+             (let loop ((is (cdar blocks)) (has-ret? dce?))
+               (if (null? is)
+                   has-ret?
+                   (let ((inst (car is)))
+                     (if (not (pair? inst))
+                         (loop (cdr is) has-ret?)
+                         (let ((op (car inst)))
+                           (cond
+                             ((memq op '(__scm_cbranch %jump-cond %jump-if %jump-if-false %jump-if-zero %switch)) #f)
+                             ((memq op '(%jump %direct-jump)) (not (eq? (cadr inst) lbl)))
+                             ((eq? op '%return) #t)
+                             (else (loop (cdr is)
+                                         (or has-ret? (memq op '(%mov %direct-call %c-call %call-foreign %add %raw-add %sub %raw-sub %imul %raw-mul %load %load-typed)))))))))))))))
 
 (define (%sh-emit-single-block-body insts params fn-syms fn-params-map)
   (let loop ((is insts) (binds '()) (avail params))
