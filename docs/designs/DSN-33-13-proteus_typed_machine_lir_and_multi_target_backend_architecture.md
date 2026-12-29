@@ -109,7 +109,7 @@ flowchart LR
 
 1. **フロントエンド（`DSN-33-11`）**: ソースコードの字句・構文・意味解析（Span、Binding ID、CTFE、C99 プリプロセッサ/型検査）を担い、Scheme は `Managed Dialect` へ、C99 は `Core Machine LIR` へ降格する。
 2. **バックエンド（`DSN-33-13`: 本書）**: 降格後の `Managed Dialect` / `Core Machine LIR` を受け取り、SSA 構築・レジスタ割り当て・SysV ABI 整合・ELF バイナリ生成または Portable C 出力を行う（LIR 参照 VM `<lir-vm>` による意味論検証は `DSN-33-42` が担当）。
-3. **実 C コードベース実証（`DSN-33-44` / `DSN-33-47` / `DSN-33-49`）**: `DSN-33-11` と `DSN-33-13` の両基盤を組み合わせ、Lua 5.x + `musl libc`（`DSN-33-44`）、Gauche 0.9.15 + Boehm GC + `-fPIC` 共有ライブラリ（`DSN-33-47`）、および CPython 3.12.12（`DSN-33-49`・[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）を段階的にビルド・検証する。
+3. **実 C コードベース実証（`DSN-33-44` / `DSN-33-47` / `DSN-33-49`）**: `DSN-33-11` と `DSN-33-13` の両基盤を組み合わせ、Lua 5.x + `musl libc`（`DSN-33-44`）、Gauche 0.9.15 + Boehm GC + `-fPIC` 共有ライブラリ（`DSN-33-47`）、および CPython 3.12.12（`DSN-33-49`・[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）を段階的にビルド・検証する。
 
 ### 1.3 LLVM ミドルエンド・バックエンド対比マトリクス
 
@@ -311,7 +311,7 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
   - `R_X86_64_PC32`: PC（RIP）相対 32bit 参照（`.rodata`/`.data`/`.bss` へのデータアクセス）。
   - `R_X86_64_PLT32`: 外部関数シンボルおよび動的ライブラリ呼び出し解決。
   - `R_X86_64_GOTPCREL` (9) / `R_X86_64_REX_GOTPCRELX` (42): `-fPIC` / `-shared` 共有ライブラリ向け GOT 相対アドレッシングおよびクロスセクション `.rodata` 相対ジャンプテーブル（0 `TEXTREL`、[[Issue #1244]](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) 完了）。
-- **計画中の C11 TLS セクション・再配置（[[Issue #1260]](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
+- **計画中の C11 TLS セクション・再配置（[[Issue #1260]](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
   - `.tdata` / `.tbss`（`SHF_TLS`）、`STT_TLS` シンボル。
   - `R_X86_64_TPOFF32`: Local-Exec モデル（`%fs:sym@TPOFF`）。
   - `R_X86_64_GOTTPOFF`: `-fPIC` Initial-Exec モデル（`sym@GOTTPOFF(%rip)`）。
@@ -327,19 +327,19 @@ Pass 144a（統合アセンブラ）および Pass 144（ELF リンカ）にお�
 
 ### 5.4 C11 / CPython 向けバックエンド拡張（-fPIC・ELF TLS・_Alignas・Computed Goto・Atomic RMW）
 
-`DSN-33-11` の C99 → C11 段階的フロントエンド拡張および [[DSN-33-49]](../case_studies/CS-03-cpython_312_c11_compilation.md) と連携し、CPython 3.12.12（[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）をコンパイル・実行するためのバックエンド拡張要件を以下の 6 柱として整理する。
+`DSN-33-11` の C99 → C11 段階的フロントエンド拡張および [[DSN-33-49]](../case_studies/CS-03-cpython_312_c11_compilation.md) と連携し、CPython 3.12.12（[Issue #1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）をコンパイル・実行するためのバックエンド拡張要件を以下の 6 柱として整理する。
 
 1. **PIC / 共有ライブラリ（`-fPIC` / `-shared`, [Issue #1244](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) 完了）**:
    - `*x86-fpic*` / `*x86-no-pie*` 分離、`@GOTPCREL` / `@PLT`、`R_X86_64_REX_GOTPCRELX` (42) / `R_X86_64_GOTPCREL` (9)、クロスセクション `.rodata` 相対ジャンプテーブル、0 `TEXTREL` を実装済み。
-   - Gauche の `libgauche-0.98.so` および `ext/*.so` で実証済みであり、CPython の `libpython` / 動的拡張 `.so`（[Issue #1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md), [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）の直接の基盤となる。
+   - Gauche の `libgauche-0.98.so` および `ext/*.so` で実証済みであり、CPython の `libpython` / 動的拡張 `.so`（[Issue #1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md), [#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）の直接の基盤となる。
 2. **`_Atomic` 暗黙ロード・ストア・RMW ＆ GNU ビルトイン命令選択（[Issue #1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)）**:
    - `_Atomic` 変数への暗黙 load/store/RMW を既存の x86-64 アトミック実命令（`lock cmpxchg`, `lock xadd`, `xchg`, `mfence`）へ接続する。
    - `__builtin_{clz,ctz,popcount,bswap}` の x86-64 命令選択を追加し、`__builtin_{add,sub,mul}_overflow` を §2.3 の既存 LIR オーバーフロー命令（`%add-overflow`, `%sub-overflow`, `%mul-overflow`）へ直結させる。
 3. **`_Alignas` / 過大アライメント対応（[Issue #1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）**:
    - スタック `%alloca`（`src/backends/x86_64/140c_x86_layout.scm`）および ELF `.data` / `.bss` / `.rodata`（`src/backends/x86_64/144_backend_x86_elf.scm`）における任意の 2 冪アライメントを保証する。
-4. **ELF Thread-Local Storage（TLS: `_Thread_local` / `__thread`, [Issue #1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
+4. **ELF Thread-Local Storage（TLS: `_Thread_local` / `__thread`, [Issue #1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
    - `.tdata` / `.tbss`（`SHF_TLS`）および `STT_TLS` シンボルを Pass 144a/144 に追加し、Local-Exec（`%fs:sym@TPOFF`, `R_X86_64_TPOFF32`）と `-fPIC` Initial-Exec（`sym@GOTTPOFF(%rip)`, `R_X86_64_GOTTPOFF`）をサポートする。
-5. **Computed Goto（`&&label` / `goto *expr`, [Issue #1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
+5. **Computed Goto（`&&label` / `goto *expr`, [Issue #1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**:
    - LIR に `%blockaddr` / `%indirect-br` を導入し、Pass 132 Braun SSA および Pass 133 Peephole での CFG エッジ保全を徹底する。
    - x86-64 バックエンドでは `lea [rip + .Llabel]` および `jmp *reg` へ展開し、CPython `--with-computed-gotos`（`Python/ceval.c`）の高速ディスパッチを可能にする。
 6. **Scheme コード生成不変性ガード**:
@@ -555,7 +555,7 @@ LIR 命令セットを直接解釈実行する純粋 Scheme 製 LIR 参照仮想
 ### 6.2 Pass 160 Portable C バックエンドのセマンティクス同期 ＆ 差分ファジング (Issue #831)
 
 - **セマンティクス完全同期**: Typed Machine LIR の全命令（符号なし演算、ビット幅切り詰め、オーバーフロー検知、構造体ポインタ演算）を `src/backends/c/160_backend_c.scm` に厳密実装し、x86-64 ネイティブコードと意味論を一致させる（C の未定義動作である符号付きオーバーフロー等は `uint64_t` キャスト等で回避する）。
-- **C99/C11 互換出力と新命令同期**: Pass 160 は `--target=c` / `--target=c-lib` / `--target=wasm-via-c` 向けの依存ゼロ Portable C99/C11 互換出力を維持しつつ、C11 由来 LIR 命令（オーバーフロー・アトミック・アライメント・TLS・間接分岐、[Issue #1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)・[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）に対して C11 標準構文または安全なポータブル展開を同期し、3 者差分検証での意味論一致を保証する。
+- **C99/C11 互換出力と新命令同期**: Pass 160 は `--target=c` / `--target=c-lib` / `--target=wasm-via-c` 向けの依存ゼロ Portable C99/C11 互換出力を維持しつつ、C11 由来 LIR 命令（オーバーフロー・アトミック・アライメント・TLS・間接分岐、[Issue #1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)・[#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）に対して C11 標準構文または安全なポータブル展開を同期し、3 者差分検証での意味論一致を保証する。
 - **差分ファジングハーネス (K3)**: ランダム生成または実アプリケーション由来の型付き LIR プログラムを「Reference VM（Issue #834）」「Pass 140 x86-64 ネイティブ実行」「Pass 160 Portable C（GCC/Clang コンパイル実行）」の 3 者で実行し、終了コード・出力・最終状態をビット単位で突合する。
 
 ### 6.3 出力の決定論性検証
@@ -591,7 +591,7 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張（`_Alignas` 過大整列含む）](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §5.4 | Closed |
 | **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §5.4, §6.2 | Closed |
 | **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Closed |
-| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §5.2, §5.4, §6.2 | Open |
+| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §5.2, §5.4, §6.2 | Closed |
 | **#1269** | [Polyglot Interop Phase F0-b: LIR・バックエンドの `c99?`/`c-tu` 関数単位ディスパッチ化](../issues/closed/1000-1499/1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md) | §5.5 | Closed |
 | **#1272** | [Backend Phase B0: `make test_c` `remainder` 破損修正 ＆ LIR オペコード網羅契約ゲート](../issues/closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | §5.5, §6.2 | Closed |
 | **#1273** | [Backend Phase B1: `src/backends/common/` 共通ドライバ・並列コピー・データ／スタブ SSOT 抽出](../issues/closed/1000-1499/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | §5.5 | Closed |

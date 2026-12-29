@@ -526,6 +526,7 @@
     (c-do-while stmt expr)
     (c-for any_node1 any_node2 any_node3 stmt)
     (c-goto sym)
+    (c-computed-goto expr)
     (c-label sym stmt)
     (c-continue)
     (c-break)
@@ -556,7 +557,8 @@
     (c-va-arg expr any_node)
     (c-types-compat any_node1 any_node2)
     (c-generic expr any_node)
-    (c-compound-lit any_node inits)))
+    (c-compound-lit any_node inits)
+    (c-label-addr sym)))
 
 (define-language L_c_typed
   (extends L_c_ast)
@@ -655,6 +657,10 @@
            (and (>= (length inner) 3)
                 (%c99-verify-expr-node (cadr inner))
                 (list? (caddr inner))))
+          ((c-label-addr)
+           (if (and (>= (length inner) 2) (symbol? (cadr inner)))
+               #t
+               (%c99-report-parse-violation "c-label-addr target must be symbol" node)))
           (else
            (%c99-report-parse-violation "Unknown C99 expression tag" node))))))
 
@@ -706,6 +712,8 @@
           ((c-goto)
            (if (symbol? (cadr inner)) #t
                (%c99-report-parse-violation "c-goto target must be symbol" node)))
+          ((c-computed-goto)
+           (%c99-verify-expr-node (cadr inner)))
           ((c-label)
            (and (symbol? (cadr inner))
                 (%c99-verify-stmt-node (caddr inner))))
@@ -726,6 +734,20 @@
            (%c99-report-parse-violation "Unknown C99 statement tag" node))))))
 
 (define *c99-verify-typed-unit-hook* (cons #f '()))
+
+;; Deterministic function-scoped user label mangler shared by sema and LIR lowering
+;; so hoisted function-local static label tables (e.g. CPython opcode_targets[256])
+;; and function body %label/%blockaddr/%indirect-br resolve to identical symbols.
+(define (c99-make-user-label-sym fn-rt-sym c-lbl)
+  (let* ((fs (symbol->string fn-rt-sym))
+         (n (string-length fs))
+         (san (let loop ((i 0) (acc '()))
+                (if (>= i n)
+                    (list->string (reverse acc))
+                    (let ((ch (string-ref fs i)))
+                      (loop (+ i 1)
+                            (cons (if (or (char=? ch #\.) (char=? ch #\-)) #\_ ch) acc)))))))
+    (string->symbol (string-append ".L_c99_u_" san "__" (symbol->string c-lbl)))))
 
 (define (register-c99-typed-verifier! proc)
   (set-car! *c99-verify-typed-unit-hook* proc)

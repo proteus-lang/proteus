@@ -644,6 +644,7 @@
   *c99-setjmp-fn-names*
   *c99-longjmp-fn-names*
   *c99-builtin-weak-fn-names*
+  c99-make-user-label-sym
   c99-setjmp-fn-sym?
   c99-longjmp-fn-sym?
   c99-setjmp-or-longjmp-sym?

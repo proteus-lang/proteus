@@ -14,6 +14,18 @@
 ;; 1. Unified Register Slot Mapping: GPR (regs) / FPR (fregs) / Local vregs
 ;; -----------------------------------------------------------------------
 
+(define *scheme-blockaddr-ids* (cons '() '()))
+(define *scheme-blockaddr-next* (cons 1 '()))
+
+(define (%scheme-blockaddr-id lbl)
+  (let ((hit (assq lbl (car *scheme-blockaddr-ids*))))
+    (if hit
+        (cdr hit)
+        (let ((id (car *scheme-blockaddr-next*)))
+          (set-car! *scheme-blockaddr-next* (+ id 1))
+          (set-car! *scheme-blockaddr-ids* (cons (cons lbl id) (car *scheme-blockaddr-ids*)))
+          id))))
+
 (define (scheme-phys-reg-slot r)
   (case r
     ((%rax rax %ret %al %ret8 %eax eax) 0)
@@ -723,6 +735,8 @@
        (scheme-reg-write (cadr inst) (scheme-resolve-sym-addr (caddr inst)) vreg-map))
       ((%code-ref)
        (scheme-operand-write (cadr inst) (scheme-resolve-sym-addr (caddr inst)) vreg-map))
+      ((%blockaddr)
+       (scheme-operand-write (cadr inst) (number->string (%scheme-blockaddr-id (caddr inst))) vreg-map))
       ((%global-ref)
        (scheme-reg-write (cadr inst)
          (string-append "(car " (scheme-sanitize-ident "gb_" (caddr inst)) ")")
@@ -967,6 +981,26 @@
                                    "(vector-ref regs 0)"))
                     (tail (string-append "(if (scm-cc? flags 'je) ("
                                          (scheme-sanitize-ident "bb_" tgt) ") " fall-expr ")")))
+               (scheme-wrap-begin (reverse (cons tail stmts)))))
+            ((eq? op '%indirect-br)
+             (let* ((val (cadr inst))
+                    (lbls (if (and (pair? (cddr inst)) (list? (caddr inst))) (caddr inst) '()))
+                    (val-expr (string-append "(scm-u64 " (scheme-operand-read val vreg-map) ")"))
+                    (clauses (let iloop ((ls lbls) (acc '()))
+                               (if (null? ls)
+                                   (reverse acc)
+                                   (let* ((clbl (car ls))
+                                          (cid (%scheme-blockaddr-id clbl)))
+                                     (iloop (cdr ls)
+                                            (cons (string-append "((" (number->string cid) ") "
+                                                                 (scheme-wrap-target-call clbl '() vreg-map) ")")
+                                                  acc))))))
+                    (def-clause "(else (scm-trap! \"Invalid %indirect-br target\"))")
+                    (tail (let join ((cs (append clauses (list def-clause)))
+                                     (acc (string-append "(case " val-expr)))
+                            (if (null? cs)
+                                (string-append acc ")")
+                                (join (cdr cs) (string-append acc " " (car cs)))))))
                (scheme-wrap-begin (reverse (cons tail stmts)))))
             ((eq? op '%switch)
              (let* ((val (cadr inst))

@@ -1508,6 +1508,17 @@
                       (%c99ds-ret-span env ctx pos p2
                                        (list 'c-unop (if (char=? c #\+) 'uplus 'neg) (parse-ctx-res-val ctx)))
                       #f)))))
+            ((and (char=? c #\&) c1 (char=? c1 #\&))
+             ;; GNU C Computed Goto label address: &&identifier (Issue #1260)
+             (let* ((p1 (%c-scan-ws-end txt len (+ pos 2)))
+                    (id-end (%c-scan-ident-end txt len p1)))
+               (if (not id-end)
+                   #f
+                   (let* ((sym (string->symbol (substring txt p1 id-end)))
+                          (end-p (%c-scan-ws-end txt len id-end)))
+                     (if (memq sym *c99-keyword-symbols*)
+                         #f
+                         (%c99ds-ret-span env ctx pos end-p (list 'c-label-addr sym)))))))
             ((and (char=? c #\&) (not (and c1 (char=? c1 #\&))))
              (let* ((p1 (%c-scan-ws-end txt len (+ pos 1)))
                     (p2 (c99ds-override-cast-expr ctx env p1)))
@@ -2362,6 +2373,8 @@
        (%c99ds-ret
         ctx next-pos
         (cond
+          ((and (pair? res) (string? (car res)) (string=? (car res) "&&"))
+           (ast-with-span (list 'c-label-addr (list-ref res 2)) sp))
           ((and (pair? res) (string? (car res))
                 (or (string=? (car res) "++") (string=? (car res) "--")))
            (ast-with-span (list 'c-unop (if (string=? (car res) "++") 'pre++ 'pre--) (list-ref res 2)) sp))
@@ -2476,7 +2489,11 @@
        (%c99ds-ret-span
         env ctx pos next-pos
         (cond
-          ((string=? kw "goto") (list 'c-goto (list-ref res 3)))
+          ((string=? kw "goto")
+           (let ((arg (list-ref res 3)))
+             (if (and (string? arg) (string=? arg "*"))
+                 (list 'c-computed-goto (list-ref res 5))
+                 (list 'c-goto arg))))
           ((string=? kw "continue") '(c-continue))
           ((string=? kw "break") '(c-break))
           ((string=? kw "return") (list 'c-return (list-ref res 3)))

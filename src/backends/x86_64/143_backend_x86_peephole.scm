@@ -126,6 +126,11 @@
                         (symbol-map-set! jt-map (asm-label->str (car ts)) #t)
                         (tloop (cdr ts)))))
                 (jloop (cdr jts)))))
+        (let aloop ((als (car *x86-addr-taken-labels*)))
+          (if (pair? als)
+              (begin
+                (symbol-map-set! jt-map (asm-label->str (car als)) #t)
+                (aloop (cdr als)))))
         (let loop ((xs insts) (seen-entry? #f) (acc '()) (changed? #f))
           (if (null? xs)
               (if changed? (reverse acc) insts)

@@ -12,6 +12,18 @@
 ;;; 1. Fixed Global / Local / Helper Index Constants
 ;;; -----------------------------------------------------------------------
 
+(define *wasm-blockaddr-ids* (cons '() '()))
+(define *wasm-blockaddr-next* (cons 1 '()))
+
+(define (%wasm-blockaddr-id lbl)
+  (let ((hit (assq lbl (car *wasm-blockaddr-ids*))))
+    (if hit
+        (cdr hit)
+        (let ((id (car *wasm-blockaddr-next*)))
+          (set-car! *wasm-blockaddr-next* (+ id 1))
+          (set-car! *wasm-blockaddr-ids* (cons (cons lbl id) (car *wasm-blockaddr-ids*)))
+          id))))
+
 (define *wasm-g-ret*          0)
 (define *wasm-g-arg0*         1)
 (define *wasm-g-arg1*         2)
@@ -844,6 +856,28 @@
          (%wasm-emit-branch-to-target! buf else-lbl else-args ctx dispatch-depth (+ extra-depth 1))
          (%wasm-buf-u8! buf #x0B)))
 
+      ((%indirect-br)
+       (let* ((val (cadr inst))
+              (lbls (if (and (pair? (cddr inst)) (list? (caddr inst))) (caddr inst) '())))
+         (%wasm-emit-read-opnd! buf val)
+         (%wasm-emit-lset! buf *wasm-loc-t0*)
+         (let iloop ((ls lbls) (ed extra-depth) (depth-opened 0))
+           (if (null? ls)
+               (begin
+                 (%wasm-buf-u8! buf #x00) ;; unreachable (Fail-Closed invalid target)
+                 (let end-loop ((i 0))
+                   (if (< i depth-opened)
+                       (begin (%wasm-buf-u8! buf #x0B) (end-loop (+ i 1))))))
+               (let* ((c-lbl (car ls))
+                      (c-id (%wasm-blockaddr-id c-lbl)))
+                 (%wasm-emit-lget! buf *wasm-loc-t0*)
+                 (%wasm-emit-i64-const! buf c-id)
+                 (%wasm-buf-u8! buf #x51)
+                 (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+                 (%wasm-emit-branch-to-target! buf c-lbl '() ctx dispatch-depth (+ ed 1))
+                 (%wasm-buf-u8! buf #x05)
+                 (iloop (cdr ls) (+ ed 1) (+ depth-opened 1)))))))
+
       ((%switch)
        (let* ((val (cadr inst))
               (def-lbl (caddr inst))
@@ -1468,6 +1502,13 @@
               (reg (caddr inst)))
          (%wasm-emit-read-opnd! buf reg)
          (%wasm-emit-gset-sym! buf ctx gname)))
+
+      ((%blockaddr)
+       (let* ((dst (cadr inst))
+              (lbl (caddr inst)))
+         (%wasm-emit-dst-begin! buf dst)
+         (%wasm-emit-i64-const! buf (%wasm-blockaddr-id lbl))
+         (%wasm-emit-dst-end! buf dst)))
 
       ((%global-addr %c-tls-addr)
        (let* ((dst (cadr inst))

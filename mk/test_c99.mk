@@ -299,10 +299,25 @@ test_c99_tls_le: bin/proteus-cc build/compiler_passes.scm src/vm/lir_interpreter
 	@chmod +x tests/c99/test_c99_tls_le.sh
 	@bash tests/c99/test_c99_tls_le.sh
 
+test_c99_tls_pic: bin/proteus-cc tests/c99/test_c99_tls_pic.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_c99_tls_pic.sh
+	@bash tests/c99/test_c99_tls_pic.sh
+
+test_c99_computed_goto: bin/proteus-cc tests/c99/test_c99_computed_goto.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_c99_computed_goto.sh
+	@bash tests/c99/test_c99_computed_goto.sh
+
 test_cpython_p3: bin/proteus-cc tests/c99/test_cpython_p3_build.sh
 	@mkdir -p build
 	@chmod +x tests/c99/test_cpython_p3_build.sh
 	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_cpython_p3_build.sh
+
+test_cpython_p4: bin/proteus-cc tests/c99/test_cpython_p4_ext_and_bench.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_cpython_p4_ext_and_bench.sh
+	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_cpython_p4_ext_and_bench.sh
 
 test_c99_large_tu_budget: bin/proteus-cc tests/c99/test_c99_large_tu_budget.sh
 	@mkdir -p build

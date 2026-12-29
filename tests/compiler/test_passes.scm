@@ -580,41 +580,41 @@
   (display "--- Group: Pass 7c (AArch64 Backend) ---")
   (newline)
 
-  ;; 1. Register formatting
-  (assert-equal "arm reg rax" "x0" (arm-reg->str '%ret))
+  ;; 1. Register formatting (Issue #1275: %ret -> x6, %arg0..%arg5 -> x0..x5)
+  (assert-equal "arm reg rax" "x6" (arm-reg->str '%ret))
   (assert-equal "arm reg rsi" "x1" (arm-reg->str '%arg1))
   (assert-equal "arm reg rdx" "x2" (arm-reg->str '%arg2))
   (assert-equal "arm reg rcx" "x3" (arm-reg->str '%arg3))
   (assert-equal "arm reg r10" "x10" (arm-reg->str '%tmp0))
   (assert-equal "arm reg r12" "x19" (arm-reg->str '%hp))
   (assert-equal "arm reg rsp" "sp" (arm-reg->str '%sp))
-  (assert-equal "arm reg al" "w0" (arm-reg->str '%ret8))
+  (assert-equal "arm reg al" "w6" (arm-reg->str '%ret8))
 
   ;; 2. 32-bit register formatting
-  (assert-equal "arm w reg rax" "w0" (arm-w-reg->str '%ret))
+  (assert-equal "arm w reg rax" "w6" (arm-w-reg->str '%ret))
   (assert-equal "arm w reg rsi" "w1" (arm-w-reg->str '%arg1))
   (assert-equal "arm w reg rdx" "w2" (arm-w-reg->str '%arg2))
   (assert-equal "arm w reg rcx" "w3" (arm-w-reg->str '%arg3))
   (assert-equal "arm w reg r10" "w10" (arm-w-reg->str '%tmp0))
   (assert-equal "arm w reg r12" "w19" (arm-w-reg->str '%hp))
 
-  ;; 3. Memory operand formatting
-  (assert-equal "arm mem op rsp -8" "[sp, #-8]" (arm-mem-op->str '%sp -8))
-  (assert-equal "arm mem op rax 7" "[x0, #7]" (arm-mem-op->str '%ret 7))
-  (assert-equal "arm mem op rdx rax" "[x2, x0]" (arm-mem-op->str '%arg2 '%ret))
+  ;; 3. Memory operand formatting (L_asm_aarch64 structured IR -> GAS)
+  (assert-equal "arm mem op rsp -8" "[sp, #-8]" (%arm-opnd-str (arm-mem-opnd->ir '%sp -8)))
+  (assert-equal "arm mem op rax 7" "[x6, #7]" (%arm-opnd-str (arm-mem-opnd->ir '%ret 7)))
+  (assert-equal "arm mem op rdx rax" "[x2, x6]" (%arm-opnd-str (arm-mem-opnd->ir '%arg2 '%ret)))
 
   ;; 4. Operand formatting
-  (assert-equal "arm operand int" "#42" (arm-operand->str 42))
-  (assert-equal "arm operand stack" "[sp, #-8]" (arm-operand->str '(%stack -8)))
-  (assert-equal "arm operand mem" "[x19, #16]" (arm-operand->str '(%mem %hp 16)))
+  (assert-equal "arm operand int" "#42" (%arm-opnd-str 42))
+  (assert-equal "arm operand stack" "[sp, #-8]" (%arm-opnd-str '(%stack -8)))
+  (assert-equal "arm operand mem" "[x19, #16]" (%arm-opnd-str (arm-mem-opnd->ir '%hp 16)))
 
   ;; 5. Condition code mapping
-  (assert-equal "arm cc sete" "eq" (arm-condition-code "sete"))
-  (assert-equal "arm cc setl" "lt" (arm-condition-code "setl"))
-  (assert-equal "arm cc setle" "le" (arm-condition-code "setle"))
-  (assert-equal "arm cc setg" "gt" (arm-condition-code "setg"))
-  (assert-equal "arm cc setge" "ge" (arm-condition-code "setge"))
-  (assert-equal "arm cc setne" "ne" (arm-condition-code "setne"))
+  (assert-equal "arm cc sete" 'eq (arm-condition-code "sete"))
+  (assert-equal "arm cc setl" 'lt (arm-condition-code "setl"))
+  (assert-equal "arm cc setle" 'le (arm-condition-code "setle"))
+  (assert-equal "arm cc setg" 'gt (arm-condition-code "setg"))
+  (assert-equal "arm cc setge" 'ge (arm-condition-code "setge"))
+  (assert-equal "arm cc setne" 'ne (arm-condition-code "setne"))
 
   ;; 6. End-to-end pipeline to LIR verification for AArch64 backend
   (let* ((core-ast (desugar-all '(let ((x 10)) (+ x 32))))

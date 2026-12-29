@@ -154,7 +154,7 @@
   (and (pair? inst)
        (let ((op (car inst)))
          (cond
-           ((and (memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr %c-tls-addr
+           ((and (memq op '(%mov %load %load-byte-zx %code-ref %blockaddr %str-ref %global-ref %global-addr %c-tls-addr
                              %alloc-stack %box-fixnum %unbox-fixnum %sitofp %uitofp %fptosi %fptoui
                              %bitcast-f64-to-i64 %bitcast-i64-to-f64
                              %setb %setbe %seta %setae %set-boolean))
@@ -212,6 +212,8 @@
                                     (if hit
                                         (scan (+ k 1) (cons (cdr hit) cur-work))
                                         (set-car! ok-box #f))))
+                                 ((eq? op '%indirect-br)
+                                  (set-car! ok-box #f))
                                  ((eq? op '%switch)
                                   (let* ((dhit (and (pair? (cddr inst)) (assq (caddr inst) lbl-idx)))
                                          (cs (lir-extract-switch-cases inst))

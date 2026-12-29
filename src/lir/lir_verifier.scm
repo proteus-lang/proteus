@@ -463,6 +463,18 @@
              (else
               (lir-report-error "Invalid %switch arity" inst))))
 
+          ((%indirect-br)
+           (if (and (= (length inst) 3)
+                    (lir-valid-operand? (cadr inst))
+                    (list? (caddr inst)))
+               (let iloop ((ls (caddr inst)))
+                 (if (null? ls)
+                     #t
+                     (if (symbol? (car ls))
+                         (iloop (cdr ls))
+                         (lir-report-error "%indirect-br target list must contain label symbols" (car ls)))))
+               (lir-report-error "%indirect-br format must be (%indirect-br <target> (<lbl> ...))" inst)))
+
           ((%return)
            (if (or (= (length inst) 1)
                    (and (= (length inst) 2) (lir-valid-operand? (cadr inst))))
@@ -613,6 +625,13 @@
                     (symbol? (caddr inst)))
                #t
                (lir-report-error "%c-tls-addr format must be (%c-tls-addr <reg> <var-sym>)" inst)))
+
+          ((%blockaddr)
+           (if (and (= (length inst) 3)
+                    (lir-valid-register? (cadr inst))
+                    (symbol? (caddr inst)))
+               #t
+               (lir-report-error "%blockaddr format must be (%blockaddr <reg> <lbl>)" inst)))
 
           ((%global-set!)
            (if (and (= (length inst) 3)
@@ -2858,7 +2877,7 @@
                       %managed-alloc %managed-alloc-stack
                       %box-fixnum %unbox-fixnum %box-flonum %unbox-flonum
                       %managed-box %managed-unbox %phi %copy
-                      %set-boolean %setb %setbe %seta %setae %code-ref %str-ref
+                      %set-boolean %setb %setbe %seta %setae %code-ref %blockaddr %str-ref
                       %global-ref %global-addr %c-tls-addr %sitofp %uitofp %fptosi %fptoui
                       %bitcast-f64-to-i64 %bitcast-i64-to-f64))
            (ppc-operand-vreg (cadr inst)))
@@ -3422,12 +3441,12 @@
         (cond
           ((memq op '(%label %block %loc %nop %store %store-typed %store-byte
                       %cmp %raw-cmp %test %jump %jmp %direct-jump %jump-cond
-                      %jump-if-zero %jump-if-false %jump-if %br %switch %return %ret %cqo))
+                      %jump-if-zero %jump-if-false %jump-if %br %switch %indirect-br %return %ret %cqo))
            '())
           ((ppc-call-or-gc-inst? inst)
            '(%ret %arg0 %arg1 %arg2 %arg3 %arg4 %arg5 %tmp0 %tmp1))
           ((and (memq op '(%mov %fmov %add %sub %imul %bit-and %bit-or %bit-xor
-                          %shl %shr %sar %load %load-byte-zx %global-ref %global-addr %c-tls-addr))
+                          %shl %shr %sar %load %load-byte-zx %global-ref %global-addr %c-tls-addr %blockaddr))
                 (pair? (cdr inst)))
            (let ((r (ppc-normalize-phys-reg (cadr inst))))
              (if r (list r) '())))
@@ -3441,7 +3460,7 @@
       '()
       (let* ((op (car inst))
              (args (cond
-                     ((memq op '(%mov %fmov %load %load-byte-zx %global-ref %global-addr %c-tls-addr))
+                     ((memq op '(%mov %fmov %load %load-byte-zx %global-ref %global-addr %c-tls-addr %blockaddr))
                       (if (>= (length inst) 3) (cddr inst) '()))
                      ((memq op '(%sext %zext %trunc %load-typed))
                       (if (>= (length inst) 4) (cdddr inst) '()))

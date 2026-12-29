@@ -215,6 +215,7 @@
     (%direct-jump lbl)
     (%switch opnd lbl (opnd ...) (sc ...))
     (%switch opnd lbl (sc ...))
+    (%indirect-br opnd (lbl ...))
     (%return)
     (%return opnd)
 
@@ -252,6 +253,7 @@
     (%pop reg)
     (%code-ref reg lbl)
     (%code-ref reg str)
+    (%blockaddr reg lbl)
     (%str-ref reg lbl)
     (%str-ref reg str)
     (%global-ref reg var)

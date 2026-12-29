@@ -710,6 +710,18 @@
                (emit "    reg_tmp0 = 0;")
                (emit (string-append "    " (c-backend-fn-label lbl) "(); return;"))))))
 
+      ((%indirect-br)
+       ;; ISO C99 -pedantic compliant dispatch over positive label IDs (Issue #1260)
+       (let ((val (cadr inst))
+             (lbls (if (and (pair? (cddr inst)) (list? (caddr inst))) (caddr inst) '())))
+         (emit (string-append "    switch ((uint64_t)(" (c-operand->str val) ")) {"))
+         (for-each
+          (lambda (clbl)
+            (emit (string-append "    case " (number->string (c-blockaddr-id clbl)) "ULL: goto " (c-sanitize-label clbl) ";")))
+          lbls)
+         (emit "    default: abort();")
+         (emit "    }")))
+
       ((%switch)
        ;; (%switch val def-lbl [def-args] cases)
        (let* ((val (cadr inst))
@@ -1412,6 +1424,11 @@
              (var (caddr inst)))
          (let ((g-lbl (mangle-gvar-label var)))
            (emit (string-append "    " (c-reg->str reg) " = " g-lbl ";")))))
+
+      ((%blockaddr)
+       (let ((dst (cadr inst))
+             (lbl (caddr inst)))
+         (emit (string-append "    " (c-reg->str dst) " = " (number->string (c-blockaddr-id lbl)) "ULL;"))))
 
       ((%global-addr %c-tls-addr)
        (let* ((reg (cadr inst))

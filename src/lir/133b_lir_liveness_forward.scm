@@ -114,7 +114,7 @@
       %fmov %fadd %fsub %fmul %fdiv %fneg %fpext %fptrunc
       %fcmp %fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge
       %sitofp %uitofp %fptosi %fptoui %bitcast-f64-to-i64 %bitcast-i64-to-f64
-      %global-addr %c-tls-addr %global-ref %global-set! %code-ref %str-ref %not %push %pop
+      %global-addr %c-tls-addr %global-ref %global-set! %code-ref %blockaddr %str-ref %not %push %pop
       %add-overflow %sub-overflow %mul-overflow
       %box-fixnum %unbox-fixnum %box-flonum %unbox-flonum)
      #t)
@@ -343,7 +343,7 @@
                              (equal? (caddr inst) reg)
                              (not (equal? (cadddr inst) reg)))
                         #t)
-                       ((and (memq op '(%code-ref %str-ref %global-addr %c-tls-addr))
+                       ((and (memq op '(%code-ref %blockaddr %str-ref %global-addr %c-tls-addr))
                              (equal? (cadr inst) reg))
                         #t)
                        ;; Consumers that only read low 8/16/32 bits of reg
@@ -813,7 +813,9 @@
                         (and (< i n)
                              (let* ((inst (vector-ref ivec i))
                                     (op (car inst)))
-                               (or (and (not (memq op '(%label %jump %direct-jump %jump-cond
+                               (or (eq? op '%indirect-br)
+                                   (eq? op '%blockaddr)
+                                   (and (not (memq op '(%label %jump %direct-jump %jump-cond
                                                         %jump-if-zero %jump-if-false %jump-if
                                                         %switch %loc)))
                                         (lir-prune-tree-has-lbl? (cdr inst) lbl-ht))
@@ -1172,11 +1174,11 @@
       (let ((op (car inst)))
         (cond
           ((or (eq? op '%loc) (lir-label-inst? inst)
-               (memq op '(%jump %direct-jump %jump-cond %jump-if-false %jump-if-zero %jump-if %switch
+               (memq op '(%jump %direct-jump %jump-cond %jump-if-false %jump-if-zero %jump-if %switch %indirect-br
                           %store %store-byte %store-typed %cmp %raw-cmp %fcmp %return %ret %raise
                           %direct-call %c-call %call-foreign %call-indirect %call-closure %tail-call-closure)))
            #f)
-          ((memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-addr %c-tls-addr %global-ref
+          ((memq op '(%mov %load %load-byte-zx %code-ref %blockaddr %str-ref %global-addr %c-tls-addr %global-ref
                       %add %raw-add %sub %raw-sub %imul %raw-mul %neg %inc
                       %bit-and %bit-or %bit-xor %shl %shr %sar
                       %setb %setbe %seta %setae %set-boolean
@@ -1232,6 +1234,9 @@
                                 (if chit
                                     (sl (cdr cs) (cons (cons i (cdr chit)) a) #t)
                                     (sl (cdr cs) a #f)))))))))
+                  ((eq? op '%indirect-br)
+                   ;; Fail-Closed bailout for single-def forwarding on computed-goto CFG
+                   (loop (+ i 1) acc #f))
                   (else
                    (loop (+ i 1) acc #t)))))))))
 

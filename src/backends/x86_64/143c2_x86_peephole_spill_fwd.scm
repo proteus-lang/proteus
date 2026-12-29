@@ -306,7 +306,7 @@
                                     changed?))))))
                       (else
                        (let* ((is-term? (and (pair? i0)
-                                             (or (eq? (car i0) 'ret)
+                                             (or (memq (car i0) '(ret jmp-ind jmp-jt))
                                                  (and (eq? (car i0) '%raw-asm) (string? (cadr i0))
                                                       (or (string=? (cadr i0) "    ret")
                                                           (string-starts-with? (cadr i0) "    jmp "))))))
@@ -557,6 +557,9 @@
                   (cw2 (and (symbol? (caddr inst)) (x86-cs-reg-canon-and-width (caddr inst))))
                   (a1 (if cw1 (list (car cw1)) '())))
              (if cw2 (x86-cs-add-uniq (car cw2) a1) a1)))
+          ((and (memq op '(mov-sized movzx-sized movsx)) (= (length inst) 4))
+           (let ((cw (and (symbol? (caddr inst)) (x86-cs-reg-canon-and-width (caddr inst)))))
+             (if cw (list (car cw)) '())))
           ((>= (length inst) 2)
            (let ((cw (and (symbol? (cadr inst)) (x86-cs-reg-canon-and-width (cadr inst)))))
              (if cw (list (car cw)) '())))

@@ -1752,32 +1752,47 @@
       insts
       (map (lambda (inst)
              (if (and (pair? inst)
-                      (eq? (car inst) '%global-addr)
+                      (memq (car inst) '(%global-addr %c-tls-addr))
                       (pair? (cdr inst))
                       (pair? (cddr inst)))
                  (let ((hit (assq (caddr inst) data-map)))
                    (if hit
-                       (list '%global-addr (cadr inst) (cdr hit))
+                       (list (car inst) (cadr inst) (cdr hit))
                        inst))
                  inst))
            insts)))
 
-(define (c99-rewrite-data-relocs data-entries str-map data-map fn-map)
-  (if (and (null? str-map) (null? data-map) (null? fn-map))
+(define (c99-collect-fns-local-label-map fns tu-idx)
+  (if (= tu-idx 0)
+      '()
+      (let loop ((fs fns) (acc '()))
+        (if (null? fs)
+            acc
+            (let* ((fn (car fs))
+                   (bc (assq 'body (cddr fn)))
+                   (body (if bc (cdr bc) '()))
+                   (m (c99-collect-local-label-map body tu-idx)))
+              (loop (cdr fs) (append m acc)))))))
+
+(define (c99-rewrite-data-relocs data-entries str-map data-map fn-map lbl-map)
+  (if (and (null? str-map) (null? data-map) (null? fn-map) (null? lbl-map))
       data-entries
       (map (lambda (de)
-             (if (eq? (car de) 'bytes)
+             (if (memq (car de) '(bytes tdata))
                  (let ((new-chunks
                         (map (lambda (ch)
                                (if (and (pair? ch) (eq? (car ch) 'reloc))
                                    (let* ((tgt (cadr ch))
-                                          (hit (or (assq tgt str-map) (assq tgt data-map) (assq tgt fn-map))))
+                                          (hit (or (assq tgt str-map)
+                                                   (assq tgt data-map)
+                                                   (assq tgt fn-map)
+                                                   (assq tgt lbl-map))))
                                      (if hit
                                          (list 'reloc (cdr hit) (caddr ch))
                                          ch))
                                    ch))
                              (cdddr de))))
-                   (cons 'bytes (cons (cadr de) (cons (caddr de) new-chunks))))
+                   (cons (car de) (cons (cadr de) (cons (caddr de) new-chunks))))
                  de))
            data-entries)))
 
@@ -1959,7 +1974,8 @@
                (p-wd (%c99-merge-meta-list (assq 'weak-data (cdr p))))
                (p-al (map (lambda (al) (%c99-rewrite-alias-entry al fn-map data-map))
                           (%c99-merge-meta-list (assq 'aliases (cdr p)))))
-               (p-data (c99-rewrite-data-relocs p-data-renamed str-map data-map fn-map))
+               (lbl-map (c99-collect-fns-local-label-map p-fns-renamed tu-idx))
+               (p-data (c99-rewrite-data-relocs p-data-renamed str-map data-map fn-map lbl-map))
                (p-fns (map (lambda (fn)
                              (c99-rewrite-fn-body
                               fn

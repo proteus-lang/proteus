@@ -943,6 +943,11 @@
              (list (list 'mov 'x10 (list '%imm 0))
                    (list 'b lbl)))))
 
+      ((%indirect-br)
+       (let ((tgt (cadr inst)))
+         (append (arm-load-opnd-insts 'x16 tgt)
+                 (list (list '%raw-asm "    br x16")))))
+
       ((%switch)
        (let* ((val (cadr inst))
               (def-lbl (caddr inst))
@@ -1751,6 +1756,12 @@
                           (mangle-gvar-label var)))))
          (list (list 'adrp dst g-lbl)
                (list 'add-lo12 dst dst g-lbl))))
+
+      ((%blockaddr)
+       (let* ((dst (arm-reg->sym (cadr inst)))
+              (lbl (arm-lbl->sym (caddr inst))))
+         (list (list 'adrp dst lbl)
+               (list 'add-lo12 dst dst lbl))))
 
       ((%c-tls-addr)
        (let* ((dst (arm-reg->sym (cadr inst)))

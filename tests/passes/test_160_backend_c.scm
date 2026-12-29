@@ -52,7 +52,7 @@
                 '("    reg_ret = ((uint64_t)reg_ret) << ((uint64_t)reg_arg3 & 63);"
                   "    reg_ret = ((uint64_t)reg_ret) >> ((uint64_t)reg_arg3 & 63);"
                   "    reg_tmp2 = ((uint64_t)reg_ret) >> ((uint64_t)reg_arg3 & 63);"
-                  "    reg_ret = (uint64_t)(((int64_t)reg_ret) >> ((uint64_t)reg_arg3 & 63));")
+                  "    reg_ret = proteus_sar_u64((uint64_t)(reg_ret), (unsigned int)(((uint64_t)reg_arg3 & 63)));")
                 (reverse captured)))
 
 ;; 8. Issue #957: Shared arithmetic slow-path stub definition & call site name parity

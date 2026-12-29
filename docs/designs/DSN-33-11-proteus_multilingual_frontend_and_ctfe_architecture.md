@@ -222,7 +222,7 @@ CPython 3.12 等の C11 コードベースに対応するため、`src/frontends
 | **P1** | [#1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | 動的 `__STDC_VERSION__=201112L`・`__STDC_NO_THREADS__=1`・`__has_*`・`_Static_assert`・`_Alignas`/`<stdalign.h>`・`_Noreturn`/`<stdnoreturn.h>`・`_Generic`・同一型 `typedef`・`u8`/`u`/`U` リテラル | Open (New) |
 | **P2** | [#1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン（`clz`/`ctz`/`popcount`/`bswap`/`unreachable`/`constant_p`/`types_compatible_p`/`*_overflow`）・`_Atomic` 暗黙 load/store/RMW 降下・ドライバ互換フラグ | Open (New) |
 | **P3** | [#1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | CPython 3.12 コア `libpython` ＆ `python` 実行ファイルビルド（`--without-computed-gotos`）・基本回帰実証 | Open (New) |
-| **P4** | [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`・ELF TLS（`_Thread_local` / `__thread`）・Computed Goto（`&&label` / `goto *`）フロントエンド/LIR 配線と性能実証 | Open (New) |
+| **P4** | [#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`・ELF TLS（`_Thread_local` / `__thread`）・Computed Goto（`&&label` / `goto *`）フロントエンド/LIR 配線と性能実証 | Closed |
 
 ---
 
@@ -250,7 +250,7 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 | **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §4.4 | Closed |
 | **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW・ドライバ互換拡張](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §4.4 | Closed |
 | **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §4.4 | Closed |
-| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §4.4 | Open |
+| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §4.4 | Closed |
 | **#1262–#1264** | CPython 3.13–3.15 対応（[3.13](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) / [3.14](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) / [3.15](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md)） | §4.4 | Open |
 | **#1310** | [モジュールヘッダ二重管理解消 ＆ クロスモジュール export 静的整合性ゲート](../issues/closed/1000-1499/1310-static-module-header-export-checker-and-ssot-unification.md) | §3.2 | Closed |
 | **#1315** | [C99 `sema` 後 Self-SAST 構造体メンバ配列・`memcpy`・ループ境界監査](../issues/closed/1000-1499/1315-c99-sema-sast-struct-array-memcpy-and-loop-bound-audit.md) | §4.4 | Closed |

@@ -334,6 +334,7 @@ iteration_stmt:
     | 'for' !ident_cont ws '(' ws (declaration | expr? ';' ws) expr? ';' ws expr? ')' ws stmt
 
 jump_stmt:
+    | 'goto' !ident_cont ws '*' ws expr ';' ws
     | 'goto' !ident_cont ws identifier ws ';' ws
     | 'continue' !ident_cont ws ';' ws
     | 'break' !ident_cont ws ';' ws
@@ -404,6 +405,7 @@ cast_expr:
     | unary_expr
 
 unary_expr:
+    | '&&' ws identifier ws
     | ('++' | '--') ws unary_expr
     | unary_operator ws cast_expr
     | 'sizeof' !ident_cont ws '(' ws type_name ')' ws !'{'

@@ -141,6 +141,7 @@
                     (data-syms (map cadr data-entries)))
                (set-car! *c-backend-data-syms* data-syms)
                (set-car! *c-backend-fn-syms* fn-syms)
+               (c-reset-blockaddr-ids! prog)
                (set-car! *c-backend-ext-code-refs*
                          (c99-collect-ext-code-refs prog fn-syms data-syms prog-strs))
                (let ((emit-body!
@@ -239,14 +240,17 @@
                                              (byte-pos (list-ref rel 1))
                                              (target (list-ref rel 2))
                                              (off (list-ref rel 3))
-                                             (t-expr (cond
-                                                       ((assq target prog-strs) (c-sanitize-label target))
-                                                       ((memq target (car *c-backend-data-syms*)) (c-data-label target))
-                                                       ((memq target (car *c-backend-fn-syms*)) (c-backend-fn-label target))
-                                                       ((memq target (car *c-backend-ext-code-refs*))
-                                                        (string-append "proteus_c99_ext_thunk_" (c-sanitize-label target)))
-                                                       (else (c-sanitize-label target)))))
-                                        (emit (string-append "    { uint64_t _rel = (uint64_t)(uintptr_t)" t-expr " + (" (number->string off) "LL); memcpy(&" (c-data-label lbl) "[" (number->string byte-pos) "], &_rel, 8); }"))))
+                                             (ba-hit (assq target (car *c-backend-blockaddr-ids*))))
+                                        (if ba-hit
+                                            (emit (string-append "    { uint64_t _rel = " (number->string (cdr ba-hit)) "ULL + (uint64_t)(" (number->string off) "LL); memcpy(&" (c-data-label lbl) "[" (number->string byte-pos) "], &_rel, 8); }"))
+                                            (let ((t-expr (cond
+                                                            ((assq target prog-strs) (c-sanitize-label target))
+                                                            ((memq target (car *c-backend-data-syms*)) (c-data-label target))
+                                                            ((memq target (car *c-backend-fn-syms*)) (c-backend-fn-label target))
+                                                            ((memq target (car *c-backend-ext-code-refs*))
+                                                             (string-append "proteus_c99_ext_thunk_" (c-sanitize-label target)))
+                                                            (else (c-sanitize-label target)))))
+                                              (emit (string-append "    { uint64_t _rel = (uint64_t)(uintptr_t)" t-expr " + (" (number->string off) "LL); memcpy(&" (c-data-label lbl) "[" (number->string byte-pos) "], &_rel, 8); }"))))))
                                     (reverse (car data-relocs-box)))
                           (scan-c-blocks! main-body)
                           (for-each (lambda (inst)

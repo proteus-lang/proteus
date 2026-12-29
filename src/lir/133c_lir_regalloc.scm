@@ -417,6 +417,11 @@
                                                    (let ((cl (lir-extract-switch-case-label (car xs))))
                                                      (sl (cdr xs) (if cl (cons cl acc) acc)))))))
                                  ctgts))
+                              ((eq? op '%indirect-br)
+                               (if (and (pair? (cdr inst)) (pair? (cddr inst)) (list? (caddr inst))
+                                        (<= (length (caddr inst)) 32))
+                                   (caddr inst)
+                                   '()))
                               (else '()))))
                   (for-each
                    (lambda (tgt)
@@ -512,6 +517,8 @@
                                           (and ch
                                                (%lir-slot-kill-target ivec lbl-idx (cdr ch) k lo-bound kill-lim slot-hi sb safe-typed-slots depth steps-box visited-box)
                                                (cloop (cdr cs)))))))))
+                          ((eq? (car inst) '%indirect-br)
+                           #f)
                           ((and (not (lir-label-inst? inst)) (lir-inst-terminates-block? inst))
                            #f)
                           (else (kloop (+ k 1))))))))))))
@@ -521,6 +528,12 @@
   (if (or (null? insts)
           (not (lir-linear-scan-enabled?))
           (lir-has-nested-blocks? insts)
+          (let chk-ind ((xs insts))
+            (and (pair? xs)
+                 (or (and (pair? (car xs)) (eq? (caar xs) '%indirect-br)
+                          (pair? (cddr (car xs))) (list? (caddr (car xs)))
+                          (> (length (caddr (car xs))) 32))
+                     (chk-ind (cdr xs)))))
           (and (not (lir-body-scheme-lir? insts)) (> (length insts) 16000)))
       insts
       (let ((local-unsafe (lir-regalloc-collect-unsafe-ivs-with-mode insts #f)))

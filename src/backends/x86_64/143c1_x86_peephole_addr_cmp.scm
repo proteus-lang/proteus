@@ -929,6 +929,11 @@
              (integer? (caddr opnd)) (>= (caddr opnd) 0))
         (caddr opnd))
        (else #f)))
+    ((and (pair? opnd) (eq? (car opnd) '%mem-typed)
+          (= (length opnd) 4)
+          (eq? (caddr opnd) 'rsp)
+          (integer? (cadddr opnd)) (>= (cadddr opnd) 0))
+     (cadddr opnd))
     (else #f)))
 
 (define (x86-parse-raw-rsp-bracket-off s)
@@ -1185,13 +1190,17 @@
                             sm1))
                       sm1)))))
          (else
-          (let* ((w-off (and (>= (length i0) 2) (x86-rsp-mem-off (cadr i0))))
+          (let* ((has-sz? (and (memq op '(mov-sized movzx-sized movsx)) (= (length i0) 4)))
+                 (dst (cond (has-sz? (caddr i0))
+                            ((>= (length i0) 2) (cadr i0))
+                            (else #f)))
+                 (w-off (and dst (x86-rsp-mem-off dst)))
                  (sm1 (if w-off
                           (x86-slot-map-drop-off sm w-off)
-                          (if (and (>= (length i0) 2) (x86-sw-tree-has-sym? (cadr i0) 'rsp))
+                          (if (and dst (x86-sw-tree-has-sym? dst 'rsp))
                               '()
                               sm)))
-                 (d64 (and (>= (length i0) 2) (x86-asm-reg-canon64 (cadr i0)))))
+                 (d64 (and dst (x86-asm-reg-canon64 dst))))
             (if d64 (x86-slot-map-drop-reg sm1 d64) sm1))))))))
 
 (define (x86-inst-writes-non-rsp-mem? inst)
@@ -1220,9 +1229,11 @@
                      (and (x86-str-contains? lhs "[")
                           (not (integer? (x86-parse-raw-rsp-bracket-off lhs))))))))))
     (else
-     (and (>= (length inst) 2)
-          (pair? (cadr inst))
-          (not (integer? (x86-rsp-mem-off (cadr inst))))))))
+     (let ((dst (cond ((and (memq (car inst) '(mov-sized movzx-sized movsx)) (= (length inst) 4)) (caddr inst))
+                      ((>= (length inst) 2) (cadr inst))
+                      (else #f))))
+       (and (pair? dst)
+            (not (integer? (x86-rsp-mem-off dst))))))))
 
 (define (x86-slot-map-drop-ge sm min-off)
   (if (not (integer? min-off))
@@ -1508,6 +1519,11 @@
                  (if (< (abs (- woff off)) 8)
                      #f
                      (scan tail (+ steps 1) (cons cur win-rev) jcc-lbls merge-lbls sm))))
+           ((and (eq? (car cur) 'mov-sized) (= (length cur) 4) (x86-rsp-mem-off (caddr cur)))
+            => (lambda (woff)
+                 (if (< (abs (- woff off)) 8)
+                     #f
+                     (scan tail (+ steps 1) (cons cur win-rev) jcc-lbls merge-lbls (x86-slot-map-drop-off sm woff)))))
            ((x86-rsp-parse-dword-store-off cur)
             => (lambda (woff)
                  (if (< (abs (- woff off)) 8)
@@ -1567,8 +1583,10 @@
                                                           (string-starts-with? (cadr cur) "    test "))))
                                             (and ri (not cmp?) (or (not ci) (< ri ci))))))
                          (tree-rsp-w? (and (not (eq? (car cur) '%raw-asm))
-                                           (>= (length cur) 2)
-                                           (x86-sw-tree-has-sym? (cadr cur) 'rsp))))
+                                           (let ((dst (cond ((and (memq (car cur) '(mov-sized movzx-sized movsx)) (= (length cur) 4)) (caddr cur))
+                                                            ((>= (length cur) 2) (cadr cur))
+                                                            (else #f))))
+                                             (and dst (x86-sw-tree-has-sym? dst 'rsp))))))
                     (if (or raw-rsp-w? tree-rsp-w?
                             (memq (car cur) '(jmp-jt jmp-ind call-ind ud2)))
                         #f

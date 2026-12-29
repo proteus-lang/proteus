@@ -2029,6 +2029,13 @@
                             (vm-register-code-addr! vm lbl 'external))))
              (vm-set-location! vm dst addr)))
 
+          ((%blockaddr)
+           (let* ((dst (cadr inst))
+                  (lbl (caddr inst))
+                  (addr (or (vm-lookup-code-addr vm lbl)
+                            (vm-register-code-addr! vm lbl 'external))))
+             (vm-set-location! vm dst addr)))
+
           ((%global-ref)
            (let* ((dst (cadr inst))
                   (var (caddr inst))
@@ -2543,6 +2550,23 @@
                            (vm-set-current-block! vm '%entry)
                            (vm-set-pc! vm 0))
                          (vm-trigger-trap! vm 'undefined-target "Jump target not found" lbl)))))))
+
+          ((%indirect-br)
+           (let ((raw-addr (vm-eval-operand vm (cadr inst)))
+                 (lbls (if (and (pair? (cddr inst)) (list? (caddr inst))) (caddr inst) '())))
+             (if (lir-poison? raw-addr)
+                 (vm-trigger-trap! vm 'poison-used "Poison reached %indirect-br target" inst)
+                 (let ((addr (lir-vm-u64 raw-addr)))
+                   (let fl ((ls lbls))
+                     (cond
+                       ((null? ls)
+                        (vm-trigger-trap! vm 'invalid-indirect-branch
+                                          "Indirect branch target is not an address-taken label of the current function"
+                                          addr))
+                       ((let ((la (vm-lookup-code-addr vm (car ls))))
+                          (and la (= (lir-vm-u64 la) addr)))
+                        (vm-dispatch-jump! vm desc (car ls) '()))
+                       (else (fl (cdr ls)))))))))
 
           ((%switch)
            ;; (%switch val def-lbl [def-args] cases)

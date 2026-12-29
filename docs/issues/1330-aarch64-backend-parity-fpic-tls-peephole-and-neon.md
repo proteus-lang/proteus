@@ -23,7 +23,7 @@ x86-64 バックエンドでは O1〜O3 最適化・ピープホール分割・C
   - [DSN-33-12 コンパイラ最適化・パス分割アーキテクチャ](../designs/DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
   - [DSN-33-13 型付き機械 LIR・マルチターゲットバックエンドアーキテクチャ](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
 - 連携 Issue:
-  - [Issue #1260 (CPython Phase P4: 動的 .so・ELF TLS・Computed Goto)](./1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
+  - [Issue #1260 (CPython Phase P4: 動的 .so・ELF TLS・Computed Goto)](./closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
   - [Issue #1300 (最適化基盤 Phase O4: ループ展開・SLP 自動ベクトル化)](./1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
   - [Issue #1301 (最適化基盤 Phase O5: グラフ彩色・DAG スケジュール・宣言的ピープホール)](./1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
 

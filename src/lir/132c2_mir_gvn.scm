@@ -126,13 +126,13 @@
                                 ep
                                 (cons new-inst acc))))
                       ;; Pure 2-operand unary/cast/global-addr with single-def vreg destination
-                      ((and (memq op '(%trunc %zext %sext %fneg %fpext %fptrunc %sitofp %uitofp %fptosi %fptoui %global-addr %c-tls-addr %code-ref %str-ref))
+                      ((and (memq op '(%trunc %zext %sext %fneg %fpext %fptrunc %sitofp %uitofp %fptosi %fptoui %global-addr %c-tls-addr %code-ref %blockaddr %str-ref))
                             (let ((rw (%mir-inst-def-and-uses inst)))
                               (and (car rw) (list-ref rw 3) (%mir-gvn-is-single-def? (car rw) def-counts))))
                        (let* ((dv (car (%mir-inst-def-and-uses inst)))
                               (dst-opnd (if (memq op '(%trunc %zext %sext %fneg %fpext %fptrunc)) (list-ref inst 2) (list-ref inst 1)))
                               (key (cond
-                                     ((memq op '(%global-addr %c-tls-addr %code-ref %str-ref))
+                                     ((memq op '(%global-addr %c-tls-addr %code-ref %blockaddr %str-ref))
                                       (list op (list-ref inst 2)))
                                      ((memq op '(%trunc %zext %sext %fneg %fpext %fptrunc))
                                       (list op (list-ref inst 1) (%mir-gvn-resolve-leader (list-ref inst 3) ld)))

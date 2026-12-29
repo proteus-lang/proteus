@@ -620,7 +620,7 @@
            (cons 0 0))
           ;; Pure-write 1st-operand instructions
           ((and (case op
-                  ((%mov %fmov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr %c-tls-addr
+                  ((%mov %fmov %load %load-byte-zx %code-ref %blockaddr %str-ref %global-ref %global-addr %c-tls-addr
                     %alloc-stack %box-fixnum %unbox-fixnum %sitofp %uitofp %fptosi %fptoui
                     %bitcast-f64-to-i64 %bitcast-i64-to-f64
                     %setb %setbe %seta %setae %set-boolean)
@@ -704,7 +704,8 @@
                   (if (and (pair? inst) (eq? (car inst) '%loc)) prev inst)))))
     (let pass-loop ((pass 0))
       (if (< pass 8)
-          (let ((changed-box (cons #f '())))
+          (let ((changed-box (cons #f '()))
+                (ind-cache-box (cons #f 0)))
             (let iloop ((i (- n 1)) (r-cur 0))
               (if (>= i 0)
                   (let* ((inst (vector-ref ivec i))
@@ -747,6 +748,24 @@
                                            (sloop (cdr cs)
                                                   (if chit (bitwise-ior acc (cdr chit)) acc))))))
                                  0))
+                            ((eq? op '%indirect-br)
+                             (let ((lbls (if (and (pair? (cdr inst)) (pair? (cddr inst)) (list? (caddr inst)))
+                                             (caddr inst)
+                                             '())))
+                               (cond
+                                 ((null? lbls) 1073741823)
+                                 ((eq? lbls (car ind-cache-box))
+                                  (cdr ind-cache-box))
+                                 (else
+                                  (let ((u (let uloop ((ls lbls) (acc 0))
+                                             (if (not (pair? ls))
+                                                 acc
+                                                 (let ((hit (assq (car ls) (car lbl-live-box))))
+                                                   (uloop (cdr ls)
+                                                          (if hit (bitwise-ior acc (cdr hit)) acc)))))))
+                                    (set-car! ind-cache-box lbls)
+                                    (set-cdr! ind-cache-box u)
+                                    u)))))
                             (else r-cur)))
                          (u (vector-ref uvec i))
                          (d (vector-ref dvec i))

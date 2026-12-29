@@ -37,7 +37,7 @@
                                (cond
                                  ((not (pair? pi)) #f)
                                  ((eq? (car pi) '%loc) (pb (- p 1)))
-                                 (else (and (memq (car pi) '(%jump %direct-jump %return %ret %raise %switch)) #t)))))))
+                                 (else (and (memq (car pi) '(%jump %direct-jump %return %ret %raise %switch %indirect-br)) #t)))))))
                      (in-edges
                       (if (not no-fall?)
                           '()
@@ -60,7 +60,7 @@
                                      ((not (pair? si)) #f)
                                      ((eq? (car si) '%loc) (scan (+ i 1) itgts))
                                      ((or (lir-label-inst? si)
-                                          (memq (car si) '(%block %switch %inline-asm))
+                                          (memq (car si) '(%block %switch %indirect-br %inline-asm))
                                           (lir-peephole-inst-returns-twice? si)
                                           (lir-dse-inst-modifies-rsp? si))
                                       #f)

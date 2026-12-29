@@ -1580,6 +1580,7 @@
   *x86-sw-id*
   *x86-switch-jt-counter*
   *x86-switch-jump-tables*
+  *x86-addr-taken-labels*
   asm-label->str
   binding-id-set-empty
   car*

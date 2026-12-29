@@ -684,12 +684,16 @@
             (or (char=? (string-ref lex 0) #\')
                 (and (memv (string-ref lex 0) '(#\L #\u #\U))
                      (char=? (string-ref lex 1) #\'))))
-       (let ((cp (%c99-sema-decode-char-lit lex))
-             (pref (%c99-sema-char-prefix lex)))
-         (cons cp (cond
-                    ((string=? pref "u") 'u16)
-                    ((string=? pref "U") 'u32)
-                    (else 'i32)))))
+       (let* ((cp (%c99-sema-decode-char-lit lex))
+              (pref (%c99-sema-char-prefix lex))
+              ;; ISO C99 §6.4.4.4p10: plain char literal converts via signed char on x86-64
+              (val (if (and (string=? pref "") (>= cp 128) (<= cp 255))
+                       (- cp 256)
+                       cp)))
+         (cons val (cond
+                     ((string=? pref "u") 'u16)
+                     ((string=? pref "U") 'u32)
+                     (else 'i32)))))
       ;; Float check
       ((let check-f ((i 0) (hex? (and (>= len 2) (char=? (string-ref lex 0) #\0)
                                       (or (char=? (string-ref lex 1) #\x)
@@ -2052,6 +2056,18 @@
                (make-c-typed (make-c-ptr-type elem-ty)
                              (list 'c-str-val (list 'aligned-bytes al full-bytes)))))))
 
+      ((c-label-addr)
+       (let ((lsym (cadr raw))
+             (cur-fn (car *c99-sema-curr-fn-rt-sym*)))
+         (if (not cur-fn)
+             (%c99-sema-error! "C99-SEMA-012"
+                               (string-append "Label address '&&" (symbol->string lsym)
+                                              "' cannot be used outside a function")
+                               (or sp node)))
+         (set-car! *c99-sema-curr-fn-addr-labels*
+                   (cons (cons lsym (or sp node)) (car *c99-sema-curr-fn-addr-labels*)))
+         (make-c-typed (make-c-ptr-type 'void) (list 'c-label-addr cur-fn lsym))))
+
       ((c-unop)
        (let* ((op (cadr raw))
               (sub (if (memq op '(addr pre++ pre-- post++ post--))
@@ -3381,6 +3397,9 @@
 (define *c99-sema-emitted-dtors* (cons '() '()))
 (define *c99-sema-static-fns* (cons '() '()))
 (define *c99-sema-enum-consts* (cons '() '()))
+(define *c99-sema-curr-fn-rt-sym* (cons #f '()))
+(define *c99-sema-curr-fn-addr-labels* (cons '() '()))
+(define *c99-sema-fn-addr-labels* (cons '() '()))
 
 (define *c99-sema-restrict-params* (cons '() '()))
 
@@ -3422,6 +3441,9 @@
   (set-car! *c99-sema-emitted-dtors* '())
   (set-car! *c99-sema-static-fns* '())
   (set-car! *c99-sema-enum-consts* '())
+  (set-car! *c99-sema-curr-fn-rt-sym* #f)
+  (set-car! *c99-sema-curr-fn-addr-labels* '())
+  (set-car! *c99-sema-fn-addr-labels* '())
   (set-car! *c99-sema-restrict-params* '()))
 
 (define (%sema-strip-int-suffix s)
@@ -4105,6 +4127,15 @@
          (sema-env-goto-refs-set! env (cons (cons lsym (or sp stmt-node)) (sema-env-goto-refs env)))
          (list 'c-goto lsym)))
 
+      ((c-computed-goto)
+       (let* ((te (c99-analyze-expr env (cadr raw)))
+              (ty (c-strip-atomic (c-typed-type te))))
+         (if (not (c-pointer-type? ty))
+             (%c99-sema-error! "C99-SEMA-012"
+                               "Computed goto target expression must have pointer type"
+                               (or sp stmt-node)))
+         (list 'c-computed-goto (c99-apply-implicit-cast te (make-c-ptr-type 'void)))))
+
       ((c-label)
        (let ((lsym (cadr raw)))
          (if (assq lsym (sema-env-defined-labels env))
@@ -4231,7 +4262,9 @@
           (prev-gotos (sema-env-goto-refs env))
           (prev-sw-stack (sema-env-switch-stack env))
           (prev-sw-depth (sema-env-switch-depth env))
-          (prev-loop-depth (sema-env-loop-depth env)))
+          (prev-loop-depth (sema-env-loop-depth env))
+          (prev-fn-rt-sym (car *c99-sema-curr-fn-rt-sym*))
+          (prev-addr-labels (car *c99-sema-curr-fn-addr-labels*)))
       (sema-env-curr-ret-set! env ret-ty)
       (sema-env-curr-fn-variadic?-set! env (c-fn-variadic? fn-type))
       (sema-env-curr-fn-last-param-set! env #f)
@@ -4240,6 +4273,8 @@
       (sema-env-switch-stack-set! env '())
       (sema-env-switch-depth-set! env 0)
       (sema-env-loop-depth-set! env 0)
+      (set-car! *c99-sema-curr-fn-rt-sym* rt-fn-sym)
+      (set-car! *c99-sema-curr-fn-addr-labels* '())
       (let ((typed-params
              (let loop ((ps param-pairs) (idx 0) (acc '()))
                (if (null? ps)
@@ -4257,7 +4292,8 @@
              (car (list-ref typed-params (- (length typed-params) 1)))))
         (let* ((typed-body (sema-analyze-stmt env body))
                (def-labels (sema-env-defined-labels env))
-               (grefs (reverse (sema-env-goto-refs env))))
+               (grefs (reverse (sema-env-goto-refs env)))
+               (arefs (reverse (car *c99-sema-curr-fn-addr-labels*))))
           (for-each
            (lambda (gr)
              (if (not (assq (car gr) def-labels))
@@ -4265,6 +4301,22 @@
                                    (string-append "Use of undeclared label '" (symbol->string (car gr)) "' in goto statement")
                                    (cdr gr))))
            grefs)
+          (let ((uniq-addr-lbls
+                 (let aloop ((xs arefs) (acc '()))
+                   (if (null? xs)
+                       (reverse acc)
+                       (let* ((ar (car xs))
+                              (lsym (car ar)))
+                         (if (not (assq lsym def-labels))
+                             (%c99-sema-error! "C99-SEMA-012"
+                                               (string-append "Use of undeclared label '" (symbol->string lsym) "' in label-address expression '&&'")
+                                               (cdr ar)))
+                         (aloop (cdr xs)
+                                (if (memq lsym acc) acc (cons lsym acc))))))))
+            (if (pair? uniq-addr-lbls)
+                (set-car! *c99-sema-fn-addr-labels*
+                          (cons (cons rt-fn-sym uniq-addr-lbls)
+                                (car *c99-sema-fn-addr-labels*)))))
           (sema-env-curr-ret-set! env prev-ret)
           (sema-env-curr-fn-variadic?-set! env prev-variadic?)
           (sema-env-curr-fn-last-param-set! env prev-last-param)
@@ -4273,6 +4325,8 @@
           (sema-env-switch-stack-set! env prev-sw-stack)
           (sema-env-switch-depth-set! env prev-sw-depth)
           (sema-env-loop-depth-set! env prev-loop-depth)
+          (set-car! *c99-sema-curr-fn-rt-sym* prev-fn-rt-sym)
+          (set-car! *c99-sema-curr-fn-addr-labels* prev-addr-labels)
           (sema-pop-scope! env)
           (let* ((flat-specs (%c-flatten-raw-specs specs))
                  (fn-sp (and (ast-has-span? fn-node) (ast-source-span fn-node)))
@@ -4393,6 +4447,9 @@
     ((and (eq? (car node) 'c-var-ref) (pair? (cdr node)) (symbol? (cadr node)))
      (let ((s (cadr node)))
        (if (memq s acc) acc (cons s acc))))
+    ((and (eq? (car node) 'c-label-addr) (pair? (cdr node)) (symbol? (cadr node)))
+     (let ((s (cadr node)))
+       (if (memq s acc) acc (cons s acc))))
     (else
      (%sema-collect-fn-refs (cdr node) (%sema-collect-fn-refs (car node) acc)))))
 
@@ -4465,6 +4522,7 @@
                 (cons 'noreturn-fns (reverse (sema-env-noreturn-fns env)))
                 (cons 'tls-vars (reverse (sema-env-tls-vars env)))
                 (cons 'static-fns (reverse (car *c99-sema-static-fns*)))
+                (cons 'fn-addr-labels (reverse (car *c99-sema-fn-addr-labels*)))
                 (cons 'enum-consts (reverse (car *c99-sema-enum-consts*)))
                 (cons 'fn-protos (reverse (sema-env-fn-table env)))
                 (cons 'use-extern-setjmp? (if (assq '__sigsetjmp (sema-env-fn-table env)) #t #f)))))

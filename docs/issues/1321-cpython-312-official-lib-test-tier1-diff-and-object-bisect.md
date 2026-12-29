@@ -30,7 +30,7 @@ Phase P3（[Issue #1259](./closed/1000-1499/1259-cpython-phase-p3-core-libpython
 - 関連資料:
   - [CS-03 CPython 3.12 (C11) コンパイル実証](../case_studies/CS-03-cpython_312_c11_compilation.md)
   - [Issue #1259 (CPython 3.12 Phase P3: コア libpython ＆ python ビルドと基本回帰)](./closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md)
-  - [Issue #1260 (CPython 3.12 Phase P4: 動的拡張 .so・ELF TLS・Computed Goto)](./1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
+  - [Issue #1260 (CPython 3.12 Phase P4: 動的拡張 .so・ELF TLS・Computed Goto)](./closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
 - 後続 Issue:
   - [Issue #1322 (CPython 3.12 公式 regrtest 検証 Tier 2: 全 406 スイート差動オラクル)](./1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)
 

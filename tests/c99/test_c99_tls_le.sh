@@ -107,13 +107,10 @@ if [ "$OUT_PCC" != "$OUT_GCC" ]; then
 fi
 echo "[PASS] 2. 4-thread pthread TLS isolation matches GCC 100%"
 
-# 3. -fPIC + _Thread_local fails closed with C99-TLS-001
-if "$PCC" -std=c11 -fPIC -c "$TMP/tls_def.c" -o "$TMP/tls_pic.o" 2>"$TMP/pic.err"; then
-  echo "[FAIL] -fPIC + _Thread_local should have failed closed"
-  exit 1
-fi
-grep -q "C99-TLS-001" "$TMP/pic.err" || { echo "[FAIL] expected C99-TLS-001, got:"; cat "$TMP/pic.err"; exit 1; }
-echo "[PASS] 3. -fPIC + _Thread_local fails closed with C99-TLS-001"
+# 3. -fPIC + _Thread_local emits Initial-Exec R_X86_64_GOTTPOFF (Issue #1260)
+"$PCC" -std=c11 -fPIC -c -isystem /usr/include/x86_64-linux-gnu -isystem /usr/include "$TMP/tls_def.c" -o "$TMP/tls_pic.o"
+readelf -rW "$TMP/tls_pic.o" | grep -q "R_X86_64_GOTTPOFF" || { echo "[FAIL] -fPIC + _Thread_local missing R_X86_64_GOTTPOFF"; readelf -rW "$TMP/tls_pic.o"; exit 1; }
+echo "[PASS] 3. -fPIC + _Thread_local emits R_X86_64_GOTTPOFF"
 
 # 4. Portable C backend + UBSan clean (single TU — standalone C backend emits scheme_entry/main)
 cat > "$TMP/tls_single.c" <<'EOF'

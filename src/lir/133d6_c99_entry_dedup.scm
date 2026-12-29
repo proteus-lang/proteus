@@ -33,7 +33,7 @@
   (and (memq op '(%loc %store %store-byte %store-typed %cmp %raw-cmp %test
                   %load %load-byte-zx %load-typed %mov %fmov
                   %trunc %zext %sext %fpext %fptrunc %fneg
-                  %code-ref %str-ref %global-ref %global-addr %c-tls-addr
+                  %code-ref %blockaddr %str-ref %global-ref %global-addr %c-tls-addr
                   %box-fixnum %unbox-fixnum %fptosi %fptoui
                   %bitcast-f64-to-i64 %bitcast-i64-to-f64
                   %add %raw-add %sub %raw-sub %imul %raw-mul
@@ -94,7 +94,7 @@
                           (let ((op (car inst)))
                             (cond
                               ((memq op '(%label %block %jump %direct-jump %jump-cond %jump-if-false %jump-if-zero
-                                          %jump-if %switch %return %ret %raise))
+                                          %jump-if %switch %indirect-br %return %ret %raise))
                                (p1 (cdr xs) #f))
                               ((and (eq? op '%store) (>= (length inst) 4)
                                     (eq? (cadr inst) '%sp) (integer? (caddr inst)))

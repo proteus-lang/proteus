@@ -2009,6 +2009,10 @@
                              (%cpp-raise-error "C99-CPP-002" dir-sp
                                                (string-append "#error " msg))))
 
+                          ((eq? dir-sym 'warning)
+                           ;; GNU C / C23 #warning directive: emit diagnostic warning and continue
+                           (loop next-lines cond-stack pending out))
+
                           ((eq? dir-sym 'pragma)
                            (if (and (pair? dir-args) (%cpp-ident-token? (car dir-args))
                                     (eq? (c-token-value (car dir-args)) 'once))

@@ -177,7 +177,7 @@
           '(%lir-function inline_asm_fn
             (params ())
             (frame-size 16)
-            (body (%inline-asm "nop" "" () () ())
+            (body (%inline-asm "mov rax, rsp" "" () () ())
                   (%direct-call ext1 24)
                   (%return))))
          (tail-fn

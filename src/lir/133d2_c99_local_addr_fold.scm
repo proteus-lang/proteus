@@ -37,7 +37,7 @@
   (let ((op (car inst)))
     (cond
       ((memq op '(%label %jump %direct-jump %jump-cond %jump-if-false %jump-if-zero
-                  %jump-if %switch %return %ret %raise
+                  %jump-if %switch %indirect-br %return %ret %raise
                   %direct-call %c-call %call-foreign %call-indirect
                   %inline-asm %raw-asm %push %pop %memory-fence %capture-cc
                   %c-atomic-load %c-atomic-store %c-atomic-xchg
@@ -58,7 +58,7 @@
 
 (define (lir-fsa-is-barrier-or-term? op)
   (and (memq op '(%label %block %jump %direct-jump %jump-cond %jump-if-false %jump-if-zero
-                  %jump-if %switch %return %ret %raise
+                  %jump-if %switch %indirect-br %return %ret %raise
                   %direct-call %c-call %call-foreign %call-indirect
                   %inline-asm %raw-asm))
        #t))

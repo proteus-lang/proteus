@@ -18,6 +18,9 @@
 (define *c99-lower-noreturn-fns* (cons '() '()))
 (define *c99-lower-use-extern-setjmp?* (cons #f '()))
 (define *c99-lower-tls-vars* (cons '() '()))
+(define *c99-lower-fn-addr-labels* (cons '() '()))
+(define *c99-lower-curr-fn-sym* (cons #f '()))
+(define *c99-lower-curr-fn-mangled-addr-labels* (cons '() '()))
 (define *c99-fn-frame-objects* (cons '() '()))
 (define *c99-fn-frame-obj-id* (cons 0 '()))
 
@@ -103,7 +106,7 @@
               (or (eq? (c99-find-root-lvalue-var (caddr in)) var)
                   (%c99-proof-node-writes-or-addrs-var? (caddr in) var))
               (%c99-proof-node-writes-or-addrs-var? (caddr in) var)))
-         ((c-label c-goto c-setjmp)
+         ((c-label c-goto c-computed-goto c-setjmp)
           #t)
          (else
           (let loop ((xs in))
@@ -447,7 +450,10 @@
   (let ((slot (assq c-lbl (lower-ctx-user-labels ctx))))
     (if slot
         (cdr slot)
-        (let ((lbl (%c99-lower-new-label ctx (string-append "u_" (symbol->string c-lbl)))))
+        (let* ((cur-fn (car *c99-lower-curr-fn-sym*))
+               (lbl (if cur-fn
+                        (c99-make-user-label-sym cur-fn c-lbl)
+                        (%c99-lower-new-label ctx (string-append "u_" (symbol->string c-lbl))))))
           (lower-ctx-user-labels-set! ctx (cons (cons c-lbl lbl) (lower-ctx-user-labels ctx)))
           lbl))))
 
@@ -2298,6 +2304,9 @@
              (%c99-lower-emit-var-addr! ctx ent '%ret))))
       ((c-fn-ref)
        (%c99-lower-emit! ctx (list '%code-ref '%ret (%c99-lower-resolve-runtime-fn! ctx (cadr inner)))))
+
+      ((c-label-addr)
+       (%c99-lower-emit! ctx (list '%blockaddr '%ret (c99-make-user-label-sym (cadr inner) (caddr inner)))))
       ((c-unop)
        ;; deref: evaluate pointer expr directly
        (%c99-lower-expr! ctx (caddr inner))
@@ -3237,6 +3246,9 @@
 
       ((c-fn-ref)
        (%c99-lower-emit! ctx (list '%code-ref '%ret (%c99-lower-resolve-runtime-fn! ctx (cadr inner)))))
+
+      ((c-label-addr)
+       (%c99-lower-emit! ctx (list '%blockaddr '%ret (c99-make-user-label-sym (cadr inner) (caddr inner)))))
 
       ((c-var-ref)
        (if (c-array-type? ty)
@@ -4986,6 +4998,10 @@
       ((c-goto)
        (%c99-lower-emit! ctx (list '%direct-jump (%c99-lower-user-label ctx (cadr stmt)))))
 
+      ((c-computed-goto)
+       (%c99-lower-expr! ctx (cadr stmt))
+       (%c99-lower-emit! ctx (list '%indirect-br '%ret (car *c99-lower-curr-fn-mangled-addr-labels*))))
+
       ((c-label)
        (%c99-lower-emit! ctx (list '%label (%c99-lower-user-label ctx (cadr stmt))))
        (%c99-lower-stmt! ctx (caddr stmt)))
@@ -5102,8 +5118,31 @@
                           (ploop (cdr ps) pacc)))))))
         (walk body init-acc)))))
 
+(define (c99-fn-has-computed-goto? fn-node)
+  (letrec
+      ((scan
+        (lambda (node)
+          (cond
+            ((not (pair? node)) #f)
+            (else
+             (let* ((inner (if (c-typed? node) (c-typed-inner node) node))
+                    (tag (and (pair? inner) (car inner))))
+               (if (or (eq? tag 'c-computed-goto) (eq? tag 'c-label-addr))
+                   #t
+                   (let loop ((items inner))
+                     (if (not (pair? items))
+                         #f
+                         (or (scan (car items)) (loop (cdr items))))))))))))
+    (let ((body (if (and (pair? fn-node)
+                         (eq? (car fn-node) 'c-typed-fn)
+                         (>= (length fn-node) 6))
+                    (list-ref fn-node 5)
+                    fn-node)))
+      (scan body))))
+
 (define (c99-function-candidate-mem2reg-offsets fn-node vars)
-  (if (c99-fn-has-setjmp? fn-node)
+  (if (or (c99-fn-has-setjmp? fn-node)
+          (c99-fn-has-computed-goto? fn-node))
       '()
       (let ((escaped (c99-collect-escaped-bindings fn-node)))
         (let loop ((vs vars) (acc '()))
@@ -5175,7 +5214,7 @@
               ((memq (car inst) '(%jump %direct-jump))
                (emit-blk! cur-lbl cur-insts (list '%jump (cadr inst)) cur-extra)
                (scan (cdr rest) #f '() '()))
-              ((memq (car inst) '(%switch %return))
+              ((memq (car inst) '(%switch %indirect-br %return))
                (emit-blk! cur-lbl cur-insts inst cur-extra)
                (scan (cdr rest) #f '() '()))
               ((memq (car inst) '(%jump-cond %jump-if-zero %jump-if-false))

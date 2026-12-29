@@ -1208,7 +1208,7 @@
 
 (define (x86-occ-uncond-term? inst)
   (and (pair? inst)
-       (or (memq (car inst) '(jmp ret %raise))
+       (or (memq (car inst) '(jmp jmp-ind jmp-jt ret %raise))
            (and (eq? (car inst) '%raw-asm) (string? (cadr inst))
                 (string-starts-with? (cadr inst) "    jmp ")))))
 
@@ -1234,7 +1234,7 @@
              (cons (reverse acc) (cons (cadr i0) (cdr rem))))
             ((or (>= n max-n)
                  (not (pair? i0))
-                 (memq (car i0) '(%label jmp jcc call ret %raise))
+                 (memq (car i0) '(%label jmp jmp-ind jmp-jt jcc call ret %raise))
                  (and (eq? (car i0) '%raw-asm) (string? (cadr i0))
                       (or (string-starts-with? (cadr i0) "    call ")
                           (string-starts-with? (cadr i0) "    jmp "))))
@@ -1323,7 +1323,7 @@
                  #f))
             ((or (>= n max-n)
                  (not (pair? i0))
-                 (memq (car i0) '(%label ret %raise))
+                 (memq (car i0) '(%label jmp-ind jmp-jt ret %raise))
                  (and (eq? (car i0) '%raw-asm) (string? (cadr i0))
                       (string-starts-with? (cadr i0) "    jmp ")))
              #f)
@@ -1373,7 +1373,7 @@
 
 (define (x86-occ-fwd-safe-step? inst rSrc off)
   (and (pair? inst)
-       (not (memq (car inst) '(%label jmp jcc call ret %raise push pop leave syscall rep-movsb rep-stosb cqo cdq)))
+       (not (memq (car inst) '(%label jmp jmp-ind jmp-jt jcc call ret %raise push pop leave syscall rep-movsb rep-stosb cqo cdq)))
        (not (and (eq? (car inst) '%raw-asm) (string? (cadr inst))
                  (or (string-starts-with? (cadr inst) "    call ")
                      (string-starts-with? (cadr inst) "    jmp ")

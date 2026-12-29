@@ -82,6 +82,13 @@
             (else
              (loop (cdr es) tdata tbss)))))))
 
+(define (backend-data-chunks-have-reloc? chunks)
+  (let loop ((cs chunks))
+    (cond
+      ((null? cs) #f)
+      ((and (pair? (car cs)) (eq? (caar cs) 'reloc)) #t)
+      (else (loop (cdr cs))))))
+
 (define (backend-partition-data-entries data-entries label->str)
   (let loop ((es data-entries) (ro '()) (rw '()) (bss '()))
     (if (null? es)
@@ -89,7 +96,8 @@
         (let ((de (car es)))
           (cond
             ((and (pair? de) (eq? (car de) 'bytes))
-             (if (backend-c99-ro-label? (label->str (cadr de)))
+             (if (and (backend-c99-ro-label? (label->str (cadr de)))
+                      (not (backend-data-chunks-have-reloc? (cdddr de))))
                  (loop (cdr es) (cons de ro) rw bss)
                  (loop (cdr es) ro (cons de rw) bss)))
             ((and (pair? de) (eq? (car de) 'bss))

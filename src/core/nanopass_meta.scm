@@ -3189,5 +3189,5 @@
 (define (lir-inst-terminates-block? inst)
   (and (pair? inst)
        (memq (car inst) '(%jump %direct-jump %jump-cond %jump-if %jump-if-false %jump-if-zero
-                          %switch %return %raise %label %block))))
+                          %switch %indirect-br %return %raise %label %block))))
 

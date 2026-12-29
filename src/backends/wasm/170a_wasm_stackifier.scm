@@ -212,7 +212,7 @@
             (let ((last-inst (car xs)))
               (and (pair? last-inst)
                    (memq (car last-inst)
-                         '(%return %jump %direct-jump %jump-if %switch %raise))))
+                         '(%return %jump %direct-jump %jump-if %switch %indirect-br %raise))))
             (loop (cdr xs))))))
 
 (define (%wasm-inst-jumps-to-label? inst lbl)
@@ -224,6 +224,9 @@
          ((%jump-if)
           (or (eq? (caddr inst) lbl)
               (eq? (car (cdr (cdddr inst))) lbl)))
+         ((%indirect-br)
+          (let ((lbls (if (and (pair? (cddr inst)) (list? (caddr inst))) (caddr inst) '())))
+            (if (memq lbl lbls) #t #f)))
          ((%switch)
           (let* ((def-lbl (caddr inst))
                  (has-def-args? (= (length inst) 5))
@@ -422,7 +425,7 @@
       ((null? xs) (not any-entry-reader?))
       ((%wasm-inst-reads-flags? (car xs)) #f)
       ((%wasm-inst-kills-flags? (car xs)) #t)
-      ((and (pair? (car xs)) (memq (caar xs) '(%jump %direct-jump %jump-if %switch)))
+      ((and (pair? (car xs)) (memq (caar xs) '(%jump %direct-jump %jump-if %switch %indirect-br)))
        (not any-entry-reader?))
       ((and (pair? (car xs)) (eq? (caar xs) '%jump-if-false))
        (if any-entry-reader?

@@ -8,7 +8,7 @@ ID: 1322
 # [FEAT/ENH] CPython 3.12 公式 regrtest 検証 Tier 2: 動的 .so フルビルド（make build_all）および全 406 スイート GCC 差動オラクル (ID: 1322)
 
 ## 1. 概要 / Summary
-[Issue #1260 (Phase P4)](./1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)（`-fPIC` ELF TLS・`--with-computed-gotos`・動的 `.so` 拡張）および [Issue #1321 (Tier 1)](./1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)（公式差動ハーネス＋オブジェクト二分探索）の完了後、CPython 3.12.12 の標準動的拡張 `.so` 全体（`make build_all`：`sharedmods` + `checksharedmods` + `Programs/_testembed`）を `bin/proteus-cc` でフルビルドし、公式 `Lib/test`（`libregrtest`）**全 406 スイート**を `python_gcc` との差動オラクルで網羅検証する（**Tier 2**）。
+[Issue #1260 (Phase P4)](./closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)（`-fPIC` ELF TLS・`--with-computed-gotos`・動的 `.so` 拡張）および [Issue #1321 (Tier 1)](./1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)（公式差動ハーネス＋オブジェクト二分探索）の完了後、CPython 3.12.12 の標準動的拡張 `.so` 全体（`make build_all`：`sharedmods` + `checksharedmods` + `Programs/_testembed`）を `bin/proteus-cc` でフルビルドし、公式 `Lib/test`（`libregrtest`）**全 406 スイート**を `python_gcc` との差動オラクルで網羅検証する（**Tier 2**）。
 
 ### セキュリティ・安定性・運用設計
 - **リソース制限（CWE-400）**: 全 406 スイートの実行はメモリ・CPU 負荷が大きいため、`systemd-run --quiet --scope -p MemoryMax=7500M -p MemorySwapMax=0`・`-j2`・個別テスト `--timeout=60`・隔離 `--tempdir` で実行し、ハング／暴走テストによる全体停止を防止する。
@@ -22,7 +22,7 @@ ID: 1322
   - [CS-03 CPython 3.12 (C11) コンパイル実証](../case_studies/CS-03-cpython_312_c11_compilation.md)
   - [DSN-33-41 継続的性能評価・ベンチマーク ＆ サイズ／RSS 回帰監視基盤設計書](../designs/DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
 - 前提 Issue:
-  - [Issue #1260 (CPython 3.12 Phase P4: 動的拡張 .so・ELF TLS・Computed Goto)](./1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
+  - [Issue #1260 (CPython 3.12 Phase P4: 動的拡張 .so・ELF TLS・Computed Goto)](./closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)
   - [Issue #1321 (CPython 3.12 公式 Lib/test 検証 Tier 1: コア差動＆オブジェクト二分探索)](./1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)
 
 ---

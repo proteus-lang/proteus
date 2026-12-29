@@ -258,7 +258,7 @@
 
 (define (%mir-spill-write-only-dst-indices op len)
   (cond
-    ((memq op '(%mov %load %load-byte-zx %code-ref %str-ref %global-ref %global-addr %c-tls-addr %pop
+    ((memq op '(%mov %load %load-byte-zx %code-ref %blockaddr %str-ref %global-ref %global-addr %c-tls-addr %pop
                 %not %set-boolean %fmov %sitofp %uitofp %fptosi %fptoui %alloc %alloc-stack
                 %managed-alloc %managed-alloc-stack %box-fixnum %unbox-fixnum %box-flonum %unbox-flonum))
      '(1))
@@ -454,6 +454,15 @@
                   (new-e (%mir-make-trampoline-target e-lbl e-edge tramps-box)))
              (append pre-cond
                      (list (list '%jump-if cond-reg (car new-t) (cdr new-t) (car new-e) (cdr new-e))))))
+          ((eq? op '%indirect-br)
+           (let* ((raw-val (cadr inst))
+                  (val-loc (%mir-resolve-opnd raw-val vreg-map))
+                  (pre-val (if (%mir-stack-opnd? val-loc)
+                               (list (list '%load '%tmp0 '%sp (cadr val-loc)))
+                               '()))
+                  (val-opnd (if (%mir-stack-opnd? val-loc) '%tmp0 val-loc))
+                  (lbls (if (pair? (cddr inst)) (caddr inst) '())))
+             (append pre-val (list (list '%indirect-br val-opnd lbls)))))
           ((eq? op '%switch)
            (let* ((raw-val (cadr inst))
                   (val-loc (%mir-resolve-opnd raw-val vreg-map))

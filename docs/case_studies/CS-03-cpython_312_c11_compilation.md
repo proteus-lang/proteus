@@ -13,13 +13,13 @@
   - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](CS-01-lua_547_and_musl_self_hosting.md)
   - [[DSN-33-47] Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](CS-02-gauche_0915_and_boehm_gc.md)
-- **文書ステータス**: `ACTIVE / PHASE-P0-EMPIRICAL-BASELINE-VERIFIED`
+- **文書ステータス**: `COMPLETED / PHASE-P0-P4-VERIFIED`
 - **検証ターゲット**: `CPython 3.12.12`（`Python-3.12.12.tar.xz`, SHA-256: `fb85a13414b028c49ba18bbd523c2d055a30b56b18b92ce454ea2c51edc656c4`）
 - **対象サブシステム**:
   - `src/driver/c_driver.scm`（`configure` / Makefile 互換・`-std=c11` / `-std=gnu11` 言語規格状態）
   - `src/frontends/c99/`（`preprocessor.scm`, `lexer.scm`, `parser.scm`, `sema.scm`, `type_layout.scm`, `lower_to_lir.scm`, `include/`）
   - `src/lir/`・`src/backends/x86_64/`・`src/backends/c/160_backend_c.scm`（`_Alignas` 整列・ビルトイン命令選択・ELF TLS・Computed Goto）
-  - 再現可能プローブハーネス: [tests/c99/test_cpython_p0_probe.sh](../../tests/c99/test_cpython_p0_probe.sh)（`make probe_cpython_p0`）
+  - 再現可能プローブ／回帰ハーネス: [tests/c99/test_cpython_p0_probe.sh](../../tests/c99/test_cpython_p0_probe.sh)（`make probe_cpython_p0`）、[tests/c99/test_cpython_p3_build.sh](../../tests/c99/test_cpython_p3_build.sh)（`make test_cpython_p3`）、[tests/c99/test_cpython_p4_ext_and_bench.sh](../../tests/c99/test_cpython_p4_ext_and_bench.sh)（`make test_cpython_p4`）
 
 ---
 
@@ -33,8 +33,10 @@
   - [2.4 コア 155 C TU の 3 モード実測サマリー](#24-コア-155-c-tu-の-3-モード実測サマリー)
   - [2.5 Mode A / Mode A-c11-shim 詳細ギャップ台帳（全 53 非 PASS TU）](#25-mode-a--mode-a-c11-shim-詳細ギャップ台帳全-53-非-pass-tu)
 - [3. Phase P1〜P4 技術設計方針](#3-phase-p1p4-技術設計方針)
-- [4. ロードマップ ＆ CPython 3.13〜3.15 展望](#4-ロードマップ--cpython-313315-展望)
-- [5. Issue トレーサビリティマトリクス](#5-issue-トレーサビリティマトリクス)
+- [4. 大型 TU メモリ・時間改善実績（Issue #1278）](#4-大型-tu-メモリ時間改善実績issue-1278)
+- [5. Phase P4 完動実績（-fPIC ELF TLS・Computed Goto・62/62 動的拡張 `.so`・性能ベースライン）](#5-phase-p4-完動実績-fpic-elf-tlscomputed-goto6262-動的拡張-so性能ベースライン)
+- [6. ロードマップ ＆ CPython 3.13〜3.15 展望](#6-ロードマップ--cpython-313315-展望)
+- [7. Issue トレーサビリティマトリクス](#7-issue-トレーサビリティマトリクス)
 
 ---
 
@@ -164,7 +166,7 @@ Mode A のカテゴリ別内訳: `Sema: 46`, `Timeout: 4`, `Header/Include: 2`, 
 - **Phase P1（[#1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md)）**: `-std=c11` / `-std=gnu11` 連動の動的 `__STDC_VERSION__=201112L`・`__STDC_NO_THREADS__=1`・`__has_builtin` / `__has_attribute` / `__has_feature`、`_Static_assert`、`_Alignas` / `<stdalign.h>`、`_Noreturn` / `<stdnoreturn.h>`、`_Generic`、同一型 `typedef`、`u8`/`u`/`U` リテラルに加え、**P0 実測で判明した `L"..."` ワイド文字列リテラルの `wchar_t*`（`i32*`）型付け（6 TU 解消）** を実装する。
 - **Phase P2（[#1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md)）**: GNU ビルトイン群（`clz`/`ctz`/`popcount`/`bswap`/`unreachable`/`constant_p`/`types_compatible_p`/`*_overflow`）、`_Atomic` 暗黙 load/store/RMW 降下、および **P0 実測の最大ブロッカーである構造体初期化子／代入／比較での fn-ptr ↔ `void*` 変換（計 30 TU）・`Py_BUILD_ASSERT_EXPR` / `__builtin_types_compatible_p` 評価（9 TU）・`configure` サブシェルでのリンク停止原因調査** を完遂する。
 - **Phase P3（[#1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md)）**: `-I $GCC_DIR/Python`（`frozen_modules/*.h`）を組み込んだ全 155 TU ビルド、`Modules/faulthandler.c`（`rlimit64`）等の残余互換修正、**4 TIMEOUT TU（特に 111 行の `Python/dynload_shlib.c` 後段停滞と `posixmodule.c` / `parser.c` / `deepfreeze.c`）** の解消、`libpython` / `python` 実行ファイルリンクと GCC 比較回帰を完遂する。
-- **Phase P4（[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**: ELF TLS（`_Thread_local` / `__thread`: `Python/pystate.c:75` 根本対応）、Computed Goto（`&&label` / `goto *`）、動的拡張 `.so`（0 `TEXTREL`）ビルド・`import`、および `python_proteus` vs `python_gcc` 性能ベースライン記録を行う。
+- **Phase P4（[#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）**: ELF TLS（`-fPIC` Initial-Exec `R_X86_64_GOTTPOFF`）、Computed Goto（`&&label` / `goto *` / 静的ラベル配列）、動的拡張 `.so`（0 `TEXTREL`）ビルド・`import`、および `python_proteus` vs `python_gcc` 性能ベースライン記録を行う。
 
 ---
 
@@ -183,24 +185,61 @@ Mode A のカテゴリ別内訳: `Sema: 46`, `Timeout: 4`, `Header/Include: 2`, 
 
 ---
 
-## 5. ロードマップ ＆ CPython 3.13〜3.15 展望
+## 5. Phase P4 完動実績（-fPIC ELF TLS・Computed Goto・62/62 動的拡張 `.so`・性能ベースライン）
 
-- **CPython 3.12 完動（P0〜P4）**: 本設計書（`DSN-33-49`）および [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)。
+Phase P4（[Issue #1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)）では、`-fPIC` ELF TLS Initial-Exec（`R_X86_64_GOTTPOFF`, Type 22）、GNU C Computed Goto（`&&label` / `goto *expr` / 関数内 `static void *opcode_targets[256]`）、および全利用可能動的拡張モジュール `*.cpython-312-x86_64-linux-gnu.so` のビルド・差動検証を完遂した（再現コマンド: `make test_c99_tls_pic`, `make test_c99_computed_goto`, `make test_cpython_p4`）。
+
+### 5.1 実装・検証サマリー
+
+| 項目 | 到達結果 | 検証ゲート |
+| :--- | :--- | :--- |
+| **`-fPIC` ELF TLS (`R_X86_64_GOTTPOFF`)** | `mov r64, fs:0; add r64, [rip + sym@GOTTPOFF]`、ローカル `static _Thread_local` を含む `STT_TLS` + `SHT_RELA(22)`、静的リンク時の `.got` IE→LE 解決を実装。4 スレッド並列・`dlopen()`・**0 `TEXTREL`** を実証 | `make test_c99_tls_le`<br/>`make test_c99_tls_pic` |
+| **Computed Goto (`&&label` / `goto *`)** | PEG/Parser/Sema（`C99-SEMA-012` 負例検査）/Lowering/LIR（`%blockaddr`, `%indirect-br`）/全 5 バックエンド（x86-64, AArch64, Portable C `-std=c99 -pedantic`, Wasm32, Scheme）＋`<lir-vm>`（Fail-Closed トラップ）へ一貫統合。仮想ハブ＆`eq?` キャッシュにより 256-way CFG の二乗爆発を防止 | `make test_c99_computed_goto`<br/>`make test_backend_opcode_conformance` |
+| **CPython `--with-computed-gotos`** | `CC=bin/proteus-cc ./configure --with-computed-gotos` で自動検出（`HAVE_COMPUTED_GOTOS 1`, `USE_COMPUTED_GOTOS 1`）。`Python/ceval.c`（`opcode_targets[256]` 有効）のコンパイルは **288 MiB / 3.80s**（予算上限 1.5 GiB / 4.0s 以内、P3 switch は 264 MiB / 2.82s） | `make test_cpython_tu_budget` |
+| **動的 C 拡張 `*.cpython-312-x86_64-linux-gnu.so`** | `build_all` 完了：**62 / 62 共有拡張モジュールビルド成功**（`Checked 110 modules: 31 built-in, 62 shared, 0 failed on import`、`_decimal` は ANSI 64-bit `libmpdec` 構成）、全 62 `.so` で **`TEXTREL` = 0 件**。40+ 拡張＋4 スレッド TLS 並行＋バイトコード負荷テストで GCC P4 と 100% バイト完全一致 | `make test_cpython_p4` |
+
+> [!NOTE]
+> CPython 3.12 拡張モジュール一式のビルド過程で、追加の C11/GNU 互換性 3 点もあわせて修正した（C23/GNU `#warning` プリプロセッサ指令により `_md5`/`_sha1`/`_sha2`/`_sha3` の HACL\* 実装が完動、ISO C99 §6.4.4.4p10 の plain signed-`char` 文字リテラル符号拡張 `'\x80'..'\xff' → -128..-1` により `_pickle` プロトコル 0〜5 全一致、x86-64 ピープホールの `mov-sized`/`movzx-sized`/`movsx` 宛先オペランド解析修正により `Objects/obmalloc.c` のサウンドネスを確立）。
+
+### 5.2 バイトコードディスパッチ性能ベースライン（`python_proteus` vs `python_gcc`）
+
+実行環境: Ubuntu 24.04（WSL2 x86_64）, GCC `13.3.0`（`-O3`）, `proteus-cc`（`-O`）, `CPYTHON_P4_BENCH_RUNS=5`（5 回実行中央値・全 4 バイナリで計算チェックサム完全一致: `loop_arith=283620736, fib_26=121393, state_machine=1425418, comprehension=25547840`）。
+
+| バイナリ構成 | 合計 (ms) | `loop_arith` (ms) | `fib_26` (ms) | `state_machine` (ms) | `comprehension` (ms) | vs `gcc_p4` 倍率 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`proteus_p4_cgoto`** (`USE_COMPUTED_GOTOS=1`) | **546.3** | 223.4 | 59.6 | 159.5 | 103.7 | 5.13x |
+| **`proteus_p3_switch`** (`USE_COMPUTED_GOTOS=0`) | **501.8** | 226.6 | 60.8 | 127.2 | 87.2 | 4.72x |
+| **`gcc_p4_cgoto`** (`gcc -O3`, computed-goto) | **106.4** | 39.2 | 16.4 | 30.1 | 20.8 | 1.00x |
+| **`gcc_p3_switch`** (`gcc -O3`, switch) | **108.7** | 38.7 | 17.9 | 31.7 | 20.3 | 1.02x |
+
+- **分析と今後の最適化余地**:
+  - `proteus_p4_cgoto` は `loop_arith`（`223.4ms` vs `226.6ms`）および `fib_26`（`59.6ms` vs `60.8ms`）で `proteus_p3_switch` を上回った一方、分岐密度の高い `state_machine` / `comprehension` ではわずかに劣後した。
+  - 主因は、256-way `%indirect-br` を含む `_PyEval_EvalFrameDefault` に対して CFG 爆発防止のため `132b` mem2reg と `133c` 線形スキャンレジスタ割付を安全バイパスしており、ホット変数（`next_instr`, `stack_pointer`, `opcode`）が Callee-saved レジスタではなくスタックスロット経由となっている点にある。
+  - Phase O5（[#1301](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)）で仮想ハブ縮約 CFG 上のグラフ彩色レジスタ割付を `%indirect-br` 関数へ開放することで、`proteus_p4_cgoto` の間接分岐予測利得をフルに引き出せる見込みである。
+
+---
+
+## 6. ロードマップ ＆ CPython 3.13〜3.15 展望
+
+- **CPython 3.12 完動（P0〜P4 完了）**: 本設計書（`CS-03`）および [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)。
+- **CPython 3.12 公式テストスイート差動検証（Tier 1 / Tier 2）**: [#1321](../issues/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)（Tier 1 + オブジェクト二分探索）、[#1322](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)（全 406 スイート）。
 - **CPython 3.13（[#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md)）**: 標準 GIL ビルド、内蔵 `Objects/mimalloc/`、`pycore_atomic.h`、実験的 Free-Threaded（`--disable-gil` / `python3.13t`）。
 - **CPython 3.14（[#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md)）**: 公開ヘッダ `Python.h` C11 要件、公式 Free-Threaded（PEP 779, `python3.14t`）、Tail-Calling インタプリタ（`musttail`）評価。
 - **CPython 3.15（[#1264](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md)）**: Free-Threaded `mimalloc` Raw 必須化、`abi3t` 安定 ABI、`PEP 782`/`PEP 788` C-API 更新、実験的トレース JIT 構成検証。
 
 ---
 
-## 5. Issue トレーサビリティマトリクス
+## 7. Issue トレーサビリティマトリクス
 
 | Phase | Issue ID | 概要 | ステータス |
 | :---: | :---: | :--- | :---: |
-| **P0** | [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12.12 ベースライン実測・再現可能プローブハーネス・ギャップ台帳・`DSN-33-49` 策定 | Closed |
-| **P1** | [#1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | C11 中核構文・意味解析拡張（＋`L"..."` ワイド文字列 `i32*` 型付け） | Open (New) |
-| **P2** | [#1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン・`_Atomic` RMW・fn-ptr↔`void*` 変換・`configure` リンク停滞調査・ドライバ互換 | Open (New) |
-| **P3** | [#1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | コア `libpython` / `python` ビルド・`TIMEOUT` 4 TU 解消・基本回帰実証 | Open (New) |
-| **P4** | [#1260](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証 | Open (New) |
+| **P0** | [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | CPython 3.12.12 ベースライン実測・再現可能プローブハーネス・ギャップ台帳・`CS-03` 策定 | Closed |
+| **P1** | [#1257](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | C11 中核構文・意味解析拡張（＋`L"..."` ワイド文字列 `i32*` 型付け） | Closed |
+| **P2** | [#1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン・`_Atomic` RMW・fn-ptr↔`void*` 変換・`configure` リンク停滞調査・ドライバ互換 | Closed |
+| **P3** | [#1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | コア `libpython` / `python` ビルド・`TIMEOUT` 4 TU 解消・基本回帰実証 | Closed |
+| **P4** | [#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`（62/62, 0 `TEXTREL`）・`-fPIC` ELF TLS（`GOTTPOFF`）・Computed Goto 実装と性能実証 | Closed |
+| **Tier 1** | [#1321](../issues/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) | CPython 3.12 公式 `Lib/test` Tier 1 差動検証 ＆ オブジェクト二分探索基盤 | Open (Polished) |
+| **Tier 2** | [#1322](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md) | CPython 3.12 公式 `regrtest` Tier 2（全 406 スイート）差動検証・回帰分類 | Open (Polished) |
 | **3.13** | [#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) | CPython 3.13 コンパイル対応（`mimalloc` / 実験的 Free-Threaded） | Open (New) |
 | **3.14** | [#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) | CPython 3.14 コンパイル対応（PEP 779 / `musttail` 評価） | Open (New) |
 | **3.15** | [#1264](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md) | CPython 3.15 コンパイル対応（`mimalloc` Raw / `abi3t` / JIT 構成検証） | Open (New) |

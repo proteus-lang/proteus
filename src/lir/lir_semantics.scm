@@ -816,6 +816,16 @@
   (:mem-effect 'none)
   (:summary "整数値による多方向分岐（`%poison` なら即時 `%ub`）"))
 
+(define-lir-op %indirect-br
+  (:category 'control-flow)
+  (:syntax "(%indirect-br <target-addr> (<lbl> ...))")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "Computed Goto (`goto *expr`) による関数内アドレス取得済みラベル集合への間接分岐"))
+
 (define-lir-op %return
   (:category 'control-flow)
   (:syntax "(%return [<val>])")
@@ -1047,7 +1057,17 @@
   (:writes 'op1)
   (:clobbers 'none)
   (:mem-effect 'none)
-  (:summary "C11 スレッドローカル変数 (TLS LE) のアドレス取得"))
+  (:summary "C11 スレッドローカル変数 (TLS LE/IE) のアドレス取得"))
+
+(define-lir-op %blockaddr
+  (:category 'memory)
+  (:syntax "(%blockaddr <dst> <lbl>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "Computed Goto (`&&label`) 用の関数内基本ブロックラベルのアドレス取得"))
 
 (define-lir-op %global-set!
   (:category 'memory)
