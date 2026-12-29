@@ -865,8 +865,9 @@ test_ir_mutation_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.sc
 	test "$$exp_m" = "$$got_mx86" && test "$$exp_m" = "$$got_mc"
 	@echo "  [PASS] Structure-aware LIR + MIR SSA mutation DAST triple oracle (<lir-vm> == x86-64 == C99) matched."
 
-test_lir_interpreter: src/lir/lir_semantics.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
+test_lir_interpreter: src/lir/lir_semantics.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_lir_interpreter.scm
 	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,src/lir/lir_semantics.scm src/vm/lir_interpreter.scm tests/lir/test_lir_interpreter.scm)
 	@echo '(define *static-constants* (cons '\''() '\''()))' > build/test_lir_interpreter_runner.scm
 	cat src/lir/lir_semantics.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_lir_interpreter.scm >> build/test_lir_interpreter_runner.scm
 	@$(RUN_SCHEME) build/test_lir_interpreter_runner.scm

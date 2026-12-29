@@ -34,6 +34,8 @@
        (pair? (cdddr form))
        (null? (cdr (cdddr form)))))
 
+(lir-register-proof-seal-validator! proof-valid-seal?)
+
 (define (proof-seal-has-attr? form attr)
   (and (proof-valid-seal? form)
        (list? (caddr form))

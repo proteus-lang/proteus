@@ -316,5 +316,40 @@
 (assert-false "6.7 concrete syscall-trace mismatch rejected"
               (eq? #t (lir-vm-refines? '(ok 0 #f () ((syscall 1))) '(ok 0 #f () ((syscall 2))))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 7: TCB Kernel *proof-seal-cap* <-> <lir-vm> Auto-Registration (#1332)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 7: TCB Kernel %proof-seal Integration with <lir-vm> (#1332) ---\n")
+
+(let* ((mk-prog (lambda (insts)
+                  (list '%lir-program
+                        '(strings ())
+                        '(stackmaps ())
+                        '(%lir-functions)
+                        (list '%lir-main '(frame-size 64) (cons 'body insts)))))
+       (ok-bce (mk-prog (list '(%mov %ret 42)
+                              (proof-make-seal '(:bounds-checked) '(%bounds-check %ret %tmp0 0))
+                              '(%return))))
+       (ok-exec (mk-prog (list '(%mov %ret 40)
+                               (proof-make-seal '(:equiv-verified) '(%add %ret 2))
+                               '(%return))))
+       (forged (mk-prog (list '(%mov %ret 42)
+                              (list '%proof-seal (make-vector 1 '%proof-seal-cap)
+                                    '(:bounds-checked) '(%bounds-check %ret %tmp0 0))
+                              '(%return))))
+       (res-forged (eval-lir-program-checked forged 10000)))
+  (assert-equal "7.1 genuine TCB :bounds-checked %proof-seal executes cleanly in <lir-vm>"
+                42
+                (eval-lir-program ok-bce))
+  (assert-equal "7.2 genuine TCB wrapped instruction executes cleanly in <lir-vm>"
+                42
+                (eval-lir-program ok-exec))
+  (assert-equal "7.3a forged %proof-seal cap rejected by TCB hook in <lir-vm> (CWE-807)"
+                'trap
+                (car res-forged))
+  (assert-equal "7.3b trap kind is forged-proof-seal"
+                'forged-proof-seal
+                (cadr res-forged)))
+
 (test-end)
 (assert-report)

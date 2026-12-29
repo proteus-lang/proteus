@@ -771,6 +771,6 @@ DSN-33-21 で完成した二村射影・ステージ多相部分評価エンジ�
 | **Phase O4** | MIR SSA 汎用ループ展開（予算制御）＆ 基本ブロック内 SLP 自動ベクトル化（SSE2 / NEON） | **Closed** ([#1300](../issues/closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)) |
 | **Phase O5** | 選択的 Graph Coloring レジスタ割付・基本ブロック DAG スケジューリング ＆ 宣言的 Peephole + Axiom 等価性完結 | **Closed** ([#1301](../issues/closed/1000-1499/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)) |
 | **PCO 連動** | `%proof-seal` 自動発行↔消費 E2E パイプライン（詳細は [DSN-33-46](DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)） | **完了** ([#1311](../issues/closed/1000-1499/1311-pco-auto-seal-contract-emission-e2e-pipeline.md)) / O4–O5 拡張 ([#1346](../issues/1346-axiom-pco-compiler-pass-integration-for-o4-o5-and-codegen.md)) |
-| **内部健全性・高速化** | 小規模技術負債スイープ（`132c0` Self-SAST・`<lir-vm>` `%proof-seal`・C `test_gc_stress`）＆ 大域テーブル `O(1)` ハッシュ化・ポート直接書出し高速化 | **Open** ([#1332](../issues/1332-compiler-hygiene-sweep-egraph-sast-lir-vm-proof-seal-and-c-gc-stress.md), [#1372](../issues/1372-perf-compiler-o1-hash-tables-and-zero-alloc-asm-port-emit.md)) |
+| **内部健全性・高速化** | 小規模技術負債スイープ（`132c0` Self-SAST・`<lir-vm>` `%proof-seal`・C `test_gc_stress`）＆ 大域テーブル `O(1)` ハッシュ化・ポート直接書出し高速化 | **Closed** ([#1332](../issues/closed/1000-1499/1332-compiler-hygiene-sweep-egraph-sast-lir-vm-proof-seal-and-c-gc-stress.md)) / **Open** ([#1372](../issues/1372-perf-compiler-o1-hash-tables-and-zero-alloc-asm-port-emit.md)) |
 
 

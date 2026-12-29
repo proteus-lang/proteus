@@ -888,6 +888,9 @@
   lir-op-memory-barrier?
   lir-op-defines-reg?
   lir-semantics-eval-pure
+  *lir-proof-seal-validator*
+  lir-register-proof-seal-validator!
+  lir-valid-proof-seal?
   *verify-each-pass-vm*
   verify-each-pass-vm-vectors
   enable-verify-each-pass-vm!

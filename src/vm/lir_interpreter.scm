@@ -2118,6 +2118,30 @@
         (vm-update-logic-flags! vm res)))
      (vm-set-location! vm dst res))))
 
+(define *lir-vm-max-proof-seal-depth* 8)
+
+(define (vm-dispatch-proof-seal! vm desc inst depth)
+  (cond
+    ((> depth *lir-vm-max-proof-seal-depth*)
+     (vm-trigger-trap! vm 'forged-proof-seal
+                       "Nested %proof-seal depth limit exceeded (CWE-400)" inst))
+    ((not (lir-valid-proof-seal? inst))
+     (vm-trigger-trap! vm 'forged-proof-seal
+                       "Untrusted, forged, or malformed %proof-seal in Reference VM (CWE-807)" inst))
+    (else
+     (let ((attrs (caddr inst))
+           (inner (cadddr inst)))
+       (cond
+         ((and (pair? attrs)
+               (memq ':bounds-checked attrs)
+               (pair? inner)
+               (memq (car inner) '(%bounds-check %check-bounds)))
+          #t)
+         ((and (pair? inner) (eq? (car inner) '%proof-seal))
+          (vm-dispatch-proof-seal! vm desc inner (+ depth 1)))
+         (else
+          (vm-dispatch-inst! vm desc inner)))))))
+
 (define (vm-dispatch-inst! vm desc inst)
   (if (pair? inst)
       (let ((op (car inst)))
@@ -3351,19 +3375,31 @@
            (lir-vm-exec-inline-asm! vm inst))
 
           ((%proof-seal)
-           ;; Unwrap %proof-seal wrapper: proven :bounds-checked PCO markers on
-           ;; %bounds-check/%check-bounds are zero-cost no-ops; any other wrapped
-           ;; instruction is executed dynamically by the Reference VM.
-           (if (and (pair? (cdr inst)) (pair? (cddr inst)) (pair? (cdddr inst)))
-               (let ((cap (cadr inst))
-                     (attrs (caddr inst))
-                     (inner (cadddr inst)))
-                 (if (and (vector? cap) (= (vector-length cap) 1)
-                          (eq? (vector-ref cap 0) '%proof-seal-cap)
-                          (pair? attrs) (memq ':bounds-checked attrs)
-                          (pair? inner) (memq (car inner) '(%bounds-check %check-bounds)))
-                     #f
-                     (vm-dispatch-inst! vm desc inner)))))
+           (vm-dispatch-proof-seal! vm desc inst 0))
+
+          ((%bounds-check %check-bounds)
+           (if (= (length inst) 5)
+               (let* ((base-v (vm-eval-operand vm (cadr inst)))
+                      (off-v (vm-eval-operand vm (caddr inst)))
+                      (lim-v (vm-eval-operand vm (cadddr inst)))
+                      (fail-lbl (list-ref inst 4)))
+                 (cond
+                   ((lir-ub? base-v)
+                    (vm-trigger-trap! vm (lir-ub-tag base-v) (lir-ub-detail base-v) inst))
+                   ((lir-ub? off-v)
+                    (vm-trigger-trap! vm (lir-ub-tag off-v) (lir-ub-detail off-v) inst))
+                   ((lir-ub? lim-v)
+                    (vm-trigger-trap! vm (lir-ub-tag lim-v) (lir-ub-detail lim-v) inst))
+                   ((or (lir-poison? base-v) (lir-poison? off-v) (lir-poison? lim-v))
+                    (vm-trigger-trap! vm 'poison-used "Poison reached %bounds-check operand" inst))
+                   ((and (integer? off-v) (integer? lim-v) (>= off-v 0) (< off-v lim-v))
+                    #t)
+                   ((and (symbol? fail-lbl) (func-find-label-index desc fail-lbl))
+                    (vm-dispatch-jump! vm desc fail-lbl '()))
+                   (else
+                    (vm-trigger-trap! vm 'out-of-bounds "Bounds check failed in Reference VM" inst))))
+               (vm-trigger-trap! vm 'unverified-bounds-check
+                                 "Unsealed %bounds-check reached Reference VM (Fail-Closed)" inst)))
 
           (else
            (error "Unsupported LIR instruction in Reference VM:" inst))))

@@ -377,4 +377,21 @@
                                   (eq? (rule-kind desc) (cdr p))))))
             expected-o2-rules))
 
+;;; -----------------------------------------------------------------------
+;;; Group 6: Self-SAST Hygiene Regression Lock (src/lir/132c0_mir_egraph.scm, #1332)
+;;; -----------------------------------------------------------------------
+(print-group "=== Group 6: Self-SAST Hygiene Regression Lock (132c0) ===")
+
+(let ((prev-sast? (self-sast-enabled?))
+      (prev-sup? (diagnostic-suppress-output?)))
+  (reset-diagnostic-state!)
+  (sast-reset-violations!)
+  (enable-self-sast!)
+  (let ((ok? (sast-audit-scheme-file "src/lir/132c0_mir_egraph.scm"))
+        (vcount (sast-violation-count)))
+    (if (not prev-sast?) (disable-self-sast!))
+    (set-diagnostic-suppress-output! prev-sup?)
+    (assert-true "6.1 132c0_mir_egraph.scm passes Self-SAST file audit" ok?)
+    (assert-equal "6.2 132c0_mir_egraph.scm has 0 Self-SAST violations/advisories" 0 vcount)))
+
 (test-end "Optimization Phase O2: e-graph, C99 SRA, MIR Inline & 1-CFA (#1298)")

@@ -776,6 +776,10 @@ test_gc_hybrid: $(COMPILER_DEP)
 	@echo "--- 2. Testing Hybrid Scanning with DEBUG_GC=1 ---"
 	DEBUG_GC=1 ./build/test_gc_hybrid
 
+GC_STRESS_C_LIBS = lib/core/list.scm lib/core/predicates.scm lib/core/bignum.scm lib/core/math.scm \
+                   lib/core/char.scm lib/core/string.scm lib/core/vector.scm \
+                   lib/core/continuation.scm lib/core/exception.scm
+
 test_gc_stress: $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "--- 1. Testing Native x86-64 Backend with PROTEUS_GC_STRESS=1 ---"
@@ -783,27 +787,31 @@ test_gc_stress: $(COMPILER_DEP)
 	$(PROTEUS_COMPILER) build/test_gc_stress_input.scm > build/test_gc_stress_native.s
 	$(AS) $(ASFLAGS) build/test_gc_stress_native.s -o build/test_gc_stress_native.o
 	$(LD) $(LDFLAGS) build/test_gc_stress_native.o -o build/test_gc_stress_native
-	PROTEUS_GC_STRESS=1 ./build/test_gc_stress_native
+	@out="$$(PROTEUS_GC_STRESS=1 ./build/test_gc_stress_native)"; printf '%s\n' "$$out"; \
+	printf '%s\n' "$$out" | grep -q '\[RESULT\] gc-stress:' && ! printf '%s\n' "$$out" | grep -q '\[FAILED\]'
 	@echo "--- 2. Testing Native x86-64 Backend with (!gc stress) Directive ---"
 	echo '(!gc stress)' > build/test_gc_stress_directive_input.scm
 	cat $(PROTEUS_STD_LIBS) tests/runtime/test_gc_stress.scm >> build/test_gc_stress_directive_input.scm
 	$(PROTEUS_COMPILER) build/test_gc_stress_directive_input.scm > build/test_gc_stress_directive.s
 	$(AS) $(ASFLAGS) build/test_gc_stress_directive.s -o build/test_gc_stress_directive.o
 	$(LD) $(LDFLAGS) build/test_gc_stress_directive.o -o build/test_gc_stress_directive
-	./build/test_gc_stress_directive
+	@out="$$(./build/test_gc_stress_directive)"; printf '%s\n' "$$out"; \
+	printf '%s\n' "$$out" | grep -q '\[RESULT\] gc-stress:' && ! printf '%s\n' "$$out" | grep -q '\[FAILED\]'
 	@echo "--- 3. Testing Portable C Backend with PROTEUS_GC_STRESS=1 ---"
 	echo '(!target c)' > build/test_gc_stress_c_input.scm
-	cat lib/core/list.scm lib/core/char.scm lib/core/string.scm lib/core/vector.scm tests/runtime/test_gc_stress.scm >> build/test_gc_stress_c_input.scm
+	cat $(GC_STRESS_C_LIBS) tests/runtime/test_gc_stress.scm >> build/test_gc_stress_c_input.scm
 	$(PROTEUS_COMPILER) build/test_gc_stress_c_input.scm > build/test_gc_stress_c.c
 	$(CC) $(CFLAGS) build/test_gc_stress_c.c -o build/test_gc_stress_c
-	PROTEUS_GC_STRESS=1 ./build/test_gc_stress_c
+	@out="$$(PROTEUS_GC_STRESS=1 ./build/test_gc_stress_c)"; printf '%s\n' "$$out"; \
+	printf '%s\n' "$$out" | grep -q '\[RESULT\] gc-stress:' && ! printf '%s\n' "$$out" | grep -q '\[FAILED\]'
 	@echo "--- 4. Testing Portable C Backend with (!gc stress) Directive ---"
 	echo '(!target c)' > build/test_gc_stress_c_directive_input.scm
 	echo '(!gc stress)' >> build/test_gc_stress_c_directive_input.scm
-	cat lib/core/list.scm lib/core/char.scm lib/core/string.scm lib/core/vector.scm tests/runtime/test_gc_stress.scm >> build/test_gc_stress_c_directive_input.scm
+	cat $(GC_STRESS_C_LIBS) tests/runtime/test_gc_stress.scm >> build/test_gc_stress_c_directive_input.scm
 	$(PROTEUS_COMPILER) build/test_gc_stress_c_directive_input.scm > build/test_gc_stress_c_directive.c
 	$(CC) $(CFLAGS) build/test_gc_stress_c_directive.c -o build/test_gc_stress_c_directive
-	./build/test_gc_stress_c_directive
+	@out="$$(./build/test_gc_stress_c_directive)"; printf '%s\n' "$$out"; \
+	printf '%s\n' "$$out" | grep -q '\[RESULT\] gc-stress:' && ! printf '%s\n' "$$out" | grep -q '\[FAILED\]'
 
 # --- JIT Component Tests (94 Tests) ---
 build/test_delimcc_runner.scm: src/jit/core/delimcc.scm $(PASS_COMMON) tests/jit/test_delimcc.scm

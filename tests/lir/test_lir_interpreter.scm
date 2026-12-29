@@ -665,4 +665,153 @@
 (assert-equal "9.2 fixture 02_add evaluates to 60" 60 (eval-lir-program f2))
 (assert-equal "9.3 fixture 03_branch evaluates to 200" 200 (eval-lir-program f3))
 
+;;; -----------------------------------------------------------------------
+;;; Group 10: %proof-seal CWE-807/CWE-20/CWE-400 Hardening & %bounds-check
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 10: %proof-seal Hardening & %bounds-check (Issue #1332) ---\n")
+
+;; 10.1 Standalone VM without registered validator fails closed on structural forgery
+(let* ((vm-10-1 (make-lir-vm))
+       (fake-cap (make-vector 1 '%proof-seal-cap))
+       (p-10-1
+        (make-test-lir-prog '()
+          (list '(%mov %ret 42)
+                (list '%proof-seal fake-cap '(:bounds-checked) '(%bounds-check %ret %tmp0 0))
+                '(%return)))))
+  (lir-vm-load! vm-10-1 p-10-1)
+  (assert-equal "10.1a unregistered validator rejects forged %proof-seal"
+                'trapped
+                (lir-vm-run! vm-10-1))
+  (assert-equal "10.1b trap type is forged-proof-seal"
+                'forged-proof-seal
+                (vm-trap-type (vm-last-trap vm-10-1))))
+
+;; 10.2 Registered pointer-identity validator: genuine succeeds, forged/malformed/deep fail closed
+(let* ((test-cap (make-vector 1 '%proof-seal-cap))
+       (test-pred (lambda (form)
+                    (and (pair? form)
+                         (eq? (car form) '%proof-seal)
+                         (pair? (cdr form))
+                         (eq? (cadr form) test-cap)
+                         (pair? (cddr form))
+                         (pair? (cdddr form))
+                         (null? (cdr (cdddr form))))))
+       (prev-validator (lir-register-proof-seal-validator! test-pred)))
+  ;; 10.2a genuine :bounds-checked %bounds-check marker is safe no-op
+  (let ((p-ok-bce
+         (make-test-lir-prog '()
+           (list '(%mov %ret 42)
+                 (list '%proof-seal test-cap '(:bounds-checked) '(%bounds-check %ret %tmp0 0))
+                 '(%return)))))
+    (assert-equal "10.2a genuine :bounds-checked %proof-seal is safe no-op"
+                  42
+                  (eval-lir-program p-ok-bce)))
+
+  ;; 10.2b genuine %proof-seal unwraps and executes inner instruction
+  (let ((p-ok-exec
+         (make-test-lir-prog '()
+           (list '(%mov %ret 42)
+                 (list '%proof-seal test-cap '(:equiv-verified) '(%add %ret 8))
+                 '(%return)))))
+    (assert-equal "10.2b genuine %proof-seal executes wrapped instruction"
+                  50
+                  (eval-lir-program p-ok-exec)))
+
+  ;; 10.2c forged cap with identical vector contents is rejected (CWE-807)
+  (let* ((vm-forged (make-lir-vm))
+         (fake-cap (make-vector 1 '%proof-seal-cap))
+         (p-forged
+          (make-test-lir-prog '()
+            (list '(%mov %ret 42)
+                  (list '%proof-seal fake-cap '(:bounds-checked) '(%bounds-check %ret %tmp0 0))
+                  '(%return)))))
+    (lir-vm-load! vm-forged p-forged)
+    (assert-equal "10.2c forged same-shape cap traps (CWE-807)"
+                  'trapped
+                  (lir-vm-run! vm-forged))
+    (assert-equal "10.2c trap type is forged-proof-seal"
+                  'forged-proof-seal
+                  (vm-trap-type (vm-last-trap vm-forged))))
+
+  ;; 10.2d malformed arity %proof-seal traps fail-closed (CWE-20)
+  (let* ((vm-bad1 (make-lir-vm))
+         (p-bad1 (make-test-lir-prog '() '((%proof-seal) (%return))))
+         (vm-bad2 (make-lir-vm))
+         (p-bad2 (make-test-lir-prog '()
+                   (list (list '%proof-seal test-cap '(:bounds-checked))
+                         '(%return)))))
+    (lir-vm-load! vm-bad1 p-bad1)
+    (assert-equal "10.2d1 1-elem malformed %proof-seal traps" 'trapped (lir-vm-run! vm-bad1))
+    (assert-equal "10.2d1 trap type" 'forged-proof-seal (vm-trap-type (vm-last-trap vm-bad1)))
+    (lir-vm-load! vm-bad2 p-bad2)
+    (assert-equal "10.2d2 3-elem malformed %proof-seal traps" 'trapped (lir-vm-run! vm-bad2))
+    (assert-equal "10.2d2 trap type" 'forged-proof-seal (vm-trap-type (vm-last-trap vm-bad2))))
+
+  ;; 10.2e deeply nested %proof-seal (> 8) traps fail-closed (CWE-400)
+  (let* ((deep-inst
+          (let wrap ((n 10) (acc '(%add %ret 1)))
+            (if (<= n 0)
+                acc
+                (wrap (- n 1) (list '%proof-seal test-cap '(:equiv-verified) acc)))))
+         (vm-deep (make-lir-vm))
+         (p-deep (make-test-lir-prog '() (list '(%mov %ret 1) deep-inst '(%return)))))
+    (lir-vm-load! vm-deep p-deep)
+    (assert-equal "10.2e nested %proof-seal > depth cap traps (CWE-400)"
+                  'trapped
+                  (lir-vm-run! vm-deep))
+    (assert-equal "10.2e trap type is forged-proof-seal"
+                  'forged-proof-seal
+                  (vm-trap-type (vm-last-trap vm-deep))))
+
+  (lir-register-proof-seal-validator! prev-validator))
+
+;; 10.3 Unsealed %bounds-check: 5-elem checks bounds / branches; 4-elem marker traps fail-closed
+(let ((p-bc-in
+       (make-test-lir-prog '()
+         '((%mov %arg0 65536)
+           (%mov %tmp0 16)
+           (%bounds-check %arg0 %tmp0 64 L_oob_in)
+           (%mov %ret 100)
+           (%return)
+           (%label L_oob_in)
+           (%mov %ret -1)
+           (%return))))
+      (p-bc-hi
+       (make-test-lir-prog '()
+         '((%mov %arg0 65536)
+           (%mov %tmp0 64)
+           (%bounds-check %arg0 %tmp0 64 L_oob_hi)
+           (%mov %ret 100)
+           (%return)
+           (%label L_oob_hi)
+           (%mov %ret 777)
+           (%return))))
+      (p-bc-neg
+       (make-test-lir-prog '()
+         '((%mov %arg0 65536)
+           (%mov %tmp0 -1)
+           (%bounds-check %arg0 %tmp0 64 L_oob_neg)
+           (%mov %ret 100)
+           (%return)
+           (%label L_oob_neg)
+           (%mov %ret 888)
+           (%return)))))
+  (assert-equal "10.3a 5-elem %bounds-check passes when 0 <= off < lim" 100 (eval-lir-program p-bc-in))
+  (assert-equal "10.3b 5-elem %bounds-check branches to fail-lbl when off >= lim" 777 (eval-lir-program p-bc-hi))
+  (assert-equal "10.3c 5-elem %bounds-check branches to fail-lbl when off < 0" 888 (eval-lir-program p-bc-neg)))
+
+(let* ((vm-unsealed (make-lir-vm))
+       (p-unsealed
+        (make-test-lir-prog '()
+          '((%mov %ret 42)
+            (%bounds-check %ret %tmp0 0)
+            (%return)))))
+  (lir-vm-load! vm-unsealed p-unsealed)
+  (assert-equal "10.3d unsealed 4-elem %bounds-check marker traps fail-closed"
+                'trapped
+                (lir-vm-run! vm-unsealed))
+  (assert-equal "10.3d trap type is unverified-bounds-check"
+                'unverified-bounds-check
+                (vm-trap-type (vm-last-trap vm-unsealed))))
+
 (test-end "Proteus Canonical LIR Reference Virtual Machine (Issue #834)")

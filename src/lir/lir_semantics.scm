@@ -2523,3 +2523,21 @@
            (list 'refined 'RefinementOk
                  (list 'bitwidth w 'value impl-val 'event-count (length ref-evs))))))))
 
+;;; -----------------------------------------------------------------------
+;;; 8. Proof Seal Validator Hook (SSOT Bridge for TCB Kernel & Reference VM)
+;;; -----------------------------------------------------------------------
+
+(define *lir-proof-seal-validator* (cons #f '()))
+
+(define (lir-register-proof-seal-validator! pred)
+  (let ((prev (car *lir-proof-seal-validator*)))
+    (if (or (procedure? pred) (not pred))
+        (set-car! *lir-proof-seal-validator* pred))
+    prev))
+
+(define (lir-valid-proof-seal? form)
+  (let ((pred (car *lir-proof-seal-validator*)))
+    (and (procedure? pred)
+         (pred form)
+         #t)))
+
