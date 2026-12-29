@@ -78,6 +78,12 @@
 | **1391** | `L_mir_ssa → L_lir_mach` 境界型メタデータ凍結による重複スロット型再スキャン撤廃 ＆ 幅認識 e-graph 拡張 | Feature | New | [1391-mir-to-mach-typed-frame-metadata-and-slot-rescan-elim.md](1391-mir-to-mach-typed-frame-metadata-and-slot-rescan-elim.md) |
 | **1392** | Typed `L_mir_ssa` からの Wasm32 ネイティブ型付きローカル ＆ クリーン Portable C 直接降格 | Feature | New | [1392-typed-mir-direct-wasm32-locals-and-clean-portable-c.md](1392-typed-mir-direct-wasm32-locals-and-clean-portable-c.md) |
 | **1393** | Typed `L_mir_ssa` ↔ Axiom (`typed_lir.scm` / `bv_solver.scm`) 型契約自動合成 ＆ 幅認識ビットベクトル検証 | Feature | New | [1393-typed-mir-axiom-contract-auto-synthesis-and-width-aware-bv.md](1393-typed-mir-axiom-contract-auto-synthesis-and-width-aware-bv.md) |
+| **1394** | Direct Cogen（第2二村射影）の R7RS 実用意味論拡張（クロージャ・末尾再帰・多値・継続・可変束縛）＆ 既存本番 MIR/LIR パイプライン直結 | Feature | New | [1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md](1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md) |
+| **1395** | Proteus Scheme フロントエンドの第2二村射影導出化（ステージ多相評価器 SSOT → `--frontend=cogen` 切替 ＆ 3-Stage セルフホスト不動点実証） | Feature | New | [1395-scheme-frontend-second-futamura-projection-derivation-and-self-host.md](1395-scheme-frontend-second-futamura-projection-derivation-and-self-host.md) |
+| **1396** | 工学的第3二村射影（Picopass / 融合コンビネータ）の中下位 LIR・x86-64/AArch64 最適化パス全面展開 ＆ CFG/ウィンドウ走査器自動合成 | Feature | New | [1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md](1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md) |
+| **1397** | C99 フロントエンドのステージ多相評価器・CTFE 単一ソース化 ＆ Stream/CPS・PSDS 統合による C サブセット第2二村射影導出 | Feature | New | [1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md](1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md) |
+| **1398** | 第3二村射影（`futamura-third-projection`）のカリー化脱却：宣言的言語仕様から専用 Direct Cogen を合成するメタ生成器 ＆ 既存バックエンドとのハイブリッド境界固定 | Feature | New | [1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md](1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md) |
+| **1399** | NIST SP 800-190 準拠・超最小 `FROM scratch` マルチステージ `Dockerfile`（`runtime` / `vm`）・`docker` 単体完結体験 ＆ CI セキュリティ監査ゲート導入 | Feature | New | [1399-minimal-scratch-dockerfile-nist-sp-800-190-and-ci-audit.md](1399-minimal-scratch-dockerfile-nist-sp-800-190-and-ci-audit.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
