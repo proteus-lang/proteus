@@ -178,7 +178,7 @@
 ;;; Spec vector layout (12 slots):
 ;;;   0: 'lir-op-spec
 ;;;   1: name          (symbol, e.g. '%add)
-;;;   2: category      (symbol: control-flow | call-abi | memory | arithmetic-logic | float-sse2 | runtime-gc | misc)
+;;;   2: category      (symbol: control-flow | call-abi | memory | arithmetic-logic | float-sse2 | vector-simd | runtime-gc | misc)
 ;;;   3: syntax        (string, canonical S-expression syntax for spec_lir.md)
 ;;;   4: arity-min     (integer >= 1, total list length including opcode)
 ;;;   5: arity-max     (integer >= arity-min, or #f for variadic)
@@ -1634,6 +1634,187 @@
   (:clobbers 'none)
   (:mem-effect 'none)
   (:summary "64-bit GPR ビット列をそのまま XMM レジスタへ転送"))
+
+;; --- 128-bit Packed Vector SIMD (SSE2 / Multi-Target Fallback, Issue #1300) ---
+(define-lir-op %vload-128
+  (:category 'vector-simd)
+  (:syntax "(%vload-128 <dst-freg> <base-gpr> <offset>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'read)
+  (:summary "未整列 128-bit ベクトルロード（`movupd` / `movdqu`, CWE-119/125 安全）"))
+
+(define-lir-op %vstore-128
+  (:category 'vector-simd)
+  (:syntax "(%vstore-128 <base-gpr> <offset> <src-freg>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers 'none)
+  (:mem-effect 'write)
+  (:summary "未整列 128-bit ベクトルストア（`movupd` / `movdqu`, CWE-119/787 安全）"))
+
+(define-lir-op %vmov-128
+  (:category 'vector-simd)
+  (:syntax "(%vmov-128 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "128-bit XMM レジスタ全ビット転送"))
+
+(define-lir-op %vadd-f64x2
+  (:category 'vector-simd)
+  (:syntax "(%vadd-f64x2 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "パックド IEEE 754 2x f64 加算（`addpd`）"))
+
+(define-lir-op %vsub-f64x2
+  (:category 'vector-simd)
+  (:syntax "(%vsub-f64x2 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "パックド IEEE 754 2x f64 減算（`subpd`）"))
+
+(define-lir-op %vmul-f64x2
+  (:category 'vector-simd)
+  (:syntax "(%vmul-f64x2 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "パックド IEEE 754 2x f64 乗算（`mulpd`）"))
+
+(define-lir-op %vdiv-f64x2
+  (:category 'vector-simd)
+  (:syntax "(%vdiv-f64x2 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "パックド IEEE 754 2x f64 除算（`divpd`）"))
+
+(define-lir-op %vadd-i32x4
+  (:category 'vector-simd)
+  (:syntax "(%vadd-i32x4 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "パックド 4x i32 2の補数ラップ加算（`paddd`）"))
+
+(define-lir-op %vsub-i32x4
+  (:category 'vector-simd)
+  (:syntax "(%vsub-i32x4 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "パックド 4x i32 2の補数ラップ減算（`psubd`）"))
+
+(define-lir-op %vadd-i64x2
+  (:category 'vector-simd)
+  (:syntax "(%vadd-i64x2 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "パックド 2x i64 2の補数ラップ加算（`paddq`）"))
+
+(define-lir-op %vsub-i64x2
+  (:category 'vector-simd)
+  (:syntax "(%vsub-i64x2 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "パックド 2x i64 2の補数ラップ減算（`psubq`）"))
+
+(define-lir-op %vxor-128
+  (:category 'vector-simd)
+  (:syntax "(%vxor-128 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "128-bit ビット単位 XOR（`pxor`）"))
+
+(define-lir-op %vand-128
+  (:category 'vector-simd)
+  (:syntax "(%vand-128 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "128-bit ビット単位 AND（`pand`）"))
+
+(define-lir-op %vor-128
+  (:category 'vector-simd)
+  (:syntax "(%vor-128 <dst-freg> <src-freg>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "128-bit ビット単位 OR（`por`）"))
+
+(define-lir-op %vpack-f64x2
+  (:category 'vector-simd)
+  (:syntax "(%vpack-f64x2 <dst-freg> <lo-freg> <hi-freg>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "2 つの下位 64-bit XMM レーンを 128-bit ベクトルへパック（`unpcklpd`）"))
+
+(define-lir-op %vextract-f64x2
+  (:category 'vector-simd)
+  (:syntax "(%vextract-f64x2 <dst-freg> <src-freg> <lane-0-or-1>)")
+  (:arity '(4 4))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "128-bit ベクトルのレーン 0/1 (64-bit) を下位 64-bit へ抽出（`movsd`/`movhlps`）"))
+
+(define-lir-op %vsplat-i32x4
+  (:category 'vector-simd)
+  (:syntax "(%vsplat-i32x4 <dst-freg> <src-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "GPR 下位 32-bit を 4x i32 レーンへブロードキャスト（`movd` + `pshufd`）"))
+
+(define-lir-op %vsplat-i64x2
+  (:category 'vector-simd)
+  (:syntax "(%vsplat-i64x2 <dst-freg> <src-gpr>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'op1)
+  (:clobbers 'none)
+  (:mem-effect 'none)
+  (:summary "64-bit GPR を 2x i64 レーンへブロードキャスト（`movq` + `unpcklpd`）"))
 
 ;; --- Runtime, GC, Managed Dialect, Concurrency & Inline Asm ---
 (define-lir-op %syscall

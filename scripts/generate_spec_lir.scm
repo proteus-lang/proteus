@@ -12,6 +12,7 @@
     (memory           "3.3 データ転送・メモリ・定数命令 (Data Transfer & Memory)")
     (arithmetic-logic "3.4 算術・論理・ビット演算命令 (Arithmetic & Logic)")
     (float-sse2       "3.5 浮動小数点・SSE2 命令 (Floating-Point & SSE2)")
+    (vector-simd      "3.5.1 128-bit パックドベクトル SIMD 命令 (128-bit Packed Vector SIMD / #1300)")
     (runtime-gc       "3.6 アロケーション・ランタイム・GC・継続・多値・例外制御 (Runtime, GC, CC & Values)")
     (misc             "3.7 拡張・属性・その他命令 (Misc & Extensions)")))
 

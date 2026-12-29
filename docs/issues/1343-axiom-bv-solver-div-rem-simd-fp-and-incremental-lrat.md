@@ -25,7 +25,7 @@ ID: 1343
   - [Issue #1040 (Pure Scheme BV CDCL Solver & Counterexample Gen)](./closed/1000-1499/1040-implement-pure-scheme-bv-cdcl-solver-and-counterexample-gen.md)
   - [Issue #1058 (Split BV Solver into Untrusted Search & Minimal LRAT Checker)](./closed/1000-1499/1058-split-bv-solver-into-untrusted-search-and-minimal-lrat-checker.md)
 - 連携 Issue:
-  - [Issue #1300 (最適化基盤 Phase O4: ループ展開・SLP 自動ベクトル化)](./1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
+  - [Issue #1300 (最適化基盤 Phase O4: ループ展開・SLP 自動ベクトル化)](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
   - [Issue #1301 (最適化基盤 Phase O5: グラフ彩色・DAG スケジュール・宣言的ピープホール)](./1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
   - [Issue #1346 (Axiom PCO の O4/O5・Superopt 全面接続)](./1346-axiom-pco-compiler-pass-integration-for-o4-o5-and-codegen.md)
 

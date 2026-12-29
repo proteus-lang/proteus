@@ -2303,7 +2303,9 @@
     pass-132a2-mir-gvn
     pass-132a4-mir-licm
     pass-132a5-mir-loop-unswitch-bce
+    pass-132a7-mir-loop-unroll
     pass-132a3-mir-adce
+    pass-132a8-mir-slp-vec
     pass-132a6-mir-inline
     pass-132b-lower-mir-to-mach
     pass-128-lir-branch-fusion
@@ -2326,7 +2328,9 @@
     pass-132a2-mir-gvn
     pass-132a4-mir-licm
     pass-132a5-mir-loop-unswitch-bce
+    pass-132a7-mir-loop-unroll
     pass-132a3-mir-adce
+    pass-132a8-mir-slp-vec
     pass-132a6-mir-inline
     pass-132b-lower-mir-to-mach))
 
@@ -2520,9 +2524,20 @@
       (list ':requires '(cfg-dominators loop-info)
             ':invalidates '(cfg-dominators loop-info variable-liveness))))
   (register-pass!
+    (make-pass-descriptor-with-opts 'pass-132a7-mir-loop-unroll "MIR SSA Budgeted Generic Loop Unrolling" 'middle 2
+      (lambda (mir) (mir-ssa-loop-unroll-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
+      (list ':requires '(cfg-dominators loop-info)
+            ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
+  (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a3-mir-adce "MIR SSA Aggressive Dead Code Elimination" 'middle 2
       (lambda (mir) (mir-ssa-adce-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':preserves '(cfg-dominators loop-info)
+            ':invalidates '(variable-liveness reaching-defs alias-sets))))
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-132a8-mir-slp-vec "MIR SSA Intra-Block SLP Auto-Vectorization" 'middle 2
+      (lambda (mir) (mir-ssa-slp-vectorize-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
+      (list ':requires '(cfg-dominators)
+            ':preserves '(cfg-dominators loop-info)
             ':invalidates '(variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a6-mir-inline "MIR SSA Small Pure-Leaf Function Inliner" 'middle 2
@@ -2701,8 +2716,10 @@
          (post1 (run-registered-pass 'pass-133k-c99-ebb-heap-cse post-diam))
          (post2 (post-ebb-cleanup post1 colored))
          (sra (run-registered-pass 'pass-132b2-c99-sra post2))
-         (post3 (post-ebb-cleanup sra post2)))
-    (lir-finalize-frame-ir post3 #t)))
+         (post3 (post-ebb-cleanup sra post2))
+         (unrolled (run-registered-pass 'pass-132a7-mir-loop-unroll post3))
+         (slp-vec (run-registered-pass 'pass-132a8-mir-slp-vec unrolled)))
+    (lir-finalize-frame-ir slp-vec #t)))
 
 ;;; -----------------------------------------------------------------------
 ;;; 10. Rule-level Auto-Bisect (Delta Debugging) Engine (DSN-33-01 T6.2)

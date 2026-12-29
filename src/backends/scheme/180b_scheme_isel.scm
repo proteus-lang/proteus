@@ -66,6 +66,15 @@
     ((%xmm15 xmm15 %f15) 15)
     (else #f)))
 
+(define (scheme-freg-index reg)
+  (let* ((r (cond
+              ((and (pair? reg) (eq? (car reg) '%freg)) (cadr reg))
+              ((and (pair? reg) (eq? (car reg) '%reg))
+               (if (and (pair? (cdr reg)) (pair? (cddr reg))) (caddr reg) (cadr reg)))
+              (else reg)))
+         (idx (scheme-phys-fpr-slot r)))
+    (if idx idx 0)))
+
 (define (scheme-unwrap-reg r)
   (cond
     ((and (pair? r) (eq? (car r) '%reg) (pair? (cdr r)))
@@ -512,6 +521,60 @@
     (case op
       ((%mov %fmov %bitcast-f64-to-i64 %bitcast-i64-to-f64)
        (scheme-operand-write (cadr inst) (scheme-operand-read (caddr inst) vreg-map) vreg-map))
+      ((%vload-128)
+       (let* ((di (scheme-freg-index (cadr inst)))
+              (hi (number->string (+ di 16)))
+              (lo (number->string di))
+              (ae (scheme-addr-expr (caddr inst) (cadddr inst) vreg-map)))
+         (string-append "(let ((_va " ae ")) (vector-set! fregs " lo " (scm-load-u64 _va)) (vector-set! fregs " hi " (scm-load-u64 (+ _va 8))))")))
+      ((%vstore-128)
+       (let* ((si (scheme-freg-index (cadddr inst)))
+              (lo (number->string si))
+              (hi (number->string (+ si 16)))
+              (ae (scheme-addr-expr (cadr inst) (caddr inst) vreg-map)))
+         (string-append "(let ((_va " ae ")) (scm-store-u64! _va (vector-ref fregs " lo ")) (scm-store-u64! (+ _va 8) (vector-ref fregs " hi ")))")))
+      ((%vmov-128)
+       (let* ((di (scheme-freg-index (cadr inst)))
+              (si (scheme-freg-index (caddr inst))))
+         (string-append "(begin (vector-set! fregs " (number->string di) " (vector-ref fregs " (number->string si) ")) "
+                        "(vector-set! fregs " (number->string (+ di 16)) " (vector-ref fregs " (number->string (+ si 16)) ")))")))
+      ((%vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+        %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+        %vxor-128 %vand-128 %vor-128)
+       (let* ((di (scheme-freg-index (cadr inst)))
+              (si (scheme-freg-index (caddr inst)))
+              (dl (number->string di)) (dh (number->string (+ di 16)))
+              (sl (number->string si)) (sh (number->string (+ si 16)))
+              (fn (case op
+                    ((%vadd-f64x2) "scm-fadd") ((%vsub-f64x2) "scm-fsub")
+                    ((%vmul-f64x2) "scm-fmul") ((%vdiv-f64x2) "scm-fdiv")
+                    ((%vadd-i32x4) "scm-vadd-i32x2") ((%vsub-i32x4) "scm-vsub-i32x2")
+                    ((%vadd-i64x2) "scm-add") ((%vsub-i64x2) "scm-sub")
+                    ((%vxor-128) "scm-bxor") ((%vand-128) "scm-band")
+                    (else "scm-bor"))))
+         (string-append "(begin (vector-set! fregs " dl " (" fn " (vector-ref fregs " dl ") (vector-ref fregs " sl "))) "
+                        "(vector-set! fregs " dh " (" fn " (vector-ref fregs " dh ") (vector-ref fregs " sh "))))")))
+      ((%vpack-f64x2)
+       (let* ((di (scheme-freg-index (cadr inst)))
+              (li (scheme-freg-index (caddr inst)))
+              (hi (scheme-freg-index (cadddr inst))))
+         (string-append "(let ((_vl (vector-ref fregs " (number->string li) ")) (_vh (vector-ref fregs " (number->string hi) "))) "
+                        "(vector-set! fregs " (number->string di) " _vl) (vector-set! fregs " (number->string (+ di 16)) " _vh))")))
+      ((%vextract-f64x2)
+       (let* ((di (scheme-freg-index (cadr inst)))
+              (si (scheme-freg-index (caddr inst)))
+              (lane (cadddr inst)))
+         (string-append "(vector-set! fregs " (number->string di) " (vector-ref fregs " (number->string (+ si (if (= lane 0) 0 16))) "))")))
+      ((%vsplat-i32x4)
+       (let* ((di (scheme-freg-index (cadr inst)))
+              (sv (scheme-operand-read (caddr inst) vreg-map)))
+         (string-append "(let* ((_v32 (scm-u32 " sv ")) (_v64 (+ _v32 (* _v32 *scm-two32*)))) "
+                        "(vector-set! fregs " (number->string di) " _v64) (vector-set! fregs " (number->string (+ di 16)) " _v64))")))
+      ((%vsplat-i64x2)
+       (let* ((di (scheme-freg-index (cadr inst)))
+              (sv (scheme-operand-read (caddr inst) vreg-map)))
+         (string-append "(let ((_v64 (scm-u64 " sv "))) "
+                        "(vector-set! fregs " (number->string di) " _v64) (vector-set! fregs " (number->string (+ di 16)) " _v64))")))
       ((%push)
        (let ((src (scheme-operand-read (cadr inst) vreg-map)))
          (string-append "(begin (vector-set! regs 7 (scm-sub (vector-ref regs 7) 8)) (scm-store-u64! (vector-ref regs 7) " src "))")))

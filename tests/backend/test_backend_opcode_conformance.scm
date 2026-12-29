@@ -57,7 +57,7 @@
 (display "\n--- Group 1: SSOT lir_semantics.scm Registry Integrity ---\n")
 
 (let* ((specs (all-lir-op-specs))
-       (valid-cats '(control-flow call-abi memory arithmetic-logic float-sse2 runtime-gc misc))
+       (valid-cats '(control-flow call-abi memory arithmetic-logic float-sse2 vector-simd runtime-gc misc))
        (all-specs?
         (let loop ((xs specs))
           (if (null? xs) #t (and (lir-op-spec? (car xs)) (loop (cdr xs))))))

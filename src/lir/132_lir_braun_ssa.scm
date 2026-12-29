@@ -114,9 +114,14 @@
         (if (symbol? sym)
             (let ((hit (assq sym (car vregs-box))))
               (if hit
-                  (if (and (eq? kind 'fpr) (not (eq? (cdr hit) 'fpr)))
-                      (set-cdr! hit 'fpr))
+                  (cond
+                    ((eq? kind 'v128) (set-cdr! hit 'v128))
+                    ((and (eq? kind 'fpr) (eq? (cdr hit) 'gpr)) (set-cdr! hit 'fpr)))
                   (set-car! vregs-box (cons (cons sym kind) (car vregs-box))))))))
+    (define mark-v128-opnd!
+      (lambda (x)
+        (let ((vk (%mir-vreg-kind-and-sym x)))
+          (if vk (add-vreg! (car vk) 'v128)))))
     (let walk-insts ((is insts))
       (if (not (null? is))
           (let ((inst (car is)))
@@ -124,6 +129,23 @@
                 (let ((op (car inst)))
                   (if (memq op '(%direct-call %c-call %call-foreign %call-indirect %call-closure %syscall %dispatch-consumer))
                       (set-car! calls-box #t))
+                  (cond
+                    ((and (eq? op '%vload-128) (>= (length inst) 4))
+                     (mark-v128-opnd! (cadr inst)))
+                    ((and (eq? op '%vstore-128) (>= (length inst) 4))
+                     (mark-v128-opnd! (cadddr inst)))
+                    ((and (memq op '(%vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+                                     %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+                                     %vxor-128 %vand-128 %vor-128))
+                          (>= (length inst) 3))
+                     (mark-v128-opnd! (cadr inst))
+                     (mark-v128-opnd! (caddr inst)))
+                    ((and (eq? op '%vpack-f64x2) (>= (length inst) 4))
+                     (mark-v128-opnd! (cadr inst)))
+                    ((and (eq? op '%vextract-f64x2) (>= (length inst) 4))
+                     (mark-v128-opnd! (caddr inst)))
+                    ((and (memq op '(%vsplat-i32x4 %vsplat-i64x2)) (>= (length inst) 3))
+                     (mark-v128-opnd! (cadr inst))))
                   (if (and (eq? op '%block) (pair? (cdr inst)) (pair? (cddr inst)) (list? (caddr inst)))
                       (let ((lbl (cadr inst))
                             (ps (caddr inst))
@@ -178,6 +200,16 @@
                             (add-used! '%sp)
                             (note-off! (cadddr t))
                             (walk-tree (car (cddddr t))))
+                           ((and (eq? (car t) '%vload-128) (>= (length t) 4)
+                                 (eq? (caddr t) '%sp) (integer? (cadddr t)))
+                            (add-used! '%sp)
+                            (note-off! (cadddr t))
+                            (walk-tree (cadr t)))
+                           ((and (eq? (car t) '%vstore-128) (>= (length t) 4)
+                                 (eq? (cadr t) '%sp) (integer? (caddr t)))
+                            (add-used! '%sp)
+                            (note-off! (caddr t))
+                            (walk-tree (cadddr t)))
                            (else
                             (walk-tree (car t))
                             (walk-tree (cdr t))))))))))
@@ -212,8 +244,12 @@
             (cond
               ((and (eq? kind 'gpr) (pair? gprs))
                (loop (cdr vs) (cdr gprs) fprs cur-off (cons (cons sym (car gprs)) acc)))
-              ((and (eq? kind 'fpr) (pair? fprs))
+              ((and (or (eq? kind 'fpr) (eq? kind 'v128)) (pair? fprs))
                (loop (cdr vs) gprs (cdr fprs) cur-off (cons (cons sym (car fprs)) acc)))
+              ((eq? kind 'v128)
+               (let ((next-off (- cur-off 16)))
+                 (loop (cdr vs) gprs fprs next-off
+                       (cons (cons sym (list '%stack next-off)) acc))))
               (else
                (let ((next-off (- cur-off 8)))
                  (loop (cdr vs) gprs fprs next-off
@@ -260,7 +296,8 @@
   (cond
     ((memq op '(%mov %load %load-byte-zx %code-ref %blockaddr %str-ref %global-ref %global-addr %c-tls-addr %pop
                 %not %set-boolean %fmov %sitofp %uitofp %fptosi %fptoui %alloc %alloc-stack
-                %managed-alloc %managed-alloc-stack %box-fixnum %unbox-fixnum %box-flonum %unbox-flonum))
+                %managed-alloc %managed-alloc-stack %box-fixnum %unbox-fixnum %box-flonum %unbox-flonum
+                %vload-128 %vmov-128 %vpack-f64x2 %vextract-f64x2 %vsplat-i32x4 %vsplat-i64x2))
      '(1))
     ((memq op '(%load-typed %fneg %fpext %fptrunc %trunc %zext %sext %managed-box %managed-unbox))
      '(2))
@@ -274,7 +311,10 @@
 (define (%mir-spill-read-write-dst-indices op len)
   (cond
     ((and (memq op '(%add %raw-add %sub %raw-sub %imul %raw-mul %bit-and %bit-or %bit-xor
-                     %shl %sar %fadd %fsub %fmul %fdiv %set-boolean))
+                     %shl %sar %fadd %fsub %fmul %fdiv %set-boolean
+                     %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+                     %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+                     %vxor-128 %vand-128 %vor-128))
           (= len 3))
      '(1))
     ((and (memq op '(%shr)) (= len 3)) '(1))
@@ -331,7 +371,13 @@
                              (if (not is-spilled-vreg?)
                                  (build (cdr xs) (+ idx 1) gpool fpool (cons cur acc))
                                  (let* ((off (cadr cur))
-                                        (is-fpr? (or (and (pair? orig-o) (eq? (car orig-o) '%freg))
+                                        (is-v128? (memq op '(%vload-128 %vstore-128 %vmov-128
+                                                             %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+                                                             %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+                                                             %vxor-128 %vand-128 %vor-128 %vpack-f64x2 %vextract-f64x2
+                                                             %vsplat-i32x4 %vsplat-i64x2)))
+                                        (is-fpr? (or is-v128?
+                                                     (and (pair? orig-o) (eq? (car orig-o) '%freg))
                                                      (and (pair? orig-o) (eq? (car orig-o) '%reg)
                                                           (pair? (cddr orig-o)) (memq (cadr orig-o) '(f32 f64)))))
                                         (existing (assv off (car slot-scratch-box)))
@@ -349,15 +395,17 @@
                                          (set-car! slot-scratch-box (cons (cons off scratch) (car slot-scratch-box)))
                                          (if (not wo?)
                                              (set-car! pre-box
-                                                       (cons (if is-fpr?
-                                                                 (list '%load-typed 'f64 scratch '%sp off)
-                                                                 (list '%load scratch '%sp off))
+                                                       (cons (cond
+                                                               (is-v128? (list '%vload-128 scratch '%sp off))
+                                                               (is-fpr?  (list '%load-typed 'f64 scratch '%sp off))
+                                                               (else     (list '%load scratch '%sp off)))
                                                              (car pre-box))))))
                                    (if (or wo? rw?)
                                        (set-car! post-box
-                                                 (cons (if is-fpr?
-                                                           (list '%store-typed 'f64 '%sp off scratch)
-                                                           (list '%store '%sp off scratch))
+                                                 (cons (cond
+                                                         (is-v128? (list '%vstore-128 '%sp off scratch))
+                                                         (is-fpr?  (list '%store-typed 'f64 '%sp off scratch))
+                                                         (else     (list '%store '%sp off scratch)))
                                                        (car post-box))))
                                    (build (cdr xs) (+ idx 1) next-g next-f (cons scratch acc)))))))))
                (append (reverse (car pre-box))

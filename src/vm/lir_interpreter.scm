@@ -338,7 +338,7 @@
          (shadow (make-bytevector actual-size 0))
          (regs (make-vector 16 0))
          (xmms (make-vector 16 0.0))
-         (xmm-bs (make-vector 16 0))
+         (xmm-bs (make-vector 32 0))
          (flags (vector 0 0 0 0 0 #f #f '() '() 256 #f #f '()))) ; #(ZF SF OF CF PF strict-ub? trace? mem-trace syscall-trace max-depth sandbox-extern? flags-poisoned? poison-mem)
     (make-lir-vm-raw regs xmms xmm-bs '() flags mem
                      *lir-vm-heap-base* '() '() '() #f
@@ -790,8 +790,70 @@
          (idx (and (symbol? r) (xmm-name->index r))))
     (if idx
         (vector-ref (vm-xmm-bits-vector vm) idx)
-        (let ((v (vm-get-vreg vm r)))
-          (vm-f64->ieee754-u64 (if (number? v) v 0.0))))))
+        (let ((vlo (assq (string->symbol (string-append "__vlo_" (symbol->string r))) (vm-vregs-table vm))))
+          (if vlo
+              (cdr vlo)
+              (let ((v (vm-get-vreg vm r)))
+                (vm-f64->ieee754-u64 (if (number? v) v 0.0))))))))
+
+(define (vm-get-xmm-hi-u64 vm reg)
+  (let* ((r (vm-unwrap-vreg-sym reg))
+         (idx (and (symbol? r) (xmm-name->index r))))
+    (if idx
+        (vector-ref (vm-xmm-bits-vector vm) (+ idx 16))
+        (let ((vhi (assq (string->symbol (string-append "__vhi_" (symbol->string r))) (vm-vregs-table vm))))
+          (if vhi (cdr vhi) 0)))))
+
+(define (vm-set-xmm-hi-u64! vm reg u64-val)
+  (let* ((r (vm-unwrap-vreg-sym reg))
+         (idx (and (symbol? r) (xmm-name->index r)))
+         (u (lir-vm-u64 u64-val)))
+    (if idx
+        (vector-set! (vm-xmm-bits-vector vm) (+ idx 16) u)
+        (vm-set-vreg! vm (string->symbol (string-append "__vhi_" (symbol->string r))) u))))
+
+(define (vm-set-xmm-v128! vm reg lo-u64 hi-u64)
+  (let* ((r (vm-unwrap-vreg-sym reg))
+         (idx (and (symbol? r) (xmm-name->index r)))
+         (lo (lir-vm-u64 lo-u64))
+         (hi (lir-vm-u64 hi-u64)))
+    (if idx
+        (begin
+          (vector-set! (vm-xmm-bits-vector vm) idx lo)
+          (vector-set! (vm-xmm-bits-vector vm) (+ idx 16) hi)
+          (vector-set! (vm-xmm-vector vm) idx (vm-ieee754-u64->f64 lo)))
+        (begin
+          (vm-set-vreg! vm r (vm-ieee754-u64->f64 lo))
+          (vm-set-vreg! vm (string->symbol (string-append "__vlo_" (symbol->string r))) lo)
+          (vm-set-vreg! vm (string->symbol (string-append "__vhi_" (symbol->string r))) hi)))))
+
+(define (vm-v128-lane-f64-op op u1 u2)
+  (let ((a (vm-ieee754-u64->f64 u1))
+        (b (vm-ieee754-u64->f64 u2)))
+    (vm-f64->ieee754-u64
+     (case op
+       ((%vadd-f64x2) (+ a b))
+       ((%vsub-f64x2) (- a b))
+       ((%vmul-f64x2) (* a b))
+       (else          (/ a b))))))
+
+(define (vm-v128-lane-i32x2-op sub? u1 u2)
+  (let* ((a0 (modulo u1 4294967296))
+         (a1 (modulo (quotient u1 4294967296) 4294967296))
+         (b0 (modulo u2 4294967296))
+         (b1 (modulo (quotient u2 4294967296) 4294967296))
+         (r0 (modulo (if sub? (- a0 b0) (+ a0 b0)) 4294967296))
+         (r1 (modulo (if sub? (- a1 b1) (+ a1 b1)) 4294967296)))
+    (+ r0 (* r1 4294967296))))
+
+(define (vm-v128-bitop op u1 u2)
+  (let ((a (lir-vm-u64 u1))
+        (b (lir-vm-u64 u2)))
+    (lir-vm-u64
+     (case op
+       ((%vxor-128) (bitwise-xor a b))
+       ((%vand-128) (bitwise-and a b))
+       (else        (bitwise-ior a b))))))
 
 (define (vm-get-vreg vm key)
   (let ((entry (assq key (vm-vregs-table vm))))
@@ -2477,6 +2539,105 @@
                   (u (lir-vm-u64 (vm-eval-operand vm src))))
              (vm-set-xmm-raw-u64! vm dst u)))
 
+          ;; --- 128-bit Packed Vector SIMD (Issue #1300) ---
+          ((%vload-128)
+           (let* ((dst (cadr inst))
+                  (base (caddr inst))
+                  (offset (cadddr inst))
+                  (bval (vm-eval-operand vm base))
+                  (oval (vm-eval-offset vm offset)))
+             (if (or (lir-poison? bval) (lir-poison? oval))
+                 (vm-trigger-trap! vm 'poison-used "Poison reached %vload-128 address" inst)
+                 (let* ((addr (+ bval oval))
+                        (lo (vm-mem-read-i64 vm addr))
+                        (hi (vm-mem-read-i64 vm (+ addr 8))))
+                   (if (or (lir-poison? lo) (lir-poison? hi))
+                       (vm-trigger-trap! vm 'poison-used "Poison loaded by %vload-128" inst)
+                       (vm-set-xmm-v128! vm dst (lir-vm-u64 lo) (lir-vm-u64 hi)))))))
+
+          ((%vstore-128)
+           (let* ((base (cadr inst))
+                  (offset (caddr inst))
+                  (src (cadddr inst))
+                  (bval (vm-eval-operand vm base))
+                  (oval (vm-eval-offset vm offset)))
+             (if (or (lir-poison? bval) (lir-poison? oval))
+                 (vm-trigger-trap! vm 'poison-used "Poison reached %vstore-128 address" inst)
+                 (let ((addr (+ bval oval))
+                       (lo (vm-get-xmm-raw-u64 vm src))
+                       (hi (vm-get-xmm-hi-u64 vm src)))
+                   (vm-mem-write-i64! vm addr (lir-vm-s64 lo))
+                   (vm-mem-write-i64! vm (+ addr 8) (lir-vm-s64 hi))))))
+
+          ((%vmov-128)
+           (let* ((dst (cadr inst))
+                  (src (caddr inst)))
+             (vm-set-xmm-v128! vm dst (vm-get-xmm-raw-u64 vm src) (vm-get-xmm-hi-u64 vm src))))
+
+          ((%vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2)
+           (let* ((dst (cadr inst))
+                  (src (caddr inst))
+                  (lo (vm-v128-lane-f64-op op (vm-get-xmm-raw-u64 vm dst) (vm-get-xmm-raw-u64 vm src)))
+                  (hi (vm-v128-lane-f64-op op (vm-get-xmm-hi-u64 vm dst) (vm-get-xmm-hi-u64 vm src))))
+             (vm-set-xmm-v128! vm dst lo hi)))
+
+          ((%vadd-i32x4 %vsub-i32x4)
+           (let* ((dst (cadr inst))
+                  (src (caddr inst))
+                  (sub? (eq? op '%vsub-i32x4))
+                  (lo (vm-v128-lane-i32x2-op sub? (vm-get-xmm-raw-u64 vm dst) (vm-get-xmm-raw-u64 vm src)))
+                  (hi (vm-v128-lane-i32x2-op sub? (vm-get-xmm-hi-u64 vm dst) (vm-get-xmm-hi-u64 vm src))))
+             (vm-set-xmm-v128! vm dst lo hi)))
+
+          ((%vadd-i64x2 %vsub-i64x2)
+           (let* ((dst (cadr inst))
+                  (src (caddr inst))
+                  (sub? (eq? op '%vsub-i64x2))
+                  (dlo (vm-get-xmm-raw-u64 vm dst))
+                  (dhi (vm-get-xmm-hi-u64 vm dst))
+                  (slo (vm-get-xmm-raw-u64 vm src))
+                  (shi (vm-get-xmm-hi-u64 vm src))
+                  (lo (lir-vm-u64 (if sub? (- dlo slo) (+ dlo slo))))
+                  (hi (lir-vm-u64 (if sub? (- dhi shi) (+ dhi shi)))))
+             (vm-set-xmm-v128! vm dst lo hi)))
+
+          ((%vxor-128 %vand-128 %vor-128)
+           (let* ((dst (cadr inst))
+                  (src (caddr inst))
+                  (lo (vm-v128-bitop op (vm-get-xmm-raw-u64 vm dst) (vm-get-xmm-raw-u64 vm src)))
+                  (hi (vm-v128-bitop op (vm-get-xmm-hi-u64 vm dst) (vm-get-xmm-hi-u64 vm src))))
+             (vm-set-xmm-v128! vm dst lo hi)))
+
+          ((%vpack-f64x2)
+           (let* ((dst (cadr inst))
+                  (lo (vm-get-xmm-raw-u64 vm (caddr inst)))
+                  (hi (vm-get-xmm-raw-u64 vm (cadddr inst))))
+             (vm-set-xmm-v128! vm dst lo hi)))
+
+          ((%vextract-f64x2)
+           (let* ((dst (cadr inst))
+                  (src (caddr inst))
+                  (lane (cadddr inst))
+                  (val (if (= lane 0) (vm-get-xmm-raw-u64 vm src) (vm-get-xmm-hi-u64 vm src))))
+             (vm-set-xmm-raw-u64! vm dst val)))
+
+          ((%vsplat-i32x4)
+           (let* ((dst (cadr inst))
+                  (raw (vm-eval-operand vm (caddr inst))))
+             (if (lir-poison? raw)
+                 (vm-trigger-trap! vm 'poison-used "Poison reached %vsplat-i32x4" inst)
+                 (let* ((u32 (modulo (lir-vm-u64 raw) 4294967296))
+                        (u64 (+ u32 (* u32 4294967296))))
+                   (vm-set-xmm-v128! vm dst u64 u64)))))
+
+          ((%vsplat-i64x2)
+           (let* ((dst (cadr inst))
+                  (raw (vm-eval-operand vm (caddr inst))))
+             (if (lir-poison? raw)
+                 (vm-trigger-trap! vm 'poison-used "Poison reached %vsplat-i64x2" inst)
+                 (let ((u64 (lir-vm-u64 raw)))
+                   (vm-set-xmm-v128! vm dst u64 u64)))))
+
           ;; --- Control Flow & SSA Branches ---
           ((%jump)
            (let* ((target-lbl (cadr inst))
@@ -2743,6 +2904,21 @@
 
           ((%inline-asm)
            (lir-vm-exec-inline-asm! vm inst))
+
+          ((%proof-seal)
+           ;; Unwrap %proof-seal wrapper: proven :bounds-checked PCO markers on
+           ;; %bounds-check/%check-bounds are zero-cost no-ops; any other wrapped
+           ;; instruction is executed dynamically by the Reference VM.
+           (if (and (pair? (cdr inst)) (pair? (cddr inst)) (pair? (cdddr inst)))
+               (let ((cap (cadr inst))
+                     (attrs (caddr inst))
+                     (inner (cadddr inst)))
+                 (if (and (vector? cap) (= (vector-length cap) 1)
+                          (eq? (vector-ref cap 0) '%proof-seal-cap)
+                          (pair? attrs) (memq ':bounds-checked attrs)
+                          (pair? inner) (memq (car inner) '(%bounds-check %check-bounds)))
+                     #f
+                     (vm-dispatch-inst! vm desc inner)))))
 
           (else
            (error "Unsupported LIR instruction in Reference VM:" inst))))

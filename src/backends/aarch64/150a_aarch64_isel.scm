@@ -62,7 +62,8 @@
        ((%arg5) 'x5)
        ((%tmp0) 'x10)
        ((%tmp1) 'x11)
-       ((%tmp2 %hp) 'x19)
+       ((%hp) 'x19)
+       ((%tmp2) 'x23)
        ((%env) 'x20)
        ((%hlim) 'x21)
        ((%tmp3) 'x22)
@@ -183,6 +184,47 @@
 ;;; -----------------------------------------------------------------------
 ;;; Structured L_asm_aarch64 Builders (return lists of Inst)
 ;;; -----------------------------------------------------------------------
+
+(define (arm-d-hi-reg->sym reg)
+  (let* ((d (arm-d-reg->sym reg))
+         (s (if (symbol? d) (symbol->string d) "d0"))
+         (n (if (and (> (string-length s) 1) (char=? (string-ref s 0) #\d))
+                (string->number (substring s 1 (string-length s)))
+                0)))
+    (string->symbol (string-append "d" (number->string (+ n 16))))))
+
+(define (arm-v128-addr-insts base offset)
+  ;; Computes effective address (base + offset) into x9 without clobbering LIR GPRs
+  (let ((b-sym (arm-effective-base base)))
+    (cond
+      ((and (pair? offset) (eq? (car offset) '%sib))
+       (arm-sib-addr-insts base offset))
+      ((symbol? offset)
+       (list (list 'add 'x9 b-sym (arm-reg->sym offset))))
+      ((and (integer? offset) (= offset 0))
+       (list (list 'mov 'x9 b-sym)))
+      ((and (integer? offset) (> offset 0) (<= offset 4095))
+       (list (list 'add 'x9 b-sym (list '%imm offset))))
+      ((and (integer? offset) (< offset 0) (>= offset -4095))
+       (list (list 'sub 'x9 b-sym (list '%imm (- 0 offset)))))
+      (else
+       (list (list 'ldr-lit 'x16 (list '%imm offset))
+             (list 'add 'x9 b-sym 'x16))))))
+
+(define (arm-v128-i32x2-lane-insts sub? dst-d src-d)
+  ;; Adds or subtracts 2 packed 32-bit lanes inside 64-bit FP regs dst-d, src-d using x12..x17
+  (let ((op (if sub? 'sub 'add)))
+    (list (list 'fmov 'x12 dst-d)
+          (list 'fmov 'x13 src-d)
+          ;; Low 32-bit lane (w14 = w12 +/- w13, zero-extended to x14)
+          (list op 'w14 'w12 'w13)
+          ;; High 32-bit lane
+          (list 'lsr 'x16 'x12 (list '%imm 32))
+          (list 'lsr 'x17 'x13 (list '%imm 32))
+          (list op 'w15 'w16 'w17)
+          (list 'lsl 'x15 'x15 (list '%imm 32))
+          (list 'orr 'x14 'x14 'x15)
+          (list 'fmov dst-d 'x14))))
 
 (define (arm-imm->reg-insts dst imm)
   (if (and (>= imm -65535) (<= imm 65535))
@@ -400,7 +442,8 @@
        ((%arg5) 'x5)
        ((%tmp0) 'x10)
        ((%tmp1) 'x11)
-       ((%tmp2 %hp) 'x19)
+       ((%hp) 'x19)
+       ((%tmp2) 'x23)
        ((%env) 'x20)
        ((%hlim) 'x21)
        ((%tmp3) 'x22)
@@ -427,7 +470,7 @@
 (define (arm-param-location idx param)
   (cond
     ((memq param '(%ret %tmp2 %arg3 %arg2 %arg1 %arg0 %fp %arg4 %arg5 %tmp0 %tmp1 %env %hlim %tmp3
-                   x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x19 x20 x21 x22
+                   x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x19 x20 x21 x22 x23
                    %f0 %f1 %f2 %f3 %f4 %f5 %f6 %f7
                    %f8 %f9 %f10 %f11 %f12 %f13 %f14 %f15))
      (if (eq? param '%ret) 'x6 param))
@@ -937,11 +980,17 @@
       ((%direct-jump)
        (let* ((lbl (arm-lbl->sym (cadr inst)))
               (args (if (pair? (cddr inst)) (caddr inst) '())))
-         (if (pair? args)
-             (append (select-arm-parallel-copy lbl args)
-                     (list (list 'b lbl)))
-             (list (list 'mov 'x10 (list '%imm 0))
-                   (list 'b lbl)))))
+         (cond
+           ((pair? args)
+            (append (select-arm-parallel-copy lbl args)
+                    (list (list 'b lbl))))
+           ((or (car *arm-c-tu-mode*)
+                (let ((s (symbol->string lbl)))
+                  (and (> (string-length s) 0) (char=? (string-ref s 0) #\.))))
+            (list (list 'b lbl)))
+           (else
+            (list (list 'mov 'x10 (list '%imm 0))
+                  (list 'b lbl))))))
 
       ((%indirect-br)
        (let ((tgt (cadr inst)))
@@ -1398,31 +1447,45 @@
               (dst (caddr inst))
               (base (cadddr inst))
               (offset (car (cddddr inst)))
-              (mem (arm-mem-opnd->ir base offset)))
-         (case mty
-           ((i8)  (list (list 'ldrsb (arm-reg->sym dst) mem)))
-           ((u8)  (list (list 'ldrb (arm-w-reg->sym dst) mem)))
-           ((i16) (list (list 'ldrsh (arm-reg->sym dst) mem)))
-           ((u16) (list (list 'ldrh (arm-w-reg->sym dst) mem)))
-           ((i32) (list (list 'ldrsw (arm-reg->sym dst) mem)))
-           ((u32) (list (list 'ldr (arm-w-reg->sym dst) mem)))
-           ((f32) (list (list 'ldr (arm-s-reg->sym dst) mem)))
-           ((f64) (list (list 'ldr (arm-reg->sym dst) mem)))
-           (else  (list (list 'ldr (arm-reg->sym dst) mem))))))
+              (need-addr?
+               (or (and (integer? offset) (or (< offset -256) (> offset 255)))
+                   (and (pair? offset) (eq? (car offset) '%sib)
+                        (pair? (cdddr offset)) (not (= (cadddr offset) 0)))))
+              (pre (if need-addr? (arm-v128-addr-insts base offset) '()))
+              (mem (if need-addr? (list '%mem 'x9 0) (arm-mem-opnd->ir base offset)))
+              (ld
+               (case mty
+                 ((i8)  (list (list 'ldrsb (arm-reg->sym dst) mem)))
+                 ((u8)  (list (list 'ldrb (arm-w-reg->sym dst) mem)))
+                 ((i16) (list (list 'ldrsh (arm-reg->sym dst) mem)))
+                 ((u16) (list (list 'ldrh (arm-w-reg->sym dst) mem)))
+                 ((i32) (list (list 'ldrsw (arm-reg->sym dst) mem)))
+                 ((u32) (list (list 'ldr (arm-w-reg->sym dst) mem)))
+                 ((f32) (list (list 'ldr (arm-s-reg->sym dst) mem)))
+                 ((f64) (list (list 'ldr (arm-reg->sym dst) mem)))
+                 (else  (list (list 'ldr (arm-reg->sym dst) mem))))))
+         (append pre ld)))
 
       ((%store-typed)
        (let* ((mty (cadr inst))
               (base (caddr inst))
               (offset (cadddr inst))
               (src (car (cddddr inst)))
-              (mem (arm-mem-opnd->ir base offset)))
-         (case mty
-           ((i8 u8)   (list (list 'strb (arm-w-reg->sym src) mem)))
-           ((i16 u16) (list (list 'strh (arm-w-reg->sym src) mem)))
-           ((i32 u32) (list (list 'str (arm-w-reg->sym src) mem)))
-           ((f32)     (list (list 'str (arm-s-reg->sym src) mem)))
-           ((f64)     (list (list 'str (arm-reg->sym src) mem)))
-           (else      (list (list 'str (arm-reg->sym src) mem))))))
+              (need-addr?
+               (or (and (integer? offset) (or (< offset -256) (> offset 255)))
+                   (and (pair? offset) (eq? (car offset) '%sib)
+                        (pair? (cdddr offset)) (not (= (cadddr offset) 0)))))
+              (pre (if need-addr? (arm-v128-addr-insts base offset) '()))
+              (mem (if need-addr? (list '%mem 'x9 0) (arm-mem-opnd->ir base offset)))
+              (st
+               (case mty
+                 ((i8 u8)   (list (list 'strb (arm-w-reg->sym src) mem)))
+                 ((i16 u16) (list (list 'strh (arm-w-reg->sym src) mem)))
+                 ((i32 u32) (list (list 'str (arm-w-reg->sym src) mem)))
+                 ((f32)     (list (list 'str (arm-s-reg->sym src) mem)))
+                 ((f64)     (list (list 'str (arm-reg->sym src) mem)))
+                 (else      (list (list 'str (arm-reg->sym src) mem))))))
+         (append pre st)))
 
       ((%bitcast-f64-to-i64)
        (let ((dst (arm-reg->sym (cadr inst)))
@@ -1433,6 +1496,102 @@
        (let ((dst (arm-d-reg->sym (cadr inst)))
              (src (arm-reg->sym (caddr inst))))
          (list (list 'fmov dst src))))
+
+      ;; --- 128-bit Packed Vector SIMD (AArch64 Dual-D-Reg Scalar Lowering, Issue #1300) ---
+      ((%vload-128)
+       (let ((dlo (arm-d-reg->sym (cadr inst)))
+             (dhi (arm-d-hi-reg->sym (cadr inst))))
+         (append (arm-v128-addr-insts (caddr inst) (cadddr inst))
+                 (list (list 'ldr dlo (list '%mem 'x9 0))
+                       (list 'ldr dhi (list '%mem 'x9 8))))))
+
+      ((%vstore-128)
+       (let ((slo (arm-d-reg->sym (cadddr inst)))
+             (shi (arm-d-hi-reg->sym (cadddr inst))))
+         (append (arm-v128-addr-insts (cadr inst) (caddr inst))
+                 (list (list 'str slo (list '%mem 'x9 0))
+                       (list 'str shi (list '%mem 'x9 8))))))
+
+      ((%vmov-128)
+       (let ((dlo (arm-d-reg->sym (cadr inst)))
+             (dhi (arm-d-hi-reg->sym (cadr inst)))
+             (slo (arm-d-reg->sym (caddr inst)))
+             (shi (arm-d-hi-reg->sym (caddr inst))))
+         (list (list 'fmov dlo slo)
+               (list 'fmov dhi shi))))
+
+      ((%vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2)
+       (let ((dlo (arm-d-reg->sym (cadr inst)))
+             (dhi (arm-d-hi-reg->sym (cadr inst)))
+             (slo (arm-d-reg->sym (caddr inst)))
+             (shi (arm-d-hi-reg->sym (caddr inst)))
+             (aop (case op ((%vadd-f64x2) 'fadd) ((%vsub-f64x2) 'fsub) ((%vmul-f64x2) 'fmul) (else 'fdiv))))
+         (list (list aop dlo dlo slo)
+               (list aop dhi dhi shi))))
+
+      ((%vadd-i32x4 %vsub-i32x4)
+       (let ((sub? (eq? op '%vsub-i32x4))
+             (dlo (arm-d-reg->sym (cadr inst)))
+             (dhi (arm-d-hi-reg->sym (cadr inst)))
+             (slo (arm-d-reg->sym (caddr inst)))
+             (shi (arm-d-hi-reg->sym (caddr inst))))
+         (append (arm-v128-i32x2-lane-insts sub? dlo slo)
+                 (arm-v128-i32x2-lane-insts sub? dhi shi))))
+
+      ((%vadd-i64x2 %vsub-i64x2 %vxor-128 %vand-128 %vor-128)
+       (let ((dlo (arm-d-reg->sym (cadr inst)))
+             (dhi (arm-d-hi-reg->sym (cadr inst)))
+             (slo (arm-d-reg->sym (caddr inst)))
+             (shi (arm-d-hi-reg->sym (caddr inst)))
+             (aop (case op
+                    ((%vadd-i64x2) 'add) ((%vsub-i64x2) 'sub)
+                    ((%vxor-128) 'eor) ((%vand-128) 'and) (else 'orr))))
+         (list (list 'fmov 'x12 dlo) (list 'fmov 'x13 slo) (list aop 'x12 'x12 'x13) (list 'fmov dlo 'x12)
+               (list 'fmov 'x12 dhi) (list 'fmov 'x13 shi) (list aop 'x12 'x12 'x13) (list 'fmov dhi 'x12))))
+
+      ((%vpack-f64x2)
+       (let ((dlo (arm-d-reg->sym (cadr inst)))
+             (dhi (arm-d-hi-reg->sym (cadr inst)))
+             (llo (arm-d-reg->sym (caddr inst)))
+             (hlo (arm-d-reg->sym (cadddr inst))))
+         (list (list 'fmov 'x12 llo)
+               (list 'fmov 'x13 hlo)
+               (list 'fmov dlo 'x12)
+               (list 'fmov dhi 'x13))))
+
+      ((%vextract-f64x2)
+       (let ((dlo (arm-d-reg->sym (cadr inst)))
+             (src (if (= (cadddr inst) 0)
+                      (arm-d-reg->sym (caddr inst))
+                      (arm-d-hi-reg->sym (caddr inst)))))
+         (list (list 'fmov dlo src))))
+
+      ((%vsplat-i32x4)
+       (let* ((dlo (arm-d-reg->sym (cadr inst)))
+              (dhi (arm-d-hi-reg->sym (cadr inst)))
+              (src (caddr inst))
+              (load-src (cond
+                          ((integer? src) (arm-imm->reg-insts 'x12 src))
+                          ((pair? src) (arm-load-opnd-insts 'x12 src))
+                          (else (list (list 'mov 'x12 (arm-reg->sym src)))))))
+         (append load-src
+                 (list (list 'mov 'w12 'w12)
+                       (list 'lsl 'x13 'x12 (list '%imm 32))
+                       (list 'orr 'x12 'x12 'x13)
+                       (list 'fmov dlo 'x12)
+                       (list 'fmov dhi 'x12)))))
+
+      ((%vsplat-i64x2)
+       (let* ((dlo (arm-d-reg->sym (cadr inst)))
+              (dhi (arm-d-hi-reg->sym (cadr inst)))
+              (src (caddr inst))
+              (load-src (cond
+                          ((integer? src) (arm-imm->reg-insts 'x12 src))
+                          ((pair? src) (arm-load-opnd-insts 'x12 src))
+                          (else (list (list 'mov 'x12 (arm-reg->sym src)))))))
+         (append load-src
+                 (list (list 'fmov dlo 'x12)
+                       (list 'fmov dhi 'x12)))))
 
       ((%fmov)
        (list (list 'fmov (arm-reg->sym (cadr inst)) (arm-reg->sym (caddr inst)))))

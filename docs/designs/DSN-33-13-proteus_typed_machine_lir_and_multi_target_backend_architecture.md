@@ -608,7 +608,7 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1297** | [最適化基盤 Phase O1: 6 大モノリス Pass の Nanopass / Picopass / Femtopass 物理分割](../issues/closed/1000-1499/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md) | §4.1, §5.5 | Closed |
 | **#1298** | [最適化基盤 Phase O2: MIR 有界 e-graph・C99 ローカル SRA・MIR 共通インライン＆選択的 1-CFA](../issues/closed/1000-1499/1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md) | §4.1 | Closed |
 | **#1299** | [最適化基盤 Phase O3: 静的一意性解析・GC 互換限定 FBIP ＆ スコープリージョン推論](../issues/closed/1000-1499/1299-opt-o3-static-uniqueness-fbip-and-region-inference.md) | §3.1, §4.1 | Closed |
-| **#1300** | [最適化基盤 Phase O4: MIR 汎用ループ展開 ＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON）](../issues/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) | §2.1, §4.1 | In Progress |
+| **#1300** | [最適化基盤 Phase O4: MIR 汎用ループ展開 ＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON）](../issues/closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) | §2.1, §4.1 | Closed |
 | **#1301** | [最適化基盤 Phase O5: 選択的 Graph Coloring・DAG 命令スケジューリング＆宣言的 Peephole + Axiom](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) | §4.1, §5.5 | In Progress |
 | **#1308 / #1309** | 出力 DCE Phase 1–2（[共通 LIR BFS ＆ Scheme Tree-Shaking](../issues/closed/1000-1499/1308-backend-output-dce-phase1-lir-reachability-and-scheme-runtime-treeshake.md) / [C99・x86-64・AArch64 スタブ Tree-Shaking](../issues/closed/1000-1499/1309-backend-output-dce-phase2-c99-and-asm-runtime-treeshake.md)） | §5.5, §5.6 | Closed |
 | **#1330** | [AArch64 バックエンド機能・最適化パリティ強化（`-fPIC` / `.so` / ELF TLS / 宣言的 Peephole / NEON）](../issues/1330-aarch64-backend-parity-fpic-tls-peephole-and-neon.md) | §5.5 | Open |

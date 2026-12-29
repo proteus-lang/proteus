@@ -23,7 +23,7 @@ GC・動的ヒープ割付・任意再帰を含む一般 LIR を直接 GPU 命�
   - [DSN-37 Synapse Dual-Plane 並行ランタイムアーキテクチャ](../designs/DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
   - [cogen.scm](../../src/workbench/cogen.scm)
 - 前提 Issue:
-  - [Issue #1300 (最適化基盤 Phase O4: MIR ループ展開・SLP 自動ベクトル化)](./1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
+  - [Issue #1300 (最適化基盤 Phase O4: MIR ループ展開・SLP 自動ベクトル化)](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
 
 ---
 

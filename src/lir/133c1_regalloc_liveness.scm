@@ -623,6 +623,7 @@
                   ((%mov %fmov %load %load-byte-zx %code-ref %blockaddr %str-ref %global-ref %global-addr %c-tls-addr
                     %alloc-stack %box-fixnum %unbox-fixnum %sitofp %uitofp %fptosi %fptoui
                     %bitcast-f64-to-i64 %bitcast-i64-to-f64
+                    %vload-128 %vmov-128 %vpack-f64x2 %vextract-f64x2 %vsplat-i32x4 %vsplat-i64x2
                     %setb %setbe %seta %setae %set-boolean)
                    #t)
                   (else #f))

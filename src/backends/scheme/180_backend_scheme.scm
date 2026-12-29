@@ -92,7 +92,10 @@
       (if (pair? x)
           (let ((hd (car x)))
             (cond
-              ((memq hd '(%fmov %fadd %fsub %fmul %fdiv %fneg %fcmp %fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge %sitofp %uitofp %fptosi %fptoui %fpext %fptrunc %bitcast-f64-to-i64 %bitcast-i64-to-f64 %box-flonum %unbox-flonum))
+              ((memq hd '(%fmov %fadd %fsub %fmul %fdiv %fneg %fcmp %fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge %sitofp %uitofp %fptosi %fptoui %fpext %fptrunc %bitcast-f64-to-i64 %bitcast-i64-to-f64 %box-flonum %unbox-flonum
+                          %vload-128 %vstore-128 %vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+                          %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2 %vxor-128 %vand-128 %vor-128
+                          %vpack-f64x2 %vextract-f64x2 %vsplat-i32x4 %vsplat-i64x2))
                (set-car! fp-box #t))
               ((and (memq hd '(%load-typed %store-typed %trunc %zext)) (pair? (cdr x)) (memq (cadr x) '(f32 f64)))
                (set-car! fp-box #t))

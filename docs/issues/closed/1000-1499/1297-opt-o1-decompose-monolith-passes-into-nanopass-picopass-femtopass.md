@@ -42,7 +42,7 @@ ID: 1297
 - 後続 Issue:
   - [Issue #1298 (Phase O2: MIR 有界 e-graph・C99 ローカル SRA・選択的 1-CFA)](./1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md)
   - [Issue #1299 (Phase O3: 静的一意性解析・GC 互換限定 FBIP・スコープリージョン推論)](./1299-opt-o3-static-uniqueness-fbip-and-region-inference.md)
-  - [Issue #1300 (Phase O4: MIR 汎用ループ展開＆SLP 自動ベクトル化)](../../1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
+  - [Issue #1300 (Phase O4: MIR 汎用ループ展開＆SLP 自動ベクトル化)](./1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
   - [Issue #1301 (Phase O5: Graph Coloring・DAG 命令スケジューリング＆宣言的 Peephole)](../../1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
 
 ---

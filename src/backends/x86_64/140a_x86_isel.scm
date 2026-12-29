@@ -1389,6 +1389,112 @@
        (let ((dst (cadr inst)) (src (caddr inst)))
          (list (list '%raw-asm (string-append "    movq " (reg->str dst) ", " (reg->str src))))))
 
+      ;; --- 128-bit Packed Vector SIMD (SSE2 Native Selection, Issue #1300) ---
+      ;; Fail-Closed CWE-119/125/787: always emit unaligned movupd unless alignment proved
+      ((%vload-128)
+       (let* ((dst (lower-lir-reg (cadr inst)))
+              (base (caddr inst))
+              (offset (x86-hoist-mem-offset base (cadddr inst)))
+              (b (lower-lir-reg base)))
+         (list (list 'movupd dst (list '%mem-typed 'xmmword b offset)))))
+
+      ((%vstore-128)
+       (let* ((base (cadr inst))
+              (offset (x86-hoist-mem-offset base (caddr inst)))
+              (src (lower-lir-reg (cadddr inst)))
+              (b (lower-lir-reg base)))
+         (list (list 'movupd (list '%mem-typed 'xmmword b offset) src))))
+
+      ((%vmov-128)
+       (list (list 'movupd (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vadd-f64x2)
+       (list (list 'addpd (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vsub-f64x2)
+       (list (list 'subpd (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vmul-f64x2)
+       (list (list 'mulpd (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vdiv-f64x2)
+       (list (list 'divpd (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vadd-i32x4)
+       (list (list 'paddd (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vsub-i32x4)
+       (list (list 'psubd (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vadd-i64x2)
+       (list (list 'paddq (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vsub-i64x2)
+       (list (list 'psubq (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vxor-128)
+       (list (list 'pxor (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vand-128)
+       (list (list 'pand (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vor-128)
+       (list (list 'por (lower-lir-reg (cadr inst)) (lower-lir-reg (caddr inst)))))
+
+      ((%vpack-f64x2)
+       (let ((dst (lower-lir-reg (cadr inst)))
+             (lo (lower-lir-reg (caddr inst)))
+             (hi (lower-lir-reg (cadddr inst))))
+         (cond
+           ((eq? dst lo)
+            (list (list 'unpcklpd dst hi)))
+           ((eq? dst hi)
+            (list (list 'unpcklpd dst lo)
+                  (list 'shufpd dst dst 1)))
+           (else
+            (list (list 'movsd dst lo)
+                  (list 'unpcklpd dst hi))))))
+
+      ((%vextract-f64x2)
+       (let ((dst (lower-lir-reg (cadr inst)))
+             (src (lower-lir-reg (caddr inst)))
+             (lane (cadddr inst)))
+         (if (= lane 0)
+             (if (eq? dst src) '() (list (list 'movsd dst src)))
+             (list (list 'movhlps dst src)))))
+
+      ((%vsplat-i32x4)
+       (let ((dst (lower-lir-reg (cadr inst)))
+             (src (caddr inst)))
+         (cond
+           ((integer? src)
+            (list (list 'mov 'r11 (list '%imm src))
+                  (list 'movd dst 'r11d)
+                  (list 'pshufd dst dst 0)))
+           ((pair? src)
+            (list (list 'mov 'r11 (hoist-operand->str src))
+                  (list 'movd dst 'r11d)
+                  (list 'pshufd dst dst 0)))
+           (else
+            (list (list 'movd dst (string->symbol (reg32->str src)))
+                  (list 'pshufd dst dst 0))))))
+
+      ((%vsplat-i64x2)
+       (let ((dst (lower-lir-reg (cadr inst)))
+             (src (caddr inst)))
+         (cond
+           ((integer? src)
+            (list (list 'mov 'r11 (list '%imm src))
+                  (list 'movq dst 'r11)
+                  (list 'unpcklpd dst dst)))
+           ((pair? src)
+            (list (list 'mov 'r11 (hoist-operand->str src))
+                  (list 'movq dst 'r11)
+                  (list 'unpcklpd dst dst)))
+           (else
+            (list (list 'movq dst (lower-lir-reg src))
+                  (list 'unpcklpd dst dst))))))
+
       ((%box-flonum)
        (let ((dst (cadr inst)) (src (caddr inst)))
          (list (list '%raw-asm (string-append "    movsd qword ptr [" (reg->str dst) " + 8], " (reg->str src))))))

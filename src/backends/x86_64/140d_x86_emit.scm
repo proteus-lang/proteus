@@ -787,6 +787,16 @@
        (emit-inst3 "cvtsi2sd" (asm-opnd->str (cadr inst)) (asm-opnd->str (caddr inst))))
       ((cvttsd2si)
        (emit-inst3 "cvttsd2si" (asm-opnd->str (cadr inst)) (asm-opnd->str (caddr inst))))
+      ((movupd movdqu movd movq movhlps unpcklpd
+        addpd subpd mulpd divpd
+        paddd psubd paddq psubq
+        pxor pand por)
+       (emit-inst3 (symbol->string op) (asm-opnd->str (cadr inst)) (asm-opnd->str (caddr inst))))
+      ((shufpd pshufd)
+       (emit (string-append "    " (symbol->string op) " "
+                            (asm-opnd->str (cadr inst)) ", "
+                            (asm-opnd->str (caddr inst)) ", "
+                            (small-int->string (cadddr inst)))))
       (else
        (error "Unknown x86 assembly instruction:" inst)))))
 

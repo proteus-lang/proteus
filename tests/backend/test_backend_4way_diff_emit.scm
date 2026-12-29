@@ -146,11 +146,20 @@
    "}\n"
    "static void b4_nl(void) { putchar('\\n'); }\n"))
 
-(define (b4-run-c99-case! out-dir case-id body-src)
+(define (b4-run-c99-case-opt! out-dir case-id body-src run-o2?)
   (display "  [EMIT] c99/") (display case-id) (newline)
   (let* ((full-src (string-append *b4-c99-io-preamble* body-src))
          (fname (string-append case-id ".c"))
-         (lir (c99-compile-string-to-lir full-src fname '()))
+         (lir0 (c99-compile-string-to-lir full-src fname '()))
+         (lir (if run-o2?
+                  (let ((lir-pco (if (pco-form-has-any-marker? lir0)
+                                     (lir-pco-optimize lir0)
+                                     lir0)))
+                    (lir-set-c99-mode! #t)
+                    (let ((opt-res (run-c99-o2-fixpoint-pipeline lir-pco)))
+                      (lir-set-c99-mode! #f)
+                      opt-res))
+                  lir0))
          (out-buf (cons '() '())))
     (set-lir-vm-stdout-sink! (lambda (s) (set-car! out-buf (cons s (car out-buf)))))
     (let ((err-box (cons #f '()))
@@ -167,6 +176,9 @@
               (b4-emit-case-artifacts! out-dir case-id "c99" lir 'c-tu "ok" rc stdout-str))
             (b4-emit-case-artifacts! out-dir case-id "c99" lir 'c-tu
                                      (symbol->string st) -1 stdout-str))))))
+
+(define (b4-run-c99-case! out-dir case-id body-src)
+  (b4-run-c99-case-opt! out-dir case-id body-src #f))
 
 (define (b4-run-poly-case! out-dir case-id lir)
   (display "  [EMIT] polyglot/") (display case-id) (newline)
@@ -594,7 +606,106 @@
               (%mov %arg0 10)
               (%direct-call poly_rot 0)
               (%raw-mul %ret 4)
+              (%return %ret)))))
+   (list "poly_vec_128_o4"
+         (lir-make-program
+          '()
+          '((bytes poly_vbuf 64
+                   0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+                   0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+                   0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+                   0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0))
+          '()
+          (list
+           (lir-make-function
+            'poly_vec_all '() 16
+            '((%global-addr %arg2 poly_vbuf)
+              (%raw-add %arg2 3)
+              (%mov %tmp0 10)
+              (%vsplat-i32x4 %f1 %tmp0)
+              (%mov %tmp0 3)
+              (%vsplat-i32x4 %f2 %tmp0)
+              (%vadd-i32x4 %f1 %f2)
+              (%vstore-128 %arg2 0 %f1)
+              (%vload-128 %f3 %arg2 0)
+              (%vsub-i32x4 %f3 %f2)
+              (%vstore-128 %arg2 0 %f3)
+              (%load-typed i32 %arg0 %arg2 0)
+              (%load-typed i32 %tmp0 %arg2 12)
+              (%raw-add %arg0 %tmp0)
+              (%mov %tmp0 100)
+              (%vsplat-i64x2 %f4 %tmp0)
+              (%mov %tmp0 25)
+              (%vsplat-i64x2 %f5 %tmp0)
+              (%vadd-i64x2 %f4 %f5)
+              (%vsub-i64x2 %f4 %f5)
+              (%vmov-128 %f6 %f4)
+              (%vxor-128 %f6 %f4)
+              (%vor-128 %f6 %f4)
+              (%vand-128 %f6 %f4)
+              (%vstore-128 %arg2 16 %f6)
+              (%load-typed i64 %tmp0 %arg2 16)
+              (%raw-add %arg0 %tmp0)
+              (%mov %tmp0 10)
+              (%sitofp %f6 %tmp0)
+              (%mov %tmp0 20)
+              (%sitofp %f7 %tmp0)
+              (%vpack-f64x2 %f8 %f6 %f7)
+              (%mov %tmp0 2)
+              (%sitofp %f9 %tmp0)
+              (%vpack-f64x2 %f10 %f9 %f9)
+              (%vadd-f64x2 %f8 %f10)
+              (%vmul-f64x2 %f8 %f10)
+              (%vsub-f64x2 %f8 %f10)
+              (%vdiv-f64x2 %f8 %f10)
+              (%vextract-f64x2 %f11 %f8 0)
+              (%vextract-f64x2 %f12 %f8 1)
+              (%fptosi %tmp0 %f11)
+              (%raw-add %arg0 %tmp0)
+              (%fptosi %tmp0 %f12)
+              (%raw-add %arg0 %tmp0)
+              (%mov %ret %arg0)
+              (%return %ret))
+            '((lang c99) (abi sysv-abi))))
+          '(%lir-main
+            (frame-size 16)
+            (body
+              (%direct-call poly_vec_all 0)
+              (%raw-mul %ret 4)
               (%return %ret)))))))
+
+(define *b4-c99-o2-cases*
+  (list
+   (list "c99_opt_o4_slp_unroll"
+         (string-append
+          "#include <stdint.h>\n"
+          "static void daxpy_o4(double *restrict y, const double *restrict x, double a, int n) {\n"
+          "  for (int i = 0; i < n; i = i + 1) y[i] = y[i] + a * x[i];\n"
+          "}\n"
+          "static void add_i32_o4(int32_t *restrict out, const int32_t *restrict a, const int32_t *restrict b, int n) {\n"
+          "  for (int i = 0; i < n; i = i + 1) out[i] = a[i] + b[i];\n"
+          "}\n"
+          "static void xor_u64_o4(uint64_t *restrict out, const uint64_t *restrict a, const uint64_t *restrict b, int n) {\n"
+          "  for (int i = 0; i < n; i = i + 1) out[i] = a[i] ^ b[i];\n"
+          "}\n"
+          "int main(void) {\n"
+          "  double y[11], x[11];\n"
+          "  int32_t ia[13], ib[13], io[13];\n"
+          "  uint64_t ua[9], ub[9], uo[9];\n"
+          "  int i;\n"
+          "  for (i = 0; i < 11; i = i + 1) { y[i] = (double)(i * 2); x[i] = (double)(i + 1); }\n"
+          "  daxpy_o4(y, x, 3.0, 11);\n"
+          "  for (i = 0; i < 13; i = i + 1) { ia[i] = i * 5 - 3; ib[i] = i * 2 + 7; }\n"
+          "  add_i32_o4(io, ia, ib, 13);\n"
+          "  for (i = 0; i < 9; i = i + 1) { ua[i] = 0x100000001ULL * (uint64_t)(i + 1); ub[i] = 0x0f0f0f0f0f0f0f0fULL; }\n"
+          "  xor_u64_o4(uo, ua, ub, 9);\n"
+          "  b4_put_i64((long long)y[0]); putchar(' ');\n"
+          "  b4_put_i64((long long)y[10]); putchar(' ');\n"
+          "  b4_put_i64((long long)io[0]); putchar(' ');\n"
+          "  b4_put_i64((long long)io[12]); putchar(' ');\n"
+          "  b4_put_hex((unsigned long long)uo[8]); b4_nl();\n"
+          "  return 47;\n"
+          "}\n"))))
 
 (define (b4-main)
   (let* ((out-dir (b4-safe-out-dir (get-environment-variable "PROTEUS_4WAY_OUT_DIR")))
@@ -614,6 +725,13 @@
                       (cons (b4-run-c99-case! out-dir (car c) (cadr c))
                             (car manifest-box)))
             (c-lp (cdr cs)))))
+    (let co2-lp ((cs *b4-c99-o2-cases*))
+      (if (pair? cs)
+          (let ((c (car cs)))
+            (set-car! manifest-box
+                      (cons (b4-run-c99-case-opt! out-dir (car c) (cadr c) #t)
+                            (car manifest-box)))
+            (co2-lp (cdr cs)))))
     (let p-lp ((cs *b4-poly-cases*))
       (if (pair? cs)
           (let ((c (car cs)))

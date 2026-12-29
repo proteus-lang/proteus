@@ -1055,6 +1055,58 @@
                #t
                (lir-report-error "%bitcast-i64-to-f64 format must be (%bitcast-i64-to-f64 <dst-freg> <src-gpr>)" inst)))
 
+          ((%vload-128)
+           (if (and (= (length inst) 4)
+                    (lir-float-register? (cadr inst))
+                    (lir-valid-register? (caddr inst))
+                    (not (lir-float-register? (caddr inst)))
+                    (lir-valid-offset? (cadddr inst)))
+               #t
+               (lir-report-error "%vload-128 format must be (%vload-128 <dst-freg> <base-gpr> <offset>)" inst)))
+
+          ((%vstore-128)
+           (if (and (= (length inst) 4)
+                    (lir-valid-register? (cadr inst))
+                    (not (lir-float-register? (cadr inst)))
+                    (lir-valid-offset? (caddr inst))
+                    (lir-float-register? (cadddr inst)))
+               #t
+               (lir-report-error "%vstore-128 format must be (%vstore-128 <base-gpr> <offset> <src-freg>)" inst)))
+
+          ((%vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+            %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+            %vxor-128 %vand-128 %vor-128)
+           (if (and (= (length inst) 3)
+                    (lir-float-register? (cadr inst))
+                    (lir-float-register? (caddr inst)))
+               #t
+               (lir-report-error (string-append (symbol->string op) " format must be (op <dst-freg> <src-freg>)") inst)))
+
+          ((%vpack-f64x2)
+           (if (and (= (length inst) 4)
+                    (lir-float-register? (cadr inst))
+                    (lir-float-register? (caddr inst))
+                    (lir-float-register? (cadddr inst)))
+               #t
+               (lir-report-error "%vpack-f64x2 format must be (%vpack-f64x2 <dst-freg> <lo-freg> <hi-freg>)" inst)))
+
+          ((%vextract-f64x2)
+           (if (and (= (length inst) 4)
+                    (lir-float-register? (cadr inst))
+                    (lir-float-register? (caddr inst))
+                    (integer? (cadddr inst))
+                    (or (= (cadddr inst) 0) (= (cadddr inst) 1)))
+               #t
+               (lir-report-error "%vextract-f64x2 format must be (%vextract-f64x2 <dst-freg> <src-freg> <0|1>)" inst)))
+
+          ((%vsplat-i32x4 %vsplat-i64x2)
+           (if (and (= (length inst) 3)
+                    (lir-float-register? (cadr inst))
+                    (lir-valid-operand? (caddr inst))
+                    (not (lir-float-register? (caddr inst))))
+               #t
+               (lir-report-error (string-append (symbol->string op) " format must be (op <dst-freg> <src-gpr>)") inst)))
+
           ((%loc)
            (if (and (= (length inst) 4)
                     (integer? (cadr inst))
@@ -2790,7 +2842,11 @@
            (if (and (>= (length inst) 4) (symbol? (cadr inst)) (ppc-ssa-norm-ty (cadr inst)))
                (ppc-ssa-norm-ty (cadr inst))
                'f64))
-          ((memq op '(%fmov %sitofp %uitofp %bitcast-i64-to-f64))
+          ((memq op '(%fmov %sitofp %uitofp %bitcast-i64-to-f64
+                      %vload-128 %vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+                      %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+                      %vxor-128 %vand-128 %vor-128 %vpack-f64x2 %vextract-f64x2
+                      %vsplat-i32x4 %vsplat-i64x2))
            'f64)
           ((memq op '(%fptosi %fptoui %bitcast-f64-to-i64))
            'i64)
@@ -2879,7 +2935,9 @@
                       %managed-box %managed-unbox %phi %copy
                       %set-boolean %setb %setbe %seta %setae %code-ref %blockaddr %str-ref
                       %global-ref %global-addr %c-tls-addr %sitofp %uitofp %fptosi %fptoui
-                      %bitcast-f64-to-i64 %bitcast-i64-to-f64))
+                      %bitcast-f64-to-i64 %bitcast-i64-to-f64
+                      %vload-128 %vmov-128 %vpack-f64x2 %vextract-f64x2
+                      %vsplat-i32x4 %vsplat-i64x2))
            (ppc-operand-vreg (cadr inst)))
           ((memq op '(%sext %zext %trunc %load-typed %fadd %fsub %fmul %fdiv))
            (if (and (>= (length inst) 4) (symbol? (cadr inst)) (not (ppc-operand-vreg (cadr inst))))

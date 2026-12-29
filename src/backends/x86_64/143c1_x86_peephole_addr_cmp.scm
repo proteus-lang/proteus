@@ -1123,6 +1123,10 @@
                                            "add" "sub" "and" "or" "xor"
                                            "shl" "shr" "sar" "rol" "ror" "adc" "sbb"
                                            "movsd" "movss" "addsd" "subsd" "mulsd" "divsd"
+                                           "movupd" "movdqu" "movd" "movq" "movhlps" "unpcklpd"
+                                           "addpd" "subpd" "mulpd" "divpd"
+                                           "paddd" "psubd" "paddq" "psubq"
+                                           "pxor" "pand" "por" "shufpd" "pshufd"
                                            "cvtsi2sd" "cvtsd2si" "cvttsd2si"
                                            "cvtsi2ss" "cvtss2si" "cvttss2si"))
                               (string-starts-with? op "cmov"))

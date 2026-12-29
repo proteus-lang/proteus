@@ -504,6 +504,30 @@
   mir-ssa-inline-optimize
   mir-inline-stats
   reset-mir-inline-stats!
+  mir-ssa-loop-unroll-optimize
+  braun-ssa-loop-unroll
+  mir-loop-unroll-stats
+  reset-mir-loop-unroll-stats!
+  mir-unroll-max-factor
+  set-mir-unroll-max-factor!
+  mir-unroll-max-full-trip
+  set-mir-unroll-max-full-trip!
+  mir-unroll-max-body-insts
+  set-mir-unroll-max-body-insts!
+  mir-unroll-max-fn-added-insts
+  set-mir-unroll-max-fn-added-insts!
+  mir-unroll-max-fuel
+  set-mir-unroll-max-fuel!
+  mir-ssa-slp-vectorize-optimize
+  braun-ssa-slp-vectorize
+  mir-slp-stats
+  reset-mir-slp-stats!
+  mir-slp-max-block-insts
+  set-mir-slp-max-block-insts!
+  mir-slp-max-tree-depth
+  set-mir-slp-max-tree-depth!
+  mir-slp-max-fuel
+  set-mir-slp-max-fuel!
   cfa-1cfa-analyze-program
   get-cfa-1cfa-site-targets
   cfa-1cfa-stats

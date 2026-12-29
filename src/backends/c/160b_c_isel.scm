@@ -302,6 +302,19 @@
         (c-reg->str (cadr reg)))
        (else (c-sanitize-label reg))))))
 
+(define (c-freg-idx reg)
+  (let ((r (cond
+             ((and (pair? reg) (eq? (car reg) '%freg)) (cadr reg))
+             ((and (pair? reg) (eq? (car reg) '%reg))
+              (if (and (pair? (cdr reg)) (pair? (cddr reg))) (caddr reg) (cadr reg)))
+             (else reg))))
+    (case r
+      ((%f0 %xmm0) 0)   ((%f1 %xmm1) 1)   ((%f2 %xmm2) 2)   ((%f3 %xmm3) 3)
+      ((%f4 %xmm4) 4)   ((%f5 %xmm5) 5)   ((%f6 %xmm6) 6)   ((%f7 %xmm7) 7)
+      ((%f8 %xmm8) 8)   ((%f9 %xmm9) 9)   ((%f10 %xmm10) 10) ((%f11 %xmm11) 11)
+      ((%f12 %xmm12) 12) ((%f13 %xmm13) 13) ((%f14 %xmm14) 14) ((%f15 %xmm15) 15)
+      (else 0))))
+
 (define (c-base-ptr-str base)
   (case base
     ((%sp %rsp rsp) "reg_sp")
@@ -1089,6 +1102,75 @@
       ((%bitcast-i64-to-f64)
        (let ((dst (cadr inst)) (src (caddr inst)))
          (emit (string-append "    memcpy(&" (c-operand->str dst) ", &" (c-operand->str src) ", 8);"))))
+
+      ;; --- 128-bit Packed Vector SIMD (UB-Safe ANSI C99 Scalar Lowering, Issue #1300) ---
+      ((%vload-128)
+       (let ((dst (cadr inst))
+             (base-str (c-base-ptr-str (caddr inst)))
+             (off-str (c-offset->str (cadddr inst)))
+             (di (number->string (c-freg-idx (cadr inst)))))
+         (emit (string-append "    { const char *_vp = " base-str " + (" off-str "); uint64_t _lo = 0, _hi = 0; memcpy(&_lo, _vp, 8); memcpy(&_hi, _vp + 8, 8); memcpy(&" (c-operand->str dst) ", &_lo, 8); reg_vhi[" di "] = _hi; }"))))
+
+      ((%vstore-128)
+       (let ((base-str (c-base-ptr-str (cadr inst)))
+             (off-str (c-offset->str (caddr inst)))
+             (src (cadddr inst))
+             (si (number->string (c-freg-idx (cadddr inst)))))
+         (emit (string-append "    { char *_vp = " base-str " + (" off-str "); uint64_t _lo = 0; memcpy(&_lo, &" (c-operand->str src) ", 8); memcpy(_vp, &_lo, 8); memcpy(_vp + 8, &reg_vhi[" si "], 8); }"))))
+
+      ((%vmov-128)
+       (let ((dst (cadr inst)) (src (caddr inst))
+             (di (number->string (c-freg-idx (cadr inst))))
+             (si (number->string (c-freg-idx (caddr inst)))))
+         (emit (string-append "    { memcpy(&" (c-operand->str dst) ", &" (c-operand->str src) ", 8); reg_vhi[" di "] = reg_vhi[" si "]; }"))))
+
+      ((%vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2)
+       (let ((dst (cadr inst)) (src (caddr inst))
+             (di (number->string (c-freg-idx (cadr inst))))
+             (si (number->string (c-freg-idx (caddr inst))))
+             (cop (case op ((%vadd-f64x2) "+=") ((%vsub-f64x2) "-=") ((%vmul-f64x2) "*=") (else "/="))))
+         (emit (string-append "    { double _dh = 0.0, _sh = 0.0; memcpy(&_dh, &reg_vhi[" di "], 8); memcpy(&_sh, &reg_vhi[" si "], 8); " (c-operand->str dst) " " cop " " (c-operand->str src) "; _dh " cop " _sh; memcpy(&reg_vhi[" di "], &_dh, 8); }"))))
+
+      ((%vadd-i32x4 %vsub-i32x4)
+       (let ((dst (cadr inst)) (src (caddr inst))
+             (di (number->string (c-freg-idx (cadr inst))))
+             (si (number->string (c-freg-idx (caddr inst))))
+             (cop (if (eq? op '%vsub-i32x4) "-=" "+=")))
+         (emit (string-append "    { uint32_t _d[4], _s[4]; memcpy(&_d[0], &" (c-operand->str dst) ", 8); memcpy(&_d[2], &reg_vhi[" di "], 8); memcpy(&_s[0], &" (c-operand->str src) ", 8); memcpy(&_s[2], &reg_vhi[" si "], 8); _d[0] " cop " _s[0]; _d[1] " cop " _s[1]; _d[2] " cop " _s[2]; _d[3] " cop " _s[3]; memcpy(&" (c-operand->str dst) ", &_d[0], 8); memcpy(&reg_vhi[" di "], &_d[2], 8); }"))))
+
+      ((%vadd-i64x2 %vsub-i64x2 %vxor-128 %vand-128 %vor-128)
+       (let ((dst (cadr inst)) (src (caddr inst))
+             (di (number->string (c-freg-idx (cadr inst))))
+             (si (number->string (c-freg-idx (caddr inst))))
+             (cop (case op
+                    ((%vadd-i64x2) "+=")
+                    ((%vsub-i64x2) "-=")
+                    ((%vxor-128) "^=")
+                    ((%vand-128) "&=")
+                    (else "|="))))
+         (emit (string-append "    { uint64_t _dl = 0, _sl = 0; memcpy(&_dl, &" (c-operand->str dst) ", 8); memcpy(&_sl, &" (c-operand->str src) ", 8); _dl " cop " _sl; reg_vhi[" di "] " cop " reg_vhi[" si "]; memcpy(&" (c-operand->str dst) ", &_dl, 8); }"))))
+
+      ((%vpack-f64x2)
+       (let ((dst (cadr inst)) (lo (caddr inst)) (hi (cadddr inst))
+             (di (number->string (c-freg-idx (cadr inst)))))
+         (emit (string-append "    { uint64_t _lo = 0, _hi = 0; memcpy(&_lo, &" (c-operand->str lo) ", 8); memcpy(&_hi, &" (c-operand->str hi) ", 8); memcpy(&" (c-operand->str dst) ", &_lo, 8); reg_vhi[" di "] = _hi; }"))))
+
+      ((%vextract-f64x2)
+       (let ((dst (cadr inst)) (src (caddr inst)) (lane (cadddr inst))
+             (si (number->string (c-freg-idx (caddr inst)))))
+         (if (= lane 0)
+             (emit (string-append "    memcpy(&" (c-operand->str dst) ", &" (c-operand->str src) ", 8);"))
+             (emit (string-append "    memcpy(&" (c-operand->str dst) ", &reg_vhi[" si "], 8);")))))
+
+      ((%vsplat-i32x4)
+       (let ((dst (cadr inst)) (src (caddr inst))
+             (di (number->string (c-freg-idx (cadr inst)))))
+         (emit (string-append "    { uint32_t _v = (uint32_t)(" (c-operand->str src) "); uint32_t _a[4] = { _v, _v, _v, _v }; memcpy(&" (c-operand->str dst) ", &_a[0], 8); memcpy(&reg_vhi[" di "], &_a[2], 8); }"))))
+
+      ((%vsplat-i64x2)
+       (let ((dst (cadr inst)) (src (caddr inst))
+             (di (number->string (c-freg-idx (cadr inst)))))
+         (emit (string-append "    { uint64_t _v = (uint64_t)(" (c-operand->str src) "); memcpy(&" (c-operand->str dst) ", &_v, 8); reg_vhi[" di "] = _v; }"))))
 
       ((%trunc)
        (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))

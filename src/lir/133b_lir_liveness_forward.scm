@@ -112,6 +112,11 @@
       %cmp %raw-cmp %setb %setbe %seta %setae %set-boolean
       %cqo %idiv %udiv %urem %trunc %zext %sext
       %fmov %fadd %fsub %fmul %fdiv %fneg %fpext %fptrunc
+      %vload-128 %vstore-128 %vmov-128
+      %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+      %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+      %vxor-128 %vand-128 %vor-128 %vpack-f64x2 %vextract-f64x2
+      %vsplat-i32x4 %vsplat-i64x2
       %fcmp %fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge
       %sitofp %uitofp %fptosi %fptoui %bitcast-f64-to-i64 %bitcast-i64-to-f64
       %global-addr %c-tls-addr %global-ref %global-set! %code-ref %blockaddr %str-ref %not %push %pop

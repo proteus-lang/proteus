@@ -90,7 +90,7 @@
                          (else
                           (list var (alias-escape-transform-expr-in val escaped-set avail-loads tco-context?))))))
                    bindings))
-                 ;; Record available loads from bindings
+                 ;; Record available loads from bindings (drop any cached load shadowed by v)
                  (new-avail-loads
                   (let loop ((bs trans-bindings) (cur-loads avail-loads))
                     (if (null? bs) cur-loads
@@ -99,11 +99,22 @@
                                (raw-rhs (cadr b))
                                (rhs (if (and (pair? raw-rhs) (eq? (car raw-rhs) 'annotate))
                                         (caddr raw-rhs)
-                                        raw-rhs)))
+                                        raw-rhs))
+                               (unshadowed
+                                (let filt ((ls cur-loads) (acc '()))
+                                  (if (null? ls)
+                                      (reverse acc)
+                                      (let* ((ent (car ls))
+                                             (lexp (car ent))
+                                             (cvar (caddr ent)))
+                                        (if (or (eq? cvar v)
+                                                (and (pair? lexp) (memq v (cdr lexp))))
+                                            (filt (cdr ls) acc)
+                                            (filt (cdr ls) (cons ent acc))))))))
                           (if (and (pair? rhs) (memq (car rhs) '(car cdr %closure-ref)))
                               (let ((tc (tbaa-type-class rhs)))
-                                (loop (cdr bs) (cons (list rhs tc v) cur-loads)))
-                              (loop (cdr bs) cur-loads))))))
+                                (loop (cdr bs) (cons (list rhs tc v) unshadowed)))
+                              (loop (cdr bs) unshadowed))))))
                  (new-body (alias-escape-transform-expr-in body escaped-set new-avail-loads tco-context?)))
             (list 'let trans-bindings new-body)))
 

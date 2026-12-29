@@ -260,26 +260,27 @@
     (let clear ((i 0))
       (if (< i 256)
           (begin (vector-set! hc i '()) (clear (+ i 1)))))
-    (let loop ((cid 0) (changed? #f) (fuel 512))
-      (cond
-        ((or (>= cid nc) (<= fuel 0) (%eg-cutoff? eg)) changed?)
-        ((not (= (%eg-find eg cid) cid)) (loop (+ cid 1) changed? (- fuel 1)))
-        (else
-         (let* ((ns (vector-ref nodes cid))
-                (cns (let nloop ((xs ns) (acc '()) (nf 128))
-                       (if (or (null? xs) (<= nf 0))
-                           acc
-                           (let* ((cn (%eg-canon-node eg (car xs)))
-                                  (prev (%eg-hc-ref eg cn)))
-                             (if (and prev (not (= (%eg-find eg prev) cid)))
-                                 (begin (%eg-union! eg prev cid)
-                                        (set! changed? #t))
-                                 (%eg-hc-set! eg cn cid))
-                             (nloop (cdr xs)
-                                    (if (member cn acc) acc (cons cn acc))
-                                    (- nf 1)))))))
-           (vector-set! nodes cid cns)
-           (loop (+ cid 1) changed? (- fuel 1))))))))
+    (let ((changed-box (cons #f '())))
+      (let loop ((cid 0) (fuel 512))
+        (cond
+          ((or (>= cid nc) (<= fuel 0) (%eg-cutoff? eg)) (car changed-box))
+          ((not (= (%eg-find eg cid) cid)) (loop (+ cid 1) (- fuel 1)))
+          (else
+           (let* ((ns (vector-ref nodes cid))
+                  (cns (let nloop ((xs ns) (acc '()) (nf 128))
+                         (if (or (null? xs) (<= nf 0))
+                             acc
+                             (let* ((cn (%eg-canon-node eg (car xs)))
+                                    (prev (%eg-hc-ref eg cn)))
+                               (if (and prev (not (= (%eg-find eg prev) cid)))
+                                   (begin (%eg-union! eg prev cid)
+                                          (set-car! changed-box #t))
+                                   (%eg-hc-set! eg cn cid))
+                               (nloop (cdr xs)
+                                      (if (member cn acc) acc (cons cn acc))
+                                      (- nf 1)))))))
+             (vector-set! nodes cid cns)
+             (loop (+ cid 1) (- fuel 1)))))))))
 
 (define (%eg-class-const eg cid)
   (let ((r (%eg-find eg cid)))
@@ -436,8 +437,8 @@
                       (scan-b (cdr bns) (- bf 1))))))))))
 
 (define (%eg-saturate! eg max-iters)
-  (let iter-loop ((it 0))
-    (if (or (>= it max-iters) (%eg-cutoff? eg))
+  (let iter-loop ((it 0) (fuel max-iters))
+    (if (or (>= it max-iters) (<= fuel 0) (%eg-cutoff? eg))
         (begin
           (if (and (>= it max-iters) (not (%eg-cutoff? eg))) #t #f))
         (let* ((nc (car (vector-ref eg 4)))
@@ -455,18 +456,18 @@
                   (cloop (+ cid 1)))))
           (if (null? (car pending-box))
               #t
-              (let ((any-u? #f))
+              (let ((any-u-box (cons #f '())))
                 (let uloop ((ps (car pending-box)))
                   (if (pair? ps)
                       (begin
                         (if (%eg-union! eg (caar ps) (cdar ps))
-                            (set! any-u? #t))
+                            (set-car! any-u-box #t))
                         (uloop (cdr ps)))))
                 (let ((rb? (%eg-rebuild! eg)))
-                  (if (or any-u? rb?)
+                  (if (or (car any-u-box) rb?)
                       (begin
                         (if (= (+ it 1) max-iters) (%eg-mark-cutoff! eg))
-                        (iter-loop (+ it 1)))
+                        (iter-loop (+ it 1) (- fuel 1)))
                       #t))))))))
 
 ;;; -----------------------------------------------------------------------
@@ -481,7 +482,7 @@
     (let iter ((it 0) (fuel 64))
       (if (or (>= it 8) (<= fuel 0))
           (cons best-cost best-node)
-          (let ((changed? #f))
+          (let ((changed-box (cons #f '())))
             (let cloop ((cid 0))
               (if (< cid nc)
                   (begin
@@ -502,10 +503,10 @@
                                     (begin
                                       (vector-set! best-cost cid cand-cost)
                                       (vector-set! best-node cid nd)
-                                      (set! changed? #t)))
+                                      (set-car! changed-box #t)))
                                 (nloop (cdr ns))))))
                     (cloop (+ cid 1)))))
-            (if changed?
+            (if (car changed-box)
                 (iter (+ it 1) (- fuel 1))
                 (cons best-cost best-node)))))))
 
@@ -684,13 +685,13 @@
   (if (or (not (%mir-block-list? blocks)) (null? blocks))
       blocks
       (let* ((def-counts (%mir-gvn-count-defs blocks))
-             (changed? #f)
+             (changed-box (cons #f '()))
              (out (map (lambda (b)
                          (let ((nb (%eg-rewrite-single-block b def-counts)))
-                           (if (not (eq? nb b)) (set! changed? #t))
+                           (if (not (eq? nb b)) (set-car! changed-box #t))
                            nb))
                        blocks)))
-        (if changed? out blocks))))
+        (if (car changed-box) out blocks))))
 
 (define (mir-ssa-egraph-optimize ir)
   (%mir-transform-fn-blocks ir braun-ssa-egraph-blocks))

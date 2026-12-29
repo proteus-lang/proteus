@@ -119,8 +119,10 @@ LIR は、高水準 Scheme の意味論（ラムダ式、レキシカルスコ�
 | `%jump-if-zero` | `(%jump-if-zero <lbl>)` | 1引数 | なし | ゼロフラグ `ZF=1` のときジャンプ |
 | `%direct-jump` | `(%direct-jump <lbl>)` | 1引数 | なし | 直接ラベルまたは末尾呼び出し先へのジャンプ |
 | `%switch` | `(%switch <val> <def-lbl> [(<def-args> ...)] ((<case-val> <case-lbl> [(<args> ...)]) ...))` | 3..4引数 | なし | 整数値による多方向分岐（`%poison` なら即時 `%ub`） |
+| `%indirect-br` | `(%indirect-br <target-addr> (<lbl> ...))` | 2引数 | なし | Computed Goto (`goto *expr`) による関数内アドレス取得済みラベル集合への間接分岐 |
 | `%return` | `(%return [<val>])` | 0..1引数 | なし | 関数からの復帰（任意で `<val>` を `%rax` に設定） |
 | `%ret` | `(%ret [<val>])` | 0..1引数 | なし | `%return` の別名形式 |
+| `%c-unreachable` | `(%c-unreachable)` | 0引数 | バリア | 到達不能トラップ（__builtin_unreachable） |
 
 ### 3.2 手続き呼出・ABI 命令 (Procedure Calls & ABI)
 
@@ -151,6 +153,8 @@ LIR は、高水準 Scheme の意味論（ラムダ式、レキシカルスコ�
 | `%str-ref` | `(%str-ref <dst> <lbl>)` | 2引数 | なし | 文字列リテラルのタグ付きポインタ取得 |
 | `%global-ref` | `(%global-ref <dst> <var>)` | 2引数 | 読出 | グローバル変数領域からのロード |
 | `%global-addr` | `(%global-addr <dst> <var>)` | 2引数 | なし | グローバル変数／静的データのアドレス取得 |
+| `%c-tls-addr` | `(%c-tls-addr <dst> <var>)` | 2引数 | なし | C11 スレッドローカル変数 (TLS LE/IE) のアドレス取得 |
+| `%blockaddr` | `(%blockaddr <dst> <lbl>)` | 2引数 | なし | Computed Goto (`&&label`) 用の関数内基本ブロックラベルのアドレス取得 |
 | `%global-set!` | `(%global-set! <var> <src>)` | 2引数 | 書込 | グローバル変数領域へのストア |
 
 ### 3.4 算術・論理・ビット演算命令 (Arithmetic & Logic)
@@ -189,6 +193,7 @@ LIR は、高水準 Scheme の意味論（ラムダ式、レキシカルスコ�
 | `%trunc` | `(%trunc <mty> <dst> <src>)` | 3引数 | なし | 整数ビット幅切り詰め |
 | `%zext` | `(%zext <mty> <dst> <src>)` | 3引数 | なし | 整数ゼロ拡張 |
 | `%sext` | `(%sext <mty> <dst> <src>)` | 3引数 | なし | 整数符号拡張 |
+| `%c-bitop` | `(%c-bitop <opkind> <dst> <src>)` | 3引数 | なし | C GNU ビット操作（clz/ctz/popcnt/bswap） |
 
 ### 3.5 浮動小数点・SSE2 命令 (Floating-Point & SSE2)
 
@@ -216,6 +221,29 @@ LIR は、高水準 Scheme の意味論（ラムダ式、レキシカルスコ�
 | `%bitcast-f64-to-i64` | `(%bitcast-f64-to-i64 <dst-gpr> <src-freg>)` | 2引数 | なし | f64 ビット列をそのまま 64-bit GPR へ転送 |
 | `%bitcast-i64-to-f64` | `(%bitcast-i64-to-f64 <dst-freg> <src-gpr>)` | 2引数 | なし | 64-bit GPR ビット列をそのまま XMM レジスタへ転送 |
 
+### 3.5.1 128-bit パックドベクトル SIMD 命令 (128-bit Packed Vector SIMD / #1300)
+
+| オペコード | 構文形式 | アリティ | メモリ効果 | 意味論 |
+| :--- | :--- | :--- | :--- | :--- |
+| `%vload-128` | `(%vload-128 <dst-freg> <base-gpr> <offset>)` | 3引数 | 読出 | 未整列 128-bit ベクトルロード（`movupd` / `movdqu`, CWE-119/125 安全） |
+| `%vstore-128` | `(%vstore-128 <base-gpr> <offset> <src-freg>)` | 3引数 | 書込 | 未整列 128-bit ベクトルストア（`movupd` / `movdqu`, CWE-119/787 安全） |
+| `%vmov-128` | `(%vmov-128 <dst-freg> <src-freg>)` | 2引数 | なし | 128-bit XMM レジスタ全ビット転送 |
+| `%vadd-f64x2` | `(%vadd-f64x2 <dst-freg> <src-freg>)` | 2引数 | なし | パックド IEEE 754 2x f64 加算（`addpd`） |
+| `%vsub-f64x2` | `(%vsub-f64x2 <dst-freg> <src-freg>)` | 2引数 | なし | パックド IEEE 754 2x f64 減算（`subpd`） |
+| `%vmul-f64x2` | `(%vmul-f64x2 <dst-freg> <src-freg>)` | 2引数 | なし | パックド IEEE 754 2x f64 乗算（`mulpd`） |
+| `%vdiv-f64x2` | `(%vdiv-f64x2 <dst-freg> <src-freg>)` | 2引数 | なし | パックド IEEE 754 2x f64 除算（`divpd`） |
+| `%vadd-i32x4` | `(%vadd-i32x4 <dst-freg> <src-freg>)` | 2引数 | なし | パックド 4x i32 2の補数ラップ加算（`paddd`） |
+| `%vsub-i32x4` | `(%vsub-i32x4 <dst-freg> <src-freg>)` | 2引数 | なし | パックド 4x i32 2の補数ラップ減算（`psubd`） |
+| `%vadd-i64x2` | `(%vadd-i64x2 <dst-freg> <src-freg>)` | 2引数 | なし | パックド 2x i64 2の補数ラップ加算（`paddq`） |
+| `%vsub-i64x2` | `(%vsub-i64x2 <dst-freg> <src-freg>)` | 2引数 | なし | パックド 2x i64 2の補数ラップ減算（`psubq`） |
+| `%vxor-128` | `(%vxor-128 <dst-freg> <src-freg>)` | 2引数 | なし | 128-bit ビット単位 XOR（`pxor`） |
+| `%vand-128` | `(%vand-128 <dst-freg> <src-freg>)` | 2引数 | なし | 128-bit ビット単位 AND（`pand`） |
+| `%vor-128` | `(%vor-128 <dst-freg> <src-freg>)` | 2引数 | なし | 128-bit ビット単位 OR（`por`） |
+| `%vpack-f64x2` | `(%vpack-f64x2 <dst-freg> <lo-freg> <hi-freg>)` | 3引数 | なし | 2 つの下位 64-bit XMM レーンを 128-bit ベクトルへパック（`unpcklpd`） |
+| `%vextract-f64x2` | `(%vextract-f64x2 <dst-freg> <src-freg> <lane-0-or-1>)` | 3引数 | なし | 128-bit ベクトルのレーン 0/1 (64-bit) を下位 64-bit へ抽出（`movsd`/`movhlps`） |
+| `%vsplat-i32x4` | `(%vsplat-i32x4 <dst-freg> <src-gpr>)` | 2引数 | なし | GPR 下位 32-bit を 4x i32 レーンへブロードキャスト（`movd` + `pshufd`） |
+| `%vsplat-i64x2` | `(%vsplat-i64x2 <dst-freg> <src-gpr>)` | 2引数 | なし | 64-bit GPR を 2x i64 レーンへブロードキャスト（`movq` + `unpcklpd`） |
+
 ### 3.6 アロケーション・ランタイム・GC・継続・多値・例外制御 (Runtime, GC, CC & Values)
 
 | オペコード | 構文形式 | アリティ | メモリ効果 | 意味論 |
@@ -224,6 +252,13 @@ LIR は、高水準 Scheme の意味論（ラムダ式、レキシカルスコ�
 | `%memory-fence` | `(%memory-fence)` | 0引数 | バリア | フルメモリフェンス（`mfence`） |
 | `%safepoint-poll` | `(%safepoint-poll)` | 0引数 | バリア | GC セーフポイントポーリング |
 | `%atomic-cas!` | `(%atomic-cas! <dst> <box-reg> <new-reg>)` | 3引数 | バリア | アトミック Compare-And-Swap（`%rax`/`%rdx`/`%r10` 破壊＋バリア） |
+| `%c-atomic-load` | `(%c-atomic-load <mty> <dst> <ptr-reg>)` | 3引数 | バリア | C11/GCC アトミックロード（1/2/4/8B） |
+| `%c-atomic-store` | `(%c-atomic-store <mty> <ptr-reg> <val-reg> <order>)` | 4引数 | バリア | C11/GCC アトミックストア（SEQ_CST は `xchg`） |
+| `%c-atomic-xchg` | `(%c-atomic-xchg <mty> <dst> <ptr-reg> <val-reg>)` | 4引数 | バリア | C11/GCC アトミックエクスチェンジ（`xchg`） |
+| `%c-atomic-cmpxchg` | `(%c-atomic-cmpxchg <mty> <dst> <ptr-reg> <exp-ptr-reg> <desired-reg>)` | 5引数 | バリア | C11/GCC アトミック CAS（`lock cmpxchg`） |
+| `%c-atomic-fetch-op` | `(%c-atomic-fetch-op <op> <mty> <dst> <ptr-reg> <val-reg>)` | 5引数 | バリア | C11/GCC アトミック RMW（`lock xadd` / `lock cmpxchg` ループ） |
+| `%c-alloca` | `(%c-alloca <dst> <size-reg>)` | 2引数 | バリア | C `__builtin_alloca` 動的スタック割当（16B アライン） |
+| `%c-sp-adjust` | `(%c-sp-adjust <int-delta>)` | 1引数 | バリア | C `alloca` 関数内の動的送信引数スタック調整 |
 | `%inline-asm` | `(%inline-asm <template> <clause> ...)` | 1+引数 | なし | レジスタ制約付きインラインアセンブリ（`:outputs`/`:clobbers` は AST 動的解析） |
 | `%alloc` | `(%alloc <dst> <bytes> <tag> [<si>])` | 3..4引数 | 書込 | ヒープ領域確保（Managed 方言） |
 | `%alloc-stack` | `(%alloc-stack <dst> <offset> <tag>)` | 3引数 | なし | 非エスケープオブジェクトのスタック領域割当 |
@@ -231,6 +266,8 @@ LIR は、高水準 Scheme の意味論（ラムダ式、レキシカルスコ�
 | `%managed-alloc-stack` | `(%managed-alloc-stack <dst> <offset> <tag>)` | 3引数 | なし | 管理スタック領域割当（Pass 131 で Core LIR へ降格） |
 | `%managed-safepoint-poll` | `(%managed-safepoint-poll)` | 0引数 | バリア | 管理ランタイム用セーフポイントポーリング |
 | `%managed-write-barrier` | `(%managed-write-barrier <obj> <offset> <val>)` | 3引数 | バリア | 管理ヒープ用ライトバリア |
+| `%managed-region-mark` | `(%managed-region-mark <saved-hp> <saved-epoch>)` | 2引数 | バリア | スコープリージョン開始マーク（%hp と GC エポック保存） |
+| `%managed-region-rewind` | `(%managed-region-rewind <saved-hp> <saved-epoch>)` | 2引数 | バリア | スコープリージョン離脱時 O(1) %hp 巻き戻し（GC エポック一致ガード付き） |
 | `%managed-box` | `(%managed-box <mty> <dst> <src>)` | 3引数 | なし | 管理方言の汎用ボクシング |
 | `%managed-unbox` | `(%managed-unbox <mty> <dst> <src>)` | 3引数 | なし | 管理方言の汎用アンボクシング |
 | `%box-fixnum` | `(%box-fixnum <dst> <src>)` | 2引数 | なし | Fixnum タグ付与 `dst = src << 2` |

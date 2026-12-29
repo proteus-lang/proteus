@@ -198,7 +198,9 @@ LIR_SSA_PASSES = src/lir/132a_braun_ssa_core.scm \
                  src/lir/132c2_mir_gvn.scm \
                  src/lir/132c3_mir_licm.scm \
                  src/lir/132c4_mir_loop_unswitch_bce.scm \
+                 src/lir/132c5_mir_loop_unroll.scm \
                  src/lir/132c6_mir_adce.scm \
+                 src/lir/132c7_mir_slp_vec.scm \
                  src/lir/132c8_mir_inline.scm \
                  src/lir/132_lir_braun_ssa.scm \
                  src/lir/133a_lir_window_dse.scm

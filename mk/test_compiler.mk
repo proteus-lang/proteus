@@ -828,6 +828,13 @@ test_opt_o3: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON)
 	@$(RUN_SCHEME) "build/tests/$@/runner.scm"
 	@PROTEUS_COMPILER_CMD="$(ROOT_DIR)/build/proteus-modular" bash tests/runtime/test_opt_o3_fbip_region_e2e.sh
 
+test_opt_o4: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_opt_o4_unroll_slp.scm bin/proteus-cc tests/c99/test_c99_opt_o4_unroll_slp_e2e.sh
+	@mkdir -p "build/tests/$@"
+	$(call LINT_SEXPR_CHECK,src/lir/132c5_mir_loop_unroll.scm src/lir/132c7_mir_slp_vec.scm tests/lir/test_opt_o4_unroll_slp.scm)
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_opt_o4_unroll_slp.scm > "build/tests/$@/runner.scm"
+	@$(RUN_SCHEME) "build/tests/$@/runner.scm"
+	@bash tests/c99/test_c99_opt_o4_unroll_slp_e2e.sh
+
 test_ir_mutation_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_ir_mutation_dast.scm
 	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,tests/lir/test_ir_mutation_dast.scm)
