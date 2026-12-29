@@ -943,14 +943,14 @@
   (and (pair? inst)
        (memq (car inst) '(jcc set))))
 
-;; Rule 3: Zero-idiom XOR Optimization (guard against live RFLAGS, Issue #953)
+;; Rule 3: Zero-idiom XOR Optimization (guard against live RFLAGS, Issue #953 / #1378 CWE-682)
 ;; (mov reg 0) / (mov reg (%imm 0)) -> (xor reg reg)
 (define-picopass rule-x86-zero-xor
   (InstWindow
     (((mov ,reg ,imm) . ,rest)
      (guard (and (x86-asm-reg? reg)
                  (x86-asm-zero-imm? imm)
-                 (or (null? rest) (not (x86-asm-reads-flags? (car rest))))))
+                 (x86-asm-flags-dead? rest)))
      (cons (list 'xor reg reg) rest))))
 
 ;; Rule 4: Redundant Jump to Next Immediate Label (including multi-label / align / loc fallthrough)

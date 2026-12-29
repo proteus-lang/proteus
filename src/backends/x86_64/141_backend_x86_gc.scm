@@ -31,6 +31,57 @@
   ;; Save ALL 14 GPRs so GC updates live pointers in callee-saved registers too.
   (%x86-emit-blob! "    sub rsp, 120\n    mov [rsp + 0], rax\n    mov [rsp + 8], rcx\n    mov [rsp + 16], rdx\n    mov [rsp + 24], rsi\n    mov [rsp + 32], rdi\n    mov [rsp + 40], r8\n    mov [rsp + 48], r9\n    mov [rsp + 56], r10\n    mov [rsp + 64], r11\n    mov [rsp + 72], rbx\n    mov [rsp + 80], rbp\n    mov [rsp + 88], r13\n    mov [rsp + 96], r14\n    mov [rsp + 104], r15\n    mov qword ptr [rsp + 112], 0\n    mov rdi, rsp\n    call proteus_gc_collect\n    mov rax, [rsp + 0]\n    mov rcx, [rsp + 8]\n    mov rdx, [rsp + 16]\n    mov rsi, [rsp + 24]\n    mov rdi, [rsp + 32]\n    mov r8,  [rsp + 40]\n    mov r9,  [rsp + 48]\n    mov r10, [rsp + 56]\n    mov r11, [rsp + 64]\n    mov rbx, [rsp + 72]\n    mov rbp, [rsp + 80]\n    mov r13, [rsp + 88]\n    mov r14, [rsp + 96]\n    mov r15, [rsp + 104]\n    add rsp, 120\n    ret\n")
 
+  ;; Shared alloc slow-path trampolines with post-GC limit check outlined (Issue #1378).
+  ;; Identical 120-byte GPR save/restore frame and [rsp + 120] return address as proteus_alloc_slow_trampoline.
+  (for-each
+   (lambda (n)
+     (let ((ns (number->string n)))
+       (%x86-emit-blob!
+        (string-append
+         "    .section .text.proteus_alloc_slow_trampoline_chk" ns ",\"ax\",@progbits\n"
+         "    .globl proteus_alloc_slow_trampoline_chk" ns "\n"
+         "    .weak proteus_alloc_slow_trampoline_chk" ns "\n"
+         "    .type proteus_alloc_slow_trampoline_chk" ns ", @function\n"
+         "proteus_alloc_slow_trampoline_chk" ns ":\n"
+         "    sub rsp, 120\n"
+         "    mov [rsp + 0], rax\n"
+         "    mov [rsp + 8], rcx\n"
+         "    mov [rsp + 16], rdx\n"
+         "    mov [rsp + 24], rsi\n"
+         "    mov [rsp + 32], rdi\n"
+         "    mov [rsp + 40], r8\n"
+         "    mov [rsp + 48], r9\n"
+         "    mov [rsp + 56], r10\n"
+         "    mov [rsp + 64], r11\n"
+         "    mov [rsp + 72], rbx\n"
+         "    mov [rsp + 80], rbp\n"
+         "    mov [rsp + 88], r13\n"
+         "    mov [rsp + 96], r14\n"
+         "    mov [rsp + 104], r15\n"
+         "    mov qword ptr [rsp + 112], 0\n"
+         "    mov rdi, rsp\n"
+         "    call proteus_gc_collect\n"
+         "    mov rax, [rsp + 0]\n"
+         "    mov rcx, [rsp + 8]\n"
+         "    mov rdx, [rsp + 16]\n"
+         "    mov rsi, [rsp + 24]\n"
+         "    mov rdi, [rsp + 32]\n"
+         "    mov r8,  [rsp + 40]\n"
+         "    mov r9,  [rsp + 48]\n"
+         "    mov r10, [rsp + 56]\n"
+         "    mov r11, [rsp + 64]\n"
+         "    mov rbx, [rsp + 72]\n"
+         "    mov rbp, [rsp + 80]\n"
+         "    mov r13, [rsp + 88]\n"
+         "    mov r14, [rsp + 96]\n"
+         "    mov r15, [rsp + 104]\n"
+         "    add rsp, 120\n"
+         "    lea r11, [r12 + " ns "]\n"
+         "    cmp r11, [rip + proteus_heap_limit]\n"
+         "    ja proteus_oom_panic\n"
+         "    ret\n"))))
+   '(24 40))
+
   ;; Temporary Nursery expansion for single large allocations (> base_nursery_size) (Issue #1081).
   ;; Input: r11 = requested end address (r12 + total_bytes). Preserves all GPRs.
   (%x86-emit-blob! "    .section .text.proteus_grow_nursery_for_large_alloc,\"ax\",@progbits\n    .globl proteus_grow_nursery_for_large_alloc\n    .weak proteus_grow_nursery_for_large_alloc\n    .type proteus_grow_nursery_for_large_alloc, @function\nproteus_grow_nursery_for_large_alloc:\n    push rax\n    push rcx\n    push rdx\n    push rsi\n    lea rdx, [rip + proteus_gc_state]\n    cmp qword ptr [rdx + 88], 1\n    jne .L_grow_nursery_ret\n    mov rcx, [rdx + 16]\n    mov rsi, [rdx + 24]\n    test rsi, rsi\n    jz .L_gn_have_ceil\n    cmp rsi, rcx\n    jae .L_gn_have_ceil\n    mov rcx, rsi\n.L_gn_have_ceil:\n    sub rcx, [rdx + 0]\n    mov rsi, [rdx + 96]\n    shr rsi, 1\n    test rsi, rsi\n    jz .L_gn_cap_ok\n    cmp rsi, rcx\n    jae .L_gn_cap_ok\n    mov rcx, rsi\n.L_gn_cap_ok:\n    mov rax, r11\n    sub rax, [rdx + 0]\n    test rax, rax\n    jle .L_grow_nursery_ret\n    cmp rax, rcx\n    ja .L_grow_nursery_ret\n    add rax, 4095\n    and rax, -4096\n    cmp rax, rcx\n    ja .L_grow_nursery_ret\n    cmp rax, [rdx + 8]\n    jbe .L_grow_nursery_ret\n    mov [rdx + 8], rax\n    add rax, [rdx + 0]\n    lea rsi, [rip + proteus_heap_limit]\n    mov [rsi], rax\n.L_grow_nursery_ret:\n    pop rsi\n    pop rdx\n    pop rcx\n    pop rax\n    ret\n")

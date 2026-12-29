@@ -211,6 +211,7 @@
 (define *c99-driver-vm-fuel* (cons *lir-vm-default-fuel* '()))
 (define *c99-driver-dce-output* (cons #f '()))
 (define *c99-driver-keep-symtab* (cons #f '()))
+(define *c99-driver-strip* (cons #f '()))
 (define *c99-driver-scheme-high-strict* (cons #f '()))
 (define *c99-driver-scheme-lib-name* (cons #f '()))
 (define *c99-driver-scheme-lib-export* (cons #f '()))
@@ -312,6 +313,7 @@
   (set-car! *c99-driver-pos-link-items* '())
   (set-car! *c99-driver-dce-output* #f)
   (set-car! *c99-driver-keep-symtab* #f)
+  (set-car! *c99-driver-strip* #f)
   (set-verify-ir-profile! 'off)
   (set-car! *c99-driver-scheme-high-strict* #f)
   (set-car! *c99-driver-scheme-lib-name* #f)
@@ -375,6 +377,14 @@
             (c-drv-ld-flags-set! opts (reverse ld-flags))
             (c-drv-file-prefix-maps-set! opts (reverse prefix-maps))
             (set-car! *c99-driver-pos-link-items* (reverse (car *c99-driver-pos-link-items*)))
+            (if (and (car *c99-driver-strip*) (car *c99-driver-keep-symtab*))
+                (%c-drv-error! "C99-DRV-002"
+                               "--strip and --keep-symtab are mutually exclusive (CWE-20)"
+                               "<c-driver>"))
+            (if (and (car *c99-driver-strip*) (c-drv-debug-info? opts))
+                (%c-drv-error! "C99-DRV-002"
+                               "--strip and -g debug info are mutually exclusive (CWE-20)"
+                               "<c-driver>"))
             opts)
           (let ((arg (car xs))
                 (rest (cdr xs)))
@@ -833,6 +843,9 @@
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "--keep-symtab")
                (set-car! *c99-driver-keep-symtab* #t)
+               (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
+              ((string=? arg "--strip")
+               (set-car! *c99-driver-strip* #t)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "-F")
                (let* ((val (req-val "-F" rest))

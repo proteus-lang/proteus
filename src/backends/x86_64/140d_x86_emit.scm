@@ -458,9 +458,8 @@
                               (x86-ir-rax-opnd? dst)
                               (x86-ir-rax-pair-mem? src))
                          (begin
-                           (sink (list '%ir-inst 'mov (list *x86-ir-op-ecx* *x86-ir-op-eax*) #f))
-                           (sink (list '%ir-inst 'and (list *x86-ir-op-ecx* '(imm 7)) #f))
-                           (sink (list '%ir-inst 'cmp (list *x86-ir-op-ecx* '(imm 1)) #f))
+                           (sink (list '%ir-inst 'lea (list *x86-ir-op-ecx* (list 'mem *x86-ir-info-rax* #f 1 -1 8 #f #f)) #f))
+                           (sink (list '%ir-inst 'test (list *x86-ir-op-cl* '(imm 7)) #f))
                            (sink (list '%ir-inst 'jne (list '(rel-sym "proteus_pair_type_error" 0)) #f))
                            (sink (list '%ir-inst 'mov (list d-ir s-ir) #f)))
                          (if (and d32-ir
@@ -477,9 +476,8 @@
                               (or (string=? src-str "[rax - 1]")
                                   (string=? src-str "[rax + 7]")))
                          (begin
-                           (emit "    mov ecx, eax")
-                           (emit "    and ecx, 7")
-                           (emit "    cmp ecx, 1")
+                           (emit "    lea ecx, [rax - 1]")
+                           (emit "    test cl, 7")
                            (emit "    jne proteus_pair_type_error")
                            (emit-inst3 "mov" dst-str src-str))
                          (if (and dst-32
@@ -497,9 +495,8 @@
                         (or (string=? src-str "[rax - 1]")
                             (string=? src-str "[rax + 7]")))
                    (begin
-                     (emit "    mov ecx, eax")
-                     (emit "    and ecx, 7")
-                     (emit "    cmp ecx, 1")
+                     (emit "    lea ecx, [rax - 1]")
+                     (emit "    test cl, 7")
                      (emit "    jne proteus_pair_type_error")
                      (emit-inst3 "mov" dst-str src-str))
                    (if (and dst-32
@@ -814,14 +811,55 @@
     (emit-pieces2 label-str ":")
     (for-each emit-lir-instruction body)))
 
+(define (x86-collect-backedge-labels body)
+  (let loop ((xs body) (seen '()) (back '()))
+    (if (null? xs)
+        back
+        (let ((inst (car xs)))
+          (if (pair? inst)
+              (let ((op (car inst)))
+                (cond
+                  ((and (eq? op '%label) (= (length inst) 2))
+                   (loop (cdr xs) (cons (cadr inst) seen) back))
+                  ((and (eq? op 'jmp) (= (length inst) 2)
+                        (member (cadr inst) seen)
+                        (not (member (cadr inst) back)))
+                   (loop (cdr xs) seen (cons (cadr inst) back)))
+                  ((and (eq? op 'jcc) (= (length inst) 3)
+                        (member (caddr inst) seen)
+                        (not (member (caddr inst) back)))
+                   (loop (cdr xs) seen (cons (caddr inst) back)))
+                  (else
+                   (loop (cdr xs) seen back))))
+              (loop (cdr xs) seen back))))))
+
 (define (emit-x86-asm-function fn)
   (x86-with-fn-gc-mode
    fn
    (lambda ()
      (let* ((body-entry (assq 'body (cddr fn)))
-            (body (if body-entry (cdr body-entry) '())))
-       (for-each emit-x86-asm-inst body)
-       (emit-x86-fn-switch-jump-tables! (cadr fn))))))
+            (body (if body-entry (cdr body-entry) '()))
+            (back-lbls (if (eq? (car *backend-gc-mode*) 'c-tu)
+                           #f
+                           (x86-collect-backedge-labels body))))
+       (let loop ((xs body) (seen-label? #f))
+         (if (pair? xs)
+             (let ((inst (car xs))
+                   (rest (cdr xs)))
+               (cond
+                 ((and back-lbls
+                       seen-label?
+                       (pair? inst)
+                       (eq? (car inst) '%p2align)
+                       (pair? rest)
+                       (pair? (car rest))
+                       (eq? (caar rest) '%label)
+                       (not (member (cadar rest) back-lbls)))
+                  (loop rest seen-label?))
+                 (else
+                  (emit-x86-asm-inst inst)
+                  (loop rest (or seen-label? (and (pair? inst) (eq? (car inst) '%label)))))))
+       (emit-x86-fn-switch-jump-tables! (cadr fn))))))))
 
 (define (%c99-exported-asm-label? lbl-str)
   (not (string-starts-with? lbl-str ".L_")))
