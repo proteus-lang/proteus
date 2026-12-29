@@ -601,6 +601,30 @@
     (assert-true "8.4d pco-fuel incremented on flat LIR %safepoint-poll"
                  (>= (cdr (assq 'pco-fuel stats)) 1))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 9: Phase O3 FBIP Uniqueness :borrow Contract Integration (#1299)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 9: Phase O3 FBIP :borrow Contract Integration (#1299) ---\n")
+
+(let* ((c-fbip (uniqueness-export-fbip-contracts 'fbip_pair_update '%arg2))
+       (r-ok (axiom-check-lir-meets
+              'fbip_pair_update
+              '((%store %arg2 0 %ret) (%store %arg2 8 %ret) (%ret))
+              c-fbip '()))
+       (c-bad '(define-lir-contract fbip_pair_alias
+                 (:reg-types ((%arg2 ptr)))
+                 (:borrow ((%arg2 24 rw) (%arg2 24 ro)))))
+       (r-bad (axiom-check-lir-meets
+               'fbip_pair_alias
+               '((%store %arg2 0 %ret) (%ret))
+               c-bad '())))
+  (assert-true "9.1a uniqueness-export-fbip-contracts emits valid contract"
+               (axiom-valid-lir-contract? c-fbip))
+  (assert-true "9.1b exclusive 24B rw borrow passes AXIOM-MEETS-001" (car r-ok))
+  (assert-false "9.1c aliased rw/ro borrow rejected by AXIOM-MEETS-001" (car r-bad))
+  (assert-equal "9.1d rejection code is AXIOM-MEETS-001"
+                'AXIOM-MEETS-001 (car (cadr r-bad))))
+
 (reset-proof-state!)
 (proof-reset-fn-disjoint-bases!)
 (axiom-reset-lir-contracts!)

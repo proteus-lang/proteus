@@ -465,7 +465,7 @@
                                      (< (abs (- (cadr dst) off)) 8))))
                         #t
                         (oloop (cdr os))))))))
-         ((%box-flonum %managed-write-barrier %atomic-cas!
+         ((%box-flonum %managed-write-barrier %managed-region-mark %managed-region-rewind %atomic-cas!
            %c-atomic-load %c-atomic-store %c-atomic-xchg
            %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust)
           #t)

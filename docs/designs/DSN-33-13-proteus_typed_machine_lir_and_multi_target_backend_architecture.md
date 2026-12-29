@@ -607,6 +607,6 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1292** | [Dual-Mode `cond-expand` 外部 `.sld` 規約（`proteus-native-ffi` / ネイティブ LTO / `<name>/portable.sld` 透過切替）](../issues/closed/1000-1499/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) | §5.6 | Closed (2026-12-27) |
 | **#1297** | [最適化基盤 Phase O1: 6 大モノリス Pass の Nanopass / Picopass / Femtopass 物理分割](../issues/closed/1000-1499/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md) | §4.1, §5.5 | Open (New) |
 | **#1298** | [最適化基盤 Phase O2: MIR 有界 e-graph・C99 ローカル SRA・MIR 共通インライン＆選択的 1-CFA](../issues/closed/1000-1499/1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md) | §4.1 | Closed |
-| **#1299** | [最適化基盤 Phase O3: 静的一意性解析・GC 互換限定 FBIP ＆ スコープリージョン推論](../issues/1299-opt-o3-static-uniqueness-fbip-and-region-inference.md) | §3.1, §4.1 | Open (New) |
+| **#1299** | [最適化基盤 Phase O3: 静的一意性解析・GC 互換限定 FBIP ＆ スコープリージョン推論](../issues/closed/1000-1499/1299-opt-o3-static-uniqueness-fbip-and-region-inference.md) | §3.1, §4.1 | Closed |
 | **#1300** | [最適化基盤 Phase O4: MIR 汎用ループ展開 ＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON）](../issues/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) | §2.1, §4.1 | Open (New) |
 | **#1301** | [最適化基盤 Phase O5: 選択的 Graph Coloring・DAG 命令スケジューリング＆宣言的 Peephole + Axiom](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) | §4.1, §5.5 | Open (New) |

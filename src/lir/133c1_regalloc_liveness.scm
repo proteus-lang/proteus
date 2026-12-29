@@ -32,7 +32,7 @@
              ((%alloc %managed-alloc %box-flonum %inline-asm %atomic-cas!
                %c-atomic-load %c-atomic-store %c-atomic-xchg
                %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
-               %managed-write-barrier %managed-box %managed-unbox
+               %managed-write-barrier %managed-region-mark %managed-region-rewind %managed-box %managed-unbox
                %store-values-buf %set-values-count %dispatch-consumer
                %push-handler %pop-handler %capture-cc %syscall)
               #t)

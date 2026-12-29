@@ -226,6 +226,8 @@
        (%direct-call a1 e ...)
        (annotate x e)
        (%stack-cons a1 a2)
+       (%fbip-reuse-pair! a1 a2 a3)
+       (%region-scope e)
        (%box-fixnum e)
        (%unbox-fixnum e)
        (e0 e1 ...)))

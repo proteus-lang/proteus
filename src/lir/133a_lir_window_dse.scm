@@ -209,6 +209,7 @@
                  %c-atomic-load %c-atomic-store %c-atomic-xchg
                  %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
                  %managed-unbox %managed-write-barrier
+                 %managed-region-mark %managed-region-rewind
                  %box-flonum %managed-box)
                 #t)
                (else #f))))))

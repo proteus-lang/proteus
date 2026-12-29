@@ -1263,6 +1263,7 @@
     (pass-110-closure-convert . "pass-110-closure-convert")
     (pass-120-alias-escape . "pass-120-alias-escape")
     (pass-121-sra . "pass-121-sra")
+    (pass-122-fbip-reuse . "pass-122-fbip-reuse")
     (pass-130-lir . "pass-130-lir")
     (pass-132a5-mir-loop-unswitch-bce . "pass-132a5-mir-loop-unswitch-bce")
     (pass-128-lir-branch-fusion . "pass-128-lir-branch-fusion")
@@ -2293,6 +2294,7 @@
     pass-110-closure-convert
     pass-120-alias-escape
     pass-121-sra
+    pass-122-fbip-reuse
     pass-130-lir
     pass-131-lower-managed-dialect
     pass-132-mir-ssa
@@ -2469,6 +2471,11 @@
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-121-sra "Scalar Replacement of Aggregates (SRA)" 'frontend 2
       (lambda (forms) (sra-all forms)) #f 'L_lifted 'L_lifted '(pass-120-alias-escape) #f
+      (list ':requires '(escape-summary)
+            ':invalidates '(variable-liveness alias-sets))))
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-122-fbip-reuse "GC-Compatible FBIP Drop-Reuse & Scoped Region Rewind" 'frontend 3
+      (lambda (forms) (fbip-reuse-all forms)) #f 'L_lifted 'L_lifted '(pass-121-sra) #f
       (list ':requires '(escape-summary)
             ':invalidates '(variable-liveness alias-sets))))
   ;; Middle-End / LIR Passes

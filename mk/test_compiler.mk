@@ -821,6 +821,13 @@ test_opt_o2: build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_opt_o2_egra
 	@$(RUN_SCHEME) "build/tests/$@/runner.scm"
 	@bash tests/c99/test_c99_sra_e2e.sh
 
+test_opt_o3: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/compiler/test_opt_o3_uniqueness_fbip_region.scm build/proteus-modular build/proteus_stdlib_gc.o tests/runtime/test_opt_o3_fbip_region_e2e.sh
+	@mkdir -p "build/tests/$@"
+	$(call LINT_SEXPR_CHECK,src/frontends/scheme/120c_uniqueness_region.scm src/frontends/scheme/122_fbip_reuse.scm tests/compiler/test_opt_o3_uniqueness_fbip_region.scm)
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/compiler/test_opt_o3_uniqueness_fbip_region.scm > "build/tests/$@/runner.scm"
+	@$(RUN_SCHEME) "build/tests/$@/runner.scm"
+	@PROTEUS_COMPILER_CMD="$(ROOT_DIR)/build/proteus-modular" bash tests/runtime/test_opt_o3_fbip_region_e2e.sh
+
 test_ir_mutation_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_ir_mutation_dast.scm
 	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,tests/lir/test_ir_mutation_dast.scm)

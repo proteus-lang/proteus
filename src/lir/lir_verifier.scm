@@ -26,6 +26,8 @@
     %managed-alloc-stack
     %managed-safepoint-poll
     %managed-write-barrier
+    %managed-region-mark
+    %managed-region-rewind
     %managed-box
     %managed-unbox
     %box-fixnum
@@ -1718,6 +1720,8 @@
     %managed-alloc-stack
     %managed-safepoint-poll
     %managed-write-barrier
+    %managed-region-mark
+    %managed-region-rewind
     %managed-box
     %managed-unbox
     %box-fixnum

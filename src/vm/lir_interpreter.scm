@@ -2687,6 +2687,20 @@
           ((%managed-write-barrier)
            #t)
 
+          ((%managed-region-mark)
+           (let ((hp-dst (cadr inst))
+                 (ep-dst (caddr inst)))
+             (vm-set-location! vm hp-dst (vm-heap-ptr vm))
+             (vm-set-location! vm ep-dst 0)))
+
+          ((%managed-region-rewind)
+           (let* ((hp-src (vm-eval-operand vm (cadr inst)))
+                  (ep-src (vm-eval-operand vm (caddr inst)))
+                  (cur-hp (vm-heap-ptr vm)))
+             (if (and (= ep-src 0) (integer? hp-src) (>= cur-hp hp-src))
+                 (vm-set-heap-ptr! vm hp-src))
+             #t))
+
           ((%managed-box)
            (let ((mty (cadr inst))
                  (dst (caddr inst))

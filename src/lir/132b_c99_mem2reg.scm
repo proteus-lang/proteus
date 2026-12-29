@@ -141,6 +141,7 @@
                   (memq (car inst)
                         '(%block %alloc %alloc-stack %managed-alloc %managed-alloc-stack
                           %managed-safepoint-poll %safepoint-poll %managed-write-barrier
+                          %managed-region-mark %managed-region-rewind
                           %managed-box %managed-unbox %capture-cc %push-handler %pop-handler
                           %raise %set-values-count %store-values-buf %call-closure
                           %dispatch-consumer %inline-asm %atomic-cas! %push %pop

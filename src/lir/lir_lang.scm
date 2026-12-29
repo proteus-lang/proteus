@@ -408,6 +408,8 @@
        (%managed-alloc-stack opnd offset tag)
        (%managed-safepoint-poll)
        (%managed-write-barrier opnd1 offset opnd2)
+       (%managed-region-mark opnd1 opnd2)
+       (%managed-region-rewind opnd1 opnd2)
        (%managed-box mty opnd1 opnd2)
        (%managed-unbox mty opnd1 opnd2)
        (%box-fixnum opnd1 opnd2)

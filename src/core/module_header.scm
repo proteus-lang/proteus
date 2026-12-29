@@ -370,6 +370,20 @@
   compute-interprocedural-escape-summary
   alias-escape-all
   sra-all
+  uniqueness-max-fuel
+  set-uniqueness-max-fuel!
+  reset-uniqueness-region-stats!
+  uniqueness-region-stats
+  analyze-uniqueness-expr
+  analyze-uniqueness-fn
+  analyze-uniqueness-program
+  analyze-regions-expr
+  analyze-regions-program
+  uniqueness-export-fbip-contracts
+  reset-fbip-reuse-stats!
+  fbip-reuse-stats
+  fbip-reuse-transform-expr
+  fbip-reuse-all
   generate-lir
   *enable-lir-linear-scan*
   lir-linear-scan-enabled?

@@ -19,6 +19,8 @@
     %managed-alloc-stack
     %managed-safepoint-poll
     %managed-write-barrier
+    %managed-region-mark
+    %managed-region-rewind
     %managed-box
     %managed-unbox
     %box-fixnum
@@ -81,6 +83,40 @@
                    (list '%shr '%tmp1 9)
                    (list '%global-ref '%tmp0 'proteus_card_table_base)
                    (list '%store-byte '%tmp0 '%tmp1 1))))
+
+          ;; 4b. Scoped Region Mark: (%managed-region-mark saved-hp saved-epoch)
+          ((%managed-region-mark)
+           (let ((hp-dst (cadr inst))
+                 (ep-dst (caddr inst)))
+             (list (list '%mov hp-dst '%hp)
+                   (list '%code-ref '%tmp0 'proteus_gc_state)
+                   (list '%load '%tmp1 '%tmp0 32)
+                   (list '%load '%arg3 '%tmp0 56)
+                   (list '%add '%tmp1 '%arg3)
+                   (list '%load '%arg3 '%tmp0 64)
+                   (list '%add '%tmp1 '%arg3)
+                   (list '%shl '%tmp1 2)
+                   (list '%mov ep-dst '%tmp1))))
+
+          ;; 4c. Scoped Region Rewind: (%managed-region-rewind saved-hp saved-epoch)
+          ((%managed-region-rewind)
+           (let ((hp-src (cadr inst))
+                 (ep-src (caddr inst))
+                 (lbl-skip (unique-label-sym "reg_skip_rewind")))
+             (list (list '%code-ref '%tmp0 'proteus_gc_state)
+                   (list '%load '%tmp1 '%tmp0 32)
+                   (list '%load '%arg3 '%tmp0 56)
+                   (list '%add '%tmp1 '%arg3)
+                   (list '%load '%arg3 '%tmp0 64)
+                   (list '%add '%tmp1 '%arg3)
+                   (list '%shl '%tmp1 2)
+                   (list '%cmp '%tmp1 ep-src)
+                   (list '%jump-cond "jne" lbl-skip)
+                   (list '%mov '%arg2 hp-src)
+                   (list '%cmp '%hp '%arg2)
+                   (list '%jump-cond "jb" lbl-skip)
+                   (list '%mov '%hp '%arg2)
+                   (list '%label lbl-skip))))
 
           ;; 5. Fixnum Boxing & Unboxing: (%box-fixnum dst src), (%unbox-fixnum dst src)
           ((%box-fixnum)

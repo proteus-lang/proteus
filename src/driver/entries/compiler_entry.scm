@@ -130,8 +130,10 @@
 (include "src/frontends/scheme/110_closure_convert.scm")
 (include "src/frontends/scheme/120a_escape_analysis.scm")
 (include "src/frontends/scheme/120b_stack_promotion.scm")
+(include "src/frontends/scheme/120c_uniqueness_region.scm")
 (include "src/frontends/scheme/120_alias_escape.scm")
 (include "src/frontends/scheme/121_sra.scm")
+(include "src/frontends/scheme/122_fbip_reuse.scm")
 
 ;; LIR Core Passes
 (include "src/lir/lir_lang.scm")

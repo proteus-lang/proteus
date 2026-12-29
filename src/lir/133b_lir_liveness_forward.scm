@@ -1697,6 +1697,7 @@
                        (lir-inst-memory-barrier? inst)
                        (case (car inst)
                          ((%alloc %managed-alloc %box-flonum %inline-asm %atomic-cas! %managed-write-barrier
+                           %managed-region-mark %managed-region-rewind
                            %c-atomic-load %c-atomic-store %c-atomic-xchg
                            %c-atomic-cmpxchg %c-atomic-fetch-op %c-alloca %c-sp-adjust
                            %store-values-buf %set-values-count %dispatch-consumer

@@ -1816,6 +1816,26 @@
   (:mem-effect 'barrier)
   (:summary "管理ヒープ用ライトバリア"))
 
+(define-lir-op %managed-region-mark
+  (:category 'runtime-gc)
+  (:syntax "(%managed-region-mark <saved-hp> <saved-epoch>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers '(%tmp0 %tmp1 %arg3))
+  (:mem-effect 'barrier)
+  (:summary "スコープリージョン開始マーク（%hp と GC エポック保存）"))
+
+(define-lir-op %managed-region-rewind
+  (:category 'runtime-gc)
+  (:syntax "(%managed-region-rewind <saved-hp> <saved-epoch>)")
+  (:arity '(3 3))
+  (:flags-effect 'none)
+  (:writes 'none)
+  (:clobbers '(%tmp0 %tmp1 %arg2 %arg3))
+  (:mem-effect 'barrier)
+  (:summary "スコープリージョン離脱時 O(1) %hp 巻き戻し（GC エポック一致ガード付き）"))
+
 (define-lir-op %managed-box
   (:category 'runtime-gc)
   (:syntax "(%managed-box <mty> <dst> <src>)")

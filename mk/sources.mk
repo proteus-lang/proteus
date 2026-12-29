@@ -165,8 +165,10 @@ FRONTEND_OPT_PASSES = src/frontends/scheme/048_inline.scm \
                       src/frontends/scheme/110_closure_convert.scm \
                       src/frontends/scheme/120a_escape_analysis.scm \
                       src/frontends/scheme/120b_stack_promotion.scm \
+                      src/frontends/scheme/120c_uniqueness_region.scm \
                       src/frontends/scheme/120_alias_escape.scm \
-                      src/frontends/scheme/121_sra.scm
+                      src/frontends/scheme/121_sra.scm \
+                      src/frontends/scheme/122_fbip_reuse.scm
 
 FRONTEND_PASSES = $(FRONTEND_DESUGAR_PASSES) $(FRONTEND_OPT_PASSES)
 
