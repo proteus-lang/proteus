@@ -91,7 +91,7 @@ make test_fast             # Run fast verification suite
 make verify_public_claims  # Verify published hashes, metrics, and relative links
 ```
 
-Proteus currently includes a pre-built bootstrap seed (`bin/proteus-boot`, SHA-256: `aab767abfb3b1987470df31f617b43595a6bd081f637063dd451923797fa1768`) for convenience on hosts without Gauche installed.
+Proteus currently includes a pre-built bootstrap seed (`bin/proteus-boot`, SHA-256: `686eaf31277639e1ed6deecf5cba59b4229a39e2c93e764cbe09e33fe5627ab6`) for convenience on hosts without Gauche installed.
 
 - **Build without trusting the pre-built seed**:
   ```bash

@@ -814,6 +814,13 @@ test_fuzz_lir: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p "build/tests/$@"
 	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" bash tests/lir/test_fuzz_lir.sh
 
+test_opt_o2: build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_opt_o2_egraph_sra_1cfa.scm bin/proteus-cc tests/c99/test_c99_sra_e2e.sh
+	@mkdir -p "build/tests/$@"
+	$(call LINT_SEXPR_CHECK,src/lir/132b2_c99_sra.scm src/lir/132c0_mir_egraph.scm src/lir/132c8_mir_inline.scm tests/lir/test_opt_o2_egraph_sra_1cfa.scm)
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_opt_o2_egraph_sra_1cfa.scm > "build/tests/$@/runner.scm"
+	@$(RUN_SCHEME) "build/tests/$@/runner.scm"
+	@bash tests/c99/test_c99_sra_e2e.sh
+
 test_ir_mutation_dast_smoke: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) tests/lir/test_ir_mutation_dast.scm
 	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,tests/lir/test_ir_mutation_dast.scm)

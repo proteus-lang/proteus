@@ -780,12 +780,14 @@
     (else (mir-mutate-alg-identity blocks))))
 
 (define (mir-dast-run-132c-pipeline prog)
-  (let* ((p1 (mir-ssa-licm-optimize prog))
+  (let* ((p0 (mir-ssa-egraph-optimize prog))
+         (p1 (mir-ssa-licm-optimize p0))
          (p2 (mir-ssa-sccp-optimize p1))
          (p3 (mir-ssa-gvn-optimize p2))
          (p4 (mir-ssa-adce-optimize p3))
-         (p5 (mir-ssa-loop-unswitch-bce-optimize p4)))
-    p5))
+         (p5 (mir-ssa-loop-unswitch-bce-optimize p4))
+         (p6 (mir-ssa-inline-optimize p5)))
+    p6))
 
 ;; Four %block + block-param MIR SSA seeds
 (define *mir-dast-seeds*

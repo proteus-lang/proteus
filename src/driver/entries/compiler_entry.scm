@@ -153,12 +153,15 @@
 ;; LIR SSA Passes
 (include "src/lir/132a_braun_ssa_core.scm")
 (include "src/lir/132b_c99_mem2reg.scm")
+(include "src/lir/132b2_c99_sra.scm")
 (include "src/lir/132c_mir_ssa_opts.scm")
+(include "src/lir/132c0_mir_egraph.scm")
 (include "src/lir/132c1_mir_sccp.scm")
 (include "src/lir/132c2_mir_gvn.scm")
 (include "src/lir/132c3_mir_licm.scm")
 (include "src/lir/132c4_mir_loop_unswitch_bce.scm")
 (include "src/lir/132c6_mir_adce.scm")
+(include "src/lir/132c8_mir_inline.scm")
 (include "src/lir/132_lir_braun_ssa.scm")
 (include "src/lir/133a_lir_window_dse.scm")
 

@@ -2296,11 +2296,13 @@
     pass-130-lir
     pass-131-lower-managed-dialect
     pass-132-mir-ssa
+    pass-132a0-mir-egraph
     pass-132a-mir-sccp
     pass-132a2-mir-gvn
     pass-132a4-mir-licm
     pass-132a5-mir-loop-unswitch-bce
     pass-132a3-mir-adce
+    pass-132a6-mir-inline
     pass-132b-lower-mir-to-mach
     pass-128-lir-branch-fusion
     pass-133-lir-peephole))
@@ -2317,11 +2319,13 @@
     pass-130-lir
     pass-131-lower-managed-dialect
     pass-132-mir-ssa
+    pass-132a0-mir-egraph
     pass-132a-mir-sccp
     pass-132a2-mir-gvn
     pass-132a4-mir-licm
     pass-132a5-mir-loop-unswitch-bce
     pass-132a3-mir-adce
+    pass-132a6-mir-inline
     pass-132b-lower-mir-to-mach))
 
 (define *static-check-pipeline-passes*
@@ -2481,6 +2485,12 @@
       (lambda (lir) (lir-to-mir-ssa lir)) 'mir-ssa 'L_lir_core 'L_mir_ssa '(pass-130-lir pass-131-lower-managed-dialect) #t
       (list ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
+    (make-pass-descriptor-with-opts 'pass-132a0-mir-egraph "MIR SSA Bounded Basic-Block e-graph Equality Saturation" 'middle 2
+      (lambda (mir) (mir-ssa-egraph-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
+      (list ':requires '(cfg-dominators)
+            ':preserves '(cfg-dominators loop-info)
+            ':invalidates '(variable-liveness reaching-defs alias-sets))))
+  (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a-mir-sccp "MIR SSA Sparse Conditional Constant Propagation" 'middle 2
       (lambda (mir) (mir-ssa-sccp-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators)
@@ -2507,6 +2517,17 @@
       (lambda (mir) (mir-ssa-adce-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':preserves '(cfg-dominators loop-info)
             ':invalidates '(variable-liveness reaching-defs alias-sets))))
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-132a6-mir-inline "MIR SSA Small Pure-Leaf Function Inliner" 'middle 2
+      (lambda (mir) (mir-ssa-inline-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
+      (list ':requires '(cfg-dominators)
+            ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-132b2-c99-sra "C99 Local Struct Scalar Replacement of Aggregates (SRA)" 'c99-opt 2
+      (lambda (lir) (c99-sra-optimize lir)) #f 'L_lir_core 'L_lir_core '(pass-130-lir) #f
+      (list ':requires '(cfg-dominators alias-sets)
+            ':preserves '(cfg-dominators)
+            ':invalidates '(variable-liveness alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132b-lower-mir-to-mach "Lower MIR SSA to Physical Machine LIR" 'middle 0
       (lambda (mir) (lower-mir-ssa-to-mach-lir mir)) 'mach-lir 'L_mir_ssa 'L_lir_mach '(pass-132-mir-ssa) #t
@@ -2671,8 +2692,10 @@
          (fwd (run-registered-pass 'pass-133m-c99-stack-slot-forward colored))
          (post-diam (run-registered-pass 'pass-133j-c99-diamond-slot-joins fwd))
          (post1 (run-registered-pass 'pass-133k-c99-ebb-heap-cse post-diam))
-         (post2 (post-ebb-cleanup post1 colored)))
-    (lir-finalize-frame-ir post2 #t)))
+         (post2 (post-ebb-cleanup post1 colored))
+         (sra (run-registered-pass 'pass-132b2-c99-sra post2))
+         (post3 (post-ebb-cleanup sra post2)))
+    (lir-finalize-frame-ir post3 #t)))
 
 ;;; -----------------------------------------------------------------------
 ;;; 10. Rule-level Auto-Bisect (Delta Debugging) Engine (DSN-33-01 T6.2)

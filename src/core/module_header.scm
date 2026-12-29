@@ -476,6 +476,24 @@
   auto-bisect-picopasses
   check-pass-registry-contracts
   validate-pass-registry-contracts
+  mir-ssa-egraph-optimize
+  braun-ssa-egraph-blocks
+  mir-egraph-stats
+  reset-mir-egraph-stats!
+  set-mir-egraph-max-enodes!
+  set-mir-egraph-max-eclasses!
+  set-mir-egraph-max-iters!
+  set-mir-egraph-max-fuel!
+  c99-sra-optimize
+  c99-sra-stats
+  reset-c99-sra-stats!
+  mir-ssa-inline-optimize
+  mir-inline-stats
+  reset-mir-inline-stats!
+  cfa-1cfa-analyze-program
+  get-cfa-1cfa-site-targets
+  cfa-1cfa-stats
+  reset-cfa-1cfa-state!
   with-disabled-picopasses
   reset-disabled-picopasses!
   reset-picopass-provenance!
