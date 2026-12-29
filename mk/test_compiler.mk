@@ -1172,6 +1172,10 @@ test_backend_dce_phase2: bin/proteus-boot bin/proteus-cc tests/backend/test_back
 	@$(LINT_SEXPR_CMD) src/backends/common/backend_driver.scm src/backends/c/160a_c_runtime_header.scm src/backends/c/160_backend_c.scm src/backends/x86_64/140_backend_x86_64.scm src/backends/x86_64/140e_x86_runtime_stubs.scm src/backends/aarch64/150_backend_aarch64.scm src/backends/aarch64/150b_aarch64_emit.scm src/backends/aarch64/150c_aarch64_runtime_stubs.scm
 	@bash tests/backend/test_backend_dce_phase2.sh
 
+test_backend_dce_phase3_slowpath: bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng tests/backend/test_backend_dce_phase3_slowpath.sh | $(LINT_SEXPR_DEP)
+	@$(LINT_SEXPR_CMD) src/lir/135_lir_dce.scm
+	@bash tests/backend/test_backend_dce_phase3_slowpath.sh
+
 test_scheme_backend_s15: build/compiler_passes.scm tests/backend/test_scheme_backend_s15.scm tests/backend/test_scheme_backend_s15.sh bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng | $(LINT_SEXPR_DEP)
 	@$(LINT_SEXPR_CMD) src/backends/scheme/180d_scheme_lib.scm tests/backend/test_scheme_backend_s15.scm
 	cat build/compiler_passes.scm tests/backend/test_scheme_backend_s15.scm > build/test_scheme_backend_s15_runner.scm

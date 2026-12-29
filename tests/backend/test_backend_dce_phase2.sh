@@ -222,7 +222,11 @@ fi
 "$BOOT" --target=x86_64 "$TMP_DIR/alloc_gc.scm" -o "$TMP_DIR/alloc_x86_off.s"
 "$BOOT" --target=x86_64 --dce-output "$TMP_DIR/alloc_gc.scm" -o "$TMP_DIR/alloc_x86_on.s"
 check_contains "x86-64 alloc+GC retains proteus_gc_collect" "$TMP_DIR/alloc_x86_on.s" "proteus_gc_collect:"
-check_contains "x86-64 alloc+GC retains proteus_alloc_slow_trampoline" "$TMP_DIR/alloc_x86_on.s" "proteus_alloc_slow_trampoline:"
+if grep -qE 'proteus_alloc_slow_trampoline(_chk[0-9]+)?:' "$TMP_DIR/alloc_x86_on.s"; then
+  ok "x86-64 alloc+GC retains proteus_alloc_slow_trampoline"
+else
+  fail "x86-64 alloc+GC retains proteus_alloc_slow_trampoline (missing proteus_alloc_slow_trampoline[_chkN]: in $TMP_DIR/alloc_x86_on.s)"
+fi
 check_contains "x86-64 alloc+GC retains __proteus_stackmap_table" "$TMP_DIR/alloc_x86_on.s" "__proteus_stackmap_table:"
 as --64 "$TMP_DIR/alloc_x86_off.s" -o "$TMP_DIR/alloc_x86_off.o"
 ld -nostdlib "$TMP_DIR/alloc_x86_off.o" -o "$TMP_DIR/alloc_x86_off_bin"

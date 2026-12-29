@@ -12,6 +12,7 @@
 
 ;; Axiom proof & pass-manager hooks (excluded COMPILER_BASE_PROOF)
 (define (proof-seal-inner expr) (cadddr expr))
+(define (proof-make-seal attrs expr) expr)
 (define (proof-valid-seal? expr) #f)
 (define (proof-report-forged-seal! expr) #f)
 (define (proof-seal-has-attr? expr attr) #f)
@@ -22,6 +23,11 @@
 (define (proof-record-fn-disjoint-bases! fn-name pairs) #f)
 (define (proof-fn-has-disjoint-bases? fn-name) #f)
 (define (frontend-dirty-mask) #f)
+
+;; Typed LIR machine-type predicates (excluded lir_semantics.scm; used by 131_lir_safepoint.scm)
+(define (lir-canonical-machine-type? mty)
+  (if (memq mty '(bool i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 f80 v128 ptr raw-bits scheme-val)) #t #f))
+(define (lir-mty-gc-traced? mty) (eq? mty 'scheme-val))
 
 ;; CTFE environment & nanopass verifier hooks (excluded eval_in_language / verifier)
 (define (ctfe-env-lookup env var) #f)

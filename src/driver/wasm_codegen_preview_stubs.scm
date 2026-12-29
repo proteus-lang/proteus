@@ -12,6 +12,7 @@
 
 ;; Axiom proof & pass-manager hooks (excluded COMPILER_BASE_PROOF)
 (define (proof-seal-inner expr) (cadddr expr))
+(define (proof-make-seal attrs expr) expr)
 (define (proof-valid-seal? expr) #f)
 (define (proof-report-forged-seal! expr) #f)
 (define (proof-seal-has-attr? expr attr) #f)
@@ -22,6 +23,11 @@
 (define (proof-record-fn-disjoint-bases! fn-name pairs) #f)
 (define (proof-fn-has-disjoint-bases? fn-name) #f)
 (define (frontend-dirty-mask) #f)
+
+;; Typed LIR machine-type predicates (excluded lir_semantics.scm; used by 131_lir_safepoint.scm)
+(define (lir-canonical-machine-type? mty)
+  (if (memq mty '(bool i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 f80 v128 ptr raw-bits scheme-val)) #t #f))
+(define (lir-mty-gc-traced? mty) (eq? mty 'scheme-val))
 
 ;; CTFE environment & nanopass verifier hooks (excluded eval_in_language / verifier)
 (define (ctfe-env-lookup env var) #f)
@@ -48,6 +54,27 @@
 (define (optimize-aarch64-peephole asm-ast) asm-ast)
 (define (lir-func-frame-layout fn) #f)
 (define (lir-frame-layout-ref layout key default) default)
+
+;; ASCII downcase helper (excluded 144a_x86_assembler.scm; used by 140c_x86_layout.scm)
+(define (safe-string-downcase str)
+  (let ((len (string-length str)))
+    (let check ((i 0))
+      (if (>= i len)
+          str
+          (let ((code (char->integer (string-ref str i))))
+            (if (and (>= code 65) (<= code 90))
+                (let ((res (make-string len)))
+                  (let copy ((j 0))
+                    (if (< j len)
+                        (let* ((c (string-ref str j))
+                               (jc (char->integer c))
+                               (new-c (if (and (>= jc 65) (<= jc 90))
+                                          (integer->char (+ jc 32))
+                                          c)))
+                          (string-set! res j new-c)
+                          (copy (+ j 1)))
+                        res)))
+                (check (+ i 1))))))))
 
 ;; Polyglot FFI hooks (excluded 011_polyglot_ffi.scm / 124b_lir_foreign_call.scm; keep browser Wasm lean)
 (define (expand-import-c-form form)
