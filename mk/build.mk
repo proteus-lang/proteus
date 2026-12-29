@@ -719,6 +719,7 @@ build/meta/interp_vm_main_env.sbi: build/meta/compiler_env.sbi build/meta/interp
 	@cat build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) > $@
 
 # Shared macro: compile GC-enabled interpreter module with build/proteus-modular
+INTERP_COMPILER_DEP := $(if $(wildcard build/proteus-modular),build/proteus-modular,$(COMPILER_DEP))
 define COMPILE_INTERP_GC_S
 	@if [ -x build/proteus-modular ]; then \
 		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular $(3) < $(1) > $(2); \
@@ -736,7 +737,7 @@ build/interp_stdlib_gc_in.scm: $(INTERP_STD_CORE_LIBS)
 	@echo '(!gc hybrid) (!module-name interp_stdlib) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints)' > $@
 	@cat $(INTERP_STD_CORE_LIBS) >> $@
 
-build/interp_stdlib_gc.s: build/interp_stdlib_gc_in.scm build/compiler.scm
+build/interp_stdlib_gc.s: build/interp_stdlib_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_stdlib_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
@@ -748,7 +749,7 @@ build/interp_large_gc_in.scm: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_l
 	@echo '(!gc hybrid) (!module-name interp_large) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi")' > $@
 	@cat lib/core/stdlib_macros.scm $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm >> $@
 
-build/interp_large_gc.s: build/interp_large_gc_in.scm build/compiler.scm
+build/interp_large_gc.s: build/interp_large_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_large_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
@@ -760,7 +761,7 @@ build/interp_net_wb_gc_in.scm: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) bui
 	@echo '(!gc hybrid) (!module-name interp_net_wb) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi") (!import-sbi "build/meta/interp_large_env.sbi")' > $@
 	@cat $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm >> $@
 
-build/interp_net_wb_gc.s: build/interp_net_wb_gc_in.scm build/compiler.scm
+build/interp_net_wb_gc.s: build/interp_net_wb_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_net_wb_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
@@ -774,7 +775,7 @@ build/interp_vm_gc_in.scm: $(INTERP_VM_BASE_SRCS) build/meta/compiler_env.sbi bu
 	@if [ -n "$(INTERP_NET_WB_SBI_DEP)" ]; then echo '(!import-sbi "build/meta/interp_net_wb_env.sbi")' >> $@; fi
 	@cat $(INTERP_VM_BASE_SRCS) >> $@
 
-build/interp_vm_gc.s: build/interp_vm_gc_in.scm build/compiler.scm
+build/interp_vm_gc.s: build/interp_vm_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_vm_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
@@ -786,7 +787,7 @@ build/interp_vm_main_gc_in.scm: src/driver/vm_main.scm build/meta/interp_vm_main
 	@echo '(!gc hybrid) (!allow-extern #t) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/interp_vm_main_env.sbi")' > $@
 	@cat src/driver/vm_main.scm >> $@
 
-build/interp_vm_main_gc.s: build/interp_vm_main_gc_in.scm build/compiler.scm
+build/interp_vm_main_gc.s: build/interp_vm_main_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_vm_main_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@,--allow-extern)
 
@@ -801,7 +802,7 @@ build/gc_$(1)_in.scm: $$($(2)) build/meta/compiler_env.sbi build/meta/interp_std
 	@echo '(!gc hybrid) (!module-name gc_$(1)) $(3) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi")' > $$@
 	@cat $$($(2)) >> $$@
 
-build/gc_$(1).s: build/gc_$(1)_in.scm build/compiler.scm
+build/gc_$(1).s: build/gc_$(1)_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling gc_$(1) ==="
 	$$(call COMPILE_INTERP_GC_S,$$<,$$@)
 
@@ -828,7 +829,7 @@ build/interp_jit_driver_gc_in.scm: $(INTERP_JIT_DRIVER_SRCS) build/meta/interp_j
 	@echo '(!gc hybrid) (!allow-extern #t) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/interp_jit_env.sbi")' > $@
 	@cat $(INTERP_JIT_DRIVER_SRCS) >> $@
 
-build/interp_jit_driver_gc.s: build/interp_jit_driver_gc_in.scm build/compiler.scm
+build/interp_jit_driver_gc.s: build/interp_jit_driver_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_jit_driver_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@,--allow-extern)
 

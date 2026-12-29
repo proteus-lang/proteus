@@ -618,6 +618,8 @@ verify_and_promote() {
         echo "Updated local bootstrap seed cache ($BOOT_BIN) with verified $final_stage_name compiler."
     else
         echo "Quick mode: Built $final_stage_name successfully ($final_compiler). Preserving stable bootstrap seed ($BOOT_BIN)."
+        echo "  Next (targeted rebuild): make -j4 vm   # or: make -j4 jit cng vm"
+        echo "  Before final commit:     ./bootstrap.sh  # full 3-stage fixed-point verification required"
     fi
 
     if [ "${BOOTSTRAP_RUN_TESTS:-0}" = "1" ]; then
@@ -733,7 +735,16 @@ EOF
 
     if [ "${BOOTSTRAP_QUICK:-0}" = "1" ]; then
         echo -e "\033[1;36m=== [QUICK MODULAR BOOTSTRAP] Stage 1 built successfully. Skipping Stage 2 & 3 ===\033[0m"
+        cp -f "$BUILD_DIR/stage1_proteus_kernel_stdlib.s" "$BUILD_DIR/proteus_kernel_stdlib.s"
         cp -f "$BUILD_DIR/stage1_proteus_kernel_stdlib.o" "$BUILD_DIR/proteus_kernel_stdlib.o"
+        for mod in compiler_base_core compiler_base_proof compiler_base_runtime \
+                   frontend_desugar_passes frontend_opt_passes \
+                   lir_passes lir_ssa_passes lir_peep_passes lir_c99_opt_passes \
+                   backend_x86_codegen backend_x86_peephole backend_x86_elf backend_multi_tools \
+                   compiler_driver; do
+            [ -f "$BUILD_DIR/stage1_${mod}.s" ] && cp -f "$BUILD_DIR/stage1_${mod}.s" "$BUILD_DIR/${mod}.s"
+            [ -f "$BUILD_DIR/stage1_${mod}.o" ] && cp -f "$BUILD_DIR/stage1_${mod}.o" "$BUILD_DIR/${mod}.o"
+        done
         verify_and_promote "$BUILD_DIR/stage1-modular" "Stage 1 (Modular)" 0
         exit 0
     fi

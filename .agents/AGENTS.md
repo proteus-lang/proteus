@@ -54,11 +54,18 @@ You MUST follow this structured, issue-driven development lifecycle for all modi
 
 3. **Implementation & Mandatory Quality Gates**:
    - Follow feature branch naming (`feat/<issue-id>-<desc>`, `fix/<issue-id>-<desc>`, `refactor/<issue-id>-<desc>`).
-   - Always run the core static and self-hosting gates:
-     - `make verify_zero_gauche`
-     - `make lint_sexpr` & `make test_lint_sexpr`
-     - `./bootstrap.sh` (3-stage self-hosting fixed-point verification: `stage2 == stage3`)
-     - `make -j4 jit cng vm` & relevant `make test_*` / `make test_fast` suites
+   - **Staged Bootstrap Policy**:
+     - During inner dev iterations, run `./bootstrap.sh --quick --skip-stage0` and rebuild only the target binary (e.g., `make -j4 vm`), preserving `bin/proteus-boot`.
+     - Reserve full 3-stage `./bootstrap.sh` (`stage2 == stage3`) + `make -j4 jit cng vm` for the single final pre-commit verification. Skip re-bootstrap when only `tests/` or `docs/` changed.
+   - **Async Background Overlap**:
+     - Launch long builds or test suites (`./bootstrap.sh`, `test_backend_5way_diff`, `test_fast`, etc.) in the background and author tests, scripts, or issue updates concurrently while waiting.
+   - **Parallel Deduplicated Quality Gates**:
+     - Bundle independent tests with `make -j$(nproc)` or parallel subshells instead of running them one per turn.
+     - For final verification, run the deduplicated parallel flow:
+       - `bash .githooks/pre-commit` (Section 1 static gates with `-j`, Section 2 Python checks in parallel, Section 3 residual check)
+       - `SKIP_STATIC_GATES=1 make test_fast` (`check_scheme_no_diff` + Tier 2/3 in parallel with zero duplicate static gates)
+       - `make test_verify_regression` (and relevant `make test_*` suites)
+       - `./bootstrap.sh` + `make -j4 jit cng vm` (when compiler/runtime sources changed)
 
 4. **Issue Closing & Git Workflow (`git-workflow`)**:
    - Update the issue `ステータス` to `Closed` and move it to the corresponding numbered bucket under `docs/issues/closed/`:

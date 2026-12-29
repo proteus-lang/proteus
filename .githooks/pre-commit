@@ -1,11 +1,89 @@
 #!/bin/sh
-set -e
-echo "=== [Pre-Commit Gate] 1/3: static & S-expression gates ==="
-make verify_zero_gauche lint_sexpr test_lint_sexpr verify_module_headers test_verify_module_headers test_r7rs_traceability verify_wasm_stubs_parity
-echo "=== [Pre-Commit Gate] 2/3: public claims, markdown links & pages verification ==="
-python3 scripts/verify_public_claims.py --check
-python3 scripts/verify_markdown_links.py --check --staged-closed
-python3 scripts/verify_pages_site.py
+set -eu
+
+resolve_precommit_jobs() {
+  default_jobs=4
+  if command -v nproc >/dev/null 2>&1; then
+    cpu_jobs="$(nproc 2>/dev/null || echo 4)"
+    case "$cpu_jobs" in
+      ''|*[!0-9]*) cpu_jobs=4 ;;
+    esac
+    cpu_jobs="${cpu_jobs#"${cpu_jobs%%[!0]*}"}"
+    [ -z "$cpu_jobs" ] && cpu_jobs=1
+    if [ "$cpu_jobs" -lt 4 ]; then
+      default_jobs="$cpu_jobs"
+    else
+      default_jobs=4
+    fi
+  fi
+
+  raw="${PRECOMMIT_JOBS:-}"
+  if [ -z "$raw" ]; then
+    printf '%s\n' "$default_jobs"
+    return 0
+  fi
+
+  # CWE-78 / CWE-400: accept unsigned decimal digits only and clamp to [1, 16]
+  case "$raw" in
+    *[!0-9]*)
+      printf '%s\n' "$default_jobs"
+      return 0
+      ;;
+  esac
+  raw="${raw#"${raw%%[!0]*}"}"
+  [ -z "$raw" ] && raw=0
+  # Guard against integer overflow on very long numeric strings
+  if [ "${#raw}" -gt 2 ]; then
+    printf '%s\n' 16
+    return 0
+  fi
+  if [ "$raw" -lt 1 ]; then
+    printf '%s\n' 1
+  elif [ "$raw" -gt 16 ]; then
+    printf '%s\n' 16
+  else
+    printf '%s\n' "$raw"
+  fi
+}
+
+if [ "${1:-}" = "--print-jobs" ]; then
+  resolve_precommit_jobs
+  exit 0
+fi
+
+PRECOMMIT_JOBS="$(resolve_precommit_jobs)"
+
+echo "=== [Pre-Commit Gate] 1/3: static & S-expression gates (-j${PRECOMMIT_JOBS}) ==="
+make --no-print-directory -j"$PRECOMMIT_JOBS" \
+  verify_zero_gauche lint_sexpr test_lint_sexpr \
+  verify_module_headers test_verify_module_headers \
+  test_r7rs_traceability verify_wasm_stubs_parity
+
+echo "=== [Pre-Commit Gate] 2/3: public claims, markdown links & pages verification (parallel) ==="
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/proteus_precommit.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
+
+python3 scripts/verify_public_claims.py --check >"$TMP_DIR/1_claims.log" 2>&1 &
+pid_claims=$!
+python3 scripts/verify_markdown_links.py --check --staged-closed >"$TMP_DIR/2_links.log" 2>&1 &
+pid_links=$!
+python3 scripts/verify_pages_site.py >"$TMP_DIR/3_pages.log" 2>&1 &
+pid_pages=$!
+
+rc_s2=0
+if ! wait "$pid_claims"; then rc_s2=1; fi
+if ! wait "$pid_links"; then rc_s2=1; fi
+if ! wait "$pid_pages"; then rc_s2=1; fi
+
+cat "$TMP_DIR/1_claims.log"
+cat "$TMP_DIR/2_links.log"
+cat "$TMP_DIR/3_pages.log"
+
+if [ "$rc_s2" -ne 0 ]; then
+  echo "[FAIL] Pre-Commit Gate 2/3 failed (fail-closed parallel check)." >&2
+  exit 1
+fi
+
 echo "=== [Pre-Commit Gate] 3/3: residual ulisp check ==="
 if grep -riI --exclude-dir=build --exclude-dir=bin --exclude-dir=.git --exclude-dir=docs --exclude-dir=.agents --exclude-dir=.githooks "ulisp" . >/dev/null 2>&1; then
   echo "[FAIL] Unintended 'ulisp' reference found in source!"
