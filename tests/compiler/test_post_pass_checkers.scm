@@ -359,5 +359,92 @@ int main(void) {
   (disable-post-pass-checkers!)
   (assert-equal "4.7 disable-post-pass-checkers! restores #f" #f (post-pass-checkers-enabled?)))
 
+;;; -----------------------------------------------------------------------
+;;; Group 5: Strict MIR SSA Type Checker MIR-TYPE-001..004 (#1389)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 5: Strict MIR SSA Type Checker MIR-TYPE-001..004 (#1389) ---\n")
+
+(let ((strict-ok
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function strict_sum (params ()) (frame-size 16)
+            (body
+             (%block .L_e ()
+               (%mov (%reg i64 v0) 10)
+               (%trunc i32 (%reg i32 w0) (%reg i64 v0))
+               (%jump .L_j ((%reg i32 w0))))
+             (%block .L_j ((%reg i32 pj))
+               (%sext i64 (%reg i64 res) (%reg i32 pj))
+               (%mov %ret (%reg i64 res))
+               (%return)))))
+         (%lir-main (frame-size 16) (body (%return 0)))))
+      (bad-001
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function b1 (params ()) (frame-size 16)
+            (body (%block .L0 () (%mov (%reg untyped_v) 1) (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0)))))
+      (bad-002
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function b2 (params ()) (frame-size 16)
+            (body
+             (%block .L0 ()
+               (%mov (%reg i64 x) 1)
+               (%add (%reg i32 x) 2)
+               (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0)))))
+      (bad-003
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function b3 (params ()) (frame-size 16)
+            (body
+             (%block .L0 ()
+               (%mov (%reg i32 a) 5)
+               (%jump .L1 ((%reg i32 a))))
+             (%block .L1 ((%reg i64 p))
+               (%mov %ret (%reg i64 p))
+               (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0)))))
+      (bad-004
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function b4 (params ()) (frame-size 16)
+            (body
+             (%block .L0 ()
+               (%mov (%reg i64 k) 3)
+               (%fadd (%reg i64 k2) (%reg i64 k))
+               (%mov %ret (%reg i64 k2))
+               (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-equal "5.1 Valid strict typed MIR passes verify-mir-ssa-strict-types"
+                #t (car (verify-mir-ssa-strict-types strict-ok)))
+  (enable-post-pass-checkers!)
+  (assert-equal "5.2 Post-pass hook passes pass-132a0-mir-egraph on strict typed MIR"
+                #t (post-pass-checkers-verify-step! 'pass-132a0-mir-egraph strict-ok strict-ok))
+  (disable-post-pass-checkers!)
+  (assert-equal "5.3 MIR-TYPE-001 rejects untyped (%reg x)"
+                '(#f . mir-type-untyped-vreg)
+                (let ((r (verify-mir-ssa-strict-types bad-001))) (cons (car r) (cadr r))))
+  (assert-equal "5.4 MIR-TYPE-002 rejects def-use type mismatch"
+                '(#f . mir-type-def-use-mismatch)
+                (let ((r (verify-mir-ssa-strict-types bad-002))) (cons (car r) (cadr r))))
+  (assert-equal "5.5 MIR-TYPE-003 rejects block edge arg width/type mismatch"
+                '(#f . mir-type-block-arg-mismatch)
+                (let ((r (verify-mir-ssa-strict-types bad-003))) (cons (car r) (cadr r))))
+  (assert-equal "5.6 MIR-TYPE-004 rejects %fadd on i64 operand"
+                '(#f . mir-type-opcode-mismatch)
+                (let ((r (verify-mir-ssa-strict-types bad-004))) (cons (car r) (cadr r))))
+  (let ((r-pp (verify-post-pass-invariants 'pass-132a2-mir-gvn bad-004 bad-004)))
+    (assert-equal "5.7 verify-post-pass-invariants fails closed on MIR pass type violation"
+                  #f (car r-pp))
+    (assert-equal "5.8 verify-post-pass-invariants reports mir-type-opcode-mismatch"
+                  'mir-type-opcode-mismatch (cadr r-pp))))
+
 (test-end)
 (assert-report)

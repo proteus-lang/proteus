@@ -1172,4 +1172,187 @@
                       (pair? (caddr form))
                       (eq? (car (caddr form)) '%lir-program)))))
 
+;; ============================================================================
+;; Group 7: Strict Typed MIR SSA DAST & MIR-TYPE-001..004 Fail-Closed Suite (#1389)
+;; ============================================================================
+;; Enforce verify-mir-ssa-strict-types + verify-mir-ssa across strict typed
+;; L_mir_ssa seeds, mutators, full 132c0..132c8 pipeline, negative fault-injections
+;; (MIR-TYPE-001..004), and delta shrinking.
+
+(define *strict-mir-dast-seeds*
+  (list
+   ;; Seed S1: strict typed i64 loop with block param ((%reg i64 i) (%reg i64 acc))
+   (list
+    '(%block bb_entry ()
+       (%mov (%reg i64 init_i) 0)
+       (%mov (%reg i64 init_acc) 10)
+       (%jump bb_loop ((%reg i64 init_i) (%reg i64 init_acc))))
+    '(%block bb_loop ((%reg i64 i) (%reg i64 acc))
+       (%mov (%reg i64 next_i) (%reg i64 i))
+       (%add (%reg i64 next_i) 1)
+       (%mov (%reg i64 next_acc) (%reg i64 acc))
+       (%add (%reg i64 next_acc) (%reg i64 i))
+       (%mov (%reg i64 rem) 4)
+       (%sub (%reg i64 rem) (%reg i64 next_i))
+       (%jump-if (%reg i64 rem) bb_loop ((%reg i64 next_i) (%reg i64 next_acc)) bb_exit ((%reg i64 next_acc))))
+    '(%block bb_exit ((%reg i64 res))
+       (%mov %ret (%reg i64 res))
+       (%return)))
+   ;; Seed S2: mixed i32 / f64 / bool strict typed blocks
+   (list
+    '(%block bb_entry ()
+       (%mov (%reg i32 x32) 7)
+       (%sext i64 (%reg i64 x64) (%reg i32 x32))
+       (%sitofp (%reg f64 xf64) (%reg i64 x64))
+       (%fadd (%reg f64 xf64) (%reg f64 xf64))
+       (%fptosi (%reg i64 back) (%reg f64 xf64))
+       (%trunc i32 (%reg i32 w32) (%reg i64 back))
+       (%sext i64 (%reg i64 w64) (%reg i32 w32))
+       (%mov (%reg bool p) 1)
+       (%jump-if (%reg bool p) bb_then ((%reg i64 w64)) bb_else ((%reg i64 back))))
+    '(%block bb_then ((%reg i64 a))
+       (%jump bb_merge ((%reg i64 a))))
+    '(%block bb_else ((%reg i64 b))
+       (%jump bb_merge ((%reg i64 b))))
+    '(%block bb_merge ((%reg i64 out))
+       (%mov %ret (%reg i64 out))
+       (%return)))))
+
+(define (strict-mir-dast-all-ok? prog)
+  (let ((st (verify-mir-ssa-strict-types prog)))
+    (and (pair? st)
+         (eq? (car st) #t)
+         (verify-mir-ssa prog))))
+
+(define (strict-mir-dast-rejects-code? prog expected-code)
+  (let ((st (verify-mir-ssa-strict-types prog)))
+    (and (pair? st)
+         (eq? (car st) #f)
+         (pair? (cdr st))
+         (eq? (cadr st) expected-code)
+         (not (verify-mir-ssa prog)))))
+
+(enable-verifier!)
+
+;; 7.1-7.4: Strict seeds + 4 type-preserving mutators + full 132c0..132c8 pipeline
+(let loop-s ((seeds *strict-mir-dast-seeds*) (idx 0))
+  (when (pair? seeds)
+    (let* ((seed-blocks (car seeds))
+           (seed-prog (ir-dast-make-program seed-blocks))
+           (counts (mir-dast-profile-blocks seed-blocks))
+           (m-split (mir-mutate-block-split seed-blocks))
+           (m-emi (mir-mutate-emi-dead-block seed-blocks counts))
+           (m-red (mir-mutate-redundant-expr seed-blocks))
+           (m-alg (mir-mutate-alg-identity seed-blocks))
+           (opt-seed (mir-dast-run-132c-pipeline seed-prog))
+           (opt-split (mir-dast-run-132c-pipeline (ir-dast-make-program m-split)))
+           (opt-emi (mir-dast-run-132c-pipeline (ir-dast-make-program m-emi)))
+           (opt-red (mir-dast-run-132c-pipeline (ir-dast-make-program m-red)))
+           (opt-alg (mir-dast-run-132c-pipeline (ir-dast-make-program m-alg)))
+           (tag (number->string idx)))
+      (assert-true (string-append "7.1." tag " strict seed satisfies strict MIR SSA types + verify-mir-ssa")
+                   (strict-mir-dast-all-ok? seed-prog))
+      (assert-true (string-append "7.2." tag " strict seed preserves strict MIR SSA types after 132c0..132c8")
+                   (strict-mir-dast-all-ok? opt-seed))
+      (assert-true (string-append "7.3." tag " block-split & emi mutators preserve strict MIR SSA pre/post 132c")
+                   (and (strict-mir-dast-all-ok? (ir-dast-make-program m-split))
+                        (strict-mir-dast-all-ok? opt-split)
+                        (strict-mir-dast-all-ok? (ir-dast-make-program m-emi))
+                        (strict-mir-dast-all-ok? opt-emi)))
+      (assert-true (string-append "7.4." tag " redundant-expr & alg-identity mutators preserve strict MIR SSA pre/post 132c")
+                   (and (strict-mir-dast-all-ok? (ir-dast-make-program m-red))
+                        (strict-mir-dast-all-ok? opt-red)
+                        (strict-mir-dast-all-ok? (ir-dast-make-program m-alg))
+                        (strict-mir-dast-all-ok? opt-alg)))
+      (loop-s (cdr seeds) (+ idx 1)))))
+
+;; 7.4b: v128 vector strict typed MIR preserves strictness through 132c0..132c8
+(let* ((v128-prog
+        (ir-dast-make-program
+         (list
+          '(%block bb_v ()
+             (%mov (%reg i64 s0) 42)
+             (%vsplat-i64x2 (%reg v128 v0) (%reg i64 s0))
+             (%vadd-i64x2 (%reg v128 v0) (%reg v128 v0))
+             (%vextract-f64x2 (%reg f64 lane0) (%reg v128 v0) 0)
+             (%fptosi (%reg i64 back) (%reg f64 lane0))
+             (%mov %ret (%reg i64 back))
+             (%return)))))
+       (opt-v128 (mir-dast-run-132c-pipeline v128-prog)))
+  (assert-true "7.4b v128 vector strict typed MIR passes pre and post 132c0..132c8"
+               (and (strict-mir-dast-all-ok? v128-prog)
+                    (strict-mir-dast-all-ok? opt-v128))))
+
+;; 7.5-7.8: Negative fault-injection tests for MIR-TYPE-001..004
+(let ((bad-001
+       (ir-dast-make-program
+        (list '(%block bb_entry ()
+                 (%mov (%reg untyped_v) 1)
+                 (%mov %ret (%reg untyped_v))
+                 (%return)))))
+      (bad-002
+       (ir-dast-make-program
+        (list '(%block bb_entry ()
+                 (%mov (%reg i64 v0) 1)
+                 (%add (%reg i32 v0) 2)
+                 (%mov %ret (%reg i64 v0))
+                 (%return)))))
+      (bad-003
+       (ir-dast-make-program
+        (list '(%block bb_entry ()
+                 (%mov (%reg i32 a32) 7)
+                 (%jump bb_target ((%reg i32 a32))))
+              '(%block bb_target ((%reg i64 p64))
+                 (%mov %ret (%reg i64 p64))
+                 (%return)))))
+      (bad-004
+       (ir-dast-make-program
+        (list '(%block bb_entry ()
+                 (%mov (%reg i64 iv) 2)
+                 (%sitofp (%reg f64 f0) (%reg i64 iv))
+                 (%add (%reg i64 bad) (%reg f64 f0))
+                 (%mov %ret (%reg i64 bad))
+                 (%return))))))
+  (assert-true "7.5 MIR-TYPE-001 rejects untyped (%reg x) Fail-Closed"
+               (strict-mir-dast-rejects-code? bad-001 'mir-type-untyped-vreg))
+  (assert-true "7.6 MIR-TYPE-002 rejects def-use mty mismatch Fail-Closed"
+               (strict-mir-dast-rejects-code? bad-002 'mir-type-def-use-mismatch))
+  (assert-true "7.7 MIR-TYPE-003 rejects CFG edge/param mty mismatch Fail-Closed"
+               (strict-mir-dast-rejects-code? bad-003 'mir-type-block-arg-mismatch))
+  (assert-true "7.8 MIR-TYPE-004 rejects opcode/operand mty mismatch Fail-Closed"
+               (strict-mir-dast-rejects-code? bad-004 'mir-type-opcode-mismatch)))
+
+;; 7.9-7.11: Delta-shrinking fault-injected MIR-TYPE-004 program preserves exact error
+(let* ((base-blocks (car *strict-mir-dast-seeds*))
+       (bloated (mir-mutate-block-split (mir-mutate-redundant-expr base-blocks)))
+       (fault-block
+        '(%block bb_fault ()
+           (%mov (%reg i64 iv) 2)
+           (%sitofp (%reg f64 f0) (%reg i64 iv))
+           (%add (%reg i64 wrong) (%reg f64 f0))
+           (%mov %ret (%reg i64 wrong))
+           (%return)))
+       (fat-bad (append bloated (list fault-block)))
+       (fails-type?
+        (lambda (blocks)
+          (strict-mir-dast-rejects-code? (ir-dast-make-program blocks)
+                                         'mir-type-opcode-mismatch)))
+       (shrunk-bad (mir-delta-shrink fat-bad fails-type?)))
+  (assert-true "7.9 bloated MIR-TYPE-004 program triggers mir-type-opcode-mismatch"
+               (fails-type? fat-bad))
+  (assert-true (string-append "7.10 mir-delta-shrink minimizes MIR-TYPE-004 reproducer (blocks="
+                              (number->string (length shrunk-bad))
+                              "/" (number->string (length fat-bad))
+                              ", insts="
+                              (number->string (mir-dast-count-insts shrunk-bad))
+                              "/" (number->string (mir-dast-count-insts fat-bad)) ")")
+               (and (mir-dast-well-formed-blocks? shrunk-bad)
+                    (< (length shrunk-bad) (length fat-bad))
+                    (< (mir-dast-count-insts shrunk-bad)
+                       (mir-dast-count-insts fat-bad))))
+  (assert-true "7.11 minimized MIR-TYPE-004 reproducer still triggers exact error code"
+               (fails-type? shrunk-bad)))
+
+(disable-verifier!)
+
 (test-end)

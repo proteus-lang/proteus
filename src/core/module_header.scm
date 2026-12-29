@@ -469,6 +469,7 @@
   validate-mir-ssa
   validate-mir-ssa-strict
   verify-mir-ssa
+  verify-mir-ssa-strict-types
   validate-mach-lir
   verify-mach-lir
   lir-verify-parallel-move-plan

@@ -14,14 +14,14 @@ ID: 1390
 2. [lir_verifier.scm](../../src/lir/lir_verifier.scm) の `ppc-raw-slot-store?`（3870行目付近）および `ppc-verify-fn-stackmaps`（4054行目付近）は、`%store-typed` の一部型（`(i8 i16 i32 u8 u16 u32 f32 f64 raw-bits)`）を**ブラックリスト的に非ルート扱い**して除外しているのみであり、無型 `%store`・`i64`/`u64`/`ptr` との境界、`scheme-val` の積極的な型追跡ができていない。
 3. この状態では、Polyglot（Scheme ↔ C99）混在関数やマルチスレッド STW GC において「生整数が誤って GC ルートに載る（偽陽性 → ヒープ走査 SEGV, CWE-843）」または「管理対象 `scheme-val` スロットが非ルート誤判定されて回収される（偽陰性 → UAF, CWE-416）」リスクを IR 型システムで構造的に遮断できない。
 
-本 Issue では、[Issue #1388](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)（`scheme-val` 型 SSOT）および [Issue #1389](./1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md)（`verify-mir-ssa` 厳格検査基盤）を前提に、Scheme 降格パス（Pass 130/131）から GC 管理値を明示 `scheme-val` として発行・追跡し、スタックマップ生成および `verify-safepoint-stackmaps` を **`scheme-val` 静的型駆動判定** へ刷新するとともに、**`MIR-TYPE-005`（`scheme-val` と生機械型の無検査混同禁止）** を導入する。
+本 Issue では、[Issue #1388](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)（`scheme-val` 型 SSOT）および [Issue #1389](./closed/1000-1499/1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md)（`verify-mir-ssa` 厳格検査基盤）を前提に、Scheme 降格パス（Pass 130/131）から GC 管理値を明示 `scheme-val` として発行・追跡し、スタックマップ生成および `verify-safepoint-stackmaps` を **`scheme-val` 静的型駆動判定** へ刷新するとともに、**`MIR-TYPE-005`（`scheme-val` と生機械型の無検査混同禁止）** を導入する。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
 - 前提 Issue:
   - [Issue #1388 (機械型語彙 SSOT 統一 ＆ `L_mir_ssa` Strict Typed スキーマ化)](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)
-  - [Issue #1389 (`verify-mir-ssa` 厳格型検査 ＆ ミューテーション DAST 連動)](./1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md)
+  - [Issue #1389 (`verify-mir-ssa` 厳格型検査 ＆ ミューテーション DAST 連動)](./closed/1000-1499/1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md)
 - 関連資料 ＆ 下流活用 Issue:
   - [DSN-33-13 型付き機械語 LIR ＆ 多重バックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-14 Zero-Friction FFI ＆ Wasm 輸出工場設計書](../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)

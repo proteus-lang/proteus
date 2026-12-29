@@ -1958,7 +1958,15 @@
                      (lir-report-error "Program violates L_mir_ssa schema invariants" prog)
                      #f)
                    #t)
-               #t))))
+               #t)
+           (let ((ts (verify-mir-ssa-strict-types prog)))
+             (if (car ts)
+                 #t
+                 (begin
+                   (lir-report-error
+                    (string-append "[" (symbol->string (cadr ts)) "] Strict MIR SSA type violation")
+                    (caddr ts))
+                   #f))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Stack Frame Invariant Verifier (Issue #1280, LIR-FRAME-001..005)
@@ -2842,12 +2850,16 @@
 
 (define (ppc-ssa-norm-ty ty)
   (case ty
+    ((bool) 'bool)
     ((i8 u8) 'i8)
     ((i16 u16) 'i16)
     ((i32 u32) 'i32)
-    ((i64 u64 ptr) 'i64)
+    ((i64 u64 ptr raw-bits) 'i64)
     ((f32) 'f32)
     ((f64) 'f64)
+    ((f80) 'f80)
+    ((v128) 'v128)
+    ((scheme-val) 'scheme-val)
     (else #f)))
 
 (define (ppc-ssa-param-type p)
@@ -4098,26 +4110,554 @@
                         (loop (cdr fns))
                         (list #f (car res) (cadr res))))))))))
 
+;;; -----------------------------------------------------------------------
+;;; Strict MIR SSA Type Checker: MIR-TYPE-001..004 (Issue #1389)
+;;;   MIR-TYPE-001: Reject untyped (%reg x) / (%freg x) / bare %block params
+;;;   MIR-TYPE-002: Enforce def-use mty consistency per SSA vreg (O(1) hash)
+;;;   MIR-TYPE-003: Strict block-arg <-> block-param edge mty match (Fail-Closed)
+;;;   MIR-TYPE-004: Enforce opcode <-> operand/result mty conformance
+;;; -----------------------------------------------------------------------
+
+(define (%mir-ty-phys-fpr? sym)
+  (and (symbol? sym)
+       (let ((nr (ppc-normalize-phys-reg sym)))
+         (and nr
+              (memq nr '(%f0 %f1 %f2 %f3 %f4 %f5 %f6 %f7
+                         %f8 %f9 %f10 %f11 %f12 %f13 %f14 %f15))))))
+
+(define (%mir-ty-phys-gpr? sym)
+  (and (symbol? sym)
+       (let ((nr (ppc-normalize-phys-reg sym)))
+         (and nr (not (%mir-ty-phys-fpr? sym))))))
+
+(define (%mir-ty-vreg? x)
+  (and (pair? x)
+       (eq? (car x) '%reg)
+       (pair? (cdr x))
+       (pair? (cddr x))
+       (null? (cdddr x))
+       (lir-canonical-machine-type? (cadr x))
+       (symbol? (caddr x))
+       (not (lir-physical-register-sym? (caddr x)))))
+
+(define (%mir-ty-vreg-mty x)
+  (if (%mir-ty-vreg? x) (cadr x) #f))
+
+(define (%mir-ty-vreg-sym x)
+  (if (%mir-ty-vreg? x) (caddr x) #f))
+
+(define (%mir-ty-int-fits-mty? n mty)
+  (case mty
+    ((bool) (or (= n 0) (= n 1)))
+    ((i8)   (and (>= n -128) (<= n 127)))
+    ((u8)   (and (>= n -128) (<= n 255)))
+    ((i16)  (and (>= n -32768) (<= n 32767)))
+    ((u16)  (and (>= n -32768) (<= n 65535)))
+    ((i32)  (and (>= n -2147483648) (<= n 2147483647)))
+    ((u32)  (and (>= n -2147483648) (<= n 4294967295)))
+    ((i64 u64 ptr raw-bits) #t)
+    (else #f)))
+
+(define (%mir-ty-flat-phys-block-marker? inst)
+  (and (pair? inst)
+       (eq? (car inst) '%block)
+       (= (length inst) 3)
+       (list? (caddr inst))
+       (let chk ((ps (caddr inst)))
+         (or (null? ps)
+             (and (let ((p (car ps)))
+                    (or (lir-physical-register-sym? p)
+                        (and (pair? p) (eq? (car p) '%stack))))
+                  (chk (cdr ps)))))))
+
+(define (%mir-ty-body-uses-mir-ssa? insts)
+  (let walk ((xs insts))
+    (and (pair? xs)
+         (let ((inst (car xs)))
+           (or (and (pair? inst)
+                    (eq? (car inst) '%block)
+                    (not (%mir-ty-flat-phys-block-marker? inst)))
+               (and (pair? inst)
+                    (not (eq? (car inst) '%inline-asm))
+                    (lir-tree-has-virtual-reg? inst))
+               (walk (cdr xs)))))))
+
+(define (%mir-ty-check-untyped-tree tree fname blk-lbl inst)
+  (cond
+    ((not (pair? tree)) #t)
+    ((or (eq? (car tree) '%freg) (eq? (car tree) '%vreg))
+     (list #f 'mir-type-untyped-vreg (list fname blk-lbl inst tree)))
+    ((eq? (car tree) '%reg)
+     (if (%mir-ty-vreg? tree)
+         #t
+         (list #f 'mir-type-untyped-vreg (list fname blk-lbl inst tree))))
+    (else
+     (let ((r1 (%mir-ty-check-untyped-tree (car tree) fname blk-lbl inst)))
+       (if (not (eq? r1 #t))
+           r1
+           (%mir-ty-check-untyped-tree (cdr tree) fname blk-lbl inst))))))
+
+(define (%mir-ty-inst-def-vreg-opnd inst)
+  (if (not (and (pair? inst) (pair? (cdr inst))))
+      #f
+      (let ((op (car inst))
+            (len (length inst)))
+        (cond
+          ((memq op '(%mov %fmov %add %raw-add %sub %raw-sub %imul %raw-mul
+                      %neg %not %inc %idiv %udiv %urem
+                      %bit-and %bit-or %bit-xor %shl %shr %sar
+                      %load %load-byte-zx %sitofp %uitofp %fptosi %fptoui
+                      %bitcast-f64-to-i64 %bitcast-i64-to-f64
+                      %f80-to-f64 %f80-to-f32 %f80-to-i64 %f80-to-u64
+                      %vload-128 %vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+                      %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+                      %vxor-128 %vand-128 %vor-128 %vpack-f64x2 %vextract-f64x2
+                      %vsplat-i32x4 %vsplat-i64x2
+                      %set-boolean %setb %setbe %seta %setae
+                      %fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge
+                      %code-ref %blockaddr %str-ref %global-ref %global-addr %c-tls-addr
+                      %pop %c-alloca %c-bitop %c-atomic-load %c-atomic-xchg %c-atomic-cmpxchg))
+           (let ((cand (cadr inst)))
+             (if (%mir-ty-vreg? cand) cand #f)))
+          ((memq op '(%load-typed %trunc %zext %sext %fneg %fpext %fptrunc))
+           (if (>= len 4)
+               (let ((cand (caddr inst)))
+                 (if (%mir-ty-vreg? cand) cand #f))
+               #f))
+          ((memq op '(%fadd %fsub %fmul %fdiv))
+           (let ((cand (if (and (>= len 4) (symbol? (cadr inst)) (lir-canonical-machine-type? (cadr inst)))
+                           (caddr inst)
+                           (cadr inst))))
+             (if (%mir-ty-vreg? cand) cand #f)))
+          ((and (eq? op '%f80-cmp) (>= len 4))
+           (let ((cand (caddr inst)))
+             (if (%mir-ty-vreg? cand) cand #f)))
+          (else #f)))))
+
+(define (%mir-ty-collect-def-uses-tree x def-tbl fname blk-lbl inst err-box)
+  (cond
+    ((not (pair? x)) #t)
+    ((%mir-ty-vreg? x)
+     (let* ((sym (caddr x))
+            (mty (cadr x))
+            (prev (symbol-hash-table-ref def-tbl sym #f)))
+       (if (and prev (not (eq? prev mty)))
+           (set-car! err-box
+                     (list #f 'mir-type-def-use-mismatch
+                           (list fname blk-lbl inst sym 'expected prev 'got mty))))))
+    ((not (car err-box))
+     (%mir-ty-collect-def-uses-tree (car x) def-tbl fname blk-lbl inst err-box)
+     (if (not (car err-box))
+         (%mir-ty-collect-def-uses-tree (cdr x) def-tbl fname blk-lbl inst err-box)))))
+
+(define (%mir-ty-edge-arg-ok? arg param-mty)
+  (cond
+    ((%mir-ty-vreg? arg)
+     (eq? (%mir-ty-vreg-mty arg) param-mty))
+    ((integer? arg)
+     (%mir-ty-int-fits-mty? arg param-mty))
+    ((and (real? arg) (inexact? arg))
+     (or (eq? param-mty 'f32) (eq? param-mty 'f64)))
+    ((%mir-ty-phys-fpr? arg)
+     (lir-mty-xmm-class? param-mty))
+    ((%mir-ty-phys-gpr? arg)
+     (lir-mty-gpr? param-mty))
+    ((symbol? arg)
+     (memq param-mty '(ptr raw-bits i64 u64)))
+    (else #f)))
+
+(define (%mir-ty-gpr-opnd-ok? opnd)
+  (cond
+    ((%mir-ty-vreg? opnd) (lir-mty-gpr? (cadr opnd)))
+    ((and (real? opnd) (inexact? opnd)) #f)
+    ((%mir-ty-phys-fpr? opnd) #f)
+    (else #t)))
+
+(define (%mir-ty-fpr-opnd-ok? opnd expected-mty)
+  (cond
+    ((%mir-ty-vreg? opnd)
+     (let ((m (cadr opnd)))
+       (if expected-mty
+           (eq? m expected-mty)
+           (lir-mty-fpr? m))))
+    ((%mir-ty-phys-gpr? opnd) #f)
+    ((integer? opnd) #f)
+    ((or (%mir-ty-phys-fpr? opnd)
+         (and (real? opnd) (inexact? opnd))
+         (and (pair? opnd) (memq (car opnd) '(%mem %stack))))
+     #t)
+    (else #f)))
+
+(define (%mir-ty-v128-opnd-ok? opnd)
+  (cond
+    ((%mir-ty-vreg? opnd) (lir-mty-v128? (cadr opnd)))
+    ((%mir-ty-phys-fpr? opnd) #t)
+    (else #f)))
+
+(define (%mir-ty-check-inst-types inst fname blk-lbl)
+  (if (not (pair? inst))
+      #t
+      (let* ((op (car inst))
+             (len (length inst))
+             (fail (lambda (reason)
+                     (list #f 'mir-type-opcode-mismatch (list fname blk-lbl inst reason)))))
+        (cond
+          ((memq op '(%block %label %loc %nop %inline-asm)) #t)
+          ((and (eq? op '%load-typed) (= len 5))
+           (let ((mty (cadr inst)) (dst (caddr inst)) (base (cadddr inst)))
+             (cond
+               ((not (lir-canonical-machine-type? mty)) (fail 'invalid-load-mty))
+               ((not (%mir-ty-gpr-opnd-ok? base)) (fail 'non-gpr-load-base))
+               ((%mir-ty-vreg? dst)
+                (if (eq? (cadr dst) mty) #t (fail 'load-dst-mty-mismatch)))
+               ((lir-mty-fpr? mty)
+                (if (%mir-ty-phys-fpr? dst) #t (fail 'load-float-needs-fpr)))
+               ((lir-mty-v128? mty)
+                (if (%mir-ty-phys-fpr? dst) #t (fail 'load-v128-needs-xmm)))
+               (else
+                (if (%mir-ty-phys-gpr? dst) #t (fail 'load-gpr-mismatch))))))
+          ((and (eq? op '%store-typed) (= len 5))
+           (let ((mty (cadr inst)) (base (caddr inst)) (src (list-ref inst 4)))
+             (cond
+               ((not (lir-canonical-machine-type? mty)) (fail 'invalid-store-mty))
+               ((not (%mir-ty-gpr-opnd-ok? base)) (fail 'non-gpr-store-base))
+               ((%mir-ty-vreg? src)
+                (if (eq? (cadr src) mty) #t (fail 'store-src-mty-mismatch)))
+               ((lir-mty-fpr? mty)
+                (if (%mir-ty-fpr-opnd-ok? src mty) #t (fail 'store-float-needs-fopnd)))
+               ((lir-mty-v128? mty)
+                (if (%mir-ty-v128-opnd-ok? src) #t (fail 'store-v128-mismatch)))
+               ((integer? src)
+                (if (%mir-ty-int-fits-mty? src mty) #t (fail 'store-imm-out-of-range)))
+               ((%mir-ty-phys-fpr? src) (fail 'store-gpr-got-fpr))
+               (else #t))))
+          ((and (memq op '(%trunc %zext %sext)) (= len 4))
+           (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))
+             (cond
+               ((not (lir-mty-gpr? mty)) (fail 'int-cast-target-not-gpr))
+               ((and (%mir-ty-vreg? dst) (not (eq? (cadr dst) mty))) (fail 'cast-dst-mty-mismatch))
+               ((and (%mir-ty-vreg? src) (not (lir-mty-gpr? (cadr src)))) (fail 'cast-src-not-gpr))
+               ((and (eq? op '%trunc)
+                     (%mir-ty-vreg? src)
+                     (< (lir-mty-bit-width (cadr src)) (lir-mty-bit-width mty)))
+                (fail 'trunc-widening-invalid))
+               ((not (%mir-ty-gpr-opnd-ok? src)) (fail 'cast-src-non-gpr))
+               (else #t))))
+          ((and (eq? op '%fpext) (= len 4))
+           (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))
+             (if (and (eq? mty 'f64)
+                      (or (not (%mir-ty-vreg? dst)) (eq? (cadr dst) 'f64))
+                      (%mir-ty-fpr-opnd-ok? src 'f32))
+                 #t (fail 'fpext-type-mismatch))))
+          ((and (eq? op '%fptrunc) (= len 4))
+           (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))
+             (if (and (eq? mty 'f32)
+                      (or (not (%mir-ty-vreg? dst)) (eq? (cadr dst) 'f32))
+                      (%mir-ty-fpr-opnd-ok? src 'f64))
+                 #t (fail 'fptrunc-type-mismatch))))
+          ((and (eq? op '%fneg) (= len 4))
+           (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))
+             (if (and (lir-mty-fpr? mty)
+                      (%mir-ty-fpr-opnd-ok? dst mty)
+                      (%mir-ty-fpr-opnd-ok? src mty))
+                 #t (fail 'fneg-type-mismatch))))
+          ((and (memq op '(%fmov %fadd %fsub %fmul %fdiv %fcmp)) (>= len 3))
+           (if (and (= len 4) (symbol? (cadr inst)) (lir-mty-fpr? (cadr inst)))
+               (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))
+                 (if (and (%mir-ty-fpr-opnd-ok? dst mty)
+                          (%mir-ty-fpr-opnd-ok? src mty))
+                     #t (fail 'float-typed-op-mismatch)))
+               (let ((dst (cadr inst)) (src (caddr inst)))
+                 (cond
+                   ((not (and (%mir-ty-fpr-opnd-ok? dst #f)
+                              (%mir-ty-fpr-opnd-ok? src #f)))
+                    (fail 'float-op-requires-fpr))
+                   ((and (%mir-ty-vreg? dst) (%mir-ty-vreg? src)
+                         (not (eq? (cadr dst) (cadr src))))
+                    (fail 'float-width-mismatch))
+                   (else #t)))))
+          ((and (memq op '(%fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge)) (= len 4))
+           (let ((dst (cadr inst)) (lhs (caddr inst)) (rhs (cadddr inst)))
+             (cond
+               ((not (%mir-ty-gpr-opnd-ok? dst)) (fail 'fcmp-dst-must-be-gpr))
+               ((not (and (%mir-ty-fpr-opnd-ok? lhs #f) (%mir-ty-fpr-opnd-ok? rhs #f)))
+                (fail 'fcmp-args-must-be-fpr))
+               ((and (%mir-ty-vreg? lhs) (%mir-ty-vreg? rhs) (not (eq? (cadr lhs) (cadr rhs))))
+                (fail 'fcmp-width-mismatch))
+               (else #t))))
+          ((and (memq op '(%sitofp %uitofp)) (= len 3))
+           (if (and (%mir-ty-fpr-opnd-ok? (cadr inst) #f)
+                    (%mir-ty-gpr-opnd-ok? (caddr inst)))
+               #t (fail 'int-to-fp-mismatch)))
+          ((and (memq op '(%fptosi %fptoui)) (= len 3))
+           (if (and (%mir-ty-gpr-opnd-ok? (cadr inst))
+                    (%mir-ty-fpr-opnd-ok? (caddr inst) #f))
+               #t (fail 'fp-to-int-mismatch)))
+          ((and (eq? op '%bitcast-f64-to-i64) (= len 3))
+           (let ((dst (cadr inst)) (src (caddr inst)))
+             (if (and (if (%mir-ty-vreg? dst) (memq (cadr dst) '(i64 u64 raw-bits)) (%mir-ty-phys-gpr? dst))
+                      (%mir-ty-fpr-opnd-ok? src 'f64))
+                 #t (fail 'bitcast-f64-to-i64-mismatch))))
+          ((and (eq? op '%bitcast-i64-to-f64) (= len 3))
+           (let ((dst (cadr inst)) (src (caddr inst)))
+             (if (and (%mir-ty-fpr-opnd-ok? dst 'f64)
+                      (if (%mir-ty-vreg? src) (memq (cadr src) '(i64 u64 raw-bits)) (%mir-ty-gpr-opnd-ok? src)))
+                 #t (fail 'bitcast-i64-to-f64-mismatch))))
+          ((and (eq? op '%vload-128) (= len 4))
+           (if (and (%mir-ty-v128-opnd-ok? (cadr inst)) (%mir-ty-gpr-opnd-ok? (caddr inst)))
+               #t (fail 'vload-128-mismatch)))
+          ((and (eq? op '%vstore-128) (= len 4))
+           (if (and (%mir-ty-gpr-opnd-ok? (cadr inst)) (%mir-ty-v128-opnd-ok? (cadddr inst)))
+               #t (fail 'vstore-128-mismatch)))
+          ((and (memq op '(%vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+                           %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+                           %vxor-128 %vand-128 %vor-128))
+                (= len 3))
+           (if (and (%mir-ty-v128-opnd-ok? (cadr inst)) (%mir-ty-v128-opnd-ok? (caddr inst)))
+               #t (fail 'v128-op-mismatch)))
+          ((and (eq? op '%vpack-f64x2) (= len 4))
+           (if (and (%mir-ty-v128-opnd-ok? (cadr inst))
+                    (%mir-ty-fpr-opnd-ok? (caddr inst) 'f64)
+                    (%mir-ty-fpr-opnd-ok? (cadddr inst) 'f64))
+               #t (fail 'vpack-f64x2-mismatch)))
+          ((and (eq? op '%vextract-f64x2) (= len 4))
+           (if (and (%mir-ty-fpr-opnd-ok? (cadr inst) 'f64)
+                    (%mir-ty-v128-opnd-ok? (caddr inst)))
+               #t (fail 'vextract-f64x2-mismatch)))
+          ((and (memq op '(%vsplat-i32x4 %vsplat-i64x2)) (= len 3))
+           (if (and (%mir-ty-v128-opnd-ok? (cadr inst)) (%mir-ty-gpr-opnd-ok? (caddr inst)))
+               #t (fail 'vsplat-mismatch)))
+          ((and (memq op '(%f80-from-f64 %f80-from-f32)) (= len 3))
+           (let ((exp (if (eq? op '%f80-from-f64) 'f64 'f32)))
+             (if (and (%mir-ty-gpr-opnd-ok? (cadr inst)) (%mir-ty-fpr-opnd-ok? (caddr inst) exp))
+                 #t (fail 'f80-from-fp-mismatch))))
+          ((and (memq op '(%f80-to-f64 %f80-to-f32)) (= len 3))
+           (let ((exp (if (eq? op '%f80-to-f64) 'f64 'f32)))
+             (if (and (%mir-ty-fpr-opnd-ok? (cadr inst) exp) (%mir-ty-gpr-opnd-ok? (caddr inst)))
+                 #t (fail 'f80-to-fp-mismatch))))
+          ((memq op '(%f80-from-i64 %f80-from-u64 %f80-to-i64 %f80-to-u64
+                      %f80-add %f80-sub %f80-mul %f80-div %f80-neg %f80-cmp
+                      %f80-ret-load %f80-ret-store))
+           (let chk-f80 ((xs (if (eq? op '%f80-cmp) (cddr inst) (cdr inst))))
+             (if (null? xs)
+                 #t
+                 (if (or (%mir-ty-phys-fpr? (car xs))
+                         (and (%mir-ty-vreg? (car xs))
+                              (or (lir-mty-fpr? (cadr (car xs)))
+                                  (lir-mty-v128? (cadr (car xs))))))
+                     (fail 'f80-ptr-got-fp-or-v128)
+                     (chk-f80 (cdr xs))))))
+          ((and (eq? op '%mov) (= len 3))
+           (let ((dst (cadr inst)) (src (caddr inst)))
+             (cond
+               ((or (and (%mir-ty-vreg? dst) (not (lir-mty-gpr? (cadr dst))))
+                    (and (%mir-ty-vreg? src) (not (lir-mty-gpr? (cadr src)))))
+                (fail 'mov-non-gpr-vreg))
+               ((and (%mir-ty-vreg? dst) (%mir-ty-vreg? src)
+                     (not (= (lir-mty-bit-width (cadr dst)) (lir-mty-bit-width (cadr src)))))
+                (fail 'mov-width-mismatch))
+               ((and (%mir-ty-vreg? dst) (or (%mir-ty-phys-fpr? src) (and (real? src) (inexact? src))))
+                (fail 'mov-gpr-got-float))
+               ((and (%mir-ty-vreg? dst) (integer? src) (not (%mir-ty-int-fits-mty? src (cadr dst))))
+                (fail 'mov-imm-out-of-range))
+               (else #t))))
+          ((and (memq op '(%add %raw-add %sub %raw-sub %imul %raw-mul
+                           %bit-and %bit-or %bit-xor %cmp %raw-cmp))
+                (= len 3))
+           (let ((lhs (cadr inst)) (rhs (caddr inst)))
+             (cond
+               ((not (and (%mir-ty-gpr-opnd-ok? lhs) (%mir-ty-gpr-opnd-ok? rhs)))
+                (fail 'int-alu-non-gpr-operand))
+               ((and (%mir-ty-vreg? lhs) (%mir-ty-vreg? rhs)
+                     (not (= (lir-mty-bit-width (cadr lhs)) (lir-mty-bit-width (cadr rhs)))))
+                (fail 'int-alu-width-mismatch))
+               (else #t))))
+          ((and (memq op '(%shl %shr %sar)) (>= len 3))
+           (let ((a1 (cadr inst)) (a2 (caddr inst)) (a3 (if (= len 4) (cadddr inst) #f)))
+             (if (and (%mir-ty-gpr-opnd-ok? a1)
+                      (%mir-ty-gpr-opnd-ok? a2)
+                      (or (not a3) (%mir-ty-gpr-opnd-ok? a3)))
+                 #t (fail 'shift-non-gpr-operand))))
+          ((memq op '(%neg %not %inc %idiv %udiv %urem))
+           (let chk-g ((xs (cdr inst)))
+             (if (null? xs)
+                 #t
+                 (if (%mir-ty-gpr-opnd-ok? (car xs)) (chk-g (cdr xs)) (fail 'int-op-non-gpr)))))
+          ((and (memq op '(%set-boolean %setb %setbe %seta %setae)) (>= len 2))
+           (if (%mir-ty-gpr-opnd-ok? (cadr inst))
+               #t (fail 'setcc-dst-non-gpr)))
+          ((and (memq op '(%jump-if %jump-if-false)) (>= len 2))
+           (if (%mir-ty-gpr-opnd-ok? (cadr inst))
+               #t (fail 'branch-cond-non-gpr)))
+          (else #t)))))
+
+(define (%mir-ty-verify-fn fn checked-defs-box)
+  (let* ((fname (ppc-fn-name fn))
+         (body (ppc-fn-body fn)))
+    (if (not (%mir-ty-body-uses-mir-ssa? body))
+        #t
+        (let* ((blocks (ppc-split-flat-blocks body))
+               (def-tbl (make-symbol-hash-table (lir-max2 32 (* 4 (length body)))))
+               (blk-params-tbl (make-symbol-hash-table (lir-max2 16 (* 2 (length blocks)))))
+               (err-box (cons #f '())))
+          ;; Register function-level params if any
+          (for-each
+           (lambda (p)
+             (if (%mir-ty-vreg? p)
+                 (symbol-hash-table-put! def-tbl (caddr p) (cadr p))))
+           (ppc-fn-params fn))
+          ;; Pass 1: MIR-TYPE-001 (untyped rejection) + collect block params & def types
+          (let b1 ((bs body))
+            (if (and (pair? bs) (not (car err-box)))
+                (let ((inst (car bs)))
+                  (if (and (pair? inst) (eq? (car inst) '%block) (>= (length inst) 3))
+                      (let ((blbl (cadr inst))
+                            (bparams (caddr inst))
+                            (binsts (cdddr inst)))
+                        ;; Reject untyped / bare symbol %block params (MIR-TYPE-001)
+                        (let ploop ((ps bparams) (ptys '()))
+                          (cond
+                            ((car err-box) #f)
+                            ((null? ps)
+                             (symbol-hash-table-put! blk-params-tbl blbl (reverse ptys)))
+                            ((%mir-ty-vreg? (car ps))
+                             (let ((pmty (cadr (car ps)))
+                                   (psym (caddr (car ps))))
+                               (set-car! checked-defs-box (+ (car checked-defs-box) 1))
+                               (let ((prev (symbol-hash-table-ref def-tbl psym #f)))
+                                 (if (and prev (not (eq? prev pmty)))
+                                     (set-car! err-box
+                                               (list #f 'mir-type-def-use-mismatch
+                                                     (list fname blbl inst psym prev pmty)))
+                                     (symbol-hash-table-put! def-tbl psym pmty)))
+                               (ploop (cdr ps) (cons pmty ptys))))
+                            (else
+                             (set-car! err-box
+                                       (list #f 'mir-type-untyped-vreg
+                                             (list fname blbl inst (car ps)))))))
+                        ;; Scan block instructions for MIR-TYPE-001 + defs
+                        (let iloop ((is binsts))
+                          (if (and (pair? is) (not (car err-box)))
+                              (let ((sub (car is)))
+                                (if (and (pair? sub) (not (eq? (car sub) '%inline-asm)))
+                                    (let ((ur (%mir-ty-check-untyped-tree sub fname blbl sub)))
+                                      (if (not (eq? ur #t))
+                                          (set-car! err-box ur)
+                                          (let ((dv (%mir-ty-inst-def-vreg-opnd sub)))
+                                            (if dv
+                                                (let* ((dsym (caddr dv))
+                                                       (dmty (cadr dv))
+                                                       (prev (symbol-hash-table-ref def-tbl dsym #f)))
+                                                  (set-car! checked-defs-box (+ (car checked-defs-box) 1))
+                                                  (if (and prev (not (eq? prev dmty)))
+                                                      (set-car! err-box
+                                                                (list #f 'mir-type-def-use-mismatch
+                                                                      (list fname blbl sub dsym prev dmty)))
+                                                      (symbol-hash-table-put! def-tbl dsym dmty))))))))
+                                (iloop (cdr is))))))
+                      (if (and (pair? inst) (not (eq? (car inst) '%inline-asm)))
+                          (let ((ur (%mir-ty-check-untyped-tree inst fname '%entry inst)))
+                            (if (not (eq? ur #t))
+                                (set-car! err-box ur)
+                                (let ((dv (%mir-ty-inst-def-vreg-opnd inst)))
+                                  (if dv
+                                      (let* ((dsym (caddr dv))
+                                             (dmty (cadr dv))
+                                             (prev (symbol-hash-table-ref def-tbl dsym #f)))
+                                        (set-car! checked-defs-box (+ (car checked-defs-box) 1))
+                                        (if (and prev (not (eq? prev dmty)))
+                                            (set-car! err-box
+                                                      (list #f 'mir-type-def-use-mismatch
+                                                            (list fname '%entry inst dsym prev dmty)))
+                                            (symbol-hash-table-put! def-tbl dsym dmty)))))))))
+                  (b1 (cdr bs)))))
+          ;; Pass 2: MIR-TYPE-002 (def-use parity) + MIR-TYPE-003 (CFG edge args) + MIR-TYPE-004 (opcode types)
+          (if (not (car err-box))
+              (let b2 ((bs blocks))
+                (if (and (pair? bs) (not (car err-box)))
+                    (let* ((blk (car bs))
+                           (blbl (car blk))
+                           (binsts (cadr blk)))
+                      (let il2 ((is binsts))
+                        (if (and (pair? is) (not (car err-box)))
+                            (let ((sub (car is)))
+                              (if (and (pair? sub) (not (eq? (car sub) '%inline-asm)))
+                                  (begin
+                                    (%mir-ty-collect-def-uses-tree sub def-tbl fname blbl sub err-box)
+                                    (if (not (car err-box))
+                                        (let ((ot (%mir-ty-check-inst-types sub fname blbl)))
+                                          (if (not (eq? ot #t))
+                                              (set-car! err-box ot))))
+                                    (if (not (car err-box))
+                                        (for-each
+                                         (lambda (ea)
+                                           (if (not (car err-box))
+                                               (let* ((tlbl (car ea))
+                                                      (args (cadr ea))
+                                                      (ptys (symbol-hash-table-ref blk-params-tbl tlbl #f)))
+                                                 (if ptys
+                                                     (if (not args)
+                                                         (if (pair? ptys)
+                                                             (set-car! err-box
+                                                                       (list #f 'mir-type-block-arg-mismatch
+                                                                             (list fname blbl tlbl 'missing-args ptys))))
+                                                         (if (not (= (length args) (length ptys)))
+                                                             (set-car! err-box
+                                                                       (list #f 'mir-type-block-arg-mismatch
+                                                                             (list fname blbl tlbl 'arity (length ptys) (length args))))
+                                                             (let aloop ((as args) (ps ptys) (aidx 0))
+                                                               (if (and (pair? as) (not (car err-box)))
+                                                                   (if (not (%mir-ty-edge-arg-ok? (car as) (car ps)))
+                                                                       (set-car! err-box
+                                                                                 (list #f 'mir-type-block-arg-mismatch
+                                                                                       (list fname blbl tlbl aidx (car as) (car ps))))
+                                                                       (aloop (cdr as) (cdr ps) (+ aidx 1)))))))))))
+                                         (ppc-inst-jump-edge-args sub)))))
+                              (il2 (cdr is)))))
+                      (b2 (cdr bs))))))
+          (if (car err-box) (car err-box) #t)))))
+
+(define (verify-mir-ssa-strict-types prog)
+  (if (not (and (pair? prog) (eq? (car prog) '%lir-program)))
+      (list #f 'mir-type-invalid-program prog)
+      (let ((checked-defs-box (cons 0 '())))
+        (let loop ((fns (ppc-function-list prog)))
+          (if (null? fns)
+              (list #t 'ok (list (cons 'checked-defs (car checked-defs-box))))
+              (let ((res (%mir-ty-verify-fn (car fns) checked-defs-box)))
+                (if (eq? res #t)
+                    (loop (cdr fns))
+                    res)))))))
+
 (define (verify-post-pass-invariants-impl pass-id prog pre-prog)
   (let ((r-ssa (verify-ssa-dominance-and-phis prog)))
     (if (not (car r-ssa))
         r-ssa
-        (let ((r-m2r (if (and pre-prog
-                              (memq pass-id '(pass-132-c99-mem2reg pass-132-braun-ssa)))
-                         (verify-mem2reg-no-escaped-promotion pre-prog prog)
+        (let ((r-mty (if (memq pass-id '(pass-132a0-mir-egraph pass-132a-mir-sccp
+                                          pass-132a2-mir-gvn pass-132a4-mir-licm
+                                          pass-132a5-mir-loop-unswitch-bce
+                                          pass-132a7-mir-loop-unroll pass-132a3-mir-adce
+                                          pass-132a8-mir-slp-vec pass-132a6-mir-inline))
+                         (verify-mir-ssa-strict-types prog)
                          (list #t 'ok '()))))
-          (if (not (car r-m2r))
-              r-m2r
-              (let ((r-sm (verify-safepoint-stackmaps prog)))
-                (if (not (car r-sm))
-                    r-sm
-                    (if (and pre-prog
-                             (or (not pass-id)
-                                 (memq pass-id '(pass-133f-lir-linear-scan
-                                                 pass-133c2-regalloc-coloring
-                                                 pass-133g-lir-reg-coalesce))))
-                        (verify-regalloc-equivalence pre-prog prog)
-                        (list #t 'ok (append (caddr r-ssa) (caddr r-sm)))))))))))
+          (if (not (car r-mty))
+              r-mty
+              (let ((r-m2r (if (and pre-prog
+                                    (memq pass-id '(pass-132-c99-mem2reg pass-132-braun-ssa)))
+                               (verify-mem2reg-no-escaped-promotion pre-prog prog)
+                               (list #t 'ok '()))))
+                (if (not (car r-m2r))
+                    r-m2r
+                    (let ((r-sm (verify-safepoint-stackmaps prog)))
+                      (if (not (car r-sm))
+                          r-sm
+                          (if (and pre-prog
+                                   (or (not pass-id)
+                                       (memq pass-id '(pass-133f-lir-linear-scan
+                                                       pass-133c2-regalloc-coloring
+                                                       pass-133g-lir-reg-coalesce))))
+                              (verify-regalloc-equivalence pre-prog prog)
+                              (list #t 'ok (append (caddr r-ssa) (caddr r-sm)))))))))))))
 
 (define verify-post-pass-invariants
   (case-lambda

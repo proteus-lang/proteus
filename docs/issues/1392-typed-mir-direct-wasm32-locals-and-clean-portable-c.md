@@ -10,14 +10,14 @@ ID: 1392
 ## 1. 概要 / Summary
 現在、Wasm32 バックエンド（[170b_wasm_isel.scm](../../src/backends/wasm/170b_wasm_isel.scm)）および Portable C バックエンド（[160b_c_isel.scm](../../src/backends/c/160b_c_isel.scm)）は、無型の物理役割レジスタ機械 LIR（`%ret`, `%arg0`..`%sp`, `%f0`..`%f15`）を入力として受けている。その結果、厳格型付きターゲットである Wasm32 でも全 GPR をグローバル `i64`、XMM 上位 64-bit を線形メモリ（`*wasm-rt-xmm-hi-base*`）でエミュレートしており、Portable C でも汎用 `uint64_t` レジスタとビットキャストが多発している。
 
-本 Issue では、[Issue #1388](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md) / [Issue #1389](./1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md) で整備した Strict Typed `L_mir_ssa` の `(%reg mty x)` を直接消費する経路を追加し、Wasm32 へはネイティブ型付きローカル（`i32` / `i64` / `f32` / `f64` / オプション `v128`）、Portable C へは `int32_t` / `uint64_t` / `float` / `double` の自然な型付き C ローカル変数を直接出力する（既存の非 SSA 入力経路は後方互換として維持）。
+本 Issue では、[Issue #1388](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md) / [Issue #1389](./closed/1000-1499/1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md) で整備した Strict Typed `L_mir_ssa` の `(%reg mty x)` を直接消費する経路を追加し、Wasm32 へはネイティブ型付きローカル（`i32` / `i64` / `f32` / `f64` / オプション `v128`）、Portable C へは `int32_t` / `uint64_t` / `float` / `double` の自然な型付き C ローカル変数を直接出力する（既存の非 SSA 入力経路は後方互換として維持）。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
 - 前提 Issue:
   - [Issue #1388 (機械型語彙 SSOT 統一 ＆ `L_mir_ssa` Strict Typed スキーマ化)](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)
-  - [Issue #1389 (`verify-mir-ssa` 厳格型検査 ＆ ミューテーション DAST 連動)](./1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md)
+  - [Issue #1389 (`verify-mir-ssa` 厳格型検査 ＆ ミューテーション DAST 連動)](./closed/1000-1499/1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md)
 - 関連資料 ＆ 連携 Issue:
   - [DSN-33-13 型付き機械語 LIR ＆ 多重バックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-14 Zero-Friction FFI ＆ Wasm 輸出工場設計書](../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)

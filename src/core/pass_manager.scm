@@ -585,6 +585,11 @@
   (list (cons 'tbaa-classes '(pair closure vector bytevector raw))
         (cons 'ast-tag (if (pair? ast) (car ast) 'atom))))
 
+(define (pm-compute-mir-ssa-strict-types ast)
+  (if (and (pair? ast) (eq? (car ast) '%lir-program))
+      (list (cons 'mir-strict-typed #t))
+      '()))
+
 (define (pm-compute-escape-summary ast)
   (if (and (pair? ast) (eq? (car ast) '%program))
       (compute-interprocedural-escape-summary ast)
@@ -603,6 +608,8 @@
                                "Pointer/alias sets derived from reaching definitions")
   (register-analysis-property! 'tbaa-alias pm-compute-tbaa-alias '()
                                "Type-based alias non-interference classes (Issue #974)")
+  (register-analysis-property! 'mir-ssa-strict-types pm-compute-mir-ssa-strict-types '()
+                               "Strict L_mir_ssa (%reg mty x) machine-type parity invariant (Issue #1389)")
   (register-analysis-property! 'escape-summary pm-compute-escape-summary '()
                                "Interprocedural callee parameter escape summary (Issue #974)")
   (register-analysis-property! 'free-vars pm-compute-free-vars '()
@@ -2501,50 +2508,54 @@
     (make-pass-descriptor-with-opts 'pass-132a0-mir-egraph "MIR SSA Bounded Basic-Block e-graph Equality Saturation" 'middle 2
       (lambda (mir) (mir-ssa-egraph-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators)
-            ':preserves '(cfg-dominators loop-info)
+            ':preserves '(cfg-dominators loop-info mir-ssa-strict-types)
             ':invalidates '(variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a-mir-sccp "MIR SSA Sparse Conditional Constant Propagation" 'middle 2
       (lambda (mir) (mir-ssa-sccp-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators)
+            ':preserves '(mir-ssa-strict-types)
             ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a2-mir-gvn "MIR SSA Dominator-Scoped Global Value Numbering" 'middle 2
       (lambda (mir) (mir-ssa-gvn-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators)
-            ':preserves '(cfg-dominators loop-info)
+            ':preserves '(cfg-dominators loop-info mir-ssa-strict-types)
             ':invalidates '(variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a4-mir-licm "MIR SSA Natural Loop Invariant Code Motion" 'middle 2
       (lambda (mir) (mir-ssa-licm-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators loop-info)
-            ':preserves '(cfg-dominators)
+            ':preserves '(cfg-dominators mir-ssa-strict-types)
             ':invalidates '(loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a5-mir-loop-unswitch-bce "MIR SSA Loop Unswitching and Bounds Check Elimination" 'middle 2
       (lambda (mir) (mir-ssa-loop-unswitch-bce-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators loop-info)
+            ':preserves '(mir-ssa-strict-types)
             ':invalidates '(cfg-dominators loop-info variable-liveness))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a7-mir-loop-unroll "MIR SSA Budgeted Generic Loop Unrolling" 'middle 2
       (lambda (mir) (mir-ssa-loop-unroll-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators loop-info)
+            ':preserves '(mir-ssa-strict-types)
             ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a3-mir-adce "MIR SSA Aggressive Dead Code Elimination" 'middle 2
       (lambda (mir) (mir-ssa-adce-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
-      (list ':preserves '(cfg-dominators loop-info)
+      (list ':preserves '(cfg-dominators loop-info mir-ssa-strict-types)
             ':invalidates '(variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a8-mir-slp-vec "MIR SSA Intra-Block SLP Auto-Vectorization" 'middle 2
       (lambda (mir) (mir-ssa-slp-vectorize-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators)
-            ':preserves '(cfg-dominators loop-info)
+            ':preserves '(cfg-dominators loop-info mir-ssa-strict-types)
             ':invalidates '(variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132a6-mir-inline "MIR SSA Small Pure-Leaf Function Inliner" 'middle 2
       (lambda (mir) (mir-ssa-inline-optimize mir)) 'mir-ssa 'L_mir_ssa 'L_mir_ssa '(pass-132-mir-ssa) #f
       (list ':requires '(cfg-dominators)
+            ':preserves '(mir-ssa-strict-types)
             ':invalidates '(cfg-dominators loop-info variable-liveness reaching-defs alias-sets))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-132b2-c99-sra "C99 Local Struct Scalar Replacement of Aggregates (SRA)" 'c99-opt 2
