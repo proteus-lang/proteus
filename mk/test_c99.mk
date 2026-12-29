@@ -319,6 +319,21 @@ test_cpython_p4: bin/proteus-cc tests/c99/test_cpython_p4_ext_and_bench.sh
 	@chmod +x tests/c99/test_cpython_p4_ext_and_bench.sh
 	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_cpython_p4_ext_and_bench.sh
 
+test_cpython_official_smoke: bin/proteus-cc tests/c99/test_cpython_official_core.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_cpython_official_core.sh
+	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_cpython_official_core.sh --mode=smoke
+
+test_cpython_official_core: bin/proteus-cc tests/c99/test_cpython_official_core.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_cpython_official_core.sh
+	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_cpython_official_core.sh --mode=core
+
+test_bisect_cpython_self: scripts/bisect_cpython_objects.sh
+	@mkdir -p build
+	@chmod +x scripts/bisect_cpython_objects.sh
+	@bash scripts/bisect_cpython_objects.sh --self-test
+
 test_c99_large_tu_budget: bin/proteus-cc tests/c99/test_c99_large_tu_budget.sh
 	@mkdir -p build
 	@chmod +x tests/c99/test_c99_large_tu_budget.sh

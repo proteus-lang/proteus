@@ -178,6 +178,70 @@ gcc -O2 "$BUILD_DIR/oracle_cross.c" -o "$BUILD_DIR/oracle_cross_bin"
 ORACLE_CROSS_OUTPUT=$("$BUILD_DIR/oracle_cross_bin")
 assert_eq "2.1 Host GCC <-> Proteus Native ELF bidirectional pointer cross-link" "$ORACLE_CROSS_OUTPUT" "$CROSS_OUTPUT"
 
+# ------------------------------------------------------------------------------
+# 3. Lexical-Block Stack Frame Overlaying & Backward-Goto Non-Aliasing (#1321)
+#    Regression for CPython Python/Python-ast.c obj2ast_expr deep recursion.
+# ------------------------------------------------------------------------------
+cat > "$BUILD_DIR/block_overlay_test.c" << 'EOF'
+int printf(const char *fmt, ...);
+
+static void sink(long *p) { *p += 1; }
+
+#define BRANCH(K) \
+    if (sel == (K)) { \
+        long a = (K), b = (K) + 1, c = (K) + 2, d = (K) + 3; \
+        sink(&a); sink(&b); sink(&c); sink(&d); \
+        return (depth > 0 ? deep_dispatch(depth - 1, (K + 1) % 32) : 0) + (a + b + c + d); \
+    }
+
+static long deep_dispatch(int depth, int sel) {
+    long acc = 0;
+    sink(&acc);
+    BRANCH(0)  BRANCH(1)  BRANCH(2)  BRANCH(3)
+    BRANCH(4)  BRANCH(5)  BRANCH(6)  BRANCH(7)
+    BRANCH(8)  BRANCH(9)  BRANCH(10) BRANCH(11)
+    BRANCH(12) BRANCH(13) BRANCH(14) BRANCH(15)
+    BRANCH(16) BRANCH(17) BRANCH(18) BRANCH(19)
+    BRANCH(20) BRANCH(21) BRANCH(22) BRANCH(23)
+    BRANCH(24) BRANCH(25) BRANCH(26) BRANCH(27)
+    BRANCH(28) BRANCH(29) BRANCH(30) BRANCH(31)
+    return acc;
+}
+
+static long backward_goto_direct_decl_non_alias(void) {
+    long *p = 0;
+    long seen = 0;
+L:
+    if (p) {
+        seen = *p;
+        return seen;
+    }
+    {
+        long inner = 1111;
+        sink(&inner);
+    }
+    long outer_after = 7777;
+    if (!p) {
+        p = &outer_after;
+        goto L;
+    }
+    return -1;
+}
+
+int main(void) {
+    long r = deep_dispatch(8000, 0);
+    long g = backward_goto_direct_decl_non_alias();
+    printf("deep=%ld goto=%ld\n", r, g);
+    return 0;
+}
+EOF
+
+gcc -O2 "$BUILD_DIR/block_overlay_test.c" -o "$BUILD_DIR/block_overlay_gcc"
+BLOCK_GCC_OUT=$("$BUILD_DIR/block_overlay_gcc")
+run_ucc -O "$BUILD_DIR/block_overlay_test.c" -o "$BUILD_DIR/block_overlay_pcc"
+BLOCK_PCC_OUT=$("$BUILD_DIR/block_overlay_pcc")
+assert_eq "3.1 Lexical-block Region A/B overlaying & backward-goto non-aliasing (#1321)" "$BLOCK_GCC_OUT" "$BLOCK_PCC_OUT"
+
 echo "========================================================================"
 echo " C99 Pointer Scaling, Array Decay & Escape Suite (#919): $PASS_COUNT / $TOTAL_COUNT PASS"
 echo "========================================================================"

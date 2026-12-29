@@ -254,7 +254,8 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 | **#1262–#1264** | CPython 3.13–3.15 対応（[3.13](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) / [3.14](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) / [3.15](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md)） | §4.4 | Open |
 | **#1310** | [モジュールヘッダ二重管理解消 ＆ クロスモジュール export 静的整合性ゲート](../issues/closed/1000-1499/1310-static-module-header-export-checker-and-ssot-unification.md) | §3.2 | Closed |
 | **#1315** | [C99 `sema` 後 Self-SAST 構造体メンバ配列・`memcpy`・ループ境界監査](../issues/closed/1000-1499/1315-c99-sema-sast-struct-array-memcpy-and-loop-bound-audit.md) | §4.4 | Closed |
-| **#1321 / #1322** | CPython 3.12 公式 `Lib/test` 差動検証（[Tier 1 ＆ `.o` 二分探索](../issues/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) / [Tier 2 全 406 スイート](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)） | §4.4 | Open |
+| **#1321** | [CPython 3.12 公式 `Lib/test` 差動検証 Tier 1（101 スイート 0 退行）＆ `.o` 二分探索](../issues/closed/1000-1499/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) | §4.4 | Closed |
+| **#1322** | [CPython 3.12 公式 `regrtest` 差動検証 Tier 2（全 406 スイート）](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md) | §4.4 | Open |
 | **#1375** | [コンパイル時 Peak RSS 削減（`cp0`/`0-CFA`/`cogen` 特殊化共通予算・メモ表一本化 ＆ ソースピン留め監査）](../issues/1375-mem-compile-time-unified-spec-budget-and-source-pinning-audit.md) | §3.1, §3.3 | Open |
 
 ### 6.2 関連設計書への責務委譲マップ

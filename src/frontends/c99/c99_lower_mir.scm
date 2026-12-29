@@ -17,6 +17,7 @@
 (define *c99-proof-escaped-vars* (cons '() '()))
 (define *c99-lower-noreturn-fns* (cons '() '()))
 (define *c99-lower-use-extern-setjmp?* (cons #f '()))
+(define *c99-lower-has-setjmp?* (cons #f '()))
 (define *c99-lower-tls-vars* (cons '() '()))
 (define *c99-lower-fn-addr-labels* (cons '() '()))
 (define *c99-lower-curr-fn-sym* (cons #f '()))
@@ -1755,6 +1756,8 @@
           (loop (+ k 1) (- rem 1))))))))
 
 ;; Load 1..8 bytes from [base-reg + base-off] into dst-gpr (exact byte count, never OOB).
+;; Builds directly in dst-reg so sibling return/argument registers (e.g. %ret when loading %arg2)
+;; are never clobbered (Issue #1321).
 (define (%c99-lower-load-chunk-gpr! ctx dst-reg base-reg base-off csz)
   (cond
     ((= csz 8) (%c99-lower-emit! ctx (list '%load dst-reg base-reg base-off)))
@@ -1762,22 +1765,21 @@
     ((= csz 2) (%c99-lower-emit! ctx (list '%load-typed 'u16 dst-reg base-reg base-off)))
     ((= csz 1) (%c99-lower-emit! ctx (list '%load-typed 'u8 dst-reg base-reg base-off)))
     (else
-     (let ((safe-base (if (or (eq? base-reg dst-reg) (eq? base-reg '%ret) (eq? base-reg '%tmp0))
-                          (begin
-                            (%c99-lower-emit! ctx (list '%mov '%tmp1 base-reg))
-                            '%tmp1)
-                          base-reg)))
-       (%c99-lower-emit! ctx '(%mov %ret 0))
+     (let* ((scratch (if (eq? dst-reg '%tmp0) '%tmp1 '%tmp0))
+            (safe-base (if (or (eq? base-reg dst-reg) (eq? base-reg scratch))
+                           (let ((breg (if (eq? scratch '%tmp0) '%tmp1 '%tmp0)))
+                             (%c99-lower-emit! ctx (list '%mov breg base-reg))
+                             breg)
+                           base-reg)))
+       (%c99-lower-emit! ctx (list '%mov dst-reg 0))
        (let loop ((k (- csz 1)))
          (if (>= k 0)
              (begin
                (if (< k (- csz 1))
-                   (%c99-lower-emit! ctx '(%shl %ret 8)))
-               (%c99-lower-emit! ctx (list '%load-typed 'u8 '%tmp0 safe-base (+ base-off k)))
-               (%c99-lower-emit! ctx '(%bit-or %ret %tmp0))
-               (loop (- k 1)))))
-       (if (not (eq? dst-reg '%ret))
-           (%c99-lower-emit! ctx (list '%mov dst-reg '%ret)))))))
+                   (%c99-lower-emit! ctx (list '%shl dst-reg 8)))
+               (%c99-lower-emit! ctx (list '%load-typed 'u8 scratch safe-base (+ base-off k)))
+               (%c99-lower-emit! ctx (list '%bit-or dst-reg scratch))
+               (loop (- k 1)))))))))
 
 ;; Store 1..8 bytes from src-gpr into [base-reg + base-off] (never OOB). Clobbers %rax, %r11.
 (define (%c99-lower-store-chunk-gpr! ctx base-reg base-off src-reg csz)
@@ -4676,14 +4678,53 @@
 
 (define (%c99-stmt-reclaimable-block? ctx stmt)
   (and (not (lower-ctx-sanitize-bounds? ctx))
+       (not (car *c99-lower-has-setjmp?*))
        (let walk ((x stmt))
          (cond
            ((not (pair? x)) #t)
            ((and (symbol? (car x))
-                 (memq (car x) '(c-label c-case c-default c-case-labeled c-compound-lit c-typed-decl c-typed-decls c-register-cleanup)))
+                 (memq (car x) '(c-label c-case c-default c-case-labeled
+                                 c-label-addr c-computed-goto c-alloca
+                                 c-compound-lit c-register-cleanup
+                                 c-stmt-expr)))
             #f)
            (else
             (and (walk (car x)) (walk (cdr x))))))))
+
+(define (%c99-prebind-direct-block-locals! ctx stmts)
+  (letrec ((bind-decl!
+            (lambda (d)
+              (if (and (pair? d) (eq? (car d) 'c-typed-decl) (>= (length d) 6))
+                  (let ((u-sym (list-ref d 1))
+                        (ty (list-ref d 3))
+                        (linkage (list-ref d 4))
+                        (req-al (if (>= (length d) 7) (list-ref d 6) 0)))
+                    (if (and (not (eq? linkage 'extern))
+                             (not (%c99-lower-lookup-var ctx u-sym)))
+                        (%c99-lower-bind-local! ctx u-sym ty req-al))))))
+           (scan-stmt!
+            (lambda (st)
+              (if (pair? st)
+                  (case (car st)
+                    ((c-loc-stmt c-label c-case-labeled c-case)
+                     (if (pair? (cddr st)) (scan-stmt! (caddr st))))
+                    ((c-default)
+                     (if (pair? (cdr st)) (scan-stmt! (cadr st))))
+                    ((c-typed-decls)
+                     (for-each bind-decl! (cdr st)))
+                    ((c-typed-decl)
+                     (bind-decl! st))
+                    (else #f))))))
+    (for-each scan-stmt! stmts)))
+
+(define (%c99-lower-branch-if-cond-reclaim! ctx cnd jump-on-true? lbl)
+  (if (%c99-stmt-reclaimable-block? ctx cnd)
+      (let ((saved-si (lower-ctx-next-si ctx))
+            (saved-vars (lower-ctx-vars ctx)))
+        (%c99-lower-branch-if-cond! ctx cnd jump-on-true? lbl)
+        (lower-ctx-next-si-set! ctx saved-si)
+        (lower-ctx-vars-set! ctx saved-vars))
+      (%c99-lower-branch-if-cond! ctx cnd jump-on-true? lbl)))
 
 (define (%c99-lower-stmt! ctx stmt)
   (let ((tag (car stmt)))
@@ -4711,23 +4752,30 @@
                            (vent (cdr (assq u-sym (lower-ctx-vars ctx))))
                            (aligned? (eq? (car vent) 'aligned-local)))
                       (if init
-                          (cond
-                            ((%c99-lower-aggregate-like? ty)
-                             (if aligned?
-                                 (%c99-lower-expr-to-ptr-slot! ctx init si)
-                                 (%c99-lower-expr-to-stack-slot! ctx init si)))
-                            ((c-float-type? ty)
-                             (%c99-lower-expr! ctx init)
-                             (if aligned?
-                                 (begin
-                                   (%c99-lower-emit! ctx (list '%load '%arg2 '%sp si))
-                                   (%c99-lower-emit! ctx (list '%store-typed ty '%arg2 0 '%f0)))
-                                 (%c99-lower-emit! ctx (list '%store-typed ty '%sp si '%f0))))
-                            (else
-                             (%c99-lower-expr! ctx init)
-                             (%c99-lower-store-var! ctx vent)
-                             (if (and (lower-ctx-sanitize-bounds? ctx) (c-pointer-type? ty))
-                                 (%c99-san-update-ptr-var! ctx u-sym ty init '%ret))))
+                          (let ((reclaim-init? (%c99-stmt-reclaimable-block? ctx init))
+                                (init-saved-si (lower-ctx-next-si ctx))
+                                (init-saved-vars (lower-ctx-vars ctx)))
+                            (cond
+                              ((%c99-lower-aggregate-like? ty)
+                               (if aligned?
+                                   (%c99-lower-expr-to-ptr-slot! ctx init si)
+                                   (%c99-lower-expr-to-stack-slot! ctx init si)))
+                              ((c-float-type? ty)
+                               (%c99-lower-expr! ctx init)
+                               (if aligned?
+                                   (begin
+                                     (%c99-lower-emit! ctx (list '%load '%arg2 '%sp si))
+                                     (%c99-lower-emit! ctx (list '%store-typed ty '%arg2 0 '%f0)))
+                                   (%c99-lower-emit! ctx (list '%store-typed ty '%sp si '%f0))))
+                              (else
+                               (%c99-lower-expr! ctx init)
+                               (%c99-lower-store-var! ctx vent)
+                               (if (and (lower-ctx-sanitize-bounds? ctx) (c-pointer-type? ty))
+                                   (%c99-san-update-ptr-var! ctx u-sym ty init '%ret))))
+                            (if reclaim-init?
+                                (begin
+                                  (lower-ctx-next-si-set! ctx init-saved-si)
+                                  (lower-ctx-vars-set! ctx init-saved-vars))))
                           (if (and (lower-ctx-sanitize-bounds? ctx) (c-pointer-type? ty))
                               (%c99-san-init-ptr-meta-unknown! ctx u-sym))))))))
         (cdr stmt)))
@@ -4740,7 +4788,9 @@
              (for-each (lambda (it) (%c99-lower-stmt! ctx it)) (cdr stmt))
              (lower-ctx-next-si-set! ctx saved-si)
              (lower-ctx-vars-set! ctx saved-vars))
-           (for-each (lambda (it) (%c99-lower-stmt! ctx it)) (cdr stmt)))
+           (begin
+             (%c99-prebind-direct-block-locals! ctx (cdr stmt))
+             (for-each (lambda (it) (%c99-lower-stmt! ctx it)) (cdr stmt))))
        (let ((cleanups (%c99-lower-pop-cleanup-scope!)))
          (if (and (pair? cleanups)
                   (not (and (pair? (lower-ctx-insts ctx))
@@ -4752,17 +4802,18 @@
        (let ((expr (cadr stmt)))
          (if expr
              (let ((ty (c-typed-type expr))
-                   (in (c-typed-inner expr)))
+                   (in (c-typed-inner expr))
+                   (reclaim? (%c99-stmt-reclaimable-block? ctx expr))
+                   (saved-si (lower-ctx-next-si ctx))
+                   (saved-vars (lower-ctx-vars ctx)))
                (cond
                  ((and (%c99-lower-aggregate-like? ty)
                        (pair? in)
                        (eq? (car in) 'c-assign))
                   (%c99-lower-assign-agg! ctx (caddr in) (cadddr in) ty #f))
                  ((%c99-lower-aggregate-like? ty)
-                  (let* ((saved-si (lower-ctx-next-si ctx))
-                         (slot-si (%c99-lower-alloc-bytes! ctx (%c99-lower-type-size ctx ty) (%c99-lower-type-align ctx ty))))
-                    (%c99-lower-expr-to-stack-slot! ctx expr slot-si)
-                    (lower-ctx-next-si-set! ctx saved-si)))
+                  (let ((slot-si (%c99-lower-alloc-bytes! ctx (%c99-lower-type-size ctx ty) (%c99-lower-type-align ctx ty))))
+                    (%c99-lower-expr-to-stack-slot! ctx expr slot-si)))
                  ((and (pair? in)
                        (eq? (car in) 'c-unop)
                        (memq (cadr in) '(post++ post--)))
@@ -4777,7 +4828,11 @@
                     (if (and (pair? uin) (eq? (car uin) 'c-call))
                         (let ((fsym (%c99-extract-direct-fn-sym (cadr uin))))
                           (if (and fsym (memq fsym (car *c99-lower-noreturn-fns*)))
-                              (%c99-lower-emit! ctx (list '%direct-jump (lower-ctx-ret-lbl ctx)))))))))))))
+                              (%c99-lower-emit! ctx (list '%direct-jump (lower-ctx-ret-lbl ctx)))))))))
+               (if reclaim?
+                   (begin
+                     (lower-ctx-next-si-set! ctx saved-si)
+                     (lower-ctx-vars-set! ctx saved-vars)))))))
 
       ((c-return)
        (let ((expr (cadr stmt))
@@ -4853,7 +4908,7 @@
              (e-lbl (%c99-lower-new-label ctx "if_else"))
              (done-lbl (%c99-lower-new-label ctx "if_end"))
              (saved-dl (car *c99-proof-dl-stack*)))
-         (%c99-lower-branch-if-cond! ctx cnd #f (if els e-lbl done-lbl))
+         (%c99-lower-branch-if-cond-reclaim! ctx cnd #f (if els e-lbl done-lbl))
          (let ((tf (%c99-proof-extract-dl-constraints ctx cnd #f)))
            (if (and tf (%c99-proof-formula-safe-for-stmt? ctx tf cnd thn))
                (set-car! *c99-proof-dl-stack* (cons tf saved-dl))))
@@ -4889,7 +4944,7 @@
              (cnd (cadr stmt))
              (body (caddr stmt)))
          (%c99-lower-emit! ctx (list '%label head-lbl))
-         (%c99-lower-branch-if-cond! ctx cnd #f end-lbl)
+         (%c99-lower-branch-if-cond-reclaim! ctx cnd #f end-lbl)
          (lower-ctx-break-lbl-set! ctx end-lbl)
          (lower-ctx-continue-lbl-set! ctx head-lbl)
          (%c99-lower-push-cleanup-scope! 'loop)
@@ -4919,7 +4974,7 @@
          (lower-ctx-break-lbl-set! ctx prev-brk)
          (lower-ctx-continue-lbl-set! ctx prev-cont)
          (%c99-lower-emit! ctx (list '%label cond-lbl))
-         (%c99-lower-branch-if-cond! ctx (caddr stmt) #t body-lbl)
+         (%c99-lower-branch-if-cond-reclaim! ctx (caddr stmt) #t body-lbl)
          (%c99-lower-emit! ctx (list '%label end-lbl))))
 
       ((c-for)
@@ -4932,15 +4987,22 @@
              (end-lbl  (%c99-lower-new-label ctx "for_e"))
              (prev-brk (lower-ctx-break-lbl ctx))
              (prev-cont (lower-ctx-continue-lbl ctx))
-             (saved-dl (car *c99-proof-dl-stack*)))
+             (saved-dl (car *c99-proof-dl-stack*))
+             (reclaim-for? (%c99-stmt-reclaimable-block? ctx stmt))
+             (for-saved-si (lower-ctx-next-si ctx))
+             (for-saved-vars (lower-ctx-vars ctx)))
          (%c99-lower-push-cleanup-scope! 'block)
          (if init
              (if (c-typed? init)
-                 (%c99-lower-expr! ctx init)
+                 (let ((r? (%c99-stmt-reclaimable-block? ctx init))
+                       (si0 (lower-ctx-next-si ctx))
+                       (v0 (lower-ctx-vars ctx)))
+                   (%c99-lower-expr! ctx init)
+                   (if r? (begin (lower-ctx-next-si-set! ctx si0) (lower-ctx-vars-set! ctx v0))))
                  (%c99-lower-stmt! ctx init)))
          (%c99-lower-emit! ctx (list '%label cond-lbl))
          (if cnd
-             (%c99-lower-branch-if-cond! ctx cnd #f end-lbl))
+             (%c99-lower-branch-if-cond-reclaim! ctx cnd #f end-lbl))
          (lower-ctx-break-lbl-set! ctx end-lbl)
          (lower-ctx-continue-lbl-set! ctx step-lbl)
          (%c99-lower-push-cleanup-scope! 'loop)
@@ -4953,12 +5015,21 @@
          (lower-ctx-break-lbl-set! ctx prev-brk)
          (lower-ctx-continue-lbl-set! ctx prev-cont)
          (%c99-lower-emit! ctx (list '%label step-lbl))
-         (if step (%c99-lower-expr! ctx step))
+         (if step
+             (let ((r? (%c99-stmt-reclaimable-block? ctx step))
+                   (si0 (lower-ctx-next-si ctx))
+                   (v0 (lower-ctx-vars ctx)))
+               (%c99-lower-expr! ctx step)
+               (if r? (begin (lower-ctx-next-si-set! ctx si0) (lower-ctx-vars-set! ctx v0)))))
          (%c99-lower-emit! ctx (list '%direct-jump cond-lbl))
          (%c99-lower-emit! ctx (list '%label end-lbl))
          (let ((init-cleanups (%c99-lower-pop-cleanup-scope!)))
            (if (pair? init-cleanups)
-               (%c99-lower-emit-cleanup-list! ctx init-cleanups)))))
+               (%c99-lower-emit-cleanup-list! ctx init-cleanups)))
+         (if reclaim-for?
+             (begin
+               (lower-ctx-next-si-set! ctx for-saved-si)
+               (lower-ctx-vars-set! ctx for-saved-vars)))))
 
       ((c-switch)
        (let* ((cnd (cadr stmt))

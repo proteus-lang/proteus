@@ -13,13 +13,13 @@
   - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](CS-01-lua_547_and_musl_self_hosting.md)
   - [[DSN-33-47] Proteus Gauche 0.9.15 コンパイル ＆ クロス・ブートストラップ実証アーキテクチャ設計書](CS-02-gauche_0915_and_boehm_gc.md)
-- **文書ステータス**: `COMPLETED / PHASE-P0-P4-VERIFIED`
+- **文書ステータス**: `COMPLETED / PHASE-P0-P4-AND-TIER1-VERIFIED`
 - **検証ターゲット**: `CPython 3.12.12`（`Python-3.12.12.tar.xz`, SHA-256: `fb85a13414b028c49ba18bbd523c2d055a30b56b18b92ce454ea2c51edc656c4`）
 - **対象サブシステム**:
   - `src/driver/c_driver.scm`（`configure` / Makefile 互換・`-std=c11` / `-std=gnu11` 言語規格状態）
-  - `src/frontends/c99/`（`preprocessor.scm`, `lexer.scm`, `parser.scm`, `sema.scm`, `type_layout.scm`, `lower_to_lir.scm`, `include/`）
+  - `src/frontends/c99/`（`preprocessor.scm`, `lexer.scm`, `parser.scm`, `sema.scm`, `type_layout.scm`, `c99_lower_mir.scm`, `c99_lower_abi.scm`, `lower_to_lir.scm`, `include/`）
   - `src/lir/`・`src/backends/x86_64/`・`src/backends/c/160_backend_c.scm`（`_Alignas` 整列・ビルトイン命令選択・ELF TLS・Computed Goto）
-  - 再現可能プローブ／回帰ハーネス: [tests/c99/test_cpython_p0_probe.sh](../../tests/c99/test_cpython_p0_probe.sh)（`make probe_cpython_p0`）、[tests/c99/test_cpython_p3_build.sh](../../tests/c99/test_cpython_p3_build.sh)（`make test_cpython_p3`）、[tests/c99/test_cpython_p4_ext_and_bench.sh](../../tests/c99/test_cpython_p4_ext_and_bench.sh)（`make test_cpython_p4`）
+  - 再現可能プローブ／回帰ハーネス: [tests/c99/test_cpython_p0_probe.sh](../../tests/c99/test_cpython_p0_probe.sh)（`make probe_cpython_p0`）、[tests/c99/test_cpython_p3_build.sh](../../tests/c99/test_cpython_p3_build.sh)（`make test_cpython_p3`）、[tests/c99/test_cpython_p4_ext_and_bench.sh](../../tests/c99/test_cpython_p4_ext_and_bench.sh)（`make test_cpython_p4`）、[tests/c99/test_cpython_official_core.sh](../../tests/c99/test_cpython_official_core.sh)（`make test_cpython_official_smoke` / `make test_cpython_official_core`）、[scripts/bisect_cpython_objects.sh](../../scripts/bisect_cpython_objects.sh)（`make test_bisect_cpython_self`）
 
 ---
 
@@ -35,8 +35,9 @@
 - [3. Phase P1〜P4 技術設計方針](#3-phase-p1p4-技術設計方針)
 - [4. 大型 TU メモリ・時間改善実績（Issue #1278）](#4-大型-tu-メモリ時間改善実績issue-1278)
 - [5. Phase P4 完動実績（-fPIC ELF TLS・Computed Goto・62/62 動的拡張 `.so`・性能ベースライン）](#5-phase-p4-完動実績-fpic-elf-tlscomputed-goto6262-動的拡張-so性能ベースライン)
-- [6. ロードマップ ＆ CPython 3.13〜3.15 展望](#6-ロードマップ--cpython-313315-展望)
-- [7. Issue トレーサビリティマトリクス](#7-issue-トレーサビリティマトリクス)
+- [6. Tier 1 公式 `Lib/test` 差動検証 ＆ オブジェクト二分探索実績（Issue #1321）](#6-tier-1-公式-libtest-差動検証--オブジェクト二分探索実績issue-1321)
+- [7. ロードマップ ＆ CPython 3.13〜3.15 展望](#7-ロードマップ--cpython-313315-展望)
+- [8. Issue トレーサビリティマトリクス](#8-issue-トレーサビリティマトリクス)
 
 ---
 
@@ -219,17 +220,48 @@ Phase P4（[Issue #1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so
 
 ---
 
-## 6. ロードマップ ＆ CPython 3.13〜3.15 展望
+## 6. Tier 1 公式 `Lib/test` 差動検証 ＆ オブジェクト二分探索実績（Issue #1321）
+
+[Issue #1321](../issues/closed/1000-1499/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) により、CPython 3.12.12 公式テストスイート（`python -B -m test -u none`）を `python_gcc` との差動オラクルで自動検証する Tier 1 ハーネス（[tests/c99/test_cpython_official_core.sh](../../tests/c99/test_cpython_official_core.sh)）および、192 個の `.o`（`Programs/python.o` + `libpython3.12.a` 全 191 オブジェクト）から $\lceil \log_2 192 \rceil = 8$ 回のハイブリッド再リンクで犯人 TU を自動特定する二分探索基盤（[scripts/bisect_cpython_objects.sh](../../scripts/bisect_cpython_objects.sh)）を構築・実証した。
+
+### 6.1 Tier 1 構成 ＆ 公式差動検証サマリー
+
+- **独立 Tier 1 ビルド構成**: `build/cpython312_{gcc,proteus}_tier1` へ `Modules/Setup.local` で 30 種の純標準 `*static*` C 拡張（`array`, `_bisect`, `_contextvars`, `_csv`, `_datetime`, `_heapq`, `_json`, `_opcode`, `_pickle`, `_queue`, `_random`, `_statistics`, `_struct`, `binascii`, `cmath`, `math`, `select`, `unicodedata`, `fcntl`, `grp`, `mmap`, `_posixsubprocess`, `resource`, `termios`, `zlib`, `_md5`, `_sha1`, `_sha2`, `_sha3`, `_blake2`）を組み込み、`make libpython3.12.a python pybuilddir.txt` を完走（**191/191 同一アーカイブメンバー構成**、61 組み込みモジュール、`-m test --list-tests` = 492 スイート認識）。
+- **ハイブリッド再リンク ABI 整合**: `Include/internal/pycore_tracemalloc.h` が `#ifdef __GNUC__` 下でのみ `tracemalloc_frame` に `__attribute__((packed))` を付与するため、GCC 側 Tier 1 を `CFLAGS="-O2 -Dpacked="` でビルドして `sizeof(_PyRuntimeState) == 459,288 B` を完全一致させ、任意サブセットの GCC/Proteus `.o` 混在リンクを実現。
+
+| 検証ゲート | 対象規模 | 結果内訳 | 退行件数 | 備考 |
+| :--- | :---: | :--- | :---: | :--- |
+| **`make test_cpython_official_smoke`** | 公式 25 スイート | `MATCH_PASS=21`, `MATCH_SKIP=1`, `BOTH_NONPASS=3` | **0** | `-u none --timeout=60` |
+| **`make test_cpython_official_core`** | 公式 **101 スイート** | `MATCH_PASS=82`, `MATCH_SKIP=2`, `BOTH_NONPASS=17` | **0** | 累計 `proteus=121.87s` vs `gcc=66.54s`（**1.83x**）<br/>JSON 証跡: `build/cpython312_test_report.json` |
+| **`make test_bisect_cpython_self`** | 192 `.o` 故障注入 | `getversion.o` (`Python/getversion.c`) を **8 ステップ** で特定 | **0** | `Single-TU repro: true`（$\le 8$ ステップ要件 PASS） |
+
+> [!NOTE]
+> `BOTH_NONPASS` の 17 スイート（`test_int`, `test_exceptions`, `test_gc`, `test_functools`, `test_ast`, `test_codecs`, `test_dataclasses`, `test_weakref`, `test_random`, `test_unicodedata`, `test_coroutines`, `test_types`, `test_super`, `test_format`, `test_call`, `test_reprlib`, `test_dis`）はいずれも Tier 1 の `--disable-test-modules` 静的構成で `_testcapi` / `_socket` 等が未搭載なことに起因し、`python_gcc` と `python_proteus` で同一の非 PASS 挙動（クラッシュ 0 件）を示した。全動的拡張 `.so` 込みの全 406 スイート検証は後続 Tier 2（[#1322](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)）で実施する。
+
+### 6.2 公式 `Lib/test` ＋ オブジェクト二分探索で発見・修正した実コンパイラ不具合
+
+Tier 1 コア 101 スイートの初回実行で 2 件の実退行を検出し、`scripts/bisect_cpython_objects.sh` による実戦二分探索で即座に原因 TU を 1 ファイルへ絞り込んで根本修正・回帰テスト化した:
+
+1. **`test_patma`（`sys.settrace` 6/312 FAIL）→ 8 ステップで `Python/instrumentation.c` を特定**:
+   - **根本原因**: `src/frontends/c99/c99_lower_mir.scm` の `%c99-lower-load-chunk-gpr!` が 3/5/6/7 バイトの非 2 冪構造体チャンクを `%ret`（`%rax`）経由で組み立てていたため、15 バイト構造体 `_Py_LocalMonitors` を `(%rax, %rdx)` で値返しする際に後半 7 バイトのロードが `%rax` を破壊していた。
+   - **修正 ＆ 回帰固定**: `%tmp0`/`%tmp1` スクラッチ経由で `dst-reg` へ直接組み立てるよう修正し、[test_c99_struct_union_layout.sh](../../tests/c99/test_c99_struct_union_layout.sh) に 11/13/14/15 バイト構造体値返しの GCC クロスリンク回帰テスト（`-O0`/`-O`）を追加。`test_patma` 全 312/312 ケース PASS。
+2. **`test_ast`（`test_recursion_direct` SIGSEGV）→ 7 ステップで `Python/Python-ast.c` を特定**:
+   - **根本原因**: `obj2ast_expr` の 30 種 AST ノード分岐内にある 133 個のアドレス取得ローカル変数が `%c99-prebind-local-aggregates!` で関数先頭にフラット配置され、1 フレーム **3,320 B（`0xcf8`）**（GCC は `152 B`）を消費していたため、既定 8 MiB スタック上で `C_RECURSION_LIMIT = 10000` に到達する前にスタックオーバーフローしていた。
+   - **修正 ＆ 回帰固定**: ISO C99 §6.2.4 に従い、生存期間が互いに素な兄弟レキシカルブロックの Region A / Region B スタックスロットを重ね合わせる最適化を `src/frontends/c99/c99_lower_abi.scm`・`src/frontends/c99/c99_lower_mir.scm` へ実装（ラベルを含むブロックでの後方 `goto` エイリアシング防止のため直接宣言を先行束縛）。`obj2ast_expr` のフレームサイズは **3,320 B → 248 B（`0xf8`, -92.5% / 13.4× 縮小）** となり既定 8 MiB スタックで `RecursionError` を正常送出。[test_c99_pointers_and_escape.sh](../../tests/c99/test_c99_pointers_and_escape.sh) に深再帰（depth=8000）＋後方 `goto` 非エイリアシング回帰テストを追加。
+
+---
+
+## 7. ロードマップ ＆ CPython 3.13〜3.15 展望
 
 - **CPython 3.12 完動（P0〜P4 完了）**: 本設計書（`CS-03`）および [#1256](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md)〜[#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md)。
-- **CPython 3.12 公式テストスイート差動検証（Tier 1 / Tier 2）**: [#1321](../issues/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)（Tier 1 + オブジェクト二分探索）、[#1322](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)（全 406 スイート）。
+- **CPython 3.12 公式テストスイート差動検証（Tier 1 完了 / Tier 2）**: [#1321](../issues/closed/1000-1499/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)（Tier 1 101 スイート 0 退行 + オブジェクト二分探索完了）、[#1322](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)（全 406 スイート）。
 - **CPython 3.13（[#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md)）**: 標準 GIL ビルド、内蔵 `Objects/mimalloc/`、`pycore_atomic.h`、実験的 Free-Threaded（`--disable-gil` / `python3.13t`）。
 - **CPython 3.14（[#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md)）**: 公開ヘッダ `Python.h` C11 要件、公式 Free-Threaded（PEP 779, `python3.14t`）、Tail-Calling インタプリタ（`musttail`）評価。
 - **CPython 3.15（[#1264](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md)）**: Free-Threaded `mimalloc` Raw 必須化、`abi3t` 安定 ABI、`PEP 782`/`PEP 788` C-API 更新、実験的トレース JIT 構成検証。
 
 ---
 
-## 7. Issue トレーサビリティマトリクス
+## 8. Issue トレーサビリティマトリクス
 
 | Phase | Issue ID | 概要 | ステータス |
 | :---: | :---: | :--- | :---: |
@@ -238,7 +270,7 @@ Phase P4（[Issue #1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so
 | **P2** | [#1258](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | GNU ビルトイン・`_Atomic` RMW・fn-ptr↔`void*` 変換・`configure` リンク停滞調査・ドライバ互換 | Closed |
 | **P3** | [#1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | コア `libpython` / `python` ビルド・`TIMEOUT` 4 TU 解消・基本回帰実証 | Closed |
 | **P4** | [#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`（62/62, 0 `TEXTREL`）・`-fPIC` ELF TLS（`GOTTPOFF`）・Computed Goto 実装と性能実証 | Closed |
-| **Tier 1** | [#1321](../issues/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) | CPython 3.12 公式 `Lib/test` Tier 1 差動検証 ＆ オブジェクト二分探索基盤 | Open (Polished) |
+| **Tier 1** | [#1321](../issues/closed/1000-1499/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) | CPython 3.12 公式 `Lib/test` Tier 1 差動検証（101 スイート 0 退行）＆ オブジェクト二分探索基盤 | Closed |
 | **Tier 2** | [#1322](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md) | CPython 3.12 公式 `regrtest` Tier 2（全 406 スイート）差動検証・回帰分類 | Open (Polished) |
 | **3.13** | [#1262](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) | CPython 3.13 コンパイル対応（`mimalloc` / 実験的 Free-Threaded） | Open (New) |
 | **3.14** | [#1263](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) | CPython 3.14 コンパイル対応（PEP 779 / `musttail` 評価） | Open (New) |

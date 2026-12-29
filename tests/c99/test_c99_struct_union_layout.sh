@@ -449,6 +449,79 @@ run_ucc --target=c -I "$BUILD_DIR" "$BUILD_DIR/abi_proteus.c" "$BUILD_DIR/abi_gc
 out_portable_c=$("$BUILD_DIR/abi_portable_c_bin")
 assert_eq "3.1 Multi-TU Portable C (--target=c) matches native ELF cross-link" "BIDIRECTIONAL_SYSV_ABI_OK" "$out_portable_c"
 
+# ------------------------------------------------------------------------------
+# 4. Odd-Sized 11/13/14/15-Byte Struct Return (%rax + %rdx Non-Clobber, #1321)
+#    Regression for CPython Python/instrumentation.c _Py_LocalMonitors (15B).
+# ------------------------------------------------------------------------------
+cat > "$BUILD_DIR/odd_ret_proteus.c" << 'EOF'
+typedef struct { unsigned char b[11]; } S11;
+typedef struct { unsigned char b[13]; } S13;
+typedef struct { unsigned char b[14]; } S14;
+typedef struct { unsigned char b[15]; } S15;
+
+S11 proteus_ret11(unsigned char seed) {
+    S11 s;
+    for (int i = 0; i < 11; i++) s.b[i] = (unsigned char)(seed + i * 3 + 1);
+    return s;
+}
+S13 proteus_ret13(unsigned char seed) {
+    S13 s;
+    for (int i = 0; i < 13; i++) s.b[i] = (unsigned char)(seed + i * 5 + 2);
+    return s;
+}
+S14 proteus_ret14(unsigned char seed) {
+    S14 s;
+    for (int i = 0; i < 14; i++) s.b[i] = (unsigned char)(seed + i * 7 + 3);
+    return s;
+}
+S15 proteus_ret15(unsigned char seed) {
+    S15 s;
+    for (int i = 0; i < 15; i++) s.b[i] = (unsigned char)(seed + i * 11 + 4);
+    return s;
+}
+EOF
+
+cat > "$BUILD_DIR/odd_ret_gcc.c" << 'EOF'
+#include <stdio.h>
+typedef struct { unsigned char b[11]; } S11;
+typedef struct { unsigned char b[13]; } S13;
+typedef struct { unsigned char b[14]; } S14;
+typedef struct { unsigned char b[15]; } S15;
+
+S11 proteus_ret11(unsigned char seed);
+S13 proteus_ret13(unsigned char seed);
+S14 proteus_ret14(unsigned char seed);
+S15 proteus_ret15(unsigned char seed);
+
+int main(void) {
+    S11 s11 = proteus_ret11(10);
+    for (int i = 0; i < 11; i++)
+        if (s11.b[i] != (unsigned char)(10 + i * 3 + 1)) return 100 + i;
+    S13 s13 = proteus_ret13(20);
+    for (int i = 0; i < 13; i++)
+        if (s13.b[i] != (unsigned char)(20 + i * 5 + 2)) return 200 + i;
+    S14 s14 = proteus_ret14(30);
+    for (int i = 0; i < 14; i++)
+        if (s14.b[i] != (unsigned char)(30 + i * 7 + 3)) return 300 + i;
+    S15 s15 = proteus_ret15(40);
+    for (int i = 0; i < 15; i++)
+        if (s15.b[i] != (unsigned char)(40 + i * 11 + 4)) return 400 + i;
+    printf("ODD_RET_11_13_14_15_OK\n");
+    return 0;
+}
+EOF
+
+gcc -std=gnu99 -O2 -c "$BUILD_DIR/odd_ret_gcc.c" -o "$BUILD_DIR/odd_ret_gcc.o"
+run_ucc -c -O0 "$BUILD_DIR/odd_ret_proteus.c" -o "$BUILD_DIR/odd_ret_proteus_o0.o"
+gcc -no-pie "$BUILD_DIR/odd_ret_proteus_o0.o" "$BUILD_DIR/odd_ret_gcc.o" -o "$BUILD_DIR/odd_ret_o0_bin"
+out_odd_o0=$("$BUILD_DIR/odd_ret_o0_bin")
+assert_eq "4.1 Odd-sized 11/13/14/15B struct return (%rax+%rdx non-clobber, -O0)" "ODD_RET_11_13_14_15_OK" "$out_odd_o0"
+
+run_ucc -c -O "$BUILD_DIR/odd_ret_proteus.c" -o "$BUILD_DIR/odd_ret_proteus_o1.o"
+gcc -no-pie "$BUILD_DIR/odd_ret_proteus_o1.o" "$BUILD_DIR/odd_ret_gcc.o" -o "$BUILD_DIR/odd_ret_o1_bin"
+out_odd_o1=$("$BUILD_DIR/odd_ret_o1_bin")
+assert_eq "4.2 Odd-sized 11/13/14/15B struct return (%rax+%rdx non-clobber, -O)" "ODD_RET_11_13_14_15_OK" "$out_odd_o1"
+
 echo "========================================================================"
 echo " C99 Host GCC Layout Oracle & SysV ABI Suite (#918): $PASS_COUNT / $TOTAL_COUNT PASS"
 echo "========================================================================"
