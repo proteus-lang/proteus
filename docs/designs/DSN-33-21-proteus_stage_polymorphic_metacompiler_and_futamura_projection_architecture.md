@@ -1,5 +1,5 @@
-# [DSN-33-21] Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書
-## 〜 二村射影の工学的具現化・Now/Later ステージ多相辞書・Nanopass 階層消去・Partially-Static BTA・Control/Data Plane 二層分離による自己相似コンパイラ基盤 〜
+# [DSN-33-21] ステージ多相メタコンパイラ ＆ 二村射影設計書（`Now`/`Later`・PSDS・インタプリタ合成）
+## 〜 二村射影の工学的具現化・Now/Later ステージ多相辞書・Nanopass 階層消去・フィールド粒度 PSDS BTA・異種混合 CPU/GPU 特化による自己相似コンパイラ基盤 〜
 
 - **文書番号**: `DSN-33-21` *(旧 `DSN-33-03` / 旧 `DSN-33-43` Scheme インタプリタ自動生成統合)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
@@ -1119,3 +1119,13 @@ flowchart TD
      - [eval.scm](../../lib/core/eval.scm) の重複ツリーウォーク評価器および [jit.scm](../../src/driver/jit.scm) の `mini-eval` を廃止し、`#1025` 共通フロントエンド＋`#1026` `eval-core-anf` へ置換する。
      - **`call/cc`・多値・例外の透過共有**: `eval-core-anf` 自身が Proteus ホストの継続・`values`・`raise` を透過利用し、JIT トレース中の捕捉・脱出に対して安全な deopt ガードを設ける。
      - **モジュール分離リンク**: 全 AOT バイナリ肥大化を防ぐため、`(scheme eval)` 利用バイナリおよび `bin/proteus` / `bin/proteus-cng` / REPL のみが共通フロントエンドをリンクする分離構成とする。
+
+---
+
+## 11. ステージ多相・二村射影の次期高度化ロードマップ（SSOT）
+
+| 項目 | 概要 | 状態 / Issue |
+| :--- | :--- | :--- |
+| **フィールド粒度 PSDS BTA ＆ 2 段階プロファイル** | [stage_impl.scm](../../lib/proteus/workbench/stage_impl.scm) へ `psds`（フィールド単位 `now`/`later` 追跡＋オンデマンド具体化）を追加し、生成 `<dsl>c` へ `--cng-opt=fast\|opt` 2 段階プロファイルを統合 | **Open** ([#1363](../issues/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)) |
+| **異種混合（CPU ホスト＋GPU デバイス）同時特化** | 単一のテンソル／配列 DSL 評価器から `Now` で形状・型タグを蒸発させ、CPU ホスト起動コードと `L_gpu_kernel`（[DSN-33-13](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) / [#1335](../issues/1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md)）を同一レイアウト SSOT から同時生成 | **Open** ([#1367](../issues/1367-cogen-heterogeneous-cpu-gpu-dual-specialization-frontend.md)) |
+| **多言語 Cogen 自己再生固定点 ＆ 四重オラクル CI ゲート** | `Now`/`Case-A`/`Case-B`/`Case-C` 四重オラクルと自己再生固定点を Scheme（15+ 実用ケース）＋第 2 言語（Mini-C/Mini-Python サブセット）へ拡張し、`make test_cogen_fixpoint` を CI 必須ゲート化 | **Open** ([#1369](../issues/1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)) |

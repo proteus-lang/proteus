@@ -1,4 +1,4 @@
-# [DSN-33-12] Proteus 階層型パス融合（Pipeline / Pass / Nanopass / Picopass）＆ DAG 最適化基盤設計書
+# [DSN-33-12] 階層型最適化パイプライン設計書（Nanopass / Picopass / Femtopass ＆ Phase O1〜O5）
 
 - **文書番号**: `DSN-33-12` *(旧 `DSN-33-01`)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
@@ -755,6 +755,22 @@ DSN-33-21 で完成した二村射影・ステージ多相部分評価エンジ�
 3. **スキーマ・不変条件 100% 適合**:
    - `--verify-ir`（Strict モード）を有効化した状態で全テストスイートを実行し、すべての Nanopass 境界（$L_{\text{cst}} \to L_{\text{src}} \to L_{\text{core}} \to L_{\text{anf}} \to L_{\text{lifted}} \to L_{\text{lir\_raw}} \to L_{\text{lir\_canonical}}$）および `attopass` 契約の違反が 0 件であること。
 4. **ドキュメント・相対リンク整合性**:
-   - `make verify_quality`（Python 構文チェック、静的解析、相対パス規約検査）がエラー 0 件で PASS すること。
+   - `make verify_md_links`（相対リンク実在・絶対パス禁止検査）がエラー 0 件で PASS すること。
+
+---
+
+## 10. 最適化基盤 Phase O1〜O5 ＆ コンパイラ内部高速化ロードマップ（SSOT）
+
+6 大モノリス Pass の物理分割から高度な中間・機械語最適化、およびコンパイラ自身の計算量改善までを本設計書の SSOT として追跡する。
+
+| フェーズ / 領域 | 概要 | 状態 / Issue |
+| :---: | :--- | :--- |
+| **Phase O1** | 6 大モノリス Pass 群の Nanopass / Picopass / Femtopass 物理分割 ＆ Pass 依存 DAG 契約厳格化（ゼロ挙動変更） | **完了** ([#1297](../issues/closed/1000-1499/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md)) |
+| **Phase O2** | MIR 有界基本ブロック e-graph（等式飽和）・C99 ローカル構造体 SRA・MIR 共通インライン ＆ 選択的 1-CFA | **完了** ([#1298](../issues/closed/1000-1499/1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md)) |
+| **Phase O3** | 静的一意性解析（Femtopass）・GC 互換限定 FBIP（Drop-Reuse）＆ スコープリージョン巻き戻し | **完了** ([#1299](../issues/closed/1000-1499/1299-opt-o3-static-uniqueness-fbip-and-region-inference.md)) |
+| **Phase O4** | MIR SSA 汎用ループ展開（予算制御）＆ 基本ブロック内 SLP 自動ベクトル化（SSE2 / NEON） | **In Progress** ([#1300](../issues/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)) |
+| **Phase O5** | 選択的 Graph Coloring レジスタ割付・基本ブロック DAG スケジューリング ＆ 宣言的 Peephole + Axiom 等価性完結 | **In Progress** ([#1301](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)) |
+| **PCO 連動** | `%proof-seal` 自動発行↔消費 E2E パイプライン（詳細は [DSN-33-46](DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)） | **完了** ([#1311](../issues/closed/1000-1499/1311-pco-auto-seal-contract-emission-e2e-pipeline.md)) / O4–O5 拡張 ([#1346](../issues/1346-axiom-pco-compiler-pass-integration-for-o4-o5-and-codegen.md)) |
+| **内部健全性・高速化** | 小規模技術負債スイープ（`132c0` Self-SAST・`<lir-vm>` `%proof-seal`・C `test_gc_stress`）＆ 大域テーブル `O(1)` ハッシュ化・ポート直接書出し高速化 | **Open** ([#1332](../issues/1332-compiler-hygiene-sweep-egraph-sast-lir-vm-proof-seal-and-c-gc-stress.md), [#1372](../issues/1372-perf-compiler-o1-hash-tables-and-zero-alloc-asm-port-emit.md)) |
 
 

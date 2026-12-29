@@ -1,5 +1,5 @@
-# [DSN-33-22] Proteus 言語ワークベンチ（Language Workbench）: ゲスト言語オブジェクトモデル・PEG構文解析フロントエンド・Direct Cogen コンパイラ自動生成 ＆ デバッグ透過性アーキテクチャ設計書
-## 〜 二村射影タワー崩壊の先へ：単一の小さな評価器（Interpreter）定義から、完全な構文解析器・ネイティブ AOT コンパイラ CLI・DWARF デバッグマップ・JIT ガードを自動合成するメタ言語工学基盤 〜
+# [DSN-33-22] 言語ワークベンチ ＆ Direct Cogen 設計書（PEG・DSL コンパイラ自動生成・AI 修復ループ）
+## 〜 単一の小さな評価器定義と PEG 文法から、構文解析器・検証付きネイティブ/Wasm/共有ライブラリ `<dsl>c` コンパイラ・DWARF デバッグマップ・AI 自律修復閉ループを自動合成するメタ言語工学基盤 〜
 
 - **文書番号**: `DSN-33-22` *(旧 `DSN-33-04` / 旧 `DSN-33-25` 検証付きワークベンチ＆AI 閉ループ統合)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
@@ -657,3 +657,17 @@ OSS（`proteus-lang/proteus` / `proteus-lang.org`）の初期普及において�
 | 14 | **Software Development (SWD)** | **APPROVED** | `src/core/diagnostic.scm` の反例出力拡張、Dual Span 統合、および Synapse アリーナ・FBIP 連携の実装妥当性を確認。 |
 | 15 | **UI/UX Designer (DES)** | **APPROVED** | `README.md` / `site/index.html` の Hero 刷新、統一 CLI サブコマンド体験、および人間・AI 双方に読みやすい診断出力設計を承認。 |
 | 16 | **Education Specialist (EDU)** | **APPROVED** | 「30分で小言語を作る」段階チュートリアル、用語体系統一、および内部開発規約（`.agents/`）と外部利用者向け（`CLAUDE.md`）の明確な役割分離を承認。 |
+
+---
+
+## 10. Direct Cogen 実戦拡張ロードマップ（SSOT）
+
+基礎工事（`#1134`–`#1137`・`#1150`–`#1151`・`#1184`・`#1235`）完了後の、表現力・スループット・セキュリティ・外部輸出拡張を本節で管理する（ステージ多相 BTA・異種混合 CPU/GPU・固定点 CI は [DSN-33-21](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md) §11 を参照）。
+
+| 領域 | 概要 | 状態 / Issue |
+| :--- | :--- | :--- |
+| **Stream / CPS 直結パース＆降格** | PEG アクション（バックトラック安全トランザクション付き）へ Later 辞書を直結し、中間 AST ノード割付を完全消去 | **Open** ([#1362](../issues/1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)) |
+| **`--verify-oracle` × PEG 反転ファザー × Shrinking** | [fuzzer.scm](../../src/peg/fuzzer.scm) と [shrinker.sld](../../lib/proteus/property/shrinker.sld) を統合し、最小反例＋`DualSourceSpan` を `--diag-format=sexpr` で出力する AI 修復閉ループ | **Open** ([#1364](../issues/1364-cogen-verify-oracle-peg-fuzzer-shrinking-and-dual-span-sexpr.md)) |
+| **`.rodata` 辞書凍結（0ms 起動）＆ キャッシュ高速化** | 生成 `<dsl>c` の文法テーブルを `.rodata` 凍結配置し、`bitwise-arithmetic-shift` 展開（[#1370](../issues/1370-perf-inline-bitwise-arithmetic-shift-for-vm-warm-startup.md)）＋ネイティブ SHA-256 フックでウォーム起動高速化 | **Open** ([#1365](../issues/1365-cogen-rodata-frozen-tables-and-fast-sha256-cache-startup.md)) |
+| **生成 `<dsl>c` のマルチバックエンド輸出標準装備** | `<dsl>c` 単体から `--target=shared\|c-lib\|wasm-via-c\|scheme-lib` を出力可能にし、`examples/dsl/` に実用 DSL（`cti_ql` 等）を横展開 | **Open** ([#1366](../issues/1366-cogen-generated-dslc-multi-backend-export-and-dsl-examples.md)) |
+| **DSL 特化セキュリティ検証パスの自動合成** | 評価器ポリシー（`:secret-fields` / `:require-const-time` / `:max-fuel`）を生成 `<dsl>c` へ Fail-Closed で焼き込み、任意のゲスト DSL で定数時間性（`AXIOM-SEC-003`）と停止性を自動強制 | **Open** ([#1368](../issues/1368-cogen-auto-synthesized-dsl-security-const-time-and-fuel-passes.md)) |

@@ -1,5 +1,5 @@
-# [DSN-33-11] Proteus 多言語フロントエンド（C99 / Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書
-## 〜 第一級ソース位置情報・統一束縛解決・AST 定数式評価・純粋 Scheme 数値塔・C99 構文/意味解析を統合し、DSN-33-13 バックエンドへ繋ぐ多言語フロントエンド基盤 〜
+# [DSN-33-11] 多言語フロントエンド設計書（R7RS Scheme・C99/C11・CTFE・`.sbi` キャッシュ）
+## 〜 第一級ソース位置情報・統一束縛解決・AST 定数式評価・純粋 Scheme 数値塔・C99/C11 構文/意味解析を統合し、`DSN-33-13` バックエンドへ繋ぐ多言語フロントエンド基盤 〜
 
 > [!NOTE]
 > **【設計書体系の責務分離（Issue #911）】**  
@@ -247,10 +247,15 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 | **#837** | 統一束縛解決 (Binding ID) ＆ スコープ環境基盤 | §3.2 | Closed |
 | **#839** | 中間表現シリアライズ (`.sbi` 拡張 / PCH) | §5 | Closed |
 | **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §4.4 | Closed |
-| **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §4.4 | Open (New) |
-| **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW・ドライバ互換拡張](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §4.4 | Open (New) |
-| **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §4.4 | Open (New) |
-| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §4.4 | Open (New) |
+| **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §4.4 | Closed |
+| **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW・ドライバ互換拡張](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §4.4 | Closed |
+| **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §4.4 | Closed |
+| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §4.4 | Open |
+| **#1262–#1264** | CPython 3.13–3.15 対応（[3.13](../issues/1262-cpython-3-13-compilation-mimalloc-and-free-threaded-build.md) / [3.14](../issues/1263-cpython-3-14-compilation-official-free-threaded-and-tail-call-interpreter.md) / [3.15](../issues/1264-cpython-3-15-compilation-abi3t-mimalloc-raw-and-jit-tracing.md)） | §4.4 | Open |
+| **#1310** | [モジュールヘッダ二重管理解消 ＆ クロスモジュール export 静的整合性ゲート](../issues/closed/1000-1499/1310-static-module-header-export-checker-and-ssot-unification.md) | §3.2 | Closed |
+| **#1315** | [C99 `sema` 後 Self-SAST 構造体メンバ配列・`memcpy`・ループ境界監査](../issues/closed/1000-1499/1315-c99-sema-sast-struct-array-memcpy-and-loop-bound-audit.md) | §4.4 | Closed |
+| **#1321 / #1322** | CPython 3.12 公式 `Lib/test` 差動検証（[Tier 1 ＆ `.o` 二分探索](../issues/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md) / [Tier 2 全 406 スイート](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)） | §4.4 | Open |
+| **#1375** | [コンパイル時 Peak RSS 削減（`cp0`/`0-CFA`/`cogen` 特殊化共通予算・メモ表一本化 ＆ ソースピン留め監査）](../issues/1375-mem-compile-time-unified-spec-budget-and-source-pinning-audit.md) | §3.1, §3.3 | Open |
 
 ### 6.2 関連設計書への責務委譲マップ
 

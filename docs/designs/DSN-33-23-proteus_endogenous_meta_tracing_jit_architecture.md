@@ -1,5 +1,5 @@
-# [DSN-33-23] Proteus 内因的メタトレーシング JIT アーキテクチャ包括的設計書 (旧 DSN-34)
-## 〜 限定継続（shift/reset）と Proteus LIR に基づく Pure Scheme 内因的動的最適化 ＆ ネイティブ実行エンジン 〜
+# [DSN-33-23] バイトコード VM・Tiered JIT ＆ メタトレーシング JIT 設計書（CNG・OSR・Upcall 最適化）
+## 〜 限定継続（`shift`/`reset`）・バイトコード VM・Fast-Compile Tier（CNG）・Tiered JIT・Deopt ガードによる Pure Scheme 動的最適化 ＆ 実行エンジン 〜
 
 > [!IMPORTANT]
 > **【統合完了・移行案内 (Consolidated into DSN-33)】**  
@@ -308,3 +308,14 @@ gantt
 - **Gate 2**: `make check_format` および `make py_compile` ゼロエラー。
 - **Gate 3**: 相対パスリンク 100% 準拠（絶対パス 0 件）。
 - **Gate 4**: メモリリークおよび AddressSanitizer ゼロ警告（ASan/UBSan）。
+
+---
+
+## 8. バイトコード VM・Tiered JIT ＆ CNG 実行基盤の最新到達点・拡張ロードマップ（SSOT）
+
+| 項目 | 概要 | 状態 / Issue |
+| :--- | :--- | :--- |
+| **Fast-Compile Tier ＆ ライブラリ別 `.ubc`/`.ucng` キャッシュ** | 重量最適化をバイパスする `'fast` プロファイル・OSR・ライブラリ別キャッシュおよびカーネル ABI バージョニング | **完了** ([#1088](../issues/closed/1000-1499/1088-add-fast-baseline-codegen-tier-for-proteus-cng-and-jit.md), [#1150](../issues/closed/1000-1499/1150-add-per-library-ubc-ucng-cache-and-aot-split-object-linking.md), [#1151](../issues/closed/1000-1499/1151-add-kernel-abi-versioning-declarative-jit-intrinsics-and-full-library-decoupling.md)) |
+| **VM / JIT / Wasm VM 堅牢化** | `case-lambda` / ネスト `syntax-rules` 展開修正・Tiered JIT バッチ統合・Wasm VM `exit` 脱出フック整備 | **完了** ([#1323](../issues/closed/1000-1499/1323-fix-invalid-leading-dot-case-lambda-in-generator-and-stream.md), [#1324](../issues/closed/1000-1499/1324-fix-playground-wasm-vm-exit-unreachable-on-c99-scheme-tier1.md)) |
+| **Tiered JIT「Upcall 税」抑制コストモデル** | 静的 Upcall 密度フィルタ＋実行時比率による動的降格＋頻出プリミティブ直接化により、Suite 2 の VM 逆転（Upcall 818 万回）を解消 | **Open** ([#1371](../issues/1371-perf-tiered-jit-upcall-cost-model-and-promotion-filter.md)) |
+| **`.ubc` ウォーム起動 2〜3ms 化（連携）** | `bitwise-arithmetic-shift` の LIR 直接シフト命令展開により SHA-256 検証内の 200 万回 `idiv` を解消（正本：[DSN-33-13](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)） | **Open** ([#1370](../issues/1370-perf-inline-bitwise-arithmetic-shift-for-vm-warm-startup.md)) |

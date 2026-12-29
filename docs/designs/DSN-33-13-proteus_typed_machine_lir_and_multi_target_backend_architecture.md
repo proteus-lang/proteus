@@ -1,5 +1,5 @@
-# [DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重ターゲットバックエンド（x86-64 / AArch64 / Portable C / Wasm32 / R7RS Scheme / ELF リンカ）アーキテクチャ設計書
-## 〜 Pure Scheme / C99・C11 / ステージ多相メタコンパイラを統一的に支える Core Machine LIR 最適化・実行バックエンド基盤 〜
+# [DSN-33-13] 型付き機械語 LIR ＆ マルチターゲットバックエンド設計書（CPU・C・Wasm・Scheme・GPU・DCE）
+## 〜 Pure Scheme / C99・C11 / ステージ多相メタコンパイラを統一的に支える Core Machine LIR 最適化・実行バックエンド・出力 DCE 基盤 〜
 
 - **文書番号**: `DSN-33-13` *(旧 `DSN-33-08` / 旧 `DSN-33-51` R7RS Scheme バックエンド統合)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
@@ -588,10 +588,10 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#890** | `freeze-serialize-to-rodata` ＆ `.rodata` リンカ配線 | §5.3 | Closed |
 | **#1244** | [Gauche Phase G5: `-fPIC`（`GOTPCREL`）・`-shared` ＆ `libgauche-0.98.so` / `ext/*.so`](../issues/closed/1000-1499/1244-gauche-phase-g5-fpic-gotpcrel-and-shared-ext-so.md) | §5.2, §5.4 | Closed |
 | **#1256** | [CPython 3.12 Phase P0: C11 ベースライン実測・ギャップ台帳化（`DSN-33-49`）](../issues/closed/1000-1499/1256-cpython-phase-p0-baseline-and-c11-gap-measurement.md) | §5.4 | Closed |
-| **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張（`_Alignas` 過大整列含む）](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §5.4 | Open (New) |
-| **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §5.4, §6.2 | Open (New) |
-| **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Open (New) |
-| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §5.2, §5.4, §6.2 | Open (New) |
+| **#1257** | [CPython 3.12 Phase P1: C11 中核構文・意味解析拡張（`_Alignas` 過大整列含む）](../issues/closed/1000-1499/1257-cpython-phase-p1-c11-core-syntax-and-semantics.md) | §5.4 | Closed |
+| **#1258** | [CPython 3.12 Phase P2: GNU ビルトイン・`_Atomic` 暗黙 RMW 降下・ドライバ互換拡張](../issues/closed/1000-1499/1258-cpython-phase-p2-gnu-builtins-atomic-rmw-and-driver-compat.md) | §5.4, §6.2 | Closed |
+| **#1259** | [CPython 3.12 Phase P3: コア `libpython` ＆ `python` 実行ファイルビルド・基本回帰実証](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | §5.4 | Closed |
+| **#1260** | [CPython 3.12 Phase P4: 動的拡張 `.so`・ELF TLS・Computed Goto 実装と性能実証](../issues/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | §5.2, §5.4, §6.2 | Open |
 | **#1269** | [Polyglot Interop Phase F0-b: LIR・バックエンドの `c99?`/`c-tu` 関数単位ディスパッチ化](../issues/closed/1000-1499/1269-polyglot-f0b-per-function-c99-scheme-dispatch-in-lir-and-backends.md) | §5.5 | Closed |
 | **#1272** | [Backend Phase B0: `make test_c` `remainder` 破損修正 ＆ LIR オペコード網羅契約ゲート](../issues/closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md) | §5.5, §6.2 | Closed |
 | **#1273** | [Backend Phase B1: `src/backends/common/` 共通ドライバ・並列コピー・データ／スタブ SSOT 抽出](../issues/closed/1000-1499/1273-backend-b1-extract-shared-common-driver-parallel-copy-and-data-stubs.md) | §5.5 | Closed |
@@ -605,8 +605,22 @@ Phase B4（[Issue #1276](../issues/closed/1000-1499/1276-backend-b4-cross-backen
 | **#1287** | [Scheme Backend Phase S3: 高水準 `--target=scheme-high` ＆ Playground プレビュー](../issues/closed/1000-1499/1287-scheme-backend-s3-high-level-mode-and-playground-preview.md) | §5.6 | Closed (2026-12-27) |
 | **#1290** | [C 由来外部 `.sld` ライブラリ量産パイプライン（Route 1）パイロット＆ガバナンスゲート](../issues/closed/1000-1499/1290-c-derived-sld-library-factory-pilot-and-governance-gates.md) | §5.6 | Closed (2026-12-27) |
 | **#1292** | [Dual-Mode `cond-expand` 外部 `.sld` 規約（`proteus-native-ffi` / ネイティブ LTO / `<name>/portable.sld` 透過切替）](../issues/closed/1000-1499/1292-dual-mode-cond-expand-sld-native-lto-and-portable-scheme-dispatch.md) | §5.6 | Closed (2026-12-27) |
-| **#1297** | [最適化基盤 Phase O1: 6 大モノリス Pass の Nanopass / Picopass / Femtopass 物理分割](../issues/closed/1000-1499/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md) | §4.1, §5.5 | Open (New) |
+| **#1297** | [最適化基盤 Phase O1: 6 大モノリス Pass の Nanopass / Picopass / Femtopass 物理分割](../issues/closed/1000-1499/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md) | §4.1, §5.5 | Closed |
 | **#1298** | [最適化基盤 Phase O2: MIR 有界 e-graph・C99 ローカル SRA・MIR 共通インライン＆選択的 1-CFA](../issues/closed/1000-1499/1298-opt-o2-mir-bounded-egraph-c99-sra-and-selective-1cfa.md) | §4.1 | Closed |
 | **#1299** | [最適化基盤 Phase O3: 静的一意性解析・GC 互換限定 FBIP ＆ スコープリージョン推論](../issues/closed/1000-1499/1299-opt-o3-static-uniqueness-fbip-and-region-inference.md) | §3.1, §4.1 | Closed |
-| **#1300** | [最適化基盤 Phase O4: MIR 汎用ループ展開 ＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON）](../issues/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) | §2.1, §4.1 | Open (New) |
-| **#1301** | [最適化基盤 Phase O5: 選択的 Graph Coloring・DAG 命令スケジューリング＆宣言的 Peephole + Axiom](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) | §4.1, §5.5 | Open (New) |
+| **#1300** | [最適化基盤 Phase O4: MIR 汎用ループ展開 ＆ 基本ブロック内 SLP 自動ベクトル化（SSE2/NEON）](../issues/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md) | §2.1, §4.1 | In Progress |
+| **#1301** | [最適化基盤 Phase O5: 選択的 Graph Coloring・DAG 命令スケジューリング＆宣言的 Peephole + Axiom](../issues/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md) | §4.1, §5.5 | In Progress |
+| **#1308 / #1309** | 出力 DCE Phase 1–2（[共通 LIR BFS ＆ Scheme Tree-Shaking](../issues/closed/1000-1499/1308-backend-output-dce-phase1-lir-reachability-and-scheme-runtime-treeshake.md) / [C99・x86-64・AArch64 スタブ Tree-Shaking](../issues/closed/1000-1499/1309-backend-output-dce-phase2-c99-and-asm-runtime-treeshake.md)） | §5.5, §5.6 | Closed |
+| **#1330** | [AArch64 バックエンド機能・最適化パリティ強化（`-fPIC` / `.so` / ELF TLS / 宣言的 Peephole / NEON）](../issues/1330-aarch64-backend-parity-fpic-tls-peephole-and-neon.md) | §5.5 | Open |
+| **#1331** | [Portable C バックエンドのマルチ OS 対応（型付き `%osal-*` LIR・`kqueue`/`Winsock2`・3-OS CI）](../issues/1331-portable-c-backend-multi-os-typed-osal-kqueue-winsock2.md) | §5.5 | Open |
+| **#1335** | [データ並列 GPU カーネル方言 `L_gpu_kernel` と PTX（CUDA）/ WGSL（WebGPU）二正面バックエンド](../issues/1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md) | §5.7 | Open |
+| **#1349–#1355** | 出力 DCE Phase 3（[定数/範囲スローパス除去 #1349](../issues/1349-dce-phase3-const-range-slowpath-pruning-in-lir.md)・[CFG 簡約 #1350](../issues/1350-dce-phase3-lir-cfg-simplify-jump-threading-and-block-merging.md)・[メモリ非使用ゼロヒープ #1351](../issues/1351-dce-phase3-memory-free-zero-heap-init-and-write-only-global-elim.md)・[`fregs`/`flags` 圧縮 #1352](../issues/1352-dce-phase3-unused-fregs-flags-and-live-register-compaction.md)・[`scm-cc?`/戻り値特化 #1353](../issues/1353-dce-phase3-runtime-helper-specialization-scm-cc-and-return-type-decode.md)・[Pass 135 不動点反復 #1354](../issues/1354-dce-phase3-fixpoint-iterative-lir-dce-and-dead-store-elim.md)・[5 バックエンドサイズ/BB ラチェット #1355](../issues/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)） | §5.5, §5.6 | Open |
+| **#1370** | [`bitwise-arithmetic-shift` の LIR 直接シフト命令（`shl`/`shr`/`sar`）インライン化](../issues/1370-perf-inline-bitwise-arithmetic-shift-for-vm-warm-startup.md) | §4.1 | Open |
+| **#1378** | [ネイティブバイナリ・コードサイズ圧縮（スローパス共有トランポリン・ループ限定 `.p2align`・32-bit 短縮即値・`strip`）](../issues/1378-size-slowpath-trampoline-outlining-p2align-and-short-imm-encoding.md) | §5.2, §5.5 | Open |
+
+---
+
+### 5.7 次世代バックエンド拡張（GPU `L_gpu_kernel` ＆ 出力 DCE Phase 3 方針）
+
+- **GPU アクセラレータバックエンド（[#1335](../issues/1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md)）**: Phase O3（非エスケープ・静的領域証明）および Phase O4（ループ／ベクトル非エイリアス証明）を通過した純粋データ並列サブセットを **`L_gpu_kernel`**（`global`/`shared`/`local` メモリ空間・バリア明示）へ分離し、テキスト直接出力による **PTX（`nvcc` 非依存 CUDA）** と **WGSL（ベンダー中立・WebGPU Playground ライブ実行対応）** の二正面へ展開する。
+- **出力 DCE Phase 3（[#1349](../issues/1349-dce-phase3-const-range-slowpath-pruning-in-lir.md)–[#1355](../issues/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)）**: トップレベル関数・ランタイム単位の Tree-Shaking（Phase 1–2）を超え、Pass 135（[135_lir_dce.scm](../../src/lir/135_lir_dce.scm)）を有界不動点反復化し、「定数/範囲スローパス除去 → CFG 簡約（中継ブロック統合）→ 関数内死命令・死ストア除去 → メモリ非使用ゼロヒープ出力・未使用 `fregs`/`flags` 省略・ヘルパー分岐特化」を全 5 バックエンドへ展開する。

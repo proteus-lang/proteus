@@ -1,10 +1,10 @@
-# [DSN-33-14] 外部エコシステム向け摩擦ゼロ FFI / C99 / Wasm 輸出工場 ＆ C99 ↔ Scheme 双方向連携アーキテクチャ設計書
-## 〜 言語の輸出工場：既存システム全体を置き換えずに、検証済み DSL・高速コアだけを `.so` / Pure C99 / Wasm32 として即座に組み込む 〜
+# [DSN-33-14] 外部 ABI 輸出工場 ＆ Polyglot 双方向連携設計書（`.so`/`.o`・Wasm/WIT・Safe Rust / Pure Go）
+## 〜 言語の輸出工場：既存システム全体を置き換えずに、検証済み DSL・高速コアだけを共有ライブラリ・オブジェクト・Wasm Component・安全ソースとして即座に組み込む 〜
 
 - **文書番号**: `DSN-33-14` *(旧 `DSN-33-50` C99 ↔ Scheme シームレス双方向連携統合)*
-- **親文書**: [[DSN-33] PROTEUS 包括設計仕様書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
+- **親文書**: [[DSN-33] Proteus 全体アーキテクチャ設計書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
 - **階層**: 第 1 層（コアコンパイラ：バックエンド・外部 ABI 輸出）
-- **文書ステータス**: `PROPOSED (External Export Architecture Baseline)`
+- **文書ステータス**: `ACTIVE (Mode 1 c-lib/shared, Wasm32 Dual-Mode & Phase F0–F3 Implemented; Mode 2 / Bindings / Attestation / Safe Rust / Pure Go / WIT Tracked in #1325–#1329, #1333–#1334, #1336–#1338)`
 - **上位・関連文書**:
   - [[REQ-01] システム要求事項定義書](../requirements/REQ-01-system_requirements.md)
   - [[REQ-02] 主要機能一覧](../requirements/REQ-02-feature_list.md)
@@ -14,8 +14,8 @@
   - [[DSN-33-50] C99 ↔ Scheme シームレス双方向連携（Unified Polyglot Interop）アーキテクチャ設計書](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [[DSN-33-22] 言語ワークベンチ・PEG・Direct Cogen 設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [[DSN-33-31] Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
-  - [[DSN-33-45] 内蔵 SAST / DAST ＆ ハードニング C99 アーキテクチャ設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
-  - [[DSN-33-46] 内蔵証明検証器（Axiom）＆ 関係等価性検証アーキテクチャ設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-42] LIR 実行可能意味論・参照 VM ＆ Self-SAST / IR DAST 設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-46] Axiom 形式検証カーネル・宣言的証明 DSL ＆ 翻訳検証（equiv / Superopt）設計書](DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)
   - [[DSN-37] Synapse 二面並行処理ランタイム設計書](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
   - [[DSN-33-25] 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
 - **関連 Issue**:
@@ -588,3 +588,14 @@ Scheme の例外送出や継続ジャンプが C99 のスタックフレーム�
 | **IR** | C99 フロントエンドのエラー・型不一致診断を構造化 `(diagnostic ...)`（`DSN-33-25`）と統一 |
 | **SM** | 3 段階ブートストラップ不動点と `proteus-compiler.wasm` サイズ・4-import 制約を継続監視 |
 | **DES / EDU** | `(import-c ...)` と 2 モード体制の明確な語彙により学習コストと記述摩擦を低減 |
+
+---
+
+## 8. 輸出工場実戦化・次世代輸出先（Safe Rust / Pure Go / WIT）ロードマップ（SSOT）
+
+| トラック | 対象内容 | 状態 / Issue |
+| :---: | :--- | :--- |
+| **基盤完了** | C ABI `--target=c-lib` / `shared`・Dual-Mode `.sld` 工場・Polyglot ドライバ統合 ＆ Phase F3 双方向コールバック | **完了** ([#1138](../issues/closed/1000-1499/1138-implement-c-abi-shared-library-export-and-ffi-templates.md), [#1305](../issues/closed/1000-1499/1305-dual-mode-sld-facade-codegen-and-lz4-json-rollout.md), [#1306](../issues/closed/1000-1499/1306-polyglot-driver-unification-wasm32-dual-mode-and-f3-callbacks.md)) |
+| **Wave 1（外部 ABI 実戦化）** | C ホスト Mode 2 共有ランタイム API（`proteus_rt_init` / `proteus_handle_t`）＆ ネイティブ `--target=obj` 直接輸出、クロス OS `.dylib`/`.dll` ＆ CMake/`pkg-config`、`export_abi.scm` SSOT 多言語型付きバインディング（`--emit-bindings=python,rust,go,cpp`）、Proof-Carrying ABI マニフェスト（`.proteus-attestation.json`）、Phase F4 言語境界越え LIR 最適化＆Shadow Memory | **Open** ([#1325](../issues/1325-c-host-mode2-shared-runtime-api-and-native-obj-export.md), [#1326](../issues/1326-cross-os-shared-library-dylib-dll-and-cmake-pkgconfig-export.md), [#1327](../issues/1327-export-abi-typed-bindings-generator-python-rust-go-cpp.md), [#1328](../issues/1328-proof-carrying-abi-attestation-manifest-export.md), [#1329](../issues/1329-polyglot-phase-f4-cross-language-lir-opt-and-shadow-memory.md)) |
+| **Wave 2（品質保証 ＆ ショーケース）** | Export 層クロスバックエンド差分オラクル（`<lir-vm>` × `.so` × `wasm` × ソース輸出）＆ 「Direct Cogen × 輸出工場」1 コマンド製品出荷ショーケース | **Open** ([#1337](../issues/1337-export-layer-cross-backend-differential-oracle.md), [#1338](../issues/1338-direct-cogen-export-factory-e2e-showcase-pipeline.md)) |
+| **Wave 3（次世代輸出先）** | **Proof-Carrying Safe Rust**（`--target=rust-lib`: O3 Uniqueness / Axiom `:borrow` 写像による `#![forbid(unsafe_code)]` / `no_std` クレート）、**Zero-`cgo` Pure Go**（`--target=go-lib`: ゼロ依存パッケージ）、**Wasm Component Model (WIT)**（`--target=wasm-component`） | **Open** ([#1333](../issues/1333-proof-carrying-safe-rust-source-export-backend.md), [#1334](../issues/1334-zero-cgo-pure-go-source-export-backend.md), [#1336](../issues/1336-wasm-component-model-wit-export-target.md)) |

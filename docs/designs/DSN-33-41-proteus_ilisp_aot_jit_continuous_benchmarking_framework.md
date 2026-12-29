@@ -1,4 +1,4 @@
-# [DSN-33-41] ILisp・Proteus AOT・Proteus JIT 3種実行系 継続的性能評価基盤 設計仕様書 (旧 DSN-35)
+# [DSN-33-41] 継続的性能評価・ベンチマーク ＆ サイズ／RSS 回帰監視基盤設計書
 
 - **文書番号**: `DSN-33-41` *(旧 `DSN-33-06` / 旧 `DSN-35`)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
@@ -151,4 +151,15 @@ $\text{Ratio} > \text{threshold}$（デフォルト 2.5 倍）となった場合
 
 ### 6.3 差分テスト (Differential Testing: brench 哲学)
 CS 6120 で用いられる `brench` 評価ツールの設計思想に倣い、最適化を施した Proteus ネイティブバイナリと既存の成熟処理系（Chez Scheme, Chibi Scheme, Gauche）の間で、同一ワークロードにおける標準出力、戻り値、終了ステータスが 100% 一致することを自動検証する差分テスト基盤を CI に配備する。
+
+---
+
+## 7. 性能・メモリ・コードサイズ横断回帰ラチェット体系（Issue トレーサビリティ）
+
+| 監視軸 | 計測・ラチェット対象 | 関連 Issue |
+| :--- | :--- | :--- |
+| **出力コードサイズ・BB 数** | 全 5 バックエンド `--dce-output` バイト数・BB 数・禁止シンボルラチェット（`make test_backend_dce_ratchet`）＆ ネイティブ `.text` 圧縮 | [#1355](../issues/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md), [#1378](../issues/1378-size-slowpath-trampoline-outlining-p2align-and-short-imm-encoding.md) |
+| **起動・実行速度** | `proteus-vm` `.ubc` ウォーム起動（2〜3 ms 目標）・Tiered JIT Suite 2 Upcall 逆転解消・HTTP AVX2/静的キャッシュ | [#1370](../issues/1370-perf-inline-bitwise-arithmetic-shift-for-vm-warm-startup.md), [#1371](../issues/1371-perf-tiered-jit-upcall-cost-model-and-promotion-filter.md), [#1374](../issues/1374-perf-avx2-byte-scan-and-http-static-responder-cache.md) |
+| **コンパイル時・サーバ Peak RSS** | 大規模 TU コンパイル Peak RSS・並列検証高速化・M2 `w=4, c=1000` サーバ RSS（96–128 MiB 圧縮） | [#1314](../issues/closed/1000-1499/1314-isolated-test-build-dirs-and-parallel-verification-speedup.md), [#1375](../issues/1375-mem-compile-time-unified-spec-budget-and-source-pinning-audit.md), [#1376](../issues/1376-mem-http-server-lazy-conn-buffer-task-ctx-and-nursery-tuning.md), [#1377](../issues/1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md) |
+| **外部 ABI・OSS 差動検証** | Export 層クロスバックエンド差分オラクル・CPython 3.12 公式 `Lib/test`（Tier 1 / 全 406 スイート）差動レポート | [#1337](../issues/1337-export-layer-cross-backend-differential-oracle.md), [#1321](../issues/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md), [#1322](../issues/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md) |
 

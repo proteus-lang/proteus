@@ -1,4 +1,4 @@
-# [DSN-33-31] Zero-libc / Freestanding Pure Scheme Bare-Metal Runtime Architecture (旧 DSN-36)
+# [DSN-33-31] Zero-libc ベアメタルランタイム ＆ `seccomp-bpf` サンドボックス設計書
 
 - **文書番号**: `DSN-33-31` *(旧 `DSN-33-07` / 旧 `DSN-36` / 旧 `DSN-33-48` `seccomp-bpf` 統合)*
 - **上位文書**: [[DSN-33] PROTEUS 包括設計仕様書: S式メタコンパイラ基盤 ＆ 多重バックエンドトランスレーションアーキテクチャ](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
@@ -352,3 +352,11 @@ cBPF 論理フロー（Linux `struct seccomp_data` オフセット: `nr = 0`, `a
 2. **E2E 正常系テスト**: `--seccomp-sandbox` 付きでビルドした純粋計算プログラム・標準入出力プログラムが終了コード `0` で正常完了すること。
 3. **E2E 遮断テスト（Negative Test）**: 許可リスト外の syscall（例: `getpid` / `openat`）や 32-bit `int 0x80` を実行するテストケースが、`SIGSYS`（終了コード `159` = `128 + 31`）で確実に強制終了されること。
 4. **回帰ゲート**: 非サンドボックスビルドにおいて `make check_scheme_no_diff` が 0 diff であること、および QEMU AArch64 スモークテスト（`make test_aarch64_qemu`）が通過すること。
+
+---
+
+## 8. 関連ランタイム・サイズ・移植性拡張（隣接 SSOT との連携）
+
+- **単一スレッド時 Safepoint 消去 ＆ コールドアウトライン化**: 非並行ベアメタルバイナリでのポーリング命令 0 バイト化（[#1373](../issues/1373-perf-single-thread-safepoint-elision-and-budget-poll.md)、正本：[DSN-37](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)）。
+- **ネイティブバイナリ・コードサイズ圧縮**: スローパス共有トランポリン・ループ限定 `.p2align`・32-bit 短縮即値・`--strip` 展開（[#1378](../issues/1378-size-slowpath-trampoline-outlining-p2align-and-short-imm-encoding.md)、正本：[DSN-33-13](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)）。
+- **マルチ OS 向け型付き `%osal-*` 境界**: Linux ベアメタル `%raw-syscall` を維持しつつ Portable C 経由で macOS (`kqueue`) / Windows (`Winsock2`) へ展開（[#1331](../issues/1331-portable-c-backend-multi-os-typed-osal-kqueue-winsock2.md)、正本：[DSN-33-13](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) / [DSN-38](DSN-38-proteus_http_server_and_network_runtime_architecture.md)）。

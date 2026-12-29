@@ -1,4 +1,4 @@
-# [DSN-37] ホスト・カーネル分離型 階層 CSP/アクター・ハイブリッド並行処理基盤 ＆ AOT コンパイルパイプライン包括的アーキテクチャ設計書
+# [DSN-37] Synapse 二面並行ランタイム設計書（M:N スレッド・STW GC・チャネル・FBIP）
 
 - **文書番号**: `DSN-37`
 - **文書ステータス**: `APPROVED`
@@ -1453,3 +1453,14 @@ mindmap
    コンパイラ・ランタイム・ユーザーコードのすべてを Scheme（S式）の表現力の中で自己完結させ、Zero-libc かつ自立型 ELF バイナリとしての実行能力を確立する。
 4. **直交的 Dual-Mode 実行の担保**:
    AOT ネイティブコンパイルによる極限性能と、将来のインタプリタ環境（REPL / Tree-walk VM）によるアジャイルな対話開発の双方が同一のコア構造体・セマンティクスを共有できるように設計し、将来の拡張余地を恒久的に確保する。
+
+---
+
+## 17. 次期並行ランタイム性能・メモリ拡張ロードマップ（SSOT）
+
+| 領域 | 概要 | 状態 / Issue |
+| :--- | :--- | :--- |
+| **Safepoint 最適化** | 単一スレッド確定バイナリでの `%safepoint-poll` 自動消去 ＆ 並行時コールドアウトライン化／予算カウンタ（`dec + jz`）モード | **Open** ([#1373](../issues/1373-perf-single-thread-safepoint-elision-and-budget-poll.md)) |
+| **低フットプリント・タスク遅延確保** | `task-context` / `atomic-box` の初回利用時遅延確保・Nursery 調整・prefork CoW 汚染防止（HTTP M2 サーバ RSS 圧縮と連動） | **Open** ([#1376](../issues/1376-mem-http-server-lazy-conn-buffer-task-ctx-and-nursery-tuning.md)) |
+| **M:N マルチ OS スレッド ＆ マルチスレッド STW GC ＆ 実 `io_uring`** | 単一アドレス空間 M:N 実行・全スレッド/ファイバスタック走査・OS TLS 分離・実カーネル `io_uring` SQ/CQ バッチ投入（`DSN-38` Stage 3 Step 3-1 連動） | **Open** ([#1377](../issues/1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md)) |
+| **並行 `Meets` 形式契約（連携）** | C11 `_Atomic` および Synapse チャネル所有権移動のデータ競合フリー `Meets` 検証（正本：[DSN-33-46](DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)） | **Open** ([#1345](../issues/1345-axiom-typed-lir-dynamic-slice-bounds-and-concurrent-atomic-meets.md)) |

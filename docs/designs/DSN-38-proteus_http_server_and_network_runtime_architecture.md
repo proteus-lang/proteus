@@ -1,5 +1,5 @@
-# [DSN-38] Proteus インタプリタ群 ＆ AOT コンパイラ共通 TCP / HTTP サーバ ＆ Zero-libc ネットワーク基盤アーキテクチャ設計書
-## 〜 Single-Source Dual Execution：段階分割（Stage 1〜3）と層分離（L4 TCP サーバ vs L7 HTTP サーバ）の二軸アーキテクチャ 〜
+# [DSN-38] Zero-libc ネットワーク ＆ TCP / HTTP サーバ・クライアント基盤設計書（`epoll` / `io_uring` / OSAL）
+## 〜 Single-Source Dual Execution：段階分割（Stage 1〜3）と層分離（L4 TCP / L7 HTTP サーバ・クライアント / マルチ OS OSAL）の二軸アーキテクチャ 〜
 
 - **文書番号**: `DSN-38`
 - **文書ステータス**: `ACTIVE (Stage 1 & Stage 2 Core Implemented; Stage 3 / DSN-33-25 Data Plane Integration Planned)`
@@ -575,8 +575,8 @@ flowchart LR
 
 | ステップ | 前提依存 | Issue 連携・起票 | 主な作業内容 ＆ 成果物 | 完了条件 (Exit Criteria / DoD) |
 | :--- | :---: | :--- | :--- | :--- |
-| **Step 3-1**<br>実 `io_uring` ＆ M:N STW GC | M2 | Stage 3 Issue 起票 | 1. [io_uring.scm](../../src/runtime/concurrency/io_uring.scm): SQ/CQ リング `mmap` と `ACCEPT`/`RECV`/`SEND`/`POLL_ADD`/`TIMEOUT` の実カーネル投入<br>2. [gc.scm](../../lib/core/gc.scm): マルチスレッド STW セーフポイント同期＆全スレッド/ファイバスタック走査、動的状態の OS TLS 化<br>3. [driver.scm](../../src/driver/driver.scm) / [build.mk](../../mk/build.mk): インタプリタ・AOT 双方への Synapse ネイティブ `.o` リンク統合 | M:N マルチ OS スレッド上で TCP / HTTP ベンチマークが線形スケールし、STW GC 競合テスト・ストレス検証 PASS |
-| **Step 3-2**<br>TLS / 圧縮 / Portable C OSAL ＆ 本番 Example | M2 | Stage 3 Issue 起票 | 1. リバースプロキシ併用（Nginx/Caddy）運用ガイド ＆ 単体 HTTPS 向け C-ABI FFI（OpenSSL/BoringSSL/zlib）導入（L4.5 `tls-wrap-connection`）<br>2. Pure Scheme SHA-1 / SHA-256 / HMAC-SHA256 ＆ WebSocket (RFC 6455) 実装<br>3. [160_backend_c.scm](../../src/backends/c/160_backend_c.scm): macOS (`kqueue`) / BSD / Windows (Winsock2) 向け OSAL 抽象<br>4. 新設 **`examples/http/realtime_https_server.scm`** | マイルストーン **M3（§7.6）** の HTTPS 終端・WebSocket・Portable C クロスビルド検証 PASS |
+| **Step 3-1**<br>実 `io_uring` ＆ M:N STW GC | M2 | [#1377](../issues/1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md), [#1376](../issues/1376-mem-http-server-lazy-conn-buffer-task-ctx-and-nursery-tuning.md) | 1. [io_uring.scm](../../src/runtime/concurrency/io_uring.scm): SQ/CQ リング `mmap` と `ACCEPT`/`RECV`/`SEND`/`POLL_ADD`/`TIMEOUT` の実カーネル投入<br>2. [gc.scm](../../lib/core/gc.scm): マルチスレッド STW セーフポイント同期＆全スレッド/ファイバスタック走査、動的状態の OS TLS 化<br>3. 接続バッファ初期 1 KiB 遅延拡張・`task-context` 遅延確保・Nursery 調整による M2 `w=4, c=1000` RSS 圧縮 | M:N マルチ OS スレッド上で TCP / HTTP ベンチマークが線形スケールし、STW GC 競合テスト・低 RSS 検証 PASS |
+| **Step 3-2**<br>TLS / クライアント / Portable C OSAL / 高速化 | M2 | [#1331](../issues/1331-portable-c-backend-multi-os-typed-osal-kqueue-winsock2.md), [#1374](../issues/1374-perf-avx2-byte-scan-and-http-static-responder-cache.md), [#1380](../issues/1380-proteus-net-uri-and-http-client-with-tls-and-ssrf-guard.md) | 1. `(proteus net uri)` RFC 3986 パーサ ＆ `(proteus net http client)`（TLS/HTTPS・リダイレクト上限・SSRF 防御；[DSN-39](DSN-39-proteus_module_manager_and_supply_chain_architecture.md) `proteus mod` 基盤）<br>2. AVX2 バイト/CRLF 走査 ＆ `http-static-responder` 事前連結キャッシュ<br>3. Portable C 向け型付き `%osal-*` 抽象（macOS `kqueue` / BSD / Windows `Winsock2`・3-OS CI クロス検証）<br>4. 新設 **`examples/http/realtime_https_server.scm`** | マイルストーン **M3（§7.6）** の HTTPS 終端・HTTP クライアント・高速静的配信・Portable C 3-OS クロスビルド検証 PASS |
 
 ### 7.5 Example サーバ実装カタログ（`examples/tcp/` ＆ `examples/http/`）
 
