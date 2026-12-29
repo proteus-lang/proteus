@@ -1176,6 +1176,19 @@
 (define *http-dp-max-fds* 4096)
 (define *http-dp-max-events* 64)
 (define *http-dp-default-max-active* 2048)
+(define *http-io-uring-serve-hook* (make-vector 1 #f))
+(define *http-mn-serve-hook* (make-vector 1 #f))
+
+(define (%http-io-backend-pref)
+  (let ((v (get-environment-variable "PROTEUS_IO_BACKEND")))
+    (cond
+      ((and (string? v) (string=? v "epoll")) 'epoll)
+      ((and (string? v) (string=? v "io_uring")) 'io_uring)
+      (else 'auto))))
+
+(define (%http-mode-pref)
+  (let ((v (get-environment-variable "PROTEUS_HTTP_MODE")))
+    (if (and (string? v) (string=? v "mn")) 'mn 'prefork)))
 
 (define (%http-dp-store-u32-le! bv off val)
   (bytevector-u8-set! bv off (bitwise-and val 255))
@@ -1519,7 +1532,19 @@
   (let* ((cfg (tcp-parse-cli-args))
          (port-arg (vector-ref cfg 0))
          (max-conns (vector-ref cfg 1))
-         (workers (vector-ref cfg 2)))
-    (if (and (<= workers 1) (not (tcp-tls-wrapper)))
-        (%http-serve-epoll-data-plane port-arg handler max-conns max-active)
-        (tcp-serve-concurrent-workers port-arg (lambda (peer) (%http-serve-connection peer handler)) max-conns max-active workers))))
+         (workers (vector-ref cfg 2))
+         (io-pref (%http-io-backend-pref))
+         (mode-pref (%http-mode-pref))
+         (mn-hook (vector-ref *http-mn-serve-hook* 0))
+         (ur-hook (vector-ref *http-io-uring-serve-hook* 0)))
+    (cond
+      ((and (eq? mode-pref 'mn) (> workers 1) (not (tcp-tls-wrapper)) (procedure? mn-hook))
+       (mn-hook port-arg handler max-conns max-active workers io-pref))
+      ((and (<= workers 1) (not (tcp-tls-wrapper)))
+       (if (and (not (eq? io-pref 'epoll)) (procedure? ur-hook))
+           (let ((ok? (guard (ex (else #f)) (ur-hook port-arg handler max-conns max-active))))
+             (if (not ok?)
+                 (%http-serve-epoll-data-plane port-arg handler max-conns max-active)))
+           (%http-serve-epoll-data-plane port-arg handler max-conns max-active)))
+      (else
+       (tcp-serve-concurrent-workers port-arg (lambda (peer) (%http-serve-connection peer handler)) max-conns max-active workers)))))

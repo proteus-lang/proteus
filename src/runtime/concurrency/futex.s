@@ -218,6 +218,52 @@ proteus_fn___lib_proteus_concurrency_futex___pctsys_futex_wait:
     xor r10, r10                # r10 = NULL
 
 .L_do_syscall:
+    # GC-safe parked transition when multi-threaded STW GC is active (CWE-833)
+    cmp qword ptr [rip + proteus_mt_active], 0
+    je .L_futex_no_park
+    # Save callee-saved regs so STW can scan & update them on stack
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    mov fs:[24], rsp
+    mov fs:[48], r12
+    mov qword ptr fs:[40], 2    # thread_state = parked (GC-safe)
+    mfence
+    cmp dword ptr [rip + proteus_stw_state], 0
+    je .L_futex_do_wait_parked
+    # STW already requested: return EAGAIN-like mismatch (1) after waiting out STW
+    call proteus_stw_resume_from_park
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    mov rax, 3                  # EINTR-like retry signal so caller re-checks predicate
+    jmp .L_wait_ret
+.L_futex_do_wait_parked:
+    mov rax, SYS_FUTEX          # 202
+    mov rdi, r8                 # uaddr
+    mov rsi, FUTEX_WAIT_PRIVATE # op = 128
+    mov rdx, r9                 # val = expected
+    xor r8, r8                  # uaddr2 = NULL
+    xor r9, r9                  # val3 = 0
+    syscall
+    push rax
+    call proteus_stw_resume_from_park
+    pop rax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    mov r12, fs:[48]            # Reload r12 (may be 0 if STW invalidated TLAB)
+    jmp .L_futex_decode
+.L_futex_no_park:
     mov rax, SYS_FUTEX          # 202
     mov rdi, r8                 # uaddr
     mov rsi, FUTEX_WAIT_PRIVATE # op = 128
@@ -226,6 +272,7 @@ proteus_fn___lib_proteus_concurrency_futex___pctsys_futex_wait:
     xor r8, r8                  # uaddr2 = NULL
     xor r9, r9                  # val3 = 0
     syscall
+.L_futex_decode:
 
     # Decode return value
     test rax, rax
@@ -331,6 +378,19 @@ proteus_fn___lib_proteus_concurrency_futex___pctsys_cpu_pause:
 .L_pause_ret:
     mov rax, SCHEME_TRUE        # #t (0x6F)
     pop rbp
+    ret
+
+    .data
+    .weak proteus_mt_active
+proteus_mt_active:
+    .quad 0
+    .weak proteus_stw_state
+proteus_stw_state:
+    .quad 0
+
+    .text
+    .weak proteus_stw_resume_from_park
+proteus_stw_resume_from_park:
     ret
 
     .section .note.GNU-stack,"",@progbits

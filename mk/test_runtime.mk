@@ -1600,6 +1600,9 @@ test_binary_code_size_compression: bin/proteus bin/proteus-boot bin/proteus-vm
 test_http_low_rss_footprint: bin/proteus-boot
 	@bash tests/concurrency/test_http_low_rss_footprint.sh
 
+test_mn_threads_mt_gc_io_uring: bin/proteus-boot build/proteus_stdlib_gc.o build/context.o build/thread.o build/futex.o build/io_uring.o
+	@bash tests/concurrency/test_mn_threads_mt_gc_io_uring.sh
+
 test_proteus_net_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
 	@echo "=== Running (proteus net tcp/http) Unit Suite (#1133) Across All 4 Interpreter Modes ==="
 	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \

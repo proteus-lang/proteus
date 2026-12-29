@@ -2454,6 +2454,7 @@
     (cons 'sys-io-uring-enter (lambda (fd ts mc fl sb sz) (sys-io-uring-enter fd ts mc fl sb sz)))
     (cons 'sys-io-uring-register (lambda (fd op ab nr) (sys-io-uring-register fd op ab nr)))
     (cons 'sys-io-uring-probe (lambda () (sys-io-uring-probe)))
+    (cons 'sys-mmap-fd-rw (lambda (fd len off) (sys-mmap-fd-rw fd len off)))
     (cons 'sys-read-bv (lambda (fd bv cnt) (sys-read-bv fd bv cnt)))
     (cons 'sys-write-bv (lambda (fd bv cnt) (sys-write-bv fd bv cnt)))
     (cons 'sys-write-bv-offset (lambda (fd bv off cnt) (sys-write-bv-offset fd bv off cnt)))

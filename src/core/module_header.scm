@@ -262,6 +262,7 @@
   sys-io-uring-enter
   sys-io-uring-register
   sys-io-uring-probe
+  sys-mmap-fd-rw
   sys-read-bv
   sys-write-bv
   process-exec

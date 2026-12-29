@@ -171,45 +171,153 @@ proteus_fn___lib_proteus_concurrency_thread___pctsys_spawn_thread:
     mov rbx, rax                # rbx = stack_top
     and rbx, -16                # Ensure 16-byte alignment
 
-    # Allocate unique thread spawn index atomically (max 63 child threads, worker 1..63)
+    # Allocate unique thread worker slot (1..63), recycling exited slots (thread_state == 0, #1377)
     mov qword ptr [rip + proteus_thread_idx_mask], 63
-.L_try_alloc_worker_id:
-    mov rax, [rip + proteus_thread_spawn_counter]
-    cmp rax, 63                         # Maximum 63 child threads allowed (CWE-400)
-    jae .L_spawn_limit_fail
-    lea rdx, [rax + 1]
-    lock cmpxchg [rip + proteus_thread_spawn_counter], rdx
-    jnz .L_try_alloc_worker_id
-    # rax is original counter (0..62), child_worker_id = rax + 1 (1..63)
-    inc rax
-    mov r15, rax                        # r15 = child_worker_id (1..63)
+    # Enter GC-safe parked state BEFORE acquiring proteus_gc_lock (prevents STW deadlock, CWE-833!)
+    # Push r13 (proc) and r14 (arg) so STW GC relocates them if promoted while we wait.
+    push r13
+    push r14
+    mov fs:[24], rsp
+    mov fs:[48], r12
+    mov qword ptr fs:[40], 2            # thread_state = parked (GC-safe)
+    mfence
+.L_spawn_lock_wait:
+    cmp dword ptr [rip + proteus_stw_state], 0
+    je .L_spawn_try_lock
+    pause
+    jmp .L_spawn_lock_wait
+.L_spawn_try_lock:
+    xor eax, eax
+    mov ecx, 1
+    lock cmpxchg dword ptr [rip + proteus_gc_lock], ecx
+    jz .L_spawn_lock_ok
+    pause
+    jmp .L_spawn_lock_wait
+.L_spawn_lock_ok:
+    cmp dword ptr [rip + proteus_stw_state], 0
+    je .L_spawn_lock_really_ok
+    mov dword ptr [rip + proteus_gc_lock], 0
+    jmp .L_spawn_lock_wait
+.L_spawn_lock_really_ok:
+    # Reload potentially GC-relocated r12, r14 (arg), r13 (proc)
+    mov r12, fs:[48]
+    pop r14
+    pop r13
+    # Find free worker slot 1..63 where thread_state (offset 40) == 0
+    lea r8, [rip + proteus_worker_tls_table]
+    mov r15, 1
+.L_find_slot_loop:
+    cmp r15, 64
+    jae .L_spawn_limit_unlock_fail
+    mov rax, r15
+    shl rax, 6
+    cmp qword ptr [r8 + rax + 40], 0
+    je .L_found_slot
+    inc r15
+    jmp .L_find_slot_loop
+.L_found_slot:
+    # Keep proteus_thread_spawn_counter updated as high-water mark
+    cmp r15, [rip + proteus_thread_spawn_counter]
+    jbe .L_hwm_ok
+    mov [rip + proteus_thread_spawn_counter], r15
+.L_hwm_ok:
+    # Check if generational GC mode (proteus_gc_state[88] == 1)
+    lea rdx, [rip + proteus_gc_state]
+    cmp qword ptr [rdx + 88], 1
+    jne .L_spawn_legacy_arena
 
-    # Compute isolated per-thread heap arena: child_r12 = nursery_base + worker_id * 32MB
+    # --- Generational GC Mode: TLAB + STW Activation (Issue #1377) ---
+    cmp qword ptr [rip + proteus_mt_active], 0
+    jne .L_spawn_mt_already_on
+    # First child thread: transition main thread (Worker 0) into bounded TLAB!
+    mov rax, [rdx + 0]                  # nursery_base
+    mov rcx, [rdx + 8]                  # nursery_size
+    add rcx, rax                        # nursery_end
+    mov [rip + proteus_tlab_limit], rcx
+    # cursor = align_up(max(r12, nursery_base), 4096), clamped <= nursery_end
+    mov r9, r12
+    cmp r9, rax
+    cmovb r9, rax
+    add r9, 4095
+    and r9, -4096
+    cmp r9, rcx
+    cmova r9, rcx
+    mov [rip + proteus_tlab_cursor], r9
+    # Shrink Worker 0's tlab_limit to cursor so it never overlaps child TLABs
+    mov [r8 + 8], rax                   # worker0.tlab_base = nursery_base
+    mov [r8 + 16], r9                   # worker0.tlab_limit = cursor
+    cmp qword ptr [r8 + 32], 0
+    jne .L_w0_stack_ok
+    mov rax, [rip + proteus_stack_base]
+    mov [r8 + 32], rax
+.L_w0_stack_ok:
+    # Set default tlab_size = min(tlab_size or 256K, max(16K, nursery_size / 8))
+    mov rax, [rdx + 8]
+    shr rax, 3
+    and rax, -4096
+    cmp rax, 16384
+    jae .L_ts_min_ok
+    mov rax, 16384
+.L_ts_min_ok:
+    mov rcx, [rip + proteus_tlab_size]
+    test rcx, rcx
+    cmovz rcx, rax
+    cmp rcx, rax
+    cmova rcx, rax
+    mov [rip + proteus_tlab_size], rcx
+    mov qword ptr [rip + proteus_mt_active], 1
+    mfence
+.L_spawn_mt_already_on:
+    # Give child empty TLAB (child_r12 = 0, tlab_base = 0, tlab_limit = 0).
+    # Child's first allocation cleanly carves a disjoint TLAB via proteus_gc_collect.
+    xor ecx, ecx
+    jmp .L_spawn_setup_tls
+
+.L_spawn_legacy_arena:
+    # Non-generational (!gc none / dual-space): isolated 32MB per-thread arena
     mov rax, r15
     shl rax, 25                         # rax = worker_id * 32MB (0x02000000)
-    lea rdx, [rip + proteus_gc_state]
     mov rcx, [rdx]
     test rcx, rcx
     cmovz rcx, r12
     add rcx, rax                        # rcx = isolated child_r12
-    # Ensure proteus_heap_limit covers child_r12's 32MB arena [rcx, rcx + 32MB)
     mov rdx, rcx
     add rdx, 0x02000000
     cmp [rip + proteus_heap_limit], rdx
-    jae .L_spawn_limit_ok
+    jae .L_spawn_setup_tls
     mov [rip + proteus_heap_limit], rdx
-.L_spawn_limit_ok:
 
+.L_spawn_setup_tls:
     # Setup child TLS structure in proteus_worker_tls_table[child_worker_id * 64]
     lea r8, [rip + proteus_worker_tls_table]
     mov rax, r15
     shl rax, 6                          # 64 bytes per worker
     add r8, rax                         # r8 = &proteus_worker_tls_table[child_worker_id * 64]
-    mov [r8], r15                       # worker_id at offset 0
+    mov [r8 + 0], r15                   # worker_id at offset 0
+    mov [r8 + 8], rcx                   # tlab_base (0 in gen mode, child_r12 in legacy)
+    test rcx, rcx
+    jz .L_child_tls_zero_lim
+    lea rax, [rcx + 0x02000000]
+    mov [r8 + 16], rax                  # legacy 32MB tlab_limit
+    jmp .L_child_tls_lim_done
+.L_child_tls_zero_lim:
+    mov qword ptr [r8 + 16], 0          # gen mode: force TLAB refill on first alloc
+.L_child_tls_lim_done:
+    lea rsi, [rbx - 32]                 # child_sp = rbx - 32
+    mov [r8 + 24], rsi                  # saved_rsp
+    mov [r8 + 32], rbx                  # stack_top
+    mov [r8 + 48], rcx                  # saved_r12
+    mov qword ptr [r8 + 56], 0          # dynamic_state
+    mov qword ptr [r8 + 40], 1          # thread_state = running
+    mfence
+    # Transition back to running while still holding proteus_gc_lock (no STW can be active!)
+    mov qword ptr fs:[40], 1            # thread_state = running
+    mfence
+    mov dword ptr [rip + proteus_gc_lock], 0
 
     # Prepare child stack frame (32 bytes, maintains 16-byte alignment):
     #   [rbx - 8]  = stack_base (for cleanup)
-    #   [rbx - 16] = child_r12 (per-thread heap pointer)
+    #   [rbx - 16] = child_r12 (0 in gen mode or legacy arena ptr)
     #   [rbx - 24] = arg
     #   [rbx - 32] = proc
     lea rdx, [rbx - THREAD_STACK_SIZE]  # stack_base
@@ -217,7 +325,6 @@ proteus_fn___lib_proteus_concurrency_thread___pctsys_spawn_thread:
     mov [rbx - 16], rcx
     mov [rbx - 24], r14
     mov [rbx - 32], r13
-    lea rsi, [rbx - 32]                 # child_sp = rbx - 32
 
     # SYS_clone(flags, child_sp, parent_tid, child_tid, tls)
     mov rax, SYS_CLONE
@@ -241,6 +348,12 @@ proteus_fn___lib_proteus_concurrency_thread___pctsys_spawn_thread:
     pop r12
     pop rbp
     ret
+
+.L_spawn_limit_unlock_fail:
+    mov qword ptr fs:[40], 1
+    mfence
+    mov dword ptr [rip + proteus_gc_lock], 0
+    jmp .L_spawn_limit_fail
 
 .L_child_thread_start:
     # -------------------------------------------------------------------
@@ -269,6 +382,15 @@ proteus_fn___lib_proteus_concurrency_thread___pctsys_spawn_thread:
     mov rax, 4                          # Arity: 1 argument tagged fixnum (1 << 2 = 4)
     call r11
 
+    # Mark TLS slot stopped so STW GC never scans this exited stack (CWE-416)
+    mov qword ptr fs:[8], 0
+    mov qword ptr fs:[16], 0
+    mov qword ptr fs:[24], 0
+    mov qword ptr fs:[32], 0
+    mov qword ptr fs:[48], 0
+    mfence
+    mov qword ptr fs:[40], 0
+
     # Clean exit via SYS_exit(0)
     mov rax, SYS_EXIT
     xor rdi, rdi
@@ -276,7 +398,10 @@ proteus_fn___lib_proteus_concurrency_thread___pctsys_spawn_thread:
     ud2
 
 .L_clone_fail:
-    # Clone failed: free allocated stack before returning
+    # Mark TLS slot stopped & free allocated stack before returning
+    mov qword ptr [r8 + 24], 0
+    mov qword ptr [r8 + 32], 0
+    mov qword ptr [r8 + 40], 0
     mov rdi, rbx
     sub rdi, THREAD_STACK_SIZE          # rdi = stack_base
     mov rsi, THREAD_STACK_SIZE          # rsi = length
@@ -501,6 +626,14 @@ proteus_fn___lib_proteus_concurrency_thread___pctsys_getcpu_node:
     .p2align 4
 proteus_fn__pctsys_thread_exit_excl:
 proteus_fn___lib_proteus_concurrency_thread___pctsys_thread_exit_excl:
+    # Mark TLS slot stopped so STW GC never scans this exited stack (CWE-416)
+    mov qword ptr fs:[8], 0
+    mov qword ptr fs:[16], 0
+    mov qword ptr fs:[24], 0
+    mov qword ptr fs:[32], 0
+    mov qword ptr fs:[48], 0
+    mfence
+    mov qword ptr fs:[40], 0
     sar rdi, 2                          # rdi = exit code
     mov rax, SYS_EXIT
     syscall
@@ -524,6 +657,38 @@ proteus_thread_idx_mask:
     .globl proteus_heap_limit
     .weak proteus_heap_limit
 proteus_heap_limit:
+    .quad 0
+    .globl proteus_mt_active
+    .weak proteus_mt_active
+proteus_mt_active:
+    .quad 0
+    .globl proteus_tlab_cursor
+    .weak proteus_tlab_cursor
+proteus_tlab_cursor:
+    .quad 0
+    .globl proteus_tlab_limit
+    .weak proteus_tlab_limit
+proteus_tlab_limit:
+    .quad 0
+    .globl proteus_tlab_size
+    .weak proteus_tlab_size
+proteus_tlab_size:
+    .quad 0
+    .globl proteus_gc_lock
+    .weak proteus_gc_lock
+proteus_gc_lock:
+    .quad 0
+    .globl proteus_stw_state
+    .weak proteus_stw_state
+proteus_stw_state:
+    .quad 0
+    .globl proteus_gc_state
+    .weak proteus_gc_state
+proteus_gc_state:
+    .zero 288
+    .globl proteus_stack_base
+    .weak proteus_stack_base
+proteus_stack_base:
     .quad 0
 
 # -----------------------------------------------------------------------

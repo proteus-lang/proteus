@@ -10,7 +10,7 @@ ID: 1374
 ## 1. 概要 / Summary
 HTTP サーバ（[http_impl.scm](../../lib/proteus/net/http_impl.scm)）およびテキスト／パーサ系ワークロードでは、1 バイトずつの線形走査（`\r\n\r\n` ヘッダ終端検出・`memchr`・トークン区切り走査）と、リクエスト毎の静的レスポンス断片結合が CPU ボトルネックになっている。
 
-本 Issue では以下の 2 つのホットパス最適化を導入し、HTTP サーバのスループットと P99 レイテンシを大幅に引き上げる（カーネル側 `io_uring` 本番投入は [Issue #1377](./1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md) と連携）。
+本 Issue では以下の 2 つのホットパス最適化を導入し、HTTP サーバのスループットと P99 レイテンシを大幅に引き上げる（カーネル側 `io_uring` 本番投入は [Issue #1377](./closed/1000-1499/1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md) と連携）。
 1. **SIMD（SSE2 / AVX2 実行時ディスパッチ）バイト走査プリミティブ**: 16〜32 バイト並列の `bytevector-index-u8` / `bytevector-find-crlf2` プリミティブを導入（CPU 非対応時は安全に SSE2 / スカラーへフォールバック）。
 2. **`http-static-responder` 事前連結キャッシュ**: 固定ルート／静的ボディに対してステータス行・ヘッダ・1 秒更新 `Date` スロット・ボディを単一連続 `bytevector` へ事前連結キャッシュし、リクエスト当たりのヒープ割付および `writev` / コピー回数を最小化する。
 
@@ -23,7 +23,7 @@ HTTP サーバ（[http_impl.scm](../../lib/proteus/net/http_impl.scm)）およ�
 - 連携 Issue:
   - [Issue #1300 (最適化基盤 Phase O4: SLP 自動ベクトル化)](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
   - [Issue #1376 (並行サーバ低フットプリント化)](./closed/1000-1499/1376-mem-http-server-lazy-conn-buffer-task-ctx-and-nursery-tuning.md)
-  - [Issue #1377 (Synapse M:N マルチ OS スレッド ＆ 実カーネル io_uring 統合)](./1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md)
+  - [Issue #1377 (Synapse M:N マルチ OS スレッド ＆ 実カーネル io_uring 統合)](./closed/1000-1499/1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md)
 
 ---
 

@@ -34,9 +34,11 @@
 
 ;; Flags & Register opcodes
 (define IORING_SETUP_SQPOLL       2)
+(define IORING_ENTER_GETEVENTS    1)
 (define IORING_ENTER_SQ_WAKEUP    2)
 (define IORING_REGISTER_BUFFERS   0)
 (define IORING_UNREGISTER_BUFFERS 1)
+(define IORING_OP_CLOSE           19)
 
 ;; -----------------------------------------------------------------------
 ;; 1. Low-Level System Call Stubs (overridden at link-time by io_uring.o)
@@ -59,6 +61,63 @@
 (define (%sys-io-uring-close! fd)
   #f)
 
+(define (%sys-io-uring-ring-create entries flags out-meta-bv)
+  #f)
+
+(define (%sys-io-uring-ring-destroy! meta-bv)
+  #f)
+
+(define (%sys-io-uring-sqe-push! meta-bv sqe-bv buf-or-false buf-off)
+  #f)
+
+(define (%sys-io-uring-cqe-pop! meta-bv out-cqe-bv)
+  #f)
+
+(define (%sys-io-uring-sq-ready meta-bv)
+  0)
+
+(define (%sys-io-uring-cq-ready meta-bv)
+  0)
+
+;; Little-endian bytevector helpers for 64-byte SQE / 16-byte CQE
+(define (%iour-put-u16-le! bv off val)
+  (bytevector-u8-set! bv off (bitwise-and val 255))
+  (bytevector-u8-set! bv (+ off 1) (bitwise-and (quotient val 256) 255)))
+
+(define (%iour-put-u32-le! bv off val)
+  (let loop ((i 0) (v val))
+    (if (< i 4)
+        (begin
+          (bytevector-u8-set! bv (+ off i) (bitwise-and v 255))
+          (loop (+ i 1) (quotient v 256))))))
+
+(define (%iour-put-u64-le! bv off val)
+  (let loop ((i 0) (v val))
+    (if (< i 8)
+        (begin
+          (bytevector-u8-set! bv (+ off i) (bitwise-and v 255))
+          (loop (+ i 1) (quotient v 256))))))
+
+(define (%iour-get-u32-le bv off)
+  (+ (bytevector-u8-ref bv off)
+     (+ (* (bytevector-u8-ref bv (+ off 1)) 256)
+        (+ (* (bytevector-u8-ref bv (+ off 2)) 65536)
+           (* (bytevector-u8-ref bv (+ off 3)) 16777216)))))
+
+(define (%iour-get-s32-le bv off)
+  (let ((u (%iour-get-u32-le bv off)))
+    (if (>= u 2147483648) (- u 4294967296) u)))
+
+(define (%iour-get-u64-le bv off)
+  (let loop ((i 7) (acc 0))
+    (if (< i 0)
+        acc
+        (loop (- i 1) (+ (* acc 256) (bytevector-u8-ref bv (+ off i)))))))
+
+(define (%io-uring-epoll-forced?)
+  (let ((v (get-environment-variable "PROTEUS_IO_BACKEND")))
+    (and (string? v) (string=? v "epoll"))))
+
 ;; -----------------------------------------------------------------------
 ;; 2. <io-uring> Record Definition
 ;; -----------------------------------------------------------------------
@@ -67,7 +126,8 @@
   (%make-io-uring fd capacity native? sqpoll? sq-idle-ms
                   active-box pending-box completed-box
                   submitted-box completed-count-box
-                  registered-buffers-box enter-syscalls-box sqpoll-kicks-box)
+                  registered-buffers-box enter-syscalls-box sqpoll-kicks-box
+                  ring-meta cqe-buf sqe-buf)
   io-uring?
   (fd                     io-uring-fd)
   (capacity               io-uring-capacity)
@@ -81,7 +141,21 @@
   (completed-count-box    %io-uring-completed-count-box)
   (registered-buffers-box %io-uring-registered-buffers-box)
   (enter-syscalls-box     %io-uring-enter-syscalls-box)
-  (sqpoll-kicks-box       %io-uring-sqpoll-kicks-box))
+  (sqpoll-kicks-box       %io-uring-sqpoll-kicks-box)
+  (ring-meta              %io-uring-ring-meta)
+  (cqe-buf                %io-uring-cqe-buf)
+  (sqe-buf                %io-uring-sqe-buf))
+
+(define (io-uring-ring-mapped? ring)
+  (declare (no-safepoints))
+  (if (not (io-uring? ring))
+      #f
+      (and (io-uring-active? ring)
+           (bytevector? (%io-uring-ring-meta ring)))))
+
+(define (io-uring-real-backend ring)
+  (declare (no-safepoints))
+  (if (io-uring-ring-mapped? ring) 'io_uring 'epoll))
 
 (define (io-uring-active? ring)
   (declare (no-safepoints))
@@ -153,16 +227,29 @@
                  (error "make-io-uring: sqpoll? must be a boolean (CWE-843)" sqpoll?)
                  (if (or (not (integer? sq-idle-ms)) (<= sq-idle-ms 0) (> sq-idle-ms *io-uring-max-sqpoll-idle-ms*))
                      (error "make-io-uring: sq-idle-ms out of bounds (CWE-400)" sq-idle-ms)
-                     (let* ((probe? (if (procedure? %sys-io-uring-probe)
+                     (let* ((force-epoll? (%io-uring-epoll-forced?))
+                            (probe? (if (and (not force-epoll?) (procedure? %sys-io-uring-probe))
                                         (%sys-io-uring-probe)
                                         #f))
+                            (meta-bv (if probe? (make-bytevector 128 0) #f))
+                            (mapped-fd
+                             (cond
+                               ((and probe? (procedure? %sys-io-uring-ring-create))
+                                (let ((fd-m (if sqpoll?
+                                                (let ((f1 (%sys-io-uring-ring-create entries IORING_SETUP_SQPOLL meta-bv)))
+                                                  (if (and (integer? f1) (>= f1 0))
+                                                      f1
+                                                      (%sys-io-uring-ring-create entries 0 meta-bv)))
+                                                (%sys-io-uring-ring-create entries 0 meta-bv))))
+                                  (if (and (integer? fd-m) (>= fd-m 0)) fd-m #f)))
+                               (else #f)))
                             (sys-fd
                              (cond
+                               ((and (integer? mapped-fd) (>= mapped-fd 0)) mapped-fd)
                                ((and probe? sqpoll?)
                                 (let ((fd-sq (if (procedure? %sys-io-uring-setup-sqpoll)
                                                  (%sys-io-uring-setup-sqpoll entries sq-idle-ms)
                                                  #f)))
-                                  ;; If SQPOLL fails (e.g. EPERM / container sandbox), fallback to standard setup
                                   (if (and (integer? fd-sq) (>= fd-sq 0))
                                       fd-sq
                                       (if (procedure? %sys-io-uring-setup)
@@ -173,7 +260,8 @@
                                     (%sys-io-uring-setup entries)
                                     #f))
                                (else #f)))
-                            (is-native (and (integer? sys-fd) (>= sys-fd 0))))
+                            (is-native (and (integer? sys-fd) (>= sys-fd 0)))
+                            (is-mapped (and (integer? mapped-fd) (>= mapped-fd 0))))
                        (%make-io-uring (if is-native sys-fd #f)
                                        entries
                                        is-native
@@ -186,7 +274,10 @@
                                        (make-atomic-box 0)
                                        (make-atomic-box (vector))
                                        (make-atomic-box 0)
-                                       (make-atomic-box 0)))))))))))
+                                       (make-atomic-box 0)
+                                       (if is-mapped meta-bv #f)
+                                       (if is-mapped (make-bytevector 16 0) #f)
+                                       (if is-mapped (make-bytevector 64 0) #f)))))))))))
 
 ;; -----------------------------------------------------------------------
 ;; Helper Predicates
@@ -262,11 +353,14 @@
             (begin
               ;; Automatically unregister buffers to prevent pin leaks (CWE-400)
               (io-uring-unregister-buffers! ring)
-              (if (and (io-uring-native? ring) (integer? (io-uring-fd ring)))
-                  (if (procedure? %sys-io-uring-close!)
-                      (%sys-io-uring-close! (io-uring-fd ring))
-                      #f)
-                  #f)
+              (let ((meta (%io-uring-ring-meta ring)))
+                (if (and (bytevector? meta) (procedure? %sys-io-uring-ring-destroy!))
+                    (%sys-io-uring-ring-destroy! meta)
+                    (if (and (io-uring-native? ring) (integer? (io-uring-fd ring)))
+                        (if (procedure? %sys-io-uring-close!)
+                            (%sys-io-uring-close! (io-uring-fd ring))
+                            #f)
+                        #f)))
               #t)
             #f))))
 
@@ -574,7 +668,97 @@
                       (retry)))))))))
 
 ;; -----------------------------------------------------------------------
-;; 6. Global Default Ring & Observability Stats
+;; 6. Real Kernel SQ/CQ Ring Operations (Issue #1377)
+;; -----------------------------------------------------------------------
+
+(define (%io-uring-zero-sqe! sqe)
+  (let loop ((i 0))
+    (if (< i 64)
+        (begin
+          (bytevector-u8-set! sqe i 0)
+          (loop (+ i 1))))))
+
+(define (io-uring-real-submit! ring opcode fd buf-or-false buf-off file-off len op-flags user-data)
+  (declare (no-safepoints))
+  (if (not (io-uring-ring-mapped? ring))
+      #f
+      (let ((sqe (%io-uring-sqe-buf ring))
+            (meta (%io-uring-ring-meta ring)))
+        (%io-uring-zero-sqe! sqe)
+        (bytevector-u8-set! sqe 0 opcode)
+        (%iour-put-u32-le! sqe 4 (if (< fd 0) (+ fd 4294967296) fd))
+        (%iour-put-u64-le! sqe 8 file-off)
+        (%iour-put-u32-le! sqe 24 len)
+        (%iour-put-u32-le! sqe 28 op-flags)
+        (%iour-put-u64-le! sqe 32 user-data)
+        (let ((ok? (%sys-io-uring-sqe-push! meta sqe buf-or-false buf-off)))
+          (if ok?
+              (atomic-fetch-add! (%io-uring-submitted-box ring) 1))
+          ok?))))
+
+(define (io-uring-real-submit-nop! ring user-data)
+  (io-uring-real-submit! ring IORING_OP_NOP -1 #f 0 0 0 0 user-data))
+
+(define (io-uring-real-submit-accept! ring listen-fd flags user-data)
+  (io-uring-real-submit! ring IORING_OP_ACCEPT listen-fd #f 0 0 0 flags user-data))
+
+(define (io-uring-real-submit-recv! ring fd buf buf-off len user-data)
+  (if (or (not (%safe-bytevector? buf)) (< buf-off 0) (< len 0) (> (+ buf-off len) (bytevector-length buf)))
+      (error "io-uring-real-submit-recv!: buffer bounds invalid (CWE-119)" len)
+      (io-uring-real-submit! ring IORING_OP_RECV fd buf buf-off 0 len 0 user-data)))
+
+(define (io-uring-real-submit-send! ring fd buf buf-off len user-data)
+  (if (or (not (%safe-bytevector? buf)) (< buf-off 0) (< len 0) (> (+ buf-off len) (bytevector-length buf)))
+      (error "io-uring-real-submit-send!: buffer bounds invalid (CWE-119)" len)
+      (io-uring-real-submit! ring IORING_OP_SEND fd buf buf-off 0 len 0 user-data)))
+
+(define (io-uring-real-submit-poll-add! ring fd poll-mask user-data)
+  (io-uring-real-submit! ring IORING_OP_POLL_ADD fd #f 0 0 0 poll-mask user-data))
+
+(define (io-uring-real-submit-timeout! ring ts-bv count flags user-data)
+  (if (or (not (%safe-bytevector? ts-bv)) (< (bytevector-length ts-bv) 16))
+      (error "io-uring-real-submit-timeout!: timespec bytevector must be >= 16 bytes (CWE-119)" ts-bv)
+      (io-uring-real-submit! ring IORING_OP_TIMEOUT -1 ts-bv 0 count 1 flags user-data)))
+
+(define (io-uring-real-submit-close! ring fd user-data)
+  (io-uring-real-submit! ring IORING_OP_CLOSE fd #f 0 0 0 0 user-data))
+
+(define (io-uring-real-enter! ring to-submit min-complete flags)
+  (declare (no-safepoints))
+  (if (not (io-uring-ring-mapped? ring))
+      #f
+      (begin
+        (atomic-fetch-add! (%io-uring-enter-syscalls-box ring) 1)
+        (%sys-io-uring-enter (io-uring-fd ring) to-submit min-complete flags))))
+
+(define (io-uring-real-reap! ring)
+  (declare (no-safepoints))
+  (if (not (io-uring-ring-mapped? ring))
+      #f
+      (let ((cqe (%io-uring-cqe-buf ring))
+            (meta (%io-uring-ring-meta ring)))
+        (if (%sys-io-uring-cqe-pop! meta cqe)
+            (begin
+              (atomic-fetch-add! (%io-uring-completed-count-box ring) 1)
+              (list (%iour-get-u64-le cqe 0)
+                    (%iour-get-s32-le cqe 8)
+                    (%iour-get-u32-le cqe 12)))
+            #f))))
+
+(define (io-uring-real-sq-ready ring)
+  (declare (no-safepoints))
+  (if (io-uring-ring-mapped? ring)
+      (%sys-io-uring-sq-ready (%io-uring-ring-meta ring))
+      0))
+
+(define (io-uring-real-cq-ready ring)
+  (declare (no-safepoints))
+  (if (io-uring-ring-mapped? ring)
+      (%sys-io-uring-cq-ready (%io-uring-ring-meta ring))
+      0))
+
+;; -----------------------------------------------------------------------
+;; 7. Global Default Ring & Observability Stats
 ;; -----------------------------------------------------------------------
 
 (define *default-io-uring-box* (make-atomic-box (make-io-uring)))

@@ -213,6 +213,10 @@
 (define (sys-mmap-file-ro fd length)
   (%raw-syscall (%to-raw *sys-mmap*) 0 (%to-raw length) (%to-raw 1) (%to-raw 2) (%to-raw fd) 0))
 
+;; sys-mmap-fd-rw: read-write shared mapping for io_uring SQ/CQ/SQE rings (PROT_READ|PROT_WRITE=3, MAP_SHARED=1)
+(define (sys-mmap-fd-rw fd length offset)
+  (%raw-syscall (%to-raw *sys-mmap*) 0 (%to-raw length) (%to-raw 3) (%to-raw 1) (%to-raw fd) (%to-raw offset)))
+
 ;; sys-mprotect: sys_mprotect(addr, len, prot)
 ;; PROT_READ = 1, PROT_WRITE = 2, PROT_EXEC = 4 (W^X: RW=3 -> RX=5)
 (define (sys-mprotect addr length prot)

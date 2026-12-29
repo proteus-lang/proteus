@@ -23,7 +23,7 @@ ID: 1373
   - [140a_x86_isel.scm](../../src/backends/x86_64/140a_x86_isel.scm)
   - [140e_x86_runtime_stubs.scm](../../src/backends/x86_64/140e_x86_runtime_stubs.scm)
 - 連携 Issue:
-  - [Issue #1377 (Synapse M:N マルチ OS スレッド ＆ マルチスレッド STW GC)](./1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md)
+  - [Issue #1377 (Synapse M:N マルチ OS スレッド ＆ マルチスレッド STW GC)](./closed/1000-1499/1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md)
   - [Issue #1378 (スローパス共有トランポリン集約・コードサイズ圧縮)](./closed/1000-1499/1378-size-slowpath-trampoline-outlining-p2align-and-short-imm-encoding.md)
 
 ---
