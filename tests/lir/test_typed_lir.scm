@@ -88,6 +88,9 @@
 (assert-true "machine type: f64" (lir-machine-type? 'f64))
 (assert-true "machine type: ptr" (lir-machine-type? 'ptr))
 (assert-true "machine type: raw-bits" (lir-machine-type? 'raw-bits))
+(assert-true "machine type: bool" (lir-machine-type? 'bool))
+(assert-true "machine type: f80" (lir-machine-type? 'f80))
+(assert-true "machine type: v128" (lir-machine-type? 'v128))
 (assert-true "machine type: scheme-val" (lir-machine-type? 'scheme-val))
 (assert-false "reject invalid machine type" (lir-machine-type? 'unknown-type))
 
@@ -97,6 +100,7 @@
 (assert-true "float register: %xmm15" (lir-float-register? '%f15))
 (assert-true "float register: (%freg r)" (lir-float-register? '(%freg r)))
 (assert-true "float register: (%reg f64 r)" (lir-float-register? '(%reg f64 r)))
+(assert-true "float/xmm register: (%reg v128 r)" (lir-float-register? '(%reg v128 r)))
 (assert-false "gpr is not float register: %rax" (lir-float-register? '%ret))
 (assert-false "gpr is not float register: %rsp" (lir-float-register? '%sp))
 
@@ -105,6 +109,8 @@
 (assert-true "valid register: %xmm0" (lir-valid-register? '%f0))
 (assert-true "valid register: (%reg i32 x)" (lir-valid-register? '(%reg i32 x)))
 (assert-true "valid register: (%reg f64 x)" (lir-valid-register? '(%reg f64 x)))
+(assert-true "valid register: (%reg v128 x)" (lir-valid-register? '(%reg v128 x)))
+(assert-false "reject invalid mty in 3-elem (%reg bogus x)" (lir-valid-register? '(%reg bogus x)))
 (assert-false "reject unknown register symbol" (lir-valid-register? '%invalid-reg))
 
 ;;; -----------------------------------------------------------------------

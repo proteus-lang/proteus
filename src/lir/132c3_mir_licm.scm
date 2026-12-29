@@ -74,8 +74,8 @@
                                 (rloop (cdr bs) (cons b acc)))))))))
                (cons ph-lbl rewritten))
              ;; Multiple outside preds: create fresh preheader params forwarding to header, keeping outside edges routed to ph-lbl
-             (let* ((ph-params (map (lambda (p) (let ((v (%mir-vreg-id p))) (if v (unique-label-sym "ph_") p))) hdr-params))
-                    (ph-args (map (lambda (p) (let ((v (%mir-vreg-id p))) (if v (list '%reg v) p))) ph-params))
+             (let* ((ph-params (map (lambda (p) (if (%mir-vreg-id p) (%mir-vreg-with-sym p (unique-label-sym "ph_")) p)) hdr-params))
+                    (ph-args (map (lambda (p) (if (%mir-vreg-id p) (%mir-vreg-as-opnd p) p)) ph-params))
                     (ph-block (list '%block ph-lbl ph-params
                                     (if (null? hdr-params)
                                         (list '%jump hdr '())

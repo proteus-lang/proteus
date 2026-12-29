@@ -259,7 +259,17 @@
   (assert-true "2.1c emits %vload-128 & %vstore-128"
                (and (o4-tree-has-op? opt '%vload-128) (o4-tree-has-op? opt '%vstore-128)))
   (assert-true "2.1d vectorized MIR passes verify-ssa-dominance-and-phis" (car ssa-chk))
-  (assert-true "2.1e lowered machine LIR passes validate-core-lir & validate-mach-lir"
+  (assert-true "2.1e vectorized MIR emits (%reg v128 ...) with zero (%freg ...) on vector ops (#1388)"
+               (and (o4-tree-has-op? opt 'v128)
+                    (not (let has-vop-freg? ((x opt))
+                           (cond
+                             ((not (pair? x)) #f)
+                             ((and (memq (car x) '(%vload-128 %vadd-f64x2))
+                                   (pair? (cdr x)) (pair? (cadr x))
+                                   (eq? (caadr x) '%freg))
+                              #t)
+                             (else (or (has-vop-freg? (car x)) (has-vop-freg? (cdr x)))))))))
+  (assert-true "2.1f lowered machine LIR passes validate-core-lir & validate-mach-lir"
                (and (validate-core-lir mach) (validate-mach-lir mach))))
 (proof-reset-fn-disjoint-bases!)
 

@@ -83,10 +83,10 @@
 (define (%mi-alpha-subst-opnd opnd vmap)
   (cond
     ((integer? opnd) opnd)
-    ((and (pair? opnd) (eq? (car opnd) '%reg) (pair? (cdr opnd)))
+    ((and (pair? opnd) (memq (car opnd) '(%reg %freg)) (pair? (cdr opnd)))
      (let* ((sym (if (pair? (cddr opnd)) (caddr opnd) (cadr opnd)))
             (hit (assq sym vmap)))
-       (if hit (cdr hit) opnd)))
+       (if hit (%mir-vreg-with-sym opnd (cdr hit)) opnd)))
     ((symbol? opnd)
      (let ((hit (assq opnd vmap)))
        (if hit (cdr hit) opnd)))
@@ -119,7 +119,7 @@
                   (reverse acc)
                   (let* ((pv (%mir-vreg-id (car ps)))
                          (nv (if pv (fresh-v! pv) (fresh-v! (string->symbol "p")))))
-                    (bloop (cdr ps) (cdr as) (cons (list '%mov nv (car as)) acc))))))
+                    (bloop (cdr ps) (cdr as) (cons (list '%mov (%mir-vreg-with-sym (car ps) nv) (car as)) acc))))))
            ;; Collect all vregs defined inside callee body
            (body-vregs
             (let cl ((is mid) (acc '()))

@@ -16,8 +16,8 @@
     %xmm0 %xmm1 %xmm2 %xmm3 %xmm4 %xmm5 %xmm6 %xmm7
     %xmm8 %xmm9 %xmm10 %xmm11 %xmm12 %xmm13 %xmm14 %xmm15))
 
-(define *canonical-lir-machine-types*
-  '(i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 ptr raw-bits scheme-val))
+;;; Machine type vocabulary is defined canonically in src/lir/lir_semantics.scm
+;;; (*lir-machine-type-registry* / *canonical-lir-machine-types*) (Issue #1388).
 
 (define *managed-dialect-opcodes*
   '(%alloc
@@ -45,7 +45,7 @@
   (if (memq op *managed-dialect-opcodes*) #t #f))
 
 (define (lir-machine-type? ty)
-  (if (memq ty *canonical-lir-machine-types*) #t #f))
+  (lir-canonical-machine-type? ty))
 
 (define (lir-symbol-starts-with-percent? sym)
   (and (symbol? sym)
@@ -59,7 +59,8 @@
     ((and (pair? reg) (eq? (car reg) '%reg) (pair? (cdr reg))
           (memq (cadr reg) *canonical-lir-float-registers*)) #t)
     ((and (pair? reg) (eq? (car reg) '%reg) (pair? (cdr reg)) (pair? (cddr reg))
-          (memq (cadr reg) '(f32 f64))) #t)
+          (null? (cdddr reg))
+          (lir-mty-xmm-class? (cadr reg))) #t)
     ((and (pair? reg) (eq? (car reg) '%freg) (pair? (cdr reg))) #t)
     (else #f)))
 
@@ -75,11 +76,14 @@
     ((memq reg *canonical-lir-float-registers*) #t)
     ((and (pair? reg) (eq? (car reg) '%reg) (pair? (cdr reg)))
      (cond
-       ((and (pair? (cddr reg)) (lir-machine-type? (cadr reg))) #t)
+       ((pair? (cddr reg))
+        (and (null? (cdddr reg))
+             (lir-machine-type? (cadr reg))
+             (symbol? (caddr reg))))
        ((memq (cadr reg) *canonical-lir-registers*) #t)
        ((memq (cadr reg) *canonical-lir-float-registers*) #t)
        (else (symbol? (cadr reg)))))
-    ((and (pair? reg) (eq? (car reg) '%freg) (pair? (cdr reg)) (symbol? (cadr reg))) #t)
+    ((and (pair? reg) (eq? (car reg) '%freg) (pair? (cdr reg)) (null? (cddr reg)) (symbol? (cadr reg))) #t)
     (else #f)))
 
 (define (lir-valid-sib? sib)
@@ -1286,6 +1290,7 @@
 
 (define (lir-valid-block-param? p)
   (or (symbol? p)
+      (lir-valid-register? p)
       (and (pair? p)
            (eq? (car p) '%stack)
            (pair? (cdr p))
@@ -1299,8 +1304,10 @@
         (let ((p (car ps)))
           (cond
             ((not (lir-valid-block-param? p))
-             (lir-report-error "%block parameter must be a symbol or (%stack <offset>)" p))
-            ((memq p '(%sp %rsp rsp sp))
+             (lir-report-error "%block parameter must be a symbol, (%reg <mty> <sym>), or (%stack <offset>)" p))
+            ((or (memq p '(%sp %rsp rsp sp))
+                 (and (pair? p) (eq? (car p) '%reg) (pair? (cdr p))
+                      (memq (if (pair? (cddr p)) (caddr p) (cadr p)) '(%sp %rsp rsp sp))))
              (lir-report-error "%block parameter cannot be stack pointer %sp/%rsp" p))
             ((let dup? ((ss seen))
                (and (pair? ss) (or (equal? p (car ss)) (dup? (cdr ss)))))
@@ -1928,6 +1935,16 @@
                #t)
            #t)))
 
+(define (validate-mir-ssa-strict prog)
+  (and (validate-mir-ssa prog)
+       (if (assq 'L_mir_ssa_strict (nanopass-get-languages))
+           (if (not (nanopass-ast-valid? 'L_mir_ssa_strict prog))
+               (begin
+                 (lir-report-error "Program violates L_mir_ssa_strict strict-typed SSA schema" prog)
+                 #f)
+               #t)
+           #t)))
+
 (define (verify-mir-ssa prog)
   (if (not (verifier-enabled?))
       #t
@@ -1980,11 +1997,7 @@
           (else #f)))))
 
 (define (%lir-frame-type-width ty)
-  (cond
-    ((memq ty '(i8 u8 bool)) 1)
-    ((memq ty '(i16 u16)) 2)
-    ((memq ty '(i32 u32 f32)) 4)
-    (else 8)))
+  (or (lir-mty-byte-size ty) 8))
 
 (define (%lir-frame-sp-load-range inst)
   (if (not (pair? inst))

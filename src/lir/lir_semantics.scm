@@ -132,6 +132,93 @@
                 (if (= (* q d) s) q (- q 1))))))))
 
 ;;; -----------------------------------------------------------------------
+;;; 1b. Canonical Machine Type SSOT Registry (Issue #1388)
+;;; -----------------------------------------------------------------------
+;;; Entry layout:
+;;;   (name bit-width byte-size align reg-class signed? float? gc-traced?)
+;;; reg-class in {gpr, fpr, v128, mem-f80}.
+
+(define *lir-machine-type-registry*
+  '((bool       1   1  1  gpr     #f #f #f)
+    (i8         8   1  1  gpr     #t #f #f)
+    (i16        16  2  2  gpr     #t #f #f)
+    (i32        32  4  4  gpr     #t #f #f)
+    (i64        64  8  8  gpr     #t #f #f)
+    (u8         8   1  1  gpr     #f #f #f)
+    (u16        16  2  2  gpr     #f #f #f)
+    (u32        32  4  4  gpr     #f #f #f)
+    (u64        64  8  8  gpr     #f #f #f)
+    (f32        32  4  4  fpr     #t #t #f)
+    (f64        64  8  8  fpr     #t #t #f)
+    (f80        80  16 16 mem-f80 #t #t #f)
+    (v128       128 16 16 v128    #f #f #f)
+    (ptr        64  8  8  gpr     #f #f #f)
+    (raw-bits   64  8  8  gpr     #f #f #f)
+    (scheme-val 64  8  8  gpr     #f #f #t)))
+
+(define *canonical-lir-machine-types*
+  (map (lambda (entry) (car entry)) *lir-machine-type-registry*))
+
+(define (lookup-lir-machine-type mty)
+  (if (symbol? mty)
+      (assq mty *lir-machine-type-registry*)
+      #f))
+
+(define (lir-canonical-machine-type? mty)
+  (if (lookup-lir-machine-type mty) #t #f))
+
+(define (lir-mty-bit-width mty)
+  (let ((e (lookup-lir-machine-type mty)))
+    (if e (list-ref e 1) #f)))
+
+(define (lir-mty-byte-size mty)
+  (let ((e (lookup-lir-machine-type mty)))
+    (if e (list-ref e 2) #f)))
+
+(define (lir-mty-align mty)
+  (let ((e (lookup-lir-machine-type mty)))
+    (if e (list-ref e 3) #f)))
+
+(define (lir-mty-reg-class mty)
+  (let ((e (lookup-lir-machine-type mty)))
+    (if e (list-ref e 4) #f)))
+
+(define (lir-mty-signed? mty)
+  (let ((e (lookup-lir-machine-type mty)))
+    (if e (list-ref e 5) #f)))
+
+(define (lir-mty-float? mty)
+  (let ((e (lookup-lir-machine-type mty)))
+    (if e (list-ref e 6) #f)))
+
+(define (lir-mty-gc-traced? mty)
+  (let ((e (lookup-lir-machine-type mty)))
+    (if e (list-ref e 7) #f)))
+
+(define (lir-mty-gpr? mty)
+  (eq? (lir-mty-reg-class mty) 'gpr))
+
+(define (lir-mty-fpr? mty)
+  (eq? (lir-mty-reg-class mty) 'fpr))
+
+(define (lir-mty-v128? mty)
+  (eq? (lir-mty-reg-class mty) 'v128))
+
+(define (lir-mty-f80? mty)
+  (eq? (lir-mty-reg-class mty) 'mem-f80))
+
+(define (lir-mty-xmm-class? mty)
+  (let ((cls (lir-mty-reg-class mty)))
+    (or (eq? cls 'fpr) (eq? cls 'v128))))
+
+(define (lir-mty-braun-vreg-kind mty)
+  (let ((cls (lir-mty-reg-class mty)))
+    (cond
+      ((eq? cls 'v128) 'v128)
+      ((eq? cls 'fpr) 'fpr)
+      (else 'gpr))))
+
+;;; -----------------------------------------------------------------------
 ;;; 2. Two-Layer Undefined Behavior Value Model (%poison & %ub)
 ;;; -----------------------------------------------------------------------
 

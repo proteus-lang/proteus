@@ -524,9 +524,7 @@
     (else #f)))
 
 (define (%eg-format-vreg-opnd vreg-sym template-opnd)
-  (if (and (pair? template-opnd) (eq? (car template-opnd) '%reg))
-      (list '%reg vreg-sym)
-      vreg-sym))
+  (%mir-vreg-with-sym template-opnd vreg-sym))
 
 (define (%eg-best-leaf-opnd eg best-nodes cid orig-opnd template-opnd)
   (let* ((r (%eg-find eg cid))

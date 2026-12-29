@@ -10,13 +10,13 @@ ID: 1393
 ## 1. 概要 / Summary
 Axiom 検証層（[typed_lir.scm](../../src/axiom/typed_lir.scm) の `define-lir-contract` および [symexec.scm](../../src/axiom/equiv/symexec.scm) / [bv_solver.scm](../../src/axiom/equiv/bv_solver.scm)）は、Untyped な `L_lir_core` / `L_lir_mach` に対して外付けで `:reg-types` や `:borrow` 契約を重ねて検証する設計となっている。しかし現状は `:reg-types` を手動記述する必要があり、さらに記号実行・ビットブラスト SAT 側が機械型幅（8/16/32-bit vs 64-bit）を `L_mir_ssa` から自動取得できていないため、32-bit 以下の演算でも不要に 64-bit 幅の SAT 変数を展開している。
 
-本 Issue では、[Issue #1388](./1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md) / [Issue #1389](./1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md) の Typed `L_mir_ssa` から `define-lir-contract` の `:reg-types` を自動合成し、ユーザー・AI が記述する契約を所有権・境界・停止性（`:borrow ro/rw`, `:decreases`）に集中させるとともに、`symexec.scm` / `bv_solver.scm` へ正確なビット幅と符号性を自動供給して形式検証を高速化する。
+本 Issue では、[Issue #1388](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md) / [Issue #1389](./1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md) の Typed `L_mir_ssa` から `define-lir-contract` の `:reg-types` を自動合成し、ユーザー・AI が記述する契約を所有権・境界・停止性（`:borrow ro/rw`, `:decreases`）に集中させるとともに、`symexec.scm` / `bv_solver.scm` へ正確なビット幅と符号性を自動供給して形式検証を高速化する。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
 - 前提 Issue:
-  - [Issue #1388 (機械型語彙 SSOT 統一 ＆ `L_mir_ssa` Strict Typed スキーマ化)](./1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)
+  - [Issue #1388 (機械型語彙 SSOT 統一 ＆ `L_mir_ssa` Strict Typed スキーマ化)](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)
   - [Issue #1389 (`verify-mir-ssa` 厳格型検査 ＆ ミューテーション DAST 連動)](./1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md)
 - 関連資料 ＆ 連携 Issue:
   - [DSN-33-46 Axiom 形式検証 ＆ 等価性証明アーキテクチャ設計書](../designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)

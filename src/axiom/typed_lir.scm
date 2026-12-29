@@ -18,7 +18,7 @@
 (define *axiom-lir-contracts* (cons '() '()))
 
 (define *tl-valid-reg-types*
-  '(i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 ptr raw-bits))
+  *canonical-lir-machine-types*)
 
 (define *tl-param-regs*
   '(%rdi %rsi %rdx %rcx %r8 %r9 %arg0 %arg1 %arg2 %arg3 %arg4 %arg5 x0 x1 x2 x3 x4 x5))
@@ -177,11 +177,7 @@
               (loop (cdr xs) (cons (cons reg mode) seen)))))))
 
 (define (%tl-mty-bytes mty)
-  (cond
-    ((memq mty '(i8 u8)) 1)
-    ((memq mty '(i16 u16)) 2)
-    ((memq mty '(i32 u32 f32)) 4)
-    (else 8)))
+  (or (lir-mty-byte-size mty) 8))
 
 (define (%tl-inst-mem-access inst)
   (if (not (pair? inst))

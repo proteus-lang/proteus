@@ -460,11 +460,24 @@
        (%store-values-buf si cnt))))
 
 ;;; -----------------------------------------------------------------------
-;;; 2b. L_mir_ssa: Virtual-Register Braun SSA Middle-End IR (Issue #966)
+;;; 2b. L_mir_ssa & L_mir_ssa_strict: Virtual-Register Braun SSA Middle-End IR (Issue #966, #1388)
 ;;; -----------------------------------------------------------------------
+;;; Canonical SSA virtual registers use (%reg mty x) with mty from
+;;; *canonical-lir-machine-types* (lir_semantics.scm SSOT).
+;;; Untyped (%reg x), legacy (%freg x), and bare-symbol BlockParam x are
+;;; deprecated in L_mir_ssa and formally prohibited in L_mir_ssa_strict (#1388/#1389).
 (define-language L_mir_ssa
   (extends L_lir_core)
   (entry Program))
+
+(define-language L_mir_ssa_strict
+  (extends L_mir_ssa)
+  (entry Program)
+  (Register (reg)
+    (- (%reg x)
+       (%freg x)))
+  (BlockParam (bp)
+    (- x)))
 
 ;;; -----------------------------------------------------------------------
 ;;; 2c. L_lir_mach: Physical-Register Machine LIR (Issue #966)

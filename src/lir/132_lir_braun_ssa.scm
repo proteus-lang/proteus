@@ -86,7 +86,7 @@
          (let ((mty (cadr x))
                (sym (caddr x)))
            (if (symbol? sym)
-               (cons sym (if (memq mty '(f32 f64)) 'fpr 'gpr))
+               (cons sym (lir-mty-braun-vreg-kind mty))
                #f))
          (if (symbol? (cadr x))
              (cons (cadr x) 'gpr)
@@ -118,10 +118,7 @@
                     ((eq? kind 'v128) (set-cdr! hit 'v128))
                     ((and (eq? kind 'fpr) (eq? (cdr hit) 'gpr)) (set-cdr! hit 'fpr)))
                   (set-car! vregs-box (cons (cons sym kind) (car vregs-box))))))))
-    (define mark-v128-opnd!
-      (lambda (x)
-        (let ((vk (%mir-vreg-kind-and-sym x)))
-          (if vk (add-vreg! (car vk) 'v128)))))
+    ;; vreg register class ('gpr/'fpr/'v128) is driven directly by SSOT mty (#1388).
     (let walk-insts ((is insts))
       (if (not (null? is))
           (let ((inst (car is)))
@@ -129,23 +126,6 @@
                 (let ((op (car inst)))
                   (if (memq op '(%direct-call %c-call %call-foreign %call-indirect %call-closure %syscall %dispatch-consumer))
                       (set-car! calls-box #t))
-                  (cond
-                    ((and (eq? op '%vload-128) (>= (length inst) 4))
-                     (mark-v128-opnd! (cadr inst)))
-                    ((and (eq? op '%vstore-128) (>= (length inst) 4))
-                     (mark-v128-opnd! (cadddr inst)))
-                    ((and (memq op '(%vmov-128 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
-                                     %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
-                                     %vxor-128 %vand-128 %vor-128))
-                          (>= (length inst) 3))
-                     (mark-v128-opnd! (cadr inst))
-                     (mark-v128-opnd! (caddr inst)))
-                    ((and (eq? op '%vpack-f64x2) (>= (length inst) 4))
-                     (mark-v128-opnd! (cadr inst)))
-                    ((and (eq? op '%vextract-f64x2) (>= (length inst) 4))
-                     (mark-v128-opnd! (caddr inst)))
-                    ((and (memq op '(%vsplat-i32x4 %vsplat-i64x2)) (>= (length inst) 3))
-                     (mark-v128-opnd! (cadr inst))))
                   (if (and (eq? op '%block) (pair? (cdr inst)) (pair? (cddr inst)) (list? (caddr inst)))
                       (let ((lbl (cadr inst))
                             (ps (caddr inst))
@@ -372,15 +352,17 @@
                              (if (not is-spilled-vreg?)
                                  (build (cdr xs) (+ idx 1) gpool fpool (cons cur acc))
                                  (let* ((off (cadr cur))
-                                        (is-v128? (memq op '(%vload-128 %vstore-128 %vmov-128
-                                                             %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
-                                                             %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
-                                                             %vxor-128 %vand-128 %vor-128 %vpack-f64x2 %vextract-f64x2
-                                                             %vsplat-i32x4 %vsplat-i64x2)))
+                                        (is-v128? (or (and (pair? orig-o) (eq? (car orig-o) '%reg)
+                                                           (pair? (cddr orig-o)) (lir-mty-v128? (cadr orig-o)))
+                                                      (memq op '(%vload-128 %vstore-128 %vmov-128
+                                                                 %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+                                                                 %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+                                                                 %vxor-128 %vand-128 %vor-128 %vpack-f64x2 %vextract-f64x2
+                                                                 %vsplat-i32x4 %vsplat-i64x2))))
                                         (is-fpr? (or is-v128?
                                                      (and (pair? orig-o) (eq? (car orig-o) '%freg))
                                                      (and (pair? orig-o) (eq? (car orig-o) '%reg)
-                                                          (pair? (cddr orig-o)) (memq (cadr orig-o) '(f32 f64)))))
+                                                          (pair? (cddr orig-o)) (lir-mty-xmm-class? (cadr orig-o)))))
                                         (existing (assv off (car slot-scratch-box)))
                                         (scratch (if existing
                                                      (cdr existing)

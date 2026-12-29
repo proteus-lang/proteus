@@ -1081,7 +1081,7 @@
                                                            (alloc-vreg!
                                                             (lambda ()
                                                               (if ssa-mode?
-                                                                  (list '%freg (unique-label-sym "slp_v_"))
+                                                                  (list '%reg 'v128 (unique-label-sym "slp_v_"))
                                                                   (if (pair? (car pool-box))
                                                                       (let ((r (caar pool-box)))
                                                                         (set-car! pool-box (cdar pool-box))

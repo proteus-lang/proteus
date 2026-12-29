@@ -351,5 +351,54 @@
                 'forged-proof-seal
                 (cadr res-forged)))
 
+;;; -----------------------------------------------------------------------
+;;; Group 8: Canonical Machine Type SSOT Registry (#1388)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 8: Canonical Machine Type SSOT Registry (#1388) ---\n")
+
+(assert-equal "8.1 SSOT contains all 16 canonical machine types"
+              16 (length *canonical-lir-machine-types*))
+(for-each
+ (lambda (mty)
+   (assert-true (string-append "8.2 canonical mty registered: " (symbol->string mty))
+                (and (lir-canonical-machine-type? mty)
+                     (lir-machine-type? mty)
+                     (if (memq mty *tl-valid-reg-types*) #t #f))))
+ '(bool i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 f80 v128 ptr raw-bits scheme-val))
+
+(assert-false "8.3 invalid machine type fails closed"
+              (or (lir-canonical-machine-type? 'bogus-mty)
+                  (lir-mty-bit-width 'bogus-mty)
+                  (lir-mty-reg-class 'bogus-mty)))
+(assert-equal "8.4 v128 SSOT metadata"
+              '(128 16 16 v128 #f #f #f v128)
+              (list (lir-mty-bit-width 'v128)
+                    (lir-mty-byte-size 'v128)
+                    (lir-mty-align 'v128)
+                    (lir-mty-reg-class 'v128)
+                    (lir-mty-signed? 'v128)
+                    (lir-mty-float? 'v128)
+                    (lir-mty-gc-traced? 'v128)
+                    (lir-mty-braun-vreg-kind 'v128)))
+(assert-equal "8.5 f80 SSOT metadata"
+              '(80 16 16 mem-f80 #t #t #f gpr)
+              (list (lir-mty-bit-width 'f80)
+                    (lir-mty-byte-size 'f80)
+                    (lir-mty-align 'f80)
+                    (lir-mty-reg-class 'f80)
+                    (lir-mty-signed? 'f80)
+                    (lir-mty-float? 'f80)
+                    (lir-mty-gc-traced? 'f80)
+                    (lir-mty-braun-vreg-kind 'f80)))
+(assert-equal "8.6 scheme-val GC traced metadata"
+              '(64 8 8 gpr #f #f #t)
+              (list (lir-mty-bit-width 'scheme-val)
+                    (lir-mty-byte-size 'scheme-val)
+                    (lir-mty-align 'scheme-val)
+                    (lir-mty-reg-class 'scheme-val)
+                    (lir-mty-signed? 'scheme-val)
+                    (lir-mty-float? 'scheme-val)
+                    (lir-mty-gc-traced? 'scheme-val)))
+
 (test-end)
 (assert-report)

@@ -717,6 +717,41 @@
                   (not (validate-core-lir lowered-abstract-to-x86))))
 
 ;;; -----------------------------------------------------------------------
+;;; Group 8: L_mir_ssa_strict Strict Typed Virtual Reg & BlockParam Schema (#1388)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 8: Strict Typed L_mir_ssa_strict Schema (#1388) ---\n")
+
+(define mir-ssa-strict-ok-prog
+  (make-dialect-test-prog
+   '()
+   '((%jump .L_s_entry (10))
+     (%block .L_s_entry ((%reg i64 x))
+       (%mov (%reg i64 y) (%reg i64 x))
+       (%add (%reg i64 y) 32)
+       (%vsplat-i32x4 (%reg v128 vec0) (%reg i64 y))
+       (%vextract-f64x2 (%reg f64 f_lo) (%reg v128 vec0) 0)
+       (%mov %ret (%reg i64 y))
+       (%return %ret)))))
+
+(assert-true "8.1 L_mir_ssa_strict is registered extending L_mir_ssa"
+             (and (nanopass-language? (nanopass-lookup-language 'L_mir_ssa_strict))
+                  (equal? '(L_lir_core L_mir_ssa L_mir_ssa_strict)
+                          (language-parent-chain 'L_mir_ssa_strict))))
+
+(assert-true "8.2 strict typed (%reg mty x) + (%reg v128 ...) + typed %block param passes L_mir_ssa_strict?"
+             (and (L_mir_ssa_strict? mir-ssa-strict-ok-prog)
+                  (validate-mir-ssa-strict mir-ssa-strict-ok-prog)))
+
+(assert-false "8.3 L_mir_ssa_strict? rejects untyped (%reg v1)"
+              (L_mir_ssa_strict? mir-ssa-vreg-prog))
+
+(assert-false "8.4 L_mir_ssa_strict? rejects legacy (%freg f1)"
+              (L_mir_ssa_strict? mir-ssa-freg-prog))
+
+(assert-false "8.5 L_mir_ssa_strict? rejects bare-symbol %block param (x y)"
+              (L_mir_ssa_strict? mir-ssa-block-param-prog))
+
+;;; -----------------------------------------------------------------------
 ;;; Test Suite Result Summary
 ;;; -----------------------------------------------------------------------
 (display "\n-------------------------------------------------------\n")

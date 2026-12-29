@@ -65,6 +65,37 @@
          x))
     (else #f)))
 
+(define (%mir-vreg-mty x)
+  (cond
+    ((and (pair? x) (eq? (car x) '%reg) (pair? (cdr x)) (pair? (cddr x))
+          (lir-canonical-machine-type? (cadr x)))
+     (cadr x))
+    ((and (pair? x) (eq? (car x) '%freg) (pair? (cdr x)))
+     'f64)
+    (else #f)))
+
+(define (%mir-make-vreg mty sym)
+  (if (and mty (lir-canonical-machine-type? mty))
+      (list '%reg mty sym)
+      (list '%reg sym)))
+
+(define (%mir-vreg-with-sym template sym)
+  (cond
+    ((and (pair? template) (eq? (car template) '%reg) (pair? (cdr template)))
+     (if (and (pair? (cddr template)) (lir-canonical-machine-type? (cadr template)))
+         (list '%reg (cadr template) sym)
+         (list '%reg sym)))
+    ((and (pair? template) (eq? (car template) '%freg) (pair? (cdr template)))
+     (list '%reg 'f64 sym))
+    ((symbol? template) sym)
+    (else (list '%reg sym))))
+
+(define (%mir-vreg-as-opnd p)
+  (cond
+    ((and (pair? p) (memq (car p) '(%reg %freg))) p)
+    ((symbol? p) (list '%reg p))
+    (else p)))
+
 (define (%mir-phys-reg-opnd? x)
   (cond
     ((pair? x)

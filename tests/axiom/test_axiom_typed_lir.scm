@@ -167,6 +167,13 @@
 (assert-true "4.7a AXIOM-MEETS-001 registered" (and (lookup-sast-rule 'AXIOM-MEETS-001) #t))
 (assert-true "4.7b AXIOM-MEETS-002 registered" (and (lookup-sast-rule 'AXIOM-MEETS-002) #t))
 (assert-true "4.7c AXIOM-MEETS-003 registered" (and (lookup-sast-rule 'AXIOM-MEETS-003) #t))
+(assert-equal "4.8a *tl-valid-reg-types* shares exact SSOT list with *canonical-lir-machine-types*"
+              *canonical-lir-machine-types*
+              *tl-valid-reg-types*)
+(assert-true "4.8b define-lir-contract accepts v128, f80, scheme-val, and bool via SSOT (#1388)"
+             (axiom-valid-lir-contract?
+              '(define-lir-contract ssot_ext_fn
+                 (:reg-types ((%arg0 v128) (%arg1 f80) (%arg2 scheme-val) (%arg3 bool))))))
 
 (axiom-meets-hooks-clear!)
 (axiom-reset-lir-contracts!)

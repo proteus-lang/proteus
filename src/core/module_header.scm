@@ -125,11 +125,15 @@
   L_lir_core
   L_lir_managed
   L_mir_ssa
+  L_mir_ssa_strict
   L_lir_mach
   __lang_L_mir_ssa
+  __lang_L_mir_ssa_strict
   __lang_L_lir_mach
   parse-L_mir_ssa
   unparse-L_mir_ssa
+  parse-L_mir_ssa_strict
+  unparse-L_mir_ssa_strict
   parse-L_lir_mach
   unparse-L_lir_mach
   L_asm_x86
@@ -145,6 +149,7 @@
   L_lir_core?
   L_lir_managed?
   L_mir_ssa?
+  L_mir_ssa_strict?
   L_lir_mach?
   *abstract-lir-registers*
   *abstract-lir-float-registers*
@@ -462,6 +467,7 @@
   lir-check-no-virtual-regs
   lir-verify-mach-purity
   validate-mir-ssa
+  validate-mir-ssa-strict
   verify-mir-ssa
   validate-mach-lir
   verify-mach-lir
@@ -854,6 +860,23 @@
   lir-sem-shl64
   lir-sem-shr64
   lir-sem-sar64
+  *lir-machine-type-registry*
+  *canonical-lir-machine-types*
+  lookup-lir-machine-type
+  lir-canonical-machine-type?
+  lir-mty-bit-width
+  lir-mty-byte-size
+  lir-mty-align
+  lir-mty-reg-class
+  lir-mty-signed?
+  lir-mty-float?
+  lir-mty-gc-traced?
+  lir-mty-gpr?
+  lir-mty-fpr?
+  lir-mty-v128?
+  lir-mty-f80?
+  lir-mty-xmm-class?
+  lir-mty-braun-vreg-kind
   lir-poison-val
   lir-poison?
   lir-poison-reason

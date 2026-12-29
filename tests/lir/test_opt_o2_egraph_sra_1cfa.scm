@@ -394,4 +394,60 @@
     (assert-true "6.1 132c0_mir_egraph.scm passes Self-SAST file audit" ok?)
     (assert-equal "6.2 132c0_mir_egraph.scm has 0 Self-SAST violations/advisories" 0 vcount)))
 
+;;; -----------------------------------------------------------------------
+;;; Group 7: Strict Typed (%reg mty x) Preservation across 132c0/132c8 (#1388)
+;;; -----------------------------------------------------------------------
+(print-group "=== Group 7: Typed (%reg mty x) Preservation in 132c0/132c8 (#1388) ===")
+
+(let* ((prog-eg '(%lir-program
+                  (strings ())
+                  (stackmaps ())
+                  (%lir-functions
+                    (%lir-function eg_typed_add0 (params (p_x)) (frame-size 16)
+                      (body
+                        (%block L0 ((%reg i64 x))
+                          (%mov (%reg i64 t1) (%reg i64 x))
+                          (%add (%reg i64 t1) 0)
+                          (%return (%reg i64 t1))))))
+                  (%lir-main (frame-size 0) (body (%return 0)))))
+       (opt-eg (mir-ssa-egraph-optimize prog-eg))
+       (fn-eg (cadr (assq '%lir-functions (cdr opt-eg))))
+       (insts-eg (cdddr (car (cdr (assq 'body (cddr fn-eg)))))))
+  (assert-equal "7.1 132c0 preserves (%reg i64 x) mty on algebraic rewrite"
+                '(%mov (%reg i64 t1) (%reg i64 x))
+                (car insts-eg))
+  (assert-true "7.2 132c0 typed output passes L_mir_ssa_strict?"
+               (and (L_mir_ssa_strict? opt-eg)
+                    (validate-mir-ssa-strict opt-eg))))
+
+(reset-mir-inline-stats!)
+(let* ((prog-inl '(%lir-program
+                   (%lir-functions
+                     (%lir-function inc_typed (params ((%reg i64 p)))
+                       (body
+                         (%block L0 ()
+                           (%mov (%reg i64 r) (%reg i64 p))
+                           (%add (%reg i64 r) 1)
+                           (%return (%reg i64 r)))))
+                     (%lir-function caller_typed (params ((%reg i64 a)))
+                       (body
+                         (%block L0 ()
+                           (%mov (%reg i64 res) (%direct-call inc_typed (%reg i64 a)))
+                           (%return (%reg i64 res))))))))
+       (opt-inl (mir-ssa-inline-optimize prog-inl))
+       (st-inl (mir-inline-stats))
+       (caller-out (list-ref (cdr (assq '%lir-functions (cdr opt-inl))) 1))
+       (cbody (cdr (assq 'body (cddr caller-out)))))
+  (assert-equal "7.3a 132c8 inlines typed callee" 1 (cdr (assq 'sites-inlined st-inl)))
+  (assert-true "7.3b 132c8 pure-leaf inliner preserves (%reg i64 ...) without untyped (%reg sym) or bare vreg decay"
+               (let chk ((node cbody))
+                 (cond
+                   ((not (pair? node)) #t)
+                   ((eq? (car node) '%reg)
+                    (and (= (length node) 3) (eq? (cadr node) 'i64) (symbol? (caddr node))))
+                   ((and (eq? (car node) '%mov) (= (length node) 3))
+                    (and (pair? (cadr node)) (eq? (car (cadr node)) '%reg)
+                         (chk (cadr node)) (chk (caddr node))))
+                   (else (and (chk (car node)) (chk (cdr node))))))))
+
 (test-end "Optimization Phase O2: e-graph, C99 SRA, MIR Inline & 1-CFA (#1298)")

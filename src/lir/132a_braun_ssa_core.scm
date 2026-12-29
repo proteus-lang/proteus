@@ -23,18 +23,34 @@
         (cons 'current-block #f)))
 
 ;;; -----------------------------------------------------------------------
-;;; Representation Type Lattice (Issue #618: bot <= raw-i64 <= top)
+;;; Representation Type Lattice (Issue #618 & #1388 SSOT Integration)
 ;;; -----------------------------------------------------------------------
 (define (braun-rep-bot) 'bot)
 (define (braun-rep-raw-i64) 'raw-i64)
 (define (braun-rep-tagged-fixnum) 'tagged-fixnum)
 (define (braun-rep-top) 'top)
 
+(define (braun-rep-mty? r)
+  (or (lir-canonical-machine-type? r)
+      (eq? r 'raw-i64)
+      (eq? r 'tagged-fixnum)))
+
+(define (braun-rep->mty r)
+  (cond
+    ((lir-canonical-machine-type? r) r)
+    ((eq? r 'raw-i64) 'i64)
+    ((eq? r 'tagged-fixnum) 'scheme-val)
+    (else #f)))
+
 (define (braun-rep-lub r1 r2)
   (cond
     ((eq? r1 'bot) r2)
     ((eq? r2 'bot) r1)
     ((eq? r1 r2) r1)
+    ((and (eq? r1 'raw-i64) (eq? r2 'i64)) 'i64)
+    ((and (eq? r1 'i64) (eq? r2 'raw-i64)) 'i64)
+    ((and (eq? r1 'tagged-fixnum) (eq? r2 'scheme-val)) 'scheme-val)
+    ((and (eq? r1 'scheme-val) (eq? r2 'tagged-fixnum)) 'scheme-val)
     (else 'top)))
 
 (define (braun-set-rep-type! cfg val rep)
@@ -47,7 +63,12 @@
 (define (braun-get-rep-type cfg val)
   (let* ((reps (braun-cfg-ref cfg 'rep-types))
          (entry (assoc val reps)))
-    (if entry (cdr entry) 'bot)))
+    (if entry
+        (cdr entry)
+        (if (and (pair? val) (eq? (car val) '%reg) (pair? (cdr val)) (pair? (cddr val))
+                 (lir-canonical-machine-type? (cadr val)))
+            (cadr val)
+            'bot))))
 
 (define (braun-infer-block-params-rep! cfg)
   (let ((order (braun-cfg-ref cfg 'order)))
@@ -74,9 +95,12 @@
   (let* ((reps (braun-cfg-ref cfg 'rep-types)))
     (let loop ((rs reps) (acc '()))
       (if (null? rs) (reverse acc)
-          (if (eq? (cdar rs) 'raw-i64)
-              (loop (cdr rs) (cons (caar rs) acc))
-              (loop (cdr rs) acc))))))
+          (let ((r (cdar rs)))
+            (if (or (eq? r 'raw-i64)
+                    (and (lir-canonical-machine-type? r)
+                         (not (lir-mty-gc-traced? r))))
+                (loop (cdr rs) (cons (caar rs) acc))
+                (loop (cdr rs) acc)))))))
 
 (define (braun-cfg-ref cfg key)
   (let ((entry (assq key cfg)))

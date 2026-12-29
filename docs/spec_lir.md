@@ -76,15 +76,17 @@ LIR は、高水準 Scheme の意味論（ラムダ式、レキシカルスコ�
                     | "%tmp0" | "%tmp1" | "%tmp2" | "%tmp3"
                     | "%hp" | "%hlim" | "%env" | "%fp" | "%sp" | "%ret8"
                     | "%f0" .. "%f15"
-                    | "(%reg" [<mty>] <symbol> ")"
-                    | "(%freg" <symbol> ")"
+                    | "(%reg" <mty> <symbol> ")"
+                    | "(%reg" <symbol> ")"    (* 非推奨: Strict L_mir_ssa では禁止 #1388 *)
+                    | "(%freg" <symbol> ")"   (* 非推奨: (%reg f64|v128 <symbol>) へ移行 #1388 *)
 (* L_lir_mach: x86-64 バックエンド直前の物理レジスタ拡張 *)
 <mach-x86-reg>    ::= "%rax" | "%rbx" | "%rcx" | "%rdx" | "%rsi" | "%rdi"
                     | "%rbp" | "%rsp" | "%r8"  | "%r9"  | "%r10" | "%r11"
                     | "%r12" | "%r13" | "%r14" | "%r15" | "%al"
                     | "%xmm0" .. "%xmm15"
 <register>        ::= <core-register> | <mach-x86-reg> (* mach 方言以降のみ *)
-<mty>             ::= "bool" | "i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64" | "f32" | "f64" | "ptr"
+<mty>             ::= "bool" | "i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64"
+                    | "f32" | "f64" | "f80" | "v128" | "ptr" | "raw-bits" | "scheme-val"
 <stack-slot>      ::= "(%stack" <integer> ")"
 <mem-ref>         ::= "(%mem" <register> <offset> ")"
 <offset>          ::= <integer> | <register>
