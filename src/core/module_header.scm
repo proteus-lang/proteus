@@ -1657,6 +1657,22 @@
   binding-id-set-empty
   car*
   diagnostic-register-source-string!
+  diagnostic-register-source-string-force!
+  diagnostic-release-source-cache!
+  intern-source-path
+  reset-source-path-intern-cache!
+  reset-spec-budget!
+  set-spec-node-budget!
+  spec-budget-remaining
+  spec-budget-try-consume!
+  spec-budget-record-hit!
+  spec-budget-stats
+  spec-memo-ht-make
+  spec-memo-ht-ref
+  spec-memo-ht-set!
+  cu-spec-memo-ref
+  cu-spec-memo-set!
+  parse-ctx-release!
   display-stderr
   emit
   lir-finalize-frame-ir

@@ -3607,31 +3607,34 @@
 ;;; -----------------------------------------------------------------------
 
 (define-record-type <spec-memo-table>
-  (%make-spec-memo-table-raw table-box instances-box residual-fns-box depth-box counter-box)
+  (%make-spec-memo-table-raw table-box instances-box residual-fns-box depth-box counter-box buckets)
   spec-memo-table?
   (table-box        %spec-memo-table-box)
   (instances-box    %spec-memo-instances-box)
   (residual-fns-box %spec-memo-residual-fns-box)
   (depth-box        %spec-memo-depth-box)
-  (counter-box      %spec-memo-counter-box))
+  (counter-box      %spec-memo-counter-box)
+  (buckets          %spec-memo-buckets))
 
 (define (make-spec-memo-table)
   (%make-spec-memo-table-raw
-    (cons '() '())  ;; table: ((key . spec-name) ...)
-    (cons '() '())  ;; instances: ((fn . count) ...)
-    (cons '() '())  ;; residual-fns: (fn-def ...)
-    (cons 0 '())    ;; current depth
-    (cons 0 '())))  ;; unique symbol counter
+    (cons '() '())       ;; table: ((key . spec-name) ...)
+    (cons '() '())       ;; instances: ((fn . count) ...)
+    (cons '() '())       ;; residual-fns: (fn-def ...)
+    (cons 0 '())         ;; current depth
+    (cons 0 '())         ;; unique symbol counter
+    (spec-memo-ht-make)));; O(1) fixed-bucket index (Issue #1375)
 
 (define (spec-memo-table-entries memo)
   (car (%spec-memo-table-box memo)))
 
 (define (spec-memo-lookup memo key)
-  (let loop ((entries (car (%spec-memo-table-box memo))))
-    (cond
-      ((null? entries) #f)
-      ((equal? (caar entries) key) (cdar entries))
-      (else (loop (cdr entries))))))
+  (let ((hit (spec-memo-ht-ref (%spec-memo-buckets memo) key)))
+    (if hit
+        (begin
+          (spec-budget-record-hit!)
+          (cdr hit))
+        #f)))
 
 (define (spec-memo-instance-count memo fn-name)
   (let loop ((entries (car (%spec-memo-instances-box memo))))
@@ -3658,9 +3661,10 @@
          (spec-name (string->symbol
                       (string-append (symbol->string fn-name) "$spec" (number->string id)))))
     (set-car! ctr-box (+ id 1))
-    ;; Register in table
+    ;; Register in table + O(1) bucket index
     (let ((tbl-box (%spec-memo-table-box memo)))
       (set-car! tbl-box (cons (cons key spec-name) (car tbl-box))))
+    (spec-memo-ht-set! (%spec-memo-buckets memo) key spec-name)
     ;; Increment instance count
     (let* ((inst-box (%spec-memo-instances-box memo))
            (insts (car inst-box)))
@@ -3715,8 +3719,9 @@
     (let ((cached (spec-memo-lookup memo key)))
       (if cached
           (list 'cached cached (spec-extract-dynamic-payloads arg-svs))
-          ;; 2. Hard limits check (Instances & Depth)
-          (if (spec-memo-can-specialize? memo fn-name key depth)
+          ;; 2. Hard limits check (Instances, Depth & Unified TU Spec Budget)
+          (if (and (spec-memo-can-specialize? memo fn-name key depth)
+                   (spec-budget-try-consume! 16))
               ;; 3. Specialize: allocate name & emit residual function
               (let* ((spec-fn (spec-memo-register! memo fn-name key))
                      (prev-depth (spec-memo-current-depth memo)))

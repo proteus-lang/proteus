@@ -396,33 +396,81 @@
                             (check (+ j 1))
                             (loop (+ i 1)))))))))))
 
+(define (diagnostic-release-source-cache!)
+  (set-car! *diagnostic-source-cache* '()))
+
+(define (%diagnostic-disk-file? clean)
+  (and (string? clean)
+       (> (string-length clean) 0)
+       (not (char=? (string-ref clean 0) #\<))
+       (not (string=? clean "-"))
+       (not (string=? clean "none"))
+       (file-exists? clean)))
+
 (define (diagnostic-register-source-lines! file-path lines-vector)
   (if (and (string? file-path) (vector? lines-vector))
-      (let ((clean (sanitize-source-path file-path)))
-        (set-car! *diagnostic-source-cache*
-                  (cons (cons clean lines-vector)
-                        (car *diagnostic-source-cache*))))))
+      (let* ((clean (intern-source-path file-path))
+             (hit (assoc clean (car *diagnostic-source-cache*))))
+        (if hit
+            (set-cdr! hit lines-vector)
+            (set-car! *diagnostic-source-cache*
+                      (cons (cons clean lines-vector)
+                            (car *diagnostic-source-cache*)))))))
+
+(define (%diagnostic-split-and-register! clean source-string)
+  (let ((len (string-length source-string))
+        (max-lines *diagnostic-max-source-lines*))
+    (let loop ((i 0) (start 0) (acc '()) (count 0))
+      (cond
+        ((>= count max-lines)
+         (diagnostic-register-source-lines! clean (list->vector (reverse acc))))
+        ((>= i len)
+         (let* ((last-line (substring source-string start len))
+                (all-lines (reverse (cons last-line acc)))
+                (vec (list->vector all-lines)))
+           (diagnostic-register-source-lines! clean vec)))
+        ((char=? (string-ref source-string i) #\newline)
+         (let ((line (substring source-string start i)))
+           (loop (+ i 1) (+ i 1) (cons line acc) (+ count 1))))
+        (else
+         (loop (+ i 1) start acc count))))))
+
+(define (diagnostic-register-source-string-force! file-path source-string)
+  (if (and (string? file-path) (string? source-string))
+      (%diagnostic-split-and-register! (intern-source-path file-path) source-string)))
 
 (define (diagnostic-register-source-string! file-path source-string)
+  ;; Finding A (Issue #1375): real on-disk files are loaded lazily by diagnostic-load-file-lines.
+  ;; Only virtual / stdin / inline sources are cached eagerly (clamped & deduplicated).
   (if (and (string? file-path) (string? source-string))
-      (let ((len (string-length source-string)))
-        (let loop ((i 0) (start 0) (acc '()))
-          (cond
-            ((>= i len)
-             (let* ((last-line (substring source-string start len))
-                    (all-lines (reverse (cons last-line acc)))
-                    (vec (list->vector all-lines)))
-               (diagnostic-register-source-lines! file-path vec)))
-            ((char=? (string-ref source-string i) #\newline)
-             (let ((line (substring source-string start i)))
-               (loop (+ i 1) (+ i 1) (cons line acc))))
-            (else
-             (loop (+ i 1) start acc)))))))
+      (let ((clean (intern-source-path file-path)))
+        (if (%diagnostic-disk-file? clean)
+            #f
+            (%diagnostic-split-and-register! clean source-string)))))
+
+(define (%diagnostic-read-line p)
+  (let ((max-keep (+ *diagnostic-max-line-len* 1))
+        (cr (integer->char 13)))
+    (let ((first (read-char p)))
+      (cond
+        ((eof-object? first) first)
+        ((char=? first #\newline) "")
+        (else
+         (let loop ((ch first) (acc '()) (n 0))
+           (cond
+             ((or (eof-object? ch) (char=? ch #\newline))
+              (list->string (reverse acc)))
+             ((char=? ch cr)
+              (loop (read-char p) acc n))
+             ((< n max-keep)
+              (loop (read-char p) (cons ch acc) (+ n 1)))
+             (else
+              (loop (read-char p) acc n)))))))))
 
 (define (diagnostic-load-file-lines file-path)
   (if (not (string? file-path))
       #f
-      (let* ((clean (sanitize-source-path file-path))
+      (let* ((clean (intern-source-path file-path))
              (entry (assoc clean (car *diagnostic-source-cache*))))
         (if entry
             (cdr entry)
@@ -445,7 +493,7 @@
                                 (let ((vec (list->vector (reverse lines))))
                                   (diagnostic-register-source-lines! clean vec)
                                   vec))
-                              (let ((line (port-read-line p)))
+                              (let ((line (%diagnostic-read-line p)))
                                 (if (eof-object? line)
                                     (begin
                                       (close-input-port p)

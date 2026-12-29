@@ -1282,13 +1282,17 @@
                         (p (cadr match-slot))
                         (linfo (caddr match-slot))
                         (cache-key (list op idx (cfa-lam-id linfo)))
-                        (cached (assoc cache-key (car clone-cache))))
+                        (cached (spec-memo-ht-ref clone-cache cache-key)))
                    (if cached
-                       (cons (cdr cached) (cfa-remove-nth-elem args idx))
+                       (begin
+                         (spec-budget-record-hit!)
+                         (cons (cdr cached) (cfa-remove-nth-elem args idx)))
                        (let* ((fn-cnt-entry (assq op (car clones-per-fn)))
-                              (fn-cnt (if fn-cnt-entry (cdr fn-cnt-entry) 0)))
+                              (fn-cnt (if fn-cnt-entry (cdr fn-cnt-entry) 0))
+                              (clone-cost (or (cp0-expr-cost hbody *cfa-max-inline-body-cost*) 16)))
                          (if (and (< fn-cnt *cfa-max-clones-per-fn*)
-                                  (> (car total-budget-box) 0))
+                                  (> (car total-budget-box) 0)
+                                  (spec-budget-try-consume! clone-cost))
                              (let* ((clone-name (unique-symbol (string-append (symbol->string op) "__mono_")))
                                     (sbody (cfa-strip-leading-safepoint (cfa-lam-body linfo) hbody))
                                     (inlined-b (cfa-inline-param-calls hbody p (cfa-lam-params linfo) sbody))
@@ -1300,7 +1304,7 @@
                                (if fn-cnt-entry
                                    (set-cdr! fn-cnt-entry (+ fn-cnt 1))
                                    (set-car! clones-per-fn (cons (cons op 1) (car clones-per-fn))))
-                               (set-car! clone-cache (cons (cons cache-key clone-name) (car clone-cache)))
+                               (spec-memo-ht-set! clone-cache cache-key clone-name)
                                (set-car! top-defs-box (cons clone-def (car top-defs-box)))
                                (cons clone-name (cfa-remove-nth-elem args idx)))
                              (cons op args)))))
@@ -1314,7 +1318,7 @@
      (let* ((defs (cadr form))
             (main (caddr form))
             (total-budget-box (cons *cfa-max-total-clones* '()))
-            (clone-cache (cons '() '()))
+            (clone-cache (spec-memo-ht-make))
             (clones-per-fn (cons '() '()))
             (top-defs-box (cons '() '()))
             (all-def-names
@@ -1371,7 +1375,7 @@
            (let ((raw-prog (list '%program (append new-defs extra-defs) new-main)))
              (cfa-prune-dead-lambda-lets raw-prog)))))
     (else
-     (let ((clone-cache (cons '() '()))
+     (let ((clone-cache (spec-memo-ht-make))
            (clones-per-fn (cons '() '()))
            (total-budget-box (cons *cfa-max-clones-per-fn* '()))
            (top-defs-box (cons '() '())))

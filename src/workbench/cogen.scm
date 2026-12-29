@@ -219,6 +219,8 @@
                      (let ((new-idx (gfd-add-slot! gfd node 'any)))
                        (make-lir-slot-ref new-idx node)))))
               ((pair? node)
+               (if (not (spec-budget-try-consume! 1))
+                   (make-lir-call 'cogen-budget-fallback (list (make-lir-const (car node))))
                (let* ((tag (car node))
                       (handler (assoc tag rules)))
                  (if handler
@@ -363,7 +365,7 @@
                                 (cdr node))))
                       (if (memq 'depth-limit-exceeded compiled-args)
                           'depth-limit-exceeded
-                          (make-lir-call tag compiled-args))))))))
+                          (make-lir-call tag compiled-args)))))))))
           (else
            (make-lir-const node))))))))
 

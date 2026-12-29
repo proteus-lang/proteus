@@ -9,12 +9,33 @@
 ;;; Reads whole stdin text, scans top-level datum start lines, and wraps each
 ;;; datum as (%source-loc file line col datum).
 ;;; -----------------------------------------------------------------------
+(define *driver-max-stdin-bytes* 67108864) ; 64 MiB CWE-400 limit
+
 (define (read-all-chars-to-string)
-  (let loop ((acc '()))
-    (let ((c (read-char)))
-      (if (eof-object? c)
-          (list->string (reverse acc))
-          (loop (cons c acc))))))
+  (let ((port (current-input-port)))
+    (let loop ((chunks '()) (total 0))
+      (let ((chunk (read-string 65536 port)))
+        (if (or (eof-object? chunk) (= (string-length chunk) 0))
+            (cond
+              ((null? chunks) "")
+              ((null? (cdr chunks)) (car chunks))
+              (else
+               (let ((out (make-string total)))
+                 (let copy-chunks ((cs (reverse chunks)) (off 0))
+                   (if (null? cs)
+                       out
+                       (let* ((s (car cs))
+                              (slen (string-length s)))
+                         (let copy-chars ((i 0))
+                           (if (< i slen)
+                               (begin
+                                 (string-set! out (+ off i) (string-ref s i))
+                                 (copy-chars (+ i 1)))))
+                         (copy-chunks (cdr cs) (+ off slen))))))))
+            (let ((next-total (+ total (string-length chunk))))
+              (if (> next-total *driver-max-stdin-bytes*)
+                  (error "Input exceeds 64 MiB limit (CWE-400)")
+                  (loop (cons chunk chunks) next-total))))))))
 
 ;; Returns list of (line . col) for the start of each top-level datum.
 (define (scan-toplevel-datum-starts text)
@@ -62,10 +83,12 @@
 (define *form-loc-table* (cons '() '()))
 
 (define (rewrap-forms-with-locs forms)
-  (map (lambda (f)
-         (let ((e (if (pair? f) (assq f (car *form-loc-table*)) #f)))
-           (if e (cdr e) f)))
-       forms))
+  (let ((res (map (lambda (f)
+                    (let ((e (if (pair? f) (assq f (car *form-loc-table*)) #f)))
+                      (if e (cdr e) f)))
+                  forms)))
+    (set-car! *form-loc-table* '())
+    res))
 
 (define (read-all-forms)
   (let loop ((acc '()))

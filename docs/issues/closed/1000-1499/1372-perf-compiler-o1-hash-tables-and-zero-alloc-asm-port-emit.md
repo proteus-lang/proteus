@@ -58,7 +58,7 @@ ID: 1372
   - [160b_c_isel.scm](../../../../src/backends/c/160b_c_isel.scm)
   - [c_driver_module_header.scm](../../../../src/core/c_driver_module_header.scm)
 - 連携 Issue:
-  - [Issue #1375 (コンパイル時 Peak RSS 削減 ＆ 特殊化共通予算)](../../1375-mem-compile-time-unified-spec-budget-and-source-pinning-audit.md)
+  - [Issue #1375 (コンパイル時 Peak RSS 削減 ＆ 特殊化共通予算)](./1375-mem-compile-time-unified-spec-budget-and-source-pinning-audit.md)
 
 ---
 

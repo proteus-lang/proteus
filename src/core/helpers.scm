@@ -496,8 +496,8 @@
   (or (source-span? x) (dual-source-span? x)))
 
 (define (%make-dual-source-span-with-id guest-file g-line g-col interp-file i-line i-col opt-id)
-  (let* ((clean-gfile (if (string? guest-file) (sanitize-source-path guest-file) "<unknown>"))
-         (clean-ifile (if (string? interp-file) (sanitize-source-path interp-file) "<unknown>"))
+  (let* ((clean-gfile (if (string? guest-file) (intern-source-path guest-file) "<unknown>"))
+         (clean-ifile (if (string? interp-file) (intern-source-path interp-file) "<unknown>"))
          (val-gline (if (and (integer? g-line) (>= g-line 1))
                         (if (> g-line 10000000) 10000000 g-line)
                         1))
@@ -601,7 +601,7 @@
        (eq? (span-node-id x) 0)))
 
 (define (make-source-span file s-line s-col e-line e-col macro-origin node-id)
-  (let* ((clean-file (if (string? file) (sanitize-source-path file) "<unknown>"))
+  (let* ((clean-file (if (string? file) (intern-source-path file) "<unknown>"))
          (val-s-line (if (and (integer? s-line) (>= s-line 1)) s-line 1))
          (val-s-col (if (and (integer? s-col) (>= s-col 1)) s-col 1))
          (val-e-line (if (and (integer? e-line) (>= e-line val-s-line)) e-line val-s-line))
@@ -784,6 +784,139 @@
              (res (list->string chars)))
         (if (= (string-length res) 0) "source.scm" res))))
 
+;;; Interned source path cache (Finding C / Issue #1375)
+(define *source-path-intern-buckets* (make-vector 256 '()))
+
+(define (reset-source-path-intern-cache!)
+  (let loop ((i 0))
+    (if (< i 256)
+        (begin
+          (vector-set! *source-path-intern-buckets* i '())
+          (loop (+ i 1))))))
+
+(define (intern-source-path path)
+  (if (not (string? path))
+      "source.scm"
+      (let* ((h (bitwise-and (string-fast-hash-1024 path) 255))
+             (bkt (vector-ref *source-path-intern-buckets* h))
+             (hit (assoc path bkt)))
+        (if hit
+            (cdr hit)
+            (let* ((clean (sanitize-source-path path))
+                   (ch (bitwise-and (string-fast-hash-1024 clean) 255))
+                   (cbkt (vector-ref *source-path-intern-buckets* ch))
+                   (chit (assoc clean cbkt))
+                   (canonical (if chit (cdr chit) clean)))
+              (if (not chit)
+                  (vector-set! *source-path-intern-buckets* ch (cons (cons canonical canonical) cbkt)))
+              (if (not (string=? path canonical))
+                  (let ((cur-bkt (vector-ref *source-path-intern-buckets* h)))
+                    (vector-set! *source-path-intern-buckets* h (cons (cons path canonical) cur-bkt))))
+              canonical)))))
+
+;;; Unified TU Specialization Budget & Fixed-Bucket Memo Table (Issue #1375)
+(define *cu-spec-node-budget-default* 65536)
+(define *cu-spec-node-budget* (cons *cu-spec-node-budget-default* '()))
+(define *cu-spec-node-limit* (cons *cu-spec-node-budget-default* '()))
+;; stats: #(consumed hits cutoffs)
+(define *cu-spec-stats* (make-vector 3 0))
+(define *cu-spec-memo-buckets* (make-vector 256 '()))
+
+(define (%spec-key-hash-raw obj depth)
+  (cond
+    ((symbol? obj) (symbol->hash-idx obj))
+    ((and (integer? obj) (exact? obj))
+     (bitwise-and (if (< obj 0) (- 0 obj) obj) 1073741823))
+    ((string? obj) (string-fast-hash-1024 obj))
+    ((boolean? obj) (if obj 11 13))
+    ((null? obj) 5)
+    ((and (pair? obj) (> depth 0))
+     (let ((h1 (%spec-key-hash-raw (car obj) (- depth 1)))
+           (h2 (%spec-key-hash-raw (cdr obj) (- depth 1))))
+       (bitwise-and (+ (* h1 33) h2) 1073741823)))
+    (else 17)))
+
+(define (spec-memo-ht-make)
+  (make-vector 64 '()))
+
+(define (spec-memo-ht-ref ht key)
+  (let ((h (bitwise-and (%spec-key-hash-raw key 4) 63)))
+    (assoc key (vector-ref ht h))))
+
+(define (spec-memo-ht-set! ht key val)
+  (let* ((h (bitwise-and (%spec-key-hash-raw key 4) 63))
+         (bkt (vector-ref ht h))
+         (hit (assoc key bkt)))
+    (if hit
+        (set-cdr! hit val)
+        (vector-set! ht h (cons (cons key val) bkt)))))
+
+(define (reset-spec-budget-with-limit! limit)
+  (let ((lim (if (and (integer? limit) (>= limit 0)) limit *cu-spec-node-budget-default*)))
+    (set-car! *cu-spec-node-limit* lim)
+    (set-car! *cu-spec-node-budget* lim)
+    (vector-set! *cu-spec-stats* 0 0)
+    (vector-set! *cu-spec-stats* 1 0)
+    (vector-set! *cu-spec-stats* 2 0)
+    (let loop ((i 0))
+      (if (< i 256)
+          (begin
+            (vector-set! *cu-spec-memo-buckets* i '())
+            (loop (+ i 1)))))))
+
+(define reset-spec-budget!
+  (case-lambda
+    (() (reset-spec-budget-with-limit! *cu-spec-node-budget-default*))
+    ((limit) (reset-spec-budget-with-limit! limit))))
+
+(define (set-spec-node-budget! limit)
+  (let ((lim (if (and (integer? limit) (>= limit 0)) limit *cu-spec-node-budget-default*)))
+    (set-car! *cu-spec-node-limit* lim)
+    (set-car! *cu-spec-node-budget* lim)))
+
+(define (spec-budget-remaining)
+  (car *cu-spec-node-budget*))
+
+(define (spec-budget-try-consume! nodes)
+  (cond
+    ((<= nodes 0) #t)
+    ((<= nodes (car *cu-spec-node-budget*))
+     (set-car! *cu-spec-node-budget* (- (car *cu-spec-node-budget*) nodes))
+     (vector-set! *cu-spec-stats* 0 (+ (vector-ref *cu-spec-stats* 0) nodes))
+     #t)
+    (else
+     (vector-set! *cu-spec-stats* 2 (+ (vector-ref *cu-spec-stats* 2) 1))
+     #f)))
+
+(define (spec-budget-record-hit!)
+  (vector-set! *cu-spec-stats* 1 (+ (vector-ref *cu-spec-stats* 1) 1)))
+
+(define (spec-budget-stats)
+  (list (cons 'consumed (vector-ref *cu-spec-stats* 0))
+        (cons 'hits (vector-ref *cu-spec-stats* 1))
+        (cons 'cutoffs (vector-ref *cu-spec-stats* 2))
+        (cons 'remaining (car *cu-spec-node-budget*))
+        (cons 'limit (car *cu-spec-node-limit*))))
+
+(define (cu-spec-memo-ref kind fn-sym abstract-args)
+  (let* ((key (list kind fn-sym abstract-args))
+         (h (bitwise-and (%spec-key-hash-raw key 4) 255))
+         (hit (assoc key (vector-ref *cu-spec-memo-buckets* h))))
+    (if hit
+        (begin
+          (spec-budget-record-hit!)
+          (cdr hit))
+        #f)))
+
+(define (cu-spec-memo-set! kind fn-sym abstract-args val)
+  (let* ((key (list kind fn-sym abstract-args))
+         (h (bitwise-and (%spec-key-hash-raw key 4) 255))
+         (bkt (vector-ref *cu-spec-memo-buckets* h))
+         (hit (assoc key bkt)))
+    (if hit
+        (set-cdr! hit val)
+        (vector-set! *cu-spec-memo-buckets* h (cons (cons key val) bkt)))))
+
 (define *source-file-table* (cons '() '()))
 (define *debug-dual-span-table* (cons '() '()))
 (define *debug-dual-span-count* (cons 0 '()))
@@ -873,7 +1006,7 @@
 (define (get-source-file-table) (reverse (car *source-file-table*)))
 
 (define (register-source-file! path)
-  (let* ((clean-path (sanitize-source-path path))
+  (let* ((clean-path (intern-source-path path))
          (h (bitwise-and (string-fast-hash-1024 clean-path) 255))
          (bkt (vector-ref *source-file-buckets* h))
          (entry (assoc clean-path bkt)))
@@ -902,7 +1035,7 @@
              (bkt (vector-ref *function-source-loc-buckets* h)))
         (vector-set! *function-source-loc-buckets* h (cons (cons key val) bkt)))))
 (define (register-function-source-loc! fn file line col)
-  (let* ((clean (sanitize-source-path file))
+  (let* ((clean (intern-source-path file))
          (val (list clean line col)))
     (set-car! *function-source-loc-table*
               (cons (cons fn val)
@@ -1132,6 +1265,8 @@
   (set-car! *compiler-in-error* #f)
   (set-car! *current-ast-span* #f)
   (reset-wasm-ginit-table!)
+  (reset-source-path-intern-cache!)
+  (reset-spec-budget!)
   (reset-call-stack!))
 
 ;;; Safe AST truncation for diagnostics (prevents memory blowup / circular structures)

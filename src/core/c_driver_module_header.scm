@@ -359,6 +359,8 @@
   *peg-max-expected*
   *peg-max-excerpt-len*
   make-parse-context
+  parse-ctx-text-set!
+  parse-ctx-length-set!
   %make-memo-entry
   memo-entry?
   memo-entry-status
@@ -1892,6 +1894,13 @@
   enable-debug-symbols!
   disable-debug-symbols!
   sanitize-source-path
+  *source-path-intern-buckets*
+  *cu-spec-node-budget-default*
+  *cu-spec-node-budget*
+  *cu-spec-node-limit*
+  *cu-spec-stats*
+  *cu-spec-memo-buckets*
+  reset-spec-budget-with-limit!
   *source-file-table*
   *debug-dual-span-table*
   *debug-dual-span-count*

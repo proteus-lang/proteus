@@ -1146,12 +1146,33 @@
               (c-drv-file-prefix-maps opts))
     ctx))
 
+(define *c-drv-max-stdin-bytes* 67108864) ; 64 MiB CWE-400 limit
+
 (define (%c-drv-read-stdin-text)
-  (let loop ((acc '()))
-    (let ((ch (read-char (current-input-port))))
-      (if (eof-object? ch)
-          (list->string (reverse acc))
-          (loop (cons ch acc))))))
+  (let ((port (current-input-port)))
+    (let loop ((chunks '()) (total 0))
+      (let ((chunk (read-string 65536 port)))
+        (if (or (eof-object? chunk) (= (string-length chunk) 0))
+            (cond
+              ((null? chunks) "")
+              ((null? (cdr chunks)) (car chunks))
+              (else
+               (let ((out (make-string total)))
+                 (let copy-chunks ((cs (reverse chunks)) (off 0))
+                   (if (null? cs)
+                       out
+                       (let* ((s (car cs))
+                              (slen (string-length s)))
+                         (let copy-chars ((i 0))
+                           (if (< i slen)
+                               (begin
+                                 (string-set! out (+ off i) (string-ref s i))
+                                 (copy-chars (+ i 1)))))
+                         (copy-chunks (cdr cs) (+ off slen))))))))
+            (let ((next-total (+ total (string-length chunk))))
+              (if (> next-total *c-drv-max-stdin-bytes*)
+                  (error "C99 stdin exceeds 64 MiB limit (CWE-400)")
+                  (loop (cons chunk chunks) next-total))))))))
 
 (define (%c-drv-strip-eof-toks toks)
   (let loop ((xs toks) (acc '()))
