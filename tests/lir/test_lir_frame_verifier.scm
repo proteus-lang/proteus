@@ -357,7 +357,137 @@
       (let ((scm-fn '(%lir-function scm_id (params (x)) (frame-size 16)
                         (body (%store %sp -8 %arg0) (%load %ret %sp -8) (%return)))))
         (fv-assert "7.1 lir-finalize-frame-fn returns Scheme fn eq? unchanged"
-                   (eq? scm-fn (lir-finalize-frame-fn scm-fn #t)))))
+                   (eq? scm-fn (lir-finalize-frame-fn scm-fn #t))))
+
+      ;; ------------------------------------------------------------------
+      ;; Group 8: Frozen Slot-Type Metadata & Single-Scan Cache (#1391)
+      ;; ------------------------------------------------------------------
+      (display "\n--- Group 8: Frozen Slot-Type Metadata & Rescan Elimination (#1391) ---\n")
+      (let* ((fobjs-typed (list (lir-make-typed-frame-obj 0 'local 8 8 #f 'i32 '(safe-int frozen))
+                                (lir-make-typed-frame-obj 1 'local 8 8 #f 'f64 '(safe-float frozen))))
+             (stypes '((-8 i32 (safe-int frozen))
+                       (-16 f64 (safe-float frozen))))
+             (fn-meta (fv-make-c99-fn
+                       'meta_demo
+                       32
+                       '((%store-typed i32 %sp -8 %arg0)
+                         (%store-typed f64 %sp -16 %f0)
+                         (%load-typed i32 %ret %sp -8)
+                         (%load-typed f64 %f1 %sp -16)
+                         (%return))
+                       (list (list 'frame-objects fobjs-typed)
+                             (list 'slot-types stypes))))
+             (_ (reset-lir-slot-scan-stats!))
+             (valid-before? (lir-valid-function? fn-meta '()))
+             (fin (lir-finalize-frame-fn fn-meta #t))
+             (st-meta (lir-slot-scan-stats)))
+        (fv-assert "8.1a typed FrameObj & (slot-types ...) pass LIR-FRAME-001 validation"
+                   valid-before?)
+        (fv-assert "8.1b lir-finalize-frame-fn strips resolved frame-objects and slot-types"
+                   (and (null? (lir-func-frame-objects fin))
+                        (null? (lir-func-slot-types fin))
+                        (fv-verify-fn-ok? fin)))
+        (fv-assert "8.1c explicit frozen (slot-types ...) causes 0 raw inst scans"
+                   (and (= (cdr (assq 'raw-scans st-meta)) 0)
+                        (> (cdr (assq 'cache-hits st-meta)) 0))))
+
+      ;; 8.2 Fail-Closed LIR-FRAME-001 rejection for malformed slot-types / FrameObj
+      (fv-assert "8.2a LIR-FRAME-001 rejects malformed (slot-types ...) machine type"
+                 (fv-verify-fn-fails-code?
+                  (fv-make-c99-fn 'bad_st_mty 16 '((%return))
+                                  '((slot-types ((-8 bogus-mty (safe-int))))))
+                  "LIR-FRAME-001"))
+      (fv-assert "8.2b LIR-FRAME-001 rejects non-negative offset in (slot-types ...)"
+                 (fv-verify-fn-fails-code?
+                  (fv-make-c99-fn 'bad_st_pos 16 '((%return))
+                                  '((slot-types ((8 i32 (safe-int))))))
+                  "LIR-FRAME-001"))
+      (let ((decl-err?
+             (let ((saved lir-report-error)
+                   (errs (cons '() '())))
+               (dynamic-wind
+                 (lambda ()
+                   (set! lir-report-error (lambda (m e) (set-car! errs (cons m (car errs))) #f)))
+                 (lambda ()
+                   (let ((ok (lir-valid-function?
+                              (fv-make-c99-fn 'bad_fo_mty 16 '((%return))
+                                              '((frame-objects ((0 local 8 8 #f invalid-mty)))))
+                              '())))
+                     (and (not ok) (pair? (car errs)))))
+                 (lambda () (set! lir-report-error saved))))))
+        (fv-assert "8.2c LIR-FRAME-001 rejects typed FrameObj with invalid machine type"
+                   decl-err?))
+
+      ;; 8.3 Full peephole+regalloc+finalize pipeline scans <= 1x without explicit slot-types
+      ;;     and 0x when (slot-types ...) is already frozen from MIR->Mach lowering
+      (let* ((prog-unannot
+              (list '%lir-program
+                    '(strings ())
+                    '(stackmaps ())
+                    (list '%lir-functions
+                          (fv-make-c99-fn
+                           'pipe_no_st
+                           48
+                           '((%store-typed i32 %sp -16 %arg0)
+                             (%store-typed f64 %sp -24 %f0)
+                             (%store %sp -32 %arg1)
+                             (%direct-call helper 40 #f 0)
+                             (%load-typed i32 %tmp0 %sp -16)
+                             (%load-typed f64 %f2 %sp -24)
+                             (%add %tmp0 %ret)
+                             (%mov %ret %tmp0)
+                             (%return))
+                           '()))
+                    '(%lir-main (frame-size 0) (body (%return)) (lang scheme) (abi scheme-fast))))
+             (_r1 (reset-lir-slot-scan-stats!))
+             (opt1 (lir-peephole-optimize prog-unannot))
+             (st1 (lir-slot-scan-stats))
+             (prog-annot
+              (list '%lir-program
+                    '(strings ())
+                    '(stackmaps ())
+                    (list '%lir-functions
+                          (fv-make-c99-fn
+                           'pipe_with_st
+                           48
+                           '((%store-typed i32 %sp -16 %arg0)
+                             (%store-typed f64 %sp -24 %f0)
+                             (%store %sp -32 %arg1)
+                             (%direct-call helper 40 #f 0)
+                             (%load-typed i32 %tmp0 %sp -16)
+                             (%load-typed f64 %f2 %sp -24)
+                             (%add %tmp0 %ret)
+                             (%mov %ret %tmp0)
+                             (%return))
+                           '((slot-types ((-16 i32 (safe-int frozen))
+                                          (-24 f64 (safe-float frozen)))))))
+                    '(%lir-main (frame-size 0) (body (%return)) (lang scheme) (abi scheme-fast))))
+             (_r2 (reset-lir-slot-scan-stats!))
+             (opt2 (lir-peephole-optimize prog-annot))
+             (st2 (lir-slot-scan-stats))
+             (fn1 (cadr (assq '%lir-functions (cdr opt1))))
+             (fn2 (cadr (assq '%lir-functions (cdr opt2)))))
+        (fv-assert "8.3a pipeline scans unannotated C99 fn <= 1x with cache hits"
+                   (and (<= (cdr (assq 'raw-scans st1)) 1)
+                        (> (+ (cdr (assq 'int-queries st1))
+                              (cdr (assq 'float-queries st1)))
+                           1)
+                        (> (cdr (assq 'cache-hits st1)) 0)))
+        (fv-assert "8.3b pipeline scans frozen (slot-types ...) C99 fn 0x"
+                   (and (= (cdr (assq 'raw-scans st2)) 0)
+                        (> (cdr (assq 'cache-hits st2)) 0)))
+        (fv-assert "8.3c annotated and unannotated pipelines produce identical lowered bodies"
+                   (equal? (cdr (cddr fn1)) (cdr (cddr fn2)))))
+
+      ;; 8.4 Direct L_lir_mach fallback without freeze scope stays accurate across mutations
+      (let* ((b-int '((%store-typed i32 %sp -8 %arg0) (%load-typed i32 %ret %sp -8) (%return)))
+             (b-mix '((%store-typed i32 %sp -8 %arg0) (%store %sp -8 %arg0) (%return)))
+             (_ (lir-invalidate-slot-cache!))
+             (r1 (lir-c99-safe-typed-int-slots b-int '()))
+             (r2 (lir-c99-safe-typed-int-slots b-mix '())))
+        (fv-assert "8.4 direct L_lir_mach fallback returns safe w32 then empty when mutated"
+                   (and (equal? r1 '((-8 . w32)))
+                        (null? r2)))))
     (lambda ()
       (set-car! *lir-c99-mode* prev-c99))))
 

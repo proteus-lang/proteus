@@ -491,11 +491,12 @@
                                  (let ((b2 (lir-fsa-prune-dead-addr-ops b1 global-slots)))
                                    (cons '%lir-function
                                          (cons fn-sym
-                                               (map (lambda (c)
-                                                      (if (and (pair? c) (eq? (car c) 'body))
+                                               (lir-strip-slot-types-clauses
+                                                (map (lambda (c)
+                                                       (if (and (pair? c) (eq? (car c) 'body))
                                                            (cons 'body b2)
                                                            c))
-                                                     (cddr fn-form)))))))))))))))))
+                                                     (cddr fn-form))))))))))))))))))
 
 (define (lir-fold-local-stack-addr-derefs ir)
   (if (not (and (pair? ir) (eq? (car ir) '%lir-program)))

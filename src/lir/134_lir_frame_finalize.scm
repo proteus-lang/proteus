@@ -19,6 +19,22 @@
 (define (lir-make-frame-obj id kind size align escaped?)
   (list id kind size align (if escaped? #t #f)))
 
+(define (lir-make-typed-frame-obj id kind size align escaped? mty flags)
+  (if (and mty (symbol? mty))
+      (if (pair? flags)
+          (list id kind size align (if escaped? #t #f) mty flags)
+          (list id kind size align (if escaped? #t #f) mty))
+      (list id kind size align (if escaped? #t #f))))
+
+(define (lir-func-slot-types fn)
+  (if (and (pair? fn) (memq (car fn) '(%lir-function %lir-main)))
+      (let* ((tail (if (eq? (car fn) '%lir-function) (cddr fn) (cdr fn)))
+             (cl (assq 'slot-types tail)))
+        (if (and (pair? cl) (pair? (cdr cl)) (list? (cadr cl)))
+            (cadr cl)
+            '()))
+      '()))
+
 (define (lir-frame-obj-id obj) (car obj))
 (define (lir-frame-obj-kind obj) (cadr obj))
 (define (lir-frame-obj-size obj) (caddr obj))
@@ -638,6 +654,9 @@
             ((eq? (car c) 'frame-objects)
              ;; Strip resolved pre-finalization virtual frame objects once frozen.
              (loop (cdr cs) saw-layout? acc))
+            ((eq? (car c) 'slot-types)
+             ;; Strip resolved pre-finalization slot-types once frame is lowered.
+             (loop (cdr cs) saw-layout? acc))
             ((eq? (car c) 'frame-layout)
              (loop (cdr cs) #t (cons (list 'frame-layout new-layout) acc)))
             (else
@@ -649,12 +668,22 @@
     ((not (lir-func-c99? fn)) fn)
     (else
      (let* ((prev-fn (car *lir-current-fn-sym*))
+            (prev-st (car *lir-current-fn-slot-types*))
             (_set-fn (set-car! *lir-current-fn-sym* (cadr fn)))
+            (_set-st (set-car! *lir-current-fn-slot-types* (%lir-fn-frozen-slot-pair fn)))
+            (_inv (lir-invalidate-slot-cache!))
             (body (lir-func-body fn))
             (orig-fsz (lir-func-frame-size fn))
             (fobjs (lir-func-frame-objects fn))
-            (res (lir-finalize-frame-body body fobjs optimize?))
+            (res (guard (ex (else
+                             (set-car! *lir-current-fn-sym* prev-fn)
+                             (set-car! *lir-current-fn-slot-types* prev-st)
+                             (lir-invalidate-slot-cache!)
+                             (raise ex)))
+                   (lir-finalize-frame-body body fobjs optimize?)))
             (_rst-fn (set-car! *lir-current-fn-sym* prev-fn))
+            (_rst-st (set-car! *lir-current-fn-slot-types* prev-st))
+            (_inv2 (lir-invalidate-slot-cache!))
             (new-body (car res))
             (calc-fsz (cadr res))
             (layout (caddr res)))

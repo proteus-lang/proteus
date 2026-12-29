@@ -548,6 +548,8 @@
   set-mir-egraph-max-eclasses!
   set-mir-egraph-max-iters!
   set-mir-egraph-max-fuel!
+  %eg-u32-norm
+  %eg-s32-norm
   c99-sra-optimize
   c99-sra-stats
   reset-c99-sra-stats!
@@ -1314,6 +1316,19 @@
   lir-bmw-union-into!
   lir-body-scheme-lir?
   lir-c99-safe-typed-int-slots
+  lir-c99-safe-typed-float-slots
+  lir-c99-safe-typed-slots-pair
+  lir-c99-freeze-slot-types-entries
+  lir-strip-slot-types-clauses
+  lir-slot-scan-stats
+  reset-lir-slot-scan-stats!
+  lir-invalidate-slot-cache!
+  lir-make-typed-frame-obj
+  lir-func-slot-types
+  %lir-fn-frozen-slot-pair
+  *lir-current-fn-slot-types*
+  *lir-slot-freeze-scope*
+  *lir-slot-prog-cache*
   lir-collect-call-arg-ivs
   lir-collect-prologue-cs-ivs
   lir-cond-fallthrough-branch?

@@ -29,7 +29,7 @@ ID: 1388
   - [DSN-33-12 パイプライン Pass ＆ Nanopass/Picopass DAG 設計書](../../../designs/DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
   - [Issue #1300 (Phase O4: MIR ループ展開 ＆ SLP ベクトル化)](./1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
   - [Issue #1386 (80-bit x87 `long double` `f80` 対応)](./1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md)
-- 後続依存 Issue: [#1389](../../1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md), [#1390](../../1390-mir-typed-scheme-val-gc-root-separation-and-stackmaps.md), [#1391](../../1391-mir-to-mach-typed-frame-metadata-and-slot-rescan-elim.md), [#1392](../../1392-typed-mir-direct-wasm32-locals-and-clean-portable-c.md), [#1393](../../1393-typed-mir-axiom-contract-auto-synthesis-and-width-aware-bv.md)
+- 後続依存 Issue: [#1389](../../1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md), [#1390](../../1390-mir-typed-scheme-val-gc-root-separation-and-stackmaps.md), [#1391](./1391-mir-to-mach-typed-frame-metadata-and-slot-rescan-elim.md), [#1392](../../1392-typed-mir-direct-wasm32-locals-and-clean-portable-c.md), [#1393](../../1393-typed-mir-axiom-contract-auto-synthesis-and-width-aware-bv.md)
 
 ---
 

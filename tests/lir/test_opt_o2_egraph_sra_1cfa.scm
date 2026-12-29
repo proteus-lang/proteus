@@ -146,6 +146,108 @@
       (set-mir-egraph-max-iters! orig-iters)
       (set-mir-egraph-max-fuel! orig-fuel))))
 
+;; 1.7 Width-aware i32/u32 constant folding + MIR-TYPE strict verifier (#1391)
+(reset-mir-egraph-stats!)
+(let* ((prog '(%lir-program
+               (%lir-functions
+                 (%lir-function eg_w32_fold (params ())
+                   (body
+                     (%block L0 ()
+                       (%mov (%reg i32 t1) 2147483647)
+                       (%add (%reg i32 t1) 1)
+                       (%mov (%reg u32 t2) 4294967295)
+                       (%add (%reg u32 t2) 1)
+                       (%return (%reg u32 t2))))))))
+       (opt (mir-ssa-egraph-optimize prog))
+       (fn (cadr (assq '%lir-functions (cdr opt))))
+       (insts (cdddr (car (cdr (assq 'body (cddr fn))))))
+       (st-res (verify-mir-ssa-strict-types opt)))
+  (assert-true "1.7a i32 wrap-around constant fold produces -2147483648"
+               (member '(%mov (%reg i32 t1) -2147483648) insts))
+  (assert-true "1.7b u32 wrap-around constant fold produces 0"
+               (member '(%mov (%reg u32 t2) 0) insts))
+  (assert-true "1.7c i32/u32 folded MIR passes strict MIR-TYPE checker"
+               (and (pair? st-res) (eq? (car st-res) #t))))
+
+;; 1.8 (%trunc i32 (%zext u64 x_u32)) -> (%mov dst x_u32) preserving original mty
+(reset-mir-egraph-stats!)
+(let* ((prog '(%lir-program
+               (%lir-functions
+                 (%lir-function eg_zext_trunc_rt (params ((%reg u32 x)))
+                   (body
+                     (%block L0 ()
+                       (%zext u64 (%reg u64 t1) (%reg u32 x))
+                       (%trunc i32 (%reg i32 t2) (%reg u64 t1))
+                       (%return (%reg i32 t2))))))))
+       (opt (mir-ssa-egraph-optimize prog))
+       (fn (cadr (assq '%lir-functions (cdr opt))))
+       (insts (cdddr (car (cdr (assq 'body (cddr fn))))))
+       (st-res (verify-mir-ssa-strict-types opt)))
+  (assert-true "1.8a (%trunc i32 (%zext u64 x_u32)) eliminates to %mov preserving (%reg u32 x)"
+               (member '(%mov (%reg i32 t2) (%reg u32 x)) insts))
+  (assert-true "1.8b roundtrip elimination passes strict MIR-TYPE checker"
+               (and (pair? st-res) (eq? (car st-res) #t))))
+
+;; 1.9 Proven-u32 %bit-and 0xFFFFFFFF & redundant %zext u64 elimination + const fold
+(reset-mir-egraph-stats!)
+(let* ((prog '(%lir-program
+               (%lir-functions
+                 (%lir-function eg_proven_u32 (params ((%reg u32 src)))
+                   (body
+                     (%block L0 ()
+                       (%load-typed u32 (%reg u32 ld) %arg0 0)
+                       (%zext u64 (%reg u64 w1) (%reg u32 ld))
+                       (%mov (%reg u64 w2) (%reg u64 w1))
+                       (%bit-and (%reg u64 w2) 4294967295)
+                       (%zext u64 (%reg u64 w3) (%reg u64 w1))
+                       (%zext u64 (%reg u64 kc) -1)
+                       (%sext i64 (%reg i64 sc) -1)
+                       (%return (%reg u64 w3))))))))
+       (opt (mir-ssa-egraph-optimize prog))
+       (fn (cadr (assq '%lir-functions (cdr opt))))
+       (insts (cdddr (car (cdr (assq 'body (cddr fn))))))
+       (st-res (verify-mir-ssa-strict-types opt)))
+  (assert-true "1.9a (%bit-and x_proven_u32 4294967295) eliminated to %mov"
+               (and (member '(%mov (%reg u64 w2) (%reg u64 w1)) insts)
+                    (not (let has-and? ((xs insts))
+                           (and (pair? xs)
+                                (or (eq? (caar xs) '%bit-and)
+                                    (has-and? (cdr xs))))))))
+  (assert-true "1.9b redundant (%zext u64 w3 w1) on proven-u32 eliminated to %mov"
+               (and (member '(%mov (%reg u64 w3) (%reg u64 w1)) insts)
+                    (not (member '(%zext u64 (%reg u64 w3) (%reg u64 w1)) insts))))
+  (assert-true "1.9c (%zext u64 -1) folds to 4294967295 while (%sext i64 -1) folds to -1"
+               (and (member '(%mov (%reg u64 kc) 4294967295) insts)
+                    (member '(%mov (%reg i64 sc) -1) insts)))
+  (assert-true "1.9d proven-u32 rewrites pass strict MIR-TYPE checker"
+               (and (pair? st-res) (eq? (car st-res) #t))))
+
+;; 1.10 Fail-Closed negative tests: NEVER eliminate %sext or %bit-and on unproved i32/i64
+(reset-mir-egraph-stats!)
+(let* ((prog '(%lir-program
+               (%lir-functions
+                 (%lir-function eg_fail_closed (params ((%reg i32 sx) (%reg i64 unproved)))
+                   (body
+                     (%block L0 ()
+                       (%sext i64 (%reg i64 s1) (%reg i32 sx))
+                       (%mov (%reg i64 s2) (%reg i64 s1))
+                       (%bit-and (%reg i64 s2) 4294967295)
+                       (%zext u64 (%reg u64 z1) (%reg i64 unproved))
+                       (%return (%reg u64 z1))))))))
+       (opt (mir-ssa-egraph-optimize prog))
+       (fn (cadr (assq '%lir-functions (cdr opt))))
+       (insts (cdddr (car (cdr (assq 'body (cddr fn))))))
+       (st (mir-egraph-stats))
+       (st-res (verify-mir-ssa-strict-types opt)))
+  (assert-equal "1.10a Fail-Closed leaves %sext and unproved %zext/%bit-and untouched (0 rewrites)"
+                0
+                (cdr (assq 'rewrites-applied st)))
+  (assert-equal "1.10b Fail-Closed preserves exact input IR" prog opt)
+  (assert-true "1.10c Fail-Closed preserves %sext instruction"
+               (member '(%sext i64 (%reg i64 s1) (%reg i32 sx)) insts))
+  (assert-true "1.10d Fail-Closed IR passes strict MIR-TYPE checker"
+               (and (pair? st-res) (eq? (car st-res) #t))))
+
 ;;; -----------------------------------------------------------------------
 ;;; Group 2: C99 Local Struct SRA (132b2_c99_sra.scm)
 ;;; -----------------------------------------------------------------------

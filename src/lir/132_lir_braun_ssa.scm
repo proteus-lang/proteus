@@ -559,6 +559,26 @@
              (final-fs (if (car used-fb-box) (+ new-frame-size 8) new-frame-size)))
         (cons final-body final-fs))))
 
+(define (%mir-fn-with-frozen-slot-types form)
+  (if (not (and (pair? form) (memq (car form) '(%lir-function %lir-main))))
+      form
+      (let* ((tail (if (eq? (car form) '%lir-function) (cddr form) (cdr form)))
+             (lang-cl (assq 'lang tail)))
+        (if (or (not (and (pair? lang-cl) (pair? (cdr lang-cl)) (eq? (cadr lang-cl) 'c99)))
+                (assq 'slot-types tail))
+            form
+            (let* ((body-cl (assq 'body tail))
+                   (body (if (pair? body-cl) (cdr body-cl) '())))
+              (if (or (null? body) (%mir-body-needs-mach-lowering? body))
+                  form
+                  (let* ((esc-ivs (lir-collect-escaped-stack-ivs body))
+                         (entries (if (eq? esc-ivs 'all)
+                                      '()
+                                      (lir-c99-freeze-slot-types-entries body esc-ivs))))
+                    (if (null? entries)
+                        form
+                        (append form (list (list 'slot-types entries)))))))))))
+
 (define (%mir-lower-fn-or-main form)
   (if (not (pair? form))
       form
@@ -567,16 +587,18 @@
          (let* ((orig-fs (lir-func-frame-size form))
                 (orig-body (lir-func-body form)))
            (if (not (%mir-body-needs-mach-lowering? orig-body))
-               form
+               (%mir-fn-with-frozen-slot-types form)
                (let ((res (%mir-lower-body-to-mach orig-body orig-fs)))
-                 (lir-func-with-frame-and-body form (cdr res) (car res))))))
+                 (%mir-fn-with-frozen-slot-types
+                  (lir-func-with-frame-and-body form (cdr res) (car res)))))))
         ((%lir-main)
          (let* ((orig-fs (lir-main-frame-size form))
                 (orig-body (lir-main-body form)))
            (if (not (%mir-body-needs-mach-lowering? orig-body))
-               form
+               (%mir-fn-with-frozen-slot-types form)
                (let ((res (%mir-lower-body-to-mach orig-body orig-fs)))
-                 (lir-main-with-frame-and-body form (cdr res) (car res))))))
+                 (%mir-fn-with-frozen-slot-types
+                  (lir-main-with-frame-and-body form (cdr res) (car res)))))))
         (else form))))
 
 (define (lower-mir-ssa-to-mach-lir ir)

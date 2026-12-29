@@ -567,14 +567,15 @@
                                            (new-fsz (max old-fsz (lir-inl-align16-pos (- 0 final-slot-min)))))
                                       (cons '%lir-function
                                             (cons fn-sym
-                                                  (map (lambda (cl)
-                                                         (cond
-                                                           ((and (pair? cl) (eq? (car cl) 'body))
-                                                            (cons 'body final-body))
-                                                           ((and (pair? cl) (eq? (car cl) 'frame-size))
-                                                            (list 'frame-size new-fsz))
-                                                           (else cl)))
-                                                       (cddr fn-form))))))
+                                                  (lir-strip-slot-types-clauses
+                                                   (map (lambda (cl)
+                                                          (cond
+                                                            ((and (pair? cl) (eq? (car cl) 'body))
+                                                             (cons 'body final-body))
+                                                            ((and (pair? cl) (eq? (car cl) 'frame-size))
+                                                             (list 'frame-size new-fsz))
+                                                            (else cl)))
+                                                        (cddr fn-form)))))))
                                 (let* ((inst (car xs))
                                        (cr (if (pair? cs) (car cs) #f))
                                        (rest-cs (if (pair? cs) (cdr cs) '()))

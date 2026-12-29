@@ -1343,7 +1343,17 @@
                            (b7e (if (and c99? (not d-ext?)) (lir-elim-dead-ext-before-store b7) b7))
                            (b8 (if (and c99? (not d-co?)) (%lir-strip-unused-callee-saves b7e) b7e)))
                       b8)))
-         (new-clauses (%lir-map-keep-eq (lambda (c) (%lir-transform-fn-body c body-fn)) (cdr ir)))
+         (new-clauses
+          (let ((prev-scope (car *lir-slot-freeze-scope*))
+                (prev-prog (car *lir-slot-prog-cache*)))
+            (set-car! *lir-slot-freeze-scope* (+ prev-scope 1))
+            (set-car! *lir-slot-prog-cache* '())
+            (guard (ex (else
+                        (set-car! *lir-slot-freeze-scope* prev-scope)
+                        (set-car! *lir-slot-prog-cache* prev-prog)
+                        (lir-invalidate-slot-cache!)
+                        (raise ex)))
+              (%lir-map-keep-eq (lambda (c) (%lir-transform-fn-body c body-fn)) (cdr ir)))))
          (out-ir (if (and (eq? new-clauses (cdr ir))
                           (or (not sp-box) (not (car sp-box))))
                      ir
@@ -1355,10 +1365,15 @@
                                           c))
                                     new-clauses)
                                new-clauses)))))
-    (if (and (or (car *lir-c99-mode*) (lir-program-has-c99-funcs? out-ir))
-             (not d-dse?))
-        (lir-finalize-frame-ir out-ir #t)
-        out-ir)))
+    (let ((res
+           (if (and (or (car *lir-c99-mode*) (lir-program-has-c99-funcs? out-ir))
+                    (not d-dse?))
+               (lir-finalize-frame-ir out-ir #t)
+               out-ir)))
+      (set-car! *lir-slot-freeze-scope* (max 0 (- (car *lir-slot-freeze-scope*) 1)))
+      (set-car! *lir-slot-prog-cache* '())
+      (lir-invalidate-slot-cache!)
+      res)))
 
 (define (lir-peephole-optimize ir)
   (let* ((disabled (pipeline-disabled-passes))
