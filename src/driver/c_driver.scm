@@ -305,8 +305,11 @@
           (set-backend-dce-output! prev)
           res))))
 
+(define *c99-driver-pos-link-items* (cons '() '()))
+
 (define (parse-c-driver-args argv)
   (set-car! *c99-driver-vm-fuel* *lir-vm-default-fuel*)
+  (set-car! *c99-driver-pos-link-items* '())
   (set-car! *c99-driver-dce-output* #f)
   (set-car! *c99-driver-keep-symtab* #f)
   (set-verify-ir-profile! 'off)
@@ -346,7 +349,10 @@
                         (%c-drv-error! "C99-DRV-002"
                                        (string-append "Missing argument after option " flag)
                                        "<c-driver>"))
-                    (c99-assert-safe-arg! (car rest) flag))))
+                    (c99-assert-safe-arg! (car rest) flag)))
+         (add-pos-link! (lambda (kind val)
+                          (set-car! *c99-driver-pos-link-items*
+                                    (cons (cons kind val) (car *c99-driver-pos-link-items*))))))
     (let loop ((xs clean-argv)
                (inputs '())
                (inc-dirs '())
@@ -368,6 +374,7 @@
             (c-drv-libs-set! opts (reverse libs))
             (c-drv-ld-flags-set! opts (reverse ld-flags))
             (c-drv-file-prefix-maps-set! opts (reverse prefix-maps))
+            (set-car! *c99-driver-pos-link-items* (reverse (car *c99-driver-pos-link-items*)))
             opts)
           (let ((arg (car xs))
                 (rest (cdr xs)))
@@ -481,11 +488,13 @@
                  (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps)))
               ((string=? arg "-pthread")
                (c-drv-pthread-set! opts #t)
+               (add-pos-link! 'flag "-lpthread")
                (loop rest inputs inc-dirs sys-dirs (cons "_REENTRANT=1" defs) undefs lib-dirs (cons "pthread" libs) ld-flags prefix-maps))
               ((string=? arg "-shared")
                (c-drv-shared-set! opts #t)
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "-")
+               (add-pos-link! 'input "-")
                (loop rest (cons "-" inputs) inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))
               ((string=? arg "-v")
                (c-drv-verbose-set! opts #t)
@@ -592,6 +601,7 @@
                (let* ((val (req-val "-Xlinker" rest))
                       (wl-flag (string-append "-Wl," val)))
                  (%c-drv-validate-wl-arg! wl-flag)
+                 (add-pos-link! 'flag wl-flag)
                  (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs libs (cons wl-flag ld-flags) prefix-maps)))
               ((string-starts-with? arg "-Wl,-e,")
                (let ((val (c99-assert-safe-arg! (substring arg 7 (string-length arg)) "-Wl,-e,")))
@@ -609,6 +619,7 @@
                (if (string-starts-with? arg "-Wl,")
                    (begin
                      (%c-drv-validate-wl-arg! arg)
+                     (add-pos-link! 'flag arg)
                      (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs (cons arg ld-flags) prefix-maps))
                    (begin
                      (c99-assert-safe-arg! arg "-W")
@@ -637,6 +648,7 @@
                  (c-drv-entry-sym-set! opts val)
                  (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps)))
               ((string=? arg "-rdynamic")
+               (add-pos-link! 'flag "-rdynamic")
                (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs libs (cons "-rdynamic" ld-flags) prefix-maps))
               ((or (string=? arg "-fno-pie") (string=? arg "-no-pie"))
                (set-car! *x86-no-pie* #t)
@@ -1033,15 +1045,19 @@
                  (loop rest inputs inc-dirs sys-dirs defs (cons val undefs) lib-dirs libs ld-flags prefix-maps)))
               ((string=? arg "-L")
                (let ((val (req-val "-L" rest)))
+                 (add-pos-link! 'flag (string-append "-L" val))
                  (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs (cons val lib-dirs) libs ld-flags prefix-maps)))
               ((and (string-starts-with? arg "-L") (> (string-length arg) 2))
                (let ((val (c99-assert-safe-arg! (substring arg 2 (string-length arg)) "-L")))
+                 (add-pos-link! 'flag (string-append "-L" val))
                  (loop rest inputs inc-dirs sys-dirs defs undefs (cons val lib-dirs) libs ld-flags prefix-maps)))
               ((string=? arg "-l")
                (let ((val (req-val "-l" rest)))
+                 (add-pos-link! 'flag (string-append "-l" val))
                  (loop (cdr rest) inputs inc-dirs sys-dirs defs undefs lib-dirs (cons val libs) ld-flags prefix-maps)))
               ((and (string-starts-with? arg "-l") (> (string-length arg) 2))
                (let ((val (c99-assert-safe-arg! (substring arg 2 (string-length arg)) "-l")))
+                 (add-pos-link! 'flag (string-append "-l" val))
                  (loop rest inputs inc-dirs sys-dirs defs undefs lib-dirs (cons val libs) ld-flags prefix-maps)))
               ((string-starts-with? arg "-")
                (%c-drv-error! "C99-DRV-002"
@@ -1049,6 +1065,7 @@
                               "<c-driver>"))
               (else
                (c99-assert-safe-arg! arg "input")
+               (add-pos-link! 'input arg)
                (loop rest (cons arg inputs) inc-dirs sys-dirs defs undefs lib-dirs libs ld-flags prefix-maps))))))))
 
 ;;; -----------------------------------------------------------------------
@@ -2353,12 +2370,29 @@
                 (append
                  (if (c-drv-nostdlib? opts) '("-nostdlib") '())
                  (if (c-drv-nostartfiles? opts) '("-nostartfiles") '())))))
+             (pos-items (car *c99-driver-pos-link-items*))
+             (pos-link-args
+              (if (null? pos-items)
+                  #f
+                  (let ploop ((ps pos-items) (rem-objs obj-files) (acc '()))
+                    (cond
+                      ((null? ps)
+                       (if (null? rem-objs) (reverse acc) #f))
+                      ((eq? (caar ps) 'input)
+                       (if (null? rem-objs)
+                           #f
+                           (ploop (cdr ps) (cdr rem-objs) (cons (car rem-objs) acc))))
+                      (else
+                       (ploop (cdr ps) rem-objs (cons (cdar ps) acc)))))))
+             (ordered-tail
+              (if pos-link-args
+                  (append pos-link-args (list "-o" out-file))
+                  (append (c-drv-ld-flags opts)
+                          (append obj-files
+                                  (append ldir-args
+                                          (append lib-args (list "-o" out-file)))))))
              (argv (append (list cc)
-                           (append host-mode-flags
-                                   (append (c-drv-ld-flags opts)
-                                           (append obj-files
-                                                   (append ldir-args
-                                                           (append lib-args (list "-o" out-file))))))))
+                           (append host-mode-flags ordered-tail)))
              (rc (process-exec argv)))
         (if (not (= rc 0))
             (%c-drv-error! "C99-DRV-003"

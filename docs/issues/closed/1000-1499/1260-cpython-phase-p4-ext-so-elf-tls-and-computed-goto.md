@@ -34,7 +34,7 @@ CPython 3.12 の完全なエコシステム互換性とインタプリタ実行�
   - [Issue #1259 (Phase P3: コア `libpython` ＆ `python` 実行ファイルビルドと基本回帰実証)](./1259-cpython-phase-p3-core-libpython-build-and-regression.md)
 - 後続 Issue:
   - [Issue #1321 (CPython 3.12 公式 Lib/test Tier 1)](./1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md)
-  - [Issue #1322 (CPython 3.12 公式 regrtest Tier 2: 全 406 スイート)](../../1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)
+  - [Issue #1322 (CPython 3.12 公式 regrtest Tier 2: 全 492 スイート)](./1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md)
 
 ---
 

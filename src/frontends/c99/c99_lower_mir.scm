@@ -4676,20 +4676,46 @@
           (%c99-lower-emit-cleanup-list! ctx (cadar fs))
           (loop (cdr fs))))))
 
+(define (%c99-strip-leading-block-labels stmts)
+  (let loop ((xs stmts))
+    (if (null? xs)
+        '()
+        (let unwrap ((s (car xs)))
+          (cond
+            ((not (pair? s)) xs)
+            ((eq? (car s) 'c-loc-stmt)
+             (unwrap (caddr s)))
+            ((eq? (car s) 'c-label)
+             (let ((sub (caddr s)))
+               (if (and (pair? sub) (eq? (car sub) 'c-expr-stmt) (not (cadr sub)))
+                   (loop (cdr xs))
+                   (cons sub (cdr xs)))))
+            ((and (eq? (car s) 'c-expr-stmt) (not (cadr s)))
+             (loop (cdr xs)))
+            ((and (eq? (car s) 'c-typed-decls) (null? (cdr s)))
+             (loop (cdr xs)))
+            (else xs))))))
+
 (define (%c99-stmt-reclaimable-block? ctx stmt)
   (and (not (lower-ctx-sanitize-bounds? ctx))
        (not (car *c99-lower-has-setjmp?*))
-       (let walk ((x stmt))
-         (cond
-           ((not (pair? x)) #t)
-           ((and (symbol? (car x))
-                 (memq (car x) '(c-label c-case c-default c-case-labeled
-                                 c-label-addr c-computed-goto c-alloca
-                                 c-compound-lit c-register-cleanup
-                                 c-stmt-expr)))
-            #f)
-           (else
-            (and (walk (car x)) (walk (cdr x))))))))
+       (let ((target (if (and (pair? stmt) (eq? (car stmt) 'c-block))
+                         (%c99-strip-leading-block-labels (cdr stmt))
+                         stmt)))
+         (let walk ((x target) (in-switch? #f))
+           (cond
+             ((not (pair? x)) #t)
+             ((and (symbol? (car x)) (eq? (car x) 'c-switch) (>= (length x) 3))
+              (and (walk (cadr x) #f) (walk (caddr x) #t)))
+             ((and (symbol? (car x))
+                   (memq (car x) '(c-case c-default c-case-labeled)))
+              (and in-switch? (walk (cdr x) #t)))
+             ((and (symbol? (car x))
+                   (memq (car x) '(c-label c-alloca c-compound-lit
+                                   c-register-cleanup c-stmt-expr)))
+              #f)
+             (else
+              (and (walk (car x) in-switch?) (walk (cdr x) in-switch?))))))))
 
 (define (%c99-prebind-direct-block-locals! ctx stmts)
   (letrec ((bind-decl!

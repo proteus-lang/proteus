@@ -329,6 +329,11 @@ test_cpython_official_core: bin/proteus-cc tests/c99/test_cpython_official_core.
 	@chmod +x tests/c99/test_cpython_official_core.sh
 	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_cpython_official_core.sh --mode=core
 
+test_cpython_official_full: bin/proteus-cc tests/c99/test_cpython_official_full.sh
+	@mkdir -p build
+	@chmod +x tests/c99/test_cpython_official_full.sh
+	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_cpython_official_full.sh --resume
+
 test_bisect_cpython_self: scripts/bisect_cpython_objects.sh
 	@mkdir -p build
 	@chmod +x scripts/bisect_cpython_objects.sh

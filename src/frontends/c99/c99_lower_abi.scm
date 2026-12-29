@@ -861,24 +861,30 @@
 
 (define (%c99-prebind-block-reclaimable? ctx stmt)
   (and (not (lower-ctx-sanitize-bounds? ctx))
-       (let walk ((x stmt))
-         (cond
-           ((not (pair? x)) #t)
-           ((and (symbol? (car x))
-                 (memq (car x) '(c-label c-case c-default c-case-labeled
-                                 c-label-addr c-computed-goto c-alloca
-                                 c-register-cleanup c-stmt-expr)))
-            #f)
-           ((and (eq? (car x) 'c-typed-decl) (>= (length x) 6))
-            (let* ((dty (list-ref x 3))
-                   (linkage (list-ref x 4))
-                   (init (list-ref x 5))
-                   (req-al (if (>= (length x) 7) (list-ref x 6) 0))
-                   (eff-al (max (%c99-lower-type-align ctx dty) req-al)))
-              (and (or (eq? linkage 'extern) (< eff-al 16))
-                   (if init (walk init) #t))))
-           (else
-            (and (walk (car x)) (walk (cdr x))))))))
+       (let ((target (if (and (pair? stmt) (eq? (car stmt) 'c-block))
+                         (%c99-strip-leading-block-labels (cdr stmt))
+                         stmt)))
+         (let walk ((x target) (in-switch? #f))
+           (cond
+             ((not (pair? x)) #t)
+             ((and (symbol? (car x)) (eq? (car x) 'c-switch) (>= (length x) 3))
+              (and (walk (cadr x) #f) (walk (caddr x) #t)))
+             ((and (symbol? (car x))
+                   (memq (car x) '(c-case c-default c-case-labeled)))
+              (and in-switch? (walk (cdr x) #t)))
+             ((and (symbol? (car x))
+                   (memq (car x) '(c-label c-alloca c-register-cleanup c-stmt-expr)))
+              #f)
+             ((and (eq? (car x) 'c-typed-decl) (>= (length x) 6))
+              (let* ((dty (list-ref x 3))
+                     (linkage (list-ref x 4))
+                     (init (list-ref x 5))
+                     (req-al (if (>= (length x) 7) (list-ref x 6) 0))
+                     (eff-al (max (%c99-lower-type-align ctx dty) req-al)))
+                (and (or (eq? linkage 'extern) (< eff-al 16))
+                     (if init (walk init #f) #t))))
+             (else
+              (and (walk (car x) in-switch?) (walk (cdr x) in-switch?))))))))
 
 (define (%c99-prebind-maybe-decl! ctx d escaped-vars)
   (if (and (pair? d) (eq? (car d) 'c-typed-decl) (>= (length d) 6))

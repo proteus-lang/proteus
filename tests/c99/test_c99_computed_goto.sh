@@ -299,4 +299,63 @@ EOF
 "$TMP/multi_tu_cg"
 echo "[PASS] 7. Multi-TU identical local label names with static tables pass"
 
+# 8. Compact stack frame across 32 computed-goto handlers with leading labels & nested switch (#1322)
+#    Regression for CPython Python/ceval.c _PyEval_EvalFrameDefault deep recursion (test_call / test_isinstance).
+cat > "$TMP/ceval_frame_cg.c" <<'EOF'
+static void touch(long *p) { *p += 1; }
+
+#define OP_HANDLER(K) \
+L_OP_##K: { \
+    PRED_##K: ; \
+    long v0 = (K), v1 = (K) + 1, v2 = (K) + 2, v3 = (K) + 3; \
+    touch(&v0); touch(&v1); touch(&v2); touch(&v3); \
+    switch (v0 & 3) { \
+        case 0: acc += v0 + v1; break; \
+        case 1: acc += v1 + v2; break; \
+        case 2: acc += v2 + v3; break; \
+        default: acc += v3 + v0; break; \
+    } \
+    pc++; \
+    goto *tbl[prog[pc]]; \
+}
+
+static long eval_cg(const int *prog, int depth) {
+    static void *tbl[33] = {
+        &&L_OP_0,  &&L_OP_1,  &&L_OP_2,  &&L_OP_3,
+        &&L_OP_4,  &&L_OP_5,  &&L_OP_6,  &&L_OP_7,
+        &&L_OP_8,  &&L_OP_9,  &&L_OP_10, &&L_OP_11,
+        &&L_OP_12, &&L_OP_13, &&L_OP_14, &&L_OP_15,
+        &&L_OP_16, &&L_OP_17, &&L_OP_18, &&L_OP_19,
+        &&L_OP_20, &&L_OP_21, &&L_OP_22, &&L_OP_23,
+        &&L_OP_24, &&L_OP_25, &&L_OP_26, &&L_OP_27,
+        &&L_OP_28, &&L_OP_29, &&L_OP_30, &&L_OP_31,
+        &&L_HALT
+    };
+    int pc = 0;
+    long acc = (depth > 0) ? eval_cg(prog, depth - 1) : 0;
+    goto *tbl[prog[pc]];
+    OP_HANDLER(0)  OP_HANDLER(1)  OP_HANDLER(2)  OP_HANDLER(3)
+    OP_HANDLER(4)  OP_HANDLER(5)  OP_HANDLER(6)  OP_HANDLER(7)
+    OP_HANDLER(8)  OP_HANDLER(9)  OP_HANDLER(10) OP_HANDLER(11)
+    OP_HANDLER(12) OP_HANDLER(13) OP_HANDLER(14) OP_HANDLER(15)
+    OP_HANDLER(16) OP_HANDLER(17) OP_HANDLER(18) OP_HANDLER(19)
+    OP_HANDLER(20) OP_HANDLER(21) OP_HANDLER(22) OP_HANDLER(23)
+    OP_HANDLER(24) OP_HANDLER(25) OP_HANDLER(26) OP_HANDLER(27)
+    OP_HANDLER(28) OP_HANDLER(29) OP_HANDLER(30) OP_HANDLER(31)
+L_HALT:
+    return acc;
+}
+
+int main(void) {
+    int prog[5] = { 0, 7, 19, 31, 32 };
+    long r = eval_cg(prog, 4000);
+    return (r > 0) ? 0 : 1;
+}
+EOF
+gcc -O2 "$TMP/ceval_frame_cg.c" -o "$TMP/ceval_frame_cg_gcc"
+"$PCC" -O -std=c11 "$TMP/ceval_frame_cg.c" -o "$TMP/ceval_frame_cg_pcc"
+"$TMP/ceval_frame_cg_gcc"
+"$TMP/ceval_frame_cg_pcc"
+echo "[PASS] 8. Compact stack frame across 32 leading-label computed-goto handlers & 4000-deep recursion (#1322)"
+
 echo "=== [PASS] All E2E Computed Goto tests passed ==="

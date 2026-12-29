@@ -189,6 +189,36 @@
          (or (lir-dse-inst-modifies-rsp? (car xs))
              (loop (cdr xs))))))
 
+(define (lir-ff-scan-min-fp-neg insts init-min)
+  ;; Scans negative %fp (%rbp) stack offsets used by alloca()-bearing C99 functions
+  ;; after %c99-rewrite-sp-to-fp so frame-size never under-allocates fixed locals.
+  (let loop ((xs insts) (m init-min))
+    (if (null? xs)
+        m
+        (let ((inst (car xs)))
+          (if (not (pair? inst))
+              (loop (cdr xs) m)
+              (let ((op (car inst))
+                    (off
+                     (cond
+                       ((and (memq (car inst) '(%store %store-byte)) (>= (length inst) 4)
+                             (eq? (cadr inst) '%fp) (integer? (caddr inst)))
+                        (caddr inst))
+                       ((and (eq? (car inst) '%store-typed) (>= (length inst) 5)
+                             (eq? (caddr inst) '%fp) (integer? (cadddr inst)))
+                        (cadddr inst))
+                       ((and (memq (car inst) '(%load %load-byte-zx)) (>= (length inst) 4)
+                             (eq? (caddr inst) '%fp) (integer? (cadddr inst)))
+                        (cadddr inst))
+                       ((and (eq? (car inst) '%load-typed) (>= (length inst) 5)
+                             (eq? (cadddr inst) '%fp) (integer? (list-ref inst 4)))
+                        (list-ref inst 4))
+                       ((and (eq? (car inst) '%lea) (>= (length inst) 4)
+                             (eq? (caddr inst) '%fp) (integer? (cadddr inst)))
+                        (cadddr inst))
+                       (else 0))))
+                (loop (cdr xs) (if (< off m) off m))))))))
+
 (define (lir-ff-scan-min-neg-and-calls insts init-min)
   ;; Returns (min-neg-off . max-call-shift).
   (let loop ((xs insts) (m init-min) (mc 0))
@@ -544,16 +574,21 @@
                            (not (lir-ff-has-rsp-mod? base-insts)))
                       (lir-ff-rewrite-and-stamp-calls base-insts '() esc-top #t)
                       base-insts)))
-             (scan (lir-ff-scan-min-neg-and-calls final-insts 0))
+             (scan (lir-ff-scan-min-neg-and-calls final-insts esc-top))
              (min-neg (car scan))
              (max-call-sh (cdr scan))
-             (local-end (max 0 (- 0 min-neg)))
+             (min-fp (if has-alloca? (lir-ff-scan-min-fp-neg final-insts 0) 0))
+             (eff-min (min min-neg min-fp))
+             (local-end (max 0 (- 0 eff-min)))
              (esc-end (max 0 (- 0 esc-top)))
              (total-size (lir-ff-align-up (max 16 local-end) 16))
              (red-zone-safe? (and (not has-calls?)
                                   (not has-asm?)
                                   (not has-alloca?)
                                   (<= total-size 128)))
+             (safe-shrink? (and optimize? can-opt?
+                                (not (eq? escaped-ivs 'all))
+                                (not (eq? arg-ivs 'all))))
              (layout (list (list 'total-size total-size)
                            (list 'local-end local-end)
                            (list 'escaped-end esc-end)
@@ -561,7 +596,8 @@
                            (list 'has-alloca? (if has-alloca? #t #f))
                            (list 'has-calls? (if has-calls? #t #f))
                            (list 'has-inline-asm? (if has-asm? #t #f))
-                           (list 'red-zone-safe? (if red-zone-safe? #t #f)))))
+                           (list 'red-zone-safe? (if red-zone-safe? #t #f))
+                           (list 'safe-shrink? (if safe-shrink? #t #f)))))
         (list final-insts total-size layout))))
 
 (define (lir-ff-replace-clauses clauses new-fsz new-body new-layout)
@@ -599,7 +635,10 @@
             (layout (caddr res)))
        (if (not layout)
            fn
-           (let* ((eff-fsz (if optimize? calc-fsz (max orig-fsz calc-fsz)))
+           (let* ((safe-shrink? (lir-frame-layout-ref layout 'safe-shrink? #f))
+                  (eff-fsz (if safe-shrink?
+                               calc-fsz
+                               (max orig-fsz calc-fsz)))
                   (eff-layout (map (lambda (e)
                                      (if (and (pair? e) (eq? (car e) 'total-size))
                                          (list 'total-size eff-fsz)

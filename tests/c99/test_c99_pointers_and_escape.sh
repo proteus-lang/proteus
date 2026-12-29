@@ -242,6 +242,59 @@ run_ucc -O "$BUILD_DIR/block_overlay_test.c" -o "$BUILD_DIR/block_overlay_pcc"
 BLOCK_PCC_OUT=$("$BUILD_DIR/block_overlay_pcc")
 assert_eq "3.1 Lexical-block Region A/B overlaying & backward-goto non-aliasing (#1321)" "$BLOCK_GCC_OUT" "$BLOCK_PCC_OUT"
 
+# ------------------------------------------------------------------------------
+# 4. alloca() %fp-Frame Preservation & Pointer-Only Escaped Buffer at -O (#1322)
+#    Regression for 134_lir_frame_finalize.scm under-allocating has-alloca? / esc-top.
+# ------------------------------------------------------------------------------
+cat > "$BUILD_DIR/alloca_frame_test.c" << 'EOF'
+int printf(const char *fmt, ...);
+void *memset(void *s, int c, unsigned long n);
+
+static long callee_clobber(long a, long b, long c, long d, long e, long f) {
+    long scratch[16];
+    for (int i = 0; i < 16; i++) scratch[i] = (a + b + c + d + e + f) ^ (long)(i * 31);
+    return scratch[0] + scratch[15];
+}
+
+static long test_alloca_frame(long n, long a, long b, long c, long d, long e, long f) {
+    long k1 = a * 3 + 1;
+    long k2 = b * 5 + 2;
+    long k3 = c * 7 + 3;
+    long k4 = d * 11 + 4;
+    long k5 = e * 13 + 5;
+    long k6 = f * 17 + 6;
+    long c1 = callee_clobber(k1, k2, k3, k4, k5, k6);
+    long *buf = (long *)__builtin_alloca((unsigned long)(n * (long)sizeof(long)));
+    memset(buf, 0, (unsigned long)(n * (long)sizeof(long)));
+    for (long i = 0; i < n; i++) buf[i] = i + k1;
+    long c2 = callee_clobber(buf[0], buf[n - 1], k3, k4, k5, k6);
+    return k1 + k2 + k3 + k4 + k5 + k6 + c1 + c2 + buf[n - 1];
+}
+
+static long test_esc_memset_only(int v) {
+    unsigned char raw[256];
+    memset(raw, v, sizeof(raw));
+    long s = callee_clobber(1, 2, 3, 4, 5, 6);
+    return (long)raw[0] + (long)raw[255] + (s & 0xff);
+}
+
+int main(void) {
+    long r1 = test_alloca_frame(16, 10, 20, 30, 40, 50, 60);
+    long r2 = test_esc_memset_only(0x5a);
+    printf("alloca=%ld esc=%ld\n", r1, r2);
+    return 0;
+}
+EOF
+
+gcc -O2 "$BUILD_DIR/alloca_frame_test.c" -o "$BUILD_DIR/alloca_frame_gcc"
+ALLOCA_GCC_OUT=$("$BUILD_DIR/alloca_frame_gcc")
+run_ucc -O0 "$BUILD_DIR/alloca_frame_test.c" -o "$BUILD_DIR/alloca_frame_pcc_o0"
+ALLOCA_PCC_O0=$("$BUILD_DIR/alloca_frame_pcc_o0")
+assert_eq "3.2 alloca() %fp-frame & pointer-only escaped buffer (-O0, #1322)" "$ALLOCA_GCC_OUT" "$ALLOCA_PCC_O0"
+run_ucc -O "$BUILD_DIR/alloca_frame_test.c" -o "$BUILD_DIR/alloca_frame_pcc_o1"
+ALLOCA_PCC_O1=$("$BUILD_DIR/alloca_frame_pcc_o1")
+assert_eq "3.3 alloca() %fp-frame & pointer-only escaped buffer (-O, #1322)" "$ALLOCA_GCC_OUT" "$ALLOCA_PCC_O1"
+
 echo "========================================================================"
 echo " C99 Pointer Scaling, Array Decay & Escape Suite (#919): $PASS_COUNT / $TOTAL_COUNT PASS"
 echo "========================================================================"

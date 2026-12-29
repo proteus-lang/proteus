@@ -273,7 +273,24 @@ else
   fail "pic_sw_args_main failed (rc=$?)"
 fi
 
-# 5. CWE-78 / CWE-22 CLI negative tests
+# 5. Positional -Wl,--whole-archive / -Wl,--no-whole-archive link ordering (#1322)
+cat > "$TMPDIR_G5/wa_lib.c" <<'EOF'
+int exported_from_whole_archive(int x) { return x * 3 + 7; }
+EOF
+cat > "$TMPDIR_G5/wa_entry.c" <<'EOF'
+int wa_entry_ping(void) { return 42; }
+EOF
+"$CC_BIN" -O -fPIC -c "$TMPDIR_G5/wa_lib.c" -o "$TMPDIR_G5/wa_lib.o"
+"$CC_BIN" -O -fPIC -c "$TMPDIR_G5/wa_entry.c" -o "$TMPDIR_G5/wa_entry.o"
+ar rcs "$TMPDIR_G5/libwa_test.a" "$TMPDIR_G5/wa_lib.o"
+"$CC_BIN" -shared "$TMPDIR_G5/wa_entry.o" -Wl,--whole-archive "$TMPDIR_G5/libwa_test.a" -Wl,--no-whole-archive -o "$TMPDIR_G5/libwa_out.so"
+if nm -D "$TMPDIR_G5/libwa_out.so" | grep -q ' T exported_from_whole_archive$'; then
+  pass "Positional -Wl,--whole-archive lib.a -Wl,--no-whole-archive preserves archive export (#1322)"
+else
+  fail "Positional -Wl,--whole-archive failed to export exported_from_whole_archive"
+fi
+
+# 6. CWE-78 / CWE-22 CLI negative tests
 if ! "$CC_BIN" -shared -Wl, "$TMPDIR_G5/pic_a.o" -o "$TMPDIR_G5/bad.so" 2>/dev/null &&
    ! "$CC_BIN" -shared -Wl,-rpath,foo\;id "$TMPDIR_G5/pic_a.o" -o "$TMPDIR_G5/bad.so" 2>/dev/null &&
    ! "$CC_BIN" -shared -Wl,-soname,../evil.so "$TMPDIR_G5/pic_a.o" -o "$TMPDIR_G5/bad.so" 2>/dev/null &&
