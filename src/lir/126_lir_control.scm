@@ -458,11 +458,15 @@
                        (track-lir-si! next-si))
                    (lir-compile-expr val curr-si new-env #f)
                    (emit-lir! (list '%store '%sp curr-si '%ret))
-                   (loop (cdr bs)
-                         next-si
-                         (cons (cons var curr-si)
-                               (set-ubits-env next-ubits
-                                              (set-stack-vars next-svars (set-raw-vars next-rvars new-env))))))))))))))
+                   (let ((slot-mty (if is-raw 'raw-bits 'scheme-val)))
+                     (loop (cdr bs)
+                           next-si
+                           (cons (cons var curr-si)
+                                 (set-slot-type curr-si slot-mty
+                                                (set-var-type var slot-mty
+                                                              (set-ubits-env next-ubits
+                                                                             (set-stack-vars next-svars
+                                                                                             (set-raw-vars next-rvars new-env)))))))))))))))))
 
 (define (lir-compile-if test then else-opt si env tail?)
   (let ((sw (%lir-collect-int-switch test then else-opt '() env)))

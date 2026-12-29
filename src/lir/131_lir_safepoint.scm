@@ -26,43 +26,74 @@
         acc)))
 
 
+(define (lir-safepoint-expr-mty expr env)
+  (let ((rvars (get-raw-vars env))
+        (vtypes (get-var-types env)))
+    (cond
+      ((and (pair? expr)
+            (eq? (car expr) '%reg)
+            (= (length expr) 3)
+            (lir-canonical-machine-type? (cadr expr)))
+       (cadr expr))
+      ((and (symbol? expr) (assq expr vtypes))
+       (let* ((vt (assq expr vtypes))
+              (mty (cdr vt)))
+         (if (lir-canonical-machine-type? mty)
+             (if (and (eq? mty 'scheme-val) (memq expr rvars))
+                 'raw-bits
+                 mty)
+             (if (raw-expr? expr rvars) 'i64 'scheme-val))))
+      ((raw-expr? expr rvars) 'i64)
+      (else 'scheme-val))))
+
+(define (lir-safepoint-slot-mty slot-offset var env)
+  (let* ((stypes (get-slot-types env))
+         (vtypes (get-var-types env))
+         (rvars (get-raw-vars env))
+         (s-entry (assv slot-offset stypes))
+         (v-entry (if var (assq var vtypes) #f)))
+    (cond
+      ((and var (memq var rvars)) 'raw-bits)
+      ((and s-entry (lir-canonical-machine-type? (cdr s-entry)))
+       (cdr s-entry))
+      ((and v-entry (lir-canonical-machine-type? (cdr v-entry)))
+       (cdr v-entry))
+      (var 'scheme-val)
+      (else #f))))
+
 (define (compute-stackmap-bitmap frame-shift aligned-si args env)
-  (let* ((slot-count (quotient frame-shift 8))
-         (rvars (get-raw-vars env)))
+  (let ((slot-count (quotient frame-shift 8)))
     (let loop ((k 0) (bitmap 0))
       (if (or (>= k slot-count) (>= k 60))
           bitmap
           (let* ((slot-offset (- (* k 8) frame-shift))
-                 (is-ptr
+                 (slot-mty
                   (let ((arg-res
                          (let check-arg ((cur-args args) (i 0))
                            (if (null? cur-args)
                                #f
                                (let ((arg-si (- aligned-si (* i 8))))
                                  (if (= slot-offset arg-si)
-                                     (cons #t (not (raw-expr? (car cur-args) rvars)))
+                                     (lir-safepoint-expr-mty (car cur-args) env)
                                      (check-arg (cdr cur-args) (+ i 1))))))))
                     (if arg-res
-                        (cdr arg-res)
-                        (let ((var-res
+                        arg-res
+                        (let ((var-match
                                (let check-var ((e env))
                                  (if (null? e)
                                      #f
                                      (let ((entry (car e)))
                                        (if (and (pair? entry)
-                                                (not (eq? (car entry) '%num-params))
-                                                (not (eq? (car entry) '%raw-vars)))
+                                                (not (memq (car entry) '(%num-params %raw-vars %slot-types %var-types %stack-vars %ubits))))
                                            (let ((v (car entry))
                                                  (info (cdr entry)))
-                                             (if (and (number? info) (= info slot-offset))
-                                                 (cons #t (not (memq v rvars)))
-                                                 (if (and (pair? info) (memq (car info) '(param self)) (= (cdr info) slot-offset))
-                                                     (cons #t (not (memq v rvars)))
-                                                     (check-var (cdr e)))))
+                                             (if (or (and (number? info) (= info slot-offset))
+                                                     (and (pair? info) (memq (car info) '(param self)) (= (cdr info) slot-offset)))
+                                                 v
+                                                 (check-var (cdr e))))
                                            (check-var (cdr e))))))))
-                          (if var-res
-                              (cdr var-res)
-                              #f))))))
+                          (lir-safepoint-slot-mty slot-offset var-match env)))))
+                 (is-ptr (and slot-mty (lir-mty-gc-traced? slot-mty))))
             (loop (+ k 1)
                   (if is-ptr (+ bitmap (power-of-2 k)) bitmap)))))))
 

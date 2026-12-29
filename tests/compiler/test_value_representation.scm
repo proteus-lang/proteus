@@ -376,9 +376,9 @@
                     (repr-format-tagged-value (repr-nan-box-special 3 'repr:nan-boxing-64bit) 'repr:nan-boxing-64bit)
                     (repr-format-tagged-value (repr-nan-box-pointer 4096 'repr:nan-boxing-64bit) 'repr:nan-boxing-64bit)))
 
-;; 6.4 Runtime printer constant generator & macro expansion
+;; 6.4 Runtime printer constant generator & macro expansion (24 incl. 3 SRFI-88 keyword constants)
 (assert-equal "6.4 :bind-runtime-constants emits canonical src/runtime/printer.scm constants"
-              (list 21 3 1 5 7 255 14 255 2 8 47 111 63 79)
+              (list 24 3 1 5 7 255 14 255 2 8 255 10 8 47 111 63 79)
               (let ((expanded (expand-define-value-repr '(define-value-repr :bind-runtime-constants repr:scheme-64bit-tagged)))
                     (alist (repr-runtime-constant-alist repr:scheme-64bit-tagged)))
                 (list (length (cdr expanded))
@@ -391,6 +391,9 @@
                       (cdr (assq '*symbol-mask* alist))
                       (cdr (assq '*symbol-tag* alist))
                       (cdr (assq '*symbol-shift* alist))
+                      (cdr (assq '*keyword-mask* alist))
+                      (cdr (assq '*keyword-tag* alist))
+                      (cdr (assq '*keyword-shift* alist))
                       (cdr (assq '*bool-false* alist))
                       (cdr (assq '*bool-true* alist))
                       (cdr (assq '*empty-list* alist))

@@ -878,6 +878,8 @@
   lir-mty-f80?
   lir-mty-xmm-class?
   lir-mty-braun-vreg-kind
+  lir-managed-op-scheme-val-producer?
+  lir-managed-op-scheme-val-consumer?
   lir-poison-val
   lir-poison?
   lir-poison-reason
@@ -1386,6 +1388,12 @@
   *lir-current-fn-sym*
   lower-managed-dialect
   managed-dialect-opcode?
+  get-slot-types
+  set-slot-type
+  get-var-types
+  set-var-type
+  lir-safepoint-expr-mty
+  lir-safepoint-slot-mty
   optimize-peephole-fixpoint
   post-pass-checkers-enabled?
   enable-post-pass-checkers!

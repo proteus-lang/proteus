@@ -715,7 +715,11 @@
               (raw-vars (if (unboxed-fn? f-name)
                             (append params (get-raw-vars env))
                             (get-raw-vars env)))
-              (body-env-base (shadow-ubits-vars params (set-raw-vars raw-vars (append p-bindings env))))
+              (vt-base (let loop ((ps params) (acc (get-var-types env)))
+                         (if (null? ps) acc
+                             (loop (cdr ps)
+                                   (cons (cons (car ps) (if (unboxed-fn? f-name) 'raw-bits 'scheme-val)) acc)))))
+              (body-env-base (shadow-ubits-vars params (cons (cons '%var-types vt-base) (set-raw-vars raw-vars (append p-bindings env)))))
               (body-env (if inferred-ubits
                             (cont-apply-param-ubits params inferred-ubits body-env-base)
                             body-env-base))
@@ -844,7 +848,11 @@
               (raw-vars (if (unboxed-fn? f-name)
                             (append params (get-raw-vars env))
                             (get-raw-vars env)))
-              (body-env-base (shadow-ubits-vars params (set-raw-vars raw-vars (append p-bindings env))))
+              (vt-base (let loop ((ps params) (acc (get-var-types env)))
+                         (if (null? ps) acc
+                             (loop (cdr ps)
+                                   (cons (cons (car ps) (if (unboxed-fn? f-name) 'raw-bits 'scheme-val)) acc)))))
+              (body-env-base (shadow-ubits-vars params (cons (cons '%var-types vt-base) (set-raw-vars raw-vars (append p-bindings env)))))
               (body-env (if inferred-ubits
                             (cont-apply-param-ubits params inferred-ubits body-env-base)
                             body-env-base))
@@ -884,7 +892,12 @@
                (raw-vars (if (unboxed-fn? f-name)
                              (append params (get-raw-vars env))
                              (get-raw-vars env)))
-               (body-env-base (shadow-ubits-vars params (set-raw-vars raw-vars (cdr param-slots))))
+               (p-mty (if (unboxed-fn? f-name) 'raw-bits 'scheme-val))
+               (vt-base (let loop ((ps params) (acc (get-var-types env)))
+                          (if (null? ps) acc (loop (cdr ps) (cons (cons (car ps) p-mty) acc)))))
+               (st-base (let loop ((pos p-offsets) (acc (get-slot-types env)))
+                          (if (null? pos) acc (loop (cdr pos) (cons (cons (cdar pos) p-mty) acc)))))
+               (body-env-base (shadow-ubits-vars params (cons (cons '%slot-types st-base) (cons (cons '%var-types vt-base) (set-raw-vars raw-vars (cdr param-slots))))))
                (body-env (if inferred-ubits
                              (cont-apply-param-ubits params inferred-ubits body-env-base)
                              body-env-base))

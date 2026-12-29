@@ -39,6 +39,23 @@
 (define (set-raw-vars rvars env)
   (cons (cons '%raw-vars rvars) env))
 
+;; Explicit slot/variable machine-type metadata for GC root separation (Issue #1390)
+(define (get-slot-types env)
+  (let ((entry (assq '%slot-types env)))
+    (if entry (cdr entry) '())))
+
+(define (set-slot-type slot mty env)
+  (let ((cur (get-slot-types env)))
+    (cons (cons '%slot-types (cons (cons slot mty) cur)) env)))
+
+(define (get-var-types env)
+  (let ((entry (assq '%var-types env)))
+    (if entry (cdr entry) '())))
+
+(define (set-var-type var mty env)
+  (let ((cur (get-var-types env)))
+    (cons (cons '%var-types (cons (cons var mty) cur)) env)))
+
 ;; Sound unsigned fixnum bit-width tracking (0..60 bits, Issue #1370).
 ;; Entries in '%ubits map SSA let-bound symbols to B (meaning value is provably
 ;; an exact fixnum in [0, 2^B - 1]) or #f (shadowed / unknown).
@@ -718,7 +735,9 @@
         ;; %num-args at [rsp - 16] (only spilled when body references %num-args)
         ;; params 0..5 in registers spilled to [rsp - 24 - 8*i]
         ;; params 6+ at [rsp + 8 * (i - 5)] (ascending, independent of num-args/num-params; Issue #1231)
-        (let* ((self-env (if uses-self?
+        (let* ((fn-unboxed? (unboxed-fn? label))
+               (param-mty (if fn-unboxed? 'raw-bits 'scheme-val))
+               (self-env (if uses-self?
                              (list (cons '%self (cons 'self -8)))
                              '()))
                (param-env
@@ -731,11 +750,23 @@
                           (let ((offset (* 8 (- i 5))))
                             (loop (cdr ps) (+ i 1)
                                   (cons (cons (car ps) (cons 'param offset)) acc)))))))
+               (initial-slot-types
+                (let* ((st0 (if uses-num-args? (list (cons -16 'i64)) '()))
+                       (st1 (if uses-self? (cons (cons -8 'scheme-val) st0) st0)))
+                  (let loop ((ps params) (i 0) (acc st1))
+                    (if (null? ps)
+                        acc
+                        (let ((slot (if (< i 6) (- -24 (* 8 i)) (* 8 (- i 5)))))
+                          (loop (cdr ps) (+ i 1) (cons (cons slot param-mty) acc)))))))
+               (initial-var-types
+                (map (lambda (p) (cons p param-mty)) params))
                (callee-env (cons (cons '%num-params num-params)
                                  (cons (cons '%variadic-fn uses-num-args?)
                                        (cons (cons '%raw-vars initial-raw-vars)
-                                             (cons (cons '%stack-vars '())
-                                                   (append self-env param-env))))))
+                                             (cons (cons '%slot-types initial-slot-types)
+                                                   (cons (cons '%var-types initial-var-types)
+                                                         (cons (cons '%stack-vars '())
+                                                               (append self-env param-env))))))))
                (callee-si (- -24 (* 8 num-reg-params))))
           (track-lir-si! -8)
           (track-lir-si! -16)

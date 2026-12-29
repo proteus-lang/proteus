@@ -446,5 +446,182 @@ int main(void) {
     (assert-equal "5.8 verify-post-pass-invariants reports mir-type-opcode-mismatch"
                   'mir-type-opcode-mismatch (cadr r-pp))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 6: MIR-TYPE-005 scheme-val GC Root Separation & Typed Stackmaps (#1390)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 6: MIR-TYPE-005 scheme-val GC Separation & Typed Stackmaps (#1390) ---\n")
+
+(let ((gc-valid
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function gc_sep_ok (params ()) (frame-size 16)
+            (body
+             (%block .L_e ()
+               (%mov (%reg i64 r0) 10)
+               (%sitofp (%reg f64 f0) (%reg i64 r0))
+               (%box-fixnum (%reg scheme-val sv_num) (%reg i64 r0))
+               (%box-flonum (%reg scheme-val sv_flt) (%reg f64 f0))
+               (%alloc (%reg scheme-val cell) 16 1)
+               (%managed-write-barrier (%reg scheme-val cell) 8 (%reg scheme-val sv_num))
+               (%mov (%reg scheme-val nilv) 63)
+               (%jump .L_j ((%reg scheme-val cell) (%reg i64 r0))))
+             (%block .L_j ((%reg scheme-val p_obj) (%reg i64 p_raw))
+               (%unbox-fixnum (%reg i64 u0) (%reg scheme-val p_obj))
+               (%add (%reg i64 sum) (%reg i64 u0))
+               (%add (%reg i64 sum2) (%reg i64 p_raw))
+               (%mov %ret (%reg scheme-val nilv))
+               (%return)))))
+         (%lir-main (frame-size 16) (body (%return 0)))))
+      (bad-mov-confusion
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function bad_mv (params ()) (frame-size 16)
+            (body
+             (%block .L0 ()
+               (%mov (%reg i64 raw0) 7)
+               (%mov (%reg scheme-val sv0) (%reg i64 raw0))
+               (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0)))))
+      (bad-untagged-imm
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function bad_imm (params ()) (frame-size 16)
+            (body
+             (%block .L0 ()
+               (%mov (%reg scheme-val sv0) 7)
+               (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0)))))
+      (bad-alu-on-sv
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function bad_alu (params ()) (frame-size 16)
+            (body
+             (%block .L0 ()
+               (%mov (%reg scheme-val sv0) 63)
+               (%add (%reg scheme-val sv0) 4)
+               (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0)))))
+      (bad-wb-raw
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function bad_wb (params ()) (frame-size 16)
+            (body
+             (%block .L0 ()
+               (%alloc (%reg scheme-val cell) 16 1)
+               (%mov (%reg i64 rawv) 9)
+               (%managed-write-barrier (%reg scheme-val cell) 8 (%reg i64 rawv))
+               (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0)))))
+      (bad-edge-confusion
+       '(%lir-program
+         (strings ()) (stackmaps ())
+         (%lir-functions
+          (%lir-function bad_edge (params ()) (frame-size 16)
+            (body
+             (%block .L0 ()
+               (%mov (%reg i64 r0) 5)
+               (%jump .L1 ((%reg i64 r0))))
+             (%block .L1 ((%reg scheme-val sv_p))
+               (%return)))))
+         (%lir-main (frame-size 0) (body (%return 0))))))
+  (assert-equal "6.1 Valid scheme-val vs raw separation passes verify-mir-ssa-strict-types"
+                #t (car (verify-mir-ssa-strict-types gc-valid)))
+  (assert-equal "6.2 MIR-TYPE-005 rejects i64 -> scheme-val %mov"
+                '(#f . mir-type-gc-root-confusion)
+                (let ((r (verify-mir-ssa-strict-types bad-mov-confusion))) (cons (car r) (cadr r))))
+  (assert-equal "6.3 MIR-TYPE-005 rejects untagged immediate into scheme-val"
+                '(#f . mir-type-gc-root-confusion)
+                (let ((r (verify-mir-ssa-strict-types bad-untagged-imm))) (cons (car r) (cadr r))))
+  (assert-equal "6.4 MIR-TYPE-005 rejects raw arithmetic directly on scheme-val"
+                '(#f . mir-type-gc-root-confusion)
+                (let ((r (verify-mir-ssa-strict-types bad-alu-on-sv))) (cons (car r) (cadr r))))
+  (assert-equal "6.5 MIR-TYPE-005 rejects raw i64 passed to %managed-write-barrier"
+                '(#f . mir-type-gc-root-confusion)
+                (let ((r (verify-mir-ssa-strict-types bad-wb-raw))) (cons (car r) (cadr r))))
+  (assert-equal "6.6 MIR-TYPE-005 rejects cross-GC block edge i64 -> scheme-val"
+                '(#f . mir-type-gc-root-confusion)
+                (let ((r (verify-mir-ssa-strict-types bad-edge-confusion))) (cons (car r) (cadr r)))))
+
+;; Type-driven verify-safepoint-stackmaps: missing scheme-val (CWE-416), false-positive raw root (CWE-843), conflict
+(let ((sm-typed-ok
+       '(%lir-program
+         (strings ())
+         (stackmaps ((__sp_ok 16 2))) ;; frame=16: -16 (k=0 raw-bits=0), -8 (k=1 scheme-val=1) -> bitmap=2
+         (%lir-functions
+          (%lir-function gc_typed_ok (params ()) (frame-size 16)
+            (body
+             (%label .L0)
+             (%store-typed raw-bits %sp -16 %arg0)
+             (%store-typed scheme-val %sp -8 %arg1)
+             (%direct-call alloc_helper 16 __sp_ok)
+             (%load-typed raw-bits %arg0 %sp -16)
+             (%load-typed scheme-val %arg1 %sp -8)
+             (%mov %ret %arg1)
+             (%return))))
+         (%lir-main (frame-size 16) (body (%return)))))
+      (sm-missing-sv
+       '(%lir-program
+         (strings ())
+         (stackmaps ((__sp_uaf 16 0))) ;; missing -8 (k=1 scheme-val)
+         (%lir-functions
+          (%lir-function gc_typed_uaf (params ()) (frame-size 16)
+            (body
+             (%label .L0)
+             (%store-typed scheme-val %sp -8 %arg1)
+             (%direct-call alloc_helper 16 __sp_uaf)
+             (%load-typed scheme-val %arg1 %sp -8)
+             (%return))))
+         (%lir-main (frame-size 16) (body (%return)))))
+      (sm-false-pos-raw
+       '(%lir-program
+         (strings ())
+         (stackmaps ((__sp_segv 16 3))) ;; bit k=0 (-16) falsely marked 1 on i64 raw slot!
+         (%lir-functions
+          (%lir-function gc_typed_fp (params ()) (frame-size 16)
+            (body
+             (%label .L0)
+             (%store-typed i64 %sp -16 %arg0)
+             (%store-typed scheme-val %sp -8 %arg1)
+             (%direct-call alloc_helper 16 __sp_segv)
+             (%load-typed i64 %arg0 %sp -16)
+             (%load-typed scheme-val %arg1 %sp -8)
+             (%return))))
+         (%lir-main (frame-size 16) (body (%return)))))
+      (sm-slot-conflict
+       '(%lir-program
+         (strings ())
+         (stackmaps ((__sp_conf 16 2)))
+         (%lir-functions
+          (%lir-function gc_typed_conf (params ()) (frame-size 16)
+            (body
+             (%label .L0)
+             (%store-typed raw-bits %sp -8 %arg0)
+             (%store-typed scheme-val %sp -8 %arg1)
+             (%direct-call alloc_helper 16 __sp_conf)
+             (%load-typed scheme-val %arg1 %sp -8)
+             (%return))))
+         (%lir-main (frame-size 16) (body (%return))))))
+  (assert-equal "6.7 Typed stackmap marking scheme-val (1) and raw-bits (0) passes"
+                #t (car (verify-safepoint-stackmaps sm-typed-ok)))
+  (assert-equal "6.8 Typed stackmap rejects missing live scheme-val root (CWE-416)"
+                '(#f . stackmap-missing-live-root)
+                (let ((r (verify-safepoint-stackmaps sm-missing-sv))) (cons (car r) (cadr r))))
+  (assert-equal "6.9 Typed stackmap rejects false-positive GC bit on i64 raw slot (CWE-843)"
+                '(#f . stackmap-false-positive-raw-root)
+                (let ((r (verify-safepoint-stackmaps sm-false-pos-raw))) (cons (car r) (cadr r))))
+  (assert-equal "6.10 Typed stackmap rejects mixed raw-bits vs scheme-val conflict on same slot"
+                '(#f . stackmap-slot-type-conflict)
+                (let ((r (verify-safepoint-stackmaps sm-slot-conflict))) (cons (car r) (cadr r))))
+  (assert-equal "6.11 SSOT managed op predicates match %box-fixnum / %managed-write-barrier"
+                #t (and (lir-managed-op-scheme-val-producer? '%box-fixnum)
+                        (lir-managed-op-scheme-val-consumer? '%managed-write-barrier)
+                        (lir-mty-gc-traced? 'scheme-val)
+                        (not (lir-mty-gc-traced? 'ptr)))))
+
 (test-end)
 (assert-report)

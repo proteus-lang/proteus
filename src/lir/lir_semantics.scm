@@ -218,6 +218,15 @@
       ((eq? cls 'fpr) 'fpr)
       (else 'gpr))))
 
+(define (lir-managed-op-scheme-val-producer? op)
+  (if (memq op '(%alloc %alloc-stack %managed-alloc %managed-alloc-stack
+                  %box-fixnum %box-flonum %managed-box))
+      #t #f))
+
+(define (lir-managed-op-scheme-val-consumer? op)
+  (if (memq op '(%unbox-fixnum %unbox-flonum %managed-unbox %managed-write-barrier))
+      #t #f))
+
 ;;; -----------------------------------------------------------------------
 ;;; 2. Two-Layer Undefined Behavior Value Model (%poison & %ub)
 ;;; -----------------------------------------------------------------------

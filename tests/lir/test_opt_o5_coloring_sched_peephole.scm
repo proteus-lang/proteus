@@ -547,4 +547,23 @@
   (assert-equal "4.4 pass-143e-x86-sched has :preserves (cfg-dominators loop-info)"
                 '(cfg-dominators loop-info) (pass-preserves-analyses d-sc)))
 
+;; 4.5 #1390 / #1301 Regression: %mem/%disp %sib index register read tracked by 143d+143e scheduler
+(let* ((sem-mem (x86-inst-semantics '(mov r8 (%mem rdx (%sib rax 2 3)))))
+       (sem-disp (x86-inst-semantics '(mov r8 (%disp (%sib rax 2 3) rdx))))
+       (sib-seq '((mov rdx (%disp -32 rsp))
+                  (mov rax (%disp -80 rsp))
+                  (mov r8 (%mem rdx (%sib rax 2 3)))
+                  (mov rax (%disp -72 rsp))
+                  (ret)))
+       (sched-seq (x86-dag-schedule-insts sib-seq)))
+  ;; rax=bit0(1), rdx=bit2(4) => (bitwise-and reads 5) == 5
+  (assert-equal "4.5a x86-inst-semantics includes rax+rdx in reads for (%mem rdx (%sib rax 2 3))"
+                5 (bitwise-and (vector-ref sem-mem 0) 5))
+  (assert-equal "4.5b x86-inst-semantics includes rax+rdx in reads for (%disp (%sib rax 2 3) rdx)"
+                5 (bitwise-and (vector-ref sem-disp 0) 5))
+  (assert-true  "4.5c x86-dag-schedule-insts never hoists rax overwrite before %sib indexed load"
+                (let ((m-load (member '(mov r8 (%mem rdx (%sib rax 2 3))) sched-seq)))
+                  (and m-load
+                       (not (null? (member '(mov rax (%disp -72 rsp)) (cdr m-load))))))))
+
 (test-end)
