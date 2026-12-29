@@ -226,13 +226,15 @@
 ;; -----------------------------------------------------------------------
 
 ;; -----------------------------------------------------------------------
-;; Synapse Data Plane Connection Scratch Arena (#1139)
-;; Per-connection reusable buffers:
-;;   0: read-bv (8448B)  1: req-vec (12 slots)  2: meta-vec #(close? clen)
+;; Synapse Data Plane Connection Scratch Arena (#1139 / #1376)
+;; Per-connection reusable buffers (lazy 1 KiB -> 2 -> 4 -> 8 KiB+256):
+;;   0: read-bv (initial 1024B)  1: req-vec (13 slots)  2: meta-vec #(close? clen chunked?)
 ;;   3: head-state #(status head-len rest-start rest-len)
 ;; -----------------------------------------------------------------------
 
+(define *http-arena-initial-read-cap* 1024)
 (define *http-arena-read-cap* (+ *http-max-header-bytes* 256))
+(define *http-dp-max-leftover-bytes* (+ *http-max-header-bytes* (+ *http-max-body-bytes* 256)))
 
 (define (%http-validate-header-bv! bv label)
   (let ((len (bytevector-length bv)))
@@ -246,83 +248,88 @@
 
 (define (%http-make-conn-arena)
   (let ((v (make-vector 4 #f)))
-    (vector-set! v 0 (make-bytevector *http-arena-read-cap* 0))
+    (vector-set! v 0 (make-bytevector *http-arena-initial-read-cap* 0))
     (vector-set! v 1 (make-vector 13 #f))
     (vector-set! v 2 (make-vector 3 #f))
     (vector-set! v 3 (make-vector 4 0))
     v))
 
+(define (%http-next-arena-cap cur need)
+  (let loop ((c (if (< cur *http-arena-initial-read-cap*) *http-arena-initial-read-cap* cur)))
+    (cond
+      ((>= c *http-arena-read-cap*) *http-arena-read-cap*)
+      ((>= c need) c)
+      (else (loop (* c 2))))))
+
+(define (%http-grow-arena-buf! arena cur-buf blen need)
+  (let* ((cur-cap (bytevector-length cur-buf))
+         (new-cap (%http-next-arena-cap (* cur-cap 2) need)))
+    (if (<= new-cap cur-cap)
+        #f
+        (let ((nb (make-bytevector new-cap 0)))
+          (if (> blen 0)
+              (bytevector-copy! nb 0 cur-buf 0 blen))
+          (vector-set! arena 0 nb)
+          nb))))
+
 (define (%http-read-head-arena! peer arena leftover)
-  (let* ((buf (vector-ref arena 0))
-         (st (vector-ref arena 3))
-         (cap (bytevector-length buf))
+  (let* ((st (vector-ref arena 3))
          (l-len (bytevector-length leftover)))
-    (if (> l-len 0)
-        (let ((copy-len (if (< l-len cap) l-len cap)))
-          (bytevector-copy! buf 0 leftover 0 copy-len)
-          (if (> l-len cap)
-              (begin
-                (vector-set! st 0 'too-large)
-                'too-large)
-              (let loop ((blen copy-len) (scan-from 0))
-                (let ((hit (%http-bv-index-crlf2 buf scan-from blen)))
-                  (cond
-                    ((and hit (<= hit *http-max-header-bytes*))
-                     (let ((rest-start (+ hit 4)))
-                       (vector-set! st 0 'ok)
-                       (vector-set! st 1 hit)
-                       (vector-set! st 2 rest-start)
-                       (vector-set! st 3 (- blen rest-start))
-                       'ok))
-                    ((> blen *http-max-header-bytes*)
-                     (vector-set! st 0 'too-large)
-                     'too-large)
-                    (else
-                     (let ((space (- cap blen)))
-                       (if (<= space 0)
-                           (begin
-                             (vector-set! st 0 'too-large)
-                             'too-large)
-                           (let* ((want (if (< space *http-read-chunk-size*) space *http-read-chunk-size*))
-                                  (n (tcp-recv-into! peer buf blen want)))
-                             (if (<= n 0)
-                                 (begin
-                                   (vector-set! st 0 'bad-request)
-                                   'bad-request)
-                                 (let ((next-from (if (> blen 3) (- blen 3) 0)))
-                                   (loop (+ blen n) next-from))))))))))))
-        (let ((first-n (tcp-recv-into! peer buf 0 *http-read-chunk-size*)))
-          (if (<= first-n 0)
-              (begin
-                (vector-set! st 0 'eof)
-                'eof)
-              (let loop ((blen first-n) (scan-from 0))
-                (let ((hit (%http-bv-index-crlf2 buf scan-from blen)))
-                  (cond
-                    ((and hit (<= hit *http-max-header-bytes*))
-                     (let ((rest-start (+ hit 4)))
-                       (vector-set! st 0 'ok)
-                       (vector-set! st 1 hit)
-                       (vector-set! st 2 rest-start)
-                       (vector-set! st 3 (- blen rest-start))
-                       'ok))
-                    ((> blen *http-max-header-bytes*)
-                     (vector-set! st 0 'too-large)
-                     'too-large)
-                    (else
-                     (let ((space (- cap blen)))
-                       (if (<= space 0)
-                           (begin
-                             (vector-set! st 0 'too-large)
-                             'too-large)
-                           (let* ((want (if (< space *http-read-chunk-size*) space *http-read-chunk-size*))
-                                  (n (tcp-recv-into! peer buf blen want)))
-                             (if (<= n 0)
-                                 (begin
-                                   (vector-set! st 0 'bad-request)
-                                   'bad-request)
-                                 (let ((next-from (if (> blen 3) (- blen 3) 0)))
-                                   (loop (+ blen n) next-from)))))))))))))))
+    (if (> l-len *http-arena-read-cap*)
+        (begin
+          (vector-set! st 0 'too-large)
+          'too-large)
+        (let* ((buf0 (vector-ref arena 0))
+               (buf1 (if (> l-len (bytevector-length buf0))
+                         (let ((nb (make-bytevector (%http-next-arena-cap (bytevector-length buf0) l-len) 0)))
+                           (vector-set! arena 0 nb)
+                           nb)
+                         buf0)))
+          (let ((init-n
+                 (if (> l-len 0)
+                     (begin
+                       (bytevector-copy! buf1 0 leftover 0 l-len)
+                       l-len)
+                     (let* ((cap0 (bytevector-length buf1))
+                            (want0 (if (< cap0 *http-read-chunk-size*) cap0 *http-read-chunk-size*)))
+                       (tcp-recv-into! peer buf1 0 want0)))))
+            (if (<= init-n 0)
+                (begin
+                  (vector-set! st 0 'eof)
+                  'eof)
+                (let loop ((buf buf1) (blen init-n) (scan-from 0))
+                  (let ((hit (%http-bv-index-crlf2 buf scan-from blen))
+                        (cap (bytevector-length buf)))
+                    (cond
+                      ((and hit (<= hit *http-max-header-bytes*))
+                       (let ((rest-start (+ hit 4)))
+                         (vector-set! st 0 'ok)
+                         (vector-set! st 1 hit)
+                         (vector-set! st 2 rest-start)
+                         (vector-set! st 3 (- blen rest-start))
+                         'ok))
+                      ((> blen *http-max-header-bytes*)
+                       (vector-set! st 0 'too-large)
+                       'too-large)
+                      (else
+                       (let ((space (- cap blen)))
+                         (let* ((eff-buf (if (<= space 0)
+                                             (%http-grow-arena-buf! arena buf blen (+ blen 1))
+                                             buf))
+                                (eff-cap (if eff-buf (bytevector-length eff-buf) 0))
+                                (eff-space (- eff-cap blen)))
+                           (if (or (not eff-buf) (<= eff-space 0))
+                               (begin
+                                 (vector-set! st 0 'too-large)
+                                 'too-large)
+                               (let* ((want (if (< eff-space *http-read-chunk-size*) eff-space *http-read-chunk-size*))
+                                      (n (tcp-recv-into! peer eff-buf blen want)))
+                                 (if (<= n 0)
+                                     (begin
+                                       (vector-set! st 0 'bad-request)
+                                       'bad-request)
+                                     (let ((next-from (if (> blen 3) (- blen 3) 0)))
+                                       (loop eff-buf (+ blen n) next-from)))))))))))))))))
 
 (define (%http-bv-trim-ows-range bv start end)
   (let ltrim ((s start))
@@ -1071,12 +1078,12 @@
 (define (%http-serve-connection peer handler)
   (guard (ex (else #f))
     (let* ((arena (%http-make-conn-arena))
-           (head-bv (vector-ref arena 0))
            (req-vec (vector-ref arena 1))
            (meta-vec (vector-ref arena 2))
            (st-vec (vector-ref arena 3)))
       (let loop ((leftover *http-empty-bv*))
-        (let ((res (%http-read-head-arena! peer arena leftover)))
+        (let ((res (%http-read-head-arena! peer arena leftover))
+              (head-bv (vector-ref arena 0)))
           (cond
             ((eq? res 'eof) #t)
             ((eq? res 'too-large)
@@ -1142,7 +1149,11 @@
                                            (eff-ka? (and base-ka? drain-ok?)))
                                       (%http-send-response! peer resp eff-ka?)
                                       (if eff-ka?
-                                          (loop (vector-ref req 9))
+                                          (begin
+                                            ;; Shrink grown read buffer back to 1 KiB on idle Keep-Alive (CWE-200 / #1376)
+                                            (if (> (bytevector-length (vector-ref arena 0)) *http-arena-initial-read-cap*)
+                                                (vector-set! arena 0 (make-bytevector *http-arena-initial-read-cap* 0)))
+                                            (loop (vector-ref req 9)))
                                           #t))))))))))))))))))
 
 ;; -----------------------------------------------------------------------
@@ -1177,6 +1188,13 @@
      (+ (* (bytevector-u8-ref bv (+ off 1)) 256)
         (+ (* (bytevector-u8-ref bv (+ off 2)) 65536)
            (* (bytevector-u8-ref bv (+ off 3)) 16777216)))))
+
+(define (%http-dp-merge-bv prev read-bv n)
+  (let* ((plen (bytevector-length prev))
+         (out (make-bytevector (+ plen n) 0)))
+    (bytevector-copy! out 0 prev 0 plen)
+    (bytevector-copy! out plen read-bv 0 n)
+    out))
 
 (define (%http-dp-close-client! epfd fd-socks fd-leftovers cfd)
   (let ((sock (vector-ref fd-socks cfd)))
@@ -1443,21 +1461,33 @@
                                                      (%http-dp-close-client! epfd fd-socks fd-leftovers cfd)
                                                      (proc-events (+ i 1) acc))
                                                     (else
-                                                     (let ((merged (bytevector-append prev (bytevector-copy read-bv 0 n))))
-                                                       (let drain-loop ((rem merged))
-                                                         (let ((rlen (bytevector-length rem)))
-                                                           (let ((r2 (%http-dp-process-buf sock handler rem rlen req-vec meta-vec)))
-                                                             (cond
-                                                               ((eq? r2 'keep)
-                                                                (vector-set! fd-leftovers cfd #f)
-                                                                (if (vector-ref draining? 0)
-                                                                    (%http-dp-close-client! epfd fd-socks fd-leftovers cfd)))
-                                                               ((eq? r2 'close)
-                                                                (%http-dp-close-client! epfd fd-socks fd-leftovers cfd))
-                                                               ((eq? r2 'need-more)
-                                                                (vector-set! fd-leftovers cfd rem))
-                                                               (else (drain-loop r2))))))
-                                                       (proc-events (+ i 1) acc))))))))))))))))))))
+                                                     (let ((total-len (+ (bytevector-length prev) n)))
+                                                       (if (> total-len *http-dp-max-leftover-bytes*)
+                                                           (begin
+                                                             (guard (ex (else #f))
+                                                               (tcp-send-all sock
+                                                                             (%http-serialize-response
+                                                                              (if (%http-bv-index-crlf2 prev 0 (bytevector-length prev))
+                                                                                  *http-413-resp*
+                                                                                  *http-431-resp*)
+                                                                              #f)))
+                                                             (%http-dp-close-client! epfd fd-socks fd-leftovers cfd)
+                                                             (proc-events (+ i 1) acc))
+                                                           (let ((merged (%http-dp-merge-bv prev read-bv n)))
+                                                             (let drain-loop ((rem merged))
+                                                               (let ((rlen (bytevector-length rem)))
+                                                                 (let ((r2 (%http-dp-process-buf sock handler rem rlen req-vec meta-vec)))
+                                                                   (cond
+                                                                     ((eq? r2 'keep)
+                                                                      (vector-set! fd-leftovers cfd #f)
+                                                                      (if (vector-ref draining? 0)
+                                                                          (%http-dp-close-client! epfd fd-socks fd-leftovers cfd)))
+                                                                     ((eq? r2 'close)
+                                                                      (%http-dp-close-client! epfd fd-socks fd-leftovers cfd))
+                                                                     ((eq? r2 'need-more)
+                                                                      (vector-set! fd-leftovers cfd rem))
+                                                                     (else (drain-loop r2))))))
+                                                             (proc-events (+ i 1) acc))))))))))))))))))))))
             (lambda ()
               (let close-clients ((i 0))
                 (if (< i *http-dp-max-fds*)

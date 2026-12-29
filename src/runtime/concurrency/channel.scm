@@ -158,28 +158,52 @@
   (escape-k              %task-escape-k              %task-escape-k-set!)
   (handler-chain         %task-handler-chain         %task-handler-chain-set!)
   (executing             %task-executing             %task-executing-set!)
-  (meta-box              %task-meta-box))
+  (meta-box              %task-meta-box              %task-meta-box-set!))
+
+(define *task-meta-init-lock* (make-atomic-box 0))
 
 (define (task-meta-fast t)
   (declare (no-safepoints))
   (if (not (task-context? t))
       #f
-      (atomic-ref (%task-meta-box t))))
+      (let ((mb (%task-meta-box t)))
+        (if mb (atomic-ref mb) #f))))
 
 (define (ensure-task-meta! t)
   (declare (no-safepoints))
-  (let ((box (%task-meta-box t)))
-    (let loop ()
-      (let ((meta (atomic-ref box)))
-        (if meta
-            meta
-            (let ((new-meta (%create-task-meta-default (%task-state t)
-                                                       (%task-escape-k t)
-                                                       (%task-handler-chain t)
-                                                       (%task-executing t))))
-              (if (atomic-cas! box #f new-meta)
-                  new-meta
-                  (loop))))))))
+  (let ((mb (%task-meta-box t)))
+    (if mb
+        (let loop ()
+          (let ((meta (atomic-ref mb)))
+            (if meta
+                meta
+                (let ((new-meta (%create-task-meta-default (%task-state t)
+                                                           (%task-escape-k t)
+                                                           (%task-handler-chain t)
+                                                           (%task-executing t))))
+                  (if (atomic-cas! mb #f new-meta)
+                      new-meta
+                      (loop))))))
+        ;; Lazy <atomic-box> allocation protected by global init CAS lock (Issue #1376)
+        (begin
+          (let spin ()
+            (if (atomic-cas! *task-meta-init-lock* 0 1)
+                #t
+                (spin)))
+          (let ((cur (%task-meta-box t)))
+            (if cur
+                (begin
+                  (atomic-set! *task-meta-init-lock* 0)
+                  (let ((meta (atomic-ref cur)))
+                    (if meta meta (ensure-task-meta! t))))
+                (let* ((new-meta (%create-task-meta-default (%task-state t)
+                                                            (%task-escape-k t)
+                                                            (%task-handler-chain t)
+                                                            (%task-executing t)))
+                       (new-box (make-atomic-box new-meta)))
+                  (%task-meta-box-set! t new-box)
+                  (atomic-set! *task-meta-init-lock* 0)
+                  new-meta)))))))
 
 ;; -----------------------------------------------------------------------
 ;; Global Monotonically Increasing Atomic Task ID Allocator (#673)
@@ -386,7 +410,7 @@
   (%make-task-context tid state reductions 0 0
                       0 0 4096 #f epoch #f 0 0
                       #f 0 #f
-                      (make-atomic-box #f)))
+                      #f))
 
 (define make-task-context
   (begin (declare (no-safepoints))
@@ -411,7 +435,7 @@
                           blocked-on epoch next-run
                           reduction-exhaustions steals-count
                           #f 0 #f
-                          (make-atomic-box #f)))))))
+                          #f))))))
 
 (define (task-tid t)
   (declare (no-safepoints))

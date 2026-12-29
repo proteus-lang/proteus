@@ -1597,6 +1597,9 @@ test_tiered_jit_upcall_cost_model: bin/proteus bin/proteus-vm
 test_binary_code_size_compression: bin/proteus bin/proteus-boot bin/proteus-vm
 	@bash tests/backend/test_binary_code_size_compression.sh
 
+test_http_low_rss_footprint: bin/proteus-boot
+	@bash tests/concurrency/test_http_low_rss_footprint.sh
+
 test_proteus_net_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
 	@echo "=== Running (proteus net tcp/http) Unit Suite (#1133) Across All 4 Interpreter Modes ==="
 	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \

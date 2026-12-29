@@ -1763,19 +1763,27 @@
                  (w (= (reg-size d-info) 8))
                  (need-rex? (or w (reg-ext? d-info)))
                  (rex (make-rex w #f #f (reg-ext? d-info))))
-            (if (and (>= val -128) (<= val 127))
-                ;; 83 /ext imm8
-                (list (append (if need-rex? (list rex) '())
-                              (list 131 (make-modrm 3 ext-op (reg-id d-info))
-                                    (modulo (if (< val 0) (+ val 256) val) 256))) #f)
-                ;; Short accumulator encoding 05/0D/25/2D/35/3D id for rax/eax; 81 /ext imm32 otherwise
-                (if (and (= (reg-id d-info) 0) (not (reg-ext? d-info)))
-                    (let ((acc-op (case mnem ((add) 5) ((or) 13) ((and) 37) ((sub) 45) ((xor) 53) ((cmp) 61))))
-                      (list (append (if need-rex? (list rex) '())
-                                    (cons acc-op (split-u32-le val))) #f))
-                    (list (append (if need-rex? (list rex) '())
-                                  (cons 129 (cons (make-modrm 3 ext-op (reg-id d-info))
-                                                  (split-u32-le val)))) #f)))))
+            (cond
+              ((= (reg-size d-info) 1)
+               ;; 80 /ext imm8 (Issue #1376: fix 8-bit reg, imm8 e.g. cmp al, 61)
+               (let ((need-rex8? (or (reg-ext? d-info) (reg-rex? d-info))))
+                 (list (append (if need-rex8? (list rex) '())
+                               (list 128 (make-modrm 3 ext-op (reg-id d-info))
+                                     (modulo (if (< val 0) (+ val 256) val) 256))) #f)))
+              ((and (>= val -128) (<= val 127))
+               ;; 83 /ext imm8
+               (list (append (if need-rex? (list rex) '())
+                             (list 131 (make-modrm 3 ext-op (reg-id d-info))
+                                   (modulo (if (< val 0) (+ val 256) val) 256))) #f))
+              (else
+               ;; Short accumulator encoding 05/0D/25/2D/35/3D id for rax/eax; 81 /ext imm32 otherwise
+               (if (and (= (reg-id d-info) 0) (not (reg-ext? d-info)))
+                   (let ((acc-op (case mnem ((add) 5) ((or) 13) ((and) 37) ((sub) 45) ((xor) 53) ((cmp) 61))))
+                     (list (append (if need-rex? (list rex) '())
+                                   (cons acc-op (split-u32-le val))) #f))
+                   (list (append (if need-rex? (list rex) '())
+                                 (cons 129 (cons (make-modrm 3 ext-op (reg-id d-info))
+                                                 (split-u32-le val)))) #f))))))
 
          ;; op r64, [mem]
          ((and (eq? (car dst) 'reg) (eq? (car src) 'mem))

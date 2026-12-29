@@ -22,7 +22,7 @@ HTTP サーバ（[http_impl.scm](../../lib/proteus/net/http_impl.scm)）およ�
   - [http_impl.scm](../../lib/proteus/net/http_impl.scm)
 - 連携 Issue:
   - [Issue #1300 (最適化基盤 Phase O4: SLP 自動ベクトル化)](./closed/1000-1499/1300-opt-o4-mir-loop-unrolling-and-slp-auto-vectorization.md)
-  - [Issue #1376 (並行サーバ低フットプリント化)](./1376-mem-http-server-lazy-conn-buffer-task-ctx-and-nursery-tuning.md)
+  - [Issue #1376 (並行サーバ低フットプリント化)](./closed/1000-1499/1376-mem-http-server-lazy-conn-buffer-task-ctx-and-nursery-tuning.md)
   - [Issue #1377 (Synapse M:N マルチ OS スレッド ＆ 実カーネル io_uring 統合)](./1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md)
 
 ---
