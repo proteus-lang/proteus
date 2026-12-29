@@ -72,6 +72,12 @@
 | **1383** | モジュール単位の宣言的ケイパビリティ権限（`allow pure\|fs-read\|net\|ffi`）＆ Self-SAST サプライチェーン監査ゲート（ゼロ `postinstall`・未許可 syscall/FFI ロード拒否） | Feature | New | [1383-mod-capability-permissions-and-sast-supply-chain-gate.md](1383-mod-capability-permissions-and-sast-supply-chain-gate.md) |
 | **1384** | `proteus mod bundle`（決定論的 SBOM / SPDX・依存ハッシュ・ケイパビリティ・Axiom 証跡バンドル出力）＆ マルチモジュール `proteus.work` ワークスペース対応 | Feature | New | [1384-proteus-mod-bundle-sbom-attestation-and-workspace.md](1384-proteus-mod-bundle-sbom-attestation-and-workspace.md) |
 | **1385** | Dual-Mode（C99 ネイティブ＋Pure Scheme ポータブル）モジュールの `proteus.mod` 統合 ＆ C99 SAST 検証付き Polyglot 依存ビルド | Feature | New | [1385-mod-dual-mode-c99-and-portable-polyglot-modules.md](1385-mod-dual-mode-c99-and-portable-polyglot-modules.md) |
+| **1388** | 機械型語彙 SSOT 統一 ＆ `L_mir_ssa` Strict Typed スキーマ化（`v128`/`f80`/`scheme-val` 統合・`(%reg mty x)` 一本化） | Feature | New | [1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md](1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md) |
+| **1389** | `verify-mir-ssa` 厳格型検査（`MIR-TYPE-001..004`: 無型拒否・定義/参照一致・ブロック引数型一致・命令型整合）＆ ミューテーション DAST 連動 | Feature | New | [1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md](1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md) |
+| **1390** | `L_mir_ssa` における `scheme-val` と生機械型（`i64`/`ptr`/`raw-bits`）の静的 GC ルート分離 ＆ 型駆動スタックマップ検証 | Feature | New | [1390-mir-typed-scheme-val-gc-root-separation-and-stackmaps.md](1390-mir-typed-scheme-val-gc-root-separation-and-stackmaps.md) |
+| **1391** | `L_mir_ssa → L_lir_mach` 境界型メタデータ凍結による重複スロット型再スキャン撤廃 ＆ 幅認識 e-graph 拡張 | Feature | New | [1391-mir-to-mach-typed-frame-metadata-and-slot-rescan-elim.md](1391-mir-to-mach-typed-frame-metadata-and-slot-rescan-elim.md) |
+| **1392** | Typed `L_mir_ssa` からの Wasm32 ネイティブ型付きローカル ＆ クリーン Portable C 直接降格 | Feature | New | [1392-typed-mir-direct-wasm32-locals-and-clean-portable-c.md](1392-typed-mir-direct-wasm32-locals-and-clean-portable-c.md) |
+| **1393** | Typed `L_mir_ssa` ↔ Axiom (`typed_lir.scm` / `bv_solver.scm`) 型契約自動合成 ＆ 幅認識ビットベクトル検証 | Feature | New | [1393-typed-mir-axiom-contract-auto-synthesis-and-width-aware-bv.md](1393-typed-mir-axiom-contract-auto-synthesis-and-width-aware-bv.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
