@@ -139,7 +139,7 @@
                         (loop (+ pc (vm-op-size op)))))))))))
 
 (define (vm-make-proto name code-vec const-vec arity rest? num-locals max-stack)
-  (let ((v (make-vector 16 #f)))
+  (let ((v (make-vector 19 #f)))
     (vector-set! v 0 '%vm-proto)
     (vector-set! v 1 name)
     (vector-set! v 2 code-vec)
@@ -156,11 +156,14 @@
     (vector-set! v 13 0)
     (vector-set! v 14 0)
     (vector-set! v 15 #f)
+    (vector-set! v 16 0)
+    (vector-set! v 17 0)
+    (vector-set! v 18 0)
     v))
 
 (define (vm-proto? x)
   (and (vector? x)
-       (= (vector-length x) 16)
+       (= (vector-length x) 19)
        (eq? (vector-ref x 0) '%vm-proto)))
 
 (define (vm-proto-name p)       (vector-ref p 1))
@@ -184,6 +187,12 @@
 (define (vm-proto-set-tier1-dispatches! p c) (vector-set! p 14 c))
 (define (vm-proto-osr-table p) (vector-ref p 15))
 (define (vm-proto-set-osr-table! p t) (vector-set! p 15 t))
+(define (vm-proto-upcall-count p) (vector-ref p 16))
+(define (vm-proto-set-upcall-count! p c) (vector-set! p 16 c))
+(define (vm-proto-slow-upcall-count p) (vector-ref p 17))
+(define (vm-proto-set-slow-upcall-count! p c) (vector-set! p 17 c))
+(define (vm-proto-alloc-dispatches p) (vector-ref p 18))
+(define (vm-proto-set-alloc-dispatches! p c) (vector-set! p 18 c))
 
 ;; -----------------------------------------------------------------------
 ;; Whitelisted Host Primitive Table (CWE-829 Prevention)

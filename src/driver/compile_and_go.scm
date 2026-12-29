@@ -1935,6 +1935,36 @@
         (reverse acc)
         (loop (+ i 1) (cons (%cng-tier1-sym-append (+ start i)) acc)))))
 
+(define (%cng-tier1-upcall-head? sym)
+  (memq sym '(%vm-tier1-upcall-0
+              %vm-tier1-upcall-1
+              %vm-tier1-upcall-2
+              %vm-tier1-upcall-3
+              %vm-tier1-upcall-n)))
+
+(define (%cng-tier1-count-upcalls-and-nodes expr acc)
+  (cond
+    ((not (pair? expr))
+     (cons (car acc) (+ (cdr acc) 1)))
+    ((eq? (car expr) 'quote)
+     (cons (car acc) (+ (cdr acc) 1)))
+    (else
+     (let* ((u0 (if (%cng-tier1-upcall-head? (car expr)) (+ (car acc) 1) (car acc)))
+            (n0 (+ (cdr acc) 1)))
+       (let loop ((xs (cdr expr)) (cur (cons u0 n0)))
+         (if (pair? xs)
+             (loop (cdr xs) (%cng-tier1-count-upcalls-and-nodes (car xs) cur))
+             cur))))))
+
+(define (%cng-tier1-upcall-heavy? closure-bindings)
+  (let loop ((bs closure-bindings) (acc (cons 0 0)))
+    (if (null? bs)
+        (let ((upcalls (car acc))
+              (nodes (cdr acc)))
+          (and (> upcalls 0)
+               (>= (* upcalls 8) nodes)))
+        (loop (cdr bs) (%cng-tier1-count-upcalls-and-nodes (cadr (car bs)) acc)))))
+
 (define (%cng-compile-tier1-plan! session owner meta glob-env tier is-tier2? record? is-osr?)
   (let ((cur-cache (car (%cng-session-cache-box session)))
         (cur-bytes (car (%cng-session-bytes-box session))))
@@ -2037,24 +2067,33 @@
                                       core-plus-gvars
                                       (list 'let load-binds core-plus-gvars)))
                                  (tier1-host-gc? (and any-allocs? (not use-hooks?) (%cng-host-gc-ready?)))
-                                 (compiled
-                                  (let ((prev-fast (car *cng-tier1-fast-compile*))
-                                        (prev-tier (car *cng-compile-tier*)))
-                                    (set-car! *cng-tier1-fast-compile* #t)
-                                    (set-car! *cng-compile-tier* tier)
-                                    (guard (ex (else
-                                                (set-car! *cng-tier1-fast-compile* prev-fast)
-                                                (set-car! *cng-compile-tier* prev-tier)
-                                                (list '%cng-error ex)))
-                                      (let ((res (%cng-compile-native-slab-with-fenv
-                                                  wrapped-expr
-                                                  '()
-                                                  (%cng-session-fenv session)
-                                                  #f
-                                                  (if tier1-host-gc? 'all 'none))))
-                                        (set-car! *cng-tier1-fast-compile* prev-fast)
-                                        (set-car! *cng-compile-tier* prev-tier)
-                                        res)))))
+                                 (upcall-heavy? (and (not is-tier2?)
+                                                     (not is-osr?)
+                                                     (not has-loop?)
+                                                     any-upcall?
+                                                     (%cng-tier1-upcall-heavy? closure-bindings))))
+                            (if upcall-heavy?
+                                (begin
+                                  (if record? (vm-tier1-record-reject! 19))
+                                  'tier1-disabled)
+                                (let ((compiled
+                                       (let ((prev-fast (car *cng-tier1-fast-compile*))
+                                             (prev-tier (car *cng-compile-tier*)))
+                                         (set-car! *cng-tier1-fast-compile* #t)
+                                         (set-car! *cng-compile-tier* tier)
+                                         (guard (ex (else
+                                                     (set-car! *cng-tier1-fast-compile* prev-fast)
+                                                     (set-car! *cng-compile-tier* prev-tier)
+                                                     (list '%cng-error ex)))
+                                           (let ((res (%cng-compile-native-slab-with-fenv
+                                                       wrapped-expr
+                                                       '()
+                                                       (%cng-session-fenv session)
+                                                       #f
+                                                       (if tier1-host-gc? 'all 'none))))
+                                             (set-car! *cng-tier1-fast-compile* prev-fast)
+                                             (set-car! *cng-compile-tier* prev-tier)
+                                             res)))))
                             (if (or (not (pair? compiled))
                                     (not (eq? (car compiled) '%cng-native-compiled)))
                                 (begin
@@ -2122,13 +2161,11 @@
                                           (any-allocs?
                                            (vector entry-ptr hlim-ptr arg-buf-ptr slab-hlim-ptr slab-r12-ptr))
                                           (else
-                                           (vector entry-ptr heap-cur arg-buf-ptr #f #f)))))))))))))))))
+                                           (vector entry-ptr heap-cur arg-buf-ptr #f #f)))))))))))))))))))
 
 (define (%cng-promote-vm-proto-with-tier! session proto glob-env tier is-tier2?)
   (let* ((record? (and (not is-tier2?) (car *vm-tier1-track-stats*)))
-         (meta (if (and (vector? proto)
-                        (= (vector-length proto) 16)
-                        (eq? (vector-ref proto 0) '%vm-proto))
+         (meta (if (vm-proto? proto)
                    (vector-ref proto 10)
                    #f)))
     (cond

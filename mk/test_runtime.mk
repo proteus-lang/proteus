@@ -1591,6 +1591,9 @@ test_ucng_cache: bin/proteus bin/proteus-cng
 test_fast_baseline_tier: bin/proteus bin/proteus-cng build/proteus-modular
 	@bash tests/jit/test_fast_baseline_tier.sh
 
+test_tiered_jit_upcall_cost_model: bin/proteus bin/proteus-vm
+	@bash tests/jit/test_tiered_jit_upcall_cost_model.sh
+
 test_proteus_net_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
 	@echo "=== Running (proteus net tcp/http) Unit Suite (#1133) Across All 4 Interpreter Modes ==="
 	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \

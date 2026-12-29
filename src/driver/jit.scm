@@ -1731,6 +1731,8 @@
                   (display code-bytes ep)
                   (display " upcalls=" ep)
                   (display (car *vm-tier1-upcalls*) ep)
+                  (display " demotions=" ep)
+                  (display (car *vm-tier1-demotions*) ep)
                   (display " osr-promotions=" ep)
                   (display (car *vm-osr-promotions*) ep)
                   (display " osr-dispatches=" ep)
@@ -1804,6 +1806,7 @@
                        (set-car! *vm-tier1-track-stats* #f)
                        (set-car! *vm-tier1-upcall-glob-env* #f)
                        (set-car! *vm-tier1-upcall-has-fuel?* #f)
+                       (set-car! *vm-tier1-active-proto* #f)
                        (if (car sess-box) (cng-close-session! (car sess-box)))
                        (cng-free-tier1-arg-buf!)
                        (raise ex)))
@@ -1831,6 +1834,7 @@
       (set-car! *vm-tier1-track-stats* #f)
       (set-car! *vm-tier1-upcall-glob-env* #f)
       (set-car! *vm-tier1-upcall-has-fuel?* #f)
+      (set-car! *vm-tier1-active-proto* #f)
       (let ((sess (car sess-box)))
         (if print-result?
             (begin
