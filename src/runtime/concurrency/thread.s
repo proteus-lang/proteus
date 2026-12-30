@@ -307,7 +307,7 @@ proteus_fn___lib_proteus_concurrency_thread___pctsys_spawn_thread:
     mov [r8 + 24], rsi                  # saved_rsp
     mov [r8 + 32], rbx                  # stack_top
     mov [r8 + 48], rcx                  # saved_r12
-    mov qword ptr [r8 + 56], 0          # dynamic_state
+    mov qword ptr [r8 + 56], 1024       # safepoint budget counter (#1373)
     mov qword ptr [r8 + 40], 1          # thread_state = running
     mfence
     # Transition back to running while still holding proteus_gc_lock (no STW can be active!)

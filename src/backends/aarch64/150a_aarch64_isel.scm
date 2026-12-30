@@ -15,6 +15,7 @@
 (define *arm-switch-jt-counter* (cons 0 '()))
 (define *arm-weak-fns* (cons '() '()))
 (define *arm-weak-data* (cons '() '()))
+(define *arm-cold-asm-insts* (cons #f '()))
 
 (define (reset-arm-block-params!)
   (backend-reset-block-params! *arm-block-params*))
@@ -878,31 +879,49 @@
        (list (list 'dmb 'ish)))
 
       ((%safepoint-poll)
-       (let* ((done-lbl (unique-label-sym "L_sp_done_"))
-              (raw-fs (car *arm-current-frame-size*))
-              (total-shift (arm-align-frame-shift (if (> raw-fs 0) (+ raw-fs 16) 64))))
-         (backend-concat
-          (list
-           (list (list 'adrp 'x9 'proteus_safepoint_flag)
-                 (list 'add-lo12 'x9 'x9 'proteus_safepoint_flag)
-                 (list 'ldarb 'w9 (list '%mem 'x9 0))
-                 (list 'cbz 'w9 done-lbl))
-           (arm-sub-sp-insts (+ total-shift 80))
-           (list (list 'stp 'x0 'x1 (list '%mem 'sp 0))
-                 (list 'stp 'x2 'x3 (list '%mem 'sp 16))
-                 (list 'stp 'x4 'x5 (list '%mem 'sp 32))
-                 (list 'stp 'x6 'x7 (list '%mem 'sp 48))
-                 (list 'stp 'x10 'x30 (list '%mem 'sp 64))
-                 (list 'mov 'x7 (list '%imm 0))
-                 (list 'mov 'x10 (list '%imm 0))
-                 (list 'bl 'proteus_fn__pctsynapse_safepoint_poll_excl)
-                 (list 'ldp 'x0 'x1 (list '%mem 'sp 0))
-                 (list 'ldp 'x2 'x3 (list '%mem 'sp 16))
-                 (list 'ldp 'x4 'x5 (list '%mem 'sp 32))
-                 (list 'ldp 'x6 'x7 (list '%mem 'sp 48))
-                 (list 'ldp 'x10 'x30 (list '%mem 'sp 64)))
-           (arm-add-sp-insts (+ total-shift 80))
-           (list (list '%label done-lbl))))))
+       (if (eq? (resolved-safepoint-mode) 'off)
+           '()
+           (let* ((done-lbl (unique-label-sym "L_sp_done_"))
+                  (slow-lbl (unique-label-sym "L_sp_slow_"))
+                  (raw-fs (car *arm-current-frame-size*))
+                  (total-shift (arm-align-frame-shift (if (> raw-fs 0) (+ raw-fs 16) 64)))
+                  (slow-body
+                   (backend-concat
+                    (list
+                     (arm-sub-sp-insts (+ total-shift 80))
+                     (list (list 'stp 'x0 'x1 (list '%mem 'sp 0))
+                           (list 'stp 'x2 'x3 (list '%mem 'sp 16))
+                           (list 'stp 'x4 'x5 (list '%mem 'sp 32))
+                           (list 'stp 'x6 'x7 (list '%mem 'sp 48))
+                           (list 'stp 'x10 'x30 (list '%mem 'sp 64))
+                           (list 'mov 'x7 (list '%imm 0))
+                           (list 'mov 'x10 (list '%imm 0))
+                           (list 'bl 'proteus_fn__pctsynapse_safepoint_poll_excl)
+                           (list 'ldp 'x0 'x1 (list '%mem 'sp 0))
+                           (list 'ldp 'x2 'x3 (list '%mem 'sp 16))
+                           (list 'ldp 'x4 'x5 (list '%mem 'sp 32))
+                           (list 'ldp 'x6 'x7 (list '%mem 'sp 48))
+                           (list 'ldp 'x10 'x30 (list '%mem 'sp 64)))
+                     (arm-add-sp-insts (+ total-shift 80))))))
+             (if (list? (car *arm-cold-asm-insts*))
+                 (begin
+                   (set-car! *arm-cold-asm-insts*
+                             (cons (append (list (list '%label slow-lbl))
+                                           (append slow-body
+                                                   (list (list 'b done-lbl))))
+                                   (car *arm-cold-asm-insts*)))
+                   (list (list 'adrp 'x9 'proteus_safepoint_flag)
+                         (list 'add-lo12 'x9 'x9 'proteus_safepoint_flag)
+                         (list 'ldarb 'w9 (list '%mem 'x9 0))
+                         (list 'cbnz 'w9 slow-lbl)
+                         (list '%label done-lbl)))
+                 (append
+                  (list (list 'adrp 'x9 'proteus_safepoint_flag)
+                        (list 'add-lo12 'x9 'x9 'proteus_safepoint_flag)
+                        (list 'ldarb 'w9 (list '%mem 'x9 0))
+                        (list 'cbz 'w9 done-lbl))
+                  (append slow-body
+                          (list (list '%label done-lbl))))))))
 
       ((%syscall)
        (if (pair? (cdr inst))
@@ -1781,6 +1800,7 @@
                        (has-alloca? (and (car *arm-c-tu-mode*) (arm-body-has-alloca? body))))
                   (set-car! *arm-current-frame-size* frame-size)
                   (set-car! *arm-c-tu-has-alloca* has-alloca?)
+                  (set-car! *arm-cold-asm-insts* '())
                   (scan-arm-blocks! body)
                   (let* ((prologue-alloca
                           (if has-alloca?
@@ -1812,10 +1832,18 @@
                                     #f))
                          (body1 (if rest1 (cdr rest1) body0))
                          (sp-p1 (if rest1 (list (car rest1)) '()))
-                         (sel-body (append prologue-alloca
+                         (hot-body (append prologue-alloca
                                            (append sp-p0
                                                    (append sp-p1
                                                            (select-arm-body body1 #f)))))
+                         (cold-raw (car *arm-cold-asm-insts*))
+                         (cold-insts (if (and (list? cold-raw) (pair? cold-raw))
+                                         (backend-concat (reverse cold-raw))
+                                         '()))
+                         (_cold_rst (set-car! *arm-cold-asm-insts* #f))
+                         (sel-body (if (pair? cold-insts)
+                                       (append hot-body cold-insts)
+                                       hot-body))
                          (base-fn (list '%asm-function
                                         label
                                         (list 'frame-size frame-size)
@@ -1852,7 +1880,16 @@
          (_ (set-car! *arm-current-frame-size* main-fs))
          (_ (set-car! *arm-c-tu-has-alloca* #f))
          (_ (scan-arm-blocks! main-body))
-         (asm-main-body (if (car *arm-c-tu-mode*) '() (select-arm-body main-body #t)))
+         (_ (set-car! *arm-cold-asm-insts* '()))
+         (asm-main-hot (if (car *arm-c-tu-mode*) '() (select-arm-body main-body #t)))
+         (asm-main-cold-raw (car *arm-cold-asm-insts*))
+         (asm-main-cold (if (and (list? asm-main-cold-raw) (pair? asm-main-cold-raw))
+                            (backend-concat (reverse asm-main-cold-raw))
+                            '()))
+         (_ (set-car! *arm-cold-asm-insts* #f))
+         (asm-main-body (if (pair? asm-main-cold)
+                            (append asm-main-hot asm-main-cold)
+                            asm-main-hot))
          (asm-main-base (list '%asm-main (list 'frame-size main-fs) (cons 'body asm-main-body)))
          (asm-main (if (pair? main-attrs) (append asm-main-base main-attrs) asm-main-base))
          (asm-funcs (map select-arm-function lir-funcs))

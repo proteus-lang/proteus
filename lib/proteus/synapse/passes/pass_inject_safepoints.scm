@@ -469,7 +469,153 @@
     (else
      (inject-safepoints-expr form '()))))
 
-(define (inject-safepoints-pass ir)
+;;; -----------------------------------------------------------------------
+;;; 4b. Fail-Closed Concurrency Detection & Auto-Elision (Issue #1373)
+;;; -----------------------------------------------------------------------
+
+(define *safepoint-concurrency-symbols*
+  '(%synapse-safepoint-poll!
+    synapse-safepoint-poll!
+    %safepoint-poll!
+    %get-safepoint-flag-ptr
+    %sys-set-safepoint-flag!
+    set-safepoint-flag!
+    proteus_safepoint_flag
+    proteus_set_safepoint_flag
+    %sys-thread-spawn
+    thread-spawn
+    proteus_thread_spawn
+    make-thread
+    thread-start!
+    synapse-spawn
+    synapse-run
+    synapse-scheduler-run
+    scheduler-start
+    %sys-init-worker-tls
+    %init-worker-tls
+    proteus_init_worker_tls
+    proteus_context_switch
+    make-budgeted-task
+    with-synapse-task-boundary
+    task-handle-termination!
+    http-serve-concurrent
+    http-serve-concurrent-workers
+    tcp-serve-concurrent
+    tcp-serve-concurrent-workers
+    run-http-concurrent-cli
+    pthread_create
+    %asc-kernel))
+
+(define *safepoint-concurrency-extern-strings*
+  '("proteus_thread_spawn"
+    "proteus_init_worker_tls"
+    "proteus_set_safepoint_flag"
+    "proteus_safepoint_flag"
+    "proteus_context_switch"
+    "pthread_create"))
+
+(define (safepoint-str-in-list? s lst)
+  (cond
+    ((null? lst) #f)
+    ((string=? s (car lst)) #t)
+    (else (safepoint-str-in-list? s (cdr lst)))))
+
+(define (safepoint-ir-uses-concurrency? ir)
+  (cond
+    ((symbol? ir)
+     (if (memq ir *safepoint-concurrency-symbols*) #t #f))
+    ((not (pair? ir))
+     #f)
+    ((eq? (car ir) 'quote)
+     #f)
+    ((and (symbol? (car ir))
+          (memq (car ir) '(foreign-call %extern extern %raw-asm)))
+     (let loop ((args (cdr ir)))
+       (cond
+         ((null? args) #f)
+         ((and (string? (car args))
+               (safepoint-str-in-list? (car args) *safepoint-concurrency-extern-strings*))
+          #t)
+         ((and (symbol? (car args))
+               (memq (car args) *safepoint-concurrency-symbols*))
+          #t)
+         (else (loop (cdr args))))))
+    (else
+     (let loop ((cur ir))
+       (cond
+         ((null? cur) #f)
+         ((not (pair? cur))
+          (safepoint-ir-uses-concurrency? cur))
+         ((safepoint-ir-uses-concurrency? (car cur))
+          #t)
+         (else (loop (cdr cur))))))))
+
+(define (safepoint-strip-decls-expr expr)
+  (cond
+    ((not (pair? expr)) expr)
+    ((eq? (car expr) 'quote) expr)
+    ((not (list? expr)) expr)
+    ((safepoint-no-safepoint-decl? expr) '(begin))
+    ((lambda-form? expr)
+     (let* ((formals (cadr expr))
+            (raw-body (cddr expr))
+            (clean-body (if (safepoint-body-has-decl? raw-body)
+                            (safepoint-body-strip-decl raw-body)
+                            raw-body))
+            (trans-body (map safepoint-strip-decls-expr clean-body)))
+       (cons 'lambda (cons formals trans-body))))
+    ((named-let-form? expr)
+     (let* ((loop-name (cadr expr))
+            (bindings (caddr expr))
+            (raw-body (cdddr expr))
+            (clean-body (if (safepoint-body-has-decl? raw-body)
+                            (safepoint-body-strip-decl raw-body)
+                            raw-body))
+            (trans-bindings
+              (map (lambda (b)
+                     (if (and (pair? b) (pair? (cdr b)))
+                         (list (car b) (safepoint-strip-decls-expr (cadr b)))
+                         b))
+                   bindings))
+            (trans-body (map safepoint-strip-decls-expr clean-body)))
+       (cons 'let (cons loop-name (cons trans-bindings trans-body)))))
+    ((and (eq? (car expr) 'define) (pair? (cdr expr)) (pair? (cadr expr)))
+     (let* ((sig (cadr expr))
+            (raw-body (cddr expr))
+            (clean-body (if (safepoint-body-has-decl? raw-body)
+                            (safepoint-body-strip-decl raw-body)
+                            raw-body))
+            (trans-body (map safepoint-strip-decls-expr clean-body)))
+       (cons 'define (cons sig trans-body))))
+    ((and (eq? (car expr) 'define) (pair? (cdr expr)) (symbol? (cadr expr)) (pair? (cddr expr)))
+     (let* ((name (cadr expr))
+            (val (caddr expr))
+            (clean-val (if (and (pair? val) (eq? (car val) 'begin) (pair? (cdr val))
+                                (safepoint-no-safepoint-decl? (cadr val)))
+                           (let ((rest (cddr val)))
+                             (cond ((null? rest) #t)
+                                   ((null? (cdr rest)) (car rest))
+                                   (else (cons 'begin rest))))
+                           val)))
+       (list 'define name (safepoint-strip-decls-expr clean-val))))
+    (else
+     (map safepoint-strip-decls-expr expr))))
+
+(define (safepoint-strip-decls-only ir)
+  (cond
+    ((and (pair? ir) (eq? (car ir) '%program) (pair? (cdr ir)) (pair? (cddr ir)))
+     (list '%program
+           (map safepoint-strip-decls-expr (cadr ir))
+           (safepoint-strip-decls-expr (caddr ir))))
+    ((and (list? ir) (pair? ir) (pair? (car ir))
+          (or (eq? (caar ir) 'define)
+              (eq? (caar ir) '%asc-kernel)
+              (eq? (caar ir) 'module)))
+     (map safepoint-strip-decls-expr ir))
+    (else
+     (safepoint-strip-decls-expr ir))))
+
+(define (inject-safepoints-pass-core ir)
   (cond
     ((and (pair? ir) (eq? (car ir) '%program))
      (inject-safepoints-form ir))
@@ -480,6 +626,29 @@
      (map inject-safepoints-form ir))
     (else
      (inject-safepoints-form ir))))
+
+(define (resolve-safepoint-mode-for-ir ir)
+  (let ((req-mode (safepoint-mode)))
+    (cond
+      ((eq? req-mode 'off) 'off)
+      ((eq? req-mode 'flag) 'flag)
+      ((eq? req-mode 'budget) 'budget)
+      (else
+       ;; 'auto: Fail-Closed
+       (if (or (module-mode?)
+               (safepoint-fail-closed-forced?)
+               (safepoint-ir-uses-concurrency? ir))
+           'flag
+           'off)))))
+
+(define (inject-safepoints-pass ir)
+  (if (not (safepoint-auto-resolve-active?))
+      (inject-safepoints-pass-core ir)
+      (let ((eff-mode (resolve-safepoint-mode-for-ir ir)))
+        (set-resolved-safepoint-mode! eff-mode)
+        (if (eq? eff-mode 'off)
+            (safepoint-strip-decls-only ir)
+            (inject-safepoints-pass-core ir)))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 5. Pluggable Pass Injection & Registration API

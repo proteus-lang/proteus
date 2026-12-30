@@ -397,6 +397,33 @@
 (define (module-mode?) (car *module-mode*))
 (define (set-module-mode! val) (set-car! *module-mode* val))
 
+;; Safepoint mode state (Issue #1373): 'auto | 'flag | 'budget | 'off
+(define *safepoint-mode* (cons 'auto '()))
+(define (safepoint-mode) (car *safepoint-mode*))
+(define (set-safepoint-mode! val) (set-car! *safepoint-mode* val))
+
+(define *resolved-safepoint-mode* (cons 'flag '()))
+(define (resolved-safepoint-mode) (car *resolved-safepoint-mode*))
+(define (set-resolved-safepoint-mode! val) (set-car! *resolved-safepoint-mode* val))
+
+(define *safepoint-auto-resolve-active* (cons #f '()))
+(define (safepoint-auto-resolve-active?) (car *safepoint-auto-resolve-active*))
+(define (set-safepoint-auto-resolve-active! val)
+  (set-car! *safepoint-auto-resolve-active* (if val #t #f)))
+
+(define *safepoint-fail-closed-forced* (cons #f '()))
+(define (safepoint-fail-closed-forced?) (car *safepoint-fail-closed-forced*))
+(define (set-safepoint-fail-closed-forced! val)
+  (set-car! *safepoint-fail-closed-forced* (if val #t #f)))
+
+(define *x86-budget-safepoint-used* (cons #f '()))
+(define (x86-budget-safepoint-used?) (car *x86-budget-safepoint-used*))
+(define (set-x86-budget-safepoint-used! val)
+  (set-car! *x86-budget-safepoint-used* (if val #t #f)))
+
+(define (valid-safepoint-mode-symbol? sym)
+  (if (memq sym '(auto flag budget off)) #t #f))
+
 (define *wasm-per-global-inits* (cons #f '()))
 (define (wasm-per-global-inits?) (car *wasm-per-global-inits*))
 (define (set-wasm-per-global-inits! val) (set-car! *wasm-per-global-inits* (if val #t #f)))

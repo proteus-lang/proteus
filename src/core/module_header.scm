@@ -1697,6 +1697,7 @@
   *arm-switch-jt-counter*
   *arm-weak-fns*
   *arm-weak-data*
+  *arm-cold-asm-insts*
   reset-arm-switch-tables!
   next-arm-switch-jt-id!
   arm-with-fn-c-tu
