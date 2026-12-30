@@ -31,6 +31,7 @@
 
 (define *self-sast-enabled* (cons #f '()))
 (define *sast-violation-count* (cons 0 '()))
+(define *sast-forged-seal-count* (cons 0 '()))
 (define *sast-current-file* (cons "<unknown>" '()))
 (define *sast-current-fn* (cons '%main '()))
 (define *sast-current-frame-size* (cons 0 '()))
@@ -52,10 +53,54 @@
   (car *self-sast-enabled*))
 
 (define (sast-reset-violations!)
-  (set-car! *sast-violation-count* 0))
+  (set-car! *sast-violation-count* 0)
+  (set-car! *sast-forged-seal-count* 0))
 
 (define (sast-violation-count)
   (car *sast-violation-count*))
+
+(define (sast-forged-seal-count)
+  (car *sast-forged-seal-count*))
+
+(define (%sast-path-basename p)
+  (if (not (string? p))
+      "pack"
+      (let ((len (string-length p)))
+        (let loop ((i (- len 1)))
+          (cond
+            ((< i 0) p)
+            ((or (char=? (string-ref p i) #\/)
+                 (char=? (string-ref p i) #\\))
+             (substring p (+ i 1) len))
+            (else (loop (- i 1))))))))
+
+(define (%sast-insert-sorted-str s xs)
+  (cond
+    ((null? xs) (list s))
+    ((string=? s (car xs)) xs)
+    ((string<? s (car xs)) (cons s xs))
+    (else (cons (car xs) (%sast-insert-sorted-str s (cdr xs))))))
+
+(define (%sast-active-rule-packs)
+  (let ((packs (car *sast-rule-loaded-packs*)))
+    (let loop ((xs (if (list? packs) packs '()))
+               (acc '("builtin-core")))
+      (if (null? xs)
+          acc
+          (let* ((item (car xs))
+                 (raw (cond ((string? item) item)
+                            ((and (pair? item) (string? (car item))) (car item))
+                            ((symbol? item) (symbol->string item))
+                            (else #f))))
+            (if raw
+                (loop (cdr xs) (%sast-insert-sorted-str (%sast-path-basename raw) acc))
+                (loop (cdr xs) acc)))))))
+
+(define (sast-audit-summary)
+  (list (cons 'enabled (self-sast-enabled?))
+        (cons 'violations (sast-violation-count))
+        (cons 'forged-seals (car *sast-forged-seal-count*))
+        (cons 'rule-packs (%sast-active-rule-packs))))
 
 (define (%sast-make-span form)
   (let ((sp (ast-source-span form)))
@@ -66,6 +111,8 @@
        (make-source-span (car *sast-current-file*) 1 1 1 1 #f 0)))))
 
 (define (sast-report-violation! code level form message help-str)
+  (if (or (eq? code 'PROOF-CWE-807) (eq? code 'AXIOM-MEETS-003))
+      (set-car! *sast-forged-seal-count* (+ (car *sast-forged-seal-count*) 1)))
   (if (or (eq? level 'error) (eq? level 'warning))
       (set-car! *sast-violation-count* (+ (car *sast-violation-count*) 1)))
   (let* ((sp (%sast-make-span form))
@@ -82,6 +129,8 @@
     #f))
 
 (define (sast-report-violation-with-patch! code level form message help-str ast-path patch-sexpr)
+  (if (or (eq? code 'PROOF-CWE-807) (eq? code 'AXIOM-MEETS-003))
+      (set-car! *sast-forged-seal-count* (+ (car *sast-forged-seal-count*) 1)))
   (if (or (eq? level 'error) (eq? level 'warning))
       (set-car! *sast-violation-count* (+ (car *sast-violation-count*) 1)))
   (let* ((sp (%sast-make-span form))
@@ -737,14 +786,15 @@
                              (dlib-loop (cdr ds) acc))))))
                   ok?))
              ((eq? head '%proof-seal)
-              (if (proof-valid-seal? e)
-                  (walk (proof-seal-inner e) 0 (cons e seals) ok?)
-                  (begin
-                    (sast-report-violation!
-                     'PROOF-CWE-807 'error e
-                     "Untrusted or forged %proof-seal attribute detected by Self-SAST (CWE-807)."
-                     "Remove manual %proof-seal forms and use define/total or define-theorem.")
-                    (walk (proof-seal-inner e) 0 seals #f))))
+              (let ((inner (proof-seal-inner e)))
+                (if (proof-valid-seal? e)
+                    (if (eq? inner e) ok? (walk inner 0 (cons e seals) ok?))
+                    (begin
+                      (sast-report-violation!
+                       'PROOF-CWE-807 'error e
+                       "Untrusted or forged %proof-seal attribute detected by Self-SAST (CWE-807)."
+                       "Remove manual %proof-seal forms and use define/total or define-theorem.")
+                      (if (eq? inner e) #f (walk inner 0 seals #f))))))
              ((eq? head 'quasiquote)
               (if (pair? args) (walk (car args) (+ qq-depth 1) seals ok?) ok?))
              ((eq? head 'cond-expand)
@@ -1524,15 +1574,16 @@
       (if (pair? node)
           (let ((head (car node)))
             (if (eq? head '%proof-seal)
-                (if (proof-valid-seal? node)
-                    (walk (proof-seal-inner node) path (cons node seals) in-loop? fn-facts in-addr? local-consts)
-                    (begin
-                      (set-car! ok-box #f)
-                      (sast-report-violation!
-                       'PROOF-CWE-807 'error node
-                       "Untrusted or forged %proof-seal attribute detected in C99 AST (CWE-807)."
-                       "Remove manual %proof-seal forms; only genuine *proof-seal-cap* seals are accepted.")
-                      (walk (proof-seal-inner node) path seals in-loop? fn-facts in-addr? local-consts)))
+                (let ((inner (proof-seal-inner node)))
+                  (if (proof-valid-seal? node)
+                      (if (eq? inner node) #t (walk inner path (cons node seals) in-loop? fn-facts in-addr? local-consts))
+                      (begin
+                        (set-car! ok-box #f)
+                        (sast-report-violation!
+                         'PROOF-CWE-807 'error node
+                         "Untrusted or forged %proof-seal attribute detected in C99 AST (CWE-807)."
+                         "Remove manual %proof-seal forms; only genuine *proof-seal-cap* seals are accepted.")
+                        (if (eq? inner node) #f (walk inner path seals in-loop? fn-facts in-addr? local-consts)))))
                 (begin
                   (if (> (sast-rule-count-for-ir 'c99-typed) 0)
                       (let* ((nf (sast-c99-node-facts-lookup fn-facts node))

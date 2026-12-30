@@ -626,6 +626,10 @@ test_export_bindings_e2e: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Multi-Language Typed Bindings Generator Suite (#1327) ==="
 	@bash tests/backend/test_export_bindings_e2e.sh
 
+test_export_attestation: bin/proteus compiler build/proteus-modular
+	@echo "=== Running Proof-Carrying ABI Attestation Manifest Suite (#1328) ==="
+	@bash tests/backend/test_export_attestation.sh
+
 test_native_obj_export_mode2: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Mode 2 Native --target=obj Export & Shared Runtime Suite (#1325) ==="
 	@bash tests/backend/test_native_obj_export_mode2.sh

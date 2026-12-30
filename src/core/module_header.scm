@@ -539,6 +539,9 @@
   export-abi-normalize-ident
   export-abi-normalize-spec
   export-bindings-plan
+  export-attestation-extract-wasm-imports
+  export-attestation-build-json
+  export-attestation-verify-files
   emit-mode2-export-header-string
   native-obj-filter-elf-visibility
   native-obj-emit-x86-64-mode2-runtime!
@@ -1058,6 +1061,8 @@
   self-sast-enabled?
   sast-reset-violations!
   sast-violation-count
+  sast-forged-seal-count
+  sast-audit-summary
   sast-report-violation!
   atto-sast-cwe119-bounds
   atto-sast-cwe843-type-abi
@@ -1239,6 +1244,7 @@
   enable-proof-stats!
   proof-stats-enabled?
   proof-error-count
+  proof-forged-seal-count
   proof-stat-inc!
   proof-stats-summary
   reset-proof-state!

@@ -30,7 +30,7 @@ Axiom の設計思想は「コンパイラ全体を丸ごと形式証明する�
   - [diagnostic.scm](../../src/core/diagnostic.scm)
   - [proof_verifier.scm](../../src/axiom/proof_verifier.scm)
 - 連携 Issue:
-  - [Issue #1328 (Proof-Carrying ABI マニフェスト)](./1328-proof-carrying-abi-attestation-manifest-export.md)
+  - [Issue #1328 (Proof-Carrying ABI マニフェスト)](./closed/1000-1499/1328-proof-carrying-abi-attestation-manifest-export.md)
   - [Issue #1339 (define/verified 篩型契約 DSL)](./1339-axiom-define-verified-refinement-types-and-hybrid-bce.md)
   - [Issue #1347 (外部独立監査向け Proof Certificate 輸出 ＆ TCB ラチェット)](./1347-axiom-lean4-and-lrat-independent-certificate-export-audit.md)
 

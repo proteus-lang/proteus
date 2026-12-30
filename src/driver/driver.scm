@@ -348,6 +348,53 @@
 ;;; Conforms to DSN-33 Architecture Specification & Issue #590, #598
 ;;; -----------------------------------------------------------------------
 
+(define (%driver-maybe-emit-attestation! target cli-out-file artifact-path mod-name)
+  (if (car *cli-emit-attestation*)
+      (let* ((sast-sum (sast-audit-summary))
+             (p-errs (proof-error-count))
+             (forged (+ (proof-forged-seal-count) (sast-forged-seal-count))))
+        (cond
+          ((not (self-sast-enabled?))
+           (display-stderr "proteus: error: --emit-attestation requires --self-sast (Fail-Closed)\n")
+           (compiler-abort-and-cleanup! 1))
+          ((> (sast-violation-count) 0)
+           (display-stderr "proteus: error: --emit-attestation refused: SAST violations detected (Fail-Closed)\n")
+           (compiler-abort-and-cleanup! 1))
+          ((or (> p-errs 0) (> forged 0))
+           (display-stderr "proteus: error: --emit-attestation refused: proof errors or forged seals detected (PROOF-CWE-807, Fail-Closed)\n")
+           (compiler-abort-and-cleanup! 1))
+          (else
+           (let* ((raw-m (%c-export-sanitize-ident mod-name))
+                  (mod-san (if (= (string-length raw-m) 0) "proteus_mod" raw-m))
+                  (dir (%driver-dirname cli-out-file))
+                  (att-path (if (car *cli-attestation-out*)
+                                (car *cli-attestation-out*)
+                                (if (string=? dir ".")
+                                    (string-append mod-san ".proteus-attestation.json")
+                                    (string-append dir "/" mod-san ".proteus-attestation.json")))))
+             (if (or (not (%driver-safe-export-path? artifact-path))
+                     (not (%driver-safe-export-path? att-path)))
+                 (begin
+                   (display-stderr (string-append "proteus: error: unsafe attestation path (CWE-22): " att-path "\n"))
+                   (compiler-abort-and-cleanup! 1)))
+             (let ((art-bv (sbi-read-file-bytes artifact-path)))
+               (if (not (bytevector? art-bv))
+                   (begin
+                     (display-stderr (string-append "proteus: error: cannot read artifact for attestation: " artifact-path "\n"))
+                     (compiler-abort-and-cleanup! 1)))
+               (%driver-write-text-file
+                att-path
+                (export-attestation-build-json
+                 (%driver-basename artifact-path)
+                 art-bv
+                 target
+                 mod-san
+                 (c-export-specs)
+                 sast-sum
+                 (proof-stats-summary)
+                 p-errs
+                 forged)))))))))
+
 (define (compile-to-lir forms verify-mode trace-mode)
   (run-pass-pipeline forms verify-mode trace-mode))
 
@@ -644,6 +691,10 @@
   (display "  --emit-bindings=<list>\n")
   (display "                        Emit typed bindings from export_abi SSOT (python,rust,go,cpp)\n")
   (display "  --bindings-dir=<dir>  Output directory for --emit-bindings (default: <out-dir>/bindings)\n")
+  (display "  --emit-attestation    Emit deterministic Proof-Carrying ABI manifest (.proteus-attestation.json)\n")
+  (display "  --attestation-out <f> Override output path for --emit-attestation\n")
+  (display "  --verify-attestation <artifact> <manifest>\n")
+  (display "                        Verify artifact SHA-256, SAST/PCO policy & symbols offline\n")
   (display "  --emit-wat <file>     Emit WebAssembly Text Format (.wat) preview alongside .wasm\n")
   (display "  --emit-pch            Emit Precompiled Header (.sbi v2) snapshot for parsed forms\n")
   (display "  -include-pch <file>   Load Precompiled Header (.sbi v2) or legacy .sbi snapshot\n")
@@ -819,6 +870,9 @@
 (define *cli-emit-build-files* (cons '() '()))
 (define *cli-emit-bindings* (cons '() '()))
 (define *cli-bindings-dir* (cons #f '()))
+(define *cli-emit-attestation* (cons #f '()))
+(define *cli-attestation-out* (cons #f '()))
+(define *cli-verify-attestation-args* (cons #f '()))
 
 (define (%driver-parse-emit-bindings-arg val)
   (let ((tokens (%driver-split-csv val)))
@@ -1531,6 +1585,31 @@
                  (begin
                    (display-stderr "proteus: error: --verify-text requires <expected> <actual> <fn>\n")
                    (exit 1))))
+            ((string=? arg "--emit-attestation")
+             (set-car! *cli-emit-attestation* #t)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string-starts-with? arg "--attestation-out=")
+             (let ((ap (substring arg 18 (string-length arg))))
+               (if (not (%driver-safe-export-path? ap))
+                   (begin (display-stderr (string-append "proteus: error: unsafe --attestation-out path (CWE-22): " ap "\n")) (exit 1)))
+               (set-car! *cli-attestation-out* ap)
+               (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib)))
+            ((string=? arg "--attestation-out")
+             (if (pair? (cdr rest))
+                 (let ((ap (cadr rest)))
+                   (if (not (%driver-safe-export-path? ap))
+                       (begin (display-stderr (string-append "proteus: error: unsafe --attestation-out path (CWE-22): " ap "\n")) (exit 1)))
+                   (set-car! *cli-attestation-out* ap)
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin (display-stderr "proteus: error: --attestation-out requires a path (CWE-22)\n") (exit 1))))
+            ((string=? arg "--verify-attestation")
+             (if (and (pair? (cdr rest)) (pair? (cddr rest)))
+                 (begin
+                   (set-car! *cli-verify-attestation-args* (list (cadr rest) (caddr rest)))
+                   (loop (cdddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin
+                   (display-stderr "proteus: error: --verify-attestation requires <artifact> <manifest>\n")
+                   (exit 1))))
             ((string=? arg "--analyze-diff")
              (if (and (pair? (cdr rest)) (pair? (cddr rest)))
                  (let* ((e1 (cadr rest))
@@ -2203,6 +2282,9 @@
   (set-car! *cli-emit-build-files* '())
   (set-car! *cli-emit-bindings* '())
   (set-car! *cli-bindings-dir* #f)
+  (set-car! *cli-emit-attestation* #f)
+  (set-car! *cli-attestation-out* #f)
+  (set-car! *cli-verify-attestation-args* #f)
   (set-module-mode! #f)
   (set-current-module-id! #f)
   (disable-c-lib-mode!)
@@ -2869,6 +2951,10 @@
       (let* ((va (car *cli-verify-text-args*))
              (ok? (verify-text-compare-files (car va) (cadr va) (caddr va))))
         (exit (if ok? 0 1))))
+  (if (car *cli-verify-attestation-args*)
+      (let* ((aa (car *cli-verify-attestation-args*))
+             (ok? (export-attestation-verify-files (car aa) (cadr aa))))
+        (exit (if ok? 0 1))))
   (if (car *cli-analyze-diff-args*)
       (let* ((aa (car *cli-analyze-diff-args*))
              (ok? (analyze-diff-files (car aa) (cadr aa) (caddr aa))))
@@ -3318,7 +3404,8 @@
                                   (begin
                                     (display-stderr (string-append "proteus: error: unsafe header path (CWE-22): " h-path "\n"))
                                     (compiler-abort-and-cleanup! 1)))
-                              (%driver-write-text-file h-path (emit-mode2-export-header-string mod-name (c-export-specs))))))
+                              (%driver-write-text-file h-path (emit-mode2-export-header-string mod-name (c-export-specs)))))
+                        (%driver-maybe-emit-attestation! target cli-out-file cli-out-file (c-export-module-name)))
                       (emit-aarch64-elf-obj lir gc-mode))
                   (if (pipeline-time-passes?)
                       (print-pass-timing-report)))
@@ -3362,6 +3449,7 @@
                                 (display-stderr (string-append "proteus: error: unsafe header path (CWE-22): " h-path "\n"))
                                 (compiler-abort-and-cleanup! 1)))
                           (%driver-write-text-file h-path (emit-mode2-export-header-string mod-name (c-export-specs)))))
+                    (%driver-maybe-emit-attestation! target cli-out-file cli-out-file (c-export-module-name))
                     (if (pipeline-time-passes?)
                         (print-pass-timing-report))))
                  ((%driver-wasm-target? target)
@@ -3408,7 +3496,9 @@
                                     (begin
                                       (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " wat-path "\n"))
                                       (compiler-abort-and-cleanup! 1)))
-                                (%driver-write-text-file wat-path (wasm32-bv->wat-string bv)))))))
+                                (%driver-write-text-file wat-path (wasm32-bv->wat-string bv))))))
+                    (if (not wat-only?)
+                        (%driver-maybe-emit-attestation! target cli-out-file cli-out-file (c-export-module-name))))
                   (if (pipeline-time-passes?)
                       (print-pass-timing-report)))
                  ((or (eq? target 'c-lib) (eq? target 'shared)
@@ -3574,6 +3664,11 @@
                                      (%driver-ensure-dir-recursive! parent)
                                      (%driver-write-text-file full content)))
                                  plan))))))
+                    (%driver-maybe-emit-attestation!
+                     target
+                     cli-out-file
+                     (if (eq? target 'c-lib) c-path cli-out-file)
+                     mod-san)
                     (if (pipeline-time-passes?)
                         (print-pass-timing-report))))
                  (else

@@ -52,6 +52,22 @@ make test_shared_lib_packaging
 make test_export_bindings_e2e
 ```
 
+## Proof-Carrying ABI 証跡マニフェスト (`--emit-attestation`, Issue #1328)
+
+`--self-sast --verify-proofs --emit-attestation` を指定すると、決定論的 RFC 8259 JSON 形式の `<mod>.proteus-attestation.json`（SHA-256・公開 ABI・隔離情報・SAST 監査・10 スロット PCO 統計）を同時出力します（SAST 無効/違反・`proof_errors > 0`・`PROOF-CWE-807` 偽造封印は Fail-Closed 拒否）。
+
+```bash
+./bin/proteus export --target=shared --target-os=linux \
+  --self-sast --verify-proofs --emit-attestation \
+  --module-name discount -o build/libdiscount.so examples/export/discount_rules.scm
+
+# オフライン検証（外部ツール不要: SHA-256 / ポリシー / ELF64・Wasm32 公開シンボル & インポート照合）
+./bin/proteus verify-attestation build/libdiscount.so build/discount.proteus-attestation.json
+
+# E2E 検証
+make test_export_attestation
+```
+
 - **CMake 利用例**: 生成された `ProteusDiscountConfig.cmake` は `${CMAKE_CURRENT_LIST_DIR}` ベースで再配置可能です（`find_package(ProteusDiscount REQUIRED CONFIG)` → `target_link_libraries(app PRIVATE Proteus::discount)`）。Windows では `IMPORTED_IMPLIB`、Linux では `IMPORTED_SONAME` が自動設定されます。
 - **`pkg-config` 利用例**: `PKG_CONFIG_PATH=build pkg-config --cflags --libs discount`（`prefix=${pcfiledir}` で再配置可能）。
 - **Windows `PROTEUS_API`**: DLL ビルド時のみ `-DPROTEUS_BUILD_DLL` が自動付与され `__declspec(dllexport)` となり、利用者側ヘッダ参照時は `__declspec(dllimport)` に切り替わります。

@@ -38,6 +38,7 @@
 (define *proof-verify-enabled* (cons #f '()))
 (define *proof-stats-enabled* (cons #f '()))
 (define *proof-error-count* (cons 0 '()))
+(define *proof-forged-seal-count* (cons 0 '()))
 (define *proof-verified-table* (make-vector 256 '()))
 (define *proof-fn-defs* (cons '() '()))
 (define *proof-theorem-env* (cons '() '()))
@@ -65,6 +66,9 @@
 (define (proof-error-count)
   (car *proof-error-count*))
 
+(define (proof-forged-seal-count)
+  (car *proof-forged-seal-count*))
+
 (define (proof-stat-inc! idx)
   (vector-set! *proof-stats* idx (+ (vector-ref *proof-stats* idx) 1)))
 
@@ -91,6 +95,7 @@
 
 (define (reset-proof-state!)
   (set-car! *proof-error-count* 0)
+  (set-car! *proof-forged-seal-count* 0)
   (set-car! *axiom-last-failure-exit-code* 0)
   (set-car! *proof-fn-defs* '())
   (set-car! *proof-theorem-env* '())
@@ -135,6 +140,8 @@
 
 (define (proof-report-error! code form message help-str)
   (set-car! *proof-error-count* (+ (car *proof-error-count*) 1))
+  (if (or (eq? code 'PROOF-CWE-807) (eq? code 'AXIOM-MEETS-003))
+      (set-car! *proof-forged-seal-count* (+ (car *proof-forged-seal-count*) 1)))
   (set-car! *compiler-in-error* #t)
   (let* ((sp (%proof-make-span form))
          (diag (make-diagnostic 'error code sp message)))

@@ -11,7 +11,7 @@ ID: 1384
 エンタープライズ監査・規制産業・AI エージェント主導の複数 DSL 開発に向けて、`proteus mod` の運用・ガバナンス層を強化する以下の 2 機能を実装する。
 
 1. **`proteus mod bundle`（決定論的サプライチェーン＆形式検証証跡バンドル）**:
-   - 全推移的モジュールの `proteus.sum` ハッシュ・SPDX ライセンス一覧・要求 `proteus-abi`・静的算出されたケイパビリティ権限・Self-SAST 0 違反記録・Axiom PCO / 輸出証明書（[Issue #1328](./1328-proof-carrying-abi-attestation-manifest-export.md) 連携）を、決定論的な S 式バンドルおよび標準 **SPDX / CycloneDX JSON SBOM** として一括出力する。
+   - 全推移的モジュールの `proteus.sum` ハッシュ・SPDX ライセンス一覧・要求 `proteus-abi`・静的算出されたケイパビリティ権限・Self-SAST 0 違反記録・Axiom PCO / 輸出証明書（[Issue #1328](./closed/1000-1499/1328-proof-carrying-abi-attestation-manifest-export.md) 連携）を、決定論的な S 式バンドルおよび標準 **SPDX / CycloneDX JSON SBOM** として一括出力する。
 2. **マルチモジュール開発向け `proteus.work`（Go Workspace 相当・純粋 S 式）**:
    - モノレポや複数 DSL モジュールを同時開発する際、個々の `proteus.mod` を汚さずに `(workspace (use "./dsl-core" "./net-client" "./app"))` でローカルモジュール群を横断解決できるようにする。
 
@@ -22,7 +22,7 @@ ID: 1384
   - [lib/proteus/contrib/sha256.sld](../../lib/proteus/contrib/sha256.sld)
   - [lib/proteus/contrib/json.sld](../../lib/proteus/contrib/json.sld)
 - 前提・連携 Issue:
-  - [Issue #1328 (Proof-Carrying ABI マニフェスト)](./1328-proof-carrying-abi-attestation-manifest-export.md)
+  - [Issue #1328 (Proof-Carrying ABI マニフェスト)](./closed/1000-1499/1328-proof-carrying-abi-attestation-manifest-export.md)
   - [Issue #1379 (proteus.mod / proteus.sum スキーマ・MVS)](./1379-proteus-mod-manifest-sum-mvs-and-unified-sld-resolver.md)
   - [Issue #1382 (統合ドライバ proteus mod CLI)](./1382-proteus-mod-cli-init-get-tidy-verify-vendor-and-offline.md)
   - [Issue #1383 (モジュールケイパビリティ権限 ＆ Self-SAST ゲート)](./1383-mod-capability-permissions-and-sast-supply-chain-gate.md)
