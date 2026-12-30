@@ -61,6 +61,14 @@
 | **1396** | 工学的第3二村射影（Picopass / 融合コンビネータ）の中下位 LIR・x86-64/AArch64 最適化パス全面展開 ＆ CFG/ウィンドウ走査器自動合成 | Feature | New | [1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md](1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md) |
 | **1397** | C99 フロントエンドのステージ多相評価器・CTFE 単一ソース化 ＆ Stream/CPS・PSDS 統合による C サブセット第2二村射影導出 | Feature | New | [1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md](1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md) |
 | **1398** | 第3二村射影（`futamura-third-projection`）のカリー化脱却：宣言的言語仕様から専用 Direct Cogen を合成するメタ生成器 ＆ 既存バックエンドとのハイブリッド境界固定 | Feature | New | [1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md](1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md) |
+| **1412** | コアビルドの完全脱 Python 化: `gen_stdlib_bundle.py` の純粋 Scheme / AOT バイナリ化 | Feature | New | [1412-port-gen-stdlib-bundle-to-pure-scheme-aot.md](1412-port-gen-stdlib-bundle-to-pure-scheme-aot.md) |
+| **1413** | `pre-commit`・CI 検証スクリプト群（`scripts/*.py` 残り 7 本）の純粋 Scheme / AOT 化による `scripts/` 脱 Python 化 | Feature | New | [1413-port-remaining-verify-and-gen-python-scripts-to-scheme-aot.md](1413-port-remaining-verify-and-gen-python-scripts-to-scheme-aot.md) |
+| **1414** | `mk/build.mk` の内蔵 `--as` / `--ld` 既定化 ＆ 自前 ELF `strip`・`ar` アーカイバ実装による脱 GNU binutils | Feature | New | [1414-default-builtin-as-ld-and-self-hosted-elf-strip-ar.md](1414-default-builtin-as-ld-and-self-hosted-elf-strip-ar.md) |
+| **1415** | Linux x86-64 CI および `pre-commit` ゲートからの Gauche (`gosh`) 導入・フォールバック依存の完全撤廃 | Feature | New | [1415-eliminate-gauche-gosh-dependency-from-ci-and-precommit.md](1415-eliminate-gauche-gosh-dependency-from-ci-and-precommit.md) |
+| **1416** | Synapse 並行ランタイム手書きアセンブリ（`src/runtime/concurrency/*.s` 5 本）の Scheme アセンブリ生成／LIR 統合移行 | Feature | New | [1416-migrate-synapse-concurrency-handwritten-asm-to-scheme-emit.md](1416-migrate-synapse-concurrency-handwritten-asm-to-scheme-emit.md) |
+| **1417** | 自前動的共有ライブラリリンカ（ELF `.so` / GOT / PLT・Mach-O `.dylib`・PE `.dll`）の Scheme 実装による `--target=shared` / `proteus-cc` 脱 `gcc`/`cc` 化 | Feature | New | [1417-self-hosted-dynamic-shared-library-linker-elf-macho-pe.md](1417-self-hosted-dynamic-shared-library-linker-elf-macho-pe.md) |
+| **1418** | `--target=wasm` の C 経由（`clang` / 外部 `wasm-ld`）経路をネイティブ Scheme Wasm バックエンド＋内蔵 `--wasm-ld` へ一本化 | Feature | New | [1418-unify-target-wasm-to-native-scheme-backend-and-builtin-wasm-ld.md](1418-unify-target-wasm-to-native-scheme-backend-and-builtin-wasm-ld.md) |
+| **1419** | `bootstrap.sh` ＆ `Makefile` / `mk/*.mk` の純粋 Scheme ビルドオーケストレータ化（脱 `make` / `bash` 検討・段階移行） | Feature | New | [1419-pure-scheme-build-orchestrator-replacing-makefile-and-bootstrap-sh.md](1419-pure-scheme-build-orchestrator-replacing-makefile-and-bootstrap-sh.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
