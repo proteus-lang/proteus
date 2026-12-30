@@ -9,6 +9,20 @@
 ;;; =======================================================================
 
 ;; -----------------------------------------------------------------------
+;; 0. Backend Output DCE Mode Flag (SSOT, Issues #1308 / #1405)
+;;    Lives here so slim Wasm builds (proteus-compiler.wasm) that exclude
+;;    src/lir/135_lir_dce.scm still link cleanly without extra stubs.
+;; -----------------------------------------------------------------------
+
+(define *backend-dce-output* (cons #f '()))
+
+(define (backend-dce-output?)
+  (car *backend-dce-output*))
+
+(define (set-backend-dce-output! flag)
+  (set-car! *backend-dce-output* (if flag #t #f)))
+
+;; -----------------------------------------------------------------------
 ;; 1. SSA Block-Parameter Table & Scanner
 ;; -----------------------------------------------------------------------
 

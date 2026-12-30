@@ -90,11 +90,12 @@ print(f"  [PASS] wasm_compiler_main.scm={wc_lines} lines (0 duplicated calls); 1
 stubs_path = Path("src/driver/wasm_compiler_stubs.scm")
 stubs_src = stubs_path.read_text(encoding="utf-8")
 stubs_lines = len(stubs_src.splitlines())
-assert stubs_lines <= 45, f"wasm_compiler_stubs.scm too large: {stubs_lines} lines (budget <= 45)"
+# Note: #1311 (PCO seal hooks) and #1349 (frontend-dirty-mask) brought stubs to 55 lines / 31 defs.
+assert stubs_lines <= 58, f"wasm_compiler_stubs.scm too large: {stubs_lines} lines (budget <= 58)"
 stubs_code = strip_comments(stubs_src)
 stub_defs = re.findall(r'\(define\s+\(?([A-Za-z0-9_!?*+/<>=-]+)', stubs_code)
-# Note: #1291 added 2 POLYGLOT-001 frontend stubs and #1303 added 2 POLYGLOT-001 LIR stubs (23 total).
-assert len(stub_defs) <= 23, f"too many stub defs: {len(stub_defs)} (budget <= 23): {stub_defs}"
+# Note: #1291/#1303 added 4 POLYGLOT-001 stubs (23), #1311/#1349 added 8 PCO/dirty-mask hooks (31 total).
+assert len(stub_defs) <= 31, f"too many stub defs: {len(stub_defs)} (budget <= 31): {stub_defs}"
 for sym in (
     "c-param-location",
     "c99-flatten-data-chunks",

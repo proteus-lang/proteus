@@ -345,3 +345,9 @@
                       ((null? fs) #f)
                       ((eq? (lir-decl-explicit-lang (car fs)) 'c99) #t)
                       (else (loop (cdr fs)))))))))))
+
+(define (lir-inst-terminates-block? inst)
+  (and (pair? inst)
+       (memq (car inst) '(%jump %direct-jump %jump-cond %jump-if %jump-if-false %jump-if-zero
+                          %switch %indirect-br %return %raise %label %block))))
+

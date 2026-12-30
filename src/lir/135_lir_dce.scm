@@ -29,13 +29,8 @@
 ;;;   - Zero Gauche dependencies, zero (scheme bitwise) dependencies
 ;;; =======================================================================
 
-(define *backend-dce-output* (cons #f '()))
-
-(define (backend-dce-output?)
-  (car *backend-dce-output*))
-
-(define (set-backend-dce-output! flag)
-  (set-car! *backend-dce-output* (if flag #t #f)))
+;; *backend-dce-output*, backend-dce-output?, set-backend-dce-output! live in
+;; src/backends/common/backend_driver.scm (SSOT for slim Wasm builds, Issue #1405).
 
 ;; -----------------------------------------------------------------------
 ;; 0. Lightweight Declarative Rewrite Rule Registry (Issue #1404 / D3)

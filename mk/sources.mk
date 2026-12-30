@@ -85,6 +85,7 @@ COMPILER_BASE_CORE = src/core/helpers.scm \
                      src/core/diagnostic.scm \
                      src/core/primitives.scm \
                      src/lir/lir_program_accessors.scm \
+                     src/lir/lir_inline_asm.scm \
                      src/lir/lir_op_meta.scm \
                      src/lir/lir_semantics.scm \
                      src/core/nanopass_meta.scm \
@@ -343,6 +344,7 @@ WASM_CC_SRCS = $(PROTEUS_KERNEL_LIBS) \
                src/core/diagnostic.scm \
                src/core/primitives.scm \
                src/lir/lir_program_accessors.scm \
+               src/lir/lir_inline_asm.scm \
                src/lir/lir_op_meta.scm \
                src/lir/lir_semantics.scm \
                src/lir/lir_parallel_move.scm \

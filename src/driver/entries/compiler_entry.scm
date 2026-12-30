@@ -59,6 +59,7 @@
 (include "src/core/diagnostic.scm")
 (include "src/core/primitives.scm")
 (include "src/lir/lir_semantics.scm")
+(include "src/lir/lir_inline_asm.scm")
 (include "src/core/nanopass_meta.scm")
 (include "src/core/nanopass.scm")
 (include "src/core/verifier.scm")
