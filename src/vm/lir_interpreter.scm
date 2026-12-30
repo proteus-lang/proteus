@@ -5093,6 +5093,15 @@
                       ((__proteus_san_trap)
                        (vm-exec-san-trap! vm))
 
+                      ((proteus_ffi_shadow_enter)
+                       (let ((bv (vm-get-reg vm '%rdi)))
+                         (if (= bv 47)
+                             (vm-set-reg! vm '%rax 0)
+                             (vm-set-reg! vm '%rax (+ bv 1)))))
+
+                      ((proteus_ffi_shadow_exit)
+                       #t)
+
                       ((__errno_location __errno)
                        (vm-set-reg! vm '%rax *lir-vm-errno-addr*))
 

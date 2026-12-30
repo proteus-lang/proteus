@@ -354,6 +354,8 @@
                   (emit "#define PROTEUS_NO_MAIN 1")
                   (emit "#define PROTEUS_TLS static __thread"))
                 (emit "#define PROTEUS_TLS static")))
+        (if (ffi-shadow-guard-enabled?)
+            (%c-emit-blob! "\nstatic uint64_t proteus_ffi_shadow_enter(uint64_t bv) PROTEUS_UNUSED;\nstatic void proteus_ffi_shadow_exit(uint64_t count) PROTEUS_UNUSED;\nstatic uint64_t proteus_ffi_shadow_enter(uint64_t bv) { return (bv == 47ULL) ? 0ULL : (bv + 1ULL); }\nstatic void proteus_ffi_shadow_exit(uint64_t count) { (void)count; }"))
         (if (not units-box) (emit ""))))
     (%c-rt-decl-unit! units-box '("proteus_unhandled_exception")
       (lambda () (emit "static void proteus_unhandled_exception(uint64_t exn) PROTEUS_UNUSED;")))

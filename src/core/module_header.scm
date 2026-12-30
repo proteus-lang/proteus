@@ -526,12 +526,20 @@
   port-read-char
   %file-input-port
   *native-export-mode*
+  *ffi-shadow-guard-enabled*
   *native-obj-export-x86-hook*
   *native-obj-export-aarch64-hook*
   *mode2-api-symbols*
   native-export-mode?
   enable-native-export-mode!
   disable-native-export-mode!
+  enable-ffi-shadow-guard!
+  disable-ffi-shadow-guard!
+  ffi-shadow-guard-enabled?
+  *polyglot-inline-stats*
+  reset-polyglot-inline-stats!
+  polyglot-inline-stats
+  polyglot-lir-inline-and-unbox-opt
   export-abi-mode2-c-fn-name
   export-abi-public-c-symbols
   export-abi-error-codes

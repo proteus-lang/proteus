@@ -1252,6 +1252,9 @@ test_polyglot_f1_f2: build/compiler_passes.scm bin/proteus-cc tests/backend/test
 test_polyglot_f3_callbacks: bin/proteus-cc build/proteus-modular tests/backend/test_polyglot_f3_callbacks.sh
 	@PROTEUS_CC="./bin/proteus-cc" PROTEUS_MODULAR="./build/proteus-modular" bash tests/backend/test_polyglot_f3_callbacks.sh
 
+test_polyglot_f4_opt_and_shadow: bin/proteus-cc build/proteus-modular tests/c99/test_polyglot_f4_opt_and_shadow.sh
+	@PROTEUS_CC="./bin/proteus-cc" bash tests/c99/test_polyglot_f4_opt_and_shadow.sh
+
 test_ir_verify_fast: bin/proteus bin/proteus-boot bin/proteus-cc tests/compiler/test_ir_verify_fast.sh
 	@PROTEUS_BIN="./bin/proteus" PROTEUS_BOOT="./bin/proteus-boot" PROTEUS_CC="./bin/proteus-cc" bash tests/compiler/test_ir_verify_fast.sh
 

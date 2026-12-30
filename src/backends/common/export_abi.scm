@@ -10,8 +10,13 @@
 (define *c-export-specs* (cons '() '()))
 (define *c-export-module-name* (cons "proteus_mod" '()))
 (define *native-export-mode* (cons #f '()))
+(define *ffi-shadow-guard-enabled* (cons #f '()))
 (define *native-obj-export-x86-hook* (cons #f '()))
 (define *native-obj-export-aarch64-hook* (cons #f '()))
+
+(define (enable-ffi-shadow-guard!)  (set-car! *ffi-shadow-guard-enabled* #t))
+(define (disable-ffi-shadow-guard!) (set-car! *ffi-shadow-guard-enabled* #f))
+(define (ffi-shadow-guard-enabled?) (car *ffi-shadow-guard-enabled*))
 
 (define *mode2-api-symbols*
   '(proteus_rt_init

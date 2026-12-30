@@ -26,7 +26,7 @@ ID: 1390
 - 関連資料 ＆ 下流活用 Issue:
   - [DSN-33-13 型付き機械語 LIR ＆ 多重バックエンド設計書](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-14 Zero-Friction FFI ＆ Wasm 輸出工場設計書](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
-  - [Issue #1329 (Polyglot Phase F4: Scheme↔C99 言語境界越え LIR 最適化)](../../1329-polyglot-phase-f4-cross-language-lir-opt-and-shadow-memory.md)
+  - [Issue #1329 (Polyglot Phase F4: Scheme↔C99 言語境界越え LIR 最適化)](./1329-polyglot-phase-f4-cross-language-lir-opt-and-shadow-memory.md)
   - [Issue #1377 (Synapse M:N マルチ OS スレッド ＆ マルチスレッド STW GC)](../../1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md)
 
 ---

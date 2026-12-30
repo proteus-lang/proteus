@@ -25,7 +25,7 @@ ID: 1325
 - 関連・後続 Issue:
   - [Issue #1326 (クロス OS 共有ライブラリ実運用化 ＆ CMake/pkg-config 自動出力)](./1326-cross-os-shared-library-dylib-dll-and-cmake-pkgconfig-export.md)
   - [Issue #1328 (Proof-Carrying ABI マニフェスト輸出)](./1328-proof-carrying-abi-attestation-manifest-export.md)
-  - [Issue #1329 (Phase F4: 言語境界越え LIR 最適化 ＆ Shadow Memory 保護)](../../1329-polyglot-phase-f4-cross-language-lir-opt-and-shadow-memory.md)
+  - [Issue #1329 (Phase F4: 言語境界越え LIR 最適化 ＆ Shadow Memory 保護)](./1329-polyglot-phase-f4-cross-language-lir-opt-and-shadow-memory.md)
 
 ---
 

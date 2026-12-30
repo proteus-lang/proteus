@@ -14,6 +14,70 @@
 
 (define *wasm-blockaddr-ids* (cons '() '()))
 (define *wasm-blockaddr-next* (cons 1 '()))
+(define *wasm-shadow-globals* (cons #f '()))
+(define *wasm-shadow-check-active* (cons #f '()))
+
+(define (%wasm-emit-shadow-addr-check! buf base offset width)
+  ;; When compiling a C99 function under --ffi-shadow-guard, verify every
+  ;; non-%sp memory access [eff, eff+width):
+  ;;   1. Must not touch active Scheme GC semi-space [from_space, hlim)
+  ;;   2. If inside shadow region [shadow_base, shadow_limit), must lie
+  ;;      strictly within [shadow_lo, shadow_hi] (traps 1-byte OOB R/W).
+  (let ((sg (car *wasm-shadow-globals*)))
+    (if (and sg (car *wasm-shadow-check-active*) (not (eq? base '%sp)))
+        (let ((g-base (vector-ref sg 0))
+              (g-lim  (vector-ref sg 1))
+              (g-lo   (vector-ref sg 2))
+              (g-hi   (vector-ref sg 3))
+              (inl-off (if (%wasm-inline-memarg-offset? offset) offset 0)))
+          (%wasm-emit-lset! buf *wasm-loc-p0*)
+          (%wasm-emit-gget! buf g-hi)
+          (%wasm-emit-i64-const! buf 0)
+          (%wasm-buf-u8! buf #x52) ; i64.ne
+          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40) ; if
+          ;; t0 = u64(p0 + inl-off)
+          (%wasm-emit-lget! buf *wasm-loc-p0*)
+          (if (not (= inl-off 0))
+              (begin
+                (%wasm-emit-i32-const! buf inl-off)
+                (%wasm-buf-u8! buf #x6A)))
+          (%wasm-buf-u8! buf #xAD) ; i64.extend_i32_u
+          (%wasm-emit-lset! buf *wasm-loc-t0*)
+          ;; 1. Forbid C99 touching Scheme GC semi-space [from_space, hlim)
+          (%wasm-emit-lget! buf *wasm-loc-t0*)
+          (%wasm-emit-gget! buf *wasm-g-from-space*)
+          (%wasm-buf-u8! buf #x5A) ; i64.ge_u
+          (%wasm-emit-lget! buf *wasm-loc-t0*)
+          (%wasm-emit-gget! buf *wasm-g-hlim*)
+          (%wasm-buf-u8! buf #x54) ; i64.lt_u
+          (%wasm-buf-u8! buf #x71) ; i32.and
+          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+          (%wasm-buf-u8! buf #x00) ; unreachable
+          (%wasm-buf-u8! buf #x0B)
+          ;; 2. If inside shadow region [g_base, g_lim), enforce [g_lo, g_hi]
+          (%wasm-emit-lget! buf *wasm-loc-t0*)
+          (%wasm-emit-gget! buf g-base)
+          (%wasm-buf-u8! buf #x5A) ; i64.ge_u
+          (%wasm-emit-lget! buf *wasm-loc-t0*)
+          (%wasm-emit-gget! buf g-lim)
+          (%wasm-buf-u8! buf #x54) ; i64.lt_u
+          (%wasm-buf-u8! buf #x71) ; i32.and
+          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+          (%wasm-emit-lget! buf *wasm-loc-t0*)
+          (%wasm-emit-gget! buf g-lo)
+          (%wasm-buf-u8! buf #x54) ; i64.lt_u
+          (%wasm-emit-lget! buf *wasm-loc-t0*)
+          (%wasm-emit-i64-const! buf width)
+          (%wasm-buf-u8! buf #x7C) ; i64.add
+          (%wasm-emit-gget! buf g-hi)
+          (%wasm-buf-u8! buf #x56) ; i64.gt_u
+          (%wasm-buf-u8! buf #x72) ; i32.or
+          (%wasm-buf-u8! buf #x04) (%wasm-buf-u8! buf #x40)
+          (%wasm-buf-u8! buf #x00) ; unreachable
+          (%wasm-buf-u8! buf #x0B)
+          (%wasm-buf-u8! buf #x0B)
+          (%wasm-buf-u8! buf #x0B)
+          (%wasm-emit-lget! buf *wasm-loc-p0*)))))
 
 (define (%wasm-blockaddr-id lbl)
   (let ((hit (assq lbl (car *wasm-blockaddr-ids*))))
@@ -980,12 +1044,14 @@
        (let ((dst (cadr inst)) (base (caddr inst)) (offset (cadddr inst)))
          (%wasm-emit-dst-begin! buf dst)
          (%wasm-emit-addr-base-i32! buf base offset)
+         (%wasm-emit-shadow-addr-check! buf base offset 8)
          (%wasm-emit-memop! buf #x29 offset)
          (%wasm-emit-dst-end! buf dst)))
 
       ((%store)
        (let ((base (cadr inst)) (offset (caddr inst)) (src (cadddr inst)))
          (%wasm-emit-addr-base-i32! buf base offset)
+         (%wasm-emit-shadow-addr-check! buf base offset 8)
          (%wasm-emit-read-opnd! buf src)
          (%wasm-emit-memop! buf #x37 offset)))
 
@@ -993,12 +1059,14 @@
        (let ((dst (cadr inst)) (base (caddr inst)) (offset (cadddr inst)))
          (%wasm-emit-dst-begin! buf dst)
          (%wasm-emit-addr-base-i32! buf base offset)
+         (%wasm-emit-shadow-addr-check! buf base offset 1)
          (%wasm-emit-memop! buf #x31 offset) ; i64.load8_u
          (%wasm-emit-dst-end! buf dst)))
 
       ((%store-byte)
        (let ((base (cadr inst)) (offset (caddr inst)) (src (cadddr inst)))
          (%wasm-emit-addr-base-i32! buf base offset)
+         (%wasm-emit-shadow-addr-check! buf base offset 1)
          (%wasm-emit-read-opnd! buf src)
          (%wasm-emit-memop! buf #x3C offset))) ; i64.store8
 
@@ -1008,12 +1076,14 @@
            ((f32)
             (%wasm-emit-fdst-begin! buf dst)
             (%wasm-emit-addr-base-i32! buf base offset)
+            (%wasm-emit-shadow-addr-check! buf base offset 4)
             (%wasm-emit-memop! buf #x2A offset)
             (%wasm-buf-u8! buf #xBB) ; f64.promote_f32
             (%wasm-emit-fdst-end! buf dst))
            ((f64)
             (%wasm-emit-fdst-begin! buf dst)
             (%wasm-emit-addr-base-i32! buf base offset)
+            (%wasm-emit-shadow-addr-check! buf base offset 8)
             (%wasm-emit-memop! buf #x2B offset)
             (%wasm-emit-fdst-end! buf dst))
            (else
@@ -1021,9 +1091,12 @@
                          ((i8)  #x30) ((u8)  #x31)
                          ((i16) #x32) ((u16) #x33)
                          ((i32) #x34) ((u32) #x35)
-                         (else  #x29))))
+                         (else  #x29)))
+                  (wid (case mty
+                         ((i8 u8) 1) ((i16 u16) 2) ((i32 u32) 4) (else 8))))
               (%wasm-emit-dst-begin! buf dst)
               (%wasm-emit-addr-base-i32! buf base offset)
+              (%wasm-emit-shadow-addr-check! buf base offset wid)
               (%wasm-emit-memop! buf lop offset)
               (%wasm-emit-dst-end! buf dst))))))
 
@@ -1032,11 +1105,13 @@
          (case mty
            ((f32)
             (%wasm-emit-addr-base-i32! buf base offset)
+            (%wasm-emit-shadow-addr-check! buf base offset 4)
             (%wasm-emit-read-f64! buf src)
             (%wasm-buf-u8! buf #xB6) ; f32.demote_f64
             (%wasm-emit-memop! buf #x38 offset))
            ((f64)
             (%wasm-emit-addr-base-i32! buf base offset)
+            (%wasm-emit-shadow-addr-check! buf base offset 8)
             (%wasm-emit-read-f64! buf src)
             (%wasm-emit-memop! buf #x39 offset))
            (else
@@ -1044,8 +1119,11 @@
                          ((i8 u8)   #x3C)
                          ((i16 u16) #x3D)
                          ((i32 u32) #x3E)
-                         (else      #x37))))
+                         (else      #x37)))
+                  (wid (case mty
+                         ((i8 u8) 1) ((i16 u16) 2) ((i32 u32) 4) (else 8))))
               (%wasm-emit-addr-base-i32! buf base offset)
+              (%wasm-emit-shadow-addr-check! buf base offset wid)
               (%wasm-emit-read-opnd! buf src)
               (%wasm-emit-memop! buf sop offset))))))
 

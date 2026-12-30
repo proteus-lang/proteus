@@ -220,6 +220,7 @@ LIR_C99_OPT_PASSES = src/lir/133d1_c99_inliner.scm \
                      src/lir/133d4_c99_pco.scm \
                      src/lir/133d5_c99_ebb_cse.scm \
                      src/lir/133d6_c99_entry_dedup.scm \
+                     src/lir/133d7_polyglot_inline.scm \
                      src/lir/133d_lir_c99_opt.scm \
                      src/lir/133_lir_peephole.scm \
                      src/lir/134_lir_frame_finalize.scm \

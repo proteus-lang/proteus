@@ -185,6 +185,7 @@
 (include "src/lir/133d4_c99_pco.scm")
 (include "src/lir/133d5_c99_ebb_cse.scm")
 (include "src/lir/133d6_c99_entry_dedup.scm")
+(include "src/lir/133d7_polyglot_inline.scm")
 (include "src/lir/133d_lir_c99_opt.scm")
 (include "src/lir/133_lir_peephole.scm")
 

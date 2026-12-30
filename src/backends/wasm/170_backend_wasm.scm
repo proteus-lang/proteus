@@ -54,6 +54,155 @@
 (define (%wasm-build-trap-body)
   (%wasm-wrap-func-body (%wasm-encode-locals-list '()) (%wasm-bytes->bv '(#x00))))
 
+(define (%wasm-build-shadow-enter-body sg f-memcpy)
+  ;; Globals: sg = #(g-base g-lim g-lo g-hi)
+  ;; Shadow control at g_base+0: sp(i64), g_base+8: bump_cursor(i64)
+  ;; Shadow stack entries at g_base + 16 + idx*32: {orig_bv, buf_ptr, byte_len, active_hi}
+  ;; Shadow data region starts at g_base + 1024
+  ;; Locals: 0=bv(i64), 1=len(i64), 2=sp(i64), 3=entry(i32), 4=buf(i64)
+  (let ((g-base (vector-ref sg 0))
+        (g-lim  (vector-ref sg 1))
+        (g-lo   (vector-ref sg 2))
+        (g-hi   (vector-ref sg 3))
+        (b (%wasm-make-buf)))
+    (%wasm-emit-gget! b *wasm-g-arg0*) (%wasm-emit-lset! b 0)
+    ;; sp = load i64 [g_base]
+    (%wasm-emit-gget! b g-base) (%wasm-buf-u8! b #xA7)
+    (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-lset! b 2)
+    ;; if sp >= 16 -> trap
+    (%wasm-emit-lget! b 2) (%wasm-emit-i64-const! b 16) (%wasm-buf-u8! b #x5A)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x0B)
+    ;; entry = i32(g_base + 16 + sp*32)
+    (%wasm-emit-gget! b g-base) (%wasm-emit-i64-const! b 16) (%wasm-buf-u8! b #x7C)
+    (%wasm-emit-lget! b 2) (%wasm-emit-i64-const! b 5) (%wasm-buf-u8! b #x86)
+    (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7) (%wasm-emit-lset! b 3)
+    ;; if bv == 47 (#f) -> push zero entry, ret = 0
+    (%wasm-emit-lget! b 0) (%wasm-emit-i64-const! b 47) (%wasm-buf-u8! b #x51)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-lget! b 3) (%wasm-emit-i64-const! b 0) (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-gget! b g-base) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-lget! b 2) (%wasm-emit-i64-const! b 1) (%wasm-buf-u8! b #x7C)
+    (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-i64-const! b 0) (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-buf-u8! b #x05) ; else
+    ;; len = i64.load(bv - 7) >> 2
+    (%wasm-emit-lget! b 0) (%wasm-emit-i64-const! b 7) (%wasm-buf-u8! b #x7D) (%wasm-buf-u8! b #xA7)
+    (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-i64-const! b 2) (%wasm-buf-u8! b #x88) (%wasm-emit-lset! b 1)
+    ;; cur = load i64 [g_base + 8]
+    (%wasm-emit-gget! b g-base) (%wasm-emit-i64-const! b 8) (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7)
+    (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-i64-const! b 8) (%wasm-buf-u8! b #x7C) (%wasm-emit-lset! b 4) ; buf = cur + 8
+    ;; if buf + len + 8 > g_lim -> unreachable
+    (%wasm-emit-lget! b 4) (%wasm-emit-lget! b 1) (%wasm-buf-u8! b #x7C)
+    (%wasm-emit-i64-const! b 8) (%wasm-buf-u8! b #x7C)
+    (%wasm-emit-gget! b g-lim) (%wasm-buf-u8! b #x56) ; i64.gt_u
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x0B)
+    ;; write leading canary at buf - 8
+    (%wasm-emit-lget! b 4) (%wasm-emit-i64-const! b 8) (%wasm-buf-u8! b #x7D) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-i64-const! b 5787775694483575601) ; 0x50524F5445555331
+    (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    ;; write trailing canary at buf + len
+    (%wasm-emit-lget! b 4) (%wasm-emit-lget! b 1) (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-i64-const! b 5787775694483575602) ; 0x50524F5445555332
+    (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    ;; memcpy(buf, bv + 1, len)
+    (%wasm-emit-lget! b 4) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-lget! b 0) (%wasm-emit-i64-const! b 1) (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-lget! b 1) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-call! b f-memcpy)
+    ;; push entry {bv, buf, len, buf+len}
+    (%wasm-emit-lget! b 3) (%wasm-emit-lget! b 0) (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-lget! b 3) (%wasm-emit-i32-const! b 8) (%wasm-buf-u8! b #x6A) (%wasm-emit-lget! b 4) (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-lget! b 3) (%wasm-emit-i32-const! b 16) (%wasm-buf-u8! b #x6A) (%wasm-emit-lget! b 1) (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    ;; update sp and bump cursor
+    (%wasm-emit-gget! b g-base) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-lget! b 2) (%wasm-emit-i64-const! b 1) (%wasm-buf-u8! b #x7C)
+    (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-gget! b g-base) (%wasm-emit-i64-const! b 8) (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-lget! b 4) (%wasm-emit-lget! b 1) (%wasm-buf-u8! b #x7C)
+    (%wasm-emit-i64-const! b 16) (%wasm-buf-u8! b #x7C)
+    (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    ;; update active bounds [g_lo, g_hi]
+    (%wasm-emit-lget! b 2) (%wasm-emit-i64-const! b 0) (%wasm-buf-u8! b #x51)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-lget! b 4) (%wasm-emit-gset! b g-lo)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-lget! b 4) (%wasm-emit-lget! b 1) (%wasm-buf-u8! b #x7C) (%wasm-emit-gset! b g-hi)
+    (%wasm-emit-lget! b 4) (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '((3 . #x7E) (1 . #x7F) (1 . #x7E))) (%wasm-buf->bv b))))
+
+(define (%wasm-build-shadow-exit-body sg f-memcpy)
+  ;; Locals: 0=count(i64), 1=saved_ret(i64), 2=saved_arg2(i64), 3=sp(i64),
+  ;;         4=entry(i32), 5=bv(i64), 6=buf(i64), 7=len(i64),
+  ;;         8=saved_f0(f64), 9=saved_f1(f64)
+  (let ((g-base (vector-ref sg 0))
+        (g-lo   (vector-ref sg 2))
+        (g-hi   (vector-ref sg 3))
+        (b (%wasm-make-buf)))
+    (%wasm-emit-gget! b *wasm-g-arg0*) (%wasm-emit-lset! b 0)
+    (%wasm-emit-gget! b *wasm-g-ret*) (%wasm-emit-lset! b 1)
+    (%wasm-emit-gget! b *wasm-g-arg2*) (%wasm-emit-lset! b 2)
+    (%wasm-emit-gget! b *wasm-g-f0-base*) (%wasm-emit-lset! b 8)
+    (%wasm-emit-gget! b (+ *wasm-g-f0-base* 1)) (%wasm-emit-lset! b 9)
+    (%wasm-buf-u8! b #x02) (%wasm-buf-u8! b #x40) ; block done
+    (%wasm-buf-u8! b #x03) (%wasm-buf-u8! b #x40) ; loop L
+    (%wasm-emit-lget! b 0) (%wasm-emit-i64-const! b 0) (%wasm-buf-u8! b #x51)
+    (%wasm-buf-u8! b #x0D) (%wasm-buf-uleb! b 1)
+    ;; sp = load i64 [g_base]
+    (%wasm-emit-gget! b g-base) (%wasm-buf-u8! b #xA7)
+    (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-lset! b 3)
+    (%wasm-emit-lget! b 3) (%wasm-emit-i64-const! b 0) (%wasm-buf-u8! b #x51)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-lget! b 3) (%wasm-emit-i64-const! b 1) (%wasm-buf-u8! b #x7D) (%wasm-emit-lset! b 3)
+    (%wasm-emit-gget! b g-base) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-lget! b 3) (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-lget! b 3) (%wasm-emit-i64-const! b 0) (%wasm-buf-u8! b #x51)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-i64-const! b 0) (%wasm-emit-gset! b g-lo)
+    (%wasm-emit-i64-const! b 0) (%wasm-emit-gset! b g-hi)
+    (%wasm-emit-gget! b g-base) (%wasm-emit-i64-const! b 8) (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-gget! b g-base) (%wasm-emit-i64-const! b 1024) (%wasm-buf-u8! b #x7C)
+    (%wasm-buf-u8! b #x37) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-buf-u8! b #x0B)
+    ;; entry = i32(g_base + 16 + sp*32)
+    (%wasm-emit-gget! b g-base) (%wasm-emit-i64-const! b 16) (%wasm-buf-u8! b #x7C)
+    (%wasm-emit-lget! b 3) (%wasm-emit-i64-const! b 5) (%wasm-buf-u8! b #x86)
+    (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7) (%wasm-emit-lset! b 4)
+    (%wasm-emit-lget! b 4) (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00) (%wasm-emit-lset! b 5)
+    (%wasm-emit-lget! b 5) (%wasm-emit-i64-const! b 0) (%wasm-buf-u8! b #x52)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-lget! b 4) (%wasm-emit-i32-const! b 8) (%wasm-buf-u8! b #x6A) (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00) (%wasm-emit-lset! b 6)
+    (%wasm-emit-lget! b 4) (%wasm-emit-i32-const! b 16) (%wasm-buf-u8! b #x6A) (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00) (%wasm-emit-lset! b 7)
+    ;; verify leading canary at buf - 8
+    (%wasm-emit-lget! b 6) (%wasm-emit-i64-const! b 8) (%wasm-buf-u8! b #x7D) (%wasm-buf-u8! b #xA7)
+    (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-i64-const! b 5787775694483575601) (%wasm-buf-u8! b #x52)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x0B)
+    ;; verify trailing canary at buf + len
+    (%wasm-emit-lget! b 6) (%wasm-emit-lget! b 7) (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7)
+    (%wasm-buf-u8! b #x29) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x00)
+    (%wasm-emit-i64-const! b 5787775694483575602) (%wasm-buf-u8! b #x52)
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40) (%wasm-buf-u8! b #x00) (%wasm-buf-u8! b #x0B)
+    ;; copy back to [bv + 1]
+    (%wasm-emit-lget! b 5) (%wasm-emit-i64-const! b 1) (%wasm-buf-u8! b #x7C) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-lget! b 6) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-lget! b 7) (%wasm-buf-u8! b #xA7)
+    (%wasm-emit-call! b f-memcpy)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-lget! b 0) (%wasm-emit-i64-const! b 1) (%wasm-buf-u8! b #x7D) (%wasm-emit-lset! b 0)
+    (%wasm-buf-u8! b #x0C) (%wasm-buf-uleb! b 0)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-buf-u8! b #x0B)
+    (%wasm-emit-lget! b 1) (%wasm-emit-gset! b *wasm-g-ret*)
+    (%wasm-emit-lget! b 2) (%wasm-emit-gset! b *wasm-g-arg2*)
+    (%wasm-emit-lget! b 8) (%wasm-emit-gset! b *wasm-g-f0-base*)
+    (%wasm-emit-lget! b 9) (%wasm-emit-gset! b (+ *wasm-g-f0-base* 1))
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '((4 . #x7E) (1 . #x7F) (3 . #x7E) (2 . #x7C))) (%wasm-buf->bv b))))
+
 (define (%wasm-build-memcpy-body)
   ;; (dst: i32 [0], src: i32 [1], len: i32 [2]) -> ()
   ;; local i: i32 [3]
@@ -1823,6 +1972,12 @@
          (scheme-heap-limit (* initial-pages 65536))
          (gvars (%wasm-collect-global-vars funcs main-body))
          (num-gvars (length gvars))
+         (shadow-guard? (and (ffi-shadow-guard-enabled?) (not lib-mode?)))
+         (shadow-globals (if shadow-guard?
+                             (let ((sb (+ *wasm-g-user-base* num-gvars)))
+                               (vector sb (+ sb 1) (+ sb 2) (+ sb 3)))
+                             #f))
+         (_sginit (set-car! *wasm-shadow-globals* shadow-globals))
          (gvar-idx-ht (%wasm-ht-make))
          (_ginit (let loop ((vs gvars) (i *wasm-g-user-base*))
                    (if (pair? vs)
@@ -1905,6 +2060,8 @@
            (f-gc-init    (if gc-enabled? (reg-fn! *wasm-ty-v->v*) #f))
            (f-copy-heap  (if gc-enabled? (reg-fn! *wasm-ty-i64->i64*) #f))
            (f-gc-collect (if gc-enabled? (reg-fn! *wasm-ty-i64->v*) #f))
+           (f-shadow-enter (if shadow-guard? (reg-fn! *wasm-ty-v->v*) #f))
+           (f-shadow-exit  (if shadow-guard? (reg-fn! *wasm-ty-v->v*) #f))
            (helper-fns (vector f-trap f-memcpy f-alloc f-add-ovf f-sub-ovf f-mul-ovf
                                f-host-write f-host-read f-host-clock f-host-io
                                f-emit-byte f-flush f-flush-err f-write-char f-write-str
@@ -1912,6 +2069,10 @@
                                f-grow-pages f-gc-init f-copy-heap f-gc-collect)))
       ;; Table slot 0 = trap
       (reg-table! #f f-trap)
+      (if shadow-guard?
+          (begin
+            (%wasm-ht-set! fn-idx-ht "proteus_ffi_shadow_enter" f-shadow-enter)
+            (%wasm-ht-set! fn-idx-ht "proteus_ffi_shadow_exit" f-shadow-exit)))
       (if wasm-js?
           (begin
             (%wasm-ht-set! fn-idx-ht "proteus_flush" f-flush)
@@ -1992,6 +2153,10 @@
                     (set-car! code-bvs-box (cons (%wasm-build-gc-init-body f-grow-pages) (car code-bvs-box)))
                     (set-car! code-bvs-box (cons (%wasm-build-copy-if-heap-body f-memcpy) (car code-bvs-box)))
                     (set-car! code-bvs-box (cons (%wasm-build-gc-collect-body f-copy-heap f-grow-pages num-gvars) (car code-bvs-box)))))
+              (if shadow-guard?
+                  (begin
+                    (set-car! code-bvs-box (cons (%wasm-build-shadow-enter-body shadow-globals f-memcpy) (car code-bvs-box)))
+                    (set-car! code-bvs-box (cons (%wasm-build-shadow-exit-body shadow-globals f-memcpy) (car code-bvs-box)))))
 
               ;; Emit LIR function bodies
               (for-each
@@ -2009,7 +2174,10 @@
                                              l2i l2p 'void fn-syms data-syms host-mode
                                              gc-enabled? module-has-exn? fn-has-h? fsize #f))
                         (fb (%wasm-make-buf)))
+                   (set-car! *wasm-shadow-check-active*
+                             (and shadow-guard? (eq? (lir-decl-explicit-lang fn) 'c99)))
                    (%wasm-emit-stackified-body! fb ctx blocks 'void)
+                   (set-car! *wasm-shadow-check-active* #f)
                    (set-car! code-bvs-box
                              (cons (%wasm-wrap-func-body *wasm-std-locals-bv* (%wasm-buf->bv fb))
                                    (car code-bvs-box)))))
@@ -2055,6 +2223,33 @@
                       (%wasm-buf-u8! mb #x04) (%wasm-buf-u8! mb #x40)
                       (%wasm-emit-call! mb f-gc-init)
                       (%wasm-buf-u8! mb #x0B)))
+                (if shadow-guard?
+                    (let ((gb (vector-ref shadow-globals 0))
+                          (gl (vector-ref shadow-globals 1))
+                          (glo (vector-ref shadow-globals 2))
+                          (ghi (vector-ref shadow-globals 3)))
+                      ;; Grow linear memory by 2 pages (128 KiB) outside GC semi-spaces
+                      (%wasm-emit-i32-const! mb 2)
+                      (%wasm-buf-u8! mb #x40) (%wasm-buf-u8! mb #x00) ; memory.grow
+                      (%wasm-emit-lset! mb *wasm-loc-p0*)
+                      (%wasm-emit-lget! mb *wasm-loc-p0*)
+                      (%wasm-emit-i32-const! mb 0) (%wasm-buf-u8! mb #x48) ; i32.lt_s
+                      (%wasm-buf-u8! mb #x04) (%wasm-buf-u8! mb #x40) (%wasm-buf-u8! mb #x00) (%wasm-buf-u8! mb #x0B)
+                      (%wasm-emit-lget! mb *wasm-loc-p0*)
+                      (%wasm-buf-u8! mb #xAD) ; i64.extend_i32_u
+                      (%wasm-emit-i64-const! mb 16) (%wasm-buf-u8! mb #x86) ; * 65536
+                      (%wasm-emit-gset! mb gb)
+                      (%wasm-emit-gget! mb gb)
+                      (%wasm-emit-i64-const! mb 131072) (%wasm-buf-u8! mb #x7C)
+                      (%wasm-emit-gset! mb gl)
+                      (%wasm-emit-i64-const! mb 0) (%wasm-emit-gset! mb glo)
+                      (%wasm-emit-i64-const! mb 0) (%wasm-emit-gset! mb ghi)
+                      ;; sp = 0, bump_cursor = g_base + 1024
+                      (%wasm-emit-gget! mb gb) (%wasm-buf-u8! mb #xA7)
+                      (%wasm-emit-i64-const! mb 0) (%wasm-buf-u8! mb #x37) (%wasm-buf-u8! mb #x00) (%wasm-buf-u8! mb #x00)
+                      (%wasm-emit-gget! mb gb) (%wasm-emit-i64-const! mb 8) (%wasm-buf-u8! mb #x7C) (%wasm-buf-u8! mb #xA7)
+                      (%wasm-emit-gget! mb gb) (%wasm-emit-i64-const! mb 1024) (%wasm-buf-u8! mb #x7C)
+                      (%wasm-buf-u8! mb #x37) (%wasm-buf-u8! mb #x00) (%wasm-buf-u8! mb #x00)))
                 (if (and (not gc-enabled?) (not zero-heap?))
                     (begin
                       (%wasm-emit-i64-const! mb scheme-heap-base)
@@ -2241,7 +2436,14 @@
                                 (mk-g #x7E init-i64-0)  ; 42: exn_val
                                 (mk-g #x7F init-i32-0)  ; 43: exn_active
                                 (mk-g #x7E init-i64-0)) ; 44: gc_limit
-                          (map (lambda (_gv) (mk-g #x7E init-i64-0)) gvars))))))
+                          (append
+                           (map (lambda (_gv) (mk-g #x7E init-i64-0)) gvars)
+                           (if shadow-guard?
+                               (list (mk-g #x7E init-i64-0)
+                                     (mk-g #x7E init-i64-0)
+                                     (mk-g #x7E init-i64-0)
+                                     (mk-g #x7E init-i64-0))
+                               '())))))))
                      (glob-sec (%wasm-wrap-section 6 (%wasm-encode-vec fixed-globals)))
                      (exp-sec (%wasm-wrap-section
                                7 (%wasm-encode-vec
