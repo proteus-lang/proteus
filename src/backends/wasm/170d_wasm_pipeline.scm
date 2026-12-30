@@ -184,16 +184,18 @@
                                   (cons 'host-mode host-mode)
                                   (cons 'gc-mode gc-mode)
                                   (cons 'needs-numeric-tower? needs-num?))))
-              (need-std? (or needs-num? (wasm-obj-needs-extern-tu? user-obj-bv)))
-              (obj-list (if need-std?
-                            (if stdlib-obj-thunk
-                                (list user-obj-bv (stdlib-obj-thunk))
-                                (error "wasm-pipeline: stdlib-obj-thunk required for extern symbols"))
-                            (list user-obj-bv))))
-         (wasm-link-objects-bv
-          obj-list
-          (list (cons 'host-mode host-mode)
-                (cons 'gc-mode gc-mode)))))
+              (need-std? (or needs-num? (wasm-obj-needs-extern-tu? user-obj-bv))))
+         (if (and (backend-dce-output?) (not need-std?))
+             (build-wasm32-module-bv-opts lir gc-mode host-mode)
+             (let ((obj-list (if need-std?
+                                 (if stdlib-obj-thunk
+                                     (list user-obj-bv (stdlib-obj-thunk))
+                                     (error "wasm-pipeline: stdlib-obj-thunk required for extern symbols"))
+                                 (list user-obj-bv))))
+               (wasm-link-objects-bv
+                obj-list
+                (list (cons 'host-mode host-mode)
+                      (cons 'gc-mode gc-mode)))))))
       (else
        (build-wasm32-module-bv-opts lir gc-mode host-mode)))))
 
@@ -224,7 +226,8 @@
          (gc-mode (%wp-validate-gc-mode! (%wp-opt-get opts 'gc-mode 'hybrid)))
          (stdlib-mode (%wp-validate-stdlib-mode! (%wp-opt-get opts 'stdlib-mode 'none)))
          (mod-name (%wp-opt-get opts 'module-name "user_mod"))
-         (auto-export-standalone? (%wp-opt-get opts 'auto-export-standalone? #t)))
+         (auto-export-standalone? (%wp-opt-get opts 'auto-export-standalone? #t))
+         (dce? (%wp-opt-get opts 'dce? #f)))
     (reset-compiler-context!)
     (set-allow-extern-symbols! #f)
     (set-stdlib-enabled! #f)
@@ -237,7 +240,12 @@
            (lir (compile-to-lir-fn forms)))
       (if (car *compiler-in-error*)
           (error "Scheme compilation failed"))
-      (let* ((eff-host-mode (if (and has-exports? auto-export-standalone?) 'standalone host-mode))
+      (let* ((eff-lir (if dce?
+                          (lir-dce-program lir
+                                           (list (cons 'c-tu? #f)
+                                                 (cons 'extra-roots (map car* (c-export-specs)))))
+                          lir))
+             (eff-host-mode (if (and has-exports? auto-export-standalone?) 'standalone host-mode))
              (eff-gc-mode (if (and has-exports? auto-export-standalone?) 'none gc-mode))
              (eff-opts (list (cons 'host-mode eff-host-mode)
                              (cons 'gc-mode eff-gc-mode)
@@ -245,8 +253,17 @@
                              (cons 'module-mode? (%wp-opt-get opts 'module-mode? #f))
                              (cons 'wasm-obj? (%wp-opt-get opts 'wasm-obj? #f))
                              (cons 'stdlib-obj-thunk (%wp-opt-get opts 'stdlib-obj-thunk #f))))
-             (bv (wasm-pipeline-emit-scheme-bv lir prep eff-opts)))
-        (vector bv lir has-exports? eff-host-mode)))))
+             (bv (if dce?
+                     (let ((prev (backend-dce-output?)))
+                       (set-backend-dce-output! #t)
+                       (let ((out (guard (ex (else
+                                              (set-backend-dce-output! prev)
+                                              (raise ex)))
+                                    (wasm-pipeline-emit-scheme-bv eff-lir prep eff-opts))))
+                         (set-backend-dce-output! prev)
+                         out))
+                     (wasm-pipeline-emit-scheme-bv eff-lir prep eff-opts))))
+        (vector bv eff-lir has-exports? eff-host-mode)))))
 
 ;; Returns (list 'err line col msg) | (list 'ok fields residual-src wasm-src)
 (define (wasm-pipeline-specialize-guest-source src-label guest-src)
@@ -262,8 +279,9 @@
           (list 'ok fields residual-src wasm-src)))))
 
 ;; Returns #(bv lir residual-src fields)
-(define (wasm-pipeline-compile-cogen-source src-label guest-src mod-name host-mode compile-to-lir-fn)
+(define (wasm-pipeline-compile-cogen-source-opts src-label guest-src mod-name host-mode compile-to-lir-fn opts)
   (let ((eff-host (%wp-validate-host-mode! host-mode))
+        (dce? (%wp-opt-get opts 'dce? #f))
         (spec (wasm-pipeline-specialize-guest-source src-label guest-src)))
     (if (eq? (car spec) 'err)
         (error (string-append "COGEN-PARSE-ERROR ("
@@ -283,5 +301,9 @@
                        (cons 'host-mode eff-host)
                        (cons 'gc-mode 'none)
                        (cons 'stdlib-mode 'none)
-                       (cons 'auto-export-standalone? #f)))))
+                       (cons 'auto-export-standalone? #f)
+                       (cons 'dce? dce?)))))
       (vector (vector-ref res 0) (vector-ref res 1) residual-src fields))))
+
+(define (wasm-pipeline-compile-cogen-source src-label guest-src mod-name host-mode compile-to-lir-fn)
+  (wasm-pipeline-compile-cogen-source-opts src-label guest-src mod-name host-mode compile-to-lir-fn '()))

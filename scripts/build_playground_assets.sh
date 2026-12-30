@@ -227,18 +227,19 @@ dst.write_bytes(out)
 print(f"  [proteus-vm.lir.txt] {len(out):,} B")
 PY
 
-echo "=== [3/6] Building editable mini_rules DSL evaluator (rules_eval.wasm/.wat) ==="
-PATH=/nonexistent "$PROTEUS" build --target=wasm-js \
+echo "=== [3/6] Building editable mini_rules DSL evaluator (rules_eval.wasm/.wat, --dce-output) ==="
+PATH=/nonexistent "$PROTEUS" build --target=wasm-js --dce-output \
   -o "$OUT_DIR/rules_eval.wasm" \
   --emit-wat "$OUT_DIR/rules_eval.wat" \
   scripts/playground_rules_eval.scm
 
-echo "=== [4/6] Building Futamura-specialized mini_rules package (wasm-js) ==="
+echo "=== [4/6] Building Futamura-specialized mini_rules package (wasm-js, --dce-output) ==="
 "$PROTEUS" cogen examples/dsl/mini_rules/rules_interp.scm \
   --grammar examples/dsl/mini_rules/rules.peg \
   --input examples/dsl/mini_rules/sample.rules \
   --module-name mini_rules \
   --target=wasm-js \
+  --dce-output \
   --emit-embedded-package "$TMP_DIR/mr_pkg"
 cp -f "$TMP_DIR/mr_pkg/mini_rules.wasm" "$OUT_DIR/mini_rules.wasm"
 cp -f "$TMP_DIR/mr_pkg/mini_rules_residual.scm" "$OUT_DIR/mini_rules_residual.scm"
@@ -257,13 +258,13 @@ cat >"$TMP_DIR/mini_rules_export.scm" <<'EOF'
           1
           0)))
 EOF
-PATH=/nonexistent "$PROTEUS" export --target=wasm-js --module-name mini_rules \
+PATH=/nonexistent "$PROTEUS" export --target=wasm-js --module-name mini_rules --dce-output \
   -o "$TMP_DIR/mr_wat_ref.wasm" \
   --emit-wat "$OUT_DIR/mini_rules.wat" \
   "$TMP_DIR/mini_rules_export.scm"
 
-echo "=== [5/6] Building 0-import discount_rules export module (discount_rules.wasm/.wat/.lir.txt) ==="
-PATH=/nonexistent "$PROTEUS" export --target=wasm --module-name discount \
+echo "=== [5/6] Building 0-import discount_rules export module (discount_rules.wasm/.wat/.lir.txt, --dce-output) ==="
+PATH=/nonexistent "$PROTEUS" export --target=wasm --module-name discount --dce-output \
   -o "$OUT_DIR/discount_rules.wasm" \
   --emit-wat "$OUT_DIR/discount_rules.wat" \
   examples/export/discount_rules.scm

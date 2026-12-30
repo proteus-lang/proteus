@@ -322,6 +322,7 @@ WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
                      $(WASM_COMPILER_BASE_SRCS) \
                      $(WASM_COMPILER_FRONTEND_SRCS) \
                      $(WASM_COMPILER_LIR_SRCS) \
+                     src/lir/135_lir_dce.scm \
                      $(BACKEND_COMMON_SRCS) \
                      $(BACKEND_WASM_PASSES) \
                      src/driver/wasm_compiler_main.scm

@@ -2863,761 +2863,215 @@
                                                                     block
                                                                       block
                                                                         block
-                                                                          block
-                                                                            block
-                                                                              block
-                                                                                local.get 0
-                                                                                br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 37
-                                                                              end
-                                                                              i64.const 8192
-                                                                              global.set 1
-                                                                              i64.const 4
-                                                                              global.set 0
-                                                                              i64.const 0
-                                                                              global.set 7
-                                                                              global.get 15
-                                                                              i64.const -16
-                                                                              i64.add
-                                                                              global.set 15
-                                                                              call 64
-                                                                              global.get 15
-                                                                              i64.const 16
-                                                                              i64.add
-                                                                              global.set 15
-                                                                              global.get 43
-                                                                              if
-                                                                                i64.const 0
-                                                                                return
-                                                                              end
-                                                                              global.get 15
-                                                                              i32.wrap_i64
-                                                                              i32.const -8
-                                                                              i32.add
-                                                                              global.get 0
-                                                                              i64.store
-                                                                              i64.const 36
-                                                                              global.set 0
-                                                                              global.get 15
-                                                                              i32.wrap_i64
-                                                                              i32.const -16
-                                                                              i32.add
-                                                                              global.get 0
-                                                                              i64.store
-                                                                              i64.const 0
-                                                                              global.set 0
-                                                                              global.get 15
-                                                                              i32.wrap_i64
-                                                                              i32.const -24
-                                                                              i32.add
-                                                                              global.get 0
-                                                                              i64.store
-                                                                              i64.const 9
-                                                                              global.set 0
-                                                                              i64.const 9
-                                                                              global.set 4
-                                                                              i64.const 80
-                                                                              global.set 0
-                                                                              i64.const 20971540
-                                                                              global.set 3
-                                                                              global.get 11
-                                                                              i32.wrap_i64
-                                                                              global.get 3
-                                                                              i64.store
-                                                                              i64.const 36
-                                                                              global.set 3
-                                                                              global.get 11
-                                                                              i32.wrap_i64
-                                                                              global.get 3
-                                                                              i64.store offset=8
-                                                                              i64.const 47
-                                                                              global.set 7
-                                                                              i64.const 80
-                                                                              global.set 3
-                                                                            end
-                                                                            global.get 3
-                                                                            i64.const 8
-                                                                            i64.eq
-                                                                            if
-                                                                              i32.const 2
-                                                                              local.set 0
-                                                                              br 35
-                                                                            end
-                                                                            global.get 11
-                                                                            i32.wrap_i64
-                                                                            global.get 3
-                                                                            i32.wrap_i64
-                                                                            i32.add
-                                                                            global.get 7
-                                                                            i64.store
-                                                                            global.get 3
-                                                                            i64.const 8
-                                                                            i64.sub
-                                                                            global.set 3
-                                                                            i32.const 1
-                                                                            local.set 0
-                                                                            br 34
-                                                                          end
-                                                                          global.get 11
-                                                                          i64.const 13
-                                                                          i64.add
-                                                                          global.set 4
-                                                                          global.get 0
-                                                                          i64.const 8
-                                                                          i64.add
-                                                                          global.set 0
-                                                                          global.get 11
-                                                                          global.get 0
-                                                                          i64.add
-                                                                          global.set 11
-                                                                          global.get 4
-                                                                          global.set 0
-                                                                          global.get 15
-                                                                          i32.wrap_i64
-                                                                          i32.const -32
-                                                                          i32.add
-                                                                          global.get 0
-                                                                          i64.store
+                                                                          local.get 0
+                                                                          br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 34
+                                                                        end
+                                                                        i64.const 8192
+                                                                        global.set 1
+                                                                        i64.const 4
+                                                                        global.set 0
+                                                                        i64.const 0
+                                                                        global.set 7
+                                                                        global.get 15
+                                                                        i64.const -16
+                                                                        i64.add
+                                                                        global.set 15
+                                                                        call 64
+                                                                        global.get 15
+                                                                        i64.const 16
+                                                                        i64.add
+                                                                        global.set 15
+                                                                        global.get 43
+                                                                        if
                                                                           i64.const 0
-                                                                          global.set 0
-                                                                          global.get 15
-                                                                          i32.wrap_i64
-                                                                          i32.const -40
-                                                                          i32.add
-                                                                          global.get 0
-                                                                          i64.store
-                                                                          i32.const 3
-                                                                          local.set 0
-                                                                          br 33
-                                                                          i32.const 7
-                                                                          local.set 0
-                                                                          br 33
+                                                                          return
                                                                         end
                                                                         global.get 15
                                                                         i32.wrap_i64
-                                                                        i32.const -40
-                                                                        i32.add
-                                                                        i64.load
-                                                                        i64.const 2
-                                                                        i64.shl
-                                                                        global.set 0
-                                                                        global.get 15
-                                                                        i32.wrap_i64
-                                                                        i32.const -48
+                                                                        i32.const -8
                                                                         i32.add
                                                                         global.get 0
                                                                         i64.store
+                                                                        i64.const 36
+                                                                        global.set 0
                                                                         global.get 15
                                                                         i32.wrap_i64
                                                                         i32.const -16
                                                                         i32.add
-                                                                        i64.load
-                                                                        global.set 0
                                                                         global.get 0
-                                                                        global.set 3
-                                                                        global.get 3
-                                                                        global.get 15
-                                                                        i32.wrap_i64
-                                                                        i32.const -48
-                                                                        i32.add
-                                                                        i64.load
-                                                                        i64.or
-                                                                        global.set 3
-                                                                        global.get 3
-                                                                        i64.const 3
-                                                                        i64.and
-                                                                        global.set 3
-                                                                        global.get 3
+                                                                        i64.store
                                                                         i64.const 0
-                                                                        i64.ne
-                                                                        if
-                                                                          i32.const 30
-                                                                          local.set 0
-                                                                          br 33
-                                                                        end
+                                                                        global.set 0
                                                                         global.get 15
                                                                         i32.wrap_i64
-                                                                        i32.const -48
+                                                                        i32.const -24
                                                                         i32.add
-                                                                        i64.load
                                                                         global.get 0
-                                                                        i64.ge_s
-                                                                        if
-                                                                          i32.const 5
-                                                                          local.set 0
-                                                                          br 33
-                                                                        end
+                                                                        i64.store
+                                                                        i64.const 80
+                                                                        global.set 0
+                                                                        i64.const 20971540
+                                                                        global.set 3
+                                                                        global.get 11
+                                                                        i32.wrap_i64
+                                                                        global.get 3
+                                                                        i64.store
+                                                                        i64.const 36
+                                                                        global.set 3
+                                                                        global.get 11
+                                                                        i32.wrap_i64
+                                                                        global.get 3
+                                                                        i64.store offset=8
+                                                                        i64.const 47
+                                                                        global.set 7
+                                                                        i64.const 80
+                                                                        global.set 3
                                                                       end
-                                                                      global.get 15
+                                                                      global.get 3
+                                                                      i64.const 8
+                                                                      i64.eq
+                                                                      if
+                                                                        i32.const 2
+                                                                        local.set 0
+                                                                        br 32
+                                                                      end
+                                                                      global.get 11
                                                                       i32.wrap_i64
-                                                                      i32.const -32
-                                                                      i32.add
-                                                                      i64.load
-                                                                      global.set 0
-                                                                      global.get 15
-                                                                      i32.wrap_i64
-                                                                      i32.const -48
-                                                                      i32.add
-                                                                      global.get 0
-                                                                      i64.store
-                                                                      global.get 15
-                                                                      i32.wrap_i64
-                                                                      i32.const -40
-                                                                      i32.add
-                                                                      i64.load
-                                                                      i64.const 2
-                                                                      i64.shl
-                                                                      global.set 0
-                                                                      global.get 0
-                                                                      global.set 5
-                                                                      global.get 15
-                                                                      i32.wrap_i64
-                                                                      i32.const -24
-                                                                      i32.add
-                                                                      i64.load
-                                                                      global.set 7
-                                                                      global.get 15
-                                                                      i32.wrap_i64
-                                                                      i32.const -48
-                                                                      i32.add
-                                                                      i64.load
-                                                                      global.set 3
-                                                                      global.get 5
-                                                                      global.set 4
                                                                       global.get 3
                                                                       i32.wrap_i64
-                                                                      global.get 4
-                                                                      i32.wrap_i64
-                                                                      i32.const 2
-                                                                      i32.mul
-                                                                      i32.add
-                                                                      i32.const 3
                                                                       i32.add
                                                                       global.get 7
                                                                       i64.store
-                                                                      global.get 15
-                                                                      i32.wrap_i64
-                                                                      i32.const -40
-                                                                      i32.add
-                                                                      i64.load
-                                                                      i64.const 1
-                                                                      i64.add
-                                                                      global.set 0
-                                                                      global.get 15
-                                                                      i32.wrap_i64
-                                                                      i32.const -40
-                                                                      i32.add
-                                                                      global.get 0
-                                                                      i64.store
-                                                                      i32.const 3
-                                                                      local.set 0
-                                                                      br 31
-                                                                      i32.const 6
+                                                                      global.get 3
+                                                                      i64.const 8
+                                                                      i64.sub
+                                                                      global.set 3
+                                                                      i32.const 1
                                                                       local.set 0
                                                                       br 31
                                                                     end
+                                                                    global.get 11
+                                                                    i64.const 13
+                                                                    i64.add
+                                                                    global.set 4
+                                                                    global.get 0
+                                                                    i64.const 8
+                                                                    i64.add
+                                                                    global.set 0
+                                                                    global.get 11
+                                                                    global.get 0
+                                                                    i64.add
+                                                                    global.set 11
+                                                                    global.get 4
+                                                                    global.set 0
                                                                     global.get 15
                                                                     i32.wrap_i64
                                                                     i32.const -32
                                                                     i32.add
-                                                                    i64.load
+                                                                    global.get 0
+                                                                    i64.store
+                                                                    i64.const 0
                                                                     global.set 0
+                                                                    global.get 15
+                                                                    i32.wrap_i64
+                                                                    i32.const -40
+                                                                    i32.add
+                                                                    global.get 0
+                                                                    i64.store
+                                                                    i32.const 3
+                                                                    local.set 0
+                                                                    br 30
+                                                                  end
+                                                                  global.get 15
+                                                                  i32.wrap_i64
+                                                                  i32.const -40
+                                                                  i32.add
+                                                                  i64.load
+                                                                  i64.const 2
+                                                                  i64.shl
+                                                                  global.set 0
+                                                                  global.get 15
+                                                                  i32.wrap_i64
+                                                                  i32.const -48
+                                                                  i32.add
+                                                                  global.get 0
+                                                                  i64.store
+                                                                  global.get 15
+                                                                  i32.wrap_i64
+                                                                  i32.const -16
+                                                                  i32.add
+                                                                  i64.load
+                                                                  global.set 0
+                                                                  global.get 0
+                                                                  global.set 3
+                                                                  global.get 3
+                                                                  global.get 15
+                                                                  i32.wrap_i64
+                                                                  i32.const -48
+                                                                  i32.add
+                                                                  i64.load
+                                                                  i64.or
+                                                                  global.set 3
+                                                                  global.get 3
+                                                                  i64.const 3
+                                                                  i64.and
+                                                                  global.set 3
+                                                                  global.get 3
+                                                                  i64.const 0
+                                                                  i64.ne
+                                                                  if
+                                                                    i32.const 28
+                                                                    local.set 0
+                                                                    br 30
+                                                                  end
+                                                                  global.get 15
+                                                                  i32.wrap_i64
+                                                                  i32.const -48
+                                                                  i32.add
+                                                                  i64.load
+                                                                  global.get 0
+                                                                  i64.ge_s
+                                                                  if
+                                                                    i32.const 5
+                                                                    local.set 0
+                                                                    br 30
                                                                   end
                                                                 end
                                                                 global.get 15
                                                                 i32.wrap_i64
-                                                                i32.const -16
+                                                                i32.const -32
+                                                                i32.add
+                                                                i64.load
+                                                                global.set 0
+                                                                global.get 15
+                                                                i32.wrap_i64
+                                                                i32.const -48
                                                                 i32.add
                                                                 global.get 0
                                                                 i64.store
                                                                 global.get 15
                                                                 i32.wrap_i64
-                                                                i32.const -8
+                                                                i32.const -40
                                                                 i32.add
                                                                 i64.load
-                                                                i32.wrap_i64
-                                                                i32.const -1
-                                                                i32.add
-                                                                i64.load
+                                                                i64.const 2
+                                                                i64.shl
                                                                 global.set 0
                                                                 global.get 0
                                                                 global.set 5
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 6
-                                                                i64.const 0
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 5
-                                                                global.set 7
-                                                                global.get 6
-                                                                global.set 3
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 4
-                                                                global.get 3
-                                                                i32.wrap_i64
-                                                                global.get 4
-                                                                i32.wrap_i64
-                                                                i32.const 2
-                                                                i32.mul
-                                                                i32.add
-                                                                i32.const 3
-                                                                i32.add
-                                                                global.get 7
-                                                                i64.store
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -8
-                                                                i32.add
-                                                                i64.load
-                                                                i32.wrap_i64
-                                                                i64.load offset=7
-                                                                global.set 0
-                                                                global.get 0
-                                                                global.set 5
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 6
-                                                                i64.const 4
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 5
-                                                                global.set 7
-                                                                global.get 6
-                                                                global.set 3
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 4
-                                                                global.get 3
-                                                                i32.wrap_i64
-                                                                global.get 4
-                                                                i32.wrap_i64
-                                                                i32.const 2
-                                                                i32.mul
-                                                                i32.add
-                                                                i32.const 3
-                                                                i32.add
-                                                                global.get 7
-                                                                i64.store
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 5
-                                                                i64.const 8
-                                                                global.set 0
-                                                                global.get 5
-                                                                global.set 3
-                                                                i64.const 8
-                                                                global.set 4
-                                                                global.get 3
-                                                                i32.wrap_i64
-                                                                global.get 4
-                                                                i32.wrap_i64
-                                                                i32.const 2
-                                                                i32.mul
-                                                                i32.add
-                                                                i32.const 3
-                                                                i32.add
-                                                                i64.const 0
-                                                                i64.store
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 5
-                                                                i64.const 28
-                                                                global.set 0
-                                                                global.get 5
-                                                                global.set 3
-                                                                i64.const 28
-                                                                global.set 4
-                                                                global.get 3
-                                                                i32.wrap_i64
-                                                                global.get 4
-                                                                i32.wrap_i64
-                                                                i32.const 2
-                                                                i32.mul
-                                                                i32.add
-                                                                i32.const 3
-                                                                i32.add
-                                                                i64.const 0
-                                                                i64.store
-                                                                i64.const 63
-                                                                global.set 0
-                                                                i64.const 270379
-                                                                global.set 0
-                                                                global.get 0
-                                                                global.set 5
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 6
-                                                                i64.const 32
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 5
-                                                                global.set 7
-                                                                global.get 6
-                                                                global.set 3
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 4
-                                                                global.get 3
-                                                                i32.wrap_i64
-                                                                global.get 4
-                                                                i32.wrap_i64
-                                                                i32.const 2
-                                                                i32.mul
-                                                                i32.add
-                                                                i32.const 3
-                                                                i32.add
-                                                                global.get 7
-                                                                i64.store
-                                                                i64.const 63
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 1
-                                                                i64.const 4
-                                                                global.set 0
-                                                                i64.const 0
-                                                                global.set 7
-                                                                global.get 15
-                                                                i64.const -32
-                                                                i64.add
-                                                                global.set 15
-                                                                call 63
-                                                                global.get 15
-                                                                i64.const 32
-                                                                i64.add
-                                                                global.set 15
-                                                                global.get 43
-                                                                if
-                                                                  i64.const 0
-                                                                  return
-                                                                end
                                                                 global.get 15
                                                                 i32.wrap_i64
                                                                 i32.const -24
                                                                 i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
                                                                 i64.load
-                                                                global.set 1
-                                                                i64.const 4
-                                                                global.set 0
-                                                                i64.const 0
                                                                 global.set 7
-                                                                global.get 15
-                                                                i64.const -48
-                                                                i64.add
-                                                                global.set 15
-                                                                call 62
-                                                                global.get 15
-                                                                i64.const 48
-                                                                i64.add
-                                                                global.set 15
-                                                                global.get 43
-                                                                if
-                                                                  i64.const 0
-                                                                  return
-                                                                end
-                                                                global.get 0
-                                                                global.set 5
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                i64.const 12
-                                                                global.set 0
                                                                 global.get 15
                                                                 i32.wrap_i64
                                                                 i32.const -48
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 5
-                                                                global.set 7
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
                                                                 i32.add
                                                                 i64.load
                                                                 global.set 3
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 4
-                                                                global.get 3
-                                                                i32.wrap_i64
-                                                                global.get 4
-                                                                i32.wrap_i64
-                                                                i32.const 2
-                                                                i32.mul
-                                                                i32.add
-                                                                i32.const 3
-                                                                i32.add
-                                                                global.get 7
-                                                                i64.store
-                                                                i64.const 63
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 1
-                                                                i64.const 4
-                                                                global.set 0
-                                                                i64.const 0
-                                                                global.set 7
-                                                                global.get 15
-                                                                i64.const -48
-                                                                i64.add
-                                                                global.set 15
-                                                                call 62
-                                                                global.get 15
-                                                                i64.const 48
-                                                                i64.add
-                                                                global.set 15
-                                                                global.get 43
-                                                                if
-                                                                  i64.const 0
-                                                                  return
-                                                                end
-                                                                global.get 0
-                                                                global.set 5
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                i64.const 16
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
                                                                 global.get 5
-                                                                global.set 7
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 3
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 4
-                                                                global.get 3
-                                                                i32.wrap_i64
-                                                                global.get 4
-                                                                i32.wrap_i64
-                                                                i32.const 2
-                                                                i32.mul
-                                                                i32.add
-                                                                i32.const 3
-                                                                i32.add
-                                                                global.get 7
-                                                                i64.store
-                                                                i64.const 63
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 1
-                                                                i64.const 4
-                                                                global.set 0
-                                                                i64.const 0
-                                                                global.set 7
-                                                                global.get 15
-                                                                i64.const -48
-                                                                i64.add
-                                                                global.set 15
-                                                                call 62
-                                                                global.get 15
-                                                                i64.const 48
-                                                                i64.add
-                                                                global.set 15
-                                                                global.get 43
-                                                                if
-                                                                  i64.const 0
-                                                                  return
-                                                                end
-                                                                global.get 0
-                                                                global.set 5
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                i64.const 20
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 5
-                                                                global.set 7
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 3
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 4
-                                                                global.get 3
-                                                                i32.wrap_i64
-                                                                global.get 4
-                                                                i32.wrap_i64
-                                                                i32.const 2
-                                                                i32.mul
-                                                                i32.add
-                                                                i32.const 3
-                                                                i32.add
-                                                                global.get 7
-                                                                i64.store
-                                                                i64.const 63
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 1
-                                                                i64.const 4
-                                                                global.set 0
-                                                                i64.const 0
-                                                                global.set 7
-                                                                global.get 15
-                                                                i64.const -48
-                                                                i64.add
-                                                                global.set 15
-                                                                call 62
-                                                                global.get 15
-                                                                i64.const 48
-                                                                i64.add
-                                                                global.set 15
-                                                                global.get 43
-                                                                if
-                                                                  i64.const 0
-                                                                  return
-                                                                end
-                                                                global.get 0
-                                                                global.set 5
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -16
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                i64.const 24
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 5
-                                                                global.set 7
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -40
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 3
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                i64.load
                                                                 global.set 4
                                                                 global.get 3
                                                                 i32.wrap_i64
@@ -3632,122 +3086,233 @@
                                                                 i64.store
                                                                 global.get 15
                                                                 i32.wrap_i64
-                                                                i32.const -16
+                                                                i32.const -40
                                                                 i32.add
                                                                 i64.load
-                                                                i32.wrap_i64
-                                                                i64.load offset=19
+                                                                i64.const 1
+                                                                i64.add
                                                                 global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -32
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                i64.const 0
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -56
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                i64.const 0
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -64
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -56
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 3
                                                                 global.get 15
                                                                 i32.wrap_i64
                                                                 i32.const -40
                                                                 i32.add
-                                                                global.get 3
+                                                                global.get 0
                                                                 i64.store
-                                                                i64.const 0
-                                                                global.set 3
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                global.get 3
-                                                                i64.store
-                                                                i32.const 8
-                                                                local.set 0
-                                                                br 28
-                                                                i32.const 29
+                                                                i32.const 3
                                                                 local.set 0
                                                                 br 28
                                                               end
                                                               global.get 15
                                                               i32.wrap_i64
-                                                              i32.const -16
+                                                              i32.const -32
                                                               i32.add
                                                               i64.load
-                                                              i32.wrap_i64
-                                                              i64.load offset=59
-                                                              global.set 0
-                                                              global.get 0
-                                                              i64.const 3
-                                                              i64.and
-                                                              global.set 3
-                                                              global.get 3
-                                                              i64.const 0
-                                                              i64.ne
-                                                              if
-                                                                i32.const 31
-                                                                local.set 0
-                                                                br 28
-                                                              end
-                                                              i64.const 111
-                                                              i64.const 47
-                                                              global.get 0
-                                                              i64.const 4
-                                                              i64.eq
-                                                              select
                                                               global.set 0
                                                             end
                                                             global.get 15
                                                             i32.wrap_i64
-                                                            i32.const -56
+                                                            i32.const -16
                                                             i32.add
                                                             global.get 0
                                                             i64.store
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -8
+                                                            i32.add
+                                                            i64.load
+                                                            i32.wrap_i64
+                                                            i32.const -1
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 0
                                                             global.get 0
-                                                            i64.const 47
-                                                            i64.eq
-                                                            if
-                                                              i32.const 16
-                                                              local.set 0
-                                                              br 27
-                                                            end
-                                                            i64.const 270371
+                                                            global.set 5
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 6
+                                                            i64.const 0
                                                             global.set 0
                                                             global.get 15
                                                             i32.wrap_i64
-                                                            i32.const -64
+                                                            i32.const -40
                                                             i32.add
                                                             global.get 0
                                                             i64.store
+                                                            global.get 5
+                                                            global.set 7
+                                                            global.get 6
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
+                                                            global.get 7
+                                                            i64.store
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -8
+                                                            i32.add
+                                                            i64.load
+                                                            i32.wrap_i64
+                                                            i64.load offset=7
+                                                            global.set 0
+                                                            global.get 0
+                                                            global.set 5
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 6
+                                                            i64.const 4
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            global.get 5
+                                                            global.set 7
+                                                            global.get 6
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
+                                                            global.get 7
+                                                            i64.store
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 5
+                                                            i64.const 8
+                                                            global.set 0
+                                                            global.get 5
+                                                            global.set 3
+                                                            i64.const 8
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
                                                             i64.const 0
+                                                            i64.store
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 5
+                                                            i64.const 28
+                                                            global.set 0
+                                                            global.get 5
+                                                            global.set 3
+                                                            i64.const 28
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
+                                                            i64.const 0
+                                                            i64.store
+                                                            i64.const 63
+                                                            global.set 0
+                                                            i64.const 270379
+                                                            global.set 0
+                                                            global.get 0
+                                                            global.set 5
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 6
+                                                            i64.const 32
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            global.get 5
+                                                            global.set 7
+                                                            global.get 6
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
+                                                            global.get 7
+                                                            i64.store
+                                                            i64.const 63
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 1
+                                                            i64.const 4
                                                             global.set 0
                                                             i64.const 0
                                                             global.set 7
                                                             global.get 15
-                                                            i64.const -80
+                                                            i64.const -32
                                                             i64.add
                                                             global.set 15
-                                                            call 59
+                                                            call 63
                                                             global.get 15
-                                                            i64.const 80
+                                                            i64.const 32
                                                             i64.add
                                                             global.set 15
                                                             global.get 43
@@ -3757,470 +3322,761 @@
                                                             end
                                                             global.get 15
                                                             i32.wrap_i64
-                                                            i32.const -72
+                                                            i32.const -24
                                                             i32.add
                                                             global.get 0
                                                             i64.store
-                                                            i64.const 270371
-                                                            global.set 0
-                                                            global.get 0
-                                                            i64.const 3
-                                                            i64.sub
-                                                            global.set 3
-                                                            global.get 3
-                                                            i64.const 8
-                                                            i64.sub
-                                                            global.set 7
-                                                            global.get 7
+                                                            global.get 15
                                                             i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
                                                             i64.load
-                                                            global.set 7
-                                                            global.get 7
-                                                            i64.const 1023
-                                                            i64.and
-                                                            global.set 4
-                                                            global.get 4
-                                                            i64.const 12
-                                                            i64.ne
-                                                            if
-                                                              i32.const 10
-                                                              local.set 0
-                                                              br 27
-                                                            end
-                                                            global.get 7
-                                                            i64.const 10
-                                                            i64.shr_u
-                                                            global.set 4
-                                                            global.get 4
-                                                            i64.const 255
-                                                            i64.and
-                                                            global.set 4
-                                                            global.get 4
-                                                            i64.const 1
-                                                            i64.lt_s
-                                                            if
-                                                              i32.const 10
-                                                              local.set 0
-                                                              br 27
-                                                            end
-                                                            global.get 4
-                                                            i64.const 8
-                                                            i64.gt_s
-                                                            if
-                                                              i32.const 10
-                                                              local.set 0
-                                                              br 27
-                                                            end
-                                                            global.get 7
-                                                            i64.const 18
-                                                            i64.shr_u
-                                                            global.set 7
-                                                            global.get 7
-                                                            i64.const 7
-                                                            i64.and
+                                                            global.set 1
+                                                            i64.const 4
                                                             global.set 0
-                                                            global.get 0
                                                             i64.const 0
-                                                            i64.ne
-                                                            if
-                                                              i32.const 10
-                                                              local.set 0
-                                                              br 27
-                                                            end
-                                                            global.get 7
-                                                            i64.const 8
-                                                            i64.lt_s
-                                                            if
-                                                              i32.const 10
-                                                              local.set 0
-                                                              br 27
-                                                            end
-                                                            global.get 7
-                                                            global.get 4
-                                                            i64.sub
                                                             global.set 7
-                                                            global.get 7
+                                                            global.get 15
+                                                            i64.const -48
+                                                            i64.add
+                                                            global.set 15
+                                                            call 62
+                                                            global.get 15
+                                                            i64.const 48
+                                                            i64.add
+                                                            global.set 15
+                                                            global.get 43
+                                                            if
+                                                              i64.const 0
+                                                              return
+                                                            end
+                                                            global.get 0
+                                                            global.set 5
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
                                                             global.set 0
-                                                            i32.const 12
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            i64.const 12
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            global.get 5
+                                                            global.set 7
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
+                                                            global.get 7
+                                                            i64.store
+                                                            i64.const 63
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 1
+                                                            i64.const 4
+                                                            global.set 0
+                                                            i64.const 0
+                                                            global.set 7
+                                                            global.get 15
+                                                            i64.const -48
+                                                            i64.add
+                                                            global.set 15
+                                                            call 62
+                                                            global.get 15
+                                                            i64.const 48
+                                                            i64.add
+                                                            global.set 15
+                                                            global.get 43
+                                                            if
+                                                              i64.const 0
+                                                              return
+                                                            end
+                                                            global.get 0
+                                                            global.set 5
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            i64.const 16
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            global.get 5
+                                                            global.set 7
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
+                                                            global.get 7
+                                                            i64.store
+                                                            i64.const 63
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 1
+                                                            i64.const 4
+                                                            global.set 0
+                                                            i64.const 0
+                                                            global.set 7
+                                                            global.get 15
+                                                            i64.const -48
+                                                            i64.add
+                                                            global.set 15
+                                                            call 62
+                                                            global.get 15
+                                                            i64.const 48
+                                                            i64.add
+                                                            global.set 15
+                                                            global.get 43
+                                                            if
+                                                              i64.const 0
+                                                              return
+                                                            end
+                                                            global.get 0
+                                                            global.set 5
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            i64.const 20
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            global.get 5
+                                                            global.set 7
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
+                                                            global.get 7
+                                                            i64.store
+                                                            i64.const 63
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 1
+                                                            i64.const 4
+                                                            global.set 0
+                                                            i64.const 0
+                                                            global.set 7
+                                                            global.get 15
+                                                            i64.const -48
+                                                            i64.add
+                                                            global.set 15
+                                                            call 62
+                                                            global.get 15
+                                                            i64.const 48
+                                                            i64.add
+                                                            global.set 15
+                                                            global.get 43
+                                                            if
+                                                              i64.const 0
+                                                              return
+                                                            end
+                                                            global.get 0
+                                                            global.set 5
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            i64.const 24
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            global.get 5
+                                                            global.set 7
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 4
+                                                            global.get 3
+                                                            i32.wrap_i64
+                                                            global.get 4
+                                                            i32.wrap_i64
+                                                            i32.const 2
+                                                            i32.mul
+                                                            i32.add
+                                                            i32.const 3
+                                                            i32.add
+                                                            global.get 7
+                                                            i64.store
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -16
+                                                            i32.add
+                                                            i64.load
+                                                            i32.wrap_i64
+                                                            i64.load offset=19
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -32
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            i64.const 0
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -56
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            i64.const 0
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -64
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -56
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -40
+                                                            i32.add
+                                                            global.get 3
+                                                            i64.store
+                                                            i64.const 0
+                                                            global.set 3
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            global.get 3
+                                                            i64.store
+                                                            i32.const 7
                                                             local.set 0
                                                             br 26
                                                           end
+                                                          global.get 15
+                                                          i32.wrap_i64
+                                                          i32.const -16
+                                                          i32.add
+                                                          i64.load
+                                                          i32.wrap_i64
+                                                          i64.load offset=59
+                                                          global.set 0
+                                                          global.get 0
+                                                          i64.const 3
+                                                          i64.and
+                                                          global.set 3
+                                                          global.get 3
                                                           i64.const 0
+                                                          i64.ne
+                                                          if
+                                                            i32.const 29
+                                                            local.set 0
+                                                            br 26
+                                                          end
+                                                          i64.const 111
+                                                          i64.const 47
+                                                          global.get 0
+                                                          i64.const 4
+                                                          i64.eq
+                                                          select
                                                           global.set 0
                                                         end
-                                                        global.get 3
+                                                        global.get 15
                                                         i32.wrap_i64
-                                                        global.get 0
-                                                        i32.wrap_i64
+                                                        i32.const -56
                                                         i32.add
-                                                        i64.load8_u
-                                                        global.set 4
-                                                        global.get 4
-                                                        i64.const 0
+                                                        global.get 0
+                                                        i64.store
+                                                        global.get 0
+                                                        i64.const 47
                                                         i64.eq
                                                         if
-                                                          i32.const 12
+                                                          i32.const 15
                                                           local.set 0
                                                           br 25
                                                         end
+                                                        i64.const 270371
+                                                        global.set 0
+                                                        global.get 15
+                                                        i32.wrap_i64
+                                                        i32.const -64
+                                                        i32.add
                                                         global.get 0
-                                                        i64.const 1
+                                                        i64.store
+                                                        i64.const 0
+                                                        global.set 0
+                                                        i64.const 0
+                                                        global.set 7
+                                                        global.get 15
+                                                        i64.const -80
                                                         i64.add
+                                                        global.set 15
+                                                        call 59
+                                                        global.get 15
+                                                        i64.const 80
+                                                        i64.add
+                                                        global.set 15
+                                                        global.get 43
+                                                        if
+                                                          i64.const 0
+                                                          return
+                                                        end
+                                                        global.get 15
+                                                        i32.wrap_i64
+                                                        i32.const -72
+                                                        i32.add
+                                                        global.get 0
+                                                        i64.store
+                                                        i64.const 270371
+                                                        global.set 0
+                                                        global.get 0
+                                                        i64.const 3
+                                                        i64.sub
+                                                        global.set 3
+                                                        global.get 3
+                                                        i64.const 8
+                                                        i64.sub
+                                                        global.set 7
+                                                        global.get 7
+                                                        i32.wrap_i64
+                                                        i64.load
+                                                        global.set 7
+                                                        global.get 7
+                                                        i64.const 1023
+                                                        i64.and
+                                                        global.set 4
+                                                        global.get 4
+                                                        i64.const 12
+                                                        i64.ne
+                                                        if
+                                                          i32.const 9
+                                                          local.set 0
+                                                          br 25
+                                                        end
+                                                        global.get 7
+                                                        i64.const 10
+                                                        i64.shr_u
+                                                        global.set 4
+                                                        global.get 4
+                                                        i64.const 255
+                                                        i64.and
+                                                        global.set 4
+                                                        global.get 4
+                                                        i64.const 1
+                                                        i64.lt_s
+                                                        if
+                                                          i32.const 9
+                                                          local.set 0
+                                                          br 25
+                                                        end
+                                                        global.get 4
+                                                        i64.const 8
+                                                        i64.gt_s
+                                                        if
+                                                          i32.const 9
+                                                          local.set 0
+                                                          br 25
+                                                        end
+                                                        global.get 7
+                                                        i64.const 18
+                                                        i64.shr_u
+                                                        global.set 7
+                                                        global.get 7
+                                                        i64.const 7
+                                                        i64.and
+                                                        global.set 0
+                                                        global.get 0
+                                                        i64.const 0
+                                                        i64.ne
+                                                        if
+                                                          i32.const 9
+                                                          local.set 0
+                                                          br 25
+                                                        end
+                                                        global.get 7
+                                                        i64.const 8
+                                                        i64.lt_s
+                                                        if
+                                                          i32.const 9
+                                                          local.set 0
+                                                          br 25
+                                                        end
+                                                        global.get 7
+                                                        global.get 4
+                                                        i64.sub
+                                                        global.set 7
+                                                        global.get 7
                                                         global.set 0
                                                         i32.const 11
                                                         local.set 0
                                                         br 24
                                                       end
-                                                      global.get 0
-                                                      i64.const 2
-                                                      i64.shl
-                                                      global.set 0
-                                                      global.get 15
-                                                      i32.wrap_i64
-                                                      i32.const -64
-                                                      i32.add
-                                                      i64.load
-                                                      global.set 1
-                                                      global.get 15
-                                                      i32.wrap_i64
-                                                      i32.const -72
-                                                      i32.add
-                                                      i64.load
-                                                      global.set 2
-                                                      i64.const 0
-                                                      global.set 3
-                                                      global.get 0
-                                                      global.set 4
-                                                      i64.const 16
-                                                      global.set 0
-                                                      i64.const 0
-                                                      global.set 7
-                                                      global.get 15
-                                                      i64.const -96
-                                                      i64.add
-                                                      global.set 15
-                                                      call 61
-                                                      global.get 15
-                                                      i64.const 96
-                                                      i64.add
-                                                      global.set 15
-                                                      global.get 43
-                                                      if
-                                                        i64.const 0
-                                                        return
-                                                      end
-                                                      global.get 15
-                                                      i32.wrap_i64
-                                                      i32.const -16
-                                                      i32.add
-                                                      i64.load
-                                                      i32.wrap_i64
-                                                      i64.load offset=67
-                                                      global.set 0
-                                                      global.get 15
-                                                      i32.wrap_i64
-                                                      i32.const -64
-                                                      i32.add
-                                                      global.get 0
-                                                      i64.store
                                                       i64.const 0
                                                       global.set 0
-                                                      i64.const 0
-                                                      global.set 7
-                                                      global.get 15
-                                                      i64.const -80
-                                                      i64.add
-                                                      global.set 15
-                                                      call 59
-                                                      global.get 15
-                                                      i64.const 80
-                                                      i64.add
-                                                      global.set 15
-                                                      global.get 43
-                                                      if
-                                                        i64.const 0
-                                                        return
-                                                      end
-                                                      global.get 15
-                                                      i32.wrap_i64
-                                                      i32.const -72
-                                                      i32.add
-                                                      global.get 0
-                                                      i64.store
-                                                      global.get 15
-                                                      i32.wrap_i64
-                                                      i32.const -16
-                                                      i32.add
-                                                      i64.load
-                                                      i32.wrap_i64
-                                                      i64.load offset=67
-                                                      global.set 0
-                                                      global.get 0
-                                                      i64.const 3
-                                                      i64.sub
-                                                      global.set 3
-                                                      global.get 3
-                                                      i64.const 8
-                                                      i64.sub
-                                                      global.set 7
-                                                      global.get 7
-                                                      i32.wrap_i64
-                                                      i64.load
-                                                      global.set 7
-                                                      global.get 7
-                                                      i64.const 1023
-                                                      i64.and
-                                                      global.set 4
-                                                      global.get 4
-                                                      i64.const 12
-                                                      i64.ne
-                                                      if
-                                                        i32.const 13
-                                                        local.set 0
-                                                        br 24
-                                                      end
-                                                      global.get 7
-                                                      i64.const 10
-                                                      i64.shr_u
-                                                      global.set 4
-                                                      global.get 4
-                                                      i64.const 255
-                                                      i64.and
-                                                      global.set 4
-                                                      global.get 4
-                                                      i64.const 1
-                                                      i64.lt_s
-                                                      if
-                                                        i32.const 13
-                                                        local.set 0
-                                                        br 24
-                                                      end
-                                                      global.get 4
-                                                      i64.const 8
-                                                      i64.gt_s
-                                                      if
-                                                        i32.const 13
-                                                        local.set 0
-                                                        br 24
-                                                      end
-                                                      global.get 7
-                                                      i64.const 18
-                                                      i64.shr_u
-                                                      global.set 7
-                                                      global.get 7
-                                                      i64.const 7
-                                                      i64.and
-                                                      global.set 0
-                                                      global.get 0
-                                                      i64.const 0
-                                                      i64.ne
-                                                      if
-                                                        i32.const 13
-                                                        local.set 0
-                                                        br 24
-                                                      end
-                                                      global.get 7
-                                                      i64.const 8
-                                                      i64.lt_s
-                                                      if
-                                                        i32.const 13
-                                                        local.set 0
-                                                        br 24
-                                                      end
-                                                      global.get 7
-                                                      global.get 4
-                                                      i64.sub
-                                                      global.set 7
-                                                      global.get 7
-                                                      global.set 0
-                                                      i32.const 15
+                                                    end
+                                                    global.get 3
+                                                    i32.wrap_i64
+                                                    global.get 0
+                                                    i32.wrap_i64
+                                                    i32.add
+                                                    i64.load8_u
+                                                    global.set 4
+                                                    global.get 4
+                                                    i64.const 0
+                                                    i64.eq
+                                                    if
+                                                      i32.const 11
                                                       local.set 0
                                                       br 23
                                                     end
-                                                    i64.const 0
+                                                    global.get 0
+                                                    i64.const 1
+                                                    i64.add
                                                     global.set 0
-                                                  end
-                                                  global.get 3
-                                                  i32.wrap_i64
-                                                  global.get 0
-                                                  i32.wrap_i64
-                                                  i32.add
-                                                  i64.load8_u
-                                                  global.set 4
-                                                  global.get 4
-                                                  i64.const 0
-                                                  i64.eq
-                                                  if
-                                                    i32.const 15
+                                                    i32.const 10
                                                     local.set 0
                                                     br 22
                                                   end
                                                   global.get 0
-                                                  i64.const 1
+                                                  i64.const 2
+                                                  i64.shl
+                                                  global.set 0
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -64
+                                                  i32.add
+                                                  i64.load
+                                                  global.set 1
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -72
+                                                  i32.add
+                                                  i64.load
+                                                  global.set 2
+                                                  i64.const 0
+                                                  global.set 3
+                                                  global.get 0
+                                                  global.set 4
+                                                  i64.const 16
+                                                  global.set 0
+                                                  i64.const 0
+                                                  global.set 7
+                                                  global.get 15
+                                                  i64.const -96
                                                   i64.add
+                                                  global.set 15
+                                                  call 61
+                                                  global.get 15
+                                                  i64.const 96
+                                                  i64.add
+                                                  global.set 15
+                                                  global.get 43
+                                                  if
+                                                    i64.const 0
+                                                    return
+                                                  end
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -16
+                                                  i32.add
+                                                  i64.load
+                                                  i32.wrap_i64
+                                                  i64.load offset=67
+                                                  global.set 0
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -64
+                                                  i32.add
+                                                  global.get 0
+                                                  i64.store
+                                                  i64.const 0
+                                                  global.set 0
+                                                  i64.const 0
+                                                  global.set 7
+                                                  global.get 15
+                                                  i64.const -80
+                                                  i64.add
+                                                  global.set 15
+                                                  call 59
+                                                  global.get 15
+                                                  i64.const 80
+                                                  i64.add
+                                                  global.set 15
+                                                  global.get 43
+                                                  if
+                                                    i64.const 0
+                                                    return
+                                                  end
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -72
+                                                  i32.add
+                                                  global.get 0
+                                                  i64.store
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -16
+                                                  i32.add
+                                                  i64.load
+                                                  i32.wrap_i64
+                                                  i64.load offset=67
+                                                  global.set 0
+                                                  global.get 0
+                                                  i64.const 3
+                                                  i64.sub
+                                                  global.set 3
+                                                  global.get 3
+                                                  i64.const 8
+                                                  i64.sub
+                                                  global.set 7
+                                                  global.get 7
+                                                  i32.wrap_i64
+                                                  i64.load
+                                                  global.set 7
+                                                  global.get 7
+                                                  i64.const 1023
+                                                  i64.and
+                                                  global.set 4
+                                                  global.get 4
+                                                  i64.const 12
+                                                  i64.ne
+                                                  if
+                                                    i32.const 12
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 7
+                                                  i64.const 10
+                                                  i64.shr_u
+                                                  global.set 4
+                                                  global.get 4
+                                                  i64.const 255
+                                                  i64.and
+                                                  global.set 4
+                                                  global.get 4
+                                                  i64.const 1
+                                                  i64.lt_s
+                                                  if
+                                                    i32.const 12
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 4
+                                                  i64.const 8
+                                                  i64.gt_s
+                                                  if
+                                                    i32.const 12
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 7
+                                                  i64.const 18
+                                                  i64.shr_u
+                                                  global.set 7
+                                                  global.get 7
+                                                  i64.const 7
+                                                  i64.and
+                                                  global.set 0
+                                                  global.get 0
+                                                  i64.const 0
+                                                  i64.ne
+                                                  if
+                                                    i32.const 12
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 7
+                                                  i64.const 8
+                                                  i64.lt_s
+                                                  if
+                                                    i32.const 12
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 7
+                                                  global.get 4
+                                                  i64.sub
+                                                  global.set 7
+                                                  global.get 7
                                                   global.set 0
                                                   i32.const 14
                                                   local.set 0
                                                   br 21
                                                 end
-                                                global.get 0
-                                                i64.const 2
-                                                i64.shl
-                                                global.set 0
-                                                global.get 15
-                                                i32.wrap_i64
-                                                i32.const -64
-                                                i32.add
-                                                i64.load
-                                                global.set 1
-                                                global.get 15
-                                                i32.wrap_i64
-                                                i32.const -72
-                                                i32.add
-                                                i64.load
-                                                global.set 2
-                                                i64.const 0
-                                                global.set 3
-                                                global.get 0
-                                                global.set 4
-                                                i64.const 16
-                                                global.set 0
-                                                i64.const 0
-                                                global.set 7
-                                                global.get 15
-                                                i64.const -96
-                                                i64.add
-                                                global.set 15
-                                                call 61
-                                                global.get 15
-                                                i64.const 96
-                                                i64.add
-                                                global.set 15
-                                                global.get 43
-                                                if
-                                                  i64.const 0
-                                                  return
-                                                end
                                                 i64.const 0
                                                 global.set 0
-                                                i64.const 0
-                                                global.set 7
-                                                global.get 15
-                                                i64.const -80
-                                                i64.add
-                                                global.set 15
-                                                call 59
-                                                global.get 15
-                                                i64.const 80
-                                                i64.add
-                                                global.set 15
-                                                global.get 43
-                                                if
-                                                  i64.const 0
-                                                  return
-                                                end
-                                                global.get 0
-                                                global.set 1
-                                                i64.const 4
-                                                global.set 0
-                                                i64.const 0
-                                                global.set 7
-                                                global.get 15
-                                                i64.const -80
-                                                i64.add
-                                                global.set 15
-                                                call 58
-                                                global.get 15
-                                                i64.const 80
-                                                i64.add
-                                                global.set 15
-                                                global.get 43
-                                                if
-                                                  i64.const 0
-                                                  return
-                                                end
-                                                i64.const -4
-                                                global.set 0
-                                                i32.const 28
-                                                local.set 0
-                                                br 20
                                               end
-                                              global.get 15
+                                              global.get 3
                                               i32.wrap_i64
-                                              i32.const -40
-                                              i32.add
-                                              i64.load
-                                              i64.const 2
-                                              i64.shl
-                                              global.set 0
-                                              global.get 15
-                                              i32.wrap_i64
-                                              i32.const -64
-                                              i32.add
                                               global.get 0
-                                              i64.store
-                                              global.get 15
                                               i32.wrap_i64
-                                              i32.const -24
                                               i32.add
-                                              i64.load
-                                              global.set 0
-                                              global.get 0
-                                              global.set 3
-                                              global.get 3
-                                              global.get 15
-                                              i32.wrap_i64
-                                              i32.const -64
-                                              i32.add
-                                              i64.load
-                                              i64.or
-                                              global.set 3
-                                              global.get 3
-                                              i64.const 3
-                                              i64.and
-                                              global.set 3
-                                              global.get 3
+                                              i64.load8_u
+                                              global.set 4
+                                              global.get 4
                                               i64.const 0
-                                              i64.ne
+                                              i64.eq
                                               if
-                                                i32.const 32
+                                                i32.const 14
                                                 local.set 0
                                                 br 20
                                               end
-                                              global.get 15
-                                              i32.wrap_i64
-                                              i32.const -64
-                                              i32.add
-                                              i64.load
                                               global.get 0
-                                              i64.lt_s
-                                              if
-                                                i32.const 18
-                                                local.set 0
-                                                br 20
-                                              end
+                                              i64.const 1
+                                              i64.add
+                                              global.set 0
+                                              i32.const 13
+                                              local.set 0
+                                              br 19
                                             end
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -48
-                                            i32.add
-                                            i64.load
+                                            global.get 0
                                             i64.const 2
                                             i64.shl
                                             global.set 0
-                                            global.get 0
+                                            global.get 15
+                                            i32.wrap_i64
+                                            i32.const -64
+                                            i32.add
+                                            i64.load
                                             global.set 1
-                                            i64.const 4
+                                            global.get 15
+                                            i32.wrap_i64
+                                            i32.const -72
+                                            i32.add
+                                            i64.load
+                                            global.set 2
+                                            i64.const 0
+                                            global.set 3
+                                            global.get 0
+                                            global.set 4
+                                            i64.const 16
                                             global.set 0
                                             i64.const 0
                                             global.set 7
                                             global.get 15
-                                            i64.const -80
+                                            i64.const -96
                                             i64.add
                                             global.set 15
-                                            call 60
+                                            call 61
                                             global.get 15
-                                            i64.const 80
+                                            i64.const 96
                                             i64.add
                                             global.set 15
                                             global.get 43
@@ -4266,13 +4122,7 @@
                                               i64.const 0
                                               return
                                             end
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -48
-                                            i32.add
-                                            i64.load
-                                            i64.const 2
-                                            i64.shl
+                                            i64.const -4
                                             global.set 0
                                             i32.const 27
                                             local.set 0
@@ -4280,61 +4130,12 @@
                                           end
                                           global.get 15
                                           i32.wrap_i64
-                                          i32.const -16
+                                          i32.const -40
                                           i32.add
                                           i64.load
-                                          global.set 5
-                                          i64.const 8
+                                          i64.const 2
+                                          i64.shl
                                           global.set 0
-                                          i64.const 8
-                                          global.set 6
-                                          global.get 15
-                                          i32.wrap_i64
-                                          i32.const -32
-                                          i32.add
-                                          i64.load
-                                          global.set 7
-                                          global.get 5
-                                          global.set 3
-                                          i64.const 8
-                                          global.set 4
-                                          global.get 3
-                                          i32.wrap_i64
-                                          global.get 4
-                                          i32.wrap_i64
-                                          i32.const 2
-                                          i32.mul
-                                          i32.add
-                                          i32.const 3
-                                          i32.add
-                                          global.get 7
-                                          i64.store
-                                          i64.const 63
-                                          global.set 0
-                                          global.get 15
-                                          i32.wrap_i64
-                                          i32.const -16
-                                          i32.add
-                                          i64.load
-                                          global.set 1
-                                          i64.const 4
-                                          global.set 0
-                                          i64.const 0
-                                          global.set 7
-                                          global.get 15
-                                          i64.const -80
-                                          i64.add
-                                          global.set 15
-                                          call 57
-                                          global.get 15
-                                          i64.const 80
-                                          i64.add
-                                          global.set 15
-                                          global.get 43
-                                          if
-                                            i64.const 0
-                                            return
-                                          end
                                           global.get 15
                                           i32.wrap_i64
                                           i32.const -64
@@ -4343,51 +4144,21 @@
                                           i64.store
                                           global.get 15
                                           i32.wrap_i64
-                                          i32.const -40
+                                          i32.const -24
                                           i32.add
                                           i64.load
                                           global.set 0
                                           global.get 0
-                                          i64.const 0
-                                          i64.ne
-                                          if
-                                            i32.const 25
-                                            local.set 0
-                                            br 18
-                                          end
+                                          global.set 3
+                                          global.get 3
                                           global.get 15
                                           i32.wrap_i64
-                                          i32.const -16
+                                          i32.const -64
                                           i32.add
                                           i64.load
-                                          global.set 1
-                                          i64.const 4
-                                          global.set 0
-                                          i64.const 0
-                                          global.set 7
-                                          global.get 15
-                                          i64.const -80
-                                          i64.add
-                                          global.set 15
-                                          call 56
-                                          global.get 15
-                                          i64.const 80
-                                          i64.add
-                                          global.set 15
-                                          global.get 43
-                                          if
-                                            i64.const 0
-                                            return
-                                          end
-                                          global.get 15
-                                          i32.wrap_i64
-                                          i32.const -16
-                                          i32.add
-                                          i64.load
-                                          i32.wrap_i64
-                                          i64.load offset=59
-                                          global.set 0
-                                          global.get 0
+                                          i64.or
+                                          global.set 3
+                                          global.get 3
                                           i64.const 3
                                           i64.and
                                           global.set 3
@@ -4395,250 +4166,422 @@
                                           i64.const 0
                                           i64.ne
                                           if
-                                            i32.const 33
+                                            i32.const 30
                                             local.set 0
                                             br 18
                                           end
-                                          i64.const 111
-                                          i64.const 47
+                                          global.get 15
+                                          i32.wrap_i64
+                                          i32.const -64
+                                          i32.add
+                                          i64.load
                                           global.get 0
-                                          i64.const 0
-                                          i64.eq
-                                          select
-                                          global.set 0
-                                        end
-                                        global.get 0
-                                        i64.const 47
-                                        i64.eq
-                                        if
-                                          i32.const 21
-                                          local.set 0
-                                          br 17
+                                          i64.lt_s
+                                          if
+                                            i32.const 17
+                                            local.set 0
+                                            br 18
+                                          end
                                         end
                                         global.get 15
                                         i32.wrap_i64
-                                        i32.const -16
+                                        i32.const -48
                                         i32.add
                                         i64.load
-                                        i32.wrap_i64
-                                        i64.load offset=19
+                                        i64.const 2
+                                        i64.shl
                                         global.set 0
                                         global.get 0
-                                        global.set 5
-                                        global.get 15
-                                        i32.wrap_i64
-                                        i32.const -16
-                                        i32.add
-                                        i64.load
-                                        i32.wrap_i64
-                                        i64.load offset=11
+                                        global.set 1
+                                        i64.const 4
                                         global.set 0
-                                        global.get 0
-                                        global.set 6
-                                        global.get 5
-                                        global.set 0
-                                        global.get 15
-                                        i32.wrap_i64
-                                        i32.const -96
-                                        i32.add
-                                        global.get 0
-                                        i64.store
-                                        global.get 6
-                                        global.set 0
-                                        global.get 0
-                                        global.get 5
-                                        i64.or
-                                        global.set 3
-                                        global.get 3
-                                        i64.const 3
-                                        i64.and
-                                        global.set 3
-                                        global.get 3
                                         i64.const 0
-                                        i64.ne
+                                        global.set 7
+                                        global.get 15
+                                        i64.const -80
+                                        i64.add
+                                        global.set 15
+                                        call 60
+                                        global.get 15
+                                        i64.const 80
+                                        i64.add
+                                        global.set 15
+                                        global.get 43
                                         if
-                                          i32.const 34
-                                          local.set 0
-                                          br 17
+                                          i64.const 0
+                                          return
                                         end
-                                        i64.const 111
-                                        i64.const 47
+                                        i64.const 0
+                                        global.set 0
+                                        i64.const 0
+                                        global.set 7
+                                        global.get 15
+                                        i64.const -80
+                                        i64.add
+                                        global.set 15
+                                        call 59
+                                        global.get 15
+                                        i64.const 80
+                                        i64.add
+                                        global.set 15
+                                        global.get 43
+                                        if
+                                          i64.const 0
+                                          return
+                                        end
+                                        global.get 0
+                                        global.set 1
+                                        i64.const 4
+                                        global.set 0
+                                        i64.const 0
+                                        global.set 7
+                                        global.get 15
+                                        i64.const -80
+                                        i64.add
+                                        global.set 15
+                                        call 58
+                                        global.get 15
+                                        i64.const 80
+                                        i64.add
+                                        global.set 15
+                                        global.get 43
+                                        if
+                                          i64.const 0
+                                          return
+                                        end
                                         global.get 15
                                         i32.wrap_i64
-                                        i32.const -96
+                                        i32.const -48
                                         i32.add
                                         i64.load
-                                        global.get 0
-                                        i64.lt_s
-                                        select
+                                        i64.const 2
+                                        i64.shl
                                         global.set 0
+                                        i32.const 26
+                                        local.set 0
+                                        br 16
                                       end
-                                      i32.const 22
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -16
+                                      i32.add
+                                      i64.load
+                                      global.set 5
+                                      i64.const 8
+                                      global.set 6
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -32
+                                      i32.add
+                                      i64.load
+                                      global.set 0
+                                      global.get 0
+                                      global.set 7
+                                      global.get 5
+                                      global.set 3
+                                      i64.const 8
+                                      global.set 4
+                                      global.get 3
+                                      i32.wrap_i64
+                                      global.get 4
+                                      i32.wrap_i64
+                                      i32.const 2
+                                      i32.mul
+                                      i32.add
+                                      i32.const 3
+                                      i32.add
+                                      global.get 7
+                                      i64.store
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -16
+                                      i32.add
+                                      i64.load
+                                      global.set 1
+                                      i64.const 4
+                                      global.set 0
+                                      i64.const 0
+                                      global.set 7
+                                      global.get 15
+                                      i64.const -80
+                                      i64.add
+                                      global.set 15
+                                      call 57
+                                      global.get 15
+                                      i64.const 80
+                                      i64.add
+                                      global.set 15
+                                      global.get 43
+                                      if
+                                        i64.const 0
+                                        return
+                                      end
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -64
+                                      i32.add
+                                      global.get 0
+                                      i64.store
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -40
+                                      i32.add
+                                      i64.load
+                                      global.set 0
+                                      global.get 0
+                                      i64.const 0
+                                      i64.ne
+                                      if
+                                        i32.const 24
+                                        local.set 0
+                                        br 16
+                                      end
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -16
+                                      i32.add
+                                      i64.load
+                                      global.set 1
+                                      i64.const 4
+                                      global.set 0
+                                      i64.const 0
+                                      global.set 7
+                                      global.get 15
+                                      i64.const -80
+                                      i64.add
+                                      global.set 15
+                                      call 56
+                                      global.get 15
+                                      i64.const 80
+                                      i64.add
+                                      global.set 15
+                                      global.get 43
+                                      if
+                                        i64.const 0
+                                        return
+                                      end
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -16
+                                      i32.add
+                                      i64.load
+                                      i32.wrap_i64
+                                      i64.load offset=59
+                                      global.set 0
+                                      global.get 0
+                                      i64.const 3
+                                      i64.and
+                                      global.set 3
+                                      global.get 3
+                                      i64.const 0
+                                      i64.ne
+                                      if
+                                        i32.const 31
+                                        local.set 0
+                                        br 16
+                                      end
+                                      i64.const 111
+                                      i64.const 47
+                                      global.get 0
+                                      i64.const 0
+                                      i64.eq
+                                      select
+                                      global.set 0
+                                    end
+                                    global.get 0
+                                    i64.const 47
+                                    i64.eq
+                                    if
+                                      i32.const 20
                                       local.set 0
                                       br 15
                                     end
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -16
+                                    i32.add
+                                    i64.load
+                                    i32.wrap_i64
+                                    i64.load offset=19
+                                    global.set 0
+                                    global.get 0
+                                    global.set 5
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -16
+                                    i32.add
+                                    i64.load
+                                    i32.wrap_i64
+                                    i64.load offset=11
+                                    global.set 0
+                                    global.get 0
+                                    global.set 6
+                                    global.get 5
+                                    global.set 0
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -96
+                                    i32.add
+                                    global.get 0
+                                    i64.store
+                                    global.get 6
+                                    global.set 0
+                                    global.get 0
+                                    global.get 5
+                                    i64.or
+                                    global.set 3
+                                    global.get 3
+                                    i64.const 3
+                                    i64.and
+                                    global.set 3
+                                    global.get 3
+                                    i64.const 0
+                                    i64.ne
+                                    if
+                                      i32.const 32
+                                      local.set 0
+                                      br 15
+                                    end
+                                    i64.const 111
                                     i64.const 47
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -96
+                                    i32.add
+                                    i64.load
+                                    global.get 0
+                                    i64.lt_s
+                                    select
                                     global.set 0
                                   end
-                                  global.get 0
-                                  i64.const 47
-                                  i64.eq
-                                  if
-                                    i32.const 23
-                                    local.set 0
-                                    br 14
-                                  end
-                                  i64.const 270339
-                                  global.set 0
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -16
-                                  i32.add
-                                  i64.load
-                                  global.set 1
-                                  global.get 0
-                                  global.set 2
-                                  i64.const 8
-                                  global.set 0
-                                  i64.const 0
-                                  global.set 7
-                                  global.get 15
-                                  i64.const -96
-                                  i64.add
-                                  global.set 15
-                                  call 55
-                                  global.get 15
-                                  i64.const 96
-                                  i64.add
-                                  global.set 15
-                                  global.get 43
-                                  if
-                                    i64.const 0
-                                    return
-                                  end
-                                  i32.const 24
+                                  i32.const 21
                                   local.set 0
                                   br 13
                                 end
                                 i64.const 47
                                 global.set 0
                               end
-                              i32.const 26
+                              global.get 0
+                              i64.const 47
+                              i64.eq
+                              if
+                                i32.const 22
+                                local.set 0
+                                br 12
+                              end
+                              i64.const 270339
+                              global.set 0
+                              global.get 15
+                              i32.wrap_i64
+                              i32.const -16
+                              i32.add
+                              i64.load
+                              global.set 1
+                              global.get 0
+                              global.set 2
+                              i64.const 8
+                              global.set 0
+                              i64.const 0
+                              global.set 7
+                              global.get 15
+                              i64.const -96
+                              i64.add
+                              global.set 15
+                              call 55
+                              global.get 15
+                              i64.const 96
+                              i64.add
+                              global.set 15
+                              global.get 43
+                              if
+                                i64.const 0
+                                return
+                              end
+                              i32.const 23
                               local.set 0
                               br 11
                             end
                             i64.const 47
                             global.set 0
                           end
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -40
-                          i32.add
-                          i64.load
-                          i64.const 1
-                          i64.add
-                          global.set 0
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -72
-                          i32.add
-                          global.get 0
-                          i64.store
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -80
-                          i32.add
-                          global.get 0
-                          i64.store
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -64
-                          i32.add
-                          i64.load
-                          i64.const 2
-                          i64.shr_s
-                          global.set 0
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -88
-                          i32.add
-                          global.get 0
-                          i64.store
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -80
-                          i32.add
-                          i64.load
-                          global.set 3
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -40
-                          i32.add
-                          global.get 3
-                          i64.store
-                          global.get 0
-                          global.set 3
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -48
-                          i32.add
-                          global.get 3
-                          i64.store
-                          i32.const 8
+                          i32.const 25
                           local.set 0
                           br 9
                         end
+                        i64.const 47
+                        global.set 0
                       end
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -40
+                      i32.add
+                      i64.load
+                      i64.const 1
+                      i64.add
+                      global.set 0
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -72
+                      i32.add
+                      global.get 0
+                      i64.store
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -80
+                      i32.add
+                      global.get 0
+                      i64.store
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -64
+                      i32.add
+                      i64.load
+                      i64.const 2
+                      i64.shr_s
+                      global.set 0
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -88
+                      i32.add
+                      global.get 0
+                      i64.store
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -80
+                      i32.add
+                      i64.load
+                      global.set 3
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -40
+                      i32.add
+                      global.get 3
+                      i64.store
+                      global.get 0
+                      global.set 3
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -48
+                      i32.add
+                      global.get 3
+                      i64.store
+                      i32.const 7
+                      local.set 0
+                      br 7
                     end
-                    i32.const 35
-                    local.set 0
-                    br 6
-                  end
-                  i64.const 0
-                  global.set 7
-                  global.get 15
-                  i64.const -64
-                  i64.add
-                  global.set 15
-                  call 34
-                  global.get 15
-                  i64.const 64
-                  i64.add
-                  global.set 15
-                  global.get 43
-                  if
-                    i64.const 0
-                    return
                   end
                   global.get 0
-                  i64.const 47
-                  i64.eq
-                  if
-                    i32.const 5
-                    local.set 0
-                    br 6
-                  end
-                  i32.const 4
-                  local.set 0
-                  br 5
+                  return
                 end
-                global.get 15
-                i32.wrap_i64
-                i32.const -64
-                i32.add
-                global.get 0
-                i64.store
-                i64.const 4
-                global.set 0
                 i64.const 0
                 global.set 7
                 global.get 15
-                i64.const -80
+                i64.const -64
                 i64.add
                 global.set 15
-                call 32
+                call 34
                 global.get 15
-                i64.const 80
+                i64.const 64
                 i64.add
                 global.set 15
                 global.get 43
@@ -4646,17 +4589,33 @@
                   i64.const 0
                   return
                 end
-                i32.const 9
+                global.get 0
+                i64.const 47
+                i64.eq
+                if
+                  i32.const 5
+                  local.set 0
+                  br 5
+                end
+                i32.const 4
                 local.set 0
                 br 4
               end
+              global.get 15
+              i32.wrap_i64
+              i32.const -64
+              i32.add
+              global.get 0
+              i64.store
+              i64.const 4
+              global.set 0
               i64.const 0
               global.set 7
               global.get 15
               i64.const -80
               i64.add
               global.set 15
-              call 40
+              call 32
               global.get 15
               i64.const 80
               i64.add
@@ -4666,35 +4625,19 @@
                 i64.const 0
                 return
               end
-              global.get 0
-              i64.const 47
-              i64.eq
-              if
-                i32.const 18
-                local.set 0
-                br 4
-              end
-              i32.const 17
+              i32.const 8
               local.set 0
               br 3
             end
             i64.const 0
-            global.set 3
-            global.get 15
-            i32.wrap_i64
-            i32.const -80
-            i32.add
-            global.get 3
-            i64.store
-            i64.const 0
             global.set 7
             global.get 15
-            i64.const -96
+            i64.const -80
             i64.add
             global.set 15
-            call 32
+            call 40
             global.get 15
-            i64.const 96
+            i64.const 80
             i64.add
             global.set 15
             global.get 43
@@ -4702,19 +4645,35 @@
               i64.const 0
               return
             end
-            i32.const 19
+            global.get 0
+            i64.const 47
+            i64.eq
+            if
+              i32.const 17
+              local.set 0
+              br 3
+            end
+            i32.const 16
             local.set 0
             br 2
           end
           i64.const 0
+          global.set 3
+          global.get 15
+          i32.wrap_i64
+          i32.const -80
+          i32.add
+          global.get 3
+          i64.store
+          i64.const 0
           global.set 7
           global.get 15
-          i64.const -112
+          i64.const -96
           i64.add
           global.set 15
-          call 34
+          call 32
           global.get 15
-          i64.const 112
+          i64.const 96
           i64.add
           global.set 15
           global.get 43
@@ -4722,12 +4681,29 @@
             i64.const 0
             return
           end
-          i32.const 20
+          i32.const 18
           local.set 0
           br 1
         end
-        global.get 0
-        return
+        i64.const 0
+        global.set 7
+        global.get 15
+        i64.const -112
+        i64.add
+        global.set 15
+        call 34
+        global.get 15
+        i64.const 112
+        i64.add
+        global.set 15
+        global.get 43
+        if
+          i64.const 0
+          return
+        end
+        i32.const 19
+        local.set 0
+        br 0
       end
     end
     global.get 0
@@ -4810,9 +4786,9 @@
               i32.const -24
               i32.add
               i64.load
-              global.set 5
-              i64.const 28
               global.set 0
+              global.get 0
+              global.set 5
               global.get 5
               global.set 3
               i64.const 28
@@ -4828,8 +4804,6 @@
               i32.add
               i64.const 4
               i64.store
-              i64.const 32
-              global.set 0
               i64.const 32
               global.set 6
               global.get 15
@@ -4930,272 +4904,261 @@
                                       block
                                         block
                                           block
-                                            block
-                                              local.get 0
-                                              br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 20
-                                            end
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -24
-                                            i32.add
-                                            global.get 1
-                                            i64.store
-                                            i32.const 1
-                                            local.set 0
-                                            br 18
-                                            i32.const 14
-                                            local.set 0
-                                            br 18
+                                            local.get 0
+                                            br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 19
                                           end
                                           global.get 15
                                           i32.wrap_i64
                                           i32.const -24
                                           i32.add
-                                          i64.load
-                                          global.set 1
-                                          i64.const 4
-                                          global.set 0
-                                          i64.const 0
-                                          global.set 7
-                                          global.get 15
-                                          i64.const -48
-                                          i64.add
-                                          global.set 15
-                                          call 75
-                                          global.get 15
-                                          i64.const 48
-                                          i64.add
-                                          global.set 15
-                                          global.get 43
-                                          if
-                                            return
-                                          end
-                                          global.get 15
-                                          i32.wrap_i64
-                                          i32.const -32
-                                          i32.add
-                                          global.get 0
+                                          global.get 1
                                           i64.store
-                                          global.get 0
-                                          i64.const 3
-                                          i64.and
-                                          global.set 3
-                                          global.get 3
-                                          i64.const 0
-                                          i64.ne
-                                          if
-                                            i32.const 15
-                                            local.set 0
-                                            br 18
-                                          end
-                                          i64.const 111
-                                          i64.const 47
-                                          global.get 0
-                                          i64.const 128
-                                          i64.eq
-                                          select
-                                          global.set 0
                                         end
                                         global.get 15
                                         i32.wrap_i64
-                                        i32.const -40
+                                        i32.const -24
+                                        i32.add
+                                        i64.load
+                                        global.set 1
+                                        i64.const 4
+                                        global.set 0
+                                        i64.const 0
+                                        global.set 7
+                                        global.get 15
+                                        i64.const -48
+                                        i64.add
+                                        global.set 15
+                                        call 75
+                                        global.get 15
+                                        i64.const 48
+                                        i64.add
+                                        global.set 15
+                                        global.get 43
+                                        if
+                                          return
+                                        end
+                                        global.get 15
+                                        i32.wrap_i64
+                                        i32.const -32
                                         i32.add
                                         global.get 0
                                         i64.store
                                         global.get 0
-                                        i64.const 47
-                                        i64.eq
+                                        i64.const 3
+                                        i64.and
+                                        global.set 3
+                                        global.get 3
+                                        i64.const 0
+                                        i64.ne
                                         if
-                                          i32.const 3
+                                          i32.const 14
                                           local.set 0
                                           br 17
                                         end
-                                        global.get 15
-                                        i32.wrap_i64
-                                        i32.const -40
-                                        i32.add
-                                        i64.load
+                                        i64.const 111
+                                        i64.const 47
+                                        global.get 0
+                                        i64.const 128
+                                        i64.eq
+                                        select
                                         global.set 0
-                                        i32.const 11
+                                      end
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -40
+                                      i32.add
+                                      global.get 0
+                                      i64.store
+                                      global.get 0
+                                      i64.const 47
+                                      i64.eq
+                                      if
+                                        i32.const 3
                                         local.set 0
                                         br 16
                                       end
                                       global.get 15
                                       i32.wrap_i64
-                                      i32.const -32
+                                      i32.const -40
                                       i32.add
                                       i64.load
                                       global.set 0
-                                      global.get 0
-                                      i64.const 3
-                                      i64.and
-                                      global.set 3
-                                      global.get 3
-                                      i64.const 0
-                                      i64.ne
-                                      if
-                                        i32.const 16
-                                        local.set 0
-                                        br 16
-                                      end
-                                      i64.const 111
-                                      i64.const 47
-                                      global.get 0
-                                      i64.const 36
-                                      i64.eq
-                                      select
-                                      global.set 0
-                                    end
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -48
-                                    i32.add
-                                    global.get 0
-                                    i64.store
-                                    global.get 0
-                                    i64.const 47
-                                    i64.eq
-                                    if
-                                      i32.const 5
+                                      i32.const 11
                                       local.set 0
                                       br 15
                                     end
                                     global.get 15
                                     i32.wrap_i64
-                                    i32.const -48
+                                    i32.const -32
                                     i32.add
                                     i64.load
                                     global.set 0
-                                    i32.const 10
+                                    global.get 0
+                                    i64.const 3
+                                    i64.and
+                                    global.set 3
+                                    global.get 3
+                                    i64.const 0
+                                    i64.ne
+                                    if
+                                      i32.const 15
+                                      local.set 0
+                                      br 15
+                                    end
+                                    i64.const 111
+                                    i64.const 47
+                                    global.get 0
+                                    i64.const 36
+                                    i64.eq
+                                    select
+                                    global.set 0
+                                  end
+                                  global.get 15
+                                  i32.wrap_i64
+                                  i32.const -48
+                                  i32.add
+                                  global.get 0
+                                  i64.store
+                                  global.get 0
+                                  i64.const 47
+                                  i64.eq
+                                  if
+                                    i32.const 5
                                     local.set 0
                                     br 14
                                   end
                                   global.get 15
                                   i32.wrap_i64
-                                  i32.const -32
+                                  i32.const -48
                                   i32.add
                                   i64.load
                                   global.set 0
-                                  global.get 0
-                                  i64.const 3
-                                  i64.and
-                                  global.set 3
-                                  global.get 3
-                                  i64.const 0
-                                  i64.ne
-                                  if
-                                    i32.const 17
-                                    local.set 0
-                                    br 14
-                                  end
-                                  i64.const 111
-                                  i64.const 47
-                                  global.get 0
-                                  i64.const 40
-                                  i64.eq
-                                  select
-                                  global.set 0
-                                end
-                                global.get 15
-                                i32.wrap_i64
-                                i32.const -56
-                                i32.add
-                                global.get 0
-                                i64.store
-                                global.get 0
-                                i64.const 47
-                                i64.eq
-                                if
-                                  i32.const 7
+                                  i32.const 10
                                   local.set 0
                                   br 13
                                 end
                                 global.get 15
                                 i32.wrap_i64
-                                i32.const -56
+                                i32.const -32
                                 i32.add
                                 i64.load
                                 global.set 0
-                                i32.const 9
+                                global.get 0
+                                i64.const 3
+                                i64.and
+                                global.set 3
+                                global.get 3
+                                i64.const 0
+                                i64.ne
+                                if
+                                  i32.const 16
+                                  local.set 0
+                                  br 13
+                                end
+                                i64.const 111
+                                i64.const 47
+                                global.get 0
+                                i64.const 40
+                                i64.eq
+                                select
+                                global.set 0
+                              end
+                              global.get 15
+                              i32.wrap_i64
+                              i32.const -56
+                              i32.add
+                              global.get 0
+                              i64.store
+                              global.get 0
+                              i64.const 47
+                              i64.eq
+                              if
+                                i32.const 7
                                 local.set 0
                                 br 12
                               end
                               global.get 15
                               i32.wrap_i64
-                              i32.const -32
+                              i32.const -56
                               i32.add
                               i64.load
                               global.set 0
-                              global.get 0
-                              i64.const 3
-                              i64.and
-                              global.set 3
-                              global.get 3
-                              i64.const 0
-                              i64.ne
-                              if
-                                i32.const 18
-                                local.set 0
-                                br 12
-                              end
-                              i64.const 111
-                              i64.const 47
-                              global.get 0
-                              i64.const 52
-                              i64.eq
-                              select
-                              global.set 0
+                              i32.const 9
+                              local.set 0
+                              br 11
                             end
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -32
+                            i32.add
+                            i64.load
+                            global.set 0
+                            global.get 0
+                            i64.const 3
+                            i64.and
+                            global.set 3
+                            global.get 3
+                            i64.const 0
+                            i64.ne
+                            if
+                              i32.const 17
+                              local.set 0
+                              br 11
+                            end
+                            i64.const 111
+                            i64.const 47
+                            global.get 0
+                            i64.const 52
+                            i64.eq
+                            select
+                            global.set 0
                           end
                         end
                       end
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -40
-                      i32.add
-                      global.get 0
-                      i64.store
-                      global.get 0
-                      i64.const 47
-                      i64.eq
-                      if
-                        i32.const 12
-                        local.set 0
-                        br 8
-                      end
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -24
-                      i32.add
-                      i64.load
-                      global.set 1
-                      i64.const 4
-                      global.set 0
-                      i64.const 0
-                      global.set 7
-                      global.get 15
-                      i64.const -64
-                      i64.add
-                      global.set 15
-                      call 73
-                      global.get 15
-                      i64.const 64
-                      i64.add
-                      global.set 15
-                      global.get 43
-                      if
-                        return
-                      end
-                      i32.const 1
-                      local.set 0
-                      br 7
-                      i32.const 13
+                    end
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -40
+                    i32.add
+                    global.get 0
+                    i64.store
+                    global.get 0
+                    i64.const 47
+                    i64.eq
+                    if
+                      i32.const 12
                       local.set 0
                       br 7
                     end
-                    i64.const 47
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -24
+                    i32.add
+                    i64.load
+                    global.set 1
+                    i64.const 4
                     global.set 0
+                    i64.const 0
+                    global.set 7
+                    global.get 15
+                    i64.const -64
+                    i64.add
+                    global.set 15
+                    call 73
+                    global.get 15
+                    i64.const 64
+                    i64.add
+                    global.set 15
+                    global.get 43
+                    if
+                      return
+                    end
+                    i32.const 1
+                    local.set 0
+                    br 6
                   end
+                  i64.const 47
+                  global.set 0
                 end
                 return
               end
@@ -6344,89 +6307,15 @@
               block
                 block
                   block
-                    block
-                      local.get 0
-                      br_table 0 1 2 3 4 5 6 8
-                    end
-                    global.get 15
-                    i32.wrap_i64
-                    i32.const -24
-                    i32.add
-                    global.get 1
-                    i64.store
-                    global.get 15
-                    i32.wrap_i64
-                    i32.const -24
-                    i32.add
-                    i64.load
-                    global.set 0
-                    global.get 0
-                    i64.const 3
-                    i64.and
-                    global.set 3
-                    global.get 3
-                    i64.const 0
-                    i64.ne
-                    if
-                      i32.const 5
-                      local.set 0
-                      br 7
-                    end
-                    global.get 0
-                    i64.const 0
-                    i64.ge_s
-                    if
-                      i32.const 3
-                      local.set 0
-                      br 7
-                    end
+                    local.get 0
+                    br_table 0 1 2 3 4 5 7
                   end
-                  i64.const 0
-                  global.set 0
-                  i64.const 0
-                  global.set 7
                   global.get 15
-                  i64.const -48
-                  i64.add
-                  global.set 15
-                  call 59
-                  global.get 15
-                  i64.const 48
-                  i64.add
-                  global.set 15
-                  global.get 43
-                  if
-                    return
-                  end
-                  global.get 0
-                  global.set 5
-                  i64.const 11534
-                  global.set 0
-                  i64.const 11534
-                  global.set 6
-                  global.get 5
-                  global.set 0
-                  i64.const 11534
-                  global.set 1
-                  global.get 0
-                  global.set 2
-                  i64.const 8
-                  global.set 0
-                  i64.const 0
-                  global.set 7
-                  global.get 15
-                  i64.const -64
-                  i64.add
-                  global.set 15
-                  call 77
-                  global.get 15
-                  i64.const 64
-                  i64.add
-                  global.set 15
-                  global.get 43
-                  if
-                    return
-                  end
+                  i32.wrap_i64
+                  i32.const -24
+                  i32.add
+                  global.get 1
+                  i64.store
                   global.get 15
                   i32.wrap_i64
                   i32.const -24
@@ -6441,49 +6330,107 @@
                   i64.const 0
                   i64.ne
                   if
-                    i32.const 6
+                    i32.const 4
                     local.set 0
                     br 6
                   end
-                  i64.const 0
-                  global.set 4
-                  global.get 4
-                  local.set 2
                   global.get 0
-                  local.set 3
-                  local.get 2
-                  local.get 3
-                  call 8
-                  global.set 3
-                  local.get 2
-                  local.get 3
-                  i64.sub
-                  global.set 4
-                  global.get 3
                   i64.const 0
-                  i64.ne
+                  i64.ge_s
                   if
-                    i32.const 6
+                    i32.const 3
                     local.set 0
                     br 6
                   end
-                  global.get 4
-                  global.set 0
                 end
-                global.get 0
-                global.set 1
-                i64.const 4
+                i64.const 0
                 global.set 0
                 i64.const 0
                 global.set 7
-                call 85
-                return
+                global.get 15
+                i64.const -48
+                i64.add
+                global.set 15
+                call 59
+                global.get 15
+                i64.const 48
+                i64.add
+                global.set 15
+                global.get 43
+                if
+                  return
+                end
+                global.get 0
+                global.set 5
+                i64.const 11534
+                global.set 6
+                global.get 5
+                global.set 0
+                i64.const 11534
+                global.set 1
+                global.get 0
+                global.set 2
+                i64.const 8
+                global.set 0
+                i64.const 0
+                global.set 7
+                global.get 15
+                i64.const -64
+                i64.add
+                global.set 15
+                call 77
+                global.get 15
+                i64.const 64
+                i64.add
+                global.set 15
+                global.get 43
+                if
+                  return
+                end
+                global.get 15
+                i32.wrap_i64
+                i32.const -24
+                i32.add
+                i64.load
+                global.set 0
+                global.get 0
+                i64.const 3
+                i64.and
+                global.set 3
+                global.get 3
+                i64.const 0
+                i64.ne
+                if
+                  i32.const 5
+                  local.set 0
+                  br 5
+                end
+                i64.const 0
+                global.set 4
+                global.get 4
+                local.set 2
+                global.get 0
+                local.set 3
+                local.get 2
+                local.get 3
+                call 8
+                global.set 3
+                local.get 2
+                local.get 3
+                i64.sub
+                global.set 4
+                global.get 3
+                i64.const 0
+                i64.ne
+                if
+                  i32.const 5
+                  local.set 0
+                  br 5
+                end
+                global.get 4
+                global.set 0
               end
-              global.get 15
-              i32.wrap_i64
-              i32.const -24
-              i32.add
-              i64.load
+              global.get 0
               global.set 1
               i64.const 4
               global.set 0
@@ -6492,6 +6439,17 @@
               call 85
               return
             end
+            global.get 15
+            i32.wrap_i64
+            i32.const -24
+            i32.add
+            i64.load
+            global.set 1
+            i64.const 4
+            global.set 0
+            i64.const 0
+            global.set 7
+            call 85
             return
           end
           global.get 15
@@ -8191,95 +8149,37 @@
                                           block
                                             block
                                               block
-                                                block
-                                                  local.get 0
-                                                  br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 22
-                                                end
-                                                global.get 15
-                                                i32.wrap_i64
-                                                i32.const -24
-                                                i32.add
-                                                global.get 1
-                                                i64.store
-                                                global.get 15
-                                                i32.wrap_i64
-                                                i32.const -24
-                                                i32.add
-                                                i64.load
-                                                global.set 1
-                                                i64.const 4
-                                                global.set 0
-                                                i64.const 0
-                                                global.set 7
-                                                global.get 15
-                                                i64.const -48
-                                                i64.add
-                                                global.set 15
-                                                call 56
-                                                global.get 15
-                                                i64.const 48
-                                                i64.add
-                                                global.set 15
-                                                global.get 43
-                                                if
-                                                  return
-                                                end
-                                                global.get 15
-                                                i32.wrap_i64
-                                                i32.const -24
-                                                i32.add
-                                                i64.load
-                                                global.set 1
-                                                i64.const 4
-                                                global.set 0
-                                                i64.const 0
-                                                global.set 7
-                                                global.get 15
-                                                i64.const -48
-                                                i64.add
-                                                global.set 15
-                                                call 75
-                                                global.get 15
-                                                i64.const 48
-                                                i64.add
-                                                global.set 15
-                                                global.get 43
-                                                if
-                                                  return
-                                                end
-                                                global.get 0
-                                                i64.const 3
-                                                i64.and
-                                                global.set 3
-                                                global.get 3
-                                                i64.const 0
-                                                i64.ne
-                                                if
-                                                  i32.const 16
-                                                  local.set 0
-                                                  br 21
-                                                end
-                                                i64.const 111
-                                                i64.const 47
-                                                global.get 0
-                                                i64.const 180
-                                                i64.eq
-                                                select
-                                                global.set 0
+                                                local.get 0
+                                                br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 21
                                               end
                                               global.get 15
                                               i32.wrap_i64
-                                              i32.const -32
+                                              i32.const -24
                                               i32.add
-                                              global.get 0
+                                              global.get 1
                                               i64.store
-                                              global.get 0
-                                              i64.const 47
-                                              i64.eq
+                                              global.get 15
+                                              i32.wrap_i64
+                                              i32.const -24
+                                              i32.add
+                                              i64.load
+                                              global.set 1
+                                              i64.const 4
+                                              global.set 0
+                                              i64.const 0
+                                              global.set 7
+                                              global.get 15
+                                              i64.const -48
+                                              i64.add
+                                              global.set 15
+                                              call 56
+                                              global.get 15
+                                              i64.const 48
+                                              i64.add
+                                              global.set 15
+                                              global.get 43
                                               if
-                                                i32.const 2
-                                                local.set 0
-                                                br 20
+                                                return
                                               end
                                               global.get 15
                                               i32.wrap_i64
@@ -8295,7 +8195,7 @@
                                               i64.const -48
                                               i64.add
                                               global.set 15
-                                              call 73
+                                              call 75
                                               global.get 15
                                               i64.const 48
                                               i64.add
@@ -8304,267 +8204,266 @@
                                               if
                                                 return
                                               end
-                                              i32.const 3
+                                              global.get 0
+                                              i64.const 3
+                                              i64.and
+                                              global.set 3
+                                              global.get 3
+                                              i64.const 0
+                                              i64.ne
+                                              if
+                                                i32.const 15
+                                                local.set 0
+                                                br 20
+                                              end
+                                              i64.const 111
+                                              i64.const 47
+                                              global.get 0
+                                              i64.const 180
+                                              i64.eq
+                                              select
+                                              global.set 0
+                                            end
+                                            global.get 15
+                                            i32.wrap_i64
+                                            i32.const -32
+                                            i32.add
+                                            global.get 0
+                                            i64.store
+                                            global.get 0
+                                            i64.const 47
+                                            i64.eq
+                                            if
+                                              i32.const 2
                                               local.set 0
                                               br 19
                                             end
-                                            i64.const 47
+                                            global.get 15
+                                            i32.wrap_i64
+                                            i32.const -24
+                                            i32.add
+                                            i64.load
+                                            global.set 1
+                                            i64.const 4
                                             global.set 0
-                                          end
-                                          global.get 15
-                                          i32.wrap_i64
-                                          i32.const -24
-                                          i32.add
-                                          i64.load
-                                          global.set 1
-                                          i64.const 4
-                                          global.set 0
-                                          i64.const 0
-                                          global.set 7
-                                          global.get 15
-                                          i64.const -48
-                                          i64.add
-                                          global.set 15
-                                          call 75
-                                          global.get 15
-                                          i64.const 48
-                                          i64.add
-                                          global.set 15
-                                          global.get 43
-                                          if
-                                            return
-                                          end
-                                          global.get 0
-                                          global.set 1
-                                          i64.const 4
-                                          global.set 0
-                                          i64.const 0
-                                          global.set 7
-                                          global.get 15
-                                          i64.const -48
-                                          i64.add
-                                          global.set 15
-                                          call 74
-                                          global.get 15
-                                          i64.const 48
-                                          i64.add
-                                          global.set 15
-                                          global.get 43
-                                          if
-                                            return
-                                          end
-                                          i64.const 111
-                                          i64.const 47
-                                          global.get 0
-                                          i64.const 47
-                                          i64.eq
-                                          select
-                                          global.set 0
-                                          global.get 15
-                                          i32.wrap_i64
-                                          i32.const -40
-                                          i32.add
-                                          global.get 0
-                                          i64.store
-                                          global.get 0
-                                          i64.const 47
-                                          i64.eq
-                                          if
-                                            i32.const 4
+                                            i64.const 0
+                                            global.set 7
+                                            global.get 15
+                                            i64.const -48
+                                            i64.add
+                                            global.set 15
+                                            call 73
+                                            global.get 15
+                                            i64.const 48
+                                            i64.add
+                                            global.set 15
+                                            global.get 43
+                                            if
+                                              return
+                                            end
+                                            i32.const 3
                                             local.set 0
                                             br 18
                                           end
-                                          i64.const 270499
+                                          i64.const 47
                                           global.set 0
-                                          global.get 15
-                                          i32.wrap_i64
-                                          i32.const -24
-                                          i32.add
-                                          i64.load
-                                          global.set 1
-                                          global.get 0
-                                          global.set 2
-                                          i64.const 8
-                                          global.set 0
-                                          i64.const 0
-                                          global.set 7
-                                          call 55
+                                        end
+                                        global.get 15
+                                        i32.wrap_i64
+                                        i32.const -24
+                                        i32.add
+                                        i64.load
+                                        global.set 1
+                                        i64.const 4
+                                        global.set 0
+                                        i64.const 0
+                                        global.set 7
+                                        global.get 15
+                                        i64.const -48
+                                        i64.add
+                                        global.set 15
+                                        call 75
+                                        global.get 15
+                                        i64.const 48
+                                        i64.add
+                                        global.set 15
+                                        global.get 43
+                                        if
                                           return
                                         end
+                                        global.get 0
+                                        global.set 1
+                                        i64.const 4
+                                        global.set 0
                                         i64.const 0
+                                        global.set 7
+                                        global.get 15
+                                        i64.const -48
+                                        i64.add
+                                        global.set 15
+                                        call 74
+                                        global.get 15
+                                        i64.const 48
+                                        i64.add
+                                        global.set 15
+                                        global.get 43
+                                        if
+                                          return
+                                        end
+                                        i64.const 111
+                                        i64.const 47
+                                        global.get 0
+                                        i64.const 47
+                                        i64.eq
+                                        select
                                         global.set 0
                                         global.get 15
                                         i32.wrap_i64
-                                        i32.const -48
+                                        i32.const -40
                                         i32.add
                                         global.get 0
                                         i64.store
-                                        i32.const 5
-                                        local.set 0
-                                        br 16
-                                        i32.const 14
-                                        local.set 0
-                                        br 16
-                                      end
-                                      global.get 15
-                                      i32.wrap_i64
-                                      i32.const -24
-                                      i32.add
-                                      i64.load
-                                      global.set 1
-                                      i64.const 4
-                                      global.set 0
-                                      i64.const 0
-                                      global.set 7
-                                      global.get 15
-                                      i64.const -64
-                                      i64.add
-                                      global.set 15
-                                      call 75
-                                      global.get 15
-                                      i64.const 64
-                                      i64.add
-                                      global.set 15
-                                      global.get 43
-                                      if
+                                        global.get 0
+                                        i64.const 47
+                                        i64.eq
+                                        if
+                                          i32.const 4
+                                          local.set 0
+                                          br 17
+                                        end
+                                        i64.const 270499
+                                        global.set 0
+                                        global.get 15
+                                        i32.wrap_i64
+                                        i32.const -24
+                                        i32.add
+                                        i64.load
+                                        global.set 1
+                                        global.get 0
+                                        global.set 2
+                                        i64.const 8
+                                        global.set 0
+                                        i64.const 0
+                                        global.set 7
+                                        call 55
                                         return
                                       end
-                                      global.get 15
-                                      i32.wrap_i64
-                                      i32.const -56
-                                      i32.add
-                                      global.get 0
-                                      i64.store
-                                      global.get 0
-                                      global.set 1
-                                      i64.const 4
-                                      global.set 0
                                       i64.const 0
-                                      global.set 7
-                                      global.get 15
-                                      i64.const -80
-                                      i64.add
-                                      global.set 15
-                                      call 74
-                                      global.get 15
-                                      i64.const 80
-                                      i64.add
-                                      global.set 15
-                                      global.get 43
-                                      if
-                                        return
-                                      end
-                                      global.get 15
-                                      i32.wrap_i64
-                                      i32.const -64
-                                      i32.add
-                                      global.get 0
-                                      i64.store
-                                      global.get 0
-                                      i64.const 47
-                                      i64.eq
-                                      if
-                                        i32.const 9
-                                        local.set 0
-                                        br 16
-                                      end
-                                      global.get 15
-                                      i32.wrap_i64
-                                      i32.const -24
-                                      i32.add
-                                      i64.load
-                                      global.set 1
-                                      i64.const 4
                                       global.set 0
-                                      i64.const 0
-                                      global.set 7
-                                      global.get 15
-                                      i64.const -80
-                                      i64.add
-                                      global.set 15
-                                      call 73
-                                      global.get 15
-                                      i64.const 80
-                                      i64.add
-                                      global.set 15
-                                      global.get 43
-                                      if
-                                        return
-                                      end
                                       global.get 15
                                       i32.wrap_i64
                                       i32.const -48
                                       i32.add
-                                      i64.load
-                                      global.set 0
-                                      global.get 15
-                                      i32.wrap_i64
-                                      i32.const -72
-                                      i32.add
                                       global.get 0
                                       i64.store
-                                      i64.const 40
-                                      global.set 0
-                                      global.get 15
-                                      i32.wrap_i64
-                                      i32.const -72
-                                      i32.add
-                                      i64.load
-                                      i64.const 3
-                                      i64.and
-                                      global.set 3
-                                      global.get 3
-                                      i64.const 0
-                                      i64.ne
-                                      if
-                                        i32.const 17
-                                        local.set 0
-                                        br 16
-                                      end
-                                      global.get 0
-                                      i64.const 2
-                                      i64.shr_s
-                                      global.set 4
-                                      global.get 4
-                                      local.set 2
-                                      global.get 15
-                                      i32.wrap_i64
-                                      i32.const -72
-                                      i32.add
-                                      i64.load
-                                      local.set 3
-                                      local.get 2
-                                      local.get 3
-                                      call 9
-                                      global.set 3
-                                      local.get 2
-                                      local.get 3
-                                      i64.mul
-                                      global.set 4
-                                      global.get 3
-                                      i64.const 0
-                                      i64.ne
-                                      if
-                                        i32.const 17
-                                        local.set 0
-                                        br 16
-                                      end
-                                      global.get 4
-                                      global.set 0
+                                      i32.const 5
+                                      local.set 0
+                                      br 15
                                     end
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -24
+                                    i32.add
+                                    i64.load
+                                    global.set 1
+                                    i64.const 4
+                                    global.set 0
+                                    i64.const 0
+                                    global.set 7
+                                    global.get 15
+                                    i64.const -64
+                                    i64.add
+                                    global.set 15
+                                    call 75
+                                    global.get 15
+                                    i64.const 64
+                                    i64.add
+                                    global.set 15
+                                    global.get 43
+                                    if
+                                      return
+                                    end
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -56
+                                    i32.add
+                                    global.get 0
+                                    i64.store
+                                    global.get 0
+                                    global.set 1
+                                    i64.const 4
+                                    global.set 0
+                                    i64.const 0
+                                    global.set 7
+                                    global.get 15
+                                    i64.const -80
+                                    i64.add
+                                    global.set 15
+                                    call 74
+                                    global.get 15
+                                    i64.const 80
+                                    i64.add
+                                    global.set 15
+                                    global.get 43
+                                    if
+                                      return
+                                    end
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -64
+                                    i32.add
+                                    global.get 0
+                                    i64.store
+                                    global.get 0
+                                    i64.const 47
+                                    i64.eq
+                                    if
+                                      i32.const 9
+                                      local.set 0
+                                      br 15
+                                    end
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -24
+                                    i32.add
+                                    i64.load
+                                    global.set 1
+                                    i64.const 4
+                                    global.set 0
+                                    i64.const 0
+                                    global.set 7
+                                    global.get 15
+                                    i64.const -80
+                                    i64.add
+                                    global.set 15
+                                    call 73
+                                    global.get 15
+                                    i64.const 80
+                                    i64.add
+                                    global.set 15
+                                    global.get 43
+                                    if
+                                      return
+                                    end
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -48
+                                    i32.add
+                                    i64.load
+                                    global.set 0
                                     global.get 15
                                     i32.wrap_i64
                                     i32.const -72
                                     i32.add
                                     global.get 0
                                     i64.store
+                                    i64.const 40
+                                    global.set 0
                                     global.get 15
                                     i32.wrap_i64
-                                    i32.const -56
+                                    i32.const -72
                                     i32.add
                                     i64.load
-                                    global.set 0
-                                    global.get 0
                                     i64.const 3
                                     i64.and
                                     global.set 3
@@ -8572,29 +8471,35 @@
                                     i64.const 0
                                     i64.ne
                                     if
-                                      i32.const 18
+                                      i32.const 16
                                       local.set 0
                                       br 15
                                     end
                                     global.get 0
+                                    i64.const 2
+                                    i64.shr_s
                                     global.set 4
                                     global.get 4
                                     local.set 2
-                                    i64.const 192
+                                    global.get 15
+                                    i32.wrap_i64
+                                    i32.const -72
+                                    i32.add
+                                    i64.load
                                     local.set 3
                                     local.get 2
                                     local.get 3
-                                    call 8
+                                    call 9
                                     global.set 3
                                     local.get 2
                                     local.get 3
-                                    i64.sub
+                                    i64.mul
                                     global.set 4
                                     global.get 3
                                     i64.const 0
                                     i64.ne
                                     if
-                                      i32.const 18
+                                      i32.const 16
                                       local.set 0
                                       br 15
                                     end
@@ -8603,39 +8508,17 @@
                                   end
                                   global.get 15
                                   i32.wrap_i64
-                                  i32.const -80
-                                  i32.add
-                                  global.get 0
-                                  i64.store
-                                  global.get 15
-                                  i32.wrap_i64
                                   i32.const -72
                                   i32.add
-                                  i64.load
-                                  global.set 0
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -88
-                                  i32.add
                                   global.get 0
                                   i64.store
                                   global.get 15
                                   i32.wrap_i64
-                                  i32.const -80
+                                  i32.const -56
                                   i32.add
                                   i64.load
                                   global.set 0
                                   global.get 0
-                                  global.set 3
-                                  global.get 3
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -88
-                                  i32.add
-                                  i64.load
-                                  i64.or
-                                  global.set 3
-                                  global.get 3
                                   i64.const 3
                                   i64.and
                                   global.set 3
@@ -8643,7 +8526,7 @@
                                   i64.const 0
                                   i64.ne
                                   if
-                                    i32.const 19
+                                    i32.const 17
                                     local.set 0
                                     br 14
                                   end
@@ -8651,25 +8534,21 @@
                                   global.set 4
                                   global.get 4
                                   local.set 2
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -88
-                                  i32.add
-                                  i64.load
+                                  i64.const 192
                                   local.set 3
                                   local.get 2
                                   local.get 3
-                                  call 7
+                                  call 8
                                   global.set 3
                                   local.get 2
                                   local.get 3
-                                  i64.add
+                                  i64.sub
                                   global.set 4
                                   global.get 3
                                   i64.const 0
                                   i64.ne
                                   if
-                                    i32.const 19
+                                    i32.const 17
                                     local.set 0
                                     br 14
                                   end
@@ -8678,91 +8557,162 @@
                                 end
                                 global.get 15
                                 i32.wrap_i64
-                                i32.const -72
+                                i32.const -80
                                 i32.add
                                 global.get 0
                                 i64.store
                                 global.get 15
                                 i32.wrap_i64
-                                i32.const -48
+                                i32.const -72
+                                i32.add
+                                i64.load
+                                global.set 0
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -88
                                 i32.add
                                 global.get 0
                                 i64.store
-                                i32.const 5
-                                local.set 0
-                                br 12
-                                i32.const 13
-                                local.set 0
-                                br 12
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -80
+                                i32.add
+                                i64.load
+                                global.set 0
+                                global.get 0
+                                global.set 3
+                                global.get 3
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -88
+                                i32.add
+                                i64.load
+                                i64.or
+                                global.set 3
+                                global.get 3
+                                i64.const 3
+                                i64.and
+                                global.set 3
+                                global.get 3
+                                i64.const 0
+                                i64.ne
+                                if
+                                  i32.const 18
+                                  local.set 0
+                                  br 13
+                                end
+                                global.get 0
+                                global.set 4
+                                global.get 4
+                                local.set 2
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -88
+                                i32.add
+                                i64.load
+                                local.set 3
+                                local.get 2
+                                local.get 3
+                                call 7
+                                global.set 3
+                                local.get 2
+                                local.get 3
+                                i64.add
+                                global.set 4
+                                global.get 3
+                                i64.const 0
+                                i64.ne
+                                if
+                                  i32.const 18
+                                  local.set 0
+                                  br 13
+                                end
+                                global.get 4
+                                global.set 0
                               end
                               global.get 15
                               i32.wrap_i64
-                              i32.const -32
+                              i32.const -72
                               i32.add
-                              i64.load
-                              global.set 0
                               global.get 0
-                              i64.const 47
-                              i64.eq
-                              if
-                                i32.const 11
-                                local.set 0
-                                br 12
-                              end
+                              i64.store
                               global.get 15
                               i32.wrap_i64
                               i32.const -48
                               i32.add
-                              i64.load
-                              global.set 0
                               global.get 0
-                              i64.const 3
-                              i64.and
-                              global.set 3
-                              global.get 3
-                              i64.const 0
-                              i64.ne
-                              if
-                                i32.const 20
-                                local.set 0
-                                br 12
-                              end
-                              i64.const 0
-                              global.set 4
-                              global.get 4
-                              local.set 2
-                              global.get 0
-                              local.set 3
-                              local.get 2
-                              local.get 3
-                              call 8
-                              global.set 3
-                              local.get 2
-                              local.get 3
-                              i64.sub
-                              global.set 4
-                              global.get 3
-                              i64.const 0
-                              i64.ne
-                              if
-                                i32.const 20
-                                local.set 0
-                                br 12
-                              end
-                              global.get 4
-                              global.set 0
+                              i64.store
+                              i32.const 5
+                              local.set 0
+                              br 11
                             end
-                            i32.const 12
-                            local.set 0
-                            br 10
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -32
+                            i32.add
+                            i64.load
+                            global.set 0
+                            global.get 0
+                            i64.const 47
+                            i64.eq
+                            if
+                              i32.const 11
+                              local.set 0
+                              br 11
+                            end
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -48
+                            i32.add
+                            i64.load
+                            global.set 0
+                            global.get 0
+                            i64.const 3
+                            i64.and
+                            global.set 3
+                            global.get 3
+                            i64.const 0
+                            i64.ne
+                            if
+                              i32.const 19
+                              local.set 0
+                              br 11
+                            end
+                            i64.const 0
+                            global.set 4
+                            global.get 4
+                            local.set 2
+                            global.get 0
+                            local.set 3
+                            local.get 2
+                            local.get 3
+                            call 8
+                            global.set 3
+                            local.get 2
+                            local.get 3
+                            i64.sub
+                            global.set 4
+                            global.get 3
+                            i64.const 0
+                            i64.ne
+                            if
+                              i32.const 19
+                              local.set 0
+                              br 11
+                            end
+                            global.get 4
+                            global.set 0
                           end
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -48
-                          i32.add
-                          i64.load
-                          global.set 0
+                          i32.const 12
+                          local.set 0
+                          br 9
                         end
+                        global.get 15
+                        i32.wrap_i64
+                        i32.const -48
+                        i32.add
+                        i64.load
+                        global.set 0
                       end
                     end
                   end
@@ -9020,7 +8970,7 @@
                                                                                                                                         i64.const 0
                                                                                                                                         i64.ne
                                                                                                                                         if
-                                                                                                                                          i32.const 50
+                                                                                                                                          i32.const 49
                                                                                                                                           local.set 0
                                                                                                                                           br 65
                                                                                                                                         end
@@ -9070,7 +9020,7 @@
                                                                                                                                       i64.const 0
                                                                                                                                       i64.ne
                                                                                                                                       if
-                                                                                                                                        i32.const 51
+                                                                                                                                        i32.const 50
                                                                                                                                         local.set 0
                                                                                                                                         br 64
                                                                                                                                       end
@@ -9127,7 +9077,7 @@
                                                                                                                                     i64.const 0
                                                                                                                                     i64.ne
                                                                                                                                     if
-                                                                                                                                      i32.const 52
+                                                                                                                                      i32.const 51
                                                                                                                                       local.set 0
                                                                                                                                       br 63
                                                                                                                                     end
@@ -9184,7 +9134,7 @@
                                                                                                                                   i64.const 0
                                                                                                                                   i64.ne
                                                                                                                                   if
-                                                                                                                                    i32.const 53
+                                                                                                                                    i32.const 52
                                                                                                                                     local.set 0
                                                                                                                                     br 62
                                                                                                                                   end
@@ -9241,7 +9191,7 @@
                                                                                                                                 i64.const 0
                                                                                                                                 i64.ne
                                                                                                                                 if
-                                                                                                                                  i32.const 54
+                                                                                                                                  i32.const 53
                                                                                                                                   local.set 0
                                                                                                                                   br 61
                                                                                                                                 end
@@ -9304,7 +9254,7 @@
                                                                                                                               i64.const 0
                                                                                                                               i64.ne
                                                                                                                               if
-                                                                                                                                i32.const 55
+                                                                                                                                i32.const 54
                                                                                                                                 local.set 0
                                                                                                                                 br 60
                                                                                                                               end
@@ -9367,7 +9317,7 @@
                                                                                                                             i64.const 0
                                                                                                                             i64.ne
                                                                                                                             if
-                                                                                                                              i32.const 56
+                                                                                                                              i32.const 55
                                                                                                                               local.set 0
                                                                                                                               br 59
                                                                                                                             end
@@ -9430,7 +9380,7 @@
                                                                                                                           i64.const 0
                                                                                                                           i64.ne
                                                                                                                           if
-                                                                                                                            i32.const 57
+                                                                                                                            i32.const 56
                                                                                                                             local.set 0
                                                                                                                             br 58
                                                                                                                           end
@@ -9499,7 +9449,7 @@
                                                                                                                         i64.const 0
                                                                                                                         i64.ne
                                                                                                                         if
-                                                                                                                          i32.const 58
+                                                                                                                          i32.const 57
                                                                                                                           local.set 0
                                                                                                                           br 57
                                                                                                                         end
@@ -9577,7 +9527,7 @@
                                                                                       i64.const 47
                                                                                       i64.eq
                                                                                       if
-                                                                                        i32.const 48
+                                                                                        i32.const 47
                                                                                         local.set 0
                                                                                         br 40
                                                                                       end
@@ -9631,9 +9581,6 @@
                                                                                       i32.const 26
                                                                                       local.set 0
                                                                                       br 39
-                                                                                      i32.const 47
-                                                                                      local.set 0
-                                                                                      br 39
                                                                                     end
                                                                                     global.get 15
                                                                                     i32.wrap_i64
@@ -9672,7 +9619,7 @@
                                                                                     i64.const 0
                                                                                     i64.ne
                                                                                     if
-                                                                                      i32.const 59
+                                                                                      i32.const 58
                                                                                       local.set 0
                                                                                       br 39
                                                                                     end
@@ -9766,7 +9713,7 @@
                                                                               i64.const 0
                                                                               i64.ne
                                                                               if
-                                                                                i32.const 60
+                                                                                i32.const 59
                                                                                 local.set 0
                                                                                 br 36
                                                                               end
@@ -9805,7 +9752,7 @@
                                                                             i64.const 0
                                                                             i64.ne
                                                                             if
-                                                                              i32.const 61
+                                                                              i32.const 60
                                                                               local.set 0
                                                                               br 35
                                                                             end
@@ -9833,7 +9780,7 @@
                                                                             i64.const 0
                                                                             i64.ne
                                                                             if
-                                                                              i32.const 61
+                                                                              i32.const 60
                                                                               local.set 0
                                                                               br 35
                                                                             end
@@ -9860,7 +9807,7 @@
                                                                           i64.const 0
                                                                           i64.ne
                                                                           if
-                                                                            i32.const 62
+                                                                            i32.const 61
                                                                             local.set 0
                                                                             br 34
                                                                           end
@@ -9882,7 +9829,7 @@
                                                                           i64.const 0
                                                                           i64.ne
                                                                           if
-                                                                            i32.const 62
+                                                                            i32.const 61
                                                                             local.set 0
                                                                             br 34
                                                                           end
@@ -9931,7 +9878,7 @@
                                                                         i64.const 0
                                                                         i64.ne
                                                                         if
-                                                                          i32.const 63
+                                                                          i32.const 62
                                                                           local.set 0
                                                                           br 33
                                                                         end
@@ -9957,7 +9904,7 @@
                                                                         i64.const 0
                                                                         i64.ne
                                                                         if
-                                                                          i32.const 63
+                                                                          i32.const 62
                                                                           local.set 0
                                                                           br 33
                                                                         end
@@ -9990,9 +9937,6 @@
                                                                   i32.const 26
                                                                   local.set 0
                                                                   br 29
-                                                                  i32.const 46
-                                                                  local.set 0
-                                                                  br 29
                                                                 end
                                                                 global.get 15
                                                                 i32.wrap_i64
@@ -10008,7 +9952,7 @@
                                                                 i64.const 0
                                                                 i64.ne
                                                                 if
-                                                                  i32.const 64
+                                                                  i32.const 63
                                                                   local.set 0
                                                                   br 29
                                                                 end
@@ -10065,7 +10009,7 @@
                                                           i64.const 0
                                                           i64.ne
                                                           if
-                                                            i32.const 65
+                                                            i32.const 64
                                                             local.set 0
                                                             br 26
                                                           end
@@ -10098,7 +10042,7 @@
                                                       i64.const 0
                                                       i64.ne
                                                       if
-                                                        i32.const 66
+                                                        i32.const 65
                                                         local.set 0
                                                         br 24
                                                       end
@@ -10126,23 +10070,57 @@
                                                 end
                                               end
                                             end
+                                            i32.const 48
+                                            local.set 0
+                                            br 18
                                           end
-                                          i32.const 49
-                                          local.set 0
-                                          br 17
+                                          i64.const 4
+                                          global.set 0
                                         end
-                                        i64.const 4
-                                        global.set 0
+                                        return
                                       end
-                                      return
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -48
+                                      i32.add
+                                      global.get 0
+                                      i64.store
+                                      i64.const 36
+                                      global.set 0
+                                      i64.const 0
+                                      global.set 7
+                                      global.get 15
+                                      i64.const -64
+                                      i64.add
+                                      global.set 15
+                                      call 40
+                                      global.get 15
+                                      i64.const 64
+                                      i64.add
+                                      global.set 15
+                                      global.get 43
+                                      if
+                                        return
+                                      end
+                                      global.get 0
+                                      i64.const 47
+                                      i64.eq
+                                      if
+                                        i32.const 24
+                                        local.set 0
+                                        br 16
+                                      end
+                                      i32.const 1
+                                      local.set 0
+                                      br 15
                                     end
                                     global.get 15
                                     i32.wrap_i64
-                                    i32.const -48
+                                    i32.const -56
                                     i32.add
                                     global.get 0
                                     i64.store
-                                    i64.const 36
+                                    i64.const 140
                                     global.set 0
                                     i64.const 0
                                     global.set 7
@@ -10150,7 +10128,7 @@
                                     i64.const -64
                                     i64.add
                                     global.set 15
-                                    call 40
+                                    call 31
                                     global.get 15
                                     i64.const 64
                                     i64.add
@@ -10159,52 +10137,44 @@
                                     if
                                       return
                                     end
-                                    global.get 0
-                                    i64.const 47
-                                    i64.eq
-                                    if
-                                      i32.const 24
-                                      local.set 0
-                                      br 15
-                                    end
-                                    i32.const 1
+                                    i32.const 2
                                     local.set 0
                                     br 14
                                   end
                                   global.get 15
                                   i32.wrap_i64
-                                  i32.const -56
+                                  i32.const -64
                                   i32.add
                                   global.get 0
                                   i64.store
-                                  i64.const 140
+                                  i64.const 132
                                   global.set 0
                                   i64.const 0
                                   global.set 7
                                   global.get 15
-                                  i64.const -64
+                                  i64.const -80
                                   i64.add
                                   global.set 15
-                                  call 31
+                                  call 32
                                   global.get 15
-                                  i64.const 64
+                                  i64.const 80
                                   i64.add
                                   global.set 15
                                   global.get 43
                                   if
                                     return
                                   end
-                                  i32.const 2
+                                  i32.const 3
                                   local.set 0
                                   br 13
                                 end
                                 global.get 15
                                 i32.wrap_i64
-                                i32.const -64
+                                i32.const -72
                                 i32.add
                                 global.get 0
                                 i64.store
-                                i64.const 132
+                                i64.const 392
                                 global.set 0
                                 i64.const 0
                                 global.set 7
@@ -10212,7 +10182,7 @@
                                 i64.const -80
                                 i64.add
                                 global.set 15
-                                call 32
+                                call 31
                                 global.get 15
                                 i64.const 80
                                 i64.add
@@ -10221,44 +10191,44 @@
                                 if
                                   return
                                 end
-                                i32.const 3
+                                i32.const 4
                                 local.set 0
                                 br 12
                               end
                               global.get 15
                               i32.wrap_i64
-                              i32.const -72
+                              i32.const -80
                               i32.add
                               global.get 0
                               i64.store
-                              i64.const 392
+                              i64.const 404
                               global.set 0
                               i64.const 0
                               global.set 7
                               global.get 15
-                              i64.const -80
+                              i64.const -96
                               i64.add
                               global.set 15
-                              call 31
+                              call 32
                               global.get 15
-                              i64.const 80
+                              i64.const 96
                               i64.add
                               global.set 15
                               global.get 43
                               if
                                 return
                               end
-                              i32.const 4
+                              i32.const 5
                               local.set 0
                               br 11
                             end
                             global.get 15
                             i32.wrap_i64
-                            i32.const -80
+                            i32.const -88
                             i32.add
                             global.get 0
                             i64.store
-                            i64.const 404
+                            i64.const 440
                             global.set 0
                             i64.const 0
                             global.set 7
@@ -10266,7 +10236,7 @@
                             i64.const -96
                             i64.add
                             global.set 15
-                            call 32
+                            call 31
                             global.get 15
                             i64.const 96
                             i64.add
@@ -10275,44 +10245,44 @@
                             if
                               return
                             end
-                            i32.const 5
+                            i32.const 6
                             local.set 0
                             br 10
                           end
                           global.get 15
                           i32.wrap_i64
-                          i32.const -88
+                          i32.const -96
                           i32.add
                           global.get 0
                           i64.store
-                          i64.const 440
+                          i64.const 396
                           global.set 0
                           i64.const 0
                           global.set 7
                           global.get 15
-                          i64.const -96
+                          i64.const -112
                           i64.add
                           global.set 15
-                          call 31
+                          call 32
                           global.get 15
-                          i64.const 96
+                          i64.const 112
                           i64.add
                           global.set 15
                           global.get 43
                           if
                             return
                           end
-                          i32.const 6
+                          i32.const 7
                           local.set 0
                           br 9
                         end
                         global.get 15
                         i32.wrap_i64
-                        i32.const -96
+                        i32.const -104
                         i32.add
                         global.get 0
                         i64.store
-                        i64.const 396
+                        i64.const 416
                         global.set 0
                         i64.const 0
                         global.set 7
@@ -10320,7 +10290,7 @@
                         i64.const -112
                         i64.add
                         global.set 15
-                        call 32
+                        call 31
                         global.get 15
                         i64.const 112
                         i64.add
@@ -10329,81 +10299,89 @@
                         if
                           return
                         end
-                        i32.const 7
+                        i32.const 8
                         local.set 0
                         br 8
                       end
                       global.get 15
                       i32.wrap_i64
-                      i32.const -104
+                      i32.const -112
                       i32.add
                       global.get 0
                       i64.store
-                      i64.const 416
+                      i64.const 244
                       global.set 0
                       i64.const 0
                       global.set 7
                       global.get 15
-                      i64.const -112
+                      i64.const -128
                       i64.add
                       global.set 15
-                      call 31
+                      call 32
                       global.get 15
-                      i64.const 112
+                      i64.const 128
                       i64.add
                       global.set 15
                       global.get 43
                       if
                         return
                       end
-                      i32.const 8
+                      i32.const 9
                       local.set 0
                       br 7
                     end
                     global.get 15
                     i32.wrap_i64
-                    i32.const -112
+                    i32.const -72
                     i32.add
                     global.get 0
                     i64.store
-                    i64.const 244
+                    i64.const 0
                     global.set 0
                     i64.const 0
                     global.set 7
                     global.get 15
-                    i64.const -128
+                    i64.const -80
                     i64.add
                     global.set 15
-                    call 32
+                    call 39
                     global.get 15
-                    i64.const 128
+                    i64.const 80
                     i64.add
                     global.set 15
                     global.get 43
                     if
                       return
                     end
-                    i32.const 9
+                    global.get 0
+                    i64.const 47
+                    i64.eq
+                    if
+                      i32.const 28
+                      local.set 0
+                      br 7
+                    end
+                    i32.const 27
                     local.set 0
                     br 6
                   end
                   global.get 15
                   i32.wrap_i64
-                  i32.const -72
+                  i32.const -80
                   i32.add
                   global.get 0
                   i64.store
-                  i64.const 0
+                  i64.const 4000000
                   global.set 0
                   i64.const 0
                   global.set 7
                   global.get 15
-                  i64.const -80
+                  i64.const -96
                   i64.add
                   global.set 15
-                  call 39
+                  call 34
                   global.get 15
-                  i64.const 80
+                  i64.const 96
                   i64.add
                   global.set 15
                   global.get 43
@@ -10414,29 +10392,21 @@
                   i64.const 47
                   i64.eq
                   if
-                    i32.const 28
+                    i32.const 34
                     local.set 0
                     br 6
                   end
-                  i32.const 27
+                  i32.const 30
                   local.set 0
                   br 5
                 end
-                global.get 15
-                i32.wrap_i64
-                i32.const -80
-                i32.add
-                global.get 0
-                i64.store
-                i64.const 4000000
-                global.set 0
                 i64.const 0
                 global.set 7
                 global.get 15
                 i64.const -96
                 i64.add
                 global.set 15
-                call 34
+                call 28
                 global.get 15
                 i64.const 96
                 i64.add
@@ -10445,25 +10415,25 @@
                 if
                   return
                 end
-                global.get 0
-                i64.const 47
-                i64.eq
-                if
-                  i32.const 34
-                  local.set 0
-                  br 5
-                end
-                i32.const 30
+                i32.const 31
                 local.set 0
                 br 4
               end
+              global.get 15
+              i32.wrap_i64
+              i32.const -88
+              i32.add
+              global.get 0
+              i64.store
+              i64.const 192
+              global.set 0
               i64.const 0
               global.set 7
               global.get 15
               i64.const -96
               i64.add
               global.set 15
-              call 28
+              call 25
               global.get 15
               i64.const 96
               i64.add
@@ -10472,98 +10442,70 @@
               if
                 return
               end
-              i32.const 31
+              i32.const 32
               local.set 0
               br 3
             end
-            global.get 15
-            i32.wrap_i64
-            i32.const -88
-            i32.add
-            global.get 0
-            i64.store
-            i64.const 192
-            global.set 0
             i64.const 0
             global.set 7
             global.get 15
-            i64.const -96
+            i64.const -112
             i64.add
             global.set 15
-            call 25
+            call 24
             global.get 15
-            i64.const 96
+            i64.const 112
             i64.add
             global.set 15
             global.get 43
             if
               return
             end
-            i32.const 32
+            i32.const 33
             local.set 0
             br 2
           end
+          global.get 15
+          i32.wrap_i64
+          i32.const -80
+          i32.add
+          global.get 0
+          i64.store
+          i64.const 40
+          global.set 0
           i64.const 0
           global.set 7
           global.get 15
-          i64.const -112
+          i64.const -96
           i64.add
           global.set 15
-          call 24
+          call 32
           global.get 15
-          i64.const 112
+          i64.const 96
           i64.add
           global.set 15
           global.get 43
           if
             return
           end
-          i32.const 33
+          global.get 0
+          i64.const 47
+          i64.eq
+          if
+            i32.const 38
+            local.set 0
+            br 2
+          end
+          i32.const 37
           local.set 0
           br 1
         end
         block
           block
-            block
-              local.get 0
-              i32.const 64
-              i32.sub
-              br_table 0 1 2 4
-            end
-            global.get 15
-            i32.wrap_i64
-            i32.const -80
-            i32.add
-            global.get 0
-            i64.store
-            i64.const 40
-            global.set 0
-            i64.const 0
-            global.set 7
-            global.get 15
-            i64.const -96
-            i64.add
-            global.set 15
-            call 32
-            global.get 15
-            i64.const 96
-            i64.add
-            global.set 15
-            global.get 43
-            if
-              return
-            end
-            global.get 0
-            i64.const 47
-            i64.eq
-            if
-              i32.const 38
-              local.set 0
-              br 3
-            end
-            i32.const 37
-            local.set 0
-            br 2
+            local.get 0
+            i32.const 64
+            i32.sub
+            br_table 0 1 3
           end
           global.get 15
           i32.wrap_i64
@@ -10666,34 +10608,57 @@
                           block
                             block
                               block
-                                block
-                                  local.get 0
-                                  br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 14
-                                end
-                                global.get 15
-                                i32.wrap_i64
-                                i32.const -24
-                                i32.add
-                                global.get 1
+                                local.get 0
+                                br_table 0 1 2 3 4 5 6 7 8 9 10 11 13
+                              end
+                              global.get 15
+                              i32.wrap_i64
+                              i32.const -24
+                              i32.add
+                              global.get 1
+                              i64.store
+                              global.get 15
+                              i32.wrap_i64
+                              i32.const -24
+                              i32.add
+                              i64.load
+                              i64.const 2
+                              i64.shr_s
+                              global.set 0
+                              global.get 0
+                              global.set 4
+                              global.get 0
+                              i64.const 8
+                              i64.add
+                              global.set 0
+                              global.get 0
+                              i64.const -8
+                              i64.and
+                              global.set 0
+                              global.get 0
+                              i64.const 16
+                              i64.add
+                              local.set 2
+                              global.get 11
+                              local.get 2
+                              i64.add
+                              global.get 11
+                              i64.lt_u
+                              global.get 11
+                              local.get 2
+                              i64.add
+                              global.get 44
+                              i64.gt_u
+                              i32.or
+                              if
+                                i32.const 268128
+                                local.get 2
                                 i64.store
-                                global.get 15
-                                i32.wrap_i64
-                                i32.const -24
-                                i32.add
-                                i64.load
-                                i64.const 2
-                                i64.shr_s
-                                global.set 0
-                                global.get 0
-                                global.set 4
-                                global.get 0
-                                i64.const 8
-                                i64.add
-                                global.set 0
-                                global.get 0
-                                i64.const -8
-                                i64.and
-                                global.set 0
+                                i64.const 152
+                                call 21
+                                i32.const 268128
+                                i64.const 0
+                                i64.store
                                 global.get 0
                                 i64.const 16
                                 i64.add
@@ -10706,305 +10671,166 @@
                                 global.get 11
                                 local.get 2
                                 i64.add
-                                global.get 44
+                                global.get 37
+                                global.get 39
+                                i64.add
                                 i64.gt_u
                                 i32.or
                                 if
-                                  i32.const 268128
-                                  local.get 2
-                                  i64.store
-                                  i64.const 152
-                                  call 21
-                                  i32.const 268128
-                                  i64.const 0
-                                  i64.store
-                                  global.get 0
-                                  i64.const 16
-                                  i64.add
-                                  local.set 2
-                                  global.get 11
-                                  local.get 2
-                                  i64.add
-                                  global.get 11
-                                  i64.lt_u
-                                  global.get 11
-                                  local.get 2
-                                  i64.add
-                                  global.get 37
-                                  global.get 39
-                                  i64.add
-                                  i64.gt_u
-                                  i32.or
-                                  if
-                                    unreachable
-                                  end
+                                  unreachable
                                 end
-                                global.get 0
-                                global.set 3
-                                global.get 3
-                                i64.const 16
-                                i64.shl
-                                global.set 3
-                                global.get 3
-                                i64.const 3
-                                i64.or
-                                global.set 3
-                                global.get 3
-                                i64.const 2
-                                i64.shl
-                                global.set 3
-                                global.get 0
-                                global.get 4
-                                i64.sub
-                                global.set 7
-                                global.get 7
-                                i64.const 10
-                                i64.shl
-                                global.set 7
-                                global.get 3
-                                global.get 7
-                                i64.or
-                                global.set 3
-                                global.get 11
-                                i32.wrap_i64
-                                global.get 3
-                                i64.store
-                                global.get 11
-                                i64.const 8
-                                i64.add
-                                global.set 3
-                                global.get 0
-                                i64.const 8
-                                i64.add
-                                global.set 0
-                                global.get 11
-                                global.get 0
-                                i64.add
-                                global.set 11
-                                global.get 3
-                                i32.wrap_i64
-                                global.get 4
-                                i32.wrap_i64
-                                i32.add
-                                i64.const 0
-                                i64.store8
-                                i64.const 0
-                                global.set 0
                               end
+                              global.get 0
+                              global.set 3
+                              global.get 3
+                              i64.const 16
+                              i64.shl
+                              global.set 3
+                              global.get 3
+                              i64.const 3
+                              i64.or
+                              global.set 3
+                              global.get 3
+                              i64.const 2
+                              i64.shl
+                              global.set 3
                               global.get 0
                               global.get 4
-                              i64.ge_s
-                              if
-                                i32.const 2
-                                local.set 0
-                                br 12
-                              end
+                              i64.sub
+                              global.set 7
+                              global.get 7
+                              i64.const 10
+                              i64.shl
+                              global.set 7
                               global.get 3
+                              global.get 7
+                              i64.or
+                              global.set 3
+                              global.get 11
                               i32.wrap_i64
+                              global.get 3
+                              i64.store
+                              global.get 11
+                              i64.const 8
+                              i64.add
+                              global.set 3
                               global.get 0
-                              i32.wrap_i64
-                              i32.add
-                              i64.const 32
-                              i64.store8
-                              global.get 0
-                              i64.const 1
+                              i64.const 8
                               i64.add
                               global.set 0
-                              i32.const 1
+                              global.get 11
+                              global.get 0
+                              i64.add
+                              global.set 11
+                              global.get 3
+                              i32.wrap_i64
+                              global.get 4
+                              i32.wrap_i64
+                              i32.add
+                              i64.const 0
+                              i64.store8
+                              i64.const 0
+                              global.set 0
+                            end
+                            global.get 0
+                            global.get 4
+                            i64.ge_s
+                            if
+                              i32.const 2
                               local.set 0
                               br 11
                             end
                             global.get 3
-                            i64.const 3
+                            i32.wrap_i64
+                            global.get 0
+                            i32.wrap_i64
+                            i32.add
+                            i64.const 32
+                            i64.store8
+                            global.get 0
+                            i64.const 1
                             i64.add
-                            global.set 3
-                            global.get 3
                             global.set 0
-                            global.get 15
-                            i32.wrap_i64
-                            i32.const -32
-                            i32.add
-                            global.get 0
-                            i64.store
-                            i64.const 0
-                            global.set 0
-                            global.get 15
-                            i32.wrap_i64
-                            i32.const -40
-                            i32.add
-                            global.get 0
-                            i64.store
-                            i32.const 3
-                            local.set 0
-                            br 10
-                            i32.const 10
+                            i32.const 1
                             local.set 0
                             br 10
                           end
+                          global.get 3
+                          i64.const 3
+                          i64.add
+                          global.set 3
+                          global.get 3
+                          global.set 0
+                          global.get 15
+                          i32.wrap_i64
+                          i32.const -32
+                          i32.add
+                          global.get 0
+                          i64.store
+                          i64.const 0
+                          global.set 0
                           global.get 15
                           i32.wrap_i64
                           i32.const -40
                           i32.add
-                          i64.load
-                          global.set 0
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -48
-                          i32.add
                           global.get 0
                           i64.store
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -24
-                          i32.add
-                          i64.load
-                          global.set 0
-                          global.get 0
-                          global.set 3
-                          global.get 3
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -48
-                          i32.add
-                          i64.load
-                          i64.or
-                          global.set 3
-                          global.get 3
-                          i64.const 3
-                          i64.and
-                          global.set 3
-                          global.get 3
-                          i64.const 0
-                          i64.ne
-                          if
-                            i32.const 11
-                            local.set 0
-                            br 10
-                          end
-                          global.get 15
-                          i32.wrap_i64
-                          i32.const -48
-                          i32.add
-                          i64.load
-                          global.get 0
-                          i64.lt_s
-                          if
-                            i32.const 5
-                            local.set 0
-                            br 10
-                          end
+                          i32.const 3
+                          local.set 0
+                          br 9
                         end
-                        global.get 11
-                        global.get 44
-                        i64.gt_u
-                        if
-                          i64.const 152
-                          call 21
-                        end
-                        global.get 11
-                        i64.const 9
-                        i64.add
-                        global.set 0
-                        global.get 11
-                        i64.const 24
-                        i64.add
-                        global.set 11
-                        i64.const 4196356
-                        global.set 3
-                        global.get 0
-                        i32.wrap_i64
-                        i32.const -9
-                        i32.add
-                        global.get 3
-                        i64.store
-                        global.get 15
-                        i32.wrap_i64
-                        i32.const -32
-                        i32.add
-                        i64.load
-                        global.set 3
-                        global.get 0
-                        i32.wrap_i64
-                        i32.const -1
-                        i32.add
-                        global.get 3
-                        i64.store
                         global.get 15
                         i32.wrap_i64
                         i32.const -40
                         i32.add
                         i64.load
-                        global.set 3
-                        global.get 0
+                        global.set 0
+                        global.get 15
                         i32.wrap_i64
+                        i32.const -48
+                        i32.add
+                        global.get 0
+                        i64.store
+                        global.get 15
+                        i32.wrap_i64
+                        i32.const -24
+                        i32.add
+                        i64.load
+                        global.set 0
+                        global.get 0
+                        global.set 3
                         global.get 3
-                        i64.store offset=7
-                        i32.const 9
-                        local.set 0
-                        br 8
-                      end
-                      i64.const 0
-                      global.set 0
-                      i64.const 0
-                      global.set 7
-                      global.get 15
-                      i64.const -64
-                      i64.add
-                      global.set 15
-                      call 66
-                      global.get 15
-                      i64.const 64
-                      i64.add
-                      global.set 15
-                      global.get 43
-                      if
-                        return
-                      end
-                      global.get 0
-                      global.set 1
-                      i64.const 4
-                      global.set 0
-                      i64.const 0
-                      global.set 7
-                      global.get 15
-                      i64.const -64
-                      i64.add
-                      global.set 15
-                      call 65
-                      global.get 15
-                      i64.const 64
-                      i64.add
-                      global.set 15
-                      global.get 43
-                      if
-                        return
-                      end
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -48
-                      i32.add
-                      global.get 0
-                      i64.store
-                      i64.const 111
-                      i64.const 47
-                      global.get 0
-                      i64.const 79
-                      i64.eq
-                      select
-                      global.set 0
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -56
-                      i32.add
-                      global.get 0
-                      i64.store
-                      global.get 0
-                      i64.const 47
-                      i64.eq
-                      if
-                        i32.const 6
-                        local.set 0
-                        br 8
+                        global.get 15
+                        i32.wrap_i64
+                        i32.const -48
+                        i32.add
+                        i64.load
+                        i64.or
+                        global.set 3
+                        global.get 3
+                        i64.const 3
+                        i64.and
+                        global.set 3
+                        global.get 3
+                        i64.const 0
+                        i64.ne
+                        if
+                          i32.const 10
+                          local.set 0
+                          br 9
+                        end
+                        global.get 15
+                        i32.wrap_i64
+                        i32.const -48
+                        i32.add
+                        i64.load
+                        global.get 0
+                        i64.lt_s
+                        if
+                          i32.const 5
+                          local.set 0
+                          br 9
+                        end
                       end
                       global.get 11
                       global.get 44
@@ -11051,116 +10877,227 @@
                       i32.wrap_i64
                       global.get 3
                       i64.store offset=7
-                      i32.const 8
+                      i32.const 9
                       local.set 0
                       br 7
                     end
+                    i64.const 0
+                    global.set 0
+                    i64.const 0
+                    global.set 7
+                    global.get 15
+                    i64.const -64
+                    i64.add
+                    global.set 15
+                    call 66
+                    global.get 15
+                    i64.const 64
+                    i64.add
+                    global.set 15
+                    global.get 43
+                    if
+                      return
+                    end
+                    global.get 0
+                    global.set 1
+                    i64.const 4
+                    global.set 0
+                    i64.const 0
+                    global.set 7
+                    global.get 15
+                    i64.const -64
+                    i64.add
+                    global.set 15
+                    call 65
+                    global.get 15
+                    i64.const 64
+                    i64.add
+                    global.set 15
+                    global.get 43
+                    if
+                      return
+                    end
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -48
+                    i32.add
+                    global.get 0
+                    i64.store
+                    i64.const 111
+                    i64.const 47
+                    global.get 0
+                    i64.const 79
+                    i64.eq
+                    select
+                    global.set 0
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -56
+                    i32.add
+                    global.get 0
+                    i64.store
+                    global.get 0
+                    i64.const 47
+                    i64.eq
+                    if
+                      i32.const 6
+                      local.set 0
+                      br 7
+                    end
+                    global.get 11
+                    global.get 44
+                    i64.gt_u
+                    if
+                      i64.const 152
+                      call 21
+                    end
+                    global.get 11
+                    i64.const 9
+                    i64.add
+                    global.set 0
+                    global.get 11
+                    i64.const 24
+                    i64.add
+                    global.set 11
+                    i64.const 4196356
+                    global.set 3
+                    global.get 0
+                    i32.wrap_i64
+                    i32.const -9
+                    i32.add
+                    global.get 3
+                    i64.store
                     global.get 15
                     i32.wrap_i64
                     i32.const -32
                     i32.add
                     i64.load
-                    global.set 5
-                    global.get 15
-                    i32.wrap_i64
-                    i32.const -40
-                    i32.add
-                    i64.load
-                    global.set 0
-                    global.get 15
-                    i32.wrap_i64
-                    i32.const -72
-                    i32.add
+                    global.set 3
                     global.get 0
+                    i32.wrap_i64
+                    i32.const -1
+                    i32.add
+                    global.get 3
                     i64.store
                     global.get 15
                     i32.wrap_i64
-                    i32.const -48
-                    i32.add
-                    i64.load
-                    i64.const 8
-                    i64.shr_u
-                    global.set 0
-                    global.get 5
-                    i64.const 3
-                    i64.sub
-                    global.set 3
-                    global.get 15
-                    i32.wrap_i64
-                    i32.const -72
-                    i32.add
-                    i64.load
-                    i64.const 2
-                    i64.shr_s
-                    global.set 4
-                    global.get 3
-                    i32.wrap_i64
-                    global.get 4
-                    i32.wrap_i64
-                    i32.add
-                    global.get 0
-                    i64.const 255
-                    i64.and
-                    i64.store8
-                    global.get 15
-                    i32.wrap_i64
                     i32.const -40
                     i32.add
                     i64.load
-                    global.set 0
-                    global.get 0
-                    i64.const 3
-                    i64.and
                     global.set 3
-                    global.get 3
-                    i64.const 0
-                    i64.ne
-                    if
-                      i32.const 12
-                      local.set 0
-                      br 7
-                    end
                     global.get 0
-                    global.set 4
-                    global.get 4
-                    local.set 2
-                    i64.const 4
-                    local.set 3
-                    local.get 2
-                    local.get 3
-                    call 7
-                    global.set 3
-                    local.get 2
-                    local.get 3
-                    i64.add
-                    global.set 4
+                    i32.wrap_i64
                     global.get 3
-                    i64.const 0
-                    i64.ne
-                    if
-                      i32.const 12
-                      local.set 0
-                      br 7
-                    end
-                    global.get 4
-                    global.set 0
+                    i64.store offset=7
+                    i32.const 8
+                    local.set 0
+                    br 6
                   end
                   global.get 15
                   i32.wrap_i64
-                  i32.const -64
+                  i32.const -32
                   i32.add
-                  global.get 0
-                  i64.store
+                  i64.load
+                  global.set 5
                   global.get 15
                   i32.wrap_i64
                   i32.const -40
                   i32.add
+                  i64.load
+                  global.set 0
+                  global.get 15
+                  i32.wrap_i64
+                  i32.const -72
+                  i32.add
                   global.get 0
                   i64.store
-                  i32.const 3
-                  local.set 0
-                  br 5
+                  global.get 15
+                  i32.wrap_i64
+                  i32.const -48
+                  i32.add
+                  i64.load
+                  i64.const 8
+                  i64.shr_u
+                  global.set 0
+                  global.get 5
+                  i64.const 3
+                  i64.sub
+                  global.set 3
+                  global.get 15
+                  i32.wrap_i64
+                  i32.const -72
+                  i32.add
+                  i64.load
+                  i64.const 2
+                  i64.shr_s
+                  global.set 4
+                  global.get 3
+                  i32.wrap_i64
+                  global.get 4
+                  i32.wrap_i64
+                  i32.add
+                  global.get 0
+                  i64.const 255
+                  i64.and
+                  i64.store8
+                  global.get 15
+                  i32.wrap_i64
+                  i32.const -40
+                  i32.add
+                  i64.load
+                  global.set 0
+                  global.get 0
+                  i64.const 3
+                  i64.and
+                  global.set 3
+                  global.get 3
+                  i64.const 0
+                  i64.ne
+                  if
+                    i32.const 11
+                    local.set 0
+                    br 6
+                  end
+                  global.get 0
+                  global.set 4
+                  global.get 4
+                  local.set 2
+                  i64.const 4
+                  local.set 3
+                  local.get 2
+                  local.get 3
+                  call 7
+                  global.set 3
+                  local.get 2
+                  local.get 3
+                  i64.add
+                  global.set 4
+                  global.get 3
+                  i64.const 0
+                  i64.ne
+                  if
+                    i32.const 11
+                    local.set 0
+                    br 6
+                  end
+                  global.get 4
+                  global.set 0
                 end
+                global.get 15
+                i32.wrap_i64
+                i32.const -64
+                i32.add
+                global.get 0
+                i64.store
+                global.get 15
+                i32.wrap_i64
+                i32.const -40
+                i32.add
+                global.get 0
+                i64.store
+                i32.const 3
+                local.set 0
+                br 4
               end
             end
             return
@@ -15680,8 +15617,6 @@
                 i32.add
                 i64.load
                 global.set 6
-                i64.const 8
-                global.set 0
                 i64.const 8
                 global.set 2
                 global.get 5
@@ -21096,22 +21031,6 @@
                               br 11
                             end
                             global.get 0
-                            i64.const 0
-                            i64.eq
-                            if
-                              i32.const 9
-                              local.set 0
-                              br 11
-                            end
-                            global.get 0
-                            i64.const -4
-                            i64.eq
-                            if
-                              i32.const 9
-                              local.set 0
-                              br 11
-                            end
-                            global.get 0
                             global.set 4
                             global.get 15
                             i32.wrap_i64
@@ -21199,21 +21118,13 @@
                         br 8
                       end
                       global.get 0
+                      global.set 16
                       i64.const 0
-                      i64.eq
-                      if
-                        i32.const 10
-                        local.set 0
-                        br 8
-                      end
+                      global.set 17
                       global.get 0
+                      global.set 16
                       i64.const -4
-                      i64.eq
-                      if
-                        i32.const 10
-                        local.set 0
-                        br 8
-                      end
+                      global.set 17
                       global.get 0
                       global.set 4
                       global.get 15
@@ -21620,58 +21531,15 @@
                                       block
                                         block
                                           block
-                                            block
-                                              local.get 0
-                                              br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 20
-                                            end
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -24
-                                            i32.add
-                                            global.get 1
-                                            i64.store
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -24
-                                            i32.add
-                                            i64.load
-                                            global.set 1
-                                            i64.const 4
-                                            global.set 0
-                                            i64.const 0
-                                            global.set 7
-                                            global.get 15
-                                            i64.const -48
-                                            i64.add
-                                            global.set 15
-                                            call 89
-                                            global.get 15
-                                            i64.const 48
-                                            i64.add
-                                            global.set 15
-                                            global.get 43
-                                            if
-                                              return
-                                            end
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -40
-                                            i32.add
-                                            global.get 0
-                                            i64.store
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -32
-                                            i32.add
-                                            global.get 0
-                                            i64.store
-                                            i32.const 1
-                                            local.set 0
-                                            br 18
-                                            i32.const 14
-                                            local.set 0
-                                            br 18
+                                            local.get 0
+                                            br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 19
                                           end
+                                          global.get 15
+                                          i32.wrap_i64
+                                          i32.const -24
+                                          i32.add
+                                          global.get 1
+                                          i64.store
                                           global.get 15
                                           i32.wrap_i64
                                           i32.const -24
@@ -21686,7 +21554,7 @@
                                           i64.const -48
                                           i64.add
                                           global.set 15
-                                          call 56
+                                          call 89
                                           global.get 15
                                           i64.const 48
                                           i64.add
@@ -21697,52 +21565,17 @@
                                           end
                                           global.get 15
                                           i32.wrap_i64
-                                          i32.const -24
+                                          i32.const -40
                                           i32.add
-                                          i64.load
-                                          global.set 1
-                                          i64.const 4
-                                          global.set 0
-                                          i64.const 0
-                                          global.set 7
-                                          global.get 15
-                                          i64.const -48
-                                          i64.add
-                                          global.set 15
-                                          call 75
-                                          global.get 15
-                                          i64.const 48
-                                          i64.add
-                                          global.set 15
-                                          global.get 43
-                                          if
-                                            return
-                                          end
                                           global.get 0
-                                          i64.const 3
-                                          i64.and
-                                          global.set 3
-                                          global.get 3
-                                          i64.const 0
-                                          i64.ne
-                                          if
-                                            i32.const 15
-                                            local.set 0
-                                            br 18
-                                          end
-                                          i64.const 111
-                                          i64.const 47
+                                          i64.store
+                                          global.get 15
+                                          i32.wrap_i64
+                                          i32.const -32
+                                          i32.add
                                           global.get 0
-                                          i64.const 496
-                                          i64.eq
-                                          select
-                                          global.set 0
-                                        end
-                                        global.get 0
-                                        i64.const 47
-                                        i64.eq
-                                        if
-                                          i32.const 4
+                                          i64.store
+                                          i32.const 1
                                           local.set 0
                                           br 17
                                         end
@@ -21757,12 +21590,35 @@
                                         i64.const 0
                                         global.set 7
                                         global.get 15
-                                        i64.const -64
+                                        i64.const -48
                                         i64.add
                                         global.set 15
-                                        call 90
+                                        call 56
                                         global.get 15
-                                        i64.const 64
+                                        i64.const 48
+                                        i64.add
+                                        global.set 15
+                                        global.get 43
+                                        if
+                                          return
+                                        end
+                                        global.get 15
+                                        i32.wrap_i64
+                                        i32.const -24
+                                        i32.add
+                                        i64.load
+                                        global.set 1
+                                        i64.const 4
+                                        global.set 0
+                                        i64.const 0
+                                        global.set 7
+                                        global.get 15
+                                        i64.const -48
+                                        i64.add
+                                        global.set 15
+                                        call 75
+                                        global.get 15
+                                        i64.const 48
                                         i64.add
                                         global.set 15
                                         global.get 43
@@ -21777,7 +21633,7 @@
                                         i64.const 0
                                         i64.ne
                                         if
-                                          i32.const 16
+                                          i32.const 14
                                           local.set 0
                                           br 17
                                         end
@@ -21789,138 +21645,67 @@
                                         select
                                         global.set 0
                                       end
-                                      i32.const 5
-                                      local.set 0
-                                      br 15
+                                      global.get 0
+                                      i64.const 47
+                                      i64.eq
+                                      if
+                                        i32.const 4
+                                        local.set 0
+                                        br 16
+                                      end
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -24
+                                      i32.add
+                                      i64.load
+                                      global.set 1
+                                      i64.const 4
+                                      global.set 0
+                                      i64.const 0
+                                      global.set 7
+                                      global.get 15
+                                      i64.const -64
+                                      i64.add
+                                      global.set 15
+                                      call 90
+                                      global.get 15
+                                      i64.const 64
+                                      i64.add
+                                      global.set 15
+                                      global.get 43
+                                      if
+                                        return
+                                      end
+                                      global.get 0
+                                      i64.const 3
+                                      i64.and
+                                      global.set 3
+                                      global.get 3
+                                      i64.const 0
+                                      i64.ne
+                                      if
+                                        i32.const 15
+                                        local.set 0
+                                        br 16
+                                      end
+                                      i64.const 111
+                                      i64.const 47
+                                      global.get 0
+                                      i64.const 496
+                                      i64.eq
+                                      select
+                                      global.set 0
                                     end
-                                    i64.const 47
-                                    global.set 0
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -40
-                                  i32.add
-                                  global.get 0
-                                  i64.store
-                                  global.get 0
-                                  i64.const 47
-                                  i64.eq
-                                  if
-                                    i32.const 12
+                                    i32.const 5
                                     local.set 0
                                     br 14
                                   end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -24
-                                  i32.add
-                                  i64.load
-                                  global.set 1
-                                  i64.const 4
-                                  global.set 0
-                                  i64.const 0
-                                  global.set 7
-                                  global.get 15
-                                  i64.const -64
-                                  i64.add
-                                  global.set 15
-                                  call 73
-                                  global.get 15
-                                  i64.const 64
-                                  i64.add
-                                  global.set 15
-                                  global.get 43
-                                  if
-                                    return
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -24
-                                  i32.add
-                                  i64.load
-                                  global.set 1
-                                  i64.const 4
-                                  global.set 0
-                                  i64.const 0
-                                  global.set 7
-                                  global.get 15
-                                  i64.const -64
-                                  i64.add
-                                  global.set 15
-                                  call 73
-                                  global.get 15
-                                  i64.const 64
-                                  i64.add
-                                  global.set 15
-                                  global.get 43
-                                  if
-                                    return
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -24
-                                  i32.add
-                                  i64.load
-                                  global.set 1
-                                  i64.const 4
-                                  global.set 0
-                                  i64.const 0
-                                  global.set 7
-                                  global.get 15
-                                  i64.const -64
-                                  i64.add
-                                  global.set 15
-                                  call 89
-                                  global.get 15
-                                  i64.const 64
-                                  i64.add
-                                  global.set 15
-                                  global.get 43
-                                  if
-                                    return
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -48
-                                  i32.add
-                                  global.get 0
-                                  i64.store
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -32
-                                  i32.add
-                                  i64.load
-                                  global.set 0
-                                  global.get 0
-                                  i64.const 3
-                                  i64.and
-                                  global.set 3
-                                  global.get 3
-                                  i64.const 0
-                                  i64.ne
-                                  if
-                                    i32.const 17
-                                    local.set 0
-                                    br 14
-                                  end
-                                  i64.const 111
                                   i64.const 47
-                                  global.get 0
-                                  i64.const 0
-                                  i64.eq
-                                  select
                                   global.set 0
                                 end
-                                i64.const 111
-                                i64.const 47
-                                global.get 0
-                                i64.const 47
-                                i64.eq
-                                select
-                                global.set 0
                                 global.get 15
                                 i32.wrap_i64
-                                i32.const -56
+                                i32.const -40
                                 i32.add
                                 global.get 0
                                 i64.store
@@ -21928,97 +21713,215 @@
                                 i64.const 47
                                 i64.eq
                                 if
-                                  i32.const 7
+                                  i32.const 12
                                   local.set 0
                                   br 13
                                 end
                                 global.get 15
                                 i32.wrap_i64
-                                i32.const -56
+                                i32.const -24
+                                i32.add
+                                i64.load
+                                global.set 1
+                                i64.const 4
+                                global.set 0
+                                i64.const 0
+                                global.set 7
+                                global.get 15
+                                i64.const -64
+                                i64.add
+                                global.set 15
+                                call 73
+                                global.get 15
+                                i64.const 64
+                                i64.add
+                                global.set 15
+                                global.get 43
+                                if
+                                  return
+                                end
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -24
+                                i32.add
+                                i64.load
+                                global.set 1
+                                i64.const 4
+                                global.set 0
+                                i64.const 0
+                                global.set 7
+                                global.get 15
+                                i64.const -64
+                                i64.add
+                                global.set 15
+                                call 73
+                                global.get 15
+                                i64.const 64
+                                i64.add
+                                global.set 15
+                                global.get 43
+                                if
+                                  return
+                                end
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -24
+                                i32.add
+                                i64.load
+                                global.set 1
+                                i64.const 4
+                                global.set 0
+                                i64.const 0
+                                global.set 7
+                                global.get 15
+                                i64.const -64
+                                i64.add
+                                global.set 15
+                                call 89
+                                global.get 15
+                                i64.const 64
+                                i64.add
+                                global.set 15
+                                global.get 43
+                                if
+                                  return
+                                end
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -48
+                                i32.add
+                                global.get 0
+                                i64.store
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -32
                                 i32.add
                                 i64.load
                                 global.set 0
-                                i32.const 9
+                                global.get 0
+                                i64.const 3
+                                i64.and
+                                global.set 3
+                                global.get 3
+                                i64.const 0
+                                i64.ne
+                                if
+                                  i32.const 16
+                                  local.set 0
+                                  br 13
+                                end
+                                i64.const 111
+                                i64.const 47
+                                global.get 0
+                                i64.const 0
+                                i64.eq
+                                select
+                                global.set 0
+                              end
+                              i64.const 111
+                              i64.const 47
+                              global.get 0
+                              i64.const 47
+                              i64.eq
+                              select
+                              global.set 0
+                              global.get 15
+                              i32.wrap_i64
+                              i32.const -56
+                              i32.add
+                              global.get 0
+                              i64.store
+                              global.get 0
+                              i64.const 47
+                              i64.eq
+                              if
+                                i32.const 7
                                 local.set 0
                                 br 12
                               end
                               global.get 15
                               i32.wrap_i64
-                              i32.const -48
+                              i32.const -56
                               i32.add
                               i64.load
                               global.set 0
-                              global.get 0
-                              i64.const 3
-                              i64.and
-                              global.set 3
-                              global.get 3
-                              i64.const 0
-                              i64.ne
-                              if
-                                i32.const 18
-                                local.set 0
-                                br 12
-                              end
-                              i64.const 111
-                              i64.const 47
-                              global.get 0
-                              i64.const 0
-                              i64.eq
-                              select
-                              global.set 0
+                              i32.const 9
+                              local.set 0
+                              br 11
+                            end
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -48
+                            i32.add
+                            i64.load
+                            global.set 0
+                            global.get 0
+                            i64.const 3
+                            i64.and
+                            global.set 3
+                            global.get 3
+                            i64.const 0
+                            i64.ne
+                            if
+                              i32.const 17
+                              local.set 0
+                              br 11
                             end
                             i64.const 111
                             i64.const 47
                             global.get 0
-                            i64.const 47
+                            i64.const 0
                             i64.eq
                             select
                             global.set 0
                           end
+                          i64.const 111
+                          i64.const 47
                           global.get 0
                           i64.const 47
                           i64.eq
-                          if
-                            i32.const 10
-                            local.set 0
-                            br 10
-                          end
-                          i64.const 4
+                          select
                           global.set 0
-                          i32.const 11
+                        end
+                        global.get 0
+                        i64.const 47
+                        i64.eq
+                        if
+                          i32.const 10
                           local.set 0
                           br 9
                         end
-                        i64.const 0
+                        i64.const 4
                         global.set 0
+                        i32.const 11
+                        local.set 0
+                        br 8
                       end
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -56
-                      i32.add
-                      global.get 0
-                      i64.store
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -32
-                      i32.add
-                      global.get 0
-                      i64.store
-                      i32.const 1
-                      local.set 0
-                      br 7
-                      i32.const 13
-                      local.set 0
-                      br 7
+                      i64.const 0
+                      global.set 0
                     end
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -56
+                    i32.add
+                    global.get 0
+                    i64.store
                     global.get 15
                     i32.wrap_i64
                     i32.const -32
                     i32.add
-                    i64.load
-                    global.set 0
+                    global.get 0
+                    i64.store
+                    i32.const 1
+                    local.set 0
+                    br 6
                   end
+                  global.get 15
+                  i32.wrap_i64
+                  i32.const -32
+                  i32.add
+                  i64.load
+                  global.set 0
                 end
                 return
               end
@@ -22167,58 +22070,15 @@
                                       block
                                         block
                                           block
-                                            block
-                                              local.get 0
-                                              br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 20
-                                            end
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -24
-                                            i32.add
-                                            global.get 1
-                                            i64.store
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -24
-                                            i32.add
-                                            i64.load
-                                            global.set 1
-                                            i64.const 4
-                                            global.set 0
-                                            i64.const 0
-                                            global.set 7
-                                            global.get 15
-                                            i64.const -48
-                                            i64.add
-                                            global.set 15
-                                            call 91
-                                            global.get 15
-                                            i64.const 48
-                                            i64.add
-                                            global.set 15
-                                            global.get 43
-                                            if
-                                              return
-                                            end
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -40
-                                            i32.add
-                                            global.get 0
-                                            i64.store
-                                            global.get 15
-                                            i32.wrap_i64
-                                            i32.const -32
-                                            i32.add
-                                            global.get 0
-                                            i64.store
-                                            i32.const 1
-                                            local.set 0
-                                            br 18
-                                            i32.const 14
-                                            local.set 0
-                                            br 18
+                                            local.get 0
+                                            br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 19
                                           end
+                                          global.get 15
+                                          i32.wrap_i64
+                                          i32.const -24
+                                          i32.add
+                                          global.get 1
+                                          i64.store
                                           global.get 15
                                           i32.wrap_i64
                                           i32.const -24
@@ -22233,7 +22093,7 @@
                                           i64.const -48
                                           i64.add
                                           global.set 15
-                                          call 56
+                                          call 91
                                           global.get 15
                                           i64.const 48
                                           i64.add
@@ -22244,52 +22104,17 @@
                                           end
                                           global.get 15
                                           i32.wrap_i64
-                                          i32.const -24
+                                          i32.const -40
                                           i32.add
-                                          i64.load
-                                          global.set 1
-                                          i64.const 4
-                                          global.set 0
-                                          i64.const 0
-                                          global.set 7
-                                          global.get 15
-                                          i64.const -48
-                                          i64.add
-                                          global.set 15
-                                          call 75
-                                          global.get 15
-                                          i64.const 48
-                                          i64.add
-                                          global.set 15
-                                          global.get 43
-                                          if
-                                            return
-                                          end
                                           global.get 0
-                                          i64.const 3
-                                          i64.and
-                                          global.set 3
-                                          global.get 3
-                                          i64.const 0
-                                          i64.ne
-                                          if
-                                            i32.const 15
-                                            local.set 0
-                                            br 18
-                                          end
-                                          i64.const 111
-                                          i64.const 47
+                                          i64.store
+                                          global.get 15
+                                          i32.wrap_i64
+                                          i32.const -32
+                                          i32.add
                                           global.get 0
-                                          i64.const 152
-                                          i64.eq
-                                          select
-                                          global.set 0
-                                        end
-                                        global.get 0
-                                        i64.const 47
-                                        i64.eq
-                                        if
-                                          i32.const 4
+                                          i64.store
+                                          i32.const 1
                                           local.set 0
                                           br 17
                                         end
@@ -22304,12 +22129,35 @@
                                         i64.const 0
                                         global.set 7
                                         global.get 15
-                                        i64.const -64
+                                        i64.const -48
                                         i64.add
                                         global.set 15
-                                        call 90
+                                        call 56
                                         global.get 15
-                                        i64.const 64
+                                        i64.const 48
+                                        i64.add
+                                        global.set 15
+                                        global.get 43
+                                        if
+                                          return
+                                        end
+                                        global.get 15
+                                        i32.wrap_i64
+                                        i32.const -24
+                                        i32.add
+                                        i64.load
+                                        global.set 1
+                                        i64.const 4
+                                        global.set 0
+                                        i64.const 0
+                                        global.set 7
+                                        global.get 15
+                                        i64.const -48
+                                        i64.add
+                                        global.set 15
+                                        call 75
+                                        global.get 15
+                                        i64.const 48
                                         i64.add
                                         global.set 15
                                         global.get 43
@@ -22324,7 +22172,7 @@
                                         i64.const 0
                                         i64.ne
                                         if
-                                          i32.const 16
+                                          i32.const 14
                                           local.set 0
                                           br 17
                                         end
@@ -22336,139 +22184,156 @@
                                         select
                                         global.set 0
                                       end
-                                      i32.const 5
-                                      local.set 0
-                                      br 15
+                                      global.get 0
+                                      i64.const 47
+                                      i64.eq
+                                      if
+                                        i32.const 4
+                                        local.set 0
+                                        br 16
+                                      end
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -24
+                                      i32.add
+                                      i64.load
+                                      global.set 1
+                                      i64.const 4
+                                      global.set 0
+                                      i64.const 0
+                                      global.set 7
+                                      global.get 15
+                                      i64.const -64
+                                      i64.add
+                                      global.set 15
+                                      call 90
+                                      global.get 15
+                                      i64.const 64
+                                      i64.add
+                                      global.set 15
+                                      global.get 43
+                                      if
+                                        return
+                                      end
+                                      global.get 0
+                                      i64.const 3
+                                      i64.and
+                                      global.set 3
+                                      global.get 3
+                                      i64.const 0
+                                      i64.ne
+                                      if
+                                        i32.const 15
+                                        local.set 0
+                                        br 16
+                                      end
+                                      i64.const 111
+                                      i64.const 47
+                                      global.get 0
+                                      i64.const 152
+                                      i64.eq
+                                      select
+                                      global.set 0
                                     end
-                                    i64.const 47
-                                    global.set 0
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -40
-                                  i32.add
-                                  global.get 0
-                                  i64.store
-                                  global.get 0
-                                  i64.const 47
-                                  i64.eq
-                                  if
-                                    i32.const 12
+                                    i32.const 5
                                     local.set 0
                                     br 14
                                   end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -24
-                                  i32.add
-                                  i64.load
-                                  global.set 1
-                                  i64.const 4
-                                  global.set 0
-                                  i64.const 0
-                                  global.set 7
-                                  global.get 15
-                                  i64.const -64
-                                  i64.add
-                                  global.set 15
-                                  call 73
-                                  global.get 15
-                                  i64.const 64
-                                  i64.add
-                                  global.set 15
-                                  global.get 43
-                                  if
-                                    return
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -24
-                                  i32.add
-                                  i64.load
-                                  global.set 1
-                                  i64.const 4
-                                  global.set 0
-                                  i64.const 0
-                                  global.set 7
-                                  global.get 15
-                                  i64.const -64
-                                  i64.add
-                                  global.set 15
-                                  call 73
-                                  global.get 15
-                                  i64.const 64
-                                  i64.add
-                                  global.set 15
-                                  global.get 43
-                                  if
-                                    return
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -24
-                                  i32.add
-                                  i64.load
-                                  global.set 1
-                                  i64.const 4
-                                  global.set 0
-                                  i64.const 0
-                                  global.set 7
-                                  global.get 15
-                                  i64.const -64
-                                  i64.add
-                                  global.set 15
-                                  call 91
-                                  global.get 15
-                                  i64.const 64
-                                  i64.add
-                                  global.set 15
-                                  global.get 43
-                                  if
-                                    return
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -48
-                                  i32.add
-                                  global.get 0
-                                  i64.store
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -32
-                                  i32.add
-                                  i64.load
-                                  global.set 0
-                                  global.get 0
-                                  i64.const 3
-                                  i64.and
-                                  global.set 3
-                                  global.get 3
-                                  i64.const 0
-                                  i64.ne
-                                  if
-                                    i32.const 17
-                                    local.set 0
-                                    br 14
-                                  end
-                                  i64.const 111
                                   i64.const 47
-                                  global.get 0
-                                  i64.const 0
-                                  i64.eq
-                                  select
                                   global.set 0
                                 end
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -40
+                                i32.add
+                                global.get 0
+                                i64.store
                                 global.get 0
                                 i64.const 47
-                                i64.ne
+                                i64.eq
                                 if
-                                  i32.const 8
+                                  i32.const 12
                                   local.set 0
                                   br 13
                                 end
                                 global.get 15
                                 i32.wrap_i64
+                                i32.const -24
+                                i32.add
+                                i64.load
+                                global.set 1
+                                i64.const 4
+                                global.set 0
+                                i64.const 0
+                                global.set 7
+                                global.get 15
+                                i64.const -64
+                                i64.add
+                                global.set 15
+                                call 73
+                                global.get 15
+                                i64.const 64
+                                i64.add
+                                global.set 15
+                                global.get 43
+                                if
+                                  return
+                                end
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -24
+                                i32.add
+                                i64.load
+                                global.set 1
+                                i64.const 4
+                                global.set 0
+                                i64.const 0
+                                global.set 7
+                                global.get 15
+                                i64.const -64
+                                i64.add
+                                global.set 15
+                                call 73
+                                global.get 15
+                                i64.const 64
+                                i64.add
+                                global.set 15
+                                global.get 43
+                                if
+                                  return
+                                end
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -24
+                                i32.add
+                                i64.load
+                                global.set 1
+                                i64.const 4
+                                global.set 0
+                                i64.const 0
+                                global.set 7
+                                global.get 15
+                                i64.const -64
+                                i64.add
+                                global.set 15
+                                call 91
+                                global.get 15
+                                i64.const 64
+                                i64.add
+                                global.set 15
+                                global.get 43
+                                if
+                                  return
+                                end
+                                global.get 15
+                                i32.wrap_i64
                                 i32.const -48
+                                i32.add
+                                global.get 0
+                                i64.store
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -32
                                 i32.add
                                 i64.load
                                 global.set 0
@@ -22480,7 +22345,7 @@
                                 i64.const 0
                                 i64.ne
                                 if
-                                  i32.const 18
+                                  i32.const 16
                                   local.set 0
                                   br 13
                                 end
@@ -22492,63 +22357,93 @@
                                 select
                                 global.set 0
                               end
+                              global.get 0
+                              i64.const 47
+                              i64.ne
+                              if
+                                i32.const 8
+                                local.set 0
+                                br 12
+                              end
+                              global.get 15
+                              i32.wrap_i64
+                              i32.const -48
+                              i32.add
+                              i64.load
+                              global.set 0
+                              global.get 0
+                              i64.const 3
+                              i64.and
+                              global.set 3
+                              global.get 3
+                              i64.const 0
+                              i64.ne
+                              if
+                                i32.const 17
+                                local.set 0
+                                br 12
+                              end
                               i64.const 111
                               i64.const 47
                               global.get 0
-                              i64.const 47
+                              i64.const 0
                               i64.eq
                               select
                               global.set 0
-                              i32.const 9
-                              local.set 0
-                              br 11
                             end
+                            i64.const 111
                             i64.const 47
+                            global.get 0
+                            i64.const 47
+                            i64.eq
+                            select
                             global.set 0
-                          end
-                          global.get 0
-                          i64.const 47
-                          i64.eq
-                          if
-                            i32.const 10
+                            i32.const 9
                             local.set 0
                             br 10
                           end
-                          i64.const 4
+                          i64.const 47
                           global.set 0
-                          i32.const 11
+                        end
+                        global.get 0
+                        i64.const 47
+                        i64.eq
+                        if
+                          i32.const 10
                           local.set 0
                           br 9
                         end
-                        i64.const 0
+                        i64.const 4
                         global.set 0
+                        i32.const 11
+                        local.set 0
+                        br 8
                       end
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -56
-                      i32.add
-                      global.get 0
-                      i64.store
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -32
-                      i32.add
-                      global.get 0
-                      i64.store
-                      i32.const 1
-                      local.set 0
-                      br 7
-                      i32.const 13
-                      local.set 0
-                      br 7
+                      i64.const 0
+                      global.set 0
                     end
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -56
+                    i32.add
+                    global.get 0
+                    i64.store
                     global.get 15
                     i32.wrap_i64
                     i32.const -32
                     i32.add
-                    i64.load
-                    global.set 0
+                    global.get 0
+                    i64.store
+                    i32.const 1
+                    local.set 0
+                    br 6
                   end
+                  global.get 15
+                  i32.wrap_i64
+                  i32.const -32
+                  i32.add
+                  i64.load
+                  global.set 0
                 end
                 return
               end
@@ -25205,215 +25100,37 @@
                                                                     block
                                                                       block
                                                                         block
-                                                                          block
-                                                                            block
-                                                                              local.get 0
-                                                                              br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 36
-                                                                            end
-                                                                            global.get 15
-                                                                            i32.wrap_i64
-                                                                            i32.const -24
-                                                                            i32.add
-                                                                            global.get 1
-                                                                            i64.store
-                                                                            global.get 15
-                                                                            i32.wrap_i64
-                                                                            i32.const -24
-                                                                            i32.add
-                                                                            i64.load
-                                                                            global.set 1
-                                                                            i64.const 4
-                                                                            global.set 0
-                                                                            i64.const 0
-                                                                            global.set 7
-                                                                            global.get 15
-                                                                            i64.const -48
-                                                                            i64.add
-                                                                            global.set 15
-                                                                            call 56
-                                                                            global.get 15
-                                                                            i64.const 48
-                                                                            i64.add
-                                                                            global.set 15
-                                                                            global.get 43
-                                                                            if
-                                                                              return
-                                                                            end
-                                                                            global.get 15
-                                                                            i32.wrap_i64
-                                                                            i32.const -24
-                                                                            i32.add
-                                                                            i64.load
-                                                                            global.set 1
-                                                                            i64.const 4
-                                                                            global.set 0
-                                                                            i64.const 0
-                                                                            global.set 7
-                                                                            global.get 15
-                                                                            i64.const -48
-                                                                            i64.add
-                                                                            global.set 15
-                                                                            call 75
-                                                                            global.get 15
-                                                                            i64.const 48
-                                                                            i64.add
-                                                                            global.set 15
-                                                                            global.get 43
-                                                                            if
-                                                                              return
-                                                                            end
-                                                                            global.get 15
-                                                                            i32.wrap_i64
-                                                                            i32.const -32
-                                                                            i32.add
-                                                                            global.get 0
-                                                                            i64.store
-                                                                            global.get 0
-                                                                            i64.const 3
-                                                                            i64.and
-                                                                            global.set 3
-                                                                            global.get 3
-                                                                            i64.const 0
-                                                                            i64.ne
-                                                                            if
-                                                                              i32.const 30
-                                                                              local.set 0
-                                                                              br 35
-                                                                            end
-                                                                            global.get 0
-                                                                            i64.const 160
-                                                                            i64.ne
-                                                                            if
-                                                                              i32.const 5
-                                                                              local.set 0
-                                                                              br 35
-                                                                            end
-                                                                          end
-                                                                          global.get 15
-                                                                          i32.wrap_i64
-                                                                          i32.const -24
-                                                                          i32.add
-                                                                          i64.load
-                                                                          global.set 1
-                                                                          i64.const 4
-                                                                          global.set 0
-                                                                          i64.const 0
-                                                                          global.set 7
-                                                                          global.get 15
-                                                                          i64.const -48
-                                                                          i64.add
-                                                                          global.set 15
-                                                                          call 73
-                                                                          global.get 15
-                                                                          i64.const 48
-                                                                          i64.add
-                                                                          global.set 15
-                                                                          global.get 43
-                                                                          if
-                                                                            return
-                                                                          end
-                                                                          global.get 15
-                                                                          i32.wrap_i64
-                                                                          i32.const -24
-                                                                          i32.add
-                                                                          i64.load
-                                                                          global.set 1
-                                                                          i64.const 4
-                                                                          global.set 0
-                                                                          i64.const 0
-                                                                          global.set 7
-                                                                          global.get 15
-                                                                          i64.const -48
-                                                                          i64.add
-                                                                          global.set 15
-                                                                          call 57
-                                                                          global.get 15
-                                                                          i64.const 48
-                                                                          i64.add
-                                                                          global.set 15
-                                                                          global.get 43
-                                                                          if
-                                                                            return
-                                                                          end
-                                                                          global.get 15
-                                                                          i32.wrap_i64
-                                                                          i32.const -40
-                                                                          i32.add
-                                                                          global.get 0
-                                                                          i64.store
-                                                                          global.get 15
-                                                                          i32.wrap_i64
-                                                                          i32.const -24
-                                                                          i32.add
-                                                                          i64.load
-                                                                          global.set 1
-                                                                          i64.const 4
-                                                                          global.set 0
-                                                                          i64.const 0
-                                                                          global.set 7
-                                                                          global.get 15
-                                                                          i64.const -64
-                                                                          i64.add
-                                                                          global.set 15
-                                                                          call 56
-                                                                          global.get 15
-                                                                          i64.const 64
-                                                                          i64.add
-                                                                          global.set 15
-                                                                          global.get 43
-                                                                          if
-                                                                            return
-                                                                          end
-                                                                          global.get 15
-                                                                          i32.wrap_i64
-                                                                          i32.const -24
-                                                                          i32.add
-                                                                          i64.load
-                                                                          global.set 1
-                                                                          i64.const 4
-                                                                          global.set 0
-                                                                          i64.const 0
-                                                                          global.set 7
-                                                                          global.get 15
-                                                                          i64.const -64
-                                                                          i64.add
-                                                                          global.set 15
-                                                                          call 75
-                                                                          global.get 15
-                                                                          i64.const 64
-                                                                          i64.add
-                                                                          global.set 15
-                                                                          global.get 43
-                                                                          if
-                                                                            return
-                                                                          end
-                                                                          global.get 0
-                                                                          i64.const 3
-                                                                          i64.and
-                                                                          global.set 3
-                                                                          global.get 3
-                                                                          i64.const 0
-                                                                          i64.ne
-                                                                          if
-                                                                            i32.const 31
-                                                                            local.set 0
-                                                                            br 34
-                                                                          end
-                                                                          i64.const 111
-                                                                          i64.const 47
-                                                                          global.get 0
-                                                                          i64.const 164
-                                                                          i64.eq
-                                                                          select
-                                                                          global.set 0
+                                                                          local.get 0
+                                                                          br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 34
                                                                         end
-                                                                        global.get 0
-                                                                        i64.const 47
-                                                                        i64.eq
+                                                                        global.get 15
+                                                                        i32.wrap_i64
+                                                                        i32.const -24
+                                                                        i32.add
+                                                                        global.get 1
+                                                                        i64.store
+                                                                        global.get 15
+                                                                        i32.wrap_i64
+                                                                        i32.const -24
+                                                                        i32.add
+                                                                        i64.load
+                                                                        global.set 1
+                                                                        i64.const 4
+                                                                        global.set 0
+                                                                        i64.const 0
+                                                                        global.set 7
+                                                                        global.get 15
+                                                                        i64.const -48
+                                                                        i64.add
+                                                                        global.set 15
+                                                                        call 56
+                                                                        global.get 15
+                                                                        i64.const 48
+                                                                        i64.add
+                                                                        global.set 15
+                                                                        global.get 43
                                                                         if
-                                                                          i32.const 3
-                                                                          local.set 0
-                                                                          br 33
+                                                                          return
                                                                         end
                                                                         global.get 15
                                                                         i32.wrap_i64
@@ -25426,12 +25143,12 @@
                                                                         i64.const 0
                                                                         global.set 7
                                                                         global.get 15
-                                                                        i64.const -64
+                                                                        i64.const -48
                                                                         i64.add
                                                                         global.set 15
-                                                                        call 73
+                                                                        call 75
                                                                         global.get 15
-                                                                        i64.const 64
+                                                                        i64.const 48
                                                                         i64.add
                                                                         global.set 15
                                                                         global.get 43
@@ -25440,317 +25157,364 @@
                                                                         end
                                                                         global.get 15
                                                                         i32.wrap_i64
-                                                                        i32.const -40
+                                                                        i32.const -32
                                                                         i32.add
-                                                                        i64.load
-                                                                        global.set 0
-                                                                        i32.const 4
-                                                                        local.set 0
-                                                                        br 32
+                                                                        global.get 0
+                                                                        i64.store
+                                                                        global.get 0
+                                                                        i64.const 3
+                                                                        i64.and
+                                                                        global.set 3
+                                                                        global.get 3
+                                                                        i64.const 0
+                                                                        i64.ne
+                                                                        if
+                                                                          i32.const 28
+                                                                          local.set 0
+                                                                          br 33
+                                                                        end
+                                                                        global.get 0
+                                                                        i64.const 160
+                                                                        i64.ne
+                                                                        if
+                                                                          i32.const 5
+                                                                          local.set 0
+                                                                          br 33
+                                                                        end
                                                                       end
-                                                                      i64.const 270771
-                                                                      global.set 0
                                                                       global.get 15
                                                                       i32.wrap_i64
                                                                       i32.const -24
                                                                       i32.add
                                                                       i64.load
                                                                       global.set 1
-                                                                      global.get 0
-                                                                      global.set 2
-                                                                      i64.const 8
+                                                                      i64.const 4
                                                                       global.set 0
                                                                       i64.const 0
                                                                       global.set 7
-                                                                      call 55
+                                                                      global.get 15
+                                                                      i64.const -48
+                                                                      i64.add
+                                                                      global.set 15
+                                                                      call 73
+                                                                      global.get 15
+                                                                      i64.const 48
+                                                                      i64.add
+                                                                      global.set 15
+                                                                      global.get 43
+                                                                      if
+                                                                        return
+                                                                      end
+                                                                      global.get 15
+                                                                      i32.wrap_i64
+                                                                      i32.const -24
+                                                                      i32.add
+                                                                      i64.load
+                                                                      global.set 1
+                                                                      i64.const 4
+                                                                      global.set 0
+                                                                      i64.const 0
+                                                                      global.set 7
+                                                                      global.get 15
+                                                                      i64.const -48
+                                                                      i64.add
+                                                                      global.set 15
+                                                                      call 57
+                                                                      global.get 15
+                                                                      i64.const 48
+                                                                      i64.add
+                                                                      global.set 15
+                                                                      global.get 43
+                                                                      if
+                                                                        return
+                                                                      end
+                                                                      global.get 15
+                                                                      i32.wrap_i64
+                                                                      i32.const -40
+                                                                      i32.add
+                                                                      global.get 0
+                                                                      i64.store
+                                                                      global.get 15
+                                                                      i32.wrap_i64
+                                                                      i32.const -24
+                                                                      i32.add
+                                                                      i64.load
+                                                                      global.set 1
+                                                                      i64.const 4
+                                                                      global.set 0
+                                                                      i64.const 0
+                                                                      global.set 7
+                                                                      global.get 15
+                                                                      i64.const -64
+                                                                      i64.add
+                                                                      global.set 15
+                                                                      call 56
+                                                                      global.get 15
+                                                                      i64.const 64
+                                                                      i64.add
+                                                                      global.set 15
+                                                                      global.get 43
+                                                                      if
+                                                                        return
+                                                                      end
+                                                                      global.get 15
+                                                                      i32.wrap_i64
+                                                                      i32.const -24
+                                                                      i32.add
+                                                                      i64.load
+                                                                      global.set 1
+                                                                      i64.const 4
+                                                                      global.set 0
+                                                                      i64.const 0
+                                                                      global.set 7
+                                                                      global.get 15
+                                                                      i64.const -64
+                                                                      i64.add
+                                                                      global.set 15
+                                                                      call 75
+                                                                      global.get 15
+                                                                      i64.const 64
+                                                                      i64.add
+                                                                      global.set 15
+                                                                      global.get 43
+                                                                      if
+                                                                        return
+                                                                      end
+                                                                      global.get 0
+                                                                      i64.const 3
+                                                                      i64.and
+                                                                      global.set 3
+                                                                      global.get 3
+                                                                      i64.const 0
+                                                                      i64.ne
+                                                                      if
+                                                                        i32.const 29
+                                                                        local.set 0
+                                                                        br 32
+                                                                      end
+                                                                      i64.const 111
+                                                                      i64.const 47
+                                                                      global.get 0
+                                                                      i64.const 164
+                                                                      i64.eq
+                                                                      select
+                                                                      global.set 0
+                                                                    end
+                                                                    global.get 0
+                                                                    i64.const 47
+                                                                    i64.eq
+                                                                    if
+                                                                      i32.const 3
+                                                                      local.set 0
+                                                                      br 31
+                                                                    end
+                                                                    global.get 15
+                                                                    i32.wrap_i64
+                                                                    i32.const -24
+                                                                    i32.add
+                                                                    i64.load
+                                                                    global.set 1
+                                                                    i64.const 4
+                                                                    global.set 0
+                                                                    i64.const 0
+                                                                    global.set 7
+                                                                    global.get 15
+                                                                    i64.const -64
+                                                                    i64.add
+                                                                    global.set 15
+                                                                    call 73
+                                                                    global.get 15
+                                                                    i64.const 64
+                                                                    i64.add
+                                                                    global.set 15
+                                                                    global.get 43
+                                                                    if
                                                                       return
                                                                     end
-                                                                    i32.const 29
+                                                                    global.get 15
+                                                                    i32.wrap_i64
+                                                                    i32.const -40
+                                                                    i32.add
+                                                                    i64.load
+                                                                    global.set 0
+                                                                    i32.const 4
                                                                     local.set 0
                                                                     br 30
                                                                   end
+                                                                  i64.const 270771
+                                                                  global.set 0
                                                                   global.get 15
                                                                   i32.wrap_i64
-                                                                  i32.const -32
+                                                                  i32.const -24
                                                                   i32.add
                                                                   i64.load
                                                                   global.set 1
-                                                                  i64.const 4
+                                                                  global.get 0
+                                                                  global.set 2
+                                                                  i64.const 8
                                                                   global.set 0
                                                                   i64.const 0
                                                                   global.set 7
-                                                                  global.get 15
-                                                                  i64.const -48
-                                                                  i64.add
-                                                                  global.set 15
-                                                                  call 74
-                                                                  global.get 15
-                                                                  i64.const 48
-                                                                  i64.add
-                                                                  global.set 15
-                                                                  global.get 43
-                                                                  if
-                                                                    return
-                                                                  end
-                                                                  global.get 15
-                                                                  i32.wrap_i64
-                                                                  i32.const -40
-                                                                  i32.add
-                                                                  global.get 0
-                                                                  i64.store
-                                                                  global.get 0
-                                                                  i64.const 47
-                                                                  i64.eq
-                                                                  if
-                                                                    i32.const 13
-                                                                    local.set 0
-                                                                    br 30
-                                                                  end
-                                                                  i64.const 0
-                                                                  global.set 0
-                                                                  global.get 15
-                                                                  i32.wrap_i64
-                                                                  i32.const -48
-                                                                  i32.add
-                                                                  global.get 0
-                                                                  i64.store
-                                                                  i32.const 6
-                                                                  local.set 0
-                                                                  br 29
-                                                                  i32.const 12
-                                                                  local.set 0
-                                                                  br 29
-                                                                end
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -24
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 1
-                                                                i64.const 4
-                                                                global.set 0
-                                                                i64.const 0
-                                                                global.set 7
-                                                                global.get 15
-                                                                i64.const -64
-                                                                i64.add
-                                                                global.set 15
-                                                                call 75
-                                                                global.get 15
-                                                                i64.const 64
-                                                                i64.add
-                                                                global.set 15
-                                                                global.get 43
-                                                                if
+                                                                  call 55
                                                                   return
                                                                 end
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -56
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 0
-                                                                global.set 1
-                                                                i64.const 4
-                                                                global.set 0
-                                                                i64.const 0
-                                                                global.set 7
-                                                                global.get 15
-                                                                i64.const -80
-                                                                i64.add
-                                                                global.set 15
-                                                                call 74
-                                                                global.get 15
-                                                                i64.const 80
-                                                                i64.add
-                                                                global.set 15
-                                                                global.get 43
-                                                                if
-                                                                  return
-                                                                end
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -64
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                global.get 0
-                                                                i64.const 47
-                                                                i64.eq
-                                                                if
-                                                                  i32.const 10
-                                                                  local.set 0
-                                                                  br 29
-                                                                end
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -24
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 1
-                                                                i64.const 4
-                                                                global.set 0
-                                                                i64.const 0
-                                                                global.set 7
-                                                                global.get 15
-                                                                i64.const -80
-                                                                i64.add
-                                                                global.set 15
-                                                                call 73
-                                                                global.get 15
-                                                                i64.const 80
-                                                                i64.add
-                                                                global.set 15
-                                                                global.get 43
-                                                                if
-                                                                  return
-                                                                end
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -48
-                                                                i32.add
-                                                                i64.load
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -72
-                                                                i32.add
-                                                                global.get 0
-                                                                i64.store
-                                                                i64.const 40
-                                                                global.set 0
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -72
-                                                                i32.add
-                                                                i64.load
-                                                                i64.const 3
-                                                                i64.and
-                                                                global.set 3
-                                                                global.get 3
-                                                                i64.const 0
-                                                                i64.ne
-                                                                if
-                                                                  i32.const 32
-                                                                  local.set 0
-                                                                  br 29
-                                                                end
-                                                                global.get 0
-                                                                i64.const 2
-                                                                i64.shr_s
-                                                                global.set 4
-                                                                global.get 4
-                                                                local.set 2
-                                                                global.get 15
-                                                                i32.wrap_i64
-                                                                i32.const -72
-                                                                i32.add
-                                                                i64.load
-                                                                local.set 3
-                                                                local.get 2
-                                                                local.get 3
-                                                                call 9
-                                                                global.set 3
-                                                                local.get 2
-                                                                local.get 3
-                                                                i64.mul
-                                                                global.set 4
-                                                                global.get 3
-                                                                i64.const 0
-                                                                i64.ne
-                                                                if
-                                                                  i32.const 32
-                                                                  local.set 0
-                                                                  br 29
-                                                                end
-                                                                global.get 4
-                                                                global.set 0
+                                                                i32.const 27
+                                                                local.set 0
+                                                                br 28
                                                               end
                                                               global.get 15
                                                               i32.wrap_i64
-                                                              i32.const -72
+                                                              i32.const -32
+                                                              i32.add
+                                                              i64.load
+                                                              global.set 1
+                                                              i64.const 4
+                                                              global.set 0
+                                                              i64.const 0
+                                                              global.set 7
+                                                              global.get 15
+                                                              i64.const -48
+                                                              i64.add
+                                                              global.set 15
+                                                              call 74
+                                                              global.get 15
+                                                              i64.const 48
+                                                              i64.add
+                                                              global.set 15
+                                                              global.get 43
+                                                              if
+                                                                return
+                                                              end
+                                                              global.get 15
+                                                              i32.wrap_i64
+                                                              i32.const -40
                                                               i32.add
                                                               global.get 0
                                                               i64.store
+                                                              global.get 0
+                                                              i64.const 47
+                                                              i64.eq
+                                                              if
+                                                                i32.const 12
+                                                                local.set 0
+                                                                br 28
+                                                              end
+                                                              i64.const 0
+                                                              global.set 0
                                                               global.get 15
                                                               i32.wrap_i64
-                                                              i32.const -56
+                                                              i32.const -48
                                                               i32.add
-                                                              i64.load
-                                                              global.set 0
                                                               global.get 0
-                                                              i64.const 3
-                                                              i64.and
-                                                              global.set 3
-                                                              global.get 3
-                                                              i64.const 0
-                                                              i64.ne
-                                                              if
-                                                                i32.const 33
-                                                                local.set 0
-                                                                br 28
-                                                              end
-                                                              global.get 0
-                                                              global.set 4
-                                                              global.get 4
-                                                              local.set 2
-                                                              i64.const 192
-                                                              local.set 3
-                                                              local.get 2
-                                                              local.get 3
-                                                              call 8
-                                                              global.set 3
-                                                              local.get 2
-                                                              local.get 3
-                                                              i64.sub
-                                                              global.set 4
-                                                              global.get 3
-                                                              i64.const 0
-                                                              i64.ne
-                                                              if
-                                                                i32.const 33
-                                                                local.set 0
-                                                                br 28
-                                                              end
-                                                              global.get 4
-                                                              global.set 0
+                                                              i64.store
+                                                              i32.const 6
+                                                              local.set 0
+                                                              br 27
                                                             end
                                                             global.get 15
                                                             i32.wrap_i64
-                                                            i32.const -80
+                                                            i32.const -24
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 1
+                                                            i64.const 4
+                                                            global.set 0
+                                                            i64.const 0
+                                                            global.set 7
+                                                            global.get 15
+                                                            i64.const -64
+                                                            i64.add
+                                                            global.set 15
+                                                            call 75
+                                                            global.get 15
+                                                            i64.const 64
+                                                            i64.add
+                                                            global.set 15
+                                                            global.get 43
+                                                            if
+                                                              return
+                                                            end
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -56
                                                             i32.add
                                                             global.get 0
                                                             i64.store
+                                                            global.get 0
+                                                            global.set 1
+                                                            i64.const 4
+                                                            global.set 0
+                                                            i64.const 0
+                                                            global.set 7
+                                                            global.get 15
+                                                            i64.const -80
+                                                            i64.add
+                                                            global.set 15
+                                                            call 74
+                                                            global.get 15
+                                                            i64.const 80
+                                                            i64.add
+                                                            global.set 15
+                                                            global.get 43
+                                                            if
+                                                              return
+                                                            end
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -64
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            global.get 0
+                                                            i64.const 47
+                                                            i64.eq
+                                                            if
+                                                              i32.const 10
+                                                              local.set 0
+                                                              br 27
+                                                            end
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -24
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 1
+                                                            i64.const 4
+                                                            global.set 0
+                                                            i64.const 0
+                                                            global.set 7
+                                                            global.get 15
+                                                            i64.const -80
+                                                            i64.add
+                                                            global.set 15
+                                                            call 73
+                                                            global.get 15
+                                                            i64.const 80
+                                                            i64.add
+                                                            global.set 15
+                                                            global.get 43
+                                                            if
+                                                              return
+                                                            end
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -48
+                                                            i32.add
+                                                            i64.load
+                                                            global.set 0
+                                                            global.get 15
+                                                            i32.wrap_i64
+                                                            i32.const -72
+                                                            i32.add
+                                                            global.get 0
+                                                            i64.store
+                                                            i64.const 40
+                                                            global.set 0
                                                             global.get 15
                                                             i32.wrap_i64
                                                             i32.const -72
                                                             i32.add
                                                             i64.load
-                                                            global.set 0
-                                                            global.get 15
-                                                            i32.wrap_i64
-                                                            i32.const -88
-                                                            i32.add
-                                                            global.get 0
-                                                            i64.store
-                                                            global.get 15
-                                                            i32.wrap_i64
-                                                            i32.const -80
-                                                            i32.add
-                                                            i64.load
-                                                            global.set 0
-                                                            global.get 0
-                                                            global.set 3
-                                                            global.get 3
-                                                            global.get 15
-                                                            i32.wrap_i64
-                                                            i32.const -88
-                                                            i32.add
-                                                            i64.load
-                                                            i64.or
-                                                            global.set 3
-                                                            global.get 3
                                                             i64.const 3
                                                             i64.and
                                                             global.set 3
@@ -25758,33 +25522,35 @@
                                                             i64.const 0
                                                             i64.ne
                                                             if
-                                                              i32.const 34
+                                                              i32.const 30
                                                               local.set 0
                                                               br 27
                                                             end
                                                             global.get 0
+                                                            i64.const 2
+                                                            i64.shr_s
                                                             global.set 4
                                                             global.get 4
                                                             local.set 2
                                                             global.get 15
                                                             i32.wrap_i64
-                                                            i32.const -88
+                                                            i32.const -72
                                                             i32.add
                                                             i64.load
                                                             local.set 3
                                                             local.get 2
                                                             local.get 3
-                                                            call 7
+                                                            call 9
                                                             global.set 3
                                                             local.get 2
                                                             local.get 3
-                                                            i64.add
+                                                            i64.mul
                                                             global.set 4
                                                             global.get 3
                                                             i64.const 0
                                                             i64.ne
                                                             if
-                                                              i32.const 34
+                                                              i32.const 30
                                                               local.set 0
                                                               br 27
                                                             end
@@ -25799,90 +25565,152 @@
                                                           i64.store
                                                           global.get 15
                                                           i32.wrap_i64
-                                                          i32.const -48
+                                                          i32.const -56
                                                           i32.add
+                                                          i64.load
+                                                          global.set 0
                                                           global.get 0
-                                                          i64.store
-                                                          i32.const 6
-                                                          local.set 0
-                                                          br 25
-                                                          i32.const 11
-                                                          local.set 0
-                                                          br 25
+                                                          i64.const 3
+                                                          i64.and
+                                                          global.set 3
+                                                          global.get 3
+                                                          i64.const 0
+                                                          i64.ne
+                                                          if
+                                                            i32.const 31
+                                                            local.set 0
+                                                            br 26
+                                                          end
+                                                          global.get 0
+                                                          global.set 4
+                                                          global.get 4
+                                                          local.set 2
+                                                          i64.const 192
+                                                          local.set 3
+                                                          local.get 2
+                                                          local.get 3
+                                                          call 8
+                                                          global.set 3
+                                                          local.get 2
+                                                          local.get 3
+                                                          i64.sub
+                                                          global.set 4
+                                                          global.get 3
+                                                          i64.const 0
+                                                          i64.ne
+                                                          if
+                                                            i32.const 31
+                                                            local.set 0
+                                                            br 26
+                                                          end
+                                                          global.get 4
+                                                          global.set 0
                                                         end
                                                         global.get 15
                                                         i32.wrap_i64
-                                                        i32.const -48
+                                                        i32.const -80
+                                                        i32.add
+                                                        global.get 0
+                                                        i64.store
+                                                        global.get 15
+                                                        i32.wrap_i64
+                                                        i32.const -72
                                                         i32.add
                                                         i64.load
                                                         global.set 0
+                                                        global.get 15
+                                                        i32.wrap_i64
+                                                        i32.const -88
+                                                        i32.add
+                                                        global.get 0
+                                                        i64.store
+                                                        global.get 15
+                                                        i32.wrap_i64
+                                                        i32.const -80
+                                                        i32.add
+                                                        i64.load
+                                                        global.set 0
+                                                        global.get 0
+                                                        global.set 3
+                                                        global.get 3
+                                                        global.get 15
+                                                        i32.wrap_i64
+                                                        i32.const -88
+                                                        i32.add
+                                                        i64.load
+                                                        i64.or
+                                                        global.set 3
+                                                        global.get 3
+                                                        i64.const 3
+                                                        i64.and
+                                                        global.set 3
+                                                        global.get 3
+                                                        i64.const 0
+                                                        i64.ne
+                                                        if
+                                                          i32.const 32
+                                                          local.set 0
+                                                          br 25
+                                                        end
+                                                        global.get 0
+                                                        global.set 4
+                                                        global.get 4
+                                                        local.set 2
+                                                        global.get 15
+                                                        i32.wrap_i64
+                                                        i32.const -88
+                                                        i32.add
+                                                        i64.load
+                                                        local.set 3
+                                                        local.get 2
+                                                        local.get 3
+                                                        call 7
+                                                        global.set 3
+                                                        local.get 2
+                                                        local.get 3
+                                                        i64.add
+                                                        global.set 4
+                                                        global.get 3
+                                                        i64.const 0
+                                                        i64.ne
+                                                        if
+                                                          i32.const 32
+                                                          local.set 0
+                                                          br 25
+                                                        end
+                                                        global.get 4
+                                                        global.set 0
                                                       end
+                                                      global.get 15
+                                                      i32.wrap_i64
+                                                      i32.const -72
+                                                      i32.add
+                                                      global.get 0
+                                                      i64.store
+                                                      global.get 15
+                                                      i32.wrap_i64
+                                                      i32.const -48
+                                                      i32.add
+                                                      global.get 0
+                                                      i64.store
+                                                      i32.const 6
+                                                      local.set 0
+                                                      br 23
                                                     end
-                                                    i32.const 28
-                                                    local.set 0
-                                                    br 22
+                                                    global.get 15
+                                                    i32.wrap_i64
+                                                    i32.const -48
+                                                    i32.add
+                                                    i64.load
+                                                    global.set 0
                                                   end
-                                                  global.get 15
-                                                  i32.wrap_i64
-                                                  i32.const -32
-                                                  i32.add
-                                                  i64.load
-                                                  global.set 1
-                                                  i64.const 4
-                                                  global.set 0
-                                                  i64.const 0
-                                                  global.set 7
-                                                  global.get 15
-                                                  i64.const -64
-                                                  i64.add
-                                                  global.set 15
-                                                  call 97
-                                                  global.get 15
-                                                  i64.const 64
-                                                  i64.add
-                                                  global.set 15
-                                                  global.get 43
-                                                  if
-                                                    return
-                                                  end
-                                                  global.get 15
-                                                  i32.wrap_i64
-                                                  i32.const -48
-                                                  i32.add
-                                                  global.get 0
-                                                  i64.store
-                                                  global.get 0
-                                                  i64.const 47
-                                                  i64.eq
-                                                  if
-                                                    i32.const 26
-                                                    local.set 0
-                                                    br 22
-                                                  end
-                                                  global.get 15
-                                                  i32.wrap_i64
-                                                  i32.const -24
-                                                  i32.add
-                                                  i64.load
-                                                  i32.wrap_i64
-                                                  i64.load offset=19
-                                                  global.set 0
-                                                  global.get 15
-                                                  i32.wrap_i64
-                                                  i32.const -56
-                                                  i32.add
-                                                  global.get 0
-                                                  i64.store
-                                                  i32.const 14
-                                                  local.set 0
-                                                  br 21
-                                                  i32.const 17
+                                                  i32.const 26
                                                   local.set 0
                                                   br 21
                                                 end
                                                 global.get 15
                                                 i32.wrap_i64
-                                                i32.const -24
+                                                i32.const -32
                                                 i32.add
                                                 i64.load
                                                 global.set 1
@@ -25891,31 +25719,12 @@
                                                 i64.const 0
                                                 global.set 7
                                                 global.get 15
-                                                i64.const -80
+                                                i64.const -64
                                                 i64.add
                                                 global.set 15
-                                                call 75
+                                                call 97
                                                 global.get 15
-                                                i64.const 80
-                                                i64.add
-                                                global.set 15
-                                                global.get 43
-                                                if
-                                                  return
-                                                end
-                                                global.get 0
-                                                global.set 1
-                                                i64.const 4
-                                                global.set 0
-                                                i64.const 0
-                                                global.set 7
-                                                global.get 15
-                                                i64.const -80
-                                                i64.add
-                                                global.set 15
-                                                call 96
-                                                global.get 15
-                                                i64.const 80
+                                                i64.const 64
                                                 i64.add
                                                 global.set 15
                                                 global.get 43
@@ -25924,7 +25733,7 @@
                                                 end
                                                 global.get 15
                                                 i32.wrap_i64
-                                                i32.const -64
+                                                i32.const -48
                                                 i32.add
                                                 global.get 0
                                                 i64.store
@@ -25932,7 +25741,7 @@
                                                 i64.const 47
                                                 i64.eq
                                                 if
-                                                  i32.const 15
+                                                  i32.const 24
                                                   local.set 0
                                                   br 21
                                                 end
@@ -25941,34 +25750,101 @@
                                                 i32.const -24
                                                 i32.add
                                                 i64.load
-                                                global.set 1
-                                                i64.const 4
+                                                i32.wrap_i64
+                                                i64.load offset=19
                                                 global.set 0
-                                                i64.const 0
-                                                global.set 7
                                                 global.get 15
-                                                i64.const -80
-                                                i64.add
-                                                global.set 15
-                                                call 73
-                                                global.get 15
-                                                i64.const 80
-                                                i64.add
-                                                global.set 15
-                                                global.get 43
-                                                if
-                                                  return
-                                                end
+                                                i32.wrap_i64
+                                                i32.const -56
+                                                i32.add
+                                                global.get 0
+                                                i64.store
+                                              end
+                                              global.get 15
+                                              i32.wrap_i64
+                                              i32.const -24
+                                              i32.add
+                                              i64.load
+                                              global.set 1
+                                              i64.const 4
+                                              global.set 0
+                                              i64.const 0
+                                              global.set 7
+                                              global.get 15
+                                              i64.const -80
+                                              i64.add
+                                              global.set 15
+                                              call 75
+                                              global.get 15
+                                              i64.const 80
+                                              i64.add
+                                              global.set 15
+                                              global.get 43
+                                              if
+                                                return
+                                              end
+                                              global.get 0
+                                              global.set 1
+                                              i64.const 4
+                                              global.set 0
+                                              i64.const 0
+                                              global.set 7
+                                              global.get 15
+                                              i64.const -80
+                                              i64.add
+                                              global.set 15
+                                              call 96
+                                              global.get 15
+                                              i64.const 80
+                                              i64.add
+                                              global.set 15
+                                              global.get 43
+                                              if
+                                                return
+                                              end
+                                              global.get 15
+                                              i32.wrap_i64
+                                              i32.const -64
+                                              i32.add
+                                              global.get 0
+                                              i64.store
+                                              global.get 0
+                                              i64.const 47
+                                              i64.eq
+                                              if
                                                 i32.const 14
                                                 local.set 0
                                                 br 20
-                                                i32.const 16
-                                                local.set 0
-                                                br 20
                                               end
-                                              i64.const 47
+                                              global.get 15
+                                              i32.wrap_i64
+                                              i32.const -24
+                                              i32.add
+                                              i64.load
+                                              global.set 1
+                                              i64.const 4
                                               global.set 0
+                                              i64.const 0
+                                              global.set 7
+                                              global.get 15
+                                              i64.const -80
+                                              i64.add
+                                              global.set 15
+                                              call 73
+                                              global.get 15
+                                              i64.const 80
+                                              i64.add
+                                              global.set 15
+                                              global.get 43
+                                              if
+                                                return
+                                              end
+                                              i32.const 13
+                                              local.set 0
+                                              br 19
                                             end
+                                            i64.const 47
+                                            global.set 0
                                           end
                                           global.get 15
                                           i32.wrap_i64
@@ -26052,7 +25928,7 @@
                                           i64.const 47
                                           i64.eq
                                           if
-                                            i32.const 18
+                                            i32.const 16
                                             local.set 0
                                             br 18
                                           end
@@ -26064,7 +25940,7 @@
                                           i32.wrap_i64
                                           i64.load offset=27
                                           global.set 0
-                                          i32.const 25
+                                          i32.const 23
                                           local.set 0
                                           br 17
                                         end
@@ -26099,7 +25975,7 @@
                                         i64.const 47
                                         i64.eq
                                         if
-                                          i32.const 19
+                                          i32.const 17
                                           local.set 0
                                           br 17
                                         end
@@ -26111,7 +25987,7 @@
                                         i32.wrap_i64
                                         i64.load offset=35
                                         global.set 0
-                                        i32.const 24
+                                        i32.const 22
                                         local.set 0
                                         br 16
                                       end
@@ -26146,7 +26022,7 @@
                                       i64.const 47
                                       i64.eq
                                       if
-                                        i32.const 20
+                                        i32.const 18
                                         local.set 0
                                         br 16
                                       end
@@ -26158,7 +26034,7 @@
                                       i32.wrap_i64
                                       i64.load offset=43
                                       global.set 0
-                                      i32.const 23
+                                      i32.const 21
                                       local.set 0
                                       br 15
                                     end
@@ -26193,7 +26069,7 @@
                                     i64.const 47
                                     i64.eq
                                     if
-                                      i32.const 21
+                                      i32.const 19
                                       local.set 0
                                       br 15
                                     end
@@ -26205,7 +26081,7 @@
                                     i32.wrap_i64
                                     i64.load offset=51
                                     global.set 0
-                                    i32.const 22
+                                    i32.const 20
                                     local.set 0
                                     br 14
                                   end
@@ -26229,7 +26105,7 @@
                               end
                             end
                           end
-                          i32.const 27
+                          i32.const 25
                           local.set 0
                           br 9
                         end
@@ -26422,320 +26298,270 @@
                                               block
                                                 block
                                                   block
-                                                    block
-                                                      local.get 0
-                                                      br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 24
-                                                    end
-                                                    global.get 15
-                                                    i32.wrap_i64
-                                                    i32.const -24
-                                                    i32.add
-                                                    global.get 1
-                                                    i64.store
-                                                    global.get 15
-                                                    i32.wrap_i64
-                                                    i32.const -32
-                                                    i32.add
-                                                    global.get 2
-                                                    i64.store
-                                                    global.get 15
-                                                    i32.wrap_i64
-                                                    i32.const -24
-                                                    i32.add
-                                                    i64.load
-                                                    global.set 0
-                                                    global.get 0
-                                                    i64.const 3
-                                                    i64.sub
-                                                    global.set 3
-                                                    global.get 3
-                                                    i64.const 8
-                                                    i64.sub
-                                                    global.set 7
-                                                    global.get 7
-                                                    i32.wrap_i64
-                                                    i64.load
-                                                    global.set 7
-                                                    global.get 7
-                                                    i64.const 1023
-                                                    i64.and
-                                                    global.set 4
-                                                    global.get 4
-                                                    i64.const 12
-                                                    i64.ne
-                                                    if
-                                                      i32.const 1
-                                                      local.set 0
-                                                      br 23
-                                                    end
-                                                    global.get 7
-                                                    i64.const 10
-                                                    i64.shr_u
-                                                    global.set 4
-                                                    global.get 4
-                                                    i64.const 255
-                                                    i64.and
-                                                    global.set 4
-                                                    global.get 4
-                                                    i64.const 1
-                                                    i64.lt_s
-                                                    if
-                                                      i32.const 1
-                                                      local.set 0
-                                                      br 23
-                                                    end
-                                                    global.get 4
-                                                    i64.const 8
-                                                    i64.gt_s
-                                                    if
-                                                      i32.const 1
-                                                      local.set 0
-                                                      br 23
-                                                    end
-                                                    global.get 7
-                                                    i64.const 18
-                                                    i64.shr_u
-                                                    global.set 7
-                                                    global.get 7
-                                                    i64.const 7
-                                                    i64.and
-                                                    global.set 0
-                                                    global.get 0
-                                                    i64.const 0
-                                                    i64.ne
-                                                    if
-                                                      i32.const 1
-                                                      local.set 0
-                                                      br 23
-                                                    end
-                                                    global.get 7
-                                                    i64.const 8
-                                                    i64.lt_s
-                                                    if
-                                                      i32.const 1
-                                                      local.set 0
-                                                      br 23
-                                                    end
-                                                    global.get 7
-                                                    global.get 4
-                                                    i64.sub
-                                                    global.set 7
-                                                    global.get 7
-                                                    global.set 0
-                                                    i32.const 3
+                                                    local.get 0
+                                                    br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 23
+                                                  end
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -24
+                                                  i32.add
+                                                  global.get 1
+                                                  i64.store
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -32
+                                                  i32.add
+                                                  global.get 2
+                                                  i64.store
+                                                  global.get 15
+                                                  i32.wrap_i64
+                                                  i32.const -24
+                                                  i32.add
+                                                  i64.load
+                                                  global.set 0
+                                                  global.get 0
+                                                  i64.const 3
+                                                  i64.sub
+                                                  global.set 3
+                                                  global.get 3
+                                                  i64.const 8
+                                                  i64.sub
+                                                  global.set 7
+                                                  global.get 7
+                                                  i32.wrap_i64
+                                                  i64.load
+                                                  global.set 7
+                                                  global.get 7
+                                                  i64.const 1023
+                                                  i64.and
+                                                  global.set 4
+                                                  global.get 4
+                                                  i64.const 12
+                                                  i64.ne
+                                                  if
+                                                    i32.const 1
                                                     local.set 0
                                                     br 22
                                                   end
-                                                  i64.const 0
+                                                  global.get 7
+                                                  i64.const 10
+                                                  i64.shr_u
+                                                  global.set 4
+                                                  global.get 4
+                                                  i64.const 255
+                                                  i64.and
+                                                  global.set 4
+                                                  global.get 4
+                                                  i64.const 1
+                                                  i64.lt_s
+                                                  if
+                                                    i32.const 1
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 4
+                                                  i64.const 8
+                                                  i64.gt_s
+                                                  if
+                                                    i32.const 1
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 7
+                                                  i64.const 18
+                                                  i64.shr_u
+                                                  global.set 7
+                                                  global.get 7
+                                                  i64.const 7
+                                                  i64.and
                                                   global.set 0
-                                                end
-                                                global.get 3
-                                                i32.wrap_i64
-                                                global.get 0
-                                                i32.wrap_i64
-                                                i32.add
-                                                i64.load8_u
-                                                global.set 4
-                                                global.get 4
-                                                i64.const 0
-                                                i64.eq
-                                                if
+                                                  global.get 0
+                                                  i64.const 0
+                                                  i64.ne
+                                                  if
+                                                    i32.const 1
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 7
+                                                  i64.const 8
+                                                  i64.lt_s
+                                                  if
+                                                    i32.const 1
+                                                    local.set 0
+                                                    br 22
+                                                  end
+                                                  global.get 7
+                                                  global.get 4
+                                                  i64.sub
+                                                  global.set 7
+                                                  global.get 7
+                                                  global.set 0
                                                   i32.const 3
                                                   local.set 0
                                                   br 21
                                                 end
-                                                global.get 0
-                                                i64.const 1
-                                                i64.add
+                                                i64.const 0
                                                 global.set 0
-                                                i32.const 2
-                                                local.set 0
-                                                br 20
                                               end
-                                              global.get 0
-                                              i64.const 2
-                                              i64.shl
-                                              global.set 0
-                                              global.get 15
-                                              i32.wrap_i64
-                                              i32.const -40
-                                              i32.add
-                                              global.get 0
-                                              i64.store
-                                              global.get 15
-                                              i32.wrap_i64
-                                              i32.const -32
-                                              i32.add
-                                              i64.load
-                                              global.set 0
-                                              global.get 0
-                                              i64.const 3
-                                              i64.sub
-                                              global.set 3
                                               global.get 3
-                                              i64.const 8
-                                              i64.sub
-                                              global.set 7
-                                              global.get 7
                                               i32.wrap_i64
-                                              i64.load
-                                              global.set 7
-                                              global.get 7
-                                              i64.const 1023
-                                              i64.and
-                                              global.set 4
-                                              global.get 4
-                                              i64.const 12
-                                              i64.ne
-                                              if
-                                                i32.const 4
-                                                local.set 0
-                                                br 20
-                                              end
-                                              global.get 7
-                                              i64.const 10
-                                              i64.shr_u
-                                              global.set 4
-                                              global.get 4
-                                              i64.const 255
-                                              i64.and
-                                              global.set 4
-                                              global.get 4
-                                              i64.const 1
-                                              i64.lt_s
-                                              if
-                                                i32.const 4
-                                                local.set 0
-                                                br 20
-                                              end
-                                              global.get 4
-                                              i64.const 8
-                                              i64.gt_s
-                                              if
-                                                i32.const 4
-                                                local.set 0
-                                                br 20
-                                              end
-                                              global.get 7
-                                              i64.const 18
-                                              i64.shr_u
-                                              global.set 7
-                                              global.get 7
-                                              i64.const 7
-                                              i64.and
-                                              global.set 0
                                               global.get 0
-                                              i64.const 0
-                                              i64.ne
-                                              if
-                                                i32.const 4
-                                                local.set 0
-                                                br 20
-                                              end
-                                              global.get 7
-                                              i64.const 8
-                                              i64.lt_s
-                                              if
-                                                i32.const 4
-                                                local.set 0
-                                                br 20
-                                              end
-                                              global.get 7
+                                              i32.wrap_i64
+                                              i32.add
+                                              i64.load8_u
+                                              global.set 4
                                               global.get 4
-                                              i64.sub
-                                              global.set 7
-                                              global.get 7
+                                              i64.const 0
+                                              i64.eq
+                                              if
+                                                i32.const 3
+                                                local.set 0
+                                                br 20
+                                              end
+                                              global.get 0
+                                              i64.const 1
+                                              i64.add
                                               global.set 0
-                                              i32.const 6
+                                              i32.const 2
                                               local.set 0
                                               br 19
                                             end
-                                            i64.const 0
+                                            global.get 0
+                                            i64.const 2
+                                            i64.shl
                                             global.set 0
-                                          end
-                                          global.get 3
-                                          i32.wrap_i64
-                                          global.get 0
-                                          i32.wrap_i64
-                                          i32.add
-                                          i64.load8_u
-                                          global.set 4
-                                          global.get 4
-                                          i64.const 0
-                                          i64.eq
-                                          if
+                                            global.get 15
+                                            i32.wrap_i64
+                                            i32.const -40
+                                            i32.add
+                                            global.get 0
+                                            i64.store
+                                            global.get 15
+                                            i32.wrap_i64
+                                            i32.const -32
+                                            i32.add
+                                            i64.load
+                                            global.set 0
+                                            global.get 0
+                                            i64.const 3
+                                            i64.sub
+                                            global.set 3
+                                            global.get 3
+                                            i64.const 8
+                                            i64.sub
+                                            global.set 7
+                                            global.get 7
+                                            i32.wrap_i64
+                                            i64.load
+                                            global.set 7
+                                            global.get 7
+                                            i64.const 1023
+                                            i64.and
+                                            global.set 4
+                                            global.get 4
+                                            i64.const 12
+                                            i64.ne
+                                            if
+                                              i32.const 4
+                                              local.set 0
+                                              br 19
+                                            end
+                                            global.get 7
+                                            i64.const 10
+                                            i64.shr_u
+                                            global.set 4
+                                            global.get 4
+                                            i64.const 255
+                                            i64.and
+                                            global.set 4
+                                            global.get 4
+                                            i64.const 1
+                                            i64.lt_s
+                                            if
+                                              i32.const 4
+                                              local.set 0
+                                              br 19
+                                            end
+                                            global.get 4
+                                            i64.const 8
+                                            i64.gt_s
+                                            if
+                                              i32.const 4
+                                              local.set 0
+                                              br 19
+                                            end
+                                            global.get 7
+                                            i64.const 18
+                                            i64.shr_u
+                                            global.set 7
+                                            global.get 7
+                                            i64.const 7
+                                            i64.and
+                                            global.set 0
+                                            global.get 0
+                                            i64.const 0
+                                            i64.ne
+                                            if
+                                              i32.const 4
+                                              local.set 0
+                                              br 19
+                                            end
+                                            global.get 7
+                                            i64.const 8
+                                            i64.lt_s
+                                            if
+                                              i32.const 4
+                                              local.set 0
+                                              br 19
+                                            end
+                                            global.get 7
+                                            global.get 4
+                                            i64.sub
+                                            global.set 7
+                                            global.get 7
+                                            global.set 0
                                             i32.const 6
                                             local.set 0
                                             br 18
                                           end
-                                          global.get 0
-                                          i64.const 1
-                                          i64.add
+                                          i64.const 0
                                           global.set 0
-                                          i32.const 5
-                                          local.set 0
-                                          br 17
                                         end
-                                        global.get 0
-                                        i64.const 2
-                                        i64.shl
-                                        global.set 0
-                                        global.get 0
-                                        global.set 5
-                                        global.get 15
-                                        i32.wrap_i64
-                                        i32.const -40
-                                        i32.add
-                                        i64.load
-                                        global.set 0
-                                        global.get 15
-                                        i32.wrap_i64
-                                        i32.const -56
-                                        i32.add
-                                        global.get 0
-                                        i64.store
-                                        global.get 5
-                                        global.set 0
-                                        global.get 0
-                                        global.set 3
                                         global.get 3
-                                        global.get 15
                                         i32.wrap_i64
-                                        i32.const -56
+                                        global.get 0
+                                        i32.wrap_i64
                                         i32.add
-                                        i64.load
-                                        i64.or
-                                        global.set 3
-                                        global.get 3
-                                        i64.const 3
-                                        i64.and
-                                        global.set 3
-                                        global.get 3
+                                        i64.load8_u
+                                        global.set 4
+                                        global.get 4
                                         i64.const 0
-                                        i64.ne
+                                        i64.eq
                                         if
-                                          i32.const 19
+                                          i32.const 6
                                           local.set 0
                                           br 17
                                         end
-                                        i64.const 111
-                                        i64.const 47
-                                        global.get 15
-                                        i32.wrap_i64
-                                        i32.const -56
-                                        i32.add
-                                        i64.load
                                         global.get 0
-                                        i64.eq
-                                        select
+                                        i64.const 1
+                                        i64.add
                                         global.set 0
+                                        i32.const 5
+                                        local.set 0
+                                        br 16
                                       end
-                                      i64.const 111
-                                      i64.const 47
                                       global.get 0
-                                      i64.const 47
-                                      i64.eq
-                                      select
+                                      i64.const 2
+                                      i64.shl
+                                      global.set 0
+                                      global.get 0
+                                      global.set 5
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -40
+                                      i32.add
+                                      i64.load
                                       global.set 0
                                       global.get 15
                                       i32.wrap_i64
@@ -26743,292 +26569,337 @@
                                       i32.add
                                       global.get 0
                                       i64.store
+                                      global.get 5
+                                      global.set 0
                                       global.get 0
-                                      i64.const 47
-                                      i64.eq
+                                      global.set 3
+                                      global.get 3
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -56
+                                      i32.add
+                                      i64.load
+                                      i64.or
+                                      global.set 3
+                                      global.get 3
+                                      i64.const 3
+                                      i64.and
+                                      global.set 3
+                                      global.get 3
+                                      i64.const 0
+                                      i64.ne
                                       if
-                                        i32.const 8
+                                        i32.const 18
                                         local.set 0
                                         br 16
                                       end
+                                      i64.const 111
                                       i64.const 47
+                                      global.get 15
+                                      i32.wrap_i64
+                                      i32.const -56
+                                      i32.add
+                                      i64.load
+                                      global.get 0
+                                      i64.eq
+                                      select
                                       global.set 0
-                                      i32.const 18
-                                      local.set 0
-                                      br 15
                                     end
-                                    i64.const 0
+                                    i64.const 111
+                                    i64.const 47
+                                    global.get 0
+                                    i64.const 47
+                                    i64.eq
+                                    select
                                     global.set 0
                                     global.get 15
                                     i32.wrap_i64
-                                    i32.const -64
+                                    i32.const -56
                                     i32.add
                                     global.get 0
                                     i64.store
-                                    i32.const 9
-                                    local.set 0
-                                    br 14
+                                    global.get 0
+                                    i64.const 47
+                                    i64.eq
+                                    if
+                                      i32.const 8
+                                      local.set 0
+                                      br 15
+                                    end
+                                    i64.const 47
+                                    global.set 0
                                     i32.const 17
                                     local.set 0
                                     br 14
                                   end
+                                  i64.const 0
+                                  global.set 0
                                   global.get 15
                                   i32.wrap_i64
                                   i32.const -64
                                   i32.add
-                                  i64.load
-                                  global.set 0
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -72
-                                  i32.add
                                   global.get 0
                                   i64.store
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -40
-                                  i32.add
-                                  i64.load
-                                  global.set 0
-                                  global.get 0
-                                  global.set 3
-                                  global.get 3
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -72
-                                  i32.add
-                                  i64.load
-                                  i64.or
-                                  global.set 3
-                                  global.get 3
-                                  i64.const 3
-                                  i64.and
-                                  global.set 3
-                                  global.get 3
-                                  i64.const 0
-                                  i64.ne
-                                  if
-                                    i32.const 20
-                                    local.set 0
-                                    br 14
-                                  end
-                                  global.get 15
-                                  i32.wrap_i64
-                                  i32.const -72
-                                  i32.add
-                                  i64.load
-                                  global.get 0
-                                  i64.lt_s
-                                  if
-                                    i32.const 11
-                                    local.set 0
-                                    br 14
-                                  end
+                                  i32.const 9
+                                  local.set 0
+                                  br 13
                                 end
-                                i64.const 111
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -64
+                                i32.add
+                                i64.load
                                 global.set 0
-                                i32.const 16
-                                local.set 0
-                                br 12
-                              end
-                              global.get 15
-                              i32.wrap_i64
-                              i32.const -64
-                              i32.add
-                              i64.load
-                              i64.const 2
-                              i64.shr_s
-                              global.set 0
-                              global.get 15
-                              i32.wrap_i64
-                              i32.const -24
-                              i32.add
-                              i64.load
-                              global.set 3
-                              global.get 3
-                              i32.wrap_i64
-                              global.get 0
-                              i32.wrap_i64
-                              i32.add
-                              i32.const -3
-                              i32.add
-                              i64.load8_u
-                              global.set 0
-                              global.get 0
-                              i64.const 8
-                              i64.shl
-                              global.set 0
-                              global.get 0
-                              i64.const 14
-                              i64.or
-                              global.set 0
-                              global.get 0
-                              i64.const 6
-                              i64.shr_s
-                              global.set 0
-                              global.get 0
-                              global.set 5
-                              global.get 15
-                              i32.wrap_i64
-                              i32.const -64
-                              i32.add
-                              i64.load
-                              i64.const 2
-                              i64.shr_s
-                              global.set 0
-                              global.get 15
-                              i32.wrap_i64
-                              i32.const -32
-                              i32.add
-                              i64.load
-                              global.set 3
-                              global.get 3
-                              i32.wrap_i64
-                              global.get 0
-                              i32.wrap_i64
-                              i32.add
-                              i32.const -3
-                              i32.add
-                              i64.load8_u
-                              global.set 0
-                              global.get 0
-                              i64.const 8
-                              i64.shl
-                              global.set 0
-                              global.get 0
-                              i64.const 14
-                              i64.or
-                              global.set 0
-                              global.get 0
-                              i64.const 6
-                              i64.shr_s
-                              global.set 0
-                              global.get 0
-                              global.set 6
-                              global.get 5
-                              global.set 0
-                              global.get 15
-                              i32.wrap_i64
-                              i32.const -88
-                              i32.add
-                              global.get 0
-                              i64.store
-                              global.get 6
-                              global.set 0
-                              global.get 0
-                              global.get 5
-                              i64.or
-                              global.set 3
-                              global.get 3
-                              i64.const 3
-                              i64.and
-                              global.set 3
-                              global.get 3
-                              i64.const 0
-                              i64.ne
-                              if
-                                i32.const 21
-                                local.set 0
-                                br 12
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -72
+                                i32.add
+                                global.get 0
+                                i64.store
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -40
+                                i32.add
+                                i64.load
+                                global.set 0
+                                global.get 0
+                                global.set 3
+                                global.get 3
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -72
+                                i32.add
+                                i64.load
+                                i64.or
+                                global.set 3
+                                global.get 3
+                                i64.const 3
+                                i64.and
+                                global.set 3
+                                global.get 3
+                                i64.const 0
+                                i64.ne
+                                if
+                                  i32.const 19
+                                  local.set 0
+                                  br 13
+                                end
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -72
+                                i32.add
+                                i64.load
+                                global.get 0
+                                i64.lt_s
+                                if
+                                  i32.const 11
+                                  local.set 0
+                                  br 13
+                                end
                               end
                               i64.const 111
-                              i64.const 47
-                              global.get 15
-                              i32.wrap_i64
-                              i32.const -88
-                              i32.add
-                              i64.load
-                              global.get 0
-                              i64.eq
-                              select
                               global.set 0
-                            end
-                            i64.const 111
-                            i64.const 47
-                            global.get 0
-                            i64.const 47
-                            i64.eq
-                            select
-                            global.set 0
-                            global.get 15
-                            i32.wrap_i64
-                            i32.const -72
-                            i32.add
-                            global.get 0
-                            i64.store
-                            global.get 0
-                            i64.const 47
-                            i64.eq
-                            if
-                              i32.const 13
+                              i32.const 16
                               local.set 0
                               br 11
                             end
-                            i64.const 47
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -64
+                            i32.add
+                            i64.load
+                            i64.const 2
+                            i64.shr_s
                             global.set 0
-                            i32.const 15
-                            local.set 0
-                            br 10
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -24
+                            i32.add
+                            i64.load
+                            global.set 3
+                            global.get 3
+                            i32.wrap_i64
+                            global.get 0
+                            i32.wrap_i64
+                            i32.add
+                            i32.const -3
+                            i32.add
+                            i64.load8_u
+                            global.set 0
+                            global.get 0
+                            i64.const 8
+                            i64.shl
+                            global.set 0
+                            global.get 0
+                            i64.const 14
+                            i64.or
+                            global.set 0
+                            global.get 0
+                            i64.const 6
+                            i64.shr_s
+                            global.set 0
+                            global.get 0
+                            global.set 5
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -64
+                            i32.add
+                            i64.load
+                            i64.const 2
+                            i64.shr_s
+                            global.set 0
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -32
+                            i32.add
+                            i64.load
+                            global.set 3
+                            global.get 3
+                            i32.wrap_i64
+                            global.get 0
+                            i32.wrap_i64
+                            i32.add
+                            i32.const -3
+                            i32.add
+                            i64.load8_u
+                            global.set 0
+                            global.get 0
+                            i64.const 8
+                            i64.shl
+                            global.set 0
+                            global.get 0
+                            i64.const 14
+                            i64.or
+                            global.set 0
+                            global.get 0
+                            i64.const 6
+                            i64.shr_s
+                            global.set 0
+                            global.get 0
+                            global.set 6
+                            global.get 5
+                            global.set 0
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -88
+                            i32.add
+                            global.get 0
+                            i64.store
+                            global.get 6
+                            global.set 0
+                            global.get 0
+                            global.get 5
+                            i64.or
+                            global.set 3
+                            global.get 3
+                            i64.const 3
+                            i64.and
+                            global.set 3
+                            global.get 3
+                            i64.const 0
+                            i64.ne
+                            if
+                              i32.const 20
+                              local.set 0
+                              br 11
+                            end
+                            i64.const 111
+                            i64.const 47
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -88
+                            i32.add
+                            i64.load
+                            global.get 0
+                            i64.eq
+                            select
+                            global.set 0
                           end
+                          i64.const 111
+                          i64.const 47
+                          global.get 0
+                          i64.const 47
+                          i64.eq
+                          select
+                          global.set 0
                           global.get 15
                           i32.wrap_i64
-                          i32.const -64
+                          i32.const -72
                           i32.add
-                          i64.load
-                          global.set 0
                           global.get 0
-                          i64.const 3
-                          i64.and
-                          global.set 3
-                          global.get 3
-                          i64.const 0
-                          i64.ne
+                          i64.store
+                          global.get 0
+                          i64.const 47
+                          i64.eq
                           if
-                            i32.const 22
+                            i32.const 13
                             local.set 0
                             br 10
                           end
-                          global.get 0
-                          global.set 4
-                          global.get 4
-                          local.set 2
-                          i64.const 4
-                          local.set 3
-                          local.get 2
-                          local.get 3
-                          call 7
-                          global.set 3
-                          local.get 2
-                          local.get 3
-                          i64.add
-                          global.set 4
-                          global.get 3
-                          i64.const 0
-                          i64.ne
-                          if
-                            i32.const 22
-                            local.set 0
-                            br 10
-                          end
-                          global.get 4
+                          i64.const 47
                           global.set 0
+                          i32.const 15
+                          local.set 0
+                          br 9
                         end
-                        global.get 15
-                        i32.wrap_i64
-                        i32.const -80
-                        i32.add
-                        global.get 0
-                        i64.store
                         global.get 15
                         i32.wrap_i64
                         i32.const -64
                         i32.add
+                        i64.load
+                        global.set 0
                         global.get 0
-                        i64.store
-                        i32.const 9
-                        local.set 0
-                        br 8
+                        i64.const 3
+                        i64.and
+                        global.set 3
+                        global.get 3
+                        i64.const 0
+                        i64.ne
+                        if
+                          i32.const 21
+                          local.set 0
+                          br 9
+                        end
+                        global.get 0
+                        global.set 4
+                        global.get 4
+                        local.set 2
+                        i64.const 4
+                        local.set 3
+                        local.get 2
+                        local.get 3
+                        call 7
+                        global.set 3
+                        local.get 2
+                        local.get 3
+                        i64.add
+                        global.set 4
+                        global.get 3
+                        i64.const 0
+                        i64.ne
+                        if
+                          i32.const 21
+                          local.set 0
+                          br 9
+                        end
+                        global.get 4
+                        global.set 0
                       end
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -80
+                      i32.add
+                      global.get 0
+                      i64.store
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -64
+                      i32.add
+                      global.get 0
+                      i64.store
+                      i32.const 9
+                      local.set 0
+                      br 7
                     end
                   end
                 end
@@ -27159,117 +27030,140 @@
                               block
                                 block
                                   block
-                                    block
-                                      local.get 0
-                                      br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 16
-                                    end
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -24
-                                    i32.add
-                                    global.get 1
-                                    i64.store
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -32
-                                    i32.add
-                                    global.get 2
-                                    i64.store
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -40
-                                    i32.add
-                                    global.get 3
-                                    i64.store
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -40
-                                    i32.add
-                                    i64.load
-                                    global.set 0
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -48
-                                    i32.add
-                                    global.get 0
-                                    i64.store
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -32
-                                    i32.add
-                                    i64.load
-                                    global.set 0
-                                    global.get 0
-                                    global.set 3
-                                    global.get 3
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -48
-                                    i32.add
-                                    i64.load
-                                    i64.or
-                                    global.set 3
-                                    global.get 3
-                                    i64.const 3
-                                    i64.and
-                                    global.set 3
-                                    global.get 3
-                                    i64.const 0
-                                    i64.ne
-                                    if
-                                      i32.const 11
-                                      local.set 0
-                                      br 15
-                                    end
-                                    global.get 15
-                                    i32.wrap_i64
-                                    i32.const -48
-                                    i32.add
-                                    i64.load
-                                    global.set 4
-                                    global.get 4
-                                    local.set 2
-                                    global.get 0
-                                    local.set 3
-                                    local.get 2
-                                    local.get 3
-                                    call 8
-                                    global.set 3
-                                    local.get 2
-                                    local.get 3
-                                    i64.sub
-                                    global.set 4
-                                    global.get 3
-                                    i64.const 0
-                                    i64.ne
-                                    if
-                                      i32.const 11
-                                      local.set 0
-                                      br 15
-                                    end
-                                    global.get 4
-                                    global.set 0
+                                    local.get 0
+                                    br_table 0 1 2 3 4 5 6 7 8 9 10 11 12 13 15
                                   end
+                                  global.get 15
+                                  i32.wrap_i64
+                                  i32.const -24
+                                  i32.add
+                                  global.get 1
+                                  i64.store
+                                  global.get 15
+                                  i32.wrap_i64
+                                  i32.const -32
+                                  i32.add
+                                  global.get 2
+                                  i64.store
+                                  global.get 15
+                                  i32.wrap_i64
+                                  i32.const -40
+                                  i32.add
+                                  global.get 3
+                                  i64.store
+                                  global.get 15
+                                  i32.wrap_i64
+                                  i32.const -40
+                                  i32.add
+                                  i64.load
+                                  global.set 0
                                   global.get 15
                                   i32.wrap_i64
                                   i32.const -48
                                   i32.add
                                   global.get 0
                                   i64.store
-                                  global.get 0
-                                  i64.const 2
-                                  i64.shr_s
+                                  global.get 15
+                                  i32.wrap_i64
+                                  i32.const -32
+                                  i32.add
+                                  i64.load
                                   global.set 0
                                   global.get 0
-                                  global.set 4
-                                  global.get 0
-                                  i64.const 8
-                                  i64.add
-                                  global.set 0
-                                  global.get 0
-                                  i64.const -8
+                                  global.set 3
+                                  global.get 3
+                                  global.get 15
+                                  i32.wrap_i64
+                                  i32.const -48
+                                  i32.add
+                                  i64.load
+                                  i64.or
+                                  global.set 3
+                                  global.get 3
+                                  i64.const 3
                                   i64.and
+                                  global.set 3
+                                  global.get 3
+                                  i64.const 0
+                                  i64.ne
+                                  if
+                                    i32.const 10
+                                    local.set 0
+                                    br 14
+                                  end
+                                  global.get 15
+                                  i32.wrap_i64
+                                  i32.const -48
+                                  i32.add
+                                  i64.load
+                                  global.set 4
+                                  global.get 4
+                                  local.set 2
+                                  global.get 0
+                                  local.set 3
+                                  local.get 2
+                                  local.get 3
+                                  call 8
+                                  global.set 3
+                                  local.get 2
+                                  local.get 3
+                                  i64.sub
+                                  global.set 4
+                                  global.get 3
+                                  i64.const 0
+                                  i64.ne
+                                  if
+                                    i32.const 10
+                                    local.set 0
+                                    br 14
+                                  end
+                                  global.get 4
                                   global.set 0
+                                end
+                                global.get 15
+                                i32.wrap_i64
+                                i32.const -48
+                                i32.add
+                                global.get 0
+                                i64.store
+                                global.get 0
+                                i64.const 2
+                                i64.shr_s
+                                global.set 0
+                                global.get 0
+                                global.set 4
+                                global.get 0
+                                i64.const 8
+                                i64.add
+                                global.set 0
+                                global.get 0
+                                i64.const -8
+                                i64.and
+                                global.set 0
+                                global.get 0
+                                i64.const 16
+                                i64.add
+                                local.set 2
+                                global.get 11
+                                local.get 2
+                                i64.add
+                                global.get 11
+                                i64.lt_u
+                                global.get 11
+                                local.get 2
+                                i64.add
+                                global.get 44
+                                i64.gt_u
+                                i32.or
+                                if
+                                  i32.const 268128
+                                  local.get 2
+                                  i64.store
+                                  i64.const 168
+                                  call 21
+                                  i32.const 268128
+                                  i64.const 0
+                                  i64.store
                                   global.get 0
                                   i64.const 16
                                   i64.add
@@ -27282,362 +27176,206 @@
                                   global.get 11
                                   local.get 2
                                   i64.add
-                                  global.get 44
+                                  global.get 37
+                                  global.get 39
+                                  i64.add
                                   i64.gt_u
                                   i32.or
                                   if
-                                    i32.const 268128
-                                    local.get 2
-                                    i64.store
-                                    i64.const 168
-                                    call 21
-                                    i32.const 268128
-                                    i64.const 0
-                                    i64.store
-                                    global.get 0
-                                    i64.const 16
-                                    i64.add
-                                    local.set 2
-                                    global.get 11
-                                    local.get 2
-                                    i64.add
-                                    global.get 11
-                                    i64.lt_u
-                                    global.get 11
-                                    local.get 2
-                                    i64.add
-                                    global.get 37
-                                    global.get 39
-                                    i64.add
-                                    i64.gt_u
-                                    i32.or
-                                    if
-                                      unreachable
-                                    end
+                                    unreachable
                                   end
-                                  global.get 0
-                                  global.set 3
-                                  global.get 3
-                                  i64.const 16
-                                  i64.shl
-                                  global.set 3
-                                  global.get 3
-                                  i64.const 3
-                                  i64.or
-                                  global.set 3
-                                  global.get 3
-                                  i64.const 2
-                                  i64.shl
-                                  global.set 3
-                                  global.get 0
-                                  global.get 4
-                                  i64.sub
-                                  global.set 7
-                                  global.get 7
-                                  i64.const 10
-                                  i64.shl
-                                  global.set 7
-                                  global.get 3
-                                  global.get 7
-                                  i64.or
-                                  global.set 3
-                                  global.get 11
-                                  i32.wrap_i64
-                                  global.get 3
-                                  i64.store
-                                  global.get 11
-                                  i64.const 8
-                                  i64.add
-                                  global.set 3
-                                  global.get 0
-                                  i64.const 8
-                                  i64.add
-                                  global.set 0
-                                  global.get 11
-                                  global.get 0
-                                  i64.add
-                                  global.set 11
-                                  global.get 3
-                                  i32.wrap_i64
-                                  global.get 4
-                                  i32.wrap_i64
-                                  i32.add
-                                  i64.const 0
-                                  i64.store8
-                                  i64.const 0
-                                  global.set 0
                                 end
+                                global.get 0
+                                global.set 3
+                                global.get 3
+                                i64.const 16
+                                i64.shl
+                                global.set 3
+                                global.get 3
+                                i64.const 3
+                                i64.or
+                                global.set 3
+                                global.get 3
+                                i64.const 2
+                                i64.shl
+                                global.set 3
                                 global.get 0
                                 global.get 4
-                                i64.ge_s
-                                if
-                                  i32.const 3
-                                  local.set 0
-                                  br 13
-                                end
+                                i64.sub
+                                global.set 7
+                                global.get 7
+                                i64.const 10
+                                i64.shl
+                                global.set 7
                                 global.get 3
+                                global.get 7
+                                i64.or
+                                global.set 3
+                                global.get 11
                                 i32.wrap_i64
+                                global.get 3
+                                i64.store
+                                global.get 11
+                                i64.const 8
+                                i64.add
+                                global.set 3
                                 global.get 0
-                                i32.wrap_i64
-                                i32.add
-                                i64.const 32
-                                i64.store8
-                                global.get 0
-                                i64.const 1
+                                i64.const 8
                                 i64.add
                                 global.set 0
-                                i32.const 2
+                                global.get 11
+                                global.get 0
+                                i64.add
+                                global.set 11
+                                global.get 3
+                                i32.wrap_i64
+                                global.get 4
+                                i32.wrap_i64
+                                i32.add
+                                i64.const 0
+                                i64.store8
+                                i64.const 0
+                                global.set 0
+                              end
+                              global.get 0
+                              global.get 4
+                              i64.ge_s
+                              if
+                                i32.const 3
                                 local.set 0
                                 br 12
                               end
                               global.get 3
-                              i64.const 3
+                              i32.wrap_i64
+                              global.get 0
+                              i32.wrap_i64
+                              i32.add
+                              i64.const 32
+                              i64.store8
+                              global.get 0
+                              i64.const 1
                               i64.add
-                              global.set 3
-                              global.get 3
                               global.set 0
-                              global.get 15
-                              i32.wrap_i64
-                              i32.const -56
-                              i32.add
-                              global.get 0
-                              i64.store
-                              i64.const 0
-                              global.set 0
-                              global.get 15
-                              i32.wrap_i64
-                              i32.const -64
-                              i32.add
-                              global.get 0
-                              i64.store
-                              i32.const 4
-                              local.set 0
-                              br 11
-                              i32.const 10
+                              i32.const 2
                               local.set 0
                               br 11
                             end
+                            global.get 3
+                            i64.const 3
+                            i64.add
+                            global.set 3
+                            global.get 3
+                            global.set 0
+                            global.get 15
+                            i32.wrap_i64
+                            i32.const -56
+                            i32.add
+                            global.get 0
+                            i64.store
+                            i64.const 0
+                            global.set 0
                             global.get 15
                             i32.wrap_i64
                             i32.const -64
                             i32.add
-                            i64.load
-                            global.set 0
-                            global.get 15
-                            i32.wrap_i64
-                            i32.const -72
-                            i32.add
                             global.get 0
                             i64.store
-                            global.get 15
-                            i32.wrap_i64
-                            i32.const -48
-                            i32.add
-                            i64.load
-                            global.set 0
-                            global.get 0
-                            global.set 3
-                            global.get 3
-                            global.get 15
-                            i32.wrap_i64
-                            i32.const -72
-                            i32.add
-                            i64.load
-                            i64.or
-                            global.set 3
-                            global.get 3
-                            i64.const 3
-                            i64.and
-                            global.set 3
-                            global.get 3
-                            i64.const 0
-                            i64.ne
-                            if
-                              i32.const 12
-                              local.set 0
-                              br 11
-                            end
-                            global.get 15
-                            i32.wrap_i64
-                            i32.const -72
-                            i32.add
-                            i64.load
-                            global.get 0
-                            i64.lt_s
-                            if
-                              i32.const 6
-                              local.set 0
-                              br 11
-                            end
+                            i32.const 4
+                            local.set 0
+                            br 10
                           end
                           global.get 15
                           i32.wrap_i64
-                          i32.const -56
+                          i32.const -64
                           i32.add
                           i64.load
                           global.set 0
-                          i32.const 9
-                          local.set 0
-                          br 9
+                          global.get 15
+                          i32.wrap_i64
+                          i32.const -72
+                          i32.add
+                          global.get 0
+                          i64.store
+                          global.get 15
+                          i32.wrap_i64
+                          i32.const -48
+                          i32.add
+                          i64.load
+                          global.set 0
+                          global.get 0
+                          global.set 3
+                          global.get 3
+                          global.get 15
+                          i32.wrap_i64
+                          i32.const -72
+                          i32.add
+                          i64.load
+                          i64.or
+                          global.set 3
+                          global.get 3
+                          i64.const 3
+                          i64.and
+                          global.set 3
+                          global.get 3
+                          i64.const 0
+                          i64.ne
+                          if
+                            i32.const 11
+                            local.set 0
+                            br 10
+                          end
+                          global.get 15
+                          i32.wrap_i64
+                          i32.const -72
+                          i32.add
+                          i64.load
+                          global.get 0
+                          i64.lt_s
+                          if
+                            i32.const 6
+                            local.set 0
+                            br 10
+                          end
                         end
                         global.get 15
                         i32.wrap_i64
-                        i32.const -64
+                        i32.const -56
                         i32.add
                         i64.load
                         global.set 0
-                        global.get 15
-                        i32.wrap_i64
-                        i32.const -72
-                        i32.add
-                        global.get 0
-                        i64.store
-                        global.get 15
-                        i32.wrap_i64
-                        i32.const -32
-                        i32.add
-                        i64.load
-                        global.set 0
-                        global.get 0
-                        global.set 3
-                        global.get 3
-                        global.get 15
-                        i32.wrap_i64
-                        i32.const -72
-                        i32.add
-                        i64.load
-                        i64.or
-                        global.set 3
-                        global.get 3
-                        i64.const 3
-                        i64.and
-                        global.set 3
-                        global.get 3
-                        i64.const 0
-                        i64.ne
-                        if
-                          i32.const 13
-                          local.set 0
-                          br 9
-                        end
-                        global.get 0
-                        global.set 4
-                        global.get 4
-                        local.set 2
-                        global.get 15
-                        i32.wrap_i64
-                        i32.const -72
-                        i32.add
-                        i64.load
-                        local.set 3
-                        local.get 2
-                        local.get 3
-                        call 7
-                        global.set 3
-                        local.get 2
-                        local.get 3
-                        i64.add
-                        global.set 4
-                        global.get 3
-                        i64.const 0
-                        i64.ne
-                        if
-                          i32.const 13
-                          local.set 0
-                          br 9
-                        end
-                        global.get 4
-                        global.set 0
+                        i32.const 9
+                        local.set 0
+                        br 8
                       end
-                      global.get 0
-                      i64.const 2
-                      i64.shr_s
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -64
+                      i32.add
+                      i64.load
                       global.set 0
                       global.get 15
                       i32.wrap_i64
-                      i32.const -24
+                      i32.const -72
+                      i32.add
+                      global.get 0
+                      i64.store
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -32
                       i32.add
                       i64.load
+                      global.set 0
+                      global.get 0
                       global.set 3
                       global.get 3
+                      global.get 15
                       i32.wrap_i64
-                      global.get 0
-                      i32.wrap_i64
+                      i32.const -72
                       i32.add
-                      i32.const -3
-                      i32.add
-                      i64.load8_u
-                      global.set 0
-                      global.get 0
-                      i64.const 8
-                      i64.shl
-                      global.set 0
-                      global.get 0
-                      i64.const 14
+                      i64.load
                       i64.or
-                      global.set 0
-                      global.get 0
-                      global.set 5
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -56
-                      i32.add
-                      i64.load
-                      global.set 0
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -80
-                      i32.add
-                      global.get 0
-                      i64.store
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -64
-                      i32.add
-                      i64.load
-                      global.set 0
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -88
-                      i32.add
-                      global.get 0
-                      i64.store
-                      global.get 5
-                      i64.const 8
-                      i64.shr_u
-                      global.set 0
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -80
-                      i32.add
-                      i64.load
-                      i64.const 3
-                      i64.sub
                       global.set 3
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -88
-                      i32.add
-                      i64.load
-                      i64.const 2
-                      i64.shr_s
-                      global.set 4
                       global.get 3
-                      i32.wrap_i64
-                      global.get 4
-                      i32.wrap_i64
-                      i32.add
-                      global.get 0
-                      i64.const 255
-                      i64.and
-                      i64.store8
-                      global.get 15
-                      i32.wrap_i64
-                      i32.const -64
-                      i32.add
-                      i64.load
-                      global.set 0
-                      global.get 0
                       i64.const 3
                       i64.and
                       global.set 3
@@ -27645,7 +27383,7 @@
                       i64.const 0
                       i64.ne
                       if
-                        i32.const 14
+                        i32.const 12
                         local.set 0
                         br 8
                       end
@@ -27653,7 +27391,11 @@
                       global.set 4
                       global.get 4
                       local.set 2
-                      i64.const 4
+                      global.get 15
+                      i32.wrap_i64
+                      i32.const -72
+                      i32.add
+                      i64.load
                       local.set 3
                       local.get 2
                       local.get 3
@@ -27667,16 +27409,51 @@
                       i64.const 0
                       i64.ne
                       if
-                        i32.const 14
+                        i32.const 12
                         local.set 0
                         br 8
                       end
                       global.get 4
                       global.set 0
                     end
+                    global.get 0
+                    i64.const 2
+                    i64.shr_s
+                    global.set 0
                     global.get 15
                     i32.wrap_i64
-                    i32.const -72
+                    i32.const -24
+                    i32.add
+                    i64.load
+                    global.set 3
+                    global.get 3
+                    i32.wrap_i64
+                    global.get 0
+                    i32.wrap_i64
+                    i32.add
+                    i32.const -3
+                    i32.add
+                    i64.load8_u
+                    global.set 0
+                    global.get 0
+                    i64.const 8
+                    i64.shl
+                    global.set 0
+                    global.get 0
+                    i64.const 14
+                    i64.or
+                    global.set 0
+                    global.get 0
+                    global.set 5
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -56
+                    i32.add
+                    i64.load
+                    global.set 0
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -80
                     i32.add
                     global.get 0
                     i64.store
@@ -27684,12 +27461,101 @@
                     i32.wrap_i64
                     i32.const -64
                     i32.add
+                    i64.load
+                    global.set 0
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -88
+                    i32.add
                     global.get 0
                     i64.store
-                    i32.const 4
-                    local.set 0
-                    br 6
+                    global.get 5
+                    i64.const 8
+                    i64.shr_u
+                    global.set 0
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -80
+                    i32.add
+                    i64.load
+                    i64.const 3
+                    i64.sub
+                    global.set 3
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -88
+                    i32.add
+                    i64.load
+                    i64.const 2
+                    i64.shr_s
+                    global.set 4
+                    global.get 3
+                    i32.wrap_i64
+                    global.get 4
+                    i32.wrap_i64
+                    i32.add
+                    global.get 0
+                    i64.const 255
+                    i64.and
+                    i64.store8
+                    global.get 15
+                    i32.wrap_i64
+                    i32.const -64
+                    i32.add
+                    i64.load
+                    global.set 0
+                    global.get 0
+                    i64.const 3
+                    i64.and
+                    global.set 3
+                    global.get 3
+                    i64.const 0
+                    i64.ne
+                    if
+                      i32.const 13
+                      local.set 0
+                      br 7
+                    end
+                    global.get 0
+                    global.set 4
+                    global.get 4
+                    local.set 2
+                    i64.const 4
+                    local.set 3
+                    local.get 2
+                    local.get 3
+                    call 7
+                    global.set 3
+                    local.get 2
+                    local.get 3
+                    i64.add
+                    global.set 4
+                    global.get 3
+                    i64.const 0
+                    i64.ne
+                    if
+                      i32.const 13
+                      local.set 0
+                      br 7
+                    end
+                    global.get 4
+                    global.set 0
                   end
+                  global.get 15
+                  i32.wrap_i64
+                  i32.const -72
+                  i32.add
+                  global.get 0
+                  i64.store
+                  global.get 15
+                  i32.wrap_i64
+                  i32.const -64
+                  i32.add
+                  global.get 0
+                  i64.store
+                  i32.const 4
+                  local.set 0
+                  br 5
                 end
                 return
               end

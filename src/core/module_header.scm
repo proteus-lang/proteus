@@ -1621,6 +1621,7 @@
   wasm-pipeline-slim-compile-to-lir
   wasm-pipeline-compile-scheme-forms
   wasm-pipeline-specialize-guest-source
+  wasm-pipeline-compile-cogen-source-opts
   wasm-pipeline-compile-cogen-source)
 
 ;; Opt-in Wasm32 CPS transformation for reentrant call/cc (Issue #1265)

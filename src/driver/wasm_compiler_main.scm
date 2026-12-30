@@ -2,7 +2,8 @@
 ;;; Proteus In-Memory Wasm32 Compiler Browser Protocol Adapter (Issue #1199)
 ;;; Profile: PROTEUS_LIB_PROFILE=wasm-compiler (zero-toolchain native Wasm32)
 ;;; Protocol:
-;;;   stdin  : optional "#!mode=<scheme|cogen>\n" followed by source (<= 32 KiB)
+;;;   stdin  : optional "#!mode=<scheme|cogen>\n" and/or "#!dce=<0|1>\n"
+;;;            followed by source (<= 32 KiB)
 ;;;   stdout : "OK\n<wasmBase64>\x1f<wat>\x1f<lir>\x1f<residual>\x1f<fields>" (return 0)
 ;;;            or "\x1fError: <diagnostic>" on failure (return -1)
 ;;; Delegates all compilation/linking to src/backends/wasm/170d_wasm_pipeline.scm.
@@ -128,21 +129,39 @@
                     (write-char ch out)
                     (loop next)))))))))
 
-(define (%wc-parse-header raw)
-  (if (not (string-starts-with? raw "#!mode="))
-      (cons 'scheme raw)
-      (let* ((len (string-length raw))
-             (nl (let find ((i 7))
-                   (cond
-                     ((>= i len) len)
-                     ((char=? (string-ref raw i) #\newline) i)
-                     (else (find (+ i 1))))))
-             (mode-str (substring raw 7 nl))
-             (rest (if (< nl len) (substring raw (+ nl 1) len) "")))
-        (cond
-          ((string=? mode-str "scheme") (cons 'scheme rest))
-          ((string=? mode-str "cogen")  (cons 'cogen rest))
-          (else (error "unsupported compile mode (CWE-20)" mode-str))))))
+(define (%wc-find-newline raw start)
+  (let ((len (string-length raw)))
+    (let loop ((i start))
+      (cond
+        ((>= i len) len)
+        ((char=? (string-ref raw i) #\newline) i)
+        (else (loop (+ i 1)))))))
+
+(define (%wc-parse-headers raw)
+  (let loop ((rest raw) (mode 'scheme) (dce? #f))
+    (cond
+      ((string-starts-with? rest "#!mode=")
+       (let* ((nl (%wc-find-newline rest 7))
+              (val (substring rest 7 nl))
+              (next (if (< nl (string-length rest))
+                        (substring rest (+ nl 1) (string-length rest))
+                        "")))
+         (cond
+           ((string=? val "scheme") (loop next 'scheme dce?))
+           ((string=? val "cogen")  (loop next 'cogen dce?))
+           (else (error "unsupported compile mode (CWE-20)" val)))))
+      ((string-starts-with? rest "#!dce=")
+       (let* ((nl (%wc-find-newline rest 6))
+              (val (substring rest 6 nl))
+              (next (if (< nl (string-length rest))
+                        (substring rest (+ nl 1) (string-length rest))
+                        "")))
+         (cond
+           ((string=? val "0") (loop next mode #f))
+           ((string=? val "1") (loop next mode #t))
+           (else (error "unsupported dce mode (CWE-20)" val)))))
+      (else
+       (vector mode dce? rest)))))
 
 (define (%wc-truncate str max-len suffix)
   (if (<= (string-length str) max-len)
@@ -307,7 +326,7 @@
               (else
                (loop (cdr fs)))))))))
 
-(define (%wc-compile-scheme! src)
+(define (%wc-compile-scheme! src dce?)
   (let ((forms (wasm-pipeline-read-all-forms src)))
     (%wc-check-vm-only-imports! forms)
     (let ((res (wasm-pipeline-compile-scheme-forms
@@ -319,12 +338,14 @@
                       (cons 'stdlib-mode 'obj)
                       (cons 'macros-thunk %wc-get-stdlib-macro-forms)
                       (cons 'stdlib-obj-thunk %wc-get-stdlib-obj-bv)
-                      (cons 'auto-export-standalone? #t)))))
+                      (cons 'auto-export-standalone? #t)
+                      (cons 'dce? dce?)))))
       (%wc-emit-success! (vector-ref res 0) (vector-ref res 1) "" ""))))
 
-(define (%wc-compile-cogen! src)
-  (let ((res (wasm-pipeline-compile-cogen-source
-              "playground.rules" src "mini_rules" 'wasm-js %wc-slim-lir)))
+(define (%wc-compile-cogen! src dce?)
+  (let ((res (wasm-pipeline-compile-cogen-source-opts
+              "playground.rules" src "mini_rules" 'wasm-js %wc-slim-lir
+              (list (cons 'dce? dce?)))))
     (%wc-emit-success! (vector-ref res 0)
                        (vector-ref res 1)
                        (vector-ref res 2)
@@ -340,9 +361,12 @@
                 (flush-output-port)
                 -1))
       (let* ((raw (%wc-read-stdin-bounded *wc-max-input-bytes*))
-             (hdr (%wc-parse-header raw)))
-        (if (eq? (car hdr) 'cogen)
-            (%wc-compile-cogen! (cdr hdr))
-            (%wc-compile-scheme! (cdr hdr)))))))
+             (hdr (%wc-parse-headers raw))
+             (mode (vector-ref hdr 0))
+             (dce? (vector-ref hdr 1))
+             (src (vector-ref hdr 2)))
+        (if (eq? mode 'cogen)
+            (%wc-compile-cogen! src dce?)
+            (%wc-compile-scheme! src dce?))))))
 
 (wc-main)

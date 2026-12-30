@@ -521,13 +521,15 @@ async function compileAndRun(msg, manifest) {
     throw new Error(`Live compilation is not supported for preset: ${msg.preset}`);
   }
   const mode = msg.preset === "mini_rules" ? "cogen" : "scheme";
+  const dce = msg.dce === true;
+  const dceHdr = dce ? "#!dce=1\n" : "";
   const compInfo = await getModuleInfo(`./${compilerMeta.wasm}`, {
     id: msg.id,
     asset: "proteus-compiler.wasm",
     bytes: compilerMeta.wasmBytes,
   });
   emitProgress(msg.id, "running", { asset: "proteus-compiler.wasm", bytes: compilerMeta.wasmBytes });
-  const stdin = `#!mode=${mode}\n${msg.source || ""}`;
+  const stdin = `${dceHdr}#!mode=${mode}\n${msg.source || ""}`;
   const compHost = createProteusHost({ stdin, maxOutputBytes: 4 * 1024 * 1024 });
 
   const tComp0 = performance.now();
@@ -545,6 +547,7 @@ async function compileAndRun(msg, manifest) {
       ok: false,
       type: "compile",
       mode,
+      dce,
       engineKind: "compiled",
       compileMs,
       runMs: 0,
@@ -598,9 +601,10 @@ async function compileAndRun(msg, manifest) {
   const readyPayload = {
     id: msg.id,
     type: "compile-ready",
-    mode: mode === "cogen"
+    mode: `${mode === "cogen"
       ? "proteus-compiler.wasm (Live Direct Cogen)"
-      : "proteus-compiler.wasm (Live Scheme -> Wasm32)",
+      : "proteus-compiler.wasm (Live Scheme -> Wasm32)"}${dce ? " [DCE]" : ""}`,
+    dce,
     engineKind: "compiled",
     compileMs,
     wasmBytes: wasmByteLength,
@@ -766,7 +770,7 @@ async function runTowerBenchmark(msg, presetMeta, manifest) {
     genRuleSrc = msg.source;
   } else if (trimmedSrc && trimmedSrc !== canonical && !msg.compiledWasmBase64) {
     const comp = await compileAndRun(
-      { id: msg.id, preset: "mini_rules", source: msg.source, input: inputText, fuelLimit: 10000 },
+      { id: msg.id, preset: "mini_rules", source: msg.source, input: inputText, fuelLimit: 10000, dce: msg.dce === true },
       manifest
     );
     if (!comp.ok) {

@@ -43,7 +43,7 @@ ID: 1408
   - [Issue #1331 (Portable C マルチ OS `%osal-*`)](./closed/1000-1499/1331-portable-c-backend-multi-os-typed-osal-kqueue-winsock2.md)
   - [Issue #1405 (`proteus-codegen-preview.wasm` ダイエット post-DCE Phase 3)](./closed/1000-1499/1405-wasm-codegen-preview-size-diet-post-dce-phase3.md)
 - 連携 Issue:
-  - [Issue #1406 (Playground ライブ Wasm コンパイル `--dce-output` 対応)](./1406-playground-wasm-compiler-dce-and-precompiled-assets.md)
+  - [Issue #1406 (Playground ライブ Wasm コンパイル `--dce-output` 対応)](./closed/1000-1499/1406-playground-wasm-compiler-dce-and-precompiled-assets.md)
   - [Issue #1407 (Playground DCE UX 強化 / `scheme-lib`)](./1407-playground-dce-ux-default-on-metrics-share-url-and-targets.md)
   - [Issue #1409 (Playground スリム経路最適化ギャップ縮小 / `050_cp0.scm`)](./1409-playground-slim-pipeline-opt-parity-and-ui-disclosure.md)
 - 対象スクリプト・テスト:

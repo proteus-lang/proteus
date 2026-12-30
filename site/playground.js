@@ -312,11 +312,11 @@ const I18N = {
     ariaCloseRight: "右パネルを閉じる",
     ariaOpenRight: "右パネルを開く",
     ariaCopySource: "ソースコードをコピー",
-    compileNotice: (sz) => `Wasm 生成完了 (${sz}) — WAT タブで確認・保存できます。`,
-    compileNoticeCogen: (sz, ms, kept, elim) => {
+    compileNotice: (sz, dce) => `Wasm 生成完了 (${sz}${dce ? ", DCE" : ""}) — WAT タブで確認・保存できます。`,
+    compileNoticeCogen: (sz, ms, kept, elim, dce) => {
       const keptTxt = kept.length > 0 ? kept.join(", ") : "0 (定数畳み込み)";
       const elimTxt = elim.length > 0 ? elim.join(", ") : "なし";
-      return `特化 Wasm 生成完了 (${sz}, ${ms} ms) — 残存引数: ${keptTxt} / 消去: ${elimTxt}`;
+      return `特化 Wasm 生成完了 (${sz}, ${ms} ms${dce ? ", DCE" : ""}) — 残存引数: ${keptTxt} / 消去: ${elimTxt}`;
     },
     modeLabelsShort: {
       scheme: "Scheme",
@@ -594,11 +594,11 @@ const I18N = {
     ariaCloseRight: "Close right panel",
     ariaOpenRight: "Open right panel",
     ariaCopySource: "Copy source code",
-    compileNotice: (sz) => `Compiled Wasm (${sz}) — inspect or download in the WAT tab.`,
-    compileNoticeCogen: (sz, ms, kept, elim) => {
+    compileNotice: (sz, dce) => `Compiled Wasm (${sz}${dce ? ", DCE" : ""}) — inspect or download in the WAT tab.`,
+    compileNoticeCogen: (sz, ms, kept, elim, dce) => {
       const keptTxt = kept.length > 0 ? kept.join(", ") : "0 (constant folded)";
       const elimTxt = elim.length > 0 ? elim.join(", ") : "none";
-      return `Specialized Wasm (${sz}, ${ms} ms) — Active args: ${keptTxt} / Eliminated: ${elimTxt}`;
+      return `Specialized Wasm (${sz}, ${ms} ms${dce ? ", DCE" : ""}) — Active args: ${keptTxt} / Eliminated: ${elimTxt}`;
     },
     modeLabelsShort: {
       scheme: "Scheme",
@@ -3301,7 +3301,8 @@ function renderCompileNotice() {
         sz,
         lastCompileNoticeMeta.compileMs,
         lastCompileNoticeMeta.keptFields,
-        lastCompileNoticeMeta.elimFields
+        lastCompileNoticeMeta.elimFields,
+        lastCompileNoticeMeta.dce
       );
     }
     if (compileCopyResBtn) {
@@ -3314,7 +3315,7 @@ function renderCompileNotice() {
     }
   } else {
     if (compileNoticeTextEl) {
-      compileNoticeTextEl.textContent = dict.compileNotice(sz);
+      compileNoticeTextEl.textContent = dict.compileNotice(sz, lastCompileNoticeMeta.dce);
     }
     if (compileCopyResBtn) compileCopyResBtn.hidden = true;
     if (compileBenchBtn) compileBenchBtn.hidden = true;
@@ -3349,6 +3350,7 @@ function syncLiveCompileArtifacts(msg, preset, ruleSource) {
     compileMs: msg.compileMs,
     keptFields,
     elimFields,
+    dce: Boolean(msg.dce),
   };
   renderCompileNotice();
 
@@ -3388,6 +3390,7 @@ function syncLiveCompileArtifacts(msg, preset, ruleSource) {
   const exportsList = Array.isArray(msg.exports) ? msg.exports : [];
   infoPre.textContent = [
     `Mode: ${msg.mode || ""}`,
+    `DCE: ${msg.dce ? "ON (--dce-output)" : "OFF"}`,
     `Compile: ${msg.compileMs} ms | Run: ${msg.runMs} ms`,
     `Wasm: ${formatBytes(msg.wasmBytes)}`,
     ...(isCogen
@@ -3568,6 +3571,7 @@ function runTowerBenchmark() {
     iterations: iters,
     input: inputField.value,
     source: sourceArea.value,
+    dce: codegenDceEnabled,
   };
   if (hasCompiled) {
     payload.compiledWasmBase64 = lastLiveCogen.wasmBase64;
@@ -4295,6 +4299,7 @@ function compileCurrent() {
     source: sourceArea.value,
     input: inputField.value,
     fuelLimit: fuel,
+    dce: codegenDceEnabled,
   });
 }
 

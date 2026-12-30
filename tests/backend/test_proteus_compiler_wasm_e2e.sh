@@ -492,6 +492,129 @@ console.log("=== [10/10] Issue #1245 / #1265 escape & reentrant multi-shot call/
   console.log("  [PASS] #1261 Fail-Closed AOT import allowlist (8 unbundled refused cleanly, 6 bundled/in-file OK)");
 }
 
-console.log("PASS: test_proteus_compiler_wasm_e2e (all 12 groups verified)");
+// [13/13] Issue #1406: #!dce=1 zero-heap, initial-pages 32->5, WAT/LIR reduction & CWE-20
+console.log("=== [13/13] Issue #1406: #!dce=1 zero-heap, initial-pages 32->5, WAT/LIR reduction & CWE-20 ===");
+{
+  function readWasmInitialPages(bytes) {
+    const readUleb = (pos) => {
+      let res = 0, shift = 0;
+      while (true) {
+        const b = bytes[pos++];
+        res |= (b & 0x7f) << shift;
+        if ((b & 0x80) === 0) return [res, pos];
+        shift += 7;
+      }
+    };
+    let pos = 8;
+    while (pos < bytes.byteLength) {
+      const sid = bytes[pos++];
+      const [slen, start] = readUleb(pos);
+      if (sid === 5) {
+        const [cnt, p0] = readUleb(start);
+        assert.ok(cnt >= 1, "memory section empty");
+        const [, p1] = readUleb(p0); // flags
+        const [lo] = readUleb(p1);
+        return lo;
+      }
+      pos = start + slen;
+    }
+    return -1;
+  }
+
+  // (a) (+ 1 1): initial-pages 32 -> 5, binary/WAT/LIR shrink, both header orders
+  const addOff = parseOk((await runCompiler("#!dce=0\n#!mode=scheme\n(+ 1 1)")).stdout);
+  const addOn1 = parseOk((await runCompiler("#!dce=1\n#!mode=scheme\n(+ 1 1)")).stdout);
+  const addOn2 = parseOk((await runCompiler("#!mode=scheme\n#!dce=1\n(+ 1 1)")).stdout);
+  const addPagesOff = readWasmInitialPages(addOff.wasmBytes);
+  const addPagesOn = readWasmInitialPages(addOn1.wasmBytes);
+  assert.equal(addPagesOff, 32, `(+ 1 1) dce=0 expected 32 pages, got ${addPagesOff}`);
+  assert.equal(addPagesOn, 5, `(+ 1 1) dce=1 expected 5 pages, got ${addPagesOn}`);
+  assert.equal(addOn1.wasmBase64, addOn2.wasmBase64, "header order must be deterministic");
+  assert.ok(addOn1.wasmBytes.byteLength < addOff.wasmBytes.byteLength,
+    `(+ 1 1) dce=1 must shrink wasm: ${addOn1.wasmBytes.byteLength} >= ${addOff.wasmBytes.byteLength}`);
+  assert.ok(addOn1.wat.length < addOff.wat.length,
+    `(+ 1 1) dce=1 must shrink wat: ${addOn1.wat.length} >= ${addOff.wat.length}`);
+  assert.ok(addOn1.lir.length < addOff.lir.length,
+    `(+ 1 1) dce=1 must shrink lir: ${addOn1.lir.length} >= ${addOff.lir.length}`);
+  assert.equal((await execWasmJs(addOn1.wasmBytes)).rc, 2, "(+ 1 1) dce=1 rc mismatch");
+  console.log(`  [PASS] (+ 1 1): ${addOff.wasmBytes.byteLength} -> ${addOn1.wasmBytes.byteLength} B, pages ${addPagesOff} -> ${addPagesOn}, wat ${addOff.wat.length} -> ${addOn1.wat.length}, lir ${addOff.lir.length} -> ${addOn1.lir.length}`);
+
+  // (b) fib(10): initial-pages 32 -> 5, binary/WAT/LIR shrink, rc == 55
+  const fibSrc = "(define (fib n) (if (<= n 1) n (+ (fib (- n 1)) (fib (- n 2))))) (fib 10)";
+  const fibOff = parseOk((await runCompiler(`#!mode=scheme\n${fibSrc}`)).stdout);
+  const fibOn = parseOk((await runCompiler(`#!dce=1\n#!mode=scheme\n${fibSrc}`)).stdout);
+  const fibPagesOff = readWasmInitialPages(fibOff.wasmBytes);
+  const fibPagesOn = readWasmInitialPages(fibOn.wasmBytes);
+  assert.equal(fibPagesOff, 32, `fib(10) dce=0 expected 32 pages, got ${fibPagesOff}`);
+  assert.equal(fibPagesOn, 5, `fib(10) dce=1 expected 5 pages, got ${fibPagesOn}`);
+  assert.ok(fibOn.wasmBytes.byteLength < fibOff.wasmBytes.byteLength,
+    `fib(10) dce=1 must shrink wasm: ${fibOn.wasmBytes.byteLength} >= ${fibOff.wasmBytes.byteLength}`);
+  assert.ok(fibOn.wat.length < fibOff.wat.length,
+    `fib(10) dce=1 must shrink wat: ${fibOn.wat.length} >= ${fibOff.wat.length}`);
+  assert.ok(fibOn.lir.length < fibOff.lir.length,
+    `fib(10) dce=1 must shrink lir: ${fibOn.lir.length} >= ${fibOff.lir.length}`);
+  assert.equal((await execWasmJs(fibOn.wasmBytes)).rc, 55, "fib(10) dce=1 rc mismatch");
+  console.log(`  [PASS] fib(10): ${fibOff.wasmBytes.byteLength} -> ${fibOn.wasmBytes.byteLength} B, pages ${fibPagesOff} -> ${fibPagesOn}, wat ${fibOff.wat.length} -> ${fibOn.wat.length}, lir ${fibOff.lir.length} -> ${fibOn.lir.length}`);
+
+  // (c) hof (stdlib.wasm.o linked): Fail-Closed heap preservation (pages >= 32), parity == 220
+  const hofSrc = [
+    "(define nums (list 1 2 3 4 5 6 7 8 9 10))",
+    "(define evens (filter even? nums))",
+    "(define squares (map (lambda (x) (* x x)) evens))",
+    "(define total (fold-left (lambda (acc x) (+ acc x)) 0 squares))",
+    "(display total) total",
+  ].join("\n");
+  const hofOff = parseOk((await runCompiler(`#!mode=scheme\n${hofSrc}`)).stdout);
+  const hofOn = parseOk((await runCompiler(`#!dce=1\n#!mode=scheme\n${hofSrc}`)).stdout);
+  const hofPagesOn = readWasmInitialPages(hofOn.wasmBytes);
+  assert.ok(hofPagesOn >= 32, `hof dce=1 must keep heap >= 32 pages when stdlib linked, got ${hofPagesOn}`);
+  const hofExecOff = await execWasmJs(hofOff.wasmBytes);
+  const hofExecOn = await execWasmJs(hofOn.wasmBytes);
+  assert.equal(hofExecOn.stdout, "220");
+  assert.equal(hofExecOn.stdout, hofExecOff.stdout);
+  assert.equal(hofExecOn.rc, hofExecOff.rc);
+  console.log(`  [PASS] hof (stdlib Fail-Closed): ${hofOff.wasmBytes.byteLength} -> ${hofOn.wasmBytes.byteLength} B, pages=${hofPagesOn} (>=32), stdout="220"`);
+
+  // (d) define-export (0-import) with unreachable dead-helper branch: dead_helper eliminated
+  const expSrc = "(define (dead-helper x) (+ (* x 99) 7)) (define-export (add2 (a i64) (b i64)) -> i64 (if #f (dead-helper a) (+ a b)))";
+  const expOff = parseOk((await runCompiler(`#!mode=scheme\n${expSrc}`)).stdout);
+  const expOn = parseOk((await runCompiler(`#!dce=1\n#!mode=scheme\n${expSrc}`)).stdout);
+  assert.ok(expOff.lir.includes("dead_helper"), "dce=0 LIR should include dead_helper");
+  assert.ok(!expOn.lir.includes("dead_helper"), "dce=1 LIR must eliminate dead_helper");
+  assert.ok(expOn.wasmBytes.byteLength < expOff.wasmBytes.byteLength,
+    `define-export dce=1 must shrink wasm: ${expOn.wasmBytes.byteLength} >= ${expOff.wasmBytes.byteLength}`);
+  assert.ok(expOn.lir.length < expOff.lir.length, "define-export dce=1 must shrink LIR");
+  const expMod = await WebAssembly.compile(expOn.wasmBytes);
+  assert.equal(WebAssembly.Module.imports(expMod).length, 0, "define-export dce=1 must keep 0 imports");
+  const expInst = await WebAssembly.instantiate(expMod, {});
+  const expCtx = expInst.exports.user_mod_ctx_create(4096, 100n);
+  assert.equal(expInst.exports.user_mod_add2(expCtx, 19n, 23n), 42n);
+  console.log(`  [PASS] define-export (0-import): ${expOff.wasmBytes.byteLength} -> ${expOn.wasmBytes.byteLength} B, dead_helper eliminated, add2=42`);
+
+  // (e) #!mode=cogen with #!dce=1
+  const cgOff = parseOk((await runCompiler("#!mode=cogen\n(status == 200) ? 1 : 0")).stdout);
+  const cgOn = parseOk((await runCompiler("#!dce=1\n#!mode=cogen\n(status == 200) ? 1 : 0")).stdout);
+  assert.equal(cgOn.fields, "status");
+  assert.ok(cgOn.wasmBytes.byteLength <= cgOff.wasmBytes.byteLength, "cogen dce=1 must not grow wasm");
+  assert.ok(cgOn.lir.length <= cgOff.lir.length, "cogen dce=1 must not grow LIR");
+  const cgMod = await WebAssembly.compile(cgOn.wasmBytes);
+  const cgH = createProteusHost();
+  const cgI = await WebAssembly.instantiate(cgMod, cgH.imports);
+  cgH.setMemory(cgI.exports.memory);
+  const cgCtx = cgI.exports.mini_rules_ctx_create(4096, 100n);
+  assert.equal(cgI.exports.mini_rules_eval_rule(cgCtx, 200n), 1n);
+  assert.equal(cgI.exports.mini_rules_eval_rule(cgCtx, 500n), 0n);
+  console.log(`  [PASS] cogen #!dce=1: ${cgOff.wasmBytes.byteLength} -> ${cgOn.wasmBytes.byteLength} B, lir ${cgOff.lir.length} -> ${cgOn.lir.length}`);
+
+  // (f) CWE-20 negative cases
+  for (const badHdr of ["#!dce=bad\n#!mode=scheme\n(+ 1 1)", "#!mode=scheme\n#!dce=2\n(+ 1 1)"]) {
+    const badRes = await runCompiler(badHdr);
+    assert.equal(badRes.rc, -1, `invalid dce header must fail closed: ${badHdr}`);
+    assert.ok(badRes.stdout.includes("unsupported dce mode (CWE-20)"), `unexpected msg: ${badRes.stdout}`);
+  }
+  console.log("  [PASS] CWE-20 invalid #!dce headers rejected Fail-Closed");
+}
+
+console.log("PASS: test_proteus_compiler_wasm_e2e (all 13 groups verified)");
 '
 

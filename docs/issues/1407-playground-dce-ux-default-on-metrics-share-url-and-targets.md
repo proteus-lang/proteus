@@ -27,7 +27,7 @@ Playground の Codegen Preview では [playground.html](../../site/playground.ht
   - [Issue #1308 (出力 DCE Phase 1 / Playground トグル導入)](./closed/1000-1499/1308-backend-output-dce-phase1-lir-reachability-and-scheme-runtime-treeshake.md)
   - [Issue #1355 (全 5 バックエンド出力ラチェット)](./closed/1000-1499/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
 - 連携 Issue:
-  - [Issue #1406 (Playground ライブ Wasm コンパイル `--dce-output` 対応)](./1406-playground-wasm-compiler-dce-and-precompiled-assets.md)
+  - [Issue #1406 (Playground ライブ Wasm コンパイル `--dce-output` 対応)](./closed/1000-1499/1406-playground-wasm-compiler-dce-and-precompiled-assets.md)
   - [Issue #1408 (`proteus-codegen-preview.wasm` 予算余裕確保 ＆ アセット再同期)](./1408-playground-preview-wasm-budget-headroom-and-asset-resync.md)
 - 対象ファイル・テスト:
   - [discount_rules.scm](../../examples/export/discount_rules.scm)

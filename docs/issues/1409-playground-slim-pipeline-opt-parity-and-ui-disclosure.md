@@ -50,7 +50,7 @@ ID: 1409
   - [Issue #1355 (全 5 バックエンド出力ラチェット)](./closed/1000-1499/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
   - [Issue #1405 (`proteus-codegen-preview.wasm` サイズダイエット)](./closed/1000-1499/1405-wasm-codegen-preview-size-diet-post-dce-phase3.md)
 - 連携 Issue:
-  - [Issue #1406 (Playground ライブ Wasm コンパイル `--dce-output` 対応)](./1406-playground-wasm-compiler-dce-and-precompiled-assets.md)
+  - [Issue #1406 (Playground ライブ Wasm コンパイル `--dce-output` 対応)](./closed/1000-1499/1406-playground-wasm-compiler-dce-and-precompiled-assets.md)
   - [Issue #1408 (`proteus-codegen-preview.wasm` 予算余裕確保 ＆ アセット再同期)](./1408-playground-preview-wasm-budget-headroom-and-asset-resync.md)
 - 対象スクリプト・テスト:
   - [verify_wasm_stubs_parity.py](../../scripts/verify_wasm_stubs_parity.py)（`verify_slim_pipeline_passes` が `cp0-optimize` を自動検証）

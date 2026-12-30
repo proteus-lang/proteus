@@ -636,6 +636,47 @@ for (const [stdin, checkFn] of [
     assert.equal(inst.exports.mini_rules_eval_rule(ctx, 200n, 200n), 2n);
     assert.equal(inst.exports.mini_rules_eval_rule(ctx, 200n, 20n), 0n);
   }],
+  ["#!dce=1\n#!mode=scheme\n(+ 1 1)", async (bytes) => {
+    const readUleb = (pos) => {
+      let res = 0, shift = 0;
+      while (true) {
+        const b = bytes[pos++];
+        res |= (b & 0x7f) << shift;
+        if ((b & 0x80) === 0) return [res, pos];
+        shift += 7;
+      }
+    };
+    let pos = 8, initPages = -1;
+    while (pos < bytes.byteLength) {
+      const sid = bytes[pos++];
+      const [slen, start] = readUleb(pos);
+      if (sid === 5) {
+        const [, p0] = readUleb(start);
+        const [, p1] = readUleb(p0);
+        [initPages] = readUleb(p1);
+        break;
+      }
+      pos = start + slen;
+    }
+    assert.equal(initPages, 5, `expected zero-heap initial-pages=5 for (+ 1 1) #!dce=1, got ${initPages}`);
+    const m = await WebAssembly.compile(bytes);
+    assertAllowedImports(m);
+    const h = createProteusHost();
+    const inst = await WebAssembly.instantiate(m, h.imports);
+    h.setMemory(inst.exports.memory);
+    assert.equal(Number(inst.exports.proteus_main()), 2);
+  }],
+  ["#!dce=1\n#!mode=cogen\n(status == 200) ? 1 : 0", async (bytes, fields) => {
+    assert.equal(fields, "status");
+    const m = await WebAssembly.compile(bytes);
+    assertAllowedImports(m);
+    const h = createProteusHost();
+    const inst = await WebAssembly.instantiate(m, h.imports);
+    h.setMemory(inst.exports.memory);
+    const ctx = inst.exports.mini_rules_ctx_create(4096, 100n);
+    assert.equal(inst.exports.mini_rules_eval_rule(ctx, 200n), 1n);
+    assert.equal(inst.exports.mini_rules_eval_rule(ctx, 500n), 0n);
+  }],
 ]) {
   const h = createProteusHost({ stdin, maxOutputBytes: 2 * 1024 * 1024 });
   const inst = await WebAssembly.instantiate(compMod, h.imports);
@@ -648,7 +689,13 @@ for (const [stdin, checkFn] of [
   assert.ok(WebAssembly.validate(bytes));
   await checkFn(bytes, fields);
 }
-console.log("  [PASS] proteus-compiler.wasm live compile smoke (scheme + cogen)");
+{
+  const wk1406 = fs.readFileSync("site/playground-worker.js", "utf8");
+  assert.ok(wk1406.includes("const dceHdr = dce ? \"#!dce=1\\n\" : \"\";"), "playground-worker.js must forward #!dce=1");
+  assert.ok(wk1406.includes("const stdin = `${dceHdr}#!mode=${mode}\\n${msg.source || \"\"}`;"), "compileAndRun must prepend dceHdr");
+  assert.ok(pgSrc.includes("dce: codegenDceEnabled,"), "playground.js must pass dce: codegenDceEnabled");
+}
+console.log("  [PASS] proteus-compiler.wasm live compile smoke (scheme + cogen + #!dce=1 zero-heap)");
 
 // 6b. proteus-codegen-preview.wasm live smoke (x86-64 / aarch64 / c / scheme / scheme-high)
 const cgMod = await load("site/playground-assets/proteus-codegen-preview.wasm");
