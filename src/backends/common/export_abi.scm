@@ -9,12 +9,33 @@
 (define *c-backend-c99-fn-syms* (cons '() '()))
 (define *c-export-specs* (cons '() '()))
 (define *c-export-module-name* (cons "proteus_mod" '()))
+(define *native-export-mode* (cons #f '()))
+(define *native-obj-export-x86-hook* (cons #f '()))
+(define *native-obj-export-aarch64-hook* (cons #f '()))
+
+(define *mode2-api-symbols*
+  '(proteus_rt_init
+    proteus_rt_shutdown
+    proteus_handle_release
+    proteus_handle_is_valid
+    proteus_last_error_message
+    proteus_last_error_code
+    proteus_exit_frame_current))
+
+(define (native-export-mode?)       (car *native-export-mode*))
+(define (enable-native-export-mode!) (set-car! *native-export-mode* #t))
+(define (disable-native-export-mode!) (set-car! *native-export-mode* #f))
 
 (define (set-c-export-specs! specs) (set-car! *c-export-specs* specs))
 (define (c-export-specs)            (car *c-export-specs*))
 
 (define (set-c-export-module-name! m) (set-car! *c-export-module-name* m))
 (define (c-export-module-name)        (car *c-export-module-name*))
+
+(define (export-abi-mode2-c-fn-name mod-name fn-sym)
+  (string-append (%c-export-sanitize-ident mod-name)
+                 "_"
+                 (%c-export-sanitize-ident fn-sym)))
 
 (define (%c-export-sanitize-ident s)
   (let* ((raw (if (symbol? s) (symbol->raw-name s) s))

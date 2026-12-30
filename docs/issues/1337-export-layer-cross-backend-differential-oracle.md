@@ -20,7 +20,7 @@ Proteus のコアコンパイラ本体には 5 系統バックエンド差分オ
   - [Issue #1272 (Backend B0: LIR Opcode 準拠ゲート ＆ 差分検証基盤)](./closed/1000-1499/1272-backend-b0-fix-test-c-remainder-and-add-lir-opcode-conformance-gate.md)
   - [examples/export/discount_rules.scm](../../examples/export/discount_rules.scm)
 - 連携 Issue:
-  - [Issue #1325 (Mode 2 共有ランタイム API ＆ ネイティブ --target=obj 輸出)](./1325-c-host-mode2-shared-runtime-api-and-native-obj-export.md)
+  - [Issue #1325 (Mode 2 共有ランタイム API ＆ ネイティブ --target=obj 輸出)](./closed/1000-1499/1325-c-host-mode2-shared-runtime-api-and-native-obj-export.md)
   - [Issue #1327 (export_abi.scm SSOT からの多言語型付きバインディング自動生成)](./1327-export-abi-typed-bindings-generator-python-rust-go-cpp.md)
   - [Issue #1333 (Safe Rust ソース輸出)](./1333-proof-carrying-safe-rust-source-export-backend.md)
   - [Issue #1334 (Pure Go ソース輸出)](./1334-zero-cgo-pure-go-source-export-backend.md)

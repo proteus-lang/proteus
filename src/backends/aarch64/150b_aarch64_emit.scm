@@ -377,6 +377,7 @@
           (set-car! *arm-c-tu-mode* #f))
         (let ((dce-arm? (and (backend-dce-asm-active?)
                              (not (module-mode?))
+                             (not (native-export-mode?))
                              (not (emit-host-exports?))
                              (null? top-asm-lines))))
           (set-car! *arm-c-tu-mode* #f)

@@ -16,7 +16,7 @@
 
 (define (emit-aarch64-scheme-prologue!)
   (emit "    .text")
-  (if (not (module-mode?))
+  (if (and (not (module-mode?)) (not (native-export-mode?)))
       (begin
         (%arm-emit-blob! "    .globl _start\n    .weak _start\n    .type _start, @function\n    .p2align 4\n_start:\n    adrp x0, proteus_worker_tls_table\n    add x0, x0, :lo12:proteus_worker_tls_table\n    msr tpidr_el0, x0\n    adrp x2, proteus_stack_base\n    mov x3, sp\n    str x3, [x2, :lo12:proteus_stack_base]\n    adrp x2, proteus_heap_limit\n    adrp x0, proteus_initial_heap\n    add x0, x0, :lo12:proteus_initial_heap\n    mov x1, #1\n    lsl x1, x1, #24\n    add x1, x0, x1\n    str x1, [x2, :lo12:proteus_heap_limit]\n    bl scheme_entry\n    and x1, x0, #3\n    cbnz x1, 1f\n    asr x0, x0, #2\n    b 2f\n1:\n    mov x0, #0\n2:\n    mov x8, #93")
         (emit "    svc #0")))
@@ -42,8 +42,9 @@
         (%arm-emit-blob! "    stp x29, x30, [sp, #-48]!\n    mov x29, sp\n    stp x20, x21, [sp, #16]\n    stp x22, x23, [sp, #32]\n    adrp x2, proteus_stack_base\n    ldr x3, [x2, :lo12:proteus_stack_base]\n    cbnz x3, 1f\n    mov x3, sp\n    str x3, [x2, :lo12:proteus_stack_base]")
         (emit "1:"))
       (begin
-        (%arm-emit-blob! "    stp x29, x30, [sp, #-64]!\n    mov x29, sp\n    stp x19, x20, [sp, #16]\n    stp x21, x22, [sp, #32]\n    str x23, [sp, #48]\n    adrp x2, proteus_stack_base\n    ldr x3, [x2, :lo12:proteus_stack_base]\n    cbnz x3, 1f\n    mov x3, sp\n    str x3, [x2, :lo12:proteus_stack_base]\n1:\n    mov x19, x0\n    .weak proteus_stdlib_init\n    ldr x9, =proteus_stdlib_init\n    cbz x9, 2f\n    blr x9")
-        (emit "2:"))))
+        (%arm-emit-blob! "    stp x29, x30, [sp, #-64]!\n    mov x29, sp\n    stp x19, x20, [sp, #16]\n    stp x21, x22, [sp, #32]\n    str x23, [sp, #48]\n    adrp x2, proteus_stack_base\n    ldr x3, [x2, :lo12:proteus_stack_base]\n    cbnz x3, 1f\n    mov x3, sp\n    str x3, [x2, :lo12:proteus_stack_base]\n1:\n    mov x19, x0")
+        (if (not (native-export-mode?))
+            (%arm-emit-blob! "    .weak proteus_stdlib_init\n    ldr x9, =proteus_stdlib_init\n    cbz x9, 2f\n    blr x9\n2:")))))
 
 (define (emit-aarch64-scheme-epilogue!)
   (if (module-mode?)
@@ -51,6 +52,8 @@
         (%arm-emit-blob! "    ldp x20, x21, [sp, #16]\n    ldp x22, x23, [sp, #32]\n    ldp x29, x30, [sp], #48")
         (emit "    ret"))
       (begin
+        (if (native-export-mode?)
+            (%arm-emit-blob! "    adrp x9, proteus_rt_arm_hp\n    add x9, x9, :lo12:proteus_rt_arm_hp\n    str x19, [x9]"))
         (%arm-emit-blob! "    mov x0, x6\n    ldp x19, x20, [sp, #16]\n    ldp x21, x22, [sp, #32]\n    ldr x23, [sp, #48]\n    ldp x29, x30, [sp], #64")
         (emit "    ret"))))
 
@@ -115,7 +118,9 @@
       (%arm-emit-blob! "    .p2align 2\n.L_arm_unhandled_exn:\n    mov x0, #1\n    mov x8, #93\n    svc #0")))
   (%arm-stub-unit! units-box #f '("proteus_continuation_invoke")
     (lambda ()
-      (%arm-emit-blob! "    .p2align 2\n    .globl proteus_continuation_invoke\n    .weak proteus_continuation_invoke\n    .type proteus_continuation_invoke, @function\nproteus_continuation_invoke:\n    sub x10, x10, #1\n    ldr x2, [x10, #8]\n    ldr x3, [x10, #16]\n    ldr x29, [x10, #24]\n    ldr x30, [x10, #72]\n    ldr x14, [x10, #80]\n    mrs x5, tpidr_el0\n    cbz x5, 1f\n    ldr x5, [x5]\n    and x5, x5, #63\n1:\n    adrp x7, proteus_handler_chain\n    add x7, x7, :lo12:proteus_handler_chain\n    add x5, x7, x5, lsl #3\n    str x14, [x5]\n    add x1, x10, #96\n    mov x7, x3\n    mov x8, x2\n2:\n    cbz x8, 3f\n    ldrb w9, [x1], #1\n    strb w9, [x7], #1\n    sub x8, x8, #1\n    b 2b\n3:\n    mov sp, x3\n    mov x6, x0\n    br x30")))
+      (if (native-export-mode?)
+          (%arm-emit-blob! "    .p2align 2\n    .globl proteus_continuation_invoke\n    .weak proteus_continuation_invoke\n    .type proteus_continuation_invoke, @function\nproteus_continuation_invoke:\n    sub x10, x10, #1\n    ldr x2, [x10, #8]\n    ldr x3, [x10, #16]\n    ldr x29, [x10, #24]\n    ldr x30, [x10, #72]\n    ldr x14, [x10, #80]\n    adrp x5, proteus_handler_chain\n    add x5, x5, :lo12:proteus_handler_chain\n    str x14, [x5]\n    add x1, x10, #96\n    mov x7, x3\n    mov x8, x2\n2:\n    cbz x8, 3f\n    ldrb w9, [x1], #1\n    strb w9, [x7], #1\n    sub x8, x8, #1\n    b 2b\n3:\n    mov sp, x3\n    mov x6, x0\n    br x30")
+          (%arm-emit-blob! "    .p2align 2\n    .globl proteus_continuation_invoke\n    .weak proteus_continuation_invoke\n    .type proteus_continuation_invoke, @function\nproteus_continuation_invoke:\n    sub x10, x10, #1\n    ldr x2, [x10, #8]\n    ldr x3, [x10, #16]\n    ldr x29, [x10, #24]\n    ldr x30, [x10, #72]\n    ldr x14, [x10, #80]\n    mrs x5, tpidr_el0\n    cbz x5, 1f\n    ldr x5, [x5]\n    and x5, x5, #63\n1:\n    adrp x7, proteus_handler_chain\n    add x7, x7, :lo12:proteus_handler_chain\n    add x5, x7, x5, lsl #3\n    str x14, [x5]\n    add x1, x10, #96\n    mov x7, x3\n    mov x8, x2\n2:\n    cbz x8, 3f\n    ldrb w9, [x1], #1\n    strb w9, [x7], #1\n    sub x8, x8, #1\n    b 2b\n3:\n    mov sp, x3\n    mov x6, x0\n    br x30"))))
   ;; Freestanding Zero-libc I/O Routines
   (%arm-stub-unit! units-box #f '("proteus_write_char")
     (lambda ()
@@ -274,6 +279,10 @@
               (emit (string-append "    .xword " sc-lbl " + 9"))
               (loop (cdr gfs)))))
       (emit "    .data")
+      (if (native-export-mode?)
+          (let ((hook (car *native-obj-export-aarch64-hook*)))
+            (if (procedure? hook)
+                (hook funcs))))
       (emit "    .section .note.GNU-stack,\"\",@progbits"))))
 
 (define (emit-aarch64-runtime-stubs! funcs safepoints gc-mode)

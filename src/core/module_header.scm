@@ -525,6 +525,19 @@
   port-write-bytevector
   port-read-char
   %file-input-port
+  *native-export-mode*
+  *native-obj-export-x86-hook*
+  *native-obj-export-aarch64-hook*
+  *mode2-api-symbols*
+  native-export-mode?
+  enable-native-export-mode!
+  disable-native-export-mode!
+  export-abi-mode2-c-fn-name
+  emit-mode2-export-header-string
+  native-obj-filter-elf-visibility
+  native-obj-emit-x86-64-mode2-runtime!
+  native-obj-emit-aarch64-mode2-runtime!
+  native-obj-export-register-hooks!
   assemble-and-build-elf-obj
   emit-x86-64-elf-obj
   build-x86-64-elf-obj

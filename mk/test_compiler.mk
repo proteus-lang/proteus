@@ -618,6 +618,10 @@ test_c_lib_ffi_e2e: bin/proteus compiler build/proteus-modular
 	@echo "=== Running C ABI Library Export & Python/Go/Rust FFI Suite (#1138) ==="
 	@bash tests/backend/test_c_lib_ffi_e2e.sh
 
+test_native_obj_export_mode2: bin/proteus compiler build/proteus-modular
+	@echo "=== Running Mode 2 Native --target=obj Export & Shared Runtime Suite (#1325) ==="
+	@bash tests/backend/test_native_obj_export_mode2.sh
+
 test_wasm_via_c_e2e: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Wasm32 / Browser / WASI Export Suite (--target=wasm-via-c, #1140) ==="
 	@bash tests/backend/test_wasm_via_c_e2e.sh

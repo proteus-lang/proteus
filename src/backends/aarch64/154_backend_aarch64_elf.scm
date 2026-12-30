@@ -47,7 +47,7 @@
       elf-bv)))
 
 (define (assemble-and-build-aarch64-elf-obj lines)
-  (let ((assembled (assemble-aarch64-relocatable lines)))
+  (let ((assembled (native-obj-filter-elf-visibility (assemble-aarch64-relocatable lines))))
     (build-elf64-relocatable-aarch64 assembled)))
 
 (define (build-aarch64-elf-obj prog gc-mode)

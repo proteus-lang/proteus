@@ -91,7 +91,7 @@
 ;;; Issue #783: Builtin Assembler & ELF64 Relocatable Object (.o, ET_REL)
 ;;; -----------------------------------------------------------------------
 (define (assemble-and-build-elf-obj lines)
-  (let ((assembled (assemble-x86-relocatable-ir lines)))
+  (let ((assembled (native-obj-filter-elf-visibility (assemble-x86-relocatable-ir lines))))
     (build-elf64-relocatable assembled)))
 
 (define (emit-x86-64-elf-obj prog gc-mode)

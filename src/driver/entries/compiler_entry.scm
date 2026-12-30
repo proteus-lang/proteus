@@ -228,6 +228,7 @@
 (include "src/backends/aarch64/154a_aarch64_assembler.scm")
 (include "src/backends/aarch64/154_backend_aarch64_elf.scm")
 (include "src/backends/common/export_abi.scm")
+(include "src/backends/common/native_obj_export.scm")
 (include "src/backends/common/wasm_linker.scm")
 (include "src/backends/c/160a_c_runtime_header.scm")
 (include "src/backends/c/160b_c_isel.scm")

@@ -1711,8 +1711,9 @@
          (s2 (%driver-strip-suffix s1 ".so"))
          (s3 (%driver-strip-suffix s2 ".wasm"))
          (s4 (%driver-strip-suffix s3 ".wat"))
-         (s5 (%driver-strip-suffix s4 ".c")))
-    s5))
+         (s5 (%driver-strip-suffix s4 ".c"))
+         (s6 (%driver-strip-suffix s5 ".o")))
+    s6))
 
 (define *cli-wasm-stdlib-mode* (cons 'auto '()))
 (define *cli-wasm-module-mode* (cons #f '()))
@@ -1898,6 +1899,7 @@
   (set-current-module-id! #f)
   (disable-c-lib-mode!)
   (disable-c-wasm-mode!)
+  (disable-native-export-mode!)
   (disable-synapse-planes!)
   (set-c-export-specs! '())
   (set-c-export-module-name! "proteus_mod")
@@ -2831,6 +2833,7 @@
          (wasm-via-c? (%driver-wasm-via-c-target? target))
          (wasm-via-c-js? (%driver-wasm-via-c-js? target))
          (c-lib-target? (or wasm-via-c? (eq? target 'c-lib) (eq? target 'shared)))
+         (native-obj-target? (or (eq? target 'obj) (eq? target 'elf-obj) (eq? target 'aarch64-obj)))
          (forms-pre (cond
                       (c-lib-target?
                        (begin
@@ -2847,6 +2850,23 @@
                            (if (and wasm-via-c-js? (not raw-is-lir?) (not cli-nostdlib) (null? (c-export-specs)))
                                (stdlib-link-reachable-forms ex)
                                ex))))
+                      (native-obj-target?
+                       (let* ((mod-name (%driver-derive-export-mod-name cli-module-name cli-out-file))
+                              (ex (extract-define-export-forms raw-forms)))
+                         (if (pair? (c-export-specs))
+                             (begin
+                               (set-module-mode! #f)
+                               (set-allow-extern-symbols! #f)
+                               (set-current-module-id! #f)
+                               (set-c-export-module-name! mod-name)
+                               (native-obj-export-register-hooks!)
+                               (enable-native-export-mode!)
+                               (if (and (not raw-is-lir?) (not cli-nostdlib))
+                                   (stdlib-link-reachable-forms ex)
+                                   ex))
+                             (begin
+                               (disable-native-export-mode!)
+                               raw-forms))))
                       (wasm-prep (vector-ref wasm-prep 0))
                       (else raw-forms)))
          (forms (if (and (not raw-is-lir?)
@@ -2964,7 +2984,16 @@
                   (if (and cli-out-file (not (string=? cli-out-file "-")))
                       (begin
                         (set-car! *cli-active-output-file* cli-out-file)
-                        (elf64-write-binary-file! cli-out-file (build-aarch64-elf-obj lir gc-mode)))
+                        (elf64-write-binary-file! cli-out-file (build-aarch64-elf-obj lir gc-mode))
+                        (if (native-export-mode?)
+                            (let* ((h-path (or (c-export-header-path)
+                                               (string-append (%driver-export-stem cli-out-file) ".h")))
+                                   (mod-name (c-export-module-name)))
+                              (if (not (diagnostic-safe-output-path? h-path))
+                                  (begin
+                                    (display-stderr (string-append "proteus: error: unsafe header path (CWE-22): " h-path "\n"))
+                                    (compiler-abort-and-cleanup! 1)))
+                              (%driver-write-text-file h-path (emit-mode2-export-header-string mod-name (c-export-specs))))))
                       (emit-aarch64-elf-obj lir gc-mode))
                   (if (pipeline-time-passes?)
                       (print-pass-timing-report)))
@@ -2992,9 +3021,22 @@
                  ((and (or (eq? target 'obj) (eq? target 'elf-obj))
                        cli-out-file
                        (not (string=? cli-out-file "-")))
+                  (if (not (diagnostic-safe-output-path? cli-out-file))
+                      (begin
+                        (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " cli-out-file "\n"))
+                        (compiler-abort-and-cleanup! 1)))
                   (set-car! *cli-active-output-file* cli-out-file)
                   (let ((obj-bv (build-x86-64-elf-obj lir gc-mode)))
                     (elf64-write-binary-file! cli-out-file obj-bv)
+                    (if (native-export-mode?)
+                        (let* ((h-path (or (c-export-header-path)
+                                           (string-append (%driver-export-stem cli-out-file) ".h")))
+                               (mod-name (c-export-module-name)))
+                          (if (not (diagnostic-safe-output-path? h-path))
+                              (begin
+                                (display-stderr (string-append "proteus: error: unsafe header path (CWE-22): " h-path "\n"))
+                                (compiler-abort-and-cleanup! 1)))
+                          (%driver-write-text-file h-path (emit-mode2-export-header-string mod-name (c-export-specs)))))
                     (if (pipeline-time-passes?)
                         (print-pass-timing-report))))
                  ((%driver-wasm-target? target)

@@ -144,6 +144,23 @@
   ;; Fail-Closed semantics for %raw-asm, inline asm, and unknown opcodes.
   (vector *x86-cfg-all-regs* *x86-cfg-all-regs* #t #t 'unknown-cf '()))
 
+(define (%x86-cfg-rax-pair-mov? inst)
+  (and (not (eq? (car *backend-gc-mode*) 'c-tu))
+       (pair? inst)
+       (eq? (car inst) 'mov)
+       (= (length inst) 3)
+       (memq (cadr inst) '(rax %rax))
+       (pair? (caddr inst))
+       (let ((s (caddr inst)))
+         (or (and (eq? (car s) '%mem)
+                  (= (length s) 3)
+                  (memq (cadr s) '(rax %rax))
+                  (or (eqv? (caddr s) -1) (eqv? (caddr s) 7)))
+             (and (eq? (car s) '%disp)
+                  (= (length s) 3)
+                  (memq (caddr s) '(rax %rax))
+                  (or (eqv? (cadr s) -1) (eqv? (cadr s) 7)))))))
+
 (define (x86-inst-semantics inst)
   ;; Strict Allow-List semantics returning #(reads writes mem-r mem-w cf-kind targets).
   ;; Any %raw-asm or unrecognized instruction FAILS CLOSED to opaque unknown-cf.
@@ -208,11 +225,16 @@
                   (src (if sized? (cadddr inst) (caddr inst)))
                   (dm (x86-cfg-mem-opnd? dst))
                   (sm (x86-cfg-mem-opnd? src))
+                  (pair-chk? (and (not sized?) (%x86-cfg-rax-pair-mov? inst)))
                   (reads (if dm
                              (bitwise-ior (x86-cfg-opnd-addr-regs dst) (x86-cfg-opnd-addr-regs src))
                              (bitwise-ior (x86-cfg-opnd-addr-regs src)
                                           (if (x86-cfg-partial-reg? dst) (x86-cfg-reg->mask dst) 0))))
-                  (writes (if dm 0 (x86-cfg-reg->mask dst))))
+                  (base-writes (if dm 0 (x86-cfg-reg->mask dst)))
+                  (writes (if pair-chk?
+                              (bitwise-ior base-writes
+                                           (bitwise-ior (x86-cfg-reg->mask 'rcx) *x86-cfg-flags-bit*))
+                              base-writes)))
              (vector reads writes sm dm 'seq '())))
           ((movzx movzx-sized movsx movsxd)
            (let* ((has-w? (or (eq? op 'movzx-sized) (eq? op 'movsx)))
