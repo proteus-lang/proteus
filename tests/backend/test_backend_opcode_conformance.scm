@@ -86,7 +86,19 @@
   (boc-assert "1.1 (all-lir-op-specs) contains >= 117 opcodes" (>= (length specs) 117))
   (boc-assert "1.2 every entry satisfies lir-op-spec?" all-specs?)
   (boc-assert "1.3 all opcode names are unique %-prefixed symbols" all-valid-names?)
-  (boc-assert "1.4 all entries have valid category, syntax, and arity" all-valid-meta?))
+  (boc-assert "1.4 all entries have valid category, syntax, and arity" all-valid-meta?)
+  (boc-assert "1.5 lir-op-meta count matches lir-op-spec count (1:1 SSOT)"
+              (= (length (all-lir-op-metas)) (length specs)))
+  (boc-assert "1.6 every spec has valid side-effect, reads-mode, abi-resources, and meta entry"
+              (let loop ((xs specs))
+                (if (null? xs)
+                    #t
+                    (let ((sp (car xs)))
+                      (and (lir-op-meta-registered? (lir-op-spec-name sp))
+                           (memq (lir-op-spec-side-effect sp) *lir-valid-side-effects*)
+                           (symbol? (lir-op-spec-reads-mode sp))
+                           (list? (lir-op-spec-abi-resources sp))
+                           (loop (cdr xs))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Group 2: 4-Backend Core Machine LIR Smoke Emission

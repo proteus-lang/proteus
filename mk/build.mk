@@ -46,10 +46,10 @@ docs_nanopass: build/compiler_passes.scm src/frontends/c99/c_lang.scm
 	@$(RUN_SCHEME) build/generate_docs_runner.scm > docs/spec_nanopass.md
 	@echo "Generated docs/spec_nanopass.md"
 
-generate_spec_lir: src/lir/lir_semantics.scm scripts/generate_spec_lir.scm docs/spec_lir.md | $(LINT_SEXPR_DEP)
+generate_spec_lir: src/lir/lir_op_meta.scm src/lir/lir_semantics.scm scripts/generate_spec_lir.scm docs/spec_lir.md | $(LINT_SEXPR_DEP)
 	@mkdir -p build docs
-	@$(LINT_SEXPR_CMD) src/lir/lir_semantics.scm scripts/generate_spec_lir.scm
-	cat src/lir/lir_semantics.scm scripts/generate_spec_lir.scm > build/generate_spec_lir_runner.scm
+	@$(LINT_SEXPR_CMD) src/lir/lir_op_meta.scm src/lir/lir_semantics.scm scripts/generate_spec_lir.scm
+	cat src/lir/lir_op_meta.scm src/lir/lir_semantics.scm scripts/generate_spec_lir.scm > build/generate_spec_lir_runner.scm
 	@$(RUN_SCHEME) build/generate_spec_lir_runner.scm > docs/spec_lir.md.tmp
 	mv docs/spec_lir.md.tmp docs/spec_lir.md
 	@echo "Generated docs/spec_lir.md"

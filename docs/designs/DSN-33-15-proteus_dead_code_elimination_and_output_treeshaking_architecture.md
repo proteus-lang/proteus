@@ -193,7 +193,7 @@ flowchart TB
 
 | Phase | Issue | 内容 | 完了条件（Exit Criteria） |
 | :---: | :---: | :--- | :--- |
-| **D1** | [#1402](../issues/1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md) | `define-lir-op` への `:side-effect` / `:abi-resources` メタデータ完備、Pass 135 / `132c6` / `backend_driver.scm` / `nanopass_meta.scm` 内の重複命令判定テーブルを SSOT 照会＆ジェネリック Mark-and-Sweep へ置換 | `test_backend_dce_ratchet` 全項目維持・`check_scheme_no_diff` 0 diff・`stage2 == stage3` |
+| **D1** | [#1402](../issues/closed/1000-1499/1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md) | `src/lir/lir_op_meta.scm`（軽量 SSOT）＆ `lir_semantics.scm` 15 スロット継承、Pass 135 / `132c` / `132c6` / `backend_driver` / `170` / `180` の重複判定を SSOT 照会＆ジェネリック Mark-and-Sweep へ置換 | **完了**（`test_backend_dce_ratchet` 維持・`check_scheme_no_diff` 0 diff・`stage2 == stage3`） |
 | **D2** | [#1403](../issues/1403-dce-d2-unified-program-facts-and-declarative-runtime-dep-graph.md) | 不変レコード `ProgramFacts` 抽出器を導入し、`#1349`–`#1353` の個別スキャンを 1 パス共有化＆各バックエンドのランタイム依存グラフをデータ駆動化 | コンパイル時間・RSS 改善＋全 5 バックエンド出力バイト完全一致（または改善） |
 | **D3** | [#1404](../issues/1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness-verification.md) | Pass 135 A0/A1b/A1c / `133a` の局所・CFG 変換規則を宣言的ルール表へ抽出し、`DSN-33-42` / `DSN-33-46` 健全性検証へ接続 | 不健全反例 0 件・`test_backend_dce_ratchet` 100% PASS |
 
@@ -213,6 +213,6 @@ flowchart TB
 | **#1354** | [DCE Phase 3f: Pass 135 有界不動点反復 DCE ＆ 死命令・死ストア除去](../issues/closed/1000-1499/1354-dce-phase3-fixpoint-iterative-lir-dce-and-dead-store-elim.md) | §2.1, §2.2 (A1c) | Closed |
 | **#1355** | [DCE Phase 3g: 全 5 バックエンド出力サイズ・BB 数・禁止シンボル ラチェットゲート](../issues/closed/1000-1499/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md) | §5 | Closed |
 | **#1401** | [DCE 専任設計書（`DSN-33-15`）および Self-SAST / IR DAST 専任設計書（`DSN-33-45`）の SSOT 分離](../issues/closed/1000-1499/1401-split-dsn-33-15-dce-and-dsn-33-45-sast-dast.md) | 全体 | Closed |
-| **#1402** | [DCE Phase D1: `define-lir-op` メタデータ SSOT 拡張 ＆ ジェネリック Mark-and-Sweep 統一](../issues/1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md) | §6.2, §6.3 | Open |
+| **#1402** | [DCE Phase D1: `define-lir-op` メタデータ SSOT 拡張（`lir_op_meta.scm`）＆ ジェネリック Mark-and-Sweep 統一](../issues/closed/1000-1499/1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md) | §6.2, §6.3 | Closed |
 | **#1403** | [DCE Phase D2: 抽象解釈による統一 `ProgramFacts` ＆ ランタイム依存グラフデータ駆動化](../issues/1403-dce-d2-unified-program-facts-and-declarative-runtime-dep-graph.md) | §6.2, §6.3 | Open |
 | **#1404** | [DCE Phase D3: CFG 簡約・局所 DSE・スローパス剪定の宣言的ルール化 ＆ 健全性検証接続](../issues/1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness-verification.md) | §6.2, §6.3 | Open |

@@ -21,7 +21,7 @@ ID: 1403
   - [DSN-33-41 継続的性能評価・ベンチマーク ＆ サイズ／RSS 回帰監視基盤設計書](../designs/DSN-33-41-proteus_ilisp_aot_jit_continuous_benchmarking_framework.md)
   - [Issue #1349 (定数・範囲スローパス除去)](./closed/1000-1499/1349-dce-phase3-const-range-slowpath-pruning-in-lir.md)〜[Issue #1355 (全 5 バックエンド出力ラチェット)](./closed/1000-1499/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
 - 前提 Issue:
-  - [Issue #1402 (DCE Phase D1: `define-lir-op` メタデータ SSOT 拡張)](./1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md)
+  - [Issue #1402 (DCE Phase D1: `define-lir-op` メタデータ SSOT 拡張)](./closed/1000-1499/1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md)
 - 連携 Issue:
   - [Issue #1404 (DCE Phase D3: 宣言的書換えルール ＆ 健全性検証)](./1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness-verification.md)
 

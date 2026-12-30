@@ -544,3 +544,55 @@
             (if (%bd-gas-section-dir? tr)
                 (loop (cdr ls) line (list line) (flush units-rev))
                 (loop (cdr ls) sec-line (cons line cur-rev) units-rev)))))))
+
+;; -----------------------------------------------------------------------
+;; 5. Unified Program ABI Resource Aggregator (SSOT via lir_op_meta.scm)
+;;    Issue #1402 / DSN-33-15 Phase D1 (prepares Phase D2 ProgramFacts)
+;; -----------------------------------------------------------------------
+
+(define (%bd-add-resource acc res)
+  (if (memq res acc) acc (cons res acc)))
+
+(define (%bd-merge-resources acc ress)
+  (if (null? ress)
+      acc
+      (%bd-merge-resources (%bd-add-resource acc (car ress)) (cdr ress))))
+
+(define (%bd-opnd-scan-resources x acc)
+  (cond
+    ((pair? x)
+     (let ((hd (car x)))
+       (cond
+         ((eq? hd '%mem) (%bd-add-resource acc 'mem))
+         ((eq? hd '%freg) (%bd-add-resource acc 'fregs))
+         ((or (eq? hd '%stack) (eq? hd '%fi)) (%bd-add-resource acc 'sp))
+         (else (%bd-opnd-scan-resources (cdr x) (%bd-opnd-scan-resources hd acc))))))
+    (else acc)))
+
+(define (%bd-insts-collect-resources insts acc)
+  (if (null? insts)
+      acc
+      (let ((inst (car insts)))
+        (if (not (pair? inst))
+            (%bd-insts-collect-resources (cdr insts) acc)
+            (let* ((op (car inst))
+                   (acc1 (%bd-merge-resources acc (lir-op-abi-resources inst)))
+                   (acc2 (if (and (eq? op '%block) (pair? (cddr inst)))
+                             (%bd-insts-collect-resources (cdddr inst) acc1)
+                             (%bd-opnd-scan-resources (cdr inst) acc1))))
+              (%bd-insts-collect-resources (cdr insts) acc2))))))
+
+(define (backend-program-abi-resources prog)
+  (if (or (not (pair? prog))
+          (backend-program-has-asm? prog))
+      *lir-abi-all-resources*
+      (let* ((funcs (lir-program-functions prog))
+             (main-fn (lir-program-main prog))
+             (acc0 (if main-fn
+                       (%bd-insts-collect-resources (lir-main-body main-fn) '())
+                       '())))
+        (let loop ((fs funcs) (acc acc0))
+          (if (null? fs)
+              acc
+              (let ((body (lir-func-body (car fs))))
+                (loop (cdr fs) (%bd-insts-collect-resources body acc))))))))

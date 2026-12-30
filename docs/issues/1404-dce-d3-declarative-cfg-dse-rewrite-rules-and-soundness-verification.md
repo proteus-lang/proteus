@@ -22,7 +22,7 @@ ID: 1404
   - [DSN-33-46 Axiom 形式検証カーネル・宣言的証明 DSL ＆ 翻訳検証（equiv / Superopt）設計書](../designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)
   - [Issue #1349 (定数・範囲スローパス除去)](./closed/1000-1499/1349-dce-phase3-const-range-slowpath-pruning-in-lir.md), [Issue #1350 (CFG 簡約)](./closed/1000-1499/1350-dce-phase3-lir-cfg-simplify-jump-threading-and-block-merging.md), [Issue #1354 (不動点反復 DCE)](./closed/1000-1499/1354-dce-phase3-fixpoint-iterative-lir-dce-and-dead-store-elim.md), [Issue #1355 (全 5 バックエンド出力ラチェット)](./closed/1000-1499/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
 - 前提 Issue:
-  - [Issue #1402 (DCE Phase D1: `define-lir-op` メタデータ SSOT 拡張)](./1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md)
+  - [Issue #1402 (DCE Phase D1: `define-lir-op` メタデータ SSOT 拡張)](./closed/1000-1499/1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md)
   - [Issue #1403 (DCE Phase D2: 統一 `ProgramFacts` ＆ 依存グラフ)](./1403-dce-d2-unified-program-facts-and-declarative-runtime-dep-graph.md)
 - 連携 Issue:
   - [Issue #1396 (工学的第3二村射影・中下位 LIR Picopass 全面展開)](./1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md)

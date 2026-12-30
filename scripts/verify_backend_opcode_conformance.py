@@ -179,10 +179,85 @@ def check_backend_ratchet(
     return errors, covered
 
 
+VALID_SIDE_EFFECTS: Set[str] = {
+    "pure", "read-mem", "write-mem", "trap", "call", "control", "barrier", "meta"
+}
+VALID_ABI_RESOURCES: Set[str] = {
+    "mem", "heap", "sp", "tls", "fregs", "flags", "io", "cc"
+}
+NON_PURE_REQUIRED_OPS: Set[str] = {
+    "%idiv", "%udiv", "%urem", "%fdiv", "%vdiv-f64x2",
+    "%raise", "%c-unreachable",
+    "%store", "%store-byte", "%store-typed", "%vstore-128", "%global-set!",
+    "%inline-asm", "%alloc", "%managed-alloc", "%safepoint-poll",
+    "%managed-write-barrier", "%syscall",
+}
+
+
+def extract_exact_opcodes(path: pathlib.Path, macro_name: str) -> Set[str]:
+    text = path.read_text(encoding="utf-8")
+    return set(re.findall(rf"\({re.escape(macro_name)}\s+(%[a-z0-9_!-]+)", text))
+
+
+def extract_meta_entries(meta_path: pathlib.Path) -> Dict[str, Tuple[str, Set[str]]]:
+    text = meta_path.read_text(encoding="utf-8")
+    entries: Dict[str, Tuple[str, Set[str]]] = {}
+    pat = re.compile(
+        r"\(define-lir-op-meta\s+(%[a-z0-9_!-]+)\s+"
+        r"'([a-z-]+)\s+'([a-z0-9-]+)\s+'([a-z0-9-]+)\s+'([a-z-]+)\s+"
+        r"(?:'\(([^)]*)\)|(\*lir-abi-all-resources\*))\)"
+    )
+    for m in pat.finditer(text):
+        op = m.group(1)
+        se = m.group(2)
+        if m.group(7):
+            res = set(VALID_ABI_RESOURCES)
+        else:
+            res = {tok for tok in m.group(6).split() if tok}
+        if op in entries:
+            raise RuntimeError(f"Duplicate define-lir-op-meta entry for {op}")
+        entries[op] = (se, res)
+    return entries
+
+
+def check_meta_bijection(
+    sem_ops: Set[str],
+    meta_entries: Dict[str, Tuple[str, Set[str]]],
+) -> List[str]:
+    errors: List[str] = []
+    meta_ops = set(meta_entries.keys())
+    missing = sorted(sem_ops - meta_ops)
+    extra = sorted(meta_ops - sem_ops)
+    if missing:
+        errors.append(f"[lir_op_meta] MISSING opcodes from lir_semantics.scm: {missing}")
+    if extra:
+        errors.append(f"[lir_op_meta] EXTRA opcodes not in lir_semantics.scm: {extra}")
+    for op, (se, res) in sorted(meta_entries.items()):
+        if se not in VALID_SIDE_EFFECTS:
+            errors.append(f"[lir_op_meta] {op}: invalid side-effect '{se}'")
+        bad_res = sorted(res - VALID_ABI_RESOURCES)
+        if bad_res:
+            errors.append(f"[lir_op_meta] {op}: invalid abi-resources {bad_res}")
+        if op in NON_PURE_REQUIRED_OPS and se == "pure":
+            errors.append(f"[lir_op_meta] SAFETY: {op} must NOT be classified 'pure'")
+    return errors
+
+
 def run_conformance() -> int:
-    ssot_ops = extract_ssot_opcodes(ROOT / "src/lir/lir_semantics.scm")
+    sem_path = ROOT / "src/lir/lir_semantics.scm"
+    meta_path = ROOT / "src/lir/lir_op_meta.scm"
+    ssot_ops = extract_ssot_opcodes(sem_path)
+    sem_exact = extract_exact_opcodes(sem_path, "define-lir-op")
+    meta_entries = extract_meta_entries(meta_path)
+    meta_errors = check_meta_bijection(sem_exact, meta_entries)
+    print(f"=== LIR Opcode Meta SSOT Bijection (meta: {len(meta_entries)}, sem: {len(sem_exact)}) ===")
+    if meta_errors:
+        print("  [FAIL] lir_op_meta bijection / safety check failed")
+    else:
+        print(f"  [PASS] 1:1 bijection & safety invariants verified ({len(meta_entries)}/{len(sem_exact)} opcodes)")
+
     print(f"=== Backend LIR Opcode Conformance Matrix (SSOT: {len(ssot_ops)} opcodes) ===")
-    all_errors: List[str] = []
+    all_errors: List[str] = list(meta_errors)
     for backend, pattern in BACKENDS.items():
         backend_ops = extract_backend_opcodes(pattern)
         allowlist = DEFERRED_ALLOWLIST[backend]
@@ -196,7 +271,7 @@ def run_conformance() -> int:
         for e in all_errors:
             print(f"  - {e}", file=sys.stderr)
         return 1
-    print("[PASS] All 5 backends satisfy the Fail-Closed LIR opcode ratchet.")
+    print("[PASS] All 5 backends & lir_op_meta SSOT satisfy the Fail-Closed LIR opcode ratchet.")
     return 0
 
 
@@ -236,7 +311,28 @@ def run_self_test() -> int:
         return 1
     print("  [PASS] Negative 3: empty allowlist reason fails closed")
 
-    print("[PASS] Conformance verifier self-test passed (3/3 negative cases).")
+    # Negative 4: missing meta opcode must fail closed
+    errs4 = check_meta_bijection({"%mov", "%add"}, {"%mov": ("pure", set())})
+    if not any("MISSING opcodes" in e and "%add" in e for e in errs4):
+        print(f"[FAIL] Negative 4 did not catch missing meta opcode: {errs4}", file=sys.stderr)
+        return 1
+    print("  [PASS] Negative 4: missing lir_op_meta opcode '%add' fails closed")
+
+    # Negative 5: invalid side-effect enum must fail closed
+    errs5 = check_meta_bijection({"%mov"}, {"%mov": ("bogus-effect", set())})
+    if not any("invalid side-effect" in e for e in errs5):
+        print(f"[FAIL] Negative 5 did not catch invalid side-effect: {errs5}", file=sys.stderr)
+        return 1
+    print("  [PASS] Negative 5: invalid side-effect 'bogus-effect' fails closed")
+
+    # Negative 6: trapping opcode %idiv marked pure must fail closed
+    errs6 = check_meta_bijection({"%idiv"}, {"%idiv": ("pure", {"flags"})})
+    if not any("SAFETY" in e and "%idiv" in e for e in errs6):
+        print(f"[FAIL] Negative 6 did not catch %idiv marked pure: {errs6}", file=sys.stderr)
+        return 1
+    print("  [PASS] Negative 6: trapping opcode '%idiv' marked 'pure' fails closed")
+
+    print("[PASS] Conformance verifier self-test passed (6/6 negative cases).")
     return 0
 
 

@@ -90,37 +90,41 @@
                               (set-car! in-edges-box (cons (list tlbl args) (car in-edges-box))))))))
                 (%mir-extract-term-edges last-i #f))))
            blocks)
-          ;; Worklist closure over def-use & live block params
-          (let wl-loop ()
-            (if (pair? (car wl-vregs-box))
-                (let ((v (caar wl-vregs-box)))
-                  (set-car! wl-vregs-box (cdar wl-vregs-box))
-                  ;; 1. Mark all defs of v live
-                  (let ((de (assq v (car def-sites-box))))
-                    (if de
-                        (for-each
-                         (lambda (tag)
-                           (if (not (member tag (car live-insts-box)))
-                               (let* ((inst (cdr (assoc tag inst-map)))
-                                      (us (list-ref (%mir-inst-def-and-uses inst) 1)))
-                                 (set-car! live-insts-box (cons tag (car live-insts-box)))
-                                 (for-each enqueue-vreg! us))))
-                         (cdr de))))
-                  ;; 2. If v is a block parameter (lbl . pi), mark corresponding incoming jump args live
-                  (let ((po (assq v (car param-origin-box))))
-                    (if po
-                        (let ((pblk (cadr po))
-                              (pidx (cddr po)))
-                          (if (not (member (cdr po) (car live-params-box)))
-                              (set-car! live-params-box (cons (cdr po) (car live-params-box))))
-                          (let ((ie (assq pblk (car in-edges-box))))
-                            (if ie
-                                (for-each
-                                 (lambda (args)
-                                   (if (< pidx (length args))
-                                       (enqueue-vreg! (%mir-vreg-id (list-ref args pidx)))))
-                                 (cdr ie)))))))
-                  (wl-loop))))
+          ;; Worklist closure over def-use & live block params via generic SSOT Mark-and-Sweep (#1402)
+          (lir-dce-mark-sweep-worklist
+           (car wl-vregs-box)
+           (lambda (v)
+             (let ((next-box (cons '() '())))
+               ;; 1. Mark all defs of v live
+               (let ((de (assq v (car def-sites-box))))
+                 (if de
+                     (for-each
+                      (lambda (tag)
+                        (if (not (member tag (car live-insts-box)))
+                            (let* ((inst (cdr (assoc tag inst-map)))
+                                   (us (list-ref (%mir-inst-def-and-uses inst) 1)))
+                              (set-car! live-insts-box (cons tag (car live-insts-box)))
+                              (for-each
+                               (lambda (u)
+                                 (if u (set-car! next-box (cons u (car next-box)))))
+                               us))))
+                      (cdr de))))
+               ;; 2. If v is a block parameter (lbl . pi), mark corresponding incoming jump args live
+               (let ((po (assq v (car param-origin-box))))
+                 (if po
+                     (let ((pblk (cadr po))
+                           (pidx (cddr po)))
+                       (if (not (member (cdr po) (car live-params-box)))
+                           (set-car! live-params-box (cons (cdr po) (car live-params-box))))
+                       (let ((ie (assq pblk (car in-edges-box))))
+                         (if ie
+                             (for-each
+                              (lambda (args)
+                                (if (< pidx (length args))
+                                    (let ((av (%mir-vreg-id (list-ref args pidx))))
+                                      (if av (set-car! next-box (cons av (car next-box)))))))
+                              (cdr ie)))))))
+               (car next-box))))
           ;; Sweep: keep only live instructions, and prune dead non-entry block params & matching edge args
           (let* ((live-tags (car live-insts-box))
                  (live-ps (car live-params-box))

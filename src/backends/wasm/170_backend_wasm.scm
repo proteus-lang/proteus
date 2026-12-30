@@ -1791,9 +1791,14 @@
                     (let ((op (car inst)))
                       (cond
                         ((eq? op '%block) (scan (cdddr inst)))
-                        ((memq op '(%alloc %managed-alloc %capture-cc %syscall
-                                    %c-call %call-foreign %call-indirect
-                                    %call-closure %inline-asm))
+                        ((or (eq? op '%alloc)
+                             (eq? op '%capture-cc)
+                             (and (not (eq? op '%direct-call))
+                                  (eq? (lir-op-side-effect inst) 'call))
+                             (and (eq? (lir-op-side-effect inst) 'write-mem)
+                                  (lir-op-uses-resource? inst 'heap)
+                                  (not (eq? op '%box-flonum)))
+                             (equal? (lir-op-abi-resources inst) *lir-abi-all-resources*))
                          (set-car! hit-box #t))
                         ((and (eq? op '%direct-call) (pair? (cdr inst)) (symbol? (cadr inst)))
                          (let ((tgt (cadr inst)))
@@ -1815,9 +1820,14 @@
                                 (let ((op (car inst)))
                                   (cond
                                     ((eq? op '%block) (scan2 (cdddr inst)))
-                                    ((memq op '(%alloc %managed-alloc %capture-cc %syscall
-                                                %c-call %call-foreign %call-indirect
-                                                %call-closure %inline-asm))
+                                    ((or (eq? op '%alloc)
+                                         (eq? op '%capture-cc)
+                                         (and (not (eq? op '%direct-call))
+                                              (eq? (lir-op-side-effect inst) 'call))
+                                         (and (eq? (lir-op-side-effect inst) 'write-mem)
+                                              (lir-op-uses-resource? inst 'heap)
+                                              (not (eq? op '%box-flonum)))
+                                         (equal? (lir-op-abi-resources inst) *lir-abi-all-resources*))
                                      (set-car! hit-box #t))
                                     ((and (eq? op '%direct-call) (pair? (cdr inst)) (symbol? (cadr inst)))
                                      (let ((tgt (cadr inst)))

@@ -894,6 +894,31 @@
   *pass-vm-tv-hook*
   register-pass-vm-tv-hook!
   current-pass-vm-tv-hook
+  *lir-abi-all-resources*
+  *lir-valid-side-effects*
+  *lir-op-meta-list*
+  *lir-op-meta-buckets*
+  make-lir-op-meta
+  lir-op-meta?
+  lir-op-meta-name
+  lir-op-meta-side-effect
+  lir-op-meta-reads-mode
+  lir-op-meta-writes-mode
+  lir-op-meta-flags-effect
+  lir-op-meta-abi-resources
+  register-lir-op-meta!
+  lir-op-meta-lookup
+  lir-op-meta-registered?
+  all-lir-op-metas
+  lir-op-side-effect
+  lir-op-pure?
+  lir-op-abi-resources
+  lir-op-uses-resource?
+  lir-op-meta-flags-effect-of
+  lir-op-reads
+  lir-op-meta-writes
+  lir-dce-mark-sweep-worklist
+  backend-program-abi-resources
   *lir-op-registry*
   make-lir-op-spec
   lir-op-spec?
@@ -908,6 +933,9 @@
   lir-op-spec-mem-effect-fn
   lir-op-spec-pure-eval-fn
   lir-op-spec-summary
+  lir-op-spec-side-effect
+  lir-op-spec-reads-mode
+  lir-op-spec-abi-resources
   register-lir-op!
   lookup-lir-op
   lir-op-registered?
