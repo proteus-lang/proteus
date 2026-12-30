@@ -27,7 +27,7 @@ ID: 1350
 - 連携 Issue:
   - [Issue #1349 (到達不能スローパス除去)](./1349-dce-phase3-const-range-slowpath-pruning-in-lir.md)
   - [Issue #1354 (Pass 135 不動点反復 DCE)](./1354-dce-phase3-fixpoint-iterative-lir-dce-and-dead-store-elim.md)
-  - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](../../1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
+  - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](./1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
 
 ---
 

@@ -40,7 +40,7 @@ ID: 1351
 - 前提・連携 Issue:
   - [Issue #1349 (到達不能スローパス除去)](./1349-dce-phase3-const-range-slowpath-pruning-in-lir.md)
   - [Issue #1352 (未使用 fregs / flags ＆ ライブレジスタ圧縮)](./1352-dce-phase3-unused-fregs-flags-and-live-register-compaction.md)
-  - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](../../1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
+  - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](./1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
 
 ---
 

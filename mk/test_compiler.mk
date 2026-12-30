@@ -1196,6 +1196,10 @@ test_backend_dce_fixpoint: bin/proteus bin/proteus-boot bin/proteus-cc bin/prote
 	@$(LINT_SEXPR_CMD) src/lir/135_lir_dce.scm
 	@bash tests/backend/test_backend_dce_fixpoint.sh
 
+test_backend_dce_ratchet: bin/proteus-boot bin/proteus-cc bin/proteus-vm tests/backend/test_backend_dce_ratchet.sh
+	@bash tests/backend/test_backend_dce_ratchet.sh
+	@bash tests/backend/test_backend_dce_ratchet.sh --self-test
+
 test_scheme_backend_s15: build/compiler_passes.scm tests/backend/test_scheme_backend_s15.scm tests/backend/test_scheme_backend_s15.sh bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng | $(LINT_SEXPR_DEP)
 	@$(LINT_SEXPR_CMD) src/backends/scheme/180d_scheme_lib.scm tests/backend/test_scheme_backend_s15.scm
 	cat build/compiler_passes.scm tests/backend/test_scheme_backend_s15.scm > build/test_scheme_backend_s15_runner.scm

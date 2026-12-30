@@ -30,7 +30,7 @@ ID: 1353
   - [test_backend_dce_helper_spec.sh](../../../../tests/backend/test_backend_dce_helper_spec.sh)
 - 連携 Issue:
   - [Issue #1352 (未使用 fregs / flags 除去)](./1352-dce-phase3-unused-fregs-flags-and-live-register-compaction.md)
-  - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](../../1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
+  - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](./1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
 
 ---
 

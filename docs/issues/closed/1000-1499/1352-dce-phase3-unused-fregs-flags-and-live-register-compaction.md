@@ -29,7 +29,7 @@ ID: 1352
 - 連携 Issue:
   - [Issue #1351 (メモリ非使用時の線形メモリ・ヒープ初期化省略)](./1351-dce-phase3-memory-free-zero-heap-init-and-write-only-global-elim.md)
   - [Issue #1353 (ランタイムヘルパーの分岐特化・インライン化)](./1353-dce-phase3-runtime-helper-specialization-scm-cc-and-return-type-decode.md)
-  - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](../../1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
+  - [Issue #1355 (全 5 バックエンド出力 DCE 効果ラチェット検証)](./1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
 
 ---
 
