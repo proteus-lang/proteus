@@ -1241,6 +1241,7 @@
 (define (lir-dse-cfg-hard-barrier-mode? inst c99?)
   (and (pair? inst)
        (or (lir-dse-inst-modifies-rsp? inst)
+           (lir-osal-op? (car inst))
            (and c99? (lir-peephole-inst-returns-twice? inst))
            (case (car inst)
              ((%push %pop %memory-fence %capture-cc %store-values-buf

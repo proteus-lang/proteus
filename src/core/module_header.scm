@@ -948,6 +948,8 @@
   lir-op-meta-flags-effect-of
   lir-op-reads
   lir-op-meta-writes
+  lir-osal-op?
+  lir-osal-op-arity
   lir-dce-mark-sweep-worklist
   backend-program-abi-resources
   make-program-facts

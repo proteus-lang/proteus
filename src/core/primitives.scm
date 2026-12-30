@@ -58,6 +58,9 @@
 (define (septop-prim? op)
   (eq? op '%raw-syscall))
 
+(define (osal-prim? op)
+  (lir-osal-op? op))
+
 (define (closure-prim? op)
   (case op
     ((%make-closure %make-closure-env %closure-ref %closure-set!) #t)
@@ -70,6 +73,7 @@
       (triop-prim? op)
       (quadrop-prim? op)
       (septop-prim? op)
+      (osal-prim? op)
       (closure-prim? op)
       (eq? op '%call-foreign)))
 

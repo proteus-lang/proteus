@@ -896,6 +896,21 @@
                             "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 40)) ")) "
                             "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 48)) "))))"))
            "(vector-set! regs 0 (scm-syscall! (vector-ref regs 0) (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3) (vector-ref regs 10) (vector-ref regs 8) (vector-ref regs 9)))"))
+      ((%osal-io-open %osal-io-read %osal-io-write %osal-io-close
+        %osal-clock-mono-ns
+        %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+        %osal-poll-create %osal-poll-ctl %osal-poll-wait
+        %osal-mmap %osal-munmap)
+       (let ((op-str (symbol->string (car inst))))
+         (if (pair? (cdr inst))
+             (let ((si (cadr inst)))
+               (string-append "(vector-set! regs 0 (scm-osal! '" op-str " "
+                              "(scm-load-u64 (+ (vector-ref regs 7) " (number->string si) ")) "
+                              "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 8)) ")) "
+                              "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 16)) ")) "
+                              "(scm-load-u64 (+ (vector-ref regs 7) " (number->string (- si 24)) "))))"))
+             (string-append "(vector-set! regs 0 (scm-osal! '" op-str
+                            " (vector-ref regs 5) (vector-ref regs 4) (vector-ref regs 3) (vector-ref regs 10)))"))))
       ;; Calls
       ((%direct-call)
        (let* ((lbl (cadr inst))

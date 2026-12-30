@@ -1175,6 +1175,9 @@ test_c_ubsan_diff: build/compiler_passes.scm tests/backend/test_c_backend_meta_c
 	@$(RUN_SCHEME) build/test_c_backend_meta_clauses_runner.scm
 	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/backend/test_c_backend_meta_and_ubsan.sh
 
+test_c_backend_multi_os_osal: bin/proteus-boot build/proteus_stdlib.o tests/backend/test_c_backend_multi_os_osal.sh
+	@PROTEUS_BIN="./bin/proteus-boot" bash tests/backend/test_c_backend_multi_os_osal.sh
+
 test_scheme_backend_s0: build/compiler_passes.scm tests/backend/test_scheme_backend_s0.scm tests/backend/test_scheme_backend_s0.sh bin/proteus-boot bin/proteus-cc bin/proteus-vm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,$(BACKEND_SCHEME_PASSES) tests/backend/test_scheme_backend_s0.scm)

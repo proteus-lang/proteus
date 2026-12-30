@@ -161,6 +161,11 @@
     ((not (pair? expr))
      (and (symbol? expr) (memq expr raw-env)))
     ((memq (car expr) '(%raw-add %raw-sub %raw-mul %raw-cmp %raw-load %raw-syscall %to-raw %unbox-fixnum
+                        %osal-io-open %osal-io-read %osal-io-write %osal-io-close
+                        %osal-clock-mono-ns
+                        %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+                        %osal-poll-create %osal-poll-ctl %osal-poll-wait
+                        %osal-mmap %osal-munmap
                         %load-typed %fadd %fsub %fmul %fdiv %fcmp %unbox-flonum %sitofp %fptosi
                         %udiv %urem %shr %setb %setbe %seta %setae
                         %add-overflow %sub-overflow %mul-overflow %inline-asm))
@@ -517,6 +522,8 @@
           (lir-compile-triop op (cadr expr) (caddr expr) (cadddr expr) si env))
          ((septop-prim? op)
           (lir-compile-raw-syscall (cdr expr) si env))
+         ((osal-prim? op)
+          (lir-compile-osal-op op (cdr expr) si env))
          ((eq? op '%cont-fun)
           (lir-compile-cont-fun (cadr expr) (caddr expr) (cadddr expr) (cadr (cdddr expr)) si env tail?))
          ((eq? op '%cont-call)

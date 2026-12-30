@@ -690,11 +690,15 @@
                #t
                (lir-report-error (string-append (symbol->string op) " takes zero operands") inst)))
 
-          ((%syscall)
+          ((%syscall %osal-io-open %osal-io-read %osal-io-write %osal-io-close
+            %osal-clock-mono-ns
+            %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+            %osal-poll-create %osal-poll-ctl %osal-poll-wait
+            %osal-mmap %osal-munmap)
            (if (or (= (length inst) 1)
                    (and (= (length inst) 2) (integer? (cadr inst))))
                #t
-               (lir-report-error "%syscall format must be (%syscall) or (%syscall <si>)" inst)))
+               (lir-report-error (string-append (symbol->string op) " format must be (op) or (op <si>)") inst)))
 
           ((%atomic-cas!)
            (if (and (= (length inst) 4)
@@ -2318,7 +2322,8 @@
                       (has-calls? (let cchk ((xs body))
                                     (and (pair? xs)
                                          (or (and (pair? (car xs))
-                                                  (memq (caar xs) '(%direct-call %c-call %call-foreign %call-indirect %call-closure %syscall)))
+                                                  (or (memq (caar xs) '(%direct-call %c-call %call-foreign %call-indirect %call-closure %syscall))
+                                                      (lir-osal-op? (caar xs))))
                                              (cchk (cdr xs))))))
                       (has-asm? (let mchk ((xs body))
                                   (and (pair? xs)
@@ -3615,7 +3620,8 @@
 
 (define (ppc-call-or-gc-inst? inst)
   (and (pair? inst)
-       (memq (car inst) '(%direct-call %call-closure %c-call %syscall %alloc %managed-alloc))))
+       (or (memq (car inst) '(%direct-call %call-closure %c-call %syscall %alloc %managed-alloc))
+           (lir-osal-op? (car inst)))))
 
 (define (ppc-inst-write-regs inst)
   (if (not (pair? inst))

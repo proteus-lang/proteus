@@ -40,7 +40,7 @@
                %store-values-buf %set-values-count %dispatch-consumer
                %push-handler %pop-handler %capture-cc %syscall)
               #t)
-             (else #f))
+             (else (lir-osal-op? (car inst))))
            (lir-dse-inst-modifies-rsp? inst))))
 
 (define (lir-regalloc-caller-pool)
@@ -355,7 +355,7 @@
                           (lir-regalloc-mark-unsafe-range (cadr inst) (+ (cadr inst) 8) unsafe-box)
                           (lir-regalloc-mark-unsafe-range (- (caddr inst) 32) (+ (caddr inst) 32) unsafe-box))
                         (set-car! unsafe-box 'all)))
-                   ((eq? op '%syscall)
+                   ((or (eq? op '%syscall) (lir-osal-op? op))
                     (if (and (>= (length inst) 2) (integer? (cadr inst)))
                         (lir-regalloc-mark-unsafe-range (- (cadr inst) 48) (+ (cadr inst) 8) unsafe-box)
                         (set-car! unsafe-box 'all)))

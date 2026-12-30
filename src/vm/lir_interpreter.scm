@@ -3318,6 +3318,28 @@
                                               (vm-get-reg vm '%rdx)))
                  (vm-set-reg! vm '%rax 0))))
 
+          ((%osal-io-open %osal-io-read %osal-io-write %osal-io-close
+            %osal-clock-mono-ns
+            %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+            %osal-poll-create %osal-poll-ctl %osal-poll-wait
+            %osal-mmap %osal-munmap)
+           (if (and (pair? (cdr inst)) (integer? (cadr inst)))
+               (let* ((si (cadr inst))
+                      (sp (vm-get-reg vm '%rsp))
+                      (a0 (vm-mem-read-i64 vm (+ sp si)))
+                      (a1 (vm-mem-read-i64 vm (+ sp (- si 8))))
+                      (a2 (vm-mem-read-i64 vm (+ sp (- si 16))))
+                      (a3 (vm-mem-read-i64 vm (+ sp (- si 24)))))
+                 (vm-record-syscall! vm (list (car inst) a0 a1 a2 a3))
+                 (vm-set-reg! vm '%rax 0))
+               (begin
+                 (vm-record-syscall! vm (list (car inst)
+                                              (vm-get-reg vm '%rdi)
+                                              (vm-get-reg vm '%rsi)
+                                              (vm-get-reg vm '%rdx)
+                                              (vm-get-reg vm '%r10)))
+                 (vm-set-reg! vm '%rax 0))))
+
           ((%alloc %managed-alloc)
            (let* ((dst (cadr inst))
                   (bytes (caddr inst))

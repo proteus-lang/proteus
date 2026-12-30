@@ -80,7 +80,8 @@
       #f
       (let ((op (car inst))
             (hi (+ off w)))
-        (and (not (memq op '(%label %direct-call %c-call %call-foreign %call-indirect
+        (and (not (lir-osal-op? op))
+             (not (memq op '(%label %direct-call %c-call %call-foreign %call-indirect
                              %call-closure %syscall %inline-asm %raw-asm %capture-cc
                              %push-handler %pop-handler)))
              (not (lir-inst-terminates-block? inst))

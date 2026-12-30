@@ -1318,3 +1318,16 @@
     (lir-compile-expr a6 (- si 48) env #f)
     (emit-lir! (list '%store '%sp (- si 48) '%ret))
     (emit-lir! (list '%syscall si))))
+
+(define (lir-compile-osal-op op args si env)
+  (let ((expected (lir-osal-op-arity op)))
+    (if (not (= (length args) expected))
+        (error "Invalid arity for OSAL primitive:" op (length args) expected))
+    (let loop ((xs args) (cur-si si))
+      (if (pair? xs)
+          (begin
+            (track-lir-si! cur-si)
+            (lir-compile-expr (car xs) cur-si env #f)
+            (emit-lir! (list '%store '%sp cur-si '%ret))
+            (loop (cdr xs) (- cur-si 8)))))
+    (emit-lir! (list op si))))

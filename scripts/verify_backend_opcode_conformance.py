@@ -73,7 +73,6 @@ DEFERRED_ALLOWLIST: Dict[str, Dict[str, str]] = {
         "%c-atomic-store": "wasm32-mvp-deferred: C99 atomic store not in MVP Wasm target",
         "%c-atomic-xchg": "wasm32-mvp-deferred: C99 atomic xchg not in MVP Wasm target",
         "%c-sp-adjust": "wasm32-mvp-deferred: C99 raw SP adjustment not applicable to Wasm32",
-        "%inline-asm": "wasm32-mvp-deferred: host inline assembly not supported on Wasm32",
     },
     "aarch64": {
         "%managed-alloc": "pass131-managed (#835): lowered before backend",
@@ -191,6 +190,11 @@ NON_PURE_REQUIRED_OPS: Set[str] = {
     "%store", "%store-byte", "%store-typed", "%vstore-128", "%global-set!",
     "%inline-asm", "%alloc", "%managed-alloc", "%safepoint-poll",
     "%managed-write-barrier", "%syscall",
+    "%osal-io-open", "%osal-io-read", "%osal-io-write", "%osal-io-close",
+    "%osal-clock-mono-ns",
+    "%osal-net-socket", "%osal-net-bind-listen", "%osal-net-accept", "%osal-net-connect",
+    "%osal-poll-create", "%osal-poll-ctl", "%osal-poll-wait",
+    "%osal-mmap", "%osal-munmap",
 }
 
 

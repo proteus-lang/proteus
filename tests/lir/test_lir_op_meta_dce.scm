@@ -28,11 +28,13 @@
 (display "\n--- Group 1: SSOT Bijection & Coverage ---\n")
 (let ((metas (all-lir-op-metas))
       (specs (all-lir-op-specs)))
-  (lom-assert "1.1 exact 158 metadata entries registered" (= (length metas) 158))
+  (lom-assert "1.1 exact 172 metadata entries registered" (= (length metas) 172))
   (lom-assert "1.2 metadata count matches lir_semantics specs" (= (length metas) (length specs)))
-  (lom-assert "1.3 %global-set! and %atomic-cas! registered"
+  (lom-assert "1.3 %global-set!, %atomic-cas! and %osal-* registered"
               (and (lir-op-meta-registered? '%global-set!)
-                   (lir-op-meta-registered? '%atomic-cas!))))
+                   (lir-op-meta-registered? '%atomic-cas!)
+                   (lir-op-meta-registered? '%osal-io-open)
+                   (lir-op-meta-registered? '%osal-poll-wait))))
 
 ;;; Group 2: Fail-Closed Negative Cases
 (display "\n--- Group 2: Fail-Closed Negative Cases ---\n")

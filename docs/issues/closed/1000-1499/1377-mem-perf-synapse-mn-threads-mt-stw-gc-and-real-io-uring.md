@@ -34,7 +34,7 @@ ID: 1377
   - [scheduler.scm](../../../../src/runtime/concurrency/scheduler.scm)
   - [channel.scm](../../../../src/runtime/concurrency/channel.scm)
 - 連携 Issue:
-  - [Issue #1331 (Portable C マルチ OS 型付き %osal-* 抽象)](../../1331-portable-c-backend-multi-os-typed-osal-kqueue-winsock2.md)
+  - [Issue #1331 (Portable C マルチ OS 型付き %osal-* 抽象)](./1331-portable-c-backend-multi-os-typed-osal-kqueue-winsock2.md)
   - [Issue #1373 (並行時 Safepoint コールドアウトライン化)](../../1373-perf-single-thread-safepoint-elision-and-budget-poll.md)
   - [Issue #1376 (接続バッファ縮小・タスク遅延確保・Nursery 調整)](./1376-mem-http-server-lazy-conn-buffer-task-ctx-and-nursery-tuning.md)
 

@@ -185,6 +185,11 @@
       quote quasiquote unquote unquote-splicing else => ...
       syntax-rules import export guard raise
       %raw-syscall %to-raw %to-fixnum %ptr-add %ptr-tag %ptr-untag %ptr-tag-add
+      %osal-io-open %osal-io-read %osal-io-write %osal-io-close
+      %osal-clock-mono-ns
+      %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+      %osal-poll-create %osal-poll-ctl %osal-poll-wait
+      %osal-mmap %osal-munmap
       %raw-load %raw-store %code-ref %num-args)
      #t)
     (else #f)))

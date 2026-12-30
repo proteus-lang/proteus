@@ -835,6 +835,42 @@
                  (emit-pieces-list (list "    reg_ret = syscall(*(int64_t*)(reg_sp + (" (number->string si) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 8)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 16)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 24)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 32)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 40)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 48)) ")));")))
                (emit "    reg_ret = syscall(reg_ret, reg_arg0, reg_arg1, reg_arg2, reg_tmp0, reg_arg4, reg_arg5);"))))
 
+      ((%osal-io-open %osal-io-read %osal-io-write %osal-io-close
+        %osal-clock-mono-ns
+        %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+        %osal-poll-create %osal-poll-ctl %osal-poll-wait
+        %osal-mmap %osal-munmap)
+       (let* ((op (car inst))
+              (has-si? (pair? (cdr inst)))
+              (si (if has-si? (cadr inst) 0))
+              (nargs (lir-osal-op-arity op))
+              (cfn (case op
+                     ((%osal-io-open)        "proteus_osal_io_open")
+                     ((%osal-io-read)        "proteus_osal_io_read")
+                     ((%osal-io-write)       "proteus_osal_io_write")
+                     ((%osal-io-close)       "proteus_osal_io_close")
+                     ((%osal-clock-mono-ns)  "proteus_osal_clock_mono_ns")
+                     ((%osal-net-socket)     "proteus_osal_net_socket")
+                     ((%osal-net-bind-listen) "proteus_osal_net_bind_listen")
+                     ((%osal-net-accept)     "proteus_osal_net_accept")
+                     ((%osal-net-connect)    "proteus_osal_net_connect")
+                     ((%osal-poll-create)    "proteus_osal_poll_create")
+                     ((%osal-poll-ctl)       "proteus_osal_poll_ctl")
+                     ((%osal-poll-wait)      "proteus_osal_poll_wait")
+                     ((%osal-mmap)           "proteus_osal_mmap")
+                     (else                   "proteus_osal_munmap")))
+              (reg-args '("reg_arg0" "reg_arg1" "reg_arg2" "reg_tmp0"))
+              (arg-str
+               (let lp ((k 0) (rs reg-args) (acc ""))
+                 (if (>= k nargs)
+                     acc
+                     (let ((part (if has-si?
+                                     (string-append "*(int64_t *)(reg_sp + (" (number->string (- si (* k 8))) "))")
+                                     (string-append "(int64_t)" (car rs)))))
+                       (lp (+ k 1) (cdr rs)
+                           (if (= k 0) part (string-append acc ", " part))))))))
+         (emit-pieces-list (list "    reg_ret = (uint64_t)" cfn "(" arg-str ");"))))
+
       ((%atomic-cas!)
        (let ((dst (cadr inst))
              (box (caddr inst))

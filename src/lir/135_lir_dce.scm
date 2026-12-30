@@ -384,10 +384,11 @@
               (loop (cdr xs))
               (let ((op (car inst)))
                 (cond
-                  ((memq op '(%alloc-stack %c-alloca %push-handler %capture-cc
-                              %syscall %c-call %call-foreign %call-indirect
-                              %call-closure %store-values-buf %dispatch-consumer
-                              %inline-asm))
+                  ((or (memq op '(%alloc-stack %c-alloca %push-handler %capture-cc
+                                  %syscall %c-call %call-foreign %call-indirect
+                                  %call-closure %store-values-buf %dispatch-consumer
+                                  %inline-asm))
+                       (lir-osal-op? op))
                    #t)
                   ((and (eq? op '%block) (pair? (cddr inst)) (pair? (cdddr inst)))
                    (if (%lir-dce-fn-frame-escapes? (cdddr inst)) #t (loop (cdr xs))))
@@ -890,7 +891,8 @@
                                      '()))
                           (nstk (if frame-escapes? '() (%lir-dce-filter-safe-stk stk fshift))))
                      (loop rest nregs nstk #f (cons inst out-rev) ret-val)))
-                  ((memq op '(%c-call %call-foreign %call-indirect %call-closure %syscall))
+                  ((or (memq op '(%c-call %call-foreign %call-indirect %call-closure %syscall))
+                       (lir-osal-op? op))
                    (loop rest '() '() #f (cons inst out-rev) ret-val))
                   ((eq? op '%idiv)
                    (let ((p1 (%lir-dce-set-dst regs stk '%ret 'top)))
@@ -1019,8 +1021,9 @@
                                       (%lir-dce-str-prefix? (symbol->string tgt) "__proteus_slow_"))
                                  (scan (cdr xs))
                                  #f)))
-                          ((memq op '(%c-call %call-foreign %call-indirect
-                                      %call-closure %syscall %indirect-br %push-handler %capture-cc))
+                          ((or (memq op '(%c-call %call-foreign %call-indirect
+                                          %call-closure %syscall %indirect-br %push-handler %capture-cc))
+                               (lir-osal-op? op))
                            #f)
                           ((and (memq op '(%jump %direct-jump)) (pair? (cdr it)))
                            (let ((tgt (cadr it)))
@@ -1094,7 +1097,8 @@
                                                (if (or (%lir-dce-sp-reg? (cadr inst)) frame-escapes?) '() stk))))
                                  (iloop rest regs nstk))
                                (iloop rest regs '())))
-                          ((memq op '(%c-call %call-foreign %call-indirect %call-closure %syscall))
+                          ((or (memq op '(%c-call %call-foreign %call-indirect %call-closure %syscall))
+                               (lir-osal-op? op))
                            (iloop rest '() '()))
                           ((or (eq? op '%box-fixnum) (eq? op '%unbox-fixnum))
                            (if (>= (length inst) 3)

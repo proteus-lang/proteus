@@ -2111,6 +2111,45 @@
          (%wasm-emit-helper-call! buf ctx *wasm-h-syscall*)
          (%wasm-emit-gset! buf *wasm-g-ret*)))
 
+      ((%osal-io-open %osal-io-read %osal-io-write %osal-io-close
+        %osal-clock-mono-ns
+        %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+        %osal-poll-create %osal-poll-ctl %osal-poll-wait
+        %osal-mmap %osal-munmap)
+       (let* ((op (car inst))
+              (has-si? (pair? (cdr inst)))
+              (si (if has-si? (cadr inst) 0))
+              (nr (case op
+                    ((%osal-io-open)  2)
+                    ((%osal-io-read)  0)
+                    ((%osal-io-write) 1)
+                    ((%osal-io-close) 3)
+                    (else #f)))
+              (load-arg!
+               (lambda (k)
+                 (if has-si?
+                     (begin
+                       (%wasm-emit-addr-offset-i32! buf '%sp (- si (* k 8)))
+                       (%wasm-buf-u8! buf #x29) (%wasm-buf-u8! buf #x00) (%wasm-buf-u8! buf #x00))
+                     (let ((g (case k
+                                ((0) *wasm-g-arg0*)
+                                ((1) *wasm-g-arg1*)
+                                ((2) *wasm-g-arg2*)
+                                (else *wasm-g-tmp0*))))
+                       (%wasm-emit-gget! buf g))))))
+         (cond
+           ((and nr (eq? (%wasm-ctx-host-mode ctx) 'wasm-js))
+            (%wasm-emit-i64-const! buf nr)
+            (load-arg! 0)
+            (load-arg! 1)
+            (load-arg! 2)
+            (%wasm-emit-helper-call! buf ctx *wasm-h-syscall*)
+            (%wasm-emit-gset! buf *wasm-g-ret*))
+           (else
+            ;; Unsupported OSAL ops fail closed with -ENOSYS (-38) on Wasm32
+            (%wasm-emit-i64-const! buf -38)
+            (%wasm-emit-gset! buf *wasm-g-ret*)))))
+
       ;; Cooperative Wasm32 MVP exception handling (no setjmp/EH proposal)
       ((%push-handler)
        (if (%wasm-ctx-has-exn? ctx)

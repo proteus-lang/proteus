@@ -41,13 +41,14 @@
     (else #f)))
 
 (define (%pg-inl-forbidden-op? op)
-  (memq op '(%direct-call %c-call %call-foreign %call-indirect %call-closure
-             %syscall %call %dispatch-consumer
-             %switch %indirect-br
-             %global-addr %c-tls-addr %code-ref %data-addr %string-addr %blockaddr
-             %inline-asm %raw-asm %alloca %push %pop
-             %push-handler %pop-handler %raise
-             %safepoint-poll %alloc %managed-alloc %alloc-stack %managed-alloc-stack)))
+  (or (lir-osal-op? op)
+      (memq op '(%direct-call %c-call %call-foreign %call-indirect %call-closure
+                 %syscall %call %dispatch-consumer
+                 %switch %indirect-br
+                 %global-addr %c-tls-addr %code-ref %data-addr %string-addr %blockaddr
+                 %inline-asm %raw-asm %alloca %push %pop
+                 %push-handler %pop-handler %raise
+                 %safepoint-poll %alloc %managed-alloc %alloc-stack %managed-alloc-stack))))
 
 (define (%pg-inl-forbidden-dst? dst)
   (memq dst '(%hp %env %hlim %fp %sp %rsp %rbp)))
@@ -252,13 +253,14 @@
       (let ((op (car inst)))
         (cond
           ((eq? op '%loc) #f)
-          ((memq op '(%label %jump %direct-jump %jump-cond %jump-if-zero %jump-if-false
-                      %jump-if %switch %indirect-br %return
-                      %direct-call %c-call %call-foreign %call-indirect %call-closure
-                      %syscall %call %dispatch-consumer
-                      %inline-asm %raw-asm %alloca %push %pop
-                      %push-handler %pop-handler %raise %safepoint-poll
-                      %alloc %managed-alloc %alloc-stack %managed-alloc-stack))
+          ((or (lir-osal-op? op)
+               (memq op '(%label %jump %direct-jump %jump-cond %jump-if-zero %jump-if-false
+                          %jump-if %switch %indirect-br %return
+                          %direct-call %c-call %call-foreign %call-indirect %call-closure
+                          %syscall %call %dispatch-consumer
+                          %inline-asm %raw-asm %alloca %push %pop
+                          %push-handler %pop-handler %raise %safepoint-poll
+                          %alloc %managed-alloc %alloc-stack %managed-alloc-stack)))
            #t)
           ((and (eq? op '%lea) (pair? (cdr inst))
                 (or (eq? (cadr inst) src)

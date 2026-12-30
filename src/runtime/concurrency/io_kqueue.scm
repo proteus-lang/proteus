@@ -339,6 +339,26 @@
                       item
                       (retry)))))))))
 
+(define (kqueue-filter->osal-events filter flags)
+  (declare (no-safepoints))
+  (let* ((base (cond
+                 ((= filter EVFILT_READ)  1)
+                 ((= filter EVFILT_WRITE) 4)
+                 (else 0)))
+         (with-err (if (not (= (bitwise-and flags EV_ERROR) 0))
+                       (bitwise-ior base 8)
+                       base)))
+    (if (not (= (bitwise-and flags EV_EOF) 0))
+        (bitwise-ior with-err 16)
+        with-err)))
+
+(define (osal-events->kqueue-filter events)
+  (declare (no-safepoints))
+  (cond
+    ((not (= (bitwise-and events 1) 0)) EVFILT_READ)
+    ((not (= (bitwise-and events 4) 0)) EVFILT_WRITE)
+    (else 0)))
+
 (define (kqueue-stats loop)
   (declare (no-safepoints))
   (if (not (kqueue-loop? loop))

@@ -48,6 +48,11 @@
                   %f80-ret-load %f80-ret-store
                   %store-values-buf %push-handler %pop-handler %dispatch-consumer
                   %syscall %safepoint-poll %managed-safepoint-poll
+                  %osal-io-open %osal-io-read %osal-io-write %osal-io-close
+                  %osal-clock-mono-ns
+                  %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+                  %osal-poll-create %osal-poll-ctl %osal-poll-wait
+                  %osal-mmap %osal-munmap
                   %cqo %idiv %udiv %urem %add-overflow %sub-overflow %mul-overflow))
        '())
       ((memq op '(%loc %store %store-byte %store-typed %cmp %raw-cmp %test))

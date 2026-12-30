@@ -2117,6 +2117,146 @@
   (:mem-effect 'barrier)
   (:summary "OS システムコール（TV 時には実カーネル発行せず抽象トレースへ記録）"))
 
+(define-lir-op %osal-io-open
+  (:category 'runtime-gc)
+  (:syntax "(%osal-io-open [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL ファイルオープン（正規化フラグ・負値 -errno 返却）"))
+
+(define-lir-op %osal-io-read
+  (:category 'runtime-gc)
+  (:syntax "(%osal-io-read [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL 読込（負値 -errno 返却）"))
+
+(define-lir-op %osal-io-write
+  (:category 'runtime-gc)
+  (:syntax "(%osal-io-write [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL 書込（負値 -errno 返却）"))
+
+(define-lir-op %osal-io-close
+  (:category 'runtime-gc)
+  (:syntax "(%osal-io-close [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL クローズ（fd/ソケット/poll 統一）"))
+
+(define-lir-op %osal-clock-mono-ns
+  (:category 'runtime-gc)
+  (:syntax "(%osal-clock-mono-ns [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL 単調増加クロック（ナノ秒）"))
+
+(define-lir-op %osal-net-socket
+  (:category 'runtime-gc)
+  (:syntax "(%osal-net-socket [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL ソケット生成（POSIX/Winsock2 統一）"))
+
+(define-lir-op %osal-net-bind-listen
+  (:category 'runtime-gc)
+  (:syntax "(%osal-net-bind-listen [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL IPv4 bind+listen（port=0 時は割当ポート返却）"))
+
+(define-lir-op %osal-net-accept
+  (:category 'runtime-gc)
+  (:syntax "(%osal-net-accept [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL 接続受付（NONBLOCK/CLOEXEC 正規化）"))
+
+(define-lir-op %osal-net-connect
+  (:category 'runtime-gc)
+  (:syntax "(%osal-net-connect [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL IPv4 TCP 接続（非同期 EINPROGRESS 含む）"))
+
+(define-lir-op %osal-poll-create
+  (:category 'runtime-gc)
+  (:syntax "(%osal-poll-create [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL イベントポーラ生成（epoll/kqueue/WSAPoll）"))
+
+(define-lir-op %osal-poll-ctl
+  (:category 'runtime-gc)
+  (:syntax "(%osal-poll-ctl [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL イベント登録・変更・削除"))
+
+(define-lir-op %osal-poll-wait
+  (:category 'runtime-gc)
+  (:syntax "(%osal-poll-wait [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL イベント待機（上限 4096、16B/event 正規化出力）"))
+
+(define-lir-op %osal-mmap
+  (:category 'runtime-gc)
+  (:syntax "(%osal-mmap [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL 匿名メモリ確保（mmap/VirtualAlloc）"))
+
+(define-lir-op %osal-munmap
+  (:category 'runtime-gc)
+  (:syntax "(%osal-munmap [<si>])")
+  (:arity '(1 2))
+  (:flags-effect 'clobber-all)
+  (:writes '(%ret))
+  (:clobbers %sem-syscall-clobbers)
+  (:mem-effect 'barrier)
+  (:summary "型付き OSAL メモリ解放（munmap/VirtualFree）"))
+
 (define-lir-op %memory-fence
   (:category 'runtime-gc)
   (:syntax "(%memory-fence)")

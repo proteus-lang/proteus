@@ -3,7 +3,7 @@
 ;;; Path: src/lir/lir_op_meta.scm
 ;;; Conforms to DSN-33-15 §6 (Phase D1), DSN-33-42 §2, and Issue #1402
 ;;;
-;;; Lightweight, Wasm-slim-safe Single Source of Truth (SSOT) for all 158
+;;; Lightweight, Wasm-slim-safe Single Source of Truth (SSOT) for all 172
 ;;; canonical LIR opcodes:
 ;;;   - :side-effect   pure | read-mem | write-mem | trap | call | control | barrier | meta
 ;;;   - :reads         operand-read descriptor (none | op1 | op2 | op3 | op1-op2 |
@@ -30,6 +30,29 @@
 
 (define *lir-abi-all-resources* '(mem heap sp tls fregs flags io cc))
 (define *lir-valid-side-effects* '(pure read-mem write-mem trap call control barrier meta))
+
+(define *lir-osal-op-arity-table*
+  '((%osal-io-open         . 3)
+    (%osal-io-read         . 3)
+    (%osal-io-write        . 3)
+    (%osal-io-close        . 1)
+    (%osal-clock-mono-ns   . 0)
+    (%osal-net-socket      . 3)
+    (%osal-net-bind-listen . 4)
+    (%osal-net-accept      . 2)
+    (%osal-net-connect     . 3)
+    (%osal-poll-create     . 1)
+    (%osal-poll-ctl        . 4)
+    (%osal-poll-wait       . 4)
+    (%osal-mmap            . 2)
+    (%osal-munmap          . 2)))
+
+(define (lir-osal-op? op)
+  (if (and (symbol? op) (assq op *lir-osal-op-arity-table*)) #t #f))
+
+(define (lir-osal-op-arity op)
+  (let ((hit (if (symbol? op) (assq op *lir-osal-op-arity-table*) #f)))
+    (if hit (cdr hit) #f)))
 
 (define *lir-op-meta-list* (cons '() '()))
 
@@ -315,9 +338,9 @@
 
   ;; --- 3.3 Data Transfer, Memory & Constants (16) ---
   (define-lir-op-meta %mov          'pure      'op2      'op1  'none '())
-  (define-lir-op-meta %load         'read-mem  'op2      'op1  'none '(mem))
+  (define-lir-op-meta %load         'read-mem  'op2-op3  'op1  'none '(mem))
   (define-lir-op-meta %store        'write-mem 'all-args 'none 'none '(mem))
-  (define-lir-op-meta %load-byte-zx 'read-mem  'op2      'op1  'none '(mem))
+  (define-lir-op-meta %load-byte-zx 'read-mem  'op2-op3  'op1  'none '(mem))
   (define-lir-op-meta %store-byte   'write-mem 'all-args 'none 'none '(mem))
   (define-lir-op-meta %load-typed   'read-mem  'op3      'op2  'none '(mem))
   (define-lir-op-meta %store-typed  'write-mem 'all-args 'none 'none '(mem))
@@ -425,8 +448,22 @@
   (define-lir-op-meta %vsplat-i32x4    'pure      'op2      'op1  'none '(fregs))
   (define-lir-op-meta %vsplat-i64x2    'pure      'op2      'op1  'none '(fregs))
 
-  ;; --- 3.6 Runtime, GC, Atomics, Inline-ASM, CC & Values (33) ---
+  ;; --- 3.6 Runtime, GC, Atomics, Inline-ASM, CC & Values (47) ---
   (define-lir-op-meta %syscall                'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-io-open           'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-io-read           'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-io-write          'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-io-close          'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-clock-mono-ns     'call      'all-args 'fixed-ret 'clobber-all '(mem flags))
+  (define-lir-op-meta %osal-net-socket        'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-net-bind-listen   'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-net-accept        'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-net-connect       'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-poll-create       'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-poll-ctl          'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-poll-wait         'call      'all-args 'fixed-ret 'clobber-all '(mem io flags))
+  (define-lir-op-meta %osal-mmap              'call      'all-args 'fixed-ret 'clobber-all '(mem flags))
+  (define-lir-op-meta %osal-munmap            'call      'all-args 'fixed-ret 'clobber-all '(mem flags))
   (define-lir-op-meta %memory-fence           'barrier   'none     'none      'none        '(mem))
   (define-lir-op-meta %safepoint-poll         'barrier   'none     'none      'none        '(mem heap))
   (define-lir-op-meta %atomic-cas!            'barrier   'all-args 'op1       'set-cmp     '(mem flags))

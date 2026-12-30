@@ -1717,7 +1717,7 @@
                            %store-values-buf %set-values-count %dispatch-consumer
                            %push-handler %pop-handler %capture-cc %syscall)
                           #t)
-                         (else #f)))
+                         (else (lir-osal-op? (car inst)))))
                    (loop rest '() '() (if changed? (cons inst acc) acc) changed?))
                   ;; 4. General intra-block instruction
                   (else

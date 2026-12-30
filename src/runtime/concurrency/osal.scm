@@ -15,6 +15,37 @@
 (define *osal-default-capacity* 128)
 
 ;; -----------------------------------------------------------------------
+;; 0. Canonical Typed %osal-* Contract Constants (Issue #1331 / DSN-38)
+;;    Shared across Linux (epoll), macOS/BSD (kqueue), Windows (Winsock2/WSAPoll)
+;; -----------------------------------------------------------------------
+(define *osal-open-rdonly*   0)
+(define *osal-open-wronly*   1)
+(define *osal-open-rdwr*     2)
+(define *osal-open-creat*    64)
+(define *osal-open-trunc*    512)
+(define *osal-open-append*   1024)
+
+(define *osal-af-inet*       2)
+(define *osal-af-inet6*      10)
+(define *osal-sock-stream*   1)
+(define *osal-sock-dgram*    2)
+(define *osal-sock-nonblock* 2048)
+(define *osal-sock-cloexec*  524288)
+
+(define *osal-poll-add*      1)
+(define *osal-poll-del*      2)
+(define *osal-poll-mod*      3)
+(define *osal-ev-read*       1)
+(define *osal-ev-write*      4)
+(define *osal-ev-err*        8)
+(define *osal-ev-eof*        16)
+
+(define *osal-prot-read*     1)
+(define *osal-prot-write*    2)
+(define *osal-prot-rw*       3)
+(define *osal-prot-rx*       5)
+
+;; -----------------------------------------------------------------------
 ;; 1. Platform Detection & Override Management
 ;; -----------------------------------------------------------------------
 
