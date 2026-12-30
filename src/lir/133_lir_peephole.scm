@@ -1462,3 +1462,49 @@
   '((and r0 r0 r0))
   '((nop)))
 
+;; Phase D3: Pass 135 A0/A1c & dead overwrite equivalence specs (Issue #1404)
+(register-peephole-verif-rule!
+  'rule-lir-dead-reg-overwrite-mov 'lir 2 '()
+  '((mov r0 r1) (mov r0 5))
+  '((mov r0 5)))
+
+(register-peephole-verif-rule!
+  'rule-a1c-ovf-demote-dv-eq-s2-add 'lir 2 '()
+  '((add r0 r1 r0))
+  '((add r0 r0 r1)))
+
+(register-peephole-verif-rule!
+  'rule-a1c-ovf-demote-dv-eq-s2-mul 'lir 2 '()
+  '((mul r0 r1 r0))
+  '((mul r0 r0 r1)))
+
+(register-peephole-verif-rule!
+  'rule-a1c-ovf-demote-mov-add 'lir 3 '()
+  '((add r0 r1 r2))
+  '((mov r0 r1) (add r0 r0 r2)))
+
+(register-peephole-verif-rule!
+  'rule-a1c-ovf-demote-mov-sub 'lir 3 '()
+  '((sub r0 r1 r2))
+  '((mov r0 r1) (sub r0 r0 r2)))
+
+(register-peephole-verif-rule!
+  'rule-a1c-ovf-demote-mov-mul 'lir 3 '()
+  '((mul r0 r1 r2))
+  '((mov r0 r1) (mul r0 r0 r2)))
+
+(register-peephole-verif-rule!
+  'rule-a0-ovf-const-fold-add 'lir 1 '()
+  '((mov r0 3) (add r0 r0 4))
+  '((mov r0 7)))
+
+(register-peephole-verif-rule!
+  'rule-a0-ovf-const-fold-sub 'lir 1 '()
+  '((mov r0 10) (sub r0 r0 3))
+  '((mov r0 7)))
+
+(register-peephole-verif-rule!
+  'rule-a0-ovf-const-fold-mul 'lir 1 '()
+  '((mov r0 3) (mul r0 r0 4))
+  '((mov r0 12)))
+

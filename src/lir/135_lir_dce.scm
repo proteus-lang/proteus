@@ -38,6 +38,43 @@
   (set-car! *backend-dce-output* (if flag #t #f)))
 
 ;; -----------------------------------------------------------------------
+;; 0. Lightweight Declarative Rewrite Rule Registry (Issue #1404 / D3)
+;;    Zero-macro pure data table (Wasm-slim compatible; verified by
+;;    src/core/verify/peephole_exhaustive_verifier.scm).
+;;    Entry format: (id phase guard-tag)
+;; -----------------------------------------------------------------------
+
+(define *lir-dce-disabled-rules* (cons '() '()))
+
+(define (lir-dce-rule-enabled? id)
+  (let ((dis (car *lir-dce-disabled-rules*)))
+    (if (null? dis) #t (not (memq id dis)))))
+
+(define (set-lir-dce-disabled-rules! ids)
+  (set-car! *lir-dce-disabled-rules* ids))
+
+(define *lir-dce-rewrite-rules*
+  '((rule-a0-ovf-const-fold a0 ovf-bounds-safe)
+    (rule-a0-set-bool-const a0 flags-known)
+    (rule-a0-jump-cond-fold a0 flags-known)
+    (rule-a0-jump-if-zero-fold a0 flags-known)
+    (rule-a0-jump-if-false-tag a0 tag-or-const)
+    (rule-a0-jump-if-tag a0 tag-or-const)
+    (rule-cfg-b1-jump-thread a1b pin-opaque)
+    (rule-cfg-b2-fallthrough-elim a1b opaque)
+    (rule-cfg-b3a-adj-merge a1b single-pred-pin)
+    (rule-cfg-b3b-nonadj-merge a1b single-pred-pin)
+    (rule-cfg-b4-unused-label-drop a1b unref-pin)
+    (rule-a1c-ovf-demote-dv-eq-s1 a1c dead-ovf-flag)
+    (rule-a1c-ovf-demote-dv-eq-s2-comm a1c dead-ovf-comm)
+    (rule-a1c-ovf-demote-mov-plain a1c dead-ovf-disjoint)
+    (rule-a1c-dead-local-store-elim a1c non-escaping-sp)
+    (rule-a1c-dead-pure-inst-elim a1c dead-dst-flags)))
+
+(define (all-lir-dce-rewrite-rules)
+  *lir-dce-rewrite-rules*)
+
+;; -----------------------------------------------------------------------
 ;; 1. Self-Contained O(1) Average Symbol Set / Map (Zero External Hash Dep)
 ;; -----------------------------------------------------------------------
 
@@ -734,6 +771,7 @@
                               (p1 (%lir-dce-set-dst regs stk dv nv))
                               (p2 (%lir-dce-set-dst (car p1) (cdr p1) df fv)))
                          (if (and safe?
+                                  (lir-dce-rule-enabled? 'rule-a0-ovf-const-fold)
                                   (pair? nv) (eq? (car nv) 'const)
                                   (%lir-dce-full-reg-opnd? dv)
                                   (%lir-dce-full-reg-opnd? df))
@@ -754,11 +792,11 @@
                               (cc (caddr inst))
                               (res (if flags (%lir-dce-eval-cc cc (car flags) (cdr flags)) 'unknown)))
                          (cond
-                           ((eq? res 'true)
+                           ((and (eq? res 'true) (lir-dce-rule-enabled? 'rule-a0-set-bool-const))
                             (let ((p (%lir-dce-set-dst regs stk dst (list 'const 111))))
                               (loop rest (car p) (cdr p) flags
                                     (cons (list '%mov dst 111) out-rev) ret-val)))
-                           ((eq? res 'false)
+                           ((and (eq? res 'false) (lir-dce-rule-enabled? 'rule-a0-set-bool-const))
                             (let ((p (%lir-dce-set-dst regs stk dst (list 'const 47))))
                               (loop rest (car p) (cdr p) flags
                                     (cons (list '%mov dst 47) out-rev) ret-val)))
@@ -767,7 +805,7 @@
                               (loop rest (car p) (cdr p) flags (cons inst out-rev) ret-val)))))
                        (loop rest regs stk flags (cons inst out-rev) ret-val)))
                   ((eq? op '%jump-cond)
-                   (if (and (>= (length inst) 3) flags)
+                   (if (and (>= (length inst) 3) flags (lir-dce-rule-enabled? 'rule-a0-jump-cond-fold))
                        (let ((res (%lir-dce-eval-cc (cadr inst) (car flags) (cdr flags))))
                          (cond
                            ((eq? res 'false)
@@ -779,7 +817,7 @@
                             (loop rest regs stk flags (cons inst out-rev) ret-val))))
                        (loop rest regs stk flags (cons inst out-rev) ret-val)))
                   ((eq? op '%jump-if-zero)
-                   (if (and (>= (length inst) 2) flags)
+                   (if (and (>= (length inst) 2) flags (lir-dce-rule-enabled? 'rule-a0-jump-if-zero-fold))
                        (let ((res (%lir-dce-eval-cc "je" (car flags) (cdr flags))))
                          (cond
                            ((eq? res 'false)
@@ -791,7 +829,7 @@
                             (loop rest regs stk flags (cons inst out-rev) ret-val))))
                        (loop rest regs stk flags (cons inst out-rev) ret-val)))
                   ((eq? op '%jump-if-false)
-                   (if (>= (length inst) 3)
+                   (if (and (>= (length inst) 3) (lir-dce-rule-enabled? 'rule-a0-jump-if-false-tag))
                        (let* ((v (%lir-dce-eval-opnd (cadr inst) regs stk))
                               (t3 (%lir-dce-val-tag v 3))
                               (t255 (%lir-dce-val-tag v 255))
@@ -813,7 +851,7 @@
                             (loop rest regs stk flags (cons inst out-rev) ret-val))))
                        (loop rest regs stk flags (cons inst out-rev) ret-val)))
                   ((eq? op '%jump-if)
-                   (if (>= (length inst) 6)
+                   (if (and (>= (length inst) 6) (lir-dce-rule-enabled? 'rule-a0-jump-if-tag))
                        (let* ((v (%lir-dce-eval-opnd (cadr inst) regs stk))
                               (t3 (%lir-dce-val-tag v 3))
                               (is-false? (and (pair? v) (eq? (car v) 'const) (= (cadr v) 47)))
@@ -1501,7 +1539,7 @@
                    (if (and (>= (length inst) 4) (pair? (cadddr inst)))
                        (%lir-dce-pin-sym! tbl (caddr inst))))
                   ((eq? op '%jump-if)
-                   (if (>= (length inst) 6)
+                   (if (and (>= (length inst) 6) (lir-dce-rule-enabled? 'rule-a0-jump-if-tag))
                        (begin
                          (if (pair? (list-ref inst 3))
                              (%lir-dce-pin-sym! tbl (list-ref inst 2)))
@@ -1780,7 +1818,8 @@
                          (reverse (cons cur acc))
                          (let* ((nxt (vector-ref blk-vec i))
                                 (can-merge?
-                                 (and (not (%lir-dce-block-is-opaque? cur))
+                                 (and (lir-dce-rule-enabled? 'rule-cfg-b3a-adj-merge)
+                                      (not (%lir-dce-block-is-opaque? cur))
                                       (not (%lir-dce-block-is-opaque? nxt))
                                       (pair? (cdr nxt))
                                       (%lir-dce-flat-block-head? (cadr nxt))
@@ -1803,7 +1842,8 @@
                     (let cp ((i 0))
                       (if (< i n)
                           (begin (vector-set! out-vec i (vector-ref blk-vec i)) (cp (+ i 1)))))
-                    (let ploop ((p 0))
+                    (if (lir-dce-rule-enabled? 'rule-cfg-b3b-nonadj-merge)
+                        (let ploop ((p 0))
                       (if (< p n)
                           (let ((pb (vector-ref blk-vec p)))
                             (if (and (not (vector-ref used p))
@@ -1835,7 +1875,7 @@
                                               (vector-set! out-vec p
                                                            (cons (car pb)
                                                                  (if has-head? (cons (cadr pb) new-body) new-body)))))))))
-                            (ploop (+ p 1)))))
+                            (ploop (+ p 1))))))
                     (let collect ((i 0) (acc '()))
                       (if (>= i n)
                           (reverse acc)
@@ -1874,14 +1914,20 @@
               (let ((pinned-fn (%lir-dce-make-sym-map))
                     (flat-lbl-map (%lir-dce-build-flat-lbl-map blocks)))
                 (%lir-dce-collect-fn-pinned-labels! cur pinned-fn)
-                (let* ((b1 (%lir-dce-thread-jumps blocks flat-lbl-map pinned-fn global-pinned))
+                (let* ((b1 (if (lir-dce-rule-enabled? 'rule-cfg-b1-jump-thread)
+                               (%lir-dce-thread-jumps blocks flat-lbl-map pinned-fn global-pinned)
+                               blocks))
                        (after-b1 (%lir-dce-prune-body (%lir-dce-flatten-blocks b1)))
                        (blocks2 (%lir-dce-split-blocks-safe after-b1))
                        (pinned-fn2 (%lir-dce-make-sym-map)))
                   (%lir-dce-collect-fn-pinned-labels! after-b1 pinned-fn2)
-                  (let* ((b2 (%lir-dce-elim-fallthrough-jumps blocks2))
+                  (let* ((b2 (if (lir-dce-rule-enabled? 'rule-cfg-b2-fallthrough-elim)
+                                 (%lir-dce-elim-fallthrough-jumps blocks2)
+                                 blocks2))
                          (b3 (%lir-dce-merge-single-pred b2 pinned-fn2 global-pinned))
-                         (b4 (%lir-dce-drop-unused-labels b3 pinned-fn2 global-pinned))
+                         (b4 (if (lir-dce-rule-enabled? 'rule-cfg-b4-unused-label-drop)
+                                 (%lir-dce-drop-unused-labels b3 pinned-fn2 global-pinned)
+                                 b3))
                          (next (%lir-dce-flatten-blocks b4)))
                     (if (equal? next cur)
                         next
@@ -2346,7 +2392,8 @@
                 (if iv (%lir-dce-iv-add acc (car iv) (cdr iv)) acc))))))
 
 (define (%lir-dce-elim-dead-local-stores-body fn insts fn-param-count-map smap-nonzero-tbl c-fn?)
-  (if (%lir-dce-dse-frame-escapes? fn insts fn-param-count-map smap-nonzero-tbl c-fn?)
+  (if (or (not (lir-dce-rule-enabled? 'rule-a1c-dead-local-store-elim))
+          (%lir-dce-dse-frame-escapes? fn insts fn-param-count-map smap-nonzero-tbl c-fn?))
       insts
       (let* ((fn-read-ivs (%lir-dce-collect-sp-read-ivs insts))
              (blocks (%lir-dce-split-blocks-safe insts))
@@ -2574,19 +2621,22 @@
          (s1-imm32? (and (integer? s1) (>= s1 -2147483648) (<= s1 2147483647)))
          (s1-reg? (if (%lir-dce-live-reg-info s1) #t #f)))
     (cond
-      ((equal? dv s1)
+      ((and (lir-dce-rule-enabled? 'rule-a1c-ovf-demote-dv-eq-s1)
+            (equal? dv s1))
        (cons (list (list plain-op dv s2))
              (cons (if dv-full? (list '%flags dv) '(%flags))
                    (%lir-dce-collect-opnd-regs s2
                                                (%lir-dce-collect-opnd-regs dv '())))))
-      ((and (memq op '(%add-overflow %mul-overflow))
+      ((and (lir-dce-rule-enabled? 'rule-a1c-ovf-demote-dv-eq-s2-comm)
+            (memq op '(%add-overflow %mul-overflow))
             (equal? dv s2)
             (or s1-reg? s1-imm32?))
        (cons (list (list plain-op dv s1))
              (cons (if dv-full? (list '%flags dv) '(%flags))
                    (%lir-dce-collect-opnd-regs s1
                                                (%lir-dce-collect-opnd-regs dv '())))))
-      ((and dv-full?
+      ((and (lir-dce-rule-enabled? 'rule-a1c-ovf-demote-mov-plain)
+            dv-full?
             (not (%lir-dce-ss-has? (%lir-dce-collect-opnd-regs s2 '()) dv-canon))
             (or s1-reg? (integer? s1)))
        (cons (list (list '%mov dv s1) (list plain-op dv s2))
@@ -2702,7 +2752,8 @@
                                                (extra (cadddr info)))
                                           (cond
                                             ((eq? kind 'pure-cmp)
-                                             (if (not (%lir-dce-ss-has? live '%flags))
+                                             (if (and (lir-dce-rule-enabled? 'rule-a1c-dead-pure-inst-elim)
+                                                      (not (%lir-dce-ss-has? live '%flags)))
                                                  (begin
                                                    (set-car! changed-box #t)
                                                    (sweep (cdr rxs) live acc))
@@ -2714,7 +2765,8 @@
                                                                 (cond ((null? ds) #f)
                                                                       ((%lir-dce-ss-has? live (car ds)) #t)
                                                                       (else (lchk (cdr ds)))))))
-                                               (if (and (pair? defs) (not any-live?))
+                                               (if (and (lir-dce-rule-enabled? 'rule-a1c-dead-pure-inst-elim)
+                                                        (pair? defs) (not any-live?))
                                                    (begin
                                                      (set-car! changed-box #t)
                                                      (sweep (cdr rxs) live acc))
@@ -2728,7 +2780,8 @@
                                                     (df-live? (%lir-dce-ss-has? live (car df-info)))
                                                     (fl-live? (%lir-dce-ss-has? live '%flags)))
                                                (cond
-                                                 ((and (cdr dv-info) (cdr df-info)
+                                                 ((and (lir-dce-rule-enabled? 'rule-a1c-dead-pure-inst-elim)
+                                                       (cdr dv-info) (cdr df-info)
                                                        (not dv-live?) (not df-live?) (not fl-live?))
                                                   (set-car! changed-box #t)
                                                   (sweep (cdr rxs) live acc))
@@ -3044,6 +3097,20 @@
                                 (else (smloop (cdr sms) acc))))))
         (vector live-funcs pruned-main live-strs live-data live-smaps)))))
 
+(define (%lir-dce-rebuild-prog prog funcs main-c strs data smaps)
+  (cons '%lir-program
+        (map (lambda (clause)
+               (if (not (pair? clause))
+                   clause
+                   (case (car clause)
+                     ((%lir-functions) (cons '%lir-functions funcs))
+                     ((%lir-main) (if main-c main-c clause))
+                     ((strings) (list 'strings strs))
+                     ((data) (list 'data data))
+                     ((stackmaps) (list 'stackmaps smaps))
+                     (else clause))))
+             (cdr prog))))
+
 (define (lir-dce-program prog opts)
   (if (not (and (pair? prog) (eq? (car prog) '%lir-program)))
       prog
@@ -3071,18 +3138,7 @@
                         (cur-data raw-data)
                         (cur-smaps raw-smaps))
                 (if (>= iter *lir-dce-max-fixpoint-iters*)
-                    (cons '%lir-program
-                          (map (lambda (clause)
-                                 (if (not (pair? clause))
-                                     clause
-                                     (case (car clause)
-                                       ((%lir-functions) (cons '%lir-functions cur-funcs))
-                                       ((%lir-main) (if cur-main cur-main clause))
-                                       ((strings) (list 'strings cur-strs))
-                                       ((data) (list 'data cur-data))
-                                       ((stackmaps) (list 'stackmaps cur-smaps))
-                                       (else clause))))
-                               (cdr prog)))
+                    (%lir-dce-rebuild-prog prog cur-funcs cur-main cur-strs cur-data cur-smaps)
                     (let* ((res (%lir-dce-run-round cur-funcs cur-main cur-strs cur-data cur-smaps
                                                     preserve-all? extra-roots weak-fns weak-data aliases c-tu?))
                            (nf (vector-ref res 0))
@@ -3095,16 +3151,5 @@
                                (equal? ns cur-strs)
                                (equal? nd cur-data)
                                (equal? nsm cur-smaps))
-                          (cons '%lir-program
-                                (map (lambda (clause)
-                                       (if (not (pair? clause))
-                                           clause
-                                           (case (car clause)
-                                             ((%lir-functions) (cons '%lir-functions nf))
-                                             ((%lir-main) (if nm nm clause))
-                                             ((strings) (list 'strings ns))
-                                             ((data) (list 'data nd))
-                                             ((stackmaps) (list 'stackmaps nsm))
-                                             (else clause))))
-                                     (cdr prog)))
+                          (%lir-dce-rebuild-prog prog nf nm ns nd nsm)
                           (fix (+ iter 1) nf nm ns nd nsm))))))))))

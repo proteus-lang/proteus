@@ -1063,6 +1063,15 @@
                (loop (cdr xs) (%pev-set-reg regs dst (list 'sign-extend a 32)) flags)))
             (else (list #f (list 'unsupported-x86-op op) flags)))))))
 
+(define (%pev-bv64-comm-equal? a b)
+  (or (equal? a b)
+      (and (pair? a) (pair? b)
+           (eq? (car a) (car b))
+           (memq (car a) '(sym-add sym-mul sym-and sym-or sym-xor))
+           (= (length a) 3) (= (length b) 3)
+           (equal? (cadr a) (caddr b))
+           (equal? (caddr a) (cadr b)))))
+
 (define (verify-peephole-rule-bv64 rule-spec)
   ;; Proves exact 64-bit equivalence of a registered peephole rule using ONLY
   ;; built-in Axiom Tseitin + CDCL + minimal-TCB LRAT verification (ZERO Z3).
@@ -1089,7 +1098,7 @@
                     (let* ((r (car rs))
                            (vl (%pev-bv64-opnd (cdr el) r))
                            (vr (%pev-bv64-opnd (cdr er) r)))
-                      (if (equal? vl vr)
+                      (if (%pev-bv64-comm-equal? vl vr)
                           (rloop (cdr rs))
                           (let ((chk (axiom-bv-check-formula '() (list '= vl vr))))
                             (cond
@@ -1150,3 +1159,258 @@
                 (if (and (pair? res) (eq? (car res) 'verified-bv64))
                     (loop (cdr rs) (cons res ok-acc) fail-acc)
                     (loop (cdr rs) ok-acc (cons res fail-acc)))))))))
+
+;;; -----------------------------------------------------------------------
+;;; 8. Declarative DCE Rule Coverage & CFG/DSE Soundness Verifier (#1404)
+;;;    Conforms to DSN-33-15 §6.2 Layer 3, DSN-33-42 & DSN-33-46
+;;; -----------------------------------------------------------------------
+
+(define *dce-rule-verifier-map*
+  '((rule-a0-ovf-const-fold        . a0-bounds)
+    (rule-a0-set-bool-const        . a0-bounds)
+    (rule-a0-jump-cond-fold        . a0-bounds)
+    (rule-a0-jump-if-zero-fold     . a0-bounds)
+    (rule-a0-jump-if-false-tag     . a0-bounds)
+    (rule-a0-jump-if-tag           . a0-bounds)
+    (rule-cfg-b1-jump-thread       . cfg-trace)
+    (rule-cfg-b2-fallthrough-elim  . cfg-trace)
+    (rule-cfg-b3a-adj-merge        . cfg-trace)
+    (rule-cfg-b3b-nonadj-merge     . cfg-trace)
+    (rule-cfg-b4-unused-label-drop . cfg-trace)
+    (rule-a1c-ovf-demote-dv-eq-s1      . bv64-and-wbit)
+    (rule-a1c-ovf-demote-dv-eq-s2-comm . bv64-and-wbit)
+    (rule-a1c-ovf-demote-mov-plain     . bv64-and-wbit)
+    (rule-a1c-dead-local-store-elim    . dse-contract)
+    (rule-a1c-dead-pure-inst-elim      . dse-contract)
+    (rule-dse-dead-neg-stack-store     . dse-contract)
+    (rule-dse-escaped-rsp-failclosed   . dse-contract)
+    (rule-dse-prologue-cs-pin          . dse-contract)
+    (rule-dse-indirect-read-barrier    . dse-contract)))
+
+(define (verify-dce-rule-registry-coverage-for rules)
+  (let* ((rule-ids (map (lambda (r) (car r)) rules))
+         (map-ids (map (lambda (e) (car e)) *dce-rule-verifier-map*))
+         (missing (let lp ((xs rule-ids) (acc '()))
+                    (cond ((null? xs) (reverse acc))
+                          ((assq (car xs) *dce-rule-verifier-map*) (lp (cdr xs) acc))
+                          (else (lp (cdr xs) (cons (car xs) acc))))))
+         (stale (let lp ((xs map-ids) (acc '()))
+                  (cond ((null? xs) (reverse acc))
+                        ((memq (car xs) rule-ids) (lp (cdr xs) acc))
+                        (else (lp (cdr xs) (cons (car xs) acc)))))))
+    (cond
+      ((pair? missing) (list 'fail 'missing-verifier missing))
+      ((pair? stale) (list 'fail 'stale-verifier stale))
+      (else (list 'ok (length rule-ids))))))
+
+(define (verify-dce-rule-registry-coverage)
+  (verify-dce-rule-registry-coverage-for
+   (append (all-lir-dce-rewrite-rules) (all-lir-window-dse-rules))))
+
+(define (%pev-dce-main-body prog)
+  (let ((m (assq '%lir-main (cdr prog))))
+    (if m
+        (let ((b (assq 'body (cdr m))))
+          (if b (cdr b) '()))
+        '())))
+
+(define (%pev-dce-has-op? insts op)
+  (cond
+    ((not (pair? insts)) #f)
+    ((and (pair? (car insts)) (eq? (caar insts) op)) #t)
+    ((and (pair? (car insts)) (eq? (caar insts) '%block) (pair? (cdddr (car insts))))
+     (or (%pev-dce-has-op? (cdddr (car insts)) op)
+         (%pev-dce-has-op? (cdr insts) op)))
+    (else (%pev-dce-has-op? (cdr insts) op))))
+
+(define (%pev-dce-has-label? insts lbl)
+  (cond
+    ((not (pair? insts)) #f)
+    ((and (pair? (car insts))
+          (or (eq? (caar insts) '%label) (eq? (caar insts) '%block))
+          (pair? (cdar insts))
+          (eq? (cadar insts) lbl))
+     #t)
+    (else (%pev-dce-has-label? (cdr insts) lbl))))
+
+(define (%pev-dce-count-sp-store insts off)
+  (let lp ((xs insts) (c 0))
+    (if (null? xs)
+        c
+        (let ((it (car xs)))
+          (lp (cdr xs)
+              (if (and (pair? it) (eq? (car it) '%store)
+                       (>= (length it) 4)
+                       (eq? (cadr it) '%sp)
+                       (equal? (caddr it) off))
+                  (+ c 1)
+                  c))))))
+
+(define (%pev-dce-run-with-disabled dis thunk)
+  (let ((prev '()))
+    (set-lir-dce-disabled-rules! dis)
+    (let ((res (guard (ex (else
+                           (set-lir-dce-disabled-rules! prev)
+                           (raise ex)))
+                 (thunk))))
+      (set-lir-dce-disabled-rules! prev)
+      res)))
+
+(define (verify-dce-cfg-and-dse-rules)
+  (let ((fails-box (cons '() '()))
+        (pass-box (cons 0 '())))
+    (let ((chk (lambda (name ok?)
+                 (if ok?
+                     (set-car! pass-box (+ (car pass-box) 1))
+                     (set-car! fails-box (cons name (car fails-box)))))))
+      ;; 1. Registry 1:1 coverage
+      (let ((cov (verify-dce-rule-registry-coverage)))
+        (chk 'registry-coverage-20 (equal? cov '(ok 20))))
+      ;; 2. A0 safe overflow folds; unsafe huge constant stays intact (Fail-Closed)
+      (let* ((safe-p '(%lir-program
+                       (%lir-functions)
+                       (%lir-main (frame 0)
+                         (body
+                          (%mov %arg0 3)
+                          (%mov %arg1 4)
+                          (%add-overflow %ret %arg2 %arg0 %arg1)
+                          (%add %ret %arg2)
+                          (%return %ret)))))
+             (safe-b (%pev-dce-main-body (lir-dce-program safe-p '())))
+             (unsafe-p '(%lir-program
+                         (%lir-functions)
+                         (%lir-main (frame 0)
+                           (body
+                            (%mov %arg0 576460752303423487)
+                            (%mov %arg1 10)
+                            (%add-overflow %ret %arg2 %arg0 %arg1)
+                            (%add %ret %arg2)
+                            (%return %ret)))))
+             (unsafe-b (%pev-dce-main-body (lir-dce-program unsafe-p '())))
+             (toggled-b (%pev-dce-run-with-disabled
+                         '(rule-a0-ovf-const-fold)
+                         (lambda () (%pev-dce-main-body (lir-dce-program safe-p '()))))))
+        (chk 'a0-safe-ovf-folded (not (%pev-dce-has-op? safe-b '%add-overflow)))
+        (chk 'a0-unsafe-ovf-preserved (%pev-dce-has-op? unsafe-b '%add-overflow))
+        (chk 'a0-ovf-toggle-disables-fold (%pev-dce-has-op? toggled-b '%add-overflow)))
+      ;; 3. A0 constant boolean & branch folds
+      (let* ((b-prog '(%lir-program
+                       (%lir-functions)
+                       (%lir-main (frame 0)
+                         (body
+                          (%mov %arg0 5)
+                          (%mov %arg1 5)
+                          (%cmp %arg0 %arg1)
+                          (%set-boolean %ret je)
+                          (%jump-cond jne L_dead)
+                          (%return %ret)
+                          (%label L_dead)
+                          (%mov %ret 99)
+                          (%return %ret)))))
+             (bb (%pev-dce-main-body (lir-dce-program b-prog '()))))
+        (chk 'a0-set-bool-and-branch-fold
+             (and (not (%pev-dce-has-op? bb '%jump-cond))
+                  (not (%pev-dce-has-label? bb 'L_dead)))))
+      ;; 4. A1b B1-B4 CFG simplification & pinned label Fail-Closed
+      (let* ((cfg-p '(%lir-program
+                      (%lir-functions)
+                      (%lir-main (frame 0)
+                        (body
+                         (%jump L_t1)
+                         (%label L_t1)
+                         (%jump L_t2)
+                         (%label L_t2)
+                         (%mov %ret 42)
+                         (%return %ret)))))
+             (cb (%pev-dce-main-body (lir-dce-program cfg-p '())))
+             (pin-p '(%lir-program
+                      (stackmaps ((L_t1 0 ())))
+                      (%lir-functions)
+                      (%lir-main (frame 0)
+                        (body
+                         (%jump L_t1)
+                         (%label L_t1)
+                         (%mov %ret 42)
+                         (%return %ret)))))
+             (pb (%pev-dce-main-body (lir-dce-program pin-p '())))
+             (no-b2 (%pev-dce-run-with-disabled
+                     '(rule-cfg-b2-fallthrough-elim rule-cfg-b1-jump-thread rule-cfg-b3a-adj-merge rule-cfg-b3b-nonadj-merge rule-cfg-b4-unused-label-drop)
+                     (lambda () (%pev-dce-main-body (lir-dce-program pin-p '()))))))
+        (chk 'cfg-b1-b4-threads-and-drops
+             (and (not (%pev-dce-has-label? cb 'L_t1))
+                  (not (%pev-dce-has-label? cb 'L_t2))))
+        (chk 'cfg-pinned-label-preserved (%pev-dce-has-label? pb 'L_t1))
+        (chk 'cfg-toggle-disables-all (%pev-dce-has-op? no-b2 '%jump)))
+      ;; 5. A1c overflow demotion: commutative add OK, non-commutative sub dv==s2 preserved!
+      (let* ((sub-nc '(%lir-program
+                       (%lir-functions)
+                       (%lir-main (frame 0)
+                         (body
+                          (%sub-overflow %ret %arg2 %arg0 %ret)
+                          (%return %ret)))))
+             (sub-b (%pev-dce-main-body (lir-dce-program sub-nc '())))
+             (add-c '(%lir-program
+                      (%lir-functions)
+                      (%lir-main (frame 0)
+                        (body
+                         (%add-overflow %ret %arg2 %arg0 %ret)
+                         (%return %ret)))))
+             (add-b (%pev-dce-main-body (lir-dce-program add-c '()))))
+        (chk 'a1c-sub-noncomm-dv-eq-s2-preserved (%pev-dce-has-op? sub-b '%sub-overflow))
+        (chk 'a1c-add-comm-dv-eq-s2-demoted
+             (and (not (%pev-dce-has-op? add-b '%add-overflow))
+                  (%pev-dce-has-op? add-b '%add))))
+      ;; 6. A1c dead pure inst & Fail-Closed %inline-asm / trapping %idiv
+      (let* ((dead-p '(%lir-program
+                       (%lir-functions)
+                       (%lir-main (frame 0)
+                         (body
+                          (%mov %arg0 123)
+                          (%mov %ret 7)
+                          (%return %ret)))))
+             (dead-b (%pev-dce-main-body (lir-dce-program dead-p '())))
+             (asm-p '(%lir-program
+                      (%lir-functions)
+                      (%lir-main (frame 0)
+                        (body
+                         (%mov %arg0 123)
+                         (%inline-asm "nop")
+                         (%mov %ret 7)
+                         (%return %ret)))))
+             (asm-b (%pev-dce-main-body (lir-dce-program asm-p '()))))
+        (chk 'a1c-dead-pure-mov-eliminated
+             (not (let lp ((xs dead-b))
+                    (and (pair? xs)
+                         (or (equal? (car xs) '(%mov %arg0 123))
+                             (lp (cdr xs)))))))
+        (chk 'a1c-inline-asm-failclosed
+             (%pev-dce-has-op? asm-b '%inline-asm)))
+      ;; 7. 133a stack DSE contracts
+      (let* ((dse-dead '(%lir-program
+                         (%lir-functions)
+                         (%lir-main (frame 16)
+                           (body
+                            (%store %sp -8 11)
+                            (%store %sp -8 22)
+                            (%load %ret %sp -8)
+                            (%return %ret)))))
+             (dse-dead-b (%pev-dce-main-body (lir-eliminate-dead-stack-stores-in-ir dse-dead)))
+             (dse-esc '(%lir-program
+                        (%lir-functions)
+                        (%lir-main (frame 16)
+                          (body
+                           (%store %sp -8 11)
+                           (%mov %arg0 %sp)
+                           (%load %arg1 %arg0 0)
+                           (%store %sp -8 22)
+                           (%load %ret %sp -8)
+                           (%add %ret %arg1)
+                           (%return %ret)))))
+             (dse-esc-b (%pev-dce-main-body (lir-eliminate-dead-stack-stores-in-ir dse-esc))))
+        (chk 'dse-133a-dead-neg-store-eliminated
+             (= (%pev-dce-count-sp-store dse-dead-b -8) 1))
+        (chk 'dse-133a-escaped-rsp-preserved
+             (= (%pev-dce-count-sp-store dse-esc-b -8) 2)))
+      (if (null? (car fails-box))
+          (list 'ok (list (cons 'coverage 20) (cons 'checks-passed (car pass-box))))
+          (list 'fail (reverse (car fails-box)))))))

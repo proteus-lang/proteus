@@ -2310,6 +2310,15 @@
          (if transform-raw-list? (body-fn ir) ir)))
     (else ir)))
 
+(define *lir-window-dse-rules*
+  '((rule-dse-dead-neg-stack-store dse133a dead-interval)
+    (rule-dse-escaped-rsp-failclosed dse133a rsp-escape-guard)
+    (rule-dse-prologue-cs-pin dse133a prologue-callee-saved)
+    (rule-dse-indirect-read-barrier dse133a indirect-read-kill)))
+
+(define (all-lir-window-dse-rules)
+  *lir-window-dse-rules*)
+
 (define (lir-dse-transform-clause form)
   (%lir-transform-fn-body form lir-eliminate-dead-stack-stores))
 

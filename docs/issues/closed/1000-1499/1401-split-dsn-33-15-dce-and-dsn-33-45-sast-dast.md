@@ -20,7 +20,7 @@ ID: 1401
 - 分離元: [DSN-33-13](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md), [DSN-33-42](../../../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
 - 先例: [DSN-33-46](../../../designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)（`DSN-33-42` §11 より独立再正本化）
 - 管理台帳: [MNG-01](../../../processes/MNG-01-document_ledger.md)
-- 派生ロードマップ Issue: [`#1402`](./1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md), [`#1403`](./1403-dce-d2-unified-program-facts-and-declarative-runtime-dep-graph.md), [`#1404`](../../1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness-verification.md)
+- 派生ロードマップ Issue: [`#1402`](./1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md), [`#1403`](./1403-dce-d2-unified-program-facts-and-declarative-runtime-dep-graph.md), [`#1404`](./1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness-verification.md)
 
 ---
 

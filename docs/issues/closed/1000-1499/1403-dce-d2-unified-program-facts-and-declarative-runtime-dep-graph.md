@@ -30,7 +30,7 @@ ID: 1403
 - 前提 Issue:
   - [Issue #1402 (DCE Phase D1: `lir_op_meta.scm` SSOT ＆ Mark-and-Sweep 統一)](./1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md)
 - 連携 Issue:
-  - [Issue #1404 (DCE Phase D3: 宣言的書換えルール ＆ 健全性検証)](../../1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness-verification.md)
+  - [Issue #1404 (DCE Phase D3: 宣言的書換えルール ＆ 健全性検証)](./1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness-verification.md)
   - [Issue #1405 (`proteus-codegen-preview.wasm` `7.5 MiB` 予算回復ダイエット)](../../1405-wasm-codegen-preview-size-diet-post-dce-phase3.md)
 
 ---

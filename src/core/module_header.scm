@@ -1329,6 +1329,9 @@
   verify-all-registered-peephole-rules
   verify-peephole-rule-bv64
   verify-all-registered-peephole-rules-axiom
+  verify-dce-rule-registry-coverage-for
+  verify-dce-rule-registry-coverage
+  verify-dce-cfg-and-dse-rules
   rewrite-rule->smt2
   *ctfe-elided-hard-limit*
   *ctfe-fuel-elided-active*
@@ -1408,6 +1411,10 @@
   lir-elim-diamond-slot-joins
   lir-eliminate-dead-stack-stores-in-ir
   lir-eliminate-dead-stack-stores-with-sp-ctx
+  all-lir-window-dse-rules
+  all-lir-dce-rewrite-rules
+  lir-dce-rule-enabled?
+  set-lir-dce-disabled-rules!
   lir-ext-safe-intra-block-op?
   lir-extend-slot-backward-jumps!
   lir-extract-switch-case-label
