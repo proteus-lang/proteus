@@ -3,17 +3,17 @@
 
 compiler: build/compiler.scm
 
-build/stdlib_bundle.scm: $(WASM_STDLIB_SRCS) scripts/gen_stdlib_bundle.py
+build/stdlib_bundle.scm: $(WASM_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
 	@mkdir -p build
-	python3 scripts/gen_stdlib_bundle.py -o $@ $(WASM_STDLIB_SRCS)
+	$(GEN_STDLIB_BUNDLE_CMD) -o $@ $(WASM_STDLIB_SRCS)
 
-build/wasm_stdlib_macros.scm: $(WASM_STDLIB_SRCS) scripts/gen_stdlib_bundle.py
+build/wasm_stdlib_macros.scm: $(WASM_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
 	@mkdir -p build
-	python3 scripts/gen_stdlib_bundle.py --macros-only -o $@ $(WASM_STDLIB_SRCS)
+	$(GEN_STDLIB_BUNDLE_CMD) --macros-only -o $@ $(WASM_STDLIB_SRCS)
 
-build/wasm_stdlib_macros_raw.scm: $(WASM_STDLIB_SRCS) scripts/gen_stdlib_bundle.py
+build/wasm_stdlib_macros_raw.scm: $(WASM_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
 	@mkdir -p build
-	python3 scripts/gen_stdlib_bundle.py --macros-raw -o $@ $(WASM_STDLIB_SRCS)
+	$(GEN_STDLIB_BUNDLE_CMD) --macros-raw -o $@ $(WASM_STDLIB_SRCS)
 
 build/wasm_stdlib_input.scm: $(WASM_STDLIB_SRCS)
 	@mkdir -p build
@@ -25,9 +25,9 @@ build/proteus_stdlib.wasm.o: build/wasm_stdlib_input.scm build/wasm_stdlib_macro
 	@echo "=== [Wasm Stdlib] Building build/proteus_stdlib.wasm.o (zero-toolchain native Wasm32) ==="
 	PATH=/nonexistent ./bin/proteus build --target=wasm-js-obj --module-mode --nostdlib -o $@ $<
 
-build/proteus_stdlib_wasm_obj.scm: build/proteus_stdlib.wasm.o scripts/gen_stdlib_bundle.py
+build/proteus_stdlib_wasm_obj.scm: build/proteus_stdlib.wasm.o $(GEN_STDLIB_BUNDLE_DEP)
 	@mkdir -p build
-	python3 scripts/gen_stdlib_bundle.py --embed-binary $< -o $@ --symbol '*proteus-stdlib-wasm-obj-b64*'
+	$(GEN_STDLIB_BUNDLE_CMD) --embed-binary $< -o $@ --symbol '*proteus-stdlib-wasm-obj-b64*'
 
 wasm-stdlib: build/proteus_stdlib.wasm.o build/wasm_stdlib_macros_raw.scm
 
@@ -982,6 +982,23 @@ build/gen_lib_registry.o: build/gen_lib_registry.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/gen_lib_registry: build/gen_lib_registry.o build/proteus_kernel_stdlib_gc.o
+	$(LD) $(LDFLAGS) $^ -o $@
+
+# --- Standalone AOT Stdlib Bundle Generator Binary: build/gen_stdlib_bundle (Issue #1412) ---
+build/gen_stdlib_bundle_input.scm: lib/core/stdlib_macros.scm scripts/gen_stdlib_bundle_core.scm scripts/gen_stdlib_bundle.scm
+	@mkdir -p build
+	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat $^ >> $@
+
+build/gen_stdlib_bundle.s: build/gen_stdlib_bundle_input.scm $(COMPILER_DEP)
+	@mkdir -p build
+	@echo "=== Compiling AOT Stdlib Bundle Generator (build/gen_stdlib_bundle) ==="
+	$(call COMPILE_SCM_TO_S,build/gen_stdlib_bundle_input.scm,$@)
+
+build/gen_stdlib_bundle.o: build/gen_stdlib_bundle.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
+build/gen_stdlib_bundle: build/gen_stdlib_bundle.o build/proteus_kernel_stdlib_gc.o
 	$(LD) $(LDFLAGS) $^ -o $@
 
 build/gen_interp_sbi_input.scm: lib/core/stdlib_macros.scm scripts/gen_interp_sbi.scm
