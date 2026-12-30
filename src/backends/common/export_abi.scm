@@ -37,6 +37,29 @@
                  "_"
                  (%c-export-sanitize-ident fn-sym)))
 
+(define (export-abi-public-c-symbols mod-name specs include-wasm?)
+  (let* ((raw-m (%c-export-sanitize-ident mod-name))
+         (m (if (= (string-length raw-m) 0) "proteus_mod" raw-m))
+         (base (list (string-append m "_ctx_sizeof")
+                     (string-append m "_ctx_create")
+                     (string-append m "_ctx_init_static")
+                     (string-append m "_ctx_reset")
+                     (string-append m "_ctx_destroy")
+                     (string-append m "_ctx_last_error")))
+         (with-wasm (if include-wasm?
+                        (append base
+                                (list (string-append m "_wasm_alloc")
+                                      (string-append m "_wasm_reset")))
+                        base)))
+    (let loop ((xs specs) (acc (reverse with-wasm)))
+      (if (null? xs)
+          (reverse acc)
+          (let ((sp (car xs)))
+            (if (and (pair? sp) (car sp))
+                (loop (cdr xs)
+                      (cons (string-append m "_" (%c-export-sanitize-ident (car sp))) acc))
+                (loop (cdr xs) acc)))))))
+
 (define (%c-export-sanitize-ident s)
   (let* ((raw (if (symbol? s) (symbol->raw-name s) s))
          (len (string-length raw))

@@ -533,6 +533,7 @@
   enable-native-export-mode!
   disable-native-export-mode!
   export-abi-mode2-c-fn-name
+  export-abi-public-c-symbols
   emit-mode2-export-header-string
   native-obj-filter-elf-visibility
   native-obj-emit-x86-64-mode2-runtime!

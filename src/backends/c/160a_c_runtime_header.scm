@@ -344,7 +344,7 @@
                 (emit (string-append "static const uint64_t proteus_symbol_count = " (number->string (length syms)) ";")))))))
     (%c-rt-unit! units-box #t '() '()
       (lambda ()
-        (%c-emit-blob! "\n#ifndef PROTEUS_API\n#  if defined(_WIN32) || defined(__CYGWIN__)\n#    define PROTEUS_API __declspec(dllexport)\n#  elif defined(__GNUC__) || defined(__clang__)\n#    define PROTEUS_API __attribute__((visibility(\"default\")))\n#  else\n#    define PROTEUS_API\n#  endif\n#endif")
+        (%c-emit-blob! "\n#ifndef PROTEUS_API\n#  if defined(_WIN32) || defined(__CYGWIN__)\n#    ifdef PROTEUS_BUILD_DLL\n#      define PROTEUS_API __declspec(dllexport)\n#    else\n#      define PROTEUS_API\n#    endif\n#  elif defined(__GNUC__) || defined(__clang__)\n#    define PROTEUS_API __attribute__((visibility(\"default\")))\n#  else\n#    define PROTEUS_API\n#  endif\n#endif")
         (if (c-wasm-mode?)
             (begin
               (emit "#define PROTEUS_NO_MAIN 1")

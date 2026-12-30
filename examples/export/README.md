@@ -15,6 +15,32 @@
 make test_c_lib_ffi_e2e
 ```
 
+## クロス OS 共有ライブラリ (`.so` / `.dylib` / `.dll`) とビルド定義自動出力 (Issue #1326)
+
+`--target=shared` は `--target-os=linux|macos|windows`（未指定時は出力拡張子 `.so` / `.dylib` / `.dll` から自動推定）と `--emit-build-files=cmake,pkgconfig` に対応します。
+
+```bash
+# Linux (.so + libdiscount.so.0 SONAME シンボリックリンク + libdiscount.map + CMake / pkg-config)
+./bin/proteus export --target=shared --target-os=linux --emit-build-files=cmake,pkgconfig \
+  --module-name discount -o build/libdiscount.so examples/export/discount_rules.scm
+
+# macOS (.dylib: -dynamiclib -install_name @rpath/libdiscount.dylib)
+./bin/proteus export --target=shared --target-os=macos --emit-build-files=cmake,pkgconfig \
+  --module-name discount -o build/libdiscount.dylib examples/export/discount_rules.scm
+
+# Windows (.dll + .dll.a インポートライブラリ + .def + PROTEUS_BUILD_DLL による dllexport/dllimport 切替)
+PROTEUS_CC_HOST=/usr/bin/x86_64-w64-mingw32-gcc \
+  ./bin/proteus export --target=shared --target-os=windows --emit-build-files=cmake,pkgconfig \
+  --module-name discount -o build/libdiscount.dll examples/export/discount_rules.scm
+
+# パッケージング E2E 検証
+make test_shared_lib_packaging
+```
+
+- **CMake 利用例**: 生成された `ProteusDiscountConfig.cmake` は `${CMAKE_CURRENT_LIST_DIR}` ベースで再配置可能です（`find_package(ProteusDiscount REQUIRED CONFIG)` → `target_link_libraries(app PRIVATE Proteus::discount)`）。Windows では `IMPORTED_IMPLIB`、Linux では `IMPORTED_SONAME` が自動設定されます。
+- **`pkg-config` 利用例**: `PKG_CONFIG_PATH=build pkg-config --cflags --libs discount`（`prefix=${pcfiledir}` で再配置可能）。
+- **Windows `PROTEUS_API`**: DLL ビルド時のみ `-DPROTEUS_BUILD_DLL` が自動付与され `__declspec(dllexport)` となり、利用者側ヘッダ参照時は `__declspec(dllimport)` に切り替わります。
+
 - [discount_rules.scm](discount_rules.scm): `(define-export ...)` サンプル（`i64`, `bytes-slice`, `bytes-out`, `status-i32`）
 - [python/test_ffi.py](python/test_ffi.py): Python `ctypes` + `ThreadPoolExecutor`
 - [go/main.go](go/main.go): Go `cgo` + `sync.WaitGroup`

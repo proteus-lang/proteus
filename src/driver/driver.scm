@@ -638,6 +638,9 @@
   (display "  --target-elf          Emit standalone ELF64 static executable directly\n")
   (display "  -g                    Generate minimal DWARF debug information for GDB / perf\n")
   (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, wasm, wasm-js, wasm-via-c, wasm-js-via-c, wat, aarch64, aarch64-elf, aarch64-obj, lir, sbi)\n")
+  (display "  --target-os=<os>      Target OS for --target=shared (linux, macos, windows)\n")
+  (display "  --emit-build-files=<list>\n")
+  (display "                        Emit build definitions for --target=shared (cmake,pkgconfig)\n")
   (display "  --emit-wat <file>     Emit WebAssembly Text Format (.wat) preview alongside .wasm\n")
   (display "  --emit-pch            Emit Precompiled Header (.sbi v2) snapshot for parsed forms\n")
   (display "  -include-pch <file>   Load Precompiled Header (.sbi v2) or legacy .sbi snapshot\n")
@@ -809,6 +812,55 @@
 (define *cli-incremental-mode* (cons #f '()))
 (define *cli-cache-dir* (cons #f '()))
 (define *cli-build-stats* (cons #f '()))
+(define *cli-target-os* (cons #f '()))
+(define *cli-emit-build-files* (cons '() '()))
+
+(define (%driver-parse-target-os-arg val)
+  (cond
+    ((string=? val "linux") 'linux)
+    ((string=? val "macos") 'macos)
+    ((string=? val "windows") 'windows)
+    (else
+     (display-stderr (string-append "proteus: error: invalid --target-os value (CWE-20): "
+                                    val
+                                    " (expected linux, macos, or windows)\n"))
+     (exit 1))))
+
+(define (%driver-split-csv s)
+  (let ((len (string-length s)))
+    (if (= len 0)
+        '("")
+        (let loop ((i 0) (start 0) (acc '()))
+          (cond
+            ((>= i len)
+             (reverse (cons (substring s start len) acc)))
+            ((char=? (string-ref s i) #\,)
+             (loop (+ i 1) (+ i 1) (cons (substring s start i) acc)))
+            (else
+             (loop (+ i 1) start acc)))))))
+
+(define (%driver-parse-emit-build-files-arg val)
+  (let ((tokens (%driver-split-csv val)))
+    (if (or (= (string-length val) 0) (null? tokens))
+        (begin
+          (display-stderr (string-append "proteus: error: invalid --emit-build-files value (CWE-20): "
+                                         val
+                                         " (expected comma-separated cmake,pkgconfig)\n"))
+          (exit 1)))
+    (let loop ((ts tokens) (acc '()))
+      (if (null? ts)
+          (reverse acc)
+          (let ((tok (car ts)))
+            (cond
+              ((string=? tok "cmake")
+               (loop (cdr ts) (if (memq 'cmake acc) acc (cons 'cmake acc))))
+              ((string=? tok "pkgconfig")
+               (loop (cdr ts) (if (memq 'pkgconfig acc) acc (cons 'pkgconfig acc))))
+              (else
+               (display-stderr (string-append "proteus: error: invalid --emit-build-files value (CWE-20): "
+                                              val
+                                              " (expected comma-separated cmake,pkgconfig)\n"))
+               (exit 1))))))))
 
 (define (parse-cli-arguments args)
   (let loop ((rest args)
@@ -1007,6 +1059,24 @@
             ((string-starts-with? arg "--scheme-lib-mem=")
              (set-car! *cli-scheme-lib-mem* (substring arg 17 (string-length arg)))
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string-starts-with? arg "--target-os=")
+             (set-car! *cli-target-os* (%driver-parse-target-os-arg (substring arg 12 (string-length arg))))
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--target-os")
+             (if (pair? (cdr rest))
+                 (begin
+                   (set-car! *cli-target-os* (%driver-parse-target-os-arg (cadr rest)))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin (display-stderr "proteus: error: --target-os requires an argument (CWE-20)\n") (exit 1))))
+            ((string-starts-with? arg "--emit-build-files=")
+             (set-car! *cli-emit-build-files* (%driver-parse-emit-build-files-arg (substring arg 19 (string-length arg))))
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--emit-build-files")
+             (if (pair? (cdr rest))
+                 (begin
+                   (set-car! *cli-emit-build-files* (%driver-parse-emit-build-files-arg (cadr rest)))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin (display-stderr "proteus: error: --emit-build-files requires an argument (CWE-20)\n") (exit 1))))
             ((string=? arg "--dynamic")
              (set-car! *polyglot-dynamic-opt-in* #t)
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
@@ -1683,6 +1753,7 @@
        ((string-ends-with? cli-out-file ".sbi") 'sbi)
        ((string-ends-with? cli-out-file ".so") 'shared)
        ((string-ends-with? cli-out-file ".dylib") 'shared)
+       ((string-ends-with? cli-out-file ".dll") 'shared)
        ((string-ends-with? cli-out-file ".wasm") 'wasm-via-c)
        ((string-ends-with? cli-out-file ".wat") 'wat)
        ((string-ends-with? cli-out-file ".c") 'c)
@@ -1708,12 +1779,144 @@
 
 (define (%driver-export-stem out-path)
   (let* ((s1 (%driver-strip-suffix out-path ".dylib"))
-         (s2 (%driver-strip-suffix s1 ".so"))
-         (s3 (%driver-strip-suffix s2 ".wasm"))
-         (s4 (%driver-strip-suffix s3 ".wat"))
-         (s5 (%driver-strip-suffix s4 ".c"))
-         (s6 (%driver-strip-suffix s5 ".o")))
-    s6))
+         (s2 (%driver-strip-suffix s1 ".dll"))
+         (s3 (%driver-strip-suffix s2 ".so"))
+         (s4 (%driver-strip-suffix s3 ".wasm"))
+         (s5 (%driver-strip-suffix s4 ".wat"))
+         (s6 (%driver-strip-suffix s5 ".c"))
+         (s7 (%driver-strip-suffix s6 ".o")))
+    s7))
+
+(define (%driver-dirname path)
+  (let ((len (string-length path)))
+    (let loop ((i (- len 1)))
+      (cond
+        ((< i 0) ".")
+        ((char=? (string-ref path i) #\/)
+         (if (= i 0) "/" (substring path 0 i)))
+        (else (loop (- i 1)))))))
+
+(define (%driver-safe-export-path? path)
+  (and (diagnostic-safe-output-path? path)
+       (batch-safe-path? path)
+       (let ((len (string-length path)))
+         (let loop ((i 0))
+           (if (>= i len)
+               #t
+               (let ((c (string-ref path i)))
+                 (if (or (char=? c #\") (char=? c #\'))
+                     #f
+                     (loop (+ i 1)))))))))
+
+(define (%driver-pascal-case ident)
+  (let* ((len (string-length ident))
+         (out (make-string len)))
+    (let loop ((i 0) (j 0) (cap? #t))
+      (if (>= i len)
+          (substring out 0 j)
+          (let ((c (string-ref ident i)))
+            (if (char=? c #\_)
+                (loop (+ i 1) j #t)
+                (let ((out-c (if (and cap? (char>=? c #\a) (char<=? c #\z))
+                                 (integer->char (- (char->integer c) 32))
+                                 c)))
+                  (string-set! out j out-c)
+                  (loop (+ i 1) (+ j 1) #f))))))))
+
+(define (%driver-resolve-shared-target-os cli-out-file)
+  (let ((explicit (car *cli-target-os*)))
+    (cond
+      (explicit explicit)
+      ((string-ends-with? cli-out-file ".dylib") 'macos)
+      ((string-ends-with? cli-out-file ".dll") 'windows)
+      ((or (string-ends-with? cli-out-file ".so")
+           (batch-str-contains? (%driver-basename cli-out-file) ".so."))
+       'linux)
+      ((file-readable? "/System/Library/CoreServices/SystemVersion.plist") 'macos)
+      (else 'linux))))
+
+(define (%driver-emit-linux-version-script-string mod-san specs)
+  (let ((syms (export-abi-public-c-symbols mod-san specs #f)))
+    (let loop ((xs syms) (acc "{\n  global:\n"))
+      (if (null? xs)
+          (string-append acc "  local:\n    *;\n};\n")
+          (loop (cdr xs) (string-append acc "    " (car xs) ";\n"))))))
+
+(define (%driver-build-shared-cc-argv target-os cc-bin cli-out-file c-path mod-san base soname map-path implib-path def-path)
+  (cond
+    ((eq? target-os 'macos)
+     (let ((install-name-file (if (string-ends-with? base ".dylib")
+                                  base
+                                  (string-append "lib" mod-san ".dylib"))))
+       (list cc-bin "-dynamiclib" "-fvisibility=hidden"
+             "-install_name" (string-append "@rpath/" install-name-file)
+             "-O2" "-std=c99" "-o" cli-out-file c-path)))
+    ((eq? target-os 'windows)
+     (list cc-bin "-shared" "-O2" "-std=c99" "-DPROTEUS_BUILD_DLL"
+           (string-append "-Wl,--out-implib," implib-path)
+           (string-append "-Wl,--output-def," def-path)
+           "-o" cli-out-file c-path))
+    (else
+     (list cc-bin "-fPIC" "-shared" "-fvisibility=hidden"
+           (string-append "-Wl,-soname," soname)
+           (string-append "-Wl,--version-script=" map-path)
+           "-O2" "-std=c99" "-o" cli-out-file c-path "-lm"))))
+
+(define (%driver-emit-cmake-config-string mod-san target-os base implib-base soname)
+  (let ((hdr (string-append
+              "# Auto-generated CMake package config by Proteus (--emit-build-files=cmake, Issue #1326)\n"
+              "if(NOT TARGET Proteus::" mod-san ")\n"
+              "  add_library(Proteus::" mod-san " SHARED IMPORTED)\n"
+              "  set_target_properties(Proteus::" mod-san " PROPERTIES\n"
+              "    INTERFACE_INCLUDE_DIRECTORIES \"${CMAKE_CURRENT_LIST_DIR}\"\n"
+              "    IMPORTED_LOCATION \"${CMAKE_CURRENT_LIST_DIR}/" base "\"\n")))
+    (cond
+      ((eq? target-os 'windows)
+       (string-append hdr
+                      "    IMPORTED_IMPLIB \"${CMAKE_CURRENT_LIST_DIR}/" implib-base "\"\n"
+                      "  )\nendif()\n"))
+      ((eq? target-os 'linux)
+       (string-append hdr
+                      "    IMPORTED_SONAME \"" soname "\"\n"
+                      "  )\nendif()\n"))
+      (else
+       (string-append hdr "  )\nendif()\n")))))
+
+(define (%driver-shared-link-name base)
+  (cond
+    ((and (string-starts-with? base "lib") (string-ends-with? base ".so"))
+     (substring base 3 (- (string-length base) 3)))
+    ((and (string-starts-with? base "lib") (string-ends-with? base ".dylib"))
+     (substring base 3 (- (string-length base) 6)))
+    ((and (string-starts-with? base "lib") (string-ends-with? base ".dll"))
+     (substring base 3 (- (string-length base) 4)))
+    (else #f)))
+
+(define (%driver-emit-pkgconfig-string mod-san target-os base)
+  (let* ((lname (%driver-shared-link-name base))
+         (libs-line (if lname
+                        (string-append "Libs: -L${libdir} -l" lname "\n")
+                        (string-append "Libs: ${libdir}/" base "\n")))
+         (priv-line (if (eq? target-os 'linux)
+                        "Libs.private: -lm\n"
+                        "")))
+    (string-append
+     "prefix=${pcfiledir}\n"
+     "exec_prefix=${prefix}\n"
+     "libdir=${exec_prefix}\n"
+     "includedir=${prefix}\n\n"
+     "Name: " mod-san "\n"
+     "Description: Proteus exported C ABI shared library (" mod-san ")\n"
+     "Version: 0.1.0\n"
+     libs-line
+     priv-line
+     "Cflags: -I${includedir}\n")))
+
+(define (%driver-find-ln-bin)
+  (cond
+    ((file-readable? "/usr/bin/ln") "/usr/bin/ln")
+    ((file-readable? "/bin/ln") "/bin/ln")
+    (else "ln")))
 
 (define *cli-wasm-stdlib-mode* (cons 'auto '()))
 (define *cli-wasm-module-mode* (cons #f '()))
@@ -1895,6 +2098,8 @@
 (define (reset-compiler-session-state!)
   (set-car! *compiler-in-error* #f)
   (set-car! *cli-active-output-file* #f)
+  (set-car! *cli-target-os* #f)
+  (set-car! *cli-emit-build-files* '())
   (set-module-mode! #f)
   (set-current-module-id! #f)
   (disable-c-lib-mode!)
@@ -2220,7 +2425,9 @@
                        (let* ((raw (if (sbi-binary-file? in-p) (sbi-import-forms in-p) (read-all-forms-from-file in-p)))
                               (obj-bv (compile-scheme-raw-forms-to-obj-bv raw job-nostdlib?)))
                          (elf64-write-binary-file! out-p obj-bv)
-                         (set-car! *cli-active-output-file* #f))))
+                         (set-car! *cli-active-output-file* #f)
+  (set-car! *cli-target-os* #f)
+  (set-car! *cli-emit-build-files* '()))))
                     ((eq? op 'compile-link)
                      (if (< (length job) 3)
                          (begin
@@ -2239,7 +2446,9 @@
                              (let* ((stdlib-p (if default-nostdlib? #f (find-proteus-stdlib-object)))
                                     (all-ins (if stdlib-p (reverse (cons stdlib-p acc)) (reverse acc))))
                                (link-elf64-bytevectors-to-file all-ins out-p entry-s)
-                               (set-car! *cli-active-output-file* #f))
+                               (set-car! *cli-active-output-file* #f)
+  (set-car! *cli-target-os* #f)
+  (set-car! *cli-emit-build-files* '()))
                              (let ((ip (car xs)))
                                (if (not (batch-safe-path? ip))
                                    (begin
@@ -2587,6 +2796,8 @@
         (open-and-redirect-output-file! cli-out-file)
         (assemble-stream-to-elf-obj)
         (set-car! *cli-active-output-file* #f)
+  (set-car! *cli-target-os* #f)
+  (set-car! *cli-emit-build-files* '())
         (exit 0)))
 
   ;; 3c. Builtin Static Linker Mode (proteus --ld [options] obj1.o [obj2.o ...] [-o output])
@@ -2599,6 +2810,8 @@
         (if (and cli-out-file (not (string=? cli-out-file "-")))
             (sys-chmod cli-out-file 493))
         (set-car! *cli-active-output-file* #f)
+  (set-car! *cli-target-os* #f)
+  (set-car! *cli-emit-build-files* '())
         (exit 0)))
 
   ;; 3d. Builtin Wasm32 Relocatable Linker Mode (proteus --wasm-ld obj1.wasm.o ... -o out.wasm)
@@ -2614,6 +2827,8 @@
               (exit 1)))
         (wasm-link-objects-files! cli-in-files cli-out-file '((host-mode . wasm-js) (gc-mode . hybrid)))
         (set-car! *cli-active-output-file* #f)
+  (set-car! *cli-target-os* #f)
+  (set-car! *cli-emit-build-files* '())
         (exit 0)))
 
 ;; 4. Read forms (prepending any -include-pch files)
@@ -3092,9 +3307,9 @@
                       (begin
                         (display-stderr "proteus: error: --target=c-lib/shared/wasm-via-c/wasm-js-via-c requires -o <output>\n")
                         (compiler-abort-and-cleanup! 1)))
-                  (if (not (diagnostic-safe-output-path? cli-out-file))
+                  (if (not (%driver-safe-export-path? cli-out-file))
                       (begin
-                        (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " cli-out-file "\n"))
+                        (display-stderr (string-append "proteus: error: unsafe output path (CWE-22/CWE-78): " cli-out-file "\n"))
                         (compiler-abort-and-cleanup! 1)))
                   (let* ((is-wasm? (%driver-wasm-via-c-target? target))
                          (is-wasm-js? (%driver-wasm-via-c-js? target))
@@ -3106,7 +3321,43 @@
                                      (string-append cli-out-file ".tmp.c")))
                          (obj-path (string-append cli-out-file ".tmp.o"))
                          (h-path (string-append stem ".h"))
-                         (mod-name (c-export-module-name)))
+                         (mod-name (c-export-module-name))
+                         (raw-mod-san (%c-export-sanitize-ident mod-name))
+                         (mod-san (if (= (string-length raw-mod-san) 0) "proteus_mod" raw-mod-san))
+                         (dir (%driver-dirname cli-out-file))
+                         (base (%driver-basename cli-out-file))
+                         (target-os (if (eq? target 'shared)
+                                        (%driver-resolve-shared-target-os cli-out-file)
+                                        #f))
+                         (soname (string-append "lib" mod-san ".so.0"))
+                         (soname-path (if (string=? dir ".") soname (string-append dir "/" soname)))
+                         (map-path (string-append stem ".map"))
+                         (implib-path (string-append stem ".dll.a"))
+                         (implib-base (%driver-basename implib-path))
+                         (def-path (string-append stem ".def"))
+                         (emit-bfs (car *cli-emit-build-files*))
+                         (cmake-path (if (string=? dir ".")
+                                         (string-append "Proteus" (%driver-pascal-case mod-san) "Config.cmake")
+                                         (string-append dir "/Proteus" (%driver-pascal-case mod-san) "Config.cmake")))
+                         (pc-path (if (string=? dir ".")
+                                      (string-append mod-san ".pc")
+                                      (string-append dir "/" mod-san ".pc"))))
+                    (if (or (not (%driver-safe-export-path? c-path))
+                            (not (%driver-safe-export-path? h-path))
+                            (and (eq? target 'shared)
+                                 (or (and (eq? target-os 'linux)
+                                          (or (not (%driver-safe-export-path? map-path))
+                                              (not (%driver-safe-export-path? soname-path))))
+                                     (and (eq? target-os 'windows)
+                                          (or (not (%driver-safe-export-path? implib-path))
+                                              (not (%driver-safe-export-path? def-path))))
+                                     (and (memq 'cmake emit-bfs)
+                                          (not (%driver-safe-export-path? cmake-path)))
+                                     (and (memq 'pkgconfig emit-bfs)
+                                          (not (%driver-safe-export-path? pc-path))))))
+                        (begin
+                          (display-stderr (string-append "proteus: error: unsafe auxiliary export path (CWE-22/CWE-78): " cli-out-file "\n"))
+                          (compiler-abort-and-cleanup! 1)))
                     (if (or (pair? (c-export-specs)) (not is-wasm-js?))
                         (%driver-write-text-file h-path (emit-c-export-header-string mod-name (c-export-specs))))
                     (let ((out-fd (sys-open c-path 577 420)))
@@ -3120,16 +3371,34 @@
                       (flush-output-port))
                     (cond
                       ((eq? target 'shared)
+                       (if (eq? target-os 'linux)
+                           (%driver-write-text-file map-path
+                                                    (%driver-emit-linux-version-script-string mod-san (c-export-specs))))
                        (let* ((cc-bin (%driver-find-host-cc))
-                              (rc (process-exec
-                                   (list cc-bin "-fPIC" "-shared" "-fvisibility=hidden"
-                                         "-O2" "-std=c99" "-o" cli-out-file c-path "-lm"))))
+                              (argv (%driver-build-shared-cc-argv
+                                     target-os cc-bin cli-out-file c-path
+                                     mod-san base soname map-path implib-path def-path))
+                              (rc (process-exec argv)))
                          (guard (e (else #f)) (delete-file c-path))
                          (if (not (= rc 0))
                              (begin
                                (display-stderr (string-append "proteus: error: shared library build failed (cc rc="
                                                               (number->string rc) ")\n"))
-                               (compiler-abort-and-cleanup! 1)))))
+                               (compiler-abort-and-cleanup! 1)))
+                         (if (and (eq? target-os 'linux)
+                                  (not (string=? base soname)))
+                             (let ((ln-rc (process-exec (list (%driver-find-ln-bin) "-sf" base soname-path))))
+                               (if (not (= ln-rc 0))
+                                   (begin
+                                     (display-stderr (string-append "proteus: error: failed to create SONAME symlink: "
+                                                                    soname-path "\n"))
+                                     (compiler-abort-and-cleanup! 1)))))
+                         (if (memq 'cmake emit-bfs)
+                             (%driver-write-text-file cmake-path
+                                                      (%driver-emit-cmake-config-string mod-san target-os base implib-base soname)))
+                         (if (memq 'pkgconfig emit-bfs)
+                             (%driver-write-text-file pc-path
+                                                      (%driver-emit-pkgconfig-string mod-san target-os base)))))
                       (is-wasm?
                        (let* ((clang-bin (%driver-find-wasm-clang))
                               (opt-flag (if is-wasm-js? "-Os" "-O2"))
@@ -3190,6 +3459,8 @@
                 (if (and (procedure? sys-chmod) (not (null? sys-chmod)))
                     (sys-chmod cli-out-file 493)))) ; 0755
           (set-car! *cli-active-output-file* #f)
+  (set-car! *cli-target-os* #f)
+  (set-car! *cli-emit-build-files* '())
           (if (and (car *cli-cogen-mode*)
                    (car *cli-cogen-verify-oracle*)
                    (car *cli-cogen-input*)

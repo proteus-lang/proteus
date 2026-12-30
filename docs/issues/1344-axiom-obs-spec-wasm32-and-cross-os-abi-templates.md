@@ -26,7 +26,7 @@ ID: 1344
   - [analyze_diff.scm](../../src/core/verify/analyze_diff.scm)
 - 連携 Issue:
   - [Issue #1330 (AArch64 バックエンド機能・最適化パリティ強化)](./1330-aarch64-backend-parity-fpic-tls-peephole-and-neon.md)
-  - [Issue #1326 (クロス OS 共有ライブラリ実運用化)](./1326-cross-os-shared-library-dylib-dll-and-cmake-pkgconfig-export.md)
+  - [Issue #1326 (クロス OS 共有ライブラリ実運用化)](./closed/1000-1499/1326-cross-os-shared-library-dylib-dll-and-cmake-pkgconfig-export.md)
 
 ---
 

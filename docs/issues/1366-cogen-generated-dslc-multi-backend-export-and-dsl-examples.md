@@ -21,7 +21,7 @@ ID: 1366
   - [Issue #1135 (30min Verified DSL Tutorial & Unified CLI Entry)](./closed/1000-1499/1135-add-30min-verified-dsl-tutorial-and-unified-cli-entry.md)
   - [examples/dsl/mini_rules/README.md](../../examples/dsl/mini_rules/README.md)
 - 連携 Issue:
-  - [Issue #1326 (クロス OS 共有ライブラリ実運用化 ＆ CMake/pkg-config 自動出力)](./1326-cross-os-shared-library-dylib-dll-and-cmake-pkgconfig-export.md)
+  - [Issue #1326 (クロス OS 共有ライブラリ実運用化 ＆ CMake/pkg-config 自動出力)](./closed/1000-1499/1326-cross-os-shared-library-dylib-dll-and-cmake-pkgconfig-export.md)
   - [Issue #1327 (export_abi.scm SSOT からの多言語型付きバインディング自動生成)](./1327-export-abi-typed-bindings-generator-python-rust-go-cpp.md)
   - [Issue #1338 (「Direct Cogen × 輸出工場」E2E ショーケースパイプライン)](./1338-direct-cogen-export-factory-e2e-showcase-pipeline.md)
 
