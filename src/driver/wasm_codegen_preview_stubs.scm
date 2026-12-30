@@ -85,3 +85,7 @@
   (error "POLYGLOT-001: %c-call is not available in browser Wasm build" expr))
 (define (lir-compile-foreign-call-expr expr si env tail?)
   (error "POLYGLOT-001: %call-foreign is not available in browser Wasm build" expr))
+
+;; Excluded C-lib export wrapper emitter (browser preview disables c-lib-mode)
+(define (%c-export-emit-runtime-and-wrappers! funcs)
+  (error "C-EXPORT-001: c-lib export wrapper emission is not available in browser preview"))

@@ -543,9 +543,10 @@
               <option value="c">Portable C99</option>
               <option value="scheme">R7RS Scheme (Tier 1)</option>
               <option value="scheme-high">R7RS Scheme (High-Level)</option>
+              <option value="scheme-lib">R7RS Library (.sld)</option>
             </select>
             <button id="pg-codegen-run" class="btn btn-primary pg-mini-btn" type="button"></button>
-            <button id="pg-codegen-dce" class="btn btn-ghost pg-mini-btn pg-toggle-btn" type="button" aria-pressed="false" data-tip-key="codegenDce">DCE: OFF</button>
+            <button id="pg-codegen-dce" class="btn btn-ghost pg-mini-btn pg-toggle-btn" type="button" aria-pressed="true" data-tip-key="codegenDce">DCE: ON</button>
             <button id="pg-codegen-exec-vm" class="btn btn-secondary pg-mini-btn" type="button" hidden></button>
             <select id="pg-codegen-func-select" class="pg-select pg-wat-select" aria-label="Jump to function"></select>
             <input id="pg-codegen-filter" class="pg-text-input pg-wat-filter" type="search" spellcheck="false" aria-label="Filter generated code">

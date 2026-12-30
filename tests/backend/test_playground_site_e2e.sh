@@ -169,6 +169,8 @@ for marker in (
     assert marker in pg_html, f"missing #1228 element {marker} in playground.html"
 
 assert pg_html.count('role="tooltip"') == 1, "expected exactly 1 portal tooltip role='tooltip'"
+assert 'id="pg-codegen-dce" class="btn btn-ghost pg-mini-btn pg-toggle-btn" type="button" aria-pressed="true" data-tip-key="codegenDce">DCE: ON</button>' in pg_html, "playground.html must default #pg-codegen-dce to ON (#1407)"
+assert '<option value="scheme-lib">R7RS Library (.sld)</option>' in pg_html, "playground.html must include scheme-lib target option (#1407)"
 assert pg_html.count('aria-live="polite"') >= 4, "expected >= 4 aria-live='polite' regions"
 
 static_tip_keys = set(_re.findall(r'\bdata-tip-key="([^"]+)"', pg_html))
@@ -178,8 +180,17 @@ pg_worker = (site / "playground-worker.js").read_text(encoding="utf-8")
 assert 'type: "progress"' in pg_worker, "playground-worker.js must emit staged progress messages"
 for sym in ("liveCogenModuleCache", "RULE_FIELD_WHITELIST", "ALLOWED_LIVE_IMPORTS", "ALLOWED_CODEGEN_TARGETS", "runC99Preset"):
     assert sym in pg_worker, f"missing #1235/#1236/#1237 symbol '{sym}' in playground-worker.js"
-for sym in ("setupMenuBar", "bindSubmenuWrap", "syncMenuChecks", "tourCallouts", "tabGuides", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips", "mr-constfold", "mr-custom-sla", "compileBtnCogen", "runCodegenPreview", "codegenPreviewCache", "c99-hello", "c99-bounds-trap", "c99-fuel-loop"):
-    assert sym in pg_js, f"missing #1228/#1235/#1236/#1237 symbol '{sym}' in playground.js"
+for sym in ("setupMenuBar", "bindSubmenuWrap", "syncMenuChecks", "tourCallouts", "tabGuides", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips", "mr-constfold", "mr-custom-sla", "compileBtnCogen", "runCodegenPreview", "codegenPreviewCache", "c99-hello", "c99-bounds-trap", "c99-fuel-loop", "buildCodegenCacheKey", "formatCodegenDceDelta"):
+    assert sym in pg_js, f"missing #1228/#1235/#1236/#1237/#1407 symbol '{sym}' in playground.js"
+assert "let codegenDceEnabled = true;" in pg_js, "playground.js must default codegenDceEnabled to true (#1407)"
+assert "unused Scheme runtime helpers" not in pg_js, "playground.js must update stale codegenDce tooltip (#1407)"
+assert '"scheme-lib"' in pg_worker and 'msg.preset !== "discount"' in pg_worker, "playground-worker.js must allow scheme-lib and discount preview (#1407)"
+assert 'preset.id !== "discount"' in pg_js and 'preset.id === "discount"' in pg_js, "discount preset must be enabled for codegen preview (#1407)"
+dc_mf = json.loads((site / "playground-assets/manifest.json").read_text(encoding="utf-8"))
+assert "scheme-lib" in dc_mf["codegenPreview"]["targets"], "manifest.json must list scheme-lib target (#1407)"
+dc_preset_mf = next(p for p in dc_mf["presets"] if p["id"] == "discount")
+assert "..." not in dc_preset_mf["defaultSource"], "discount.defaultSource must be real compilable source (#1407)"
+assert dc_preset_mf["defaultSource"].strip() == Path("examples/export/discount_rules.scm").read_text(encoding="utf-8").strip(), "discount.defaultSource must match examples/export/discount_rules.scm"
 
 # WCAG AA tokens & reduced motion
 for css_tok in ("#8496ae", "--success-text: #047857", "--danger-text: #b91c1c", "prefers-reduced-motion"):
@@ -568,6 +579,19 @@ assert.equal(parsed.presetId, "scheme");
 assert.equal(parsed.source, "(+ 1 2) ; 日本語");
 assert.equal(parsed.fuel, 5000);
 assert.equal(parsed.clamped, false);
+assert.equal(parsed.dce, true, "legacy v1 hash must default dce to true (#1407)");
+assert.equal(parsed.target, "x86-64", "legacy v1 hash must default target to x86-64 (#1407)");
+// d/t round-trip & CWE-20 negative checks (#1407)
+const dtOff = decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "discount", s: "(+ 1 1)", i: "", f: 1000, d: false, t: "scheme-lib" })), validIds);
+assert.equal(dtOff.presetId, "discount");
+assert.equal(dtOff.dce, false);
+assert.equal(dtOff.target, "scheme-lib");
+const dtOn = decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "(+ 1 1)", i: "", f: 1000, d: true, t: "c" })), validIds);
+assert.equal(dtOn.dce, true);
+assert.equal(dtOn.target, "c");
+assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "", i: "", f: 1, d: "yes" })), validIds), null);
+assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "", i: "", f: 1, t: "mips" })), validIds), null);
+assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "", i: "", f: 1, t: 123 })), validIds), null);
 // fuel=0 must clamp safely (CWE-400)
 const clampHash = "#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "(+ 1 1)", i: "", f: 0 }));
 const clamped = decodeShareHash(clampHash, validIds);
@@ -697,7 +721,7 @@ for (const [stdin, checkFn] of [
 }
 console.log("  [PASS] proteus-compiler.wasm live compile smoke (scheme + cogen + #!dce=1 zero-heap)");
 
-// 6b. proteus-codegen-preview.wasm live smoke (x86-64 / aarch64 / c / scheme / scheme-high)
+// 6b. proteus-codegen-preview.wasm live smoke (x86-64 / aarch64 / c / scheme / scheme-high / scheme-lib + discount)
 const cgMod = await load("site/playground-assets/proteus-codegen-preview.wasm");
 for (const [target, marker] of [
   ["x86-64", ".intel_syntax"],
@@ -705,6 +729,7 @@ for (const [target, marker] of [
   ["c", "scheme_entry"],
   ["scheme", "fn_proteus_fn_add2"],
   ["scheme-high", "fn_proteus_fn_add2"],
+  ["scheme-lib", "(define-library (proteus preview)"],
 ]) {
   const h = createProteusHost({
     stdin: `#!target=${target}\n#!mode=scheme\n(define (add2 x y) (+ x y)) (add2 3 4)`,
@@ -719,7 +744,23 @@ for (const [target, marker] of [
   assert.equal(trunc, "0");
   assert.ok(text.includes(marker), `codegen-preview ${target} missing ${marker}`);
 }
-console.log("  [PASS] proteus-codegen-preview.wasm live smoke (x86-64, aarch64, c, scheme, scheme-high)");
+{
+  const mf1407 = JSON.parse(fs.readFileSync("site/playground-assets/manifest.json", "utf8"));
+  const dcSrc1407 = mf1407.presets.find((p) => p.id === "discount").defaultSource;
+  const h = createProteusHost({
+    stdin: `#!dce=1\n#!target=scheme-lib\n#!mode=scheme\n${dcSrc1407}`,
+    maxOutputBytes: 512 * 1024,
+  });
+  const inst = await WebAssembly.instantiate(cgMod, h.imports);
+  h.setMemory(inst.exports.memory);
+  assert.equal(Number(inst.exports.proteus_main()), 0);
+  const out = h.getStdout();
+  assert.ok(out.startsWith("OK\n"));
+  for (const mk of ["(define-library (proteus preview)", "eval_discount", "checksum_bytes", "echo_bytes"]) {
+    assert.ok(out.includes(mk), `discount scheme-lib DCE preview missing ${mk}`);
+  }
+}
+console.log("  [PASS] proteus-codegen-preview.wasm live smoke (x86-64, aarch64, c, scheme, scheme-high, scheme-lib + discount)");
 
 // 6c. proteus-cc.wasm live smoke (run + 2-stage codegen preview)
 const ccMod = await load("site/playground-assets/proteus-cc.wasm");

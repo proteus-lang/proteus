@@ -339,8 +339,9 @@ WASM_CODEGEN_PREVIEW_SRCS = $(PROTEUS_KERNEL_LIBS) \
                             src/backends/common/export_abi.scm \
                             $(BACKEND_X86_CODEGEN_PASSES) \
                             $(filter-out src/backends/aarch64/153_backend_aarch64_peephole.scm,$(BACKEND_AARCH64_PASSES)) \
-                            $(BACKEND_C_PASSES) \
+                            $(filter-out src/backends/c/160c_c_export.scm,$(BACKEND_C_PASSES)) \
                             $(BACKEND_SCHEME_PASSES) \
+                            $(BACKEND_SCHEME_LIB_PASSES) \
                             src/driver/wasm_codegen_preview_main.scm
 
 # Declarative Wasm32 C99 Compiler & Checked LIR VM derivation (Issue #1237)

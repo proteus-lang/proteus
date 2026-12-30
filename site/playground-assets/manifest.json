@@ -12,7 +12,7 @@
   },
   "codegenPreview": {
     "wasm": "playground-assets/proteus-codegen-preview.wasm",
-    "wasmBytes": 7700586,
+    "wasmBytes": 7856574,
     "imports": [
       "env.proteus_host_write",
       "env.proteus_host_read",
@@ -24,7 +24,8 @@
       "aarch64",
       "c",
       "scheme",
-      "scheme-high"
+      "scheme-high",
+      "scheme-lib"
     ]
   },
   "r7rsSamples": {
@@ -114,7 +115,7 @@
       "wasmBytes": 5496,
       "watLines": 2588,
       "imports": [],
-      "defaultSource": "(define-export (eval-discount (tier i64) (amount i64)) -> i64\n  (cond\n    ((= tier 2) (quotient (* amount 80) 100))\n    ((= tier 1) (quotient (* amount 90) 100))\n    (else amount)))\n\n(define-export (checksum-bytes (payload bytes-slice)) -> i64 ...)\n(define-export (echo-bytes (payload bytes-slice) (out bytes-out)) -> status-i32 ...)",
+      "defaultSource": ";;; =======================================================================\n;;; C ABI Export Example: Discount & Payload Rules (Issue #1138)\n;;; Compiles via:\n;;;   ./bin/proteus export --target=c-lib  --module-name discount -o build/libdiscount examples/export/discount_rules.scm\n;;;   ./bin/proteus export --target=shared --module-name discount -o build/libdiscount.so examples/export/discount_rules.scm\n;;; =======================================================================\n\n(define-export (eval-discount (tier i64) (amount i64)) -> i64\n  (cond\n    ((= tier 2) (quotient (* amount 80) 100))\n    ((= tier 1) (quotient (* amount 90) 100))\n    (else amount)))\n\n(define-export (checksum-bytes (payload bytes-slice)) -> i64\n  (let ((n (bytevector-length payload)))\n    (let loop ((i 0) (acc 0))\n      (if (>= i n)\n          acc\n          (loop (+ i 1) (+ acc (bytevector-u8-ref payload i)))))))\n\n(define-export (echo-bytes (payload bytes-slice) (out bytes-out)) -> status-i32\n  payload)",
       "defaultInput": "tier=2 amount=1000 payload=proteus-wasm",
       "defaultFuel": 1000,
       "cliCommands": "./bin/proteus export --target=wasm --module-name discount -o discount_rules.wasm --emit-wat discount_rules.wat examples/export/discount_rules.scm\n./bin/proteus guide --format=md --topic=commands"

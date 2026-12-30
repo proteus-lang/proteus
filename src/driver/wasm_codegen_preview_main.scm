@@ -1,10 +1,11 @@
 ;;; =======================================================================
 ;;; Proteus In-Memory Multi-Target Codegen Preview Driver (Issue #1236)
 ;;; Targets: x86-64 (GNU Intel asm), aarch64 (GNU ARM64 asm), c (ANSI C99),
-;;;          scheme (R7RS-small Tier 1), scheme-high (Readable R7RS-small)
+;;;          scheme (R7RS-small Tier 1), scheme-high (Readable R7RS-small),
+;;;          scheme-lib (R7RS-small .sld library)
 ;;; Modes:   scheme (default, incl. define-export), cogen (mini_rules DSL)
 ;;; Protocol:
-;;;   stdin  : optional "#!target=<x86-64|aarch64|c|scheme|scheme-high>\n",
+;;;   stdin  : optional "#!target=<x86-64|aarch64|c|scheme|scheme-high|scheme-lib>\n",
 ;;;            "#!mode=<scheme|cogen|lir>\n", and/or
 ;;;            "#!gc=<hybrid|c-tu|none>\n"
 ;;;            followed by source (<= 32 KiB for scheme/cogen; <= 512 KiB for lir)
@@ -71,6 +72,7 @@
            ((string=? val "c")           (loop next 'c mode gc-mode dce?))
            ((string=? val "scheme")      (loop next 'scheme mode gc-mode dce?))
            ((string=? val "scheme-high") (loop next 'scheme-high mode gc-mode dce?))
+           ((string=? val "scheme-lib")  (loop next 'scheme-lib mode gc-mode dce?))
            (else (error "unsupported target (CWE-20)" val)))))
       ((string-starts-with? rest "#!mode=")
        (let* ((nl (%wcp-find-newline rest 7))
@@ -188,13 +190,14 @@
     ((eq? target 'c)           (emit-c lir gc-mode))
     ((eq? target 'scheme)      (emit-scheme lir gc-mode))
     ((eq? target 'scheme-high) (emit-scheme-high lir gc-mode))
+    ((eq? target 'scheme-lib)  (emit-scheme-lib lir gc-mode (list (cons 'lib-name '(proteus preview)))))
     (else (error "unsupported target (CWE-20)" target))))
 
 (define (%wcp-trunc-suffix target)
   (cond
     ((eq? target 'x86-64)
      "\n# ... truncated at 256 KiB for browser preview ...\n")
-    ((or (eq? target 'scheme) (eq? target 'scheme-high))
+    ((or (eq? target 'scheme) (eq? target 'scheme-high) (eq? target 'scheme-lib))
      "\n; ... truncated at 256 KiB for browser preview ...\n")
     (else
      "\n// ... truncated at 256 KiB for browser preview ...\n")))
@@ -274,7 +277,7 @@
              (eff-lir (if dce?
                           (lir-dce-program lir
                                            (list (cons 'c-tu? (eq? gc-mode 'c-tu))
-                                                 (cons 'extra-roots (map car (c-export-specs)))))
+                                                 (cons 'extra-roots (map car* (c-export-specs)))))
                           lir))
              (cap (%wcp-capture-emit target
                     (lambda ()

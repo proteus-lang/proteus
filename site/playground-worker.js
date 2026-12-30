@@ -440,7 +440,7 @@ const ALLOWED_LIVE_IMPORTS = new Set([
   "env.proteus_host_clock_ns",
   "env.proteus_host_io",
 ]);
-const ALLOWED_CODEGEN_TARGETS = new Set(["x86-64", "aarch64", "c", "scheme", "scheme-high"]);
+const ALLOWED_CODEGEN_TARGETS = new Set(["x86-64", "aarch64", "c", "scheme", "scheme-high", "scheme-lib"]);
 const RULE_FIELD_WHITELIST = ["status", "latency", "port", "is_external"];
 const LIVE_COGEN_CACHE_MAX = 4;
 const liveCogenModuleCache = new Map();
@@ -977,7 +977,7 @@ async function runCodegenPreview(msg, manifest) {
   if (!ALLOWED_CODEGEN_TARGETS.has(target)) {
     throw new Error(`Unsupported codegen target: ${target}`);
   }
-  if (msg.preset !== "scheme" && msg.preset !== "mini_rules" && msg.preset !== "c99") {
+  if (msg.preset !== "scheme" && msg.preset !== "mini_rules" && msg.preset !== "discount" && msg.preset !== "c99") {
     throw new Error(`Codegen preview is not supported for preset: ${msg.preset}`);
   }
 

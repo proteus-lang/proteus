@@ -571,6 +571,7 @@ def read_imports(wasm_path: Path) -> list[str]:
 sample_rule = (out / "sample.rules").read_text(encoding="utf-8").strip()
 rules_peg = (out / "mini_rules.peg").read_text(encoding="utf-8").strip()
 minimal_http_src = Path("examples/http/minimal_http_server.scm").read_text(encoding="utf-8").strip()
+discount_src = Path("examples/export/discount_rules.scm").read_text(encoding="utf-8").strip()
 
 mr_spec_bytes = (out / "mini_rules.wasm").stat().st_size
 mr_eval_bytes = (out / "rules_eval.wasm").stat().st_size
@@ -611,7 +612,7 @@ manifest = {
         "wasm": "playground-assets/proteus-codegen-preview.wasm",
         "wasmBytes": (out / "proteus-codegen-preview.wasm").stat().st_size,
         "imports": read_imports(out / "proteus-codegen-preview.wasm"),
-        "targets": ["x86-64", "aarch64", "c", "scheme", "scheme-high"],
+        "targets": ["x86-64", "aarch64", "c", "scheme", "scheme-high", "scheme-lib"],
     },
     "r7rsSamples": r7rs_samples_meta,
     "presets": [
@@ -670,7 +671,7 @@ manifest = {
             "wasmBytes": dc_bytes,
             "watLines": len((out / "discount_rules.wat").read_text(encoding="utf-8").splitlines()),
             "imports": read_imports(out / "discount_rules.wasm"),
-            "defaultSource": "(define-export (eval-discount (tier i64) (amount i64)) -> i64\n  (cond\n    ((= tier 2) (quotient (* amount 80) 100))\n    ((= tier 1) (quotient (* amount 90) 100))\n    (else amount)))\n\n(define-export (checksum-bytes (payload bytes-slice)) -> i64 ...)\n(define-export (echo-bytes (payload bytes-slice) (out bytes-out)) -> status-i32 ...)",
+            "defaultSource": discount_src,
             "defaultInput": "tier=2 amount=1000 payload=proteus-wasm",
             "defaultFuel": 1000,
             "cliCommands": "./bin/proteus export --target=wasm --module-name discount -o discount_rules.wasm --emit-wat discount_rules.wat examples/export/discount_rules.scm\n./bin/proteus guide --format=md --topic=commands",

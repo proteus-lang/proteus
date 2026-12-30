@@ -74,6 +74,7 @@ for (const [target, markers] of [
   ["c", ["#include", "scheme_entry", "fib"]],
   ["scheme", ["(import (scheme base)", "fn_proteus_fn_fib", "scm-run-main!"]],
   ["scheme-high", ["(import (scheme base)", "fn_proteus_fn_fib", "scm-run-main!"]],
+  ["scheme-lib", ["(define-library (proteus preview)", "make-preview-context", "fn_proteus_fn_fib"]],
 ]) {
   const r = await runPreview(`#!target=${target}\n#!mode=scheme\n${fibSrc}`);
   assert.equal(r.rc, 0, `${target} rc=${r.rc} out=${r.out.slice(0, 200)}`);
@@ -98,6 +99,7 @@ for (const [target, markers] of [
   ["c", ["proteus_fn_eval_rule", "#include"]],
   ["scheme", ["fn_proteus_fn_eval_rule", "scm-run-main!"]],
   ["scheme-high", ["fn_proteus_fn_eval_rule", "scm-run-main!"]],
+  ["scheme-lib", ["(define-library (proteus preview)", "fn_proteus_fn_eval_rule"]],
 ]) {
   const r = await runPreview(`#!target=${target}\n#!mode=cogen\n${ruleSrc}`);
   assert.equal(r.rc, 0, `cogen/${target} rc=${r.rc} out=${r.out.slice(0, 200)}`);
@@ -111,13 +113,13 @@ for (const [target, markers] of [
 }
 
 console.log("=== [4/5] Determinism check ===");
-for (const target of ["x86-64", "aarch64", "c", "scheme", "scheme-high"]) {
+for (const target of ["x86-64", "aarch64", "c", "scheme", "scheme-high", "scheme-lib"]) {
   const r2 = await runPreview(`#!target=${target}\n#!mode=scheme\n${fibSrc}`);
   assert.equal(r2.rc, 0);
   const [text2] = r2.out.slice(3).split("\x1f");
   assert.equal(text2, schemeResults[target], `${target} output is non-deterministic`);
 }
-console.log("  [PASS] deterministic emission verified across all 5 targets");
+console.log("  [PASS] deterministic emission verified across all 6 targets");
 
 console.log("=== [5/5] Security & boundary negatives (CWE-20 / CWE-400) ===");
 for (const [label, stdin, errSubstr] of [
@@ -223,6 +225,41 @@ if (fs.existsSync(vmWasmPath)) {
       assert.ok(onCode.includes(mk), `dce ${target} output missing marker "${mk}"`);
     }
     console.log(`  [PASS] #!dce=1 ${target}: ${offCode.length} B -> ${onCode.length} B (-${pct.toFixed(1)}%)`);
+  }
+  {
+    const gOff = await runPreview(`#!target=scheme-lib\n#!mode=scheme\n${fibSrc}`);
+    const gOn  = await runPreview(`#!dce=1\n#!target=scheme-lib\n#!mode=scheme\n${fibSrc}`);
+    assert.equal(gOff.rc, 0, "dce off scheme-lib failed");
+    assert.equal(gOn.rc, 0, "dce on scheme-lib failed");
+    const [offCode] = gOff.out.slice(3).split("\x1f");
+    const [onCode]  = gOn.out.slice(3).split("\x1f");
+    assert.ok(onCode.length < offCode.length, `expected DCE reduction for scheme-lib: ${onCode.length} >= ${offCode.length}`);
+    assert.ok(onCode.includes("(define-library (proteus preview)"), "scheme-lib dce missing library header");
+    const pct = (((offCode.length - onCode.length) / offCode.length) * 100).toFixed(1);
+    console.log(`  [PASS] #!dce=1 scheme-lib: ${offCode.length} B -> ${onCode.length} B (-${pct}%)`);
+  }
+  {
+    const dcSrc = fs.readFileSync("examples/export/discount_rules.scm", "utf8");
+    for (const [target, markers] of [
+      ["scheme", ["eval_discount", "checksum_bytes", "echo_bytes"]],
+      ["scheme-lib", ["(define-library (proteus preview)", "eval_discount", "checksum_bytes", "echo_bytes"]],
+      ["c", ["proteus_fn_eval_discount", "proteus_fn_checksum_bytes", "proteus_fn_echo_bytes"]],
+      ["x86-64", ["proteus_fn_eval_discount", "proteus_fn_checksum_bytes", "proteus_fn_echo_bytes"]],
+      ["aarch64", ["proteus_fn_eval_discount", "proteus_fn_checksum_bytes", "proteus_fn_echo_bytes"]],
+    ]) {
+      const gOff = await runPreview(`#!target=${target}\n#!mode=scheme\n${dcSrc}`);
+      const gOn  = await runPreview(`#!dce=1\n#!target=${target}\n#!mode=scheme\n${dcSrc}`);
+      assert.equal(gOff.rc, 0, `discount dce off ${target} failed`);
+      assert.equal(gOn.rc, 0, `discount dce on ${target} failed`);
+      const [offCode] = gOff.out.slice(3).split("\x1f");
+      const [onCode]  = gOn.out.slice(3).split("\x1f");
+      assert.ok(onCode.length < offCode.length, `expected discount DCE reduction for ${target}: ${onCode.length} >= ${offCode.length}`);
+      for (const mk of markers) {
+        assert.ok(onCode.includes(mk), `discount dce ${target} missing marker "${mk}"`);
+      }
+      const pct = (((offCode.length - onCode.length) / offCode.length) * 100).toFixed(1);
+      console.log(`  [PASS] #!dce=1 discount/${target}: ${offCode.length} B -> ${onCode.length} B (-${pct}%)`);
+    }
   }
   const badDce = await runPreview(`#!dce=bad\n#!target=scheme\n(+ 1 1)`);
   assert.equal(badDce.rc, -1, "bad #!dce must fail closed");
