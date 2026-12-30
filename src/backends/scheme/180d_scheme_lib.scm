@@ -1266,12 +1266,14 @@
                     segs ctx-stem prefix req-mem cur-addr dual-hdr dual-src port-segs
                     structs selected-fns fn-metas (reverse (car exports-box)))
                (if (backend-dce-output?)
-                   (let* ((cc-info (scheme-collect-cc-usage prog))
-                          (need-pf? (or (backend-program-has-asm? prog) uses-fp? (list-ref cc-info 0)))
+                   (let* ((pf (cdr (assq 'facts info)))
+                          (has-asm? (pf-has-asm? pf))
+                          (cc-info (pf-cc-uses pf))
+                          (need-pf? (or has-asm? uses-fp? (list-ref cc-info 0)))
                           (cc-count (list-ref cc-info 1))
                           (used-ccs (list-ref cc-info 2))
                           (_set-inl (set-car! *scheme-dce-inline-cc?* (and (not need-pf?) (> cc-count 0) (<= cc-count 6))))
-                          (abi (%scheme-analyze-abi-state prog info (backend-program-has-asm? prog) #t #t fn-metas selected-fns))
+                          (abi (%scheme-analyze-abi-state prog info has-asm? #t #t fn-metas selected-fns))
                           (_set-abi (begin
                                       (set-car! *scheme-dce-need-fregs* (list-ref abi 0))
                                       (set-car! *scheme-dce-need-flags* (list-ref abi 1))

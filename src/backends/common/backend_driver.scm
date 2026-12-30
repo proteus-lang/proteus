@@ -149,44 +149,8 @@
           (emit (car ls))
           (loop (cdr ls))))))
 
-(define (%bd-insts-have-inline-asm? insts)
-  (let loop ((is insts))
-    (if (null? is)
-        #f
-        (let ((inst (car is)))
-          (cond
-            ((not (pair? inst)) (loop (cdr is)))
-            ((eq? (car inst) '%inline-asm) #t)
-            ((and (eq? (car inst) '%block) (pair? (cdddr inst)))
-             (if (%bd-insts-have-inline-asm? (cdddr inst))
-                 #t
-                 (loop (cdr is))))
-            (else (loop (cdr is))))))))
-
 (define (backend-program-has-asm? prog)
-  (if (not (pair? prog))
-      #f
-      (if (pair? (backend-program-clause-val prog 'top-asm '()))
-          #t
-          (let* ((main-clause (assq '%lir-main (cdr prog)))
-                 (main-body (if main-clause
-                                (let ((bc (assq 'body (cdr main-clause))))
-                                  (if bc (cdr bc) '()))
-                                '())))
-            (if (%bd-insts-have-inline-asm? main-body)
-                #t
-                (let ((funcs-clause (assq '%lir-functions (cdr prog))))
-                  (let floop ((fs (if funcs-clause (cdr funcs-clause) '())))
-                    (if (null? fs)
-                        #f
-                        (let* ((fn (car fs))
-                               (bc (if (and (pair? fn) (pair? (cdr fn)) (pair? (cddr fn)))
-                                       (assq 'body (cddr fn))
-                                       #f))
-                               (body (if bc (cdr bc) '())))
-                          (if (%bd-insts-have-inline-asm? body)
-                              #t
-                              (floop (cdr fs))))))))))))
+  (pf-has-asm? (backend-analyze-program-facts prog)))
 
 (define (%bd-str-hash256 s)
   (let ((n (string-length s)))
@@ -558,41 +522,346 @@
       acc
       (%bd-merge-resources (%bd-add-resource acc (car ress)) (cdr ress))))
 
-(define (%bd-opnd-scan-resources x acc)
+(define (backend-program-abi-resources prog)
+  (pf-abi-resources (backend-analyze-program-facts prog)))
+
+;; -----------------------------------------------------------------------
+;; 6. Unified Single-Pass ProgramFacts (Issue #1403 / DSN-33-15 Phase D2)
+;;    Immutable 17-slot vector computed in ONE scan over %lir-program,
+;;    backed by lir_op_meta.scm (SSOT), shared read-only across backends.
+;; -----------------------------------------------------------------------
+
+(define (make-program-facts has-asm? abi-resources all-gvars read-gvars
+                            write-only-gvars uses-mem? uses-heap? uses-sp?
+                            uses-tls? uses-fregs? uses-flags? cc-uses
+                            features direct-callees foreign-callees
+                            intrinsic-mem-flags)
+  (vector 'program-facts
+          has-asm?
+          abi-resources
+          all-gvars
+          read-gvars
+          write-only-gvars
+          uses-mem?
+          uses-heap?
+          uses-sp?
+          uses-tls?
+          uses-fregs?
+          uses-flags?
+          cc-uses
+          features
+          direct-callees
+          foreign-callees
+          intrinsic-mem-flags))
+
+(define (program-facts? x)
+  (and (vector? x)
+       (= (vector-length x) 17)
+       (eq? (vector-ref x 0) 'program-facts)))
+
+(define (pf-has-asm? pf) (vector-ref pf 1))
+(define (pf-abi-resources pf) (vector-ref pf 2))
+(define (pf-all-gvars pf) (vector-ref pf 3))
+(define (pf-read-gvars pf) (vector-ref pf 4))
+(define (pf-write-only-gvars pf) (vector-ref pf 5))
+(define (pf-uses-mem? pf) (vector-ref pf 6))
+(define (pf-uses-heap? pf) (vector-ref pf 7))
+(define (pf-uses-sp? pf) (vector-ref pf 8))
+(define (pf-uses-tls? pf) (vector-ref pf 9))
+(define (pf-uses-fregs? pf) (vector-ref pf 10))
+(define (pf-uses-flags? pf) (vector-ref pf 11))
+(define (pf-cc-uses pf) (vector-ref pf 12))
+(define (pf-features pf) (vector-ref pf 13))
+(define (pf-direct-callees pf) (vector-ref pf 14))
+(define (pf-foreign-callees pf) (vector-ref pf 15))
+(define (pf-intrinsic-mem-flags pf) (vector-ref pf 16))
+
+(define (%bd-slow-helper-sym? sym)
+  (if (not (symbol? sym))
+      #f
+      (let* ((s (symbol->raw-name sym))
+             (len (string-length s)))
+        (and (>= len 15)
+             (string=? (substring s 0 15) "__proteus_slow_")))))
+
+(define (%bd-st-add-sym! st idx sym)
+  (if (and (symbol? sym) (not (memq sym (vector-ref st idx))))
+      (vector-set! st idx (cons sym (vector-ref st idx)))))
+
+(define (%bd-st-record-cc! st cc)
+  (let ((sym (cond ((symbol? cc) cc)
+                   ((string? cc) (string->symbol cc))
+                   (else cc))))
+    (vector-set! st 10 (+ (vector-ref st 10) 1))
+    (if (not (memq sym (vector-ref st 11)))
+        (vector-set! st 11 (cons sym (vector-ref st 11))))))
+
+(define (%bd-ascii-digit? ch)
+  (let ((k (char->integer ch)))
+    (and (>= k 48) (<= k 57))))
+
+(define (%bd-pf-fpr-sym? s)
+  (let* ((nm (symbol->raw-name s))
+         (len (string-length nm))
+         (idx (cond
+                ((%bd-str-prefix? nm "%xmm") 4)
+                ((%bd-str-prefix? nm "xmm") 3)
+                ((or (%bd-str-prefix? nm "%f")
+                     (%bd-str-prefix? nm "%d")
+                     (%bd-str-prefix? nm "%v")) 2)
+                (else #f))))
+    (and idx
+         (< idx len)
+         (<= (- len idx) 2)
+         (%bd-ascii-digit? (string-ref nm idx))
+         (or (= len (+ idx 1)) (%bd-ascii-digit? (string-ref nm (+ idx 1)))))))
+
+;; Single operand walk updating flat 21-slot state vector st.
+(define (%bd-pf-scan-opnd x st)
   (cond
+    ((symbol? x)
+     (cond
+       ((memq x '(%hp %r12 %hlim %r14))
+        (vector-set! st 3 #t) (vector-set! st 4 #t))
+       ((memq x '(%sp %rsp %fp %rbp))
+        (vector-set! st 3 #t) (vector-set! st 5 #t))
+       ((%bd-pf-fpr-sym? x)
+        (vector-set! st 7 #t))))
+    ((number? x)
+     (if (not (integer? x)) (vector-set! st 7 #t)))
     ((pair? x)
      (let ((hd (car x)))
        (cond
-         ((eq? hd '%mem) (%bd-add-resource acc 'mem))
-         ((eq? hd '%freg) (%bd-add-resource acc 'fregs))
-         ((or (eq? hd '%stack) (eq? hd '%fi)) (%bd-add-resource acc 'sp))
-         (else (%bd-opnd-scan-resources (cdr x) (%bd-opnd-scan-resources hd acc))))))
-    (else acc)))
+         ((eq? hd '%mem) (vector-set! st 0 (%bd-add-resource (vector-ref st 0) 'mem)))
+         ((eq? hd '%freg) (vector-set! st 0 (%bd-add-resource (vector-ref st 0) 'fregs))
+                          (vector-set! st 7 #t))
+         ((eq? hd '%stack) (vector-set! st 0 (%bd-add-resource (vector-ref st 0) 'sp))
+                           (vector-set! st 3 #t) (vector-set! st 5 #t))
+         ((eq? hd '%fi) (vector-set! st 0 (%bd-add-resource (vector-ref st 0) 'sp))))
+       (%bd-pf-scan-opnd hd st)
+       (%bd-pf-scan-opnd (cdr x) st)))))
 
-(define (%bd-insts-collect-resources insts acc)
-  (if (null? insts)
-      acc
-      (let ((inst (car insts)))
-        (if (not (pair? inst))
-            (%bd-insts-collect-resources (cdr insts) acc)
-            (let* ((op (car inst))
-                   (acc1 (%bd-merge-resources acc (lir-op-abi-resources inst)))
-                   (acc2 (if (and (eq? op '%block) (pair? (cddr inst)))
-                             (%bd-insts-collect-resources (cdddr inst) acc1)
-                             (%bd-opnd-scan-resources (cdr inst) acc1))))
-              (%bd-insts-collect-resources (cdr insts) acc2))))))
+(define *bd-pf-setjmp-syms*
+  '(__proteus_setjmp setjmp _setjmp sigsetjmp __sigsetjmp
+    __proteus_longjmp longjmp _longjmp siglongjmp))
 
-(define (backend-program-abi-resources prog)
-  (if (or (not (pair? prog))
-          (backend-program-has-asm? prog))
-      *lir-abi-all-resources*
-      (let* ((funcs (lir-program-functions prog))
+(define *bd-pf-libm-syms*
+  '(fabs sqrt floor ceil sin cos tan exp log))
+
+(define *bd-pf-libc-syms*
+  '(malloc calloc realloc free memcpy memmove memset memcmp memchr
+    strlen strcpy strncpy strcat strcmp strncmp strchr strrchr strstr
+    strspn strcspn strpbrk atoi atol strtol strtoll strtoul strtoull
+    abs labs llabs printf snprintf sprintf vsnprintf vsprintf
+    qsort bsearch __errno_location __errno abort __proteus_san_trap))
+
+(define *bd-pf-printf-syms*
+  '(printf snprintf sprintf vsnprintf vsprintf))
+
+(define *bd-pf-direct-mem-ops*
+  '(%load %store %load-typed %store-typed %load-byte-zx
+    %vload-128 %vstore-128 %f80-ret-load %f80-ret-store
+    %str-ref %global-addr
+    %c-atomic-load %c-atomic-store %c-atomic-fetch-op %c-atomic-cmpxchg))
+
+(define *bd-pf-direct-sp-ops*
+  '(%alloc-stack %c-alloca %push %pop %push-handler %pop-handler
+    %store-values-buf %dispatch-consumer))
+
+(define *bd-pf-exn-extra-ops*
+  '(%set-values-count %store-values-buf %syscall %call-closure))
+
+(define *bd-pf-typed-fp-ops*
+  '(%load-typed %store-typed %trunc %zext))
+
+(define *bd-pf-setcc-ops*
+  '(%setb %setbe %seta %setae))
+
+(define *bd-pf-failclosed*
+  (make-program-facts #t *lir-abi-all-resources* '() '() '()
+                      #t #t #t #t #t #t
+                      (list #f 0 '()) (list #f #f #f #f #f #f)
+                      '() '() (list #t #t #t #t)))
+
+;; Flat 21-slot mutable state vector (zero lexical set!, zero cons-box overhead):
+;;  0:res 1:all-gv 2:read-gv 3:mem? 4:heap? 5:sp? 6:tls? 7:fregs? 8:flags?
+;;  9:fcmp? 10:cc-cnt 11:cc-list 12:dcall 13:fcall 14:has-asm?
+;;  15:fp? 16:libm? 17:sj? 18:libc? 19:exn? 20:bitop?
+(define (%bd-pf-scan-insts insts st)
+  (let loop ((xs insts))
+    (if (pair? xs)
+        (let ((inst (car xs)))
+          (begin
+            (if (pair? inst)
+                (let ((op (car inst)))
+                  (if (eq? op '%block)
+                      (begin
+                        (if (pair? (cddr inst)) (%bd-pf-scan-opnd (caddr inst) st))
+                        (if (pair? (cdddr inst)) (%bd-pf-scan-insts (cdddr inst) st)))
+                      (let* ((se (lir-op-side-effect inst))
+                             (res (lir-op-abi-resources inst))
+                             (all-res? (equal? res *lir-abi-all-resources*)))
+                        (if (eq? op '%inline-asm) (vector-set! st 14 #t))
+                        (vector-set! st 0 (%bd-merge-resources (vector-ref st 0) res))
+                        (if (and (not all-res?) (memq 'fregs res))
+                            (begin (vector-set! st 15 #t) (vector-set! st 7 #t)))
+                        (if (and (not all-res?) (memq 'cc res)) (vector-set! st 19 #t))
+                        (if (memq op *bd-pf-exn-extra-ops*) (vector-set! st 19 #t))
+                        (if (and (memq op *bd-pf-typed-fp-ops*)
+                                 (pair? (cdr inst))
+                                 (let ((t (cadr inst))) (or (eq? t 'f32) (eq? t 'f64))))
+                            (begin (vector-set! st 15 #t) (vector-set! st 7 #t)))
+                        (if (eq? op '%c-bitop) (vector-set! st 20 #t))
+                        (cond
+                          ((eq? op '%global-ref)
+                           (if (pair? (cddr inst))
+                               (let ((gs (caddr inst)))
+                                 (%bd-st-add-sym! st 1 gs) (%bd-st-add-sym! st 2 gs))))
+                          ((eq? op '%global-set!)
+                           (if (pair? (cdr inst)) (%bd-st-add-sym! st 1 (cadr inst))))
+                          ((or (eq? op '%global-addr) (eq? op '%c-tls-addr))
+                           (if (pair? (cddr inst)) (%bd-st-add-sym! st 2 (caddr inst)))))
+                        (cond
+                          ((or (eq? op '%alloc)
+                               (eq? op '%capture-cc)
+                               (and (not (eq? op '%direct-call)) (eq? se 'call))
+                               (and (eq? se 'write-mem) (memq 'heap res) (not (eq? op '%box-flonum)))
+                               all-res?)
+                           (vector-set! st 3 #t) (vector-set! st 4 #t) (vector-set! st 5 #t)
+                           (if (or all-res?
+                                   (and (not (or (eq? op '%direct-call) (eq? op '%dispatch-consumer))) (eq? se 'call)))
+                               (vector-set! st 6 #t)))
+                          ((eq? op '%c-tls-addr) (vector-set! st 3 #t) (vector-set! st 6 #t))
+                          ((memq op *bd-pf-direct-sp-ops*) (vector-set! st 3 #t) (vector-set! st 5 #t))
+                          ((eq? op '%c-sp-adjust) (vector-set! st 5 #t))
+                          ((memq op *bd-pf-direct-mem-ops*) (vector-set! st 3 #t)))
+                        (cond
+                          ((eq? op '%fcmp) (vector-set! st 9 #t) (vector-set! st 8 #t) (vector-set! st 7 #t))
+                          ((eq? op '%capture-cc) (vector-set! st 7 #t) (vector-set! st 8 #t))
+                          ((or (eq? op '%cmp) (eq? op '%raw-cmp)) (vector-set! st 8 #t))
+                          ((eq? op '%jump-cond)
+                           (vector-set! st 8 #t) (if (pair? (cdr inst)) (%bd-st-record-cc! st (cadr inst))))
+                          ((eq? op '%jump-if-zero) (vector-set! st 8 #t) (%bd-st-record-cc! st 'je))
+                          ((eq? op '%set-boolean)
+                           (vector-set! st 8 #t) (if (pair? (cddr inst)) (%bd-st-record-cc! st (caddr inst))))
+                          ((and (memq op *bd-pf-setcc-ops*) (= (length inst) 2))
+                           (vector-set! st 8 #t)
+                           (%bd-st-record-cc! st (cond ((eq? op '%setb) 'setb) ((eq? op '%setbe) 'setbe)
+                                                       ((eq? op '%seta) 'seta) (else 'setae)))))
+                        (cond
+                          ((and (eq? op '%direct-call) (pair? (cdr inst)) (symbol? (cadr inst)))
+                           (let ((tgt (cadr inst)))
+                             (%bd-st-add-sym! st 12 tgt)
+                             (if (or (eq? tgt '__proteus_setjmp) (eq? tgt '__proteus_longjmp))
+                                 (begin (vector-set! st 17 #t) (vector-set! st 7 #t) (vector-set! st 8 #t)))
+                             (if (eq? tgt '__proteus_san_trap) (vector-set! st 18 #t))
+                             (if (or (eq? tgt 'qsort) (eq? tgt 'bsearch))
+                                 (begin (vector-set! st 7 #t) (vector-set! st 8 #t)))))
+                          ((and (or (eq? op '%c-call) (eq? op '%call-foreign)) (pair? (cdr inst)))
+                           (let* ((fn (cadr inst))
+                                  (fname (if (symbol? fn) (symbol->raw-name fn) fn))
+                                  (fsym (if (string? fname) (string->symbol fname) fn)))
+                             (%bd-st-add-sym! st 13 fsym)
+                             (cond
+                               ((memq fsym *bd-pf-setjmp-syms*)
+                                (vector-set! st 17 #t) (vector-set! st 7 #t) (vector-set! st 8 #t))
+                               ((memq fsym *bd-pf-libm-syms*)
+                                (vector-set! st 15 #t) (vector-set! st 16 #t) (vector-set! st 7 #t)))
+                             (if (memq fsym *bd-pf-libc-syms*) (vector-set! st 18 #t))
+                             (if (or (eq? fsym 'qsort) (eq? fsym 'bsearch))
+                                 (begin (vector-set! st 7 #t) (vector-set! st 8 #t)))
+                             (if (memq fsym *bd-pf-printf-syms*) (vector-set! st 7 #t)))))
+                        (%bd-pf-scan-opnd (cdr inst) st)))))
+            (loop (cdr xs)))))))
+
+(define (%bd-pf-ext-direct? dcallees fn-syms allow)
+  (let loop ((xs dcallees))
+    (cond
+      ((null? xs) #f)
+      ((and (not (memq (car xs) fn-syms))
+            (not (%bd-slow-helper-sym? (car xs)))
+            (not (memq (car xs) allow)))
+       #t)
+      (else (loop (cdr xs))))))
+
+(define (backend-pf-has-unknown-direct-call? pf fn-syms scalar-allowlist)
+  (%bd-pf-ext-direct? (pf-direct-callees pf) fn-syms scalar-allowlist))
+
+(define (backend-pf-mem-usage pf fn-syms scalar-allowlist has-static-data?)
+  (if (pf-has-asm? pf)
+      (list #t #t #t #t)
+      (let* ((intr (pf-intrinsic-mem-flags pf))
+             (ext? (%bd-pf-ext-direct? (pf-direct-callees pf) fn-syms scalar-allowlist)))
+        (list (or has-static-data? (list-ref intr 0) ext?)
+              (or (list-ref intr 1) ext?)
+              (or (list-ref intr 2) ext?)
+              (list-ref intr 3)))))
+
+(define (%bd-pf-has-tdata? ds)
+  (and (pair? ds)
+       (let ((k (caar ds)))
+         (or (eq? k 'tdata) (eq? k 'tbss) (%bd-pf-has-tdata? (cdr ds))))))
+
+(define (%bd-map-cadr xs)
+  (let lp ((cur xs) (acc '()))
+    (if (null? cur) acc (lp (cdr cur) (cons (cadar cur) acc)))))
+
+(define (%bd-pf-diff-syms all excluded)
+  (let lp ((gs all) (acc '()))
+    (cond ((null? gs) (reverse acc))
+          ((memq (car gs) excluded) (lp (cdr gs) acc))
+          (else (lp (cdr gs) (cons (car gs) acc))))))
+
+(define (%bd-pf-collect-local-fns prog funcs data-entries)
+  (let ((base-data (%bd-map-cadr data-entries))
+        (base-fns (%bd-map-cadr funcs)))
+    (let lp ((as (backend-program-clause-val prog 'aliases '())) (acc base-fns))
+      (cond ((null? as) acc)
+            ((not (memq (cadar as) base-data)) (lp (cdr as) (cons (caar as) acc)))
+            (else (lp (cdr as) acc))))))
+
+(define (%bd-pf-scan-funcs fs st)
+  (if (pair? fs)
+      (begin
+        (%bd-pf-scan-insts (lir-func-body (car fs)) st)
+        (%bd-pf-scan-funcs (cdr fs) st))))
+
+(define (backend-analyze-program-facts prog)
+  (if (not (pair? prog))
+      *bd-pf-failclosed*
+      (let* ((prog-strs (backend-program-clause-val prog 'strings '()))
+             (data-entries (backend-program-clause-val prog 'data '()))
+             (st (vector '() '() '() #f #f #f (%bd-pf-has-tdata? data-entries)
+                         #f #f #f 0 '() '() '()
+                         (pair? (backend-program-clause-val prog 'top-asm '()))
+                         #f #f #f #f #f #f))
              (main-fn (lir-program-main prog))
-             (acc0 (if main-fn
-                       (%bd-insts-collect-resources (lir-main-body main-fn) '())
-                       '())))
-        (let loop ((fs funcs) (acc acc0))
-          (if (null? fs)
-              acc
-              (let ((body (lir-func-body (car fs))))
-                (loop (cdr fs) (%bd-insts-collect-resources body acc))))))))
+             (funcs (lir-program-functions prog)))
+        (if main-fn (%bd-pf-scan-insts (lir-main-body main-fn) st))
+        (%bd-pf-scan-funcs funcs st)
+        (let* ((has-asm? (vector-ref st 14))
+               (all-gv (reverse (vector-ref st 1)))
+               (raw-rgv (reverse (vector-ref st 2)))
+               (mem-i (if has-asm? #t (vector-ref st 3)))
+               (heap-i (if has-asm? #t (vector-ref st 4)))
+               (sp-i (if has-asm? #t (vector-ref st 5)))
+               (tls-i (if has-asm? #t (vector-ref st 6)))
+               (dcallees (reverse (vector-ref st 12)))
+               (ext? (%bd-pf-ext-direct? dcallees (%bd-pf-collect-local-fns prog funcs data-entries) '())))
+          (make-program-facts has-asm?
+                              (if has-asm? *lir-abi-all-resources* (vector-ref st 0))
+                              all-gv
+                              (if has-asm? all-gv raw-rgv)
+                              (if has-asm? '() (%bd-pf-diff-syms all-gv raw-rgv))
+                              (or has-asm? (pair? prog-strs) (pair? data-entries) mem-i ext?)
+                              (or has-asm? heap-i ext?)
+                              (or has-asm? sp-i ext?)
+                              (or has-asm? tls-i)
+                              (if has-asm? #t (vector-ref st 7))
+                              (if has-asm? #t (vector-ref st 8))
+                              (list (vector-ref st 9) (vector-ref st 10) (reverse (vector-ref st 11)))
+                              (list (vector-ref st 15) (vector-ref st 16) (vector-ref st 17)
+                                    (vector-ref st 18) (vector-ref st 19) (vector-ref st 20))
+                              dcallees
+                              (reverse (vector-ref st 13))
+                              (list mem-i heap-i sp-i tls-i))))))

@@ -55,7 +55,7 @@
                 (raise ex)))
       (let ((asm-opt (compile-aarch64-ir prog gc-mode))
             (dce-ok? (and (backend-dce-output?)
-                          (not (backend-program-has-asm? prog)))))
+                          (not (pf-has-asm? (backend-analyze-program-facts prog))))))
         (backend-with-dce-asm-active dce-ok?
           (lambda () (emit-aarch64-asm-program asm-opt gc-mode)))
         (set-car! *arm-c-tu-mode* prev-c-tu)

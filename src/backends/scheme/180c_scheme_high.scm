@@ -857,7 +857,7 @@
                             (%sh-emit-function! '__scheme_entry (scheme-split-mid-cond-blocks (scheme-flatten-body main-body)) '() fn-syms fn-params-map)
                             (%scheme-emit-blob! "(define (scm-run-main!)\n  (let ((res (fn___scheme_entry)))\n    (if (equal? (get-environment-variable \"PROTEUS_PRINT_RESULT\") \"1\")\n        (begin (scm-print-value res) (exit 0))\n        (scm-decode-value res))))\n\n(scm-run-main!)"))))))
               (if (backend-dce-output?)
-                  (let* ((cc-info (scheme-collect-cc-usage prog))
+                  (let* ((cc-info (pf-cc-uses (backend-analyze-program-facts prog)))
                          (cc-count (list-ref cc-info 1))
                          (used-ccs (list-ref cc-info 2))
                          (_set-inl (set-car! *scheme-dce-inline-cc?* (and (> cc-count 0) (<= cc-count 6))))

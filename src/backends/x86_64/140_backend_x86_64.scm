@@ -30,7 +30,7 @@
 (define (emit-x86-64 prog gc-mode)
   (let ((asm-opt (compile-x86-64-ir prog gc-mode))
         (dce-ok? (and (backend-dce-output?)
-                      (not (backend-program-has-asm? prog)))))
+                      (not (pf-has-asm? (backend-analyze-program-facts prog))))))
     (backend-with-dce-asm-active dce-ok?
       (lambda () (emit-x86-asm-program asm-opt gc-mode)))
     asm-opt))
@@ -93,7 +93,7 @@
                       'output
                       asm-opt))
     (let ((dce-ok? (and (backend-dce-output?)
-                        (not (backend-program-has-asm? prog)))))
+                        (not (pf-has-asm? (backend-analyze-program-facts prog))))))
       (backend-with-dce-asm-active dce-ok?
         (lambda () (emit-x86-asm-program asm-opt gc-mode))))
     (let* ((t3 (current-time-monotonic-us))

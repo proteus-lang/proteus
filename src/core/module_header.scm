@@ -919,6 +919,27 @@
   lir-op-meta-writes
   lir-dce-mark-sweep-worklist
   backend-program-abi-resources
+  make-program-facts
+  program-facts?
+  pf-has-asm?
+  pf-abi-resources
+  pf-all-gvars
+  pf-read-gvars
+  pf-write-only-gvars
+  pf-uses-mem?
+  pf-uses-heap?
+  pf-uses-sp?
+  pf-uses-tls?
+  pf-uses-fregs?
+  pf-uses-flags?
+  pf-cc-uses
+  pf-features
+  pf-direct-callees
+  pf-foreign-callees
+  pf-intrinsic-mem-flags
+  backend-pf-has-unknown-direct-call?
+  backend-pf-mem-usage
+  backend-analyze-program-facts
   *lir-op-registry*
   make-lir-op-spec
   lir-op-spec?

@@ -32,7 +32,7 @@ Wasm スリムビルドへも無痛で同梱できる軽量 SSOT モジュール
   - [Issue #1354 (Pass 135 有界不動点 DCE)](./1354-dce-phase3-fixpoint-iterative-lir-dce-and-dead-store-elim.md) / [Issue #1355 (全 5 バックエンド出力ラチェット)](./1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md)
   - [Issue #1401 (`DSN-33-15` / `DSN-33-45` SSOT 分離)](./1401-split-dsn-33-15-dce-and-dsn-33-45-sast-dast.md)
 - 連携ロードマップ Issue:
-  - [Issue #1403 (DCE Phase D2: 統一 `ProgramFacts` ＆ 依存グラフ)](../../1403-dce-d2-unified-program-facts-and-declarative-runtime-dep-graph.md)
+  - [Issue #1403 (DCE Phase D2: 統一 `ProgramFacts` ＆ 依存グラフ)](./1403-dce-d2-unified-program-facts-and-declarative-runtime-dep-graph.md)
   - [Issue #1404 (DCE Phase D3: 宣言的書換えルール ＆ 健全性検証)](../../1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness-verification.md)
   - [Issue #1405 (`proteus-codegen-preview.wasm` `7.5 MiB` 予算回復ダイエット)](../../1405-wasm-codegen-preview-size-diet-post-dce-phase3.md)
 
