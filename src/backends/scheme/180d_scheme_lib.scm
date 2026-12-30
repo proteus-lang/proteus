@@ -625,7 +625,9 @@
     (emit "    (%scm-run-with-restore")
     (emit "      (lambda () #f)")
     (emit "      (lambda ()")
-    (emit "        (let* ((regs (scm-make-regs 16)) (fregs (scm-make-fregs)) (flags (scm-make-flags))")
+    (emit (string-append "        (let* ((regs (scm-make-regs " (number->string (car *scheme-dce-reg-count*)) "))"
+                         (if (car *scheme-dce-need-fregs*) " (fregs (scm-make-fregs))" "")
+                         (if (car *scheme-dce-need-flags*) " (flags (scm-make-flags))" "")))
     ;; Marshal each argument into a local variable _m<i>
     (let ((copy-backs-box (cons '() '())))
       (let mlp ((ps params) (as arg-names) (i 0))
@@ -701,7 +703,7 @@
               (emit "            (vector-set! regs 7 _ovf_base))"))
             (emit "          (vector-set! regs 7 _sp_call)"))
         ;; Invoke C function
-        (emit (string-append "          (" internal-fn " regs fregs flags)"))
+        (emit (string-append "          (" internal-fn " " (scheme-fn-sig-params) ")"))
         ;; Copy-out mutable bytevectors & structs
         (for-each (lambda (cb) (emit (string-append "          " cb))) (reverse (car copy-backs-box)))
         ;; Return value conversion
@@ -716,14 +718,17 @@
     (emit "    (%scm-run-with-restore")
     (emit "      (lambda () #f)")
     (emit "      (lambda ()")
-    (emit "        (let ((regs (scm-make-regs 16)) (fregs (scm-make-fregs)) (flags (scm-make-flags)))")
+    (emit (string-append "        (let ((regs (scm-make-regs " (number->string (car *scheme-dce-reg-count*)) "))"
+                         (if (car *scheme-dce-need-fregs*) " (fregs (scm-make-fregs))" "")
+                         (if (car *scheme-dce-need-flags*) " (flags (scm-make-flags))" "")
+                         ")"))
     (emit "          (vector-set! regs 5 (scm-u64 a0))")
     (emit "          (vector-set! regs 4 (scm-u64 a1))")
     (emit "          (vector-set! regs 3 (scm-u64 a2))")
     (emit "          (vector-set! regs 2 (scm-u64 a3))")
     (emit "          (vector-set! regs 8 (scm-u64 a4))")
     (emit "          (vector-set! regs 9 (scm-u64 a5))")
-    (emit (string-append "          (" internal-fn " regs fregs flags)"))
+    (emit (string-append "          (" internal-fn " " (scheme-fn-sig-params) ")"))
     (emit "          (scm-u64 (vector-ref regs 0))))")
     (emit "      (lambda () (set-car! *scm-sp-top* _saved_sp)))))")
     (emit "")))
@@ -1135,6 +1140,10 @@
          (prev-data (car *scheme-backend-data-syms*))
          (prev-strs (car *scheme-backend-str-syms*))
          (prev-gvars (car *scheme-backend-gvar-syms*))
+         (prev-need-fregs (car *scheme-dce-need-fregs*))
+         (prev-need-flags (car *scheme-dce-need-flags*))
+         (prev-reg-remap (car *scheme-dce-reg-remap*))
+         (prev-reg-count (car *scheme-dce-reg-count*))
          (prev-fn-ids (car *scheme-backend-fn-id-map*))
          (prev-wf (car *scheme-backend-weak-fns*))
          (prev-wd (car *scheme-backend-weak-data*))
@@ -1152,6 +1161,10 @@
                        (set-car! *scheme-backend-data-syms* prev-data)
                        (set-car! *scheme-backend-str-syms* prev-strs)
                        (set-car! *scheme-backend-gvar-syms* prev-gvars)
+                       (set-car! *scheme-dce-need-fregs* prev-need-fregs)
+                       (set-car! *scheme-dce-need-flags* prev-need-flags)
+                       (set-car! *scheme-dce-reg-remap* prev-reg-remap)
+                       (set-car! *scheme-dce-reg-count* prev-reg-count)
                        (set-car! *scheme-backend-fn-id-map* prev-fn-ids)
                        (set-car! *scheme-backend-weak-fns* prev-wf)
                        (set-car! *scheme-backend-weak-data* prev-wd)
@@ -1251,7 +1264,13 @@
                     segs ctx-stem prefix req-mem cur-addr dual-hdr dual-src port-segs
                     structs selected-fns fn-metas (reverse (car exports-box)))
                (if (backend-dce-output?)
-                   (let* ((mod-lines (scheme-capture-emitted-lines
+                   (let* ((abi (%scheme-analyze-abi-state prog info (backend-program-has-asm? prog) #t #t fn-metas selected-fns))
+                          (_set-abi (begin
+                                      (set-car! *scheme-dce-need-fregs* (list-ref abi 0))
+                                      (set-car! *scheme-dce-need-flags* (list-ref abi 1))
+                                      (set-car! *scheme-dce-reg-remap* (list-ref abi 2))
+                                      (set-car! *scheme-dce-reg-count* (list-ref abi 3))))
+                          (mod-lines (scheme-capture-emitted-lines
                                       (lambda () (%scheme-emit-module-body-core! info #f))))
                           (tail-lines
                            (scheme-capture-emitted-lines
@@ -1373,6 +1392,10 @@
       (set-car! *scheme-backend-data-syms* prev-data)
       (set-car! *scheme-backend-str-syms* prev-strs)
       (set-car! *scheme-backend-gvar-syms* prev-gvars)
+      (set-car! *scheme-dce-need-fregs* prev-need-fregs)
+      (set-car! *scheme-dce-need-flags* prev-need-flags)
+      (set-car! *scheme-dce-reg-remap* prev-reg-remap)
+      (set-car! *scheme-dce-reg-count* prev-reg-count)
       (set-car! *scheme-backend-fn-id-map* prev-fn-ids)
       (set-car! *scheme-backend-weak-fns* prev-wf)
       (set-car! *scheme-backend-weak-data* prev-wd)

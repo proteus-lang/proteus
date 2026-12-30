@@ -90,7 +90,7 @@
          (gp (if (and (not freg-tag?) (symbol? u)) (scheme-phys-reg-slot u) #f))
          (fp (if (symbol? u) (scheme-phys-fpr-slot u) #f)))
     (cond
-      (gp (cons "regs" gp))
+      (gp (cons "regs" (scheme-map-gpr-slot gp)))
       (fp (cons "fregs" fp))
       ((and (symbol? u) (assq u (car vreg-map)))
        (cons "vregs" (cdr (assq u (car vreg-map)))))
@@ -300,7 +300,7 @@
     (if hit (cdr hit) 0)))
 
 (define (scheme-fn-call-target-expr sym)
-  (string-append "(" (scheme-sanitize-ident "fn_" sym) " regs fregs flags)"))
+  (string-append "(" (scheme-sanitize-ident "fn_" sym) " " (scheme-fn-sig-params) ")"))
 
 (define (scheme-mty-load-fn mty)
   (case mty
@@ -881,7 +881,7 @@
           "(let ((_fn (vector-ref *scm-fn-table* _cid))) "
           "(if (procedure? _fn) "
           "(begin (vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
-          "(_fn regs fregs flags) "
+          "(_fn " (scheme-fn-sig-params) ") "
           "(vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) "))) "
           "(scm-trap! \"Invalid values consumer\")))))))")))
       ((%syscall)
@@ -908,9 +908,13 @@
            ((eq? lbl '__proteus_san_trap)
             "(scm-c-san-trap! regs)")
            ((memq lbl (car *scheme-backend-fn-syms*))
-            (string-append "(begin (vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
-                           (scheme-fn-call-target-expr lbl)
-                           " (vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) ")))"))
+            (let ((rm (car *scheme-dce-reg-remap*)))
+              (if (and (backend-dce-output?) rm (not (assv 7 rm)))
+                  (scheme-fn-call-target-expr lbl)
+                  (let ((sp-s (number->string (scheme-map-gpr-slot 7))))
+                    (string-append "(begin (vector-set! regs " sp-s " (scm-sub (vector-ref regs " sp-s ") " (number->string fshift) ")) "
+                                   (scheme-fn-call-target-expr lbl)
+                                   " (vector-set! regs " sp-s " (scm-add (vector-ref regs " sp-s ") " (number->string fshift) ")))")))))
            ((memq lbl (car *scheme-backend-weak-fns*))
             (string-append "(scm-trap! \"Call to unresolved weak function: "
                            (scheme-escape-string (%scheme-sym-or-str->raw lbl)) "\")"))
@@ -939,7 +943,7 @@
                         "(vector-set! regs 7 (scm-sub (vector-ref regs 7) " (number->string fshift) ")) "
                         "(let* ((_tid " (scheme-reg-read treg vreg-map) ") "
                         "(_fn (if (and (> _tid 0) (< _tid (vector-length *scm-fn-table*))) (vector-ref *scm-fn-table* _tid) #f))) "
-                        "(if (procedure? _fn) (_fn regs fregs flags) (scm-trap! \"Invalid indirect call target\"))) "
+                        "(if (procedure? _fn) (_fn " (scheme-fn-sig-params) ") (scm-trap! \"Invalid indirect call target\"))) "
                         "(vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) ")))")))
       ((%call-closure)
        (let ((fshift (if (pair? (cdr inst)) (+ (cadr inst) 8) 8)))
@@ -947,7 +951,7 @@
                         "(let ((_id (scm-load-u64 (scm-sub (vector-ref regs 10) 1)))) "
                         "(if (= _id 0) (scm-invoke-cc! regs) "
                         "(let ((_fn (if (< _id (vector-length *scm-fn-table*)) (vector-ref *scm-fn-table* _id) #f))) "
-                        "(if (procedure? _fn) (_fn regs fregs flags) (scm-trap! \"Invalid closure call target\"))))) "
+                        "(if (procedure? _fn) (_fn " (scheme-fn-sig-params) ") (scm-trap! \"Invalid closure call target\"))))) "
                         "(vector-set! regs 7 (scm-add (vector-ref regs 7) " (number->string fshift) ")))")))
       ((%inline-asm)
        (error "Scheme backend Fail-Closed: %inline-asm is not supported" inst))
@@ -1022,18 +1026,26 @@
                             ((memq lbl '(%arg2 %ret %arg3 %tmp1))
                              (string-append "(let* ((_tid " (scheme-reg-read lbl vreg-map) ") "
                                             "(_fn (if (and (> _tid 0) (< _tid (vector-length *scm-fn-table*))) (vector-ref *scm-fn-table* _tid) #f))) "
-                                            "(if (procedure? _fn) (_fn regs fregs flags) (scm-trap! \"Invalid indirect jump target\")))"))
+                                            "(if (procedure? _fn) (_fn " (scheme-fn-sig-params) ") (scm-trap! \"Invalid indirect jump target\")))"))
                             ((backend-has-block-params? *scheme-backend-block-params* lbl)
                              (scheme-wrap-target-call lbl args vreg-map))
                             (else
-                             (string-append "(begin (vector-set! regs 10 0) " (scheme-fn-call-target-expr lbl) ")")))))
+                             (let ((rm (car *scheme-dce-reg-remap*)))
+                               (if (and (backend-dce-output?) rm (not (assv 10 rm)))
+                                   (scheme-fn-call-target-expr lbl)
+                                   (string-append "(begin (vector-set! regs " (number->string (scheme-map-gpr-slot 10)) " 0) "
+                                                  (scheme-fn-call-target-expr lbl) ")")))))))
                (scheme-wrap-begin (reverse (cons tail stmts)))))
             ((eq? op '%direct-jump)
              (let* ((lbl (cadr inst))
                     (args (if (pair? (cddr inst)) (caddr inst) '()))
                     (tail (if (backend-has-block-params? *scheme-backend-block-params* lbl)
                               (scheme-wrap-target-call lbl args vreg-map)
-                              (string-append "(begin (vector-set! regs 10 0) " (scheme-fn-call-target-expr lbl) ")"))))
+                              (let ((rm (car *scheme-dce-reg-remap*)))
+                                (if (and (backend-dce-output?) rm (not (assv 10 rm)))
+                                    (scheme-fn-call-target-expr lbl)
+                                    (string-append "(begin (vector-set! regs " (number->string (scheme-map-gpr-slot 10)) " 0) "
+                                                   (scheme-fn-call-target-expr lbl) ")"))))))
                (scheme-wrap-begin (reverse (cons tail stmts)))))
             ((eq? op '%jump-if)
              (let* ((reg (cadr inst))
@@ -1160,7 +1172,7 @@
     (if (and (backend-dce-output?) (%scheme-single-block-simple? blocks))
         (let* ((bexpr (scheme-emit-block-body (cdar blocks) #f vreg-map))
                (n-vregs (cdr vreg-map)))
-          (emit (string-append "(define (" fn-name-str " regs fregs flags)"))
+          (emit (string-append "(define (" fn-name-str " " (scheme-fn-sig-params) ")"))
           (if (> n-vregs 0)
               (begin
                 (emit (string-append "  (let ((vregs (make-vector " (number->string n-vregs) " 0)))"))
@@ -1180,7 +1192,7 @@
                                     (loop (cdr bs)
                                           (cons (string-append "     (" bname " (lambda () " bexpr "))") acc))))))
                (n-vregs (cdr vreg-map)))
-          (emit (string-append "(define (" fn-name-str " regs fregs flags)"))
+          (emit (string-append "(define (" fn-name-str " " (scheme-fn-sig-params) ")"))
           (if (> n-vregs 0)
               (emit (string-append "  (let ((vregs (make-vector " (number->string n-vregs) " 0)))")))
           (emit "  (letrec")
