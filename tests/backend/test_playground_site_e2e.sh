@@ -561,18 +561,51 @@ assert.equal(WebAssembly.Module.imports(dcMod).length, 0);
 }
 console.log("  [PASS] discount_rules.wasm (0-import, scalar, NULL, fuel)");
 
-// 5. URL hash Base64URL round-trip & CWE-20/CWE-400 guard check
+// 5. URL hash Base64URL + deflate-raw (#v2:) / deflate (#v2z:) / legacy (#pg=) round-trip, ratio & CWE-20/CWE-400/CWE-409 guards (#1410)
+const zlib = await import("node:zlib");
+const { Duplex } = await import("node:stream");
 const pgSrc = fs.readFileSync("site/playground.js", "utf8");
-const mEnc = pgSrc.match(/function toBase64Url[\s\S]*?\n\}/);
-const mDec = pgSrc.match(/function fromBase64Url[\s\S]*?\n\}/);
-const mDecode = pgSrc.match(/function decodeShareHash[\s\S]*?\n\}/);
-assert.ok(mEnc && mDec && mDecode, "share helpers must exist in playground.js");
-const shareFn = new Function(
-  "SHARE_MAX_HASH", "SHARE_MAX_SOURCE", "SHARE_MAX_INPUT", "SHARE_MAX_FUEL",
-  `${mEnc[0]}\n${mDec[0]}\n${mDecode[0]}\nreturn { toBase64Url, decodeShareHash };`
-);
-const { toBase64Url, decodeShareHash } = shareFn(16384, 8192, 1024, 100000);
+const pgHtml = fs.readFileSync("site/playground.html", "utf8");
+assert.ok(pgHtml.includes("id=\"pg-share-dl-source\""), "download source fallback button must exist in playground.html (#1410)");
+const mShareBlock = pgSrc.match(/\/\* --- URL Hash Share[\s\S]*?\/\* --- End URL Hash Share --- \*\//);
+assert.ok(mShareBlock, "URL Hash Share block must exist in playground.js");
+const buildShareHelpers = (CS, DS) => {
+  const fn = new Function(
+    "SHARE_MAX_HASH", "SHARE_WARN_URL_CHARS", "SHARE_MAX_DECOMPRESSED_BYTES",
+    "SHARE_MAX_SOURCE", "SHARE_MAX_INPUT", "SHARE_MAX_FUEL",
+    "SHARE_DEFAULT_FUEL", "SHARE_DEFAULT_TARGET",
+    "CompressionStream", "DecompressionStream",
+    `${mShareBlock[0]}\nreturn { bytesToBase64Url, base64UrlToBytes, toBase64Url, encodeShareHashAsync, decodeShareHash, decodeShareHashAsync, compressStream };`
+  );
+  return fn(16384, 4096, 32768, 8192, 1024, 100000, 10000, "x86-64", CS, DS);
+};
+// Shim deflate-raw via node:zlib for Node 18 runtimes lacking CompressionStream("deflate-raw")
+class ZlibRawCompressionStream {
+  constructor(format) {
+    if (format !== "deflate-raw") {
+      throw new TypeError(`Unsupported format: ${format}`);
+    }
+    const web = Duplex.toWeb(zlib.createDeflateRaw());
+    this.readable = web.readable;
+    this.writable = web.writable;
+  }
+}
+class ZlibRawDecompressionStream {
+  constructor(format) {
+    if (format !== "deflate-raw") {
+      throw new TypeError(`Unsupported format: ${format}`);
+    }
+    const web = Duplex.toWeb(zlib.createInflateRaw());
+    this.readable = web.readable;
+    this.writable = web.writable;
+  }
+}
+const rawHelpers = buildShareHelpers(ZlibRawCompressionStream, ZlibRawDecompressionStream);
+const nativeHelpers = buildShareHelpers(globalThis.CompressionStream, globalThis.DecompressionStream);
+const { bytesToBase64Url, toBase64Url, encodeShareHashAsync, decodeShareHash, decodeShareHashAsync, compressStream } = rawHelpers;
 const validIds = ["scheme", "mini_rules", "discount"];
+
+// 5a. Legacy #pg= v1 round-trip & backward compatibility
 const okHash = "#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "(+ 1 2) ; 日本語", i: "", f: 5000 }));
 const parsed = decodeShareHash(okHash, validIds);
 assert.equal(parsed.presetId, "scheme");
@@ -581,6 +614,9 @@ assert.equal(parsed.fuel, 5000);
 assert.equal(parsed.clamped, false);
 assert.equal(parsed.dce, true, "legacy v1 hash must default dce to true (#1407)");
 assert.equal(parsed.target, "x86-64", "legacy v1 hash must default target to x86-64 (#1407)");
+const parsedAsync = await decodeShareHashAsync(okHash, validIds);
+assert.deepEqual(parsedAsync, parsed);
+
 // d/t round-trip & CWE-20 negative checks (#1407)
 const dtOff = decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "discount", s: "(+ 1 1)", i: "", f: 1000, d: false, t: "scheme-lib" })), validIds);
 assert.equal(dtOff.presetId, "discount");
@@ -602,7 +638,103 @@ assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "evi
 assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 2, p: "scheme", s: "", i: "", f: 1 })), validIds), null);
 assert.equal(decodeShareHash("#pg=" + toBase64Url(JSON.stringify({ v: 1, p: "scheme", s: "x".repeat(9000), i: "", f: 1 })), validIds), null);
 assert.equal(decodeShareHash("#pg=!!!not-base64!!!", validIds), null);
-console.log("  [PASS] URL hash share round-trip & CWE-20/CWE-400 guards");
+
+// Shared ~2.5 KiB Scheme sample for compression ratio checks
+const sampleBlock = [
+  "(define (filter pred xs)",
+  "  (if (null? xs) (quote ())",
+  "      (if (pred (car xs))",
+  "          (cons (car xs) (filter pred (cdr xs)))",
+  "          (filter pred (cdr xs)))))",
+  "(define (fold-left f acc xs)",
+  "  (if (null? xs) acc (fold-left f (f acc (car xs)) (cdr xs))))",
+  "(define (sum-even lst)",
+  "  (fold-left + 0 (filter (lambda (n) (= (modulo n 2) 0)) lst)))",
+  "",
+].join("\n");
+const realisticSrc = sampleBlock.repeat(8);
+assert.ok(realisticSrc.length >= 2000 && realisticSrc.length <= 4096, `unexpected sample len ${realisticSrc.length}`);
+
+// 5b. Path A: #v2: deflate-raw primary (round-trip, ratio, CWE-409/CWE-20)
+const v2DefEnc = await encodeShareHashAsync({ presetId: "scheme", source: "(+ 1 2) ; 日本語\n".repeat(30), input: "", fuel: 10000, dce: true, target: "x86-64" });
+assert.equal(v2DefEnc.ok, true);
+assert.equal(v2DefEnc.format, "v2");
+const v2DefDec = await decodeShareHashAsync(`#${v2DefEnc.fragment}`, validIds);
+assert.equal(v2DefDec.presetId, "scheme");
+assert.equal(v2DefDec.source, "(+ 1 2) ; 日本語\n".repeat(30));
+assert.equal(v2DefDec.input, "");
+assert.equal(v2DefDec.fuel, 10000);
+assert.equal(v2DefDec.dce, true);
+assert.equal(v2DefDec.target, "x86-64");
+
+const v2NonDefEnc = await encodeShareHashAsync({ presetId: "discount", source: "(define (f x) (+ x 1))\n".repeat(20), input: "tier=2 amount=1000", fuel: 2500, dce: false, target: "scheme-lib" });
+assert.equal(v2NonDefEnc.ok, true);
+assert.equal(v2NonDefEnc.format, "v2");
+const v2NonDefDec = await decodeShareHashAsync(`#${v2NonDefEnc.fragment}`, validIds);
+assert.equal(v2NonDefDec.presetId, "discount");
+assert.equal(v2NonDefDec.input, "tier=2 amount=1000");
+assert.equal(v2NonDefDec.fuel, 2500);
+assert.equal(v2NonDefDec.dce, false);
+assert.equal(v2NonDefDec.target, "scheme-lib");
+
+const ratioEnc = await encodeShareHashAsync({ presetId: "scheme", source: realisticSrc, input: "", fuel: 10000, dce: true, target: "x86-64" });
+assert.equal(ratioEnc.ok, true);
+assert.equal(ratioEnc.format, "v2");
+assert.ok(ratioEnc.compressedLength < ratioEnc.rawLength * 0.6, `expected <60% ratio, got ${ratioEnc.compressedLength}/${ratioEnc.rawLength}`);
+const ratioDec = await decodeShareHashAsync(`#${ratioEnc.fragment}`, validIds);
+assert.equal(ratioDec.source, realisticSrc);
+console.log(`  [PASS] #v2: deflate-raw ratio: #pg=${ratioEnc.rawLength} -> #v2:=${ratioEnc.compressedLength} chars (-${ratioEnc.savingsPct}%)`);
+
+const bombBytes = await compressStream("deflate-raw", new TextEncoder().encode("A".repeat(65536)));
+const bombHash = `#v2:${bytesToBase64Url(bombBytes)}`;
+assert.ok(bombHash.length < 512, "zip bomb payload should be compact on the wire");
+assert.equal(await decodeShareHashAsync(bombHash, validIds), null, "CWE-409 zip bomb (#v2:) must be rejected");
+assert.equal(await decodeShareHashAsync("#v2:AAAA", validIds), null, "corrupted deflate-raw must be rejected");
+assert.equal(await decodeShareHashAsync("#v2:!!!bad!!!", validIds), null, "invalid base64url (#v2:) must be rejected");
+assert.equal(await decodeShareHashAsync(`#v2:${"A".repeat(17000)}`, validIds), null, "oversized hash (#v2:) must be rejected");
+const wrongVerBytes = await compressStream("deflate-raw", new TextEncoder().encode(JSON.stringify({ v: 1, p: "scheme", s: "1" })));
+assert.equal(await decodeShareHashAsync(`#v2:${bytesToBase64Url(wrongVerBytes)}`, validIds), null, "wrong version inside #v2: must be rejected");
+const wrongVer99Bytes = await compressStream("deflate-raw", new TextEncoder().encode(JSON.stringify({ v: 99, p: "scheme", s: "1" })));
+assert.equal(await decodeShareHashAsync(`#v2:${bytesToBase64Url(wrongVer99Bytes)}`, validIds), null, "version 99 inside #v2: must be rejected");
+
+// 5c. Path B: #v2z: native CompressionStream("deflate") fallback (Node 18 / Chrome 80-102)
+const v2zEnc = await nativeHelpers.encodeShareHashAsync({ presetId: "scheme", source: realisticSrc, input: "", fuel: 10000, dce: true, target: "x86-64" });
+assert.equal(v2zEnc.ok, true);
+assert.ok(v2zEnc.format === "v2z" || v2zEnc.format === "v2", `expected v2z or v2 fallback, got ${v2zEnc.format}`);
+assert.ok(v2zEnc.compressedLength < v2zEnc.rawLength * 0.6, `expected <60% fallback ratio, got ${v2zEnc.compressedLength}/${v2zEnc.rawLength}`);
+const v2zDec = await nativeHelpers.decodeShareHashAsync(`#${v2zEnc.fragment}`, validIds);
+assert.equal(v2zDec.source, realisticSrc);
+console.log(`  [PASS] #${v2zEnc.format}: native stream ratio: #pg=${v2zEnc.rawLength} -> #${v2zEnc.format}:=${v2zEnc.compressedLength} chars (-${v2zEnc.savingsPct}%)`);
+
+const zBombBytes = await nativeHelpers.compressStream("deflate", new TextEncoder().encode("A".repeat(65536)));
+const zBombHash = `#v2z:${bytesToBase64Url(zBombBytes)}`;
+assert.ok(zBombHash.length < 512, "deflate zip bomb payload should be compact on the wire");
+assert.equal(await nativeHelpers.decodeShareHashAsync(zBombHash, validIds), null, "CWE-409 zip bomb (#v2z:) must be rejected");
+assert.equal(await nativeHelpers.decodeShareHashAsync("#v2z:AAAA", validIds), null, "corrupted deflate must be rejected");
+assert.equal(await nativeHelpers.decodeShareHashAsync("#v2z:!!!bad!!!", validIds), null, "invalid base64url (#v2z:) must be rejected");
+assert.equal(await nativeHelpers.decodeShareHashAsync(`#v2z:${"A".repeat(17000)}`, validIds), null, "oversized hash (#v2z:) must be rejected");
+const zWrongVerBytes = await nativeHelpers.compressStream("deflate", new TextEncoder().encode(JSON.stringify({ v: 1, p: "scheme", s: "1" })));
+assert.equal(await nativeHelpers.decodeShareHashAsync(`#v2z:${bytesToBase64Url(zWrongVerBytes)}`, validIds), null, "wrong version inside #v2z: must be rejected");
+
+// 5d. Path C: Fallback when CompressionStream is unavailable & short-input non-expansion
+const noCsHelpers = buildShareHelpers(undefined, globalThis.DecompressionStream);
+const fbEnc = await noCsHelpers.encodeShareHashAsync({ presetId: "scheme", source: "(+ 1 2)", input: "", fuel: 10000, dce: true, target: "x86-64" });
+assert.equal(fbEnc.ok, true);
+assert.equal(fbEnc.format, "pg");
+assert.equal((await noCsHelpers.decodeShareHashAsync(`#${fbEnc.fragment}`, validIds)).source, "(+ 1 2)");
+const tinyEnc = await encodeShareHashAsync({ presetId: "scheme", source: "1", input: "", fuel: 10000, dce: true, target: "x86-64" });
+assert.equal(tinyEnc.ok, true);
+assert.ok(tinyEnc.compressedLength <= tinyEnc.rawLength, "encoded fragment must never exceed legacy #pg=");
+assert.equal(await noCsHelpers.decodeShareHashAsync(`#${v2zEnc.fragment}`, validIds).then((r) => r.source), realisticSrc);
+
+// 5e. Oversized input/source must refuse silent truncation (CWE-400)
+const overSrc = await encodeShareHashAsync({ presetId: "scheme", source: "a".repeat(8193), input: "", fuel: 10000, dce: true, target: "x86-64" });
+assert.equal(overSrc.ok, false);
+assert.equal(overSrc.oversized, true);
+const overIn = await encodeShareHashAsync({ presetId: "scheme", source: "1", input: "b".repeat(1025), fuel: 10000, dce: true, target: "x86-64" });
+assert.equal(overIn.ok, false);
+assert.equal(overIn.oversized, true);
+console.log("  [PASS] URL hash share v1/v2/v2z round-trip, fallback & CWE-20/CWE-400/CWE-409 guards");
 
 // 6. proteus-compiler.wasm live compile smoke (scheme + cogen)
 const ALLOWED_IMPORTS = new Set([

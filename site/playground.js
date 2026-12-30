@@ -71,6 +71,7 @@ const reopenRightBtn = document.getElementById("pg-reopen-right");
 
 const shareNotice = document.getElementById("pg-share-notice");
 const shareTextEl = document.getElementById("pg-share-text");
+const shareDlSourceBtn = document.getElementById("pg-share-dl-source");
 const shareDismissBtn = document.getElementById("pg-share-dismiss");
 
 const contextLabelEl = document.getElementById("pg-context-label");
@@ -394,6 +395,11 @@ const I18N = {
     shareLoaded: "共有リンクから復元しました。",
     shareFuelClamped: "共有リンクから復元（Fuel を 1..100,000 に制限）。",
     shareCopiedToast: "共有リンクをコピーしました。",
+    shareCopiedCompressed: (chars, pct) => `共有リンクをコピーしました（${chars} 文字・${pct}% 圧縮）。`,
+    shareLongUrlWarn: (chars) => `共有リンクをコピーしましたが長大です（${chars} 文字）。SNS 等で切れる場合はソースを保存して共有してください。`,
+    shareTooLongNotice: (maxChars) => `共有 URL の上限を超えています（ソース最大 ${maxChars} 文字）。切り捨てず共有するにはソースをファイル保存してください。`,
+    shareInvalidNotice: "共有リンクの形式が不正または破損しているため既定サンプルを表示しました。",
+    shareDownloadSourceBtn: "ソース保存",
     copySourceToast: "ソースコードをコピーしました。",
     tourTitle: "3 分ツアー",
     tourSteps: [
@@ -676,6 +682,11 @@ const I18N = {
     shareLoaded: "Restored from shared link.",
     shareFuelClamped: "Restored from link (Fuel clamped to 1..100,000).",
     shareCopiedToast: "Share link copied to clipboard.",
+    shareCopiedCompressed: (chars, pct) => `Share link copied (${chars} chars, ${pct}% smaller).`,
+    shareLongUrlWarn: (chars) => `Share link copied, but it is long (${chars} chars). Consider downloading the source file if chat/SNS truncates it.`,
+    shareTooLongNotice: (maxChars) => `Content exceeds share URL limit (max ${maxChars} source chars). Download the source file instead of truncating.`,
+    shareInvalidNotice: "Shared link was invalid or corrupted; loaded default sample.",
+    shareDownloadSourceBtn: "Download source",
     copySourceToast: "Source code copied to clipboard.",
     tourTitle: "3-Min Tour",
     tourSteps: [
@@ -822,9 +833,13 @@ const WAT_DEFAULT_WINDOW = 500;
 const WAT_FUNC_WINDOW = 300;
 const WAT_FILTER_CAP = 500;
 const SHARE_MAX_HASH = 16384;
+const SHARE_WARN_URL_CHARS = 4096;
+const SHARE_MAX_DECOMPRESSED_BYTES = 32768;
 const SHARE_MAX_SOURCE = 8192;
 const SHARE_MAX_INPUT = 1024;
 const SHARE_MAX_FUEL = 100000;
+const SHARE_DEFAULT_FUEL = 10000;
+const SHARE_DEFAULT_TARGET = "x86-64";
 const HIGHLIGHT_MAX_CHARS = 32768;
 const ASSET_LOAD_TIMEOUT_MS = 60000;
 const MINI_RULES_ALL_FIELDS = ["status", "latency", "port", "is_external"];
@@ -850,6 +865,7 @@ let lastImportCount = null;
 let lastVerdict = null;
 let lastBenchResult = null;
 let lastShareNoticeKey = "";
+let lastShareNoticeOpts = null;
 let lastCompileNoticeMeta = null;
 let lastResidualScheme = "";
 let currentWatRelPath = "";
@@ -1153,12 +1169,30 @@ function updateContextLabel() {
   contextLabelEl.textContent = item ? `${modeShort} / ${item.label}` : modeShort;
 }
 
-function showShareNotice(key) {
-  lastShareNoticeKey = key;
-  if (shareNotice && shareTextEl) {
-    shareTextEl.textContent = t()[key] || "";
-    shareNotice.hidden = !key;
+function renderShareNotice() {
+  if (!shareNotice || !shareTextEl) return;
+  if (!lastShareNoticeKey) {
+    shareNotice.hidden = true;
+    shareNotice.dataset.level = "";
+    if (shareDlSourceBtn) shareDlSourceBtn.hidden = true;
+    return;
   }
+  const dict = t();
+  const opts = lastShareNoticeOpts || {};
+  const entry = dict[lastShareNoticeKey];
+  shareTextEl.textContent = typeof entry === "function" ? entry(...(opts.args || [])) : (entry || "");
+  shareNotice.dataset.level = opts.warn ? "warn" : "";
+  if (shareDlSourceBtn) {
+    shareDlSourceBtn.textContent = dict.shareDownloadSourceBtn;
+    shareDlSourceBtn.hidden = !opts.showDownload;
+  }
+  shareNotice.hidden = false;
+}
+
+function showShareNotice(key, opts) {
+  lastShareNoticeKey = key;
+  lastShareNoticeOpts = opts || null;
+  renderShareNotice();
 }
 
 const CODEGEN_CACHE_MAX = 16;
@@ -3603,63 +3637,297 @@ function runTowerBenchmark() {
   worker.postMessage(payload);
 }
 
-/* --- URL Hash Share (CWE-20 / CWE-400) --- */
-function toBase64Url(str) {
-  const bytes = new TextEncoder().encode(str);
+/* --- URL Hash Share (CWE-20 / CWE-400 / CWE-409) --- */
+const SHARE_VALID_TARGETS = ["x86-64", "aarch64", "c", "scheme", "scheme-high", "scheme-lib"];
+const SHARE_B64URL_RE = /^[A-Za-z0-9_-]+$/;
+
+function bytesToBase64Url(bytes) {
+  const chunk = 8192;
   let bin = "";
-  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i += chunk) {
+    const end = Math.min(bytes.length, i + chunk);
+    let part = "";
+    for (let j = i; j < end; j += 1) part += String.fromCharCode(bytes[j]);
+    bin += part;
+  }
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+function base64UrlToBytes(b64u) {
+  if (typeof b64u !== "string" || b64u.length === 0 || !SHARE_B64URL_RE.test(b64u)) {
+    return null;
+  }
+  try {
+    let b64 = b64u.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4 !== 0) b64 += "=";
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  } catch (_) {
+    return null;
+  }
+}
+
+function toBase64Url(str) {
+  return bytesToBase64Url(new TextEncoder().encode(str));
+}
+
 function fromBase64Url(b64u) {
-  let b64 = b64u.replace(/-/g, "+").replace(/_/g, "/");
-  while (b64.length % 4 !== 0) b64 += "=";
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  const bytes = base64UrlToBytes(b64u);
+  if (!bytes) throw new Error("invalid base64url");
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
-function encodeShareState() {
-  const preset = getCurrentPreset();
-  if (!preset) return "";
-  const fuel = Math.min(SHARE_MAX_FUEL, Math.max(1, parseInt(fuelInput.value, 10) || 10000));
-  const payload = {
-    v: 1,
-    p: preset.id,
-    s: sourceArea.value.slice(0, SHARE_MAX_SOURCE),
-    i: inputField.value.slice(0, SHARE_MAX_INPUT),
-    f: fuel,
-    d: Boolean(codegenDceEnabled),
-    t: codegenTargetSelect ? codegenTargetSelect.value : currentCodegenTarget,
+function buildCompactSharePayload(state, version) {
+  const payload = { v: version, p: state.presetId, s: state.source };
+  if (state.input) payload.i = state.input;
+  if (state.fuel !== SHARE_DEFAULT_FUEL) payload.f = state.fuel;
+  if (state.dce === false) payload.d = false;
+  if (state.target && state.target !== SHARE_DEFAULT_TARGET) payload.t = state.target;
+  return payload;
+}
+
+function validateSharePayload(data, expectedVersion, validPresetIds) {
+  if (!data || typeof data !== "object" || Array.isArray(data) || data.v !== expectedVersion) return null;
+  if (typeof data.p !== "string" || !validPresetIds.includes(data.p)) return null;
+  if (typeof data.s !== "string" || data.s.length > SHARE_MAX_SOURCE) return null;
+  if (data.i !== undefined && (typeof data.i !== "string" || data.i.length > SHARE_MAX_INPUT)) return null;
+  if (data.d !== undefined && typeof data.d !== "boolean") return null;
+  if (data.t !== undefined && (typeof data.t !== "string" || !SHARE_VALID_TARGETS.includes(data.t))) return null;
+  let fuel = SHARE_DEFAULT_FUEL;
+  let clamped = false;
+  if (data.f !== undefined) {
+    const rawFuel = Number(data.f);
+    fuel = Number.isFinite(rawFuel) ? Math.floor(rawFuel) : SHARE_DEFAULT_FUEL;
+    if (fuel < 1) { fuel = SHARE_DEFAULT_FUEL; clamped = true; }
+    else if (fuel > SHARE_MAX_FUEL) { fuel = SHARE_MAX_FUEL; clamped = true; }
+  }
+  return {
+    presetId: data.p,
+    source: data.s,
+    input: data.i !== undefined ? data.i : "",
+    fuel,
+    clamped,
+    dce: data.d !== undefined ? data.d : true,
+    target: data.t !== undefined ? data.t : SHARE_DEFAULT_TARGET,
   };
-  return `pg=${toBase64Url(JSON.stringify(payload))}`;
+}
+
+async function compressStream(format, bytes) {
+  const cs = new CompressionStream(format);
+  const writer = cs.writable.getWriter();
+  const reader = cs.readable.getReader();
+  const writePromise = (async () => {
+    try {
+      await writer.write(bytes);
+      await writer.close();
+    } catch (_) {
+      try { await writer.abort(); } catch (_2) {}
+    }
+  })();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    await writePromise;
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (let i = 0; i < chunks.length; i += 1) {
+    out.set(chunks[i], off);
+    off += chunks[i].byteLength;
+  }
+  return out;
+}
+
+async function decompressStreamBounded(format, bytes, maxBytes) {
+  const ds = new DecompressionStream(format);
+  const writer = ds.writable.getWriter();
+  const reader = ds.readable.getReader();
+  const writePromise = (async () => {
+    try {
+      await writer.write(bytes);
+      await writer.close();
+    } catch (_) {
+      try { await writer.abort(); } catch (_2) {}
+    }
+  })();
+  const chunks = [];
+  let total = 0;
+  let overflow = false;
+  let failed = false;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        overflow = true;
+        try { await reader.cancel(); } catch (_) {}
+        break;
+      }
+      chunks.push(value);
+    }
+  } catch (_) {
+    failed = true;
+    try { await reader.cancel(); } catch (_2) {}
+  }
+  await writePromise;
+  if (overflow || failed) return null;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (let i = 0; i < chunks.length; i += 1) {
+    out.set(chunks[i], off);
+    off += chunks[i].byteLength;
+  }
+  return out;
+}
+
+async function encodeShareHashAsync(state) {
+  if (!state || typeof state.presetId !== "string" || typeof state.source !== "string") {
+    return { ok: false, oversized: false };
+  }
+  const input = typeof state.input === "string" ? state.input : "";
+  if (state.source.length > SHARE_MAX_SOURCE || input.length > SHARE_MAX_INPUT) {
+    return { ok: false, oversized: true };
+  }
+  const rawFuel = Number(state.fuel);
+  const fuel = Math.min(SHARE_MAX_FUEL, Math.max(1, Number.isFinite(rawFuel) ? Math.floor(rawFuel) : SHARE_DEFAULT_FUEL));
+  const norm = {
+    presetId: state.presetId,
+    source: state.source,
+    input,
+    fuel,
+    dce: state.dce !== false,
+    target: SHARE_VALID_TARGETS.includes(state.target) ? state.target : SHARE_DEFAULT_TARGET,
+  };
+  const legacyFull = `pg=${toBase64Url(JSON.stringify({ v: 1, p: norm.presetId, s: norm.source, i: norm.input, f: norm.fuel, d: norm.dce, t: norm.target }))}`;
+  const compactV1 = `pg=${toBase64Url(JSON.stringify(buildCompactSharePayload(norm, 1)))}`;
+  let fragment = compactV1;
+  let format = "pg";
+  if (typeof CompressionStream === "function") {
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(buildCompactSharePayload(norm, 2)));
+    const tiers = [
+      { streamFormat: "deflate-raw", prefix: "v2:", format: "v2" },
+      { streamFormat: "deflate", prefix: "v2z:", format: "v2z" },
+    ];
+    for (let i = 0; i < tiers.length; i += 1) {
+      const tier = tiers[i];
+      try {
+        const compressed = await compressStream(tier.streamFormat, jsonBytes);
+        const candidate = `${tier.prefix}${bytesToBase64Url(compressed)}`;
+        if (candidate.length < compactV1.length) {
+          fragment = candidate;
+          format = tier.format;
+        }
+        break;
+      } catch (_) {
+        /* try next compression format fallback (e.g., deflate for runtimes lacking deflate-raw) */
+      }
+    }
+  }
+  const hashLength = fragment.length + 1;
+  if (hashLength > SHARE_MAX_HASH) {
+    return { ok: false, oversized: true };
+  }
+  const rawLength = legacyFull.length;
+  const compressedLength = fragment.length;
+  const savingsPct = rawLength > 0 ? Math.max(0, Math.round(((rawLength - compressedLength) / rawLength) * 100)) : 0;
+  return {
+    ok: true,
+    fragment,
+    format,
+    rawLength,
+    compressedLength,
+    savingsPct,
+    warnLong: hashLength > SHARE_WARN_URL_CHARS,
+  };
+}
+
+function getCurrentShareState() {
+  const preset = getCurrentPreset();
+  if (!preset) return null;
+  const fuel = Math.min(SHARE_MAX_FUEL, Math.max(1, parseInt(fuelInput.value, 10) || SHARE_DEFAULT_FUEL));
+  return {
+    presetId: preset.id,
+    source: sourceArea.value,
+    input: inputField.value,
+    fuel,
+    dce: Boolean(codegenDceEnabled),
+    target: codegenTargetSelect ? codegenTargetSelect.value : currentCodegenTarget,
+  };
 }
 
 function decodeShareHash(rawHash, validPresetIds) {
   if (!rawHash || rawHash.length > SHARE_MAX_HASH) return null;
   const hash = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
   if (!hash.startsWith("pg=")) return null;
-  const validTargets = ["x86-64", "aarch64", "c", "scheme", "scheme-high", "scheme-lib"];
   try {
     const data = JSON.parse(fromBase64Url(hash.slice(3)));
-    if (!data || typeof data !== "object" || data.v !== 1) return null;
-    if (typeof data.p !== "string" || !validPresetIds.includes(data.p)) return null;
-    if (typeof data.s !== "string" || data.s.length > SHARE_MAX_SOURCE) return null;
-    if (typeof data.i !== "string" || data.i.length > SHARE_MAX_INPUT) return null;
-    if (data.d !== undefined && typeof data.d !== "boolean") return null;
-    if (data.t !== undefined && (typeof data.t !== "string" || !validTargets.includes(data.t))) return null;
-    const rawFuel = Number(data.f);
-    let fuel = Number.isFinite(rawFuel) ? Math.floor(rawFuel) : 10000;
-    let clamped = false;
-    if (fuel < 1) { fuel = 10000; clamped = true; }
-    else if (fuel > SHARE_MAX_FUEL) { fuel = SHARE_MAX_FUEL; clamped = true; }
-    const dce = data.d !== undefined ? data.d : true;
-    const target = data.t !== undefined ? data.t : "x86-64";
-    return { presetId: data.p, source: data.s, input: data.i, fuel, clamped, dce, target };
+    return validateSharePayload(data, 1, validPresetIds);
   } catch (_) {
     return null;
   }
+}
+
+async function decodeShareHashAsync(rawHash, validPresetIds) {
+  if (!rawHash || rawHash.length > SHARE_MAX_HASH) return null;
+  const hash = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
+  if (hash.startsWith("pg=")) {
+    return decodeShareHash(rawHash, validPresetIds);
+  }
+  let streamFormat = null;
+  let payload = "";
+  if (hash.startsWith("v2:")) {
+    streamFormat = "deflate-raw";
+    payload = hash.slice(3);
+  } else if (hash.startsWith("v2z:")) {
+    streamFormat = "deflate";
+    payload = hash.slice(4);
+  }
+  if (streamFormat) {
+    if (typeof DecompressionStream !== "function") return null;
+    const rawBytes = base64UrlToBytes(payload);
+    if (!rawBytes) return null;
+    let inflated = null;
+    try {
+      inflated = await decompressStreamBounded(streamFormat, rawBytes, SHARE_MAX_DECOMPRESSED_BYTES);
+    } catch (_) {
+      return null;
+    }
+    if (!inflated) return null;
+    try {
+      const jsonText = new TextDecoder("utf-8", { fatal: true }).decode(inflated);
+      const data = JSON.parse(jsonText);
+      return validateSharePayload(data, 2, validPresetIds);
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+/* --- End URL Hash Share --- */
+
+function downloadCurrentSource() {
+  const preset = getCurrentPreset();
+  const modeId = preset ? preset.id : "scheme";
+  const ext = modeId === "c99" ? "c" : modeId === "mini_rules" ? "rules" : "scm";
+  const filename = `proteus-snippet.${ext}`;
+  const blobUrl = URL.createObjectURL(new Blob([sourceArea.value], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.setAttribute("href", blobUrl);
+  link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
 
 /* --- Guides & Tour --- */
@@ -4105,12 +4373,7 @@ function renderLocalizedUI() {
 
   renderCompileNotice();
   syncCompileAvailability();
-  if (lastShareNoticeKey && shareTextEl) {
-    shareNotice.hidden = false;
-    shareTextEl.textContent = dict[lastShareNoticeKey] || "";
-  } else {
-    shareNotice.hidden = true;
-  }
+  renderShareNotice();
   renderTourProgress();
   renderTourCallout();
   renderGuides();
@@ -4955,7 +5218,12 @@ async function init() {
   manifest = await resp.json();
   renderPresetOptions();
   const validIds = manifest.presets.map((p) => p.id);
-  const shared = decodeShareHash(window.location.hash, validIds);
+  const rawHash = window.location.hash;
+  const hasSharePrefix = Boolean(rawHash && (rawHash.startsWith("#pg=") || rawHash.startsWith("#v2:") || rawHash.startsWith("#v2z:")));
+  const shared = hasSharePrefix ? await decodeShareHashAsync(rawHash, validIds) : null;
+  if (hasSharePrefix && !shared) {
+    showShareNotice("shareInvalidNotice", { warn: true });
+  }
   if (shared) {
     presetSelect.value = shared.presetId;
     const preset = getCurrentPreset();
@@ -5078,10 +5346,15 @@ if (timeoutInput) {
   });
 }
 
+if (shareDlSourceBtn) {
+  shareDlSourceBtn.addEventListener("click", downloadCurrentSource);
+}
+
 if (shareDismissBtn) {
   shareDismissBtn.addEventListener("click", () => {
     lastShareNoticeKey = "";
-    shareNotice.hidden = true;
+    lastShareNoticeOpts = null;
+    renderShareNotice();
   });
 }
 
@@ -5329,17 +5602,33 @@ if (compileBenchBtn) {
   });
 }
 
-shareBtn.addEventListener("click", () => {
+shareBtn.addEventListener("click", async () => {
   closeAllMenus(false);
-  const encoded = encodeShareState();
-  if (!encoded) return;
-  window.history.replaceState(null, "", `#${encoded}`);
+  const state = getCurrentShareState();
+  if (!state) return;
+  const res = await encodeShareHashAsync(state);
+  if (!res.ok) {
+    if (res.oversized) {
+      showShareNotice("shareTooLongNotice", { args: [SHARE_MAX_SOURCE], warn: true, showDownload: true });
+    }
+    return;
+  }
+  window.history.replaceState(null, "", `#${res.fragment}`);
   const url = window.location.href;
+  const isLong = url.length > SHARE_WARN_URL_CHARS || res.warnLong;
   if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    navigator.clipboard.writeText(url).then(
-      () => showShareNotice("shareCopiedToast"),
-      () => {}
-    );
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch (_) {
+      /* ignore clipboard denial and still display status notice */
+    }
+  }
+  if (isLong) {
+    showShareNotice("shareLongUrlWarn", { args: [url.length], warn: true, showDownload: true });
+  } else if ((res.format === "v2" || res.format === "v2z") && res.savingsPct > 0) {
+    showShareNotice("shareCopiedCompressed", { args: [url.length, res.savingsPct] });
+  } else {
+    showShareNotice("shareCopiedToast");
   }
 });
 

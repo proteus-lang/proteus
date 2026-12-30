@@ -1267,6 +1267,18 @@ body.pg-workbench .main-nav a[aria-current="page"] {
   border-bottom: 1px solid var(--accent);
 }
 
+.pg-share-notice[data-level="warn"] {
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom-color: #f59e0b;
+}
+
+.pg-share-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .pg-share-notice[hidden] {
   display: none;
 }
