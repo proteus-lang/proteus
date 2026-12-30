@@ -245,6 +245,7 @@
 (include "src/backends/wasm/170b_wasm_isel.scm")
 (include "src/backends/wasm/170_backend_wasm.scm")
 (include "src/backends/wasm/170c_wasm_wat.scm")
+(include "src/backends/rust/190_backend_rust.scm")
 (include "src/core/verify/verify_text.scm")
 (include "src/core/verify/analyze_diff.scm")
 (include "src/core/verify/peephole_exhaustive_verifier.scm")

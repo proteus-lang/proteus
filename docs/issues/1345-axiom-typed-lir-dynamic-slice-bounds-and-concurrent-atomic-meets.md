@@ -25,7 +25,7 @@ ID: 1345
   - [Issue #1044 (Typed LIR Capability Contracts & Meets Verifier)](./closed/1000-1499/1044-implement-typed-lir-capability-contracts-and-meets-verifier.md)
   - [Issue #1045 (Capability Unary Facts to DAG Symexec & Strict equiv_of_meets)](./closed/1000-1499/1045-connect-capability-unary-facts-to-dag-symexec-and-strict-equiv-of-meets.md)
 - 連携 Issue:
-  - [Issue #1333 (Proof-Carrying Safe Rust ソース輸出バックエンド)](./1333-proof-carrying-safe-rust-source-export-backend.md)
+  - [Issue #1333 (Proof-Carrying Safe Rust ソース輸出バックエンド)](./closed/1000-1499/1333-proof-carrying-safe-rust-source-export-backend.md)
   - [Issue #1339 (define/verified 篩型契約 DSL)](./1339-axiom-define-verified-refinement-types-and-hybrid-bce.md)
 
 ---

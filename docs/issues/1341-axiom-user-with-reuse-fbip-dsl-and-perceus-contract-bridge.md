@@ -21,7 +21,7 @@ Phase O3（[Issue #1299](./closed/1000-1499/1299-opt-o3-static-uniqueness-fbip-a
   - [122_fbip_reuse.scm](../../src/frontends/scheme/122_fbip_reuse.scm)
   - [typed_lir.scm](../../src/axiom/typed_lir.scm)
 - 関連 Issue:
-  - [Issue #1333 (Proof-Carrying Safe Rust ソース輸出バックエンド)](./1333-proof-carrying-safe-rust-source-export-backend.md)
+  - [Issue #1333 (Proof-Carrying Safe Rust ソース輸出バックエンド)](./closed/1000-1499/1333-proof-carrying-safe-rust-source-export-backend.md)
 
 ---
 

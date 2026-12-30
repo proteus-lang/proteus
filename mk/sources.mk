@@ -293,6 +293,10 @@ BACKEND_SCHEME_PASSES = src/backends/scheme/180a_scheme_runtime.scm \
 BACKEND_SCHEME_LIB_PASSES = src/backends/scheme/180d_scheme_lib.scm \
                             src/backends/scheme/180e_scheme_lib_c_facade.scm
 
+# Proof-Carrying Safe Rust crate exporter (--target=rust-lib, Issue #1333).
+# Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
+BACKEND_RUST_PASSES = src/backends/rust/190_backend_rust.scm
+
 BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
                              src/backends/aarch64/154a_aarch64_assembler.scm \
                              src/backends/aarch64/154_backend_aarch64_elf.scm \
@@ -300,6 +304,7 @@ BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
                              $(BACKEND_WASM_PASSES) \
                              $(BACKEND_SCHEME_PASSES) \
                              $(BACKEND_SCHEME_LIB_PASSES) \
+                             $(BACKEND_RUST_PASSES) \
                              src/backends/common/export_bindings.scm \
                              src/backends/common/export_attestation.scm \
                              src/core/verify/verify_text.scm \

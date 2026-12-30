@@ -551,6 +551,8 @@
   export-attestation-extract-wasm-imports
   export-attestation-build-json
   export-attestation-verify-files
+  rust-lib-validate-specs!
+  emit-rust-lib-crate-files
   emit-mode2-export-header-string
   native-obj-filter-elf-visibility
   native-obj-emit-x86-64-mode2-runtime!
@@ -1292,6 +1294,8 @@
   pco-fn-verified-borrows
   axiom-reset-lir-contracts!
   axiom-lookup-lir-contract
+  axiom-valid-lir-contract?
+  axiom-register-lir-contract!
   axiom-check-lir-meets
   axiom-contract->unary-facts
   lir-contract-decreases
