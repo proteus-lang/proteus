@@ -64,10 +64,10 @@
 | **1396** | 工学的第3二村射影（Picopass / 融合コンビネータ）の中下位 LIR・x86-64/AArch64 最適化パス全面展開 ＆ CFG/ウィンドウ走査器自動合成 | Feature | New | [1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md](1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md) |
 | **1397** | C99 フロントエンドのステージ多相評価器・CTFE 単一ソース化 ＆ Stream/CPS・PSDS 統合による C サブセット第2二村射影導出 | Feature | New | [1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md](1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md) |
 | **1398** | 第3二村射影（`futamura-third-projection`）のカリー化脱却：宣言的言語仕様から専用 Direct Cogen を合成するメタ生成器 ＆ 既存バックエンドとのハイブリッド境界固定 | Feature | New | [1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md](1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md) |
-| **1406** | Playground ライブ Wasm コンパイル（`proteus-compiler.wasm`）・WAT / LIR タブ ＆ 事前ビルド Wasm アセットの `--dce-output` 対応 | Feature | New | [1406-playground-wasm-compiler-dce-and-precompiled-assets.md](1406-playground-wasm-compiler-dce-and-precompiled-assets.md) |
-| **1407** | Playground Codegen Preview の DCE UX 強化（既定 ON・削減率表示・共有 URL 永続化・文言同期・`discount` / `scheme-lib` 対応） | Feature | New | [1407-playground-dce-ux-default-on-metrics-share-url-and-targets.md](1407-playground-dce-ux-default-on-metrics-share-url-and-targets.md) |
-| **1408** | `proteus-codegen-preview.wasm` の 7.5 MiB 予算余裕確保（非ブラウザバックエンド経路分離）＆ `site/playground-assets` 再同期 | Feature | New | [1408-playground-preview-wasm-budget-headroom-and-asset-resync.md](1408-playground-preview-wasm-budget-headroom-and-asset-resync.md) |
-| **1409** | Playground スリムコンパイル経路と CLI フル経路の最適化ギャップ縮小（軽量 CP0 導入 ＆ UI 明記） | Feature | New | [1409-playground-slim-pipeline-opt-parity-and-ui-disclosure.md](1409-playground-slim-pipeline-opt-parity-and-ui-disclosure.md) |
+| **1406** | Playground ライブ Wasm コンパイル（`proteus-compiler.wasm`）・WAT / LIR タブ ＆ 事前ビルド Wasm アセットの `--dce-output` 対応 | Feature | In Progress | [1406-playground-wasm-compiler-dce-and-precompiled-assets.md](1406-playground-wasm-compiler-dce-and-precompiled-assets.md) |
+| **1407** | Playground Codegen Preview の DCE UX 強化（既定 ON・削減率表示・共有 URL 永続化・文言同期・`discount` / `scheme-lib` 対応） | Feature | In Progress | [1407-playground-dce-ux-default-on-metrics-share-url-and-targets.md](1407-playground-dce-ux-default-on-metrics-share-url-and-targets.md) |
+| **1408** | `proteus-codegen-preview.wasm` の 7.5 MiB 予算余裕確保（非ブラウザバックエンド経路分離）＆ `site/playground-assets` 再同期 | Feature | In Progress | [1408-playground-preview-wasm-budget-headroom-and-asset-resync.md](1408-playground-preview-wasm-budget-headroom-and-asset-resync.md) |
+| **1409** | Playground スリムコンパイル経路と CLI フル経路の最適化ギャップ縮小（軽量 CP0 導入 ＆ UI 明記） | Feature | In Progress | [1409-playground-slim-pipeline-opt-parity-and-ui-disclosure.md](1409-playground-slim-pipeline-opt-parity-and-ui-disclosure.md) |
 
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
