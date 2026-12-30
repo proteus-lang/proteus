@@ -7,8 +7,16 @@
 ;;; form caps, and CWE-710 SSOT header export hygiene.
 ;;; Must conform strictly to Proteus self-hosting AOT subset rules:
 ;;;   - zero set!, zero letrec, binary +/*/append only, 1/2-arg - only
-;;;   - no dotted variadics, no first-class car/cdr, zero Gauche deps
+;;;   - no dotted variadics, no first-class car/cdr, zero Gauche runtime deps
+;;;     (AOT/Proteus uses the empty else branch; Gauche fallback imports R7RS
+;;;     scheme.base/scheme.file via cond-expand)
 ;;; =======================================================================
+
+(cond-expand
+  (gauche
+   (use scheme.base)
+   (use scheme.file))
+  (else))
 
 ;;; -----------------------------------------------------------------------
 ;;; §1. Constants & Core Builtin Allowlist (CWE-400 / CWE-674)

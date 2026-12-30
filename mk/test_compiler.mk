@@ -30,6 +30,9 @@ verify_module_headers: $(VERIFY_MODULE_HEADERS_DEP) build/meta/module_manifest.s
 test_verify_module_headers: $(VERIFY_MODULE_HEADERS_DEP)
 	@mkdir -p build/tmp_vmh_test_1310
 	@$(RUN_PROTEUS_SCRIPT) -l scripts/verify_module_headers_core.scm tests/compiler/test_verify_module_headers.scm
+	@if [ "$(USE_GOSH)" = "1" ] && [ "$(RUN_PROTEUS_SCRIPT)" != "$(RUN_SCHEME)" ]; then \
+		$(RUN_SCHEME) -l scripts/verify_module_headers_core.scm tests/compiler/test_verify_module_headers.scm >/dev/null; \
+	fi
 	@rm -rf build/tmp_vmh_test_1310
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x build/verify_module_headers ]; then \
 		./build/verify_module_headers --help >/dev/null; \

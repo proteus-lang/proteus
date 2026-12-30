@@ -5,6 +5,12 @@
 ;;; Zero-Gauche pure R7RS/Proteus Scheme.
 ;;; =======================================================================
 
+(cond-expand
+  (gauche
+   (use scheme.base)
+   (use scheme.file))
+  (else))
+
 (define *gen-lib-max-exports* 4096)
 (define *gen-lib-max-depth* 64)
 (define *gen-lib-max-files* 128)
