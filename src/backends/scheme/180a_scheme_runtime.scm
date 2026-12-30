@@ -20,6 +20,7 @@
 (define *scheme-dce-need-flags* (cons #t '()))
 (define *scheme-dce-reg-remap* (cons #f '()))
 (define *scheme-dce-reg-count* (cons 16 '()))
+(define *scheme-dce-inline-cc?* (cons #f '()))
 
 (define (scheme-fn-sig-params)
   (let ((nf (car *scheme-dce-need-fregs*))
@@ -36,6 +37,238 @@
         (let ((hit (assv gp rm)))
           (if hit (cdr hit) gp))
         gp)))
+
+;; -----------------------------------------------------------------------
+;; 1b. Condition-Code Specialization & Return-Tag Decode/Print (Issue #1353)
+;; -----------------------------------------------------------------------
+
+(define (scheme-cc-normalize-sym cc)
+  (if (symbol? cc) cc (string->symbol cc)))
+
+(define (scheme-cc-inline-expr cc s1 s2)
+  (case (scheme-cc-normalize-sym cc)
+    ((je sete) (string-append "(= " s1 " " s2 ")"))
+    ((jne setne) (string-append "(not (= " s1 " " s2 "))"))
+    ((jl setl) (string-append "(< (scm-s64 " s1 ") (scm-s64 " s2 "))"))
+    ((jle setle) (string-append "(<= (scm-s64 " s1 ") (scm-s64 " s2 "))"))
+    ((jg setg) (string-append "(> (scm-s64 " s1 ") (scm-s64 " s2 "))"))
+    ((jge setge) (string-append "(>= (scm-s64 " s1 ") (scm-s64 " s2 "))"))
+    ((jb setb) (string-append "(< " s1 " " s2 ")"))
+    ((jbe setbe) (string-append "(<= " s1 " " s2 ")"))
+    ((ja seta) (string-append "(> " s1 " " s2 ")"))
+    ((jae setae) (string-append "(>= " s1 " " s2 ")"))
+    ((jp jpe) "#f")
+    ((jnp jpo) "#t")
+    (else #f)))
+
+(define (scheme-emit-cc-test-expr cc)
+  (let ((sym (scheme-cc-normalize-sym cc)))
+    (if (and (backend-dce-output?) (car *scheme-dce-inline-cc?*))
+        (let ((inl (scheme-cc-inline-expr sym "(vector-ref flags 0)" "(vector-ref flags 1)")))
+          (if inl
+              inl
+              (string-append "(scm-cc? flags '" (symbol->string sym) ")")))
+        (string-append "(scm-cc? flags '" (symbol->string sym) ")"))))
+
+(define (scheme-sh-emit-cc-test-expr cc)
+  (let ((sym (scheme-cc-normalize-sym cc)))
+    (if (and (backend-dce-output?) (car *scheme-dce-inline-cc?*))
+        (let ((inl (scheme-cc-inline-expr sym "fl_a" "fl_b")))
+          (if inl
+              inl
+              (string-append "(scm-cc? fl_a fl_b '" (symbol->string sym) ")")))
+        (string-append "(scm-cc? fl_a fl_b '" (symbol->string sym) ")"))))
+
+(define (%scheme-cc-record! cnt-box ccs-box cc)
+  (let ((sym (scheme-cc-normalize-sym cc)))
+    (set-car! cnt-box (+ (car cnt-box) 1))
+    (if (not (memq sym (car ccs-box)))
+        (set-car! ccs-box (cons sym (car ccs-box))))))
+
+(define (%scheme-cc-scan-insts insts fcmp-box cnt-box ccs-box)
+  (let loop ((xs insts))
+    (if (pair? xs)
+        (let ((inst (car xs)))
+          (if (pair? inst)
+              (let ((op (car inst)))
+                (cond
+                  ((eq? op '%block)
+                   (%scheme-cc-scan-insts (cdddr inst) fcmp-box cnt-box ccs-box))
+                  ((eq? op '%fcmp)
+                   (set-car! fcmp-box #t))
+                  ((eq? op '%jump-cond)
+                   (%scheme-cc-record! cnt-box ccs-box (cadr inst)))
+                  ((eq? op '%jump-if-zero)
+                   (%scheme-cc-record! cnt-box ccs-box 'je))
+                  ((eq? op '%set-boolean)
+                   (%scheme-cc-record! cnt-box ccs-box (caddr inst)))
+                  ((and (memq op '(%setb %setbe %seta %setae)) (= (length inst) 2))
+                   (%scheme-cc-record! cnt-box ccs-box
+                     (case op ((%setb) 'setb) ((%setbe) 'setbe) ((%seta) 'seta) (else 'setae)))))))
+          (loop (cdr xs))))))
+
+(define (scheme-collect-cc-usage prog)
+  (let ((fcmp-box (cons #f '()))
+        (cnt-box (cons 0 '()))
+        (ccs-box (cons '() '())))
+    (let ((m (assq '%lir-main (cdr prog))))
+      (if m (%scheme-cc-scan-insts (cdr (assq 'body (cdr m))) fcmp-box cnt-box ccs-box)))
+    (let ((fc (assq '%lir-functions (cdr prog))))
+      (if fc
+          (for-each (lambda (fn)
+                      (let ((b (assq 'body (cddr fn))))
+                        (if b (%scheme-cc-scan-insts (cdr b) fcmp-box cnt-box ccs-box))))
+                    (cdr fc))))
+    (list (car fcmp-box) (car cnt-box) (reverse (car ccs-box)))))
+
+(define *scheme-cc-groups*
+  '(((je sete) . "(= s1 s2)")
+    ((jne setne) . "(not (= s1 s2))")
+    ((jl setl) . "(< (scm-s64 s1) (scm-s64 s2))")
+    ((jle setle) . "(<= (scm-s64 s1) (scm-s64 s2))")
+    ((jg setg) . "(> (scm-s64 s1) (scm-s64 s2))")
+    ((jge setge) . "(>= (scm-s64 s1) (scm-s64 s2))")
+    ((jb setb) . "(< s1 s2)")
+    ((jbe setbe) . "(<= s1 s2)")
+    ((ja seta) . "(> s1 s2)")
+    ((jae setae) . "(>= s1 s2)")
+    ((jp jpe) . "#f")
+    ((jnp jpo) . "#t")))
+
+(define (%scheme-filter-memq xs allow)
+  (let loop ((cur xs) (acc '()))
+    (cond
+      ((null? cur) (reverse acc))
+      ((memq (car cur) allow) (loop (cdr cur) (cons (car cur) acc)))
+      (else (loop (cdr cur) acc)))))
+
+(define (%scheme-join-sym-names syms)
+  (let loop ((xs syms) (acc ""))
+    (cond
+      ((null? xs) acc)
+      ((string=? acc "") (loop (cdr xs) (symbol->string (car xs))))
+      (else (loop (cdr xs) (string-append acc " " (symbol->string (car xs))))))))
+
+(define (%scheme-emit-cc-clauses! used-ccs)
+  (for-each
+   (lambda (grp)
+     (let ((active (%scheme-filter-memq (car grp) used-ccs)))
+       (if (pair? active)
+           (emit (string-append "        ((" (%scheme-join-sym-names active) ") " (cdr grp) ")")))))
+   *scheme-cc-groups*))
+
+(define (scheme-make-specialized-cc-forms used-ccs need-pf? high-mode?)
+  (if high-mode?
+      (if (null? used-ccs)
+          '()
+          (%scheme-capture-forms
+           (lambda ()
+             (emit "(define (scm-cc? s1 s2 cc)")
+             (emit "  (case cc")
+             (%scheme-emit-cc-clauses! used-ccs)
+             (emit "    (else (error \"Unknown condition code\" cc))))"))))
+      (let* ((flag-forms
+              (if need-pf?
+                  '()
+                  (%scheme-capture-forms
+                   (lambda ()
+                     (emit "(define (scm-make-flags) (make-vector 2 0))")
+                     (emit "(define (scm-set-cmp! flags a b)")
+                     (emit "  (vector-set! flags 0 (scm-u64 a))")
+                     (emit "  (vector-set! flags 1 (scm-u64 b)))")))))
+             (cc-forms
+              (if (null? used-ccs)
+                  '()
+                  (%scheme-capture-forms
+                   (lambda ()
+                     (if need-pf?
+                         (let ((pf-true (%scheme-filter-memq '(je sete jb setb jbe setbe jp jpe) used-ccs)))
+                           (emit "(define (scm-cc? flags cc)")
+                           (emit "  (let ((s1 (vector-ref flags 0)) (s2 (vector-ref flags 1)) (pf (vector-ref flags 2)))")
+                           (emit "    (if (not (= pf 0))")
+                           (if (pair? pf-true)
+                               (emit (string-append "        (case cc ((" (%scheme-join-sym-names pf-true) ") #t) (else #f))"))
+                               (emit "        #f"))
+                           (emit "        (case cc")
+                           (%scheme-emit-cc-clauses! used-ccs)
+                           (emit "          (else (scm-trap! \"Unknown condition code\"))))))"))
+                         (begin
+                           (emit "(define (scm-cc? flags cc)")
+                           (emit "  (let ((s1 (vector-ref flags 0)) (s2 (vector-ref flags 1)))")
+                           (emit "    (case cc")
+                           (%scheme-emit-cc-clauses! used-ccs)
+                           (emit "      (else (scm-trap! \"Unknown condition code\")))))"))))))))
+        (append flag-forms cc-forms))))
+
+(define (scheme-make-specialized-decode-forms ret-mask spec-decode? spec-print? scalar-only?)
+  (let* ((known-scalar? (and (> ret-mask 0) (< ret-mask 16)))
+         (has-fix? (and known-scalar? (not (= (bitwise-and ret-mask 1) 0))))
+         (has-bool? (and known-scalar? (not (= (bitwise-and ret-mask 2) 0))))
+         (has-null? (and known-scalar? (not (= (bitwise-and ret-mask 4) 0))))
+         (has-char? (and known-scalar? (not (= (bitwise-and ret-mask 8) 0))))
+         (decode-forms
+          (cond
+            ((and spec-decode? known-scalar?)
+             (%scheme-capture-forms
+              (lambda ()
+                (cond
+                  ((= ret-mask 1)
+                   (emit "(define (scm-decode-value v) (scm-s64 (scm-sar (scm-u64 v) 2)))"))
+                  ((= ret-mask 2)
+                   (emit "(define (scm-decode-value v) (if (= (scm-u64 v) 47) #f #t))"))
+                  ((= ret-mask 4)
+                   (emit "(define (scm-decode-value v) (if (= (scm-u64 v) 63) '() (scm-u64 v)))"))
+                  ((= ret-mask 8)
+                   (emit "(define (scm-decode-value v) (integer->char (scm-u8 (scm-sar (scm-u64 v) 8))))"))
+                  (else
+                   (emit "(define (scm-decode-value v)")
+                   (emit "  (let ((u (scm-u64 v)))")
+                   (emit "    (cond")
+                   (if has-fix? (emit "      ((= (modulo u 4) 0) (scm-s64 (scm-sar u 2)))"))
+                   (if has-bool?
+                       (begin
+                         (emit "      ((= u 47) #f)")
+                         (emit "      ((= u 111) #t)")))
+                   (if has-null? (emit "      ((= u 63) '())"))
+                   (if has-char? (emit "      ((= (modulo u 256) 14) (integer->char (scm-u8 (scm-sar u 8))))"))
+                   (emit "      (else u))))"))))))
+            (scalar-only?
+             (%scheme-capture-forms
+              (lambda ()
+                (%scheme-emit-blob! "(define (scm-decode-value v)\n  (let ((u (scm-u64 v)))\n    (cond\n      ((= (modulo u 4) 0) (scm-s64 (scm-sar u 2)))\n      ((= u 47) #f)\n      ((= u 111) #t)\n      ((= u 63) '())\n      ((= (modulo u 256) 14) (integer->char (scm-u8 (scm-sar u 8))))\n      (else u))))"))))
+            (else '())))
+         (print-forms
+          (cond
+            ((and spec-print? known-scalar?)
+             (%scheme-capture-forms
+              (lambda ()
+                (cond
+                  ((= ret-mask 1)
+                   (emit "(define (scm-print-value v) (display (scm-s64 (scm-sar (scm-u64 v) 2))) (newline))"))
+                  ((= ret-mask 2)
+                   (emit "(define (scm-print-value v) (display (if (= (scm-u64 v) 47) \"#f\" \"#t\")) (newline))"))
+                  ((= ret-mask 4)
+                   (emit "(define (scm-print-value v) (display \"()\") (newline))"))
+                  ((= ret-mask 8)
+                   (emit "(define (scm-print-value v) (write (integer->char (scm-u8 (scm-sar (scm-u64 v) 8)))) (newline))"))
+                  (else
+                   (emit "(define (scm-print-value v)")
+                   (emit "  (let ((u (scm-u64 v)))")
+                   (emit "    (cond")
+                   (if has-fix? (emit "      ((= (modulo u 4) 0) (display (scm-s64 (scm-sar u 2))) (newline))"))
+                   (if has-bool?
+                       (begin
+                         (emit "      ((= u 47) (display \"#f\") (newline))")
+                         (emit "      ((= u 111) (display \"#t\") (newline))")))
+                   (if has-null? (emit "      ((= u 63) (display \"()\") (newline))"))
+                   (if has-char? (emit "      ((= (modulo u 256) 14) (write (integer->char (scm-u8 (scm-sar u 8)))) (newline))"))
+                   (emit "      (else (display u) (newline)))))"))))))
+            (scalar-only?
+             (%scheme-capture-forms
+              (lambda ()
+                (%scheme-emit-blob! "(define (scm-print-value v)\n  (let ((u (scm-u64 v)))\n    (cond\n      ((= (modulo u 4) 0) (display (scm-s64 (scm-sar u 2))) (newline))\n      ((= u 47) (display \"#f\") (newline))\n      ((= u 111) (display \"#t\") (newline))\n      ((= u 63) (display \"()\") (newline))\n      ((= (modulo u 256) 14) (write (integer->char (scm-u8 (scm-sar u 8)))) (newline))\n      (else (display u) (newline)))))"))))
+            (else '()))))
+    (append decode-forms print-forms)))
 (define *scheme-backend-fn-id-map* (cons '() '()))
 (define *scheme-backend-weak-fns* (cons '() '()))
 (define *scheme-backend-weak-data* (cons '() '()))

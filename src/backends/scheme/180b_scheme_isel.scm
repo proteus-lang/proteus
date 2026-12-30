@@ -699,12 +699,12 @@
       ((%set-boolean)
        (let ((dst (cadr inst)) (cc (caddr inst)))
          (scheme-reg-write dst
-           (string-append "(if (scm-cc? flags '" (if (symbol? cc) (symbol->string cc) cc) ") 111 47)")
+           (string-append "(if " (scheme-emit-cc-test-expr cc) " 111 47)")
            vreg-map)))
       ((%setb %setbe %seta %setae)
        (let* ((cc (case op ((%setb) "setb") ((%setbe) "setbe") ((%seta) "seta") (else "setae"))))
          (if (= (length inst) 2)
-             (scheme-reg-write (cadr inst) (string-append "(if (scm-cc? flags '" cc ") 1 0)") vreg-map)
+             (scheme-reg-write (cadr inst) (string-append "(if " (scheme-emit-cc-test-expr cc) " 1 0)") vreg-map)
              (let ((a (scheme-operand-read (caddr inst) vreg-map))
                    (b (scheme-operand-read (cadddr inst) vreg-map))
                    (cmp-op (case op ((%setb) "<") ((%setbe) "<=") ((%seta) ">") (else ">="))))
@@ -962,9 +962,9 @@
   (let ((bop (car br)))
     (cond
       ((eq? bop '%jump-cond)
-       (let ((cc (if (symbol? (cadr br)) (symbol->string (cadr br)) (cadr br)))
+       (let ((cc (cadr br))
              (tgt (caddr br)))
-         (string-append "(if (scm-cc? flags '" cc ") ("
+         (string-append "(if " (scheme-emit-cc-test-expr cc) " ("
                         (scheme-sanitize-ident "bb_" tgt) ") ("
                         (scheme-sanitize-ident "bb_" fall-lbl) "))")))
       ((eq? bop '%jump-if-false)
@@ -976,7 +976,7 @@
                         " (" (scheme-sanitize-ident "bb_" fall-lbl) "))")))
       ((eq? bop '%jump-if-zero)
        (let ((tgt (cadr br)))
-         (string-append "(if (scm-cc? flags 'je) ("
+         (string-append "(if " (scheme-emit-cc-test-expr 'je) " ("
                         (scheme-sanitize-ident "bb_" tgt) ") ("
                         (scheme-sanitize-ident "bb_" fall-lbl) "))")))
       ((eq? bop '%push-handler)
@@ -1072,12 +1072,12 @@
                                          " " fall-expr ")")))
                (scheme-wrap-begin (reverse (cons tail stmts)))))
             ((eq? op '%jump-cond)
-             (let* ((cc (if (symbol? (cadr inst)) (symbol->string (cadr inst)) (cadr inst)))
+             (let* ((cc (cadr inst))
                     (tgt (caddr inst))
                     (fall-expr (if next-lbl
                                    (string-append "(" (scheme-sanitize-ident "bb_" next-lbl) ")")
                                    "(vector-ref regs 0)"))
-                    (tail (string-append "(if (scm-cc? flags '" cc ") ("
+                    (tail (string-append "(if " (scheme-emit-cc-test-expr cc) " ("
                                          (scheme-sanitize-ident "bb_" tgt) ") " fall-expr ")")))
                (scheme-wrap-begin (reverse (cons tail stmts)))))
             ((eq? op '%jump-if-zero)
@@ -1085,7 +1085,7 @@
                     (fall-expr (if next-lbl
                                    (string-append "(" (scheme-sanitize-ident "bb_" next-lbl) ")")
                                    "(vector-ref regs 0)"))
-                    (tail (string-append "(if (scm-cc? flags 'je) ("
+                    (tail (string-append "(if " (scheme-emit-cc-test-expr 'je) " ("
                                          (scheme-sanitize-ident "bb_" tgt) ") " fall-expr ")")))
                (scheme-wrap-begin (reverse (cons tail stmts)))))
             ((eq? op '%indirect-br)

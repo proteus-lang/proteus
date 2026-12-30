@@ -599,12 +599,12 @@
        (list (cons 'fl_a (string-append "(scm-u64 " (%sh-opnd-read (cadr inst)) ")"))
              (cons 'fl_b (string-append "(scm-u64 " (%sh-opnd-read (caddr inst)) ")"))))
       ((eq? op '%set-boolean)
-       (let ((cc (if (symbol? (caddr inst)) (symbol->string (caddr inst)) (caddr inst))))
-         (list (cons (%sh-opnd-target-sym (cadr inst)) (string-append "(if (scm-cc? fl_a fl_b '" cc ") 111 47)")))))
+       (let ((cc (caddr inst)))
+         (list (cons (%sh-opnd-target-sym (cadr inst)) (string-append "(if " (scheme-sh-emit-cc-test-expr cc) " 111 47)")))))
       ((memq op '(%setb %setbe %seta %setae))
        (if (= (length inst) 2)
            (let ((cc (substring (symbol->string op) 1 (string-length (symbol->string op)))))
-             (list (cons (%sh-opnd-target-sym (cadr inst)) (string-append "(if (scm-cc? fl_a fl_b '" cc ") 1 0)"))))
+             (list (cons (%sh-opnd-target-sym (cadr inst)) (string-append "(if " (scheme-sh-emit-cc-test-expr cc) " 1 0)"))))
            (let ((cmp-op (cdr (assq op '((%setb . "<") (%setbe . "<=") (%seta . ">") (%setae . ">="))))))
              (list (cons (%sh-opnd-target-sym (cadr inst))
                          (string-append "(if (" cmp-op " (scm-u64 " (%sh-opnd-read (caddr inst))
@@ -644,14 +644,14 @@
              (let* ((br (cadr inst)) (bop (car br)) (fc (%sh-format-bb-call (caddr inst) state-vars)))
                (%sh-wrap-let (reverse binds) "let*"
                  (cond ((eq? bop '%jump-cond)
-                        (let ((cc (if (symbol? (cadr br)) (symbol->string (cadr br)) (cadr br))))
-                          (string-append "(if (scm-cc? fl_a fl_b '" cc ") "
+                        (let ((cc (cadr br)))
+                          (string-append "(if " (scheme-sh-emit-cc-test-expr cc) " "
                                          (%sh-format-bb-call (caddr br) state-vars) " " fc ")")))
                        ((eq? bop '%jump-if-false)
                         (string-append "(if (= " (%sh-opnd-read (cadr br)) " 47) "
                                        (%sh-wrap-block-target (caddr br) (if (pair? (cdddr br)) (cadddr br) '()) state-vars) " " fc ")"))
                        ((eq? bop '%jump-if-zero)
-                        (string-append "(if (scm-cc? fl_a fl_b 'je) " (%sh-format-bb-call (cadr br) state-vars) " " fc ")"))
+                        (string-append "(if " (scheme-sh-emit-cc-test-expr 'je) " " (%sh-format-bb-call (cadr br) state-vars) " " fc ")"))
                        (else (error "SCHEME-HIGH: unexpected cbranch" br))))))
             ((eq? op '%return) (%sh-wrap-let (reverse binds) "let*" "r_ret"))
             ((memq op '(%jump %direct-jump))
@@ -670,13 +670,13 @@
                (string-append "(if (= " (%sh-opnd-read (cadr inst)) " 47) "
                               (%sh-wrap-block-target (caddr inst) (if (pair? (cdddr inst)) (cadddr inst) '()) state-vars) " " fall ")")))
             ((eq? op '%jump-cond)
-             (let ((cc (if (symbol? (cadr inst)) (symbol->string (cadr inst)) (cadr inst))))
+             (let ((cc (cadr inst)))
                (%sh-wrap-let (reverse binds) "let*"
-                 (string-append "(if (scm-cc? fl_a fl_b '" cc ") "
+                 (string-append "(if " (scheme-sh-emit-cc-test-expr cc) " "
                                 (%sh-format-bb-call (caddr inst) state-vars) " " fall ")"))))
             ((eq? op '%jump-if-zero)
              (%sh-wrap-let (reverse binds) "let*"
-               (string-append "(if (scm-cc? fl_a fl_b 'je) " (%sh-format-bb-call (cadr inst) state-vars) " " fall ")")))
+               (string-append "(if " (scheme-sh-emit-cc-test-expr 'je) " " (%sh-format-bb-call (cadr inst) state-vars) " " fall ")")))
             ((eq? op '%switch)
              (let* ((has-def-args? (= (length inst) 5))
                     (def-args (if (and has-def-args? (list? (cadddr inst))) (cadddr inst) '()))
@@ -816,12 +816,15 @@
               (begin
                 (emit (string-append ";;; [scheme-high] Fallback to Tier 1 (linear-memory R7RS): " reason))
                 (emit-scheme prog gc-mode))))
-        (let ((prev-cont (car *scheme-backend-cont-seq*)))
+        (let ((prev-cont (car *scheme-backend-cont-seq*))
+              (prev-inline-cc (car *scheme-dce-inline-cc?*)))
           (guard (ex (else
                       (backend-reset-block-params! *scheme-backend-block-params*)
                       (set-car! *scheme-backend-cont-seq* prev-cont)
+                      (set-car! *scheme-dce-inline-cc?* prev-inline-cc)
                       (raise ex)))
             (set-car! *scheme-backend-cont-seq* 0)
+            (set-car! *scheme-dce-inline-cc?* #f)
             (let* ((main-clause (assq '%lir-main (cdr prog)))
                    (main-body (if main-clause (cdr (assq 'body (cdr main-clause))) '()))
                    (c99-entry? (and tu-c99? (%scheme-program-has-fn? funcs 'main)))
@@ -854,9 +857,17 @@
                             (%sh-emit-function! '__scheme_entry (scheme-split-mid-cond-blocks (scheme-flatten-body main-body)) '() fn-syms fn-params-map)
                             (%scheme-emit-blob! "(define (scm-run-main!)\n  (let ((res (fn___scheme_entry)))\n    (if (equal? (get-environment-variable \"PROTEUS_PRINT_RESULT\") \"1\")\n        (begin (scm-print-value res) (exit 0))\n        (scm-decode-value res))))\n\n(scm-run-main!)"))))))
               (if (backend-dce-output?)
-                  (let* ((body-lines (scheme-capture-emitted-lines emit-body!))
+                  (let* ((cc-info (scheme-collect-cc-usage prog))
+                         (cc-count (list-ref cc-info 1))
+                         (used-ccs (list-ref cc-info 2))
+                         (_set-inl (set-car! *scheme-dce-inline-cc?* (and (> cc-count 0) (<= cc-count 6))))
+                         (body-lines (scheme-capture-emitted-lines emit-body!))
                          (scan (scheme-scan-runtime-refs body-lines))
-                         (extra (%sh-build-extra-runtime-entries)))
+                         (ret-mask (scheme-infer-entry-ret-mask prog funcs main-body fn-syms #f tu-c99?))
+                         (base-extra (%sh-build-extra-runtime-entries))
+                         (cc-rt (scheme-make-specialized-cc-forms used-ccs #f #t))
+                         (dec-rt (scheme-make-specialized-decode-forms ret-mask (not c99-entry?) (not c99-entry?) #t))
+                         (extra (%scheme-override-forms base-extra (append cc-rt dec-rt))))
                     (scheme-emit-treeshaken-runtime! #f #f (car scan) extra (cdr scan))
                     (for-each emit body-lines))
                   (begin
@@ -864,6 +875,7 @@
                     (emit-body!)))
               (backend-reset-block-params! *scheme-backend-block-params*)
               (set-car! *scheme-backend-cont-seq* prev-cont)
+              (set-car! *scheme-dce-inline-cc?* prev-inline-cc)
               #t))))))
 
 (define (emit-scheme-high prog gc-mode)

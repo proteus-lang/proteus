@@ -1188,6 +1188,10 @@ test_backend_dce_abi_state_trim: bin/proteus-boot bin/proteus-cc bin/proteus-vm 
 	@$(LINT_SEXPR_CMD) src/backends/scheme/180_backend_scheme.scm src/backends/scheme/180a_scheme_runtime.scm src/backends/scheme/180b_scheme_isel.scm src/backends/scheme/180d_scheme_lib.scm src/backends/c/160_backend_c.scm src/backends/c/160a_c_runtime_header.scm
 	@bash tests/backend/test_backend_dce_abi_state_trim.sh
 
+test_backend_dce_helper_spec: bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng tests/backend/test_backend_dce_helper_spec.sh | $(LINT_SEXPR_DEP)
+	@$(LINT_SEXPR_CMD) src/backends/scheme/180_backend_scheme.scm src/backends/scheme/180a_scheme_runtime.scm src/backends/scheme/180b_scheme_isel.scm src/backends/scheme/180c_scheme_high.scm src/backends/scheme/180d_scheme_lib.scm
+	@bash tests/backend/test_backend_dce_helper_spec.sh
+
 test_scheme_backend_s15: build/compiler_passes.scm tests/backend/test_scheme_backend_s15.scm tests/backend/test_scheme_backend_s15.sh bin/proteus-boot bin/proteus-cc bin/proteus-vm bin/proteus-cng | $(LINT_SEXPR_DEP)
 	@$(LINT_SEXPR_CMD) src/backends/scheme/180d_scheme_lib.scm tests/backend/test_scheme_backend_s15.scm
 	cat build/compiler_passes.scm tests/backend/test_scheme_backend_s15.scm > build/test_scheme_backend_s15_runner.scm
