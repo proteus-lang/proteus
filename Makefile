@@ -131,6 +131,20 @@ ifneq ($(FULL_BOOTSTRAP),1)
     GEN_LIB_REGISTRY_CMD = ./build/gen_lib_registry
     GEN_STDLIB_BUNDLE_DEP = build/gen_stdlib_bundle
     GEN_STDLIB_BUNDLE_CMD = ./build/gen_stdlib_bundle
+    VERIFY_MD_LINKS_DEP = build/verify_markdown_links
+    VERIFY_MD_LINKS_CMD = ./build/verify_markdown_links
+    VERIFY_PUBLIC_CLAIMS_DEP = build/verify_public_claims
+    VERIFY_PUBLIC_CLAIMS_CMD = ./build/verify_public_claims
+    VERIFY_PAGES_SITE_DEP = build/verify_pages_site
+    VERIFY_PAGES_SITE_CMD = ./build/verify_pages_site
+    GEN_PLAYGROUND_R7RS_SAMPLES_DEP = build/gen_playground_r7rs_samples
+    GEN_PLAYGROUND_R7RS_SAMPLES_CMD = ./build/gen_playground_r7rs_samples
+    VERIFY_WASM_STUBS_PARITY_DEP = build/verify_wasm_stubs_parity
+    VERIFY_WASM_STUBS_PARITY_CMD = ./build/verify_wasm_stubs_parity
+    VERIFY_BACKEND_OPCODE_CONFORMANCE_DEP = build/verify_backend_opcode_conformance
+    VERIFY_BACKEND_OPCODE_CONFORMANCE_CMD = ./build/verify_backend_opcode_conformance
+    VERIFY_SYMTAB_COLLISIONS_DEP = build/verify_symtab_collisions
+    VERIFY_SYMTAB_COLLISIONS_CMD = ./build/verify_symtab_collisions
     GEN_INTERP_SBI_DEP = build/gen_interp_sbi
     GEN_INTERP_SBI_CMD = ./build/gen_interp_sbi
 else
@@ -144,6 +158,20 @@ else
     GEN_LIB_REGISTRY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
     GEN_STDLIB_BUNDLE_DEP = scripts/gen_stdlib_bundle_core.scm scripts/gen_stdlib_bundle.scm
     GEN_STDLIB_BUNDLE_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/gen_stdlib_bundle_core.scm scripts/gen_stdlib_bundle.scm
+    VERIFY_MD_LINKS_DEP = scripts/verify_markdown_links_core.scm scripts/verify_markdown_links.scm
+    VERIFY_MD_LINKS_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_markdown_links_core.scm scripts/verify_markdown_links.scm
+    VERIFY_PUBLIC_CLAIMS_DEP = lib/core/json.scm scripts/verify_sha256_core.scm scripts/verify_public_claims_core.scm scripts/verify_public_claims.scm
+    VERIFY_PUBLIC_CLAIMS_CMD = $(RUN_PROTEUS_SCRIPT) -l lib/core/json.scm -l scripts/verify_sha256_core.scm -l scripts/verify_public_claims_core.scm scripts/verify_public_claims.scm
+    VERIFY_PAGES_SITE_DEP = lib/core/json.scm scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/verify_pages_site_core.scm scripts/verify_pages_site.scm
+    VERIFY_PAGES_SITE_CMD = $(RUN_PROTEUS_SCRIPT) -l lib/core/json.scm -l scripts/verify_sha256_core.scm -l scripts/gen_playground_r7rs_samples_core.scm -l scripts/verify_pages_site_core.scm scripts/verify_pages_site.scm
+    GEN_PLAYGROUND_R7RS_SAMPLES_DEP = scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/gen_playground_r7rs_samples.scm
+    GEN_PLAYGROUND_R7RS_SAMPLES_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_sha256_core.scm -l scripts/gen_playground_r7rs_samples_core.scm scripts/gen_playground_r7rs_samples.scm
+    VERIFY_WASM_STUBS_PARITY_DEP = scripts/verify_wasm_stubs_parity_core.scm scripts/verify_wasm_stubs_parity.scm
+    VERIFY_WASM_STUBS_PARITY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_wasm_stubs_parity_core.scm scripts/verify_wasm_stubs_parity.scm
+    VERIFY_BACKEND_OPCODE_CONFORMANCE_DEP = scripts/verify_backend_opcode_conformance_core.scm scripts/verify_backend_opcode_conformance.scm
+    VERIFY_BACKEND_OPCODE_CONFORMANCE_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_backend_opcode_conformance_core.scm scripts/verify_backend_opcode_conformance.scm
+    VERIFY_SYMTAB_COLLISIONS_DEP = scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
+    VERIFY_SYMTAB_COLLISIONS_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
     GEN_INTERP_SBI_DEP = scripts/gen_interp_sbi.scm
     GEN_INTERP_SBI_CMD = $(RUN_PROTEUS_SCRIPT) scripts/gen_interp_sbi.scm
 endif
@@ -158,6 +186,20 @@ else
     GEN_LIB_REGISTRY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
     GEN_STDLIB_BUNDLE_DEP = scripts/gen_stdlib_bundle_core.scm scripts/gen_stdlib_bundle.scm
     GEN_STDLIB_BUNDLE_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/gen_stdlib_bundle_core.scm scripts/gen_stdlib_bundle.scm
+    VERIFY_MD_LINKS_DEP = scripts/verify_markdown_links_core.scm scripts/verify_markdown_links.scm
+    VERIFY_MD_LINKS_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_markdown_links_core.scm scripts/verify_markdown_links.scm
+    VERIFY_PUBLIC_CLAIMS_DEP = lib/core/json.scm scripts/verify_sha256_core.scm scripts/verify_public_claims_core.scm scripts/verify_public_claims.scm
+    VERIFY_PUBLIC_CLAIMS_CMD = $(RUN_PROTEUS_SCRIPT) -l lib/core/json.scm -l scripts/verify_sha256_core.scm -l scripts/verify_public_claims_core.scm scripts/verify_public_claims.scm
+    VERIFY_PAGES_SITE_DEP = lib/core/json.scm scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/verify_pages_site_core.scm scripts/verify_pages_site.scm
+    VERIFY_PAGES_SITE_CMD = $(RUN_PROTEUS_SCRIPT) -l lib/core/json.scm -l scripts/verify_sha256_core.scm -l scripts/gen_playground_r7rs_samples_core.scm -l scripts/verify_pages_site_core.scm scripts/verify_pages_site.scm
+    GEN_PLAYGROUND_R7RS_SAMPLES_DEP = scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/gen_playground_r7rs_samples.scm
+    GEN_PLAYGROUND_R7RS_SAMPLES_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_sha256_core.scm -l scripts/gen_playground_r7rs_samples_core.scm scripts/gen_playground_r7rs_samples.scm
+    VERIFY_WASM_STUBS_PARITY_DEP = scripts/verify_wasm_stubs_parity_core.scm scripts/verify_wasm_stubs_parity.scm
+    VERIFY_WASM_STUBS_PARITY_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_wasm_stubs_parity_core.scm scripts/verify_wasm_stubs_parity.scm
+    VERIFY_BACKEND_OPCODE_CONFORMANCE_DEP = scripts/verify_backend_opcode_conformance_core.scm scripts/verify_backend_opcode_conformance.scm
+    VERIFY_BACKEND_OPCODE_CONFORMANCE_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_backend_opcode_conformance_core.scm scripts/verify_backend_opcode_conformance.scm
+    VERIFY_SYMTAB_COLLISIONS_DEP = scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
+    VERIFY_SYMTAB_COLLISIONS_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
     GEN_INTERP_SBI_DEP = scripts/gen_interp_sbi.scm
     GEN_INTERP_SBI_CMD = $(RUN_PROTEUS_SCRIPT) scripts/gen_interp_sbi.scm
 endif

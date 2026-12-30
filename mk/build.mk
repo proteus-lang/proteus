@@ -1085,6 +1085,121 @@ build/verify_r7rs_traceability: build/verify_r7rs_traceability_input.scm $(COMPI
 		echo "ERROR: native compiler binary required for build/verify_r7rs_traceability" >&2; exit 1; \
 	fi
 
+# --- Standalone AOT Markdown Link Auditor: build/verify_markdown_links (Issue #1413) ---
+build/verify_markdown_links_input.scm: scripts/verify_markdown_links_core.scm scripts/verify_markdown_links.scm
+	@mkdir -p build
+	@cat $^ > $@
+
+build/verify_markdown_links: build/verify_markdown_links_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT Markdown Link Auditor (build/verify_markdown_links) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/verify_markdown_links" >&2; exit 1; \
+	fi
+
+# --- Standalone AOT Playground R7RS Sample Generator: build/gen_playground_r7rs_samples (Issue #1413) ---
+build/gen_playground_r7rs_samples_input.scm: scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/gen_playground_r7rs_samples.scm
+	@mkdir -p build
+	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context))' > $@
+	@cat $^ >> $@
+
+build/gen_playground_r7rs_samples: build/gen_playground_r7rs_samples_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT Playground R7RS Sample Generator (build/gen_playground_r7rs_samples) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/gen_playground_r7rs_samples" >&2; exit 1; \
+	fi
+
+# --- Standalone AOT Public Claims Verifier: build/verify_public_claims (Issue #1413) ---
+build/verify_public_claims_input.scm: lib/core/json.scm scripts/verify_sha256_core.scm scripts/verify_public_claims_core.scm scripts/verify_public_claims.scm
+	@mkdir -p build
+	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context) (proteus process))' > $@
+	@cat $^ >> $@
+
+build/verify_public_claims: build/verify_public_claims_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT Public Claims Verifier (build/verify_public_claims) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/verify_public_claims" >&2; exit 1; \
+	fi
+
+# --- Standalone AOT Pages Static Security Verifier: build/verify_pages_site (Issue #1413) ---
+build/verify_pages_site_input.scm: lib/core/json.scm scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/verify_pages_site_core.scm scripts/verify_pages_site.scm
+	@mkdir -p build
+	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context) (srfi 170) (proteus process))' > $@
+	@cat $^ >> $@
+
+build/verify_pages_site: build/verify_pages_site_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT Pages Static Security Verifier (build/verify_pages_site) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/verify_pages_site" >&2; exit 1; \
+	fi
+
+# --- Standalone AOT Wasm Stubs Parity Verifier: build/verify_wasm_stubs_parity (Issue #1413) ---
+build/verify_wasm_stubs_parity_input.scm: scripts/verify_wasm_stubs_parity_core.scm scripts/verify_wasm_stubs_parity.scm
+	@mkdir -p build
+	@cat $^ > $@
+
+build/verify_wasm_stubs_parity: build/verify_wasm_stubs_parity_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT Wasm Stubs Parity Verifier (build/verify_wasm_stubs_parity) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/verify_wasm_stubs_parity" >&2; exit 1; \
+	fi
+
+# --- Standalone AOT Backend Opcode Conformance Verifier: build/verify_backend_opcode_conformance (Issue #1413) ---
+build/verify_backend_opcode_conformance_input.scm: scripts/verify_backend_opcode_conformance_core.scm scripts/verify_backend_opcode_conformance.scm
+	@mkdir -p build
+	@cat $^ > $@
+
+build/verify_backend_opcode_conformance: build/verify_backend_opcode_conformance_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT Backend Opcode Conformance Verifier (build/verify_backend_opcode_conformance) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/verify_backend_opcode_conformance" >&2; exit 1; \
+	fi
+
+# --- Standalone AOT Symbol Hash Collision Auditor: build/verify_symtab_collisions (Issue #1413) ---
+build/verify_symtab_collisions_input.scm: scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
+	@mkdir -p build
+	@cat $^ > $@
+
+build/verify_symtab_collisions: build/verify_symtab_collisions_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT Symbol Hash Collision Auditor (build/verify_symtab_collisions) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/verify_symtab_collisions" >&2; exit 1; \
+	fi
+
 # --- Installation Target (Issue #1148) ---
 install: bin/proteus bin/proteus-cng bin/proteus-vm
 	@echo "=== Installing Proteus to $(DESTDIR)$(PREFIX) (PROTEUS_STATIC_EMBED=$(PROTEUS_STATIC_EMBED)) ==="

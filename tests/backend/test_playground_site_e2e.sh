@@ -215,7 +215,7 @@ print(f"  [PASS] manifest.json, #1228 Google Docs menu IDE, header parity, app.j
 PY
 
 echo "=== [2/4] Static security & CSP positive/negative verification ==="
-python3 scripts/verify_pages_site.py
+./build/verify_pages_site
 
 # Helper to copy site/ into temp dir for negative mutation tests
 make_copy() {
@@ -233,7 +233,7 @@ from pathlib import Path
 p = Path("'"$d1"'/playground.html")
 p.write_text(p.read_text().replace("'\''wasm-unsafe-eval'\''", "'\''unsafe-eval'\''"))
 '
-if python3 scripts/verify_pages_site.py --site-dir "$d1" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d1" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject 'unsafe-eval'" >&2; exit 1
 fi
 echo "  [PASS] 'unsafe-eval' rejected"
@@ -245,7 +245,7 @@ from pathlib import Path
 p = Path("'"$d2"'/playground.html")
 p.write_text(p.read_text().replace("style-src '\''self'\''", "style-src '\''self'\'' '\''unsafe-inline'\''"))
 '
-if python3 scripts/verify_pages_site.py --site-dir "$d2" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d2" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject 'unsafe-inline'" >&2; exit 1
 fi
 echo "  [PASS] 'unsafe-inline' rejected"
@@ -257,7 +257,7 @@ from pathlib import Path
 p = Path("'"$d3"'/playground.html")
 p.write_text(p.read_text().replace("worker-src '\''self'\''; ", ""))
 '
-if python3 scripts/verify_pages_site.py --site-dir "$d3" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d3" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject missing worker-src 'self'" >&2; exit 1
 fi
 echo "  [PASS] missing worker-src 'self' rejected"
@@ -266,7 +266,7 @@ echo "  [PASS] missing worker-src 'self' rejected"
 for jsf in playground.js playground-worker.js; do
   dn="$(make_copy "neg_${jsf}")"
   printf '\n// test\nel.innerHTML = "";\n' >>"$dn/$jsf"
-  if python3 scripts/verify_pages_site.py --site-dir "$dn" >/dev/null 2>&1; then
+  if ./build/verify_pages_site --site-dir "$dn" >/dev/null 2>&1; then
     echo "FAIL: verifier must reject innerHTML in $jsf" >&2; exit 1
   fi
   echo "  [PASS] innerHTML rejected in $jsf"
@@ -284,7 +284,7 @@ for item in data["presets"]:
         item["header"] = "../index.html"
 p.write_text(json.dumps(data), encoding="utf-8")
 '
-if python3 scripts/verify_pages_site.py --site-dir "$d5" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d5" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject CWE-22 header traversal in manifest.json" >&2; exit 1
 fi
 echo "  [PASS] manifest.json header traversal (CWE-22) rejected"
@@ -296,7 +296,7 @@ from pathlib import Path
 p = Path("'"$d6"'/playground.html")
 p.write_text(p.read_text().replace("<main id=\"main-content\"", "<main style=\"color:red\" id=\"main-content\""))
 '
-if python3 scripts/verify_pages_site.py --site-dir "$d6" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d6" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject inline style attribute in playground.html" >&2; exit 1
 fi
 echo "  [PASS] inline style attribute rejected in playground.html"
@@ -311,7 +311,7 @@ data = json.loads(p.read_text(encoding="utf-8"))
 data["compiler"]["wasm"] = "../index.html"
 p.write_text(json.dumps(data), encoding="utf-8")
 '
-if python3 scripts/verify_pages_site.py --site-dir "$d7" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d7" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject CWE-22 compiler.wasm traversal in manifest.json" >&2; exit 1
 fi
 echo "  [PASS] manifest.json compiler.wasm traversal (CWE-22) rejected"
@@ -326,7 +326,7 @@ data = json.loads(p.read_text(encoding="utf-8"))
 data["codegenPreview"]["wasm"] = "../index.html"
 p.write_text(json.dumps(data), encoding="utf-8")
 '
-if python3 scripts/verify_pages_site.py --site-dir "$d8" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d8" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject CWE-22 codegenPreview.wasm traversal in manifest.json" >&2; exit 1
 fi
 echo "  [PASS] manifest.json codegenPreview.wasm traversal (CWE-22) rejected"
@@ -339,7 +339,7 @@ from pathlib import Path
 p = Path(sys.argv[1])
 p.write_text(p.read_text(encoding="utf-8").replace(' sandbox=""', ''), encoding="utf-8")
 PY
-if python3 scripts/verify_pages_site.py --site-dir "$d9" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d9" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject iframe without sandbox" >&2; exit 1
 fi
 echo "  [PASS] iframe without sandbox rejected"
@@ -351,7 +351,7 @@ from pathlib import Path
 p = Path(sys.argv[1])
 p.write_text(p.read_text(encoding="utf-8").replace('sandbox=""', 'sandbox="allow-scripts"'), encoding="utf-8")
 PY
-if python3 scripts/verify_pages_site.py --site-dir "$d10" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d10" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject iframe sandbox='allow-scripts'" >&2; exit 1
 fi
 echo "  [PASS] iframe sandbox='allow-scripts' rejected"
@@ -363,7 +363,7 @@ from pathlib import Path
 p = Path(sys.argv[1])
 p.write_text(p.read_text(encoding="utf-8").replace('sandbox=""', 'sandbox="allow-same-origin"'), encoding="utf-8")
 PY
-if python3 scripts/verify_pages_site.py --site-dir "$d11" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d11" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject iframe sandbox='allow-same-origin'" >&2; exit 1
 fi
 echo "  [PASS] iframe sandbox='allow-same-origin' rejected"
@@ -378,7 +378,7 @@ data = json.loads(p.read_text(encoding="utf-8"))
 data["r7rsSamples"]["aot"]["path"] = "../index.html"
 p.write_text(json.dumps(data), encoding="utf-8")
 PY
-if python3 scripts/verify_pages_site.py --site-dir "$d12" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d12" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject CWE-22 r7rsSamples traversal" >&2; exit 1
 fi
 echo "  [PASS] manifest.json r7rsSamples traversal (CWE-22) rejected"
@@ -392,7 +392,7 @@ data = json.loads(p.read_text(encoding="utf-8"))
 data["r7rsSamples"]["full"]["sha256"] = "0" * 64
 p.write_text(json.dumps(data), encoding="utf-8")
 PY
-if python3 scripts/verify_pages_site.py --site-dir "$d13" >/dev/null 2>&1; then
+if ./build/verify_pages_site --site-dir "$d13" >/dev/null 2>&1; then
   echo "FAIL: verifier must reject r7rsSamples SHA-256 mismatch" >&2; exit 1
 fi
 echo "  [PASS] manifest.json r7rsSamples SHA-256 mismatch rejected"

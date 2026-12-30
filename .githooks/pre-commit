@@ -63,12 +63,31 @@ echo "=== [Pre-Commit Gate] 2/3: public claims, markdown links & pages verificat
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/proteus_precommit.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
-python3 scripts/verify_public_claims.py --check >"$TMP_DIR/1_claims.log" 2>&1 &
-pid_claims=$!
-python3 scripts/verify_markdown_links.py --check --staged-closed >"$TMP_DIR/2_links.log" 2>&1 &
-pid_links=$!
-python3 scripts/verify_pages_site.py >"$TMP_DIR/3_pages.log" 2>&1 &
-pid_pages=$!
+if [ -x ./build/verify_public_claims ] && [ -x ./build/verify_markdown_links ] && [ -x ./build/verify_pages_site ]; then
+  ./build/verify_public_claims --check >"$TMP_DIR/1_claims.log" 2>&1 &
+  pid_claims=$!
+  ./build/verify_markdown_links --check --staged-closed >"$TMP_DIR/2_links.log" 2>&1 &
+  pid_links=$!
+  ./build/verify_pages_site >"$TMP_DIR/3_pages.log" 2>&1 &
+  pid_pages=$!
+else
+  make --no-print-directory -j"$PRECOMMIT_JOBS" build/verify_public_claims build/verify_markdown_links build/verify_pages_site >/dev/null 2>&1 || true
+  if [ -x ./build/verify_public_claims ] && [ -x ./build/verify_markdown_links ] && [ -x ./build/verify_pages_site ]; then
+    ./build/verify_public_claims --check >"$TMP_DIR/1_claims.log" 2>&1 &
+    pid_claims=$!
+    ./build/verify_markdown_links --check --staged-closed >"$TMP_DIR/2_links.log" 2>&1 &
+    pid_links=$!
+    ./build/verify_pages_site >"$TMP_DIR/3_pages.log" 2>&1 &
+    pid_pages=$!
+  else
+    make --no-print-directory verify_public_claims >"$TMP_DIR/1_claims.log" 2>&1 &
+    pid_claims=$!
+    make --no-print-directory verify_md_links >"$TMP_DIR/2_links.log" 2>&1 &
+    pid_links=$!
+    make --no-print-directory verify_pages >"$TMP_DIR/3_pages.log" 2>&1 &
+    pid_pages=$!
+  fi
+fi
 
 rc_s2=0
 if ! wait "$pid_claims"; then rc_s2=1; fi

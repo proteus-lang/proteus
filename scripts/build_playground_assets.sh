@@ -579,8 +579,9 @@ dc_bytes = (out / "discount_rules.wasm").stat().st_size
 net_bytes = (out / "proteus-net-vm.wasm").stat().st_size
 cc_bytes = (out / "proteus-cc.wasm").stat().st_size
 
+subprocess.check_call(["make", "build/gen_playground_r7rs_samples"])
 sample_meta_out = subprocess.check_output(
-    [sys.executable, "scripts/gen_playground_r7rs_samples.py", "--write", "--out-dir", str(out)],
+    ["./build/gen_playground_r7rs_samples", "--write", "--out-dir", str(out)],
     text=True,
 )
 r7rs_samples_meta = json.loads(sample_meta_out)

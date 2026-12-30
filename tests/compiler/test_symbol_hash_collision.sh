@@ -101,13 +101,13 @@ cat > "$PROG" <<'EOF'
 EOF
 
 echo "=== [1/3] Layer 4 self-test & binary symtab audit ==="
-check "verify_symtab_collisions.py --self-test" python3 scripts/verify_symtab_collisions.py --self-test
+check "verify_symtab_collisions --self-test" ./build/verify_symtab_collisions --self-test
 if compgen -G "build/stage3_*.o" >/dev/null; then
-  check "audit build/stage3_*.o (0 collisions + canonical 47-bit)" python3 scripts/verify_symtab_collisions.py build/stage3_*.o
+  check "audit build/stage3_*.o (0 collisions + canonical 47-bit)" ./build/verify_symtab_collisions build/stage3_*.o
 fi
 for bin in "$PROTEUS_FULL" "$PROTEUS_CC" "$PROTEUS_VM" "$PROTEUS_CNG"; do
   if [ -x "$bin" ]; then
-    check "audit $bin (0 collisions + canonical 47-bit)" python3 scripts/verify_symtab_collisions.py "$bin"
+    check "audit $bin (0 collisions + canonical 47-bit)" ./build/verify_symtab_collisions "$bin"
   fi
 done
 
@@ -122,7 +122,7 @@ check "proteus-cng SYMHASH_OK=29" test "$cng_out" = "SYMHASH_OK=29"
 aot_out="$("$TMP_DIR/symhash_aot" 2>&1)"
 check "proteus-boot AOT ELF SYMHASH_OK=29" test "$aot_out" = "SYMHASH_OK=29"
 if [ -f "build/proteus_stdlib_gc.o" ]; then
-  check "audit build/proteus_stdlib_gc.o (0 collisions + canonical 47-bit)" python3 scripts/verify_symtab_collisions.py build/proteus_stdlib_gc.o
+  check "audit build/proteus_stdlib_gc.o (0 collisions + canonical 47-bit)" ./build/verify_symtab_collisions build/proteus_stdlib_gc.o
 fi
 
 if [ -x "$PROTEUS_CC" ]; then
@@ -144,7 +144,7 @@ if [ -x "$PROTEUS_CC" ]; then
   (+ (+ s1 s2) (+ s3 s4)))
 CEOF
   "$PROTEUS_AOT" -c "$PROG_C" -o "$TMP_DIR/symhash_c_pairs.o" >/dev/null 2>&1
-  check "audit symhash_c_pairs.o (0 collisions + canonical 47-bit)" python3 scripts/verify_symtab_collisions.py "$TMP_DIR/symhash_c_pairs.o"
+  check "audit symhash_c_pairs.o (0 collisions + canonical 47-bit)" ./build/verify_symtab_collisions "$TMP_DIR/symhash_c_pairs.o"
   "$PROTEUS_AOT" --target=c "$PROG_C" -o "$TMP_DIR/symhash_c.c" >/dev/null 2>&1
   if command -v gcc >/dev/null 2>&1; then
     gcc -O2 "$TMP_DIR/symhash_c.c" -o "$TMP_DIR/symhash_c_bin" -lm -lpthread >/dev/null 2>&1
