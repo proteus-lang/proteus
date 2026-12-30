@@ -194,6 +194,7 @@
 (include "src/backends/common/backend_driver.scm")
 (include "src/backends/common/data_and_stubs.scm")
 (include "src/backends/x86_64/140a_x86_isel.scm")
+(include "src/backends/x86_64/140f_x86_native_ext.scm")
 (include "src/backends/x86_64/140c_x86_layout.scm")
 (include "src/backends/x86_64/140d_x86_emit.scm")
 (include "src/backends/x86_64/140e_x86_runtime_stubs.scm")
@@ -222,6 +223,7 @@
 
 ;; Backend AArch64/C & Verification Tools Passes
 (include "src/backends/aarch64/150a_aarch64_isel.scm")
+(include "src/backends/aarch64/150d_aarch64_native_ext.scm")
 (include "src/backends/aarch64/150b_aarch64_emit.scm")
 (include "src/backends/aarch64/150c_aarch64_runtime_stubs.scm")
 (include "src/backends/aarch64/153_backend_aarch64_peephole.scm")
@@ -235,6 +237,7 @@
 (include "src/backends/common/wasm_linker.scm")
 (include "src/backends/c/160a_c_runtime_header.scm")
 (include "src/backends/c/160b_c_isel.scm")
+(include "src/backends/c/160d_c_native_ext.scm")
 (include "src/backends/c/160c_c_export.scm")
 (include "src/backends/c/160_backend_c.scm")
 (include "src/backends/wasm/170a_wasm_stackifier.scm")

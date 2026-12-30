@@ -40,6 +40,12 @@ const ALLOWED_IMPORTS = new Set([
 console.log("=== [1/5] Artifact size, validation & import whitelist ===");
 assert.ok(WebAssembly.validate(bytes), "proteus-codegen-preview.wasm failed WebAssembly.validate");
 assert.ok(bytes.byteLength < MAX_BYTES, `binary too large: ${bytes.byteLength} >= ${MAX_BYTES}`);
+const headroom = MAX_BYTES - bytes.byteLength;
+if (process.env.MIN_HEADROOM_BYTES) {
+  const minHeadroom = Number(process.env.MIN_HEADROOM_BYTES);
+  assert.ok(Number.isFinite(minHeadroom) && minHeadroom >= 0, `invalid MIN_HEADROOM_BYTES: ${process.env.MIN_HEADROOM_BYTES}`);
+  assert.ok(headroom >= minHeadroom, `headroom too small: ${headroom} B < ${minHeadroom} B`);
+}
 const mod = await WebAssembly.compile(bytes);
 const imps = WebAssembly.Module.imports(mod);
 assert.ok(imps.length <= 4, `expected <= 4 imports, got ${imps.length}`);
@@ -47,12 +53,20 @@ for (const imp of imps) {
   const key = `${imp.module}.${imp.name}`;
   assert.ok(imp.kind === "function" && ALLOWED_IMPORTS.has(key), `disallowed import: ${key} (${imp.kind})`);
 }
+const headroomStr = `headroom=+${headroom.toLocaleString()} B / ${(headroom / 1024).toFixed(1)} KiB`;
 if (fs.existsSync("build/proteus-compiler.wasm")) {
   const compBytes = fs.readFileSync("build/proteus-compiler.wasm").byteLength;
   assert.ok(compBytes < 10 * 1024 * 1024, `proteus-compiler.wasm exceeded 10 MiB: ${compBytes}`);
-  console.log(`  [PASS] proteus-codegen-preview.wasm=${bytes.byteLength.toLocaleString()} B (${(bytes.byteLength / 1048576).toFixed(2)} MiB < 7.5 MiB), imports=${imps.length}; proteus-compiler.wasm=${compBytes.toLocaleString()} B`);
+  console.log(`  [PASS] proteus-codegen-preview.wasm=${bytes.byteLength.toLocaleString()} B (${(bytes.byteLength / 1048576).toFixed(2)} MiB < 7.5 MiB, ${headroomStr}), imports=${imps.length}; proteus-compiler.wasm=${compBytes.toLocaleString()} B`);
 } else {
-  console.log(`  [PASS] proteus-codegen-preview.wasm=${bytes.byteLength.toLocaleString()} B (${(bytes.byteLength / 1048576).toFixed(2)} MiB < 7.5 MiB), imports=${imps.length}`);
+  console.log(`  [PASS] proteus-codegen-preview.wasm=${bytes.byteLength.toLocaleString()} B (${(bytes.byteLength / 1048576).toFixed(2)} MiB < 7.5 MiB, ${headroomStr}), imports=${imps.length}`);
+}
+if (process.env.CHECK_SITE_SYNC === "1") {
+  const sitePath = "site/playground-assets/proteus-codegen-preview.wasm";
+  assert.ok(fs.existsSync(sitePath), `missing synced site asset: ${sitePath}`);
+  const siteBytes = fs.readFileSync(sitePath);
+  assert.equal(Buffer.compare(bytes, siteBytes), 0, `site asset drift: ${wasmPath} != ${sitePath}`);
+  console.log(`  [PASS] site sync verified: ${wasmPath} == ${sitePath} (${bytes.byteLength.toLocaleString()} B)`);
 }
 
 async function runPreview(stdin, maxOutputBytes = 512 * 1024) {

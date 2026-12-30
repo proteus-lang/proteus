@@ -400,246 +400,6 @@
             (emit-pieces5 "    " (c-operand->str loc) " = " (c-operand->str arg) ";")))))
      plan)))
 
-(define (c-inline-asm-join strs sep)
-  (if (null? strs)
-      ""
-      (let loop ((xs (cdr strs)) (acc (car strs)))
-        (if (null? xs)
-            acc
-            (loop (cdr xs) (string-append acc sep (car xs)))))))
-
-(define (c-inline-asm-escape str)
-  (let* ((len (string-length str))
-         (extra
-          (let cloop ((i 0) (n 0))
-            (if (>= i len)
-                n
-                (let ((ch (string-ref str i)))
-                  (cloop (+ i 1)
-                         (if (or (char=? ch #\\) (char=? ch #\"))
-                             (+ n 1)
-                             n)))))))
-    (if (= extra 0)
-        str
-        (let ((out (make-string (+ len extra))))
-          (let wloop ((i 0) (j 0))
-            (if (>= i len)
-                out
-                (let ((ch (string-ref str i)))
-                  (if (or (char=? ch #\\) (char=? ch #\"))
-                      (begin
-                        (string-set! out j #\\)
-                        (string-set! out (+ j 1) ch)
-                        (wloop (+ i 1) (+ j 2)))
-                      (begin
-                        (string-set! out j ch)
-                        (wloop (+ i 1) (+ j 1)))))))))))
-
-(define (c-inline-asm-addr-expr opnd)
-  (cond
-    ((and (pair? opnd) (eq? (car opnd) '%stack))
-     (string-append "(uint64_t)(uintptr_t)(reg_sp + (" (c-offset->str (cadr opnd)) "))"))
-    ((and (pair? opnd) (eq? (car opnd) '%mem))
-     (string-append "(uint64_t)(uintptr_t)(" (c-base-ptr-str (cadr opnd)) " + (" (c-offset->str (caddr opnd)) "))"))
-    (else
-     (string-append "(uint64_t)(" (c-operand->str opnd) ")"))))
-
-(define (c-inline-asm-alloc-mem-ptrs out-plans in-plans init-used)
-  (let loop-o ((os out-plans) (used init-used) (acc '()))
-    (if (not (null? os))
-        (let ((op (car os)))
-          (if (eq? (list-ref op 4) 'mem)
-              (let ((ptr (inline-asm-first-free-gpr used)))
-                (if (not ptr)
-                    (error "Exhausted GPRs allocating C inline-asm memory pointer:" op)
-                    (loop-o (cdr os)
-                            (cons ptr used)
-                            (cons (list (list-ref op 0) ptr (list-ref op 2)) acc))))
-              (loop-o (cdr os) used acc)))
-        (let loop-i ((is in-plans) (used used) (acc acc))
-          (if (null? is)
-              (reverse acc)
-              (let ((ip (car is)))
-                (if (eq? (list-ref ip 3) 'mem)
-                    (let ((ptr (inline-asm-first-free-gpr used)))
-                      (if (not ptr)
-                          (error "Exhausted GPRs allocating C inline-asm memory pointer:" ip)
-                          (loop-i (cdr is)
-                                  (cons ptr used)
-                                  (cons (list (list-ref ip 0) ptr (list-ref ip 2)) acc))))
-                    (loop-i (cdr is) used acc))))))))
-
-(define (emit-c-inline-asm inst)
-  (let* ((plan (inline-asm-allocate-plan inst))
-         (template (car plan))
-         (out-plans (cadr plan))
-         (in-plans (caddr plan))
-         (clobbers (cadddr plan))
-         (volatile? (car (cddddr plan)))
-         (used-regs (car (cdr (cddddr plan))))
-         (mem-ptrs (c-inline-asm-alloc-mem-ptrs out-plans in-plans used-regs))
-         (mem-ptr-map (map (lambda (e) (cons (car e) (cadr e))) mem-ptrs))
-         (has-mem-opnd? (not (null? mem-ptrs)))
-         (expanded (inline-asm-expand-template template out-plans in-plans 'c mem-ptr-map))
-         (lines (inline-asm-split-lines expanded))
-         (asm-body (if (null? lines)
-                       "nop"
-                       (c-inline-asm-join (map c-inline-asm-escape lines) "\\n\\t")))
-         (asm-literal (string-append "\".intel_syntax noprefix\\n\\t" asm-body "\\n\\t.att_syntax prefix\\n\\t\""))
-         ;; Build per-GPR descriptor list: (list reg written? init-expr-or-#f)
-         ;; Collect all distinct carrier GPRs + mem-ptr GPRs
-         (all-bound-regs
-          (inline-asm-dedup-regs
-           (append
-            (let loop-o ((os out-plans) (acc '()))
-              (if (null? os) (reverse acc)
-                  (if (eq? (list-ref (car os) 4) 'reg)
-                      (loop-o (cdr os) (cons (list-ref (car os) 5) acc))
-                      (loop-o (cdr os) acc))))
-            (append
-             (let loop-i ((is in-plans) (acc '()))
-               (if (null? is) (reverse acc)
-                   (let ((k (list-ref (car is) 3))
-                         (c (list-ref (car is) 4)))
-                     (if (and (or (eq? k 'reg) (eq? k 'tied))
-                              (inline-asm-normalize-reg-sym c))
-                         (loop-i (cdr is) (cons c acc))
-                         (loop-i (cdr is) acc)))))
-             (map cadr mem-ptrs)))))
-         (reg-specs
-          (map
-           (lambda (r)
-             (let* ((out-match
-                     (let loop ((os out-plans))
-                       (cond
-                         ((null? os) #f)
-                         ((and (eq? (list-ref (car os) 4) 'reg)
-                               (eq? (list-ref (car os) 5) r))
-                          (car os))
-                         (else (loop (cdr os))))))
-                    (in-match
-                     (let loop ((is in-plans))
-                       (cond
-                         ((null? is) #f)
-                         ((and (or (eq? (list-ref (car is) 3) 'reg)
-                                   (eq? (list-ref (car is) 3) 'tied))
-                               (eq? (list-ref (car is) 4) r))
-                          (car is))
-                         (else (loop (cdr is))))))
-                    (mem-match
-                     (let loop ((ms mem-ptrs))
-                       (cond
-                         ((null? ms) #f)
-                         ((eq? (cadr (car ms)) r) (car ms))
-                         (else (loop (cdr ms))))))
-                    (written? (or (and out-match #t) (memq r clobbers)))
-                    (init-expr
-                     (cond
-                       (in-match (string-append "(uint64_t)(" (c-operand->str (list-ref in-match 2)) ")"))
-                       ((and out-match (list-ref out-match 3))
-                        (string-append "(uint64_t)(" (c-operand->str (list-ref out-match 2)) ")"))
-                       (mem-match (c-inline-asm-addr-expr (caddr mem-match)))
-                       (else #f))))
-               (list r written? init-expr)))
-           all-bound-regs)))
-    (emit "    {")
-    ;; Stage all initial expressions into C temporaries before pinning physical registers
-    (let loop-init ((rs reg-specs) (i 0))
-      (if (not (null? rs))
-          (let ((init-expr (caddr (car rs))))
-            (if init-expr
-                (emit-pieces5 "        uint64_t __asm_init_" (number->string i) " = " init-expr ";"))
-            (loop-init (cdr rs) (+ i 1)))))
-    ;; Declare pinned physical register variables
-    (let loop-decl ((rs reg-specs) (i 0))
-      (if (not (null? rs))
-          (let* ((r (car (car rs)))
-                 (r-str (inline-asm-reg->sized-str r #f))
-                 (init-expr (caddr (car rs))))
-            (if init-expr
-                (emit-pieces-list (list "        register uint64_t __asm_reg_" r-str " __asm__(\"" r-str "\") = __asm_init_" (number->string i) ";"))
-                (emit-pieces5 "        register uint64_t __asm_reg_" r-str " __asm__(\"" r-str "\");"))
-            (loop-decl (cdr rs) (+ i 1)))))
-    ;; Build GCC output, input, and clobber operand lists
-    (let* ((c-outputs
-            (let loop ((rs reg-specs) (acc '()))
-              (if (null? rs)
-                  (reverse acc)
-                  (let* ((spec (car rs))
-                         (r (car spec))
-                         (written? (cadr spec))
-                         (init-expr (caddr spec))
-                         (r-str (inline-asm-reg->sized-str r #f)))
-                    (if written?
-                        (loop (cdr rs)
-                              (cons (string-append (if init-expr "\"+r\"" "\"=r\"") "(__asm_reg_" r-str ")") acc))
-                        (loop (cdr rs) acc))))))
-           (c-inputs
-            (let loop ((rs reg-specs) (acc '()))
-              (if (null? rs)
-                  (reverse acc)
-                  (let* ((spec (car rs))
-                         (r (car spec))
-                         (written? (cadr spec))
-                         (r-str (inline-asm-reg->sized-str r #f)))
-                    (if (not written?)
-                        (loop (cdr rs)
-                              (cons (string-append "\"r\"(__asm_reg_" r-str ")") acc))
-                        (loop (cdr rs) acc))))))
-           (raw-clobs
-            (let loop ((cs clobbers) (has-mem? has-mem-opnd?) (acc '()))
-              (if (null? cs)
-                  (let ((with-mem (if (and has-mem? (not (member "\"memory\"" acc)))
-                                      (cons "\"memory\"" acc)
-                                      acc)))
-                    (reverse with-mem))
-                  (let ((c (car cs)))
-                    (cond
-                      ((eq? c 'cc)
-                       (loop (cdr cs) has-mem?
-                             (if (member "\"cc\"" acc) acc (cons "\"cc\"" acc))))
-                      ((eq? c 'memory) (loop (cdr cs) #t acc))
-                      ((memq c all-bound-regs) (loop (cdr cs) has-mem? acc))
-                      (else
-                       (let ((rc (string-append "\"" (inline-asm-reg->sized-str c #f) "\"")))
-                         (loop (cdr cs) has-mem?
-                               (if (member rc acc) acc (cons rc acc)))))))))))
-      (emit (cond
-              ((not (null? raw-clobs))
-               (string-append "        __asm__ "
-                              (if volatile? "volatile " "")
-                              "(" asm-literal
-                              " : " (c-inline-asm-join c-outputs ", ")
-                              " : " (c-inline-asm-join c-inputs ", ")
-                              " : " (c-inline-asm-join raw-clobs ", ")
-                              ");"))
-              ((not (null? c-inputs))
-               (string-append "        __asm__ "
-                              (if volatile? "volatile " "")
-                              "(" asm-literal
-                              " : " (c-inline-asm-join c-outputs ", ")
-                              " : " (c-inline-asm-join c-inputs ", ")
-                              ");"))
-              ((not (null? c-outputs))
-               (string-append "        __asm__ "
-                              (if volatile? "volatile " "")
-                              "(" asm-literal
-                              " : " (c-inline-asm-join c-outputs ", ")
-                              ");"))
-              (else
-               (string-append "        __asm__ "
-                              (if volatile? "volatile " "")
-                              "(" asm-literal ");")))))
-    ;; Write back register outputs to LIR destinations
-    (for-each
-     (lambda (op)
-       (if (eq? (list-ref op 4) 'reg)
-           (let* ((dst (list-ref op 2))
-                  (r-str (inline-asm-reg->sized-str (list-ref op 5) #f)))
-             (emit-pieces5 "        " (c-operand->str dst) " = (int64_t)__asm_reg_" r-str ";"))))
-     out-plans)
-    (emit "    }")))
-
 ;;; Emits a single LIR instruction to ANSI C statement
 (define (emit-c-instruction inst)
   (let ((op (car inst)))
@@ -739,17 +499,24 @@
                (emit "    reg_tmp0 = 0;")
                (emit-pieces3 "    " (c-backend-fn-label lbl) "(); return;")))))
 
-      ((%indirect-br)
-       ;; ISO C99 -pedantic compliant dispatch over positive label IDs (Issue #1260)
-       (let ((val (cadr inst))
-             (lbls (if (and (pair? (cddr inst)) (list? (caddr inst))) (caddr inst) '())))
-         (emit-pieces3 "    switch ((uint64_t)(" (c-operand->str val) ")) {")
-         (for-each
-          (lambda (clbl)
-            (emit-pieces5 "    case " (number->string (c-blockaddr-id clbl)) "ULL: goto " (c-sanitize-label clbl) ";"))
-          lbls)
-         (emit "    default: abort();")
-         (emit "    }")))
+      ((%indirect-br
+        %osal-io-open %osal-io-read %osal-io-write %osal-io-close
+        %osal-clock-mono-ns
+        %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
+        %osal-poll-create %osal-poll-ctl %osal-poll-wait
+        %osal-mmap %osal-munmap
+        %c-atomic-load %c-atomic-store %c-atomic-xchg %c-atomic-cmpxchg %c-atomic-fetch-op
+        %c-bitop %inline-asm
+        %f80-from-f64 %f80-to-f64 %f80-from-f32 %f80-to-f32
+        %f80-from-i64 %f80-from-u64 %f80-to-i64 %f80-to-u64
+        %f80-add %f80-sub %f80-mul %f80-div %f80-neg %f80-cmp
+        %f80-ret-load %f80-ret-store
+        %vload-128 %vstore-128 %vmov-128
+        %vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2
+        %vadd-i32x4 %vsub-i32x4 %vadd-i64x2 %vsub-i64x2
+        %vxor-128 %vand-128 %vor-128
+        %vpack-f64x2 %vextract-f64x2 %vsplat-i32x4 %vsplat-i64x2)
+       (c-emit-native-ext-inst inst))
 
       ((%switch)
        ;; (%switch val def-lbl [def-args] cases)
@@ -835,90 +602,12 @@
                  (emit-pieces-list (list "    reg_ret = syscall(*(int64_t*)(reg_sp + (" (number->string si) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 8)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 16)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 24)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 32)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 40)) ")), " "*(int64_t*)(reg_sp + (" (number->string (- si 48)) ")));")))
                (emit "    reg_ret = syscall(reg_ret, reg_arg0, reg_arg1, reg_arg2, reg_tmp0, reg_arg4, reg_arg5);"))))
 
-      ((%osal-io-open %osal-io-read %osal-io-write %osal-io-close
-        %osal-clock-mono-ns
-        %osal-net-socket %osal-net-bind-listen %osal-net-accept %osal-net-connect
-        %osal-poll-create %osal-poll-ctl %osal-poll-wait
-        %osal-mmap %osal-munmap)
-       (let* ((op (car inst))
-              (has-si? (pair? (cdr inst)))
-              (si (if has-si? (cadr inst) 0))
-              (nargs (lir-osal-op-arity op))
-              (cfn (case op
-                     ((%osal-io-open)        "proteus_osal_io_open")
-                     ((%osal-io-read)        "proteus_osal_io_read")
-                     ((%osal-io-write)       "proteus_osal_io_write")
-                     ((%osal-io-close)       "proteus_osal_io_close")
-                     ((%osal-clock-mono-ns)  "proteus_osal_clock_mono_ns")
-                     ((%osal-net-socket)     "proteus_osal_net_socket")
-                     ((%osal-net-bind-listen) "proteus_osal_net_bind_listen")
-                     ((%osal-net-accept)     "proteus_osal_net_accept")
-                     ((%osal-net-connect)    "proteus_osal_net_connect")
-                     ((%osal-poll-create)    "proteus_osal_poll_create")
-                     ((%osal-poll-ctl)       "proteus_osal_poll_ctl")
-                     ((%osal-poll-wait)      "proteus_osal_poll_wait")
-                     ((%osal-mmap)           "proteus_osal_mmap")
-                     (else                   "proteus_osal_munmap")))
-              (reg-args '("reg_arg0" "reg_arg1" "reg_arg2" "reg_tmp0"))
-              (arg-str
-               (let lp ((k 0) (rs reg-args) (acc ""))
-                 (if (>= k nargs)
-                     acc
-                     (let ((part (if has-si?
-                                     (string-append "*(int64_t *)(reg_sp + (" (number->string (- si (* k 8))) "))")
-                                     (string-append "(int64_t)" (car rs)))))
-                       (lp (+ k 1) (cdr rs)
-                           (if (= k 0) part (string-append acc ", " part))))))))
-         (emit-pieces-list (list "    reg_ret = (uint64_t)" cfn "(" arg-str ");"))))
-
       ((%atomic-cas!)
        (let ((dst (cadr inst))
              (box (caddr inst))
              (new (cadddr inst)))
          (emit-pieces-list (list "    " (c-reg->str dst) " = __sync_bool_compare_and_swap((uint64_t *)((char *)(uintptr_t)" (c-reg->str box) " + 11), " (c-reg->str dst) ", " (c-reg->str new) ") ? 0x6F : 0x2F;"))
          (emit-pieces5 "    proteus_gc_write_barrier((uint64_t)((char *)(uintptr_t)" (c-reg->str box) " + 11), " (c-reg->str new) ");")))
-
-      ((%c-atomic-load)
-       (let* ((mty (cadr inst))
-              (dst (caddr inst))
-              (ptr (cadddr inst))
-              (cty (case mty ((u8) "uint8_t") ((u16) "uint16_t") ((u32) "uint32_t") (else "uint64_t"))))
-         (emit-pieces-list (list "    " (c-reg->str dst) " = (uint64_t)__atomic_load_n((" cty " *)(uintptr_t)" (c-reg->str ptr) ", __ATOMIC_SEQ_CST);"))))
-
-      ((%c-atomic-store)
-       (let* ((mty (cadr inst))
-              (ptr (caddr inst))
-              (val (cadddr inst))
-              (ord (list-ref inst 4))
-              (cty (case mty ((u8) "uint8_t") ((u16) "uint16_t") ((u32) "uint32_t") (else "uint64_t"))))
-         (emit-pieces-list (list "    __atomic_store_n((" cty " *)(uintptr_t)" (c-reg->str ptr) ", (" cty ")" (c-reg->str val) ", " (number->string ord) ");"))))
-
-      ((%c-atomic-xchg)
-       (let* ((mty (cadr inst))
-              (dst (caddr inst))
-              (ptr (cadddr inst))
-              (val (list-ref inst 4))
-              (cty (case mty ((u8) "uint8_t") ((u16) "uint16_t") ((u32) "uint32_t") (else "uint64_t"))))
-         (emit-pieces-list (list "    " (c-reg->str dst) " = (uint64_t)__atomic_exchange_n((" cty " *)(uintptr_t)" (c-reg->str ptr) ", (" cty ")" (c-reg->str val) ", __ATOMIC_SEQ_CST);"))))
-
-      ((%c-atomic-cmpxchg)
-       (let* ((mty (cadr inst))
-              (dst (caddr inst))
-              (ptr (cadddr inst))
-              (exp (list-ref inst 4))
-              (des (list-ref inst 5))
-              (cty (case mty ((u8) "uint8_t") ((u16) "uint16_t") ((u32) "uint32_t") (else "uint64_t"))))
-         (emit-pieces-list (list "    " (c-reg->str dst) " = (uint64_t)__atomic_compare_exchange_n((" cty " *)(uintptr_t)" (c-reg->str ptr) ", (" cty " *)(uintptr_t)" (c-reg->str exp) ", (" cty ")" (c-reg->str des) ", 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);"))))
-
-      ((%c-atomic-fetch-op)
-       (let* ((aop (cadr inst))
-              (mty (caddr inst))
-              (dst (cadddr inst))
-              (ptr (list-ref inst 4))
-              (val (list-ref inst 5))
-              (fn (string-append "__atomic_fetch_" (symbol->string aop)))
-              (cty (case mty ((u8) "uint8_t") ((u16) "uint16_t") ((u32) "uint32_t") (else "uint64_t"))))
-         (emit-pieces-list (list "    " (c-reg->str dst) " = (uint64_t)" fn "((" cty " *)(uintptr_t)" (c-reg->str ptr) ", (" cty ")" (c-reg->str val) ", __ATOMIC_SEQ_CST);"))))
 
       ((%c-alloca)
        (let ((dst (cadr inst))
@@ -934,26 +623,6 @@
        (emit "#else")
        (emit "    abort();")
        (emit "#endif"))
-
-      ((%c-bitop)
-       (let* ((opk (cadr inst))
-              (dst (caddr inst))
-              (src (cadddr inst))
-              (fn (case opk
-                    ((clz32) "proteus_clz32")
-                    ((clz64) "proteus_clz64")
-                    ((ctz32) "proteus_ctz32")
-                    ((ctz64) "proteus_ctz64")
-                    ((popcnt32) "proteus_popcnt32")
-                    ((popcnt64) "proteus_popcnt64")
-                    ((bswap16) "proteus_bswap16")
-                    ((bswap32) "proteus_bswap32")
-                    ((bswap64) "proteus_bswap64")
-                    (else "proteus_clz64"))))
-         (emit-pieces-list (list "    " (c-operand->str dst) " = " fn "((uint64_t)" (c-operand->str src) ");"))))
-
-      ((%inline-asm)
-       (emit-c-inline-asm inst))
 
       ((%store-byte)
        (let ((base (cadr inst))
@@ -1142,118 +811,6 @@
       ((%bitcast-i64-to-f64)
        (let ((dst (cadr inst)) (src (caddr inst)))
          (emit-pieces5 "    memcpy(&" (c-operand->str dst) ", &" (c-operand->str src) ", 8);")))
-
-      ;; --- 80-bit x87 Extended Precision long double (Issue #1386) ---
-      ((%f80-from-f64)
-       (emit-pieces5 "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", (long double)(double)" (c-operand->str (caddr inst)) ");"))
-
-      ((%f80-to-f64)
-       (emit-pieces5 "    " (c-operand->str (cadr inst)) " = (double)proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) ");"))
-
-      ((%f80-from-f32)
-       (emit-pieces5 "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", (long double)(float)(double)" (c-operand->str (caddr inst)) ");"))
-
-      ((%f80-to-f32)
-       (emit-pieces5 "    " (c-operand->str (cadr inst)) " = (double)(float)proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) ");"))
-
-      ((%f80-from-i64)
-       (emit-pieces5 "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", (long double)(int64_t)" (c-operand->str (caddr inst)) ");"))
-
-      ((%f80-from-u64)
-       (emit-pieces5 "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", (long double)(uint64_t)" (c-operand->str (caddr inst)) ");"))
-
-      ((%f80-to-i64)
-       (emit-pieces5 "    { long double _fv = proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) "); " (c-operand->str (cadr inst)) " = (_fv != _fv || _fv < -9223372036854775808.0L || _fv >= 9223372036854775808.0L) ? 0x8000000000000000ULL : (uint64_t)((int64_t)_fv); }"))
-
-      ((%f80-to-u64)
-       (emit-pieces5 "    { long double _fv = proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) "); " (c-operand->str (cadr inst)) " = (_fv != _fv || _fv <= -1.0L || _fv >= 18446744073709551616.0L) ? 0x8000000000000000ULL : ((_fv < 0.0L) ? 0ULL : (uint64_t)_fv); }"))
-
-      ((%f80-add %f80-sub %f80-mul %f80-div)
-       (let ((cop (case op ((%f80-add) "+") ((%f80-sub) "-") ((%f80-mul) "*") (else "/"))))
-         (emit-pieces-list (list "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) ") " cop " proteus_f80_load((uint64_t)" (c-operand->str (cadddr inst)) "));"))))
-
-      ((%f80-neg)
-       (emit-pieces5 "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", -proteus_f80_load((uint64_t)" (c-operand->str (caddr inst)) "));"))
-
-      ((%f80-cmp)
-       (let ((cop (case (cadr inst)
-                    ((oeq) "==") ((une) "!=") ((olt) "<") ((ole) "<=") ((ogt) ">") (else ">="))))
-         (emit-pieces-list (list "    " (c-operand->str (caddr inst)) " = (proteus_f80_load((uint64_t)" (c-operand->str (cadddr inst)) ") " cop " proteus_f80_load((uint64_t)" (c-operand->str (list-ref inst 4)) ")) ? 1ULL : 0ULL;"))))
-
-      ((%f80-ret-load)
-       (emit-pieces3 "    reg_f80_st[(reg_f80_sp++) & 3] = proteus_f80_load((uint64_t)" (c-operand->str (cadr inst)) ");"))
-
-      ((%f80-ret-store)
-       (emit-pieces3 "    proteus_f80_store((uint64_t)" (c-operand->str (cadr inst)) ", reg_f80_st[(--reg_f80_sp) & 3]);"))
-
-      ;; --- 128-bit Packed Vector SIMD (UB-Safe ANSI C99 Scalar Lowering, Issue #1300) ---
-      ((%vload-128)
-       (let ((dst (cadr inst))
-             (base-str (c-base-ptr-str (caddr inst)))
-             (off-str (c-offset->str (cadddr inst)))
-             (di (number->string (c-freg-idx (cadr inst)))))
-         (emit-pieces-list (list "    { const char *_vp = " base-str " + (" off-str "); uint64_t _lo = 0, _hi = 0; memcpy(&_lo, _vp, 8); memcpy(&_hi, _vp + 8, 8); memcpy(&" (c-operand->str dst) ", &_lo, 8); reg_vhi[" di "] = _hi; }"))))
-
-      ((%vstore-128)
-       (let ((base-str (c-base-ptr-str (cadr inst)))
-             (off-str (c-offset->str (caddr inst)))
-             (src (cadddr inst))
-             (si (number->string (c-freg-idx (cadddr inst)))))
-         (emit-pieces-list (list "    { char *_vp = " base-str " + (" off-str "); uint64_t _lo = 0; memcpy(&_lo, &" (c-operand->str src) ", 8); memcpy(_vp, &_lo, 8); memcpy(_vp + 8, &reg_vhi[" si "], 8); }"))))
-
-      ((%vmov-128)
-       (let ((dst (cadr inst)) (src (caddr inst))
-             (di (number->string (c-freg-idx (cadr inst))))
-             (si (number->string (c-freg-idx (caddr inst)))))
-         (emit-pieces-list (list "    { memcpy(&" (c-operand->str dst) ", &" (c-operand->str src) ", 8); reg_vhi[" di "] = reg_vhi[" si "]; }"))))
-
-      ((%vadd-f64x2 %vsub-f64x2 %vmul-f64x2 %vdiv-f64x2)
-       (let ((dst (cadr inst)) (src (caddr inst))
-             (di (number->string (c-freg-idx (cadr inst))))
-             (si (number->string (c-freg-idx (caddr inst))))
-             (cop (case op ((%vadd-f64x2) "+=") ((%vsub-f64x2) "-=") ((%vmul-f64x2) "*=") (else "/="))))
-         (emit-pieces-list (list "    { double _dh = 0.0, _sh = 0.0; memcpy(&_dh, &reg_vhi[" di "], 8); memcpy(&_sh, &reg_vhi[" si "], 8); " (c-operand->str dst) " " cop " " (c-operand->str src) "; _dh " cop " _sh; memcpy(&reg_vhi[" di "], &_dh, 8); }"))))
-
-      ((%vadd-i32x4 %vsub-i32x4)
-       (let ((dst (cadr inst)) (src (caddr inst))
-             (di (number->string (c-freg-idx (cadr inst))))
-             (si (number->string (c-freg-idx (caddr inst))))
-             (cop (if (eq? op '%vsub-i32x4) "-=" "+=")))
-         (emit-pieces-list (list "    { uint32_t _d[4], _s[4]; memcpy(&_d[0], &" (c-operand->str dst) ", 8); memcpy(&_d[2], &reg_vhi[" di "], 8); memcpy(&_s[0], &" (c-operand->str src) ", 8); memcpy(&_s[2], &reg_vhi[" si "], 8); _d[0] " cop " _s[0]; _d[1] " cop " _s[1]; _d[2] " cop " _s[2]; _d[3] " cop " _s[3]; memcpy(&" (c-operand->str dst) ", &_d[0], 8); memcpy(&reg_vhi[" di "], &_d[2], 8); }"))))
-
-      ((%vadd-i64x2 %vsub-i64x2 %vxor-128 %vand-128 %vor-128)
-       (let ((dst (cadr inst)) (src (caddr inst))
-             (di (number->string (c-freg-idx (cadr inst))))
-             (si (number->string (c-freg-idx (caddr inst))))
-             (cop (case op
-                    ((%vadd-i64x2) "+=")
-                    ((%vsub-i64x2) "-=")
-                    ((%vxor-128) "^=")
-                    ((%vand-128) "&=")
-                    (else "|="))))
-         (emit-pieces-list (list "    { uint64_t _dl = 0, _sl = 0; memcpy(&_dl, &" (c-operand->str dst) ", 8); memcpy(&_sl, &" (c-operand->str src) ", 8); _dl " cop " _sl; reg_vhi[" di "] " cop " reg_vhi[" si "]; memcpy(&" (c-operand->str dst) ", &_dl, 8); }"))))
-
-      ((%vpack-f64x2)
-       (let ((dst (cadr inst)) (lo (caddr inst)) (hi (cadddr inst))
-             (di (number->string (c-freg-idx (cadr inst)))))
-         (emit-pieces-list (list "    { uint64_t _lo = 0, _hi = 0; memcpy(&_lo, &" (c-operand->str lo) ", 8); memcpy(&_hi, &" (c-operand->str hi) ", 8); memcpy(&" (c-operand->str dst) ", &_lo, 8); reg_vhi[" di "] = _hi; }"))))
-
-      ((%vextract-f64x2)
-       (let ((dst (cadr inst)) (src (caddr inst)) (lane (cadddr inst))
-             (si (number->string (c-freg-idx (caddr inst)))))
-         (if (= lane 0)
-             (emit-pieces5 "    memcpy(&" (c-operand->str dst) ", &" (c-operand->str src) ", 8);")
-             (emit-pieces5 "    memcpy(&" (c-operand->str dst) ", &reg_vhi[" si "], 8);"))))
-
-      ((%vsplat-i32x4)
-       (let ((dst (cadr inst)) (src (caddr inst))
-             (di (number->string (c-freg-idx (cadr inst)))))
-         (emit-pieces-list (list "    { uint32_t _v = (uint32_t)(" (c-operand->str src) "); uint32_t _a[4] = { _v, _v, _v, _v }; memcpy(&" (c-operand->str dst) ", &_a[0], 8); memcpy(&reg_vhi[" di "], &_a[2], 8); }"))))
-
-      ((%vsplat-i64x2)
-       (let ((dst (cadr inst)) (src (caddr inst))
-             (di (number->string (c-freg-idx (cadr inst)))))
-         (emit-pieces-list (list "    { uint64_t _v = (uint64_t)(" (c-operand->str src) "); memcpy(&" (c-operand->str dst) ", &_v, 8); reg_vhi[" di "] = _v; }"))))
 
       ((%trunc)
        (let ((mty (cadr inst)) (dst (caddr inst)) (src (cadddr inst)))

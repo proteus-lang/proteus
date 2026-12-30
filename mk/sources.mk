@@ -234,6 +234,7 @@ BACKEND_COMMON_SRCS = src/backends/common/backend_driver.scm \
 BACKEND_X86_CODEGEN_PASSES = src/backends/common/backend_lang.scm \
                              $(BACKEND_COMMON_SRCS) \
                              src/backends/x86_64/140a_x86_isel.scm \
+                             src/backends/x86_64/140f_x86_native_ext.scm \
                              src/backends/x86_64/140c_x86_layout.scm \
                              src/backends/x86_64/140d_x86_emit.scm \
                              src/backends/x86_64/140e_x86_runtime_stubs.scm \
@@ -269,6 +270,7 @@ BACKEND_WASM_PASSES = src/backends/common/export_abi.scm \
                       src/backends/wasm/170d_wasm_pipeline.scm
 
 BACKEND_AARCH64_PASSES = src/backends/aarch64/150a_aarch64_isel.scm \
+                         src/backends/aarch64/150d_aarch64_native_ext.scm \
                          src/backends/aarch64/150b_aarch64_emit.scm \
                          src/backends/aarch64/150c_aarch64_runtime_stubs.scm \
                          src/backends/aarch64/153_backend_aarch64_peephole.scm \
@@ -276,6 +278,7 @@ BACKEND_AARCH64_PASSES = src/backends/aarch64/150a_aarch64_isel.scm \
 
 BACKEND_C_PASSES = src/backends/c/160a_c_runtime_header.scm \
                    src/backends/c/160b_c_isel.scm \
+                   src/backends/c/160d_c_native_ext.scm \
                    src/backends/c/160c_c_export.scm \
                    src/backends/c/160_backend_c.scm
 
@@ -286,7 +289,8 @@ BACKEND_SCHEME_PASSES = src/backends/scheme/180a_scheme_runtime.scm \
 
 # External R7RS-small .sld emitter kept out of BACKEND_SCHEME_PASSES so
 # proteus-codegen-preview.wasm stays unaffected (+0 B) (Issue #1289).
-BACKEND_SCHEME_LIB_PASSES = src/backends/scheme/180d_scheme_lib.scm
+BACKEND_SCHEME_LIB_PASSES = src/backends/scheme/180d_scheme_lib.scm \
+                            src/backends/scheme/180e_scheme_lib_c_facade.scm
 
 BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
                              src/backends/aarch64/154a_aarch64_assembler.scm \
@@ -337,11 +341,11 @@ WASM_CODEGEN_PREVIEW_SRCS = $(PROTEUS_KERNEL_LIBS) \
                             $(WASM_COMPILER_LIR_SRCS) \
                             src/lir/135_lir_dce.scm \
                             src/backends/common/export_abi.scm \
-                            $(BACKEND_X86_CODEGEN_PASSES) \
-                            $(filter-out src/backends/aarch64/153_backend_aarch64_peephole.scm,$(BACKEND_AARCH64_PASSES)) \
-                            $(filter-out src/backends/c/160c_c_export.scm,$(BACKEND_C_PASSES)) \
+                            $(filter-out src/backends/x86_64/140f_x86_native_ext.scm,$(BACKEND_X86_CODEGEN_PASSES)) \
+                            $(filter-out src/backends/aarch64/150d_aarch64_native_ext.scm src/backends/aarch64/153_backend_aarch64_peephole.scm,$(BACKEND_AARCH64_PASSES)) \
+                            $(filter-out src/backends/c/160c_c_export.scm src/backends/c/160d_c_native_ext.scm,$(BACKEND_C_PASSES)) \
                             $(BACKEND_SCHEME_PASSES) \
-                            $(BACKEND_SCHEME_LIB_PASSES) \
+                            $(filter-out src/backends/scheme/180e_scheme_lib_c_facade.scm,$(BACKEND_SCHEME_LIB_PASSES)) \
                             src/driver/wasm_codegen_preview_main.scm
 
 # Declarative Wasm32 C99 Compiler & Checked LIR VM derivation (Issue #1237)

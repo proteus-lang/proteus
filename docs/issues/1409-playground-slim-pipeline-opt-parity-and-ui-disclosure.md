@@ -43,7 +43,7 @@ ID: 1409
 
 ## 2. トレーサビリティ / Traceability
 - 推奨実装順: **`#1408` → `#1406` → `#1407` → `#1409`**
-  - ※ `050_cp0.scm` 組込みは [Issue #1408](./1408-playground-preview-wasm-budget-headroom-and-asset-resync.md) による `7.50 MiB` 予算余裕回復（`>= 512 KiB`）を前提とする。
+  - ※ `050_cp0.scm` 組込みは [Issue #1408](./closed/1000-1499/1408-playground-preview-wasm-budget-headroom-and-asset-resync.md) による `7.50 MiB` 予算余裕回復（`>= 512 KiB`）を前提とする。
 - 関連資料:
   - [DSN-33-15 デッドコード除去（DCE）・出力ツリーシェイキング ＆ ランタイム特化設計書](../designs/DSN-33-15-proteus_dead_code_elimination_and_output_treeshaking_architecture.md)
   - [DSN-33-12 階層型最適化パイプライン設計書](../designs/DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
@@ -51,7 +51,7 @@ ID: 1409
   - [Issue #1405 (`proteus-codegen-preview.wasm` サイズダイエット)](./closed/1000-1499/1405-wasm-codegen-preview-size-diet-post-dce-phase3.md)
 - 連携 Issue:
   - [Issue #1406 (Playground ライブ Wasm コンパイル `--dce-output` 対応)](./closed/1000-1499/1406-playground-wasm-compiler-dce-and-precompiled-assets.md)
-  - [Issue #1408 (`proteus-codegen-preview.wasm` 予算余裕確保 ＆ アセット再同期)](./1408-playground-preview-wasm-budget-headroom-and-asset-resync.md)
+  - [Issue #1408 (`proteus-codegen-preview.wasm` 予算余裕確保 ＆ アセット再同期)](./closed/1000-1499/1408-playground-preview-wasm-budget-headroom-and-asset-resync.md)
 - 対象スクリプト・テスト:
   - [verify_wasm_stubs_parity.py](../../scripts/verify_wasm_stubs_parity.py)（`verify_slim_pipeline_passes` が `cp0-optimize` を自動検証）
   - [test_wasm_pipeline_parity_e2e.sh](../../tests/backend/test_wasm_pipeline_parity_e2e.sh)
