@@ -82,7 +82,8 @@ console.log(`  [INFO] slim (+ 1 1)/scheme: ${off.length} B -> ${on.length} B`);
   for sym in "scm-u8" "integer->char" "#f" "#t" "()" "(define (scm-decode-val "; do
     check_absent "slim (+ 1 1)/scheme drops ${sym}" "$TMP_DIR/slim_add_on.scm" "$sym"
   done
-  check_contains "slim (+ 1 1)/scheme uses 2-slot flags" "$TMP_DIR/slim_add_on.scm" "(make-vector 2 0)"
+  check_absent "slim (+ 1 1)/scheme drops flags (make-vector 2 0)" "$TMP_DIR/slim_add_on.scm" "(make-vector 2 0)"
+  check_absent "slim (+ 1 1)/scheme drops scm-set-cmp!" "$TMP_DIR/slim_add_on.scm" "scm-set-cmp!"
   check_eq "slim (+ 1 1)/scheme proteus-vm=2" "$(PROTEUS_PRINT_RESULT=1 "$PVM" "$TMP_DIR/slim_add_on.scm" 2>/dev/null || true)" "2"
 fi
 

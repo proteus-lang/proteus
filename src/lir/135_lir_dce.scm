@@ -11,8 +11,13 @@
 ;;;   - Phase A1b: Generic LIR CFG simplification (B1 jump threading, B2 fallthrough
 ;;;               jump elimination, B3 single-pred block merging, B4 unused label
 ;;;               removal; Issue #1350).
+;;;   - Phase A1c: Intra-function dead local stack store elimination (Fail-Closed
+;;;               escape analysis) and backward liveness dead pure instruction
+;;;               elimination + overflow-to-plain demotion (Issue #1354).
 ;;;   - Phase A2: O(V+E) worklist BFS reachability over functions, static data
 ;;;               (including (reloc lbl offset) edges), strings, and stackmaps.
+;;;   - Bounded Fixpoint: Iterates A0 -> A1 -> A1b -> A1c -> A2 up to
+;;;               *lir-dce-max-fixpoint-iters* (8) rounds until convergence.
 ;;;   - Fail-Closed: Returns prog unchanged if top-asm or %inline-asm is present.
 ;;;   - Exports / separate compilation: preserve-all-fns? keeps all definitions.
 ;;;
@@ -978,7 +983,7 @@
                           ((eq? op '%direct-call)
                            (let ((tgt (if (pair? (cdr it)) (cadr it) #f)))
                              (if (and (symbol? tgt)
-                                      (string-starts-with? (symbol->string tgt) "__proteus_slow_"))
+                                      (%lir-dce-str-prefix? (symbol->string tgt) "__proteus_slow_"))
                                  (scan (cdr xs))
                                  #f)))
                           ((memq op '(%c-call %call-foreign %call-indirect
@@ -1893,6 +1898,942 @@
                  (cdr fn)))))
 
 ;; -----------------------------------------------------------------------
+;; 2c. Phase A1c: Dead Local Store Elim, Backward Liveness & Dead Pure
+;;     Instruction Elim + Overflow-to-Plain Demotion (Issue #1354)
+;; -----------------------------------------------------------------------
+
+(define *lir-dce-max-fixpoint-iters* 8)
+(define *lir-dce-max-liveness-iters* 16)
+
+(define *lir-dce-all-gprs*
+  '(%ret %tmp2 %arg3 %arg2 %arg1 %arg0 %fp %sp
+    %arg4 %arg5 %tmp0 %tmp1 %hp %hlim %env %tmp3))
+
+(define *lir-dce-all-phys-regs*
+  '(%ret %tmp2 %arg3 %arg2 %arg1 %arg0 %fp %sp
+    %arg4 %arg5 %tmp0 %tmp1 %hp %hlim %env %tmp3
+    %f0 %f1 %f2 %f3 %f4 %f5 %f6 %f7
+    %f8 %f9 %f10 %f11 %f12 %f13 %f14 %f15
+    %flags))
+
+(define *lir-dce-return-live-out-scm*
+  '(%ret %f0 %tmp2 %fp %hp %env %hlim %tmp3 %sp))
+
+(define *lir-dce-return-live-out-c*
+  '(%ret %arg2 %f0 %f1 %tmp2 %fp %hp %env %hlim %tmp3 %sp))
+
+(define *lir-dce-call-live-in*
+  '(%arg0 %arg1 %arg2 %arg3 %arg4 %arg5 %ret %env %tmp0 %tmp1 %hp %hlim %sp %fp
+    %f0 %f1 %f2 %f3 %f4 %f5 %f6 %f7))
+
+(define *lir-dce-tail-live-out*
+  '(%arg0 %arg1 %arg2 %arg3 %arg4 %arg5 %ret %env %tmp0 %tmp1 %hp %hlim %sp %fp
+    %tmp2 %tmp3 %f0 %f1 %f2 %f3 %f4 %f5 %f6 %f7))
+
+(define (%lir-dce-str-prefix? s pre)
+  (let ((slen (string-length s))
+        (plen (string-length pre)))
+    (if (< slen plen)
+        #f
+        (let loop ((i 0))
+          (cond
+            ((>= i plen) #t)
+            ((char=? (string-ref s i) (string-ref pre i)) (loop (+ i 1)))
+            (else #f))))))
+
+;; Small deduped symbol-set helpers (pure functional, LVN-safe)
+(define (%lir-dce-ss-has? ss sym)
+  (if (memq sym ss) #t #f))
+
+(define (%lir-dce-ss-add ss sym)
+  (if (memq sym ss) ss (cons sym ss)))
+
+(define (%lir-dce-ss-rem ss sym)
+  (if (not (memq sym ss))
+      ss
+      (let loop ((xs ss) (acc '()))
+        (cond
+          ((null? xs) (reverse acc))
+          ((eq? (car xs) sym) (append (reverse acc) (cdr xs)))
+          (else (loop (cdr xs) (cons (car xs) acc)))))))
+
+(define (%lir-dce-ss-union a b)
+  (cond
+    ((null? a) b)
+    ((null? b) a)
+    ((eq? a b) a)
+    (else
+     (let loop ((xs a) (acc b))
+       (if (null? xs)
+           acc
+           (loop (cdr xs)
+                 (if (memq (car xs) acc) acc (cons (car xs) acc))))))))
+
+(define (%lir-dce-ss-diff a b)
+  (cond
+    ((null? a) '())
+    ((null? b) a)
+    (else
+     (let loop ((xs a) (acc '()) (dropped? #f))
+       (cond
+         ((null? xs) (if dropped? (reverse acc) a))
+         ((memq (car xs) b) (loop (cdr xs) acc #t))
+         (else (loop (cdr xs) (cons (car xs) acc) dropped?)))))))
+
+(define (%lir-dce-ss-subset? a b)
+  (cond
+    ((null? a) #t)
+    ((eq? a b) #t)
+    (else
+     (let loop ((xs a))
+       (cond
+         ((null? xs) #t)
+         ((memq (car xs) b) (loop (cdr xs)))
+         (else #f))))))
+
+(define (%lir-dce-ss-equal? a b)
+  (cond
+    ((eq? a b) #t)
+    ((not (= (length a) (length b))) #f)
+    (else (%lir-dce-ss-subset? a b))))
+
+(define (%lir-dce-ss-from-list xs)
+  (let loop ((cur xs) (acc '()))
+    (if (null? cur)
+        acc
+        (loop (cdr cur) (%lir-dce-ss-add acc (car cur))))))
+
+(define (%lir-dce-fpr-sym-info sym)
+  (case sym
+    ((%f0 %xmm0 xmm0) (cons '%f0 #t))
+    ((%f1 %xmm1 xmm1) (cons '%f1 #t))
+    ((%f2 %xmm2 xmm2) (cons '%f2 #t))
+    ((%f3 %xmm3 xmm3) (cons '%f3 #t))
+    ((%f4 %xmm4 xmm4) (cons '%f4 #t))
+    ((%f5 %xmm5 xmm5) (cons '%f5 #t))
+    ((%f6 %xmm6 xmm6) (cons '%f6 #t))
+    ((%f7 %xmm7 xmm7) (cons '%f7 #t))
+    ((%f8 %xmm8 xmm8) (cons '%f8 #t))
+    ((%f9 %xmm9 xmm9) (cons '%f9 #t))
+    ((%f10 %xmm10 xmm10) (cons '%f10 #t))
+    ((%f11 %xmm11 xmm11) (cons '%f11 #t))
+    ((%f12 %xmm12 xmm12) (cons '%f12 #t))
+    ((%f13 %xmm13 xmm13) (cons '%f13 #t))
+    ((%f14 %xmm14 xmm14) (cons '%f14 #t))
+    ((%f15 %xmm15 xmm15) (cons '%f15 #t))
+    (else #f)))
+
+(define (%lir-dce-reg-sym-info sym)
+  (case sym
+    ((%ret %rax rax) (cons '%ret #t))
+    ((%tmp2 %rbx rbx) (cons '%tmp2 #t))
+    ((%arg3 %rcx rcx) (cons '%arg3 #t))
+    ((%arg2 %rdx rdx) (cons '%arg2 #t))
+    ((%arg1 %rsi rsi) (cons '%arg1 #t))
+    ((%arg0 %rdi rdi) (cons '%arg0 #t))
+    ((%fp %rbp rbp) (cons '%fp #t))
+    ((%sp %rsp rsp) (cons '%sp #t))
+    ((%arg4 %r8 r8) (cons '%arg4 #t))
+    ((%arg5 %r9 r9) (cons '%arg5 #t))
+    ((%tmp0 %r10 r10) (cons '%tmp0 #t))
+    ((%tmp1 %r11 r11) (cons '%tmp1 #t))
+    ((%hp %r12 r12) (cons '%hp #t))
+    ((%env %r13 r13) (cons '%env #t))
+    ((%hlim %r14 r14) (cons '%hlim #t))
+    ((%tmp3 %r15 r15) (cons '%tmp3 #t))
+    ((%eax eax %al al %ret8) (cons '%ret #f))
+    ((%ebx ebx %bl bl) (cons '%tmp2 #f))
+    ((%ecx ecx %cl cl) (cons '%arg3 #f))
+    ((%edx edx %dl dl) (cons '%arg2 #f))
+    ((%esi esi %sil sil) (cons '%arg1 #f))
+    ((%edi edi %dil dil) (cons '%arg0 #f))
+    ((%ebp ebp %bpl bpl) (cons '%fp #f))
+    ((%esp esp %spl spl) (cons '%sp #f))
+    ((%r8d r8d %r8b r8b) (cons '%arg4 #f))
+    ((%r9d r9d %r9b r9b) (cons '%arg5 #f))
+    ((%r10d r10d %r10b r10b) (cons '%tmp0 #f))
+    ((%r11d r11d %r11b r11b) (cons '%tmp1 #f))
+    ((%r12d r12d %r12b r12b) (cons '%hp #f))
+    ((%r13d r13d %r13b r13b) (cons '%env #f))
+    ((%r14d r14d %r14b r14b) (cons '%hlim #f))
+    ((%r15d r15d %r15b r15b) (cons '%tmp3 #f))
+    (else (%lir-dce-fpr-sym-info sym))))
+
+;; Strict register recognizer: returns (canon . full-width?) or #f.
+;; Never mistakes labels, types, condition codes, or globals for registers.
+(define (%lir-dce-live-reg-info opnd)
+  (cond
+    ((symbol? opnd) (%lir-dce-reg-sym-info opnd))
+    ((pair? opnd)
+     (let ((hd (car opnd)))
+       (cond
+         ((and (eq? hd '%reg) (pair? (cdr opnd)))
+          (if (pair? (cddr opnd))
+              (let* ((mty (cadr opnd))
+                     (rsym (caddr opnd))
+                     (info (if (symbol? rsym) (%lir-dce-reg-sym-info rsym) #f)))
+                (if info
+                    (if (memq mty '(i8 u8 i16 u16 i32 u32 f32))
+                        (cons (car info) #f)
+                        info)
+                    #f))
+              (if (symbol? (cadr opnd))
+                  (%lir-dce-reg-sym-info (cadr opnd))
+                  #f)))
+         ((and (eq? hd '%freg) (pair? (cdr opnd)) (symbol? (cadr opnd)))
+          (let ((fi (%lir-dce-fpr-sym-info (cadr opnd))))
+            (if fi fi (%lir-dce-reg-sym-info (cadr opnd)))))
+         (else #f))))
+    (else #f)))
+
+(define (%lir-dce-opnd-has-mem? x)
+  (and (pair? x)
+       (or (eq? (car x) '%mem)
+           (%lir-dce-opnd-has-mem? (car x))
+           (%lir-dce-opnd-has-mem? (cdr x)))))
+
+(define (%lir-dce-collect-opnd-regs x acc)
+  (cond
+    ((symbol? x)
+     (let ((ri (%lir-dce-reg-sym-info x)))
+       (if ri (%lir-dce-ss-add acc (car ri)) acc)))
+    ((pair? x)
+     (let ((hd (car x)))
+       (cond
+         ((or (eq? hd '%reg) (eq? hd '%freg))
+          (let ((ri (%lir-dce-live-reg-info x)))
+            (if ri (%lir-dce-ss-add acc (car ri)) acc)))
+         ((or (eq? hd '%stack) (eq? hd '%fi))
+          (%lir-dce-ss-add acc '%sp))
+         (else
+          (%lir-dce-collect-opnd-regs (cdr x)
+                                      (%lir-dce-collect-opnd-regs hd acc))))))
+    (else acc)))
+
+(define (%lir-dce-pure-reg-dst-info dst)
+  (let ((ri (%lir-dce-live-reg-info dst)))
+    (if (and ri (not (memq (car ri) '(%sp %fp))))
+        ri
+        #f)))
+
+(define (%lir-dce-fn-clauses fn)
+  (if (not (pair? fn))
+      '()
+      (if (eq? (car fn) '%lir-main) (cdr fn) (cddr fn))))
+
+(define (%lir-dce-fn-is-c? fn c-tu?)
+  (if c-tu?
+      #t
+      (let ((l (assq 'lang (%lir-dce-fn-clauses fn))))
+        (and l (pair? (cdr l)) (eq? (cadr l) 'c)))))
+
+;; -----------------------------------------------------------------------
+;; Dead Local Stack Store Elimination (Fail-Closed Escape Analysis)
+;; -----------------------------------------------------------------------
+
+(define (%lir-dce-mty-byte-width mty)
+  (case mty
+    ((i8 u8 bool char) 1)
+    ((i16 u16) 2)
+    ((i32 u32 f32) 4)
+    ((i64 u64 ptr f64 value scm) 8)
+    ((f80 i128 u128 v128) 16)
+    (else #f)))
+
+(define (%lir-dce-tree-mentions-sp? x)
+  (cond
+    ((symbol? x)
+     (if (memq x '(%sp %rsp rsp %esp esp %spl spl %stack %fi)) #t #f))
+    ((pair? x)
+     (or (%lir-dce-tree-mentions-sp? (car x))
+         (%lir-dce-tree-mentions-sp? (cdr x))))
+    (else #f)))
+
+(define (%lir-dce-sp-load-interval inst)
+  (if (not (pair? inst))
+      #f
+      (let ((op (car inst)))
+        (cond
+          ((and (memq op '(%load %load-byte-zx %vload-128)) (= (length inst) 4))
+           (let ((dst (cadr inst))
+                 (base (caddr inst))
+                 (off (cadddr inst))
+                 (w (cond ((eq? op '%load-byte-zx) 1)
+                          ((eq? op '%vload-128) 16)
+                          (else 8))))
+             (if (and (%lir-dce-sp-reg? base)
+                      (not (%lir-dce-tree-mentions-sp? dst))
+                      (integer? off) (< off 0) (<= (+ off w) 0))
+                 (cons off (+ off w))
+                 #f)))
+          ((and (eq? op '%load-typed) (= (length inst) 5))
+           (let ((w (%lir-dce-mty-byte-width (cadr inst)))
+                 (dst (caddr inst))
+                 (base (cadddr inst))
+                 (off (car (cddddr inst))))
+             (if (and w (%lir-dce-sp-reg? base)
+                      (not (%lir-dce-tree-mentions-sp? dst))
+                      (integer? off) (< off 0) (<= (+ off w) 0))
+                 (cons off (+ off w))
+                 #f)))
+          (else #f)))))
+
+(define (%lir-dce-sp-store-interval inst allow-non-deletable?)
+  (if (not (pair? inst))
+      #f
+      (let ((op (car inst)))
+        (cond
+          ((and (eq? op '%store) (= (length inst) 4))
+           (let ((base (cadr inst))
+                 (off (caddr inst))
+                 (val (cadddr inst)))
+             (if (and (%lir-dce-sp-reg? base)
+                      (not (%lir-dce-tree-mentions-sp? val))
+                      (integer? off) (< off 0) (<= (+ off 8) 0))
+                 (cons off (+ off 8))
+                 #f)))
+          ((and (eq? op '%store-typed) (= (length inst) 5))
+           (let ((w (%lir-dce-mty-byte-width (cadr inst)))
+                 (base (caddr inst))
+                 (off (cadddr inst))
+                 (val (car (cddddr inst))))
+             (if (and w (%lir-dce-sp-reg? base)
+                      (not (%lir-dce-tree-mentions-sp? val))
+                      (integer? off) (< off 0) (<= (+ off w) 0))
+                 (cons off (+ off w))
+                 #f)))
+          ((and allow-non-deletable?
+                (memq op '(%store-byte %vstore-128))
+                (= (length inst) 4))
+           (let ((base (cadr inst))
+                 (off (caddr inst))
+                 (val (cadddr inst))
+                 (w (if (eq? op '%store-byte) 1 16)))
+             (if (and (%lir-dce-sp-reg? base)
+                      (not (%lir-dce-tree-mentions-sp? val))
+                      (integer? off) (< off 0) (<= (+ off w) 0))
+                 (cons off (+ off w))
+                 #f)))
+          (else #f)))))
+
+(define (%lir-dce-frame-objects-escaped? fn)
+  (let ((fo (assq 'frame-objects (%lir-dce-fn-clauses fn))))
+    (if (not (and fo (pair? (cdr fo)) (list? (cadr fo))))
+        #f
+        (let loop ((xs (cadr fo)))
+          (cond
+            ((null? xs) #f)
+            ((and (pair? (car xs)) (>= (length (car xs)) 5) (list-ref (car xs) 4)) #t)
+            (else (loop (cdr xs))))))))
+
+(define (%lir-dce-insts-have-nonzero-smap? insts smap-nonzero-tbl)
+  (let loop ((xs insts))
+    (if (null? xs)
+        #f
+        (let ((inst (car xs)))
+          (if (not (pair? inst))
+              (loop (cdr xs))
+              (let ((op (car inst)))
+                (cond
+                  ((and (eq? op '%label) (pair? (cdr inst)) (symbol? (cadr inst))
+                        (%lir-dce-map-has? smap-nonzero-tbl (cadr inst)))
+                   #t)
+                  ((eq? op '%block)
+                   (if (or (and (pair? (cdr inst)) (symbol? (cadr inst))
+                                (%lir-dce-map-has? smap-nonzero-tbl (cadr inst)))
+                           (and (pair? (cddr inst))
+                                (%lir-dce-insts-have-nonzero-smap? (cdddr inst) smap-nonzero-tbl)))
+                       #t
+                       (loop (cdr xs))))
+                  ((and (eq? op '%direct-call) (>= (length inst) 4) (symbol? (cadddr inst))
+                        (%lir-dce-map-has? smap-nonzero-tbl (cadddr inst)))
+                   #t)
+                  ((and (eq? op '%call-closure) (>= (length inst) 3) (symbol? (caddr inst))
+                        (%lir-dce-map-has? smap-nonzero-tbl (caddr inst)))
+                   #t)
+                  (else (loop (cdr xs))))))))))
+
+(define (%lir-dce-dse-insts-escape? insts fn-param-count-map c-fn?)
+  (let loop ((xs insts))
+    (if (null? xs)
+        #f
+        (let ((inst (car xs)))
+          (if (not (pair? inst))
+              (loop (cdr xs))
+              (let ((op (car inst)))
+                (cond
+                  ((memq op '(%alloc-stack %managed-alloc-stack %c-alloca
+                              %push-handler %capture-cc %invoke-cc
+                              %store-values-buf %dispatch-consumer
+                              %syscall %inline-asm %push %pop %c-sp-adjust
+                              %c-call %call-foreign %call-indirect %call-closure))
+                   #t)
+                  ((eq? op '%direct-call)
+                   (if (or c-fn?
+                           (< (length inst) 3)
+                           (not (integer? (caddr inst)))
+                           (< (caddr inst) 0))
+                       #t
+                       (let* ((csym (%lir-dce-sym-from-str-or-sym (cadr inst)))
+                              (cstr (if csym (symbol->string csym) "")))
+                         (if (or (not csym)
+                                 (%lir-dce-str-prefix? cstr "__proteus_slow_")
+                                 (let ((pc (%lir-dce-map-get fn-param-count-map csym)))
+                                   (not (and (integer? pc) (<= pc 6)))))
+                             #t
+                             (loop (cdr xs))))))
+                  ((and (eq? op '%block) (pair? (cddr inst)))
+                   (if (or (%lir-dce-tree-mentions-sp? (caddr inst))
+                           (%lir-dce-dse-insts-escape? (cdddr inst) fn-param-count-map c-fn?))
+                       #t
+                       (loop (cdr xs))))
+                  ((or (%lir-dce-sp-load-interval inst)
+                       (%lir-dce-sp-store-interval inst #t))
+                   (loop (cdr xs)))
+                  ((%lir-dce-tree-mentions-sp? (cdr inst))
+                   #t)
+                  (else (loop (cdr xs))))))))))
+
+(define (%lir-dce-dse-frame-escapes? fn insts fn-param-count-map smap-nonzero-tbl c-fn?)
+  (or (%lir-dce-frame-objects-escaped? fn)
+      (%lir-dce-insts-have-nonzero-smap? insts smap-nonzero-tbl)
+      (%lir-dce-dse-insts-escape? insts fn-param-count-map c-fn?)))
+
+;; Half-open byte interval [lo, hi) list helpers for local frame slots
+(define (%lir-dce-iv-overlaps? ivs lo hi)
+  (let loop ((xs ivs))
+    (if (null? xs)
+        #f
+        (let ((a (caar xs)) (b (cdar xs)))
+          (if (and (< lo b) (< a hi))
+              #t
+              (loop (cdr xs)))))))
+
+(define (%lir-dce-iv-add ivs lo hi)
+  (let loop ((xs ivs) (acc '()) (nlo lo) (nhi hi))
+    (if (null? xs)
+        (cons (cons nlo nhi) acc)
+        (let ((a (caar xs)) (b (cdar xs)))
+          (if (and (<= nlo b) (<= a nhi))
+              (loop (cdr xs) acc
+                    (if (< a nlo) a nlo)
+                    (if (> b nhi) b nhi))
+              (loop (cdr xs) (cons (car xs) acc) nlo nhi))))))
+
+(define (%lir-dce-iv-remove ivs lo hi)
+  (let loop ((xs ivs) (acc '()))
+    (if (null? xs)
+        acc
+        (let ((a (caar xs)) (b (cdar xs)))
+          (if (and (< lo b) (< a hi))
+              (let ((a1 (if (< a lo) (cons (cons a lo) acc) acc)))
+                (loop (cdr xs) (if (> b hi) (cons (cons hi b) a1) a1)))
+              (loop (cdr xs) (cons (car xs) acc)))))))
+
+(define (%lir-dce-iv-union a b)
+  (let loop ((xs a) (acc b))
+    (if (null? xs)
+        acc
+        (loop (cdr xs) (%lir-dce-iv-add acc (caar xs) (cdar xs))))))
+
+(define (%lir-dce-collect-sp-read-ivs insts)
+  (let loop ((xs insts) (acc '()))
+    (if (null? xs)
+        acc
+        (let ((iv (%lir-dce-sp-load-interval (car xs))))
+          (loop (cdr xs)
+                (if iv (%lir-dce-iv-add acc (car iv) (cdr iv)) acc))))))
+
+(define (%lir-dce-elim-dead-local-stores-body fn insts fn-param-count-map smap-nonzero-tbl c-fn?)
+  (if (%lir-dce-dse-frame-escapes? fn insts fn-param-count-map smap-nonzero-tbl c-fn?)
+      insts
+      (let* ((fn-read-ivs (%lir-dce-collect-sp-read-ivs insts))
+             (blocks (%lir-dce-split-blocks-safe insts))
+             (changed-box (cons #f '())))
+        (if (null? blocks)
+            insts
+            (let ((new-blocks
+                   (map (lambda (blk)
+                          (if (%lir-dce-block-is-opaque? blk)
+                              blk
+                              (let* ((binsts (cdr blk))
+                                     (last-i (%lir-dce-last-inst binsts))
+                                     (init-live (if (and (pair? last-i)
+                                                         (memq (car last-i) '(%return %c-unreachable)))
+                                                    '()
+                                                    fn-read-ivs)))
+                                (let sweep ((rxs (reverse binsts)) (live init-live) (acc '()))
+                                  (if (null? rxs)
+                                      (cons (car blk) acc)
+                                      (let* ((inst (car rxs))
+                                             (st (%lir-dce-sp-store-interval inst #f))
+                                             (ld (%lir-dce-sp-load-interval inst)))
+                                        (cond
+                                          (st
+                                           (if (not (%lir-dce-iv-overlaps? live (car st) (cdr st)))
+                                               (begin
+                                                 (set-car! changed-box #t)
+                                                 (sweep (cdr rxs) live acc))
+                                               (sweep (cdr rxs)
+                                                      (%lir-dce-iv-remove live (car st) (cdr st))
+                                                      (cons inst acc))))
+                                          (ld
+                                           (sweep (cdr rxs)
+                                                  (%lir-dce-iv-add live (car ld) (cdr ld))
+                                                  (cons inst acc)))
+                                          ((and (pair? inst) (eq? (car inst) '%direct-call))
+                                           (sweep (cdr rxs)
+                                                  (%lir-dce-iv-union live fn-read-ivs)
+                                                  (cons inst acc)))
+                                          (else
+                                           (sweep (cdr rxs) live (cons inst acc))))))))))
+                        blocks)))
+              (if (car changed-box)
+                  (%lir-dce-flatten-blocks new-blocks)
+                  insts))))))
+
+(define (%lir-dce-elim-dead-local-stores-fn fn fn-param-count-map smap-nonzero-tbl c-tu?)
+  (if (not (pair? fn))
+      fn
+      (let ((c-fn? (%lir-dce-fn-is-c? fn c-tu?))
+            (changed-box (cons #f '())))
+        (let ((new-clauses
+               (map (lambda (clause)
+                      (if (and (pair? clause) (eq? (car clause) 'body))
+                          (let* ((orig (cdr clause))
+                                 (next (%lir-dce-elim-dead-local-stores-body
+                                        fn orig fn-param-count-map smap-nonzero-tbl c-fn?)))
+                            (if (not (eq? next orig))
+                                (begin (set-car! changed-box #t) (cons 'body next))
+                                clause))
+                          clause))
+                    (cdr fn))))
+          (if (car changed-box) (cons (car fn) new-clauses) fn)))))
+
+;; -----------------------------------------------------------------------
+;; Backward Register+Flags Liveness & Dead Pure Instruction Elimination
+;; -----------------------------------------------------------------------
+
+(define (%lir-dce-has-unsafe-ctrl? insts)
+  (let loop ((xs insts))
+    (if (null? xs)
+        #f
+        (let ((inst (car xs)))
+          (if (not (pair? inst))
+              (loop (cdr xs))
+              (let ((op (car inst)))
+                (cond
+                  ((memq op '(%push-handler %capture-cc %invoke-cc %inline-asm)) #t)
+                  ((and (eq? op '%block) (pair? (cddr inst)))
+                   (if (%lir-dce-has-unsafe-ctrl? (cdddr inst)) #t (loop (cdr xs))))
+                  (else (loop (cdr xs))))))))))
+
+(define (%lir-dce-pure-dst-info inst dst uses clobbers-flags?)
+  (let ((di (%lir-dce-pure-reg-dst-info dst)))
+    (if (or (not di) (%lir-dce-opnd-has-mem? inst))
+        (list 'keep '() (%lir-dce-collect-opnd-regs (cdr inst) *lir-dce-all-phys-regs*) #f)
+        (let* ((canon (car di))
+               (full? (cdr di))
+               (base-defs (if full? (list canon) '()))
+               (defs (if clobbers-flags? (cons '%flags base-defs) base-defs))
+               (uses2 (if full? uses (%lir-dce-ss-add uses canon))))
+          (list 'pure-reg defs uses2 clobbers-flags?)))))
+
+(define (%lir-dce-inst-liveness-info inst lbl-map c-fn?)
+  (if (not (pair? inst))
+      (list 'keep '() '() #f)
+      (let ((op (car inst))
+            (len (length inst)))
+        (cond
+          ((memq op '(%label %loc))
+           (list 'keep '() '() #f))
+          ((eq? op '%block)
+           (if (%lir-dce-flat-block-head? inst)
+               (list 'keep '() '() #f)
+               (list 'keep '() *lir-dce-all-phys-regs* #f)))
+          ;; Pure moves / conversions / FP arithmetic / address materialization
+          ((and (memq op '(%mov %fmov %sitofp %uitofp %fptosi %fptoui
+                           %bitcast-f64-to-i64 %bitcast-i64-to-f64
+                           %str-ref %code-ref %global-addr %c-tls-addr %blockaddr))
+                (= len 3))
+           (%lir-dce-pure-dst-info inst (cadr inst)
+                                   (%lir-dce-collect-opnd-regs (caddr inst) '()) #f))
+          ((and (memq op '(%trunc %zext %sext %fneg %fpext %fptrunc)) (= len 4))
+           (%lir-dce-pure-dst-info inst (caddr inst)
+                                   (%lir-dce-collect-opnd-regs (cadddr inst) '()) #f))
+          ((and (memq op '(%fadd %fsub %fmul %fdiv)) (or (= len 3) (= len 4)))
+           (let ((uses (if (= len 3)
+                           (%lir-dce-collect-opnd-regs (caddr inst)
+                                                       (%lir-dce-collect-opnd-regs (cadr inst) '()))
+                           (%lir-dce-collect-opnd-regs (cadddr inst)
+                                                       (%lir-dce-collect-opnd-regs (caddr inst) '())))))
+             (%lir-dce-pure-dst-info inst (cadr inst) uses #f)))
+          ((and (eq? op '%set-boolean) (= len 3))
+           (%lir-dce-pure-dst-info inst (cadr inst) '(%flags) #f))
+          ((and (memq op '(%setb %setbe %seta %setae)) (= len 2))
+           (%lir-dce-pure-dst-info inst (cadr inst) '(%flags) #f))
+          ((and (memq op '(%setb %setbe %seta %setae)) (= len 4))
+           (%lir-dce-pure-dst-info inst (cadr inst)
+                                   (%lir-dce-collect-opnd-regs (cadddr inst)
+                                                               (%lir-dce-collect-opnd-regs (caddr inst) '()))
+                                   #t))
+          ;; Flag-clobbering pure integer/bitwise ops
+          ((and (memq op '(%add %raw-add %sub %raw-sub %imul %raw-mul
+                           %shl %shr %sar %bit-and %bit-or %bit-xor))
+                (or (= len 3) (= len 4)))
+           (let ((uses (if (= len 3)
+                           (%lir-dce-collect-opnd-regs (caddr inst)
+                                                       (%lir-dce-collect-opnd-regs (cadr inst) '()))
+                           (%lir-dce-collect-opnd-regs (cadddr inst)
+                                                       (%lir-dce-collect-opnd-regs (caddr inst) '())))))
+             (%lir-dce-pure-dst-info inst (cadr inst) uses #t)))
+          ((and (memq op '(%neg %not %inc)) (or (= len 2) (= len 3)))
+           (let ((uses (if (= len 2)
+                           (%lir-dce-collect-opnd-regs (cadr inst) '())
+                           (%lir-dce-collect-opnd-regs (caddr inst) '()))))
+             (%lir-dce-pure-dst-info inst (cadr inst) uses #t)))
+          ((and (eq? op '%c-bitop) (= len 4))
+           (%lir-dce-pure-dst-info inst (caddr inst)
+                                   (%lir-dce-collect-opnd-regs (cadddr inst) '()) #t))
+          ((and (memq op '(%box-fixnum %unbox-fixnum)) (= len 3))
+           (%lir-dce-pure-dst-info inst (cadr inst)
+                                   (%lir-dce-collect-opnd-regs (caddr inst) '()) #t))
+          ((and (memq op '(%fcmp-oeq %fcmp-une %fcmp-olt %fcmp-ole %fcmp-ogt %fcmp-oge)) (= len 4))
+           (%lir-dce-pure-dst-info inst (cadr inst)
+                                   (%lir-dce-collect-opnd-regs (cadddr inst)
+                                                               (%lir-dce-collect-opnd-regs (caddr inst) '()))
+                                   #t))
+          ;; Pure compares: only define %flags
+          ((and (memq op '(%cmp %raw-cmp %fcmp)) (>= len 3)
+                (not (%lir-dce-opnd-has-mem? inst)))
+           (list 'pure-cmp '(%flags)
+                 (%lir-dce-collect-opnd-regs (caddr inst)
+                                             (%lir-dce-collect-opnd-regs (cadr inst) '()))
+                 #f))
+          ;; Overflow-checked arithmetic
+          ((and (memq op '(%add-overflow %sub-overflow %mul-overflow))
+                (= len 5)
+                (not (%lir-dce-opnd-has-mem? inst)))
+           (let ((di-v (%lir-dce-pure-reg-dst-info (cadr inst)))
+                 (di-f (%lir-dce-pure-reg-dst-info (caddr inst))))
+             (if (and di-v di-f)
+                 (let* ((d1 (if (cdr di-v) (list (car di-v)) '()))
+                        (d2 (if (cdr di-f) (cons (car di-f) d1) d1))
+                        (defs (cons '%flags d2))
+                        (u0 (%lir-dce-collect-opnd-regs (car (cddddr inst))
+                                                        (%lir-dce-collect-opnd-regs (cadddr inst) '())))
+                        (u1 (if (cdr di-v) u0 (%lir-dce-ss-add u0 (car di-v))))
+                        (u2 (if (cdr di-f) u1 (%lir-dce-ss-add u1 (car di-f)))))
+                   (list 'ovf defs u2 (cons di-v di-f)))
+                 (list 'keep '() (%lir-dce-collect-opnd-regs (cdr inst) *lir-dce-all-phys-regs*) #f))))
+          ;; Control flow
+          ((memq op '(%jump-cond %jump-if-zero))
+           (list 'keep '() '(%flags) #f))
+          ((memq op '(%jump %direct-jump))
+           (if (< len 2)
+               (list 'keep '() *lir-dce-all-phys-regs* #f)
+               (let ((tgt (cadr inst)))
+                 (cond
+                   ((and (symbol? tgt) (%lir-dce-map-has? lbl-map tgt))
+                    (list 'keep '() (if (>= len 3) (%lir-dce-collect-opnd-regs (cddr inst) '()) '()) #f))
+                   ((symbol? tgt)
+                    (list 'keep '() (%lir-dce-collect-opnd-regs (cddr inst) *lir-dce-tail-live-out*) #f))
+                   (else
+                    (list 'keep '() (%lir-dce-collect-opnd-regs (cdr inst) *lir-dce-all-phys-regs*) #f))))))
+          ((memq op '(%jump-if-false %jump-if %switch %indirect-br))
+           (list 'keep '() (%lir-dce-collect-opnd-regs (cdr inst) '()) #f))
+          ((eq? op '%return)
+           (let ((base (if c-fn? *lir-dce-return-live-out-c* *lir-dce-return-live-out-scm*)))
+             (list 'keep '() (%lir-dce-collect-opnd-regs (cdr inst) base) #f)))
+          ((eq? op '%c-unreachable)
+           (list 'keep '() '() #f))
+          ;; Loads
+          ((and (memq op '(%load %load-byte-zx %vload-128 %global-ref)) (>= len 3))
+           (let* ((di (%lir-dce-live-reg-info (cadr inst)))
+                  (full? (and di (cdr di) (not (memq (car di) '(%sp %fp)))))
+                  (defs (if full? (list (car di)) '()))
+                  (u0 (%lir-dce-collect-opnd-regs (cddr inst) '()))
+                  (uses (if (and di (not (cdr di))) (%lir-dce-ss-add u0 (car di)) u0)))
+             (list 'keep defs uses #f)))
+          ((and (eq? op '%load-typed) (>= len 4))
+           (let* ((di (%lir-dce-live-reg-info (caddr inst)))
+                  (full? (and di (cdr di) (not (memq (car di) '(%sp %fp)))))
+                  (defs (if full? (list (car di)) '()))
+                  (u0 (%lir-dce-collect-opnd-regs (cdddr inst) '()))
+                  (uses (if (and di (not (cdr di))) (%lir-dce-ss-add u0 (car di)) u0)))
+             (list 'keep defs uses #f)))
+          ;; Stores & stack pointer adjustments
+          ((memq op '(%store %store-byte %store-typed %vstore-128 %global-set!))
+           (list 'keep '() (%lir-dce-collect-opnd-regs (cdr inst) '()) #f))
+          ((eq? op '%push)
+           (list 'keep '() (%lir-dce-collect-opnd-regs (cdr inst) '(%sp)) #f))
+          ((and (eq? op '%pop) (>= len 2))
+           (let* ((di (%lir-dce-live-reg-info (cadr inst)))
+                  (full? (and di (cdr di) (not (eq? (car di) '%sp))))
+                  (defs (if full? (list (car di)) '())))
+             (list 'keep defs '(%sp) #f)))
+          ((eq? op '%c-sp-adjust)
+           (list 'keep '() '(%sp) #f))
+          ;; Division / traps (strictly kept)
+          ((eq? op '%cqo)
+           (list 'keep '(%arg2) '(%ret) #f))
+          ((eq? op '%idiv)
+           (list 'keep '(%flags) (%lir-dce-collect-opnd-regs (cdr inst) '(%ret %arg2)) #f))
+          ((memq op '(%udiv %urem))
+           (if (= len 2)
+               (list 'keep '(%flags) (%lir-dce-collect-opnd-regs (cdr inst) '(%ret %arg2)) #f)
+               (let* ((di (if (>= len 4) (%lir-dce-live-reg-info (cadr inst)) #f))
+                      (full? (and di (cdr di) (not (memq (car di) '(%sp %fp)))))
+                      (defs (if full? (list '%flags (car di)) '(%flags)))
+                      (uses (if (>= len 4)
+                                (%lir-dce-collect-opnd-regs (cddr inst) '())
+                                (%lir-dce-collect-opnd-regs (cdr inst) '(%ret %arg2)))))
+                 (list 'keep defs uses #f))))
+          ;; Calls, syscall, raise
+          ((memq op '(%direct-call %call-closure %c-call %call-foreign %call-indirect
+                      %dispatch-consumer %syscall %raise))
+           (list 'keep '(%flags) (%lir-dce-collect-opnd-regs (cdr inst) *lir-dce-call-live-in*) #f))
+          ;; GC / allocation / safepoint (keep all GPRs live as potential roots)
+          ((memq op '(%alloc %managed-alloc %safepoint-poll))
+           (list 'keep '(%flags) (%lir-dce-collect-opnd-regs (cdr inst) *lir-dce-all-gprs*) #f))
+          ;; Fail-Closed on everything else (atomics, memory-fence, SIMD, x87, unknown)
+          (else
+           (list 'keep '() (%lir-dce-collect-opnd-regs (cdr inst) *lir-dce-all-phys-regs*) #f))))))
+
+(define (%lir-dce-demote-ovf inst dv-info)
+  (let* ((op (car inst))
+         (dv (cadr inst))
+         (s1 (cadddr inst))
+         (s2 (car (cddddr inst)))
+         (dv-canon (car dv-info))
+         (dv-full? (cdr dv-info))
+         (plain-op (cond ((eq? op '%add-overflow) '%add)
+                         ((eq? op '%sub-overflow) '%sub)
+                         (else '%imul)))
+         (s1-imm32? (and (integer? s1) (>= s1 -2147483648) (<= s1 2147483647)))
+         (s1-reg? (if (%lir-dce-live-reg-info s1) #t #f)))
+    (cond
+      ((equal? dv s1)
+       (cons (list (list plain-op dv s2))
+             (cons (if dv-full? (list '%flags dv) '(%flags))
+                   (%lir-dce-collect-opnd-regs s2
+                                               (%lir-dce-collect-opnd-regs dv '())))))
+      ((and (memq op '(%add-overflow %mul-overflow))
+            (equal? dv s2)
+            (or s1-reg? s1-imm32?))
+       (cons (list (list plain-op dv s1))
+             (cons (if dv-full? (list '%flags dv) '(%flags))
+                   (%lir-dce-collect-opnd-regs s1
+                                               (%lir-dce-collect-opnd-regs dv '())))))
+      ((and dv-full?
+            (not (%lir-dce-ss-has? (%lir-dce-collect-opnd-regs s2 '()) dv-canon))
+            (or s1-reg? (integer? s1)))
+       (cons (list (list '%mov dv s1) (list plain-op dv s2))
+             (cons (list '%flags dv-canon)
+                   (%lir-dce-collect-opnd-regs s2
+                                               (%lir-dce-collect-opnd-regs s1 '())))))
+      (else #f))))
+
+(define (%lir-dce-elim-dead-insts-body insts c-fn?)
+  (if (%lir-dce-has-unsafe-ctrl? insts)
+      insts
+      (let ((blocks (%lir-dce-split-blocks-safe insts)))
+        (if (null? blocks)
+            insts
+            (let* ((n (length blocks))
+                   (blk-vec (list->vector blocks))
+                   (lbl-map (%lir-dce-make-sym-map))
+                   (succ-vec (make-vector n '()))
+                   (use-vec (make-vector n '()))
+                   (kill-vec (make-vector n '()))
+                   (live-in (make-vector n '()))
+                   (live-out (make-vector n '())))
+              ;; Build label -> block index map (flat + nested)
+              (let idx-loop ((i 0))
+                (if (< i n)
+                    (let* ((blk (vector-ref blk-vec i))
+                           (lbl (car blk)))
+                      (if (symbol? lbl) (%lir-dce-map-set! lbl-map lbl i))
+                      (%lir-dce-index-nested-labels! (cdr blk) lbl-map i)
+                      (idx-loop (+ i 1)))))
+              ;; Compute CFG successors and per-block (use, kill)
+              (let init-loop ((i 0))
+                (if (< i n)
+                    (let* ((blk (vector-ref blk-vec i))
+                           (binsts (cdr blk))
+                           (targets (%lir-dce-collect-block-targets binsts))
+                           (succs0 (if (and (< (+ i 1) n)
+                                            (not (%lir-dce-uncond-terminator? (%lir-dce-last-inst binsts))))
+                                       (list (+ i 1))
+                                       '()))
+                           (succs (let tloop ((ts targets) (acc succs0))
+                                    (if (null? ts)
+                                        acc
+                                        (let ((ti (%lir-dce-map-get lbl-map (car ts))))
+                                          (tloop (cdr ts)
+                                                 (if (and ti (not (memv ti acc)))
+                                                     (cons ti acc)
+                                                     acc)))))))
+                      (vector-set! succ-vec i succs)
+                      (if (%lir-dce-block-is-opaque? blk)
+                          (begin
+                            (vector-set! use-vec i *lir-dce-all-phys-regs*)
+                            (vector-set! kill-vec i '()))
+                          (let ukloop ((rxs (reverse binsts)) (u '()) (k '()))
+                            (if (null? rxs)
+                                (begin
+                                  (vector-set! use-vec i u)
+                                  (vector-set! kill-vec i k))
+                                (let* ((info (%lir-dce-inst-liveness-info (car rxs) lbl-map c-fn?))
+                                       (defs (cadr info))
+                                       (uses (caddr info)))
+                                  (ukloop (cdr rxs)
+                                          (%lir-dce-ss-union uses (%lir-dce-ss-diff u defs))
+                                          (%lir-dce-ss-union defs k))))))
+                      (init-loop (+ i 1)))))
+              ;; Backward liveness fixpoint (bounded <= *lir-dce-max-liveness-iters*)
+              (let ((converged?
+                     (let fix ((iter 0))
+                       (if (>= iter *lir-dce-max-liveness-iters*)
+                           #f
+                           (let ((changed-box (cons #f '())))
+                             (let bloop ((b (- n 1)))
+                               (if (>= b 0)
+                                   (let* ((succs (vector-ref succ-vec b))
+                                          (out-l (let uloop ((ss succs) (acc '()))
+                                                   (if (null? ss)
+                                                       acc
+                                                       (uloop (cdr ss)
+                                                              (%lir-dce-ss-union (vector-ref live-in (car ss)) acc))))))
+                                     (if (or (= iter 0)
+                                             (not (%lir-dce-ss-equal? out-l (vector-ref live-out b))))
+                                         (let ((in-l (%lir-dce-ss-union
+                                                      (vector-ref use-vec b)
+                                                      (%lir-dce-ss-diff out-l (vector-ref kill-vec b)))))
+                                           (vector-set! live-out b out-l)
+                                           (if (not (%lir-dce-ss-equal? in-l (vector-ref live-in b)))
+                                               (begin
+                                                 (vector-set! live-in b in-l)
+                                                 (set-car! changed-box #t)))))
+                                     (bloop (- b 1)))))
+                             (if (car changed-box) (fix (+ iter 1)) #t))))))
+                (if (not converged?)
+                    insts
+                    (let ((changed-box (cons #f '())))
+                      (let sweep-blk ((b 0) (out-blks '()))
+                        (if (>= b n)
+                            (if (car changed-box)
+                                (%lir-dce-flatten-blocks (reverse out-blks))
+                                insts)
+                            (let ((blk (vector-ref blk-vec b)))
+                              (if (%lir-dce-block-is-opaque? blk)
+                                  (sweep-blk (+ b 1) (cons blk out-blks))
+                                  (let sweep ((rxs (reverse (cdr blk)))
+                                              (live (vector-ref live-out b))
+                                              (acc '()))
+                                    (if (null? rxs)
+                                        (sweep-blk (+ b 1) (cons (cons (car blk) acc) out-blks))
+                                        (let* ((inst (car rxs))
+                                               (info (%lir-dce-inst-liveness-info inst lbl-map c-fn?))
+                                               (kind (car info))
+                                               (defs (cadr info))
+                                               (uses (caddr info))
+                                               (extra (cadddr info)))
+                                          (cond
+                                            ((eq? kind 'pure-cmp)
+                                             (if (not (%lir-dce-ss-has? live '%flags))
+                                                 (begin
+                                                   (set-car! changed-box #t)
+                                                   (sweep (cdr rxs) live acc))
+                                                 (sweep (cdr rxs)
+                                                        (%lir-dce-ss-union uses (%lir-dce-ss-diff live defs))
+                                                        (cons inst acc))))
+                                            ((eq? kind 'pure-reg)
+                                             (let ((any-live? (let lchk ((ds defs))
+                                                                (cond ((null? ds) #f)
+                                                                      ((%lir-dce-ss-has? live (car ds)) #t)
+                                                                      (else (lchk (cdr ds)))))))
+                                               (if (and (pair? defs) (not any-live?))
+                                                   (begin
+                                                     (set-car! changed-box #t)
+                                                     (sweep (cdr rxs) live acc))
+                                                   (sweep (cdr rxs)
+                                                          (%lir-dce-ss-union uses (%lir-dce-ss-diff live defs))
+                                                          (cons inst acc)))))
+                                            ((eq? kind 'ovf)
+                                             (let* ((dv-info (car extra))
+                                                    (df-info (cdr extra))
+                                                    (dv-live? (%lir-dce-ss-has? live (car dv-info)))
+                                                    (df-live? (%lir-dce-ss-has? live (car df-info)))
+                                                    (fl-live? (%lir-dce-ss-has? live '%flags)))
+                                               (cond
+                                                 ((and (cdr dv-info) (cdr df-info)
+                                                       (not dv-live?) (not df-live?) (not fl-live?))
+                                                  (set-car! changed-box #t)
+                                                  (sweep (cdr rxs) live acc))
+                                                 ((and (cdr df-info)
+                                                       (not df-live?) (not fl-live?)
+                                                       dv-live?
+                                                       (not (eq? (car dv-info) (car df-info))))
+                                                  (let ((dm (%lir-dce-demote-ovf inst dv-info)))
+                                                    (if dm
+                                                        (begin
+                                                          (set-car! changed-box #t)
+                                                          (let ((d-defs (cadr dm))
+                                                                (d-uses (cddr dm)))
+                                                            (sweep (cdr rxs)
+                                                                   (%lir-dce-ss-union d-uses (%lir-dce-ss-diff live d-defs))
+                                                                   (append (car dm) acc))))
+                                                        (sweep (cdr rxs)
+                                                               (%lir-dce-ss-union uses (%lir-dce-ss-diff live defs))
+                                                               (cons inst acc)))))
+                                                 (else
+                                                  (sweep (cdr rxs)
+                                                         (%lir-dce-ss-union uses (%lir-dce-ss-diff live defs))
+                                                         (cons inst acc))))))
+                                            (else
+                                             (sweep (cdr rxs)
+                                                    (%lir-dce-ss-union uses (%lir-dce-ss-diff live defs))
+                                                    (cons inst acc)))))))))))))))))))
+
+(define (%lir-dce-elim-dead-insts-fn fn c-tu?)
+  (if (not (pair? fn))
+      fn
+      (let ((c-fn? (%lir-dce-fn-is-c? fn c-tu?))
+            (changed-box (cons #f '())))
+        (let ((new-clauses
+               (map (lambda (clause)
+                      (if (and (pair? clause) (eq? (car clause) 'body))
+                          (let* ((orig (cdr clause))
+                                 (next (%lir-dce-elim-dead-insts-body orig c-fn?)))
+                            (if (not (eq? next orig))
+                                (begin (set-car! changed-box #t) (cons 'body next))
+                                clause))
+                          clause))
+                    (cdr fn))))
+          (if (car changed-box) (cons (car fn) new-clauses) fn)))))
+
+(define (%lir-dce-build-fn-param-count-map funcs)
+  (let ((tbl (%lir-dce-make-sym-map)))
+    (for-each (lambda (fn)
+                (if (and (pair? fn) (pair? (cdr fn)) (symbol? (cadr fn)))
+                    (let ((pc (assq 'params (cddr fn))))
+                      (if (and pc (pair? (cdr pc)) (list? (cadr pc)))
+                          (%lir-dce-map-set! tbl (cadr fn) (length (cadr pc)))))))
+              funcs)
+    tbl))
+
+(define (%lir-dce-build-smap-nonzero-tbl smaps)
+  (let ((tbl (%lir-dce-make-sym-map)))
+    (for-each (lambda (sm)
+                (if (and (pair? sm) (>= (length sm) 3)
+                         (not (equal? (caddr sm) 0)))
+                    (let ((ks (%lir-dce-sym-from-str-or-sym (car sm))))
+                      (if ks (%lir-dce-map-set! tbl ks #t)))))
+              smaps)
+    tbl))
+
+;; -----------------------------------------------------------------------
 ;; 3. Phase A2: Inter-Procedural Function, Data, String & Stackmap BFS
 ;; -----------------------------------------------------------------------
 
@@ -1965,6 +2906,183 @@
     ((and (string? x) (> (string-length x) 0)) (string->symbol x))
     (else #f)))
 
+(define (%lir-dce-run-round cur-funcs cur-main cur-strs cur-data cur-smaps
+                            preserve-all? extra-roots weak-fns weak-data aliases c-tu?)
+  (let* (;; Phase A0: Constant, interval & tag-mask slow-path pruning (#1349)
+         (folded-pair (%lir-dce-fold-all-fns cur-funcs cur-main
+                                             preserve-all? extra-roots
+                                             weak-fns aliases cur-data c-tu?))
+         (folded-funcs (car folded-pair))
+         (folded-main (cdr folded-pair))
+         ;; Phase A1: Prune unreachable CFG blocks per function & main
+         (pruned-funcs1 (map %lir-dce-prune-fn-decl folded-funcs))
+         (pruned-main1 (if folded-main (%lir-dce-prune-fn-decl folded-main) #f))
+         ;; Phase A1b: Generic LIR CFG simplification (B1-B4, #1350)
+         (global-pinned (%lir-dce-collect-global-pinned-labels
+                         cur-smaps cur-data weak-fns extra-roots aliases))
+         (cfg-funcs (map (lambda (fn) (%lir-dce-simplify-cfg-fn-decl fn global-pinned))
+                         pruned-funcs1))
+         (cfg-main (if pruned-main1
+                       (%lir-dce-simplify-cfg-fn-decl pruned-main1 global-pinned)
+                       #f))
+         ;; Phase A1c: Dead local stack store elim + backward liveness dead inst elim (#1354)
+         (fn-pc-map (%lir-dce-build-fn-param-count-map cfg-funcs))
+         (smap-nz-tbl (%lir-dce-build-smap-nonzero-tbl cur-smaps))
+         (pruned-funcs (map (lambda (fn)
+                              (let ((d (%lir-dce-elim-dead-local-stores-fn fn fn-pc-map smap-nz-tbl c-tu?)))
+                                (%lir-dce-elim-dead-insts-fn d c-tu?)))
+                            cfg-funcs))
+         (pruned-main (if cfg-main
+                          (let ((d (%lir-dce-elim-dead-local-stores-fn cfg-main fn-pc-map smap-nz-tbl c-tu?)))
+                            (%lir-dce-elim-dead-insts-fn d c-tu?))
+                          #f))
+         ;; Index all known top-level symbols
+         (known-tbl (%lir-dce-make-sym-map))
+         (fn-map (%lir-dce-make-sym-map))
+         (data-map (%lir-dce-make-sym-map))
+         (alias-map (%lir-dce-make-sym-map))
+         (live-tbl (%lir-dce-make-sym-map)))
+    (for-each (lambda (fn)
+                (if (and (pair? fn) (pair? (cdr fn)) (symbol? (cadr fn)))
+                    (begin
+                      (%lir-dce-map-set! known-tbl (cadr fn) #t)
+                      (%lir-dce-map-set! fn-map (cadr fn) fn))))
+              pruned-funcs)
+    (for-each (lambda (de)
+                (if (and (pair? de) (pair? (cdr de)) (symbol? (cadr de)))
+                    (begin
+                      (%lir-dce-map-set! known-tbl (cadr de) #t)
+                      (%lir-dce-map-set! data-map (cadr de) de))))
+              cur-data)
+    (for-each (lambda (se)
+                (if (pair? se)
+                    (let ((ks (%lir-dce-sym-from-str-or-sym (car se))))
+                      (if ks (%lir-dce-map-set! known-tbl ks #t)))))
+              cur-strs)
+    (for-each (lambda (ae)
+                (if (and (pair? ae) (pair? (cdr ae)))
+                    (let ((a (car ae)) (t (cadr ae)))
+                      (if (symbol? a)
+                          (begin
+                            (%lir-dce-map-set! known-tbl a #t)
+                            (%lir-dce-map-set! alias-map a
+                                               (cons t (or (%lir-dce-map-get alias-map a) '())))))
+                      (if (symbol? t)
+                          (begin
+                            (%lir-dce-map-set! known-tbl t #t)
+                            (%lir-dce-map-set! alias-map t
+                                               (cons a (or (%lir-dce-map-get alias-map t) '()))))))))
+              aliases)
+    ;; Seed root symbols into an immutable BFS queue
+    (let* ((q0 (if pruned-main
+                   (%lir-dce-enqueue-list
+                    (%lir-dce-collect-tree-refs (%lir-dce-get-body-insts pruned-main) known-tbl '())
+                    known-tbl live-tbl '())
+                   '()))
+           (q1 (if (and c-tu? (%lir-dce-map-has? fn-map 'main))
+                   (%lir-dce-enqueue-sym 'main known-tbl live-tbl q0)
+                   q0))
+           (q2 (%lir-dce-enqueue-list extra-roots known-tbl live-tbl q1))
+           (q3 (%lir-dce-enqueue-list weak-fns known-tbl live-tbl q2))
+           (q4 (%lir-dce-enqueue-list weak-data known-tbl live-tbl q3))
+           (q5 (let aloop ((as aliases) (cur q4))
+                 (if (null? as)
+                     cur
+                     (let ((ae (car as)))
+                       (if (and (pair? ae) (pair? (cdr ae)))
+                           (aloop (cdr as)
+                                  (%lir-dce-enqueue-sym (cadr ae) known-tbl live-tbl
+                                                        (%lir-dce-enqueue-sym (car ae) known-tbl live-tbl cur)))
+                           (aloop (cdr as) cur))))))
+           (init-q (if preserve-all?
+                       (let* ((pf (let floop ((fs pruned-funcs) (cur q5))
+                                    (if (null? fs)
+                                        cur
+                                        (let ((fn (car fs)))
+                                          (floop (cdr fs)
+                                                 (if (and (pair? fn) (pair? (cdr fn)))
+                                                     (%lir-dce-enqueue-sym (cadr fn) known-tbl live-tbl cur)
+                                                     cur))))))
+                              (pd (let dloop ((ds cur-data) (cur pf))
+                                    (if (null? ds)
+                                        cur
+                                        (let ((de (car ds)))
+                                          (dloop (cdr ds)
+                                                 (if (and (pair? de) (pair? (cdr de)))
+                                                     (%lir-dce-enqueue-sym (cadr de) known-tbl live-tbl cur)
+                                                     cur)))))))
+                         (let sloop ((ss cur-strs) (cur pd))
+                           (if (null? ss)
+                               cur
+                               (let ((se (car ss)))
+                                 (sloop (cdr ss)
+                                        (if (pair? se)
+                                            (let ((ks (%lir-dce-sym-from-str-or-sym (car se))))
+                                              (if ks
+                                                  (%lir-dce-enqueue-sym ks known-tbl live-tbl cur)
+                                                  cur))
+                                            cur))))))
+                       q5)))
+      ;; Pure functional worklist BFS closure (LVN-safe)
+      (let bfs ((q init-q))
+        (if (pair? q)
+            (let* ((sym (car q))
+                   (rest (cdr q))
+                   (fn (%lir-dce-map-get fn-map sym))
+                   (de (%lir-dce-map-get data-map sym))
+                   (als (%lir-dce-map-get alias-map sym))
+                   (nq1 (if fn
+                            (%lir-dce-enqueue-list
+                             (%lir-dce-collect-tree-refs (%lir-dce-get-body-insts fn) known-tbl '())
+                             known-tbl live-tbl rest)
+                            rest))
+                   (nq2 (if de
+                            (%lir-dce-enqueue-list
+                             (%lir-dce-collect-data-relocs de known-tbl '())
+                             known-tbl live-tbl nq1)
+                            nq1))
+                   (nq3 (if als
+                            (%lir-dce-enqueue-list als known-tbl live-tbl nq2)
+                            nq2)))
+              (bfs nq3)))))
+    ;; Collect live functions, strings, data, and stackmaps
+    (let* ((live-funcs (let floop ((fs pruned-funcs) (acc '()))
+                         (cond ((null? fs) (reverse acc))
+                               ((and (pair? (car fs)) (pair? (cdr (car fs)))
+                                     (%lir-dce-map-has? live-tbl (cadr (car fs))))
+                                (floop (cdr fs) (cons (car fs) acc)))
+                               (else (floop (cdr fs) acc)))))
+           (live-strs (let sloop ((ss cur-strs) (acc '()))
+                        (cond ((null? ss) (reverse acc))
+                              ((and (pair? (car ss))
+                                    (let ((ks (%lir-dce-sym-from-str-or-sym (car (car ss)))))
+                                      (and ks (%lir-dce-map-has? live-tbl ks))))
+                               (sloop (cdr ss) (cons (car ss) acc)))
+                              (else (sloop (cdr ss) acc)))))
+           (live-data (let dloop ((ds cur-data) (acc '()))
+                        (cond ((null? ds) (reverse acc))
+                              ((and (pair? (car ds)) (pair? (cdr (car ds)))
+                                    (%lir-dce-map-has? live-tbl (cadr (car ds))))
+                               (dloop (cdr ds) (cons (car ds) acc)))
+                              (else (dloop (cdr ds) acc)))))
+           (live-lbls (%lir-dce-make-sym-map)))
+      (if pruned-main
+          (%lir-dce-collect-body-labels! (%lir-dce-get-body-insts pruned-main) live-lbls))
+      (for-each (lambda (fn)
+                  (if (and (pair? fn) (pair? (cdr fn)))
+                      (begin
+                        (%lir-dce-map-set! live-lbls (cadr fn) #t)
+                        (%lir-dce-collect-body-labels! (%lir-dce-get-body-insts fn) live-lbls))))
+                live-funcs)
+      (let ((live-smaps (let smloop ((sms cur-smaps) (acc '()))
+                          (cond ((null? sms) (reverse acc))
+                                ((and (pair? (car sms))
+                                      (let ((ks (%lir-dce-sym-from-str-or-sym (car (car sms)))))
+                                        (and ks (%lir-dce-map-has? live-lbls ks))))
+                                 (smloop (cdr sms) (cons (car sms) acc)))
+                                (else (smloop (cdr sms) acc))))))
+        (vector live-funcs pruned-main live-strs live-data live-smaps)))))
+
 (define (lir-dce-program prog opts)
   (if (not (and (pair? prog) (eq? (car prog) '%lir-program)))
       prog
@@ -1983,178 +3101,49 @@
                    (raw-smaps (%lir-dce-clause-val prog 'stackmaps '()))
                    (weak-fns (%lir-dce-clause-val prog 'weak-fns '()))
                    (weak-data (%lir-dce-clause-val prog 'weak-data '()))
-                   (aliases (%lir-dce-clause-val prog 'aliases '()))
-                   ;; Phase A0: Constant, interval & tag-mask slow-path pruning (#1349)
-                   (folded-pair (%lir-dce-fold-all-fns raw-funcs main-clause
-                                                       preserve-all? extra-roots
-                                                       weak-fns aliases raw-data c-tu?))
-                   (folded-funcs (car folded-pair))
-                   (folded-main (cdr folded-pair))
-                   ;; Phase A1: Prune unreachable CFG blocks per function & main
-                   (pruned-funcs1 (map %lir-dce-prune-fn-decl folded-funcs))
-                   (pruned-main1 (if folded-main (%lir-dce-prune-fn-decl folded-main) #f))
-                   ;; Phase A1b: Generic LIR CFG simplification (B1-B4, #1350)
-                   (global-pinned (%lir-dce-collect-global-pinned-labels
-                                   raw-smaps raw-data weak-fns extra-roots aliases))
-                   (pruned-funcs (map (lambda (fn) (%lir-dce-simplify-cfg-fn-decl fn global-pinned))
-                                      pruned-funcs1))
-                   (pruned-main (if pruned-main1
-                                    (%lir-dce-simplify-cfg-fn-decl pruned-main1 global-pinned)
-                                    #f))
-                   ;; Index all known top-level symbols
-                   (known-tbl (%lir-dce-make-sym-map))
-                   (fn-map (%lir-dce-make-sym-map))
-                   (data-map (%lir-dce-make-sym-map))
-                   (alias-map (%lir-dce-make-sym-map))
-                   (live-tbl (%lir-dce-make-sym-map)))
-              (for-each (lambda (fn)
-                          (if (and (pair? fn) (pair? (cdr fn)) (symbol? (cadr fn)))
-                              (begin
-                                (%lir-dce-map-set! known-tbl (cadr fn) #t)
-                                (%lir-dce-map-set! fn-map (cadr fn) fn))))
-                        pruned-funcs)
-              (for-each (lambda (de)
-                          (if (and (pair? de) (pair? (cdr de)) (symbol? (cadr de)))
-                              (begin
-                                (%lir-dce-map-set! known-tbl (cadr de) #t)
-                                (%lir-dce-map-set! data-map (cadr de) de))))
-                        raw-data)
-              (for-each (lambda (se)
-                          (if (pair? se)
-                              (let ((ks (%lir-dce-sym-from-str-or-sym (car se))))
-                                (if ks (%lir-dce-map-set! known-tbl ks #t)))))
-                        raw-strs)
-              (for-each (lambda (ae)
-                          (if (and (pair? ae) (pair? (cdr ae)))
-                              (let ((a (car ae)) (t (cadr ae)))
-                                (if (symbol? a)
-                                    (begin
-                                      (%lir-dce-map-set! known-tbl a #t)
-                                      (%lir-dce-map-set! alias-map a
-                                                         (cons t (or (%lir-dce-map-get alias-map a) '())))))
-                                (if (symbol? t)
-                                    (begin
-                                      (%lir-dce-map-set! known-tbl t #t)
-                                      (%lir-dce-map-set! alias-map t
-                                                         (cons a (or (%lir-dce-map-get alias-map t) '()))))))))
-                        aliases)
-              ;; Seed root symbols into an immutable BFS queue
-              (let* ((q0 (if pruned-main
-                             (%lir-dce-enqueue-list
-                              (%lir-dce-collect-tree-refs (%lir-dce-get-body-insts pruned-main) known-tbl '())
-                              known-tbl live-tbl '())
-                             '()))
-                     (q1 (if (and c-tu? (%lir-dce-map-has? fn-map 'main))
-                             (%lir-dce-enqueue-sym 'main known-tbl live-tbl q0)
-                             q0))
-                     (q2 (%lir-dce-enqueue-list extra-roots known-tbl live-tbl q1))
-                     (q3 (%lir-dce-enqueue-list weak-fns known-tbl live-tbl q2))
-                     (q4 (%lir-dce-enqueue-list weak-data known-tbl live-tbl q3))
-                     (q5 (let aloop ((as aliases) (cur q4))
-                           (if (null? as)
-                               cur
-                               (let ((ae (car as)))
-                                 (if (and (pair? ae) (pair? (cdr ae)))
-                                     (aloop (cdr as)
-                                            (%lir-dce-enqueue-sym (cadr ae) known-tbl live-tbl
-                                                                  (%lir-dce-enqueue-sym (car ae) known-tbl live-tbl cur)))
-                                     (aloop (cdr as) cur))))))
-                     (init-q (if preserve-all?
-                                 (let* ((pf (let floop ((fs pruned-funcs) (cur q5))
-                                              (if (null? fs)
-                                                  cur
-                                                  (let ((fn (car fs)))
-                                                    (floop (cdr fs)
-                                                           (if (and (pair? fn) (pair? (cdr fn)))
-                                                               (%lir-dce-enqueue-sym (cadr fn) known-tbl live-tbl cur)
-                                                               cur))))))
-                                        (pd (let dloop ((ds raw-data) (cur pf))
-                                              (if (null? ds)
-                                                  cur
-                                                  (let ((de (car ds)))
-                                                    (dloop (cdr ds)
-                                                           (if (and (pair? de) (pair? (cdr de)))
-                                                               (%lir-dce-enqueue-sym (cadr de) known-tbl live-tbl cur)
-                                                               cur)))))))
-                                   (let sloop ((ss raw-strs) (cur pd))
-                                     (if (null? ss)
-                                         cur
-                                         (let ((se (car ss)))
-                                           (sloop (cdr ss)
-                                                  (if (pair? se)
-                                                      (let ((ks (%lir-dce-sym-from-str-or-sym (car se))))
-                                                        (if ks
-                                                            (%lir-dce-enqueue-sym ks known-tbl live-tbl cur)
-                                                            cur))
-                                                      cur))))))
-                                 q5)))
-                ;; Pure functional worklist BFS closure (LVN-safe)
-                (let bfs ((q init-q))
-                  (if (pair? q)
-                      (let* ((sym (car q))
-                             (rest (cdr q))
-                             (fn (%lir-dce-map-get fn-map sym))
-                             (de (%lir-dce-map-get data-map sym))
-                             (als (%lir-dce-map-get alias-map sym))
-                             (nq1 (if fn
-                                      (%lir-dce-enqueue-list
-                                       (%lir-dce-collect-tree-refs (%lir-dce-get-body-insts fn) known-tbl '())
-                                       known-tbl live-tbl rest)
-                                      rest))
-                             (nq2 (if de
-                                      (%lir-dce-enqueue-list
-                                       (%lir-dce-collect-data-relocs de known-tbl '())
-                                       known-tbl live-tbl nq1)
-                                      nq1))
-                             (nq3 (if als
-                                      (%lir-dce-enqueue-list als known-tbl live-tbl nq2)
-                                      nq2)))
-                        (bfs nq3)))))
-              ;; Collect live functions, strings, data, and stackmaps
-              (let* ((live-funcs (let floop ((fs pruned-funcs) (acc '()))
-                                   (cond ((null? fs) (reverse acc))
-                                         ((and (pair? (car fs)) (pair? (cdr (car fs)))
-                                               (%lir-dce-map-has? live-tbl (cadr (car fs))))
-                                          (floop (cdr fs) (cons (car fs) acc)))
-                                         (else (floop (cdr fs) acc)))))
-                     (live-strs (let sloop ((ss raw-strs) (acc '()))
-                                  (cond ((null? ss) (reverse acc))
-                                        ((and (pair? (car ss))
-                                              (let ((ks (%lir-dce-sym-from-str-or-sym (car (car ss)))))
-                                                (and ks (%lir-dce-map-has? live-tbl ks))))
-                                         (sloop (cdr ss) (cons (car ss) acc)))
-                                        (else (sloop (cdr ss) acc)))))
-                     (live-data (let dloop ((ds raw-data) (acc '()))
-                                  (cond ((null? ds) (reverse acc))
-                                        ((and (pair? (car ds)) (pair? (cdr (car ds)))
-                                              (%lir-dce-map-has? live-tbl (cadr (car ds))))
-                                         (dloop (cdr ds) (cons (car ds) acc)))
-                                        (else (dloop (cdr ds) acc)))))
-                     (live-lbls (%lir-dce-make-sym-map)))
-                (if pruned-main
-                    (%lir-dce-collect-body-labels! (%lir-dce-get-body-insts pruned-main) live-lbls))
-                (for-each (lambda (fn)
-                            (if (and (pair? fn) (pair? (cdr fn)))
-                                (begin
-                                  (%lir-dce-map-set! live-lbls (cadr fn) #t)
-                                  (%lir-dce-collect-body-labels! (%lir-dce-get-body-insts fn) live-lbls))))
-                          live-funcs)
-                (let ((live-smaps (let smloop ((sms raw-smaps) (acc '()))
-                                    (cond ((null? sms) (reverse acc))
-                                          ((and (pair? (car sms))
-                                                (let ((ks (%lir-dce-sym-from-str-or-sym (car (car sms)))))
-                                                  (and ks (%lir-dce-map-has? live-lbls ks))))
-                                           (smloop (cdr sms) (cons (car sms) acc)))
-                                          (else (smloop (cdr sms) acc))))))
-                  (cons '%lir-program
-                        (map (lambda (clause)
-                               (if (not (pair? clause))
-                                   clause
-                                   (case (car clause)
-                                     ((%lir-functions) (cons '%lir-functions live-funcs))
-                                     ((%lir-main) (if pruned-main pruned-main clause))
-                                     ((strings) (list 'strings live-strs))
-                                     ((data) (list 'data live-data))
-                                     ((stackmaps) (list 'stackmaps live-smaps))
-                                     (else clause))))
-                             (cdr prog))))))))))
+                   (aliases (%lir-dce-clause-val prog 'aliases '())))
+              ;; Bounded fixpoint iteration (CWE-400 safe: <= *lir-dce-max-fixpoint-iters*)
+              (let fix ((iter 0)
+                        (cur-funcs raw-funcs)
+                        (cur-main main-clause)
+                        (cur-strs raw-strs)
+                        (cur-data raw-data)
+                        (cur-smaps raw-smaps))
+                (if (>= iter *lir-dce-max-fixpoint-iters*)
+                    (cons '%lir-program
+                          (map (lambda (clause)
+                                 (if (not (pair? clause))
+                                     clause
+                                     (case (car clause)
+                                       ((%lir-functions) (cons '%lir-functions cur-funcs))
+                                       ((%lir-main) (if cur-main cur-main clause))
+                                       ((strings) (list 'strings cur-strs))
+                                       ((data) (list 'data cur-data))
+                                       ((stackmaps) (list 'stackmaps cur-smaps))
+                                       (else clause))))
+                               (cdr prog)))
+                    (let* ((res (%lir-dce-run-round cur-funcs cur-main cur-strs cur-data cur-smaps
+                                                    preserve-all? extra-roots weak-fns weak-data aliases c-tu?))
+                           (nf (vector-ref res 0))
+                           (nm (vector-ref res 1))
+                           (ns (vector-ref res 2))
+                           (nd (vector-ref res 3))
+                           (nsm (vector-ref res 4)))
+                      (if (and (equal? nf cur-funcs)
+                               (equal? nm cur-main)
+                               (equal? ns cur-strs)
+                               (equal? nd cur-data)
+                               (equal? nsm cur-smaps))
+                          (cons '%lir-program
+                                (map (lambda (clause)
+                                       (if (not (pair? clause))
+                                           clause
+                                           (case (car clause)
+                                             ((%lir-functions) (cons '%lir-functions nf))
+                                             ((%lir-main) (if nm nm clause))
+                                             ((strings) (list 'strings ns))
+                                             ((data) (list 'data nd))
+                                             ((stackmaps) (list 'stackmaps nsm))
+                                             (else clause))))
+                                     (cdr prog)))
+                          (fix (+ iter 1) nf nm ns nd nsm))))))))))

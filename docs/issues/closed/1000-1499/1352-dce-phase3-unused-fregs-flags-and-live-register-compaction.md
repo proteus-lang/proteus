@@ -114,5 +114,5 @@ Target Branch: `feat/1352-dce-phase3-unused-fregs-flags-trim`
   - `bash .githooks/pre-commit`: PASS（`lint_sexpr` 750 files、`verify_zero_gauche`、`verify_wasm_stubs_parity`、`verify_module_headers` 17/17、`verify_r7rs_traceability`、`verify_public_claims`、`verify_md_links` 133 files / 0 errors、`verify_pages_site`）
   - `make -j4 jit cng vm proteus-cc && make wasm-codegen-preview`: PASS
 - **既知のスコープ外メモ**:
-  - Playground スリム `(+ 1 1)/scheme` には未読の `%cmp` 由来 `(scm-set-cmp! flags ...)` が残存する（死命令 `%cmp` 除去は [Issue #1354](../../1354-dce-phase3-fixpoint-iterative-lir-dce-and-dead-store-elim.md) の不動点反復 DCE で対応）。
+  - Playground スリム `(+ 1 1)/scheme` には未読の `%cmp` 由来 `(scm-set-cmp! flags ...)` が残存する（死命令 `%cmp` 除去は [Issue #1354](./1354-dce-phase3-fixpoint-iterative-lir-dce-and-dead-store-elim.md) の不動点反復 DCE で対応）。
   - `build/proteus-codegen-preview.wasm` は `8,264,402 B`（既存 `7.5 MiB` バジェット超過、`site/playground-assets/` は未変更）。
