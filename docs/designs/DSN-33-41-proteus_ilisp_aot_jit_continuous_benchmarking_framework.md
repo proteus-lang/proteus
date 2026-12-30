@@ -6,6 +6,7 @@
   - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE 設計書](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [[DSN-33-12] Proteus 階層型パス融合 ＆ DAG 最適化基盤設計書](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
   - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
+  - [[DSN-33-15] デッドコード除去（DCE）・出力ツリーシェイキング ＆ ランタイム特化設計書](DSN-33-15-proteus_dead_code_elimination_and_output_treeshaking_architecture.md)
   - [[DSN-33-21] Proteus ステージ多相メタコンパイラ ＆ 二村射影フラクタル実行基盤設計書](DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
   - [[DSN-33-22] Proteus 言語ワークベンチ・インタプリタ自動生成 ＆ ゲスト言語ランタイム設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [[DSN-33-23] Proteus 内因的メタトレーシング JIT アーキテクチャ包括設計書](DSN-33-23-proteus_endogenous_meta_tracing_jit_architecture.md)
@@ -158,7 +159,7 @@ CS 6120 で用いられる `brench` 評価ツールの設計思想に倣い、�
 
 | 監視軸 | 計測・ラチェット対象 | 関連 Issue |
 | :--- | :--- | :--- |
-| **出力コードサイズ・BB 数** | 全 5 バックエンド `--dce-output` バイト数・BB 数・禁止シンボルラチェット（`make test_backend_dce_ratchet`）＆ ネイティブ `.text` 圧縮 | [#1355](../issues/closed/1000-1499/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md), [#1378](../issues/closed/1000-1499/1378-size-slowpath-trampoline-outlining-p2align-and-short-imm-encoding.md) |
+| **出力コードサイズ・BB 数** | 全 5 バックエンド `--dce-output` バイト数・BB 数・禁止シンボルラチェット（`make test_backend_dce_ratchet`、[DSN-33-15](DSN-33-15-proteus_dead_code_elimination_and_output_treeshaking_architecture.md)）＆ ネイティブ `.text` 圧縮 | [#1355](../issues/closed/1000-1499/1355-dce-phase3-multi-backend-output-size-and-bb-count-ratchet.md), [#1378](../issues/closed/1000-1499/1378-size-slowpath-trampoline-outlining-p2align-and-short-imm-encoding.md) |
 | **起動・実行速度** | `proteus-vm` `.ubc` ウォーム起動（2〜3 ms 目標）・Tiered JIT Suite 2 Upcall 逆転解消・HTTP AVX2/静的キャッシュ | [#1370](../issues/closed/1000-1499/1370-perf-inline-bitwise-arithmetic-shift-for-vm-warm-startup.md), [#1371](../issues/closed/1000-1499/1371-perf-tiered-jit-upcall-cost-model-and-promotion-filter.md), [#1374](../issues/1374-perf-avx2-byte-scan-and-http-static-responder-cache.md) |
 | **コンパイル時・サーバ Peak RSS** | 大規模 TU コンパイル Peak RSS・並列検証高速化・M2 `w=4, c=1000` サーバ RSS（96–128 MiB 圧縮） | [#1314](../issues/closed/1000-1499/1314-isolated-test-build-dirs-and-parallel-verification-speedup.md), [#1375](../issues/closed/1000-1499/1375-mem-compile-time-unified-spec-budget-and-source-pinning-audit.md), [#1376](../issues/closed/1000-1499/1376-mem-http-server-lazy-conn-buffer-task-ctx-and-nursery-tuning.md), [#1377](../issues/closed/1000-1499/1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md) |
 | **外部 ABI・OSS 差動検証** | Export 層クロスバックエンド差分オラクル・CPython 3.12 公式 `Lib/test`（Tier 1 / 全 492 スイート）差動レポート | [#1337](../issues/1337-export-layer-cross-backend-differential-oracle.md), [#1321](../issues/closed/1000-1499/1321-cpython-312-official-lib-test-tier1-diff-and-object-bisect.md), [#1322](../issues/closed/1000-1499/1322-cpython-312-official-regrtest-tier2-full-406-diff-suite.md) |

@@ -14,7 +14,8 @@
   - [[DSN-33-50] C99 ↔ Scheme シームレス双方向連携（Unified Polyglot Interop）アーキテクチャ設計書](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [[DSN-33-22] 言語ワークベンチ・PEG・Direct Cogen 設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [[DSN-33-31] Zero-libc / Freestanding Pure Scheme ベアメタルランタイム包括設計書](DSN-33-31-proteus_zero_libc_pure_scheme_bare_metal_runtime.md)
-  - [[DSN-33-42] LIR 実行可能意味論・参照 VM ＆ Self-SAST / IR DAST 設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-42] LIR 実行可能意味論・参照 VM（`<lir-vm>`）＆ 翻訳検証（TV）設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-45] コンパイラ内蔵 Self-SAST / IR DAST・多層差分オラクル ＆ ハードニング C99 設計書](DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md)
   - [[DSN-33-46] Axiom 形式検証カーネル・宣言的証明 DSL ＆ 翻訳検証（equiv / Superopt）設計書](DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)
   - [[DSN-37] Synapse 二面並行処理ランタイム設計書](DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
   - [[DSN-33-25] 検証付きメタコンパイラ＆言語ワークベンチ統合アーキテクチャ設計書](DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
@@ -154,7 +155,7 @@ Python（CPython GIL / GC）、Go（ランタイムスケジューラ / スタ�
 - `main(int argc, char** argv)` 関数を生成しない。
 - 全内部関数・静的データラベルにモジュールプレフィックス（`--module-name <mod>`）と `static` 記憶クラスを付与し、ホストや他の Proteus 生成ライブラリとのリンク時シンボル衝突をゼロにする。
 - 外部依存を `<stdint.h>`, `<stddef.h>`, `<string.h>`（あるいは自前インライン `proteus_memcpy` 選択時ゼロヘッダ）に限定する。
-- [DSN-33-45](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) の `--emit-hardened-c99` 契約と互換性を保ち、未定義動作（符号付きオーバーフロー・負シフト）を発生させない。
+- [DSN-33-45](DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md) の `--emit-hardened-c99` 契約と互換性を保ち、未定義動作（符号付きオーバーフロー・負シフト）を発生させない。
 
 ### 3.2 自動生成 C99 ヘッダ仕様と共有ライブラリ（`.so` / `.dylib`）構築
 
@@ -372,7 +373,7 @@ flowchart TB
 | `(include-dirs "dir" ...)` | カレント／`-I` | 許可ディレクトリ外へのパス脱出を拒否（CWE-22） |
 | `(sources "a.c" ...)` | なし | 指定された `.c` TU を同一ビルド内で C99→LIR 変換して結合（Tier 2） |
 | `(callback #f \| #t)` | `#f` | `#f`: 非再入高速パス（生ポインタゼロコピー可・静的コールグラフ検証対象）。`#t`: 再入可能パス（ハンドル／ピン留め必須） |
-| `(sanitize #f \| #t)` | ビルド設定継承 | `#t`: C99 側へ Shadow Memory 境界・UAF 検査を適用（[[DSN-33-45]](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)） |
+| `(sanitize #f \| #t)` | ビルド設定継承 | `#t`: C99 側へ Shadow Memory 境界・UAF 検査を適用（[[DSN-33-45]](DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md)） |
 
 #### 3.2 型マッピング・SysV 構造体渡し・自動生成アクセサ
 
@@ -513,7 +514,7 @@ Scheme の例外送出や継続ジャンプが C99 のスタックフレーム�
 
 - **単一 `.wasm` への静的融合**: Scheme LIR と C99 LIR を 1 つの `%lir-program` に統合し、既存の `170_backend_wasm.scm` と `--wasm-ld --gc-sections` で単一 `.wasm` を生成する。全関数が同一線形メモリと関数テーブルを共有するため、Scheme の `%call-foreign` はネイティブより小さいオーバーヘッドで直接 Wasm `call` に降格できる。
 - **インポート上限・サンドボックス不変条件**: Playground 実行時は既存の厳格 4-import ホワイトリスト（`env.proteus_host_{write,read,clock_ns,io}`）とバイナリサイズ上限を維持する。
-- **Shadow Memory 保護（[[DSN-33-45]](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) 連携）**: C99 側に Shadow Memory サニタイザ（Issue `#1266`）を有効化して結合することで、Scheme から呼び出した C99 関数がバッファオーバーフローや UAF を起こした場合でも、**Scheme ヒープを破壊する前に構造化安全トラップとして捕捉する** ことが可能になる。
+- **Shadow Memory 保護（[[DSN-33-45]](DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md) 連携）**: C99 側に Shadow Memory サニタイザ（Issue `#1266`）を有効化して結合することで、Scheme から呼び出した C99 関数がバッファオーバーフローや UAF を起こした場合でも、**Scheme ヒープを破壊する前に構造化安全トラップとして捕捉する** ことが可能になる。
 
 ---
 

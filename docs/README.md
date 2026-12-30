@@ -2,7 +2,7 @@
 
 本ディレクトリは、**Proteus (Underlying LISP)** ネイティブ AOT コンパイラの実装者およびコントリビューター向けの詳細技術リファレンスである。
 
-システム全体における位置付け、高位設計思想、Tagged Pointer、ABI 規約については、正典仕様書である [DSN-33 (Proteus 全体アーキテクチャ設計書)](designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)、言語ワークベンチ＆Direct Cogen 仕様については [DSN-33-22 (言語ワークベンチ ＆ Direct Cogen 設計書)](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)、外部エコシステム輸出・Polyglot 双方向連携については [DSN-33-14 (外部 ABI 輸出工場 ＆ Polyglot 双方向連携設計書)](designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)、Axiom 形式検証については [DSN-33-46 (Axiom 形式検証カーネル・宣言的証明 DSL ＆ 翻訳検証設計書)](designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)、分散モジュール管理については [DSN-39 (Proteus 分散モジュール管理 ＆ サプライチェーン基盤設計書)](designs/DSN-39-proteus_module_manager_and_supply_chain_architecture.md)、外部 OSS 実証ケーススタディについては `docs/case_studies/`（[CS-01 Lua](case_studies/CS-01-lua_547_and_musl_self_hosting.md) / [CS-02 Gauche](case_studies/CS-02-gauche_0915_and_boehm_gc.md) / [CS-03 CPython](case_studies/CS-03-cpython_312_c11_compilation.md)）を、上位の要求・機能一覧については [REQ-01 (システム要求事項定義書)](requirements/REQ-01-system_requirements.md)・[REQ-02 (主要機能一覧)](requirements/REQ-02-feature_list.md) を、全ドキュメント一覧・番号体系・分掌規範については [MNG-01 (文書管理・ドキュメント台帳)](processes/MNG-01-document_ledger.md) を参照すること。
+システム全体における位置付け、高位設計思想、Tagged Pointer、ABI 規約については、正典仕様書である [DSN-33 (Proteus 全体アーキテクチャ設計書)](designs/DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)、DCE・出力ツリーシェイキングについては [DSN-33-15 (DCE・出力ツリーシェイキング ＆ ランタイム特化設計書)](designs/DSN-33-15-proteus_dead_code_elimination_and_output_treeshaking_architecture.md)、言語ワークベンチ＆Direct Cogen 仕様については [DSN-33-22 (言語ワークベンチ ＆ Direct Cogen 設計書)](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)、外部エコシステム輸出・Polyglot 双方向連携については [DSN-33-14 (外部 ABI 輸出工場 ＆ Polyglot 双方向連携設計書)](designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)、Self-SAST/DAST・ハードニング C99 については [DSN-33-45 (内蔵 Self-SAST / IR DAST 設計書)](designs/DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md)、Axiom 形式検証については [DSN-33-46 (Axiom 形式検証カーネル・宣言的証明 DSL ＆ 翻訳検証設計書)](designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)、分散モジュール管理については [DSN-39 (Proteus 分散モジュール管理 ＆ サプライチェーン基盤設計書)](designs/DSN-39-proteus_module_manager_and_supply_chain_architecture.md)、外部 OSS 実証ケーススタディについては `docs/case_studies/`（[CS-01 Lua](case_studies/CS-01-lua_547_and_musl_self_hosting.md) / [CS-02 Gauche](case_studies/CS-02-gauche_0915_and_boehm_gc.md) / [CS-03 CPython](case_studies/CS-03-cpython_312_c11_compilation.md)）を、上位の要求・機能一覧については [REQ-01 (システム要求事項定義書)](requirements/REQ-01-system_requirements.md)・[REQ-02 (主要機能一覧)](requirements/REQ-02-feature_list.md) を、全ドキュメント一覧・番号体系・分掌規範については [MNG-01 (文書管理・ドキュメント台帳)](processes/MNG-01-document_ledger.md) を参照すること。
 
 ---
 
@@ -14,7 +14,7 @@ Proteus のドキュメント群は、役割プレフィックス命名規約（
 docs/
 ├── processes/      # 文書管理・ガバナンス台帳 (MNG-01)
 ├── requirements/   # システム要求事項・機能一覧 (REQ-01, REQ-02)
-├── designs/        # 高位アーキテクチャ設計仕様書 SSOT (DSN-33* 12本, DSN-37, DSN-38, DSN-39)
+├── designs/        # 高位アーキテクチャ設計仕様書 SSOT (DSN-33* 14本, DSN-37, DSN-38, DSN-39)
 ├── case_studies/   # 外部 OSS コンパイル・移植実証記録 (CS-01..03)
 ├── spec_*.md       # アーキテクチャ・中間言語・ランタイム仕様書
 ├── guide_*.md      # ビルド・テスト・セルフホスト検証手順書

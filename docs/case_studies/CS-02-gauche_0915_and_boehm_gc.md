@@ -12,7 +12,7 @@
   - [[DSN-33-11] Proteus 多言語フロントエンド（C99/Scheme）共通基盤 ＆ 構文・意味解析・CTFE アーキテクチャ設計書](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [[DSN-33-13] Proteus 型付き機械語 LIR・2層 Dialect 分離・ゼロコスト ABI ＆ 多重バックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [[DSN-33-44] Proteus Lua (C言語実装) コンパイル ＆ musl libc セルフホスト実証アーキテクチャ設計書](CS-01-lua_547_and_musl_self_hosting.md)
-  - [[DSN-33-45] Proteus 内蔵 SAST/DAST ＆ Hardened C99 パイプライン設計書](../designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-45] コンパイラ内蔵 Self-SAST / IR DAST・多層差分オラクル ＆ ハードニング C99 設計書](../designs/DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md)
 - **文書ステータス**: `APPROVED / ARCHITECTURE-BLUEPRINT (Phase G0-G5 Empirical Verified — COMPLETE)`
 - **対象サブシステム**:
   - `proteus/driver/c_driver.scm`（`autoconf`/`configure` 互換 CLI・リンカフラグ統合）

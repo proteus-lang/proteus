@@ -6,7 +6,7 @@
 
 - 実装参照: [src/core/diagnostic.scm](../src/core/diagnostic.scm)（`%build-diagnostic-sexpr`）
 - 運用ガイド: [AI_AGENT_GUIDE.md](AI_AGENT_GUIDE.md), [CLAUDE.md](../CLAUDE.md)
-- 設計背景: [DSN-33-25 §3](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md), [DSN-33-45](designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md), [DSN-33-46](designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+- 設計背景: [DSN-33-25 §3](designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md), [DSN-33-45](designs/DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md), [DSN-33-46](designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)
 - 既存回帰テスト: [tests/axiom/test_ai_repair_protocol.scm](../tests/axiom/test_ai_repair_protocol.scm)
 
 ---

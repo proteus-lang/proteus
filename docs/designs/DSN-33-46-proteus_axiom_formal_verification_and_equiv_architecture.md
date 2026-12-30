@@ -3,7 +3,8 @@
 - **文書番号**: `DSN-33-46` *（`DSN-33-42` §11 より Axiom 専任 SSOT として独立再正本化）*
 - **上位文書**: [[DSN-33] Proteus 全体アーキテクチャ設計書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
 - **関連正本設計書**:
-  - [[DSN-33-42] LIR 実行可能意味論・参照 VM（`<lir-vm>`）＆ 宣言的 Self-SAST / IR DAST 設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-42] LIR 実行可能意味論・参照 VM（`<lir-vm>`）＆ 翻訳検証（TV）設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-45] コンパイラ内蔵 Self-SAST / IR DAST・多層差分オラクル ＆ ハードニング C99 設計書](DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md)
   - [[DSN-33-12] 階層型最適化パイプライン設計書](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)
   - [[DSN-33-13] 型付き機械語 LIR ＆ マルチターゲットバックエンド設計書](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [[DSN-33-14] 外部 ABI 輸出工場 ＆ Polyglot 双方向連携設計書](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
@@ -49,7 +50,8 @@ flowchart LR
 
 | 正本番号 | 単一責務（SSOT） |
 | :---: | :--- |
-| **[DSN-33-42](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)** | `define-lir-op` 実行可能意味論、参照 VM (`<lir-vm>`)、宣言的 S 式 Self-SAST ルールエンジン、構造認識 IR ミューテーション DAST、Pass 160 ハードニング C99 |
+| **[DSN-33-42](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)** | `define-lir-op` 実行可能意味論、参照 VM (`<lir-vm>`)、UB モデル（`%poison`/`%ub`）、パス単位翻訳検証（TV）、Peephole 網羅検証、O(V+E) 事後チェッカー |
+| **[DSN-33-45](DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md)** | 宣言的 S 式 Self-SAST ルールエンジン＆4 大セキュリティパック、PEG ファザー、構造認識 IR ミューテーション DAST、多層差分オラクル、Pass 160 ハードニング C99 |
 | **`DSN-33-46`（本書）** | **Axiom 宣言的証明 DSL（`define/total`, `define/verified`, `define-semantics`, `define-theorem`, `with-reuse`）、極小 TCB 機能等価性検証（`(proteus axiom equiv)` / LRAT）、型付き LIR 契約（`Meets` / `TotalEquiv`）、PCO 封印・バイナリ `.text` 突合・AI Superopt** |
 | **[DSN-33-14](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)** | 輸出成果物（`.so` / Wasm / Safe Rust）への検証証明書マニフェスト（`.proteus-attestation.json`）同梱 |
 

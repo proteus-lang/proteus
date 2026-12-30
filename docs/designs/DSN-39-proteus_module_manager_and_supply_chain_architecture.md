@@ -5,7 +5,8 @@
 - **上位・関連文書**:
   - [[DSN-33] Proteus 全体アーキテクチャ設計書](DSN-33-proteus_underlying_x86_native_aot_compiler_architecture_specification.md)
   - [[DSN-33-14] 外部 ABI 輸出工場 ＆ Polyglot 双方向連携設計書](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
-  - [[DSN-33-42] LIR 実行可能意味論・参照 VM（`<lir-vm>`）＆ 宣言的 Self-SAST / IR DAST 設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-42] LIR 実行可能意味論・参照 VM（`<lir-vm>`）＆ 翻訳検証（TV）設計書](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md)
+  - [[DSN-33-45] コンパイラ内蔵 Self-SAST / IR DAST・多層差分オラクル ＆ ハードニング C99 設計書](DSN-33-45-proteus_embedded_self_sast_dast_and_hardened_c99_architecture.md)
   - [[DSN-33-46] Axiom 形式検証カーネル・宣言的証明 DSL ＆ 翻訳検証（equiv / Superopt）設計書](DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)
   - [[DSN-38] Zero-libc ネットワーク ＆ TCP / HTTP サーバ・クライアント基盤設計書](DSN-38-proteus_http_server_and_network_runtime_architecture.md)
   - [[MNG-01] 文書管理・ドキュメント台帳](../processes/MNG-01-document_ledger.md)

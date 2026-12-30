@@ -531,7 +531,7 @@ AI エージェントが自律的に言語仕様変更・バグ修正・最適�
 - `proteus cogen ... --verify-oracle [--fuzz-cases 100]`:
   1. [fuzzer.scm](../../src/peg/fuzzer.scm) により `.peg` 文法から合法・境界テストケース（N 件）を自動生成する。
   2. 生成テストケースを **(A) 参照インタプリタ（`Now` 辞書評価）** と **(B) 導出コンパイラで AOT ビルドしたネイティブバイナリ** の双方で実行し、戻り値・観測状態・境界エラー挙動を比較する。
-  3. さらに LIR レベルでの変換が単純パス範囲内であれば [DSN-33-42](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) / [DSN-33-46](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) の証明束 (`equiv-bundle`) を生成して出力成果物に紐づける。
+  3. さらに LIR レベルでの変換が単純パス範囲内であれば [DSN-33-42](DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md) / [DSN-33-46](DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md) の証明束 (`equiv-bundle`) を生成して出力成果物に紐づける。
 
 #### 3.3 `superopt-verify` 統合ワークフロー ＆ AI エージェント開発キット
 
