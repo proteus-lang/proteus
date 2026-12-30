@@ -986,6 +986,7 @@
             %exact? %inexact? %exact-integer? %eqv? %eval-equal? equal?
             cadddr cddddr caaar caadr cadar cdaar cdadr cddar list? symbol->string
             bytevector-copy-range bytevector-copy-range! bytevector-append2
+            bytevector-index-u8 bytevector-find-crlf2
             string-copy-range string-copy-range! string-fill-range!
             vector-copy-range vector-copy-range! make-vector-fill make-bytevector-fill
             string-downcase string-upcase string-foldcase

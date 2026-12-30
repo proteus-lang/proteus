@@ -1606,6 +1606,9 @@ test_mn_threads_mt_gc_io_uring: bin/proteus-boot build/proteus_stdlib_gc.o build
 test_safepoint_elision_and_budget: bin/proteus-boot build/proteus_stdlib_gc.o build/context.o build/thread.o build/futex.o
 	@PROTEUS_BIN=./bin/proteus-boot bash tests/concurrency/test_safepoint_elision_and_budget.sh
 
+test_simd_byte_scan_and_http_static_cache: bin/proteus-boot bin/proteus bin/proteus-cng bin/proteus-vm build/proteus_stdlib_gc.o
+	@PROTEUS_BIN=./bin/proteus-boot bash tests/runtime/test_simd_byte_scan_and_http_static_cache.sh
+
 test_proteus_net_libs: bin/proteus bin/proteus-cng bin/proteus-vm compiler build/proteus_stdlib_gc.o
 	@echo "=== Running (proteus net tcp/http) Unit Suite (#1133) Across All 4 Interpreter Modes ==="
 	@for cmd in "./bin/proteus --mode=tiered" "./bin/proteus --mode=trace" "./bin/proteus --mode=eval" "./bin/proteus-cng" "./bin/proteus-vm"; do \

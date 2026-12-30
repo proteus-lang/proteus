@@ -171,3 +171,40 @@
       (if (< i 0)
           acc
           (loop (- i 1) (cons (bytevector-u8-ref bv i) acc))))))
+
+;; ---------------------------------------------------------------------
+;; §6.9 Bytevectors: bytevector-index-u8 / bytevector-find-crlf2 (#1374)
+;; Portable bounds-checked scalar fallbacks (CWE-125 safe).
+;; On x86-64 AOT, direct calls are lowered to CPUID-dispatched SSE2/AVX2 stubs.
+;; ---------------------------------------------------------------------
+(define (bytevector-index-u8 bv byte start end)
+  (if (or (not (bytevector? bv))
+          (not (integer? byte)) (< byte 0) (> byte 255)
+          (not (integer? start)) (not (integer? end)))
+      #f
+      (let ((blen (bytevector-length bv)))
+        (if (or (< start 0) (> end blen) (>= start end))
+            #f
+            (let loop ((i start))
+              (cond
+                ((>= i end) #f)
+                ((= (bytevector-u8-ref bv i) byte) i)
+                (else (loop (+ i 1)))))))))
+
+(define (bytevector-find-crlf2 bv start end)
+  (if (or (not (bytevector? bv))
+          (not (integer? start)) (not (integer? end)))
+      #f
+      (let ((blen (bytevector-length bv)))
+        (if (or (< start 0) (> end blen) (> (+ start 4) end))
+            #f
+            (let ((limit (- end 3)))
+              (let loop ((i start))
+                (cond
+                  ((>= i limit) #f)
+                  ((and (= (bytevector-u8-ref bv i) 13)
+                        (= (bytevector-u8-ref bv (+ i 1)) 10)
+                        (= (bytevector-u8-ref bv (+ i 2)) 13)
+                        (= (bytevector-u8-ref bv (+ i 3)) 10))
+                   i)
+                  (else (loop (+ i 1))))))))))

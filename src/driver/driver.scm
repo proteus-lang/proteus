@@ -424,6 +424,7 @@
 
 (define (compile-to-lir forms verify-mode trace-mode)
   (set-x86-budget-safepoint-used! #f)
+  (set-x86-bv-simd-scan-used! #f)
   (set-safepoint-auto-resolve-active! #t)
   (let ((t (current-target-arch)))
     (set-safepoint-fail-closed-forced!
@@ -2364,6 +2365,7 @@
   (set-safepoint-auto-resolve-active! #f)
   (set-safepoint-fail-closed-forced! #f)
   (set-x86-budget-safepoint-used! #f)
+  (set-x86-bv-simd-scan-used! #f)
   (set-c-export-specs! '())
   (set-c-export-module-name! "proteus_mod")
   (set-c-export-header-path! #f)

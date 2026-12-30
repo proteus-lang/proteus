@@ -384,7 +384,9 @@
       %synapse-safepoint-poll!
       synapse-safepoint-poll!
       %safepoint-poll!
-      gc-reclaim-if-over!)
+      gc-reclaim-if-over!
+      bytevector-index-u8
+      bytevector-find-crlf2)
      #t)
     (else #f)))
 
@@ -420,6 +422,11 @@
 (define (x86-budget-safepoint-used?) (car *x86-budget-safepoint-used*))
 (define (set-x86-budget-safepoint-used! val)
   (set-car! *x86-budget-safepoint-used* (if val #t #f)))
+
+(define *x86-bv-simd-scan-used* (cons #f '()))
+(define (x86-bv-simd-scan-used?) (car *x86-bv-simd-scan-used*))
+(define (set-x86-bv-simd-scan-used! val)
+  (set-car! *x86-bv-simd-scan-used* (if val #t #f)))
 
 (define (valid-safepoint-mode-symbol? sym)
   (if (memq sym '(auto flag budget off)) #t #f))
@@ -2254,6 +2261,8 @@
     (string-fill-range! . "string-fill-range!")
     (bytevector-copy-range . "bytevector-copy-range")
     (bytevector-copy-range! . "bytevector-copy-range!")
+    (bytevector-index-u8 . "bytevector-index-u8")
+    (bytevector-find-crlf2 . "bytevector-find-crlf2")
     (string->utf8-range . "string->utf8-range")
     (utf8->string-range . "utf8->string-range")
     (vector-copy-range . "vector-copy-range")

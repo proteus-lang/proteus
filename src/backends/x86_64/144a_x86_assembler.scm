@@ -91,7 +91,24 @@
     (%xmm0 0 16 #f #f) (%xmm1 1 16 #f #f) (%xmm2 2 16 #f #f) (%xmm3 3 16 #f #f)
     (%xmm4 4 16 #f #f) (%xmm5 5 16 #f #f) (%xmm6 6 16 #f #f) (%xmm7 7 16 #f #f)
     (%xmm8 8 16 #t #t) (%xmm9 9 16 #t #t) (%xmm10 10 16 #t #t) (%xmm11 11 16 #t #t)
-    (%xmm12 12 16 #t #t) (%xmm13 13 16 #t #t) (%xmm14 14 16 #t #t) (%xmm15 15 16 #t #t)))
+    (%xmm12 12 16 #t #t) (%xmm13 13 16 #t #t) (%xmm14 14 16 #t #t) (%xmm15 15 16 #t #t)
+
+    ("ymm0" 0 32 #f #f) ("ymm1" 1 32 #f #f) ("ymm2" 2 32 #f #f) ("ymm3" 3 32 #f #f)
+    ("ymm4" 4 32 #f #f) ("ymm5" 5 32 #f #f) ("ymm6" 6 32 #f #f) ("ymm7" 7 32 #f #f)
+    ("ymm8" 8 32 #t #t) ("ymm9" 9 32 #t #t) ("ymm10" 10 32 #t #t) ("ymm11" 11 32 #t #t)
+    ("ymm12" 12 32 #t #t) ("ymm13" 13 32 #t #t) ("ymm14" 14 32 #t #t) ("ymm15" 15 32 #t #t)
+    ("%ymm0" 0 32 #f #f) ("%ymm1" 1 32 #f #f) ("%ymm2" 2 32 #f #f) ("%ymm3" 3 32 #f #f)
+    ("%ymm4" 4 32 #f #f) ("%ymm5" 5 32 #f #f) ("%ymm6" 6 32 #f #f) ("%ymm7" 7 32 #f #f)
+    ("%ymm8" 8 32 #t #t) ("%ymm9" 9 32 #t #t) ("%ymm10" 10 32 #t #t) ("%ymm11" 11 32 #t #t)
+    ("%ymm12" 12 32 #t #t) ("%ymm13" 13 32 #t #t) ("%ymm14" 14 32 #t #t) ("%ymm15" 15 32 #t #t)
+    (ymm0 0 32 #f #f) (ymm1 1 32 #f #f) (ymm2 2 32 #f #f) (ymm3 3 32 #f #f)
+    (ymm4 4 32 #f #f) (ymm5 5 32 #f #f) (ymm6 6 32 #f #f) (ymm7 7 32 #f #f)
+    (ymm8 8 32 #t #t) (ymm9 9 32 #t #t) (ymm10 10 32 #t #t) (ymm11 11 32 #t #t)
+    (ymm12 12 32 #t #t) (ymm13 13 32 #t #t) (ymm14 14 32 #t #t) (ymm15 15 32 #t #t)
+    (%ymm0 0 32 #f #f) (%ymm1 1 32 #f #f) (%ymm2 2 32 #f #f) (%ymm3 3 32 #f #f)
+    (%ymm4 4 32 #f #f) (%ymm5 5 32 #f #f) (%ymm6 6 32 #f #f) (%ymm7 7 32 #f #f)
+    (%ymm8 8 32 #t #t) (%ymm9 9 32 #t #t) (%ymm10 10 32 #t #t) (%ymm11 11 32 #t #t)
+    (%ymm12 12 32 #t #t) (%ymm13 13 32 #t #t) (%ymm14 14 32 #t #t) (%ymm15 15 32 #t #t)))
 
 (define (reg->string reg)
   (cond
@@ -118,6 +135,10 @@
        ((xmm4 %xmm4) "xmm4") ((xmm5 %xmm5) "xmm5") ((xmm6 %xmm6) "xmm6") ((xmm7 %xmm7) "xmm7")
        ((xmm8 %xmm8) "xmm8") ((xmm9 %xmm9) "xmm9") ((xmm10 %xmm10) "xmm10") ((xmm11 %xmm11) "xmm11")
        ((xmm12 %xmm12) "xmm12") ((xmm13 %xmm13) "xmm13") ((xmm14 %xmm14) "xmm14") ((xmm15 %xmm15) "xmm15")
+       ((ymm0 %ymm0) "ymm0") ((ymm1 %ymm1) "ymm1") ((ymm2 %ymm2) "ymm2") ((ymm3 %ymm3) "ymm3")
+       ((ymm4 %ymm4) "ymm4") ((ymm5 %ymm5) "ymm5") ((ymm6 %ymm6) "ymm6") ((ymm7 %ymm7) "ymm7")
+       ((ymm8 %ymm8) "ymm8") ((ymm9 %ymm9) "ymm9") ((ymm10 %ymm10) "ymm10") ((ymm11 %ymm11) "ymm11")
+       ((ymm12 %ymm12) "ymm12") ((ymm13 %ymm13) "ymm13") ((ymm14 %ymm14) "ymm14") ((ymm15 %ymm15) "ymm15")
        (else "")))
     (else "")))
 
@@ -171,6 +192,11 @@
        ("addpd" . addpd) ("subpd" . subpd) ("mulpd" . mulpd) ("divpd" . divpd)
        ("paddd" . paddd) ("psubd" . psubd) ("paddq" . paddq) ("psubq" . psubq)
        ("unpcklpd" . unpcklpd) ("movhlps" . movhlps) ("shufpd" . shufpd) ("pshufd" . pshufd)
+       ("punpcklbw" . punpcklbw) ("punpcklwd" . punpcklwd)
+       ("pcmpeqb" . pcmpeqb) ("pmovmskb" . pmovmskb)
+       ("xgetbv" . xgetbv) ("vzeroupper" . vzeroupper)
+       ("vmovdqu" . vmovdqu) ("vpbroadcastb" . vpbroadcastb)
+       ("vpcmpeqb" . vpcmpeqb) ("vpmovmskb" . vpmovmskb)
        ("sqrtsd" . sqrtsd) ("sqrtss" . sqrtss)
        ("ucomisd" . ucomisd) ("ucomiss" . ucomiss)
        ("pxor" . pxor) ("pand" . pand) ("por" . por) ("xorpd" . xorpd) ("xorps" . xorps)
@@ -218,6 +244,11 @@
         ((addpd) 'addpd) ((subpd) 'subpd) ((mulpd) 'mulpd) ((divpd) 'divpd)
         ((paddd) 'paddd) ((psubd) 'psubd) ((paddq) 'paddq) ((psubq) 'psubq)
         ((unpcklpd) 'unpcklpd) ((movhlps) 'movhlps) ((shufpd) 'shufpd) ((pshufd) 'pshufd)
+        ((punpcklbw) 'punpcklbw) ((punpcklwd) 'punpcklwd)
+        ((pcmpeqb) 'pcmpeqb) ((pmovmskb) 'pmovmskb)
+        ((xgetbv) 'xgetbv) ((vzeroupper) 'vzeroupper)
+        ((vmovdqu) 'vmovdqu) ((vpbroadcastb) 'vpbroadcastb)
+        ((vpcmpeqb) 'vpcmpeqb) ((vpmovmskb) 'vpmovmskb)
         ((sqrtsd) 'sqrtsd) ((sqrtss) 'sqrtss)
         ((ucomisd) 'ucomisd) ((ucomiss) 'ucomiss)
         ((pxor) 'pxor) ((pand) 'pand) ((por) 'por) ((xorpd) 'xorpd) ((xorps) 'xorps)
@@ -1119,6 +1150,42 @@
                 (list rtype (+ curr-off (length head)) rip-sym addend 0)))
         (list (asm-flatten (list head (enc-disp enc))) #f))))
 
+;; 3-Byte VEX prefix helper (Issue #1374: AVX2 encodings)
+;; mmmmm: 1=0F, 2=0F38, 3=0F3A; pp: 0=none, 1=66, 2=F3, 3=F2
+(define (make-vex3 r-ext? x-ext? b-ext? mmmmm w vvvv l pp)
+  (let* ((b1 (bitwise-ior
+              (if r-ext? 0 128)
+              (bitwise-ior
+               (if x-ext? 0 64)
+               (bitwise-ior (if b-ext? 0 32) mmmmm))))
+         (b2 (bitwise-ior
+              (if w 128 0)
+              (bitwise-ior
+               (arithmetic-shift (bitwise-xor vvvv 15) 3)
+               (bitwise-ior (if l 4 0) pp)))))
+    (list 196 b1 b2)))
+
+(define (asm-emit-vex-modrm-mem mmmmm w vvvv l pp opc r-info mem-op curr-off)
+  (let* ((enc (encode-modrm-sib-disp #f r-info mem-op))
+         (b-info (if (eq? (car mem-op) 'mem) (mem-base mem-op) #f))
+         (x-info (if (eq? (car mem-op) 'mem) (mem-index mem-op) #f))
+         (vex (make-vex3 (reg-ext? r-info)
+                         (if (pair? x-info) (reg-ext? x-info) #f)
+                         (if (pair? b-info) (reg-ext? b-info) #f)
+                         mmmmm w vvvv l pp))
+         (rip-sym (if (eq? (car mem-op) 'mem) (mem-rip-sym mem-op) (reloc-sym mem-op)))
+         (addend (if (eq? (car mem-op) 'mem) (mem-disp mem-op) (reloc-addend mem-op)))
+         (head (asm-flatten (list vex (list opc) (enc-modrm enc) (enc-sib enc)))))
+    (if (and rip-sym (not (string=? rip-sym "rip_disp")))
+        (let ((rtype (if (and (eq? (car mem-op) 'mem)
+                              (mem-index mem-op)
+                              (not (mem-base mem-op)))
+                         'abs32s
+                         'rip_disp32)))
+          (list (append head '(0 0 0 0))
+                (list rtype (+ curr-off (length head)) rip-sym addend 0)))
+        (list (asm-flatten (list head (enc-disp enc))) #f))))
+
 ;; -----------------------------------------------------------------------
 ;; 5. Single Instruction Assembler Function
 ;; -----------------------------------------------------------------------
@@ -1423,6 +1490,7 @@
       addsd addss subsd subss mulsd mulss divsd divss
       addpd subpd mulpd divpd
       paddd psubd paddq psubq unpcklpd movhlps
+      punpcklbw punpcklwd pcmpeqb
       sqrtsd sqrtss ucomisd ucomiss cvtss2sd cvtsd2ss
       pxor pand por xorpd xorps andpd andps orpd orps)
      (let* ((pfx (cond
@@ -1430,6 +1498,7 @@
                    ((memq mnem '(movss addss subss mulss divss sqrtss cvtss2sd movdqu)) 243)
                    ((memq mnem '(ucomisd movapd movupd addpd subpd mulpd divpd
                                  paddd psubd paddq psubq unpcklpd
+                                 punpcklbw punpcklwd pcmpeqb
                                  pxor pand por xorpd andpd orpd)) 102)
                    (else #f)))
             (pfx-bytes (if pfx (list pfx) '()))
@@ -1448,7 +1517,10 @@
                        ((cvtss2sd cvtsd2ss) 90)
                        ((subsd subss subpd) 92)
                        ((divsd divss divpd) 94)
+                       ((punpcklbw) 96)
+                       ((punpcklwd) 97)
                        ((movdqu) 111)
+                       ((pcmpeqb) 116)
                        ((paddq) 212)
                        ((pand) 219)
                        ((por) 235)
@@ -2048,6 +2120,85 @@
              (list (asm-flatten (list '(102) (if need-rex? (list rex) '()) (list 15 118 modrm))) #f))
            (let ((d-info (lookup-x86-reg (cadr dst))))
              (asm-emit-sse2-modrm-mem '(102) #f '(15 118) d-info src curr-off)))))
+
+    ;; PMOVMSKB r32/r64, xmm: 66 [REX] 0F D7 /r (Issue #1374)
+    ((pmovmskb)
+     (let* ((dst (car opnds))
+            (src (cadr opnds))
+            (d-info (lookup-x86-reg (cadr dst)))
+            (s-info (lookup-x86-reg (cadr src)))
+            (need-rex? (or (reg-ext? d-info) (reg-ext? s-info)))
+            (rex (make-rex #f (reg-ext? d-info) #f (reg-ext? s-info)))
+            (modrm (make-modrm 3 (reg-id d-info) (reg-id s-info))))
+       (list (asm-flatten (list '(102) (if need-rex? (list rex) '()) (list 15 215 modrm))) #f)))
+
+    ;; XGETBV / VZEROUPPER (Issue #1374)
+    ((xgetbv)
+     (list '(15 1 208) #f))
+    ((vzeroupper)
+     (list '(197 248 119) #f))
+
+    ;; VMOVDQU ymm/xmm, ymm/xmm/m (VEX.F3.0F 6F /r or 7F /r) (Issue #1374)
+    ((vmovdqu)
+     (let ((dst (car opnds)) (src (cadr opnds)))
+       (cond
+         ((and (op-is-reg? dst) (op-is-reg? src))
+          (let* ((d-info (lookup-x86-reg (cadr dst)))
+                 (s-info (lookup-x86-reg (cadr src)))
+                 (vex (make-vex3 (reg-ext? d-info) #f (reg-ext? s-info) 1 #f 0 (= (reg-size d-info) 32) 2))
+                 (modrm (make-modrm 3 (reg-id d-info) (reg-id s-info))))
+            (list (append vex (list 111 modrm)) #f)))
+         ((and (op-is-reg? dst) (memq (car src) '(mem rel-sym)))
+          (let ((d-info (lookup-x86-reg (cadr dst))))
+            (asm-emit-vex-modrm-mem 1 #f 0 (= (reg-size d-info) 32) 2 111 d-info src curr-off)))
+         ((and (memq (car dst) '(mem rel-sym)) (op-is-reg? src))
+          (let ((s-info (lookup-x86-reg (cadr src))))
+            (asm-emit-vex-modrm-mem 1 #f 0 (= (reg-size s-info) 32) 2 127 s-info dst curr-off)))
+         (else (list '(144) #f)))))
+
+    ;; VPBROADCASTB ymm/xmm, xmm/m8 (VEX.66.0F38.W0 78 /r) (Issue #1374)
+    ((vpbroadcastb)
+     (let ((dst (car opnds)) (src (cadr opnds)))
+       (cond
+         ((and (op-is-reg? dst) (op-is-reg? src))
+          (let* ((d-info (lookup-x86-reg (cadr dst)))
+                 (s-info (lookup-x86-reg (cadr src)))
+                 (vex (make-vex3 (reg-ext? d-info) #f (reg-ext? s-info) 2 #f 0 (= (reg-size d-info) 32) 1))
+                 (modrm (make-modrm 3 (reg-id d-info) (reg-id s-info))))
+            (list (append vex (list 120 modrm)) #f)))
+         ((and (op-is-reg? dst) (memq (car src) '(mem rel-sym)))
+          (let ((d-info (lookup-x86-reg (cadr dst))))
+            (asm-emit-vex-modrm-mem 2 #f 0 (= (reg-size d-info) 32) 1 120 d-info src curr-off)))
+         (else (list '(144) #f)))))
+
+    ;; VPCMPEQB dst, src1, src2 (VEX.66.0F.WIG 74 /r) (Issue #1374)
+    ((vpcmpeqb)
+     (let* ((dst (car opnds))
+            (src1 (cadr opnds))
+            (src2 (caddr opnds))
+            (d-info (lookup-x86-reg (cadr dst)))
+            (s1-info (lookup-x86-reg (cadr src1)))
+            (vvvv (+ (if (reg-ext? s1-info) 8 0) (reg-id s1-info)))
+            (l-bit (= (reg-size d-info) 32)))
+       (cond
+         ((op-is-reg? src2)
+          (let* ((s2-info (lookup-x86-reg (cadr src2)))
+                 (vex (make-vex3 (reg-ext? d-info) #f (reg-ext? s2-info) 1 #f vvvv l-bit 1))
+                 (modrm (make-modrm 3 (reg-id d-info) (reg-id s2-info))))
+            (list (append vex (list 116 modrm)) #f)))
+         ((memq (car src2) '(mem rel-sym))
+          (asm-emit-vex-modrm-mem 1 #f vvvv l-bit 1 116 d-info src2 curr-off))
+         (else (list '(144) #f)))))
+
+    ;; VPMOVMSKB r32/r64, ymm/xmm (VEX.66.0F.WIG D7 /r) (Issue #1374)
+    ((vpmovmskb)
+     (let* ((dst (car opnds))
+            (src (cadr opnds))
+            (d-info (lookup-x86-reg (cadr dst)))
+            (s-info (lookup-x86-reg (cadr src)))
+            (vex (make-vex3 (reg-ext? d-info) #f (reg-ext? s-info) 1 #f 0 (= (reg-size s-info) 32) 1))
+            (modrm (make-modrm 3 (reg-id d-info) (reg-id s-info))))
+       (list (append vex (list 215 modrm)) #f)))
 
     ;; PSRLQ / PSLLQ xmm, imm8: 66 [REX] 0F 73 /2 imm8 (/6 imm8)
     ((psrlq psllq)

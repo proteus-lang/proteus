@@ -22,6 +22,8 @@
     http-response
     http-response-close
     http-response-chunked
+    http-static-response
+    make-http-static-responder
     http-encode-chunked-body
     http-file-response
     http-static-handler

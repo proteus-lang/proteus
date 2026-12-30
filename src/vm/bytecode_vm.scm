@@ -773,7 +773,7 @@
   (lambda (proc)
     (error "proteus-vm: call/cc invoked from unsupported host callback")))
 
-(define *vm-identity-export-syms* '(eq? eqv? equal? procedure? not))
+(define *vm-identity-export-syms* '(eq? eqv? equal? procedure? not bytevector-index-u8 bytevector-find-crlf2))
 (define *vm-identity-export-cache* (cons #f '()))
 
 (define (%vm-identity-export-proc? proc glob-env)
@@ -1129,6 +1129,8 @@
   ;; Check vm-continuation? and vm-closure? BEFORE vector? (both are tagged vectors),
   ;; and procedure? BEFORE pair? (GC-mode pair? fast-check matches closure tag 1;
   ;; procedure? checks strict header word 8, mirroring Issue #1141).
+  ;; Use value-position (eq? (pair? val) #t) to enforce strict pair header 4
+  ;; (excluding both closures hdr=8 and host call/cc continuations hdr=32).
   (cond
     ((vm-continuation? val)
      (%vm-wrap-continuation val))
@@ -1145,7 +1147,7 @@
      val)
     ((or (<= (car budget-box) 0) (>= depth *vm-export-max-depth*))
      val)
-    ((pair? val)
+    ((eq? (pair? val) #t)
      (if (memq val visiting)
          val
          (begin
@@ -1180,7 +1182,7 @@
      (%vm-wrap-closure val glob-env fuel-box))
     ((procedure? val)
      val)
-    ((and (or (pair? val) (vector? val))
+    ((and (or (eq? (pair? val) #t) (vector? val))
           (not (%vm-shallow-export-proc? proc glob-env)))
      (%vm-export-arg-deep val glob-env fuel-box 0 '() (cons *vm-export-max-nodes* '()) (cons '() '())))
     (else val)))

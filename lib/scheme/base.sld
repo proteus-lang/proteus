@@ -263,6 +263,8 @@
     bytevector-copy
     bytevector-copy!
     bytevector-append
+    bytevector-index-u8
+    bytevector-find-crlf2
     utf8->string
     string->utf8
 

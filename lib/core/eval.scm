@@ -1255,6 +1255,8 @@
     (cons 'bytevector-copy %eval-bytevector-copy)
     (cons 'bytevector-copy! %eval-bytevector-copy!)
     (cons 'bytevector-append %eval-bytevector-append)
+    (cons 'bytevector-index-u8 (lambda (bv b s e) (bytevector-index-u8 bv b s e)))
+    (cons 'bytevector-find-crlf2 (lambda (bv s e) (bytevector-find-crlf2 bv s e)))
     (cons 'utf8->string %eval-utf8->string)
     (cons 'string->utf8 %eval-string->utf8)
     ;; Control features

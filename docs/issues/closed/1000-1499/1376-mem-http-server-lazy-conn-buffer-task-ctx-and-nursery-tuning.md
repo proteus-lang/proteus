@@ -36,7 +36,7 @@ ID: 1376
   - [144a_x86_assembler.scm](../../../../src/backends/x86_64/144a_x86_assembler.scm)
   - [160a_c_runtime_header.scm](../../../../src/backends/c/160a_c_runtime_header.scm)
 - 連携 Issue:
-  - [Issue #1374 (AVX2 バイト走査 ＆ http-static-responder キャッシュ)](../../1374-perf-avx2-byte-scan-and-http-static-responder-cache.md)
+  - [Issue #1374 (AVX2 バイト走査 ＆ http-static-responder キャッシュ)](./1374-perf-avx2-byte-scan-and-http-static-responder-cache.md)
   - [Issue #1377 (Synapse M:N マルチ OS スレッド ＆ マルチスレッド STW GC)](../../1377-mem-perf-synapse-mn-threads-mt-stw-gc-and-real-io-uring.md)
 
 ---

@@ -980,6 +980,8 @@
     (string-fill-range! . "string-fill-range!")
     (bytevector-copy-range . "bytevector-copy-range")
     (bytevector-copy-range! . "bytevector-copy-range!")
+    (bytevector-index-u8 . "bytevector-index-u8")
+    (bytevector-find-crlf2 . "bytevector-find-crlf2")
     (string->utf8-range . "string->utf8-range")
     (utf8->string-range . "utf8->string-range")
     (vector-copy-range . "vector-copy-range")
