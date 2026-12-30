@@ -37,6 +37,21 @@ PROTEUS_CC_HOST=/usr/bin/x86_64-w64-mingw32-gcc \
 make test_shared_lib_packaging
 ```
 
+## 多言語型付きバインディング自動生成 (`--emit-bindings=python,rust,go,cpp`, Issue #1327)
+
+`export_abi.scm` SSOT から Python (`ctypes` + `.pyi` + `pyproject.toml`)・Rust (`-sys` + 安全 RAII クレート)・Go (`cgo`)・C++20 (move-only ヘッダオンリー `.hpp`) を一括生成できます。
+
+```bash
+./bin/proteus export --target=shared --target-os=linux \
+  --module-name discount \
+  --emit-bindings=python,rust,go,cpp \
+  --bindings-dir=build/bindings \
+  -o build/libdiscount.so examples/export/discount_rules.scm
+
+# 4 言語 E2E 検証
+make test_export_bindings_e2e
+```
+
 - **CMake 利用例**: 生成された `ProteusDiscountConfig.cmake` は `${CMAKE_CURRENT_LIST_DIR}` ベースで再配置可能です（`find_package(ProteusDiscount REQUIRED CONFIG)` → `target_link_libraries(app PRIVATE Proteus::discount)`）。Windows では `IMPORTED_IMPLIB`、Linux では `IMPORTED_SONAME` が自動設定されます。
 - **`pkg-config` 利用例**: `PKG_CONFIG_PATH=build pkg-config --cflags --libs discount`（`prefix=${pcfiledir}` で再配置可能）。
 - **Windows `PROTEUS_API`**: DLL ビルド時のみ `-DPROTEUS_BUILD_DLL` が自動付与され `__declspec(dllexport)` となり、利用者側ヘッダ参照時は `__declspec(dllimport)` に切り替わります。

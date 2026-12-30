@@ -105,6 +105,7 @@ jobs:
           make test_scheme_backend_s0 test_scheme_backend_s1 test_scheme_backend_s15 test_c_derived_sld_factory test_polyglot_f1_f2 test_dual_mode_sld test_scheme_backend_s2 test_scheme_backend_s3
           make test_backend_dce_phase1 test_backend_dce_phase2 test_backend_dce_ratchet
           make test_shared_lib_packaging
+          make test_export_bindings_e2e
           make test_backend_5way_diff
 
       - name: Wasm32 & Browser Playground E2E Gates

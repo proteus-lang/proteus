@@ -26,7 +26,7 @@ ID: 1326
   - [examples/export/README.md](../../../examples/export/README.md)
 - 関連 Issue:
   - [Issue #1325 (Mode 2 共有ランタイム API ＆ ネイティブ `--target=obj` 輸出)](./1325-c-host-mode2-shared-runtime-api-and-native-obj-export.md)
-  - [Issue #1327 (`export_abi.scm` SSOT からの多言語型付きバインディング自動生成)](../../1327-export-abi-typed-bindings-generator-python-rust-go-cpp.md)
+  - [Issue #1327 (`export_abi.scm` SSOT からの多言語型付きバインディング自動生成)](./1327-export-abi-typed-bindings-generator-python-rust-go-cpp.md)
 
 ---
 

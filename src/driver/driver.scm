@@ -641,6 +641,9 @@
   (display "  --target-os=<os>      Target OS for --target=shared (linux, macos, windows)\n")
   (display "  --emit-build-files=<list>\n")
   (display "                        Emit build definitions for --target=shared (cmake,pkgconfig)\n")
+  (display "  --emit-bindings=<list>\n")
+  (display "                        Emit typed bindings from export_abi SSOT (python,rust,go,cpp)\n")
+  (display "  --bindings-dir=<dir>  Output directory for --emit-bindings (default: <out-dir>/bindings)\n")
   (display "  --emit-wat <file>     Emit WebAssembly Text Format (.wat) preview alongside .wasm\n")
   (display "  --emit-pch            Emit Precompiled Header (.sbi v2) snapshot for parsed forms\n")
   (display "  -include-pch <file>   Load Precompiled Header (.sbi v2) or legacy .sbi snapshot\n")
@@ -814,6 +817,35 @@
 (define *cli-build-stats* (cons #f '()))
 (define *cli-target-os* (cons #f '()))
 (define *cli-emit-build-files* (cons '() '()))
+(define *cli-emit-bindings* (cons '() '()))
+(define *cli-bindings-dir* (cons #f '()))
+
+(define (%driver-parse-emit-bindings-arg val)
+  (let ((tokens (%driver-split-csv val)))
+    (if (or (= (string-length val) 0) (null? tokens))
+        (begin
+          (display-stderr (string-append "proteus: error: invalid --emit-bindings value (CWE-20): "
+                                         val
+                                         " (expected comma-separated python,rust,go,cpp)\n"))
+          (exit 1)))
+    (let loop ((ts tokens) (acc '()))
+      (if (null? ts)
+          (reverse acc)
+          (let ((tok (car ts)))
+            (cond
+              ((string=? tok "python")
+               (loop (cdr ts) (if (memq 'python acc) acc (cons 'python acc))))
+              ((string=? tok "rust")
+               (loop (cdr ts) (if (memq 'rust acc) acc (cons 'rust acc))))
+              ((string=? tok "go")
+               (loop (cdr ts) (if (memq 'go acc) acc (cons 'go acc))))
+              ((string=? tok "cpp")
+               (loop (cdr ts) (if (memq 'cpp acc) acc (cons 'cpp acc))))
+              (else
+               (display-stderr (string-append "proteus: error: invalid --emit-bindings value (CWE-20): "
+                                              val
+                                              " (expected comma-separated python,rust,go,cpp)\n"))
+               (exit 1))))))))
 
 (define (%driver-parse-target-os-arg val)
   (cond
@@ -1077,6 +1109,29 @@
                    (set-car! *cli-emit-build-files* (%driver-parse-emit-build-files-arg (cadr rest)))
                    (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
                  (begin (display-stderr "proteus: error: --emit-build-files requires an argument (CWE-20)\n") (exit 1))))
+            ((string-starts-with? arg "--emit-bindings=")
+             (set-car! *cli-emit-bindings* (%driver-parse-emit-bindings-arg (substring arg 16 (string-length arg))))
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--emit-bindings")
+             (if (pair? (cdr rest))
+                 (begin
+                   (set-car! *cli-emit-bindings* (%driver-parse-emit-bindings-arg (cadr rest)))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin (display-stderr "proteus: error: --emit-bindings requires an argument (CWE-20)\n") (exit 1))))
+            ((string-starts-with? arg "--bindings-dir=")
+             (let ((bd (substring arg 15 (string-length arg))))
+               (if (not (%driver-safe-export-path? bd))
+                   (begin (display-stderr (string-append "proteus: error: unsafe --bindings-dir path (CWE-22): " bd "\n")) (exit 1)))
+               (set-car! *cli-bindings-dir* bd)
+               (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib)))
+            ((string=? arg "--bindings-dir")
+             (if (pair? (cdr rest))
+                 (let ((bd (cadr rest)))
+                   (if (not (%driver-safe-export-path? bd))
+                       (begin (display-stderr (string-append "proteus: error: unsafe --bindings-dir path (CWE-22): " bd "\n")) (exit 1)))
+                   (set-car! *cli-bindings-dir* bd)
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin (display-stderr "proteus: error: --bindings-dir requires an argument (CWE-22)\n") (exit 1))))
             ((string=? arg "--dynamic")
              (set-car! *polyglot-dynamic-opt-in* #t)
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
@@ -1918,6 +1973,52 @@
     ((file-readable? "/bin/ln") "/bin/ln")
     (else "ln")))
 
+(define (%driver-ensure-dir-recursive! dir-path)
+  (if (not (%driver-safe-export-path? dir-path))
+      (begin
+        (display-stderr (string-append "proteus: error: unsafe bindings directory path (CWE-22): " dir-path "\n"))
+        (compiler-abort-and-cleanup! 1)))
+  (let* ((len (string-length dir-path))
+         (is-abs? (char=? (string-ref dir-path 0) #\/)))
+    (let loop ((i (if is-abs? 1 0)))
+      (if (<= i len)
+          (if (or (= i len) (char=? (string-ref dir-path i) #\/))
+              (begin
+                (if (> i (if is-abs? 1 0))
+                    (let* ((sub (substring dir-path 0 i))
+                           (rc (sys-mkdir sub 493)))
+                      (if (and (< rc 0) (not (= rc -17))) ; -17 = EEXIST
+                          (begin
+                            (display-stderr (string-append "proteus: error: cannot create bindings directory: " sub "\n"))
+                            (compiler-abort-and-cleanup! 1)))))
+                (loop (+ i 1)))
+              (loop (+ i 1))))))
+  #t)
+
+(define (%driver-validate-bindings-idents! mod-name specs)
+  (if (not (export-abi-valid-raw-ident? mod-name))
+      (begin
+        (display-stderr (string-append "proteus: error: invalid module identifier for --emit-bindings (CWE-94): "
+                                       (if (string? mod-name) mod-name "")
+                                       "\n"))
+        (compiler-abort-and-cleanup! 1)))
+  (for-each
+   (lambda (sp)
+     (if (and (pair? sp) (not (export-abi-valid-raw-ident? (car sp))))
+         (begin
+           (display-stderr "proteus: error: invalid export function identifier for --emit-bindings (CWE-94)\n")
+           (compiler-abort-and-cleanup! 1)))
+     (if (and (pair? sp) (pair? (cdr sp)))
+         (for-each
+          (lambda (p)
+            (if (and (pair? p) (not (export-abi-valid-raw-ident? (car p))))
+                (begin
+                  (display-stderr "proteus: error: invalid export parameter identifier for --emit-bindings (CWE-94)\n")
+                  (compiler-abort-and-cleanup! 1))))
+          (cadr sp))))
+   specs)
+  #t)
+
 (define *cli-wasm-stdlib-mode* (cons 'auto '()))
 (define *cli-wasm-module-mode* (cons #f '()))
 
@@ -2100,6 +2201,8 @@
   (set-car! *cli-active-output-file* #f)
   (set-car! *cli-target-os* #f)
   (set-car! *cli-emit-build-files* '())
+  (set-car! *cli-emit-bindings* '())
+  (set-car! *cli-bindings-dir* #f)
   (set-module-mode! #f)
   (set-current-module-id! #f)
   (disable-c-lib-mode!)
@@ -3052,6 +3155,13 @@
          (forms-pre (cond
                       (c-lib-target?
                        (begin
+                         (if (and (pair? (car *cli-emit-bindings*))
+                                  (string? cli-module-name)
+                                  (not (export-abi-valid-raw-ident? cli-module-name)))
+                             (begin
+                               (display-stderr (string-append "proteus: error: invalid module identifier for --emit-bindings (CWE-94): "
+                                                              cli-module-name "\n"))
+                               (compiler-abort-and-cleanup! 1)))
                          (enable-c-lib-mode!)
                          (if wasm-via-c?
                              (begin
@@ -3438,6 +3548,32 @@
                                        (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " wat-path "\n"))
                                        (compiler-abort-and-cleanup! 1)))
                                  (%driver-write-text-file wat-path (wasm32-bv->wat-string (sbi-read-file-bytes cli-out-file)))))))))
+                    (let ((emit-blangs (car *cli-emit-bindings*)))
+                      (if (pair? emit-blangs)
+                          (begin
+                            (%driver-validate-bindings-idents! mod-name (c-export-specs))
+                            (let ((bdir (if (car *cli-bindings-dir*)
+                                            (car *cli-bindings-dir*)
+                                            (if (string=? dir ".") "bindings" (string-append dir "/bindings")))))
+                              (if (not (%driver-safe-export-path? bdir))
+                                  (begin
+                                    (display-stderr (string-append "proteus: error: unsafe bindings output directory (CWE-22): " bdir "\n"))
+                                    (compiler-abort-and-cleanup! 1)))
+                              (let ((plan (export-bindings-plan mod-san (c-export-specs) emit-blangs base (%driver-basename h-path))))
+                                (for-each
+                                 (lambda (entry)
+                                   (let* ((rel (car entry))
+                                          (content (cdr entry))
+                                          (full (string-append bdir "/" rel))
+                                          (parent (%driver-dirname full)))
+                                     (if (or (not (%driver-safe-export-path? full))
+                                             (not (%driver-safe-export-path? parent)))
+                                         (begin
+                                           (display-stderr (string-append "proteus: error: unsafe bindings output file (CWE-22): " full "\n"))
+                                           (compiler-abort-and-cleanup! 1)))
+                                     (%driver-ensure-dir-recursive! parent)
+                                     (%driver-write-text-file full content)))
+                                 plan))))))
                     (if (pipeline-time-passes?)
                         (print-pass-timing-report))))
                  (else

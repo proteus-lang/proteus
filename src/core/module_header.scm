@@ -534,6 +534,11 @@
   disable-native-export-mode!
   export-abi-mode2-c-fn-name
   export-abi-public-c-symbols
+  export-abi-error-codes
+  export-abi-valid-raw-ident?
+  export-abi-normalize-ident
+  export-abi-normalize-spec
+  export-bindings-plan
   emit-mode2-export-header-string
   native-obj-filter-elf-visibility
   native-obj-emit-x86-64-mode2-runtime!

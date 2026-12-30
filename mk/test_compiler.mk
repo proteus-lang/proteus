@@ -622,6 +622,10 @@ test_shared_lib_packaging: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Cross-OS Shared Library (.so/.dylib/.dll) & CMake/pkg-config Suite (#1326) ==="
 	@bash tests/backend/test_shared_lib_packaging.sh
 
+test_export_bindings_e2e: bin/proteus compiler build/proteus-modular
+	@echo "=== Running Multi-Language Typed Bindings Generator Suite (#1327) ==="
+	@bash tests/backend/test_export_bindings_e2e.sh
+
 test_native_obj_export_mode2: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Mode 2 Native --target=obj Export & Shared Runtime Suite (#1325) ==="
 	@bash tests/backend/test_native_obj_export_mode2.sh
