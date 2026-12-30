@@ -376,17 +376,21 @@ const { createProteusHost } = await import(
 );
 const mod = await WebAssembly.compile(fs.readFileSync(process.env.PREVIEW_WASM));
 const targets = ["scheme", "scheme-high", "c", "x86-64", "aarch64"];
+const cbSrc = "(let ((x (+ 10 20)) (unused (* 7 8))) (if (> x 25) (+ x 12) (+ unused 99)))\n";
 const out = {};
 for (const tgt of targets) {
-  const runP = async (dce) => {
-    const h = createProteusHost({ stdin: `#!target=${tgt}\n#!mode=scheme\n#!dce=${dce}\n(+ 1 1)\n`, maxOutputBytes: 512 * 1024 });
+  const runP = async (dce, src) => {
+    const h = createProteusHost({ stdin: `#!target=${tgt}\n#!mode=scheme\n#!dce=${dce}\n${src}`, maxOutputBytes: 512 * 1024 });
     const inst = await WebAssembly.instantiate(mod, h.imports);
     h.setMemory(inst.exports.memory);
     const rc = Number(inst.exports.proteus_main());
     if (rc !== 0) throw new Error(`preview ${tgt} dce=${dce} rc=${rc}`);
     return h.getStdout().slice(3).split("\x1f")[0];
   };
-  out[tgt] = { off: await runP(0), on: await runP(1) };
+  out[tgt] = { off: await runP(0, "(+ 1 1)\n"), on: await runP(1, "(+ 1 1)\n") };
+  if (tgt === "scheme" || tgt === "c" || tgt === "aarch64") {
+    out[`const_branch/${tgt}`] = { off: await runP(0, cbSrc), on: await runP(1, cbSrc) };
+  }
 }
 console.log(JSON.stringify(out));
 """
@@ -402,6 +406,9 @@ console.log(JSON.stringify(out));
             "c": {"max_bytes": 6400, "forbidden": ["bin_imm_slow", "proteus_platform_alloc_heap", "proteus_gc_collect", "proteus_gc_state"]},
             "x86-64": {"max_bytes": 32000, "forbidden": ["bin_imm_slow"]},
             "aarch64": {"max_bytes": 2100, "forbidden": ["bin_imm_slow"]},
+            "const_branch/scheme": {"max_bytes": 1800, "forbidden": ["bin_imm_slow", "*scm-mem*", "scm-make-fregs"]},
+            "const_branch/c": {"max_bytes": 6200, "forbidden": ["bin_imm_slow", "proteus_gc_collect"]},
+            "const_branch/aarch64": {"max_bytes": 1900, "forbidden": ["bin_imm_slow"]},
         }
         for tgt, cap in pcaps.items():
             txt_off = pdata[tgt]["off"]

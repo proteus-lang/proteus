@@ -534,8 +534,9 @@ console.log("=== [13/13] Issue #1406: #!dce=1 zero-heap, initial-pages 32->5, WA
     `(+ 1 1) dce=1 must shrink wasm: ${addOn1.wasmBytes.byteLength} >= ${addOff.wasmBytes.byteLength}`);
   assert.ok(addOn1.wat.length < addOff.wat.length,
     `(+ 1 1) dce=1 must shrink wat: ${addOn1.wat.length} >= ${addOff.wat.length}`);
-  assert.ok(addOn1.lir.length < addOff.lir.length,
-    `(+ 1 1) dce=1 must shrink lir: ${addOn1.lir.length} >= ${addOff.lir.length}`);
+  // Since #1409 (CP0+LVN), (+ 1 1) already folds to 2 (117 B LIR) before Pass 135 DCE.
+  assert.ok(addOn1.lir.length <= addOff.lir.length && addOn1.lir.length <= 136,
+    `(+ 1 1) dce=1 lir must stay minimal: ${addOn1.lir.length} vs ${addOff.lir.length}`);
   assert.equal((await execWasmJs(addOn1.wasmBytes)).rc, 2, "(+ 1 1) dce=1 rc mismatch");
   console.log(`  [PASS] (+ 1 1): ${addOff.wasmBytes.byteLength} -> ${addOn1.wasmBytes.byteLength} B, pages ${addPagesOff} -> ${addPagesOn}, wat ${addOff.wat.length} -> ${addOn1.wat.length}, lir ${addOff.lir.length} -> ${addOn1.lir.length}`);
 
@@ -579,11 +580,11 @@ console.log("=== [13/13] Issue #1406: #!dce=1 zero-heap, initial-pages 32->5, WA
   const expSrc = "(define (dead-helper x) (+ (* x 99) 7)) (define-export (add2 (a i64) (b i64)) -> i64 (if #f (dead-helper a) (+ a b)))";
   const expOff = parseOk((await runCompiler(`#!mode=scheme\n${expSrc}`)).stdout);
   const expOn = parseOk((await runCompiler(`#!dce=1\n#!mode=scheme\n${expSrc}`)).stdout);
-  assert.ok(expOff.lir.includes("dead_helper"), "dce=0 LIR should include dead_helper");
+  // Since #1409 (CP0+LVN), the dead (if #f (dead-helper a) ...) branch is already pruned before Pass 135 DCE.
   assert.ok(!expOn.lir.includes("dead_helper"), "dce=1 LIR must eliminate dead_helper");
-  assert.ok(expOn.wasmBytes.byteLength < expOff.wasmBytes.byteLength,
-    `define-export dce=1 must shrink wasm: ${expOn.wasmBytes.byteLength} >= ${expOff.wasmBytes.byteLength}`);
-  assert.ok(expOn.lir.length < expOff.lir.length, "define-export dce=1 must shrink LIR");
+  assert.ok(expOn.wasmBytes.byteLength <= expOff.wasmBytes.byteLength,
+    `define-export dce=1 must not grow wasm: ${expOn.wasmBytes.byteLength} > ${expOff.wasmBytes.byteLength}`);
+  assert.ok(expOn.lir.length <= expOff.lir.length, "define-export dce=1 must not grow LIR");
   const expMod = await WebAssembly.compile(expOn.wasmBytes);
   assert.equal(WebAssembly.Module.imports(expMod).length, 0, "define-export dce=1 must keep 0 imports");
   const expInst = await WebAssembly.instantiate(expMod, {});

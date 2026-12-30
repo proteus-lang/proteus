@@ -414,7 +414,7 @@ const I18N = {
       watVm: (sz) => `VM 本体 (${sz}) の構造サマリー。Wasm 生成でコード専用 WAT に置き換わります。`,
       watLive: (sz) => `ライブ生成 Wasm (${sz}) の WAT テキストです。`,
       watPreset: (sz) => `Wasm のテキスト表現 (${sz}) です。`,
-      codegen: (sz) => `遅延ロード専用モジュール (${sz || "~7.5 MB"}) で x86-64 / AArch64 アセンブリ・Portable C99・R7RS Scheme / Library (.sld) をインメモリ生成します。`,
+      codegen: (sz) => `遅延ロード専用モジュール (${sz || "~7.5 MB"}) はスリム経路 (desugar + CP0 + LVN + ANF + LIR + Pass 135 DCE) で x86-64 / AArch64 / Portable C99 / R7RS Scheme / Library (.sld) をインメモリ生成します。フル最適化 (Annotator / RTyper / Braun SSA / Peephole) は CLI 版 (--dce-output) で有効になります。`,
       lir: "最適化・特化後の中間表現 (LIR) や PEG 文法を表示します。",
       abi: "自動生成 C99 ヘッダと最小 JS 呼び出し例です。",
       info: "バイナリサイズ・外部依存・公開関数の概要です。",
@@ -696,7 +696,7 @@ const I18N = {
       watVm: (sz) => `VM runtime summary (${sz}). Click Compile Wasm to inspect your own WAT.`,
       watLive: (sz) => `WAT text for your live-compiled Wasm (${sz}).`,
       watPreset: (sz) => `Human-readable Wasm text (${sz}).`,
-      codegen: (sz) => `Lazy-loaded preview engine (${sz || "~7.5 MB"}) generates x86-64 / AArch64 assembly, Portable C99, and R7RS Scheme / Library (.sld) in-memory.`,
+      codegen: (sz) => `Lazy-loaded preview engine (${sz || "~7.5 MB"}) runs the slim pipeline (desugar + CP0 + LVN + ANF + LIR + Pass 135 DCE) to emit x86-64 / AArch64 / Portable C99 / R7RS Scheme / Library (.sld) in-memory. Full optimizations (Annotator / RTyper / Braun SSA / Peephole) are enabled via the CLI (--dce-output).`,
       lir: "Lowered/specialized IR (LIR) and PEG grammar.",
       abi: "Auto-generated C99 header and minimal JS host example.",
       info: "Binary size, external imports, and exported functions.",
@@ -3956,6 +3956,45 @@ function runCodegenPreview(force) {
   });
 }
 
+const CLI_TARGET_EXTS = {
+  "x86-64": "out.s",
+  aarch64: "out.arm64.s",
+  c: "out.c",
+  scheme: "out.scm",
+  "scheme-high": "out.scm",
+  "scheme-lib": "out.sld",
+};
+
+function formatCliCommands(preset, target, dceEnabled) {
+  const base = preset && preset.cliCommands ? preset.cliCommands : "";
+  const safeTarget = Object.prototype.hasOwnProperty.call(CLI_TARGET_EXTS, target)
+    ? target
+    : "x86-64";
+  const outFile = CLI_TARGET_EXTS[safeTarget];
+  const dceFlag = dceEnabled ? " --dce-output" : "";
+  const libOpt = safeTarget === "scheme-lib" ? " --scheme-lib-name '(proteus preview)'" : "";
+  const pid = preset ? preset.id : "scheme";
+  let liveCmd;
+  if (pid === "c99") {
+    liveCmd = `./bin/proteus-cc --target=${safeTarget}${dceFlag} -o ${outFile} input.c`;
+  } else if (pid === "mini_rules") {
+    liveCmd = `./bin/proteus cogen examples/dsl/mini_rules/rules_interp.scm --grammar examples/dsl/mini_rules/rules.peg --input examples/dsl/mini_rules/sample.rules --module-name mini_rules --target=${safeTarget}${dceFlag} -o ${outFile}`;
+  } else if (pid === "discount") {
+    liveCmd = `./bin/proteus build --target=${safeTarget}${libOpt}${dceFlag} -o ${outFile} examples/export/discount_rules.scm`;
+  } else {
+    liveCmd = `./bin/proteus build --target=${safeTarget}${libOpt}${dceFlag} -o ${outFile} input.scm`;
+  }
+  const hdr = `# Full CLI optimization (Annotator / RTyper / Braun SSA / Peephole) for ${safeTarget}${dceEnabled ? " + DCE" : ""}:`;
+  return base ? `${base}\n\n${hdr}\n${liveCmd}` : `${hdr}\n${liveCmd}`;
+}
+
+function updateCliCommands() {
+  if (!cliCodeEl) return;
+  const preset = getCurrentPreset();
+  const activeTarget = codegenTargetSelect ? codegenTargetSelect.value : currentCodegenTarget;
+  cliCodeEl.textContent = formatCliCommands(preset, activeTarget, codegenDceEnabled);
+}
+
 function renderGuides() {
   const dict = t();
   const isLive = currentWatRelPath === "__live_compiled__";
@@ -4001,7 +4040,7 @@ function renderLocalizedUI() {
   if (preset) {
     presetDesc.textContent = lang === "en" ? (preset.descEn || "") : (preset.descJa || "");
     renderPresetSnippets(preset);
-    cliCodeEl.textContent = preset.cliCommands || "";
+    updateCliCommands();
     if (preset.id === "mini_rules") inputLabel.textContent = dict.rawInputRules;
     else if (preset.id === "discount") inputLabel.textContent = dict.rawInputDiscount;
   }
@@ -5024,7 +5063,7 @@ if (miOpenSettings) miOpenSettings.addEventListener("click", () => openModalDial
 if (settingsCloseBtn) settingsCloseBtn.addEventListener("click", () => closeModalDialog(settingsDialog));
 if (settingsDoneBtn) settingsDoneBtn.addEventListener("click", () => { syncMenuChecks(); closeModalDialog(settingsDialog); });
 
-if (miOpenCli) miOpenCli.addEventListener("click", () => openModalDialog(cliDialog));
+if (miOpenCli) miOpenCli.addEventListener("click", () => { updateCliCommands(); openModalDialog(cliDialog); });
 if (cliCloseBtn) cliCloseBtn.addEventListener("click", () => closeModalDialog(cliDialog));
 
 if (miCopySource) miCopySource.addEventListener("click", () => { closeAllMenus(false); copySourceText(); });
@@ -5231,12 +5270,13 @@ watToggleFullBtn.addEventListener("click", () => {
 
 copySourceBtn.addEventListener("click", copySourceText);
 copyWatBtn.addEventListener("click", () => copyToClipboard(currentWatLines.join("\n"), copyWatBtn));
-if (codegenTargetSelect) codegenTargetSelect.addEventListener("change", () => runCodegenPreview(false));
+if (codegenTargetSelect) codegenTargetSelect.addEventListener("change", () => { updateCliCommands(); runCodegenPreview(false); });
 if (codegenRunBtn) codegenRunBtn.addEventListener("click", () => runCodegenPreview(true));
 if (codegenDceBtn) {
   codegenDceBtn.addEventListener("click", () => {
     codegenDceEnabled = !codegenDceEnabled;
     updateCodegenDceButton();
+    updateCliCommands();
     if (lastCodegenMeta || (tabBtns.codegen && tabBtns.codegen.getAttribute("aria-selected") === "true")) {
       runCodegenPreview(false);
     }

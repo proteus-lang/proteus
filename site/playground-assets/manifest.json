@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "compiler": {
     "wasm": "playground-assets/proteus-compiler.wasm",
-    "wasmBytes": 9081535,
+    "wasmBytes": 9257735,
     "imports": [
       "env.proteus_host_write",
       "env.proteus_host_read",
@@ -12,7 +12,7 @@
   },
   "codegenPreview": {
     "wasm": "playground-assets/proteus-codegen-preview.wasm",
-    "wasmBytes": 7255832,
+    "wasmBytes": 7432012,
     "imports": [
       "env.proteus_host_write",
       "env.proteus_host_read",

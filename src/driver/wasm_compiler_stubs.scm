@@ -31,6 +31,8 @@
 
 ;; CTFE environment & nanopass verifier hooks (excluded eval_in_language / verifier)
 (define (ctfe-env-lookup env var) #f)
+(define (ctfe-pure-prim? op) #f)
+(define (eval-in-language lang expr) #f)
 (define (verifier-enabled?) #f)
 (define (verifier-error pass msg ast) (error msg))
 

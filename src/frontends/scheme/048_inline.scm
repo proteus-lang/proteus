@@ -120,24 +120,6 @@
 (define (cp0-expr-cost expr max-budget)
   (cp0-expr-cost-acc expr 0 max-budget))
 
-(define (cp0-make-hash-table)
-  (make-vector 512 '()))
-
-(define (cp0-ht-idx sym)
-  (modulo (symbol->hash-idx sym) 512))
-
-(define (cp0-ht-ref ht sym)
-  (let ((entry (assq sym (vector-ref ht (cp0-ht-idx sym)))))
-    (if entry (cdr entry) #f)))
-
-(define (cp0-ht-set! ht sym val)
-  (let* ((idx (cp0-ht-idx sym))
-         (bucket (vector-ref ht idx))
-         (entry (assq sym bucket)))
-    (if entry
-        (set-cdr! entry val)
-        (vector-set! ht idx (cons (cons sym val) bucket)))))
-
 (define (cp0-ht-inc-stat! ht sym call-pos?)
   (let* ((idx (cp0-ht-idx sym))
          (bucket (vector-ref ht idx))
@@ -195,21 +177,6 @@
 (define (cp0-use-stat-calls ht sym)
   (let ((p (cp0-ht-ref ht sym)))
     (if p (cdr p) 0)))
-
-(define (cp0-collect-dup-defs-ht defs)
-  (let ((seen (cp0-make-hash-table)))
-    (let loop ((ds defs) (dups '()))
-      (if (null? ds)
-          dups
-          (let ((d (car ds)))
-            (if (and (pair? d) (eq? (car d) 'define) (pair? (cdr d)) (symbol? (cadr d)))
-                (let ((name (cadr d)))
-                  (if (cp0-ht-ref seen name)
-                      (loop (cdr ds) (if (memq name dups) dups (cons name dups)))
-                      (begin
-                        (cp0-ht-set! seen name #t)
-                        (loop (cdr ds) dups))))
-                (loop (cdr ds) dups)))))))
 
 (define (cp0-count-var-occurrences var expr)
   (cond
@@ -449,14 +416,6 @@
            (if (and (eq? nop (car expr)) (eq? nargs (cdr expr)))
                expr
                (cons nop nargs)))))))
-
-(define (cp0-map-preserve-eq fn lst)
-  (let loop ((rem lst) (rev '()) (changed? #f))
-    (if (null? rem)
-        (if changed? (reverse rev) lst)
-        (let* ((item (car rem))
-               (nitem (fn item)))
-          (loop (cdr rem) (cons nitem rev) (or changed? (not (eq? nitem item))))))))
 
 (define (cp0-beta-reduce form)
   (cp0-beta-reduce-walk form))

@@ -154,6 +154,7 @@ FRONTEND_DESUGAR_PASSES = src/frontends/scheme/frontend_lang.scm \
 FRONTEND_OPT_PASSES = src/frontends/scheme/048_inline.scm \
                       src/frontends/scheme/049_loop_fusion.scm \
                       src/frontends/scheme/050_cp0.scm \
+                      src/frontends/scheme/050b_cp0_picopass_rules.scm \
                       src/frontends/scheme/060_lvn.scm \
                       src/frontends/scheme/070_anf.scm \
                       src/frontends/scheme/072_r7rs_frontend_ssot.scm \
@@ -312,6 +313,8 @@ WASM_COMPILER_BASE_SRCS = $(filter-out src/lir/lir_semantics.scm src/core/nanopa
                           $(filter-out src/core/dataflow.scm src/core/eval_in_language.scm build/stdlib_bundle.scm src/core/stdlib_shaker.scm,$(COMPILER_BASE_RUNTIME))
 
 WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/011_polyglot_ffi.scm src/frontends/scheme/015_dsl_expander.scm src/frontends/scheme/030_desugar.scm lib/proteus/synapse/passes/%,$(FRONTEND_DESUGAR_PASSES)) \
+                              src/frontends/scheme/050_cp0.scm \
+                              src/frontends/scheme/060_lvn.scm \
                               src/frontends/scheme/070_anf.scm \
                               src/frontends/scheme/100_contify.scm \
                               src/frontends/scheme/110_closure_convert.scm

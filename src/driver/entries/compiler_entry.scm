@@ -118,6 +118,7 @@
 (include "src/frontends/scheme/048_inline.scm")
 (include "src/frontends/scheme/049_loop_fusion.scm")
 (include "src/frontends/scheme/050_cp0.scm")
+(include "src/frontends/scheme/050b_cp0_picopass_rules.scm")
 (include "src/frontends/scheme/060_lvn.scm")
 (include "src/frontends/scheme/070_anf.scm")
 (include "src/frontends/scheme/072_r7rs_frontend_ssot.scm")

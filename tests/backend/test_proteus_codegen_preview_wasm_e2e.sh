@@ -275,6 +275,27 @@ if (fs.existsSync(vmWasmPath)) {
       console.log(`  [PASS] #!dce=1 discount/${target}: ${offCode.length} B -> ${onCode.length} B (-${pct}%)`);
     }
   }
+  {
+    const cbSrc = "(let ((x (+ 10 20)) (unused (* 7 8))) (if (> x 25) (+ x 12) (+ unused 99)))\n";
+    for (const [target, maxBytes, checkVm] of [
+      ["scheme", 1800, true],
+      ["scheme-high", 1800, true],
+      ["c", 6200, false],
+      ["aarch64", 1900, false],
+    ]) {
+      const gOn = await runPreview(`#!dce=1\n#!target=${target}\n#!mode=scheme\n${cbSrc}`);
+      assert.equal(gOn.rc, 0, `const_branch ${target} failed: ${gOn.out.slice(0, 200)}`);
+      const [onCode] = gOn.out.slice(3).split("\x1f");
+      const bLen = Buffer.byteLength(onCode, "utf8");
+      assert.ok(bLen <= maxBytes, `const_branch/${target} exceeded ${maxBytes} B: ${bLen} B`);
+      if (checkVm) {
+        const rVm = await runVm(onCode);
+        assert.equal(rVm.rc, 0, `const_branch vm ${target} failed: ${JSON.stringify(rVm)}`);
+        assert.equal(rVm.out, "\x1f42", `const_branch vm ${target} expected 42, got ${JSON.stringify(rVm.out)}`);
+      }
+      console.log(`  [PASS] #!dce=1 const_branch/${target}: ${bLen} B <= ${maxBytes} B${checkVm ? ", VM=42" : ""}`);
+    }
+  }
   const badDce = await runPreview(`#!dce=bad\n#!target=scheme\n(+ 1 1)`);
   assert.equal(badDce.rc, -1, "bad #!dce must fail closed");
   assert.ok(badDce.out.includes("unsupported dce mode (CWE-20)"), `unexpected bad dce out: ${badDce.out}`);

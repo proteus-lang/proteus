@@ -1302,6 +1302,30 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.ok(cssTrap.includes("#pg-result[data-state=\"trap\"]"), "styles.css missing #pg-result[data-state=\"trap\"]");
   assert.ok(cssTrap.includes("[data-theme=\"light\"] #pg-result[data-state=\"trap\"]"), "styles.css missing light-theme trap style");
   console.log("  [PASS] #1266 C99 Shadow Memory safety trap payload, allowlist, JA/EN messages & theme styles");
+
+  // 14. Issue #1409: slim pipeline disclosure (JA/EN) & dynamic CLI --dce-output command helper
+  for (const [langKey, fn] of [["ja", I18N.ja.tabGuides.codegen], ["en", I18N.en.tabGuides.codegen]]) {
+    const txt = fn("7.0 MB");
+    for (const kw of ["CP0", "LVN", "Annotator", "Braun SSA", "CLI", "--dce-output"]) {
+      assert.ok(txt.includes(kw), `I18N.${langKey}.tabGuides.codegen missing "${kw}"`);
+    }
+  }
+  const cliStart = pgSrc.indexOf("const CLI_TARGET_EXTS =");
+  const cliEnd = pgSrc.indexOf("\nfunction updateCliCommands()");
+  assert.ok(cliStart > 0 && cliEnd > cliStart, "missing formatCliCommands block in playground.js");
+  const { formatCliCommands } = new Function(`${pgSrc.slice(cliStart, cliEnd)}; return { formatCliCommands };`)();
+  const baseScheme = { id: "scheme", cliCommands: "make wasm-vm" };
+  const cmdX86 = formatCliCommands(baseScheme, "x86-64", true);
+  assert.ok(cmdX86.includes("--target=x86-64 --dce-output -o out.s input.scm"), cmdX86);
+  const cmdLib = formatCliCommands(baseScheme, "scheme-lib", true);
+  assert.ok(cmdLib.includes("--target=scheme-lib --scheme-lib-name \x27(proteus preview)\x27 --dce-output -o out.sld input.scm"), cmdLib);
+  const cmdCOff = formatCliCommands(baseScheme, "c", false);
+  assert.ok(cmdCOff.includes("--target=c -o out.c input.scm") && !cmdCOff.includes("--dce-output"), cmdCOff);
+  const cmdC99 = formatCliCommands({ id: "c99", cliCommands: "" }, "aarch64", true);
+  assert.ok(cmdC99.includes("./bin/proteus-cc --target=aarch64 --dce-output -o out.arm64.s input.c"), cmdC99);
+  const cmdBad = formatCliCommands(baseScheme, "evil;rm -rf /", true);
+  assert.ok(cmdBad.includes("--target=x86-64 --dce-output -o out.s input.scm") && !cmdBad.includes("evil"), cmdBad);
+  console.log("  [PASS] #1409 slim pipeline disclosure (JA/EN) & dynamic formatCliCommands (CWE-20 fail-closed)");
 }
 '
 
