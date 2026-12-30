@@ -1279,6 +1279,9 @@ test_aarch64_b3: build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_
 	cat build/compiler_passes.scm tests/backend/test_aarch64_b3_ir_c99_peephole.scm > build/test_aarch64_b3_runner.scm
 	@$(RUN_SCHEME) build/test_aarch64_b3_runner.scm
 
+test_aarch64_parity: bin/proteus-cc build/compiler_passes.scm tests/backend/test_aarch64_parity.sh
+	@PROTEUS_CC="./bin/proteus-cc" RUN_SCHEME="$(RUN_SCHEME)" bash tests/backend/test_aarch64_parity.sh
+
 test_backend_5way_diff: test_backend_4way_diff
 
 test_backend_4way_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/backend/test_backend_4way_diff_emit.scm tests/backend/test_backend_4way_diff.sh bin/proteus-vm

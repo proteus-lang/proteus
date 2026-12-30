@@ -62,6 +62,15 @@
        ((%lo12)
         (string-append "[" (symbol->string (cadr opnd)) ", :lo12:"
                        (%arm-c-tu-lbl->str (caddr opnd)) "]"))
+       ((%got-lo12)
+        (string-append "[" (symbol->string (cadr opnd)) ", :got_lo12:"
+                       (%arm-c-tu-lbl->str (caddr opnd)) "]"))
+       ((%gottprel-lo12)
+        (string-append "[" (symbol->string (cadr opnd)) ", :gottprel_lo12:"
+                       (%arm-c-tu-lbl->str (caddr opnd)) "]"))
+       ((%tlsdesc-lo12)
+        (string-append "[" (symbol->string (cadr opnd)) ", :tlsdesc_lo12:"
+                       (%arm-c-tu-lbl->str (caddr opnd)) "]"))
        ((%stack)
         (let ((d (cadr opnd)))
           (if (= d 0)
@@ -125,9 +134,26 @@
            (emit-pieces6 "    " (symbol->string op) " " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst)))))
       ((adr adrp)
        (emit-pieces6 "    " (symbol->string op) " " (%arm-opnd-str (cadr inst)) ", " (%arm-c-tu-lbl->str (caddr inst))))
+      ((adrp-got)
+       (emit-pieces4 "    adrp " (%arm-opnd-str (cadr inst)) ", :got:" (%arm-c-tu-lbl->str (caddr inst))))
+      ((adrp-gottprel)
+       (emit-pieces4 "    adrp " (%arm-opnd-str (cadr inst)) ", :gottprel:" (%arm-c-tu-lbl->str (caddr inst))))
+      ((adrp-tlsdesc)
+       (emit-pieces4 "    adrp " (%arm-opnd-str (cadr inst)) ", :tlsdesc:" (%arm-c-tu-lbl->str (caddr inst))))
       ((add-lo12)
        (emit-pieces6 "    add " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst))
                      ", :lo12:" (%arm-c-tu-lbl->str (cadddr inst))))
+      ((add-tlsdesc-lo12)
+       (emit-pieces6 "    add " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst))
+                     ", :tlsdesc_lo12:" (%arm-c-tu-lbl->str (cadddr inst))))
+      ((add-tprel-hi12)
+       (emit-pieces6 "    add " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst))
+                     ", #:tprel_hi12:" (%arm-c-tu-lbl->str (cadddr inst))))
+      ((add-tprel-lo12-nc)
+       (emit-pieces6 "    add " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst))
+                     ", #:tprel_lo12_nc:" (%arm-c-tu-lbl->str (cadddr inst))))
+      ((tlsdesccall)
+       (emit-pieces2 "    .tlsdesccall " (%arm-c-tu-lbl->str (cadr inst))))
       ((add-lsl)
        (emit-pieces-list (list "    add " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst))
                                ", " (%arm-opnd-str (cadddr inst)) ", lsl #" (number->string (car (cddddr inst))))))
@@ -148,9 +174,39 @@
       ((add adds sub subs mul sdiv udiv smulh lsl lsr asr fadd fsub fmul fdiv)
        (emit-pieces-list (list "    " (symbol->string op) " " (%arm-opnd-str (cadr inst)) ", "
                                (%arm-opnd-str (caddr inst)) ", " (%arm-opnd-str (cadddr inst)))))
-      ((msub)
-       (emit-pieces-list (list "    msub " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst))
+      ((madd msub)
+       (emit-pieces-list (list "    " (symbol->string op) " " (%arm-opnd-str (cadr inst)) ", " (%arm-opnd-str (caddr inst))
                                ", " (%arm-opnd-str (cadddr inst)) ", " (%arm-opnd-str (car (cddddr inst))))))
+      ((vmov-16b)
+       (emit-pieces4 "    mov " (string-append (%arm-opnd-str (cadr inst)) ".16b, ")
+                     (%arm-opnd-str (caddr inst)) ".16b"))
+      ((vfadd-2d vfsub-2d vfmul-2d vfdiv-2d vadd-2d vsub-2d vadd-4s vsub-4s vmul-4s veor-16b vand-16b vorr-16b)
+       (let* ((mn (case op
+                    ((vfadd-2d) "fadd") ((vfsub-2d) "fsub") ((vfmul-2d) "fmul") ((vfdiv-2d) "fdiv")
+                    ((vadd-2d) "add") ((vsub-2d) "sub")
+                    ((vadd-4s) "add") ((vsub-4s) "sub") ((vmul-4s) "mul")
+                    ((veor-16b) "eor") ((vand-16b) "and") (else "orr")))
+              (sfx (cond
+                     ((memq op '(vadd-4s vsub-4s vmul-4s)) ".4s")
+                     ((memq op '(veor-16b vand-16b vorr-16b)) ".16b")
+                     (else ".2d"))))
+         (emit-pieces-list (list "    " mn " " (%arm-opnd-str (cadr inst)) sfx ", "
+                                 (%arm-opnd-str (caddr inst)) sfx ", "
+                                 (%arm-opnd-str (cadddr inst)) sfx))))
+      ((vins-d)
+       (emit-pieces-list (list "    ins " (%arm-opnd-str (cadr inst)) ".d["
+                               (number->string (caddr inst)) "], "
+                               (%arm-opnd-str (cadddr inst)) ".d[0]")))
+      ((vumov-d)
+       (emit-pieces-list (list "    mov " (%arm-opnd-str (cadr inst)) ", "
+                               (%arm-opnd-str (caddr inst)) ".d["
+                               (number->string (cadddr inst)) "]")))
+      ((vdup-4s)
+       (emit-pieces4 "    dup " (string-append (%arm-opnd-str (cadr inst)) ".4s, ")
+                     (%arm-opnd-str (caddr inst)) ""))
+      ((vdup-2d)
+       (emit-pieces4 "    dup " (string-append (%arm-opnd-str (cadr inst)) ".2d, ")
+                     (%arm-opnd-str (caddr inst)) ""))
       ((stp ldp casal stlxr stlxrh stlxrb)
        (emit-pieces-list (list "    " (symbol->string op) " " (%arm-opnd-str (cadr inst)) ", "
                                (%arm-opnd-str (caddr inst)) ", " (%arm-opnd-str (cadddr inst)))))
@@ -213,7 +269,10 @@
                             (chunks (cdddr de)))
                         (if (> al 1)
                             (emit-pieces2 "    .align " (number->string al)))
-                        (if mark-globals?
+                        (if (and mark-globals?
+                                 (not (and (>= (string-length lbl-str) 2)
+                                           (char=? (string-ref lbl-str 0) #\.)
+                                           (char=? (string-ref lbl-str 1) #\L))))
                             (begin
                               (if (memq lbl-sym weak-data)
                                   (emit-pieces2 "    .weak " lbl-str)
@@ -232,7 +291,10 @@
                             (sz (cadddr de)))
                         (if (> al 1)
                             (emit-pieces2 "    .align " (number->string al)))
-                        (if mark-globals?
+                        (if (and mark-globals?
+                                 (not (and (>= (string-length lbl-str) 2)
+                                           (char=? (string-ref lbl-str 0) #\.)
+                                           (char=? (string-ref lbl-str 1) #\L))))
                             (begin
                               (if (memq lbl-sym weak-data)
                                   (emit-pieces2 "    .weak " lbl-str)
@@ -251,7 +313,10 @@
                             (chunks (cdddr de)))
                         (if (> al 1)
                             (emit-pieces2 "    .align " (number->string al)))
-                        (if mark-globals?
+                        (if (and mark-globals?
+                                 (not (and (>= (string-length lbl-str) 2)
+                                           (char=? (string-ref lbl-str 0) #\.)
+                                           (char=? (string-ref lbl-str 1) #\L))))
                             (if (memq lbl-sym weak-data)
                                 (emit-pieces2 "    .weak " lbl-str)
                                 (emit-pieces2 "    .globl " lbl-str)))
@@ -269,7 +334,10 @@
                             (sz (cadddr de)))
                         (if (> al 1)
                             (emit-pieces2 "    .align " (number->string al)))
-                        (if mark-globals?
+                        (if (and mark-globals?
+                                 (not (and (>= (string-length lbl-str) 2)
+                                           (char=? (string-ref lbl-str 0) #\.)
+                                           (char=? (string-ref lbl-str 1) #\L))))
                             (if (memq lbl-sym weak-data)
                                 (emit-pieces2 "    .weak " lbl-str)
                                 (emit-pieces2 "    .globl " lbl-str)))

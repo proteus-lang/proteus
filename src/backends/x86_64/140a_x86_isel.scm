@@ -351,7 +351,7 @@
 (define *x86-switch-jump-tables* (cons '() '()))
 (define *x86-switch-jt-counter* (cons 0 '()))
 (define *x86-no-pie* (cons #f '()))
-(define *x86-fpic* (cons #f '()))
+(define *x86-fpic* *backend-fpic*)
 (define *x86-cur-fn-sym* (cons #f '()))
 (define *x86-c-tu-hoist-frame* (cons 0 '()))
 (define *x86-c-tu-push-bytes* (cons 0 '()))

@@ -22,6 +22,15 @@
 (define (set-backend-dce-output! flag)
   (set-car! *backend-dce-output* (if flag #t #f)))
 
+;; Shared Position-Independent Code (-fPIC) flag across x86-64 & AArch64 (Issue #1330)
+(define *backend-fpic* (cons #f '()))
+
+(define (backend-fpic?)
+  (car *backend-fpic*))
+
+(define (set-backend-fpic! flag)
+  (set-car! *backend-fpic* (if flag #t #f)))
+
 ;; -----------------------------------------------------------------------
 ;; 1. SSA Block-Parameter Table & Scanner
 ;; -----------------------------------------------------------------------

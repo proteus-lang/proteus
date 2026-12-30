@@ -193,6 +193,10 @@
     d16 d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 d28 d29 d30 d31
     s0  s1  s2  s3  s4  s5  s6  s7  s8  s9  s10 s11 s12 s13 s14 s15
     s16 s17 s18 s19 s20 s21 s22 s23 s24 s25 s26 s27 s28 s29 s30 s31
+    q0  q1  q2  q3  q4  q5  q6  q7  q8  q9  q10 q11 q12 q13 q14 q15
+    q16 q17 q18 q19 q20 q21 q22 q23 q24 q25 q26 q27 q28 q29 q30 q31
+    v0  v1  v2  v3  v4  v5  v6  v7  v8  v9  v10 v11 v12 v13 v14 v15
+    v16 v17 v18 v19 v20 v21 v22 v23 v24 v25 v26 v27 v28 v29 v30 v31
     (%reg var)
     (%freg var))
   (Memory (mem)
@@ -202,6 +206,9 @@
     (%pre reg disp)
     (%post reg disp)
     (%lo12 reg lbl)
+    (%got-lo12 reg lbl)
+    (%gottprel-lo12 reg lbl)
+    (%tlsdesc-lo12 reg lbl)
     (%stack disp))
   (Operand (opnd)
     reg
@@ -224,7 +231,14 @@
     (movn opnd1 imm shift)
     (adr opnd1 lbl)
     (adrp opnd1 lbl)
+    (adrp-got opnd1 lbl)
+    (adrp-gottprel opnd1 lbl)
+    (adrp-tlsdesc opnd1 lbl)
     (add-lo12 opnd1 opnd2 lbl)
+    (add-tlsdesc-lo12 opnd1 opnd2 lbl)
+    (add-tprel-hi12 opnd1 opnd2 lbl)
+    (add-tprel-lo12-nc opnd1 opnd2 lbl)
+    (tlsdesccall lbl)
     (add-lsl opnd1 opnd2 opnd3 shift)
     (ldr-lit opnd1 opnd2)
     (add opnd1 opnd2 opnd3)
@@ -235,7 +249,25 @@
     (sdiv opnd1 opnd2 opnd3)
     (udiv opnd1 opnd2 opnd3)
     (smulh opnd1 opnd2 opnd3)
+    (madd opnd1 opnd2 opnd3 opnd4)
     (msub opnd1 opnd2 opnd3 opnd4)
+    (vmov-16b opnd1 opnd2)
+    (vfadd-2d opnd1 opnd2 opnd3)
+    (vfsub-2d opnd1 opnd2 opnd3)
+    (vfmul-2d opnd1 opnd2 opnd3)
+    (vfdiv-2d opnd1 opnd2 opnd3)
+    (vadd-4s opnd1 opnd2 opnd3)
+    (vsub-4s opnd1 opnd2 opnd3)
+    (vmul-4s opnd1 opnd2 opnd3)
+    (vadd-2d opnd1 opnd2 opnd3)
+    (vsub-2d opnd1 opnd2 opnd3)
+    (veor-16b opnd1 opnd2 opnd3)
+    (vand-16b opnd1 opnd2 opnd3)
+    (vorr-16b opnd1 opnd2 opnd3)
+    (vins-d opnd1 imm opnd2)
+    (vumov-d opnd1 opnd2 imm)
+    (vdup-4s opnd1 opnd2)
+    (vdup-2d opnd1 opnd2)
     (and opnd1 opnd2 opnd3)
     (orr opnd1 opnd2 opnd3)
     (eor opnd1 opnd2 opnd3)

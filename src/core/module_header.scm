@@ -460,6 +460,7 @@
   aarch64-sched-is-barrier?
   aarch64-sched-mem-may-alias?
   aarch64-sched-make-descriptor
+  aarch64-dag-schedule-insts
   *x86-cold-asm-insts*
   lir-physical-register-sym?
   lir-virtual-register?
@@ -1728,6 +1729,9 @@
   *backend-dce-output*
   backend-dce-output?
   set-backend-dce-output!
+  *backend-fpic*
+  backend-fpic?
+  set-backend-fpic!
   lir-dce-program
   emit-scheme
   emit-scheme-high

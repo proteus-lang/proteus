@@ -249,6 +249,7 @@
                           ((char=? c0 #\w) 'w)
                           ((char=? c0 #\d) 'd)
                           ((char=? c0 #\s) 's)
+                          ((char=? c0 #\q) 'q)
                           (else #f)))
               (num (and kind (arm64-parse-int-str (substring t 1 n)))))
          (if (and kind (integer? num) (>= num 0) (<= num 31))
@@ -300,13 +301,64 @@
            (if off (cons sym (- 0 off)) (cons t 0))))
         (else (loop (+ i 1)))))))
 
+;; Parse NEON vector register: "vN.16b" | "vN.4s" | "vN.2d" | "vN.d[0]" | "vN.d[1]"
+;; Returns (list num arr lane-or-false) or #f.
+(define (arm64-parse-vreg s)
+  (let* ((t (arm64-downcase (arm64-trim s)))
+         (n (string-length t)))
+    (if (or (< n 4) (not (char=? (string-ref t 0) #\v)))
+        #f
+        (let ((dot (let fl ((i 1))
+                     (cond ((>= i n) -1)
+                           ((char=? (string-ref t i) #\.) i)
+                           (else (fl (+ i 1)))))))
+          (if (< dot 2)
+              #f
+              (let ((num (arm64-parse-int-str (substring t 1 dot)))
+                    (sfx (substring t (+ dot 1) n)))
+                (if (not (and (integer? num) (>= num 0) (<= num 31)))
+                    #f
+                    (cond
+                      ((string=? sfx "16b")  (list num '16b #f))
+                      ((string=? sfx "4s")   (list num '4s #f))
+                      ((string=? sfx "2d")   (list num '2d #f))
+                      ((string=? sfx "d[0]") (list num 'd 0))
+                      ((string=? sfx "d[1]") (list num 'd 1))
+                      (else #f)))))))))
+
+;; Parse AArch64 relocation modifier with optional leading '#':
+;;   ":lo12:sym[+off]", ":got:sym", ":got_lo12:sym",
+;;   ":gottprel:sym", ":gottprel_lo12:sym",
+;;   ":tlsdesc:sym", ":tlsdesc_lo12:sym",
+;;   "#:tprel_hi12:sym", "#:tprel_lo12:sym", "#:tprel_lo12_nc:sym"
+;; Returns (cons mod-sym (cons sym-str addend)) or #f.
+(define (arm64-parse-reloc-mod s)
+  (let* ((t0 (arm64-trim s))
+         (t (if (and (> (string-length t0) 1) (char=? (string-ref t0 0) #\#))
+                (arm64-trim (substring t0 1 (string-length t0)))
+                t0))
+         (tl (arm64-downcase t))
+         (try-pfx (lambda (pfx mod)
+                    (let ((pl (string-length pfx)))
+                      (if (and (> (string-length tl) pl)
+                               (string=? (substring tl 0 pl) pfx))
+                          (cons mod (arm64-parse-sym-addend (substring t pl (string-length t))))
+                          #f)))))
+    (or (try-pfx ":lo12:" 'lo12)
+        (try-pfx ":got:" 'got)
+        (try-pfx ":got_lo12:" 'got-lo12)
+        (try-pfx ":gottprel:" 'gottprel)
+        (try-pfx ":gottprel_lo12:" 'gottprel-lo12)
+        (try-pfx ":tlsdesc:" 'tlsdesc)
+        (try-pfx ":tlsdesc_lo12:" 'tlsdesc-lo12)
+        (try-pfx ":tprel_hi12:" 'tprel-hi12)
+        (try-pfx ":tprel_lo12_nc:" 'tprel-lo12-nc)
+        (try-pfx ":tprel_lo12:" 'tprel-lo12))))
+
 ;; Parse ":lo12:sym[+off]" -> (cons sym-str addend) or #f
 (define (arm64-parse-lo12 s)
-  (let ((t (arm64-trim s)))
-    (if (and (>= (string-length t) 7)
-             (string=? (arm64-downcase (substring t 0 6)) ":lo12:"))
-        (arm64-parse-sym-addend (substring t 6 (string-length t)))
-        #f)))
+  (let ((rm (arm64-parse-reloc-mod s)))
+    (if (and rm (eq? (car rm) 'lo12)) (cdr rm) #f)))
 
 ;; Parse memory operand: "[...]" / "[...]!" / "[...], #imm"
 ;; Returns vector:
@@ -341,11 +393,12 @@
                        (vector base 'none 0 #f 0))
                       ((= (length parts) 2)
                        (let* ((p1 (arm64-trim (cadr parts)))
-                              (lo12 (arm64-parse-lo12 p1))
+                              (rmod (arm64-parse-reloc-mod p1))
                               (rm (arm64-parse-reg p1))
                               (imm (arm64-parse-imm p1)))
                          (cond
-                           (lo12 (vector base 'lo12 (car lo12) (cdr lo12) 0))
+                           ((and rmod (memq (car rmod) '(lo12 got-lo12 gottprel-lo12 tlsdesc-lo12)))
+                            (vector base (car rmod) (cadr rmod) (cddr rmod) 0))
                            (rm   (vector base 'reg rm 0 0))
                            (imm  (vector base (if bang? 'pre 'imm) imm #f 0))
                            (else #f))))
@@ -567,6 +620,10 @@
      (list 4 3175088128 3158310912 3158313984 3158311936 3160434688 285)) ; BD400000 BC400000 BC400C00 BC400400 BC606800
     ((and (string=? mnem "str") (eq? rt-kind 's))
      (list 4 3170893824 3154116608 3154119680 3154117632 3156240384 285)) ; BD000000 BC000000 BC000C00 BC000400 BC206800
+    ((and (string=? mnem "ldr") (eq? rt-kind 'q))
+     (list 16 1035993088 1019215872 1019218944 1019216896 1021339648 299)) ; 3DC00000 3CC00000 3CC00C00 3CC00400 3CE06800
+    ((and (string=? mnem "str") (eq? rt-kind 'q))
+     (list 16 1031798784 1015021568 1015024640 1015022592 1017145344 299)) ; 3D800000 3C800000 3C800C00 3C800400 3CA06800
     ((string=? mnem "ldrb")
      (list 1 960495616 943718400 943721472 943719424 945842176 278))       ; 39400000 38400000 38400C00 38400400 38606800
     ((string=? mnem "strb")
@@ -610,20 +667,48 @@
 
 (define (arm64-patch-reloc-word insn r-type S A P)
   (case r-type
-    ((275) ;; R_AARCH64_ADR_PREL_PG_HI21
+    ((275 311 541 562) ;; ADRP / ADR_GOT_PAGE / TLSIE_ADR_GOTTPREL_PAGE21 / TLSDESC_ADR_PAGE21
      (let* ((s-page (quotient (+ S A) 4096))
             (p-page (quotient P 4096))
             (page-diff (- s-page p-page)))
-       (arm64-check-signed-range! page-diff -1048576 1048575 "R_AARCH64_ADR_PREL_PG_HI21")
+       (arm64-check-signed-range! page-diff -1048576 1048575 "R_AARCH64_ADR_PAGE21")
        (let* ((u21 (modulo (if (< page-diff 0) (+ page-diff 2097152) page-diff) 2097152))
               (immlo (modulo u21 4))
               (immhi (quotient u21 4))
               (base (+ (arm64-shl (quotient insn 2147483648) 31)
                        (+ 268435456 (modulo insn 32))))) ; 0x10000000 | op(bit31) | Rd
          (+ base (+ (arm64-shl immlo 29) (arm64-shl immhi 5))))))
-    ((277) ;; R_AARCH64_ADD_ABS_LO12_NC
+    ((277 564) ;; R_AARCH64_ADD_ABS_LO12_NC / R_AARCH64_TLSDESC_ADD_LO12
      (let* ((imm12 (modulo (+ S A) 4096))
             (hi (quotient insn 4194304)) ; clear bits [21:10]
+            (lo (modulo insn 1024)))
+       (+ (+ (arm64-shl hi 22) (arm64-shl imm12 10)) lo)))
+    ((549) ;; R_AARCH64_TLSLE_ADD_TPREL_HI12
+     (let ((tpoff (+ S A)))
+       (arm64-check-unsigned-range! tpoff 16777215 "R_AARCH64_TLSLE_ADD_TPREL_HI12")
+       (let* ((imm12 (quotient tpoff 4096))
+              (hi (quotient insn 4194304))
+              (lo (modulo insn 1024)))
+         (+ (+ (arm64-shl hi 22) (arm64-shl imm12 10)) lo))))
+    ((550) ;; R_AARCH64_TLSLE_ADD_TPREL_LO12
+     (let ((tpoff (+ S A)))
+       (arm64-check-unsigned-range! tpoff 4095 "R_AARCH64_TLSLE_ADD_TPREL_LO12")
+       (let* ((hi (quotient insn 4194304))
+              (lo (modulo insn 1024)))
+         (+ (+ (arm64-shl hi 22) (arm64-shl tpoff 10)) lo))))
+    ((551) ;; R_AARCH64_TLSLE_ADD_TPREL_LO12_NC
+     (let* ((imm12 (modulo (+ S A) 4096))
+            (hi (quotient insn 4194304))
+            (lo (modulo insn 1024)))
+       (+ (+ (arm64-shl hi 22) (arm64-shl imm12 10)) lo)))
+    ((569) ;; R_AARCH64_TLSDESC_CALL (no-op marker on blr)
+     insn)
+    ((299) ;; R_AARCH64_LDST128_ABS_LO12_NC
+     (let* ((off12 (modulo (+ S A) 4096))
+            (_chk (if (not (= (modulo off12 16) 0))
+                      (arm64-asm-error "AArch64 reloc: LDST128 offset misaligned (CWE-125)" off12)))
+            (imm12 (quotient off12 16))
+            (hi (quotient insn 4194304))
             (lo (modulo insn 1024)))
        (+ (+ (arm64-shl hi 22) (arm64-shl imm12 10)) lo)))
     ((278) ;; R_AARCH64_LDST8_ABS_LO12_NC
@@ -647,7 +732,7 @@
             (hi (quotient insn 4194304))
             (lo (modulo insn 1024)))
        (+ (+ (arm64-shl hi 22) (arm64-shl imm12 10)) lo)))
-    ((286) ;; R_AARCH64_LDST64_ABS_LO12_NC
+    ((286 312 542 563) ;; R_AARCH64_LDST64_ABS_LO12_NC / GOT / GOTTPREL / TLSDESC_LD64_LO12
      (let* ((off12 (modulo (+ S A) 4096))
             (_chk (if (not (= (modulo off12 8) 0))
                       (arm64-asm-error "AArch64 reloc: LDST64 offset misaligned (CWE-125)" off12)))
@@ -933,49 +1018,79 @@
        (list (vector 'reloc base 280 (car sa) (cdr sa)))))
     ((string=? mnem "adrp")
      (let* ((rd (arm64-parse-reg (car ops)))
-            (sa (arm64-parse-sym-addend (cadr ops))))
-       (list (vector 'reloc (+ 2415919104 (arm64-reg-num rd)) 275 (car sa) (cdr sa))))) ; 0x90000000
+            (rmod (arm64-parse-reloc-mod (cadr ops))))
+       (if rmod
+           (let ((rtype (case (car rmod)
+                          ((got) 311)
+                          ((gottprel) 541)
+                          ((tlsdesc) 562)
+                          (else (arm64-asm-error "AArch64 assembler: unsupported adrp modifier" (cadr ops))))))
+             (list (vector 'reloc (+ 2415919104 (arm64-reg-num rd)) rtype (cadr rmod) (cddr rmod))))
+           (let ((sa (arm64-parse-sym-addend (cadr ops))))
+             (list (vector 'reloc (+ 2415919104 (arm64-reg-num rd)) 275 (car sa) (cdr sa)))))))
 
     ;; Data processing: add / adds / sub / subs
     ((or (string=? mnem "add") (string=? mnem "adds")
          (string=? mnem "sub") (string=? mnem "subs"))
-     (let* ((rd (arm64-parse-reg (car ops)))
-            (rn (arm64-parse-reg (cadr ops)))
-            (sf (arm64-reg-sf rd))
-            (op-sub (if (or (string=? mnem "sub") (string=? mnem "subs")) 1 0))
-            (S (if (or (string=? mnem "adds") (string=? mnem "subs")) 1 0))
-            (s2 (arm64-trim (caddr ops)))
-            (lo12 (arm64-parse-lo12 s2))
-            (rm (arm64-parse-reg s2))
-            (imm (arm64-parse-imm s2)))
-       (cond
-         (lo12
-          (let ((base (+ (+ (arm64-shl sf 31) 285212672)
-                         (+ (arm64-shl (arm64-reg-num rn) 5) (arm64-reg-num rd)))))
-            (list (vector 'reloc base 277 (car lo12) (cdr lo12))))) ; ADD_ABS_LO12_NC
-         (rm
-          (let ((sh (if (and (>= (length ops) 4)
-                             (string-starts-with? (arm64-downcase (arm64-trim (cadddr ops))) "lsl"))
-                        (let ((n (arm64-parse-imm (substring (arm64-trim (cadddr ops)) 3 (string-length (arm64-trim (cadddr ops)))))))
-                          (if n n 0))
-                        0)))
-            (if (or (arm64-reg-sp? rd) (arm64-reg-sp? rn))
-                (begin
-                  (arm64-check-unsigned-range! sh 4 "add/sub extended shift")
-                  (let ((opt (if (eq? (arm64-reg-kind rm) 'x) 3 2))) ; UXTX=3, UXTW=2
-                    ;; Extended register form (0x0B200000) treats reg 31 as SP/WSP
-                    (list (vector 'insn (+ (+ (+ (arm64-shl sf 31) (arm64-shl op-sub 30))
-                                              (+ (arm64-shl S 29) 186646528))
-                                           (+ (arm64-shl (arm64-reg-num rm) 16)
-                                              (+ (arm64-shl opt 13)
-                                                 (+ (arm64-shl sh 10)
-                                                    (+ (arm64-shl (arm64-reg-num rn) 5)
-                                                       (arm64-reg-num rd))))))))))
-                (list (vector 'insn (arm64-enc-addsub-reg sf op-sub S (arm64-reg-num rd) (arm64-reg-num rn) (arm64-reg-num rm) sh))))))
-         (imm
-          (list (vector 'insn (arm64-enc-addsub-imm sf op-sub S (arm64-reg-num rd) (arm64-reg-num rn) imm))))
-         (else
-          (arm64-asm-error "AArch64 assembler: bad add/sub operands" (list mnem ops))))))
+     (let* ((v0 (and (or (string=? mnem "add") (string=? mnem "sub"))
+                     (arm64-parse-vreg (car ops)))))
+       (if v0
+           ;; NEON vector add/sub: add/sub vD.4s/2d, vN.4s/2d, vM.4s/2d
+           (let* ((v1 (arm64-parse-vreg (cadr ops)))
+                  (v2 (arm64-parse-vreg (caddr ops)))
+                  (base (cond
+                          ((and (string=? mnem "add") (eq? (cadr v0) '2d)) 1323336704)
+                          ((string=? mnem "add") 1319142400)
+                          ((eq? (cadr v0) '2d) 1860207616)
+                          (else 1856013312))))
+             (list (vector 'insn (+ base (+ (arm64-shl (car v2) 16) (+ (arm64-shl (car v1) 5) (car v0)))))))
+           (let* ((rd (arm64-parse-reg (car ops)))
+                  (rn (arm64-parse-reg (cadr ops)))
+                  (sf (arm64-reg-sf rd))
+                  (op-sub (if (or (string=? mnem "sub") (string=? mnem "subs")) 1 0))
+                  (S (if (or (string=? mnem "adds") (string=? mnem "subs")) 1 0))
+                  (s2 (arm64-trim (caddr ops)))
+                  (rmod (arm64-parse-reloc-mod s2))
+                  (rm (arm64-parse-reg s2))
+                  (imm (arm64-parse-imm s2)))
+             (cond
+               (rmod
+                (let* ((m (car rmod))
+                       (rtype (case m
+                                ((lo12) 277)
+                                ((tprel-hi12) 549)
+                                ((tprel-lo12) 550)
+                                ((tprel-lo12-nc) 551)
+                                ((tlsdesc-lo12) 564)
+                                (else (arm64-asm-error "AArch64 assembler: unsupported add modifier" s2))))
+                       (base (if (eq? m 'tprel-hi12)
+                                 (+ (+ (arm64-shl sf 31) 289406976) ;; 0x11400000 (shift=lsl #12)
+                                    (+ (arm64-shl (arm64-reg-num rn) 5) (arm64-reg-num rd)))
+                                 (+ (+ (arm64-shl sf 31) 285212672) ;; 0x11000000
+                                    (+ (arm64-shl (arm64-reg-num rn) 5) (arm64-reg-num rd))))))
+                  (list (vector 'reloc base rtype (cadr rmod) (cddr rmod)))))
+               (rm
+                (let ((sh (if (and (>= (length ops) 4)
+                                   (string-starts-with? (arm64-downcase (arm64-trim (cadddr ops))) "lsl"))
+                              (let ((n (arm64-parse-imm (substring (arm64-trim (cadddr ops)) 3 (string-length (arm64-trim (cadddr ops)))))))
+                                (if n n 0))
+                              0)))
+                  (if (or (arm64-reg-sp? rd) (arm64-reg-sp? rn))
+                      (begin
+                        (arm64-check-unsigned-range! sh 4 "add/sub extended shift")
+                        (let ((opt (if (eq? (arm64-reg-kind rm) 'x) 3 2))) ; UXTX=3, UXTW=2
+                          (list (vector 'insn (+ (+ (+ (arm64-shl sf 31) (arm64-shl op-sub 30))
+                                                    (+ (arm64-shl S 29) 186646528))
+                                                 (+ (arm64-shl (arm64-reg-num rm) 16)
+                                                    (+ (arm64-shl opt 13)
+                                                       (+ (arm64-shl sh 10)
+                                                          (+ (arm64-shl (arm64-reg-num rn) 5)
+                                                             (arm64-reg-num rd))))))))))
+                      (list (vector 'insn (arm64-enc-addsub-reg sf op-sub S (arm64-reg-num rd) (arm64-reg-num rn) (arm64-reg-num rm) sh))))))
+               (imm
+                (list (vector 'insn (arm64-enc-addsub-imm sf op-sub S (arm64-reg-num rd) (arm64-reg-num rn) imm))))
+               (else
+                (arm64-asm-error "AArch64 assembler: bad add/sub operands" (list mnem ops))))))))
 
     ;; cmp / neg / cset
     ((string=? mnem "cmp")
@@ -1030,7 +1145,37 @@
              (list (vector 'insn (+ (+ (arm64-shl sf 31) 446629856) ; 0x1A9F07E0 | sf<<31 | inv<<12 | Rd
                                     (+ (arm64-shl inv 12) (arm64-reg-num rd)))))))))
 
-    ;; mov / movz / movn / movk
+    ;; mov / movz / movn / movk (incl. NEON mov vD.16b, vN.16b & mov dD, vN.d[idx])
+    ((and (string=? mnem "mov") (pair? ops) (arm64-parse-vreg (car ops)))
+     (let* ((vd (arm64-parse-vreg (car ops)))
+            (vn (arm64-parse-vreg (cadr ops))))
+       (if (and vn (eq? (cadr vd) '16b) (eq? (cadr vn) '16b))
+           ;; ORR vD.16b, vN.16b, vN.16b
+           (list (vector 'insn (+ 1319115776 (+ (arm64-shl (car vn) 16) (+ (arm64-shl (car vn) 5) (car vd))))))
+           (arm64-asm-error "AArch64 assembler: bad NEON mov operands" ops))))
+    ((and (string=? mnem "mov") (>= (length ops) 2) (arm64-parse-vreg (cadr ops)))
+     (let* ((rd (arm64-parse-reg (car ops)))
+            (vn (arm64-parse-vreg (cadr ops))))
+       (if (and rd (eq? (arm64-reg-kind rd) 'd) (eq? (cadr vn) 'd) (integer? (caddr vn)))
+           (let ((base (if (= (caddr vn) 0) 1577583616 1578632192)))
+             (list (vector 'insn (+ base (+ (arm64-shl (car vn) 5) (arm64-reg-num rd))))))
+           (arm64-asm-error "AArch64 assembler: bad NEON element mov operands" ops))))
+    ((string=? mnem "ins")
+     (let* ((vd (arm64-parse-vreg (car ops)))
+            (vn (arm64-parse-vreg (cadr ops))))
+       (if (and vd vn (eq? (cadr vd) 'd) (integer? (caddr vd)) (eq? (cadr vn) 'd) (equal? (caddr vn) 0))
+           (let ((base (if (= (caddr vd) 0) 1846019072 1847067648)))
+             (list (vector 'insn (+ base (+ (arm64-shl (car vn) 5) (car vd))))))
+           (arm64-asm-error "AArch64 assembler: bad NEON ins operands" ops))))
+    ((string=? mnem "dup")
+     (let* ((vd (arm64-parse-vreg (car ops)))
+            (rn (arm64-parse-reg (cadr ops))))
+       (cond
+         ((and vd rn (eq? (cadr vd) '4s) (eq? (arm64-reg-kind rn) 'w))
+          (list (vector 'insn (+ 1308888064 (+ (arm64-shl (arm64-reg-num rn) 5) (car vd))))))
+         ((and vd rn (eq? (cadr vd) '2d) (eq? (arm64-reg-kind rn) 'x))
+          (list (vector 'insn (+ 1309150208 (+ (arm64-shl (arm64-reg-num rn) 5) (car vd))))))
+         (else (arm64-asm-error "AArch64 assembler: bad NEON dup operands" ops)))))
     ((string=? mnem "mov")
      (let* ((rd (arm64-parse-reg (car ops)))
             (sf (arm64-reg-sf rd))
@@ -1055,7 +1200,16 @@
          (else
           (arm64-asm-error "AArch64 assembler: bad mov operands" ops)))))
 
-    ;; Logical: and / orr / eor
+    ;; Logical: and / orr / eor (incl. NEON v*.16b)
+    ((and (or (string=? mnem "and") (string=? mnem "orr") (string=? mnem "eor"))
+          (pair? ops) (arm64-parse-vreg (car ops)))
+     (let* ((vd (arm64-parse-vreg (car ops)))
+            (vn (arm64-parse-vreg (cadr ops)))
+            (vm (arm64-parse-vreg (caddr ops)))
+            (base (cond ((string=? mnem "eor") 1847598080)
+                        ((string=? mnem "and") 1310727168)
+                        (else 1319115776))))
+       (list (vector 'insn (+ base (+ (arm64-shl (car vm) 16) (+ (arm64-shl (car vn) 5) (car vd))))))))
     ((or (string=? mnem "and") (string=? mnem "orr") (string=? mnem "eor"))
      (let* ((rd (arm64-parse-reg (car ops)))
             (rn (arm64-parse-reg (cadr ops)))
@@ -1097,7 +1251,14 @@
              (list (vector 'insn (arm64-enc-bfm sf 0 sf (arm64-reg-num rd) (arm64-reg-num rn) imm (- width 1)))))))
          (else (arm64-asm-error "AArch64 assembler: bad shift operands" (list mnem ops))))))
 
-    ;; Multiply / Divide / Extend
+    ;; Multiply / Divide / Extend (incl. NEON mul v*.4s, madd)
+    ((and (string=? mnem "mul") (pair? ops) (arm64-parse-vreg (car ops)))
+     (let* ((vd (arm64-parse-vreg (car ops)))
+            (vn (arm64-parse-vreg (cadr ops)))
+            (vm (arm64-parse-vreg (caddr ops))))
+       (if (eq? (cadr vd) '4s)
+           (list (vector 'insn (+ 1319148544 (+ (arm64-shl (car vm) 16) (+ (arm64-shl (car vn) 5) (car vd))))))
+           (arm64-asm-error "AArch64 assembler: unsupported NEON mul arrangement" ops))))
     ((string=? mnem "mul")
      (let* ((rd (arm64-parse-reg (car ops)))
             (rn (arm64-parse-reg (cadr ops)))
@@ -1106,6 +1267,16 @@
        (list (vector 'insn (+ (+ (arm64-shl sf 31) 452984832) ; 0x1B007C00 | Rm<<16 | 31<<10 | Rn<<5 | Rd
                               (+ 31744 (+ (arm64-shl (arm64-reg-num rm) 16)
                                           (+ (arm64-shl (arm64-reg-num rn) 5) (arm64-reg-num rd)))))))))
+    ((string=? mnem "madd")
+     (let* ((rd (arm64-parse-reg (car ops)))
+            (rn (arm64-parse-reg (cadr ops)))
+            (rm (arm64-parse-reg (caddr ops)))
+            (ra (arm64-parse-reg (cadddr ops)))
+            (sf (arm64-reg-sf rd)))
+       (list (vector 'insn (+ (+ (arm64-shl sf 31) 452984832) ; 0x1B000000 | Rm<<16 | Ra<<10 | Rn<<5 | Rd
+                              (+ (arm64-shl (arm64-reg-num rm) 16)
+                                 (+ (arm64-shl (arm64-reg-num ra) 10)
+                                    (+ (arm64-shl (arm64-reg-num rn) 5) (arm64-reg-num rd)))))))))
     ((string=? mnem "msub")
      (let* ((rd (arm64-parse-reg (car ops)))
             (rn (arm64-parse-reg (cadr ops)))
@@ -1220,6 +1391,15 @@
                     ((lo12)
                      (list (vector 'reloc (+ uimm-opc (+ (arm64-shl rn 5) (arm64-reg-num rt)))
                                    lo12-rel (vector-ref mem 2) (vector-ref mem 3))))
+                    ((got-lo12)
+                     (list (vector 'reloc (+ uimm-opc (+ (arm64-shl rn 5) (arm64-reg-num rt)))
+                                   312 (vector-ref mem 2) (vector-ref mem 3))))
+                    ((gottprel-lo12)
+                     (list (vector 'reloc (+ uimm-opc (+ (arm64-shl rn 5) (arm64-reg-num rt)))
+                                   542 (vector-ref mem 2) (vector-ref mem 3))))
+                    ((tlsdesc-lo12)
+                     (list (vector 'reloc (+ uimm-opc (+ (arm64-shl rn 5) (arm64-reg-num rt)))
+                                   563 (vector-ref mem 2) (vector-ref mem 3))))
                     ((reg)
                      (let ((rm (arm64-reg-num (vector-ref mem 2)))
                            (s-bit (if (= (vector-ref mem 4) 1) 1 0)))
@@ -1247,6 +1427,16 @@
          ((and (eq? dk 'w) (eq? sk 's))
           (list (vector 'insn (+ 505806848 (+ (arm64-shl (arm64-reg-num rn) 5) (arm64-reg-num rd)))))) ; 0x1E260000
          (else (arm64-asm-error "AArch64 assembler: unsupported fmov operands" ops)))))
+    ((and (or (string=? mnem "fadd") (string=? mnem "fsub") (string=? mnem "fmul") (string=? mnem "fdiv"))
+          (pair? ops) (arm64-parse-vreg (car ops)))
+     (let* ((vd (arm64-parse-vreg (car ops)))
+            (vn (arm64-parse-vreg (cadr ops)))
+            (vm (arm64-parse-vreg (caddr ops)))
+            (base (cond ((string=? mnem "fadd") 1314968576)
+                        ((string=? mnem "fsub") 1323357184)
+                        ((string=? mnem "fmul") 1851841536)
+                        (else 1851849728))))
+       (list (vector 'insn (+ base (+ (arm64-shl (car vm) 16) (+ (arm64-shl (car vn) 5) (car vd))))))))
     ((or (string=? mnem "fadd") (string=? mnem "fsub") (string=? mnem "fmul") (string=? mnem "fdiv"))
      (let* ((rd (arm64-parse-reg (car ops)))
             (rn (arm64-parse-reg (cadr ops)))
@@ -1416,13 +1606,14 @@
          (types-map (make-symbol-map 1024))
          (relocs-box (vector '()))       ; (sec patch-off sym r-type addend)
          (lit-count-box (vector 0))
-         (sec-ops (vector '() '() '() '() '() '() '()))
-         ;; 0:text 1:rodata 2:data 3:bss 4:init_array 5:proteus_globals_sec 6:proteus_symtab_sec
-         (sec-lens (vector 0 0 0 0 0 0 0))
+         (sec-ops (vector '() '() '() '() '() '() '() '() '()))
+         ;; 0:text 1:rodata 2:data 3:bss 4:init_array 5:proteus_globals_sec 6:proteus_symtab_sec 7:tdata 8:tbss
+         (sec-lens (vector 0 0 0 0 0 0 0 0 0))
          (sec-idx (lambda (s)
                     (case s
                       ((text) 0) ((rodata) 1) ((data) 2) ((bss) 3)
                       ((init_array) 4) ((proteus_globals_sec) 5) ((proteus_symtab_sec) 6)
+                      ((tdata) 7) ((tbss) 8)
                       (else 0))))
          (add-bytes! (lambda (s bs)
                        (let* ((idx (sec-idx s))
@@ -1430,7 +1621,7 @@
                               (next (+ (vector-ref sec-lens idx) blen)))
                          (if (> next *arm64-max-section-size*)
                              (arm64-asm-error "AArch64 assembler: section size limit exceeded (CWE-400)" (list s next)))
-                         (if (not (eq? s 'bss))
+                         (if (and (not (eq? s 'bss)) (not (eq? s 'tbss)))
                              (vector-set! sec-ops idx (cons bs (vector-ref sec-ops idx))))
                          (vector-set! sec-lens idx next))))
          (add-pad! (lambda (s pad)
@@ -1443,7 +1634,7 @@
                                (if (= (modulo pad 4) 0)
                                    (vector-set! sec-ops idx (cons (cons 'pad-nop pad) (vector-ref sec-ops idx)))
                                    (vector-set! sec-ops idx (cons (cons 'pad-zero pad) (vector-ref sec-ops idx))))
-                               (if (not (eq? s 'bss))
+                               (if (and (not (eq? s 'bss)) (not (eq? s 'tbss)))
                                    (vector-set! sec-ops idx (cons (cons 'pad-zero pad) (vector-ref sec-ops idx)))))
                            (vector-set! sec-lens idx next)))))
          (emit-items! (lambda (items)
@@ -1532,6 +1723,10 @@
                                 (pass1 (cdr xs) 'data))
                                ((or (string=? sn2 ".bss") (string-starts-with? sn2 ".bss."))
                                 (pass1 (cdr xs) 'bss))
+                               ((or (string=? sn2 ".tdata") (string-starts-with? sn2 ".tdata."))
+                                (pass1 (cdr xs) 'tdata))
+                               ((or (string=? sn2 ".tbss") (string-starts-with? sn2 ".tbss."))
+                                (pass1 (cdr xs) 'tbss))
                                ((string-starts-with? sn2 ".init_array")
                                 (pass1 (cdr xs) 'init_array))
                                ((string=? sn2 "proteus_globals_sec")
@@ -1572,6 +1767,7 @@
                                         (tt (arm64-downcase (arm64-trim (cadr ops))))
                                         (stt (cond ((or (string=? tt "%function") (string=? tt "@function")) 2)
                                                    ((or (string=? tt "%object") (string=? tt "@object")) 1)
+                                                   ((or (string=? tt "%tls_object") (string=? tt "@tls_object")) 6)
                                                    (else 0))))
                                    (symbol-map-set! types-map sym stt)
                                    (vector-set! types-box 0 (cons (cons sym stt) (vector-ref types-box 0))))))
@@ -1647,6 +1843,13 @@
                                  (arm64-asm-error "AArch64 assembler: .zero/.space size out of bounds (CWE-400)" cnt))
                              (add-pad! cur-sec cnt))
                            (pass1 (cdr xs) cur-sec))
+                          ((string=? first ".tlsdesccall")
+                           (let ((sym (arm64-trim rest)))
+                             (if (> (string-length sym) 0)
+                                 (vector-set! relocs-box 0
+                                              (cons (list 'text (vector-ref sec-lens 0) sym 569 0)
+                                                    (vector-ref relocs-box 0)))))
+                           (pass1 (cdr xs) cur-sec))
                           ((or (string=? first ".size") (string=? first ".file") (string=? first ".loc")
                                (string=? first ".ident") (string=? first ".arch"))
                            (pass1 (cdr xs) cur-sec))
@@ -1688,30 +1891,51 @@
            (init-len (vector-ref sec-lens 4))
            (globals-len (vector-ref sec-lens 5))
            (symtab-len (vector-ref sec-lens 6))
+           (tdata-len (vector-ref sec-lens 7))
+           (tbss-len (vector-ref sec-lens 8))
            (text-bv (make-bytevector text-len 0))
            (rodata-bv (make-bytevector rodata-len 0))
            (data-bv (make-bytevector data-len 0))
            (init-bv (make-bytevector init-len 0))
            (globals-bv (make-bytevector globals-len 0))
            (symtab-bv (make-bytevector symtab-len 0))
+           (tdata-bv (make-bytevector tdata-len 0))
            (get-bv (lambda (s)
                      (case s
                        ((text) text-bv) ((rodata) rodata-bv) ((data) data-bv)
                        ((init_array) init-bv) ((proteus_globals_sec) globals-bv)
-                       ((proteus_symtab_sec) symtab-bv) (else text-bv)))))
+                       ((proteus_symtab_sec) symtab-bv) ((tdata) tdata-bv)
+                       (else text-bv)))))
       (arm64-copy-ops! text-bv (vector-ref sec-ops 0))
       (arm64-copy-ops! rodata-bv (vector-ref sec-ops 1))
       (arm64-copy-ops! data-bv (vector-ref sec-ops 2))
       (arm64-copy-ops! init-bv (vector-ref sec-ops 4))
       (arm64-copy-ops! globals-bv (vector-ref sec-ops 5))
       (arm64-copy-ops! symtab-bv (vector-ref sec-ops 6))
+      (arm64-copy-ops! tdata-bv (vector-ref sec-ops 7))
       (if relocatable?
           ;; Return ET_REL tuple compatible with build-elf64-relocatable-aarch64
-          (let* ((sec->shndx (lambda (s)
+          (let* ((tdata-shndx (if (> tdata-len 0) 8 #f))
+                 (tbss-shndx  (if (> tbss-len 0) (if tdata-shndx 9 8) #f))
+                 (extra-secs
+                  (append
+                   (if tdata-shndx (list (vector tdata-shndx ".tdata" 'data 1 1027 8 tdata-bv 0)) '())
+                   (if tbss-shndx  (list (vector tbss-shndx  ".tbss"  'bss  8 1027 8 tbss-len 0)) '())))
+                 (sec->shndx (lambda (s)
                                (case s
                                  ((text) 1) ((rodata) 2) ((data) 3) ((bss) 4)
                                  ((init_array) 5) ((proteus_globals_sec) 6)
-                                 ((proteus_symtab_sec) 7) (else 1))))
+                                 ((proteus_symtab_sec) 7)
+                                 ((tdata) (if tdata-shndx tdata-shndx 3))
+                                 ((tbss)  (if tbss-shndx tbss-shndx 4))
+                                 (else 1))))
+                 (norm-sym-table
+                  (map (lambda (e)
+                         (let ((s (cadr e)))
+                           (if (or (eq? s 'tdata) (eq? s 'tbss))
+                               (list (car e) (sec->shndx s) (caddr e))
+                               e)))
+                       (vector-ref sym-table-box 0)))
                  (rela-list
                   (let lp ((rs (reverse (vector-ref relocs-box 0))) (acc '()))
                     (if (null? rs)
@@ -1722,11 +1946,11 @@
                                (sym (caddr r))
                                (rtype (cadddr r))
                                (addend (car (cddddr r)))
+                               (keep-sym? (memq rtype '(311 312 541 542 549 550 551 562 563 564 569)))
                                (hit (symbol-map-get sym-map sym))
                                (exported? (or (symbol-map-contains? globl-map sym)
-                                              (symbol-map-contains? weak-map sym)
-                                              (symbol-map-contains? types-map sym))))
-                          (if (and hit (not exported?))
+                                              (symbol-map-contains? weak-map sym))))
+                          (if (and hit (not exported?) (not keep-sym?))
                               (let ((tsec (cadr hit))
                                     (toff (caddr hit)))
                                 (lp (cdr rs)
@@ -1734,13 +1958,13 @@
                               (lp (cdr rs)
                                   (cons (list sec off sym rtype addend) acc))))))))
             (list text-bv rodata-bv data-bv bss-len init-bv globals-bv
-                  (vector-ref sym-table-box 0)
+                  norm-sym-table
                   (reverse (vector-ref globl-box 0))
                   (reverse (vector-ref weak-box 0))
                   (vector-ref types-box 0)
                   rela-list
                   symtab-bv
-                  '()))
+                  extra-secs))
           ;; Direct standalone ET_EXEC resolution
           (let* ((text-file-off 176)
                  (base-vaddr 4194304)

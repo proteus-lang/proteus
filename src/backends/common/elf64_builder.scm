@@ -1571,22 +1571,60 @@
 ;; Conforms to DSN-33 Architecture Specification & AMD64 System V ABI
 ;; =======================================================================
 
+(define *R_AARCH64_LDST128_ABS_LO12_NC* 299)
+(define *R_AARCH64_ADR_GOT_PAGE* 311)
+(define *R_AARCH64_LD64_GOT_LO12_NC* 312)
+(define *R_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21* 541)
+(define *R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC* 542)
+(define *R_AARCH64_TLSLE_ADD_TPREL_HI12* 549)
+(define *R_AARCH64_TLSLE_ADD_TPREL_LO12* 550)
+(define *R_AARCH64_TLSLE_ADD_TPREL_LO12_NC* 551)
+(define *R_AARCH64_TLSDESC_ADR_PAGE21* 562)
+(define *R_AARCH64_TLSDESC_LD64_LO12* 563)
+(define *R_AARCH64_TLSDESC_ADD_LO12* 564)
+(define *R_AARCH64_TLSDESC_CALL* 569)
+
 (define (elf64-arm64-patch-reloc-word insn r-type S A P)
   (case r-type
-    ((275) ;; R_AARCH64_ADR_PREL_PG_HI21
+    ((275 311 541 562) ;; ADR_PREL_PG_HI21 / ADR_GOT_PAGE / TLSIE_ADR_GOTTPREL_PAGE21 / TLSDESC_ADR_PAGE21
      (let* ((s-page (quotient (+ S A) 4096))
             (p-page (quotient P 4096))
             (page-diff (- s-page p-page)))
        (if (or (< page-diff -1048576) (> page-diff 1048575))
-           (error "AArch64 reloc: R_AARCH64_ADR_PREL_PG_HI21 out of range" page-diff))
+           (error "AArch64 reloc: ADR_PAGE21 out of range (CWE-125)" page-diff))
        (let* ((u21 (modulo (if (< page-diff 0) (+ page-diff 2097152) page-diff) 2097152))
               (immlo (modulo u21 4))
               (immhi (quotient u21 4))
               (base (+ (* (quotient insn 2147483648) 2147483648)
                        (+ 268435456 (modulo insn 32)))))
          (+ base (+ (* immlo 536870912) (* immhi 32))))))
-    ((277 278) ;; R_AARCH64_ADD_ABS_LO12_NC / LDST8
+    ((277 278 551 564) ;; ADD_ABS_LO12_NC / LDST8 / TLSLE_ADD_TPREL_LO12_NC / TLSDESC_ADD_LO12
      (let* ((imm12 (modulo (+ S A) 4096))
+            (hi (quotient insn 4194304))
+            (lo (modulo insn 1024)))
+       (+ (+ (* hi 4194304) (* imm12 1024)) lo)))
+    ((549) ;; R_AARCH64_TLSLE_ADD_TPREL_HI12
+     (let ((tpoff (+ S A)))
+       (if (or (< tpoff 0) (> tpoff 16777215))
+           (error "AArch64 reloc: TLSLE_ADD_TPREL_HI12 out of range (CWE-125)" tpoff))
+       (let* ((imm12 (quotient tpoff 4096))
+              (hi (quotient insn 4194304))
+              (lo (modulo insn 1024)))
+         (+ (+ (* hi 4194304) (* imm12 1024)) lo))))
+    ((550) ;; R_AARCH64_TLSLE_ADD_TPREL_LO12
+     (let ((tpoff (+ S A)))
+       (if (or (< tpoff 0) (> tpoff 4095))
+           (error "AArch64 reloc: TLSLE_ADD_TPREL_LO12 out of range (CWE-125)" tpoff))
+       (let* ((hi (quotient insn 4194304))
+              (lo (modulo insn 1024)))
+         (+ (+ (* hi 4194304) (* tpoff 1024)) lo))))
+    ((569) ;; R_AARCH64_TLSDESC_CALL
+     insn)
+    ((299) ;; R_AARCH64_LDST128_ABS_LO12_NC
+     (let* ((off12 (modulo (+ S A) 4096))
+            (_c (if (not (= (modulo off12 16) 0))
+                    (error "AArch64 reloc: LDST128 misaligned (CWE-125)" off12)))
+            (imm12 (quotient off12 16))
             (hi (quotient insn 4194304))
             (lo (modulo insn 1024)))
        (+ (+ (* hi 4194304) (* imm12 1024)) lo)))
@@ -1606,7 +1644,7 @@
             (hi (quotient insn 4194304))
             (lo (modulo insn 1024)))
        (+ (+ (* hi 4194304) (* imm12 1024)) lo)))
-    ((286) ;; R_AARCH64_LDST64_ABS_LO12_NC
+    ((286 312 542 563) ;; R_AARCH64_LDST64_ABS_LO12_NC / GOT / GOTTPREL / TLSDESC_LD64_LO12
      (let* ((off12 (modulo (+ S A) 4096))
             (_c (if (not (= (modulo off12 8) 0))
                     (error "AArch64 reloc: LDST64 misaligned" off12)))

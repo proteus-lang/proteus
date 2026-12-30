@@ -3064,6 +3064,8 @@
   emit-x86-asm-program
   emit-gc-stats-printer
   emit-x86-64
+  emit-aarch64
+  build-aarch64-elf-obj
   *c-backend-c-tu*
   *c-backend-data-syms*
   *c-backend-fn-syms*
