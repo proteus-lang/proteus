@@ -221,9 +221,10 @@ if [ ! -f "${STDLIB_AARCH64}" ]; then
     "${CROSS_AS}" -march=armv8.1-a "${BUILD_DIR}/proteus_stdlib_aarch64.s" -o "${STDLIB_AARCH64}"
 fi
 
-if [ ! -f "${CTX_BIN}" ] || [ "${PROTEUS_DIR}/src/runtime/concurrency/context_aarch64.s" -nt "${CTX_BIN}" ]; then
+if [ ! -f "${CTX_BIN}" ] || [ "${PROTEUS_DIR}/src/runtime/concurrency/context_aarch64_asm.scm" -nt "${CTX_BIN}" ] || [ "${PROTEUS_DIR}/src/runtime/concurrency/asm_emit_common.scm" -nt "${CTX_BIN}" ]; then
     echo "--> Building ${CTX_BIN}..."
-    "${CROSS_AS}" -march=armv8.1-a "${PROTEUS_DIR}/src/runtime/concurrency/context_aarch64.s" -o "${BUILD_DIR}/context_aarch64.o"
+    make -C "${PROTEUS_DIR}" build/context_aarch64.o
+    cp -f "${PROTEUS_DIR}/build/context_aarch64.o" "${BUILD_DIR}/context_aarch64.o"
     echo "(!gc none) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > "${BUILD_DIR}/test_context_switch_aarch64_input.scm"
     cat "${PROTEUS_DIR}/lib/core/stdlib_macros.scm" "${ROOT_DIR}/tests/concurrency/test_context_switch_aarch64.scm" >> "${BUILD_DIR}/test_context_switch_aarch64_input.scm"
     run_proteus_compiler --target=aarch64 < "${BUILD_DIR}/test_context_switch_aarch64_input.scm" > "${BUILD_DIR}/test_context_switch_aarch64.s"
