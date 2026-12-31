@@ -2,9 +2,9 @@
 # ==============================================================================
 # Regression Suite: Eliminate Redundant Full Rebuild Cascades (Issue #1430)
 # Verifies:
-#   1. 1-file edit (170_backend_wasm.scm) -> make -n jit rebuilds ONLY gc_backend_multi_tools
+#   1. 1-file edit (170_backend_wasm.scm) -> make -n jit rebuilds ONLY gc_backend_wasm
 #   2. 1-file edit (170_backend_wasm.scm) -> make -n vm performs 0 compiles
-#   3. 1-file edit (170_backend_wasm.scm) -> make -n proteus-cc rebuilds ONLY gc_backend_multi_tools
+#   3. 1-file edit (170_backend_wasm.scm) -> make -n proteus-cc rebuilds ONLY gc_backend_wasm
 #   4. bin/proteus-boot mtime bump -> 0 AOT verifier rebuilds & 0 jit compiles
 #      (and STRICT_COMPILER_DEP=1 restores full 7-tool propagation)
 #   5. Unread lib edit (lib/proteus/net/http_impl.scm) -> 0 gen_lib_registry runs
@@ -77,7 +77,7 @@ OUT_JIT="$(make -n -W src/backends/wasm/170_backend_wasm.scm jit)"
 GC_JIT_COUNT="$(printf '%s\n' "$OUT_JIT" | grep -c '\[Interp GC\] Compiling' || true)"
 GC_JIT_TARGET="$(printf '%s\n' "$OUT_JIT" | grep '\[Interp GC\] Compiling' || true)"
 check_eq "jit rebuilds exactly 1 GC module" "1" "$GC_JIT_COUNT"
-check_cmd "jit rebuilds only gc_backend_multi_tools" grep -q 'gc_backend_multi_tools' <<< "$GC_JIT_TARGET"
+check_cmd "jit rebuilds only gc_backend_wasm" grep -q 'gc_backend_wasm' <<< "$GC_JIT_TARGET"
 check_eq "jit does not rebuild build/compiler.scm" "0" "$(printf '%s\n' "$OUT_JIT" | grep -c '> build/compiler\.scm' || true)"
 check_eq "jit does not rebuild build/proteus-modular" "0" "$(printf '%s\n' "$OUT_JIT" | grep -c 'Statically Linking Modular Proteus Binary' || true)"
 check_eq "jit does not invoke gen_lib_registry" "0" "$(printf '%s\n' "$OUT_JIT" | grep -c '\./build/gen_lib_registry' || true)"
@@ -93,7 +93,7 @@ OUT_CC="$(make -n -W src/backends/wasm/170_backend_wasm.scm proteus-cc)"
 GC_CC_COUNT="$(printf '%s\n' "$OUT_CC" | grep -c '\[Interp GC\] Compiling' || true)"
 GC_CC_TARGET="$(printf '%s\n' "$OUT_CC" | grep '\[Interp GC\] Compiling' || true)"
 check_eq "proteus-cc rebuilds exactly 1 GC module" "1" "$GC_CC_COUNT"
-check_cmd "proteus-cc rebuilds only gc_backend_multi_tools" grep -q 'gc_backend_multi_tools' <<< "$GC_CC_TARGET"
+check_cmd "proteus-cc rebuilds only gc_backend_wasm" grep -q 'gc_backend_wasm' <<< "$GC_CC_TARGET"
 check_eq "proteus-cc does not rebuild gc_c99_* modules" "0" "$(printf '%s\n' "$OUT_CC" | grep -c 'Compiling GC-Enabled C99' || true)"
 check_eq "proteus-cc does not re-run embed_c99_grammar" "0" "$(printf '%s\n' "$OUT_CC" | grep -c '\./build/embed_c99_grammar' || true)"
 

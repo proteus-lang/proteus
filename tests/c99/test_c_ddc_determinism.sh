@@ -227,10 +227,11 @@ for cc_bin in gcc clang; do
 done
 
 if ls "$PROTEUS_DIR"/build/stage2_*.s >/dev/null 2>&1 && ls "$PROTEUS_DIR"/build/stage3_*.s >/dev/null 2>&1; then
-  for mod in compiler_base_core compiler_base_proof compiler_base_runtime \
-             frontend_desugar_passes frontend_opt_passes \
+  for mod in compiler_base_core compiler_base_proof compiler_base_eval compiler_base_runtime \
+             frontend_expand_passes frontend_desugar_passes frontend_opt_passes \
              lir_passes lir_ssa_passes lir_peep_passes lir_c99_opt_passes \
-             backend_x86_codegen backend_x86_peephole backend_x86_elf backend_multi_tools \
+             backend_x86_codegen backend_x86_peephole backend_x86_elf \
+             backend_aarch64_c backend_wasm backend_multi_tools \
              compiler_driver; do
     if [ -f "$PROTEUS_DIR/build/stage2_${mod}.s" ] && [ -f "$PROTEUS_DIR/build/stage3_${mod}.s" ]; then
       assert_sha256_equal "Tier 2 Proteus bootstrap stage2 vs stage3 ($mod.s)" \

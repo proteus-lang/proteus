@@ -1861,6 +1861,9 @@
   set-c99-dwarf-opt-level!
   dwarf4-make-debug-abbrev-bytes
   dwarf4-build-debug-frame
-  dwarf4-build-sections)
+  dwarf4-build-sections
+  *c-backend-c-tu*
+  c-backend-fn-label
+  c-param-location)
 
 

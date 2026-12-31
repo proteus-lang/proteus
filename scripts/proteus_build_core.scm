@@ -26,7 +26,7 @@
 (define *pb-default-cache-path* "build/.proteus-build-cache.sexp")
 (define *pb-mem-per-job-mb* 2000)
 (define *pb-max-jobs* 16)
-(define *pb-max-output-bytes* 134217728) ; 128 MiB (backend_multi_tools.s > 15 MiB)
+(define *pb-max-output-bytes* 134217728) ; 128 MiB (modular .s safety cap)
 (define *pb-dast-timeout-ms* 60000)
 (define *pb-compiler-env-sbi* "build/meta/compiler_env.sbi")
 (define *pb-module-manifest-scm* "build/meta/module_manifest.scm")
@@ -1527,7 +1527,7 @@
                                                 ".o"))
                                link-mods)))
          (out-bin (string-append (string-append "build/" stage-name) "-modular")))
-    (%pb-print-out (string-append "=== [" (string-append stage-name (string-append " Modular] Compiling stdlib + 14 modules (-j" (string-append (number->string jobs) ") ===")))))
+    (%pb-print-out (string-append "=== [" (string-append stage-name (string-append " Modular] Compiling stdlib + 18 modules (-j" (string-append (number->string jobs) ") ===")))))
     (and (pb-compile-scm-to-s-batch compiler-bin (%pb-compiler-env) io-pairs jobs)
          (pb-assemble-batch host-tools? compiler-bin (%pb-compiler-env) so-pairs jobs)
          (pb-link-bin host-tools? compiler-bin (%pb-compiler-env) link-objs out-bin))))
@@ -1578,7 +1578,7 @@
                                            "build/stage3-modular")))
                      #f
                      (begin
-                       (%pb-print-out "SUCCESS: All 14 modules, proteus_kernel_stdlib (.s/.o), and final ELF binaries are bit-for-bit IDENTICAL!")
+                       (%pb-print-out "SUCCESS: All 18 modules, proteus_kernel_stdlib (.s/.o), and final ELF binaries are bit-for-bit IDENTICAL!")
                        #t)))
                 (else
                  (let* ((ms-str (symbol->string (car ms)))

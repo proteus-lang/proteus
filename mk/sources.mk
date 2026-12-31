@@ -130,32 +130,34 @@ COMPILER_BASE_PROOF = lib/proteus/axiom/diff_logic.scm \
                       src/axiom/proof_verifier.scm \
                       src/core/pass_manager.scm
 
-COMPILER_BASE_RUNTIME = src/core/dataflow.scm \
-                        src/core/binding.scm \
-                        src/core/scope.scm \
-                        src/core/eval_in_language.scm \
-                        src/core/value_repr.scm \
-                        src/workbench/frame.scm \
-                        src/workbench/value_tagging.scm \
-                        src/workbench/nan_boxing.scm \
-                        src/workbench/cogen.scm \
-                        src/core/calling_convention.scm \
+COMPILER_BASE_EVAL = src/core/dataflow.scm \
+                     src/core/binding.scm \
+                     src/core/scope.scm \
+                     src/core/eval_in_language.scm \
+                     src/core/value_repr.scm \
+                     src/workbench/frame.scm \
+                     src/workbench/value_tagging.scm \
+                     src/workbench/nan_boxing.scm \
+                     src/workbench/cogen.scm
+
+COMPILER_BASE_RUNTIME = src/core/calling_convention.scm \
                         src/core/sbi.scm \
                         build/stdlib_bundle.scm \
                         src/core/stdlib_shaker.scm
 
-COMPILER_BASE = $(COMPILER_BASE_CORE) $(COMPILER_BASE_PROOF) $(COMPILER_BASE_RUNTIME)
+COMPILER_BASE = $(COMPILER_BASE_CORE) $(COMPILER_BASE_PROOF) $(COMPILER_BASE_EVAL) $(COMPILER_BASE_RUNTIME)
 
-FRONTEND_DESUGAR_PASSES = src/frontends/scheme/frontend_lang.scm \
-                          src/frontends/scheme/010_library.scm \
-                          src/frontends/scheme/011_polyglot_ffi.scm \
-                          src/frontends/scheme/015_dsl_expander.scm \
-                          src/frontends/scheme/020_macro_expander.scm \
-                          src/frontends/scheme/025_top_level.scm \
-                          src/frontends/scheme/026_desugar_constructors.scm \
-                          src/frontends/scheme/027_desugar_conditionals.scm \
-                          src/frontends/scheme/028_desugar_bindings.scm \
-                          src/frontends/scheme/029_desugar_dynamic.scm \
+FRONTEND_EXPAND_PASSES = src/frontends/scheme/frontend_lang.scm \
+                         src/frontends/scheme/010_library.scm \
+                         src/frontends/scheme/011_polyglot_ffi.scm \
+                         src/frontends/scheme/015_dsl_expander.scm \
+                         src/frontends/scheme/020_macro_expander.scm \
+                         src/frontends/scheme/025_top_level.scm \
+                         src/frontends/scheme/026_desugar_constructors.scm \
+                         src/frontends/scheme/027_desugar_conditionals.scm \
+                         src/frontends/scheme/028_desugar_bindings.scm
+
+FRONTEND_DESUGAR_PASSES = src/frontends/scheme/029_desugar_dynamic.scm \
                           src/frontends/scheme/029b_desugar_boxing.scm \
                           src/frontends/scheme/030_desugar.scm \
                           src/frontends/scheme/040_analysis.scm \
@@ -187,7 +189,7 @@ FRONTEND_OPT_PASSES = src/frontends/scheme/048_inline.scm \
                       src/frontends/scheme/121_sra.scm \
                       src/frontends/scheme/122_fbip_reuse.scm
 
-FRONTEND_PASSES = $(FRONTEND_DESUGAR_PASSES) $(FRONTEND_OPT_PASSES)
+FRONTEND_PASSES = $(FRONTEND_EXPAND_PASSES) $(FRONTEND_DESUGAR_PASSES) $(FRONTEND_OPT_PASSES)
 
 LIR_CORE_PASSES = src/lir/lir_lang.scm \
                   src/lir/lir_verifier.scm \
@@ -314,12 +316,12 @@ BACKEND_SCHEME_LIB_PASSES = src/backends/scheme/180d_scheme_lib.scm \
 # Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
 BACKEND_RUST_PASSES = src/backends/rust/190_backend_rust.scm
 
-BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
-                             src/backends/aarch64/154a_aarch64_assembler.scm \
-                             src/backends/aarch64/154_backend_aarch64_elf.scm \
-                             $(BACKEND_C_PASSES) \
-                             $(BACKEND_WASM_PASSES) \
-                             $(BACKEND_SCHEME_PASSES) \
+BACKEND_AARCH64_C_PASSES = $(BACKEND_AARCH64_PASSES) \
+                           src/backends/aarch64/154a_aarch64_assembler.scm \
+                           src/backends/aarch64/154_backend_aarch64_elf.scm \
+                           $(BACKEND_C_PASSES)
+
+BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_SCHEME_PASSES) \
                              $(BACKEND_SCHEME_LIB_PASSES) \
                              $(BACKEND_RUST_PASSES) \
                              src/backends/common/export_bindings.scm \
@@ -330,13 +332,13 @@ BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
                              src/core/verify/analyze_diff.scm \
                              src/core/verify/peephole_exhaustive_verifier.scm
 
-BACKEND_PASSES = $(BACKEND_X86_CODEGEN_PASSES) $(BACKEND_X86_PEEPHOLE_PASSES) $(BACKEND_X86_ELF_PASSES) $(BACKEND_MULTI_TOOLS_PASSES)
+BACKEND_PASSES = $(BACKEND_X86_CODEGEN_PASSES) $(BACKEND_X86_PEEPHOLE_PASSES) $(BACKEND_X86_ELF_PASSES) $(BACKEND_AARCH64_C_PASSES) $(BACKEND_WASM_PASSES) $(BACKEND_MULTI_TOOLS_PASSES)
 
 # Declarative Wasm32 slim compiler derivation (Issue #1201)
 WASM_COMPILER_BASE_SRCS = $(filter-out src/lir/lir_semantics.scm src/core/nanopass_meta_extra.scm src/core/nanopass.scm src/core/verifier.scm src/core/sast.scm src/core/sast_rule_engine.scm src/core/sast_c99_rules.scm src/core/sast_boundary_rules.scm src/core/sast_mir_taint_rules.scm src/core/sast_hygiene_rules.scm,$(COMPILER_BASE_CORE)) \
-                          $(filter-out src/core/dataflow.scm src/core/eval_in_language.scm build/stdlib_bundle.scm src/core/stdlib_shaker.scm,$(COMPILER_BASE_RUNTIME))
+                          $(filter-out src/core/dataflow.scm src/core/eval_in_language.scm build/stdlib_bundle.scm src/core/stdlib_shaker.scm,$(COMPILER_BASE_EVAL) $(COMPILER_BASE_RUNTIME))
 
-WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/011_polyglot_ffi.scm src/frontends/scheme/015_dsl_expander.scm src/frontends/scheme/030_desugar.scm lib/proteus/synapse/passes/%,$(FRONTEND_DESUGAR_PASSES)) \
+WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/011_polyglot_ffi.scm src/frontends/scheme/015_dsl_expander.scm src/frontends/scheme/030_desugar.scm lib/proteus/synapse/passes/%,$(FRONTEND_EXPAND_PASSES) $(FRONTEND_DESUGAR_PASSES)) \
                               src/frontends/scheme/050_cp0.scm \
                               src/frontends/scheme/060_lvn.scm \
                               src/frontends/scheme/070_anf.scm \

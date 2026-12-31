@@ -148,9 +148,9 @@
          "src/axiom/typed_lir.scm"
          "src/axiom/proof_verifier.scm"
          "src/core/pass_manager.scm")))
-    (module compiler_base_runtime
-      (mk-var "COMPILER_BASE_RUNTIME")
-      (header "(!gc none) (!module-name compiler_base_runtime) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
+    (module compiler_base_eval
+      (mk-var "COMPILER_BASE_EVAL")
+      (header "(!gc none) (!module-name compiler_base_eval) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
       (sources
         ("src/core/dataflow.scm"
          "src/core/binding.scm"
@@ -160,14 +160,18 @@
          "src/workbench/frame.scm"
          "src/workbench/value_tagging.scm"
          "src/workbench/nan_boxing.scm"
-         "src/workbench/cogen.scm"
-         "src/core/calling_convention.scm"
+         "src/workbench/cogen.scm")))
+    (module compiler_base_runtime
+      (mk-var "COMPILER_BASE_RUNTIME")
+      (header "(!gc none) (!module-name compiler_base_runtime) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
+      (sources
+        ("src/core/calling_convention.scm"
          "src/core/sbi.scm"
          "build/stdlib_bundle.scm"
          "src/core/stdlib_shaker.scm")))
-    (module frontend_desugar_passes
-      (mk-var "FRONTEND_DESUGAR_PASSES")
-      (header "(!gc none) (!module-name frontend_desugar_passes) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
+    (module frontend_expand_passes
+      (mk-var "FRONTEND_EXPAND_PASSES")
+      (header "(!gc none) (!module-name frontend_expand_passes) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
       (sources
         ("src/frontends/scheme/frontend_lang.scm"
          "src/frontends/scheme/010_library.scm"
@@ -177,8 +181,12 @@
          "src/frontends/scheme/025_top_level.scm"
          "src/frontends/scheme/026_desugar_constructors.scm"
          "src/frontends/scheme/027_desugar_conditionals.scm"
-         "src/frontends/scheme/028_desugar_bindings.scm"
-         "src/frontends/scheme/029_desugar_dynamic.scm"
+         "src/frontends/scheme/028_desugar_bindings.scm")))
+    (module frontend_desugar_passes
+      (mk-var "FRONTEND_DESUGAR_PASSES")
+      (header "(!gc none) (!module-name frontend_desugar_passes) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
+      (sources
+        ("src/frontends/scheme/029_desugar_dynamic.scm"
          "src/frontends/scheme/029b_desugar_boxing.scm"
          "src/frontends/scheme/030_desugar.scm"
          "src/frontends/scheme/040_analysis.scm"
@@ -318,9 +326,9 @@
          "src/backends/common/native_obj_export.scm"
          "src/backends/x86_64/144a_x86_assembler.scm"
          "src/backends/x86_64/144_backend_x86_elf.scm")))
-    (module backend_multi_tools
-      (mk-var "BACKEND_MULTI_TOOLS_PASSES")
-      (header "(!gc none) (!module-name backend_multi_tools) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
+    (module backend_aarch64_c
+      (mk-var "BACKEND_AARCH64_C_PASSES")
+      (header "(!gc none) (!module-name backend_aarch64_c) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
       (sources
         ("src/backends/aarch64/150a_aarch64_isel.scm"
          "src/backends/aarch64/150d_aarch64_native_ext.scm"
@@ -334,16 +342,24 @@
          "src/backends/c/160b_c_isel.scm"
          "src/backends/c/160d_c_native_ext.scm"
          "src/backends/c/160c_c_export.scm"
-         "src/backends/c/160_backend_c.scm"
-         "src/backends/common/export_abi.scm"
+         "src/backends/c/160_backend_c.scm")))
+    (module backend_wasm
+      (mk-var "BACKEND_WASM_PASSES")
+      (header "(!gc none) (!module-name backend_wasm) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
+      (sources
+        ("src/backends/common/export_abi.scm"
          "src/backends/common/wasm_linker.scm"
          "src/backends/wasm/170a_wasm_stackifier.scm"
          "src/backends/wasm/170b_wasm_isel.scm"
          "src/backends/wasm/170_backend_wasm.scm"
          "src/backends/wasm/170c_wasm_wat.scm"
          "src/backends/wasm/170e_wasm_cps.scm"
-         "src/backends/wasm/170d_wasm_pipeline.scm"
-         "src/backends/scheme/180a_scheme_runtime.scm"
+         "src/backends/wasm/170d_wasm_pipeline.scm")))
+    (module backend_multi_tools
+      (mk-var "BACKEND_MULTI_TOOLS_PASSES")
+      (header "(!gc none) (!module-name backend_multi_tools) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")
+      (sources
+        ("src/backends/scheme/180a_scheme_runtime.scm"
          "src/backends/scheme/180b_scheme_isel.scm"
          "src/backends/scheme/180_backend_scheme.scm"
          "src/backends/scheme/180c_scheme_high.scm"
@@ -365,19 +381,23 @@
 
   ;; LPT parallel scheduling order (mirrors MODULAR_MODULES_SCHED in mk/bootstrap.mk)
   (modular-schedule
-    (compiler_base_core
-     compiler_base_runtime
-     compiler_base_proof
-     frontend_opt_passes
+    (backend_x86_peephole
+     compiler_base_core
+     compiler_base_eval
      backend_x86_codegen
-     lir_passes
-     backend_x86_peephole
      backend_x86_elf
+     lir_passes
+     lir_c99_opt_passes
+     backend_aarch64_c
+     frontend_desugar_passes
      backend_multi_tools
      lir_ssa_passes
-     frontend_desugar_passes
+     frontend_expand_passes
+     backend_wasm
+     compiler_base_proof
+     frontend_opt_passes
+     compiler_base_runtime
      lir_peep_passes
-     lir_c99_opt_passes
      compiler_driver))
 
   ;; Standalone AOT tools

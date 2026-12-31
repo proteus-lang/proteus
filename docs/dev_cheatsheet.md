@@ -25,7 +25,7 @@ PYTHONPATH=. python3 -m ilisp <script.scm>
 
 ## 2. モジュール別ビルド依存と所要時間マップ
 
-Issue #1080 による巨大モジュール分割後の `MODULAR_MODULES`（14 モジュール、[mk/bootstrap.mk](../mk/bootstrap.mk) / [mk/sources.mk](../mk/sources.mk)）と主要成果物の対応表を示す。
+Issue #1432 による巨大モジュール再分割後の `MODULAR_MODULES`（18 コンパイラモジュール＋`proteus_kernel_stdlib`、[mk/bootstrap.mk](../mk/bootstrap.mk) / [mk/sources.mk](../mk/sources.mk)）と主要成果物の対応表を示す。
 
 | モジュール / 成果物 | 主な対応ソース | ビルド／検証コマンド | 所要時間目安 |
 | --- | --- | --- | --- |
@@ -33,8 +33,10 @@ Issue #1080 による巨大モジュール分割後の `MODULAR_MODULES`（14 �
 | `build/c_driver_runner.scm` | `compiler_passes` + `lir_interpreter` + `C99_FRONTEND_SOURCES` + `src/driver/c_driver.scm` | `make build/c_driver_runner.scm` | 〜1 秒 |
 | `compiler_base_core` | `src/core/helpers.scm`, `nanopass*.scm`, `sast.scm`, `src/lir/lir_semantics.scm` 等 | `make -j4 bin/proteus-cc` | — |
 | `compiler_base_proof` | `lib/proteus/axiom/*.scm`, `src/axiom/**/*.scm`, `proof_verifier.scm`, `src/core/pass_manager.scm` | `make -j4 bin/proteus-cc` | — |
-| `compiler_base_runtime` | `src/core/dataflow.scm`, `eval_in_language.scm`, `src/workbench/*.scm`, `sbi.scm` 等 | `make -j4 bin/proteus-cc` | — |
-| `frontend_desugar_passes` | `src/frontends/scheme/frontend_lang.scm` 〜 `040_analysis.scm`, `pass_inject_safepoints.scm` | `make -j4 bin/proteus-cc` | — |
+| `compiler_base_eval` | `src/core/dataflow.scm`, `binding.scm`, `scope.scm`, `eval_in_language.scm`, `value_repr.scm`, `src/workbench/*.scm` | `make -j4 bin/proteus-cc` | — |
+| `compiler_base_runtime` | `src/core/calling_convention.scm`, `sbi.scm`, `build/stdlib_bundle.scm`, `stdlib_shaker.scm` | `make -j4 bin/proteus-cc` | — |
+| `frontend_expand_passes` | `src/frontends/scheme/frontend_lang.scm` 〜 `028_desugar_bindings.scm` | `make -j4 bin/proteus-cc` | — |
+| `frontend_desugar_passes` | `src/frontends/scheme/029_desugar_dynamic.scm` 〜 `040_analysis.scm`, `lib/proteus/synapse/passes/*` | `make -j4 bin/proteus-cc` | — |
 | `frontend_opt_passes` | `src/frontends/scheme/050_cp0.scm` 〜 `120_alias_escape.scm` | `make -j4 bin/proteus-cc` | — |
 | `lir_passes` | `src/lir/lir_lang.scm` 〜 `src/lir/131_lir_safepoint.scm` | `make -j4 bin/proteus-cc` | — |
 | `lir_ssa_passes` | `src/lir/132a..c_*.scm`, `src/lir/132_lir_braun_ssa.scm`, `src/lir/133a_lir_window_dse.scm` | `make -j4 bin/proteus-cc` | — |
@@ -43,7 +45,9 @@ Issue #1080 による巨大モジュール分割後の `MODULAR_MODULES`（14 �
 | `backend_x86_codegen` | `src/backends/common/backend_lang.scm`, `src/backends/x86_64/140a`〜`142_backend_x86_freestanding.scm` | `make -j4 bin/proteus-cc` | — |
 | `backend_x86_peephole` | `src/backends/x86_64/143a`〜`143_backend_x86_peephole.scm` | `make -j4 bin/proteus-cc` | — |
 | `backend_x86_elf` | `src/backends/common/elf64_builder.scm`, `src/backends/x86_64/144a_x86_assembler.scm`, `144_backend_x86_elf.scm` | `make -j4 bin/proteus-cc` | — |
-| `backend_multi_tools` | `src/backends/aarch64/150_backend_aarch64.scm`, `src/backends/c/160_backend_c.scm`, `src/core/verify/*.scm` | `make -j4 bin/proteus-cc` | — |
+| `backend_aarch64_c` | `src/backends/aarch64/150a`〜`154_backend_aarch64_elf.scm`, `src/backends/c/160a`〜`160_backend_c.scm` | `make -j4 bin/proteus-cc` | — |
+| `backend_wasm` | `src/backends/common/export_abi.scm`, `wasm_linker.scm`, `src/backends/wasm/170a`〜`170d_wasm_pipeline.scm` | `make -j4 bin/proteus-cc` | — |
+| `backend_multi_tools` | `src/backends/scheme/180a`〜`180e`, `src/backends/rust/190`, `export_{bindings,attestation}`, `{macho64,pe64}`, `src/core/verify/*` | `make -j4 bin/proteus-cc` | — |
 | `compiler_driver` | `src/driver/driver.scm` | `make -j4 bootstrap_verify_modular` | — |
 | `bin/proteus-cc` | `$(C_DRIVER_OBJS)`（上記 + `c99_vm` / `c99_frontend` / `c99_driver`） | `make -j4 proteus-cc` | 数分〜（変更モジュールのみ再コンパイル） |
 | `bin/proteus-boot` | 3-Stage モジュラー不動点検証済みネイティブバイナリ | `make -j4 bootstrap_verify_modular` | 全再ビルド時 〜20〜30 分（`stage2 == stage3` 検証含む） |

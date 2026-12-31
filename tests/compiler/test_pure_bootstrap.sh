@@ -173,7 +173,9 @@ cd "$PROTEUS_DIR"
 for art in proteus_kernel_stdlib.s proteus_kernel_stdlib.o \
            compiler_base_core.s compiler_base_core.o \
            compiler_base_proof.s compiler_base_proof.o \
+           compiler_base_eval.s compiler_base_eval.o \
            compiler_base_runtime.s compiler_base_runtime.o \
+           frontend_expand_passes.s frontend_expand_passes.o \
            frontend_desugar_passes.s frontend_desugar_passes.o \
            frontend_opt_passes.s frontend_opt_passes.o \
            lir_passes.s lir_passes.o \
@@ -183,6 +185,8 @@ for art in proteus_kernel_stdlib.s proteus_kernel_stdlib.o \
            backend_x86_codegen.s backend_x86_codegen.o \
            backend_x86_peephole.s backend_x86_peephole.o \
            backend_x86_elf.s backend_x86_elf.o \
+           backend_aarch64_c.s backend_aarch64_c.o \
+           backend_wasm.s backend_wasm.o \
            backend_multi_tools.s backend_multi_tools.o \
            compiler_driver.s compiler_driver.o; do
     if ! cmp -s "$PROTEUS_DIR/build/stage2_${art}" "$PROTEUS_DIR/build/stage3_${art}"; then

@@ -345,6 +345,19 @@ build/compiler_base_proof.s: build/compiler_base_proof_in.scm build/meta/compile
 build/compiler_base_proof.o: build/compiler_base_proof.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
+build/compiler_base_eval_in.scm: $(COMPILER_BASE_EVAL) build/meta/compiler_env.sbi
+	@mkdir -p build
+	@echo '(!gc none) (!module-name compiler_base_eval) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > $@
+	@cat $(COMPILER_BASE_EVAL) >> $@
+
+build/compiler_base_eval.s: build/compiler_base_eval_in.scm build/meta/compiler_env.sbi
+	@mkdir -p build
+	@echo "=== Compiling Compiler Base Eval & Workbench Module ==="
+	$(call COMPILE_SCM_TO_S,build/compiler_base_eval_in.scm,$@)
+
+build/compiler_base_eval.o: build/compiler_base_eval.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
 build/compiler_base_runtime_in.scm: $(COMPILER_BASE_RUNTIME) build/meta/compiler_env.sbi build/stdlib_bundle.scm
 	@mkdir -p build
 	@echo '(!gc none) (!module-name compiler_base_runtime) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > $@
@@ -356,6 +369,19 @@ build/compiler_base_runtime.s: build/compiler_base_runtime_in.scm build/meta/com
 	$(call COMPILE_SCM_TO_S,build/compiler_base_runtime_in.scm,$@)
 
 build/compiler_base_runtime.o: build/compiler_base_runtime.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
+build/frontend_expand_passes_in.scm: $(FRONTEND_EXPAND_PASSES) build/meta/compiler_env.sbi
+	@mkdir -p build
+	@echo '(!gc none) (!module-name frontend_expand_passes) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > $@
+	@cat $(FRONTEND_EXPAND_PASSES) >> $@
+
+build/frontend_expand_passes.s: build/frontend_expand_passes_in.scm build/meta/compiler_env.sbi
+	@mkdir -p build
+	@echo "=== Compiling Frontend Expand Passes Module ==="
+	$(call COMPILE_SCM_TO_S,build/frontend_expand_passes_in.scm,$@)
+
+build/frontend_expand_passes.o: build/frontend_expand_passes.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/frontend_desugar_passes_in.scm: $(FRONTEND_DESUGAR_PASSES) build/meta/compiler_env.sbi
@@ -475,6 +501,32 @@ build/backend_x86_elf.s: build/backend_x86_elf_in.scm build/meta/compiler_env.sb
 build/backend_x86_elf.o: build/backend_x86_elf.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
+build/backend_aarch64_c_in.scm: $(BACKEND_AARCH64_C_PASSES) build/meta/compiler_env.sbi
+	@mkdir -p build
+	@echo '(!gc none) (!module-name backend_aarch64_c) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > $@
+	@cat $(BACKEND_AARCH64_C_PASSES) >> $@
+
+build/backend_aarch64_c.s: build/backend_aarch64_c_in.scm build/meta/compiler_env.sbi
+	@mkdir -p build
+	@echo "=== Compiling Backend AArch64 & Portable C Module ==="
+	$(call COMPILE_SCM_TO_S,build/backend_aarch64_c_in.scm,$@)
+
+build/backend_aarch64_c.o: build/backend_aarch64_c.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
+build/backend_wasm_in.scm: $(BACKEND_WASM_PASSES) build/meta/compiler_env.sbi
+	@mkdir -p build
+	@echo '(!gc none) (!module-name backend_wasm) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > $@
+	@cat $(BACKEND_WASM_PASSES) >> $@
+
+build/backend_wasm.s: build/backend_wasm_in.scm build/meta/compiler_env.sbi
+	@mkdir -p build
+	@echo "=== Compiling Backend WebAssembly Module ==="
+	$(call COMPILE_SCM_TO_S,build/backend_wasm_in.scm,$@)
+
+build/backend_wasm.o: build/backend_wasm.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
+
 build/backend_multi_tools_in.scm: $(BACKEND_MULTI_TOOLS_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
 	@echo '(!gc none) (!module-name backend_multi_tools) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > $@
@@ -482,7 +534,7 @@ build/backend_multi_tools_in.scm: $(BACKEND_MULTI_TOOLS_PASSES) build/meta/compi
 
 build/backend_multi_tools.s: build/backend_multi_tools_in.scm build/meta/compiler_env.sbi
 	@mkdir -p build
-	@echo "=== Compiling Backend AArch64/C & Verification Tools Module ==="
+	@echo "=== Compiling Backend Scheme/Rust & Verification Tools Module ==="
 	$(call COMPILE_SCM_TO_S,build/backend_multi_tools_in.scm,$@)
 
 build/backend_multi_tools.o: build/backend_multi_tools.s
@@ -504,7 +556,9 @@ build/compiler_driver.o: build/compiler_driver.s
 MODULAR_COMPILER_OBJS = build/proteus_kernel_stdlib.o \
                         build/compiler_base_core.o \
                         build/compiler_base_proof.o \
+                        build/compiler_base_eval.o \
                         build/compiler_base_runtime.o \
+                        build/frontend_expand_passes.o \
                         build/frontend_desugar_passes.o \
                         build/frontend_opt_passes.o \
                         build/lir_passes.o \
@@ -514,6 +568,8 @@ MODULAR_COMPILER_OBJS = build/proteus_kernel_stdlib.o \
                         build/backend_x86_codegen.o \
                         build/backend_x86_peephole.o \
                         build/backend_x86_elf.o \
+                        build/backend_aarch64_c.o \
+                        build/backend_wasm.o \
                         build/backend_multi_tools.o \
                         build/compiler_driver.o
 
@@ -632,7 +688,9 @@ build/c_driver_entry.o: build/c_driver_entry.s
 C_DRIVER_OBJS = build/proteus_kernel_stdlib.o \
                 build/compiler_base_core.o \
                 build/compiler_base_proof.o \
+                build/compiler_base_eval.o \
                 build/compiler_base_runtime.o \
+                build/frontend_expand_passes.o \
                 build/frontend_desugar_passes.o \
                 build/frontend_opt_passes.o \
                 build/lir_passes.o \
@@ -642,6 +700,8 @@ C_DRIVER_OBJS = build/proteus_kernel_stdlib.o \
                 build/backend_x86_codegen.o \
                 build/backend_x86_peephole.o \
                 build/backend_x86_elf.o \
+                build/backend_aarch64_c.o \
+                build/backend_wasm.o \
                 build/backend_multi_tools.o \
                 build/c99_vm.o \
                 build/c99_parse_sema.o \
@@ -722,11 +782,12 @@ build/gc_c_driver_entry.s: build/gc_c_driver_entry_in.scm $(COMPILER_DEP_PIPE) $
 build/gc_c_driver_entry.o: build/gc_c_driver_entry.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
-# 13 parallel GC-enabled compiler pass modules (shared by bin/proteus & bin/proteus-cc)
-GC_COMPILER_PASS_OBJS = build/gc_compiler_base_core.o build/gc_compiler_base_proof.o build/gc_compiler_base_runtime.o \
-                        build/gc_frontend_desugar_passes.o build/gc_frontend_opt_passes.o \
+# 17 parallel GC-enabled compiler pass modules (shared by bin/proteus & bin/proteus-cc)
+GC_COMPILER_PASS_OBJS = build/gc_compiler_base_core.o build/gc_compiler_base_proof.o build/gc_compiler_base_eval.o build/gc_compiler_base_runtime.o \
+                        build/gc_frontend_expand_passes.o build/gc_frontend_desugar_passes.o build/gc_frontend_opt_passes.o \
                         build/gc_lir_passes.o build/gc_lir_ssa_passes.o build/gc_lir_peep_passes.o build/gc_lir_c99_opt_passes.o \
-                        build/gc_backend_x86_codegen.o build/gc_backend_x86_peephole.o build/gc_backend_x86_elf.o build/gc_backend_multi_tools.o
+                        build/gc_backend_x86_codegen.o build/gc_backend_x86_peephole.o build/gc_backend_x86_elf.o \
+                        build/gc_backend_aarch64_c.o build/gc_backend_wasm.o build/gc_backend_multi_tools.o
 
 C_DRIVER_GC_OBJS = build/proteus_kernel_stdlib_gc.o \
                    $(GC_COMPILER_PASS_OBJS) \
@@ -968,7 +1029,9 @@ endef
 
 $(eval $(call DEFINE_GC_PASS_MOD,compiler_base_core,COMPILER_BASE_CORE,(!emit-host-exports #t)))
 $(eval $(call DEFINE_GC_PASS_MOD,compiler_base_proof,COMPILER_BASE_PROOF))
+$(eval $(call DEFINE_GC_PASS_MOD,compiler_base_eval,COMPILER_BASE_EVAL))
 $(eval $(call DEFINE_GC_PASS_MOD,compiler_base_runtime,COMPILER_BASE_RUNTIME))
+$(eval $(call DEFINE_GC_PASS_MOD,frontend_expand_passes,FRONTEND_EXPAND_PASSES))
 $(eval $(call DEFINE_GC_PASS_MOD,frontend_desugar_passes,FRONTEND_DESUGAR_PASSES))
 $(eval $(call DEFINE_GC_PASS_MOD,frontend_opt_passes,FRONTEND_OPT_PASSES))
 $(eval $(call DEFINE_GC_PASS_MOD,lir_passes,LIR_CORE_PASSES))
@@ -978,6 +1041,8 @@ $(eval $(call DEFINE_GC_PASS_MOD,lir_c99_opt_passes,LIR_C99_OPT_PASSES))
 $(eval $(call DEFINE_GC_PASS_MOD,backend_x86_codegen,BACKEND_X86_CODEGEN_PASSES))
 $(eval $(call DEFINE_GC_PASS_MOD,backend_x86_peephole,BACKEND_X86_PEEPHOLE_PASSES))
 $(eval $(call DEFINE_GC_PASS_MOD,backend_x86_elf,BACKEND_X86_ELF_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,backend_aarch64_c,BACKEND_AARCH64_C_PASSES))
+$(eval $(call DEFINE_GC_PASS_MOD,backend_wasm,BACKEND_WASM_PASSES))
 $(eval $(call DEFINE_GC_PASS_MOD,backend_multi_tools,BACKEND_MULTI_TOOLS_PASSES))
 
 build/interp_jit_driver_gc_in.scm: $(INTERP_JIT_DRIVER_SRCS) build/meta/interp_jit_env.sbi
@@ -1205,7 +1270,9 @@ build/meta/module_manifest.scm: mk/sources.mk mk/build.mk
 		echo '    (compiler'; \
 		printf '      (module compiler_base_core ('; for f in $(COMPILER_BASE_CORE); do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module compiler_base_proof ('; for f in $(COMPILER_BASE_PROOF); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module compiler_base_eval ('; for f in $(COMPILER_BASE_EVAL); do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module compiler_base_runtime ('; for f in $(COMPILER_BASE_RUNTIME); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module frontend_expand_passes ('; for f in $(FRONTEND_EXPAND_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module frontend_desugar_passes ('; for f in $(FRONTEND_DESUGAR_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module frontend_opt_passes ('; for f in $(FRONTEND_OPT_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module lir_passes ('; for f in $(LIR_CORE_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
@@ -1215,6 +1282,8 @@ build/meta/module_manifest.scm: mk/sources.mk mk/build.mk
 		printf '      (module backend_x86_codegen ('; for f in $(BACKEND_X86_CODEGEN_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module backend_x86_peephole ('; for f in $(BACKEND_X86_PEEPHOLE_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module backend_x86_elf ('; for f in $(BACKEND_X86_ELF_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module backend_aarch64_c ('; for f in $(BACKEND_AARCH64_C_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
+		printf '      (module backend_wasm ('; for f in $(BACKEND_WASM_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module backend_multi_tools ('; for f in $(BACKEND_MULTI_TOOLS_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		echo '      (module compiler_driver ("src/driver/driver.scm")))'; \
 		echo '    (c99'; \

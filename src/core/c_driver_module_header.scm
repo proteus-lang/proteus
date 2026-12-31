@@ -3066,14 +3066,12 @@
   emit-x86-64
   emit-aarch64
   build-aarch64-elf-obj
-  *c-backend-c-tu*
   *c-backend-data-syms*
   *c-backend-fn-syms*
   *c-backend-ext-code-refs*
   c-data-label
   c99-collect-global-addr-vars
   %c99-escape-c-string-bytes
-  c-backend-fn-label
   c99-backend-known-libm-fn?
   c99-backend-known-libc-fn?
   c99-collect-c-calls
@@ -3092,7 +3090,6 @@
   record-c-block-params!
   get-c-block-params
   scan-c-blocks!
-  c-param-location
   emit-c-parallel-copy
   c-inline-asm-join
   c-inline-asm-escape
