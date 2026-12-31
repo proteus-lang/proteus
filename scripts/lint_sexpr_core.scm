@@ -407,59 +407,73 @@
             (else #f))))))
 
 (define (%lint-pass1-bv filepath bv)
-  (let ((n (bytevector-length bv)))
-    (let loop ((i 0) (line 1) (col 1) (pstack '()))
+  (let ((n (bytevector-length bv))
+        (cap *lint-max-nesting-depth*)
+        (line-vec (make-vector *lint-max-nesting-depth* 0))
+        (col-vec (make-vector *lint-max-nesting-depth* 0)))
+    (let loop ((i 0) (line 1) (col 1) (depth 0) (overflow '()))
       (if (>= i n)
-          (if (null? pstack)
+          (if (= depth 0)
               '()
-              (let* ((top (car pstack))
-                     (p-line (car top))
-                     (p-col (car (cdr top)))
-                     (p-char (car (cdr (cdr top))))
-                     (depth-str (number->string (length pstack)))
-                     (msg (string-append "unclosed '" p-char "' (depth " depth-str " remaining at EOF)")))
+              (let* ((p-line (if (pair? overflow)
+                                 (car (car overflow))
+                                 (vector-ref line-vec (- depth 1))))
+                     (p-col (if (pair? overflow)
+                                (cdr (car overflow))
+                                (vector-ref col-vec (- depth 1))))
+                     (depth-str (number->string depth))
+                     (msg (string-append "unclosed '(' (depth " depth-str " remaining at EOF)")))
                 (list (make-lint-error filepath p-line p-col msg (%lint-get-line-text bv p-line)))))
           (let ((c (bytevector-u8-ref bv i)))
             (cond
               ((= c 10) ; '\n'
-               (loop (+ i 1) (+ line 1) 1 pstack))
+               (loop (+ i 1) (+ line 1) 1 depth overflow))
               ((= c 59) ; ';'
                (let cloop ((k (+ i 1)) (kc (+ col 1)))
                  (if (and (< k n) (not (= (bytevector-u8-ref bv k) 10)))
                      (cloop (+ k 1) (%lint-col-step kc (bytevector-u8-ref bv k)))
-                     (loop k line kc pstack))))
+                     (loop k line kc depth overflow))))
               ((= c 34) ; '"'
                (let ((res (%lint-pass1-skip-string bv n i line col filepath)))
                  (if (car res)
                      (loop (car (cdr res))
                            (car (cdr (cdr res)))
                            (car (cdr (cdr (cdr res))))
-                           pstack)
+                           depth
+                           overflow)
                      (list (car (cdr (cdr (cdr (cdr res)))))))))
               ((and (= c 35) (< (+ i 1) n) (= (bytevector-u8-ref bv (+ i 1)) 92)) ; '#\'
                (let ((res (%lint-pass1-skip-char bv n i line col)))
-                 (loop (car res) (car (cdr res)) (car (cdr (cdr res))) pstack)))
+                 (loop (car res) (car (cdr res)) (car (cdr (cdr res))) depth overflow)))
               ((and (= c 35) (< (+ i 1) n) (= (bytevector-u8-ref bv (+ i 1)) 124)) ; '#|'
                (let ((res (%lint-pass1-skip-block-comment bv n i line col filepath)))
                  (if (car res)
                      (loop (car (cdr res))
                            (car (cdr (cdr res)))
                            (car (cdr (cdr (cdr res))))
-                           pstack)
+                           depth
+                           overflow)
                      (list (car (cdr (cdr (cdr (cdr res)))))))))
               ((= c 40) ; '('
                (let ((dot-err (%lint-pass1-check-leading-dot bv n (+ i 1) line (+ col 1) filepath)))
                  (if dot-err
                      (list dot-err)
-                     (loop (+ i 1) line (+ col 1) (cons (list line col "(") pstack)))))
+                     (if (< depth cap)
+                         (begin
+                           (vector-set! line-vec depth line)
+                           (vector-set! col-vec depth col)
+                           (loop (+ i 1) line (+ col 1) (+ depth 1) overflow))
+                         (loop (+ i 1) line (+ col 1) (+ depth 1) (cons (cons line col) overflow))))))
               ((= c 41) ; ')'
-               (if (null? pstack)
+               (if (= depth 0)
                    (list (make-lint-error filepath line col
                                           "unexpected closing ')' without matching opening parenthesis"
                                           (%lint-get-line-text bv line)))
-                   (loop (+ i 1) line (+ col 1) (cdr pstack))))
+                   (if (pair? overflow)
+                       (loop (+ i 1) line (+ col 1) (- depth 1) (cdr overflow))
+                       (loop (+ i 1) line (+ col 1) (- depth 1) overflow))))
               (else
-               (loop (+ i 1) line (%lint-col-step col c) pstack))))))))
+               (loop (+ i 1) line (%lint-col-step col c) depth overflow))))))))
 
 
 ;;; -----------------------------------------------------------------------
@@ -1287,19 +1301,43 @@
                   (else
                    (guard (ex3 (else #f)) (close-input-port p))
                    (list #f "failed to read file")))
-            (let loop ((chunks '()) (total 0))
-              (let ((chunk (read-bytevector 65536 p)))
-                (cond
-                  ((eof-object? chunk)
-                   (close-input-port p)
-                   (list #t (%lint-concat-bv-chunks chunks total)))
-                  (else
-                   (let ((new-total (+ total (bytevector-length chunk))))
-                     (if (> new-total *lint-max-file-bytes*)
-                         (begin
-                           (close-input-port p)
-                           (list #f "file exceeds maximum size limit (64 MiB)"))
-                         (loop (cons chunk chunks) new-total))))))))))))
+            (cond-expand
+              (gauche
+               (let loop ((chunks '()) (total 0))
+                 (let ((chunk (read-bytevector 65536 p)))
+                   (cond
+                     ((eof-object? chunk)
+                      (close-input-port p)
+                      (list #t (%lint-concat-bv-chunks chunks total)))
+                     (else
+                      (let ((new-total (+ total (bytevector-length chunk))))
+                        (if (> new-total *lint-max-file-bytes*)
+                            (begin
+                              (close-input-port p)
+                              (list #f "file exceeds maximum size limit (64 MiB)"))
+                            (loop (cons chunk chunks) new-total))))))))
+              (else
+               (let ((buf (make-bytevector 65536 0)))
+                 (let loop ((chunks '()) (total 0))
+                   (let ((n (port-read-some-bytevector! buf p 0 65536)))
+                     (cond
+                       ((eof-object? n)
+                        (close-input-port p)
+                        (cond
+                          ((= total 0) (list #t (make-bytevector 0 0)))
+                          ((null? (cdr chunks)) (list #t (car chunks)))
+                          (else (list #t (%lint-concat-bv-chunks chunks total)))))
+                       ((eq? n 'would-block) (loop chunks total))
+                       ((<= n 0) (loop chunks total))
+                       (else
+                        (let ((new-total (+ total n)))
+                          (if (> new-total *lint-max-file-bytes*)
+                              (begin
+                                (close-input-port p)
+                                (list #f "file exceeds maximum size limit (64 MiB)"))
+                              (let ((sub (make-bytevector n 0)))
+                                (bytevector-copy! sub 0 buf 0 n)
+                                (loop (cons sub chunks) new-total))))))))))))))))
 
 (define (lint-file-opts filepath check-compat-mode)
   (let ((res (%lint-read-file-bytes filepath)))

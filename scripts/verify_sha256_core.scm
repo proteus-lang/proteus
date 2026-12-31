@@ -65,13 +65,17 @@
                  (w2  (vector-ref w (- i 2)))
                  (w16 (vector-ref w (- i 16)))
                  (w7  (vector-ref w (- i 7)))
-                 (s0 (bitwise-xor
-                      (bitwise-xor (%vsha-rotr w15 7) (%vsha-rotr w15 18))
-                      (arithmetic-shift w15 -3)))
-                 (s1 (bitwise-xor
-                      (bitwise-xor (%vsha-rotr w2 17) (%vsha-rotr w2 19))
-                      (arithmetic-shift w2 -10)))
-                 (v (%vsha-u32 (+ (+ w16 s0) (+ w7 s1)))))
+                 (s0  (bitwise-xor
+                       (bitwise-xor
+                        (bitwise-xor (arithmetic-shift w15 -7) (arithmetic-shift w15 25))
+                        (bitwise-xor (arithmetic-shift w15 -18) (arithmetic-shift w15 14)))
+                       (arithmetic-shift w15 -3)))
+                 (s1  (bitwise-xor
+                       (bitwise-xor
+                        (bitwise-xor (arithmetic-shift w2 -17) (arithmetic-shift w2 15))
+                        (bitwise-xor (arithmetic-shift w2 -19) (arithmetic-shift w2 13)))
+                       (arithmetic-shift w2 -10)))
+                 (v   (bitwise-and (+ (+ w16 s0) (+ w7 s1)) 4294967295)))
             (vector-set! w i v)
             (wext (+ i 1)))))
     (let ((g0 (vector-ref state 0))
@@ -87,30 +91,34 @@
                   (e g4) (f g5) (g g6) (h g7))
         (if (= i 64)
             (begin
-              (vector-set! state 0 (%vsha-u32 (+ g0 a)))
-              (vector-set! state 1 (%vsha-u32 (+ g1 b)))
-              (vector-set! state 2 (%vsha-u32 (+ g2 c)))
-              (vector-set! state 3 (%vsha-u32 (+ g3 d)))
-              (vector-set! state 4 (%vsha-u32 (+ g4 e)))
-              (vector-set! state 5 (%vsha-u32 (+ g5 f)))
-              (vector-set! state 6 (%vsha-u32 (+ g6 g)))
-              (vector-set! state 7 (%vsha-u32 (+ g7 h))))
+              (vector-set! state 0 (bitwise-and (+ g0 a) 4294967295))
+              (vector-set! state 1 (bitwise-and (+ g1 b) 4294967295))
+              (vector-set! state 2 (bitwise-and (+ g2 c) 4294967295))
+              (vector-set! state 3 (bitwise-and (+ g3 d) 4294967295))
+              (vector-set! state 4 (bitwise-and (+ g4 e) 4294967295))
+              (vector-set! state 5 (bitwise-and (+ g5 f) 4294967295))
+              (vector-set! state 6 (bitwise-and (+ g6 g) 4294967295))
+              (vector-set! state 7 (bitwise-and (+ g7 h) 4294967295)))
             (let* ((ki (vector-ref kvec i))
                    (wi (vector-ref w i))
                    (big-s1 (bitwise-xor
-                            (bitwise-xor (%vsha-rotr e 6) (%vsha-rotr e 11))
-                            (%vsha-rotr e 25)))
+                            (bitwise-xor
+                             (bitwise-xor (arithmetic-shift e -6) (arithmetic-shift e 26))
+                             (bitwise-xor (arithmetic-shift e -11) (arithmetic-shift e 21)))
+                            (bitwise-xor (arithmetic-shift e -25) (arithmetic-shift e 7))))
                    (ch (bitwise-xor g (bitwise-and e (bitwise-xor f g))))
-                   (t1 (%vsha-u32 (+ (+ (+ h big-s1) (+ ch ki)) wi)))
+                   (t1 (+ (+ (+ h big-s1) (+ ch ki)) wi))
                    (big-s0 (bitwise-xor
-                            (bitwise-xor (%vsha-rotr a 2) (%vsha-rotr a 13))
-                            (%vsha-rotr a 22)))
+                            (bitwise-xor
+                             (bitwise-xor (arithmetic-shift a -2) (arithmetic-shift (bitwise-and a 3) 30))
+                             (bitwise-xor (arithmetic-shift a -13) (arithmetic-shift a 19)))
+                            (bitwise-xor (arithmetic-shift a -22) (arithmetic-shift a 10))))
                    (maj (bitwise-ior (bitwise-and a b)
                                      (bitwise-and (bitwise-xor a b) c)))
-                   (t2 (%vsha-u32 (+ big-s0 maj))))
+                   (t2 (+ big-s0 maj)))
               (round (+ i 1)
-                     (%vsha-u32 (+ t1 t2)) a b c
-                     (%vsha-u32 (+ d t1)) e f g)))))))
+                     (bitwise-and (+ t1 t2) 4294967295) a b c
+                     (bitwise-and (+ d t1) 4294967295) e f g)))))))
 
 (define (%vsha-make-ctx)
   ;; (vector state-vec buf-64-bv buf-len-box total-bytes-box w-vec)
@@ -122,18 +130,18 @@
    (cons 0 '())
    (make-vector 64 0)))
 
-(define (%vsha-update! ctx src-bv)
+(define (%vsha-update-range! ctx src-bv start end)
   (let* ((state (vector-ref ctx 0))
          (buf (vector-ref ctx 1))
          (blen-box (vector-ref ctx 2))
          (tot-box (vector-ref ctx 3))
          (w (vector-ref ctx 4))
-         (slen (bytevector-length src-bv)))
+         (slen (- end start)))
     (set-car! tot-box (+ (car tot-box) slen))
-    (let loop ((off 0))
-      (if (< off slen)
+    (let loop ((off start))
+      (if (< off end)
           (let* ((blen (car blen-box))
-                 (rem (- slen off))
+                 (rem (- end off))
                  (need (- 64 blen)))
             (if (and (= blen 0) (>= rem 64))
                 (begin
@@ -148,6 +156,9 @@
                           (set-car! blen-box 0))
                         (set-car! blen-box nb)))
                   (loop (+ off take)))))))))
+
+(define (%vsha-update! ctx src-bv)
+  (%vsha-update-range! ctx src-bv 0 (bytevector-length src-bv)))
 
 (define (%vsha-finalize! ctx)
   (let* ((state (vector-ref ctx 0))
@@ -212,12 +223,27 @@
 (define (vsha-sha256-file-hex+size path)
   (let ((ctx (%vsha-make-ctx))
         (p (open-binary-input-file path)))
-    (let loop ((total 0))
-      (let ((chunk (read-bytevector 65536 p)))
-        (if (eof-object? chunk)
-            (begin
-              (close-input-port p)
-              (cons (vsha-bytes->hex (%vsha-finalize! ctx)) total))
-            (begin
-              (%vsha-update! ctx chunk)
-              (loop (+ total (bytevector-length chunk)))))))))
+    (cond-expand
+      (gauche
+       (let loop ((total 0))
+         (let ((chunk (read-bytevector 262144 p)))
+           (if (eof-object? chunk)
+               (begin
+                 (close-input-port p)
+                 (cons (vsha-bytes->hex (%vsha-finalize! ctx)) total))
+               (begin
+                 (%vsha-update! ctx chunk)
+                 (loop (+ total (bytevector-length chunk))))))))
+      (else
+       (let ((buf (make-bytevector 262144 0)))
+         (let loop ((total 0))
+           (let ((n (port-read-some-bytevector! buf p 0 262144)))
+             (cond
+               ((eof-object? n)
+                (close-input-port p)
+                (cons (vsha-bytes->hex (%vsha-finalize! ctx)) total))
+               ((eq? n 'would-block) (loop total))
+               ((<= n 0) (loop total))
+               (else
+                (%vsha-update-range! ctx buf 0 n)
+                (loop (+ total n)))))))))))

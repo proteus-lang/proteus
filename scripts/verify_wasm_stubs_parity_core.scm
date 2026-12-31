@@ -1,7 +1,7 @@
 ;;; =======================================================================
 ;;; Proteus Wasm Stubs Parity & Slim Pipeline Verifier Core
 ;;; (scripts/verify_wasm_stubs_parity_core.scm)
-;;; Conforms to Issue #1204 and Issue #1413.
+;;; Conforms to Issue #1204, Issue #1413, and Issue #1435.
 ;;; Exact parity with scripts/verify_wasm_stubs_parity.py.
 ;;; Must conform strictly to Proteus self-hosting AOT subset rules.
 ;;; =======================================================================
@@ -24,6 +24,12 @@
   '("src/driver/wasm_compiler_stubs.scm"
     "src/driver/wasm_codegen_preview_stubs.scm"
     "src/driver/wasm_cc_stubs.scm"))
+
+(define *vwsp-define-pat* (string->utf8 "(define"))
+(define *vwsp-ht-size* 2048)
+
+(define (%vwsp-ws-byte? b)
+  (or (= b 32) (= b 9) (= b 10) (= b 13)))
 
 (define (%vwsp-ws-char? c)
   (or (char=? c #\space) (char=? c #\tab) (char=? c #\newline) (char=? c #\return)))
@@ -65,89 +71,236 @@
     ((string=? s (car xs)) #t)
     (else (%vwsp-str-member? s (cdr xs)))))
 
-(define (%vwsp-read-text path)
-  (let ((p (open-binary-input-file path)))
-    (let loop ((chunks '()) (total 0))
-      (let ((c (read-bytevector 65536 p)))
-        (if (eof-object? c)
-            (begin
+(define (%vwsp-read-bytes path)
+  (cond-expand
+    (gauche
+     (let ((p (open-binary-input-file path)))
+       (let loop ((chunks '()) (total 0))
+         (let ((c (read-bytevector 65536 p)))
+           (if (eof-object? c)
+               (begin
+                 (close-input-port p)
+                 (let ((out (make-bytevector total 0)))
+                   (let copy ((xs (reverse chunks)) (off 0))
+                     (if (null? xs)
+                         out
+                         (let* ((k (car xs))
+                                (kn (bytevector-length k)))
+                           (bytevector-copy! out off k 0 kn)
+                           (copy (cdr xs) (+ off kn)))))))
+               (loop (cons c chunks) (+ total (bytevector-length c))))))))
+    (else
+     (let ((p (open-binary-input-file path))
+           (buf (make-bytevector 65536 0)))
+       (let loop ((chunks '()) (total 0))
+         (let ((n (port-read-some-bytevector! buf p 0 65536)))
+           (cond
+             ((eof-object? n)
               (close-input-port p)
-              (let ((out (make-bytevector total 0)))
-                (let copy ((xs (reverse chunks)) (off 0))
-                  (if (null? xs)
-                      (utf8->string out)
-                      (let* ((k (car xs))
-                             (kn (bytevector-length k)))
-                        (bytevector-copy! out off k 0 kn)
-                        (copy (cdr xs) (+ off kn)))))))
-            (loop (cons c chunks) (+ total (bytevector-length c))))))))
+              (cond
+                ((= total 0) (make-bytevector 0 0))
+                ((null? (cdr chunks)) (car chunks))
+                (else
+                 (let ((out (make-bytevector total 0)))
+                   (let copy ((xs (reverse chunks)) (off 0))
+                     (if (null? xs)
+                         out
+                         (let* ((k (car xs))
+                                (kn (bytevector-length k)))
+                           (bytevector-copy! out off k 0 kn)
+                           (copy (cdr xs) (+ off kn)))))))))
+             ((eq? n 'would-block) (loop chunks total))
+             ((<= n 0) (loop chunks total))
+             (else
+              (let ((sub (make-bytevector n 0)))
+                (bytevector-copy! sub 0 buf 0 n)
+                (loop (cons sub chunks) (+ total n)))))))))))
 
-(define (%vwsp-find-substr hay needle start)
-  (let* ((hb (string->utf8 hay))
-         (nb (string->utf8 needle))
-         (hn (bytevector-length hb))
-         (nn (bytevector-length nb)))
+(define (%vwsp-read-into-scratch path scratch)
+  ;; Returns (cons bv len); reuses scratch with zero alloc for files <= (bytevector-length scratch).
+  (cond-expand
+    (gauche
+     (let ((bv (%vwsp-read-bytes path)))
+       (cons bv (bytevector-length bv))))
+    (else
+     (let ((p (open-binary-input-file path))
+           (cap (bytevector-length scratch)))
+       (let fill ((pos 0))
+         (if (< pos cap)
+             (let ((n (port-read-some-bytevector! scratch p pos cap)))
+               (cond
+                 ((eof-object? n)
+                  (close-input-port p)
+                  (cons scratch pos))
+                 ((eq? n 'would-block) (fill pos))
+                 ((<= n 0) (fill pos))
+                 (else (fill (+ pos n)))))
+             ;; File reached scratch capacity: read any remainder into extra chunks
+             (let ((tmp (make-bytevector 65536 0)))
+               (let more ((chunks '()) (extra 0))
+                 (let ((n (port-read-some-bytevector! tmp p 0 65536)))
+                   (cond
+                     ((eof-object? n)
+                      (close-input-port p)
+                      (if (= extra 0)
+                          (cons scratch cap)
+                          (let ((out (make-bytevector (+ cap extra) 0)))
+                            (bytevector-copy! out 0 scratch 0 cap)
+                            (let copy ((xs (reverse chunks)) (off cap))
+                              (if (null? xs)
+                                  (cons out (+ cap extra))
+                                  (let* ((k (car xs))
+                                         (kn (bytevector-length k)))
+                                    (bytevector-copy! out off k 0 kn)
+                                    (copy (cdr xs) (+ off kn))))))))
+                     ((eq? n 'would-block) (more chunks extra))
+                     ((<= n 0) (more chunks extra))
+                     (else
+                      (let ((sub (make-bytevector n 0)))
+                        (bytevector-copy! sub 0 tmp 0 n)
+                        (more (cons sub chunks) (+ extra n))))))))))))))
+
+(define (%vwsp-read-text path)
+  (utf8->string (%vwsp-read-bytes path)))
+
+(define (%vwsp-bv->string bv start end)
+  (let ((len (- end start)))
+    (let ascii? ((i start))
+      (cond
+        ((>= i end)
+         (let ((s (make-string len)))
+           (let fill ((k 0))
+             (if (= k len)
+                 s
+                 (begin
+                   (string-set! s k (integer->char (bytevector-u8-ref bv (+ start k))))
+                   (fill (+ k 1)))))))
+        ((>= (bytevector-u8-ref bv i) 128)
+         (utf8->string bv start end))
+        (else (ascii? (+ i 1)))))))
+
+(define (%vwsp-bv-find-substr-len hb hn nb start)
+  (let ((nn (bytevector-length nb)))
     (if (= nn 0)
         start
-        (let loop ((i start))
-          (if (> (+ i nn) hn)
-              -1
-              (if (let eq ((k 0))
-                    (cond
-                      ((= k nn) #t)
-                      ((= (bytevector-u8-ref hb (+ i k)) (bytevector-u8-ref nb k))
-                       (eq (+ k 1)))
-                      (else #f)))
-                  i
-                  (loop (+ i 1))))))))
+        (let ((b0 (bytevector-u8-ref nb 0))
+              (limit (- hn nn)))
+          (let loop ((i start))
+            (cond
+              ((> i limit) -1)
+              ((not (= (bytevector-u8-ref hb i) b0))
+               (loop (+ i 1)))
+              ((let eq ((k 1))
+                 (cond
+                   ((= k nn) #t)
+                   ((= (bytevector-u8-ref hb (+ i k)) (bytevector-u8-ref nb k))
+                    (eq (+ k 1)))
+                   (else #f)))
+               i)
+              (else (loop (+ i 1)))))))))
 
-(define (%vwsp-split-ws s)
-  (let ((n (string-length s)))
-    (let loop ((i 0) (acc '()))
-      (let skip ((k i))
-        (cond
-          ((>= k n) (reverse acc))
-          ((%vwsp-ws-char? (string-ref s k)) (skip (+ k 1)))
-          (else
-           (let scan ((j k))
-             (cond
-               ((>= j n) (reverse (cons (substring s k j) acc)))
-               ((%vwsp-ws-char? (string-ref s j))
-                (loop (+ j 1) (cons (substring s k j) acc)))
-               (else (scan (+ j 1)))))))))))
+(define (%vwsp-bv-find-substr hb nb start)
+  (%vwsp-bv-find-substr-len hb (bytevector-length hb) nb start))
 
-(define (%vwsp-extract-define-sig text)
-  ;; Returns list of (cons name arity) for all (define (<name> <args...>))
-  (let ((n (string-length text)))
+(define (%vwsp-find-substr hay needle start)
+  (let ((hn (string-length hay))
+        (nn (string-length needle)))
+    (if (= nn 0)
+        start
+        (let ((c0 (string-ref needle 0))
+              (limit (- hn nn)))
+          (let loop ((i start))
+            (cond
+              ((> i limit) -1)
+              ((not (char=? (string-ref hay i) c0))
+               (loop (+ i 1)))
+              ((let eq ((k 1))
+                 (cond
+                   ((= k nn) #t)
+                   ((char=? (string-ref hay (+ i k)) (string-ref needle k))
+                    (eq (+ k 1)))
+                   (else #f)))
+               i)
+              (else (loop (+ i 1)))))))))
+
+(define (%vwsp-count-ws-tokens-bv bv start end)
+  (let loop ((i start) (cnt 0))
+    (let skip ((k i))
+      (cond
+        ((>= k end) cnt)
+        ((%vwsp-ws-byte? (bytevector-u8-ref bv k)) (skip (+ k 1)))
+        (else
+         (let scan ((j (+ k 1)))
+           (cond
+             ((>= j end) (+ cnt 1))
+             ((%vwsp-ws-byte? (bytevector-u8-ref bv j))
+              (loop (+ j 1) (+ cnt 1)))
+             (else (scan (+ j 1))))))))))
+
+(define (%vwsp-extract-define-sig-bv-len bv n)
+  ;; O(N) raw bytevector scan returning list of (cons name arity) for all (define (<name> <args...>))
+  (let ((pat *vwsp-define-pat*))
     (let loop ((i 0) (acc '()))
-      (let ((p (%vwsp-find-substr text "(define" i)))
+      (let ((p (%vwsp-bv-find-substr-len bv n pat i)))
         (if (< p 0)
             (reverse acc)
             (let ((q (+ p 7)))
-              (if (and (< q n) (%vwsp-ws-char? (string-ref text q)))
+              (if (and (< q n) (%vwsp-ws-byte? (bytevector-u8-ref bv q)))
                   (let sk ((k q))
-                    (if (and (< k n) (%vwsp-ws-char? (string-ref text k)))
+                    (if (and (< k n) (%vwsp-ws-byte? (bytevector-u8-ref bv k)))
                         (sk (+ k 1))
-                        (if (and (< k n) (char=? (string-ref text k) #\())
+                        (if (and (< k n) (= (bytevector-u8-ref bv k) 40)) ; '('
                             (let ((ns (+ k 1)))
                               (let ne ((j ns))
                                 (if (or (>= j n)
-                                        (%vwsp-ws-char? (string-ref text j))
-                                        (char=? (string-ref text j) #\)))
+                                        (%vwsp-ws-byte? (bytevector-u8-ref bv j))
+                                        (= (bytevector-u8-ref bv j) 41)) ; ')'
                                     (if (> j ns)
-                                        (let ((name (substring text ns j)))
+                                        (let ((name (%vwsp-bv->string bv ns j)))
                                           (let ae ((m j))
                                             (cond
                                               ((>= m n) (reverse acc))
-                                              ((char=? (string-ref text m) #\))
-                                               (let ((args-str (substring text j m)))
-                                                 (loop (+ m 1)
-                                                       (cons (cons name (length (%vwsp-split-ws args-str))) acc))))
+                                              ((= (bytevector-u8-ref bv m) 41) ; ')'
+                                               (loop (+ m 1)
+                                                     (cons (cons name (%vwsp-count-ws-tokens-bv bv j m)) acc)))
                                               (else (ae (+ m 1))))))
                                         (loop (+ j 1) acc))
                                     (ne (+ j 1)))))
                             (loop k acc))))
                   (loop q acc))))))))
+
+(define (%vwsp-extract-define-sig-bv bv)
+  (%vwsp-extract-define-sig-bv-len bv (bytevector-length bv)))
+
+(define (%vwsp-extract-define-sig text)
+  (%vwsp-extract-define-sig-bv (string->utf8 text)))
+
+(define (%vwsp-str-hash s)
+  (let ((n (string-length s)))
+    (let loop ((i 0) (h 5381))
+      (if (< i n)
+          (loop (+ i 1)
+                (bitwise-and (+ (+ (arithmetic-shift h 5) h)
+                                (char->integer (string-ref s i)))
+                             2047))
+          (bitwise-and h 2047)))))
+
+(define (%vwsp-make-ht)
+  (make-vector *vwsp-ht-size* '()))
+
+(define (%vwsp-ht-add-sig! ht name path arity)
+  (let* ((idx (%vwsp-str-hash name))
+         (bucket (vector-ref ht idx))
+         (entry (assoc name bucket))
+         (rec (cons path arity)))
+    (if entry
+        (set-cdr! entry (cons rec (cdr entry)))
+        (vector-set! ht idx (cons (cons name (list rec)) bucket)))))
+
+(define (%vwsp-ht-get ht name)
+  (let* ((bucket (vector-ref ht (%vwsp-str-hash name)))
+         (entry (assoc name bucket)))
+    (if entry (cdr entry) '())))
 
 (define (%vwsp-walk-src-scm)
   (cond-expand
@@ -175,14 +328,15 @@
                    (loop (cdr xs) (cons f acc))
                    (loop (cdr xs) acc)))))))))
 
-(define (%vwsp-verify-all-stubs src-cache)
+(define (%vwsp-verify-all-stubs defs-ht scratch)
   (let ((errp (current-error-port))
         (total-errs 0))
     (let sloop ((ss *vwsp-stub-files*) (errs total-errs))
       (if (null? ss)
           errs
           (let* ((rel (car ss))
-                 (stub-defs (%vwsp-extract-define-sig (%vwsp-read-text rel))))
+                 (pair (%vwsp-read-into-scratch rel scratch))
+                 (stub-defs (%vwsp-extract-define-sig-bv-len (car pair) (cdr pair))))
             (if (null? stub-defs)
                 (begin
                   (display "[FAIL] No function stubs found in " errp)
@@ -201,33 +355,22 @@
                         (sloop (cdr ss) (+ errs se)))
                       (let* ((name (car (car ds)))
                              (arity (cdr (car ds)))
-                             (hits-box (cons '() '())))
-                        (for-each
-                         (lambda (pair)
-                           (let ((path (car pair))
-                                 (sigs (cdr pair)))
-                             (for-each
-                              (lambda (sg)
-                                (if (string=? (car sg) name)
-                                    (set-car! hits-box (cons (cons path (cdr sg)) (car hits-box)))))
-                              sigs)))
-                         src-cache)
-                        (let ((hits (car hits-box)))
-                          (cond
-                            ((null? hits)
-                             (display "[FAIL] Stub '" errp) (display name errp)
-                             (display "' in " errp) (display rel errp)
-                             (display " has no real definition in src/\n" errp)
-                             (dloop (cdr ds) (+ se 1)))
-                            ((let bad? ((hs hits))
-                               (cond
-                                 ((null? hs) #f)
-                                 ((not (= (cdr (car hs)) arity)) #t)
-                                 (else (bad? (cdr hs)))))
-                             (display "[FAIL] Arity mismatch for '" errp) (display name errp)
-                             (display "' in " errp) (display rel errp) (newline errp)
-                             (dloop (cdr ds) (+ se 1)))
-                            (else (dloop (cdr ds) se)))))))))))))
+                             (hits (%vwsp-ht-get defs-ht name)))
+                        (cond
+                          ((null? hits)
+                           (display "[FAIL] Stub '" errp) (display name errp)
+                           (display "' in " errp) (display rel errp)
+                           (display " has no real definition in src/\n" errp)
+                           (dloop (cdr ds) (+ se 1)))
+                          ((let bad? ((hs hits))
+                             (cond
+                               ((null? hs) #f)
+                               ((not (= (cdr (car hs)) arity)) #t)
+                               (else (bad? (cdr hs)))))
+                           (display "[FAIL] Arity mismatch for '" errp) (display name errp)
+                           (display "' in " errp) (display rel errp) (newline errp)
+                           (dloop (cdr ds) (+ se 1)))
+                          (else (dloop (cdr ds) se))))))))))))
 
 (define (%vwsp-extract-slim-body text)
   (let ((s (%vwsp-find-substr text "(define (wasm-pipeline-slim-compile-to-lir" 0)))
@@ -275,7 +418,7 @@
               (loop (+ i 1)))))
     (car seen-box)))
 
-(define (%vwsp-verify-slim-passes all-src-defs)
+(define (%vwsp-verify-slim-passes defs-ht)
   (let* ((errp (current-error-port))
          (text (%vwsp-read-text "src/backends/wasm/170d_wasm_pipeline.scm"))
          (body (%vwsp-extract-slim-body text)))
@@ -294,7 +437,7 @@
                         (display " slim pipeline passes verified in src/.\n")))
                   errs)
                 (let ((fn (car ps)))
-                  (if (%vwsp-str-member? fn all-src-defs)
+                  (if (pair? (%vwsp-ht-get defs-ht fn))
                       (loop (cdr ps) errs)
                       (begin
                         (display "[FAIL] Slim pipeline pass '" errp)
@@ -305,22 +448,19 @@
 (define (vwsp-run)
   (let* ((excl (map %vwsp-basename *vwsp-stub-files*))
          (src-files (%vwsp-walk-src-scm))
-         (src-cache
-          (let loop ((fs src-files) (acc '()))
-            (if (null? fs)
-                acc
-                (let ((f (car fs)))
-                  (if (%vwsp-str-member? (%vwsp-basename f) excl)
-                      (loop (cdr fs) acc)
-                      (loop (cdr fs)
-                            (cons (cons f (%vwsp-extract-define-sig (%vwsp-read-text f))) acc)))))))
-         (all-defs-box (cons '() '())))
-    (for-each (lambda (pair)
-                (for-each (lambda (sg)
-                            (if (not (%vwsp-str-member? (car sg) (car all-defs-box)))
-                                (set-car! all-defs-box (cons (car sg) (car all-defs-box)))))
-                          (cdr pair)))
-              src-cache)
-    (let ((e1 (%vwsp-verify-all-stubs src-cache))
-          (e2 (%vwsp-verify-slim-passes (car all-defs-box))))
+         (defs-ht (%vwsp-make-ht))
+         (scratch (make-bytevector 262144 0)))
+    (let loop ((fs src-files))
+      (if (pair? fs)
+          (let ((f (car fs)))
+            (if (not (%vwsp-str-member? (%vwsp-basename f) excl))
+                (let* ((pair (%vwsp-read-into-scratch f scratch))
+                       (sigs (%vwsp-extract-define-sig-bv-len (car pair) (cdr pair))))
+                  (for-each
+                   (lambda (sg)
+                     (%vwsp-ht-add-sig! defs-ht (car sg) f (cdr sg)))
+                   sigs)))
+            (loop (cdr fs)))))
+    (let ((e1 (%vwsp-verify-all-stubs defs-ht scratch))
+          (e2 (%vwsp-verify-slim-passes defs-ht)))
       (if (> (+ e1 e2) 0) 1 0))))

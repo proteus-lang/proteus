@@ -46,23 +46,25 @@
     (close-output-port p)))
 
 (define (%vpc-find-substr hay needle start)
-  (let* ((hb (string->utf8 hay))
-         (nb (string->utf8 needle))
-         (hn (bytevector-length hb))
-         (nn (bytevector-length nb)))
+  (let ((hn (string-length hay))
+        (nn (string-length needle)))
     (if (= nn 0)
         start
-        (let loop ((i start))
-          (if (> (+ i nn) hn)
-              -1
-              (if (let eq ((k 0))
-                    (cond
-                      ((= k nn) #t)
-                      ((= (bytevector-u8-ref hb (+ i k)) (bytevector-u8-ref nb k))
-                       (eq (+ k 1)))
-                      (else #f)))
-                  i
-                  (loop (+ i 1))))))))
+        (let ((c0 (string-ref needle 0))
+              (limit (- hn nn)))
+          (let loop ((i start))
+            (cond
+              ((> i limit) -1)
+              ((not (char=? (string-ref hay i) c0))
+               (loop (+ i 1)))
+              ((let eq ((k 1))
+                 (cond
+                   ((= k nn) #t)
+                   ((char=? (string-ref hay (+ i k)) (string-ref needle k))
+                    (eq (+ k 1)))
+                   (else #f)))
+               i)
+              (else (loop (+ i 1)))))))))
 
 (define (%vpc-contains? hay needle)
   (>= (%vpc-find-substr hay needle 0) 0))

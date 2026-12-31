@@ -14,7 +14,7 @@ ID: 1434
 本 Issue では、`test_fast` のシェルスクリプト E2E/差分ハーネスをネイティブ AOT バイナリ（`bin/proteus-cc`、`bin/proteus-boot` / `build/proteus-modular`）へ移行するとともに、鮮度ガード付きフォールバック・Make 並列化・`scripts/run_scheme_shard.scm` による CoW（Copy-on-Write）プリロード共有を導入し、**テストケース・アサーション削減ゼロ**および**偽陰性ゼロ**で `SKIP_STATIC_GATES=1 make test_fast` を **`10.53s`（目標 `< 15.0s`）** へ短縮した。
 
 ### 兄弟 Issue とのスコープ境界
-- `#1435`（[1435-perf-optimize-precommit-aot-verifiers-wasm-stubs-and-sha256.md](../../1435-perf-optimize-precommit-aot-verifiers-wasm-stubs-and-sha256.md)）: `pre-commit` AOT 検証ツール群（`verify_wasm_stubs_parity`、`verify_sha256_core` 等）の高速化。
+- `#1435`（[1435-perf-optimize-precommit-aot-verifiers-wasm-stubs-and-sha256.md](1435-perf-optimize-precommit-aot-verifiers-wasm-stubs-and-sha256.md)）: `pre-commit` AOT 検証ツール群（`verify_wasm_stubs_parity`、`verify_sha256_core` 等）の高速化。
 - `#1436`–`#1439`（[1436](../../1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md) / [1437](../../1437-consolidate-aot-verify-gen-tools-onto-proteus-cng-ucng-cache.md) / [1438](../../1438-route-short-lived-unit-tests-and-scripts-to-proteus-vm.md) / [1439](../../1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md)）: `gosh` ベースの `.scm` 単体/パステストや検証ツールの `proteus-cng` `.ucng` キャッシュ / `proteus-vm` への長期移行。
 
 ---

@@ -1346,7 +1346,7 @@ build/gen_playground_r7rs_samples: build/gen_playground_r7rs_samples_input.scm b
 # --- Standalone AOT Public Claims Verifier: build/verify_public_claims (Issue #1413) ---
 build/verify_public_claims_input.scm: lib/core/json.scm scripts/verify_sha256_core.scm scripts/verify_public_claims_core.scm scripts/verify_public_claims.scm
 	@mkdir -p build
-	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context) (proteus process))' > $@
+	@printf '%s\n' '(!disable-pass pass-synapse-inject-safepoints)' '(import (scheme base) (scheme file) (scheme write) (scheme process-context) (proteus process))' > $@
 	@cat $^ >> $@
 
 build/verify_public_claims: build/verify_public_claims_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
@@ -1363,7 +1363,7 @@ build/verify_public_claims: build/verify_public_claims_input.scm build/proteus_s
 # --- Standalone AOT Pages Static Security Verifier: build/verify_pages_site (Issue #1413) ---
 build/verify_pages_site_input.scm: lib/core/json.scm scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/verify_pages_site_core.scm scripts/verify_pages_site.scm
 	@mkdir -p build
-	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context) (srfi 170) (proteus process))' > $@
+	@printf '%s\n' '(!disable-pass pass-synapse-inject-safepoints)' '(import (scheme base) (scheme file) (scheme write) (scheme process-context) (srfi 170) (proteus process))' > $@
 	@cat $^ >> $@
 
 build/verify_pages_site: build/verify_pages_site_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
@@ -1380,7 +1380,8 @@ build/verify_pages_site: build/verify_pages_site_input.scm build/proteus_stdlib_
 # --- Standalone AOT Wasm Stubs Parity Verifier: build/verify_wasm_stubs_parity (Issue #1413) ---
 build/verify_wasm_stubs_parity_input.scm: scripts/verify_wasm_stubs_parity_core.scm scripts/verify_wasm_stubs_parity.scm
 	@mkdir -p build
-	@cat $^ > $@
+	@printf '%s\n' '(!disable-pass pass-synapse-inject-safepoints)' > $@
+	@cat $^ >> $@
 
 build/verify_wasm_stubs_parity: build/verify_wasm_stubs_parity_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build

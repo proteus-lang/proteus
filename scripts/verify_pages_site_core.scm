@@ -91,40 +91,70 @@
 (define (%vps-has-prefix? s pfx)
   (let ((sn (string-length s))
         (pn (string-length pfx)))
-    (and (>= sn pn) (string=? (substring s 0 pn) pfx))))
+    (and (>= sn pn)
+         (let loop ((i 0))
+           (cond
+             ((= i pn) #t)
+             ((char=? (string-ref s i) (string-ref pfx i))
+              (loop (+ i 1)))
+             (else #f))))))
 
 (define (%vps-has-suffix-ci? s sfx)
-  (let ((ls (%vps-str-lower s))
-        (lx (%vps-str-lower sfx)))
-    (let ((sn (string-length ls))
-          (xn (string-length lx)))
-      (and (>= sn xn) (string=? (substring ls (- sn xn) sn) lx)))))
+  (let ((sn (string-length s))
+        (xn (string-length sfx)))
+    (and (>= sn xn)
+         (let ((off (- sn xn)))
+           (let loop ((i 0))
+             (cond
+               ((= i xn) #t)
+               ((char=? (%vps-ascii-lower-char (string-ref s (+ off i)))
+                        (%vps-ascii-lower-char (string-ref sfx i)))
+                (loop (+ i 1)))
+               (else #f)))))))
 
 (define (%vps-find-substr-ci hay needle start)
-  (let* ((lh (%vps-str-lower hay))
-         (ln (%vps-str-lower needle))
-         (hn (string-length lh))
-         (nn (string-length ln)))
+  (let ((hn (string-length hay))
+        (nn (string-length needle)))
     (if (= nn 0)
         start
-        (let loop ((i start))
-          (if (> (+ i nn) hn)
-              -1
-              (if (string=? (substring lh i (+ i nn)) ln)
-                  i
-                  (loop (+ i 1))))))))
+        (let* ((ln (%vps-str-lower needle))
+               (c0 (string-ref ln 0))
+               (limit (- hn nn)))
+          (let loop ((i start))
+            (cond
+              ((> i limit) -1)
+              ((not (char=? (%vps-ascii-lower-char (string-ref hay i)) c0))
+               (loop (+ i 1)))
+              ((let eq ((k 1))
+                 (cond
+                   ((= k nn) #t)
+                   ((char=? (%vps-ascii-lower-char (string-ref hay (+ i k)))
+                            (string-ref ln k))
+                    (eq (+ k 1)))
+                   (else #f)))
+               i)
+              (else (loop (+ i 1)))))))))
 
 (define (%vps-find-substr hay needle start)
   (let ((hn (string-length hay))
         (nn (string-length needle)))
     (if (= nn 0)
         start
-        (let loop ((i start))
-          (if (> (+ i nn) hn)
-              -1
-              (if (string=? (substring hay i (+ i nn)) needle)
-                  i
-                  (loop (+ i 1))))))))
+        (let ((c0 (string-ref needle 0))
+              (limit (- hn nn)))
+          (let loop ((i start))
+            (cond
+              ((> i limit) -1)
+              ((not (char=? (string-ref hay i) c0))
+               (loop (+ i 1)))
+              ((let eq ((k 1))
+                 (cond
+                   ((= k nn) #t)
+                   ((char=? (string-ref hay (+ i k)) (string-ref needle k))
+                    (eq (+ k 1)))
+                   (else #f)))
+               i)
+              (else (loop (+ i 1)))))))))
 
 (define (%vps-contains? hay needle)
   (>= (%vps-find-substr hay needle 0) 0))
@@ -232,21 +262,49 @@
         (else (loop (+ i 1)))))))
 
 (define (%vps-read-bytes path)
-  (let ((p (open-binary-input-file path)))
-    (let loop ((chunks '()) (total 0))
-      (let ((c (read-bytevector 65536 p)))
-        (if (eof-object? c)
-            (begin
+  (cond-expand
+    (gauche
+     (let ((p (open-binary-input-file path)))
+       (let loop ((chunks '()) (total 0))
+         (let ((c (read-bytevector 65536 p)))
+           (if (eof-object? c)
+               (begin
+                 (close-input-port p)
+                 (let ((out (make-bytevector total 0)))
+                   (let copy ((xs (reverse chunks)) (off 0))
+                     (if (null? xs)
+                         out
+                         (let* ((k (car xs))
+                                (kn (bytevector-length k)))
+                           (bytevector-copy! out off k 0 kn)
+                           (copy (cdr xs) (+ off kn)))))))
+               (loop (cons c chunks) (+ total (bytevector-length c))))))))
+    (else
+     (let ((p (open-binary-input-file path))
+           (buf (make-bytevector 65536 0)))
+       (let loop ((chunks '()) (total 0))
+         (let ((n (port-read-some-bytevector! buf p 0 65536)))
+           (cond
+             ((eof-object? n)
               (close-input-port p)
-              (let ((out (make-bytevector total 0)))
-                (let copy ((xs (reverse chunks)) (off 0))
-                  (if (null? xs)
-                      out
-                      (let* ((k (car xs))
-                             (kn (bytevector-length k)))
-                        (bytevector-copy! out off k 0 kn)
-                        (copy (cdr xs) (+ off kn)))))))
-            (loop (cons c chunks) (+ total (bytevector-length c))))))))
+              (cond
+                ((= total 0) (make-bytevector 0 0))
+                ((null? (cdr chunks)) (car chunks))
+                (else
+                 (let ((out (make-bytevector total 0)))
+                   (let copy ((xs (reverse chunks)) (off 0))
+                     (if (null? xs)
+                         out
+                         (let* ((k (car xs))
+                                (kn (bytevector-length k)))
+                           (bytevector-copy! out off k 0 kn)
+                           (copy (cdr xs) (+ off kn)))))))))
+             ((eq? n 'would-block) (loop chunks total))
+             ((<= n 0) (loop chunks total))
+             (else
+              (let ((sub (make-bytevector n 0)))
+                (bytevector-copy! sub 0 buf 0 n)
+                (loop (cons sub chunks) (+ total n)))))))))))
 
 (define (%vps-read-text path)
   (utf8->string (%vps-read-bytes path)))
@@ -709,7 +767,11 @@
 
 (define (%vps-file-nonempty? path)
   (and (%vps-is-file? path)
-       (> (bytevector-length (%vps-read-bytes path)) 0)))
+       (guard (ex (else #f))
+         (let* ((p (open-binary-input-file path))
+                (b (read-u8 p)))
+           (close-input-port p)
+           (not (eof-object? b))))))
 
 (define (vps-verify-playground-assets site-root is-default-site?)
   (let* ((assets-dir (%vps-join-path site-root "playground-assets"))
