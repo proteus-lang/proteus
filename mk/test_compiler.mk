@@ -1459,6 +1459,9 @@ test_incremental_library_build: build/proteus-modular build/proteus_stdlib_gc.o 
 test_quality_gates_parallel:
 	@bash tests/compiler/test_quality_gates_parallel.sh
 
+test_rebuild_cascades:
+	@bash tests/compiler/test_rebuild_cascades.sh
+
 test_proteus_build_orchestrator: build/proteus-build tests/compiler/test_proteus_build_orchestrator.scm tests/compiler/test_proteus_build_orchestrator.sh
 	@bash tests/compiler/test_proteus_build_orchestrator.sh
 

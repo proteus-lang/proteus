@@ -1,11 +1,26 @@
 # Proteus Build Targets (compiler, stdlib, binaries)
 
+# Content-preserving atomic file update under build/ (Issue #1430, CWE-377).
+# Preserves destination mtime when generated content is byte-identical so
+# unchanged .sbi / bundle / registry outputs do not cascade downstream rebuilds.
+define UPDATE_FILE_IF_CHANGED
+	@if cmp -s $(1) $(2) 2>/dev/null; then \
+		rm -f $(1); \
+	else \
+		mv -f $(1) $(2); \
+	fi
+endef
 
 compiler: build/compiler.scm
 
-build/stdlib_bundle.scm: $(WASM_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
+build/stdlib_bundle.scm.stamp: $(WASM_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
 	@mkdir -p build
-	$(GEN_STDLIB_BUNDLE_CMD) -o $@ $(WASM_STDLIB_SRCS)
+	$(GEN_STDLIB_BUNDLE_CMD) -o build/stdlib_bundle.scm.tmp $(WASM_STDLIB_SRCS)
+	$(call UPDATE_FILE_IF_CHANGED,build/stdlib_bundle.scm.tmp,build/stdlib_bundle.scm)
+	@touch $@
+
+build/stdlib_bundle.scm: build/stdlib_bundle.scm.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
 
 build/wasm_preview_stdlib_bundle.scm: $(WASM_PREVIEW_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
 	@mkdir -p build
@@ -88,7 +103,7 @@ build/emit_concurrency_asm_input.scm: lib/core/stdlib_macros.scm $(CONCURRENCY_A
 	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
 	@cat $^ >> $@
 
-build/emit_concurrency_asm.s: build/emit_concurrency_asm_input.scm $(COMPILER_DEP)
+build/emit_concurrency_asm.s: build/emit_concurrency_asm_input.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Concurrency Assembly Emitter (build/emit_concurrency_asm) ==="
 	$(call COMPILE_SCM_TO_S,build/emit_concurrency_asm_input.scm,$@)
@@ -295,9 +310,14 @@ test_split_link: build/proteus-fast build/proteus_stdlib.o build/proteus_kernel_
 # Issue #951: The compiler itself is single-threaded (no task spawning / scheduler use),
 # so safepoint injection is disabled for every compiler module (mfence-only polls are pure overhead).
 # Revisit this if the compiler is ever parallelized with synapse tasks.
-build/meta/compiler_env.sbi: src/core/module_header.scm
+build/meta/compiler_env.sbi.stamp: src/core/module_header.scm
 	@mkdir -p build/meta
-	cp $< $@
+	@cp $< build/meta/compiler_env.sbi.tmp
+	$(call UPDATE_FILE_IF_CHANGED,build/meta/compiler_env.sbi.tmp,build/meta/compiler_env.sbi)
+	@touch $@
+
+build/meta/compiler_env.sbi: build/meta/compiler_env.sbi.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
 
 build/compiler_base_core_in.scm: $(COMPILER_BASE_CORE) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -510,7 +530,7 @@ build/embed_c99_grammar_input.scm: scripts/embed_c99_grammar.scm
 	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context))' > $@
 	@cat $< >> $@
 
-build/embed_c99_grammar: build/embed_c99_grammar_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/embed_c99_grammar: build/embed_c99_grammar_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT C99 Grammar Embedder (build/embed_c99_grammar) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -521,14 +541,23 @@ build/embed_c99_grammar: build/embed_c99_grammar_input.scm $(COMPILER_DEP) build
 		echo "ERROR: native compiler binary required for build/embed_c99_grammar" >&2; exit 1; \
 	fi
 
-build/c99_grammar_embedded.scm: $(ROOT_DIR)/src/peg/grammars/c99.peg $(EMBED_C99_GRAMMAR_DEP)
+build/c99_grammar_embedded.scm.stamp: $(ROOT_DIR)/src/peg/grammars/c99.peg $(EMBED_C99_GRAMMAR_DEP)
 	@mkdir -p build
-	$(EMBED_C99_GRAMMAR_CMD) --input $< --output $@
+	$(EMBED_C99_GRAMMAR_CMD) --input $< --output build/c99_grammar_embedded.scm
+	@touch $@
 
-build/meta/c_driver_env.sbi: src/core/module_header.scm src/core/c_driver_module_header.scm | $(LINT_SEXPR_DEP)
+build/c99_grammar_embedded.scm: build/c99_grammar_embedded.scm.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+build/meta/c_driver_env.sbi.stamp: src/core/module_header.scm src/core/c_driver_module_header.scm | $(LINT_SEXPR_DEP)
 	@mkdir -p build/meta
 	@$(LINT_SEXPR_CMD) src/core/module_header.scm src/core/c_driver_module_header.scm
-	cat $^ > $@
+	@cat $^ > build/meta/c_driver_env.sbi.tmp
+	$(call UPDATE_FILE_IF_CHANGED,build/meta/c_driver_env.sbi.tmp,build/meta/c_driver_env.sbi)
+	@touch $@
+
+build/meta/c_driver_env.sbi: build/meta/c_driver_env.sbi.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
 
 build/c99_vm_in.scm: src/vm/lir_interpreter.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -536,7 +565,7 @@ build/c99_vm_in.scm: src/vm/lir_interpreter.scm build/meta/c_driver_env.sbi | $(
 	@echo '(!gc none) (!module-name c99_vm) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/vm/lir_interpreter.scm >> $@
 
-build/c99_vm.s: build/c99_vm_in.scm $(COMPILER_DEP)
+build/c99_vm.s: build/c99_vm_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling C99 Reference LIR VM Module (c99_vm) ==="
 	$(call COMPILE_SCM_TO_S,build/c99_vm_in.scm,$@)
@@ -550,7 +579,7 @@ build/c99_parse_sema_in.scm: $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedde
 	@echo '(!gc none) (!module-name c99_parse_sema) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm >> $@
 
-build/c99_parse_sema.s: build/c99_parse_sema_in.scm $(COMPILER_DEP)
+build/c99_parse_sema.s: build/c99_parse_sema_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling C99 Parse/Sema & Embedded PEG Module (c99_parse_sema) ==="
 	$(call COMPILE_SCM_TO_S,build/c99_parse_sema_in.scm,$@)
@@ -564,7 +593,7 @@ build/c99_lower_in.scm: $(C99_LOWER_SOURCES) build/meta/c_driver_env.sbi | $(LIN
 	@echo '(!gc none) (!module-name c99_lower) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat $(C99_LOWER_SOURCES) >> $@
 
-build/c99_lower.s: build/c99_lower_in.scm $(COMPILER_DEP)
+build/c99_lower.s: build/c99_lower_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling C99 Lowering & Builtins Module (c99_lower) ==="
 	$(call COMPILE_SCM_TO_S,build/c99_lower_in.scm,$@)
@@ -578,7 +607,7 @@ build/c99_driver_in.scm: src/driver/c_driver.scm build/meta/c_driver_env.sbi | $
 	@echo '(!gc none) (!module-name c99_driver) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/driver/c_driver.scm >> $@
 
-build/c99_driver.s: build/c99_driver_in.scm $(COMPILER_DEP)
+build/c99_driver.s: build/c99_driver_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling C99 Driver Module (c99_driver) ==="
 	$(call COMPILE_SCM_TO_S,build/c99_driver_in.scm,$@)
@@ -592,7 +621,7 @@ build/c_driver_entry_in.scm: src/driver/entries/c_driver_entry.scm build/meta/c_
 	@echo '(!gc none) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/driver/entries/c_driver_entry.scm >> $@
 
-build/c_driver_entry.s: build/c_driver_entry_in.scm $(COMPILER_DEP)
+build/c_driver_entry.s: build/c_driver_entry_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling C99 Driver Entrypoint (c_driver_entry) ==="
 	$(call COMPILE_SCM_TO_S,build/c_driver_entry_in.scm,$@)
@@ -629,7 +658,7 @@ build/gc_c99_vm_in.scm: src/vm/lir_interpreter.scm build/meta/c_driver_env.sbi |
 	@echo '(!gc hybrid) (!module-name gc_c99_vm) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/vm/lir_interpreter.scm >> $@
 
-build/gc_c99_vm.s: build/gc_c99_vm_in.scm $(COMPILER_DEP)
+build/gc_c99_vm.s: build/gc_c99_vm_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling GC-Enabled C99 Reference LIR VM Module (gc_c99_vm) ==="
 	$(call COMPILE_SCM_TO_S,build/gc_c99_vm_in.scm,$@)
@@ -643,7 +672,7 @@ build/gc_c99_parse_sema_in.scm: $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embe
 	@echo '(!gc hybrid) (!module-name gc_c99_parse_sema) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm >> $@
 
-build/gc_c99_parse_sema.s: build/gc_c99_parse_sema_in.scm $(COMPILER_DEP)
+build/gc_c99_parse_sema.s: build/gc_c99_parse_sema_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling GC-Enabled C99 Parse/Sema & Embedded PEG Module (gc_c99_parse_sema) ==="
 	$(call COMPILE_SCM_TO_S,build/gc_c99_parse_sema_in.scm,$@)
@@ -657,7 +686,7 @@ build/gc_c99_lower_in.scm: $(C99_LOWER_SOURCES) build/meta/c_driver_env.sbi | $(
 	@echo '(!gc hybrid) (!module-name gc_c99_lower) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat $(C99_LOWER_SOURCES) >> $@
 
-build/gc_c99_lower.s: build/gc_c99_lower_in.scm $(COMPILER_DEP)
+build/gc_c99_lower.s: build/gc_c99_lower_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling GC-Enabled C99 Lowering & Builtins Module (gc_c99_lower) ==="
 	$(call COMPILE_SCM_TO_S,build/gc_c99_lower_in.scm,$@)
@@ -671,7 +700,7 @@ build/gc_c99_driver_in.scm: src/driver/c_driver.scm build/meta/c_driver_env.sbi 
 	@echo '(!gc hybrid) (!module-name gc_c99_driver) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/driver/c_driver.scm >> $@
 
-build/gc_c99_driver.s: build/gc_c99_driver_in.scm $(COMPILER_DEP)
+build/gc_c99_driver.s: build/gc_c99_driver_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling GC-Enabled C99 Driver Module (gc_c99_driver) ==="
 	$(call COMPILE_SCM_TO_S,build/gc_c99_driver_in.scm,$@)
@@ -685,7 +714,7 @@ build/gc_c_driver_entry_in.scm: src/driver/entries/c_driver_entry.scm build/meta
 	@echo '(!gc cc) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
 	@cat src/driver/entries/c_driver_entry.scm >> $@
 
-build/gc_c_driver_entry.s: build/gc_c_driver_entry_in.scm $(COMPILER_DEP)
+build/gc_c_driver_entry.s: build/gc_c_driver_entry_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling GC-Enabled C99 Driver Entrypoint (gc_c_driver_entry) ==="
 	$(call COMPILE_SCM_TO_S,build/gc_c_driver_entry_in.scm,$@)
@@ -728,29 +757,50 @@ PROTEUS_WORKBENCH_STATIC_REG = $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),build/ge
 _UPDATE_EMBED_MODE := $(shell mkdir -p build; cur=$$(cat build/proteus_static_embed.mode 2>/dev/null || true); if [ "$$cur" != "$(PROTEUS_STATIC_EMBED)" ]; then printf '%s' "$(PROTEUS_STATIC_EMBED)" > build/proteus_static_embed.mode; fi)
 _UPDATE_LIB_PROFILE := $(shell mkdir -p build; cur=$$(cat build/proteus_lib_profile.mode 2>/dev/null || true); if [ "$$cur" != "$(PROTEUS_LIB_PROFILE)" ]; then printf '%s' "$(PROTEUS_LIB_PROFILE)" > build/proteus_lib_profile.mode; fi)
 
-build/gen_proteus_large_keep.scm: build/proteus_lib_profile.mode src/driver/proteus_large_keep_template.scm
+build/gen_proteus_large_keep.scm.stamp: build/proteus_lib_profile.mode src/driver/proteus_large_keep_template.scm
 	@mkdir -p build
 	@if [ "$(PROTEUS_LIB_PROFILE)" = "minimal" ]; then \
-		printf '(define *proteus-large-static-embedded* #f)\n(define (proteus-large-static-keep-list) (quote ()))\n' > $@; \
+		printf '(define *proteus-large-static-embedded* #f)\n(define (proteus-large-static-keep-list) (quote ()))\n' > build/gen_proteus_large_keep.scm.tmp; \
 	else \
-		cp src/driver/proteus_large_keep_template.scm $@; \
+		cp src/driver/proteus_large_keep_template.scm build/gen_proteus_large_keep.scm.tmp; \
 	fi
+	$(call UPDATE_FILE_IF_CHANGED,build/gen_proteus_large_keep.scm.tmp,build/gen_proteus_large_keep.scm)
+	@touch $@
 
-build/gen_proteus_net_registry.scm: $(PROTEUS_NET_SLDS) $(PROTEUS_NET_LIBS) $(GEN_LIB_REGISTRY_DEP)
-	@mkdir -p build
-	$(GEN_LIB_REGISTRY_CMD) --mode=registry --output $@ $(PROTEUS_NET_SLDS)
+build/gen_proteus_large_keep.scm: build/gen_proteus_large_keep.scm.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
 
-build/gen_proteus_net_keep.scm: $(PROTEUS_NET_SLDS) $(PROTEUS_NET_LIBS) $(GEN_LIB_REGISTRY_DEP) build/proteus_static_embed.mode
+build/gen_proteus_net_registry.scm.stamp: $(PROTEUS_NET_SLDS) $(GEN_LIB_REGISTRY_DEP)
 	@mkdir -p build
-	$(GEN_LIB_REGISTRY_CMD) --mode=keep-fn --fn-name proteus-net-static-keep-list --flag-name '*proteus-net-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output $@ $(PROTEUS_NET_SLDS)
+	$(GEN_LIB_REGISTRY_CMD) --mode=registry --output build/gen_proteus_net_registry.scm $(PROTEUS_NET_SLDS)
+	@touch $@
 
-build/gen_proteus_workbench_registry.scm: $(PROTEUS_WORKBENCH_SLDS) $(PROTEUS_WORKBENCH_LIBS) $(GEN_LIB_REGISTRY_DEP)
-	@mkdir -p build
-	$(GEN_LIB_REGISTRY_CMD) --mode=registry --output $@ $(PROTEUS_WORKBENCH_SLDS)
+build/gen_proteus_net_registry.scm: build/gen_proteus_net_registry.scm.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
 
-build/gen_proteus_workbench_keep.scm: $(PROTEUS_WORKBENCH_SLDS) $(PROTEUS_WORKBENCH_LIBS) $(GEN_LIB_REGISTRY_DEP) build/proteus_static_embed.mode
+build/gen_proteus_net_keep.scm.stamp: $(PROTEUS_NET_SLDS) $(GEN_LIB_REGISTRY_DEP) build/proteus_static_embed.mode
 	@mkdir -p build
-	$(GEN_LIB_REGISTRY_CMD) --mode=keep-fn --fn-name proteus-workbench-static-keep-list --flag-name '*proteus-workbench-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output $@ $(PROTEUS_WORKBENCH_SLDS)
+	$(GEN_LIB_REGISTRY_CMD) --mode=keep-fn --fn-name proteus-net-static-keep-list --flag-name '*proteus-net-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output build/gen_proteus_net_keep.scm $(PROTEUS_NET_SLDS)
+	@touch $@
+
+build/gen_proteus_net_keep.scm: build/gen_proteus_net_keep.scm.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+build/gen_proteus_workbench_registry.scm.stamp: $(PROTEUS_WORKBENCH_SLDS) $(GEN_LIB_REGISTRY_DEP)
+	@mkdir -p build
+	$(GEN_LIB_REGISTRY_CMD) --mode=registry --output build/gen_proteus_workbench_registry.scm $(PROTEUS_WORKBENCH_SLDS)
+	@touch $@
+
+build/gen_proteus_workbench_registry.scm: build/gen_proteus_workbench_registry.scm.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+build/gen_proteus_workbench_keep.scm.stamp: $(PROTEUS_WORKBENCH_SLDS) $(GEN_LIB_REGISTRY_DEP) build/proteus_static_embed.mode
+	@mkdir -p build
+	$(GEN_LIB_REGISTRY_CMD) --mode=keep-fn --fn-name proteus-workbench-static-keep-list --flag-name '*proteus-workbench-static-embedded*' $(if $(filter 1,$(PROTEUS_STATIC_EMBED)),,--empty) --output build/gen_proteus_workbench_keep.scm $(PROTEUS_WORKBENCH_SLDS)
+	@touch $@
+
+build/gen_proteus_workbench_keep.scm: build/gen_proteus_workbench_keep.scm.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
 
 # --- Modular GC-Enabled Interpreter Build & Library Profiles (Issue #1184) ---
 #   PROTEUS_LIB_PROFILE = minimal  : R7RS-small core + eval/gc/kernel_abi only
@@ -767,32 +817,65 @@ INTERP_JIT_DRIVER_SRCS = src/vm/lir_interpreter.scm src/driver/cng_aot_stubs.scm
                          src/driver/compile_and_go.scm src/driver/ucng_cache.scm \
                          src/driver/guide.scm src/driver/jit.scm
 
-build/meta/interp_stdlib_env.sbi: $(INTERP_STD_CORE_LIBS) $(GEN_INTERP_SBI_DEP)
+build/meta/interp_stdlib_env.sbi.stamp: $(INTERP_STD_CORE_LIBS) $(GEN_INTERP_SBI_DEP)
 	@mkdir -p build/meta
-	$(GEN_INTERP_SBI_CMD) --output $@ $(INTERP_STD_CORE_LIBS)
+	$(GEN_INTERP_SBI_CMD) --output build/meta/interp_stdlib_env.sbi.tmp $(INTERP_STD_CORE_LIBS)
+	$(call UPDATE_FILE_IF_CHANGED,build/meta/interp_stdlib_env.sbi.tmp,build/meta/interp_stdlib_env.sbi)
+	@touch $@
 
-build/meta/interp_large_env.sbi: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm $(GEN_INTERP_SBI_DEP)
+build/meta/interp_stdlib_env.sbi: build/meta/interp_stdlib_env.sbi.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+build/meta/interp_large_env.sbi.stamp: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm $(GEN_INTERP_SBI_DEP)
 	@mkdir -p build/meta
-	$(GEN_INTERP_SBI_CMD) --output $@ $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm
+	$(GEN_INTERP_SBI_CMD) --output build/meta/interp_large_env.sbi.tmp $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm
+	$(call UPDATE_FILE_IF_CHANGED,build/meta/interp_large_env.sbi.tmp,build/meta/interp_large_env.sbi)
+	@touch $@
 
-build/meta/interp_net_wb_env.sbi: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm $(GEN_INTERP_SBI_DEP)
+build/meta/interp_large_env.sbi: build/meta/interp_large_env.sbi.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+build/meta/interp_net_wb_env.sbi.stamp: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm $(GEN_INTERP_SBI_DEP)
 	@mkdir -p build/meta
-	$(GEN_INTERP_SBI_CMD) --output $@ $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm
+	$(GEN_INTERP_SBI_CMD) --output build/meta/interp_net_wb_env.sbi.tmp $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm
+	$(call UPDATE_FILE_IF_CHANGED,build/meta/interp_net_wb_env.sbi.tmp,build/meta/interp_net_wb_env.sbi)
+	@touch $@
 
-build/meta/interp_vm_env.sbi: $(INTERP_VM_BASE_SRCS) $(GEN_INTERP_SBI_DEP)
+build/meta/interp_net_wb_env.sbi: build/meta/interp_net_wb_env.sbi.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+build/meta/interp_vm_env.sbi.stamp: $(INTERP_VM_BASE_SRCS) $(GEN_INTERP_SBI_DEP)
 	@mkdir -p build/meta
-	$(GEN_INTERP_SBI_CMD) --output $@ $(INTERP_VM_BASE_SRCS)
+	$(GEN_INTERP_SBI_CMD) --output build/meta/interp_vm_env.sbi.tmp $(INTERP_VM_BASE_SRCS)
+	$(call UPDATE_FILE_IF_CHANGED,build/meta/interp_vm_env.sbi.tmp,build/meta/interp_vm_env.sbi)
+	@touch $@
 
-build/meta/interp_jit_env.sbi: build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
+build/meta/interp_vm_env.sbi: build/meta/interp_vm_env.sbi.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+build/meta/interp_jit_env.sbi.stamp: build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
 	@mkdir -p build/meta
-	@cat build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) > $@
+	@cat build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) > build/meta/interp_jit_env.sbi.tmp
+	$(call UPDATE_FILE_IF_CHANGED,build/meta/interp_jit_env.sbi.tmp,build/meta/interp_jit_env.sbi)
+	@touch $@
 
-build/meta/interp_vm_main_env.sbi: build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
+build/meta/interp_jit_env.sbi: build/meta/interp_jit_env.sbi.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+build/meta/interp_vm_main_env.sbi.stamp: build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
 	@mkdir -p build/meta
-	@cat build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) > $@
+	@cat build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_vm_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) > build/meta/interp_vm_main_env.sbi.tmp
+	$(call UPDATE_FILE_IF_CHANGED,build/meta/interp_vm_main_env.sbi.tmp,build/meta/interp_vm_main_env.sbi)
+	@touch $@
 
-# Shared macro: compile GC-enabled interpreter module with build/proteus-modular
-INTERP_COMPILER_DEP := $(if $(wildcard build/proteus-modular),build/proteus-modular,$(COMPILER_DEP))
+build/meta/interp_vm_main_env.sbi: build/meta/interp_vm_main_env.sbi.stamp
+	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
+
+# Shared macro: compile GC-enabled interpreter module with build/proteus-modular.
+# When STRICT_COMPILER_DEP=0 and build/proteus-modular already exists, omit it from
+# prerequisites so GNU Make does not rebuild build/proteus-modular as a side effect
+# of order-only checking during make jit / vm / proteus-cc (Issue #1430).
+INTERP_COMPILER_DEP := $(if $(filter 1,$(STRICT_COMPILER_DEP)),$(if $(wildcard build/proteus-modular),build/proteus-modular,$(if $(COMPILER_DEP),$(COMPILER_DEP),build/compiler.scm)),$(if $(wildcard build/proteus-modular),,$(if $(COMPILER_DEP),$(COMPILER_DEP),build/compiler.scm)))
 define COMPILE_INTERP_GC_S
 	@if [ -x build/proteus-modular ]; then \
 		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular $(3) < $(1) > $(2); \
@@ -810,7 +893,7 @@ build/interp_stdlib_gc_in.scm: $(INTERP_STD_CORE_LIBS)
 	@echo '(!gc hybrid) (!module-name interp_stdlib) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints)' > $@
 	@cat $(INTERP_STD_CORE_LIBS) >> $@
 
-build/interp_stdlib_gc.s: build/interp_stdlib_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
+build/interp_stdlib_gc.s: build/interp_stdlib_gc_in.scm $(COMPILER_DEP_PIPE) $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_stdlib_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
@@ -822,7 +905,7 @@ build/interp_large_gc_in.scm: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_l
 	@echo '(!gc hybrid) (!module-name interp_large) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi")' > $@
 	@cat lib/core/stdlib_macros.scm $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm >> $@
 
-build/interp_large_gc.s: build/interp_large_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
+build/interp_large_gc.s: build/interp_large_gc_in.scm $(COMPILER_DEP_PIPE) $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_large_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
@@ -834,7 +917,7 @@ build/interp_net_wb_gc_in.scm: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) bui
 	@echo '(!gc hybrid) (!module-name interp_net_wb) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi") (!import-sbi "build/meta/interp_large_env.sbi")' > $@
 	@cat $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm >> $@
 
-build/interp_net_wb_gc.s: build/interp_net_wb_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
+build/interp_net_wb_gc.s: build/interp_net_wb_gc_in.scm $(COMPILER_DEP_PIPE) $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_net_wb_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
@@ -848,7 +931,7 @@ build/interp_vm_gc_in.scm: $(INTERP_VM_BASE_SRCS) build/meta/compiler_env.sbi bu
 	@if [ -n "$(INTERP_NET_WB_SBI_DEP)" ]; then echo '(!import-sbi "build/meta/interp_net_wb_env.sbi")' >> $@; fi
 	@cat $(INTERP_VM_BASE_SRCS) >> $@
 
-build/interp_vm_gc.s: build/interp_vm_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
+build/interp_vm_gc.s: build/interp_vm_gc_in.scm $(COMPILER_DEP_PIPE) $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_vm_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
@@ -860,7 +943,7 @@ build/interp_vm_main_gc_in.scm: src/driver/vm_main.scm build/meta/interp_vm_main
 	@echo '(!gc hybrid) (!allow-extern #t) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/interp_vm_main_env.sbi")' > $@
 	@cat src/driver/vm_main.scm >> $@
 
-build/interp_vm_main_gc.s: build/interp_vm_main_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
+build/interp_vm_main_gc.s: build/interp_vm_main_gc_in.scm $(COMPILER_DEP_PIPE) $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_vm_main_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@,--allow-extern)
 
@@ -875,7 +958,7 @@ build/gc_$(1)_in.scm: $$($(2)) build/meta/compiler_env.sbi build/meta/interp_std
 	@echo '(!gc hybrid) (!module-name gc_$(1)) $(3) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/meta/interp_stdlib_env.sbi")' > $$@
 	@cat $$($(2)) >> $$@
 
-build/gc_$(1).s: build/gc_$(1)_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
+build/gc_$(1).s: build/gc_$(1)_in.scm $(COMPILER_DEP_PIPE) $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling gc_$(1) ==="
 	$$(call COMPILE_INTERP_GC_S,$$<,$$@)
 
@@ -902,7 +985,7 @@ build/interp_jit_driver_gc_in.scm: $(INTERP_JIT_DRIVER_SRCS) build/meta/interp_j
 	@echo '(!gc hybrid) (!allow-extern #t) (!emit-host-exports #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/interp_jit_env.sbi")' > $@
 	@cat $(INTERP_JIT_DRIVER_SRCS) >> $@
 
-build/interp_jit_driver_gc.s: build/interp_jit_driver_gc_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
+build/interp_jit_driver_gc.s: build/interp_jit_driver_gc_in.scm $(COMPILER_DEP_PIPE) $(INTERP_COMPILER_DEP)
 	@echo "=== [Interp GC] Compiling interp_jit_driver_gc ==="
 	$(call COMPILE_INTERP_GC_S,$<,$@,--allow-extern)
 
@@ -1029,7 +1112,7 @@ build/lint_sexpr_input.scm: lib/core/stdlib_macros.scm scripts/lint_sexpr_core.s
 	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
 	@cat $^ >> $@
 
-build/lint_sexpr.s: build/lint_sexpr_input.scm $(COMPILER_DEP)
+build/lint_sexpr.s: build/lint_sexpr_input.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT S-Expression Linter (build/lint_sexpr) ==="
 	$(call COMPILE_SCM_TO_S,build/lint_sexpr_input.scm,$@)
@@ -1046,7 +1129,7 @@ build/gen_lib_registry_input.scm: lib/core/stdlib_macros.scm scripts/gen_lib_reg
 	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
 	@cat $^ >> $@
 
-build/gen_lib_registry.s: build/gen_lib_registry_input.scm $(COMPILER_DEP)
+build/gen_lib_registry.s: build/gen_lib_registry_input.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Library Registry Generator (build/gen_lib_registry) ==="
 	$(call COMPILE_SCM_TO_S,build/gen_lib_registry_input.scm,$@)
@@ -1063,7 +1146,7 @@ build/gen_stdlib_bundle_input.scm: lib/core/stdlib_macros.scm scripts/gen_stdlib
 	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
 	@cat $^ >> $@
 
-build/gen_stdlib_bundle.s: build/gen_stdlib_bundle_input.scm $(COMPILER_DEP)
+build/gen_stdlib_bundle.s: build/gen_stdlib_bundle_input.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Stdlib Bundle Generator (build/gen_stdlib_bundle) ==="
 	$(call COMPILE_SCM_TO_S,build/gen_stdlib_bundle_input.scm,$@)
@@ -1079,7 +1162,7 @@ build/gen_interp_sbi_input.scm: lib/core/stdlib_macros.scm scripts/gen_interp_sb
 	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
 	@cat $^ >> $@
 
-build/gen_interp_sbi.s: build/gen_interp_sbi_input.scm $(COMPILER_DEP)
+build/gen_interp_sbi.s: build/gen_interp_sbi_input.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Interpreter SBI Generator (build/gen_interp_sbi) ==="
 	$(call COMPILE_SCM_TO_S,build/gen_interp_sbi_input.scm,$@)
@@ -1096,7 +1179,7 @@ build/verify_module_headers_input.scm: lib/core/stdlib_macros.scm scripts/verify
 	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
 	@cat $^ >> $@
 
-build/verify_module_headers.s: build/verify_module_headers_input.scm $(COMPILER_DEP)
+build/verify_module_headers.s: build/verify_module_headers_input.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Static Module Header Export Checker (build/verify_module_headers) ==="
 	$(call COMPILE_SCM_TO_S,build/verify_module_headers_input.scm,$@)
@@ -1147,7 +1230,7 @@ build/verify_r7rs_traceability_input.scm: scripts/verify_r7rs_traceability_core.
 	@mkdir -p build
 	@cat $^ > $@
 
-build/verify_r7rs_traceability: build/verify_r7rs_traceability_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/verify_r7rs_traceability: build/verify_r7rs_traceability_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT R7RS Traceability Verifier (build/verify_r7rs_traceability) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -1163,7 +1246,7 @@ build/verify_markdown_links_input.scm: scripts/verify_markdown_links_core.scm sc
 	@mkdir -p build
 	@cat $^ > $@
 
-build/verify_markdown_links: build/verify_markdown_links_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/verify_markdown_links: build/verify_markdown_links_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Markdown Link Auditor (build/verify_markdown_links) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -1180,7 +1263,7 @@ build/gen_playground_r7rs_samples_input.scm: scripts/verify_sha256_core.scm scri
 	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context))' > $@
 	@cat $^ >> $@
 
-build/gen_playground_r7rs_samples: build/gen_playground_r7rs_samples_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/gen_playground_r7rs_samples: build/gen_playground_r7rs_samples_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Playground R7RS Sample Generator (build/gen_playground_r7rs_samples) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -1197,7 +1280,7 @@ build/verify_public_claims_input.scm: lib/core/json.scm scripts/verify_sha256_co
 	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context) (proteus process))' > $@
 	@cat $^ >> $@
 
-build/verify_public_claims: build/verify_public_claims_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/verify_public_claims: build/verify_public_claims_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Public Claims Verifier (build/verify_public_claims) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -1214,7 +1297,7 @@ build/verify_pages_site_input.scm: lib/core/json.scm scripts/verify_sha256_core.
 	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context) (srfi 170) (proteus process))' > $@
 	@cat $^ >> $@
 
-build/verify_pages_site: build/verify_pages_site_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/verify_pages_site: build/verify_pages_site_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Pages Static Security Verifier (build/verify_pages_site) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -1230,7 +1313,7 @@ build/verify_wasm_stubs_parity_input.scm: scripts/verify_wasm_stubs_parity_core.
 	@mkdir -p build
 	@cat $^ > $@
 
-build/verify_wasm_stubs_parity: build/verify_wasm_stubs_parity_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/verify_wasm_stubs_parity: build/verify_wasm_stubs_parity_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Wasm Stubs Parity Verifier (build/verify_wasm_stubs_parity) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -1246,7 +1329,7 @@ build/verify_backend_opcode_conformance_input.scm: scripts/verify_backend_opcode
 	@mkdir -p build
 	@cat $^ > $@
 
-build/verify_backend_opcode_conformance: build/verify_backend_opcode_conformance_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/verify_backend_opcode_conformance: build/verify_backend_opcode_conformance_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Backend Opcode Conformance Verifier (build/verify_backend_opcode_conformance) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -1262,7 +1345,7 @@ build/verify_symtab_collisions_input.scm: scripts/verify_symtab_collisions_core.
 	@mkdir -p build
 	@cat $^ > $@
 
-build/verify_symtab_collisions: build/verify_symtab_collisions_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/verify_symtab_collisions: build/verify_symtab_collisions_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Symbol Hash Collision Auditor (build/verify_symtab_collisions) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
@@ -1279,7 +1362,7 @@ build/proteus-build_input.scm: scripts/verify_sha256_core.scm scripts/proteus_bu
 	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme read) (scheme char) (scheme process-context) (srfi 170) (proteus process))' > $@
 	@cat $^ >> $@
 
-build/proteus-build: build/proteus-build_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+build/proteus-build: build/proteus-build_input.scm build/proteus_stdlib_gc.o $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
 	@echo "=== Compiling AOT Pure-Scheme Build Orchestrator (build/proteus-build) ==="
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \

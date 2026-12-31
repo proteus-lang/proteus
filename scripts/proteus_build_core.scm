@@ -1157,8 +1157,10 @@
   (let ((tool (%pb-tool-find manifest tool-sym)))
     (if (not tool)
         #f
-        (let ((out-path (caddr tool)))
-          (if (file-regular? out-path)
+        (let ((out-path (caddr tool))
+              (srcs (car (cddddr tool))))
+          (if (and (file-regular? out-path)
+                   (not (%pb-any-newer? srcs out-path)))
               #t
               (%pb-build-aot-tool! manifest tool-sym host-tools?))))))
 
@@ -1966,7 +1968,12 @@
                        (list 'stdlib_bundle '())
                        (list 'proteus_kernel_stdlib '()))
                  (append
-                  (map (lambda (m) (list (car m) (list 'compiler_env 'stdlib_bundle))) mods)
+                  (map (lambda (m)
+                         (list (car m)
+                               (if (eq? (car m) 'compiler_base_runtime)
+                                   (list 'compiler_env 'stdlib_bundle)
+                                   (list 'compiler_env))))
+                       mods)
                   (append
                    (list (list 'proteus_modular (cons 'proteus_kernel_stdlib (map (lambda (m) (car m)) mods))))
                    (map (lambda (t) (list (car t) (list 'proteus_modular))) tools)))))
