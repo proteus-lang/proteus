@@ -2021,7 +2021,7 @@
                                (st-shndx (elf64-get-u16-le symtab-bv (+ sym-off 6)))
                                (st-value (elf64-get-u64-le symtab-bv (+ sym-off 8)))
                                (st-size (elf64-get-u64-le symtab-bv (+ sym-off 16))))
-                          (vector-set! sym-vec k (vector k sym-name st-bind st-type st-shndx st-value st-size))
+                          (vector-set! sym-vec k (vector k sym-name st-bind st-type st-shndx st-value st-size st-other))
                           (loop-sym (+ k 1)))))
                   (let loop-rela ((s-idx 0) (all-relocs '()))
                     (if (< s-idx (vector-length sec-vec))

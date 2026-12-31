@@ -272,6 +272,7 @@ BACKEND_X86_PEEPHOLE_PASSES = src/backends/x86_64/143d_x86_cfg_liveness.scm \
 BACKEND_X86_ELF_PASSES = src/backends/common/elf64_builder.scm \
                          src/backends/common/elf64_strip.scm \
                          src/backends/common/ar_archive.scm \
+                         src/backends/common/elf64_shared_linker.scm \
                          src/backends/common/dwarf4_builder.scm \
                          src/backends/common/native_obj_export.scm \
                          src/backends/x86_64/144a_x86_assembler.scm \
@@ -323,6 +324,8 @@ BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_AARCH64_PASSES) \
                              $(BACKEND_RUST_PASSES) \
                              src/backends/common/export_bindings.scm \
                              src/backends/common/export_attestation.scm \
+                             src/backends/common/macho64_dylib_builder.scm \
+                             src/backends/common/pe64_dll_builder.scm \
                              src/core/verify/verify_text.scm \
                              src/core/verify/analyze_diff.scm \
                              src/core/verify/peephole_exhaustive_verifier.scm

@@ -879,6 +879,8 @@
 (define *cli-analyze-diff-args* (cons #f '()))
 (define *cli-strip-args* (cons #f '()))
 (define *cli-ar-args* (cons #f '()))
+(define *cli-build-dylib-args* (cons #f '()))
+(define *cli-build-dll-args* (cons #f '()))
 (define *cli-export-lean4-file* (cons #f '()))
 (define *cli-audit-axioms* (cons #f '()))
 (define *cli-proof-fresh* (cons #f '()))
@@ -1361,6 +1363,12 @@
             ((string=? arg "--ar")
              (set-car! *cli-ar-args* (cdr rest))
              (loop '() in-file in-files out-file inline-expr 'ar-mode entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--build-dylib")
+             (set-car! *cli-build-dylib-args* (cdr rest))
+             (loop '() in-file in-files out-file inline-expr 'build-dylib-mode entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--build-dll")
+             (set-car! *cli-build-dll-args* (cdr rest))
+             (loop '() in-file in-files out-file inline-expr 'build-dll-mode entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--wasm-ld")
              (loop (cdr rest) in-file in-files out-file inline-expr 'wasm-ld-mode entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--module-mode")
@@ -2330,6 +2338,97 @@
       ((file-readable? "/usr/bin/clang") "/usr/bin/clang")
       (else "cc"))))
 
+(define (%driver-find-sibling-cc)
+  (let ((env-cc (sys-getenv "PROTEUS_CC_BIN")))
+    (cond
+      ((and (string? env-cc) (> (string-length env-cc) 0)
+            (batch-safe-path? env-cc) (file-exists? env-cc))
+       env-cc)
+      (else
+       (let* ((argv0 (let ((cl (command-line))) (if (pair? cl) (car cl) "")))
+              (dir (extract-dir-path argv0))
+              (cand (if (and (string? dir) (> (string-length dir) 0))
+                        (string-append dir "/proteus-cc")
+                        "bin/proteus-cc")))
+         (cond
+           ((and (batch-safe-path? cand) (file-exists? cand)) cand)
+           ((file-exists? "bin/proteus-cc") "bin/proteus-cc")
+           (else #f)))))))
+
+(define (%driver-run-build-dylib-cli! args)
+  (let loop ((xs args) (out-file #f) (arch 'x86_64) (iname #f) (objs '()))
+    (cond
+      ((null? xs)
+       (if (or (not out-file) (null? objs))
+           (begin (display-stderr "proteus: error: --build-dylib requires -o <out.dylib> and at least one .o input\n") (exit 1)))
+       (if (not (%driver-safe-export-path? out-file))
+           (begin (display-stderr (string-append "proteus: error: unsafe output path (CWE-22/CWE-78): " out-file "\n")) (exit 1)))
+       (for-each (lambda (p)
+                   (if (not (%driver-safe-export-path? p))
+                       (begin (display-stderr (string-append "proteus: error: unsafe input path (CWE-22/CWE-78): " p "\n")) (exit 1))))
+                 objs)
+       (let* ((base (%driver-basename out-file))
+              (eff-iname (if iname iname (string-append "@rpath/" base)))
+              (bv (with-elf64-linker-error-handler
+                   (lambda (code msg detail)
+                     (display-stderr (string-append "proteus: error [" code "]: " msg "\n"))
+                     (exit 1))
+                   (lambda ()
+                     (link-elf64-objects-to-macho64-dylib
+                      (reverse objs)
+                      (list (cons 'arch arch) (cons 'install-name eff-iname)))))))
+         (elf64-write-binary-file! out-file bv)
+         (sys-chmod out-file 493)))
+      ((string=? (car xs) "-o")
+       (if (null? (cdr xs)) (begin (display-stderr "proteus: error: -o requires path\n") (exit 1)))
+       (loop (cddr xs) (cadr xs) arch iname objs))
+      ((string-starts-with? (car xs) "--arch=")
+       (let ((av (substring (car xs) 7 (string-length (car xs)))))
+         (cond
+           ((or (string=? av "x86_64") (string=? av "x86-64")) (loop (cdr xs) out-file 'x86_64 iname objs))
+           ((or (string=? av "arm64") (string=? av "aarch64")) (loop (cdr xs) out-file 'arm64 iname objs))
+           (else (display-stderr (string-append "proteus: error: invalid --arch (CWE-20): " av "\n")) (exit 1)))))
+      ((string-starts-with? (car xs) "--install-name=")
+       (loop (cdr xs) out-file arch (substring (car xs) 15 (string-length (car xs))) objs))
+      (else
+       (loop (cdr xs) out-file arch iname (cons (car xs) objs))))))
+
+(define (%driver-run-build-dll-cli! args)
+  (let loop ((xs args) (out-file #f) (dname #f) (objs '()))
+    (cond
+      ((null? xs)
+       (if (or (not out-file) (null? objs))
+           (begin (display-stderr "proteus: error: --build-dll requires -o <out.dll> and at least one .o input\n") (exit 1)))
+       (let* ((stem (%driver-export-stem out-file))
+              (def-path (string-append stem ".def"))
+              (implib-path (string-append stem ".dll.a"))
+              (base (%driver-basename out-file))
+              (eff-dname (if dname dname base)))
+         (if (or (not (%driver-safe-export-path? out-file))
+                 (not (%driver-safe-export-path? def-path))
+                 (not (%driver-safe-export-path? implib-path)))
+             (begin (display-stderr (string-append "proteus: error: unsafe output path (CWE-22/CWE-78): " out-file "\n")) (exit 1)))
+         (for-each (lambda (p)
+                     (if (not (%driver-safe-export-path? p))
+                         (begin (display-stderr (string-append "proteus: error: unsafe input path (CWE-22/CWE-78): " p "\n")) (exit 1))))
+                   objs)
+         (let ((res (with-elf64-linker-error-handler
+                     (lambda (code msg detail)
+                       (display-stderr (string-append "proteus: error [" code "]: " msg "\n"))
+                       (exit 1))
+                     (lambda ()
+                       (link-elf64-objects-to-pe64-dll (reverse objs) (list (cons 'dll-name eff-dname)))))))
+           (elf64-write-binary-file! out-file (vector-ref res 0))
+           (%driver-write-text-file def-path (vector-ref res 1))
+           (elf64-write-binary-file! implib-path (vector-ref res 2)))))
+      ((string=? (car xs) "-o")
+       (if (null? (cdr xs)) (begin (display-stderr "proteus: error: -o requires path\n") (exit 1)))
+       (loop (cddr xs) (cadr xs) dname objs))
+      ((string-starts-with? (car xs) "--dll-name=")
+       (loop (cdr xs) out-file (substring (car xs) 11 (string-length (car xs))) objs))
+      (else
+       (loop (cdr xs) out-file dname (cons (car xs) objs))))))
+
 (define (%driver-find-wasm-clang)
   (let ((env-cc (sys-getenv "PROTEUS_WASM_CC")))
     (cond
@@ -3083,6 +3182,16 @@
         (ar-cli-run! (car *cli-ar-args*))
         (exit 0)))
 
+  ;; 1d. Builtin Self-Hosted Mach-O .dylib / PE32+ .dll Builders (Issue #1417)
+  (if (eq? cli-target 'build-dylib-mode)
+      (begin
+        (%driver-run-build-dylib-cli! (car *cli-build-dylib-args*))
+        (exit 0)))
+  (if (eq? cli-target 'build-dll-mode)
+      (begin
+        (%driver-run-build-dll-cli! (car *cli-build-dll-args*))
+        (exit 0)))
+
   ;; 2. Lazy Output Redirection & Precompiled SBI Input Check
   (let ((cli-in-binary-sbi?
           (and cli-in-file
@@ -3778,17 +3887,66 @@
                        (if (eq? target-os 'linux)
                            (%driver-write-text-file map-path
                                                     (%driver-emit-linux-version-script-string mod-san (c-export-specs))))
-                       (let* ((cc-bin (%driver-find-host-cc))
-                              (argv (%driver-build-shared-cc-argv
-                                     target-os cc-bin cli-out-file c-path
-                                     mod-san base soname map-path implib-path def-path))
-                              (rc (process-exec argv)))
-                         (guard (e (else #f)) (delete-file c-path))
-                         (if (not (= rc 0))
-                             (begin
-                               (display-stderr (string-append "proteus: error: shared library build failed (cc rc="
-                                                              (number->string rc) ")\n"))
-                               (compiler-abort-and-cleanup! 1)))
+                       (let* ((sl-env (sys-getenv "PROTEUS_SHARED_LINKER"))
+                              (cc-override (sys-getenv "PROTEUS_CC_HOST"))
+                              (no-override? (or (not (string? cc-override)) (= (string-length cc-override) 0)))
+                              (sibling-cc (if no-override? (%driver-find-sibling-cc) #f))
+                              (use-self-linux? (and (eq? target-os 'linux)
+                                                    no-override?
+                                                    (not (and (string? sl-env) (string=? sl-env "host")))
+                                                    sibling-cc))
+                              (use-self-cross? (and (or (eq? target-os 'macos) (eq? target-os 'windows))
+                                                    no-override?
+                                                    (and (string? sl-env) (string=? sl-env "self"))
+                                                    sibling-cc)))
+                         (cond
+                           (use-self-cross?
+                            (let ((rc (process-exec
+                                       (list sibling-cc "-O2" "-fPIC" "-c"
+                                             "-isystem" "/usr/include/x86_64-linux-gnu"
+                                             "-isystem" "/usr/include"
+                                             "-o" obj-path c-path))))
+                              (guard (e (else #f)) (delete-file c-path))
+                              (if (not (= rc 0))
+                                  (begin
+                                    (display-stderr (string-append "proteus: error: self-hosted cross shared compile failed (rc="
+                                                                   (number->string rc) ")\n"))
+                                    (compiler-abort-and-cleanup! 1)))
+                              (if (eq? target-os 'macos)
+                                  (let ((bv (link-elf64-objects-to-macho64-dylib
+                                             (list obj-path)
+                                             (list (cons 'arch 'x86_64)
+                                                   (cons 'install-name (string-append "@rpath/"
+                                                                                      (if (string-ends-with? base ".dylib")
+                                                                                          base
+                                                                                          (string-append "lib" mod-san ".dylib"))))))))
+                                    (elf64-write-binary-file! cli-out-file bv))
+                                  (let ((res (link-elf64-objects-to-pe64-dll
+                                              (list obj-path)
+                                              (list (cons 'dll-name base)))))
+                                    (elf64-write-binary-file! cli-out-file (vector-ref res 0))
+                                    (%driver-write-text-file def-path (vector-ref res 1))
+                                    (elf64-write-binary-file! implib-path (vector-ref res 2))))
+                              (guard (e (else #f)) (delete-file obj-path))))
+                           (else
+                            (let* ((argv (if use-self-linux?
+                                             (list sibling-cc "-O2" "-fPIC" "-ftls-model=global-dynamic"
+                                                   "-shared" "-fvisibility=hidden"
+                                                   "-isystem" "/usr/include/x86_64-linux-gnu"
+                                                   "-isystem" "/usr/include"
+                                                   (string-append "-Wl,-soname," soname)
+                                                   (string-append "-Wl,--version-script=" map-path)
+                                                   "-o" cli-out-file c-path "-lm")
+                                             (%driver-build-shared-cc-argv
+                                              target-os (%driver-find-host-cc) cli-out-file c-path
+                                              mod-san base soname map-path implib-path def-path)))
+                                   (rc (process-exec argv)))
+                              (guard (e (else #f)) (delete-file c-path))
+                              (if (not (= rc 0))
+                                  (begin
+                                    (display-stderr (string-append "proteus: error: shared library build failed (cc rc="
+                                                                   (number->string rc) ")\n"))
+                                    (compiler-abort-and-cleanup! 1))))))
                          (if (and (eq? target-os 'linux)
                                   (not (string=? base soname)))
                              (let ((ln-rc (process-exec (list (%driver-find-ln-bin) "-sf" base soname-path))))

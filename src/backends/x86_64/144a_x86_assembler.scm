@@ -1083,6 +1083,9 @@
 (define (asm-strip-gottpoff-suffix s)
   (asm-strip-suffix-ci s "@gottpoff"))
 
+(define (asm-strip-tlsgd-suffix s)
+  (asm-strip-suffix-ci s "@tlsgd"))
+
 (define (asm-strip-tpoff-suffix s)
   (asm-strip-suffix-ci s "@tpoff"))
 
@@ -4846,11 +4849,14 @@
                           (let* ((raw-sym (cadddr rel))
                                  (got-sfx (if (eq? type 'rip_disp32) (asm-strip-gotpcrel-suffix raw-sym) #f))
                                  (gottpoff-sfx (if (and (not got-sfx) (eq? type 'rip_disp32)) (asm-strip-gottpoff-suffix raw-sym) #f))
+                                 (tlsgd-sfx (if (and (not got-sfx) (not gottpoff-sfx) (eq? type 'rip_disp32)) (asm-strip-tlsgd-suffix raw-sym) #f))
                                  (eff-type (cond (got-sfx 'gotpcrel)
                                                  (gottpoff-sfx 'gottpoff)
+                                                 (tlsgd-sfx 'tlsgd)
                                                  (else type)))
                                  (sym (cond (got-sfx got-sfx)
                                             (gottpoff-sfx gottpoff-sfx)
+                                            (tlsgd-sfx tlsgd-sfx)
                                             (else raw-sym)))
                                  (addend (car (cddddr rel)))
                                  (adj (if (pair? (cdr (cddddr rel))) (cadr (cddddr rel)) 0))
@@ -4880,6 +4886,7 @@
                                                 ((gotpcrel) 9)    ;; R_X86_64_GOTPCREL (9)
                                                 ((rex_gotpcrelx) 42) ;; R_X86_64_REX_GOTPCRELX (42)
                                                 ((gottpoff) 22)   ;; R_X86_64_GOTTPOFF (22)
+                                                ((tlsgd) 19)      ;; R_X86_64_TLSGD (19)
                                                 ((tpoff32) 23)    ;; R_X86_64_TPOFF32 (23)
                                                 ((abs64) 1)       ;; R_X86_64_64 (1)
                                                 ((abs32) 10)      ;; R_X86_64_32 (10)
@@ -4887,17 +4894,17 @@
                                                 (else 2)))
                                       (base-addend (case eff-type
                                                      ((rel32 rel32_xslice) (- addend 4))
-                                                     ((rip_disp32 gotpcrel rex_gotpcrelx gottpoff) (- (- addend 4) adj))
+                                                     ((rip_disp32 gotpcrel rex_gotpcrelx gottpoff tlsgd) (- (- addend 4) adj))
                                                      ((abs64 abs32 abs32s tpoff32) addend)
                                                      (else addend))))
-                                 (if (and (memq eff-type '(tpoff32 gottpoff)) (not (symbol-map-contains? sym-types-map sym)))
+                                 (if (and (memq eff-type '(tpoff32 gottpoff tlsgd)) (not (symbol-map-contains? sym-types-map sym)))
                                      (begin
                                        (symbol-map-set! sym-types-map sym 6)
                                        (vector-set! types-box 0 (cons (cons sym 6) (vector-ref types-box 0)))))
                                  (if (and sym-entry
                                           (not is-exported?)
                                           (not is-typed-sym?)
-                                          (not (memq eff-type '(gotpcrel rex_gotpcrelx tpoff32 gottpoff))))
+                                          (not (memq eff-type '(gotpcrel rex_gotpcrelx tpoff32 gottpoff tlsgd))))
                                      ;; Intra-function local label or local string/anon label: relocate against section symbol (1..N)
                                      (let* ((target-sec (cadr sym-entry))
                                             (sym-off (caddr sym-entry))

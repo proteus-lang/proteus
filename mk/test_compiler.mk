@@ -701,6 +701,14 @@ test_shared_lib_packaging: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Cross-OS Shared Library (.so/.dylib/.dll) & CMake/pkg-config Suite (#1326) ==="
 	@bash tests/backend/test_shared_lib_packaging.sh
 
+test_self_hosted_elf_shared_linker: bin/proteus bin/proteus-cc
+	@echo "=== Running Self-Hosted ELF64 Shared Library Linker Suite (#1417) ==="
+	@bash tests/backend/test_self_hosted_elf_shared_linker.sh
+
+test_self_hosted_macho_pe_dll: bin/proteus bin/proteus-cc
+	@echo "=== Running Self-Hosted Mach-O .dylib & PE32+ .dll Builder Suite (#1417) ==="
+	@bash tests/backend/test_self_hosted_macho_pe_dll.sh
+
 test_export_bindings_e2e: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Multi-Language Typed Bindings Generator Suite (#1327) ==="
 	@bash tests/backend/test_export_bindings_e2e.sh

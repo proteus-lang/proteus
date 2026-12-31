@@ -24,6 +24,7 @@
 
 ;; Shared Position-Independent Code (-fPIC) flag across x86-64 & AArch64 (Issue #1330)
 (define *backend-fpic* (cons #f '()))
+(define *x86-tls-gd* (cons #f '()))
 
 (define (backend-fpic?)
   (car *backend-fpic*))

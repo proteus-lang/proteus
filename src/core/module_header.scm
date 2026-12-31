@@ -1355,6 +1355,12 @@
   elf64-strip-cli!
   ar-build-archive-bytevector
   ar-cli-run!
+  parse-elf-version-script
+  elf64-version-script-match?
+  elf64-read-shared-soname
+  link-elf64-shared-library
+  link-elf64-objects-to-macho64-dylib
+  link-elf64-objects-to-pe64-dll
   elf-extract-safe-skeleton
   elf-verify-text-bytes
   elf-verify-lir-against-object
@@ -1744,6 +1750,7 @@
   backend-dce-output?
   set-backend-dce-output!
   *backend-fpic*
+  *x86-tls-gd*
   backend-fpic?
   set-backend-fpic!
   lir-dce-program
