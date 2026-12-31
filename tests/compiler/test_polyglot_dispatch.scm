@@ -352,8 +352,8 @@
   (pgd-assert "6.1 Scheme backend emits both fn_scm_call_c99 and fn_c99_add_pgd"
               (and (pgd-lines-contain? scm-lines "fn_scm_call_c99")
                    (pgd-lines-contain? scm-lines "fn_c99_add_pgd")))
-  (pgd-assert "6.2 Scheme backend emits unified string (+ s_... 3) and data d_g_pgd_val"
-              (and (pgd-lines-contain? scm-lines "(+ s__x2e_L_pgd_s0 3)")
+  (pgd-assert "6.2 Scheme backend emits unified string (+ s_... 11) and data d_g_pgd_val"
+              (and (pgd-lines-contain? scm-lines "(+ s__x2e_L_pgd_s0 11)")
                    (pgd-lines-contain? scm-lines "d_g_pgd_val")))
   (pgd-assert "6.3 *scheme-backend-c-tu* restored after emit-scheme"
               (eq? (car *scheme-backend-c-tu*) saved-scm-c-tu))

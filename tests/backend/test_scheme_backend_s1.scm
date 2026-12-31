@@ -4,7 +4,7 @@
 ;;;   1. All 38 newly added SSOT LIR opcodes (111/120 total, deferred 9)
 ;;;   2. FPR / GPR / per-function local vregs separation (zero aliasing)
 ;;;   3. C99 meta-clauses: aliases, weak-fns/weak-data, top-asm Fail-Closed
-;;;   4. Unified Polyglot string layout (+8 C99 / +3 Scheme) & (bytes ...)
+;;;   4. Unified Polyglot string layout (+8 C99 / +11 Scheme %str-ref) & (bytes ...)
 ;;;   5. Explicit alignment (_Alignas) & contiguous TLS (.tdata/.tbss) layout
 ;;;   6. Pure R7RS-small emitted AST (zero lexical set!, binary +/* only)
 ;;;   7. Exception safety restores all Scheme backend state boxes
@@ -187,9 +187,9 @@
                  (s1-str-contains? text "(let ((vregs (make-vector 1 0)))")
                  (s1-str-contains? text "(vector-set! fregs 0")
                  (s1-str-contains? text "(vector-set! vregs 0")))
-  (s1-check "emitted S1 includes unified Polyglot string layout (+8 C99, +3 Scheme)"
+  (s1-check "emitted S1 includes unified Polyglot string layout (+8 C99, +11 Scheme %str-ref)"
             (and (s1-str-contains? text "(+ s__x2e_L_cstr 8)")
-                 (s1-str-contains? text "(+ s__x2e_L_cstr 3)")))
+                 (s1-str-contains? text "(+ s__x2e_L_cstr 11)")))
   (s1-check "emitted S1 C99 %str-ref emits +11 (for trailing %sub 3 -> +8)"
             (let* ((cstr-prog '(%lir-program
                                 (strings ((.L_s "abc")))
