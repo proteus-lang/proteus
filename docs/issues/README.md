@@ -61,6 +61,12 @@
 | **1396** | 工学的第3二村射影（Picopass / 融合コンビネータ）の中下位 LIR・x86-64/AArch64 最適化パス全面展開 ＆ CFG/ウィンドウ走査器自動合成 | Feature | New | [1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md](1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md) |
 | **1397** | C99 フロントエンドのステージ多相評価器・CTFE 単一ソース化 ＆ Stream/CPS・PSDS 統合による C サブセット第2二村射影導出 | Feature | New | [1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md](1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md) |
 | **1398** | 第3二村射影（`futamura-third-projection`）のカリー化脱却：宣言的言語仕様から専用 Direct Cogen を合成するメタ生成器 ＆ 既存バックエンドとのハイブリッド境界固定 | Feature | New | [1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md](1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md) |
+| **1430** | `mk/build.mk` の過大な再ビルド連鎖（1 ファイル変更で `make jit` 19 ステップ 3m18s・AOT ツール 7 個・`gen_lib_registry` 重複）解消 | Feature | New | [1430-perf-eliminate-redundant-full-rebuild-cascades-in-mk-build.md](1430-perf-eliminate-redundant-full-rebuild-cascades-in-mk-build.md) |
+| **1431** | コンパイラホットパス高速化（`pass-133-lir-peephole` 4 反復 51.1%・`pass-140` 10.2%・`pass-080` 9.8%・`pass-130` 4.9%・`pass-120`+`121` 4.9%） | Feature | New | [1431-perf-compiler-hot-passes-lir-peephole-annotator-x86-codegen.md](1431-perf-compiler-hot-passes-lir-peephole-annotator-x86-codegen.md) |
+| **1432** | モジュラーブートストラップ分割見直しと `MODULAR_MODULES_SCHED` LPT 再配列（最重 `backend_multi_tools` 31.00s / 14.6 倍偏り解消） | Feature | New | [1432-perf-rebalance-modular-bootstrap-split-and-lpt-schedule.md](1432-perf-rebalance-modular-bootstrap-split-and-lpt-schedule.md) |
+| **1433** | 内蔵 x86-64 アセンブラ（`--as`: GNU 比 8.25 倍）・静的リンカ（`--ld`: 18.7 倍）・直接 `--emit-obj` 高速化 | Feature | New | [1433-perf-speedup-builtin-x86-assembler-linker-and-direct-emit-obj.md](1433-perf-speedup-builtin-x86-assembler-linker-and-direct-emit-obj.md) |
+| **1434** | 低速 `test_fast` スイートの `gosh` からネイティブ AOT 移行・並列化（`test_c99_pch_opt` 58.08s・`test_c99_e2e` 27.13s・`check_scheme_no_diff` 23.59s） | Feature | New | [1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md](1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md) |
+| **1435** | `pre-commit` AOT 検証ツール高速化（`verify_wasm_stubs_parity` O(N²) 4.69s〜6.71s・`verify_sha256_core` 4.95s〜5.21s・副次 3 ツール） | Feature | New | [1435-perf-optimize-precommit-aot-verifiers-wasm-stubs-and-sha256.md](1435-perf-optimize-precommit-aot-verifiers-wasm-stubs-and-sha256.md) |
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
