@@ -166,13 +166,13 @@ while IFS="$(printf '\t')" read -r kind lineno payload; do
       # Strip optional --platform=... flags
       img="$(printf '%s\n' "${payload}" | sed -E 's/^[[:space:]]*//; s/--[^[:space:]]+[[:space:]]+//g; s/[[:space:]].*$//')"
       if [ "${img}" != "scratch" ]; then
-        if ! printf '%s\n' "${img}" | grep -qE '@sha256:[0-9a-f]{64}$'; then
+        if ! grep -qE '@sha256:[0-9a-f]{64}$' <<< "${img}"; then
           fail_msg "${DOCKERFILE}:${lineno}: DL3006: base image '${img}' must be pinned with @sha256:<64-hex>"
         fi
       fi
       ;;
     SHELL)
-      if printf '%s\n' "${payload}" | grep -q 'pipefail'; then
+      if grep -q 'pipefail' <<< "${payload}"; then
         HAS_PIPEFAIL_SHELL=1
       fi
       ;;
@@ -262,7 +262,7 @@ if [ "${STAGE_COUNT}" -eq 0 ]; then
 fi
 
 # DL3002: final stage must set a non-root numeric USER
-if ! printf '%s\n' "${LAST_USER}" | grep -qE '^[1-9][0-9]*(:[1-9][0-9]*)?$'; then
+if ! grep -qE '^[1-9][0-9]*(:[1-9][0-9]*)?$' <<< "${LAST_USER}"; then
   fail_msg "${DOCKERFILE}: DL3002: final stage must specify a non-root numeric USER (got '${LAST_USER}')"
 fi
 

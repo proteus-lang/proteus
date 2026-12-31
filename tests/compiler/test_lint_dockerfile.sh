@@ -44,7 +44,7 @@ expect_fail_pattern() {
     echo "  [FAIL] ${name} (expected non-zero exit, got 0)" >&2
     exit 1
   fi
-  if ! printf '%s\n' "${out}" | grep -qE "${pattern}"; then
+  if ! grep -qE "${pattern}" <<< "${out}"; then
     echo "  [FAIL] ${name} (missing pattern '${pattern}' in output):" >&2
     printf '%s\n' "${out}" >&2
     exit 1
