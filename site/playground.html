@@ -538,7 +538,6 @@
         </div>
 
         <div id="pg-panel-codegen" class="tab-panel pg-tab-panel" role="tabpanel" aria-labelledby="pg-tab-codegen" hidden>
-          <p id="pg-guide-codegen" class="pg-tab-guide"></p>
           <div class="pg-wat-bar pg-codegen-bar">
             <select id="pg-codegen-target" class="pg-select pg-wat-select" aria-label="Codegen target">
               <option value="x86-64">x86-64 (asm)</option>
@@ -557,7 +556,35 @@
             <button id="pg-copy-codegen" class="btn btn-ghost pg-mini-btn" type="button"></button>
             <a id="pg-dl-codegen" class="btn btn-ghost pg-mini-btn" href="#" download="preview_x86_64.s" hidden></a>
           </div>
-          <div id="pg-codegen-meta" class="pg-sub-label"></div>
+          <div class="pg-codegen-meta-row">
+            <div id="pg-codegen-meta" class="pg-sub-label"></div>
+            <div class="pg-cgpipe-disclosure">
+              <button id="pg-codegen-pipeline-btn" class="pg-cgpipe-pill" type="button" aria-expanded="false" aria-controls="pg-codegen-pipeline-popover" data-tip-key="codegenPipeline">
+                <span id="pg-codegen-pipeline-btn-label">Slim</span>
+                <span class="pg-cgpipe-pill-icon" aria-hidden="true">ⓘ</span>
+              </button>
+              <div id="pg-codegen-pipeline-popover" class="pg-cgpipe-popover" role="region" aria-labelledby="pg-codegen-pipeline-title" hidden>
+                <div class="pg-cgpipe-pop-head">
+                  <strong id="pg-codegen-pipeline-title" class="pg-cgpipe-pop-title"></strong>
+                  <button id="pg-codegen-pipeline-close" class="pg-cgpipe-pop-close" type="button" aria-label="Close">×</button>
+                </div>
+                <dl class="pg-cgpipe-grid">
+                  <div class="pg-cgpipe-row">
+                    <dt id="pg-codegen-pipeline-slim-lbl"></dt>
+                    <dd id="pg-codegen-pipeline-slim-val"></dd>
+                  </div>
+                  <div class="pg-cgpipe-row">
+                    <dt id="pg-codegen-pipeline-cli-lbl"></dt>
+                    <dd id="pg-codegen-pipeline-cli-val"></dd>
+                  </div>
+                </dl>
+                <div class="pg-cgpipe-footer">
+                  <span id="pg-codegen-pipeline-size" class="pg-cgpipe-size"></span>
+                  <button id="pg-codegen-open-cli" class="btn btn-ghost pg-mini-btn" type="button"></button>
+                </div>
+              </div>
+            </div>
+          </div>
           <pre id="pg-preview-codegen" class="pg-pre pg-preview-pre"></pre>
         </div>
 

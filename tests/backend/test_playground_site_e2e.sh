@@ -124,7 +124,9 @@ for marker in (
     'id="pg-tab-codegen"',
     'id="pg-mi-view-codegen"',
     'id="pg-panel-codegen"',
-    'id="pg-guide-codegen"',
+    'id="pg-codegen-pipeline-btn"',
+    'id="pg-codegen-pipeline-popover"',
+    'id="pg-codegen-open-cli"',
     'id="pg-codegen-target"',
     'id="pg-codegen-run"',
     'id="pg-codegen-dce"',
@@ -169,6 +171,7 @@ for marker in (
     assert marker in pg_html, f"missing #1228 element {marker} in playground.html"
 
 assert pg_html.count('role="tooltip"') == 1, "expected exactly 1 portal tooltip role='tooltip'"
+assert 'id="pg-guide-codegen"' not in pg_html, "permanent #pg-guide-codegen banner must remain removed (#1421)"
 assert 'id="pg-codegen-dce" class="btn btn-ghost pg-mini-btn pg-toggle-btn" type="button" aria-pressed="true" data-tip-key="codegenDce">DCE: ON</button>' in pg_html, "playground.html must default #pg-codegen-dce to ON (#1407)"
 assert '<option value="scheme-lib">R7RS Library (.sld)</option>' in pg_html, "playground.html must include scheme-lib target option (#1407)"
 assert pg_html.count('aria-live="polite"') >= 4, "expected >= 4 aria-live='polite' regions"
@@ -180,7 +183,7 @@ pg_worker = (site / "playground-worker.js").read_text(encoding="utf-8")
 assert 'type: "progress"' in pg_worker, "playground-worker.js must emit staged progress messages"
 for sym in ("liveCogenModuleCache", "RULE_FIELD_WHITELIST", "ALLOWED_LIVE_IMPORTS", "ALLOWED_CODEGEN_TARGETS", "runC99Preset"):
     assert sym in pg_worker, f"missing #1235/#1236/#1237 symbol '{sym}' in playground-worker.js"
-for sym in ("setupMenuBar", "bindSubmenuWrap", "syncMenuChecks", "tourCallouts", "tabGuides", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips", "mr-constfold", "mr-custom-sla", "compileBtnCogen", "runCodegenPreview", "codegenPreviewCache", "c99-hello", "c99-bounds-trap", "c99-fuel-loop", "buildCodegenCacheKey", "formatCodegenDceDelta"):
+for sym in ("setupMenuBar", "bindSubmenuWrap", "syncMenuChecks", "tourCallouts", "tabGuides", "renderSyntaxHighlight", "cancelCurrent", "32768", "setupPortalTooltips", "mr-constfold", "mr-custom-sla", "compileBtnCogen", "runCodegenPreview", "codegenPreviewCache", "c99-hello", "c99-bounds-trap", "c99-fuel-loop", "buildCodegenCacheKey", "formatCodegenDceDelta", "setupCodegenPipelineDisclosure", "renderCodegenPipelineDisclosure"):
     assert sym in pg_js, f"missing #1228/#1235/#1236/#1237/#1407 symbol '{sym}' in playground.js"
 assert "let codegenDceEnabled = true;" in pg_js, "playground.js must default codegenDceEnabled to true (#1407)"
 assert "unused Scheme runtime helpers" not in pg_js, "playground.js must update stale codegenDce tooltip (#1407)"
@@ -1435,12 +1438,22 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.ok(cssTrap.includes("[data-theme=\"light\"] #pg-result[data-state=\"trap\"]"), "styles.css missing light-theme trap style");
   console.log("  [PASS] #1266 C99 Shadow Memory safety trap payload, allowlist, JA/EN messages & theme styles");
 
-  // 14. Issue #1409: slim pipeline disclosure (JA/EN) & dynamic CLI --dce-output command helper
-  for (const [langKey, fn] of [["ja", I18N.ja.tabGuides.codegen], ["en", I18N.en.tabGuides.codegen]]) {
-    const txt = fn("7.0 MB");
-    for (const kw of ["CP0", "LVN", "Annotator", "Braun SSA", "CLI", "--dce-output"]) {
-      assert.ok(txt.includes(kw), `I18N.${langKey}.tabGuides.codegen missing "${kw}"`);
+  // 14. Issue #1409 / #1421: progressive-disclosure pipeline pill & popover (JA/EN) + dynamic CLI --dce-output helper
+  assert.ok(!htmlSrc.includes("id=\"pg-guide-codegen\""), "permanent #pg-guide-codegen banner must be removed (#1421)");
+  assert.ok(!I18N.ja.tabGuides.codegen && !I18N.en.tabGuides.codegen, "tabGuides.codegen must be removed (#1421)");
+  assert.ok(/id="pg-codegen-pipeline-btn"[^>]*aria-expanded="false"[^>]*aria-controls="pg-codegen-pipeline-popover"[^>]*data-tip-key="codegenPipeline"/.test(htmlSrc), "missing ARIA/tooltip attrs on #pg-codegen-pipeline-btn (#1421)");
+  assert.ok(/id="pg-codegen-pipeline-popover"[^>]*role="region"[^>]*aria-labelledby="pg-codegen-pipeline-title"[^>]*hidden/.test(htmlSrc), "missing ARIA/hidden attrs on #pg-codegen-pipeline-popover (#1421)");
+  assert.ok(typeof I18N.ja.tips.codegenPipeline === "string" && I18N.ja.tips.codegenPipeline.length > 0);
+  assert.ok(typeof I18N.en.tips.codegenPipeline === "string" && I18N.en.tips.codegenPipeline.length > 0);
+  for (const [langKey, cp] of [["ja", I18N.ja.codegenPipeline], ["en", I18N.en.codegenPipeline]]) {
+    const txt = [cp.slimLabel, cp.slimPasses, cp.cliLabel, cp.cliPasses, cp.sizeNote("7.29 MB"), cp.openCliBtn].join(" ");
+    for (const kw of ["desugar", "CP0", "LVN", "ANF", "LIR", "Pass 135 DCE", "Annotator", "RTyper", "Braun SSA", "Peephole", "CLI", "--dce-output", "7.29 MB"]) {
+      assert.ok(txt.includes(kw), `I18N.${langKey}.codegenPipeline missing "${kw}"`);
     }
+  }
+  const cssPipe = fs.readFileSync("site/styles.css", "utf8");
+  for (const sel of [".pg-codegen-meta-row", ".pg-cgpipe-pill", ".pg-cgpipe-popover", "[data-theme=\"light\"] .pg-cgpipe-popover"]) {
+    assert.ok(cssPipe.includes(sel), `styles.css missing ${sel} (#1421)`);
   }
   const cliStart = pgSrc.indexOf("const CLI_TARGET_EXTS =");
   const cliEnd = pgSrc.indexOf("\nfunction updateCliCommands()");
@@ -1457,7 +1470,7 @@ console.log(`  [PASS] Targeted I18N tips parity (${jaTipKeys.length} keys, ${sta
   assert.ok(cmdC99.includes("./bin/proteus-cc --target=aarch64 --dce-output -o out.arm64.s input.c"), cmdC99);
   const cmdBad = formatCliCommands(baseScheme, "evil;rm -rf /", true);
   assert.ok(cmdBad.includes("--target=x86-64 --dce-output -o out.s input.scm") && !cmdBad.includes("evil"), cmdBad);
-  console.log("  [PASS] #1409 slim pipeline disclosure (JA/EN) & dynamic formatCliCommands (CWE-20 fail-closed)");
+  console.log("  [PASS] #1409/#1421 progressive-disclosure pipeline pill/popover (JA/EN, A11y, light/dark) & dynamic formatCliCommands (CWE-20 fail-closed)");
 }
 '
 

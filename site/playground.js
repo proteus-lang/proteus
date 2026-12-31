@@ -212,10 +212,21 @@ const valTimeSpec = document.getElementById("pg-val-time-spec");
 const valTimeGen = document.getElementById("pg-val-time-gen");
 
 const guideWatEl = document.getElementById("pg-guide-wat");
-const guideCodegenEl = document.getElementById("pg-guide-codegen");
 const guideLirEl = document.getElementById("pg-guide-lir");
 const guideAbiEl = document.getElementById("pg-guide-abi");
 const guideInfoEl = document.getElementById("pg-guide-info");
+
+const codegenPipelineBtn = document.getElementById("pg-codegen-pipeline-btn");
+const codegenPipelineBtnLabel = document.getElementById("pg-codegen-pipeline-btn-label");
+const codegenPipelinePopover = document.getElementById("pg-codegen-pipeline-popover");
+const codegenPipelineTitle = document.getElementById("pg-codegen-pipeline-title");
+const codegenPipelineClose = document.getElementById("pg-codegen-pipeline-close");
+const codegenPipelineSlimLbl = document.getElementById("pg-codegen-pipeline-slim-lbl");
+const codegenPipelineSlimVal = document.getElementById("pg-codegen-pipeline-slim-val");
+const codegenPipelineCliLbl = document.getElementById("pg-codegen-pipeline-cli-lbl");
+const codegenPipelineCliVal = document.getElementById("pg-codegen-pipeline-cli-val");
+const codegenPipelineSize = document.getElementById("pg-codegen-pipeline-size");
+const codegenOpenCliBtn = document.getElementById("pg-codegen-open-cli");
 
 const codegenTargetSelect = document.getElementById("pg-codegen-target");
 const codegenRunBtn = document.getElementById("pg-codegen-run");
@@ -420,10 +431,20 @@ const I18N = {
       watVm: (sz) => `VM 本体 (${sz}) の構造サマリー。Wasm 生成でコード専用 WAT に置き換わります。`,
       watLive: (sz) => `ライブ生成 Wasm (${sz}) の WAT テキストです。`,
       watPreset: (sz) => `Wasm のテキスト表現 (${sz}) です。`,
-      codegen: (sz) => `遅延ロード専用モジュール (${sz || "~7.5 MB"}) はスリム経路 (desugar + CP0 + LVN + ANF + LIR + Pass 135 DCE) で x86-64 / AArch64 / Portable C99 / R7RS Scheme / Library (.sld) をインメモリ生成します。フル最適化 (Annotator / RTyper / Braun SSA / Peephole) は CLI 版 (--dce-output) で有効になります。`,
       lir: "最適化・特化後の中間表現 (LIR) や PEG 文法を表示します。",
       abi: "自動生成 C99 ヘッダと最小 JS 呼び出し例です。",
       info: "バイナリサイズ・外部依存・公開関数の概要です。",
+    },
+    codegenPipeline: {
+      badge: "Slim",
+      title: "生成パイプライン比較",
+      slimLabel: "Browser (Slim)",
+      slimPasses: "desugar → CP0 → LVN → ANF → LIR → Pass 135 DCE（x86-64 / AArch64 / C99 / R7RS Scheme / .sld）",
+      cliLabel: "CLI (--dce-output)",
+      cliPasses: "+ Annotator / RTyper / Braun SSA / Peephole（フル最適化）",
+      sizeNote: (sz) => `遅延ロード Wasm: ${sz || "~7.3 MB"}`,
+      openCliBtn: "CLI コマンドを見る",
+      closeLabel: "パイプライン詳細を閉じる",
     },
     codegenRunBtn: "生成",
     codegenDceOn: "DCE: ON",
@@ -453,6 +474,7 @@ const I18N = {
       tabOutput: "標準出力・戻り値・エラーを表示します。",
       tabWat: "Wasm のテキスト形式 (WAT) を確認・保存します。",
       tabCodegen: "遅延ロード Wasm で x86-64 / AArch64 / Portable C99 / R7RS Scheme / Library (.sld) 生成コードを表示します。",
+      codegenPipeline: "ブラウザ版はスリム経路 (CP0 + LVN + DCE) で生成。クリックで CLI フル最適化との差分を表示。",
       codegenDce: "デッドコード除去 (--dce-output) で未到達 LIR・未使用ランタイム補助関数を全ターゲット（x86-64 / AArch64 / C99 / R7RS Scheme / Scheme-lib / ライブ Wasm）から除去します。",
       tabLir: "最適化後の中間表現 (LIR) を表示します。",
       lirPprint: "LIR の整形表示 (pprint) と 1 行の生表示を切り替えます。",
@@ -707,10 +729,20 @@ const I18N = {
       watVm: (sz) => `VM runtime summary (${sz}). Click Compile Wasm to inspect your own WAT.`,
       watLive: (sz) => `WAT text for your live-compiled Wasm (${sz}).`,
       watPreset: (sz) => `Human-readable Wasm text (${sz}).`,
-      codegen: (sz) => `Lazy-loaded preview engine (${sz || "~7.5 MB"}) runs the slim pipeline (desugar + CP0 + LVN + ANF + LIR + Pass 135 DCE) to emit x86-64 / AArch64 / Portable C99 / R7RS Scheme / Library (.sld) in-memory. Full optimizations (Annotator / RTyper / Braun SSA / Peephole) are enabled via the CLI (--dce-output).`,
       lir: "Lowered/specialized IR (LIR) and PEG grammar.",
       abi: "Auto-generated C99 header and minimal JS host example.",
       info: "Binary size, external imports, and exported functions.",
+    },
+    codegenPipeline: {
+      badge: "Slim",
+      title: "Codegen Pipeline",
+      slimLabel: "Browser (Slim)",
+      slimPasses: "desugar → CP0 → LVN → ANF → LIR → Pass 135 DCE (x86-64 / AArch64 / C99 / R7RS Scheme / .sld)",
+      cliLabel: "CLI (--dce-output)",
+      cliPasses: "+ Annotator / RTyper / Braun SSA / Peephole (full optimizations)",
+      sizeNote: (sz) => `Lazy Wasm: ${sz || "~7.3 MB"}`,
+      openCliBtn: "View CLI command",
+      closeLabel: "Close pipeline details",
     },
     codegenRunBtn: "Generate",
     codegenDceOn: "DCE: ON",
@@ -740,6 +772,7 @@ const I18N = {
       tabOutput: "Show stdout, return value, and errors.",
       tabWat: "Inspect and download WAT text.",
       tabCodegen: "Preview x86-64 / AArch64 / Portable C99 / R7RS Scheme / Library (.sld) output via lazy-loaded Wasm.",
+      codegenPipeline: "Browser preview uses the slim pipeline (CP0 + LVN + DCE). Click to compare with full CLI optimization.",
       codegenDce: "Toggle dead-code elimination (--dce-output) to strip unreachable LIR and unused runtime helpers across all targets (x86-64, AArch64, C99, R7RS Scheme, Scheme-lib, and live Wasm).",
       tabLir: "Inspect lowered IR (LIR).",
       lirPprint: "Toggle between pretty-printed (pprint) and raw single-line LIR display.",
@@ -4263,14 +4296,69 @@ function updateCliCommands() {
   cliCodeEl.textContent = formatCliCommands(preset, activeTarget, codegenDceEnabled);
 }
 
+function renderCodegenPipelineDisclosure() {
+  const cp = t().codegenPipeline;
+  if (!cp) return;
+  const cgBytes = manifest && manifest.codegenPreview ? manifest.codegenPreview.wasmBytes : null;
+  if (codegenPipelineBtnLabel) codegenPipelineBtnLabel.textContent = cp.badge;
+  if (codegenPipelineTitle) codegenPipelineTitle.textContent = cp.title;
+  if (codegenPipelineClose) codegenPipelineClose.setAttribute("aria-label", cp.closeLabel);
+  if (codegenPipelineSlimLbl) codegenPipelineSlimLbl.textContent = cp.slimLabel;
+  if (codegenPipelineSlimVal) codegenPipelineSlimVal.textContent = cp.slimPasses;
+  if (codegenPipelineCliLbl) codegenPipelineCliLbl.textContent = cp.cliLabel;
+  if (codegenPipelineCliVal) codegenPipelineCliVal.textContent = cp.cliPasses;
+  if (codegenPipelineSize) codegenPipelineSize.textContent = cp.sizeNote(cgBytes ? formatBytes(cgBytes) : "");
+  if (codegenOpenCliBtn) codegenOpenCliBtn.textContent = cp.openCliBtn;
+}
+
+function setCodegenPipelinePopoverOpen(open, returnFocus = false) {
+  if (!codegenPipelinePopover || !codegenPipelineBtn) return;
+  codegenPipelinePopover.hidden = !open;
+  codegenPipelineBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) {
+    hidePortalTooltip();
+  } else if (returnFocus) {
+    codegenPipelineBtn.focus();
+  }
+}
+
+function setupCodegenPipelineDisclosure() {
+  if (!codegenPipelineBtn || !codegenPipelinePopover) return;
+  renderCodegenPipelineDisclosure();
+  codegenPipelineBtn.addEventListener("click", () => {
+    const isOpen = !codegenPipelinePopover.hidden;
+    setCodegenPipelinePopoverOpen(!isOpen, false);
+  });
+  if (codegenPipelineClose) {
+    codegenPipelineClose.addEventListener("click", () => setCodegenPipelinePopoverOpen(false, true));
+  }
+  if (codegenOpenCliBtn) {
+    codegenOpenCliBtn.addEventListener("click", () => {
+      setCodegenPipelinePopoverOpen(false, false);
+      updateCliCommands();
+      openModalDialog(cliDialog);
+    });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !codegenPipelinePopover.hidden) {
+      event.stopPropagation();
+      setCodegenPipelinePopoverOpen(false, true);
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (codegenPipelinePopover.hidden) return;
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (codegenPipelineBtn.contains(target) || codegenPipelinePopover.contains(target)) return;
+    setCodegenPipelinePopoverOpen(false, false);
+  });
+}
+
 function renderGuides() {
   const dict = t();
   const isLive = currentWatRelPath === "__live_compiled__";
   updateWatGuide(isLive, isLive ? lastWasmBytes : undefined);
-  if (guideCodegenEl) {
-    const cgBytes = manifest && manifest.codegenPreview ? manifest.codegenPreview.wasmBytes : null;
-    guideCodegenEl.textContent = dict.tabGuides.codegen(cgBytes ? formatBytes(cgBytes) : "");
-  }
+  renderCodegenPipelineDisclosure();
   guideLirEl.textContent = dict.tabGuides.lir;
   guideAbiEl.textContent = dict.tabGuides.abi;
   guideInfoEl.textContent = dict.tabGuides.info;
@@ -5205,6 +5293,7 @@ async function init() {
   applyPanelState();
   setupMenuBar();
   setupPortalTooltips();
+  setupCodegenPipelineDisclosure();
   bindDialogBackdropClose(settingsDialog);
   bindDialogBackdropClose(cliDialog);
   spawnWorker();
@@ -5275,6 +5364,7 @@ Object.keys(tabBtns).forEach((key) => {
   const btn = tabBtns[key];
   if (!btn) return;
   btn.addEventListener("click", () => {
+    setCodegenPipelinePopoverOpen(false, false);
     activeRightTabKey = key;
     syncMenuChecks();
     if (key === "bench" && !lastBenchResult) runTowerBenchmark();
