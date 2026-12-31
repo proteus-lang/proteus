@@ -65,7 +65,14 @@ const harness = `
            (real? a) (real? b)
            (finite? a) (finite? b)
            (not (and (= a 0) (= b 0)))
-           (<= (abs (- a b)) 0.001))))
+           (<= (abs (- a b)) 0.001))
+      (and (number? a) (number? b)
+           (or (inexact? a) (inexact? b))
+           (not (and (real? a) (real? b)))
+           (finite? (real-part a)) (finite? (imag-part a))
+           (finite? (real-part b)) (finite? (imag-part b))
+           (<= (abs (- (real-part a) (real-part b))) 0.001)
+           (<= (abs (- (imag-part a) (imag-part b))) 0.001))))
 (define-syntax test
   (syntax-rules ()
     ((test expected expr)
@@ -105,6 +112,7 @@ const mustBePerfect = new Set([
   "4.3 Macros",
   "5 Program structure",
   "6.1 Equivalence Predicates",
+  "6.2 Numbers",
   "6.3 Booleans",
   "6.4 Lists",
   "6.5 Symbols",
@@ -142,9 +150,6 @@ for (let i = 0; i < sections.length; i++) {
   const out = host.getStdout() + "\n" + host.getStderr();
   if (s.name === "6.2 Numbers") {
     assert.ok(dt < 5000, `6.2 Numbers took too long (${dt}ms) — possible hang`);
-    assert.ok(out.includes("fuel limit exceeded"), `6.2 Numbers expected bounded fuel exit, got rc=${rc} out=${out}`);
-    console.log(`  [PASS] ${s.name.padEnd(32)} bounded fuel exit (${dt}ms)`);
-    continue;
   }
   const matches = [...out.matchAll(/(\d+)\s+passed,\s+(\d+)\s+failed/g)];
   assert.ok(matches.length > 0, `Section "${s.name}" produced no summary (rc=${rc}): ${out.slice(0, 300)}`);
