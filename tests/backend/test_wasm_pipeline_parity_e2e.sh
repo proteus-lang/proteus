@@ -308,7 +308,9 @@ for (const name of ["add", "hof", "tower", "guard", "setbox", "callcc"]) {
   if (name === "hof") {
     const cr2 = await compileWasm(`#!mode=scheme\n${src}`);
     assert.equal(cr2.rc, 0);
-    hofMs = Math.min(cr.ms, cr2.ms);
+    const cr3 = await compileWasm(`#!mode=scheme\n${src}`);
+    assert.equal(cr3.rc, 0);
+    hofMs = Math.min(cr.ms, cr2.ms, cr3.ms);
   }
   const web = parseOk(cr.stdout);
   if (name === "add") {
@@ -372,9 +374,21 @@ for (const name of ["add", "hof", "tower", "guard", "setbox", "callcc"]) {
   console.log(`  [PASS] cogen mini_rules CLI==web parity (4/4) & COGEN-PARSE-ERROR fail-closed`);
 }
 
-// Non-regression: hof < 750 ms (#1215: SRFI 88/89 stdlib adds +3.69% obj size / +27.1 ms [+5.1%] vs #1201 533.5 ms same-host min; headroom for host/CI jitter, still ~3x faster than pre-#1198 2239.58 ms)
-assert.ok(hofMs < 750, `hof compile exceeded 750 ms budget: ${hofMs.toFixed(2)} ms`);
-console.log(`  [PASS] hof compile budget: ${hofMs.toFixed(2)} ms (< 750 ms)`);
+// Non-regression: default hof < 750 ms (#1215: SRFI 88/89 stdlib adds +3.69% obj size / +27.1 ms [+5.1%] vs #1201 533.5 ms same-host min; still ~3x faster than pre-#1198 2239.58 ms).
+// Shared CI runners may set PROTEUS_HOF_BUDGET_MS (validated integer in [100, 5000], e.g. 1500) to avoid transient jitter flakes (#1427).
+const rawBudget = process.env.PROTEUS_HOF_BUDGET_MS;
+let budgetMs = 750;
+if (rawBudget !== undefined && rawBudget !== "") {
+  assert.match(rawBudget, /^\d+$/, `Invalid PROTEUS_HOF_BUDGET_MS (expected positive integer): ${rawBudget}`);
+  const parsed = Number(rawBudget);
+  assert.ok(parsed >= 100 && parsed <= 5000, `PROTEUS_HOF_BUDGET_MS out of range [100, 5000]: ${parsed}`);
+  budgetMs = parsed;
+}
+if (budgetMs > 750 && hofMs >= 750) {
+  console.log(`  [WARN] hof compile jitter: ${hofMs.toFixed(2)} ms (>= 750 ms baseline, within relaxed CI budget ${budgetMs} ms)`);
+}
+assert.ok(hofMs < budgetMs, `hof compile exceeded ${budgetMs} ms budget: ${hofMs.toFixed(2)} ms`);
+console.log(`  [PASS] hof compile budget: ${hofMs.toFixed(2)} ms (< ${budgetMs} ms)`);
 '
 
 echo "=== [4/4] Negative CWE-125 / CWE-20 pipeline validation ==="

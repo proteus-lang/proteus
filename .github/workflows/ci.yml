@@ -83,7 +83,7 @@ jobs:
         run: USE_GOSH=0 make -j4 test_srfi_extended
 
       - name: Wasm32 & Browser Playground E2E Gates
-        run: USE_GOSH=0 make test_wasm_e2e
+        run: PROTEUS_HOF_BUDGET_MS=1500 USE_GOSH=0 make test_wasm_e2e
 
   compiler-pass-ir-and-peg:
     name: Compiler Pass, IR Verify & PEG Gates (Linux x86-64)
