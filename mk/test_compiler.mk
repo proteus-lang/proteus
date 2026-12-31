@@ -48,30 +48,58 @@ verify_md_links: $(VERIFY_MD_LINKS_DEP)
 	@$(VERIFY_MD_LINKS_CMD) --check
 
 lint_dockerfile:
-	@if grep -nE '<<<' Dockerfile; then \
-		echo "[FAIL] Dockerfile contains non-POSIX here-string '<<<' (Hadolint SC3011). Use 'printf ... | grep'." >&2; \
-		exit 1; \
-	fi
-	@if command -v hadolint >/dev/null 2>&1; then \
-		hadolint --failure-threshold warning Dockerfile; \
-	fi
-	@if command -v python3 >/dev/null 2>&1 && python3 -c "import yaml" >/dev/null 2>&1; then \
-		python3 -c 'import glob, yaml; files = sorted(glob.glob(".github/workflows/*.yml")); [yaml.safe_load(open(f, encoding="utf-8")) for f in files]; print(f"[PASS] lint_dockerfile + workflow YAML check passed ({len(files)} workflow file(s)).")'; \
-	else \
-		echo "[PASS] lint_dockerfile passed (POSIX here-string check; PyYAML not installed)."; \
-	fi
+	@bash scripts/lint_dockerfile.sh
+
+test_lint_dockerfile:
+	@bash tests/compiler/test_lint_dockerfile.sh
 
 test_verify_md_links: $(VERIFY_MD_LINKS_DEP) $(RUN_PROTEUS_SCRIPT_DEP)
 	@rm -rf build/tmp_vml_test_1413
-	@mkdir -p build/tmp_vml_test_1413/t1/docs build/tmp_vml_test_1413/t2/docs build/tmp_vml_test_1413/t3/docs build/tmp_vml_test_1413/t4/docs build/tmp_vml_test_1413/t5/.agents build/tmp_vml_test_1413/t6/docs build/tmp_vml_test_1413/t7/docs/issues/closed/0001-0499
+	@mkdir -p build/tmp_vml_test_1413/t1/docs build/tmp_vml_test_1413/t2/docs build/tmp_vml_test_1413/t3/docs build/tmp_vml_test_1413/t4/docs build/tmp_vml_test_1413/t5/.agents build/tmp_vml_test_1413/t6/docs build/tmp_vml_test_1413/t7/docs/issues/closed/0001-0499 build/tmp_vml_test_1413/t8/docs
 	@$(RUN_PROTEUS_SCRIPT) -l scripts/verify_markdown_links_core.scm tests/compiler/test_verify_markdown_links.scm
 	@if [ "$(VERIFY_GOSH_COMPAT)" = "1" ] && [ "$(USE_GOSH)" = "1" ] && [ "$(RUN_PROTEUS_SCRIPT)" != "$(RUN_SCHEME)" ]; then \
 		$(RUN_SCHEME) -l scripts/verify_markdown_links_core.scm tests/compiler/test_verify_markdown_links.scm >/dev/null; \
 	fi
 	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x build/verify_markdown_links ]; then \
 		./build/verify_markdown_links --help >/dev/null; \
+		rm -rf build/tmp_vml_test_1413/git_rt && mkdir -p build/tmp_vml_test_1413/git_rt/docs; \
+		git -C build/tmp_vml_test_1413/git_rt init -q; \
+		git -C build/tmp_vml_test_1413/git_rt config user.email "ci@proteus.local"; \
+		git -C build/tmp_vml_test_1413/git_rt config user.name "Proteus CI"; \
+		printf '[untracked](draft.md)\n' > build/tmp_vml_test_1413/git_rt/docs/index.md; \
+		printf '# Draft\n' > build/tmp_vml_test_1413/git_rt/docs/draft.md; \
+		git -C build/tmp_vml_test_1413/git_rt add docs/index.md; \
+		rt_out="$$( ./build/verify_markdown_links --root build/tmp_vml_test_1413/git_rt --check --require-tracked 2>&1 )" && { echo "FAIL: AOT --require-tracked should fail on untracked link target" >&2; exit 1; } || true; \
+		printf '%s\n' "$$rt_out" | grep -q 'MD-GIT-001' || { echo "FAIL: expected MD-GIT-001 in output: $$rt_out" >&2; exit 1; }; \
+		git -C build/tmp_vml_test_1413/git_rt add docs/draft.md; \
+		./build/verify_markdown_links --root build/tmp_vml_test_1413/git_rt --check --require-tracked >/dev/null; \
 	fi
 	@rm -rf build/tmp_vml_test_1413
+
+PREFLIGHT_REF ?= HEAD
+ci_preflight:
+	@echo "=== [CI Preflight] Clean git archive ($(PREFLIGHT_REF)) + Zero-Gauche reproduction ==="
+	@set -eu; \
+	TMP_PF="$$(mktemp -d "$${TMPDIR:-/tmp}/proteus_ci_preflight.XXXXXX")"; \
+	cleanup_pf() { rm -rf "$$TMP_PF"; }; \
+	trap cleanup_pf EXIT INT TERM; \
+	mkdir -p "$$TMP_PF/repo" "$$TMP_PF/nogosh_bin"; \
+	git archive "$(PREFLIGHT_REF)" | tar -x -C "$$TMP_PF/repo"; \
+	for d in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do \
+		[ -d "$$d" ] || continue; \
+		for f in "$$d"/*; do \
+			[ -e "$$f" ] || continue; \
+			b="$${f##*/}"; \
+			[ "$$b" = "gosh" ] && continue; \
+			[ -e "$$TMP_PF/nogosh_bin/$$b" ] || ln -s "$$f" "$$TMP_PF/nogosh_bin/$$b" 2>/dev/null || true; \
+		done; \
+	done; \
+	( cd "$$TMP_PF/repo" && \
+	  export PATH="$$TMP_PF/nogosh_bin" && \
+	  ! command -v gosh >/dev/null 2>&1 && \
+	  USE_GOSH=0 bash .githooks/pre-commit && \
+	  USE_GOSH=0 make -j4 test_verify_md_links test_verify_r7rs_traceability test_verify_regression ); \
+	echo "[PASS] ci_preflight passed for $(PREFLIGHT_REF) (clean Zero-Gauche environment)."
 
 # --- AOT Nanopass Tests ---
 test_nanopass: build/compiler_passes.scm

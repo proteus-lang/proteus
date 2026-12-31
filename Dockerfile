@@ -92,15 +92,8 @@ RUN if [ "${PROTEUS_BOOTSTRAP_FROM_GOSH}" = "1" ]; then \
     install -m 0444 build/proteus_stdlib.o /out-runtime/usr/local/lib/proteus/proteus_stdlib.o && \
     install -m 0444 LICENSE /out-vm/usr/local/share/licenses/proteus/LICENSE && \
     install -m 0444 LICENSE /out-runtime/usr/local/share/licenses/proteus/LICENSE && \
-    find lib -type f \( -name '*.sld' -o -name '*.scm' \) -print0 | while IFS= read -r -d '' f; do \
-      rel="${f#lib/}"; \
-      install -D -m 0444 "${f}" "/out-vm/usr/local/lib/proteus/${rel}"; \
-      install -D -m 0444 "${f}" "/out-runtime/usr/local/lib/proteus/${rel}"; \
-    done && \
-    find examples -type f -print0 | while IFS= read -r -d '' f; do \
-      rel="${f#examples/}"; \
-      install -D -m 0444 "${f}" "/out-runtime/usr/local/share/proteus/examples/${rel}"; \
-    done && \
+    find lib -type f \( -name '*.sld' -o -name '*.scm' \) -exec sh -eu -c 'for f in "$@"; do rel="${f#lib/}"; install -D -m 0444 "${f}" "/out-vm/usr/local/lib/proteus/${rel}"; install -D -m 0444 "${f}" "/out-runtime/usr/local/lib/proteus/${rel}"; done' _ {} + && \
+    find examples -type f -exec sh -eu -c 'for f in "$@"; do rel="${f#examples/}"; install -D -m 0444 "${f}" "/out-runtime/usr/local/share/proteus/examples/${rel}"; done' _ {} + && \
     for bin in \
       /out-vm/usr/local/bin/proteus-vm \
       /out-runtime/usr/local/bin/proteus \

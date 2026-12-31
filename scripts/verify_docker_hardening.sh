@@ -303,10 +303,8 @@ docker run "${HARDENED_FLAGS[@]}" \
 pass "runtime: proteus verify --audit-only succeeded under RO-FS"
 
 if [ -f Dockerfile ]; then
-  if grep -nE '<<<' Dockerfile; then
-    fail "Dockerfile contains non-POSIX here-string '<<<' (Hadolint SC3011)"
-  fi
-  pass "Dockerfile: zero non-POSIX '<<<' here-strings (Hadolint SC3011)"
+  bash scripts/lint_dockerfile.sh --dockerfile Dockerfile --skip-workflows
+  pass "Dockerfile: POSIX-sh & Hadolint-parity lint passed (scripts/lint_dockerfile.sh)"
 fi
 
 echo "============================================================================"

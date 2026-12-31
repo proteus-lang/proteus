@@ -232,7 +232,8 @@
                (if (or (string=? e ".") (string=? e ".."))
                    (loop (cdr xs) acc)
                    (loop (cdr xs) (cons e acc))))))))
-   (define (%vml-git-staged-closed repo-root) '()))
+   (define (%vml-git-staged-closed repo-root) '())
+   (define (%vml-git-tracked-files repo-root) #f))
   (else
    (define (%vml-is-symlink? path)
      (and (not (%vml-string-has-nul? path))
@@ -271,7 +272,25 @@
                                (loop (cdr xs) (cons cand acc))
                                (loop (cdr xs) acc)))
                          (loop (cdr xs) acc))))))
-           '())))))
+           '())))
+   (define (%vml-git-tracked-files repo-root)
+     ;; Returns sorted vector of tracked repo-relative paths, #f if non-git dir
+     ;; (e.g. `git archive` export without .git), or 'git-error on git failure (CWE-755).
+     (if (not (%vml-path-exists? (%vml-join-path repo-root ".git")))
+         #f
+         (let ((res (guard (ex (else #f))
+                      (process-capture
+                       (list "git" "-C" repo-root "-c" "core.quotepath=false" "ls-files")))))
+           (if (and res (= (process-result-exit-code res) 0))
+               (let ((lines (%vml-split-char (process-result-stdout res) #\newline)))
+                 (let loop ((xs lines) (acc '()))
+                   (if (null? xs)
+                       (list->vector (%vml-sort-strings acc))
+                       (let ((rel (%vml-trim-ws (car xs))))
+                         (if (> (string-length rel) 0)
+                             (loop (cdr xs) (cons rel acc))
+                             (loop (cdr xs) acc))))))
+               'git-error))))))
 
 (define (%vml-trim-ws s)
   (let ((n (string-length s)))
@@ -495,13 +514,46 @@
       (%vml-has-prefix? raw "mailto:")
       (%vml-has-prefix? raw "#")))
 
-(define (vml-audit-file md-file repo-root)
+(define (%vml-strip-trailing-slash s)
+  (let ((n (string-length s)))
+    (if (and (> n 0) (char=? (string-ref s (- n 1)) #\/))
+        (%vml-strip-trailing-slash (substring s 0 (- n 1)))
+        s)))
+
+(define (%vml-vec-lower-bound vec key)
+  ;; Binary search O(log N) over sorted string vector.
+  (let loop ((lo 0) (hi (vector-length vec)))
+    (if (>= lo hi)
+        lo
+        (let ((mid (+ lo (quotient (- hi lo) 2))))
+          (if (string<? (vector-ref vec mid) key)
+              (loop (+ mid 1) hi)
+              (loop lo mid))))))
+
+(define (%vml-vec-tracked-path? vec rel-path)
+  ;; True if rel-path matches a tracked file exactly or is a directory prefix
+  ;; containing at least one tracked file (handles '-' < '/' ordering correctly).
+  (let ((clean (%vml-strip-trailing-slash rel-path))
+        (n (vector-length vec)))
+    (if (string=? clean "")
+        (> n 0)
+        (let ((i1 (%vml-vec-lower-bound vec clean)))
+          (if (and (< i1 n) (string=? (vector-ref vec i1) clean))
+              #t
+              (let* ((pfx (string-append clean "/"))
+                     (i2 (%vml-vec-lower-bound vec pfx)))
+                (and (< i2 n)
+                     (%vml-has-prefix? (vector-ref vec i2) pfx))))))))
+
+(define (vml-audit-file-opts md-file repo-root tracked-vec)
   ;; Returns list of (list rel-str lineno code msg)
   (let ((abs-md (%vml-make-abs md-file)))
     (let ((rel-str (if abs-md (%vml-relative-to-root abs-md repo-root) #f)))
       (if (not rel-str)
           (list (list md-file 1 "MD-CWE-22" "file resolves outside repository root"))
-          (let ((rd (guard (ex (else (cons 'err ex))) (%vml-read-file-bounded abs-md))))
+          (let ((src-tracked? (and (vector? tracked-vec)
+                                   (%vml-vec-tracked-path? tracked-vec rel-str)))
+                (rd (guard (ex (else (cons 'err ex))) (%vml-read-file-bounded abs-md))))
             (cond
               ((eq? (car rd) 'err)
                (list (list rel-str 1 "MD-LINK-001" "cannot read file")))
@@ -566,7 +618,19 @@
                                                                         (string-append "broken relative link: '"
                                                                                        (string-append raw "'")))
                                                                   eacc)))
+                                                    ((and src-tracked?
+                                                          (let ((dest-rel (%vml-relative-to-root dest repo-root)))
+                                                            (and dest-rel
+                                                                 (not (%vml-vec-tracked-path? tracked-vec dest-rel)))))
+                                                     (lloop (cdr lks)
+                                                            (cons (list rel-str lineno "MD-GIT-001"
+                                                                        (string-append "link from tracked file points to untracked/unstaged path: '"
+                                                                                       (string-append raw "' (stage with 'git add' or remove link before committing)")))
+                                                                  eacc)))
                                                     (else (lloop (cdr lks) eacc))))))))))))))))))))))))
+
+(define (vml-audit-file md-file repo-root)
+  (vml-audit-file-opts md-file repo-root #f))
 
 (define (vml-collect-targets repo-root include-closed? staged-closed? explicit-paths)
   (let ((seen-box (cons '() '()))

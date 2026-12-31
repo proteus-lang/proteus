@@ -84,7 +84,34 @@
              (tgs-paths (cdr (vml-collect-targets r #f #f '("docs/issues/closed/0001-0499/old.md"))))
              (errs-paths (vml-audit-file (car tgs-paths) r)))
         (vml-assert "closed-skipped-by-default" (null? tgs-def))
-        (vml-assert "closed-checked-with-paths" (vml-has-code? errs-paths "MD-LINK-001")))))
+        (vml-assert "closed-checked-with-paths" (vml-has-code? errs-paths "MD-LINK-001"))))
+
+    ;; 8. --require-tracked: tracked -> tracked PASS, tracked -> untracked MD-GIT-001,
+    ;;    tracked -> dir (with '-' < '/' edge case), untracked -> untracked allowed,
+    ;;    and non-git directory fallback returns #f.
+    (let ((r (%vml-join-path base "t8")))
+      (vml-write-file (%vml-join-path r "docs/ok.md") "# OK\n")
+      (vml-write-file (%vml-join-path r "docs/draft.md") "# Draft\n")
+      (vml-write-file (%vml-join-path r "docs/index.md")
+        "[ok](ok.md)\n[dir](./)\n[draft](draft.md)\n")
+      (vml-write-file (%vml-join-path r "docs/local_draft.md")
+        "[other](draft.md)\n")
+      (let ((tracked-vec (vector "docs-extra.md" "docs/index.md" "docs/ok.md")))
+        (let ((e-idx (vml-audit-file-opts (%vml-join-path r "docs/index.md") r tracked-vec))
+              (e-untr (vml-audit-file-opts (%vml-join-path r "docs/local_draft.md") r tracked-vec)))
+          (vml-assert "tracked-to-untracked-md-git-001"
+                      (and (= (length e-idx) 1)
+                           (vml-has-code? e-idx "MD-GIT-001")))
+          (vml-assert "tracked-to-dir-edge-case"
+                      (%vml-vec-tracked-path? tracked-vec "docs"))
+          (vml-assert "tracked-to-dir-with-slash"
+                      (%vml-vec-tracked-path? tracked-vec "docs/"))
+          (vml-assert "untracked-dir-rejected"
+                      (not (%vml-vec-tracked-path? tracked-vec "docs-missing")))
+          (vml-assert "untracked-source-allowed"
+                      (null? e-untr))
+          (vml-assert "non-git-dir-fallback"
+                      (not (%vml-git-tracked-files r)))))))
 
   (display "[TEST] test_verify_markdown_links: ")
   (display (car *vml-test-pass*))

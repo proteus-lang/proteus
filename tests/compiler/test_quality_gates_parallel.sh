@@ -52,6 +52,19 @@ check "sh -n .githooks/pre-commit" sh -n .githooks/pre-commit
 check "bash -n .githooks/pre-commit" bash -n .githooks/pre-commit
 check "bash -n bootstrap.sh" bash -n bootstrap.sh
 check "bash -n tests/compiler/test_quality_gates_parallel.sh" bash -n tests/compiler/test_quality_gates_parallel.sh
+check "bash -n scripts/lint_dockerfile.sh" bash -n scripts/lint_dockerfile.sh
+check "bash -n tests/compiler/test_lint_dockerfile.sh" bash -n tests/compiler/test_lint_dockerfile.sh
+check "pre-commit runs test_lint_dockerfile" grep -q 'test_lint_dockerfile' .githooks/pre-commit
+check "pre-commit enforces --require-tracked" grep -q -- '--require-tracked' .githooks/pre-commit
+TOTAL=$((TOTAL + 1))
+if sed -n '/Gate] 2\/3/,/Gate] 3\/3/p' .githooks/pre-commit | grep -q '|| true'; then
+  echo "  [FAIL] pre-commit Gate 2/3 must not swallow build errors with '|| true'" >&2
+  exit 1
+else
+  echo "  [PASS] pre-commit Gate 2/3 has zero '|| true' error swallowing"
+  PASS=$((PASS + 1))
+fi
+check "mk/test_compiler.mk defines ci_preflight" grep -q '^ci_preflight:' mk/test_compiler.mk
 
 # 2. make -n test_fast (default: SKIP_STATIC_GATES=0)
 DRY_DEFAULT="$(make --no-print-directory -n test_fast)"
