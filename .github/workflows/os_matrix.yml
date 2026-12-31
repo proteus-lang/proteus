@@ -14,6 +14,7 @@ jobs:
   c99-backend-matrix:
     name: C99 Backend (${{ matrix.os }} - ${{ matrix.cc }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -21,15 +22,25 @@ jobs:
           - os: ubuntu-24.04
             cc: gcc
             test_target: test_c_clang
-            install_cmd: sudo apt-get update && sudo apt-get install -y gcc clang && curl -sL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz | sudo tar -xz -C /
+            install_cmd: |
+              sudo apt-get update && sudo apt-get install -y gcc clang
+              curl -fsSL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz -o /tmp/gauche.tar.gz
+              printf '%s  /tmp/gauche.tar.gz\n' "c781fee5210d851723a79b2aab6629351e638d24ea171c36387a781f9f705dd8" | sha256sum -c -
+              sudo tar -xzf /tmp/gauche.tar.gz -C /
+              rm -f /tmp/gauche.tar.gz
           - os: ubuntu-24.04
             cc: clang
             test_target: test_c_clang
-            install_cmd: sudo apt-get update && sudo apt-get install -y gcc clang && curl -sL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz | sudo tar -xz -C /
+            install_cmd: |
+              sudo apt-get update && sudo apt-get install -y gcc clang
+              curl -fsSL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz -o /tmp/gauche.tar.gz
+              printf '%s  /tmp/gauche.tar.gz\n' "c781fee5210d851723a79b2aab6629351e638d24ea171c36387a781f9f705dd8" | sha256sum -c -
+              sudo tar -xzf /tmp/gauche.tar.gz -C /
+              rm -f /tmp/gauche.tar.gz
           - os: macos-latest # Apple Silicon M1/M2 (ARM64, Apple Clang)
             cc: clang
             test_target: test_c_clang
-            install_cmd: brew install gauche
+            install_cmd: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install gauche
 
     steps:
       - name: Checkout Source Code
@@ -57,15 +68,24 @@ jobs:
   emit-windows-c99:
     name: Emit Windows C99 Cases (ubuntu-24.04)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v7
         env:
           GIT_DEFAULT_HASH: sha256
 
-      - name: Install Host Dependencies (gcc, gauche)
+      - name: Install Host Dependencies (gcc, SHA-256 verified gauche, CWE-494)
+        env:
+          GAUCHE_TARBALL_URL: https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz
+          GAUCHE_TARBALL_SHA256: c781fee5210d851723a79b2aab6629351e638d24ea171c36387a781f9f705dd8
         run: |
-          sudo apt-get update && sudo apt-get install -y gcc && curl -sL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz | sudo tar -xz -C /
+          sudo apt-get update
+          sudo apt-get install -y gcc
+          curl -fsSL "${GAUCHE_TARBALL_URL}" -o /tmp/gauche.tar.gz
+          printf '%s  /tmp/gauche.tar.gz\n' "${GAUCHE_TARBALL_SHA256}" | sha256sum -c -
+          sudo tar -xzf /tmp/gauche.tar.gz -C /
+          rm -f /tmp/gauche.tar.gz
 
       - name: Emit C99 Windows Test Sources
         run: make emit_c_windows_cases
@@ -80,6 +100,7 @@ jobs:
   c99-backend-windows:
     name: C99 Backend (windows-latest - gcc)
     runs-on: windows-latest
+    timeout-minutes: 30
     needs: emit-windows-c99
     steps:
       - name: Checkout Source Code

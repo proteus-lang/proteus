@@ -1887,9 +1887,14 @@
                             (backend-concat (reverse asm-main-cold-raw))
                             '()))
          (_ (set-car! *arm-cold-asm-insts* #f))
-         (asm-main-body (if (pair? asm-main-cold)
-                            (append asm-main-hot asm-main-cold)
-                            asm-main-hot))
+         (asm-main-body
+          (if (pair? asm-main-cold)
+              (let ((epi-lbl (unique-label-sym "L_main_epilogue_")))
+                (append asm-main-hot
+                        (cons (list 'b epi-lbl)
+                              (append asm-main-cold
+                                      (list (list '%label epi-lbl))))))
+              asm-main-hot))
          (asm-main-base (list '%asm-main (list 'frame-size main-fs) (cons 'body asm-main-body)))
          (asm-main (if (pair? main-attrs) (append asm-main-base main-attrs) asm-main-base))
          (asm-funcs (map select-arm-function lir-funcs))

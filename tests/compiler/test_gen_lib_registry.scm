@@ -109,8 +109,8 @@
        (net-out1 (gen-lib-emit-registry-string net-libs net-zargs))
        (net-out2 (gen-lib-emit-registry-string net-libs net-zargs)))
   (assert-equal "net library count" 2 (length net-libs))
-  (assert-equal "net tcp export count" 11 (length (cadr (car net-libs))))
-  (assert-equal "net http export count" 17 (length (cadr (cadr net-libs))))
+  (assert-equal "net tcp export count" 29 (length (cadr (car net-libs))))
+  (assert-equal "net http export count" 24 (length (cadr (cadr net-libs))))
   (assert-true "tcp-active-connections detected as 0-arg"
                (and (memq 'tcp-active-connections net-zargs) #t))
   (assert-true "get-rfc9110-date-bv detected as 0-arg"

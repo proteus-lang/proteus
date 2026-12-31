@@ -302,6 +302,13 @@ docker run "${HARDENED_FLAGS[@]}" \
   verify --audit-only /work/clean_verify.scm >/dev/null
 pass "runtime: proteus verify --audit-only succeeded under RO-FS"
 
+if [ -f Dockerfile ]; then
+  if grep -nE '<<<' Dockerfile; then
+    fail "Dockerfile contains non-POSIX here-string '<<<' (Hadolint SC3011)"
+  fi
+  pass "Dockerfile: zero non-POSIX '<<<' here-strings (Hadolint SC3011)"
+fi
+
 echo "============================================================================"
 echo "[PASS] All ${PASS_COUNT} NIST SP 800-190 container hardening & E2E checks passed!"
 echo "============================================================================"

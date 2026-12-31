@@ -1,16 +1,16 @@
 # Proteus Verified Manifest (`VERIFIED_MANIFEST.md`)
 
-本ファイルは `scripts/verify_public_claims.py --sync` により自動生成され、CI およびローカルで `python3 scripts/verify_public_claims.py --check` により継続照合される第三者再現可能検証マニフェストです。
+本ファイルは `scripts/verify_public_claims.scm --sync` により自動生成され、CI およびローカルで `verify_public_claims --check` により継続照合される第三者再現可能検証マニフェストです。
 
 ## 1. Snapshot Metadata
 
 | 項目 | 値 |
 | :--- | :--- |
-| **Commit** | `3400241e4c6f` |
-| **Generated (UTC)** | `2026-12-30` |
+| **Commit** | `c89ae830e602` |
+| **Generated (UTC)** | `2026-12-31` |
 | **Baseline Environment** | `Linux x86_64 / 11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz` (GCC / Linux x86-64) |
-| **`bin/proteus-boot` Size** | `15,189,128 B` |
-| **`bin/proteus-boot` SHA-256** | `056b358b1f61e8dc349e4d9b9b811c0cf9fa225e545091dd61fe4431b1996fe5` |
+| **`bin/proteus-boot` Size** | `15,189,160 B` |
+| **`bin/proteus-boot` SHA-256** | `70fff6784271493668af0ed51b1e919ae761a24ae338a5d1085d9314b88133e3` |
 
 ---
 
@@ -43,10 +43,10 @@
 
 ```bash
 # Check hashes, baseline claims, and relative links (read-only CI gate)
-python3 scripts/verify_public_claims.py --check
+./build/verify_public_claims --check
 
 # Regenerate this manifest and sync bin/proteus-boot SHA-256 across README/SECURITY/site
-python3 scripts/verify_public_claims.py --sync
+./build/verify_public_claims --sync
 
 # Rebuild bin/proteus-boot from source without trusting the checked-in seed
 rm -f bin/proteus-boot && ./bootstrap.sh --with-gosh

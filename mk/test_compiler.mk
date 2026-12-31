@@ -47,6 +47,20 @@ test_verify_module_headers: $(VERIFY_MODULE_HEADERS_DEP) $(RUN_PROTEUS_SCRIPT_DE
 verify_md_links: $(VERIFY_MD_LINKS_DEP)
 	@$(VERIFY_MD_LINKS_CMD) --check
 
+lint_dockerfile:
+	@if grep -nE '<<<' Dockerfile; then \
+		echo "[FAIL] Dockerfile contains non-POSIX here-string '<<<' (Hadolint SC3011). Use 'printf ... | grep'." >&2; \
+		exit 1; \
+	fi
+	@if command -v hadolint >/dev/null 2>&1; then \
+		hadolint --failure-threshold warning Dockerfile; \
+	fi
+	@if command -v python3 >/dev/null 2>&1 && python3 -c "import yaml" >/dev/null 2>&1; then \
+		python3 -c 'import glob, yaml; files = sorted(glob.glob(".github/workflows/*.yml")); [yaml.safe_load(open(f, encoding="utf-8")) for f in files]; print(f"[PASS] lint_dockerfile + workflow YAML check passed ({len(files)} workflow file(s)).")'; \
+	else \
+		echo "[PASS] lint_dockerfile passed (POSIX here-string check; PyYAML not installed)."; \
+	fi
+
 test_verify_md_links: $(VERIFY_MD_LINKS_DEP) $(RUN_PROTEUS_SCRIPT_DEP)
 	@rm -rf build/tmp_vml_test_1413
 	@mkdir -p build/tmp_vml_test_1413/t1/docs build/tmp_vml_test_1413/t2/docs build/tmp_vml_test_1413/t3/docs build/tmp_vml_test_1413/t4/docs build/tmp_vml_test_1413/t5/.agents build/tmp_vml_test_1413/t6/docs build/tmp_vml_test_1413/t7/docs/issues/closed/0001-0499

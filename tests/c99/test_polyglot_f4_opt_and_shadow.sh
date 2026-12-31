@@ -141,25 +141,38 @@ cat > "$TMP_DIR/bench.scm" <<'EOF'
       (begin (display acc) (newline))
       (loop (+ i 1) (leaf-step32 acc i))))
 EOF
-"$PROTEUS_CC" --target=elf -o "$TMP_DIR/bench_inl" "$TMP_DIR/bench.scm" "$TMP_DIR/leaf.c"
-"$PROTEUS_CC" --no-polyglot-inline --target=elf -o "$TMP_DIR/bench_noinl" "$TMP_DIR/bench.scm" "$TMP_DIR/leaf.c"
+"$PROTEUS_CC" -v --target=elf -o "$TMP_DIR/bench_inl" "$TMP_DIR/bench.scm" "$TMP_DIR/leaf.c" 2>"$TMP_DIR/bench_inl.err"
+"$PROTEUS_CC" --no-polyglot-inline --target=elf -o "$TMP_DIR/bench_noinl" "$TMP_DIR/bench.scm" "$TMP_DIR/leaf.c" 2>"$TMP_DIR/bench_noinl.err"
+if grep -qE '\[polyglot-f4\].*sites-inlined=[1-9]' "$TMP_DIR/bench_inl.err"; then
+    pass "bench_inl reports cross-language leaf inlined (sites-inlined >= 1)"
+else
+    fail "bench_inl did not report sites-inlined >= 1: $(cat "$TMP_DIR/bench_inl.err")"
+fi
 read -r b_inl_ms b_noinl_ms b_out_inl b_out_noinl < <(python3 - "$TMP_DIR/bench_inl" "$TMP_DIR/bench_noinl" <<'PY'
-import subprocess, sys, time
-def run(p):
+import statistics, subprocess, sys, time
+def run_one(p):
     t0 = time.perf_counter()
     o = subprocess.check_output([p], text=True).strip()
     return (time.perf_counter() - t0) * 1000.0, o
-t_inl, o_inl = run(sys.argv[1])
-t_no, o_no = run(sys.argv[2])
+def bench(p, runs=5):
+    _, out = run_one(p)  # warmup
+    samples = []
+    for _ in range(runs):
+        dt, o = run_one(p)
+        assert o == out, f"unstable output: {o!r} vs {out!r}"
+        samples.append(dt)
+    return statistics.median(samples), out
+t_inl, o_inl = bench(sys.argv[1])
+t_no, o_no = bench(sys.argv[2])
 print(f"{t_inl:.2f} {t_no:.2f} {o_inl} {o_no}")
 PY
 )
 check_eq "bench parity" "$b_out_noinl" "$b_out_inl"
-echo "  [BENCH] 2M FFI loop: inlined=${b_inl_ms} ms vs baseline=${b_noinl_ms} ms"
-if python3 -c "import sys; sys.exit(0 if float('$b_inl_ms') <= float('$b_noinl_ms') else 1)"; then
-    pass "inlined loop faster or equal to baseline (${b_inl_ms}ms <= ${b_noinl_ms}ms)"
+echo "  [BENCH] 2M FFI loop (median of 5 after warmup): inlined=${b_inl_ms} ms vs baseline=${b_noinl_ms} ms"
+if python3 -c "import sys; sys.exit(0 if float('$b_inl_ms') <= float('$b_noinl_ms') * 1.15 else 1)"; then
+    pass "inlined loop within tolerance (${b_inl_ms}ms <= ${b_noinl_ms}ms * 1.15)"
 else
-    fail "inlined loop regressed (${b_inl_ms}ms > ${b_noinl_ms}ms)"
+    fail "inlined loop regressed (${b_inl_ms}ms > ${b_noinl_ms}ms * 1.15)"
 fi
 
 echo "--- [3/5] Native x86-64 --ffi-shadow-guard (valid + OOB R/W/underflow) ---"

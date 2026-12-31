@@ -146,9 +146,9 @@
 (newline)
 (display "--- Group 4: Runtime & Slow-Path Stub Catalog ---") (newline)
 
-(bcs-check-equal "4.1 *backend-stdlib-num-fns* has 13 entries" 13 (length *backend-stdlib-num-fns*))
+(bcs-check-equal "4.1 *backend-stdlib-num-fns* has 15 entries" 15 (length *backend-stdlib-num-fns*))
 (bcs-check-equal "4.2 *backend-stdlib-num-pred-fns* has 5 entries" 5 (length *backend-stdlib-num-pred-fns*))
-(bcs-check-equal "4.3 *backend-slow-stub-names* has 27 entries" 27 (length *backend-slow-stub-names*))
+(bcs-check-equal "4.3 *backend-slow-stub-names* has 31 entries" 31 (length *backend-slow-stub-names*))
 (bcs-check "4.4 backend-num-pred-fn? recognizes proteus_fn_num_eq" (backend-num-pred-fn? "proteus_fn_num_eq"))
 (bcs-check "4.5 backend-num-pred-fn? rejects proteus_fn_num_plus" (not (backend-num-pred-fn? "proteus_fn_num_plus")))
 (bcs-check-equal "4.6 backend-slow-stub-name builds canonical symbol"
@@ -217,7 +217,7 @@
 
 (bcs-check-equal "6.1 arm-pmov-canon-loc maps %tmp1 to x11" 'x11 (arm-pmov-canon-loc '%tmp1))
 (bcs-check-equal "6.2 arm-pmov-canon-loc maps %ret to x6 and %arg0 to x0" '(x6 x0) (list (arm-pmov-canon-loc '%ret) (arm-pmov-canon-loc '%arg0)))
-(bcs-check-equal "6.3 arm-pmov-canon-loc unwraps (%reg i64 %tmp2) to x19" 'x19 (arm-pmov-canon-loc '(%reg i64 %tmp2)))
+(bcs-check-equal "6.3 arm-pmov-canon-loc unwraps (%reg i64 %tmp2) to x23" 'x23 (arm-pmov-canon-loc '(%reg i64 %tmp2)))
 (bcs-check "6.4 x11 excluded from *lir-pmov-arm-gpr-scratch-pool*"
            (not (memq 'x11 *lir-pmov-arm-gpr-scratch-pool*)))
 

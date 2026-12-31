@@ -106,28 +106,28 @@ RUN if [ "${PROTEUS_BOOTSTRAP_FROM_GOSH}" = "1" ]; then \
       /out-runtime/usr/local/bin/proteus \
       /out-runtime/usr/local/bin/proteus-modular; do \
       sections="$(readelf -SW "${bin}" 2>/dev/null || true)"; \
-      if grep -qE '[[:space:]]\.(symtab|debug_[^[:space:]]*)[[:space:]]' <<< "${sections}"; then \
+      if printf '%s\n' "${sections}" | grep -qE '[[:space:]]\.(symtab|debug_[^[:space:]]*)[[:space:]]'; then \
         chmod 0755 "${bin}"; \
         strip --strip-all "${bin}"; \
         chmod 0555 "${bin}"; \
         sections="$(readelf -SW "${bin}" 2>/dev/null || true)"; \
       fi; \
-      if grep -qE '[[:space:]]\.gnu_debuglink[[:space:]]' <<< "${sections}"; then \
+      if printf '%s\n' "${sections}" | grep -qE '[[:space:]]\.gnu_debuglink[[:space:]]'; then \
         chmod 0755 "${bin}"; \
         objcopy --remove-section=.gnu_debuglink "${bin}"; \
         chmod 0555 "${bin}"; \
         sections="$(readelf -SW "${bin}" 2>/dev/null || true)"; \
       fi; \
-      if grep -qE '[[:space:]]\.(symtab|debug_[^[:space:]]*|gnu_debuglink)[[:space:]]' <<< "${sections}"; then \
+      if printf '%s\n' "${sections}" | grep -qE '[[:space:]]\.(symtab|debug_[^[:space:]]*|gnu_debuglink)[[:space:]]'; then \
         echo "ERROR: symtab/debug/debuglink section remains in ${bin}" >&2; \
         exit 1; \
       fi; \
       phdrs="$(readelf -lW "${bin}")"; \
-      if grep -qE '^[[:space:]]*(INTERP|DYNAMIC)[[:space:]]' <<< "${phdrs}"; then \
+      if printf '%s\n' "${phdrs}" | grep -qE '^[[:space:]]*(INTERP|DYNAMIC)[[:space:]]'; then \
         echo "ERROR: dynamic loader or dynamic section found in ${bin}" >&2; \
         exit 1; \
       fi; \
-      if grep -qE '^[[:space:]]*GNU_STACK[[:space:]].*[[:space:]]RWE([[:space:]]|$)' <<< "${phdrs}"; then \
+      if printf '%s\n' "${phdrs}" | grep -qE '^[[:space:]]*GNU_STACK[[:space:]].*[[:space:]]RWE([[:space:]]|$)'; then \
         echo "ERROR: executable GNU_STACK found in ${bin}" >&2; \
         exit 1; \
       fi; \
