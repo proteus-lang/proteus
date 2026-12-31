@@ -6,9 +6,8 @@
 ;;; from SSOT modules and dead-stripped via --wasm-ld --gc-sections.
 ;;; =======================================================================
 
-;; Empty stdlib source bundle stubs (text preview does not link Wasm stdlib.o)
-(define *proteus-stdlib-bundle-blob* "")
-(define *proteus-stdlib-bundle-index* '())
+;; Note: *proteus-stdlib-bundle-blob* and *proteus-stdlib-bundle-index* are now
+;; provided by build/wasm_preview_stdlib_bundle.scm (curated pure-R7RS subset, Issue #1420).
 
 ;; Axiom proof & pass-manager hooks (excluded COMPILER_BASE_PROOF)
 (define (proof-seal-inner expr) (cadddr expr))

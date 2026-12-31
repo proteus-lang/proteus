@@ -219,6 +219,121 @@
   '("num+" "num-" "num*" "num/" "num=" "num<" "num<=" "num>" "num>="
     "num-quotient" "num-modulo" "num-bitwise-and" "num-bitwise-ior" "num-bitwise-xor" "num-arithmetic-shift"))
 
+(define *shaker-scheme-host-fns*
+  '("display" "write" "write-simple" "write-shared" "newline"
+    "write-char" "write-string" "write-u8"
+    "flush-output-port" "current-output-port" "current-error-port"
+    "port-display" "port-write" "port-newline"
+    "port-write-char" "port-write-string" "port-write-u8"
+    "port-flush-output" "*stdout-port*" "*stderr-port*" "*stdin-port*"
+    "error"))
+
+(define (shaker-scheme-host-sym? sym)
+  (if (symbol? sym)
+      (if (member (symbol->string sym) *shaker-scheme-host-fns*) #t #f)
+      #f))
+
+(define *shaker-compact-fold-left-form*
+  '(define fold-left
+     (case-lambda
+       ((proc init) init)
+       ((proc init xs)
+        (let loop ((acc init) (l xs))
+          (if (null? l) acc (loop (proc acc (car l)) (cdr l)))))
+       ((proc init xs ys)
+        (let loop ((acc init) (a xs) (b ys))
+          (if (or (null? a) (null? b))
+              acc
+              (loop (proc acc (car a) (car b)) (cdr a) (cdr b))))))))
+
+(define *shaker-compact-abs-form*
+  '(define (abs x) (if (< x 0) (- 0 x) x)))
+
+(define *shaker-compact-gcd2-form*
+  '(define (gcd-2 a b)
+     (let loop ((x (if (< a 0) (- 0 a) a))
+                (y (if (< b 0) (- 0 b) b)))
+       (if (= y 0) x (loop y (modulo x y))))))
+
+(define *shaker-compact-lcm2-form*
+  '(define (lcm-2 a b)
+     (if (or (= a 0) (= b 0))
+         0
+         (* (quotient (if (< a 0) (- 0 a) a) (gcd-2 a b))
+            (if (< b 0) (- 0 b) b)))))
+
+(define *shaker-compact-min2-form*
+  '(define (min-2 a b) (if (< a b) a b)))
+
+(define *shaker-compact-max2-form*
+  '(define (max-2 a b) (if (> a b) a b)))
+
+(define *shaker-compact-vector-map-form*
+  '(define vector-map
+     (case-lambda
+       ((proc vec)
+        (let* ((len (vector-length vec))
+               (res (make-vector len #f)))
+          (let loop ((i 0))
+            (if (< i len)
+                (begin
+                  (vector-set! res i (proc (vector-ref vec i)))
+                  (loop (+ i 1)))
+                res))))
+       ((proc v1 v2)
+        (let* ((l1 (vector-length v1))
+               (l2 (vector-length v2))
+               (len (if (< l1 l2) l1 l2))
+               (res (make-vector len #f)))
+          (let loop ((i 0))
+            (if (< i len)
+                (begin
+                  (vector-set! res i (proc (vector-ref v1 i) (vector-ref v2 i)))
+                  (loop (+ i 1)))
+                res)))))))
+
+(define (%shaker-has-vector? expr)
+  (cond
+    ((vector? expr) #t)
+    ((pair? expr) (or (%shaker-has-vector? (car expr)) (%shaker-has-vector? (cdr expr))))
+    (else #f)))
+
+(define (%shaker-needs-variadic-fold-left? user-forms)
+  (let walk ((e user-forms))
+    (cond
+      ((pair? e)
+       (let ((op (car e)))
+         (cond
+           ((or (eq? op 'quote) (eq? op 'define-syntax)) #f)
+           ((and (eq? op 'fold-left) (> (length (cdr e)) 4)) #t)
+           (else (or (walk op) (walk (cdr e)))))))
+      (else #f))))
+
+(define (%shaker-needs-variadic-vector-map? user-forms)
+  (let walk ((e user-forms))
+    (cond
+      ((pair? e)
+       (let ((op (car e)))
+         (cond
+           ((or (eq? op 'quote) (eq? op 'define-syntax)) #f)
+           ((and (eq? op 'vector-map) (> (length (cdr e)) 3)) #t)
+           (else (or (walk op) (walk (cdr e)))))))
+      (else #f))))
+
+(define (%shaker-numeric-trigger-sym-no-io? sym)
+  (case sym
+    ((/ inexact exact exact->inexact inexact->exact
+      number->string string->number
+      floor ceiling truncate round
+      floor/ floor-quotient floor-remainder
+      truncate/ truncate-quotient truncate-remainder
+      rational? real? complex? exact? inexact? exact-integer?
+      numerator denominator rationalize expt sqrt
+      num+ num- num* num/ num= num< num<= num> num>=
+      num-quotient num-modulo num-bitwise-and num-bitwise-ior num-bitwise-xor num-arithmetic-shift)
+     #t)
+    (else #f)))
+
 (define (%shaker-collect-user-defs! forms user-ht)
   (let walk ((fs forms))
     (if (pair? fs)
@@ -247,6 +362,9 @@
           (walk (cdr fs))))))
 
 (define (%shaker-collect-seeds! expr user-ht seed-box seed-seen-ht num-flag-box)
+  (%shaker-collect-seeds-ext! expr user-ht seed-box seed-seen-ht num-flag-box #t))
+
+(define (%shaker-collect-seeds-ext! expr user-ht seed-box seed-seen-ht num-flag-box io-triggers-num?)
   (let ((add-seed! (lambda (str)
                      (if (and (not (%shaker-ht-get user-ht str))
                               (not (%shaker-ht-get seed-seen-ht str)))
@@ -257,15 +375,28 @@
       (cond
         ((symbol? e)
          (let ((nm (symbol->string e)))
-           (if (and (not (%shaker-skip-sym? e))
-                    (not (and (> (string-length nm) 0)
-                              (char=? (string-ref nm 0) #\%))))
-               (begin
-                 (add-seed! nm)
-                 (if (%shaker-numeric-trigger-sym? e)
-                     (set-car! num-flag-box #t)))
-               (if (eq? e '/)
-                   (set-car! num-flag-box #t)))))
+           (cond
+             ((and (not io-triggers-num?) (eq? e 'unquote-splicing))
+              (add-seed! "append"))
+             ((and (not (%shaker-skip-sym? e))
+                   (not (and (> (string-length nm) 0)
+                             (char=? (string-ref nm 0) #\%))))
+              (add-seed! nm)
+              (if (not io-triggers-num?)
+                  (case e
+                    ((map) (add-seed! "reverse"))
+                    ((gcd) (add-seed! "gcd-2") (add-seed! "%math-abs"))
+                    ((lcm) (add-seed! "lcm-2") (add-seed! "gcd-2") (add-seed! "%math-abs"))
+                    ((min) (add-seed! "min-2"))
+                    ((max) (add-seed! "max-2"))
+                    ((make-list) (add-seed! "make-list-fill"))
+                    (else #f)))
+              (if (if io-triggers-num?
+                      (%shaker-numeric-trigger-sym? e)
+                      (%shaker-numeric-trigger-sym-no-io? e))
+                  (set-car! num-flag-box #t)))
+             ((eq? e '/)
+              (set-car! num-flag-box #t)))))
         ((number? e)
          (if (not (and (exact? e) (integer? e)))
              (set-car! num-flag-box #t)
@@ -291,6 +422,10 @@
                       (if (and (pair? d) (eq? (car d) 'begin))
                           (for-each walk (cdr d)))
                       (lwalk (cdr ds))))))
+             ((and (not io-triggers-num?) (eq? op 'quasiquote))
+              (if (%shaker-has-vector? (cdr e))
+                  (add-seed! "list->vector"))
+              (walk (cdr e)))
              (else
               (walk op)
               (walk (cdr e))))))))))
@@ -407,6 +542,112 @@
                                        (form (read (open-input-string src))))
                                   (rloop (cdr es) (cons form acc)))))))
                     (append pulled-forms user-forms))))))))
+
+;; Scheme-target tree-shaker (Issue #1420):
+;; - Treats *shaker-scheme-host-fns* as pre-satisfied (host runtime shims).
+;; - Does not let display/write trigger *shaker-numeric-slow-fns*.
+;; - Only pulls *shaker-numeric-slow-fns* when "bignum?" exists in bundle.
+;; - Deduplicates overridden stdlib defs (keeps last-defined entry (car entries)).
+(define (stdlib-link-reachable-forms-scheme user-forms)
+  (if (or (null? user-forms)
+          (not (%shaker-has-bundle?)))
+      user-forms
+      (let* ((user-ht (%shaker-ht-make))
+             (seed-seen-ht (%shaker-ht-make))
+             (seed-box (cons '() '()))
+             (num-flag-box (cons #f '()))
+             (idx-ht (%shaker-get-index-ht)))
+        (%shaker-collect-user-defs! user-forms user-ht)
+        (for-each (lambda (nm) (%shaker-ht-set-true! user-ht nm))
+                  *shaker-scheme-host-fns*)
+        (%shaker-collect-seeds-ext! user-forms user-ht seed-box seed-seen-ht num-flag-box #f)
+        (if (and (car num-flag-box) (%shaker-ht-get idx-ht "bignum-add"))
+            (for-each (lambda (nm)
+                        (if (and (not (%shaker-ht-get user-ht nm))
+                                 (not (%shaker-ht-get seed-seen-ht nm)))
+                            (begin
+                              (%shaker-ht-set-true! seed-seen-ht nm)
+                              (set-car! seed-box (cons nm (car seed-box))))))
+                      *shaker-numeric-slow-fns*))
+        (let* ((use-compact-fl?
+                (and (%shaker-ht-get seed-seen-ht "fold-left")
+                     (not (%shaker-needs-variadic-fold-left? user-forms))))
+               (has-bignum? (if (%shaker-ht-get idx-ht "bignum-add") #t #f))
+               (use-compact-abs?
+                (and (%shaker-ht-get seed-seen-ht "abs") (not has-bignum?)))
+               (use-compact-math-abs?
+                (and (%shaker-ht-get seed-seen-ht "%math-abs") (not has-bignum?)))
+               (use-compact-gcd2?
+                (and (%shaker-ht-get seed-seen-ht "gcd-2") (not has-bignum?)))
+               (use-compact-lcm2?
+                (and (%shaker-ht-get seed-seen-ht "lcm-2") (not has-bignum?)))
+               (use-compact-min2?
+                (and (%shaker-ht-get seed-seen-ht "min-2") (not has-bignum?)))
+               (use-compact-max2?
+                (and (%shaker-ht-get seed-seen-ht "max-2") (not has-bignum?)))
+               (use-compact-vmap?
+                (and (%shaker-ht-get seed-seen-ht "vector-map")
+                     (not (%shaker-needs-variadic-vector-map? user-forms))))
+               (extra-forms
+                (let* ((acc '())
+                       (acc (if use-compact-vmap? (cons *shaker-compact-vector-map-form* acc) acc))
+                       (acc (if use-compact-max2? (cons *shaker-compact-max2-form* acc) acc))
+                       (acc (if use-compact-min2? (cons *shaker-compact-min2-form* acc) acc))
+                       (acc (if use-compact-lcm2? (cons *shaker-compact-lcm2-form* acc) acc))
+                       (acc (if use-compact-gcd2? (cons *shaker-compact-gcd2-form* acc) acc))
+                       (acc (if use-compact-math-abs? (cons '(define (%math-abs x) (if (< x 0) (- 0 x) x)) acc) acc))
+                       (acc (if use-compact-abs? (cons *shaker-compact-abs-form* acc) acc))
+                       (acc (if use-compact-fl? (cons *shaker-compact-fold-left-form* acc) acc)))
+                  acc)))
+          (if use-compact-fl? (%shaker-ht-set-true! user-ht "fold-left"))
+          (if use-compact-abs? (%shaker-ht-set-true! user-ht "abs"))
+          (if use-compact-math-abs? (%shaker-ht-set-true! user-ht "%math-abs"))
+          (if use-compact-gcd2? (%shaker-ht-set-true! user-ht "gcd-2"))
+          (if use-compact-lcm2? (%shaker-ht-set-true! user-ht "lcm-2"))
+          (if use-compact-min2? (%shaker-ht-set-true! user-ht "min-2"))
+          (if use-compact-max2? (%shaker-ht-set-true! user-ht "max-2"))
+          (if use-compact-vmap? (%shaker-ht-set-true! user-ht "vector-map"))
+          (if (null? (car seed-box))
+              (if (pair? extra-forms)
+                  (append extra-forms user-forms)
+                  user-forms)
+              (let* ((visited-idx-ht (%shaker-ht-make))
+                     (selected-box (cons '() '()))
+                     (queue-box (cons '() '()))
+                     (enqueue-name!
+                      (lambda (nm)
+                        (if (not (%shaker-ht-get user-ht nm))
+                            (let ((entries (%shaker-ht-get idx-ht nm)))
+                              (if (pair? entries)
+                                  (let* ((ent (car entries))
+                                         (id-key (number->string (vector-ref ent 0))))
+                                    (if (not (%shaker-ht-get visited-idx-ht id-key))
+                                        (begin
+                                          (%shaker-ht-set-true! visited-idx-ht id-key)
+                                          (set-car! selected-box (cons ent (car selected-box)))
+                                          (set-car! queue-box (cons ent (car queue-box))))))))))))
+                (for-each enqueue-name! (car seed-box))
+                (let bfs ()
+                  (if (pair? (car queue-box))
+                      (let ((ent (caar queue-box)))
+                        (set-car! queue-box (cdar queue-box))
+                        (for-each enqueue-name! (vector-ref ent 3))
+                        (bfs))))
+                (if (null? (car selected-box))
+                    (if (pair? extra-forms)
+                        (append extra-forms user-forms)
+                        user-forms)
+                    (let* ((sorted (%shaker-sort-entries (car selected-box)))
+                           (blob (%shaker-get-blob))
+                           (pulled-forms
+                            (let rloop ((es sorted) (acc '()))
+                              (if (null? es)
+                                  (reverse acc)
+                                  (let* ((ent (car es))
+                                         (src (substring blob (vector-ref ent 1) (vector-ref ent 2)))
+                                         (form (read (open-input-string src))))
+                                    (rloop (cdr es) (cons form acc)))))))
+                      (append pulled-forms (append extra-forms user-forms))))))))))
 
 ;; -----------------------------------------------------------------------
 ;; 7. Helpers for Precompiled stdlib.wasm.o Integration (Issue #1198)

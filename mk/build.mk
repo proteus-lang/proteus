@@ -7,6 +7,10 @@ build/stdlib_bundle.scm: $(WASM_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
 	@mkdir -p build
 	$(GEN_STDLIB_BUNDLE_CMD) -o $@ $(WASM_STDLIB_SRCS)
 
+build/wasm_preview_stdlib_bundle.scm: $(WASM_PREVIEW_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
+	@mkdir -p build
+	$(GEN_STDLIB_BUNDLE_CMD) -o $@ $(WASM_PREVIEW_STDLIB_SRCS)
+
 build/wasm_stdlib_macros.scm: $(WASM_STDLIB_SRCS) $(GEN_STDLIB_BUNDLE_DEP)
 	@mkdir -p build
 	$(GEN_STDLIB_BUNDLE_CMD) --macros-only -o $@ $(WASM_STDLIB_SRCS)
@@ -931,7 +935,7 @@ build/proteus-compiler.wasm: build/proteus_compiler.wasm.o bin/proteus
 wasm-compiler: build/proteus-compiler.wasm
 
 # --- Standalone Wasm32 Multi-Target Codegen Preview (Issue #1236, lazy-loaded proteus-codegen-preview.wasm) ---
-build/proteus_codegen_preview_wasm_in.scm: $(WASM_CODEGEN_PREVIEW_SRCS) build/wasm_stdlib_macros.scm
+build/proteus_codegen_preview_wasm_in.scm: $(WASM_CODEGEN_PREVIEW_SRCS) build/wasm_stdlib_macros.scm build/wasm_preview_stdlib_bundle.scm
 	@mkdir -p build
 	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints)' > $@
 	@cat $(WASM_CODEGEN_PREVIEW_SRCS) >> $@

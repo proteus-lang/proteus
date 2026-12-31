@@ -53,6 +53,20 @@ WASM_STDLIB_SRCS = $(filter-out lib/core/continuation.scm,$(PROTEUS_KERNEL_LIBS)
                    lib/core/parameter.scm \
                    lib/core/wasm_stdlib_shims.scm
 
+# Curated pure-R7RS subset for browser codegen preview (Issue #1420; fits < 7.5 MiB budget)
+WASM_PREVIEW_STDLIB_SRCS = lib/core/list.scm \
+                           lib/core/predicates.scm \
+                           lib/core/equality.scm \
+                           lib/core/char.scm \
+                           lib/core/vector.scm \
+                           lib/core/bytevector.scm \
+                           lib/core/values.scm \
+                           lib/core/promise.scm \
+                           lib/core/parameter.scm \
+                           lib/core/bitwise.scm \
+                           lib/core/math.scm \
+                           lib/core/string.scm
+
 WASM_VM_STD_LIBS = $(INTERP_STD_CORE_LIBS)
 WASM_VM_SRCS = $(WASM_VM_STD_LIBS) \
                $(WASM_VM_PURE_LARGE_LIBS) \
@@ -342,6 +356,7 @@ WASM_COMPILER_SRCS = $(PROTEUS_KERNEL_LIBS) \
 # Declarative Wasm32 Multi-Target Codegen Preview derivation (Issue #1236)
 WASM_CODEGEN_PREVIEW_SRCS = $(PROTEUS_KERNEL_LIBS) \
                             build/wasm_stdlib_macros.scm \
+                            build/wasm_preview_stdlib_bundle.scm \
                             src/core/stdlib_shaker.scm \
                             src/driver/wasm_codegen_preview_stubs.scm \
                             $(filter-out src/core/sbi.scm src/workbench/nan_boxing.scm src/workbench/value_tagging.scm,$(WASM_COMPILER_BASE_SRCS)) \

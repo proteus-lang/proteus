@@ -3316,6 +3316,7 @@
          (c-lib-target? (or wasm-via-c? (eq? target 'c-lib) (eq? target 'shared)))
          (rust-lib-target? (eq? target 'rust-lib))
          (native-obj-target? (or (eq? target 'obj) (eq? target 'elf-obj) (eq? target 'aarch64-obj)))
+         (scheme-target? (or (eq? target 'scheme) (eq? target 'scheme-high) (eq? target 'scheme-lib)))
          (rust-extracted-box (cons '() '()))
          (forms-pre (cond
                       (rust-lib-target?
@@ -3394,6 +3395,12 @@
                                (disable-native-export-mode!)
                                raw-forms))))
                       (wasm-prep (vector-ref wasm-prep 0))
+                      (scheme-target?
+                       (if (and (not raw-is-lir?) (not cli-nostdlib))
+                           (begin
+                             (set-host-extern-symbol-pred! shaker-scheme-host-sym?)
+                             (stdlib-link-reachable-forms-scheme raw-forms))
+                           raw-forms))
                       (else raw-forms)))
          (forms (if (and (not raw-is-lir?)
                          (or (synapse-planes-enabled?)

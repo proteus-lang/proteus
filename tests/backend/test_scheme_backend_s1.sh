@@ -421,5 +421,50 @@ for tgt in scheme scheme-high; do
     check_eq "io-vm/${tgt} print-result" "$got_pr" "$want_pr"
 done
 
+# 12. Issue #1420: Pure R7RS stdlib tree-shaking (no !allow-extern) + string-append + --nostdlib / typo rejection
+cat > "$TMP_DIR/hof_1420.scm" <<'EOF'
+(define nums (list 1 2 3 4 5 6 7 8 9 10))
+(define evens (filter even? nums))
+(define squares (map (lambda (x) (* x x)) evens))
+(define total (fold-left (lambda (acc x) (+ acc x)) 0 squares))
+(display "evens   = ") (display evens) (newline)
+(display "squares = ") (display squares) (newline)
+(display "sum     = ") (display total) (newline)
+total
+EOF
+want_hof=$'evens   = (2 4 6 8 10)\nsquares = (4 16 36 64 100)\nsum     = 220\n220'
+for tgt in scheme scheme-high; do
+    for flag in "" "--dce-output"; do
+        tag="${tgt}${flag:+_dce}"
+        out_scm="$TMP_DIR/hof_${tag}.scm"
+        if [ -n "$flag" ]; then
+            "$PROTEUS_AOT" --target="$tgt" "$flag" "$TMP_DIR/hof_1420.scm" -o "$out_scm"
+        else
+            "$PROTEUS_AOT" --target="$tgt" "$TMP_DIR/hof_1420.scm" -o "$out_scm"
+        fi
+        got_hof="$(PROTEUS_PRINT_RESULT=1 "$PROTEUS_VM" "$out_scm")"
+        check_eq "hof-1420/${tag} vm" "$got_hof" "$want_hof"
+    done
+done
+echo '(string-append "a" "b" "c")' > "$TMP_DIR/strapp_1420.scm"
+"$PROTEUS_AOT" --target=scheme --dce-output "$TMP_DIR/strapp_1420.scm" -o "$TMP_DIR/strapp_out.scm"
+got_strapp="$(PROTEUS_PRINT_RESULT=1 "$PROTEUS_VM" "$TMP_DIR/strapp_out.scm")"
+check_eq "strapp-1420/scheme vm" "$got_strapp" 'abc'
+if "$PROTEUS_AOT" --nostdlib --target=scheme "$TMP_DIR/hof_1420.scm" -o "$TMP_DIR/hof_ns.scm" >/dev/null 2>&1; then
+    echo "  [FAIL] hof-1420/--nostdlib should fail on even?"
+    FAIL=$((FAIL + 1))
+else
+    echo "  [PASS] hof-1420/--nostdlib rejected even?"
+    PASS=$((PASS + 1))
+fi
+echo '(foo-typo-1420 1)' > "$TMP_DIR/typo_1420.scm"
+if "$PROTEUS_AOT" --target=scheme "$TMP_DIR/typo_1420.scm" -o "$TMP_DIR/typo_out.scm" >/dev/null 2>&1; then
+    echo "  [FAIL] hof-1420/typo should fail"
+    FAIL=$((FAIL + 1))
+else
+    echo "  [PASS] hof-1420/typo rejected"
+    PASS=$((PASS + 1))
+fi
+
 echo "Result: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

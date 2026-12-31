@@ -250,6 +250,27 @@ else
     FAIL=$((FAIL + 1))
 fi
 
+echo "--- Group 5: Pure R7RS Stdlib Tree-Shaking Parity (Issue #1420) ---"
+cat > "$TMP_DIR/hof_1420.scm" <<'EOF'
+(define nums (list 1 2 3 4 5 6 7 8 9 10))
+(define evens (filter even? nums))
+(define squares (map (lambda (x) (* x x)) evens))
+(define total (fold-left (lambda (acc x) (+ acc x)) 0 squares))
+(display "evens   = ") (display evens) (newline)
+(display "squares = ") (display squares) (newline)
+(display "sum     = ") (display total) (newline)
+total
+EOF
+want_hof_1420=$'evens   = (2 4 6 8 10)\nsquares = (4 16 36 64 100)\nsum     = 220\n220\n'
+for tgt in scheme scheme-high; do
+    hof_out="$TMP_DIR/hof_1420_${tgt}.scm"
+    "$PROTEUS_AOT" --target="$tgt" --dce-output "$TMP_DIR/hof_1420.scm" -o "$hof_out"
+    run_capture 15s env PROTEUS_PRINT_RESULT=1 "$PROTEUS_VM" "$hof_out"
+    check_eq "hof-1420/${tgt} vm" "$_OUT" "$want_hof_1420"
+    run_capture 15s env PROTEUS_PRINT_RESULT=1 gosh -r7 "$hof_out"
+    check_eq "hof-1420/${tgt} gosh-r7" "$_OUT" "$want_hof_1420"
+done
+
 echo "======================================================================"
 echo " Scheme Backend Phase S3 E2E Summary: $PASS passed, $FAIL failed"
 echo "======================================================================"

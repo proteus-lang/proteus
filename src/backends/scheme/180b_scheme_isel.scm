@@ -344,7 +344,8 @@
     ("proteus_fn_port_flush_output" . "(vector-set! regs 0 63)")
     ("proteus_flush" . "(vector-set! regs 0 63)")
     ("proteus_fn_current_output_port" . "(vector-set! regs 0 63)")
-    ("proteus_fn_current_error_port" . "(vector-set! regs 0 63)")))
+    ("proteus_fn_current_error_port" . "(vector-set! regs 0 63)")
+    ("proteus_fn_error" . "(scm-proteus-error (vector-ref regs 5))")))
 
 (define *scheme-c-call-fixed*
   '(("__proteus_san_trap" . "(scm-c-san-trap! regs)")
@@ -819,8 +820,7 @@
       ;; Strings / Globals / Code References (Unified Polyglot Layout)
       ((%str-ref)
        (scheme-operand-write (cadr inst)
-         (string-append "(+ " (scheme-sanitize-ident "s_" (caddr inst))
-                        (if (car *scheme-backend-c-tu*) " 11)" " 3)"))
+         (string-append "(+ " (scheme-sanitize-ident "s_" (caddr inst)) " 11)")
          vreg-map))
       ((%global-addr %c-tls-addr)
        (scheme-reg-write (cadr inst) (scheme-resolve-sym-addr (caddr inst)) vreg-map))

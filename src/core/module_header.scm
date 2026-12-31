@@ -776,6 +776,8 @@
   extract-define-export-forms
   stdlib-link-reachable-forms-standalone-wasm
   stdlib-link-reachable-forms
+  shaker-scheme-host-sym?
+  stdlib-link-reachable-forms-scheme
   wasm-per-global-inits?
   set-wasm-per-global-inits!
   wasm-ginit-table

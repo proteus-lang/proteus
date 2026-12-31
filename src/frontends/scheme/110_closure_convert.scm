@@ -130,7 +130,7 @@
        (list '%global-ref var))
       ((lir-primitive? var)
        var)
-      ((or (allow-extern-symbols?) (stdlib-symbol? var))
+      ((or (allow-extern-symbols?) (stdlib-symbol? var) (host-extern-symbol? var))
        ;; External reference fallback: treat as external global variable
        (list '%global-ref var))
       (else var))))
@@ -236,7 +236,8 @@
                     (or (assq op (car *top-level-fns*))
                         (and (allow-extern-symbols?)
                              (not (memq op (car *top-level-vars*))))
-                        (stdlib-symbol? op)))
+                        (stdlib-symbol? op)
+                        (host-extern-symbol? op)))
                (cond
                  ((assq op (car *top-level-fns*))
                   (let ((label (cdr (assq op (car *top-level-fns*))))

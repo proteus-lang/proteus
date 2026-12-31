@@ -300,8 +300,65 @@ if (fs.existsSync(vmWasmPath)) {
   assert.equal(badDce.rc, -1, "bad #!dce must fail closed");
   assert.ok(badDce.out.includes("unsupported dce mode (CWE-20)"), `unexpected bad dce out: ${badDce.out}`);
   console.log("  [PASS] #!dce=bad CWE-20 Fail-Closed rejected");
+
+  console.log("=== [8/8] Pure R7RS stdlib tree-shaking, HOF round-trip, string-append & fail-closed (Issue #1420) ===");
+  const hofSrc = `(define nums (list 1 2 3 4 5 6 7 8 9 10))
+(define evens (filter even? nums))
+(define squares (map (lambda (x) (* x x)) evens))
+(define total (fold-left (lambda (acc x) (+ acc x)) 0 squares))
+(display "evens   = ") (display evens) (newline)
+(display "squares = ") (display squares) (newline)
+(display "sum     = ") (display total) (newline)
+total`;
+  const wantHof = "evens   = (2 4 6 8 10)\nsquares = (4 16 36 64 100)\nsum     = 220\n\x1f220";
+  for (const target of ["scheme", "scheme-high"]) {
+    for (const dce of [0, 1]) {
+      const gHof = await runPreview(`#!dce=${dce}\n#!target=${target}\n#!mode=scheme\n${hofSrc}`);
+      assert.equal(gHof.rc, 0, `hof ${target} dce=${dce} failed: ${gHof.out.slice(0, 200)}`);
+      const [hofCode, hofTotal, hofTrunc] = gHof.out.slice(3).split("\x1f");
+      assert.equal(hofTrunc, "0", `hof ${target} dce=${dce} unexpectedly truncated (total=${hofTotal})`);
+      const rHof = await runVm(hofCode);
+      assert.equal(rHof.rc, 0, `vm hof ${target} dce=${dce} failed: ${JSON.stringify(rHof)}`);
+      assert.equal(rHof.out, wantHof, `vm hof ${target} dce=${dce} mismatch: ${JSON.stringify(rHof.out)}`);
+      console.log(`  [PASS] hof ${target} dce=${dce}: ${hofCode.length.toLocaleString()} B (trunc=0) -> VM OK (220)`);
+    }
+  }
+  for (const [label, src, want] of [
+    ["map-alone", `(map (lambda (x) (* x x)) (list 2 4 6))`, "\x1f(4 16 36)"],
+    ["filter-alone", `(filter even? (list 1 2 3 4 5 6))`, "\x1f(2 4 6)"],
+    ["odd?/abs/min/max/gcd", `(list (odd? 3) (abs -7) (min 4 2 9) (max 4 2 9) (gcd 12 18))`, "\x1f(#t 7 2 9 6)"],
+    ["append/assoc/member", `(list (append (list 1 2) (list 3)) (cadr (assoc 2 (list (list 1 10) (list 2 20)))) (member 3 (list 1 2 3 4)))`, "\x1f((1 2 3) 20 (3 4))"],
+    ["string-append", `(string-append "a" "b" "c")`, "\x1f\"abc\""],
+    ["vector-map", `(vector->list (vector-map (lambda (x) (+ x 1)) (vector 1 2 3)))`, "\x1f(2 3 4)"],
+    ["fold-left-2list", `(fold-left (lambda (acc a b) (+ acc (* a b))) 0 (list 1 2 3) (list 10 20 30))`, "\x1f140"],
+    ["shadow-filter", `(define (filter p xs) (list 999)) (filter even? (list 1 2))`, "\x1f(999)"],
+  ]) {
+    const gS = await runPreview(`#!dce=1\n#!target=scheme\n#!mode=scheme\n${src}`);
+    assert.equal(gS.rc, 0, `${label} preview failed: ${gS.out.slice(0, 200)}`);
+    const [sCode, sTotal, sTrunc] = gS.out.slice(3).split("\x1f");
+    assert.equal(sTrunc, "0", `${label} truncated (total=${sTotal})`);
+    const rS = await runVm(sCode, 4000000);
+    assert.equal(rS.rc, 0, `${label} vm failed: ${JSON.stringify(rS)}`);
+    assert.equal(rS.out, want, `${label} vm mismatch: got=${JSON.stringify(rS.out)} want=${JSON.stringify(want)}`);
+    console.log(`  [PASS] stdlib/${label}: ${sCode.length.toLocaleString()} B -> ${want.slice(1)}`);
+  }
+  {
+    const gLib = await runPreview(`#!dce=1\n#!target=scheme-lib\n#!mode=scheme\n${hofSrc}`);
+    assert.equal(gLib.rc, 0, `scheme-lib hof failed: ${gLib.out.slice(0, 200)}`);
+    const [libCode, libTotal, libTrunc] = gLib.out.slice(3).split("\x1f");
+    assert.equal(libTrunc, "0", `scheme-lib hof truncated (total=${libTotal})`);
+    assert.ok(libCode.includes("(define-library (proteus preview)"), "scheme-lib hof missing define-library");
+    assert.ok(!/\(scm-unimpl-slow! "proteus_fn_/.test(libCode), "scheme-lib hof must not contain unresolved proteus_fn_* traps");
+    console.log(`  [PASS] scheme-lib hof: ${libCode.length.toLocaleString()} B (trunc=0, zero unresolved proteus_fn_* traps!)`);
+  }
+  {
+    const gPx = await runPreview(`#!dce=0\n#!target=scheme\n#!mode=scheme\n(open-input-file "x")`);
+    assert.equal(gPx.rc, -1, `unbundled POSIX call must fail closed, got rc=${gPx.rc}`);
+    assert.ok(gPx.out.includes("Error:"), `unbundled POSIX call missing Error diagnostic: ${gPx.out}`);
+    console.log("  [PASS] unbundled POSIX (open-input-file) fail-closed rejected");
+  }
 } else {
   console.log("  [SKIP] proteus-vm.wasm not present (run scripts/build_playground_assets.sh)");
 }
-console.log("PASS: test_proteus_codegen_preview_wasm_e2e (all 7 groups verified)");
+console.log("PASS: test_proteus_codegen_preview_wasm_e2e (all 8 groups verified)");
 '
