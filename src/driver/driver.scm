@@ -877,6 +877,8 @@
 (define *cli-safe-skeleton-args* (cons #f '()))
 (define *cli-verify-text-args* (cons #f '()))
 (define *cli-analyze-diff-args* (cons #f '()))
+(define *cli-strip-args* (cons #f '()))
+(define *cli-ar-args* (cons #f '()))
 (define *cli-export-lean4-file* (cons #f '()))
 (define *cli-audit-axioms* (cons #f '()))
 (define *cli-proof-fresh* (cons #f '()))
@@ -1236,8 +1238,37 @@
              (set-car! *cli-keep-symtab* #t)
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--strip")
-             (set-car! *cli-strip* #t)
-             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+             (let ((standalone?
+                    (and (not in-file)
+                         (not inline-expr)
+                         (null? in-files)
+                         (not out-file)
+                         (not target)
+                         (not (let has-compile-arg? ((xs (cdr rest)))
+                                (and (pair? xs)
+                                     (let ((a (car xs)))
+                                       (or (string=? a "--keep-symtab")
+                                           (string=? a "--allow-extern")
+                                           (string=? a "--target")
+                                           (string-starts-with? a "--target=")
+                                           (string-starts-with? a "--target-")
+                                           (string=? a "-c")
+                                           (string=? a "-S")
+                                           (string=? a "-e")
+                                           (string=? a "--eval")
+                                           (string-starts-with? a "--eval=")
+                                           (string-ends-with? a ".scm")
+                                           (string-ends-with? a ".c")
+                                           (string-ends-with? a ".sld")
+                                           (string-ends-with? a ".ss")
+                                           (has-compile-arg? (cdr xs))))))))))
+               (if standalone?
+                   (begin
+                     (set-car! *cli-strip-args* (cdr rest))
+                     (loop '() in-file in-files out-file inline-expr 'strip-mode entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                   (begin
+                     (set-car! *cli-strip* #t)
+                     (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib)))))
             ((string=? arg "-F")
              (if (pair? (cdr rest))
                  (let* ((val (cadr rest))
@@ -1327,6 +1358,9 @@
              (loop (cdr rest) in-file in-files (substring arg 9 (string-length arg)) inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--ld")
              (loop (cdr rest) in-file in-files out-file inline-expr 'ld-mode entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--ar")
+             (set-car! *cli-ar-args* (cdr rest))
+             (loop '() in-file in-files out-file inline-expr 'ar-mode entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--wasm-ld")
              (loop (cdr rest) in-file in-files out-file inline-expr 'wasm-ld-mode entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--module-mode")
@@ -3036,6 +3070,18 @@
       (let* ((aa (car *cli-analyze-diff-args*))
              (ok? (analyze-diff-files (car aa) (cadr aa) (caddr aa))))
         (exit (if ok? 0 1))))
+
+  ;; 1b. Builtin Self-Hosted ELF64 Stripper Mode (proteus --strip [options] <elf>) (Issue #1414)
+  (if (eq? cli-target 'strip-mode)
+      (begin
+        (elf64-strip-cli! (car *cli-strip-args*))
+        (exit 0)))
+
+  ;; 1c. Builtin Self-Hosted UNIX ar Archiver Mode (proteus --ar <op> <archive.a> [members...]) (Issue #1414)
+  (if (eq? cli-target 'ar-mode)
+      (begin
+        (ar-cli-run! (car *cli-ar-args*))
+        (exit 0)))
 
   ;; 2. Lazy Output Redirection & Precompiled SBI Input Check
   (let ((cli-in-binary-sbi?

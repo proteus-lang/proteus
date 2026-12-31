@@ -15,7 +15,7 @@ mkdir -p "$BUILD_DIR" "$STUBS_DIR"
 
 echo "========================================================================"
 echo " Starting Pure Self-Contained Bootstrap Isolation Suite (#617 / #995)"
-echo " Environment: gcc, clang, as, ld, objcopy, strip, python, python3, gosh"
+echo " Environment: gcc, clang, as, ld, objcopy, strip, ar, python, python3, gosh"
 echo "              completely masked by exit-99 shadow stubs BEFORE any build"
 echo "========================================================================"
 
@@ -41,7 +41,7 @@ EOF
     chmod +x "$stub_path"
 }
 
-MASKED_TOOLS="gcc clang as ld objcopy strip python python3 gosh"
+MASKED_TOOLS="gcc clang as ld objcopy strip ar python python3 gosh"
 for tool in $MASKED_TOOLS; do
     create_failing_stub "$tool"
 done
@@ -53,7 +53,7 @@ export PATH="$STUBS_DIR:$PATH"
 # ------------------------------------------------------------------------------
 # 2. Verify Stub Masking
 # ------------------------------------------------------------------------------
-echo "--- Step 1: Verifying Host Toolchain Shadowing (9 tools) ---"
+echo "--- Step 1: Verifying Host Toolchain Shadowing (10 tools) ---"
 for tool in $MASKED_TOOLS; do
     TOTAL_COUNT=$((TOTAL_COUNT + 1))
     set +e
@@ -140,7 +140,7 @@ printf "  \033[32m[PASS]\033[0m Pure proteus_stdlib.o + split-link executable pa
 # ------------------------------------------------------------------------------
 # 6. Runtime Assembly Self-Assemble Verification (--as on context.s, thread.s, futex.s)
 # ------------------------------------------------------------------------------
-echo "--- Step 5: Runtime Assembly (--as) Under 9-Tool Isolation ---"
+echo "--- Step 5: Runtime Assembly (--as) Under 10-Tool Isolation ---"
 for rt_asm in context thread futex; do
     TOTAL_COUNT=$((TOTAL_COUNT + 1))
     RT_SRC="$PROTEUS_DIR/src/runtime/concurrency/${rt_asm}.s"
@@ -192,6 +192,68 @@ if ! cmp -s "$PROTEUS_DIR/build/stage2-modular" "$PROTEUS_DIR/build/stage3-modul
 fi
 PASS_COUNT=$((PASS_COUNT + 1))
 printf "  \033[32m[PASS]\033[0m Full 5-module parallel pure 3-stage bootstrap reached ELF bit-for-bit fixed point\n"
+
+# ------------------------------------------------------------------------------
+# 8. Builtin --strip, --ar rcs/t/x, --ld archive link & target builds (Issue #1414)
+# ------------------------------------------------------------------------------
+echo "--- Step 7: Builtin --strip, --ar & jit/cng/vm/proteus-cc Under 10-Tool Isolation ---"
+TOTAL_COUNT=$((TOTAL_COUNT + 1))
+AR_DIR="$BUILD_DIR/ar_strip_pure"
+rm -rf "$AR_DIR" && mkdir -p "$AR_DIR/extract"
+cat <<'EOF' > "$AR_DIR/helper.s"
+    .intel_syntax noprefix
+    .section .text
+    .globl pure_add
+pure_add:
+    mov rax, rdi
+    add rax, rsi
+    ret
+EOF
+cat <<'EOF' > "$AR_DIR/main.s"
+    .intel_syntax noprefix
+    .section .text
+    .globl _start
+_start:
+    mov rdi, 19
+    mov rsi, 23
+    call pure_add
+    mov rdi, rax
+    mov rax, 60
+    syscall
+EOF
+"$COMPILER" --as --64 "$AR_DIR/helper.s" -o "$AR_DIR/helper_long_member_name.o"
+"$COMPILER" --as --64 "$AR_DIR/main.s" -o "$AR_DIR/main.o"
+"$COMPILER" --ar rcs "$AR_DIR/libpure.a" "$AR_DIR/helper_long_member_name.o"
+if [ "$("$COMPILER" --ar t "$AR_DIR/libpure.a")" != "helper_long_member_name.o" ]; then
+    echo "  [FAIL] --ar t failed under 10-tool isolation"
+    exit 1
+fi
+(cd "$AR_DIR/extract" && "$COMPILER" --ar x "$AR_DIR/libpure.a")
+cmp -s "$AR_DIR/helper_long_member_name.o" "$AR_DIR/extract/helper_long_member_name.o"
+"$COMPILER" --ld -e _start "$AR_DIR/main.o" "$AR_DIR/libpure.a" -o "$AR_DIR/pure_ar_bin"
+"$COMPILER" --strip --strip-all "$AR_DIR/pure_ar_bin"
+set +e
+"$AR_DIR/pure_ar_bin"
+ar_rc=$?
+set -e
+if [ "$ar_rc" -ne 42 ]; then
+    echo "  [FAIL] --ar + --ld + --strip binary exited with $ar_rc (expected 42)"
+    exit 1
+fi
+PASS_COUNT=$((PASS_COUNT + 1))
+printf "  \033[32m[PASS]\033[0m Builtin --ar (rcs/t/x), --ld archive link, and --strip passed under 10-tool isolation (exit 42)\n"
+
+TOTAL_COUNT=$((TOTAL_COUNT + 1))
+rm -f "$PROTEUS_DIR/bin/proteus" "$PROTEUS_DIR/bin/proteus-cng" "$PROTEUS_DIR/bin/proteus-vm" "$PROTEUS_DIR/bin/proteus-cc"
+USE_BUILTIN_TOOLS=1 make -C "$PROTEUS_DIR" -j4 jit cng vm proteus-cc
+for b in bin/proteus bin/proteus-cng bin/proteus-vm bin/proteus-cc; do
+    if [ ! -x "$PROTEUS_DIR/$b" ]; then
+        echo "  [FAIL] Expected executable missing under 10-tool isolation: $b"
+        exit 1
+    fi
+done
+PASS_COUNT=$((PASS_COUNT + 1))
+printf "  \033[32m[PASS]\033[0m Built jit, cng, vm, proteus-cc under 10-tool isolation\n"
 
 # Restore original PATH
 export PATH="$ORIGINAL_PATH"

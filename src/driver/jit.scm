@@ -1957,6 +1957,8 @@
                   (string=? a "--emit-wat")
                   (string=? a "--as")
                   (string=? a "--ld")
+                  (string=? a "--strip")
+                  (string=? a "--ar")
                   (string=? a "--wasm-ld")
                   (string=? a "--module-mode")
                   (string=? a "--verify-ir")

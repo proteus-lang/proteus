@@ -534,7 +534,15 @@ with open(sys.argv[1]) as f1, open(sys.argv[2]) as f2:
 
 strip_with_debug() {
     local target_bin="$1"
-    if [ "${BOOTSTRAP_PURE:-0}" != "1" ] && [ "${USE_BUILTIN_TOOLS:-0}" != "1" ] && command -v objcopy >/dev/null 2>&1 && command -v strip >/dev/null 2>&1; then
+    if [ "${BOOTSTRAP_HOST_TOOLS:-0}" != "1" ] && { [ "${USE_BUILTIN_TOOLS:-0}" = "1" ] || [ "${BOOTSTRAP_PURE:-0}" = "1" ]; }; then
+        if [ -x "$target_bin" ] && env PROTEUS_GC_PROFILE=compiler "$target_bin" --strip --strip-all "$target_bin" 2>/dev/null; then
+            return 0
+        elif [ -x "${PROTEUS_DIR}/build/proteus-modular" ] && env PROTEUS_GC_PROFILE=compiler "${PROTEUS_DIR}/build/proteus-modular" --strip --strip-all "$target_bin" 2>/dev/null; then
+            return 0
+        elif [ -x "$BOOT_BIN" ] && env PROTEUS_GC_PROFILE=compiler "$BOOT_BIN" --strip --strip-all "$target_bin" 2>/dev/null; then
+            return 0
+        fi
+    elif command -v objcopy >/dev/null 2>&1 && command -v strip >/dev/null 2>&1; then
         rm -f "${target_bin}.debug"
         if objcopy --only-keep-debug "$target_bin" "${target_bin}.debug" 2>/dev/null; then
             strip --strip-all "$target_bin" 2>/dev/null || true

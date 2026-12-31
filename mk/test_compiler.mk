@@ -279,6 +279,9 @@ test_builtin_as: build/proteus-modular build/proteus_stdlib.o
 test_builtin_ld: build/scheme-stage1 build/proteus_stdlib.o
 	@bash tests/backend/test_builtin_ld.sh
 
+test_builtin_strip_ar: build/proteus-modular
+	@bash tests/compiler/test_builtin_strip_ar.sh
+
 test_elf_static_linker: build/compiler_passes.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/backend/test_elf_static_linker.scm tests/backend/test_elf_static_linker.sh
 	@mkdir -p build/test_elf_static_linker
 	$(call LINT_SEXPR_CHECK,src/backends/common/elf64_builder.scm src/backends/x86_64/144_backend_x86_elf.scm src/driver/driver.scm src/driver/c_driver.scm tests/backend/test_elf_static_linker.scm)

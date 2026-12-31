@@ -50,7 +50,7 @@ build/stage1_compiler.s: build/compiler.scm build/compiler_input.scm
 	@cp -f $@ build/stage1.s
 
 build/stage1_compiler.o: build/stage1_compiler.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 stage1: build/scheme-stage1
 bootstrap_stage1: stage1
@@ -61,7 +61,11 @@ build/stage2_compiler.s: build/scheme-stage1 build/compiler_input.scm
 	@cp -f $@ build/stage2.s
 
 build/stage2_compiler.o: build/stage2_compiler.s
-	$(AS) $(ASFLAGS) $< -o $@
+	@if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; } && [ -x "build/scheme-stage1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/scheme-stage1 --as --64 $< -o $@; \
+	else \
+		$(AS) $(ASFLAGS) $< -o $@; \
+	fi
 
 stage2: build/scheme-stage2
 bootstrap_stage2: stage2
@@ -72,7 +76,11 @@ build/stage3_compiler.s: build/scheme-stage2 build/compiler_input.scm
 	@cp -f $@ build/stage3.s
 
 build/stage3_compiler.o: build/stage3_compiler.s
-	$(AS) $(ASFLAGS) $< -o $@
+	@if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; } && [ -x "build/scheme-stage2" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/scheme-stage2 --as --64 $< -o $@; \
+	else \
+		$(AS) $(ASFLAGS) $< -o $@; \
+	fi
 
 stage3: build/scheme-stage3
 bootstrap_stage3: stage3
@@ -93,7 +101,9 @@ bootstrap_verify_monolithic: stage2 stage3
 		echo "SUCCESS: Fixed-point convergence confirmed (Stage 2 and Stage 3 outputs are bit-for-bit identical)!"; \
 		mkdir -p bin; \
 		cp -f build/scheme-stage3 bin/proteus-boot; \
-		if command -v $(OBJCOPY) >/dev/null 2>&1 && command -v $(STRIP) >/dev/null 2>&1; then \
+		if [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; }; then \
+			env PROTEUS_GC_PROFILE=compiler ./bin/proteus-boot --strip --strip-all bin/proteus-boot; \
+		elif command -v $(OBJCOPY) >/dev/null 2>&1 && command -v $(STRIP) >/dev/null 2>&1; then \
 			rm -f bin/proteus-boot.debug && \
 			$(OBJCOPY) --only-keep-debug bin/proteus-boot bin/proteus-boot.debug && \
 			$(STRIP) --strip-all bin/proteus-boot && \

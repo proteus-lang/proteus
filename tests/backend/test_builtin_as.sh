@@ -129,11 +129,12 @@ EOF
 "$COMPILER" -I "$PROTEUS_DIR" -c "$MOD_B_SCM" -o "$MOD_B_O"
 
 # Verify .rela.init_array and .rela.proteus_globals_sec exist in mod_a.o
-if ! readelf -r "$MOD_A_O" | grep -q "\.rela\.init_array"; then
+MOD_A_RELOCS="$(readelf -r "$MOD_A_O")"
+if ! grep -q "\.rela\.init_array" <<< "$MOD_A_RELOCS"; then
     echo "  [FAIL] Multi-module: missing .rela.init_array in $MOD_A_O"
     exit 1
 fi
-if ! readelf -r "$MOD_A_O" | grep -q "\.rela\.proteus_globals_sec"; then
+if ! grep -q "\.rela\.proteus_globals_sec" <<< "$MOD_A_RELOCS"; then
     echo "  [FAIL] Multi-module: missing .rela.proteus_globals_sec in $MOD_A_O"
     exit 1
 fi

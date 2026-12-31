@@ -1351,6 +1351,10 @@
   proof-dump-hot-lir-file
   elf64-parse-object
   elf64-list-text-functions
+  elf64-strip-bytevector
+  elf64-strip-cli!
+  ar-build-archive-bytevector
+  ar-cli-run!
   elf-extract-safe-skeleton
   elf-verify-text-bytes
   elf-verify-lir-against-object

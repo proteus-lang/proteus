@@ -66,6 +66,14 @@ define ASSEMBLE_S_TO_O
 	fi
 endef
 
+define LINK_O_TO_BIN
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; } && [ -x "$(PROTEUS_BOOT)" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --ld $(1) -o $(2); \
+	else \
+		$(LD) $(LDFLAGS) $(1) -o $(2); \
+	fi
+endef
+
 build/context.o: src/runtime/concurrency/context.s
 	@mkdir -p build
 	$(call ASSEMBLE_S_TO_O,src/runtime/concurrency/context.s,build/context.o)
@@ -187,12 +195,12 @@ build/proteus_compiler.s: build/compiler.scm src/driver/entries/compiler_entry.s
 	$(call COMPILE_SCM_TO_S,build/compiler_input.scm,$@)
 
 build/proteus_compiler.o: build/proteus_compiler.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/proteus-fast: build/proteus_kernel_stdlib.o build/proteus_compiler.o
 	@mkdir -p build
 	@echo "=== Statically Linking Split Objects (proteus_kernel_stdlib.o + proteus_compiler.o) ==="
-	$(LD) $(LDFLAGS) $^ -o $@
+	$(call LINK_O_TO_BIN,$^,$@)
 
 test_split_link: build/proteus-fast build/proteus_stdlib.o build/proteus_kernel_stdlib_gc.o build/proteus_stdlib_gc.o build/meta/compiler_env.sbi
 	@echo "=== Verifying 2-Split Statically Linked Compiler Binary (build/proteus-fast) ==="
@@ -200,8 +208,8 @@ test_split_link: build/proteus-fast build/proteus_stdlib.o build/proteus_kernel_
 	@cat lib/core/stdlib_macros.scm >> build/test_split_input.scm
 	@echo '(display "Hello from split-linked Proteus!\n") (display (+ 123 456)) (newline)' >> build/test_split_input.scm
 	./build/proteus-fast build/test_split_input.scm > build/test_split.s
-	$(AS) $(ASFLAGS) build/test_split.s -o build/test_split.o
-	$(LD) $(LDFLAGS) build/test_split.o build/proteus_stdlib.o -o build/test_split
+	$(call ASSEMBLE_S_TO_O,build/test_split.s,build/test_split.o)
+	$(call LINK_O_TO_BIN,build/test_split.o build/proteus_stdlib.o,build/test_split)
 	@echo "Executing compiled test binary:"
 	@res=$$(./build/test_split | tr -d '\r\n'); \
 	echo "Output: $$res"; \
@@ -217,17 +225,17 @@ test_split_link: build/proteus-fast build/proteus_stdlib.o build/proteus_kernel_
 	@echo '(!gc hybrid) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi") (!import-sbi "build/test_split_lib_a.sbi") (!import-sbi "build/test_split_lib_b.sbi")' > build/test_split_app_in.scm
 	@echo '(display "SPLIT-OK:") (display (split-b-compute 19 23)) (newline)' >> build/test_split_app_in.scm
 	./build/proteus-modular build/test_split_lib_a_in.scm > build/test_split_lib_a.s
-	$(AS) $(ASFLAGS) build/test_split_lib_a.s -o build/test_split_lib_a.o
+	$(call ASSEMBLE_S_TO_O,build/test_split_lib_a.s,build/test_split_lib_a.o)
 	./build/proteus-modular build/test_split_lib_b_in.scm > build/test_split_lib_b.s
-	$(AS) $(ASFLAGS) build/test_split_lib_b.s -o build/test_split_lib_b.o
+	$(call ASSEMBLE_S_TO_O,build/test_split_lib_b.s,build/test_split_lib_b.o)
 	./build/proteus-modular build/test_split_app_in.scm > build/test_split_app.s
-	$(AS) $(ASFLAGS) build/test_split_app.s -o build/test_split_app.o
-	$(LD) $(LDFLAGS) build/test_split_app.o build/test_split_lib_b.o build/test_split_lib_a.o build/proteus_kernel_stdlib_gc.o -o build/test_split_lib_app
+	$(call ASSEMBLE_S_TO_O,build/test_split_app.s,build/test_split_app.o)
+	$(call LINK_O_TO_BIN,build/test_split_app.o build/test_split_lib_b.o build/test_split_lib_a.o build/proteus_kernel_stdlib_gc.o,build/test_split_lib_app)
 	@echo '(!gc hybrid) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/compiler_env.sbi")' > build/test_split_mono_in.scm
 	@echo '(define (split-a-add x y) (+ x y)) (define (split-a-scale x k) (* x k)) (define (split-b-compute x y) (split-a-scale (split-a-add x y) 3)) (display "SPLIT-OK:") (display (split-b-compute 19 23)) (newline)' >> build/test_split_mono_in.scm
 	./build/proteus-modular build/test_split_mono_in.scm > build/test_split_mono.s
-	$(AS) $(ASFLAGS) build/test_split_mono.s -o build/test_split_mono.o
-	$(LD) $(LDFLAGS) build/test_split_mono.o build/proteus_stdlib_gc.o -o build/test_split_mono_app
+	$(call ASSEMBLE_S_TO_O,build/test_split_mono.s,build/test_split_mono.o)
+	$(call LINK_O_TO_BIN,build/test_split_mono.o build/proteus_stdlib_gc.o,build/test_split_mono_app)
 	@r_split=$$(./build/test_split_lib_app | tr -d '\r\n'); \
 	r_mono=$$(./build/test_split_mono_app | tr -d '\r\n'); \
 	sz_split=$$(wc -c < build/test_split_lib_app | tr -d ' '); \
@@ -257,7 +265,7 @@ build/compiler_base_core.s: build/compiler_base_core_in.scm build/meta/compiler_
 	$(call COMPILE_SCM_TO_S,build/compiler_base_core_in.scm,$@)
 
 build/compiler_base_core.o: build/compiler_base_core.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/compiler_base_proof_in.scm: $(COMPILER_BASE_PROOF) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -270,7 +278,7 @@ build/compiler_base_proof.s: build/compiler_base_proof_in.scm build/meta/compile
 	$(call COMPILE_SCM_TO_S,build/compiler_base_proof_in.scm,$@)
 
 build/compiler_base_proof.o: build/compiler_base_proof.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/compiler_base_runtime_in.scm: $(COMPILER_BASE_RUNTIME) build/meta/compiler_env.sbi build/stdlib_bundle.scm
 	@mkdir -p build
@@ -283,7 +291,7 @@ build/compiler_base_runtime.s: build/compiler_base_runtime_in.scm build/meta/com
 	$(call COMPILE_SCM_TO_S,build/compiler_base_runtime_in.scm,$@)
 
 build/compiler_base_runtime.o: build/compiler_base_runtime.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/frontend_desugar_passes_in.scm: $(FRONTEND_DESUGAR_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -296,7 +304,7 @@ build/frontend_desugar_passes.s: build/frontend_desugar_passes_in.scm build/meta
 	$(call COMPILE_SCM_TO_S,build/frontend_desugar_passes_in.scm,$@)
 
 build/frontend_desugar_passes.o: build/frontend_desugar_passes.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/frontend_opt_passes_in.scm: $(FRONTEND_OPT_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -309,7 +317,7 @@ build/frontend_opt_passes.s: build/frontend_opt_passes_in.scm build/meta/compile
 	$(call COMPILE_SCM_TO_S,build/frontend_opt_passes_in.scm,$@)
 
 build/frontend_opt_passes.o: build/frontend_opt_passes.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/lir_passes_in.scm: $(LIR_CORE_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -322,7 +330,7 @@ build/lir_passes.s: build/lir_passes_in.scm build/meta/compiler_env.sbi
 	$(call COMPILE_SCM_TO_S,build/lir_passes_in.scm,$@)
 
 build/lir_passes.o: build/lir_passes.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/lir_ssa_passes_in.scm: $(LIR_SSA_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -335,7 +343,7 @@ build/lir_ssa_passes.s: build/lir_ssa_passes_in.scm build/meta/compiler_env.sbi
 	$(call COMPILE_SCM_TO_S,build/lir_ssa_passes_in.scm,$@)
 
 build/lir_ssa_passes.o: build/lir_ssa_passes.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/lir_peep_passes_in.scm: $(LIR_PEEP_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -348,7 +356,7 @@ build/lir_peep_passes.s: build/lir_peep_passes_in.scm build/meta/compiler_env.sb
 	$(call COMPILE_SCM_TO_S,build/lir_peep_passes_in.scm,$@)
 
 build/lir_peep_passes.o: build/lir_peep_passes.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/lir_c99_opt_passes_in.scm: $(LIR_C99_OPT_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -361,7 +369,7 @@ build/lir_c99_opt_passes.s: build/lir_c99_opt_passes_in.scm build/meta/compiler_
 	$(call COMPILE_SCM_TO_S,build/lir_c99_opt_passes_in.scm,$@)
 
 build/lir_c99_opt_passes.o: build/lir_c99_opt_passes.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/backend_x86_codegen_in.scm: $(BACKEND_X86_CODEGEN_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -374,7 +382,7 @@ build/backend_x86_codegen.s: build/backend_x86_codegen_in.scm build/meta/compile
 	$(call COMPILE_SCM_TO_S,build/backend_x86_codegen_in.scm,$@)
 
 build/backend_x86_codegen.o: build/backend_x86_codegen.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/backend_x86_peephole_in.scm: $(BACKEND_X86_PEEPHOLE_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -387,7 +395,7 @@ build/backend_x86_peephole.s: build/backend_x86_peephole_in.scm build/meta/compi
 	$(call COMPILE_SCM_TO_S,build/backend_x86_peephole_in.scm,$@)
 
 build/backend_x86_peephole.o: build/backend_x86_peephole.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/backend_x86_elf_in.scm: $(BACKEND_X86_ELF_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -400,7 +408,7 @@ build/backend_x86_elf.s: build/backend_x86_elf_in.scm build/meta/compiler_env.sb
 	$(call COMPILE_SCM_TO_S,build/backend_x86_elf_in.scm,$@)
 
 build/backend_x86_elf.o: build/backend_x86_elf.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/backend_multi_tools_in.scm: $(BACKEND_MULTI_TOOLS_PASSES) build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -413,7 +421,7 @@ build/backend_multi_tools.s: build/backend_multi_tools_in.scm build/meta/compile
 	$(call COMPILE_SCM_TO_S,build/backend_multi_tools_in.scm,$@)
 
 build/backend_multi_tools.o: build/backend_multi_tools.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/compiler_driver_in.scm: src/driver/driver.scm build/meta/compiler_env.sbi
 	@mkdir -p build
@@ -426,7 +434,7 @@ build/compiler_driver.s: build/compiler_driver_in.scm build/meta/compiler_env.sb
 	$(call COMPILE_SCM_TO_S,build/compiler_driver_in.scm,$@)
 
 build/compiler_driver.o: build/compiler_driver.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 MODULAR_COMPILER_OBJS = build/proteus_kernel_stdlib.o \
                         build/compiler_base_core.o \
@@ -447,7 +455,7 @@ MODULAR_COMPILER_OBJS = build/proteus_kernel_stdlib.o \
 build/proteus-modular: $(MODULAR_COMPILER_OBJS)
 	@mkdir -p build bin
 	@echo "=== Statically Linking Modular Proteus Binary ($@) ==="
-	$(LD) $(LDFLAGS) $(MODULAR_COMPILER_OBJS) -o $@
+	$(call LINK_O_TO_BIN,$(MODULAR_COMPILER_OBJS),$@)
 	cp -f $@ bin/proteus-modular
 	$(call STRIP_WITH_DEBUG,bin/proteus-modular)
 
@@ -489,7 +497,7 @@ build/c99_vm.s: build/c99_vm_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/c99_vm_in.scm,$@)
 
 build/c99_vm.o: build/c99_vm.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/c99_parse_sema_in.scm: $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -503,7 +511,7 @@ build/c99_parse_sema.s: build/c99_parse_sema_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/c99_parse_sema_in.scm,$@)
 
 build/c99_parse_sema.o: build/c99_parse_sema.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/c99_lower_in.scm: $(C99_LOWER_SOURCES) build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -517,7 +525,7 @@ build/c99_lower.s: build/c99_lower_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/c99_lower_in.scm,$@)
 
 build/c99_lower.o: build/c99_lower.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/c99_driver_in.scm: src/driver/c_driver.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -531,7 +539,7 @@ build/c99_driver.s: build/c99_driver_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/c99_driver_in.scm,$@)
 
 build/c99_driver.o: build/c99_driver.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/c_driver_entry_in.scm: src/driver/entries/c_driver_entry.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -545,7 +553,7 @@ build/c_driver_entry.s: build/c_driver_entry_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/c_driver_entry_in.scm,$@)
 
 build/c_driver_entry.o: build/c_driver_entry.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 C_DRIVER_OBJS = build/proteus_kernel_stdlib.o \
                 build/compiler_base_core.o \
@@ -582,7 +590,7 @@ build/gc_c99_vm.s: build/gc_c99_vm_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/gc_c99_vm_in.scm,$@)
 
 build/gc_c99_vm.o: build/gc_c99_vm.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/gc_c99_parse_sema_in.scm: $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -596,7 +604,7 @@ build/gc_c99_parse_sema.s: build/gc_c99_parse_sema_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/gc_c99_parse_sema_in.scm,$@)
 
 build/gc_c99_parse_sema.o: build/gc_c99_parse_sema.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/gc_c99_lower_in.scm: $(C99_LOWER_SOURCES) build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -610,7 +618,7 @@ build/gc_c99_lower.s: build/gc_c99_lower_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/gc_c99_lower_in.scm,$@)
 
 build/gc_c99_lower.o: build/gc_c99_lower.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/gc_c99_driver_in.scm: src/driver/c_driver.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -624,7 +632,7 @@ build/gc_c99_driver.s: build/gc_c99_driver_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/gc_c99_driver_in.scm,$@)
 
 build/gc_c99_driver.o: build/gc_c99_driver.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/gc_c_driver_entry_in.scm: src/driver/entries/c_driver_entry.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
@@ -638,7 +646,7 @@ build/gc_c_driver_entry.s: build/gc_c_driver_entry_in.scm $(COMPILER_DEP)
 	$(call COMPILE_SCM_TO_S,build/gc_c_driver_entry_in.scm,$@)
 
 build/gc_c_driver_entry.o: build/gc_c_driver_entry.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 # 13 parallel GC-enabled compiler pass modules (shared by bin/proteus & bin/proteus-cc)
 GC_COMPILER_PASS_OBJS = build/gc_compiler_base_core.o build/gc_compiler_base_proof.o build/gc_compiler_base_runtime.o \
@@ -657,7 +665,7 @@ C_DRIVER_GC_OBJS = build/proteus_kernel_stdlib_gc.o \
 bin/proteus-cc: $(if $(filter 1,$(PROTEUS_CC_GC)),$(C_DRIVER_GC_OBJS),$(C_DRIVER_OBJS))
 	@mkdir -p bin build
 	@echo "=== Statically Linking Native AOT C99 Compiler Driver ($@, PROTEUS_CC_GC=$(PROTEUS_CC_GC)) ==="
-	$(LD) $(LDFLAGS) $^ -o $@
+	$(call LINK_O_TO_BIN,$^,$@)
 	$(call STRIP_WITH_DEBUG,$@)
 	@chmod +x $@
 
@@ -762,7 +770,7 @@ build/interp_stdlib_gc.s: build/interp_stdlib_gc_in.scm build/compiler.scm $(INT
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
 build/interp_stdlib_gc.o: build/interp_stdlib_gc.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/interp_large_gc_in.scm: $(INTERP_LARGE_LIBS) src/driver/interpreter_pure_large_libs.scm src/driver/interpreter_large_libs.scm lib/core/stdlib_macros.scm build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi
 	@mkdir -p build
@@ -774,7 +782,7 @@ build/interp_large_gc.s: build/interp_large_gc_in.scm build/compiler.scm $(INTER
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
 build/interp_large_gc.o: build/interp_large_gc.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/interp_net_wb_gc_in.scm: $(PROTEUS_NET_LIBS) $(PROTEUS_WORKBENCH_LIBS) build/gen_proteus_net_registry.scm build/gen_proteus_workbench_registry.scm build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi build/meta/interp_large_env.sbi
 	@mkdir -p build
@@ -786,7 +794,7 @@ build/interp_net_wb_gc.s: build/interp_net_wb_gc_in.scm build/compiler.scm $(INT
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
 build/interp_net_wb_gc.o: build/interp_net_wb_gc.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/interp_vm_gc_in.scm: $(INTERP_VM_BASE_SRCS) build/meta/compiler_env.sbi build/meta/interp_stdlib_env.sbi $(INTERP_LARGE_SBI_DEP) $(INTERP_NET_WB_SBI_DEP) build/proteus_lib_profile.mode
 	@mkdir -p build
@@ -800,7 +808,7 @@ build/interp_vm_gc.s: build/interp_vm_gc_in.scm build/compiler.scm $(INTERP_COMP
 	$(call COMPILE_INTERP_GC_S,$<,$@)
 
 build/interp_vm_gc.o: build/interp_vm_gc.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/interp_vm_main_gc_in.scm: src/driver/vm_main.scm build/meta/interp_vm_main_env.sbi
 	@mkdir -p build
@@ -812,7 +820,7 @@ build/interp_vm_main_gc.s: build/interp_vm_main_gc_in.scm build/compiler.scm $(I
 	$(call COMPILE_INTERP_GC_S,$<,$@,--allow-extern)
 
 build/interp_vm_main_gc.o: build/interp_vm_main_gc.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 # 13 parallel GC-enabled compiler pass modules for bin/proteus (defined above for bin/proteus-cc)
 
@@ -827,7 +835,7 @@ build/gc_$(1).s: build/gc_$(1)_in.scm build/compiler.scm $(INTERP_COMPILER_DEP)
 	$$(call COMPILE_INTERP_GC_S,$$<,$$@)
 
 build/gc_$(1).o: build/gc_$(1).s
-	$$(AS) $$(ASFLAGS) $$< -o $$@
+	$$(call ASSEMBLE_S_TO_O,$$<,$$@)
 endef
 
 $(eval $(call DEFINE_GC_PASS_MOD,compiler_base_core,COMPILER_BASE_CORE,(!emit-host-exports #t)))
@@ -854,12 +862,12 @@ build/interp_jit_driver_gc.s: build/interp_jit_driver_gc_in.scm build/compiler.s
 	$(call COMPILE_INTERP_GC_S,$<,$@,--allow-extern)
 
 build/interp_jit_driver_gc.o: build/interp_jit_driver_gc.s
-	$(AS) $(ASFLAGS) $< -o $@
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 # --- Unified Native Runtime Binary: bin/proteus & bin/proteus-cng alias (#1028 / #1184) ---
 bin/proteus: build/interp_stdlib_gc.o $(INTERP_LARGE_GC_OBJ) $(INTERP_NET_WB_GC_OBJ) build/interp_vm_gc.o $(GC_COMPILER_PASS_OBJS) build/interp_jit_driver_gc.o
 	@mkdir -p bin
-	$(LD) $(LDFLAGS) -o $@ $^
+	$(call LINK_O_TO_BIN,$^,$@)
 	@echo "Successfully linked modular unified native runtime binary (profile=$(PROTEUS_LIB_PROFILE)): $@"
 
 jit: bin/proteus
@@ -875,7 +883,7 @@ cng: bin/proteus-cng
 # --- Standalone AOT Fast Bytecode VM Binary: bin/proteus-vm (Issue #1014 / #1184) ---
 bin/proteus-vm: build/interp_stdlib_gc.o $(INTERP_LARGE_GC_OBJ) $(INTERP_NET_WB_GC_OBJ) build/interp_vm_gc.o build/interp_vm_main_gc.o
 	@mkdir -p bin
-	$(LD) $(LDFLAGS) -o $@ $^
+	$(call LINK_O_TO_BIN,$^,$@)
 	@echo "Successfully linked modular standalone proteus-vm binary (profile=$(PROTEUS_LIB_PROFILE)): $@"
 
 vm: bin/proteus-vm
@@ -985,7 +993,7 @@ build/lint_sexpr.o: build/lint_sexpr.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/lint_sexpr: build/lint_sexpr.o build/proteus_kernel_stdlib_gc.o
-	$(LD) $(LDFLAGS) $^ -o $@
+	$(call LINK_O_TO_BIN,$^,$@)
 
 # --- Standalone AOT Build Helper Binaries (Zero-Gauche Clean Build, Issue #1399) ---
 build/gen_lib_registry_input.scm: lib/core/stdlib_macros.scm scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
@@ -1002,7 +1010,7 @@ build/gen_lib_registry.o: build/gen_lib_registry.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/gen_lib_registry: build/gen_lib_registry.o build/proteus_kernel_stdlib_gc.o
-	$(LD) $(LDFLAGS) $^ -o $@
+	$(call LINK_O_TO_BIN,$^,$@)
 
 # --- Standalone AOT Stdlib Bundle Generator Binary: build/gen_stdlib_bundle (Issue #1412) ---
 build/gen_stdlib_bundle_input.scm: lib/core/stdlib_macros.scm scripts/gen_stdlib_bundle_core.scm scripts/gen_stdlib_bundle.scm
@@ -1019,7 +1027,7 @@ build/gen_stdlib_bundle.o: build/gen_stdlib_bundle.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/gen_stdlib_bundle: build/gen_stdlib_bundle.o build/proteus_kernel_stdlib_gc.o
-	$(LD) $(LDFLAGS) $^ -o $@
+	$(call LINK_O_TO_BIN,$^,$@)
 
 build/gen_interp_sbi_input.scm: lib/core/stdlib_macros.scm scripts/gen_interp_sbi.scm
 	@mkdir -p build
@@ -1035,7 +1043,7 @@ build/gen_interp_sbi.o: build/gen_interp_sbi.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/gen_interp_sbi: build/gen_interp_sbi.o build/proteus_kernel_stdlib_gc.o
-	$(LD) $(LDFLAGS) $^ -o $@
+	$(call LINK_O_TO_BIN,$^,$@)
 
 # --- Standalone AOT Static Module Header Export Checker Binary: build/verify_module_headers (Issue #1310) ---
 build/verify_module_headers_input.scm: lib/core/stdlib_macros.scm scripts/verify_module_headers_core.scm scripts/verify_module_headers.scm
@@ -1052,7 +1060,7 @@ build/verify_module_headers.o: build/verify_module_headers.s
 	$(call ASSEMBLE_S_TO_O,$<,$@)
 
 build/verify_module_headers: build/verify_module_headers.o build/proteus_kernel_stdlib_gc.o
-	$(LD) $(LDFLAGS) $^ -o $@
+	$(call LINK_O_TO_BIN,$^,$@)
 
 # Declarative module manifest generated directly from mk/sources.mk (Issue #1310)
 build/meta/module_manifest.scm: mk/sources.mk mk/build.mk

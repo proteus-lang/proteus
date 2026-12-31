@@ -270,6 +270,8 @@ BACKEND_X86_PEEPHOLE_PASSES = src/backends/x86_64/143d_x86_cfg_liveness.scm \
                               src/backends/x86_64/143_backend_x86_peephole.scm
 
 BACKEND_X86_ELF_PASSES = src/backends/common/elf64_builder.scm \
+                         src/backends/common/elf64_strip.scm \
+                         src/backends/common/ar_archive.scm \
                          src/backends/common/dwarf4_builder.scm \
                          src/backends/common/native_obj_export.scm \
                          src/backends/x86_64/144a_x86_assembler.scm \

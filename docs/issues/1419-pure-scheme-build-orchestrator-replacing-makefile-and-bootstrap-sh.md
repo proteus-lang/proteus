@@ -18,7 +18,7 @@ ID: 1419
 - 関連資料:
   - [Issue #1412](./closed/1000-1499/1412-port-gen-stdlib-bundle-to-pure-scheme-aot.md)（`gen_stdlib_bundle.py` Scheme 化）
   - [Issue #1413](./closed/1000-1499/1413-port-remaining-verify-and-gen-python-scripts-to-scheme-aot.md)（`scripts/*.py` 残り 7 本 Scheme 化）
-  - [Issue #1414](./1414-default-builtin-as-ld-and-self-hosted-elf-strip-ar.md)（内蔵 `--as`/`--ld` 既定化・自前 `strip`/`ar`）
+  - [Issue #1414](./closed/1000-1499/1414-default-builtin-as-ld-and-self-hosted-elf-strip-ar.md)（内蔵 `--as`/`--ld` 既定化・自前 `strip`/`ar`）
   - [lib/proteus/process.sld](../../lib/proteus/process.sld)
 
 ---
