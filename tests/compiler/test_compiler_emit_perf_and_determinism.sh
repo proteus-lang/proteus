@@ -186,9 +186,9 @@ cat > "$TMPDIR/prog.scm" << 'EOF'
   (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
 (fib 10)
 EOF
-"$COMPILER_BIN" --nostdlib "$TMPDIR/prog.scm" > "$TMPDIR/prog.s"
+"$COMPILER_BIN" --safepoint-mode=flag --nostdlib "$TMPDIR/prog.scm" > "$TMPDIR/prog.s"
 "$COMPILER_BIN" --as --64 "$TMPDIR/prog.s" -o "$TMPDIR/prog_legacy.o"
-"$COMPILER_BIN" --emit-obj --nostdlib "$TMPDIR/prog.scm" -o "$TMPDIR/prog_direct.o"
+"$COMPILER_BIN" --safepoint-mode=flag --emit-obj --nostdlib "$TMPDIR/prog.scm" -o "$TMPDIR/prog_direct.o"
 cmp -s "$TMPDIR/prog_legacy.o" "$TMPDIR/prog_direct.o" || { echo "FAIL: direct .o != legacy .s -> --as .o"; exit 1; }
 echo "  [PASS] CLI --emit-obj matches legacy .s -> --as byte-for-byte."
 

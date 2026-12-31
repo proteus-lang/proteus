@@ -41,12 +41,35 @@
         (+ val (- align rem)))))
 
 (define (elf64-copy-bytes! dst dst-off src src-off count)
-  (let loop ((i 0))
-    (if (< i count)
-        (begin
-          (bytevector-u8-set! dst (+ dst-off i) (bytevector-u8-ref src (+ src-off i)))
-          (loop (+ i 1)))
-        #t)))
+  (cond-expand
+    (proteus
+     (if (and (>= count 8) (not (eq? dst src)))
+         (let ((dptr (%ptr-add (%ptr-untag dst) (+ 8 dst-off)))
+               (sptr (%ptr-add (%ptr-untag src) (+ 8 src-off))))
+           (let loop ((i 0))
+             (if (<= (+ i 8) count)
+                 (begin
+                   (%raw-store! dptr i (%raw-load sptr i))
+                   (loop (+ i 8)))
+                 (let tail ((j i))
+                   (if (< j count)
+                       (begin
+                         (bytevector-u8-set! dst (+ dst-off j) (bytevector-u8-ref src (+ src-off j)))
+                         (tail (+ j 1)))
+                       #t)))))
+         (let loop ((i 0))
+           (if (< i count)
+               (begin
+                 (bytevector-u8-set! dst (+ dst-off i) (bytevector-u8-ref src (+ src-off i)))
+                 (loop (+ i 1)))
+               #t))))
+    (else
+     (let loop ((i 0))
+       (if (< i count)
+           (begin
+             (bytevector-u8-set! dst (+ dst-off i) (bytevector-u8-ref src (+ src-off i)))
+             (loop (+ i 1)))
+           #t)))))
 
 (define (elf64-list->bytevector lst)
   (let* ((len (length lst))
@@ -1771,11 +1794,21 @@
             (loop (+ i 1)))))))
 
 (define (elf64-read-string-from-strtab bv off)
-  (let ((len (bytevector-length bv)))
-    (let loop ((i off) (chars '()))
-      (if (or (>= i len) (= (bytevector-u8-ref bv i) 0))
-          (list->string (reverse chars))
-          (loop (+ i 1) (cons (integer->char (bytevector-u8-ref bv i)) chars))))))
+  (let* ((len (bytevector-length bv))
+         (end (let scan ((i off))
+                (if (or (>= i len) (= (bytevector-u8-ref bv i) 0))
+                    i
+                    (scan (+ i 1)))))
+         (slen (- end off)))
+    (if (<= slen 0)
+        ""
+        (let ((s (make-string slen)))
+          (let fill ((k 0))
+            (if (< k slen)
+                (begin
+                  (string-set! s k (integer->char (bytevector-u8-ref bv (+ off k))))
+                  (fill (+ k 1)))
+                s))))))
 
 (define (elf64-sub-bytevector src off len)
   (let ((dst (make-bytevector len 0)))
@@ -1788,14 +1821,17 @@
     (let loop ((i 0) (h 5381))
       (if (< i len)
           (loop (+ i 1)
-                (modulo (+ (* h 33) (char->integer (string-ref str i))) 1000000007))
+                (bitwise-and (+ (* h 33) (char->integer (string-ref str i))) 536870911))
           h))))
 
 (define (make-symbol-map size)
-  (make-vector size '()))
+  (let loop ((p 16))
+    (if (>= p size)
+        (make-vector p '())
+        (loop (* p 2)))))
 
 (define (symbol-map-get sm key)
-  (let* ((h (modulo (elf64-string-hash key) (vector-length sm)))
+  (let* ((h (bitwise-and (elf64-string-hash key) (- (vector-length sm) 1)))
          (bucket (vector-ref sm h)))
     (let loop ((b bucket))
       (cond
@@ -1804,7 +1840,7 @@
         (else (loop (cdr b)))))))
 
 (define (symbol-map-contains? sm key)
-  (let* ((h (modulo (elf64-string-hash key) (vector-length sm)))
+  (let* ((h (bitwise-and (elf64-string-hash key) (- (vector-length sm) 1)))
          (bucket (vector-ref sm h)))
     (let loop ((b bucket))
       (cond
@@ -1813,7 +1849,7 @@
         (else (loop (cdr b)))))))
 
 (define (symbol-map-set! sm key val)
-  (let* ((h (modulo (elf64-string-hash key) (vector-length sm)))
+  (let* ((h (bitwise-and (elf64-string-hash key) (- (vector-length sm) 1)))
          (bucket (vector-ref sm h)))
     (let loop ((b bucket))
       (cond
@@ -1883,43 +1919,114 @@
       (close-output-port port))
     #t))
 
-;; Portable binary file reader returning raw bytevector (works in Gauche, ILisp, and native Proteus)
+;; Binary file reader returning raw bytevector (bulk sys-read-bv on native Proteus; portable fallback elsewhere)
 (define (read-binary-file-to-bytevector path)
-  (let ((port (guard (ex (else #f)) (open-binary-input-file path))))
-    (if (not port)
-        (elf64-linker-error! "C99-LNK-003"
-                             (string-append "Cannot open input object or archive file: " path)
-                             path)
-        (let ((state (vector (make-bytevector 65536 0) 65536 0)))
-          (guard (ex (else
-                      (guard (ex2 (else #f)) (close-input-port port))
-                      (elf64-linker-error! "C99-LNK-003"
-                                           (string-append "Error reading binary file: " path)
-                                           path)))
-            (let loop ()
-              (let ((b (read-u8 port)))
-                (if (eof-object? b)
-                    (let* ((buf (vector-ref state 0))
-                           (len (vector-ref state 2))
-                           (out (make-bytevector len 0)))
-                      (close-input-port port)
-                      (elf64-copy-bytes! out 0 buf 0 len)
-                      out)
-                    (let ((buf (vector-ref state 0))
-                          (cap (vector-ref state 1))
-                          (len (vector-ref state 2)))
-                      (if (>= len cap)
-                          (let* ((new-cap (* cap 2))
-                                 (new-buf (make-bytevector new-cap 0)))
-                            (elf64-copy-bytes! new-buf 0 buf 0 len)
-                            (vector-set! state 0 new-buf)
-                            (vector-set! state 1 new-cap)
-                            (bytevector-u8-set! new-buf len b)
-                            (vector-set! state 2 (+ len 1)))
-                          (begin
-                            (bytevector-u8-set! buf len b)
-                            (vector-set! state 2 (+ len 1))))
-                      (loop))))))))))
+  (cond-expand
+    (proteus
+     (let ((fd (sys-open path 0 0)))
+       (if (< fd 0)
+           (elf64-linker-error! "C99-LNK-003"
+                                (string-append "Cannot open input object or archive file: " path)
+                                path)
+           (let ((max-bytes 536870912)
+                 (size (sys-lseek fd 0 2)))
+             (cond
+               ((> size max-bytes)
+                (sys-close fd)
+                (elf64-linker-error! "C99-LNK-003"
+                                     (string-append "Input binary file exceeds 512 MiB limit: " path)
+                                     path))
+               ((>= size 0)
+                (sys-lseek fd 0 0)
+                (if (= size 0)
+                    (begin
+                      (sys-close fd)
+                      (make-bytevector 0 0))
+                    (let ((bv (make-bytevector size 0)))
+                      (let rloop ((off 0))
+                        (if (< off size)
+                            (let ((n (sys-read-bv fd (if (= off 0) bv (cons bv off)) (- size off))))
+                              (cond
+                                ((= n -4) (rloop off))
+                                ((< n 0)
+                                 (sys-close fd)
+                                 (elf64-linker-error! "C99-LNK-003"
+                                                      (string-append "Error reading binary file: " path)
+                                                      path))
+                                ((= n 0)
+                                 (sys-close fd)
+                                 (if (= off size) bv (elf64-sub-bytevector bv 0 off)))
+                                (else (rloop (+ off n)))))
+                            (begin
+                              (sys-close fd)
+                              bv))))))
+               (else
+                (let ((chunk-sz 262144))
+                  (let rloop ((chunks '()) (total 0))
+                    (let* ((chunk (make-bytevector chunk-sz 0))
+                           (n (let try ()
+                                (let ((r (sys-read-bv fd chunk chunk-sz)))
+                                  (if (= r -4) (try) r)))))
+                      (cond
+                        ((< n 0)
+                         (sys-close fd)
+                         (elf64-linker-error! "C99-LNK-003"
+                                              (string-append "Error reading binary file: " path)
+                                              path))
+                        ((= n 0)
+                         (sys-close fd)
+                         (let ((out (make-bytevector total 0)))
+                           (let cloop ((cs (reverse chunks)) (off 0))
+                             (if (null? cs)
+                                 out
+                                 (let* ((entry (car cs))
+                                        (cbv (car entry))
+                                        (clen (cdr entry)))
+                                   (elf64-copy-bytes! out off cbv 0 clen)
+                                   (cloop (cdr cs) (+ off clen)))))))
+                        ((> (+ total n) max-bytes)
+                         (sys-close fd)
+                         (elf64-linker-error! "C99-LNK-003"
+                                              (string-append "Input binary file exceeds 512 MiB limit: " path)
+                                              path))
+                        (else
+                         (rloop (cons (cons chunk n) chunks) (+ total n)))))))))))))
+    (else
+     (let ((port (guard (ex (else #f)) (open-binary-input-file path))))
+       (if (not port)
+           (elf64-linker-error! "C99-LNK-003"
+                                (string-append "Cannot open input object or archive file: " path)
+                                path)
+           (let ((state (vector (make-bytevector 65536 0) 65536 0)))
+             (guard (ex (else
+                         (guard (ex2 (else #f)) (close-input-port port))
+                         (elf64-linker-error! "C99-LNK-003"
+                                              (string-append "Error reading binary file: " path)
+                                              path)))
+               (let loop ()
+                 (let ((b (read-u8 port)))
+                   (if (eof-object? b)
+                       (let* ((buf (vector-ref state 0))
+                              (len (vector-ref state 2))
+                              (out (make-bytevector len 0)))
+                         (close-input-port port)
+                         (elf64-copy-bytes! out 0 buf 0 len)
+                         out)
+                       (let ((buf (vector-ref state 0))
+                             (cap (vector-ref state 1))
+                             (len (vector-ref state 2)))
+                         (if (>= len cap)
+                             (let* ((new-cap (* cap 2))
+                                    (new-buf (make-bytevector new-cap 0)))
+                               (elf64-copy-bytes! new-buf 0 buf 0 len)
+                               (vector-set! state 0 new-buf)
+                               (vector-set! state 1 new-cap)
+                               (bytevector-u8-set! new-buf len b)
+                               (vector-set! state 2 (+ len 1)))
+                             (begin
+                               (bytevector-u8-set! buf len b)
+                               (vector-set! state 2 (+ len 1))))
+                         (loop))))))))))))
 
 (define (elf64-has-elf-magic? bv)
   (and (>= (bytevector-length bv) 16)
@@ -2591,6 +2698,40 @@
                           (sec-loop (+ si 1)))))
                   (obj-loop (+ oi 1)))))
 
+          ;; 1b. Pre-bucket relocations per slice for multi-slice sections: O(F*R) -> O(R) BFS
+          (let ((sec-slice-relocs-vec (make-vector obj-count #f)))
+            (let bkt-o ((oi 0))
+              (if (< oi obj-count)
+                  (let* ((slices-arr (vector-ref sec-slices-vec oi))
+                         (relocs-arr (vector-ref sec-relocs-vec oi))
+                         (scount (vector-length slices-arr))
+                         (bkt-arr (make-vector scount #f)))
+                    (vector-set! sec-slice-relocs-vec oi bkt-arr)
+                    (let bkt-s ((si 0))
+                      (if (< si scount)
+                          (let ((sl-vec (vector-ref slices-arr si))
+                                (srels (vector-ref relocs-arr si)))
+                            (if (and sl-vec (> (vector-length sl-vec) 1) (pair? srels))
+                                (let* ((n-sl (vector-length sl-vec))
+                                       (buckets (make-vector n-sl '())))
+                                  (let rlp ((rs srels) (cur-m -1) (cur-lo 0) (cur-hi 0))
+                                    (if (pair? rs)
+                                        (let* ((r (car rs))
+                                               (r-off (vector-ref r 2)))
+                                          (if (and (>= cur-m 0) (>= r-off cur-lo) (< r-off cur-hi))
+                                              (begin
+                                                (vector-set! buckets cur-m (cons r (vector-ref buckets cur-m)))
+                                                (rlp (cdr rs) cur-m cur-lo cur-hi))
+                                              (let ((m (elf64-gc-find-slice sl-vec r-off)))
+                                                (if m
+                                                    (let ((sl (vector-ref sl-vec m)))
+                                                      (vector-set! buckets m (cons r (vector-ref buckets m)))
+                                                      (rlp (cdr rs) m (car sl) (cdr sl)))
+                                                    (rlp (cdr rs) cur-m cur-lo cur-hi)))))))
+                                  (vector-set! bkt-arr si buckets)))
+                            (bkt-s (+ si 1)))))
+                    (bkt-o (+ oi 1)))))
+
           ;; 2. Seed GC roots: entry symbol, main, _init/_fini, init_array, fini_array, proteus_globals, TLS
           (for-each
            (lambda (rname)
@@ -2614,7 +2755,7 @@
                           (root-s (+ si 1)))))
                   (root-o (+ oi 1)))))
 
-          ;; 3. Worklist BFS traversal across relocations
+          ;; 3. Worklist BFS traversal across pre-bucketed relocations
           (let bfs ()
             (if (pair? (car worklist-box))
                 (let* ((item (caar worklist-box)))
@@ -2624,48 +2765,46 @@
                          (m (caddr item))
                          (obj (vector-ref parsed-vec oi))
                          (sym-vec (vector-ref obj 2))
-                         (sl (vector-ref (vector-ref (vector-ref sec-slices-vec oi) si) m))
-                         (s-lo (car sl))
-                         (s-hi (cdr sl))
-                         (srels (vector-ref (vector-ref sec-relocs-vec oi) si)))
+                         (buckets (vector-ref (vector-ref sec-slice-relocs-vec oi) si))
+                         (srels (if buckets
+                                    (vector-ref buckets m)
+                                    (vector-ref (vector-ref sec-relocs-vec oi) si))))
                     (for-each
                      (lambda (r)
-                       (let ((r-off (vector-ref r 2)))
-                         (if (and (>= r-off s-lo) (< r-off s-hi))
-                             (let* ((r-type (vector-ref r 3))
-                                    (sym-idx (vector-ref r 4))
-                                    (r-addend (vector-ref r 5))
-                                    (sym (vector-ref sym-vec sym-idx))
-                                    (s-name (vector-ref sym 1))
-                                    (s-bind (vector-ref sym 2))
-                                    (s-type (vector-ref sym 3))
-                                    (s-shndx (vector-ref sym 4))
-                                    (s-val (vector-ref sym 5)))
-                               (cond
-                                 ((= s-type 3) ;; STT_SECTION
-                                  (let ((sv (and (> s-shndx 0)
-                                                 (< s-shndx (vector-length (vector-ref sec-slices-vec oi)))
-                                                 (vector-ref (vector-ref sec-slices-vec oi) s-shndx))))
-                                    (if sv
-                                        (if (= (vector-length sv) 1)
-                                            (mark-slice! oi s-shndx 0)
-                                            (let ((toff (if (or (= r-type 2) (= r-type 4))
-                                                            (+ r-addend 4)
-                                                            r-addend)))
-                                              (mark-offset! oi s-shndx toff))))))
-                                 ((and (= s-bind 0) (> s-shndx 0)
-                                       (< s-shndx (vector-length (vector-ref sec-slices-vec oi))))
-                                  (mark-offset! oi s-shndx s-val))
-                                 (else
-                                  (let ((hit (symbol-map-get global-defs s-name)))
-                                    (if hit
-                                        (let* ((rec (cdr hit))
-                                               (doi (vector-ref rec 1))
-                                               (dki (vector-ref rec 2))
-                                               (dsym (vector-ref (vector-ref (vector-ref parsed-vec doi) 2) dki)))
-                                          (mark-offset! doi (vector-ref dsym 4) (vector-ref dsym 5)))))))))))
+                       (let* ((r-type (vector-ref r 3))
+                              (sym-idx (vector-ref r 4))
+                              (r-addend (vector-ref r 5))
+                              (sym (vector-ref sym-vec sym-idx))
+                              (s-name (vector-ref sym 1))
+                              (s-bind (vector-ref sym 2))
+                              (s-type (vector-ref sym 3))
+                              (s-shndx (vector-ref sym 4))
+                              (s-val (vector-ref sym 5)))
+                         (cond
+                           ((= s-type 3) ;; STT_SECTION
+                            (let ((sv (and (> s-shndx 0)
+                                           (< s-shndx (vector-length (vector-ref sec-slices-vec oi)))
+                                           (vector-ref (vector-ref sec-slices-vec oi) s-shndx))))
+                              (if sv
+                                  (if (= (vector-length sv) 1)
+                                      (mark-slice! oi s-shndx 0)
+                                      (let ((toff (if (or (= r-type 2) (= r-type 4))
+                                                      (+ r-addend 4)
+                                                      r-addend)))
+                                        (mark-offset! oi s-shndx toff))))))
+                           ((and (= s-bind 0) (> s-shndx 0)
+                                 (< s-shndx (vector-length (vector-ref sec-slices-vec oi))))
+                            (mark-offset! oi s-shndx s-val))
+                           (else
+                            (let ((hit (symbol-map-get global-defs s-name)))
+                              (if hit
+                                  (let* ((rec (cdr hit))
+                                         (doi (vector-ref rec 1))
+                                         (dki (vector-ref rec 2))
+                                         (dsym (vector-ref (vector-ref (vector-ref parsed-vec doi) 2) dki)))
+                                    (mark-offset! doi (vector-ref dsym 4) (vector-ref dsym 5)))))))))
                      srels)
-                    (bfs)))))
+                    (bfs))))))
 
           ;; 4. Compact dead slices & dead sections per object
           (let comp-o ((oi 0))
