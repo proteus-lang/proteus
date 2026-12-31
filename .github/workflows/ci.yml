@@ -200,11 +200,11 @@ jobs:
       - name: AArch64 Backend, Direct ELF, QEMU & Parity Gates
         run: make test_aarch64 test_aarch64_b3 test_aarch64_elf_e2e test_aarch64_qemu test_aarch64_parity
 
-  cross-backend-scheme-dce-export-5way:
-    name: Scheme Backend, DCE, Polyglot, Export & 5-Way Gates (Linux x86-64)
+  cross-backend-scheme-polyglot-5way:
+    name: Scheme Backend, Polyglot & 5-Way Gates (Linux x86-64)
     needs: zero-gauche-static-bootstrap-and-core
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       PROTEUS_REQUIRE_AARCH64_TOOLS: "1"
       PROTEUS_REQUIRE_4WAY_TOOLS: "1"
@@ -252,11 +252,52 @@ jobs:
       - name: Polyglot F1/F2 & F4 Optimization + Shadow Memory Gates
         run: make test_polyglot_f1_f2 test_polyglot_f4_opt_and_shadow
 
+      - name: 5-Way Cross-Backend Differential Oracle Gate
+        run: make test_backend_5way_diff
+
+  cross-backend-dce-and-export:
+    name: Multi-Backend DCE, Packaging, Bindings & Attestation (Linux x86-64)
+    needs: zero-gauche-static-bootstrap-and-core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v7
+        env:
+          GIT_DEFAULT_HASH: sha256
+
+      - name: Download & Verify Bootstrap Seed Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: proteus-boot-linux-x86_64
+          path: build/ci-seed
+
+      - name: Install Verified Bootstrap Seed into bin/proteus-boot
+        run: |
+          (cd build/ci-seed && sha256sum -c proteus-boot.sha256)
+          cp -f build/ci-seed/proteus-boot bin/proteus-boot
+          chmod +x bin/proteus-boot
+
+      - name: Install Dependencies & SHA-256 Verified Gauche (CWE-494)
+        # Gauche is retained strictly for define-macro-based pass unit runners (Issue #1066)
+        env:
+          GAUCHE_TARBALL_URL: https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz
+          GAUCHE_TARBALL_SHA256: c781fee5210d851723a79b2aab6629351e638d24ea171c36387a781f9f705dd8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils python3 clang lld
+          command -v node >/dev/null 2>&1 || sudo apt-get install -y nodejs
+          curl -fsSL "${GAUCHE_TARBALL_URL}" -o /tmp/gauche.tar.gz
+          printf '%s  /tmp/gauche.tar.gz\n' "${GAUCHE_TARBALL_SHA256}" | sha256sum -c -
+          sudo tar -xzf /tmp/gauche.tar.gz -C /
+          rm -f /tmp/gauche.tar.gz
+
+      - name: Build Unified Runtime Binaries (proteus, proteus-cng, proteus-vm, proteus-cc)
+        run: make -j4 jit cng vm proteus-cc
+
       - name: Multi-Backend DCE Phase 1/2 & Output Ratchet Gates
         run: make test_backend_dce_phase1 test_backend_dce_phase2 test_backend_dce_ratchet
 
       - name: Export Packaging, Typed Bindings & Proof-Carrying Attestation
         run: make test_shared_lib_packaging test_export_bindings_e2e test_export_attestation
-
-      - name: 5-Way Cross-Backend Differential Oracle Gate
-        run: make test_backend_5way_diff
