@@ -225,6 +225,9 @@ test_concurrency_harness: $(COMPILER_DEP) build/proteus_stdlib.o build/context.o
 
 test_concurrency_ci: test_concurrency
 
+test_asm_emit_parity: build/emit_concurrency_asm
+	@bash tests/concurrency/test_asm_emit_parity.sh
+
 test_concurrency_stress: test_concurrency
 	@echo "=== [Stress Gate] Running 10-Iteration Multithreaded & Supervisor Concurrency Stress (#799) ==="
 	@for i in $$(seq 1 10); do \

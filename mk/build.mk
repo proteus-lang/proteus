@@ -66,25 +66,74 @@ define ASSEMBLE_S_TO_O
 	fi
 endef
 
-build/context.o: src/runtime/concurrency/context.s
-	@mkdir -p build
-	$(call ASSEMBLE_S_TO_O,src/runtime/concurrency/context.s,build/context.o)
+# --- Standalone AOT Concurrency Assembly Emitter: build/emit_concurrency_asm (Issue #1416) ---
+CONCURRENCY_ASM_EMIT_SRCS = src/runtime/concurrency/asm_emit_common.scm \
+                            src/runtime/concurrency/futex_asm.scm \
+                            src/runtime/concurrency/thread_asm.scm \
+                            src/runtime/concurrency/io_uring_asm.scm \
+                            src/runtime/concurrency/context_asm.scm \
+                            src/runtime/concurrency/context_aarch64_asm.scm \
+                            scripts/emit_concurrency_asm.scm
 
-build/context_aarch64.o: src/runtime/concurrency/context_aarch64.s
+build/emit_concurrency_asm_input.scm: lib/core/stdlib_macros.scm $(CONCURRENCY_ASM_EMIT_SRCS)
 	@mkdir -p build
-	$(CROSS_AS_AARCH64) -march=armv8.1-a src/runtime/concurrency/context_aarch64.s -o build/context_aarch64.o
+	@echo "(!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > $@
+	@cat $^ >> $@
 
-build/thread.o: src/runtime/concurrency/thread.s
+build/emit_concurrency_asm.s: build/emit_concurrency_asm_input.scm $(COMPILER_DEP)
 	@mkdir -p build
-	$(call ASSEMBLE_S_TO_O,src/runtime/concurrency/thread.s,build/thread.o)
+	@echo "=== Compiling AOT Concurrency Assembly Emitter (build/emit_concurrency_asm) ==="
+	$(call COMPILE_SCM_TO_S,build/emit_concurrency_asm_input.scm,$@)
 
-build/futex.o: src/runtime/concurrency/futex.s
-	@mkdir -p build
-	$(call ASSEMBLE_S_TO_O,src/runtime/concurrency/futex.s,build/futex.o)
+build/emit_concurrency_asm.o: build/emit_concurrency_asm.s
+	$(call ASSEMBLE_S_TO_O,$<,$@)
 
-build/io_uring.o: src/runtime/concurrency/io_uring.s
+build/emit_concurrency_asm: build/emit_concurrency_asm.o build/proteus_kernel_stdlib_gc.o
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ "$(BOOTSTRAP_HOST_TOOLS)" != "1" ] && { [ "$(USE_BUILTIN_TOOLS)" = "1" ] || [ "$(BOOTSTRAP_PURE)" = "1" ]; } && [ -x "$(PROTEUS_BOOT)" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --ld $^ -o $@; \
+	else \
+		$(LD) $(LDFLAGS) $^ -o $@; \
+	fi
+
+build/context.s: build/emit_concurrency_asm
 	@mkdir -p build
-	$(call ASSEMBLE_S_TO_O,src/runtime/concurrency/io_uring.s,build/io_uring.o)
+	./build/emit_concurrency_asm context $@
+
+build/context.o: build/context.s
+	@mkdir -p build
+	$(call ASSEMBLE_S_TO_O,build/context.s,build/context.o)
+
+build/context_aarch64.s: build/emit_concurrency_asm
+	@mkdir -p build
+	./build/emit_concurrency_asm context_aarch64 $@
+
+build/context_aarch64.o: build/context_aarch64.s
+	@mkdir -p build
+	$(CROSS_AS_AARCH64) -march=armv8.1-a build/context_aarch64.s -o build/context_aarch64.o
+
+build/thread.s: build/emit_concurrency_asm
+	@mkdir -p build
+	./build/emit_concurrency_asm thread $@
+
+build/thread.o: build/thread.s
+	@mkdir -p build
+	$(call ASSEMBLE_S_TO_O,build/thread.s,build/thread.o)
+
+build/futex.s: build/emit_concurrency_asm
+	@mkdir -p build
+	./build/emit_concurrency_asm futex $@
+
+build/futex.o: build/futex.s
+	@mkdir -p build
+	$(call ASSEMBLE_S_TO_O,build/futex.s,build/futex.o)
+
+build/io_uring.s: build/emit_concurrency_asm
+	@mkdir -p build
+	./build/emit_concurrency_asm io_uring $@
+
+build/io_uring.o: build/io_uring.s
+	@mkdir -p build
+	$(call ASSEMBLE_S_TO_O,build/io_uring.s,build/io_uring.o)
 
 # --- SCM to x86_64 Assembly Compilation Macro ---
 # Prioritizes:

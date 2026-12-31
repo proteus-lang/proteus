@@ -138,21 +138,25 @@ PASS_COUNT=$((PASS_COUNT + 1))
 printf "  \033[32m[PASS]\033[0m Pure proteus_stdlib.o + split-link executable passed (output: %s)\n" "$OUT3"
 
 # ------------------------------------------------------------------------------
-# 6. Runtime Assembly Self-Assemble Verification (--as on context.s, thread.s, futex.s)
+# 6. Runtime Assembly Self-Assemble Verification (--as on emitted context/thread/futex/io_uring)
 # ------------------------------------------------------------------------------
-echo "--- Step 5: Runtime Assembly (--as) Under 9-Tool Isolation ---"
-for rt_asm in context thread futex; do
+echo "--- Step 5: Runtime Assembly (emit_concurrency_asm + --as) Under 9-Tool Isolation ---"
+if [ ! -x "$PROTEUS_DIR/build/emit_concurrency_asm" ]; then
+    BOOTSTRAP_PURE=1 USE_BUILTIN_TOOLS=1 make -C "$PROTEUS_DIR" build/emit_concurrency_asm
+fi
+for rt_asm in context thread futex io_uring; do
     TOTAL_COUNT=$((TOTAL_COUNT + 1))
-    RT_SRC="$PROTEUS_DIR/src/runtime/concurrency/${rt_asm}.s"
+    RT_SRC="$BUILD_DIR/${rt_asm}.s"
     RT_OBJ="$BUILD_DIR/${rt_asm}_pure.o"
-    rm -f "$RT_OBJ"
+    rm -f "$RT_SRC" "$RT_OBJ"
+    "$PROTEUS_DIR/build/emit_concurrency_asm" "$rt_asm" "$RT_SRC"
     "$COMPILER" --as --64 "$RT_SRC" -o "$RT_OBJ"
     if [ ! -s "$RT_OBJ" ]; then
-        echo "  [FAIL] Pass 144a produced empty object for ${rt_asm}.s"
+        echo "  [FAIL] Pass 144a produced empty object for emitted ${rt_asm}.s"
         exit 1
     fi
     PASS_COUNT=$((PASS_COUNT + 1))
-    printf "  \033[32m[PASS]\033[0m Assembled src/runtime/concurrency/%s.s cleanly via Pass 144a (%s bytes)\n" \
+    printf "  \033[32m[PASS]\033[0m Emitted & assembled %s.s cleanly via pure Scheme + Pass 144a (%s bytes)\n" \
         "$rt_asm" "$(wc -c < "$RT_OBJ")"
 done
 
