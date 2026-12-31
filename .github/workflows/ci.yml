@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  bootstrap-and-quality-gates:
-    name: 3-Stage Bootstrap, CLI & Test Suites (Linux x86-64)
+  zero-gauche-static-bootstrap-and-core:
+    name: Zero-Gauche Static, Bootstrap, CLI, SRFI & Wasm (Linux x86-64)
     runs-on: ubuntu-24.04
 
     steps:
@@ -21,21 +21,27 @@ jobs:
         env:
           GIT_DEFAULT_HASH: sha256
 
-      - name: Install System Dependencies (gcc, binutils, gauche, clang, lld, aarch64, qemu)
+      - name: Install System Dependencies (Zero-Gauche)
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc binutils python3 clang lld binutils-aarch64-linux-gnu qemu-user-static
+          sudo apt-get install -y gcc binutils python3 clang lld
           command -v node >/dev/null 2>&1 || sudo apt-get install -y nodejs
-          curl -sL https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz | sudo tar -xz -C /
 
-      - name: Static, R7RS Traceability, Regression & Pre-Commit Gates
+      - name: Assert Zero-Gauche Environment (Fail-Closed, Issue #1415)
         run: |
-          make verify_zero_gauche lint_sexpr test_lint_sexpr verify_md_links test_verify_md_links test_r7rs_traceability verify_wasm_stubs_parity test_verify_regression
-          make verify_public_claims verify_pages
-          bash .githooks/pre-commit
+          if command -v gosh >/dev/null 2>&1; then
+            echo "ERROR: gosh must not be installed in zero-gauche-static-bootstrap-and-core: $(command -v gosh)" >&2
+            exit 1
+          fi
+          echo "[PASS] Confirmed zero Gauche (gosh) in PATH."
+
+      - name: Static, Pre-Commit & Script Unit Gates (Zero-Gauche)
+        run: |
+          USE_GOSH=0 bash .githooks/pre-commit
+          USE_GOSH=0 make -j4 test_verify_md_links test_verify_r7rs_traceability test_verify_regression
 
       - name: 3-Stage Self-Hosting Bootstrap & Bit-Exact Fixed Point
-        run: ./bootstrap.sh
+        run: USE_GOSH=0 ./bootstrap.sh
 
       - name: Package Verifiable Bootstrap Seed Artifact & SHA-256
         run: |
@@ -58,7 +64,7 @@ jobs:
           retention-days: 30
 
       - name: Build Unified Runtime Binaries (proteus, proteus-cng, proteus-vm, proteus-cc)
-        run: make -j4 jit cng vm proteus-cc
+        run: USE_GOSH=0 make -j4 jit cng vm proteus-cc
 
       - name: Verify CLI Binaries
         run: |
@@ -70,10 +76,55 @@ jobs:
           test "$(./bin/proteus-vm -p -e '(+ 20 22)')" = "42"
 
       - name: Symbol Hash Collision & Static Symtab Audit Gate (#1302)
-        run: make verify_symtab_collisions test_symbol_hash_collision
+        run: USE_GOSH=0 make verify_symtab_collisions test_symbol_hash_collision
 
       - name: Extended SRFI 21 Suites (6 Interpreter Modes + AOT ELF)
-        run: make -j4 test_srfi_extended
+        run: USE_GOSH=0 make -j4 test_srfi_extended
+
+      - name: Wasm32 & Browser Playground E2E Gates
+        run: USE_GOSH=0 make test_wasm_e2e
+
+  compiler-pass-and-cross-backend-gates:
+    name: Compiler Pass, IR Verify, PEG & Cross-Backend Gates (Linux x86-64)
+    needs: zero-gauche-static-bootstrap-and-core
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v7
+        env:
+          GIT_DEFAULT_HASH: sha256
+
+      - name: Download & Verify Bootstrap Seed Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: proteus-boot-linux-x86_64
+          path: build/ci-seed
+
+      - name: Install Verified Bootstrap Seed into bin/proteus-boot
+        run: |
+          (cd build/ci-seed && sha256sum -c proteus-boot.sha256)
+          cp -f build/ci-seed/proteus-boot bin/proteus-boot
+          chmod +x bin/proteus-boot
+
+      - name: Install Cross-Backend & Remaining Gauche Oracle Dependencies (SHA-256 Verified, CWE-494)
+        # Gauche is retained strictly for two downstream scopes:
+        #   1. define-macro-based pass unit test runners loading build/compiler_passes.scm (tracked by Issue #1066)
+        #   2. Unmodified external R7RS-small portability oracle (gosh -r7) in test_scheme_backend_s2/s3
+        env:
+          GAUCHE_TARBALL_URL: https://github.com/practical-scheme/setup-gauche-binary/releases/download/v1/gauche-binary-ubuntu-latest.tar.gz
+          GAUCHE_TARBALL_SHA256: c781fee5210d851723a79b2aab6629351e638d24ea171c36387a781f9f705dd8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils python3 clang lld binutils-aarch64-linux-gnu qemu-user-static
+          command -v node >/dev/null 2>&1 || sudo apt-get install -y nodejs
+          curl -fsSL "${GAUCHE_TARBALL_URL}" -o /tmp/gauche.tar.gz
+          printf '%s  /tmp/gauche.tar.gz\n' "${GAUCHE_TARBALL_SHA256}" | sha256sum -c -
+          sudo tar -xzf /tmp/gauche.tar.gz -C /
+          rm -f /tmp/gauche.tar.gz
+
+      - name: Build Unified Runtime Binaries (proteus, proteus-cng, proteus-vm, proteus-cc)
+        run: make -j4 jit cng vm proteus-cc
 
       - name: Nanopass, Synapse, Axiom, Workbench, VM, R7RS & Backend Test Suites
         run: |
@@ -108,6 +159,3 @@ jobs:
           make test_export_bindings_e2e
           make test_export_attestation
           make test_backend_5way_diff
-
-      - name: Wasm32 & Browser Playground E2E Gates
-        run: make test_wasm_e2e

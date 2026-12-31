@@ -75,6 +75,7 @@ ILISP = $(PYTHON) -m ilisp
 PROTEUS_BOOT ?= bin/proteus-boot
 GOSH_BIN = $(shell command -v gosh 2>/dev/null)
 USE_GOSH ?= $(if $(GOSH_BIN),1,0)
+VERIFY_GOSH_COMPAT ?= 0
 ifeq ($(USE_GOSH),1)
 RUN_SCHEME = $(GOSH_BIN) -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I $(CURDIR) -I $(ROOT_DIR)
 else
@@ -86,15 +87,6 @@ ifeq ($(HOST_OS)-$(HOST_ARCH),Linux-x86_64)
 HOST_NATIVE_X86_64 ?= 1
 else
 HOST_NATIVE_X86_64 ?= 0
-endif
-ifeq ($(HOST_NATIVE_X86_64),1)
-ifeq ($(shell test -x bin/proteus && echo yes),yes)
-    RUN_PROTEUS_SCRIPT = ./bin/proteus
-else
-    RUN_PROTEUS_SCRIPT = $(RUN_SCHEME)
-endif
-else
-    RUN_PROTEUS_SCRIPT = $(RUN_SCHEME)
 endif
 export PROTEUS_GC_PROFILE ?= compiler
 
@@ -117,6 +109,28 @@ else
     PROTEUS_COMPILER ?= $(RUN_SCHEME) build/compiler.scm <
     COMPILER_DEP =
     USE_NATIVE_BOOT = 0
+endif
+
+# --- スクリプト実行エンジンの決定 (Linux x86-64 では bin/proteus -> bin/proteus-vm を優先し、暗黙の gosh フォールバックを廃止; Issue #1415) ---
+ifeq ($(HOST_NATIVE_X86_64),1)
+ifeq ($(shell test -x bin/proteus && echo yes),yes)
+    RUN_PROTEUS_SCRIPT = ./bin/proteus
+    RUN_PROTEUS_SCRIPT_DEP =
+else ifeq ($(USE_NATIVE_BOOT),1)
+ifneq ($(FULL_BOOTSTRAP),1)
+    RUN_PROTEUS_SCRIPT = ./bin/proteus-vm
+    RUN_PROTEUS_SCRIPT_DEP = bin/proteus-vm
+else
+    RUN_PROTEUS_SCRIPT = $(RUN_SCHEME)
+    RUN_PROTEUS_SCRIPT_DEP =
+endif
+else
+    RUN_PROTEUS_SCRIPT = $(RUN_SCHEME)
+    RUN_PROTEUS_SCRIPT_DEP =
+endif
+else
+    RUN_PROTEUS_SCRIPT = $(RUN_SCHEME)
+    RUN_PROTEUS_SCRIPT_DEP =
 endif
 
 ifeq ($(USE_NATIVE_BOOT),1)
@@ -147,6 +161,8 @@ ifneq ($(FULL_BOOTSTRAP),1)
     VERIFY_SYMTAB_COLLISIONS_CMD = ./build/verify_symtab_collisions
     GEN_INTERP_SBI_DEP = build/gen_interp_sbi
     GEN_INTERP_SBI_CMD = ./build/gen_interp_sbi
+    EMBED_C99_GRAMMAR_DEP = build/embed_c99_grammar
+    EMBED_C99_GRAMMAR_CMD = ./build/embed_c99_grammar
 else
     LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
     LINT_SEXPR_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
@@ -174,6 +190,8 @@ else
     VERIFY_SYMTAB_COLLISIONS_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
     GEN_INTERP_SBI_DEP = scripts/gen_interp_sbi.scm
     GEN_INTERP_SBI_CMD = $(RUN_PROTEUS_SCRIPT) scripts/gen_interp_sbi.scm
+    EMBED_C99_GRAMMAR_DEP = scripts/embed_c99_grammar.scm
+    EMBED_C99_GRAMMAR_CMD = $(RUN_PROTEUS_SCRIPT) scripts/embed_c99_grammar.scm
 endif
 else
     LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
@@ -202,6 +220,8 @@ else
     VERIFY_SYMTAB_COLLISIONS_CMD = $(RUN_PROTEUS_SCRIPT) -l scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
     GEN_INTERP_SBI_DEP = scripts/gen_interp_sbi.scm
     GEN_INTERP_SBI_CMD = $(RUN_PROTEUS_SCRIPT) scripts/gen_interp_sbi.scm
+    EMBED_C99_GRAMMAR_DEP = scripts/embed_c99_grammar.scm
+    EMBED_C99_GRAMMAR_CMD = $(RUN_PROTEUS_SCRIPT) scripts/embed_c99_grammar.scm
 endif
 
 all: test

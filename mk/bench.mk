@@ -30,7 +30,7 @@ bench_scaling: $(COMPILER_DEP) build/proteus_stdlib.o build/context.o build/thre
 	$(LD) $(LDFLAGS) build/bench_microtasks.o build/proteus_stdlib.o build/context.o build/thread.o build/futex.o -o build/bench_microtasks
 	PROTEUS_BENCH_SCALING=1 ./build/bench_microtasks < /dev/null
 
-bench_concurrency_gate: $(COMPILER_DEP) build/proteus_stdlib.o build/context.o build/thread.o build/futex.o
+bench_concurrency_gate: $(COMPILER_DEP) $(RUN_PROTEUS_SCRIPT_DEP) build/proteus_stdlib.o build/context.o build/thread.o build/futex.o
 	@mkdir -p $(ROOT_DIR)/build
 	@mkdir -p build
 	@echo "(!gc none) (!allow-extern #t) (!disable-pass pass-synapse-inject-safepoints)" > build/bench_microtasks_input.scm
@@ -75,7 +75,7 @@ bench_perf: compiler bin/proteus
 bench_ci: bin/proteus
 	$(RUN_BENCH_DRIVER) -l $(ROOT_DIR)/benchmarks/bench_common.scm $(ROOT_DIR)/benchmarks/benchmark_proteus.scm --iterations 5 --compare benchmarks/baselines/latest.json --threshold 2.5
 
-test_verify_regression:
+test_verify_regression: $(RUN_PROTEUS_SCRIPT_DEP)
 	@mkdir -p $(ROOT_DIR)/build/test_verify_regression_tmp
 	@$(RUN_PROTEUS_SCRIPT) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/tests/compiler/test_verify_regression.scm --tmp-dir $(ROOT_DIR)/build/test_verify_regression_tmp
 	@$(RUN_PROTEUS_SCRIPT) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/benchmarks/verify_regression.scm --report $(ROOT_DIR)/build/test_verify_regression_tmp/cli_report.md --json-out $(ROOT_DIR)/build/test_verify_regression_tmp/cli_report.json >/dev/null

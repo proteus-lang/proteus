@@ -448,9 +448,25 @@ build/proteus-modular: $(MODULAR_COMPILER_OBJS)
 	$(call STRIP_WITH_DEBUG,bin/proteus-modular)
 
 # --- Native AOT C99 Compiler Driver Binary: bin/proteus-cc (Issue #932) ---
-build/c99_grammar_embedded.scm: $(ROOT_DIR)/src/peg/grammars/c99.peg scripts/embed_c99_grammar.scm
+build/embed_c99_grammar_input.scm: scripts/embed_c99_grammar.scm
 	@mkdir -p build
-	$(RUN_PROTEUS_SCRIPT) scripts/embed_c99_grammar.scm --input $< --output $@
+	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme process-context))' > $@
+	@cat $< >> $@
+
+build/embed_c99_grammar: build/embed_c99_grammar_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT C99 Grammar Embedder (build/embed_c99_grammar) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/embed_c99_grammar" >&2; exit 1; \
+	fi
+
+build/c99_grammar_embedded.scm: $(ROOT_DIR)/src/peg/grammars/c99.peg $(EMBED_C99_GRAMMAR_DEP)
+	@mkdir -p build
+	$(EMBED_C99_GRAMMAR_CMD) --input $< --output $@
 
 build/meta/c_driver_env.sbi: src/core/module_header.scm src/core/c_driver_module_header.scm | $(LINT_SEXPR_DEP)
 	@mkdir -p build/meta

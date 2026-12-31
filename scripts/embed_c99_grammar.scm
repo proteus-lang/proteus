@@ -37,6 +37,12 @@
                        #f
                        (seg-loop (+ slash 1))))))))))
 
+(define (%ecg-concat-rev-chunks rev-chunks)
+  (let loop ((xs rev-chunks) (acc ""))
+    (if (null? xs)
+        acc
+        (loop (cdr xs) (string-append (car xs) acc)))))
+
 (define (read-file-bounded path max-chars)
   (if (not (file-exists? path))
       (fail-exit (string-append "Input file not found: " path)))
@@ -47,7 +53,7 @@
           ((eof-object? ch)
            (close-input-port p)
            (let ((tail (list->string (reverse buf))))
-             (apply string-append (reverse (cons tail chunks)))))
+             (%ecg-concat-rev-chunks (cons tail chunks))))
           ((>= total max-chars)
            (close-input-port p)
            (fail-exit (string-append "Input exceeds size limit (CWE-400): " path)))
@@ -68,7 +74,7 @@
     (let loop ((i 0) (chunks '()) (buf '()) (buf-len 0))
       (if (>= i n)
           (let ((tail (list->string (reverse buf))))
-            (apply string-append (reverse (cons tail chunks))))
+            (%ecg-concat-rev-chunks (cons tail chunks)))
           (let* ((ch (string-ref text i))
                  (rev-added
                   (cond

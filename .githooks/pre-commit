@@ -54,7 +54,7 @@ fi
 PRECOMMIT_JOBS="$(resolve_precommit_jobs)"
 
 echo "=== [Pre-Commit Gate] 1/3: static & S-expression gates (-j${PRECOMMIT_JOBS}) ==="
-make --no-print-directory -j"$PRECOMMIT_JOBS" \
+make --no-print-directory USE_GOSH=0 -j"$PRECOMMIT_JOBS" \
   verify_zero_gauche lint_sexpr test_lint_sexpr \
   verify_module_headers test_verify_module_headers \
   test_r7rs_traceability verify_wasm_stubs_parity
@@ -71,7 +71,7 @@ if [ -x ./build/verify_public_claims ] && [ -x ./build/verify_markdown_links ] &
   ./build/verify_pages_site >"$TMP_DIR/3_pages.log" 2>&1 &
   pid_pages=$!
 else
-  make --no-print-directory -j"$PRECOMMIT_JOBS" build/verify_public_claims build/verify_markdown_links build/verify_pages_site >/dev/null 2>&1 || true
+  make --no-print-directory USE_GOSH=0 -j"$PRECOMMIT_JOBS" build/verify_public_claims build/verify_markdown_links build/verify_pages_site >/dev/null 2>&1 || true
   if [ -x ./build/verify_public_claims ] && [ -x ./build/verify_markdown_links ] && [ -x ./build/verify_pages_site ]; then
     ./build/verify_public_claims --check >"$TMP_DIR/1_claims.log" 2>&1 &
     pid_claims=$!
@@ -80,11 +80,11 @@ else
     ./build/verify_pages_site >"$TMP_DIR/3_pages.log" 2>&1 &
     pid_pages=$!
   else
-    make --no-print-directory verify_public_claims >"$TMP_DIR/1_claims.log" 2>&1 &
+    make --no-print-directory USE_GOSH=0 verify_public_claims >"$TMP_DIR/1_claims.log" 2>&1 &
     pid_claims=$!
-    make --no-print-directory verify_md_links >"$TMP_DIR/2_links.log" 2>&1 &
+    make --no-print-directory USE_GOSH=0 verify_md_links >"$TMP_DIR/2_links.log" 2>&1 &
     pid_links=$!
-    make --no-print-directory verify_pages >"$TMP_DIR/3_pages.log" 2>&1 &
+    make --no-print-directory USE_GOSH=0 verify_pages >"$TMP_DIR/3_pages.log" 2>&1 &
     pid_pages=$!
   fi
 fi
