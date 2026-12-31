@@ -25,14 +25,14 @@ ID: 1439
 
 R7RS 非標準かつ非衛生的な `define-macro` をランタイム（`bin/proteus` / `bin/proteus-vm`）へ追加する代わりに（Issue #1066 の言語機能拡張とは独立）、Pass 015（[src/frontends/scheme/015_dsl_expander.scm](../../src/frontends/scheme/015_dsl_expander.scm)）に事前展開モード（`--expand-dsl`）を追加し、`define-macro` を完全除去した純粋 R7RS `.scm` を出力する。これにより、`src/` の Nanopass DSL の表現力を損なわずに `build/compiler.scm` やパステスト（`tests/passes/*`, `tests/lir/*`）を `bin/proteus --mode=cng --cng-whole-module --ucng-cache` 上でゼロ `gosh`・ゼロ `define-macro` 実行できるようにする。
 
-※ `test_c99_*` および `check_scheme_no_diff` のネイティブ AOT（`bin/proteus-cc` / `bin/proteus-boot`）移行は [1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md](1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md) で別途扱う。
+※ `test_c99_*` および `check_scheme_no_diff` のネイティブ AOT（`bin/proteus-cc` / `bin/proteus-boot`）移行は [closed/1000-1499/1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md](closed/1000-1499/1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md) で別途扱う。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
   - 前提 Issue: [1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md](1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md)
-  - 相補 Issue: [1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md](1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md)
+  - 相補 Issue: [closed/1000-1499/1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md](closed/1000-1499/1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md)
   - 関連 Issue: [1066-implement-r6rs-syntax-case-and-native-define-macro.md](1066-implement-r6rs-syntax-case-and-native-define-macro.md)
   - [src/frontends/scheme/015_dsl_expander.scm](../../src/frontends/scheme/015_dsl_expander.scm)
 

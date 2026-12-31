@@ -23,10 +23,30 @@ else
     PYTHON="python3"
 fi
 
-run_ucc() {
+use_native_ucc() {
+    if [ "${FORCE_GOSH:-0}" = "1" ] || [ "${PROTEUS_CC_BIN:-}" = "gosh" ]; then
+        return 1
+    fi
     if [ -n "${PROTEUS_CC_BIN:-}" ] && [ -x "${PROTEUS_CC_BIN}" ]; then
-        "$PROTEUS_CC_BIN" "$@"
-    elif [ "${USE_GOSH:-0}" = "1" ] && command -v gosh >/dev/null 2>&1; then
+        return 0
+    fi
+    if [ -x "$PROTEUS_DIR/bin/proteus-cc" ]; then
+        return 0
+    fi
+    return 1
+}
+
+run_ucc() {
+    if [ "${FORCE_GOSH:-0}" != "1" ] && [ "${PROTEUS_CC_BIN:-}" != "gosh" ]; then
+        if [ -n "${PROTEUS_CC_BIN:-}" ] && [ -x "${PROTEUS_CC_BIN}" ]; then
+            env -u PROTEUS_GC_PROFILE "$PROTEUS_CC_BIN" "$@"
+            return $?
+        elif [ -x "$PROTEUS_DIR/bin/proteus-cc" ]; then
+            env -u PROTEUS_GC_PROFILE "$PROTEUS_DIR/bin/proteus-cc" "$@"
+            return $?
+        fi
+    fi
+    if [ "${USE_GOSH:-1}" = "1" ] && command -v gosh >/dev/null 2>&1; then
         gosh -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I "$PROTEUS_DIR" -I "$ROOT_DIR" "$DRIVER_RUNNER" "$@"
     else
         PYTHONPATH="$ROOT_DIR" "$PYTHON" -m ilisp "$DRIVER_RUNNER" -- "$@"
@@ -34,7 +54,7 @@ run_ucc() {
 }
 
 run_scheme_script() {
-    if [ "${USE_GOSH:-0}" = "1" ] && command -v gosh >/dev/null 2>&1; then
+    if { [ "${FORCE_GOSH:-0}" = "1" ] || [ "${USE_GOSH:-1}" = "1" ]; } && command -v gosh >/dev/null 2>&1; then
         gosh -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I "$PROTEUS_DIR" -I "$ROOT_DIR" "$1"
     else
         PYTHONPATH="$ROOT_DIR" "$PYTHON" -m ilisp "$1"
@@ -138,9 +158,44 @@ EOF
 # 1. Real CLI invocation for hello_native
 run_ucc "$BUILD_DIR/hello.c" -o "$BUILD_DIR/hello_native"
 
-# Batch remaining valid compilations in one Scheme process to amortize compiler_passes load time
-sed '$d' "$DRIVER_RUNNER" > "$BUILD_DIR/batch_e2e.scm"
-cat >> "$BUILD_DIR/batch_e2e.scm" << EOF
+if use_native_ucc; then
+    # Run all 8 independent native AOT compilation groups concurrently
+    BATCH_PIDS=()
+    run_ucc --target=c -O1 "$BUILD_DIR/hello.c" -o "$BUILD_DIR/hello_c" &
+    BATCH_PIDS+=("$!")
+    run_ucc -E -I "$BUILD_DIR/inc" -isystem "$BUILD_DIR/sysinc" -DMUL_SCALE=2 -DDROP_ME=1 -UDROP_ME "$BUILD_DIR/widths.c" -o "$BUILD_DIR/widths.i" &
+    BATCH_PIDS+=("$!")
+    run_ucc -I "$BUILD_DIR/inc" -isystem "$BUILD_DIR/sysinc" -DMUL_SCALE=2 -DDROP_ME=1 -UDROP_ME -O1 "$BUILD_DIR/widths.c" -o "$BUILD_DIR/widths_native" &
+    BATCH_PIDS+=("$!")
+    run_ucc --target=c -I "$BUILD_DIR/inc" -isystem "$BUILD_DIR/sysinc" -DMUL_SCALE=2 -DDROP_ME=1 -UDROP_ME -O1 "$BUILD_DIR/widths.c" -o "$BUILD_DIR/widths_c" &
+    BATCH_PIDS+=("$!")
+    (
+        run_ucc -c -O1 "$BUILD_DIR/mod_math.c" -o "$BUILD_DIR/mod_math.o" &&
+        run_ucc -c "$BUILD_DIR/mod_main.c" -o "$BUILD_DIR/mod_main.o" &&
+        run_ucc "$BUILD_DIR/mod_math.o" "$BUILD_DIR/mod_main.o" -o "$BUILD_DIR/split_nat"
+    ) &
+    BATCH_PIDS+=("$!")
+    run_ucc --target=c "$BUILD_DIR/mod_math.c" "$BUILD_DIR/mod_main.c" -o "$BUILD_DIR/split_c" &
+    BATCH_PIDS+=("$!")
+    run_ucc -S "$BUILD_DIR/mod_math.c" -o "$BUILD_DIR/mod_math.s" &
+    BATCH_PIDS+=("$!")
+    run_ucc -S --target=c "$BUILD_DIR/mod_math.c" -o "$BUILD_DIR/mod_math_out.c" &
+    BATCH_PIDS+=("$!")
+
+    batch_rc=0
+    for pid in "${BATCH_PIDS[@]}"; do
+        if ! wait "$pid"; then
+            batch_rc=1
+        fi
+    done
+    if [ "$batch_rc" -ne 0 ]; then
+        echo "  [FAIL] one or more parallel native proteus-cc jobs failed"
+        exit 1
+    fi
+else
+    # Batch remaining valid compilations in one Scheme process to amortize compiler_passes load time
+    sed '$d' "$DRIVER_RUNNER" > "$BUILD_DIR/batch_e2e.scm"
+    cat >> "$BUILD_DIR/batch_e2e.scm" << EOF
 (begin
   (c-driver-main '("--target=c" "-O1" "$BUILD_DIR/hello.c" "-o" "$BUILD_DIR/hello_c"))
   (c-driver-main '("-E" "-I" "$BUILD_DIR/inc" "-isystem" "$BUILD_DIR/sysinc" "-DMUL_SCALE=2" "-DDROP_ME=1" "-UDROP_ME" "$BUILD_DIR/widths.c" "-o" "$BUILD_DIR/widths.i"))
@@ -154,7 +209,8 @@ cat >> "$BUILD_DIR/batch_e2e.scm" << EOF
   (c-driver-main '("-S" "--target=c" "$BUILD_DIR/mod_math.c" "-o" "$BUILD_DIR/mod_math_out.c"))
   (exit 0))
 EOF
-run_scheme_script "$BUILD_DIR/batch_e2e.scm"
+    run_scheme_script "$BUILD_DIR/batch_e2e.scm"
+fi
 
 out_nat=""
 rc_nat=0

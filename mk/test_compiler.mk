@@ -109,10 +109,17 @@ test_nanopass: build/compiler_passes.scm
 	cat build/compiler_passes.scm tests/compiler/test_nanopass_tracer.scm > build/test_nanopass_tracer_runner.scm
 	@$(RUN_SCHEME) build/test_nanopass_tracer_runner.scm
 
-test_passes: build/compiler_passes.scm test_all_passes $(PASS_COMMON)
+build/test_all_passes_only.scm: $(NANOPASS_TESTS)
+	@mkdir -p build
+	cat $(NANOPASS_TESTS) > $@
+	@echo "(assert-report)" >> $@
+
+test_passes_core: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_passes.scm > build/test_passes_runner.scm
 	@$(RUN_SCHEME) build/test_passes_runner.scm
+
+test_passes: test_all_passes test_passes_core
 
 test_all_passes: build/compiler_passes.scm $(PASS_COMMON)
 	@echo "=== Running 1:1 Nanopass Unit Tests (Batch Runner for $(words $(NANOPASS_TESTS)) Passes) ==="
@@ -168,11 +175,19 @@ test_144: build/compiler_passes.scm $(PASS_COMMON)
 	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_144_backend_x86_elf.scm > build/runner_$@.scm
 	@$(RUN_SCHEME) build/runner_$@.scm
 
-test_in_memory_pipeline: build/compiler_passes.scm $(PASS_COMMON)
+test_check_scheme_no_diff: compiler tests/compiler/test_check_scheme_no_diff.sh tests/runners/check_scheme_no_diff.sh
+	@chmod +x tests/compiler/test_check_scheme_no_diff.sh
+	@bash tests/compiler/test_check_scheme_no_diff.sh
+
+test_in_memory_pipeline_unit: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
-	@cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_in_memory_pipeline.scm > build/runner_$@.scm
-	@$(RUN_SCHEME) build/runner_$@.scm
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_in_memory_pipeline.scm > build/runner_test_in_memory_pipeline.scm
+	@$(RUN_SCHEME) build/runner_test_in_memory_pipeline.scm
+
+test_in_memory_pipeline_sh: build/proteus_stdlib.o tests/compiler/test_in_memory_pipeline.sh
 	@bash tests/compiler/test_in_memory_pipeline.sh
+
+test_in_memory_pipeline: test_in_memory_pipeline_unit test_in_memory_pipeline_sh
 
 test_library: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build

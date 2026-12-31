@@ -131,8 +131,8 @@ check "default test_fast uses -j" grep -qE -- '-j[0-9]+' <<< "$DRY_DEFAULT"
 check "default test_fast sets SKIP_PER_TEST_LINT=1" grep -q 'SKIP_PER_TEST_LINT=1' <<< "$DRY_DEFAULT"
 for tgt in verify_zero_gauche lint_sexpr test_lint_sexpr verify_module_headers \
            test_verify_module_headers test_r7rs_traceability verify_wasm_stubs_parity \
-           check_scheme_no_diff test_passes test_c99_int_lowering test_c99_e2e \
-           test_c99_pch_opt test_runtime test_in_memory_pipeline; do
+           test_fast_c99_units test_fast_scheme_units check_scheme_no_diff \
+           test_c99_pch_opt_sh test_c99_e2e_sh test_in_memory_pipeline_sh test_runtime; do
   check "default test_fast includes $tgt" grep -qE "(^|[[:space:]])${tgt}([[:space:]]|$)" <<< "$DRY_DEFAULT"
 done
 
@@ -152,9 +152,13 @@ for dup in verify_zero_gauche lint_sexpr test_lint_sexpr verify_module_headers \
     PASS=$((PASS + 1))
   fi
 done
-for req in check_scheme_no_diff test_passes test_c99_int_lowering test_c99_e2e \
-           test_c99_pch_opt test_runtime test_in_memory_pipeline; do
+for req in test_fast_c99_units test_fast_scheme_units check_scheme_no_diff \
+           test_c99_pch_opt_sh test_c99_e2e_sh test_in_memory_pipeline_sh test_runtime; do
   check "SKIP_STATIC_GATES=1 retains $req" grep -qE "(^|[[:space:]])${req}([[:space:]]|$)" <<< "$PHASE2_SKIP"
+done
+for suite in test_c99_pch_and_opt.scm test_c99_e2e_hello.scm test_c99_int_lowering.scm \
+             test_all_passes_only.scm test_passes.scm test_in_memory_pipeline.scm; do
+  check "test_fast CoW shards retain $suite" grep -qF "$suite" mk/test_suites.mk
 done
 
 # 4. PRECOMMIT_JOBS CWE-78 / CWE-400 validation
@@ -210,7 +214,7 @@ check "Makefile allows PROTEUS_BOOT override" grep -q '^PROTEUS_BOOT ?= bin/prot
 check "mk/build.mk defines INTERP_COMPILER_DEP" grep -q '^INTERP_COMPILER_DEP :=' mk/build.mk
 INTERP_DEP_REFS="$(grep -c '\$(INTERP_COMPILER_DEP)' mk/build.mk)"
 assert_eq "mk/build.mk wires INTERP_COMPILER_DEP (1 def + 7 rules = 7 refs)" "7" "$INTERP_DEP_REFS"
-check "TEST_FAST_CORE_TARGETS uses LPT (starts with test_c99_pch_opt)" grep -q '^TEST_FAST_CORE_TARGETS = test_c99_pch_opt ' mk/test_suites.mk
+check "TEST_FAST_CORE_TARGETS uses LPT (starts with test_fast_c99_units)" grep -q '^TEST_FAST_CORE_TARGETS = test_fast_c99_units ' mk/test_suites.mk
 check "bootstrap.sh --quick reuses stage1 module objects" grep -q 'stage1_\${mod}\.o' bootstrap.sh
 
 echo "=== [PASS] test_quality_gates_parallel: ${PASS}/${TOTAL} checks passed ==="

@@ -25,7 +25,16 @@ else
 fi
 
 run_ucc() {
-    if [ "${USE_GOSH:-0}" = "1" ] && command -v gosh >/dev/null 2>&1; then
+    if [ "${FORCE_GOSH:-0}" != "1" ] && [ "${PROTEUS_CC_BIN:-}" != "gosh" ]; then
+        if [ -n "${PROTEUS_CC_BIN:-}" ] && [ -x "${PROTEUS_CC_BIN}" ]; then
+            env -u PROTEUS_GC_PROFILE "$PROTEUS_CC_BIN" "$@"
+            return $?
+        elif [ -x "$PROTEUS_DIR/bin/proteus-cc" ]; then
+            env -u PROTEUS_GC_PROFILE "$PROTEUS_DIR/bin/proteus-cc" "$@"
+            return $?
+        fi
+    fi
+    if [ "${USE_GOSH:-1}" = "1" ] && command -v gosh >/dev/null 2>&1; then
         gosh -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I "$PROTEUS_DIR" -I "$ROOT_DIR" "$DRIVER_RUNNER" "$@"
     else
         PYTHONPATH="$ROOT_DIR" "$PYTHON" -m ilisp "$DRIVER_RUNNER" -- "$@"
@@ -33,7 +42,7 @@ run_ucc() {
 }
 
 run_scheme_script() {
-    if [ "${USE_GOSH:-0}" = "1" ] && command -v gosh >/dev/null 2>&1; then
+    if { [ "${FORCE_GOSH:-0}" = "1" ] || [ "${USE_GOSH:-1}" = "1" ]; } && command -v gosh >/dev/null 2>&1; then
         gosh -usrfi.9 -ugauche.uvector -ugauche.process -uscheme.file -uscheme.bitwise -uscheme.process-context -I "$PROTEUS_DIR" -I "$ROOT_DIR" "$1"
     else
         PYTHONPATH="$ROOT_DIR" "$PYTHON" -m ilisp "$1"

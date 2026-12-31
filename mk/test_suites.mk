@@ -48,9 +48,26 @@ TEST_MEM_PER_JOB_MB ?= 512
 TEST_JOBS ?= $(shell cpu=$$(nproc 2>/dev/null || echo 4); mem_kb=$$(awk '/^MemAvailable:/ {print $$2; exit}' /proc/meminfo 2>/dev/null || echo 0); if [ "$${mem_kb:-0}" -gt 0 ]; then mj=$$(( mem_kb / ($(TEST_MEM_PER_JOB_MB) * 1024) )); [ "$$mj" -lt 1 ] && mj=1; [ "$$mj" -lt "$$cpu" ] && echo "$$mj" || echo "$$cpu"; else echo "$$cpu"; fi)
 TEST_JFLAG = $(if $(filter -j% --jobserver%,$(MAKEFLAGS)),,-j$(TEST_JOBS))
 
-TEST_FAST_PREBUILD = build/compiler_passes.scm build/c_driver_runner.scm build/proteus_stdlib.o build/stdlib_bundle.scm build/meta/module_manifest.scm build/c99_grammar_embedded.scm compiler
+TEST_FAST_PREBUILD = $(if $(filter 1,$(HOST_NATIVE_X86_64)),bin/proteus-cc,) build/compiler_passes.scm build/c_driver_runner.scm build/proteus_stdlib.o build/stdlib_bundle.scm build/meta/module_manifest.scm build/c99_grammar_embedded.scm build/test_all_passes_only.scm compiler
 TEST_FAST_STATIC_GATES = verify_zero_gauche lint_sexpr test_lint_sexpr verify_module_headers test_verify_module_headers test_r7rs_traceability verify_wasm_stubs_parity
-TEST_FAST_CORE_TARGETS = test_c99_pch_opt test_c99_e2e test_passes check_scheme_no_diff test_c99_int_lowering test_in_memory_pipeline test_runtime
+TEST_FAST_CORE_TARGETS = test_fast_c99_units test_fast_scheme_units check_scheme_no_diff test_c99_pch_opt_sh test_c99_e2e_sh test_in_memory_pipeline_sh test_runtime
+
+test_fast_c99_units: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_pch_and_opt.scm tests/c99/test_c99_e2e_hello.scm tests/c99/test_c99_int_lowering.scm
+	@mkdir -p build
+	@$(RUN_SCHEME) scripts/run_scheme_shard.scm --name Fast-C99-Units --jobs 3 \
+		--prelude build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) \
+		          $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm \
+		--tests tests/c99/test_c99_pch_and_opt.scm \
+		        tests/c99/test_c99_e2e_hello.scm \
+		        tests/c99/test_c99_int_lowering.scm
+
+test_fast_scheme_units: build/compiler_passes.scm $(PASS_COMMON) build/test_all_passes_only.scm tests/compiler/test_passes.scm tests/compiler/test_in_memory_pipeline.scm
+	@mkdir -p build
+	@$(RUN_SCHEME) scripts/run_scheme_shard.scm --name Fast-Scheme-Units --jobs 3 \
+		--prelude build/compiler_passes.scm $(PASS_COMMON) \
+		--tests build/test_all_passes_only.scm \
+		        tests/compiler/test_passes.scm \
+		        tests/compiler/test_in_memory_pipeline.scm
 
 test_fast:
 	@echo "=== [test_fast Phase 1/2] Parallel shared artifact prebuild (TEST_JOBS=$(TEST_JOBS), flag='$(TEST_JFLAG)') ==="
@@ -183,10 +200,10 @@ test_sh_c99_floating_point: test_scheme_shard_4
 test_sh_sse2_xmm_abi: test_scheme_shard_4
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_sse2_xmm_abi.sh
 
-test_sh_c99_e2e: test_scheme_shard_4
+test_sh_c99_e2e: $(if $(filter 1,$(HOST_NATIVE_X86_64)),bin/proteus-cc,) test_scheme_shard_4
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_e2e_hello.sh
 
-test_sh_c99_pch_opt: test_scheme_shard_4
+test_sh_c99_pch_opt: $(if $(filter 1,$(HOST_NATIVE_X86_64)),bin/proteus-cc,) test_scheme_shard_4
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_pch_and_opt.sh
 
 test_sh_elf_static_linker: test_scheme_shard_4

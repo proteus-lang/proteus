@@ -124,12 +124,18 @@ build/c_driver_runner.scm: build/compiler_passes.scm src/vm/lir_interpreter.scm 
 	@printf '\n(cond-expand\n  (gauche\n   (define (sys-clock-gettime-monotonic)\n     (let* ((j (%%host-current-jiffy))\n            (jps (%%host-jiffies-per-second))\n            (sec (quotient j jps))\n            (rem (modulo j jps))\n            (ns (quotient (* rem 1000000000) jps)))\n       (cons sec ns))))\n  (else))\n' >> $@
 	@printf '\n(exit (c-driver-cli-main (cdr (command-line))))\n' >> $@
 
-test_c99_e2e: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_e2e_hello.scm tests/c99/test_c99_e2e_hello.sh
+PROTEUS_CC_NATIVE_DEP = $(if $(filter 1,$(HOST_NATIVE_X86_64)),bin/proteus-cc,)
+
+test_c99_e2e_unit: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_e2e_hello.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/driver/c_driver.scm tests/c99/test_c99_e2e_hello.scm)
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_e2e_hello.scm > build/test_c99_e2e_runner.scm
 	@$(RUN_SCHEME) build/test_c99_e2e_runner.scm
+
+test_c99_e2e_sh: $(PROTEUS_CC_NATIVE_DEP) build/c_driver_runner.scm tests/c99/test_c99_e2e_hello.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_e2e_hello.sh
+
+test_c99_e2e: test_c99_e2e_unit test_c99_e2e_sh
 
 test_c99_pco_e2e: bin/proteus-cc tests/c99/test_c99_pco_e2e.sh
 	@mkdir -p build
@@ -225,13 +231,17 @@ test_c99_lua_idioms: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_lua_idioms.scm > build/test_c99_lua_idioms_runner.scm
 	@$(RUN_SCHEME) build/test_c99_lua_idioms_runner.scm
 
-test_c99_pch_opt: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm build/c_driver_runner.scm tests/c99/test_c99_pch_and_opt.scm tests/c99/test_c99_pch_and_opt.sh
+test_c99_pch_opt_unit: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_pch_and_opt.scm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,src/core/sbi.scm src/core/pass_manager.scm src/lir/128_lir_branch_fusion.scm src/lir/lir_parallel_move.scm src/lir/132a_braun_ssa_core.scm src/lir/132b_c99_mem2reg.scm src/lir/132c_mir_ssa_opts.scm src/lir/132_lir_braun_ssa.scm src/lir/133a_lir_window_dse.scm src/lir/133b_lir_liveness_forward.scm src/lir/133c_lir_regalloc.scm src/lir/133d_lir_c99_opt.scm src/lir/133_lir_peephole.scm src/frontends/c99/type_layout.scm src/frontends/c99/preprocessor.scm src/frontends/c99/parser.scm src/frontends/c99/sema.scm src/driver/c_driver.scm tests/c99/test_c99_pch_and_opt.scm)
 	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_pch_and_opt.scm > build/test_c99_pch_opt_runner.scm
 	@$(RUN_SCHEME) build/test_c99_pch_opt_runner.scm
+
+test_c99_pch_opt_sh: $(PROTEUS_CC_NATIVE_DEP) build/c_driver_runner.scm tests/c99/test_c99_pch_and_opt.sh
 	@chmod +x tests/c99/test_c99_pch_and_opt.sh
 	@USE_GOSH="$(USE_GOSH)" bash tests/c99/test_c99_pch_and_opt.sh
+
+test_c99_pch_opt: test_c99_pch_opt_unit test_c99_pch_opt_sh
 
 test_c_ddc_unit: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c_ddc_determinism.scm
 	@mkdir -p build/test_c_ddc/dir_a/out1 build/test_c_ddc/dir_a/out2 build/test_c_ddc/dir_b
