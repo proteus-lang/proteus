@@ -780,7 +780,11 @@ test_playground_site_e2e: bin/proteus $(VERIFY_PAGES_SITE_DEP) tests/backend/tes
 verify_wasm_stubs_parity: $(VERIFY_WASM_STUBS_PARITY_DEP)
 	@$(VERIFY_WASM_STUBS_PARITY_CMD)
 
-test_wasm_e2e: verify_wasm_stubs_parity test_wasm_via_c_runtime_e2e test_proteus_vm_wasm_e2e test_proteus_net_vm_wasm_e2e test_proteus_compiler_wasm_e2e test_proteus_codegen_preview_wasm_e2e test_proteus_cc_wasm_e2e test_wasm_linker_gc_sections_e2e test_wasm_pipeline_parity_e2e test_playground_r7rs_wasm test_playground_site_e2e
+test_wasm_unified_zero_clang: bin/proteus compiler build/proteus-modular tests/backend/test_wasm_unified_zero_clang.sh
+	@echo "=== Running Unified Native Wasm Zero-Clang E2E Suite (#1418) ==="
+	@bash tests/backend/test_wasm_unified_zero_clang.sh
+
+test_wasm_e2e: verify_wasm_stubs_parity test_wasm_unified_zero_clang test_wasm_via_c_runtime_e2e test_proteus_vm_wasm_e2e test_proteus_net_vm_wasm_e2e test_proteus_compiler_wasm_e2e test_proteus_codegen_preview_wasm_e2e test_proteus_cc_wasm_e2e test_wasm_linker_gc_sections_e2e test_wasm_pipeline_parity_e2e test_playground_r7rs_wasm test_playground_site_e2e
 	@echo "[PASS] test_wasm_e2e completed (stubs parity + 9 Wasm E2E suites + Playground E2E)."
 
 verify_public_claims: $(VERIFY_PUBLIC_CLAIMS_DEP)

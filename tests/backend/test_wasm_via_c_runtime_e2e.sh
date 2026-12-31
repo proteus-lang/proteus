@@ -235,13 +235,28 @@ console.log("  [PASS] syscall_fail.wasm (unsupported syscall 999 -> -38 ENOSYS)"
 ' "$TMP_DIR/syscall_fail.wasm"
 
 # Verify non-whitelisted host import is rejected fail-closed in BOTH standalone & wasm-js modes
-cat >"$TMP_DIR/evil_imp.c" <<'EOF'
-__attribute__((import_module("env"), import_name("evil_import")))
-extern int evil_import(void);
-__attribute__((export_name("run")))
-int run(void) { return evil_import(); }
-EOF
-clang --target=wasm32-unknown-unknown -ffreestanding -O2 -c "$TMP_DIR/evil_imp.c" -o "$TMP_DIR/evil_imp.o"
+# Synthesize a minimal Wasm32 relocatable object (.o) importing env.evil_import (zero clang dependency, #1418)
+node --input-type=module -e '
+import fs from "node:fs";
+const out = process.argv[1];
+const uleb = (n) => {
+  const b = [];
+  do { let x = n & 0x7f; n >>>= 7; if (n) x |= 0x80; b.push(x); } while (n);
+  return b;
+};
+const str = (s) => { const bs = Buffer.from(s, "utf8"); return [...uleb(bs.length), ...bs]; };
+const sec = (id, payload) => [id, ...uleb(payload.length), ...payload];
+const typeSec = sec(1, [1, 0x60, 0, 1, 0x7f]);
+const impSec = sec(2, [1, ...str("env"), ...str("evil_import"), 0x00, 0x00]);
+const funcSec = sec(3, [1, 0x00]);
+const expSec = sec(7, [1, ...str("run"), 0x00, 0x01]);
+const codeBody = [0x00, 0x10, 0x00, 0x0b];
+const codeSec = sec(10, [1, ...uleb(codeBody.length), ...codeBody]);
+const linkPayload = [...str("linking"), 0x02];
+const linkSec = sec(0, linkPayload);
+const bytes = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, ...typeSec, ...impSec, ...funcSec, ...expSec, ...codeSec, ...linkSec]);
+fs.writeFileSync(out, bytes);
+' "$TMP_DIR/evil_imp.o"
 for mode in standalone wasm-js; do
   if "$PROTEUS" -e "(wasm-link-object-file-opts! \"$TMP_DIR/evil_imp.o\" \"$TMP_DIR/evil_${mode}.wasm\" '${mode})" >/dev/null 2>&1; then
     echo "FAIL: wasm-link-object-file-opts! must reject env.evil_import in mode=${mode}" >&2

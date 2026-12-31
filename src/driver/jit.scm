@@ -1972,6 +1972,7 @@
                   (cli-str-starts-with? a "--emit-wat=")
                   (cli-str-starts-with? a "--target=")
                   (cli-str-starts-with? a "--target-")
+                  (cli-str-ends-with? a ".wasm")
                   (cli-str-ends-with? a ".wat"))
               #t
               (loop (cdr xs)))))))

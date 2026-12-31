@@ -145,6 +145,8 @@
 (define *wasm-io-has-peek*        267016)    ; 0x41308 (1 byte flag: 0|1)
 (define *wasm-io-out-len*         267020)    ; 0x4130C (i32 stdout buffered length)
 (define *wasm-io-err-len*         267024)    ; 0x41310 (i32 stderr buffered length)
+(define *wasm-io-vfs-pos*         267028)    ; 0x41314 (i32 embedded VFS probe fd=100 offset)
+(define *wasm-io-vfs-open*        267032)    ; 0x41318 (i32 embedded VFS probe fd=100 open flag)
 (define *wasm-values-buf-addr*    267264)    ; 0x41400 (512 bytes, 64 * i64)
 (define *wasm-rt-gc-state*        267776)    ; 0x41600 (256 bytes, 32 * i64)
 (define *wasm-rt-safepoint-flag*  268032)    ; 0x41700 (8 bytes)

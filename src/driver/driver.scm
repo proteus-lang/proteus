@@ -1998,7 +1998,7 @@
        ((string-ends-with? cli-out-file ".so") 'shared)
        ((string-ends-with? cli-out-file ".dylib") 'shared)
        ((string-ends-with? cli-out-file ".dll") 'shared)
-       ((string-ends-with? cli-out-file ".wasm") 'wasm-via-c)
+       ((string-ends-with? cli-out-file ".wasm") 'wasm)
        ((string-ends-with? cli-out-file ".wat") 'wat)
        ((string-ends-with? cli-out-file ".c") 'c)
        (else 'elf)))
@@ -2215,12 +2215,22 @@
   (or (eq? t 'wasm-obj) (eq? t 'wasm32-obj)
       (eq? t 'wasm-js-obj) (eq? t 'wasm32-js-obj)))
 
+(define (%driver-wasm-legacy-c-opt-in?)
+  (let ((v (sys-getenv "PROTEUS_WASM_BACKEND")))
+    (and (string? v) (string=? v "c-legacy"))))
+
+(define (%driver-wasm-via-c-alias? t)
+  (or (eq? t 'wasm-via-c) (eq? t 'wasm32-via-c)
+      (eq? t 'wasm-js-via-c) (eq? t 'wasm32-js-via-c)))
+
 (define (%driver-wasm-target? t)
   (or (eq? t 'wasm) (eq? t 'wasm32)
       (eq? t 'wasm-js) (eq? t 'wasm32-js)
       (eq? t 'wasm-obj) (eq? t 'wasm32-obj)
       (eq? t 'wasm-js-obj) (eq? t 'wasm32-js-obj)
-      (eq? t 'wat)))
+      (eq? t 'wat)
+      (and (not (%driver-wasm-legacy-c-opt-in?))
+           (%driver-wasm-via-c-alias? t))))
 
 (define (%driver-wasm-host-mode t)
   (if (or (eq? t 'wasm-js) (eq? t 'wasm32-js)
@@ -2273,8 +2283,8 @@
         '())))
 
 (define (%driver-wasm-via-c-target? t)
-  (or (eq? t 'wasm-via-c) (eq? t 'wasm32-via-c)
-      (eq? t 'wasm-js-via-c) (eq? t 'wasm32-js-via-c)))
+  (and (%driver-wasm-legacy-c-opt-in?)
+       (%driver-wasm-via-c-alias? t)))
 
 (define (%driver-wasm-via-c-js? t)
   (or (eq? t 'wasm-js-via-c) (eq? t 'wasm32-js-via-c)))
@@ -2429,6 +2439,38 @@
       (else
        (loop (cdr xs) out-file dname (cons (car xs) objs))))))
 
+(define (%driver-maybe-emit-bindings! cli-out-file h-path mod-name)
+  (let ((emit-blangs (car *cli-emit-bindings*)))
+    (if (pair? emit-blangs)
+        (begin
+          (%driver-validate-bindings-idents! mod-name (c-export-specs))
+          (let* ((dir (%driver-dirname cli-out-file))
+                 (base (%driver-basename cli-out-file))
+                 (raw-mod-san (%c-export-sanitize-ident mod-name))
+                 (mod-san (if (= (string-length raw-mod-san) 0) "proteus_mod" raw-mod-san))
+                 (bdir (if (car *cli-bindings-dir*)
+                           (car *cli-bindings-dir*)
+                           (if (string=? dir ".") "bindings" (string-append dir "/bindings")))))
+            (if (not (%driver-safe-export-path? bdir))
+                (begin
+                  (display-stderr (string-append "proteus: error: unsafe bindings output directory (CWE-22): " bdir "\n"))
+                  (compiler-abort-and-cleanup! 1)))
+            (let ((plan (export-bindings-plan mod-san (c-export-specs) emit-blangs base (%driver-basename h-path))))
+              (for-each
+               (lambda (entry)
+                 (let* ((rel (car entry))
+                        (content (cdr entry))
+                        (full (string-append bdir "/" rel))
+                        (parent (%driver-dirname full)))
+                   (if (or (not (%driver-safe-export-path? full))
+                           (not (%driver-safe-export-path? parent)))
+                       (begin
+                         (display-stderr (string-append "proteus: error: unsafe bindings output file (CWE-22): " full "\n"))
+                         (compiler-abort-and-cleanup! 1)))
+                   (%driver-ensure-dir-recursive! parent)
+                   (%driver-write-text-file full content)))
+               plan)))))))
+
 (define (%driver-find-wasm-clang)
   (let ((env-cc (sys-getenv "PROTEUS_WASM_CC")))
     (cond
@@ -2436,14 +2478,6 @@
       ((file-readable? "/usr/bin/clang") "/usr/bin/clang")
       ((file-readable? "/usr/local/bin/clang") "/usr/local/bin/clang")
       (else "clang"))))
-
-(define (%driver-find-wasm-ld)
-  (let ((env-ld (sys-getenv "PROTEUS_WASM_LD")))
-    (cond
-      ((and (string? env-ld) (> (string-length env-ld) 0) (file-readable? env-ld)) env-ld)
-      ((file-readable? "/usr/bin/wasm-ld") "/usr/bin/wasm-ld")
-      ((file-readable? "/usr/local/bin/wasm-ld") "/usr/local/bin/wasm-ld")
-      (else #f))))
 
 (define (batch-str-contains? s sub)
   (let ((slen (string-length s))
@@ -2493,6 +2527,7 @@
   (disable-native-export-mode!)
   (disable-ffi-shadow-guard!)
   (disable-synapse-planes!)
+  (set-emit-host-exports! #f)
   (set-safepoint-mode! 'auto)
   (set-resolved-safepoint-mode! 'flag)
   (set-safepoint-auto-resolve-active! #f)
@@ -3419,7 +3454,10 @@
                             (if (or (eq? target 'aarch64-elf) (eq? target 'aarch64-obj) (eq? target 'arm64))
                                 'aarch64
                                 target)))
-         (gc-mode (cadr directives))
+         (raw-gc-mode (cadr directives))
+         (gc-mode (if (and (eq? raw-gc-mode 'all) (%driver-wasm-via-c-js? target))
+                      'hybrid
+                      raw-gc-mode))
          (prelude-needed? (and (not cli-nostdlib)
                                (not raw-is-lir?)
                                (or (eq? target 'elf) (eq? target 'obj))))
@@ -3445,11 +3483,13 @@
          (wasm-js? (eq? wasm-host-mode 'wasm-js))
          (wasm-stdlib-obj-path
           (if (and wasm-js? (not wasm-obj?) (not raw-is-lir?) (not cli-nostdlib)
+                   (not (emit-host-exports?))
                    (not (eq? (car *cli-wasm-stdlib-mode*) 'source)))
               (find-proteus-wasm-stdlib-object)
               #f))
          (wasm-use-precompiled?
           (and wasm-js? (not wasm-obj?) (not raw-is-lir?) (not cli-nostdlib)
+               (not (emit-host-exports?))
                wasm-stdlib-obj-path))
          (wasm-stdlib-mode
           (if (or wasm-obj? raw-is-lir? cli-nostdlib (not wasm-js?))
@@ -3457,14 +3497,22 @@
               (if wasm-use-precompiled? 'obj 'source)))
          (wasm-prep
           (if (and wasm-native? (not raw-is-lir?))
-              (wasm-pipeline-prepare-scheme-forms
-               raw-forms
-               (list (cons 'host-mode wasm-host-mode)
-                     (cons 'stdlib-mode wasm-stdlib-mode)
-                     (cons 'module-name (%driver-derive-export-mod-name cli-module-name cli-out-file))
-                     (cons 'module-mode? (car *cli-wasm-module-mode*))
-                     (cons 'wasm-obj? wasm-obj?)
-                     (cons 'macros-thunk %driver-read-wasm-stdlib-macro-forms)))
+              (begin
+                (if (and (pair? (car *cli-emit-bindings*))
+                         (string? cli-module-name)
+                         (not (export-abi-valid-raw-ident? cli-module-name)))
+                    (begin
+                      (display-stderr (string-append "proteus: error: invalid module identifier for --emit-bindings (CWE-94): "
+                                                     cli-module-name "\n"))
+                      (compiler-abort-and-cleanup! 1)))
+                (wasm-pipeline-prepare-scheme-forms
+                 raw-forms
+                 (list (cons 'host-mode wasm-host-mode)
+                       (cons 'stdlib-mode wasm-stdlib-mode)
+                       (cons 'module-name (%driver-derive-export-mod-name cli-module-name cli-out-file))
+                       (cons 'module-mode? (car *cli-wasm-module-mode*))
+                       (cons 'wasm-obj? wasm-obj?)
+                       (cons 'macros-thunk %driver-read-wasm-stdlib-macro-forms))))
               #f))
          (wasm-via-c? (%driver-wasm-via-c-target? target))
          (wasm-via-c-js? (%driver-wasm-via-c-js? target))
@@ -3765,21 +3813,24 @@
                         (%driver-write-text-file cli-out-file (wasm32-bv->wat-string bv))
                         (begin
                           (elf64-write-binary-file! cli-out-file bv)
-                          (if (and (not wasm-obj?) (pair? (c-export-specs)))
-                              (let* ((stem (%driver-export-stem cli-out-file))
-                                     (h-path (string-append stem ".h"))
-                                     (mod-name (c-export-module-name)))
-                                (enable-c-wasm-mode!)
-                                (let ((hdr-str (emit-c-export-header-string mod-name (c-export-specs))))
-                                  (disable-c-wasm-mode!)
-                                  (%driver-write-text-file h-path hdr-str))))
-                          (if (and (not wasm-obj?) (string? wat-path) (> (string-length wat-path) 0))
-                              (begin
-                                (if (not (diagnostic-safe-output-path? wat-path))
-                                    (begin
-                                      (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " wat-path "\n"))
-                                      (compiler-abort-and-cleanup! 1)))
-                                (%driver-write-text-file wat-path (wasm32-bv->wat-string bv))))))
+                          (let* ((stem (%driver-export-stem cli-out-file))
+                                 (h-path (string-append stem ".h"))
+                                 (mod-name (c-export-module-name)))
+                            (if (and (not wasm-obj?) (pair? (c-export-specs)))
+                                (begin
+                                  (enable-c-wasm-mode!)
+                                  (let ((hdr-str (emit-c-export-header-string mod-name (c-export-specs))))
+                                    (disable-c-wasm-mode!)
+                                    (%driver-write-text-file h-path hdr-str))))
+                            (if (and (not wasm-obj?) (string? wat-path) (> (string-length wat-path) 0))
+                                (begin
+                                  (if (not (diagnostic-safe-output-path? wat-path))
+                                      (begin
+                                        (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " wat-path "\n"))
+                                        (compiler-abort-and-cleanup! 1)))
+                                  (%driver-write-text-file wat-path (wasm32-bv->wat-string bv))))
+                            (if (not wasm-obj?)
+                                (%driver-maybe-emit-bindings! cli-out-file h-path mod-name)))))
                     (if (not wat-only?)
                         (%driver-maybe-emit-attestation! target cli-out-file cli-out-file (c-export-module-name))))
                   (if (pipeline-time-passes?)
@@ -3976,22 +4027,9 @@
                                (display-stderr (string-append "proteus: error: wasm32 C99 compile failed (clang rc="
                                                               (number->string rc) ")\n"))
                                (compiler-abort-and-cleanup! 1)))
-                         (let ((wasm-ld-bin (if is-wasm-js? #f (%driver-find-wasm-ld))))
-                           (if wasm-ld-bin
-                               (let ((lrc (process-exec
-                                           (list wasm-ld-bin "--no-entry" "--export-dynamic"
-                                                 "--export-memory" "-o" cli-out-file obj-path))))
-                                 (guard (e (else #f)) (delete-file c-path))
-                                 (guard (e (else #f)) (delete-file obj-path))
-                                 (if (not (= lrc 0))
-                                     (begin
-                                       (display-stderr (string-append "proteus: error: wasm-ld failed (rc="
-                                                                      (number->string lrc) ")\n"))
-                                       (compiler-abort-and-cleanup! 1))))
-                               (begin
-                                 (wasm-link-object-file-opts! obj-path cli-out-file (if is-wasm-js? 'wasm-js 'standalone))
-                                 (guard (e (else #f)) (delete-file c-path))
-                                 (guard (e (else #f)) (delete-file obj-path)))))
+                         (wasm-link-object-file-opts! obj-path cli-out-file (if is-wasm-js? 'wasm-js 'standalone))
+                         (guard (e (else #f)) (delete-file c-path))
+                         (guard (e (else #f)) (delete-file obj-path))
                          (let ((wat-path (car *cli-emit-wat-path*)))
                            (if (and (string? wat-path) (> (string-length wat-path) 0))
                                (begin
@@ -4000,32 +4038,7 @@
                                        (display-stderr (string-append "proteus: error: unsafe output path (CWE-22): " wat-path "\n"))
                                        (compiler-abort-and-cleanup! 1)))
                                  (%driver-write-text-file wat-path (wasm32-bv->wat-string (sbi-read-file-bytes cli-out-file)))))))))
-                    (let ((emit-blangs (car *cli-emit-bindings*)))
-                      (if (pair? emit-blangs)
-                          (begin
-                            (%driver-validate-bindings-idents! mod-name (c-export-specs))
-                            (let ((bdir (if (car *cli-bindings-dir*)
-                                            (car *cli-bindings-dir*)
-                                            (if (string=? dir ".") "bindings" (string-append dir "/bindings")))))
-                              (if (not (%driver-safe-export-path? bdir))
-                                  (begin
-                                    (display-stderr (string-append "proteus: error: unsafe bindings output directory (CWE-22): " bdir "\n"))
-                                    (compiler-abort-and-cleanup! 1)))
-                              (let ((plan (export-bindings-plan mod-san (c-export-specs) emit-blangs base (%driver-basename h-path))))
-                                (for-each
-                                 (lambda (entry)
-                                   (let* ((rel (car entry))
-                                          (content (cdr entry))
-                                          (full (string-append bdir "/" rel))
-                                          (parent (%driver-dirname full)))
-                                     (if (or (not (%driver-safe-export-path? full))
-                                             (not (%driver-safe-export-path? parent)))
-                                         (begin
-                                           (display-stderr (string-append "proteus: error: unsafe bindings output file (CWE-22): " full "\n"))
-                                           (compiler-abort-and-cleanup! 1)))
-                                     (%driver-ensure-dir-recursive! parent)
-                                     (%driver-write-text-file full content)))
-                                 plan))))))
+                    (%driver-maybe-emit-bindings! cli-out-file h-path mod-name)
                     (%driver-maybe-emit-attestation!
                      target
                      cli-out-file
