@@ -1273,6 +1273,23 @@ build/verify_symtab_collisions: build/verify_symtab_collisions_input.scm $(COMPI
 		echo "ERROR: native compiler binary required for build/verify_symtab_collisions" >&2; exit 1; \
 	fi
 
+# --- Standalone AOT Pure-Scheme Build Orchestrator: build/proteus-build (Issue #1419) ---
+build/proteus-build_input.scm: scripts/verify_sha256_core.scm scripts/proteus_build_core.scm scripts/proteus_build.scm
+	@mkdir -p build
+	@printf '%s\n' '(import (scheme base) (scheme file) (scheme write) (scheme read) (scheme char) (scheme process-context) (srfi 170) (proteus process))' > $@
+	@cat $^ >> $@
+
+build/proteus-build: build/proteus-build_input.scm $(COMPILER_DEP) build/proteus_stdlib_gc.o
+	@mkdir -p build
+	@echo "=== Compiling AOT Pure-Scheme Build Orchestrator (build/proteus-build) ==="
+	@if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x "$(PROTEUS_BOOT)" ] && [ "$(FULL_BOOTSTRAP)" != "1" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./$(PROTEUS_BOOT) --target=elf -o $@ $<; \
+	elif [ -x "build/proteus-modular" ]; then \
+		env PROTEUS_GC_PROFILE=compiler ./build/proteus-modular --target=elf -o $@ $<; \
+	else \
+		echo "ERROR: native compiler binary required for build/proteus-build" >&2; exit 1; \
+	fi
+
 # --- Installation Target (Issue #1148) ---
 install: bin/proteus bin/proteus-cng bin/proteus-vm
 	@echo "=== Installing Proteus to $(DESTDIR)$(PREFIX) (PROTEUS_STATIC_EMBED=$(PROTEUS_STATIC_EMBED)) ==="

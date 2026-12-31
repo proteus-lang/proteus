@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+# Opt-in Pure-Scheme Build Orchestrator delegation (Issue #1419)
+if [ "${PROTEUS_SCHEME_ORCH:-0}" = "1" ] && [ -x "build/proteus-build" ]; then
+  exec ./build/proteus-build pre-commit "$@"
+fi
+
 resolve_precommit_jobs() {
   default_jobs=4
   if command -v nproc >/dev/null 2>&1; then

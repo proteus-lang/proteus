@@ -7,6 +7,12 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROTEUS_DIR="$ROOT_DIR"
 BUILD_DIR="$PROTEUS_DIR/build"
 
+# Opt-in Pure-Scheme Build Orchestrator delegation (Issue #1419)
+if [ "${PROTEUS_SCHEME_ORCH:-0}" = "1" ] && [ -x "$BUILD_DIR/proteus-build" ]; then
+    echo "=== [PROTEUS_SCHEME_ORCH=1] Delegating bootstrap to $BUILD_DIR/proteus-build ==="
+    exec "$BUILD_DIR/proteus-build" bootstrap "$@"
+fi
+
 # Configuration Flags (Issue #776, Issue #777, Issue #778, Issue #779 & Issue #617)
 BOOTSTRAP_QUICK="${BOOTSTRAP_QUICK:-0}"
 BOOTSTRAP_RUN_TESTS="${BOOTSTRAP_RUN_TESTS:-0}"
