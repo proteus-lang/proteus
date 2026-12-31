@@ -295,6 +295,9 @@
   sys-clock-gettime-monotonic
   gc-current-heap-bytes
   gc-reclaim-if-over!
+  *lir-fixpoint-dse-ra-clean-ht*
+  lir-fixpoint-clean-cache-begin!
+  lir-fixpoint-clean-cache-end!
   occurs-in?
   unboxed-fn?
   *top-level-vars*

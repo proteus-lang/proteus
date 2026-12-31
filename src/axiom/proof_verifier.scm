@@ -93,7 +93,10 @@
   (set-car! *axiom-last-failure-exit-code* code)
   code)
 
+(define *pco-last-clean-ir* (cons #f '()))
+
 (define (reset-proof-state!)
+  (set-car! *pco-last-clean-ir* #f)
   (set-car! *proof-error-count* 0)
   (set-car! *proof-forged-seal-count* 0)
   (set-car! *axiom-last-failure-exit-code* 0)
@@ -1620,14 +1623,18 @@
       (else #f))))
 
 (define (pco-validate-ir-seals form)
-  (if (not (pco-form-has-any-marker? form))
+  (if (eq? form (car *pco-last-clean-ir*))
       (list #t 'ok)
-      (let ((bad (pco-scan-forged-in-ir form)))
-        (if bad
-            (begin
-              (proof-report-forged-seal! bad)
-              (list #f 'PROOF-CWE-807 'AXIOM-MEETS-003 bad))
-            (list #t 'ok)))))
+      (if (not (pco-form-has-any-marker? form))
+          (begin
+            (set-car! *pco-last-clean-ir* form)
+            (list #t 'ok))
+          (let ((bad (pco-scan-forged-in-ir form)))
+            (if bad
+                (begin
+                  (proof-report-forged-seal! bad)
+                  (list #f 'PROOF-CWE-807 'AXIOM-MEETS-003 bad))
+                (list #t 'ok))))))
 
 (define (pco-validate-body-seals body)
   (pco-validate-ir-seals body))

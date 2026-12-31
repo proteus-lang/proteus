@@ -173,13 +173,37 @@
             (type-env-extend-multi (cdr vars) (cdr types) env))))
 
 (define (type-env-merge env1 env2)
-  (let loop ((rest env1) (acc '()))
-    (if (null? rest)
-        acc
-        (let* ((var (caar rest))
-               (t1 (type-env-lookup var env1))
-               (t2 (type-env-lookup var env2)))
-          (loop (cdr rest) (cons (cons var (type-lub t1 t2)) acc))))))
+  (cond
+    ((eq? env1 env2) env1)
+    ((null? env1) '())
+    (else
+     ;; Fast path: share common eq? tail (ANF if-branches usually differ only in top 0..16 bindings).
+     (let ((shared (let s1 ((a env1) (k1 0))
+                     (if (or (null? a) (>= k1 16))
+                         #f
+                         (let s2 ((b env2) (k2 0))
+                           (cond
+                             ((eq? a b) a)
+                             ((or (null? b) (>= k2 16)) (s1 (cdr a) (+ k1 1)))
+                             (else (s2 (cdr b) (+ k2 1)))))))))
+       (if shared
+           (let ((rev-prefix (let rp ((x env1) (acc '()))
+                               (if (eq? x shared) acc (rp (cdr x) (cons (car x) acc))))))
+             (let loop ((rest rev-prefix) (acc shared))
+               (if (null? rest)
+                   acc
+                   (let* ((entry (car rest))
+                          (var (car entry))
+                          (t1 (type-env-lookup var env1))
+                          (t2 (type-env-lookup var env2)))
+                     (loop (cdr rest) (cons (cons var (type-lub t1 t2)) acc))))))
+           (let loop ((rest env1) (acc '()))
+             (if (null? rest)
+                 acc
+                 (let* ((var (caar rest))
+                        (t1 (type-env-lookup var env1))
+                        (t2 (type-env-lookup var env2)))
+                   (loop (cdr rest) (cons (cons var (type-lub t1 t2)) acc))))))))))
 
 (define (predicate-op? op)
   (memq op '(fixnum? integer? number? pair? boolean? null? symbol? string? char? procedure? zero? = < <= > >= not)))
@@ -278,13 +302,13 @@
         (type-meet (type-env-lookup var env) (cdr info))
         (type-env-lookup var env))))
 
-;;; Global Type Tables for Whole-Program Traceability (256-slot hash buckets)
-(define *annotator-bucket-count* 256)
-(define *global-type-env* (make-vector 256 '()))
-(define *expr-type-table* (make-vector 256 '()))
+;;; Global Type Tables for Whole-Program Traceability (2048-slot hash buckets)
+(define *annotator-bucket-count* 2048)
+(define *global-type-env* (make-vector 2048 '()))
+(define *expr-type-table* (make-vector 2048 '()))
 
 (define (annotator-bucket-idx sym)
-  (modulo (symbol->hash-idx sym) *annotator-bucket-count*))
+  (bitwise-and (symbol->hash-idx sym) 2047))
 
 (define (reset-type-annotations!)
   (let loop ((i 0))

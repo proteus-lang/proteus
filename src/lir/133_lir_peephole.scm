@@ -440,23 +440,101 @@
               (else #f)))))
     (else #f)))
 
+(define (%lir-body-has-ext-op? body)
+  (let loop ((xs body))
+    (and (pair? xs)
+         (let ((inst (car xs)))
+           (or (and (pair? inst) (memq (car inst) '(%trunc %zext %sext)))
+               (loop (cdr xs)))))))
+
+(define (%lir-program-has-typed-mem? ir)
+  (let scan ((x ir))
+    (cond
+      ((not (pair? x)) #f)
+      ((memq (car x) '(%store-typed %load-typed)) #t)
+      (else (or (scan (car x)) (scan (cdr x)))))))
+
+(define (%lir-window-run-one-prog prog run-typed?)
+  (let* ((p1 (lir-peephole-window-pass-1 prog))
+         (p2a (lir-peephole-window-pass-2 p1))
+         (p2 (if run-typed?
+                 (lir-peephole-window-pass-2d
+                  (lir-peephole-window-pass-2c
+                   (lir-peephole-window-pass-2b p2a)))
+                 p2a))
+         (p3 (lir-peephole-window-pass-3 p2)))
+    (lir-peephole-window-pass-4 p3)))
+
+(define (%lir-window-run-body-list fns run-typed? max-iters)
+  ;; Dirty-function inner fixpoint: re-walks only functions that changed in the previous iter (Issue #1431).
+  (let* ((nf (length fns))
+         (fn-vec (list->vector fns))
+         (dirty-vec (make-vector nf #t)))
+    (let loop ((iter 0) (any-ever? #f))
+      (if (>= iter max-iters)
+          (if any-ever? (vector->list fn-vec) fns)
+          (let ((any-chg-box (cons #f '())))
+            (let fl ((i 0))
+              (if (< i nf)
+                  (begin
+                    (if (vector-ref dirty-vec i)
+                        (let* ((orig (vector-ref fn-vec i))
+                               (sub (list '%lir-program '(strings ()) '(stackmaps ())
+                                          (list '%lir-functions orig)
+                                          '(%lir-main (frame-size 0) (body))))
+                               (res (%lir-window-run-one-prog sub run-typed?))
+                               (rfns (assq '%lir-functions (cdr res)))
+                               (nf-item (if (and rfns (pair? (cdr rfns))) (cadr rfns) orig)))
+                          (if (eq? nf-item orig)
+                              (vector-set! dirty-vec i #f)
+                              (begin
+                                (vector-set! fn-vec i nf-item)
+                                (set-car! any-chg-box #t)))))
+                    (fl (+ i 1)))))
+            (if (car any-chg-box)
+                (loop (+ iter 1) #t)
+                (if any-ever? (vector->list fn-vec) fns)))))))
+
 (define (lir-peephole-window-pass ir)
-  (let loop ((cur ir) (iter 0))
-    (if (>= iter 4)
-        cur
-        (let* ((p1 (lir-peephole-window-pass-1 cur))
-               (p2a (lir-peephole-window-pass-2 p1))
-               (p2b (lir-peephole-window-pass-2b p2a))
-               (p2c (lir-peephole-window-pass-2c p2b))
-               (p2 (lir-peephole-window-pass-2d p2c))
-               (p3 (lir-peephole-window-pass-3 p2))
-               (p4 (lir-peephole-window-pass-4 p3)))
-          (if (%lir-program-bodies-unchanged? cur p4)
-              p4
-              (begin
-                (if (car *peephole-trace-bridge*)
-                    (peephole-trace-diff-lir-ir! 'pass-133-lir-window cur p4))
-                (loop p4 (+ iter 1))))))))
+  (let ((run-typed? (or (car *lir-c99-mode*) (%lir-program-has-typed-mem? ir))))
+    (if (and (pair? ir) (eq? (car ir) '%lir-program) (assq '%lir-functions (cdr ir))
+             (not (car *peephole-trace-bridge*)))
+        (let* ((fns-c (assq '%lir-functions (cdr ir)))
+               (orig-fns (cdr fns-c))
+               (new-fns (%lir-window-run-body-list orig-fns run-typed? 4))
+               (main-c (assq '%lir-main (cdr ir)))
+               (new-main-res
+                (if main-c
+                    (let loop ((m main-c) (iter 0))
+                      (if (>= iter 4) m
+                          (let* ((sub (list '%lir-program '(strings ()) '(stackmaps ()) '(%lir-functions) m))
+                                 (res (%lir-window-run-one-prog sub run-typed?))
+                                 (rm (assq '%lir-main (cdr res))))
+                            (if (or (not rm) (eq? rm m)) m (loop rm (+ iter 1))))))
+                    #f))
+               (fns-chg? (not (eq? new-fns orig-fns)))
+               (main-chg? (and main-c new-main-res (not (eq? new-main-res main-c)))))
+          (if (or fns-chg? main-chg?)
+              (cons '%lir-program
+                    (map (lambda (c)
+                           (cond
+                             ((and fns-chg? (pair? c) (eq? (car c) '%lir-functions))
+                              (cons '%lir-functions new-fns))
+                             ((and main-chg? (pair? c) (eq? (car c) '%lir-main))
+                              new-main-res)
+                             (else c)))
+                         (cdr ir)))
+              ir))
+        (let loop ((cur ir) (iter 0))
+          (if (>= iter 4)
+              cur
+              (let ((p4 (%lir-window-run-one-prog cur run-typed?)))
+                (if (%lir-program-bodies-unchanged? cur p4)
+                    p4
+                    (begin
+                      (if (car *peephole-trace-bridge*)
+                          (peephole-trace-diff-lir-ir! 'pass-133-lir-window cur p4))
+                      (loop p4 (+ iter 1))))))))))
 
 (define (%lir-opt-gpr-bit r)
   (case r
@@ -1296,6 +1374,28 @@
        (if c99? (%lir-strip-unused-callee-saves b3) b3)))
    #t))
 
+(define (%lir-clean-cache-hit? key body c99?)
+  (let ((ht (car *lir-fixpoint-dse-ra-clean-ht*)))
+    (and (vector? ht)
+         (let loop ((es (vector-ref ht (bitwise-and (symbol->hash-idx key) 255))))
+           (and (pair? es)
+                (let ((e (car es)))
+                  (or (and (eq? (car e) key) (eq? (cadr e) body) (eq? (caddr e) c99?))
+                      (loop (cdr es)))))))))
+
+(define (%lir-clean-cache-set! key body c99?)
+  (let ((ht (car *lir-fixpoint-dse-ra-clean-ht*)))
+    (if (vector? ht)
+        (let* ((b (bitwise-and (symbol->hash-idx key) 255))
+               (cur (vector-ref ht b)))
+          (let upd ((es cur))
+            (cond
+              ((null? es)
+               (vector-set! ht b (cons (list key body c99?) cur)))
+              ((and (eq? (caar es) key) (eq? (caddar es) c99?))
+               (set-car! (cdar es) body))
+              (else (upd (cdr es)))))))))
+
 (define (lir-post-window-optimize-program ir disabled)
   (let* ((ls? (lir-linear-scan-enabled?))
          (d-ext? (memq 'pass-133c-lir-ext-fold disabled))
@@ -1318,7 +1418,10 @@
                      #f))
          (body-fn (lambda (body)
                     (let* ((c99? (not (lir-body-scheme-lir? '())))
-                           (b1 (if d-ext? body (lir-fold-redundant-extensions body)))
+                           (fn-key (or (car *lir-current-fn-sym*) '__lir_main__))
+                           (b1 (if (or d-ext? (not (%lir-body-has-ext-op? body)))
+                                   body
+                                   (lir-fold-redundant-extensions body)))
                            (b1d (if d-fwd?
                                     b1
                                     (lir-dedup-immutable-slot-copies b1)))
@@ -1326,21 +1429,32 @@
                            (b2c (if (memq 'pass-133a-lir-const-fold disabled)
                                     b2
                                     (lir-prune-unreachable-blocks (lir-peephole-fold-int-const-ops b2))))
-                           (dse-res (if d-dse?
+                           (clean-hit? (and (not d-dse?) (not d-ls?)
+                                            (vector? (car *lir-fixpoint-dse-ra-clean-ht*))
+                                            (%lir-clean-cache-hit? fn-key b2c c99?)))
+                           (dse-res (if (or d-dse? clean-hit?)
                                         (cons b2c #f)
                                         (lir-eliminate-dead-stack-stores-with-sp-ctx b2c sp-box)))
                            (b3 (car dse-res))
                            (dse-ctx (cdr dse-res))
-                           (b4 (if d-ls? b3 (lir-linear-scan-allocate-body-with-ctx b3 dse-ctx)))
+                           (b4 (if (or d-ls? clean-hit?)
+                                   b3
+                                   (lir-linear-scan-allocate-body-with-ctx b3 dse-ctx)))
+                           (_cache (if (and (not d-dse?) (not d-ls?) (not clean-hit?)
+                                            (eq? b4 b3)
+                                            (vector? (car *lir-fixpoint-dse-ra-clean-ht*)))
+                                       (%lir-clean-cache-set! fn-key b3 c99?)))
                            (b5 (if d-co? b4 (lir-coalesce-and-eliminate-dead-regs b4)))
-                           (b6 (if (or d-co? (memq 'pass-133a-lir-const-fold disabled))
+                           (b6 (if (or d-co? (eq? b5 b2c) (memq 'pass-133a-lir-const-fold disabled))
                                    b5
                                    (lir-prune-unreachable-blocks (lir-peephole-fold-int-const-ops b5))))
                            (b7 (if d-co?
                                    b6
                                    (lir-coalesce-and-eliminate-dead-regs
-                                    (if d-ext? b6 (lir-fold-redundant-extensions b6)))))
-                           (b7e (if (and c99? (not d-ext?)) (lir-elim-dead-ext-before-store b7) b7))
+                                    (if (or d-ext? (not (%lir-body-has-ext-op? b6)))
+                                        b6
+                                        (lir-fold-redundant-extensions b6)))))
+                           (b7e (if (and c99? (not d-ext?) (%lir-body-has-ext-op? b7)) (lir-elim-dead-ext-before-store b7) b7))
                            (b8 (if (and c99? (not d-co?)) (%lir-strip-unused-callee-saves b7e) b7e)))
                       b8)))
          (new-clauses

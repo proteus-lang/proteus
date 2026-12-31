@@ -3,8 +3,33 @@
 ;;; Decomposed into 133c1/133c2/133c3 + core (Issue #1297 / Phase O1)
 ;;; =======================================================================
 
-(define (lir-regalloc-local-segments-with-ctx insts unsafe-ivs dse-ctx)
-  ;; Promotes closed intra-block [store .. last-use] call-free segments of negative slots.
+(define (%lir-block-has-local-seg-cand? blk unsafe-ivs x86-c99? safe-float-slots)
+  (let loop ((xs blk) (seen-stores '()))
+    (if (null? xs)
+        #f
+        (let ((inst (car xs)))
+          (cond
+            ((or (lir-label-inst? inst)
+                 (lir-inst-terminates-block? inst)
+                 (lir-regalloc-any-call-or-gc? inst))
+             (loop (cdr xs) '()))
+            (else
+             (let ((mat (lir-regalloc-slot-match-with-float inst x86-c99? safe-float-slots)))
+               (cond
+                 ((not mat) (loop (cdr xs) seen-stores))
+                 ((memq (car mat) '(store fstore))
+                  (let ((off (cadr mat)))
+                    (if (lir-regalloc-slot-safe? off unsafe-ivs)
+                        (loop (cdr xs) (if (memv off seen-stores) seen-stores (cons off seen-stores)))
+                        (loop (cdr xs) seen-stores))))
+                 ((memv (cadr mat) seen-stores)
+                  #t)
+                 (else
+                  (loop (cdr xs) seen-stores))))))))))
+
+(define (lir-regalloc-local-segments-with-ctx-reglive insts unsafe-ivs dse-ctx)
+  ;; Like lir-regalloc-local-segments-with-ctx, returning (result-insts . reg-ctx)
+  ;; where reg-ctx = #(blk-vec rev-ud-vec reg-live-out) when unchanged in Scheme mode (Issue #1431).
   (let* ((c99-blk? (not (lir-body-scheme-lir? insts)))
          (x86-c99? (and c99-blk?
                         (not (or (eq? (current-target-arch) 'aarch64)
@@ -17,14 +42,37 @@
                       (or (and m (memq (car m) '(store fstore))
                                (lir-regalloc-slot-safe? (cadr m) unsafe-ivs))
                           (has-safe-store? (cdr xs)))))))
-        insts
+        (cons insts #f)
         (let* ((has-ctx? (vector? dse-ctx))
                (blk-list (if has-ctx? '() (lir-dse-split-blocks insts)))
                (num-blks (if has-ctx? (vector-length (vector-ref dse-ctx 0)) (length blk-list)))
                (c99? c99-blk?)
                (xmm-pool (if x86-c99? (lir-regalloc-xmm-pool) '())))
         (if (= num-blks 0)
-            insts
+            (cons insts #f)
+        ;; Pre-filter blocks BEFORE allocating rev-ud-vec / reg-gen / running CFG liveness (Issue #1431)
+        (let* ((cand-blk-vec (%lir-make-filled-vector num-blks #f))
+               (any-cand-blk?
+                (if has-ctx?
+                    (let ((bv (vector-ref dse-ctx 0)))
+                      (let cl ((i 0) (any? #f))
+                        (if (>= i num-blks)
+                            any?
+                            (let* ((blk (vector-ref bv i))
+                                   (c? (and (pair? blk) (pair? (cdr blk))
+                                            (%lir-block-has-local-seg-cand? blk unsafe-ivs x86-c99? safe-float-slots))))
+                              (if c? (vector-set! cand-blk-vec i #t))
+                              (cl (+ i 1) (or any? c?))))))
+                    (let cl ((bs blk-list) (i 0) (any? #f))
+                      (if (null? bs)
+                          any?
+                          (let* ((blk (car bs))
+                                 (c? (and (pair? blk) (pair? (cdr blk))
+                                          (%lir-block-has-local-seg-cand? blk unsafe-ivs x86-c99? safe-float-slots))))
+                            (if c? (vector-set! cand-blk-vec i #t))
+                            (cl (cdr bs) (+ i 1) (or any? c?))))))))
+          (if (not any-cand-blk?)
+              (cons insts #f)
         (let* ((escaped-ivs (if has-ctx?
                                 (vector-ref dse-ctx 10)
                                 (if c99? (lir-collect-escaped-stack-ivs insts) '())))
@@ -94,10 +142,75 @@
                         (vector-set! succ-vec i (lir-dse-block-succs (vector-ref blk-vec i) i num-blks lbl-map)))
                     (udloop (+ i 1))))))
           (if (not (and (= num-blks 1) (null? (vector-ref succ-vec 0))))
-              (let ((blk0-labeled? (and (pair? (vector-ref blk-vec 0))
-                                        (lir-label-inst? (car (vector-ref blk-vec 0)))))
-                    (scratch-out (if (and (not has-ctx?) (>= bm-mode 2)) (lir-bmw-make-empty bm-mode) #f))
-                    (scratch-in (if (and (not has-ctx?) (>= bm-mode 2)) (lir-bmw-make-empty bm-mode) #f)))
+              (let* ((blk0-labeled? (and (pair? (vector-ref blk-vec 0))
+                                         (lir-label-inst? (car (vector-ref blk-vec 0)))))
+                     (reg-gen (%lir-make-filled-vector num-blks 0))
+                     (reg-pass (%lir-make-filled-vector num-blks 0))
+                     (bm1-gen (if (and (not has-ctx?) (= bm-mode 1)) (%lir-make-filled-vector num-blks 0) #f))
+                     (bm1-pass (if (and (not has-ctx?) (= bm-mode 1)) (%lir-make-filled-vector num-blks 0) #f))
+                     (bmw-gen (if (and (not has-ctx?) (>= bm-mode 2)) (%lir-make-filled-vector num-blks #f) #f))
+                     (bmw-pass (if (and (not has-ctx?) (>= bm-mode 2)) (%lir-make-filled-vector num-blks #f) #f))
+                     (bmw-const (if (and (not has-ctx?) (>= bm-mode 2)) (%lir-make-filled-vector num-blks #f) #f))
+                     (scratch-out (if (and (not has-ctx?) (>= bm-mode 2)) (lir-bmw-make-empty bm-mode) #f))
+                     (scratch-in (if (and (not has-ctx?) (>= bm-mode 2)) (lir-bmw-make-empty bm-mode) #f)))
+                ;; Precompute per-block register (and fallback slot) transfer summaries in one pass (Issue #1431)
+                (let rsum ((b 0))
+                  (if (< b num-blks)
+                      (let* ((ruds (vector-ref rev-ud-vec b)))
+                        (let gp-loop ((uds ruds) (rg 0) (rp 1073741823))
+                          (if (null? uds)
+                              (begin
+                                (vector-set! reg-gen b rg)
+                                (vector-set! reg-pass b rp))
+                              (let* ((u (caar uds))
+                                     (keep (- 1073741823 (cdar uds))))
+                                (gp-loop (cdr uds)
+                                         (bitwise-ior u (bitwise-and rg keep))
+                                         (bitwise-ior u (bitwise-and rp keep))))))
+                        (if (not has-ctx?)
+                            (cond
+                              ((= bm-mode 1)
+                               (let* ((rblk (vector-ref rev-blk-vec b))
+                                      (rpvs (vector-ref rev-prev-vec b))
+                                      (rcrs (if rev-cread-vec (vector-ref rev-cread-vec b) #f))
+                                      (g (let il ((xs rblk) (ps rpvs) (cs rcrs) (cur 0))
+                                           (if (null? xs) cur
+                                               (il (cdr xs) (cdr ps) (if cs (cdr cs) #f)
+                                                   (lir-bm1-step-live (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots cur)))))
+                                      (p (if (< g 0) g
+                                             (let il2 ((xs rblk) (ps rpvs) (cs rcrs) (cur 1073741823))
+                                               (if (null? xs) cur
+                                                   (il2 (cdr xs) (cdr ps) (if cs (cdr cs) #f)
+                                                        (lir-bm1-step-live (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots cur)))))))
+                                 (vector-set! bm1-gen b g)
+                                 (vector-set! bm1-pass b p)))
+                              ((>= bm-mode 2)
+                               (let* ((rblk (vector-ref rev-blk-vec b))
+                                      (rpvs (vector-ref rev-prev-vec b))
+                                      (rcrs (if rev-cread-vec (vector-ref rev-cread-vec b) #f))
+                                      (gv (lir-bmw-make-empty bm-mode)))
+                                 (let il ((xs rblk) (ps rpvs) (cs rcrs))
+                                   (if (pair? xs)
+                                       (begin
+                                         (lir-bmw-step-live! (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots gv)
+                                         (il (cdr xs) (cdr ps) (if cs (cdr cs) #f)))))
+                                 (vector-set! bmw-gen b gv)
+                                 (if (= (vector-ref gv 0) 1)
+                                     (begin
+                                       (vector-set! bmw-pass b gv)
+                                       (vector-set! bmw-const b #t))
+                                     (let ((pv (lir-bmw-make-empty bm-mode)))
+                                       (let fa ((w 1))
+                                         (if (<= w bm-mode)
+                                             (begin (vector-set! pv w 1073741823) (fa (+ w 1)))))
+                                       (let il2 ((xs rblk) (ps rpvs) (cs rcrs))
+                                         (if (pair? xs)
+                                             (begin
+                                               (lir-bmw-step-live! (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots pv)
+                                               (il2 (cdr xs) (cdr ps) (if cs (cdr cs) #f)))))
+                                       (vector-set! bmw-pass b pv)
+                                       (vector-set! bmw-const b (lir-bmw-equal? gv pv))))))))
+                        (rsum (+ b 1)))))
                 (let fix ((iter 0))
                   (if (< iter 64)
                       (let ((chg-box (cons #f '())))
@@ -133,16 +246,17 @@
                                              (vector-set! live-out b out-l))
                                          (if (and (or (> b 0) blk0-labeled?)
                                                   (or (= iter 0) (not out-same?)))
-                                             (let ((in-l
-                                                    (let iloop ((xs (vector-ref rev-blk-vec b))
-                                                                (ps (vector-ref rev-prev-vec b))
-                                                                (cs (if rev-cread-vec (vector-ref rev-cread-vec b) #f))
-                                                                (cur out-l))
-                                                      (if (null? xs)
-                                                          cur
-                                                          (iloop (cdr xs) (cdr ps) (if cs (cdr cs) #f)
-                                                                 (lir-bm1-step-live
-                                                                  (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots cur))))))
+                                             (let* ((g (vector-ref bm1-gen b))
+                                                    (p (vector-ref bm1-pass b))
+                                                    (in-l
+                                                     (cond
+                                                       ((or (< g 0) (= g p)) g)
+                                                       ((>= out-l 0)
+                                                        (bitwise-ior g (bitwise-and out-l p)))
+                                                       (else
+                                                        (- -1 (bitwise-and
+                                                               (bitwise-ior (- -1 out-l) (- 1073741823 p))
+                                                               (- 1073741823 g)))))))
                                                (if (not (= in-l (vector-ref live-in b)))
                                                    (begin (vector-set! live-in b in-l) (set-car! chg-box #t)))))))
                                       ((>= bm-mode 2)
@@ -160,16 +274,29 @@
                                              (lir-bmw-copy-into! (vector-ref live-out b) scratch-out))
                                          (if (and (or (> b 0) blk0-labeled?)
                                                   (or (= iter 0) (not out-same?)))
-                                             (begin
-                                               (lir-bmw-copy-into! scratch-in scratch-out)
-                                               (let iloop ((xs (vector-ref rev-blk-vec b))
-                                                           (ps (vector-ref rev-prev-vec b))
-                                                           (cs (if rev-cread-vec (vector-ref rev-cread-vec b) #f)))
-                                                 (if (pair? xs)
-                                                     (begin
-                                                       (lir-bmw-step-live!
-                                                        (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots scratch-in)
-                                                       (iloop (cdr xs) (cdr ps) (if cs (cdr cs) #f)))))
+                                             (let ((gv (vector-ref bmw-gen b))
+                                                   (pv (vector-ref bmw-pass b)))
+                                               (if (vector-ref bmw-const b)
+                                                   (lir-bmw-copy-into! scratch-in gv)
+                                                   (let ((otag (vector-ref scratch-out 0)))
+                                                     (vector-set! scratch-in 0 otag)
+                                                     (if (= otag 0)
+                                                         (let wl0 ((w 1))
+                                                           (if (<= w bm-mode)
+                                                               (begin
+                                                                 (vector-set! scratch-in w
+                                                                              (bitwise-ior (vector-ref gv w)
+                                                                                           (bitwise-and (vector-ref scratch-out w)
+                                                                                                        (vector-ref pv w))))
+                                                                 (wl0 (+ w 1)))))
+                                                         (let wl1 ((w 1))
+                                                           (if (<= w bm-mode)
+                                                               (begin
+                                                                 (vector-set! scratch-in w
+                                                                              (bitwise-and (bitwise-ior (vector-ref scratch-out w)
+                                                                                                        (- 1073741823 (vector-ref pv w)))
+                                                                                           (- 1073741823 (vector-ref gv w))))
+                                                                 (wl1 (+ w 1))))))))
                                                (if (not (lir-bmw-equal? scratch-in (vector-ref live-in b)))
                                                    (begin
                                                      (lir-bmw-copy-into! (vector-ref live-in b) scratch-in)
@@ -204,15 +331,8 @@
                                                    (begin (vector-set! live-in b in-l) (set-car! chg-box #t)))))))))
                                 (if (and (or (> b 0) blk0-labeled?)
                                          (or (= iter 0) (not rout-same?)))
-                                    (let ((r-in
-                                           (let riloop ((uds (vector-ref rev-ud-vec b))
-                                                        (rcur r-out))
-                                             (if (null? uds)
-                                                 rcur
-                                                 (let ((u (caar uds))
-                                                       (d (cdar uds)))
-                                                   (riloop (cdr uds)
-                                                           (bitwise-ior u (bitwise-and rcur (- 1073741823 d)))))))))
+                                    (let ((r-in (bitwise-ior (vector-ref reg-gen b)
+                                                             (bitwise-and r-out (vector-ref reg-pass b)))))
                                       (if (not (= r-in (vector-ref reg-live-in b)))
                                           (begin (vector-set! reg-live-in b r-in) (set-car! chg-box #t)))))
                                 (bloop (- b 1)))))
@@ -222,63 +342,25 @@
           (let bloop ((b (- num-blks 1)))
             (if (< b 0)
                 (if (car any-changed-box)
-                    (let flatten ((rbs (reverse (car out-blks-box))) (acc '()))
-                      (if (null? rbs) acc (flatten (cdr rbs) (append (car rbs) acc))))
-                    insts)
+                    (cons (let flatten ((rbs (reverse (car out-blks-box))) (acc '()))
+                            (if (null? rbs) acc (flatten (cdr rbs) (append (car rbs) acc))))
+                          #f)
+                    (cons insts (if (not c99?) (vector blk-vec rev-ud-vec reg-live-out) #f)))
                 (let* ((blk (vector-ref blk-vec b))
-                       (rblk (vector-ref rev-blk-vec b))
-                       (rpvs (vector-ref rev-prev-vec b))
-                       (ruds (vector-ref rev-ud-vec b))
                        (m (length blk)))
-                  (if (< m 2)
+                  (if (or (< m 2) (not (vector-ref cand-blk-vec b)))
                       (begin
                         (set-car! out-blks-box (cons blk (car out-blks-box)))
                         (bloop (- b 1)))
                       (let* ((ivec (%lir-make-filled-vector m '()))
-                             (mvec (%lir-make-filled-vector m 0))
-                             (lvec (%lir-make-filled-vector m empty-live))
-                             (rcrs (if rev-cread-vec (vector-ref rev-cread-vec b) #f))
-                             (cands-box (cons '() '())))
+                             (raw-cands-box (cons '() '())))
                         (let fill-i ((xs blk) (i 0))
                           (if (pair? xs)
                               (begin
                                 (vector-set! ivec i (car xs))
                                 (fill-i (cdr xs) (+ i 1)))))
-                        (cond
-                          ((= bm-mode 1)
-                           (let fill-l1 ((xs rblk) (ps rpvs) (cs rcrs) (k (- m 1)) (cur (vector-ref live-out b)))
-                             (if (>= k 0)
-                                 (begin
-                                   (vector-set! lvec k cur)
-                                   (fill-l1 (cdr xs) (cdr ps) (if cs (cdr cs) #f) (- k 1)
-                                            (lir-bm1-step-live
-                                             (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots cur))))))
-                          ((>= bm-mode 2)
-                           (lir-bmw-copy-into! sweep-v (vector-ref live-out b))
-                           (let fill-lw ((xs rblk) (ps rpvs) (cs rcrs) (k (- m 1)))
-                             (if (>= k 0)
-                                 (let ((kinst (car xs)))
-                                   (if (lir-regalloc-slot-match-with-float kinst x86-c99? safe-float-slots)
-                                       (vector-set! lvec k (lir-bmw-copy sweep-v)))
-                                   (lir-bmw-step-live!
-                                    kinst (car ps) (if cs (car cs) #f) c99? safe-typed-slots sweep-v)
-                                   (fill-lw (cdr xs) (cdr ps) (if cs (cdr cs) #f) (- k 1))))))
-                          (else
-                           (let fill-le ((xs rblk) (ps rpvs) (cs rcrs) (k (- m 1)) (cur (vector-ref live-out b)))
-                             (if (>= k 0)
-                                 (begin
-                                   (vector-set! lvec k cur)
-                                   (fill-le (cdr xs) (cdr ps) (if cs (cdr cs) #f) (- k 1)
-                                            (lir-dse-step-live-with-ctx-full
-                                             (car xs) (car ps) (if cs (car cs) #f) escaped-ivs c99? safe-typed-slots cur)))))))
-                        (let fill-m ((us ruds) (k (- m 1)) (rcur (vector-ref reg-live-out b)))
-                          (if (>= k 0)
-                              (let* ((u (caar us))
-                                     (d (cdar us))
-                                     (next-r (bitwise-ior u (bitwise-and rcur (- 1073741823 d)))))
-                                (vector-set! mvec k (bitwise-ior rcur (bitwise-ior u d)))
-                                (fill-m (cdr us) (- k 1) next-r))))
-                        ;; Find closed segments starting at (%store %rsp off src) or float fstore
+                        ;; Collect raw candidate segments BEFORE computing lvec/mvec (Issue #1431)
+                        ;; Each entry: (off start last-use cnt closed-by-store? is-f?)
                         (let iloop ((i 0))
                           (if (< i m)
                               (begin
@@ -288,29 +370,24 @@
                                            (lir-regalloc-slot-safe? (cadr mat) unsafe-ivs))
                                       (let ((off (cadr mat))
                                             (is-f? (eq? (car mat) 'fstore)))
-                                        (let scan ((j (+ i 1)) (last-use i) (cnt 1) (closed? #f) (aborted? #f))
-                                          (if (or aborted? closed? (>= j m))
-                                              (let ((ok-closed?
-                                                     (and (not aborted?)
-                                                          (> cnt 1)
-                                                          (or closed?
-                                                              (lir-dse-any-live-dead? (vector-ref lvec last-use) off)))))
-                                                (if ok-closed?
-                                                    (set-car! cands-box (cons (list off i last-use cnt is-f?) (car cands-box)))))
+                                        (let scan ((j (+ i 1)) (last-use i) (cnt 1) (closed-st? #f) (stopped? #f))
+                                          (if (or stopped? (>= j m))
+                                              (if (> cnt 1)
+                                                  (set-car! raw-cands-box
+                                                            (cons (list off i last-use cnt closed-st? is-f?)
+                                                                  (car raw-cands-box))))
                                               (let ((jinst (vector-ref ivec j)))
                                                 (cond
                                                   ((or (lir-label-inst? jinst)
                                                        (lir-inst-terminates-block? jinst)
                                                        (lir-regalloc-any-call-or-gc? jinst))
-                                                   (if (lir-dse-any-live-dead? (vector-ref lvec last-use) off)
-                                                       (scan (+ j 1) last-use cnt #t #f)
-                                                       (scan (+ j 1) last-use cnt #f #t)))
+                                                   (scan (+ j 1) last-use cnt #f #t))
                                                   (else
                                                    (let ((jmat (lir-regalloc-slot-match-with-float jinst x86-c99? safe-float-slots)))
                                                      (cond
                                                        ((and jmat (eqv? (cadr jmat) off))
                                                         (if (memq (car jmat) '(store fstore))
-                                                            (scan (+ j 1) last-use cnt #t #f)
+                                                            (scan (+ j 1) last-use cnt #t #t)
                                                             (scan (+ j 1) j (+ cnt 1) #f #f)))
                                                        ((and (pair? jinst)
                                                              (lir-dse-tree-contains-sym? jinst '%sp)
@@ -320,12 +397,115 @@
                                                        (else
                                                         (scan (+ j 1) last-use cnt #f #f))))))))))))
                                 (iloop (+ i 1)))))
-                        ;; Allocate registers for segments in order of start index
-                        (let* ((ordered (reverse (car cands-box)))
-                               (assigned-box (cons '() '()))
-                               (blk-changed-box (cons #f '()))
-                               (rewrites (%lir-make-filled-vector m #f)))
-                          (for-each
+                        (let ((raw-cands (car raw-cands-box)))
+                          (if (null? raw-cands)
+                              (begin
+                                (set-car! out-blks-box (cons blk (car out-blks-box)))
+                                (bloop (- b 1)))
+                              ;; Check dead-at-last-use ONLY for segments not closed by a re-store,
+                              ;; sweeping backward without allocating lvec or lir-bmw-copy!
+                              (let* ((need-live-min
+                                      (let nl ((cs raw-cands) (mn m))
+                                        (if (null? cs)
+                                            mn
+                                            (let ((c (car cs)))
+                                              (if (list-ref c 4)
+                                                  (nl (cdr cs) mn)
+                                                  (let ((lu (caddr c)))
+                                                    (nl (cdr cs) (if (< lu mn) lu mn))))))))
+                                     (dead-ok-vec
+                                      (if (>= need-live-min m)
+                                          #f
+                                          (let* ((dv (%lir-make-filled-vector m #f))
+                                                 (rblk (vector-ref rev-blk-vec b))
+                                                 (rpvs (vector-ref rev-prev-vec b))
+                                                 (rcrs (if rev-cread-vec (vector-ref rev-cread-vec b) #f))
+                                                 ;; Build index -> list of (cand . off) for candidates needing liveness check
+                                                 (check-at (%lir-make-filled-vector m '())))
+                                            (for-each
+                                             (lambda (c)
+                                               (if (not (list-ref c 4))
+                                                   (let ((lu (caddr c)))
+                                                     (vector-set! check-at lu (cons (cons lu (car c)) (vector-ref check-at lu))))))
+                                             raw-cands)
+                                            (cond
+                                              ((= bm-mode 1)
+                                               (let sw1 ((xs rblk) (ps rpvs) (cs rcrs) (k (- m 1)) (cur (vector-ref live-out b)))
+                                                 (if (>= k need-live-min)
+                                                     (let ((cks (vector-ref check-at k)))
+                                                       (if (pair? cks)
+                                                           (let ((res-box (cons '() '())))
+                                                             (for-each
+                                                              (lambda (co)
+                                                                (if (lir-bm1-dead? cur (lir-dse-off->idx (cdr co)))
+                                                                    (set-car! res-box (cons (cdr co) (car res-box)))))
+                                                              cks)
+                                                             (vector-set! dv k (car res-box))))
+                                                       (sw1 (cdr xs) (cdr ps) (if cs (cdr cs) #f) (- k 1)
+                                                            (lir-bm1-step-live
+                                                             (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots cur))))))
+                                              ((>= bm-mode 2)
+                                               (lir-bmw-copy-into! sweep-v (vector-ref live-out b))
+                                               (let sww ((xs rblk) (ps rpvs) (cs rcrs) (k (- m 1)))
+                                                 (if (>= k need-live-min)
+                                                     (let ((cks (vector-ref check-at k)))
+                                                       (if (pair? cks)
+                                                           (let ((res-box (cons '() '())))
+                                                             (for-each
+                                                              (lambda (co)
+                                                                (if (lir-bmw-dead? sweep-v (lir-dse-off->idx (cdr co)))
+                                                                    (set-car! res-box (cons (cdr co) (car res-box)))))
+                                                              cks)
+                                                             (vector-set! dv k (car res-box))))
+                                                       (lir-bmw-step-live!
+                                                        (car xs) (car ps) (if cs (car cs) #f) c99? safe-typed-slots sweep-v)
+                                                       (sww (cdr xs) (cdr ps) (if cs (cdr cs) #f) (- k 1))))))
+                                              (else
+                                               (let swe ((xs rblk) (ps rpvs) (cs rcrs) (k (- m 1)) (cur (vector-ref live-out b)))
+                                                 (if (>= k need-live-min)
+                                                     (let ((cks (vector-ref check-at k)))
+                                                       (if (pair? cks)
+                                                           (let ((res-box (cons '() '())))
+                                                             (for-each
+                                                              (lambda (co)
+                                                                (if (lir-dse-any-live-dead? cur (cdr co))
+                                                                    (set-car! res-box (cons (cdr co) (car res-box)))))
+                                                              cks)
+                                                             (vector-set! dv k (car res-box))))
+                                                       (swe (cdr xs) (cdr ps) (if cs (cdr cs) #f) (- k 1)
+                                                            (lir-dse-step-live-with-ctx-full
+                                                             (car xs) (car ps) (if cs (car cs) #f) escaped-ivs c99? safe-typed-slots cur)))))))
+                                            dv)))
+                                     (ordered
+                                      (let flt ((cs raw-cands) (acc '()))
+                                        (if (null? cs)
+                                            acc
+                                            (let* ((c (car cs))
+                                                   (ok? (or (list-ref c 4)
+                                                            (and dead-ok-vec
+                                                                 (let ((ds (vector-ref dead-ok-vec (caddr c))))
+                                                                   (and (pair? ds) (memv (car c) ds)))))))
+                                              (flt (cdr cs)
+                                                   (if ok?
+                                                       (cons (list (car c) (cadr c) (caddr c) (cadddr c) (list-ref c 5)) acc)
+                                                       acc)))))))
+                                (if (null? ordered)
+                                    (begin
+                                      (set-car! out-blks-box (cons blk (car out-blks-box)))
+                                      (bloop (- b 1)))
+                                    (let* ((ruds (vector-ref rev-ud-vec b))
+                                           (mvec (%lir-make-filled-vector m 0))
+                                           (assigned-box (cons '() '()))
+                                           (blk-changed-box (cons #f '()))
+                                           (rewrites (%lir-make-filled-vector m #f)))
+                                      (let fill-m ((us ruds) (k (- m 1)) (rcur (vector-ref reg-live-out b)))
+                                        (if (>= k 0)
+                                            (let* ((u (caar us))
+                                                   (d (cdar us))
+                                                   (next-r (bitwise-ior u (bitwise-and rcur (- 1073741823 d)))))
+                                              (vector-set! mvec k (bitwise-ior rcur (bitwise-ior u d)))
+                                              (fill-m (cdr us) (- k 1) next-r))))
+                                      (for-each
                            (lambda (seg)
                              (let* ((off (car seg))
                                     (start (cadr seg))
@@ -359,7 +539,10 @@
                                                    (append (lir-regalloc-rewrite-inst kinst (car rw) (cdr rw)) bacc))
                                             (build (- k 1) (cons kinst bacc)))))))
                               (set-car! out-blks-box (cons blk (car out-blks-box))))
-                          (bloop (- b 1)))))))))))))))
+                          (bloop (- b 1)))))))))))))))))))))
+
+(define (lir-regalloc-local-segments-with-ctx insts unsafe-ivs dse-ctx)
+  (car (lir-regalloc-local-segments-with-ctx-reglive insts unsafe-ivs dse-ctx)))
 
 (define (lir-regalloc-local-segments insts unsafe-ivs)
   (lir-regalloc-local-segments-with-ctx insts unsafe-ivs #f))
@@ -371,14 +554,14 @@
         (cond
           ((null? xs) lbl-idx)
           ((>= k 12)
-           (let ((ht (%lir-make-filled-vector 256 '())))
+           (let ((ht (%lir-make-filled-vector 512 '())))
              (let loop ((ys lbl-idx))
                (if (null? ys)
                    ht
                    (let* ((e (car ys))
                           (key (car e)))
                      (if (symbol? key)
-                         (let ((h (bitwise-and (symbol->hash-idx key) 255)))
+                         (let ((h (bitwise-and (symbol->hash-idx key) 511)))
                            (vector-set! ht h (cons e (vector-ref ht h)))))
                      (loop (cdr ys)))))))
           (else (check-sz (cdr xs) (+ k 1)))))))
@@ -388,7 +571,7 @@
     ((not lbl) #f)
     ((vector? lbl-idx)
      (if (symbol? lbl)
-         (assq lbl (vector-ref lbl-idx (bitwise-and (symbol->hash-idx lbl) 255)))
+         (assq lbl (vector-ref lbl-idx (bitwise-and (symbol->hash-idx lbl) 511)))
          #f))
     (else (assq lbl lbl-idx))))
 
@@ -541,14 +724,36 @@
                      (chk-ind (cdr xs)))))
           (and (not (lir-body-scheme-lir? insts)) (> (length insts) 16000)))
       insts
-      (let ((local-unsafe (lir-regalloc-collect-unsafe-ivs-with-mode insts #f)))
+      (if (not (let has-neg-store? ((xs insts))
+                 (and (pair? xs)
+                      (let ((i (car xs)))
+                        (or (and (pair? i)
+                                 (or (and (eq? (car i) '%store)
+                                          (pair? (cdr i)) (eq? (cadr i) '%sp)
+                                          (pair? (cddr i)) (integer? (caddr i)) (< (caddr i) 0))
+                                     (and (eq? (car i) '%store-typed)
+                                          (pair? (cdr i)) (pair? (cddr i)) (eq? (caddr i) '%sp)
+                                          (pair? (cdddr i)) (integer? (cadddr i)) (< (cadddr i) 0))))
+                            (has-neg-store? (cdr xs)))))))
+          (if (lir-body-scheme-lir? insts)
+              insts
+              (lir-regalloc-fold-xmm-and-addr-ops
+               (lir-regalloc-fold-postinc-movs insts)))
+      (let* ((u-pair (lir-regalloc-collect-unsafe-ivs-both insts))
+             (local-unsafe (car u-pair)))
         (if (eq? local-unsafe 'all)
             insts
-            (let* ((s1 (lir-regalloc-local-segments-with-ctx insts local-unsafe dse-ctx))
+            (let* ((s1-res (lir-regalloc-local-segments-with-ctx-reglive insts local-unsafe dse-ctx))
+                   (s1 (car s1-res))
+                   (reg-ctx (cdr s1-res))
                    (u2 (if (eq? s1 insts)
-                           (lir-regalloc-collect-unsafe-ivs-with-mode s1 #t)
+                           (cdr u-pair)
                            (lir-regalloc-collect-unsafe-ivs-with-mode s1 #t)))
-                   (s2 (if (eq? u2 'all) s1 (lir-regalloc-adaptive-global s1 u2))))
+                   (s2 (cond
+                         ((eq? u2 'all) s1)
+                         ((and (eq? s1 insts) (lir-body-scheme-lir? s1) (vector? reg-ctx))
+                          (lir-regalloc-global-callfree-with-regctx s1 u2 reg-ctx))
+                         (else (lir-regalloc-adaptive-global s1 u2)))))
               (if (eq? s2 insts)
                   (if (lir-body-scheme-lir? s2)
                       s2
@@ -558,7 +763,7 @@
                     (if (lir-body-scheme-lir? s3)
                         s3
                         (lir-regalloc-fold-xmm-and-addr-ops
-                         (lir-regalloc-fold-postinc-movs s3))))))))))
+                         (lir-regalloc-fold-postinc-movs s3)))))))))))
 
 (define (lir-linear-scan-allocate-body insts)
   (lir-linear-scan-allocate-body-with-ctx insts #f))

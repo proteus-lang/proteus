@@ -1842,6 +1842,14 @@
        (not (pipeline-dump-ir))
        (or (eq? equiv-fn *pm-default-equiv*) (not equiv-fn) (eq? equiv-fn equal?))))
 
+(define *lir-fixpoint-dse-ra-clean-ht* (cons #f '()))
+
+(define (lir-fixpoint-clean-cache-begin!)
+  (set-car! *lir-fixpoint-dse-ra-clean-ht* (make-vector 256 '())))
+
+(define (lir-fixpoint-clean-cache-end!)
+  (set-car! *lir-fixpoint-dse-ra-clean-ht* #f))
+
 (define (pm-run-lir-core-dirty-fixpoint descs initial-ast max-iters verify-mode trace-mode on-limit)
   (let* ((fns-c (assq '%lir-functions (cdr initial-ast)))
          (orig-fns (cdr fns-c))
@@ -1851,7 +1859,12 @@
          (main-box (cons (assq '%lir-main (cdr initial-ast)) '()))
          (main-dirty-box (cons (if (car main-box) #t #f) '()))
          (sp-box (cons (assq 'stackmaps (cdr initial-ast)) '())))
-    (let iter-loop ((iter 0) (cur-ast initial-ast))
+    (lir-fixpoint-clean-cache-begin!)
+    (let ((res
+           (guard (ex (else
+                       (lir-fixpoint-clean-cache-end!)
+                       (raise ex)))
+             (let iter-loop ((iter 0) (cur-ast initial-ast))
       (if (>= iter max-iters)
           (begin
             (set-car! *last-fixpoint-iterations* iter)
@@ -1976,7 +1989,9 @@
                                       (gc-reclaim-if-over! 128)
                                       (iter-loop next-iter next-ast)))))))
                       (pass-loop (cdr ps)
-                                 (run-single-pass (car ps) s-ast verify-mode trace-mode))))))))))
+                                 (run-single-pass (car ps) s-ast verify-mode trace-mode)))))))))))
+      (lir-fixpoint-clean-cache-end!)
+      res)))
 
 (define (pm-frontend-dirty-fixpoint? descs initial-ast equiv-fn verify-mode trace-mode)
   (and (pair? descs)

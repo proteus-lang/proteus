@@ -117,19 +117,40 @@
                     (lir-regalloc-cold-diamond-ok-for-slot? d fst lst off ivec x86-c99? safe-float-slots))
                (loop (cdr ds)))))))
 
+(define (%lir-merge-back-edges xs ys)
+  (let loop ((a xs) (b ys) (acc '()))
+    (cond
+      ((null? a) (append (reverse acc) b))
+      ((null? b) (append (reverse acc) a))
+      ((< (- (caar a) (cdar a)) (- (caar b) (cdar b)))
+       (loop (cdr a) b (cons (car a) acc)))
+      (else
+       (loop a (cdr b) (cons (car b) acc))))))
+
+(define (%lir-msort-back-edges lst len)
+  (if (<= len 1)
+      lst
+      (let* ((mid (quotient len 2))
+             (split (let take ((xs lst) (k mid) (acc '()))
+                      (if (<= k 0)
+                          (cons (reverse acc) xs)
+                          (take (cdr xs) (- k 1) (cons (car xs) acc))))))
+        (%lir-merge-back-edges
+         (%lir-msort-back-edges (car split) mid)
+         (%lir-msort-back-edges (cdr split) (- len mid))))))
+
 (define (lir-extend-slot-backward-jumps-with-cold! slots ivec n lbl-idx safe-typed-slots get-sb get-fst get-lst set-lst! get-fk jump-edges cold-diamonds x86-c99? safe-float-slots)
-  (let ((back-edges
-         (let sloop ((es jump-edges) (acc '()))
-           (if (null? es)
-               acc
-               (let ((e (car es)))
-                 (if (> (cdr e) (car e))
-                     (sloop (cdr es) acc)
-                     (let ((span (- (car e) (cdr e))))
-                       (let ins ((ys acc) (hd '()))
-                         (if (or (null? ys) (< span (- (caar ys) (cdar ys))))
-                             (sloop (cdr es) (append (reverse hd) (cons e ys)))
-                             (ins (cdr ys) (cons (car ys) hd)))))))))))
+  (let* ((raw-back
+          (let flt ((es jump-edges) (acc '()) (cnt 0))
+            (if (null? es)
+                (cons acc cnt)
+                (let ((e (car es)))
+                  (if (> (cdr e) (car e))
+                      (flt (cdr es) acc cnt)
+                      (flt (cdr es) (cons e acc) (+ cnt 1)))))))
+         (back-edges (if (<= (cdr raw-back) 1)
+                         (car raw-back)
+                         (%lir-msort-back-edges (car raw-back) (cdr raw-back)))))
     (if (pair? back-edges)
         (let ((lbl-ht-box (cons #f '())))
           (for-each
@@ -218,31 +239,46 @@
 (define (lir-compute-slot-safe-bounds slots ivec lbl-idx safe-typed-slots jump-edges c99?)
   (lir-compute-slot-safe-bounds-with-cold slots ivec lbl-idx safe-typed-slots jump-edges c99? '() #f '()))
 
+(define (%lir-slot-entry-before? cur h)
+  (let* ((ccnt (list-ref cur 3))
+         (cspan (- (list-ref cur 6) (list-ref cur 5)))
+         (coff (car cur))
+         (hcnt (list-ref h 3))
+         (hspan (- (list-ref h 6) (list-ref h 5)))
+         (hoff (car h)))
+    (or (> ccnt hcnt)
+        (and (= ccnt hcnt)
+             (or (< cspan hspan)
+                 (and (= cspan hspan)
+                      (> coff hoff)))))))
+
+(define (%lir-merge-sorted-slots xs ys)
+  (let loop ((a xs) (b ys) (acc '()))
+    (cond
+      ((null? a) (append (reverse acc) b))
+      ((null? b) (append (reverse acc) a))
+      ((%lir-slot-entry-before? (car a) (car b))
+       (loop (cdr a) b (cons (car a) acc)))
+      (else
+       (loop a (cdr b) (cons (car b) acc))))))
+
+(define (%lir-msort-slots lst len)
+  (if (<= len 1)
+      lst
+      (let* ((mid (quotient len 2))
+             (left (let take ((xs lst) (k mid) (acc '()))
+                     (if (<= k 0) (cons (reverse acc) xs)
+                         (take (cdr xs) (- k 1) (cons (car xs) acc))))))
+        (%lir-merge-sorted-slots
+         (%lir-msort-slots (car left) mid)
+         (%lir-msort-slots (cdr left) (- len mid))))))
+
 (define (lir-sort-global-regalloc-slots eligible)
-  ;; Deterministic descending frequency sort; tie-break by shorter safe span then offset.
-  (let loop ((rem eligible) (sorted '()))
-    (if (null? rem)
-        sorted
-        (let* ((cur (car rem))
-               (ccnt (list-ref cur 3))
-               (cspan (- (list-ref cur 6) (list-ref cur 5)))
-               (coff (car cur)))
-          (let ins ((xs sorted) (hd '()))
-            (if (null? xs)
-                (loop (cdr rem) (append (reverse hd) (list cur)))
-                (let* ((h (car xs))
-                       (hcnt (list-ref h 3))
-                       (hspan (- (list-ref h 6) (list-ref h 5)))
-                       (hoff (car h))
-                       (before?
-                        (or (> ccnt hcnt)
-                            (and (= ccnt hcnt)
-                                 (or (< cspan hspan)
-                                     (and (= cspan hspan)
-                                          (> coff hoff)))))))
-                  (if before?
-                      (loop (cdr rem) (append (reverse hd) (cons cur xs)))
-                      (ins (cdr xs) (cons h hd))))))))))
+  ;; Deterministic O(S log S) merge sort: descending frequency, shorter span, descending offset.
+  (let ((len (length eligible)))
+    (if (<= len 1)
+        eligible
+        (%lir-msort-slots eligible len))))
 
 (define (lir-regalloc-find-already-saved-cs ivec n lbl-idx escaped-ivs)
   ;; Scans leading entry stores (%store %rsp off cs) and verifies cs/off is restored
@@ -364,7 +400,28 @@
             (else
              (loop (cdr es) has-skip?)))))))
 
-(define (lir-regalloc-global-callfree insts unsafe-ivs)
+(define (%lir-build-mvec-from-regctx reg-ctx n)
+  ;; Reconstructs flat mvec[0..n-1] directly from local-segments' reg-ctx (Issue #1431).
+  (let* ((blk-vec (vector-ref reg-ctx 0))
+         (rev-ud-vec (vector-ref reg-ctx 1))
+         (reg-live-out (vector-ref reg-ctx 2))
+         (num-blks (vector-length blk-vec))
+         (mvec (%lir-make-filled-vector n 0)))
+    (let bloop ((b 0) (offset 0))
+      (if (< b num-blks)
+          (let* ((m (length (vector-ref blk-vec b)))
+                 (ruds (vector-ref rev-ud-vec b)))
+            (let fill-m ((us ruds) (k (- (+ offset m) 1)) (rcur (vector-ref reg-live-out b)))
+              (if (pair? us)
+                  (let* ((u (caar us))
+                         (d (cdar us))
+                         (next-r (bitwise-ior u (bitwise-and rcur (- 1073741823 d)))))
+                    (vector-set! mvec k (bitwise-ior rcur (bitwise-ior u d)))
+                    (fill-m (cdr us) (- k 1) next-r))))
+            (bloop (+ b 1) (+ offset m)))))
+    mvec))
+
+(define (lir-regalloc-global-callfree-with-regctx insts unsafe-ivs reg-ctx)
   ;; Promotes whole-function call-free intervals (across branches & leaf loops) into scratch regs.
   (let ((n (length insts)))
     (if (or (< n 2)
@@ -379,62 +436,110 @@
                                (not (or (eq? (current-target-arch) 'aarch64)
                                         (eq? (current-target-arch) 'sbi)))))
                (safe-float-slots (if x86-pre0? (lir-c99-safe-typed-float-slots insts unsafe-ivs) '()))
-               (ivec (%lir-make-filled-vector n '()))
-               (call-pfx (%lir-make-filled-vector (+ n 1) 0))
-               (cold-pfx (%lir-make-filled-vector (+ n 1) 0))
                (slots-ht (if (>= n 64) (%lir-make-filled-vector 64 '()) #f))
                (lbl-idx-box (cons '() '()))
                (slots-box (cons '() '()))
-               (has-any-call-box (cons #f '())))
-          ;; 1. Index instructions and collect label positions, call/cold prefix sums, + slots
-          (let init ((xs insts) (i 0) (call-cnt 0) (cold-cnt 0))
-            (if (pair? xs)
-                (let* ((inst (car xs))
-                       (is-call? (lir-regalloc-any-call-or-gc? inst))
-                       (is-cold? (and x86-pre0? (lir-regalloc-inst-branches-to-cold-slow? inst)))
-                       (next-call (if is-call? (+ call-cnt 1) call-cnt))
-                       (next-cold (if is-cold? (+ cold-cnt 1) cold-cnt)))
-                  (vector-set! ivec i inst)
-                  (vector-set! call-pfx (+ i 1) next-call)
-                  (vector-set! cold-pfx (+ i 1) next-cold)
-                  (if (lir-label-inst? inst)
-                      (if (pair? (cdr inst))
-                          (set-car! lbl-idx-box (cons (cons (cadr inst) i) (car lbl-idx-box)))))
-                  (if is-call?
-                      (set-car! has-any-call-box #t))
-                  (let ((mat (lir-regalloc-slot-match-with-float inst x86-pre0? safe-float-slots)))
-                    (if (and mat (lir-regalloc-slot-safe? (cadr mat) unsafe-ivs))
-                        (let* ((off (cadr mat))
-                               (kind (car mat))
-                               (is-st? (memq kind '(store fstore)))
-                               (is-fl? (memq kind '(fstore fload)))
-                               (bh (and slots-ht (%lir-int-ht-bucket off)))
-                               (bkt (and slots-ht (vector-ref slots-ht bh)))
-                               (e (if slots-ht
-                                      (assv off bkt)
-                                      (assv off (car slots-box)))))
-                          (if e
-                              (begin
-                                (set-car! (cddr e) i)
-                                (set-car! (cdddr e) (+ (cadddr e) 1))
-                                (if is-st?
-                                    (set-car! (cddddr e) #t)))
-                              ;; entry = (off first last count has-store? first-is-store? is-float?)
-                              (let ((entry (list off i i 1 (and is-st? #t) (and is-st? #t) (and is-fl? #t))))
-                                (if slots-ht
-                                    (vector-set! slots-ht bh (cons entry bkt)))
-                                (set-car! slots-box (cons entry (car slots-box))))))))
-                  (init (cdr xs) (+ i 1) next-call next-cold))))
-          (let ((slots (car slots-box))
-                (lbl-idx (car lbl-idx-box))
-                (has-any-call? (car has-any-call-box)))
+               (has-any-call-box (cons #f '()))
+               ;; Scheme pre-pass: collect candidate slots WITHOUT allocating ivec/call-pfx/cold-pfx (Issue #1431)
+               (scheme-cands
+                (if x86-pre0?
+                    #t
+                    (begin
+                      (let pre ((xs insts) (i 0) (call-cnt 0))
+                        (if (pair? xs)
+                            (let* ((inst (car xs))
+                                   (is-call? (lir-regalloc-any-call-or-gc? inst))
+                                   (next-call (if is-call? (+ call-cnt 1) call-cnt)))
+                              (if is-call? (set-car! has-any-call-box #t))
+                              (let ((mat (lir-regalloc-slot-match-with-float inst #f '())))
+                                (if (and mat (lir-regalloc-slot-safe? (cadr mat) unsafe-ivs))
+                                    (let* ((off (cadr mat))
+                                           (kind (car mat))
+                                           (is-st? (memq kind '(store fstore)))
+                                           (bh (and slots-ht (%lir-int-ht-bucket off)))
+                                           (bkt (and slots-ht (vector-ref slots-ht bh)))
+                                           (e (if slots-ht
+                                                  (assv off bkt)
+                                                  (assv off (car slots-box)))))
+                                      (if e
+                                          (begin
+                                            (set-car! (cddr e) i)
+                                            (set-car! (cdddr e) (+ (cadddr e) 1))
+                                            (set-car! (cdr (cddr (cddddr e))) call-cnt)
+                                            (if is-st? (set-car! (cddddr e) #t)))
+                                          ;; entry = (off first last count has-store? first-is-store? is-float? last-call-cnt first-call-cnt)
+                                          (let ((entry (list off i i 1 (and is-st? #t) (and is-st? #t) #f call-cnt call-cnt)))
+                                            (if slots-ht
+                                                (vector-set! slots-ht bh (cons entry bkt)))
+                                            (set-car! slots-box (cons entry (car slots-box))))))))
+                              (pre (cdr xs) (+ i 1) next-call))))
+                      (let pflt ((ss (car slots-box)) (acc '()))
+                        (if (null? ss)
+                            (reverse acc)
+                            (let* ((s (car ss))
+                                   (cnt (cadddr s))
+                                   (first-store? (car (cdr (cddddr s))))
+                                   (last-cc (car (cdr (cddr (cddddr s)))))
+                                   (first-cc (cadr (cdr (cddr (cddddr s))))))
+                              (pflt (cdr ss)
+                                    (if (and first-store? (>= cnt 2) (= (- last-cc first-cc) 0))
+                                        (cons s acc)
+                                        acc)))))))))
+          (if (and (not x86-pre0?) (null? scheme-cands))
+              insts
+              (let* ((ivec (%lir-make-filled-vector n '()))
+                     (call-pfx (%lir-make-filled-vector (+ n 1) 0))
+                     (cold-pfx (if x86-pre0? (%lir-make-filled-vector (+ n 1) 0) #f)))
+                ;; 1. Index instructions and collect label positions, call/cold prefix sums (+ slots for x86-c99)
+                (let init ((xs insts) (i 0) (call-cnt 0) (cold-cnt 0))
+                  (if (pair? xs)
+                      (let* ((inst (car xs))
+                             (is-call? (lir-regalloc-any-call-or-gc? inst))
+                             (is-cold? (and x86-pre0? (lir-regalloc-inst-branches-to-cold-slow? inst)))
+                             (next-call (if is-call? (+ call-cnt 1) call-cnt))
+                             (next-cold (if is-cold? (+ cold-cnt 1) cold-cnt)))
+                        (vector-set! ivec i inst)
+                        (vector-set! call-pfx (+ i 1) next-call)
+                        (if cold-pfx (vector-set! cold-pfx (+ i 1) next-cold))
+                        (if (lir-label-inst? inst)
+                            (if (pair? (cdr inst))
+                                (set-car! lbl-idx-box (cons (cons (cadr inst) i) (car lbl-idx-box)))))
+                        (if x86-pre0?
+                            (begin
+                              (if is-call?
+                                  (set-car! has-any-call-box #t))
+                              (let ((mat (lir-regalloc-slot-match-with-float inst x86-pre0? safe-float-slots)))
+                                (if (and mat (lir-regalloc-slot-safe? (cadr mat) unsafe-ivs))
+                                    (let* ((off (cadr mat))
+                                           (kind (car mat))
+                                           (is-st? (memq kind '(store fstore)))
+                                           (is-fl? (memq kind '(fstore fload)))
+                                           (bh (and slots-ht (%lir-int-ht-bucket off)))
+                                           (bkt (and slots-ht (vector-ref slots-ht bh)))
+                                           (e (if slots-ht
+                                                  (assv off bkt)
+                                                  (assv off (car slots-box)))))
+                                      (if e
+                                          (begin
+                                            (set-car! (cddr e) i)
+                                            (set-car! (cdddr e) (+ (cadddr e) 1))
+                                            (if is-st?
+                                                (set-car! (cddddr e) #t)))
+                                          ;; entry = (off first last count has-store? first-is-store? is-float?)
+                                          (let ((entry (list off i i 1 (and is-st? #t) (and is-st? #t) (and is-fl? #t))))
+                                            (if slots-ht
+                                                (vector-set! slots-ht bh (cons entry bkt)))
+                                            (set-car! slots-box (cons entry (car slots-box))))))))))
+                        (init (cdr xs) (+ i 1) next-call next-cold))))
+          (let* ((raw-slots (car slots-box))
+                 (lbl-idx (car lbl-idx-box))
+                 (has-any-call? (car has-any-call-box))
+                 (c99-pre? c99-pre0?)
+                 (x86-c99? x86-pre0?)
+                 (slots (if x86-c99? raw-slots scheme-cands)))
             (if (null? slots)
                 insts
-                (let* ((c99-pre? (not (lir-body-scheme-lir? insts)))
-                       (x86-c99? (and c99-pre?
-                                      (not (or (eq? (current-target-arch) 'aarch64)
-                                               (eq? (current-target-arch) 'sbi)))))
-                       (jump-edges (lir-collect-jump-edges ivec n lbl-idx))
+                (let* ((jump-edges (lir-collect-jump-edges ivec n lbl-idx))
                        (cold-diamonds (if x86-c99? (lir-regalloc-collect-cold-diamonds ivec n lbl-idx jump-edges) '()))
                        (safe-typed-slots
                         (if c99-pre?
@@ -532,7 +637,7 @@
                                               (>= cnt 2)))
                                         (call-info
                                          (let ((span-calls (- (vector-ref call-pfx (+ lst 1)) (vector-ref call-pfx fst)))
-                                               (span-colds (if (< fst lst)
+                                               (span-colds (if (and cold-pfx (< fst lst))
                                                                (- (vector-ref cold-pfx lst) (vector-ref cold-pfx fst))
                                                                0)))
                                            (cond
@@ -604,9 +709,16 @@
                           (eligible-slots (lir-sort-global-regalloc-slots raw-eligible)))
                      (if (null? eligible-slots)
                          insts
-                         (let* ((mpair (lir-regalloc-compute-masks-pair ivec n lbl-idx))
+                         (let* ((mpair (if (and (not x86-c99?) (vector? reg-ctx))
+                                           (cons (%lir-build-mvec-from-regctx reg-ctx n) #f)
+                                           (lir-regalloc-compute-masks-pair ivec n lbl-idx)))
                                 (mvec (car mpair))
                                 (avec (cdr mpair))
+                                (whole-fn-mask
+                                 (if (and (not x86-c99?) (not has-any-call?))
+                                     (let wm ((k 0) (acc 0))
+                                       (if (>= k n) acc (wm (+ k 1) (bitwise-ior acc (vector-ref mvec k)))))
+                                     #f))
                                 (lbl-ht (%lir-ra-build-lbl-ht lbl-idx)))
                            ;; 3. Allocate eligible call-free & C99 call-spanning callee-saved intervals
                            (let* ((caller-pool (lir-regalloc-caller-pool))
@@ -681,8 +793,20 @@
                                                   (>= cnt (if x86-c99? 2 3))
                                                   (or (not has-any-call?) x86-c99?)
                                                   slot-arg-free?
-                                                  (lir-regalloc-pick-free-reg
-                                                   ivec mvec (if x86-c99? sfst 0) (if x86-c99? slst (- n 1)) callee-pool (car assigned-box)))))
+                                                  (if whole-fn-mask
+                                                      (let ((asgn (car assigned-box)))
+                                                        (let cp ((ps callee-pool))
+                                                          (and (pair? ps)
+                                                               (let ((r (car ps)))
+                                                                 (if (and (= (bitwise-and whole-fn-mask (lir-regalloc-reg-bit r)) 0)
+                                                                          (not (let al ((as asgn))
+                                                                                 (and (pair? as)
+                                                                                      (or (eq? (caar as) r)
+                                                                                          (al (cdr as)))))))
+                                                                     r
+                                                                     (cp (cdr ps)))))))
+                                                      (lir-regalloc-pick-free-reg
+                                                       ivec mvec (if x86-c99? sfst 0) (if x86-c99? slst (- n 1)) callee-pool (car assigned-box))))))
                                         (if cs-cand
                                             (let ((iv-start (if x86-c99? sfst 0))
                                                   (iv-end (if x86-c99? slst (- n 1))))
@@ -797,5 +921,8 @@
                                                  (not (eq? (caar xs) '%loc))
                                                  (not (lir-label-inst? (car xs)))))
                                         (append (reverse head) (append saves xs))
-                                        (ploop (cdr xs) (cons (car xs) head))))))))))))))))))))
+                                        (ploop (cdr xs) (cons (car xs) head))))))))))))))))))))))
+
+(define (lir-regalloc-global-callfree insts unsafe-ivs)
+  (lir-regalloc-global-callfree-with-regctx insts unsafe-ivs #f))
 

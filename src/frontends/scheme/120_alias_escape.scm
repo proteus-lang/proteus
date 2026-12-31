@@ -15,9 +15,10 @@
               (if (analysis-valid? 'escape-summary program)
                   (get-cached-analysis 'escape-summary)
                   (compute-interprocedural-escape-summary program)))
-             (opt-functions (map (lambda (fn) (alias-escape-optimize-function-with-summary fn summary-alist))
+             (summary-ht (%ae-summary->ht summary-alist))
+             (opt-functions (map (lambda (fn) (alias-escape-optimize-function-with-summary fn summary-ht))
                                  functions))
-             (main-esc (collect-escaped-vars-with-summary main-expr #t #f summary-alist))
+             (main-esc (collect-escaped-vars-with-summary main-expr #t #f summary-ht))
              (opt-main (alias-escape-transform-expr main-expr main-esc '())))
         (list '%program opt-functions opt-main))
       ;; Fallback if single expression

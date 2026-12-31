@@ -1478,7 +1478,7 @@
          (p1 (if is-c99? (x86-peephole-c99-picopass p0) p0))
          (_t1 (if (car *peephole-trace-bridge*)
                   (peephole-trace-diff-x86-prog! 'pass-143-x86-window prog p1)))
-         (p2 (if (memq 'x86-post-peephole (pipeline-disabled-passes))
+         (p2 (if (or (not is-c99?) (memq 'x86-post-peephole (pipeline-disabled-passes)))
                  p1
                  (x86-transform-inst-lists p1 x86-post-peephole-insts)))
          (_t2 (if (car *peephole-trace-bridge*)
