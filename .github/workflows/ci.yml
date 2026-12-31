@@ -76,8 +76,8 @@ jobs:
           test "$(./bin/proteus-cng -p -e '(+ 20 22)')" = "42"
           test "$(./bin/proteus-vm -p -e '(+ 20 22)')" = "42"
 
-      - name: Symbol Hash Collision & Static Symtab Audit Gate (#1302)
-        run: USE_GOSH=0 make verify_symtab_collisions test_symbol_hash_collision
+      - name: Static Symtab Hash Collision Audit Gate (#1302, Zero-Gauche)
+        run: USE_GOSH=0 make verify_symtab_collisions
 
       - name: Extended SRFI 21 Suites (6 Interpreter Modes + AOT ELF)
         run: USE_GOSH=0 make -j4 test_srfi_extended
@@ -132,8 +132,8 @@ jobs:
       - name: Synapse Dual-Plane Passes
         run: make test_pass_split_planes test_pass_check_affine test_pass_fbip test_pass_inline_hotpath test_pass_inject_safepoints
 
-      - name: VM, call/cc, LIR, Backend, Axiom & Workbench Cogen
-        run: make test_bytecode_vm test_call_cc test_lir test_backend test_axiom_kernel test_workbench_cogen
+      - name: VM, call/cc, LIR, Backend, Axiom, Symtab & Workbench Cogen
+        run: make test_bytecode_vm test_call_cc test_lir test_backend test_axiom_kernel test_symbol_hash_collision test_workbench_cogen
 
       - name: IR Verification Gates (Parallel Isolated Workdirs + EMI)
         run: |

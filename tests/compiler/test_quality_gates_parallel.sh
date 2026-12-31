@@ -66,6 +66,65 @@ else
 fi
 check "mk/test_compiler.mk defines ci_preflight" grep -q '^ci_preflight:' mk/test_compiler.mk
 
+# Guard: Zero-Gauche CI job targets must not invoke unguarded $(RUN_SCHEME) (Issue #1424)
+TOTAL=$((TOTAL + 1))
+if python3 - <<'PY'
+import glob, re, sys, yaml
+
+with open(".github/workflows/ci.yml", "r", encoding="utf-8") as fh:
+    doc = yaml.safe_load(fh)
+job = doc["jobs"]["zero-gauche-static-bootstrap-and-core"]
+targets = []
+for step in job.get("steps", []):
+    run = step.get("run", "")
+    for line in run.splitlines():
+        m = re.search(r"USE_GOSH=0\s+make\b(.*)", line)
+        if not m:
+            continue
+        for tok in m.group(1).split():
+            if tok.startswith("-") or "=" in tok:
+                continue
+            targets.append(tok)
+
+recipes = {}
+for mk in sorted(glob.glob("mk/*.mk")):
+    cur = None
+    with open(mk, "r", encoding="utf-8") as fh:
+        for ln, raw in enumerate(fh, 1):
+            m = re.match(r"^([a-zA-Z0-9_.-]+):", raw)
+            if m:
+                cur = m.group(1)
+                recipes.setdefault(cur, [])
+            elif cur and raw.startswith("\t"):
+                recipes[cur].append((mk, ln, raw.rstrip()))
+            elif raw.strip() and not raw.startswith("#"):
+                cur = None
+
+bad = []
+for t in targets:
+    if t in ("jit", "cng", "vm", "proteus-cc"):
+        continue
+    guarded = False
+    for mk, ln, txt in recipes.get(t, []):
+        if "VERIFY_GOSH_COMPAT" in txt or "USE_GOSH" in txt:
+            guarded = True
+        if "$(RUN_SCHEME)" in txt and not guarded:
+            bad.append(f"{mk}:{ln} target '{t}': {txt.strip()}")
+        if txt.strip() == "fi":
+            guarded = False
+
+if bad:
+    for b in bad:
+        print(f"  [FAIL] unguarded RUN_SCHEME in Zero-Gauche CI job: {b}", file=sys.stderr)
+    sys.exit(1)
+PY
+then
+  echo "  [PASS] Zero-Gauche CI job targets contain zero unguarded RUN_SCHEME calls"
+  PASS=$((PASS + 1))
+else
+  exit 1
+fi
+
 # 2. make -n test_fast (default: SKIP_STATIC_GATES=0)
 DRY_DEFAULT="$(make --no-print-directory -n test_fast)"
 check "default test_fast uses -j" grep -qE -- '-j[0-9]+' <<< "$DRY_DEFAULT"
