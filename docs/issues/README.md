@@ -64,7 +64,7 @@
 | **1433** | 内蔵 x86-64 アセンブラ（`--as`: `36.26s → 9.40s`）・静的リンカ（`--ld`: `1.72s → 0.45s`）・直接 `--emit-obj` 高速化 | Feature | Closed | [1433-perf-speedup-builtin-x86-assembler-linker-and-direct-emit-obj.md](closed/1000-1499/1433-perf-speedup-builtin-x86-assembler-linker-and-direct-emit-obj.md) |
 | **1437** | 個別 AOT 検証・生成ツール群（14 本）の `bin/proteus --mode=cng --cng-whole-module --ucng-cache` 統合 ＆ ビルド・リンク時間削減 | Feature | Closed | [closed/1000-1499/1437-consolidate-aot-verify-gen-tools-onto-proteus-cng-ucng-cache.md](closed/1000-1499/1437-consolidate-aot-verify-gen-tools-onto-proteus-cng-ucng-cache.md) |
 | **1438** | 短命・小規模スクリプト／単体テストの `bin/proteus-vm` 優先ルーティングによる起動高速化 | Feature | Closed | [closed/1000-1499/1438-route-short-lived-unit-tests-and-scripts-to-proteus-vm.md](closed/1000-1499/1438-route-short-lived-unit-tests-and-scripts-to-proteus-vm.md) |
-| **1439** | Pass 015 事前展開（`--expand-dsl`）による純粋 R7RS `build/compiler.scm` / パステスト生成 ＆ 脱 `define-macro` / `bin/proteus --mode=cng` 実行化 | Feature | New | [1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md](1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md) |
+| **1439** | Pass 015 事前展開（`--expand-dsl`）による純粋 R7RS `build/compiler.scm` / パステスト生成 ＆ 脱 `define-macro` / `bin/proteus --mode=cng` 実行化 | Feature | Closed | [closed/1000-1499/1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md](closed/1000-1499/1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md) |
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |

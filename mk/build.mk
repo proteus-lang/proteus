@@ -59,6 +59,14 @@ build/compiler_passes.scm: $(PASSES_LIB) | $(LINT_SEXPR_DEP)
 	@$(LINT_SEXPR_CMD) $(PASSES_LIB)
 	cat $^ > $@
 
+build/compiler_passes_expanded.scm: build/compiler_passes.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
+	@mkdir -p build
+	@if [ "$(USE_NATIVE_BOOT)" = "1" ]; then \
+		./$(PROTEUS_BOOT) --expand-dsl build/compiler_passes.scm -o $@; \
+	else \
+		cp build/compiler_passes.scm $@; \
+	fi
+
 docs_nanopass: build/compiler_passes.scm src/frontends/c99/c_lang.scm
 	@mkdir -p build docs
 	cat build/compiler_passes.scm src/frontends/c99/c_lang.scm scripts/generate_nanopass_docs.scm > build/generate_docs_runner.scm

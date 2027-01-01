@@ -20,7 +20,7 @@
              (let ((span (ast-source-span f))
                    (inner (ast-strip-span f)))
                (cond
-                 ((and (pair? inner) (memq (car inner) '(define-language define-pass trace-define-pass define-parser define-unparser define-picopass define-femtopass define-attopass define-attopass-suite define-pipeline define-value-repr define/total define-theorem)))
+                 ((and (pair? inner) (memq (car inner) '(define-language define-pass trace-define-pass define-parser define-unparser define-picopass define-femtopass define-attopass define-attopass-suite define-pipeline define-value-repr define-mem-check define/total define-theorem)))
                   (let ((exp-inner (expand-dsl-forms (list inner))))
                     (loop (append (map (lambda (x) (ast-with-span x span)) exp-inner)
                                   (cdr fs))
@@ -36,7 +36,7 @@
                    (col (cadddr f))
                    (inner (car (cddddr f))))
                (cond
-                 ((and (pair? inner) (memq (car inner) '(define-language define-pass trace-define-pass define-parser define-unparser define-picopass define-femtopass define-attopass define-attopass-suite define-pipeline define-value-repr define/total define-theorem)))
+                 ((and (pair? inner) (memq (car inner) '(define-language define-pass trace-define-pass define-parser define-unparser define-picopass define-femtopass define-attopass define-attopass-suite define-pipeline define-value-repr define-mem-check define/total define-theorem)))
                   (let ((exp-inner (expand-dsl-forms (list inner))))
                     (loop (append (map (lambda (x) (list '%source-loc file line col x)) exp-inner)
                                   (cdr fs))
@@ -126,6 +126,16 @@
                                  (cdr expanded)
                                  (list expanded))
                              (cdr fs))
+                     res)))
+            ((and (pair? f) (eq? (car f) 'define-mem-check))
+             (let ((name (cadr f))
+                   (clauses (cddr f)))
+               (loop (cons (list 'define name
+                                 (list 'register-mem-check!
+                                       (list 'make-mem-check-from-clauses
+                                             (list 'quote name)
+                                             (list 'quote clauses))))
+                           (cdr fs))
                      res)))
             (else
              (let ((sealed (proof-record-and-seal-form f)))
