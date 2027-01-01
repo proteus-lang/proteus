@@ -66,7 +66,7 @@
 | **1438** | 短命・小規模スクリプト／単体テストの `bin/proteus-vm` 優先ルーティングによる起動高速化 | Feature | Closed | [closed/1000-1499/1438-route-short-lived-unit-tests-and-scripts-to-proteus-vm.md](closed/1000-1499/1438-route-short-lived-unit-tests-and-scripts-to-proteus-vm.md) |
 | **1439** | Pass 015 事前展開（`--expand-dsl`）による純粋 R7RS `build/compiler.scm` / パステスト生成 ＆ 脱 `define-macro` / `bin/proteus --mode=cng` 実行化 | Feature | Closed | [closed/1000-1499/1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md](closed/1000-1499/1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md) |
 | **1440** | 展開済みコンパイラパス群（`build/compiler_passes_expanded.scm`）の分割モジュール `.ucng` キャッシュ化 ＆ パステスト群の脱 `gosh` | Feature | Closed | [closed/1000-1499/1440-cng-split-module-ucng-cache-for-expanded-compiler-passes.md](closed/1000-1499/1440-cng-split-module-ucng-cache-for-expanded-compiler-passes.md) |
-| **1441** | `.ucng` ウォームキャッシュリロード時にホストシンボルテーブル未登録のクォート済みシンボルが `?` と表示される | Bug | New | [1441-ucng-warm-reload-reintern-quoted-symbol-literals-in-host-symtab.md](1441-ucng-warm-reload-reintern-quoted-symbol-literals-in-host-symtab.md) |
+| **1441** | `.ucng` ウォームキャッシュリロード時にホストシンボルテーブル未登録のクォート済みシンボルが `?` と表示される | Bug | Closed | [closed/1000-1499/1441-ucng-warm-reload-reintern-quoted-symbol-literals-in-host-symtab.md](closed/1000-1499/1441-ucng-warm-reload-reintern-quoted-symbol-literals-in-host-symtab.md) |
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |

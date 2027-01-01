@@ -81,9 +81,7 @@ cat > "$TMP_DIR/dsl_fixture.scm" <<'EOF'
      (caddr x))
     (else x)))
 
-(display (if (eq? (check-demo-mem 'ok) 'mem-check:demo-bounds)
-             "mem-check:demo-bounds"
-             "mismatch"))
+(display (check-demo-mem 'ok))
 (display " ")
 (display (picopass-fold-zero '(+ 0 42)))
 (newline)

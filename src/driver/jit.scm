@@ -1319,14 +1319,17 @@
   (if (not auto-cache?)
       (%cng-prepare-session-runtime!))
   (let* ((t0 (%cng-realtime-us))
-         (lres (ucng-load-and-verify! ucng-path expected-src-sha auto-cache?))
-         (t1 (%cng-realtime-us)))
-    (if (not (eq? (car lres) 'ok))
-        lres
-        (let* ((compiled (cadr lres))
-               (sess (cng-make-session)))
-          (cng-register-precompiled-slab! sess ucng-path compiled)
-          (list 'ok sess compiled (- t1 t0))))))
+         (sres (ucng-reintern-symbols-sidecar! ucng-path)))
+    (if (not (eq? (car sres) 'ok))
+        sres
+        (let* ((lres (ucng-load-and-verify! ucng-path expected-src-sha auto-cache?))
+               (t1 (%cng-realtime-us)))
+          (if (not (eq? (car lres) 'ok))
+              lres
+              (let* ((compiled (cadr lres))
+                     (sess (cng-make-session)))
+                (cng-register-precompiled-slab! sess ucng-path compiled)
+                (list 'ok sess compiled (- t1 t0))))))))
 
 (define (run-cng-whole-module-with-prep! sess compiled comp-us print-result? show-stats? cache-status)
   (let* ((_arena (guard (ex (else
@@ -1401,6 +1404,9 @@
                                     (raise ex)))
                           (ucng-encode-slab asm-res src-sha deps ucng-flags)))
                (wr (ucng-write-file-atomic! emit-path ucng-bv))
+               (_sw (if (eq? (car wr) 'ok)
+                        (ucng-write-symbols-sidecar! emit-path forms)
+                        #f))
                (code-bytes (bytevector-length (list-ref asm-res 0)))
                (comp-us (- t1 t0)))
           (cng-close-session! sess)
@@ -1905,7 +1911,9 @@
                         (newline ep)
                         (flush-output-port ep)))
                   #f)
-                #t))))))
+                (begin
+                  (ucng-write-symbols-sidecar! cache-file forms)
+                  #t)))))))
 
 (define (%proteus-exe-dir argv0)
   (let ((exe (if (and (string? argv0) (> (string-length argv0) 0))

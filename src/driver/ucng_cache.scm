@@ -2153,3 +2153,94 @@
                                       (>= off 0) (< off total-len))
                                  (line-loop (+ nl 1) (cons (cons name off) acc) (+ cnt 1))
                                  (cons 'error 'ucng-exp-corrupt-entry))))))))))))))
+
+;;; -----------------------------------------------------------------------
+;;; Quoted Symbol Literal Sidecar (.ucng.sym) (Issue #1441)
+;;; Format: length-prefixed UTF-8 lines "<char-len>\t<raw-name>\n"
+;;; Security: zero S-expr read/eval (CWE-502), O_NOFOLLOW (CWE-59),
+;;;           strict CWE-400 count & length bounds, Fail-Closed on corrupt.
+;;; -----------------------------------------------------------------------
+
+(define (ucng-collect-form-symbols forms)
+  (let ((seen (make-symbol-map 512))
+        (acc-box (cons '() '()))
+        (cnt-box (cons 0 '())))
+    (letrec ((visit
+              (lambda (x)
+                (cond
+                  ((>= (car cnt-box) *ucng-max-ext-syms*) #f)
+                  ((symbol? x)
+                   (let* ((s (symbol->string x))
+                          (slen (string-length s)))
+                     (if (and (>= slen 1)
+                              (<= slen *ucng-max-sym-len*)
+                              (not (symbol-map-contains? seen s)))
+                         (begin
+                           (symbol-map-set! seen s #t)
+                           (set-car! acc-box (cons s (car acc-box)))
+                           (set-car! cnt-box (+ (car cnt-box) 1))))))
+                  ((pair? x)
+                   (visit (car x))
+                   (visit (cdr x)))
+                  ((vector? x)
+                   (let ((n (vector-length x)))
+                     (let vloop ((i 0))
+                       (if (and (< i n) (< (car cnt-box) *ucng-max-ext-syms*))
+                           (begin
+                             (visit (vector-ref x i))
+                             (vloop (+ i 1)))))))))))
+      (visit forms)
+      (reverse (car acc-box)))))
+
+(define (ucng-write-symbols-sidecar! cache-file forms)
+  (let* ((sym-path (string-append cache-file ".sym"))
+         (syms (ucng-collect-form-symbols forms)))
+    (if (null? syms)
+        (cons 'ok 0)
+        (let loop ((xs syms) (parts '()))
+          (if (null? xs)
+              (let ((text (apply string-append (reverse parts))))
+                (ucng-write-file-atomic! sym-path (string->utf8 text)))
+              (let* ((name (car xs))
+                     (nlen (string-length name)))
+                (if (and (>= nlen 1) (<= nlen *ucng-max-sym-len*))
+                    (loop (cdr xs)
+                          (cons "\n"
+                                (cons name
+                                      (cons "\t"
+                                            (cons (number->string nlen) parts)))))
+                    (cons 'error 'ucng-sym-invalid-len))))))))
+
+(define (ucng-reintern-symbols-sidecar! cache-file)
+  (let ((sym-path (string-append cache-file ".sym")))
+    (if (not (file-exists? sym-path))
+        (cons 'ok 0)
+        (let* ((max-bytes (+ (* *ucng-max-ext-syms* (+ *ucng-max-sym-len* 16)) 16))
+               (rd (ucng-read-file-bytes-bounded sym-path max-bytes #t)))
+          (if (not (eq? (car rd) 'ok))
+              rd
+              (let* ((text (utf8->string (cdr rd)))
+                     (n (string-length text)))
+                (let loop ((pos 0) (cnt 0))
+                  (cond
+                    ((>= pos n) (cons 'ok cnt))
+                    ((>= cnt *ucng-max-ext-syms*) (cons 'error 'ucng-sym-too-many))
+                    (else
+                     (let ((tab (let find-tab ((i pos))
+                                  (cond
+                                    ((>= i n) #f)
+                                    ((char=? (string-ref text i) #\tab) i)
+                                    (else (find-tab (+ i 1)))))))
+                       (if (not tab)
+                           (cons 'error 'ucng-sym-corrupt-header)
+                           (let* ((len-s (substring text pos tab))
+                                  (slen (string->number len-s))
+                                  (name-start (+ tab 1)))
+                             (if (and (integer? slen) (exact? slen)
+                                      (>= slen 1) (<= slen *ucng-max-sym-len*)
+                                      (< (+ name-start slen) n)
+                                      (char=? (string-ref text (+ name-start slen)) #\newline))
+                                 (begin
+                                   (string->symbol (substring text name-start (+ name-start slen)))
+                                   (loop (+ name-start (+ slen 1)) (+ cnt 1)))
+                                 (cons 'error 'ucng-sym-corrupt-entry))))))))))))))

@@ -41,7 +41,7 @@ Issue #1439 の 8.2 MB モノリシック whole-module CNG タイムアウト（
 - 関連資料:
   - 親 Issue: [1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md](1439-pass015-pre-expanded-pure-r7rs-compiler-and-pass-tests-on-cng.md)
   - 関連 Issue: [1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md](1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md)
-  - 関連 Issue: [../../1441-ucng-warm-reload-reintern-quoted-symbol-literals-in-host-symtab.md](../../1441-ucng-warm-reload-reintern-quoted-symbol-literals-in-host-symtab.md)
+  - 関連 Issue: [1441-ucng-warm-reload-reintern-quoted-symbol-literals-in-host-symtab.md](1441-ucng-warm-reload-reintern-quoted-symbol-literals-in-host-symtab.md)
 
 ## 5. 変更ファイル / Changed Files
 - [x] [src/driver/compile_and_go.scm](../../../../src/driver/compile_and_go.scm)
