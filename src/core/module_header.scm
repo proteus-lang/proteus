@@ -558,6 +558,16 @@
   emit-rust-lib-crate-files
   go-lib-validate-specs!
   emit-go-lib-package-files
+  wasm-component-valid-package?
+  wasm-component-kebab-ident
+  wasm-component-default-package
+  wasm-component-validate-specs!
+  emit-wasm-component-wit-string
+  wasm-component-verify-wit
+  wasm-component-verify-zero-imports
+  wasm-component-encode-binary
+  wasm-component-is-binary?
+  wasm-component-extract-core-module
   extract-gpu-kernel-forms
   verify-gpu-kernel-ir
   gpu-kernel-simulate

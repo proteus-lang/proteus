@@ -22,7 +22,7 @@ ID: 1392
   - [DSN-33-13 型付き機械語 LIR ＆ 多重バックエンド設計書](../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-14 Zero-Friction FFI ＆ Wasm 輸出工場設計書](../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [Issue #1331 (Portable C マルチ OS 対応)](./closed/1000-1499/1331-portable-c-backend-multi-os-typed-osal-kqueue-winsock2.md)
-  - [Issue #1336 (Wasm Component Model WIT 輸出)](./1336-wasm-component-model-wit-export-target.md)
+  - [Issue #1336 (Wasm Component Model WIT 輸出)](./closed/1000-1499/1336-wasm-component-model-wit-export-target.md)
 
 ---
 

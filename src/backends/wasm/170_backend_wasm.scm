@@ -1451,6 +1451,74 @@
     (%wasm-emit-gset! b *wasm-g-heap-used*)
     (%wasm-wrap-func-body (%wasm-encode-locals-list '()) (%wasm-buf->bv b))))
 
+(define (%wasm-build-cabi-realloc-body wasm-alloc-fidx)
+  ;; Canonical ABI cabi_realloc(old_ptr: i32 [0], old_size: i32 [1],
+  ;;                            align: i32 [2], new_size: i32 [3]) -> i32
+  ;; Locals: ptr: i32 [4], mask: i32 [5], total: i32 [6]
+  ;; Traps on non-power-of-two/non-positive align, align/new_size > 16 MiB
+  ;; (CWE-400), or arena OOM from _wasm_alloc.
+  (let ((b (%wasm-make-buf)))
+    ;; if (align <= 0 || (align & (align - 1)) != 0) unreachable
+    (%wasm-emit-lget! b 2)
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-buf-u8! b #x4C) ; i32.le_s
+    (%wasm-emit-lget! b 2)
+    (%wasm-emit-lget! b 2)
+    (%wasm-emit-i32-const! b 1)
+    (%wasm-buf-u8! b #x6B) ; i32.sub
+    (%wasm-buf-u8! b #x71) ; i32.and
+    (%wasm-emit-i32-const! b 0)
+    (%wasm-buf-u8! b #x47) ; i32.ne
+    (%wasm-buf-u8! b #x72) ; i32.or
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-buf-u8! b #x00) ; unreachable
+    (%wasm-buf-u8! b #x0B)
+    ;; if (align > 16777216 || new_size > 16777216 (u32 catches < 0)) unreachable
+    (%wasm-emit-lget! b 2)
+    (%wasm-emit-i32-const! b 16777216)
+    (%wasm-buf-u8! b #x4B) ; i32.gt_u
+    (%wasm-emit-lget! b 3)
+    (%wasm-emit-i32-const! b 16777216)
+    (%wasm-buf-u8! b #x4B) ; i32.gt_u
+    (%wasm-buf-u8! b #x72) ; i32.or
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-buf-u8! b #x00) ; unreachable
+    (%wasm-buf-u8! b #x0B)
+    ;; if (new_size == 0) return align
+    (%wasm-emit-lget! b 3)
+    (%wasm-buf-u8! b #x45) ; i32.eqz
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-emit-lget! b 2)
+    (%wasm-buf-u8! b #x0F) ; return
+    (%wasm-buf-u8! b #x0B)
+    ;; mask = align - 1; total = new_size + mask
+    (%wasm-emit-lget! b 2)
+    (%wasm-emit-i32-const! b 1)
+    (%wasm-buf-u8! b #x6B) ; i32.sub
+    (%wasm-emit-lset! b 5)
+    (%wasm-emit-lget! b 3)
+    (%wasm-emit-lget! b 5)
+    (%wasm-buf-u8! b #x6A) ; i32.add
+    (%wasm-emit-lset! b 6)
+    ;; ptr = _wasm_alloc(total); if (ptr == 0) unreachable
+    (%wasm-emit-lget! b 6)
+    (%wasm-emit-call! b wasm-alloc-fidx)
+    (%wasm-emit-lset! b 4)
+    (%wasm-emit-lget! b 4)
+    (%wasm-buf-u8! b #x45) ; i32.eqz
+    (%wasm-buf-u8! b #x04) (%wasm-buf-u8! b #x40)
+    (%wasm-buf-u8! b #x00) ; unreachable
+    (%wasm-buf-u8! b #x0B)
+    ;; return (ptr + mask) & ~mask
+    (%wasm-emit-lget! b 4)
+    (%wasm-emit-lget! b 5)
+    (%wasm-buf-u8! b #x6A) ; i32.add
+    (%wasm-emit-lget! b 5)
+    (%wasm-emit-i32-const! b -1)
+    (%wasm-buf-u8! b #x73) ; i32.xor
+    (%wasm-buf-u8! b #x71) ; i32.and
+    (%wasm-wrap-func-body (%wasm-encode-locals-list '((3 . #x7F))) (%wasm-buf->bv b))))
+
 (define (%wasm-build-ctx-sizeof-body)
   (let ((b (%wasm-make-buf)))
     (%wasm-emit-i32-const! b *wasm-ctx-sizeof-bytes*)
@@ -2438,7 +2506,9 @@
                          (f-cis  (reg-fn! *wasm-ty-i32i32i64->i32*))
                          (f-crst (reg-fn! *wasm-ty-i32->v*))
                          (f-cdst (reg-fn! *wasm-ty-i32->v*))
-                         (f-cerr (reg-fn! *wasm-ty-i32->i32*)))
+                         (f-cerr (reg-fn! *wasm-ty-i32->i32*))
+                         (ty-cabi (add-type! '(#x7F #x7F #x7F #x7F) '(#x7F)))
+                         (f-cabi (reg-fn! ty-cabi)))
                     (set-car! code-bvs-box (cons (%wasm-build-wasm-alloc-body wasm-heap-base) (car code-bvs-box)))
                     (set-car! code-bvs-box (cons (%wasm-build-wasm-reset-body) (car code-bvs-box)))
                     (set-car! code-bvs-box (cons (%wasm-build-ctx-sizeof-body) (car code-bvs-box)))
@@ -2447,6 +2517,7 @@
                     (set-car! code-bvs-box (cons (%wasm-build-ctx-reset-body) (car code-bvs-box)))
                     (set-car! code-bvs-box (cons (%wasm-build-ctx-destroy-body) (car code-bvs-box)))
                     (set-car! code-bvs-box (cons (%wasm-build-ctx-last-error-body) (car code-bvs-box)))
+                    (set-car! code-bvs-box (cons (%wasm-build-cabi-realloc-body f-wa) (car code-bvs-box)))
                     (add-export! (string-append mod-name "_wasm_alloc") #x00 f-wa)
                     (add-export! (string-append mod-name "_wasm_reset") #x00 f-wr)
                     (add-export! (string-append mod-name "_ctx_sizeof") #x00 f-csz)
@@ -2455,6 +2526,7 @@
                     (add-export! (string-append mod-name "_ctx_reset") #x00 f-crst)
                     (add-export! (string-append mod-name "_ctx_destroy") #x00 f-cdst)
                     (add-export! (string-append mod-name "_ctx_last_error") #x00 f-cerr)
+                    (add-export! "cabi_realloc" #x00 f-cabi)
                     (for-each
                      (lambda (sp)
                        (let* ((fn-sym (car sp))
@@ -3398,7 +3470,9 @@
                    (f-cis  (reg-fn! *wasm-ty-i32i32i64->i32*))
                    (f-crst (reg-fn! *wasm-ty-i32->v*))
                    (f-cdst (reg-fn! *wasm-ty-i32->v*))
-                   (f-cerr (reg-fn! *wasm-ty-i32->i32*)))
+                   (f-cerr (reg-fn! *wasm-ty-i32->i32*))
+                   (ty-cabi (add-type! '(#x7F #x7F #x7F #x7F) '(#x7F)))
+                   (f-cabi (reg-fn! ty-cabi)))
               (set-car! code-bvs-box (cons (%wasm-build-wasm-alloc-body wasm-heap-base) (car code-bvs-box)))
               (set-car! code-bvs-box (cons (%wasm-build-wasm-reset-body) (car code-bvs-box)))
               (set-car! code-bvs-box (cons (%wasm-build-ctx-sizeof-body) (car code-bvs-box)))
@@ -3407,6 +3481,7 @@
               (set-car! code-bvs-box (cons (%wasm-build-ctx-reset-body) (car code-bvs-box)))
               (set-car! code-bvs-box (cons (%wasm-build-ctx-destroy-body) (car code-bvs-box)))
               (set-car! code-bvs-box (cons (%wasm-build-ctx-last-error-body) (car code-bvs-box)))
+              (set-car! code-bvs-box (cons (%wasm-build-cabi-realloc-body f-wa) (car code-bvs-box)))
               (add-export! (string-append mod-name "_wasm_alloc") #x00 f-wa)
               (add-export! (string-append mod-name "_wasm_reset") #x00 f-wr)
               (add-export! (string-append mod-name "_ctx_sizeof") #x00 f-csz)
@@ -3415,6 +3490,7 @@
               (add-export! (string-append mod-name "_ctx_reset") #x00 f-crst)
               (add-export! (string-append mod-name "_ctx_destroy") #x00 f-cdst)
               (add-export! (string-append mod-name "_ctx_last_error") #x00 f-cerr)
+              (add-export! "cabi_realloc" #x00 f-cabi)
               (for-each
                (lambda (sp)
                  (let* ((fn-sym (car sp))

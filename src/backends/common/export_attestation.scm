@@ -443,6 +443,43 @@
        (= (bytevector-u8-ref bv 6) 0)
        (= (bytevector-u8-ref bv 7) 0)))
 
+(define (%ea-is-wasm-component? bv)
+  (and (>= (bytevector-length bv) 8)
+       (= (bytevector-u8-ref bv 0) 0)
+       (= (bytevector-u8-ref bv 1) 97)
+       (= (bytevector-u8-ref bv 2) 115)
+       (= (bytevector-u8-ref bv 3) 109)
+       (= (bytevector-u8-ref bv 4) 13)
+       (= (bytevector-u8-ref bv 5) 0)
+       (= (bytevector-u8-ref bv 6) 1)
+       (= (bytevector-u8-ref bv 7) 0)))
+
+(define (%ea-component-extract-core bv)
+  (if (not (%ea-is-wasm-component? bv))
+      #f
+      (let ((len (bytevector-length bv)))
+        (let loop ((pos 8))
+          (if (>= pos len)
+              #f
+              (let* ((sec-id (bytevector-u8-ref bv pos))
+                     (sr (%ea-read-uleb128 bv (+ pos 1) len)))
+                (if (eq? (car sr) 'err)
+                    #f
+                    (let* ((sec-size (cadr sr))
+                           (sec-start (caddr sr))
+                           (sec-end (+ sec-start sec-size)))
+                      (if (> sec-end len)
+                          #f
+                          (if (= sec-id 1)
+                              (let ((out (make-bytevector sec-size 0)))
+                                (let copy ((i 0))
+                                  (if (>= i sec-size)
+                                      out
+                                      (begin
+                                        (bytevector-u8-set! out i (bytevector-u8-ref bv (+ sec-start i)))
+                                        (copy (+ i 1))))))
+                              (loop sec-end)))))))))))
+
 (define (%ea-read-uleb128 bv pos end)
   (let loop ((i pos) (shift 1) (val 0) (steps 0))
     (cond
@@ -597,9 +634,13 @@
          (ir (export-abi-normalize-spec mod-name specs))
          (mod-san (cadr (assq 'module-name (cdr ir))))
          (fns (cadr (assq 'functions (cdr ir))))
-         (wasm-imports (if (%ea-is-wasm32? artifact-bv)
-                           (export-attestation-extract-wasm-imports artifact-bv)
-                           '()))
+         (wasm-imports (cond
+                         ((%ea-is-wasm32? artifact-bv)
+                          (export-attestation-extract-wasm-imports artifact-bv))
+                         ((%ea-is-wasm-component? artifact-bv)
+                          (let ((core (%ea-component-extract-core artifact-bv)))
+                            (if core (export-attestation-extract-wasm-imports core) '())))
+                         (else '())))
          (sast-enabled (let ((h (assq 'enabled sast-summary))) (and h (cdr h) #t)))
          (sast-viols (let ((h (assq 'violations sast-summary))) (if (and h (integer? (cdr h))) (cdr h) 0)))
          (sast-packs (let ((h (assq 'rule-packs sast-summary)))
@@ -746,6 +787,25 @@
                              (loop (cdr xs)))
                             (else
                              (%ea-fail! (string-append "manifest export symbol missing from ELF64 binary: " (car xs))))))))
+                     ((%ea-is-wasm-component? art-bv)
+                      (let ((core (%ea-component-extract-core art-bv)))
+                        (if (not core)
+                            (%ea-fail! "Wasm Component missing embedded core module (section 0x01)")
+                            (let* ((ws (%ea-wasm32-parse-sections core))
+                                   (act-imp (%ea-sort-strings (car ws)))
+                                   (exp-imp (%ea-sort-strings iso-imp))
+                                   (wasm-exps (cdr ws)))
+                              (if (not (%ea-str-lists-eq? act-imp exp-imp))
+                                  (%ea-fail! "Wasm Component imports do not match isolation.imports in manifest")
+                                  (let loop ((xs cnames))
+                                    (cond
+                                      ((null? xs)
+                                       (display (string-append "PASS: attestation verified (wasm32-component, sha256=" act-sha ", exports=" (number->string (length cnames)) ", imports=" (number->string (length act-imp)) ")\n"))
+                                       #t)
+                                      ((%ea-str-in-list? (car xs) wasm-exps)
+                                       (loop (cdr xs)))
+                                      (else
+                                       (%ea-fail! (string-append "manifest export symbol missing from Wasm Component core module: " (car xs)))))))))))
                      ((%ea-is-wasm32? art-bv)
                       (let* ((ws (%ea-wasm32-parse-sections art-bv))
                              (act-imp (%ea-sort-strings (car ws)))

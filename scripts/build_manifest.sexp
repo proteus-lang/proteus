@@ -367,6 +367,7 @@
          "src/backends/scheme/180e_scheme_lib_c_facade.scm"
          "src/backends/rust/190_backend_rust.scm"
          "src/backends/go/191_backend_go.scm"
+         "src/backends/wasm/192_backend_wasm_component.scm"
          "src/lir/gpu_kernel_ir.scm"
          "src/backends/gpu/195_backend_ptx.scm"
          "src/backends/gpu/196_backend_wgsl.scm"

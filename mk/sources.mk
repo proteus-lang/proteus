@@ -320,6 +320,10 @@ BACKEND_RUST_PASSES = src/backends/rust/190_backend_rust.scm
 # Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
 BACKEND_GO_PASSES = src/backends/go/191_backend_go.scm
 
+# Wasm Component Model (WIT) exporter (--target=wasm-component, Issue #1336).
+# Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
+BACKEND_WASM_COMPONENT_PASSES = src/backends/wasm/192_backend_wasm_component.scm
+
 # Data-parallel GPU kernel dialect & PTX/WGSL emitters (Issue #1335).
 # Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
 BACKEND_GPU_PASSES = src/lir/gpu_kernel_ir.scm \
@@ -335,6 +339,7 @@ BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_SCHEME_PASSES) \
                              $(BACKEND_SCHEME_LIB_PASSES) \
                              $(BACKEND_RUST_PASSES) \
                              $(BACKEND_GO_PASSES) \
+                             $(BACKEND_WASM_COMPONENT_PASSES) \
                              $(BACKEND_GPU_PASSES) \
                              src/backends/common/export_bindings.scm \
                              src/backends/common/export_attestation.scm \

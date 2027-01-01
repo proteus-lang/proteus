@@ -736,6 +736,10 @@ test_export_attestation: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Proof-Carrying ABI Attestation Manifest Suite (#1328) ==="
 	@bash tests/backend/test_export_attestation.sh
 
+test_wasm_component_export: bin/proteus bin/proteus-vm compiler build/proteus-modular
+	@echo "=== Running Wasm Component Model (WIT) Export Suite (#1336) ==="
+	@bash tests/backend/test_wasm_component_export.sh
+
 test_rust_lib_export: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Proof-Carrying Safe Rust Export Suite (#1333) ==="
 	@bash tests/backend/test_rust_lib_export.sh

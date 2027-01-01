@@ -725,7 +725,8 @@
   (display "  --ld                  Static linker: link multiple ELF64 objects (.o) into executable\n")
   (display "  --target-elf          Emit standalone ELF64 static executable directly\n")
   (display "  -g                    Generate minimal DWARF debug information for GDB / perf\n")
-  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, rust-lib, go-lib, ptx, wgsl, wasm, wasm-js, wasm-via-c, wasm-js-via-c, wat, aarch64, aarch64-elf, aarch64-obj, lir, sbi)\n")
+  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, rust-lib, go-lib, ptx, wgsl, wasm, wasm-js, wasm-component, wasm-via-c, wasm-js-via-c, wat, aarch64, aarch64-elf, aarch64-obj, lir, sbi)\n")
+  (display "  --wit-package <pkg>   WIT package name for --target=wasm-component (default: proteus:<module>@0.1.0)\n")
   (display "  --target-os=<os>      Target OS for --target=shared (linux, macos, windows)\n")
   (display "  --emit-build-files=<list>\n")
   (display "                        Emit build definitions for --target=shared (cmake,pkgconfig)\n")
@@ -814,6 +815,7 @@
 (define *cli-pch-files* (cons '() '()))
 (define *cli-emit-pch* (cons #f '()))
 (define *cli-emit-wat-path* (cons #f '()))
+(define *cli-wit-package* (cons #f '()))
 (define *cli-dce-output* (cons #f '()))
 (define *cli-scheme-high-strict* (cons #f '()))
 (define *cli-scheme-lib-name* (cons #f '()))
@@ -1449,6 +1451,17 @@
                    (exit 1))))
             ((string-starts-with? arg "--emit-wat=")
              (set-car! *cli-emit-wat-path* (substring arg 11 (string-length arg)))
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--wit-package")
+             (if (pair? (cdr rest))
+                 (begin
+                   (set-car! *cli-wit-package* (cadr rest))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin
+                   (display-stderr "proteus: error: --wit-package requires a <ns>:<pkg>[@<ver>] argument\n")
+                   (exit 1))))
+            ((string-starts-with? arg "--wit-package=")
+             (set-car! *cli-wit-package* (substring arg 14 (string-length arg)))
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((or (string=? arg "-include-pch") (string=? arg "--include-pch"))
              (if (pair? (cdr rest))
@@ -2232,6 +2245,7 @@
       (eq? t 'wasm-js) (eq? t 'wasm32-js)
       (eq? t 'wasm-obj) (eq? t 'wasm32-obj)
       (eq? t 'wasm-js-obj) (eq? t 'wasm32-js-obj)
+      (eq? t 'wasm-component)
       (eq? t 'wat)
       (and (not (%driver-wasm-legacy-c-opt-in?))
            (%driver-wasm-via-c-alias? t))))
@@ -3580,6 +3594,21 @@
                       (display-stderr (string-append "proteus: error: invalid module identifier for --emit-bindings (CWE-94): "
                                                      cli-module-name "\n"))
                       (compiler-abort-and-cleanup! 1)))
+                (if (eq? target 'wasm-component)
+                    (begin
+                      (if (or (not cli-out-file) (string=? cli-out-file "-"))
+                          (begin
+                            (display-stderr "proteus: error: --target=wasm-component requires -o <output>\n")
+                            (compiler-abort-and-cleanup! 1)))
+                      (if (not (%driver-safe-export-path? cli-out-file))
+                          (begin
+                            (display-stderr (string-append "proteus: error: unsafe output path (CWE-22/CWE-78): " cli-out-file "\n"))
+                            (compiler-abort-and-cleanup! 1)))
+                      (if (and (car *cli-wit-package*)
+                               (not (wasm-component-valid-package? (car *cli-wit-package*))))
+                          (begin
+                            (display-stderr (string-append "proteus: error: invalid --wit-package (CWE-20/CWE-94): " (car *cli-wit-package*) "\n"))
+                            (compiler-abort-and-cleanup! 1)))))
                 (wasm-pipeline-prepare-scheme-forms
                  raw-forms
                  (list (cons 'host-mode wasm-host-mode)
@@ -3888,6 +3917,59 @@
                     (%driver-maybe-emit-attestation! target cli-out-file cli-out-file (c-export-module-name))
                     (if (pipeline-time-passes?)
                         (print-pass-timing-report))))
+                 ((eq? target 'wasm-component)
+                  (if (or (not cli-out-file) (string=? cli-out-file "-"))
+                      (begin
+                        (display-stderr "proteus: error: --target=wasm-component requires -o <output>\n")
+                        (compiler-abort-and-cleanup! 1)))
+                  (if (not (%driver-safe-export-path? cli-out-file))
+                      (begin
+                        (display-stderr (string-append "proteus: error: unsafe output path (CWE-22/CWE-78): " cli-out-file "\n"))
+                        (compiler-abort-and-cleanup! 1)))
+                  (let* ((mod-name (or (c-export-module-name)
+                                       (%driver-derive-export-mod-name cli-module-name cli-out-file)))
+                         (wit-pkg (or (car *cli-wit-package*)
+                                      (wasm-component-default-package mod-name)))
+                         (specs (c-export-specs))
+                         (v-res (wasm-component-validate-specs! mod-name wit-pkg specs)))
+                    (if (eq? (car v-res) 'err)
+                        (begin
+                          (display-stderr (string-append (cadr v-res) "\n"))
+                          (compiler-abort-and-cleanup! 1)))
+                    (let* ((wit-stem (%driver-export-stem (%driver-strip-suffix cli-out-file ".component.wasm")))
+                           (wit-path (string-append wit-stem ".wit")))
+                      (if (not (%driver-safe-export-path? wit-path))
+                          (begin
+                            (display-stderr (string-append "proteus: error: unsafe WIT output path (CWE-22/CWE-78): " wit-path "\n"))
+                            (compiler-abort-and-cleanup! 1)))
+                      (set-car! *cli-active-output-file* cli-out-file)
+                      (let* ((core-bv (%cli-with-dce-flag
+                                       (lambda ()
+                                         (wasm-pipeline-emit-scheme-bv
+                                          (%cli-maybe-dce-lir lir target gc-mode)
+                                          wasm-prep
+                                          (list (cons 'host-mode 'standalone)
+                                                (cons 'gc-mode gc-mode)
+                                                (cons 'stdlib-mode 'none)
+                                                (cons 'module-mode? (car *cli-wasm-module-mode*))
+                                                (cons 'wasm-obj? #f)
+                                                (cons 'stdlib-obj-thunk #f))))))
+                             (wit-str (emit-wasm-component-wit-string mod-name wit-pkg specs))
+                             (wit-check (wasm-component-verify-wit wit-str)))
+                        (if (not (car wit-check))
+                            (begin
+                              (display-stderr (string-append "proteus: error: " (cdr wit-check) "\n"))
+                              (compiler-abort-and-cleanup! 1)))
+                        (let ((enc-res (wasm-component-encode-binary core-bv wit-str)))
+                          (if (not (car enc-res))
+                              (begin
+                                (display-stderr (string-append "proteus: error: " (cdr enc-res) "\n"))
+                                (compiler-abort-and-cleanup! 1)))
+                          (elf64-write-binary-file! cli-out-file (cdr enc-res))
+                          (%driver-write-text-file wit-path wit-str)
+                          (%driver-maybe-emit-attestation! target cli-out-file cli-out-file mod-name)))))
+                  (if (pipeline-time-passes?)
+                      (print-pass-timing-report)))
                  ((%driver-wasm-target? target)
                   (if (or (not cli-out-file) (string=? cli-out-file "-"))
                       (begin
