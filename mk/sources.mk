@@ -316,6 +316,10 @@ BACKEND_SCHEME_LIB_PASSES = src/backends/scheme/180d_scheme_lib.scm \
 # Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
 BACKEND_RUST_PASSES = src/backends/rust/190_backend_rust.scm
 
+# Zero-cgo Pure Go package exporter (--target=go-lib, Issue #1334).
+# Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
+BACKEND_GO_PASSES = src/backends/go/191_backend_go.scm
+
 BACKEND_AARCH64_C_PASSES = $(BACKEND_AARCH64_PASSES) \
                            src/backends/aarch64/154a_aarch64_assembler.scm \
                            src/backends/aarch64/154_backend_aarch64_elf.scm \
@@ -324,6 +328,7 @@ BACKEND_AARCH64_C_PASSES = $(BACKEND_AARCH64_PASSES) \
 BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_SCHEME_PASSES) \
                              $(BACKEND_SCHEME_LIB_PASSES) \
                              $(BACKEND_RUST_PASSES) \
+                             $(BACKEND_GO_PASSES) \
                              src/backends/common/export_bindings.scm \
                              src/backends/common/export_attestation.scm \
                              src/backends/common/macho64_dylib_builder.scm \

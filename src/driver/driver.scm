@@ -725,7 +725,7 @@
   (display "  --ld                  Static linker: link multiple ELF64 objects (.o) into executable\n")
   (display "  --target-elf          Emit standalone ELF64 static executable directly\n")
   (display "  -g                    Generate minimal DWARF debug information for GDB / perf\n")
-  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, rust-lib, wasm, wasm-js, wasm-via-c, wasm-js-via-c, wat, aarch64, aarch64-elf, aarch64-obj, lir, sbi)\n")
+  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, rust-lib, go-lib, wasm, wasm-js, wasm-via-c, wasm-js-via-c, wat, aarch64, aarch64-elf, aarch64-obj, lir, sbi)\n")
   (display "  --target-os=<os>      Target OS for --target=shared (linux, macos, windows)\n")
   (display "  --emit-build-files=<list>\n")
   (display "                        Emit build definitions for --target=shared (cmake,pkgconfig)\n")
@@ -3593,15 +3593,18 @@
          (wasm-via-c-js? (%driver-wasm-via-c-js? target))
          (c-lib-target? (or wasm-via-c? (eq? target 'c-lib) (eq? target 'shared)))
          (rust-lib-target? (eq? target 'rust-lib))
+         (go-lib-target? (eq? target 'go-lib))
          (native-obj-target? (or (eq? target 'obj) (eq? target 'elf-obj) (eq? target 'aarch64-obj)))
          (scheme-target? (or (eq? target 'scheme) (eq? target 'scheme-high) (eq? target 'scheme-lib)))
          (rust-extracted-box (cons '() '()))
          (forms-pre (cond
-                      (rust-lib-target?
+                      ((or rust-lib-target? go-lib-target?)
                        (begin
                          (if (or (not cli-out-file) (string=? cli-out-file "-"))
                              (begin
-                               (display-stderr "proteus: error: --target=rust-lib requires -o <crate-dir>\n")
+                               (display-stderr (string-append "proteus: error: --target="
+                                                              (if go-lib-target? "go-lib" "rust-lib")
+                                                              " requires -o <output-dir>\n"))
                                (compiler-abort-and-cleanup! 1)))
                          (if (not (%driver-safe-export-path? cli-out-file))
                              (begin
@@ -3610,12 +3613,16 @@
                          (if (and (string? cli-module-name)
                                   (not (export-abi-valid-raw-ident? cli-module-name)))
                              (begin
-                               (display-stderr (string-append "proteus: error: invalid module identifier for --target=rust-lib (CWE-20): "
+                               (display-stderr (string-append "proteus: error: invalid module identifier for --target="
+                                                              (if go-lib-target? "go-lib" "rust-lib")
+                                                              " (CWE-20): "
                                                               cli-module-name "\n"))
                                (compiler-abort-and-cleanup! 1)))
                          (let* ((mod-name (%driver-derive-export-mod-name cli-module-name cli-out-file))
                                 (ex (extract-define-export-forms raw-forms))
-                                (v-res (rust-lib-validate-specs! mod-name (c-export-specs))))
+                                (v-res (if go-lib-target?
+                                           (go-lib-validate-specs! mod-name (c-export-specs))
+                                           (rust-lib-validate-specs! mod-name (c-export-specs)))))
                            (if (eq? (car v-res) 'err)
                                (begin
                                  (display-stderr (string-append (cadr v-res) "\n"))
@@ -3910,6 +3917,38 @@
                         (%driver-maybe-emit-attestation! target cli-out-file cli-out-file (c-export-module-name))))
                   (if (pipeline-time-passes?)
                       (print-pass-timing-report)))
+                 ((eq? target 'go-lib)
+                  (let* ((mod-name (or (c-export-module-name)
+                                       (%driver-derive-export-mod-name cli-module-name cli-out-file)))
+                         (raw-mod-san (%c-export-sanitize-ident mod-name))
+                         (mod-san (if (= (string-length raw-mod-san) 0) "proteusmod" raw-mod-san))
+                         (gomod-path (string-append cli-out-file "/go.mod"))
+                         (go-path (string-append cli-out-file "/" mod-san ".go"))
+                         (gotest-path (string-append cli-out-file "/" mod-san "_test.go")))
+                    (if (or (not (%driver-safe-export-path? gomod-path))
+                            (not (%driver-safe-export-path? go-path))
+                            (not (%driver-safe-export-path? gotest-path)))
+                        (begin
+                          (display-stderr (string-append "proteus: error: unsafe output path (CWE-22/CWE-78): " cli-out-file "\n"))
+                          (compiler-abort-and-cleanup! 1)))
+                    (let ((res (emit-go-lib-package-files
+                                mod-san
+                                (c-export-specs)
+                                (car rust-extracted-box)
+                                (sast-audit-summary)
+                                (proof-stats-summary)
+                                (list (cons 'dce? (car *cli-dce-output*))))))
+                      (if (eq? (car res) 'err)
+                          (begin
+                            (display-stderr (string-append (cadr res) "\n"))
+                            (compiler-abort-and-cleanup! 1)))
+                      (%driver-ensure-dir-recursive! cli-out-file)
+                      (%driver-write-text-file gomod-path (cadr res))
+                      (%driver-write-text-file go-path (caddr res))
+                      (%driver-write-text-file gotest-path (cadddr res))
+                      (%driver-maybe-emit-attestation! target cli-out-file go-path mod-san)
+                      (if (pipeline-time-passes?)
+                          (print-pass-timing-report)))))
                  ((eq? target 'rust-lib)
                   (let* ((mod-name (c-export-module-name))
                          (raw-mod-san (%c-export-sanitize-ident mod-name))

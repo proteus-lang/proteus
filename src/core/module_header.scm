@@ -556,6 +556,8 @@
   export-attestation-verify-files
   rust-lib-validate-specs!
   emit-rust-lib-crate-files
+  go-lib-validate-specs!
+  emit-go-lib-package-files
   emit-mode2-export-header-string
   native-obj-filter-elf-visibility
   native-obj-emit-x86-64-mode2-runtime!

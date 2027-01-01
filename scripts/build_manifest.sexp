@@ -366,6 +366,7 @@
          "src/backends/scheme/180d_scheme_lib.scm"
          "src/backends/scheme/180e_scheme_lib_c_facade.scm"
          "src/backends/rust/190_backend_rust.scm"
+         "src/backends/go/191_backend_go.scm"
          "src/backends/common/export_bindings.scm"
          "src/backends/common/export_attestation.scm"
          "src/backends/common/macho64_dylib_builder.scm"
