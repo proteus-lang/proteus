@@ -4,13 +4,27 @@
 ;;; =======================================================================
 ;;; Supports:
 ;;;   - unfold / (unfold fn)
-;;;   - simp-arithmetic / omega-diff / assumption / reflexivity
-;;;   - split-if
+;;;   - simp-arithmetic / omega-diff / omega-lia / assumption / reflexivity
+;;;   - split-if / (cases pred)
 ;;;   - rewrite / (rewrite thm) / (rewrite <- thm)
-;;;   - (induct-list var)
-;;; Enforces *proof-max-tactic-steps* (CWE-400 Fail-Closed).
+;;;   - (induct-list var) / (induct-nat var)
+;;;   - bv-decide (via registered LRAT-verified bv_solver hook)
+;;; Enforces *proof-max-tactic-steps*, *proof-lia-max-vars*,
+;;; *proof-lia-max-constraints*, *proof-bv-max-vars* (CWE-400 Fail-Closed).
 ;;; Zero local set!, strictly 2-arg arithmetic, no Gauche branches.
 ;;; =======================================================================
+
+(define *proof-lia-max-vars* 16)
+(define *proof-lia-max-constraints* 64)
+(define *proof-bv-max-vars* 8)
+(define *proof-bv-decide-hook* (cons #f '()))
+
+(define (proof-register-bv-decide-hook! proc)
+  (if (procedure? proc)
+      (begin
+        (set-car! *proof-bv-decide-hook* proc)
+        #t)
+      #f))
 
 (define *proof-tactic-gensym-counter* (cons 0 '()))
 
@@ -347,6 +361,392 @@
         (cdr res))))
 
 ;;; -----------------------------------------------------------------------
+;;; 3.5 Bounded Linear Integer Arithmetic (omega-lia / Fourier-Motzkin)
+;;; -----------------------------------------------------------------------
+
+(define (%proof-lia-gcd a b)
+  (let ((aa (if (< a 0) (- 0 a) a))
+        (bb (if (< b 0) (- 0 b) b)))
+    (let loop ((x aa) (y bb))
+      (if (= y 0)
+          (if (= x 0) 1 x)
+          (loop y (remainder x y))))))
+
+(define (%proof-lia-add-term terms var coeff)
+  (if (= coeff 0)
+      terms
+      (let loop ((ts terms) (acc '()) (found? #f))
+        (if (null? ts)
+            (if found? (reverse acc) (reverse (cons (cons var coeff) acc)))
+            (let* ((entry (car ts))
+                   (v (car entry))
+                   (c (cdr entry)))
+              (if (eq? v var)
+                  (let ((nc (proof-safe-add c coeff)))
+                    (if (not nc)
+                        #f
+                        (if (= nc 0)
+                            (loop (cdr ts) acc #t)
+                            (loop (cdr ts) (cons (cons v nc) acc) #t))))
+                  (loop (cdr ts) (cons entry acc) found?)))))))
+
+(define (%proof-lia-add e1 e2)
+  (let ((c (proof-safe-add (cdr e1) (cdr e2))))
+    (if (not c)
+        #f
+        (let loop ((ts (car e2)) (acc (car e1)))
+          (if (null? ts)
+              (cons acc c)
+              (let ((next (%proof-lia-add-term acc (caar ts) (cdar ts))))
+                (if (not next) #f (loop (cdr ts) next))))))))
+
+(define (%proof-lia-neg e)
+  (let ((c (proof-safe-sub 0 (cdr e))))
+    (if (not c)
+        #f
+        (let loop ((ts (car e)) (acc '()))
+          (if (null? ts)
+              (cons (reverse acc) c)
+              (let ((nc (proof-safe-sub 0 (cdar ts))))
+                (if (not nc) #f (loop (cdr ts) (cons (cons (caar ts) nc) acc)))))))))
+
+(define (%proof-lia-scale e k)
+  (cond
+    ((= k 0) (cons '() 0))
+    ((= k 1) e)
+    (else
+     (let ((nc (proof-safe-mul (cdr e) k)))
+       (if (not nc)
+           #f
+           (let loop ((ts (car e)) (acc '()))
+             (if (null? ts)
+                 (cons (reverse acc) nc)
+                 (let ((sc (proof-safe-mul (cdar ts) k)))
+                   (if (not sc) #f (loop (cdr ts) (cons (cons (caar ts) sc) acc)))))))))))
+
+(define (%proof-lia-parse-expr expr)
+  (cond
+    ((proof-safe-int? expr) (cons '() expr))
+    ((symbol? expr) (cons (list (cons expr 1)) 0))
+    ((not (pair? expr)) #f)
+    ((and (eq? (car expr) '+) (= (length expr) 3))
+     (let ((a (%proof-lia-parse-expr (cadr expr)))
+           (b (%proof-lia-parse-expr (caddr expr))))
+       (if (and a b) (%proof-lia-add a b) #f)))
+    ((and (eq? (car expr) '-) (= (length expr) 2))
+     (let ((a (%proof-lia-parse-expr (cadr expr))))
+       (if a (%proof-lia-neg a) #f)))
+    ((and (eq? (car expr) '-) (= (length expr) 3))
+     (let ((a (%proof-lia-parse-expr (cadr expr)))
+           (b (%proof-lia-parse-expr (caddr expr))))
+       (if (and a b)
+           (let ((nb (%proof-lia-neg b)))
+             (if nb (%proof-lia-add a nb) #f))
+           #f)))
+    ((and (eq? (car expr) '*) (= (length expr) 3))
+     (let ((a (%proof-lia-parse-expr (cadr expr)))
+           (b (%proof-lia-parse-expr (caddr expr))))
+       (cond
+         ((and a b (null? (car a))) (%proof-lia-scale b (cdr a)))
+         ((and a b (null? (car b))) (%proof-lia-scale a (cdr b)))
+         (else #f))))
+    (else #f)))
+
+(define (%proof-lia-normalize-ineq terms rhs)
+  ;; sum(a_i * x_i) <= rhs, divide by gcd of variable coeffs (floor rhs)
+  (if (null? terms)
+      (cons '() rhs)
+      (let ((g (let gloop ((ts (cdr terms))
+                           (acc (if (< (cdar terms) 0) (- 0 (cdar terms)) (cdar terms))))
+                 (if (null? ts)
+                     acc
+                     (gloop (cdr ts) (%proof-lia-gcd acc (cdar ts)))))))
+        (if (<= g 1)
+            (cons terms rhs)
+            (let* ((new-ts (map (lambda (p) (cons (car p) (quotient (cdr p) g))) terms))
+                   (q (quotient rhs g))
+                   (r (remainder rhs g))
+                   (new-rhs (if (< r 0) (- q 1) q)))
+              (cons new-ts new-rhs))))))
+
+(define (%proof-lia-make-le a-expr b-expr strict?)
+  (let ((a (%proof-lia-parse-expr a-expr))
+        (b (%proof-lia-parse-expr b-expr)))
+    (if (not (and a b))
+        #f
+        (let ((nb (%proof-lia-neg b)))
+          (if (not nb)
+              #f
+              (let ((diff (%proof-lia-add a nb)))
+                (if (not diff)
+                    #f
+                    (let* ((raw-rhs (proof-safe-sub 0 (cdr diff)))
+                           (adj-rhs (if raw-rhs
+                                        (if strict? (proof-safe-sub raw-rhs 1) raw-rhs)
+                                        #f)))
+                      (if (not adj-rhs)
+                          #f
+                          (%proof-lia-normalize-ineq (car diff) adj-rhs))))))))))
+
+(define (%proof-lia-formula->ineqs f)
+  (cond
+    ((eq? f #t) '())
+    ((eq? f #f) 'unsat)
+    ((not (pair? f)) #f)
+    ((eq? (car f) 'and)
+     (let loop ((xs (cdr f)) (acc '()))
+       (if (null? xs)
+           acc
+           (let ((sub (%proof-lia-formula->ineqs (car xs))))
+             (cond
+               ((eq? sub 'unsat) 'unsat)
+               ((not sub) #f)
+               (else (loop (cdr xs) (append sub acc))))))))
+    ((and (eq? (car f) 'not) (= (length f) 2))
+     (let ((inner (cadr f)))
+       (cond
+         ((eq? inner #t) 'unsat)
+         ((eq? inner #f) '())
+         ((not (pair? inner)) #f)
+         ((and (eq? (car inner) 'not) (= (length inner) 2))
+          (%proof-lia-formula->ineqs (cadr inner)))
+         ((eq? (car inner) 'or)
+          (let loop ((xs (cdr inner)) (acc '()))
+            (if (null? xs)
+                acc
+                (let ((sub (%proof-lia-formula->ineqs (list 'not (car xs)))))
+                  (cond
+                    ((eq? sub 'unsat) 'unsat)
+                    ((not sub) #f)
+                    (else (loop (cdr xs) (append sub acc))))))))
+         ((and (eq? (car inner) '<=) (= (length inner) 3))
+          (let ((c (%proof-lia-make-le (caddr inner) (cadr inner) #t)))
+            (if c (list c) #f)))
+         ((and (eq? (car inner) '<) (= (length inner) 3))
+          (let ((c (%proof-lia-make-le (caddr inner) (cadr inner) #f)))
+            (if c (list c) #f)))
+         ((and (eq? (car inner) '>=) (= (length inner) 3))
+          (let ((c (%proof-lia-make-le (cadr inner) (caddr inner) #t)))
+            (if c (list c) #f)))
+         ((and (eq? (car inner) '>) (= (length inner) 3))
+          (let ((c (%proof-lia-make-le (cadr inner) (caddr inner) #f)))
+            (if c (list c) #f)))
+         (else #f))))
+    ((and (eq? (car f) '<=) (= (length f) 3))
+     (let ((c (%proof-lia-make-le (cadr f) (caddr f) #f)))
+       (if c (list c) #f)))
+    ((and (eq? (car f) '<) (= (length f) 3))
+     (let ((c (%proof-lia-make-le (cadr f) (caddr f) #t)))
+       (if c (list c) #f)))
+    ((and (eq? (car f) '>=) (= (length f) 3))
+     (let ((c (%proof-lia-make-le (caddr f) (cadr f) #f)))
+       (if c (list c) #f)))
+    ((and (eq? (car f) '>) (= (length f) 3))
+     (let ((c (%proof-lia-make-le (caddr f) (cadr f) #t)))
+       (if c (list c) #f)))
+    ((and (eq? (car f) '=) (= (length f) 3))
+     (let ((c1 (%proof-lia-make-le (cadr f) (caddr f) #f))
+           (c2 (%proof-lia-make-le (caddr f) (cadr f) #f)))
+       (if (and c1 c2) (list c1 c2) #f)))
+    (else #f)))
+
+(define (%proof-lia-collect-vars constraints)
+  (let loop ((cs constraints) (vars '()))
+    (if (null? cs)
+        vars
+        (let tloop ((ts (caar cs)) (vs vars))
+          (if (null? ts)
+              (loop (cdr cs) vs)
+              (let ((v (caar ts)))
+                (tloop (cdr ts) (if (memq v vs) vs (cons v vs)))))))))
+
+(define (%proof-lia-has-contradiction? constraints)
+  (let loop ((cs constraints))
+    (cond
+      ((null? cs) #f)
+      ((and (null? (caar cs)) (< (cdar cs) 0)) #t)
+      (else (loop (cdr cs))))))
+
+(define (%proof-lia-drop-tautologies constraints)
+  (let loop ((cs constraints) (acc '()))
+    (if (null? cs)
+        (reverse acc)
+        (if (and (null? (caar cs)) (>= (cdar cs) 0))
+            (loop (cdr cs) acc)
+            (loop (cdr cs) (cons (car cs) acc))))))
+
+(define (%proof-lia-coeff-of c var)
+  (let ((hit (assq var (car c))))
+    (if hit (cdr hit) 0)))
+
+(define (%proof-lia-combine c-pos c-neg var)
+  (let* ((ap (%proof-lia-coeff-of c-pos var))
+         (an (- 0 (%proof-lia-coeff-of c-neg var)))
+         (g (%proof-lia-gcd ap an))
+         (kp (quotient an g))
+         (kn (quotient ap g))
+         (s1 (%proof-lia-scale c-pos kp))
+         (s2 (%proof-lia-scale c-neg kn)))
+    (if (not (and s1 s2))
+        #f
+        (let ((sum (%proof-lia-add s1 s2)))
+          (if (not sum)
+              #f
+              (%proof-lia-normalize-ineq (car sum) (cdr sum)))))))
+
+(define (%proof-lia-fm-unsat? state constraints)
+  (let ((cs (%proof-lia-drop-tautologies constraints)))
+    (cond
+      ((%proof-lia-has-contradiction? cs) 'unsat)
+      ((> (length cs) *proof-lia-max-constraints*) 'budget-exceeded)
+      (else
+       (let ((vars (%proof-lia-collect-vars cs)))
+         (if (> (length vars) *proof-lia-max-vars*)
+             'budget-exceeded
+             (let vloop ((vs vars) (cur cs))
+               (cond
+                 ((%proof-lia-has-contradiction? cur) 'unsat)
+                 ((null? vs) 'unknown)
+                 ((not (proof-tactic-tick! state)) 'budget-exceeded)
+                 (else
+                  (let ((v (car vs)))
+                    (let part ((xs cur) (pos '()) (neg '()) (zero '()))
+                      (if (null? xs)
+                          (let ploop ((ps pos) (next zero) (count (length zero)))
+                            (if (null? ps)
+                                (vloop (cdr vs) next)
+                                (let nloop ((ns neg) (acc next) (cnt count))
+                                  (if (null? ns)
+                                      (ploop (cdr ps) acc cnt)
+                                      (if (not (proof-tactic-tick! state))
+                                          'budget-exceeded
+                                          (let ((comb (%proof-lia-combine (car ps) (car ns) v)))
+                                            (cond
+                                              ((not comb) 'budget-exceeded)
+                                              ((and (null? (car comb)) (< (cdr comb) 0)) 'unsat)
+                                              ((and (null? (car comb)) (>= (cdr comb) 0))
+                                               (nloop (cdr ns) acc cnt))
+                                              ((>= cnt *proof-lia-max-constraints*)
+                                               'budget-exceeded)
+                                              (else
+                                               (nloop (cdr ns)
+                                                      (cons comb acc)
+                                                      (+ cnt 1))))))))))
+                          (let* ((c (car xs))
+                                 (cf (%proof-lia-coeff-of c v)))
+                            (cond
+                              ((> cf 0) (part (cdr xs) (cons c pos) neg zero))
+                              ((< cf 0) (part (cdr xs) pos (cons c neg) zero))
+                              (else (part (cdr xs) pos neg (cons c zero)))))))))))))))))
+
+(define (%proof-lia-collect-hyps hyps)
+  (let loop ((hs hyps) (acc '()))
+    (if (null? hs)
+        acc
+        (let ((sub (%proof-lia-formula->ineqs (proof-simp-expr (car hs)))))
+          (cond
+            ((eq? sub 'unsat) 'unsat)
+            ((not sub) (loop (cdr hs) acc))
+            (else (loop (cdr hs) (append sub acc))))))))
+
+(define (%proof-lia-entails? state hyps tgt)
+  (let ((hyp-cs (%proof-lia-collect-hyps hyps))
+        (stgt (proof-simp-expr tgt)))
+    (cond
+      ((eq? hyp-cs 'unsat) 'unsat)
+      ((eq? stgt #t) 'unsat)
+      ((and (pair? stgt) (eq? (car stgt) '=) (= (length stgt) 3))
+       (let ((c-lt (%proof-lia-make-le (cadr stgt) (caddr stgt) #t))
+             (c-gt (%proof-lia-make-le (caddr stgt) (cadr stgt) #t)))
+         (if (not (and c-lt c-gt))
+             'unknown
+             (let ((r1 (%proof-lia-fm-unsat? state (cons c-lt hyp-cs))))
+               (cond
+                 ((eq? r1 'budget-exceeded) 'budget-exceeded)
+                 ((not (eq? r1 'unsat)) 'unknown)
+                 (else (%proof-lia-fm-unsat? state (cons c-gt hyp-cs))))))))
+      (else
+       (let ((neg-cs (%proof-lia-formula->ineqs (list 'not stgt))))
+         (cond
+           ((eq? neg-cs 'unsat) 'unsat)
+           ((not neg-cs) 'unknown)
+           (else (%proof-lia-fm-unsat? state (append neg-cs hyp-cs)))))))))
+
+;;; -----------------------------------------------------------------------
+;;; 3.6 Bitvector Variable Counter (bv-decide CWE-400 Guard)
+;;; -----------------------------------------------------------------------
+
+(define (%proof-bv-op-head? s)
+  (memq s '(+ - * = != < <= > >= <u <=u >u >=u
+            and or not ite true false
+            bitwise-and bitwise-ior bitwise-xor bitwise-not arithmetic-shift
+            bit-and bit-or bit-xor bit-not shl shr sar
+            sym-add sym-sub sym-mul sym-neg sym-and sym-or sym-xor sym-not
+            sym-shl sym-shr sym-sar zero-extend sign-extend)))
+
+(define (%proof-bv-collect-vars expr acc)
+  (cond
+    ((symbol? expr)
+     (if (or (%proof-bv-op-head? expr) (memq expr acc))
+         acc
+         (cons expr acc)))
+    ((not (pair? expr)) acc)
+    ((eq? (car expr) 'quote) acc)
+    (else
+     (let loop ((xs (cdr expr)) (vs acc))
+       (if (null? xs)
+           vs
+           (loop (cdr xs) (%proof-bv-collect-vars (car xs) vs)))))))
+
+(define (%proof-bv-eval-bool expr env)
+  (cond
+    ((boolean? expr) expr)
+    ((symbol? expr)
+     (let ((p (assq expr env)))
+       (if p (cdr p) 'unsupported)))
+    ((not (pair? expr)) 'unsupported)
+    ((and (eq? (car expr) 'not) (= (length expr) 2))
+     (let ((v (%proof-bv-eval-bool (cadr expr) env)))
+       (if (boolean? v) (not v) 'unsupported)))
+    ((eq? (car expr) 'and)
+     (let loop ((xs (cdr expr)))
+       (if (null? xs)
+           #t
+           (let ((v (%proof-bv-eval-bool (car xs) env)))
+             (if (boolean? v) (if v (loop (cdr xs)) #f) 'unsupported)))))
+    ((eq? (car expr) 'or)
+     (let loop ((xs (cdr expr)))
+       (if (null? xs)
+           #f
+           (let ((v (%proof-bv-eval-bool (car xs) env)))
+             (if (boolean? v) (if v #t (loop (cdr xs))) 'unsupported)))))
+    (else 'unsupported)))
+
+(define (%proof-bv-bool-tautology? hyps tgt vars)
+  (if (> (length vars) 4)
+      #f
+      (let check ((vs vars) (env '()))
+        (if (null? vs)
+            (let ((h-ok (let hloop ((hs hyps))
+                          (if (null? hs)
+                              #t
+                              (let ((hv (%proof-bv-eval-bool (car hs) env)))
+                                (cond
+                                  ((eq? hv #f) #f)
+                                  ((eq? hv #t) (hloop (cdr hs)))
+                                  (else 'unsupported)))))))
+              (cond
+                ((eq? h-ok 'unsupported) 'unsupported)
+                ((eq? h-ok #f) #t)
+                (else
+                 (let ((tv (%proof-bv-eval-bool tgt env)))
+                   (if (boolean? tv) tv 'unsupported)))))
+            (let ((r1 (check (cdr vs) (cons (cons (car vs) #f) env))))
+              (if (eq? r1 #t)
+                  (check (cdr vs) (cons (cons (car vs) #t) env))
+                  r1))))))
+
+;;; -----------------------------------------------------------------------
 ;;; 4. Goal Discharging & Tactic Execution
 ;;; -----------------------------------------------------------------------
 
@@ -393,6 +793,87 @@
                 (list 'budget-exceeded "Difference-logic budget exceeded during simp-arithmetic."))
                ((eq? d #t) (list 'goals '()))
                (else (list 'goals (list g1))))))
+          ((omega-lia)
+           (let* ((simped (proof-simp-expr tgt))
+                  (g1 (proof-make-goal hyps simped))
+                  (d (proof-goal-discharged? g1)))
+             (cond
+               ((eq? d 'budget-exceeded)
+                (list 'budget-exceeded "Difference-logic budget exceeded during omega-lia."))
+               ((eq? d #t) (list 'goals '()))
+               (else
+                (let ((lia-res (%proof-lia-entails? state hyps simped)))
+                  (cond
+                    ((eq? lia-res 'budget-exceeded)
+                     (list 'budget-exceeded "omega-lia budget exceeded (CWE-400 Fail-Closed)."))
+                    ((eq? lia-res 'unsat)
+                     (list 'goals '()))
+                    (else (list 'goals (list g1)))))))))
+          ((bv-decide)
+           (let ((vars (let loop ((hs hyps) (acc (%proof-bv-collect-vars tgt '())))
+                         (if (null? hs)
+                             acc
+                             (loop (cdr hs) (%proof-bv-collect-vars (car hs) acc))))))
+             (if (> (length vars) *proof-bv-max-vars*)
+                 (list 'budget-exceeded "bv-decide variable budget (*proof-bv-max-vars*) exceeded.")
+                 (let ((hook (car *proof-bv-decide-hook*)))
+                   (if (procedure? hook)
+                       (let ((res (hook hyps tgt)))
+                         (cond
+                           ((and (pair? res) (eq? (car res) 'valid))
+                            (list 'goals '()))
+                           ((and (pair? res) (eq? (car res) 'budget-exceeded))
+                            (list 'budget-exceeded
+                                  (if (pair? (cdr res)) (cadr res) "bv-decide budget exceeded.")))
+                           (else
+                            (list 'failed
+                                  (if (and (pair? res) (pair? (cdr res)))
+                                      (cadr res)
+                                      "bv-decide could not verify goal (Fail-Closed).")))))
+                       (let ((bf (%proof-bv-bool-tautology? hyps tgt vars)))
+                         (if (eq? bf #t)
+                             (list 'goals '())
+                             (list 'failed "bv-decide solver hook not registered (Fail-Closed)."))))))))
+          ((cases)
+           (if (null? targs)
+               (list 'failed "cases requires a predicate expression")
+               (let* ((pred (car targs))
+                      (g-pos (proof-make-goal (cons pred hyps) tgt))
+                      (g-neg (proof-make-goal (cons (list 'not pred) hyps) tgt))
+                      (out-goals
+                       (let filter-gs ((xs (list g-pos g-neg)) (acc '()))
+                         (if (null? xs)
+                             (reverse acc)
+                             (let ((d (proof-goal-discharged? (car xs))))
+                               (cond
+                                 ((eq? d 'budget-exceeded) 'budget-exceeded)
+                                 ((eq? d #t) (filter-gs (cdr xs) acc))
+                                 (else (filter-gs (cdr xs) (cons (car xs) acc)))))))))
+                 (if (eq? out-goals 'budget-exceeded)
+                     (list 'budget-exceeded "Difference-logic budget exceeded during cases.")
+                     (list 'goals out-goals)))))
+          ((induct-nat)
+           (if (or (null? targs) (not (symbol? (car targs))))
+               (list 'failed "induct-nat requires a variable symbol")
+               (let* ((v (car targs))
+                      (k (proof-tactic-gensym "__ind_k_"))
+                      (base-tgt (proof-simp-expr (proof-subst-expr tgt (list (cons v 0)))))
+                      (ih-formula (proof-simp-expr (proof-subst-expr tgt (list (cons v k)))))
+                      (step-tgt (proof-simp-expr (proof-subst-expr tgt (list (cons v (list '+ k 1))))))
+                      (g-base (proof-make-goal hyps base-tgt))
+                      (g-step (proof-make-goal (cons (list '>= k 0) (cons ih-formula hyps)) step-tgt))
+                      (out-goals
+                       (let filter-gs ((xs (list g-base g-step)) (acc '()))
+                         (if (null? xs)
+                             (reverse acc)
+                             (let ((d (proof-goal-discharged? (car xs))))
+                               (cond
+                                 ((eq? d 'budget-exceeded) 'budget-exceeded)
+                                 ((eq? d #t) (filter-gs (cdr xs) acc))
+                                 (else (filter-gs (cdr xs) (cons (car xs) acc)))))))))
+                 (if (eq? out-goals 'budget-exceeded)
+                     (list 'budget-exceeded "Difference-logic budget exceeded during induct-nat.")
+                     (list 'goals out-goals)))))
           ((split-if)
            (let ((if-node (proof-find-first-if tgt)))
              (if (not if-node)

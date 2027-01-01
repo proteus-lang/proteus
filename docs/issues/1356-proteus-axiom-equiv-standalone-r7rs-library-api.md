@@ -22,7 +22,7 @@ Proteus コンパイラ内部にはすでに `src/axiom/equiv/`（[kernel.scm](.
   - [proof.sld](../../lib/proteus/axiom/proof.sld)
   - [kernel.scm](../../src/axiom/equiv/kernel.scm)
 - 関連 Issue:
-  - [Issue #1342 ((proteus axiom) R7RS 公開 API 統一・タクティク拡充・標準ライブラリ適用)](./1342-axiom-tactic-and-stdlib-dogfooding-define-total-and-theorems.md)
+  - [Issue #1342 ((proteus axiom) R7RS 公開 API 統一・タクティク拡充・標準ライブラリ適用)](./closed/1000-1499/1342-axiom-tactic-and-stdlib-dogfooding-define-total-and-theorems.md)
   - [Issue #1361 (自律 AI スーパーオプティマイザ CLI ＆ optimize-with-oracle 反復ループ)](./1361-axiom-equiv-autonomous-superopt-cli-and-oracle-repair-loop.md)
 
 ---

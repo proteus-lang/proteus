@@ -1265,6 +1265,10 @@
   proof-goal-discharged?
   proof-apply-tactic-to-goal
   proof-run-tactics
+  *proof-lia-max-vars*
+  *proof-lia-max-constraints*
+  *proof-bv-max-vars*
+  proof-register-bv-decide-hook!
   *proof-seal-cap*
   *proof-verify-enabled*
   *proof-stats-enabled*

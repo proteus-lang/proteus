@@ -9,6 +9,9 @@
     *proof-max-vars*
     *proof-max-edges*
     *proof-max-tactic-steps*
+    *proof-lia-max-vars*
+    *proof-lia-max-constraints*
+    *proof-bv-max-vars*
     *proof-safe-int-bound*
     proof-safe-int?
     proof-normalize-affine
@@ -18,6 +21,7 @@
     proof-dl-add-formula
     proof-dl-unsat?
     proof-dl-entails?
+    proof-register-bv-decide-hook!
     proof-run-tactics)
   (import (scheme base))
   (include "diff_logic.scm")
