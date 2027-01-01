@@ -25,7 +25,7 @@ ID: 1358
   - [bv_solver.scm](../../src/axiom/equiv/bv_solver.scm)
 - 連携 Issue:
   - [Issue #1343 (bv_solver / symexec の演算カバレッジ拡張)](./closed/1000-1499/1343-axiom-bv-solver-div-rem-simd-fp-and-incremental-lrat.md)
-  - [Issue #1356 ((proteus axiom equiv) R7RS 汎用ライブラリ化)](./1356-proteus-axiom-equiv-standalone-r7rs-library-api.md)
+  - [Issue #1356 ((proteus axiom equiv) R7RS 汎用ライブラリ化)](./closed/1000-1499/1356-proteus-axiom-equiv-standalone-r7rs-library-api.md)
 
 ---
 
