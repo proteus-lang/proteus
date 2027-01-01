@@ -100,4 +100,27 @@
   (assert-true  "3.3 AXIOM-EQUIV-OF-MEETS-FAIL SAST rule registered"
                 (and (lookup-sast-rule 'AXIOM-EQUIV-OF-MEETS-FAIL) #t)))
 
+;;; -----------------------------------------------------------------------
+;;; Group 4: Dynamic Slice Disjointness & Concurrent AXIOM-MEETS-004 (#1345)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 4: Dynamic Slice Disjointness & Concurrent AXIOM-MEETS-004 (#1345) ---\n")
+
+(let* ((c-dyn '(define-lir-contract dyn_row
+                 (:reg-types ((%rdi ptr) (%rsi ptr) (%rdx u64) (%rcx u64)))
+                 (:borrow ((%rdi %rdx rw) (%rsi %rcx ro)))
+                 (:pre ((>= %rdx 8) (>= %rcx 8)))))
+       (orig '((%load %rax %rsi 0) (%store %rdi 0 %rax)))
+       (opt  '((%load %rax %rsi 0) (%store %rdi 0 %rax)))
+       (r-ok (axiom-equiv-of-meets-verify 'dyn_row orig opt c-dyn c-dyn 'sysv-amd64-obs 64 #f))
+       (c-own '(define-lir-contract own_row
+                 (:reg-types ((%rdi ptr) (%rsi u64)))
+                 (:borrow ((%rdi %rsi owned)))
+                 (:pre ((>= %rsi 8)))))
+       (bad-uas '((%store %rdi 0 1) (%channel-send %ch %rdi) (%store %rdi 0 2)))
+       (good-own '((%store %rdi 0 1) (%channel-send %ch %rdi)))
+       (r-bad (axiom-equiv-of-meets-verify 'own_row good-own bad-uas c-own c-own 'sysv-amd64-obs 64 #f)))
+  (assert-equal "4.1 disjoint dynamic slices pass equiv_of_meets" 'proved (car r-ok))
+  (assert-equal "4.2a concurrent AXIOM-MEETS-004 blocks equiv_of_meets" 'rejected (car r-bad))
+  (assert-equal "4.2b reason is meets-right-failed" 'meets-right-failed (cadr r-bad)))
+
 (test-end)
