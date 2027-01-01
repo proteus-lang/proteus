@@ -1352,6 +1352,12 @@
   *pilot-lir-core-opcodes*
   pilot-lir-core-eval-op
   pilot-lir-core-sym-step
+  proof-fbip-reuse-count
+  proof-fbip-fallback-count
+  proof-fbip-contracts
+  proof-parse-with-reuse
+  proof-expand-with-reuse
+  proof-expand-with-reuse-in-form
   proof-record-and-seal-form
   *proof-equiv-max-nodes*
   *proof-equiv-max-steps*

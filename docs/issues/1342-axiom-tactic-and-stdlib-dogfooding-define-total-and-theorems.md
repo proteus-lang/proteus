@@ -26,7 +26,7 @@ ID: 1342
 - 関連 Issue:
   - [Issue #1339 (define/verified 篩型契約 DSL)](./closed/1000-1499/1339-axiom-define-verified-refinement-types-and-hybrid-bce.md)
   - [Issue #1340 (define-semantics 宣言的操作意味論 DSL)](./closed/1000-1499/1340-axiom-define-semantics-declarative-dsl-and-oracle-vc-gen.md)
-  - [Issue #1341 (with-reuse FBIP DSL)](./1341-axiom-user-with-reuse-fbip-dsl-and-perceus-contract-bridge.md)
+  - [Issue #1341 (with-reuse FBIP DSL)](./closed/1000-1499/1341-axiom-user-with-reuse-fbip-dsl-and-perceus-contract-bridge.md)
 
 ---
 

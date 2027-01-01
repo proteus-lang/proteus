@@ -95,9 +95,15 @@
   code)
 
 (define *pco-last-clean-ir* (cons #f '()))
+(define *proof-fbip-reuse-contracts* (cons '() '()))
+(define *proof-fbip-reuse-count* (cons 0 '()))
+(define *proof-fbip-fallback-count* (cons 0 '()))
 
 (define (reset-proof-state!)
   (set-car! *pco-last-clean-ir* #f)
+  (set-car! *proof-fbip-reuse-contracts* '())
+  (set-car! *proof-fbip-reuse-count* 0)
+  (set-car! *proof-fbip-fallback-count* 0)
   (set-car! *proof-error-count* 0)
   (set-car! *proof-forged-seal-count* 0)
   (set-car! *axiom-last-failure-exit-code* 0)
@@ -2136,3 +2142,258 @@
           (if (> (car sealed-box) 0)
               (proof-record-verified-fn! fn-name '(:bounds-checked) #f))
           (list 'define (cons fn-name params) final-body)))))
+
+;;; -----------------------------------------------------------------------
+;;; 10. Axiom User-Facing (with-reuse ...) FBIP DSL & :borrow rw Bridge (#1341)
+;;; -----------------------------------------------------------------------
+
+(define (proof-fbip-reuse-count)
+  (car *proof-fbip-reuse-count*))
+
+(define (proof-fbip-fallback-count)
+  (car *proof-fbip-fallback-count*))
+
+(define (proof-fbip-contracts)
+  (car *proof-fbip-reuse-contracts*))
+
+(define (%proof-fbip-is-kw? x sym)
+  (or (eq? x sym)
+      (and (symbol? x) (string=? (symbol->string x) (symbol->string sym)))))
+
+(define (proof-parse-with-reuse raw-form)
+  ;; (with-reuse (binding init-expr) [:mode strict|fallback] body ...)
+  ;; Returns (list binding init-expr mode body-expr) or #f.
+  (let ((form (ast-strip-span-all raw-form)))
+    (if (not (and (pair? form)
+                  (eq? (car form) 'with-reuse)
+                  (pair? (cdr form))
+                  (pair? (cadr form))
+                  (symbol? (car (cadr form)))
+                  (pair? (cdr (cadr form)))
+                  (null? (cddr (cadr form)))))
+        #f
+        (let ((binding (car (cadr form)))
+              (init-expr (cadr (cadr form))))
+          (let loop ((rest (cddr form)) (mode 'strict))
+            (cond
+              ((null? rest) #f)
+              ((and (%proof-fbip-is-kw? (car rest) ':mode) (pair? (cdr rest)))
+               (let ((m (cadr rest)))
+                 (if (memq m '(strict fallback))
+                     (loop (cddr rest) m)
+                     #f)))
+              ((and (pair? (car rest))
+                    (%proof-fbip-is-kw? (caar rest) ':mode)
+                    (pair? (cdar rest))
+                    (null? (cddar rest))
+                    (memq (cadar rest) '(strict fallback)))
+               (loop (cdr rest) (cadar rest)))
+              (else
+               (let ((body (if (null? (cdr rest)) (car rest) (cons 'begin rest))))
+                 (list binding init-expr mode body)))))))))
+
+(define (%proof-fbip-expr-refs? expr target)
+  (cond
+    ((symbol? expr) (eq? expr target))
+    ((not (pair? expr)) #f)
+    ((eq? (car expr) 'quote) #f)
+    ((and (eq? (car expr) 'lambda) (pair? (cdr expr)))
+     (let ((ps (cadr expr)))
+       (if (and (list? ps) (memq target ps))
+           #f
+           (%proof-fbip-expr-refs? (cddr expr) target))))
+    ((and (eq? (car expr) 'let) (pair? (cdr expr)) (list? (cadr expr)))
+     (let ((bs (cadr expr)))
+       (or (let bloop ((xs bs))
+             (cond
+               ((null? xs) #f)
+               ((and (pair? (car xs)) (pair? (cdar xs))
+                     (%proof-fbip-expr-refs? (cadar xs) target))
+                #t)
+               (else (bloop (cdr xs)))))
+           (if (let shadow? ((xs bs))
+                 (cond
+                   ((null? xs) #f)
+                   ((and (pair? (car xs)) (eq? (caar xs) target)) #t)
+                   (else (shadow? (cdr xs)))))
+               #f
+               (%proof-fbip-expr-refs? (cddr expr) target)))))
+    (else
+     (or (%proof-fbip-expr-refs? (car expr) target)
+         (%proof-fbip-expr-refs? (cdr expr) target)))))
+
+(define (%proof-fbip-check-escape expr target)
+  ;; Returns #f if target is uniquely non-escaping, or a reason string otherwise.
+  (cond
+    ((not (pair? expr)) #f)
+    ((eq? (car expr) 'quote) #f)
+    ((and (eq? (car expr) 'set!) (pair? (cdr expr)))
+     (if (eq? (cadr expr) target)
+         "mutated-binding"
+         (if (pair? (cddr expr))
+             (%proof-fbip-check-escape (caddr expr) target)
+             #f)))
+    ((and (eq? (car expr) 'lambda) (pair? (cdr expr)))
+     (let ((ps (cadr expr)))
+       (if (and (list? ps) (memq target ps))
+           #f
+           (if (%proof-fbip-expr-refs? (cddr expr) target)
+               "closure-escape"
+               #f))))
+    ((memq (car expr) '(set-car! set-cdr! vector-set! bytevector-u8-set!))
+     (let sloop ((args (cdr expr)))
+       (cond
+         ((null? args) #f)
+         ((eq? (car args) target) "heap-store-escape")
+         (else
+          (or (%proof-fbip-check-escape (car args) target)
+              (sloop (cdr args)))))))
+    ((eq? (car expr) 'cons)
+     (let cloop ((args (cdr expr)))
+       (cond
+         ((null? args) #f)
+         ((eq? (car args) target) "alias-sharing")
+         (else
+          (or (%proof-fbip-check-escape (car args) target)
+              (cloop (cdr args)))))))
+    ((and (eq? (car expr) 'let) (pair? (cdr expr)) (list? (cadr expr)))
+     (let ((bs (cadr expr)))
+       (or (let bloop ((xs bs))
+             (cond
+               ((null? xs) #f)
+               ((and (pair? (car xs)) (pair? (cdar xs)))
+                (or (%proof-fbip-check-escape (cadar xs) target)
+                    (bloop (cdr xs))))
+               (else (bloop (cdr xs)))))
+           (if (let shadow? ((xs bs))
+                 (cond
+                   ((null? xs) #f)
+                   ((and (pair? (car xs)) (eq? (caar xs) target)) #t)
+                   (else (shadow? (cdr xs)))))
+               #f
+               (let bodyloop ((es (cddr expr)))
+                 (if (null? es)
+                     #f
+                     (or (%proof-fbip-check-escape (car es) target)
+                         (bodyloop (cdr es)))))))))
+    ((memq (car expr) '(car cdr))
+     (if (and (pair? (cdr expr)) (eq? (cadr expr) target))
+         #f
+         (%proof-fbip-check-escape (cdr expr) target)))
+    (else
+     (or (%proof-fbip-check-escape (car expr) target)
+         (%proof-fbip-check-escape (cdr expr) target)))))
+
+(define (%proof-fbip-rewrite-pair-reuse expr binding count-box)
+  ;; Rewrites tail-position (cons new-a new-d) into zero-alloc in-place reuse.
+  (cond
+    ((not (pair? expr)) expr)
+    ((eq? (car expr) 'quote) expr)
+    ((and (eq? (car expr) 'cons)
+          (pair? (cdr expr))
+          (pair? (cddr expr))
+          (null? (cdddr expr)))
+     (set-car! count-box (+ (car count-box) 1))
+     (list 'let
+           (list (list '__fbip_a (cadr expr))
+                 (list '__fbip_d (caddr expr)))
+           (list 'set-car! binding '__fbip_a)
+           (list 'set-cdr! binding '__fbip_d)
+           binding))
+    ((and (eq? (car expr) 'if) (pair? (cdr expr)) (pair? (cddr expr)))
+     (let ((t-new (%proof-fbip-rewrite-pair-reuse (caddr expr) binding count-box))
+           (e-new (if (pair? (cdddr expr))
+                      (list (%proof-fbip-rewrite-pair-reuse (cadddr expr) binding count-box))
+                      '())))
+       (cons 'if (cons (cadr expr) (cons t-new e-new)))))
+    ((eq? (car expr) 'begin)
+     (if (null? (cdr expr))
+         expr
+         (let bloop ((xs (cdr expr)) (acc '()))
+           (if (null? (cdr xs))
+               (cons 'begin (reverse (cons (%proof-fbip-rewrite-pair-reuse (car xs) binding count-box) acc)))
+               (bloop (cdr xs) (cons (car xs) acc))))))
+    ((and (eq? (car expr) 'let) (pair? (cdr expr)) (list? (cadr expr)) (pair? (cddr expr)))
+     (let bloop ((xs (cddr expr)) (acc '()))
+       (if (null? (cdr xs))
+           (cons 'let (cons (cadr expr)
+                            (reverse (cons (%proof-fbip-rewrite-pair-reuse (car xs) binding count-box) acc))))
+           (bloop (cdr xs) (cons (car xs) acc)))))
+    ((eq? (car expr) 'cond)
+     (cons 'cond
+           (map (lambda (cl)
+                  (if (or (not (pair? cl)) (null? (cdr cl)))
+                      cl
+                      (let bloop ((xs (cdr cl)) (acc '()))
+                        (if (null? (cdr xs))
+                            (cons (car cl) (reverse (cons (%proof-fbip-rewrite-pair-reuse (car xs) binding count-box) acc)))
+                            (bloop (cdr xs) (cons (car xs) acc))))))
+                (cdr expr))))
+    (else expr)))
+
+(define (proof-expand-with-reuse form)
+  (proof-scan-for-forged-seal! (list form))
+  (let ((parsed (proof-parse-with-reuse form)))
+    (if (not parsed)
+        (begin
+          (proof-report-error! 'AXIOM-FBIP-001 form
+                               "Malformed with-reuse syntax."
+                               "Expected (with-reuse (binding init-expr) [:mode strict|fallback] body ...)")
+          form)
+        (let* ((binding (list-ref parsed 0))
+               (init-expr (list-ref parsed 1))
+               (mode (list-ref parsed 2))
+               (body (list-ref parsed 3))
+               (esc-reason (%proof-fbip-check-escape body binding)))
+          (if esc-reason
+              (if (eq? mode 'strict)
+                  (begin
+                    (proof-report-error! 'AXIOM-FBIP-001 form
+                                         (string-append "Cannot prove unique in-place reuse for '"
+                                                        (symbol->string binding)
+                                                        "': " esc-reason)
+                                         "Remove closure capture/heap store/alias sharing or switch to :mode fallback.")
+                    (list 'let (list (list binding init-expr)) body))
+                  (begin
+                    (set-car! *proof-fbip-fallback-count* (+ (car *proof-fbip-fallback-count*) 1))
+                    (list 'let (list (list binding init-expr)) body)))
+              (let* ((count-box (cons 0 '()))
+                     (rewritten (%proof-fbip-rewrite-pair-reuse body binding count-box)))
+                (if (> (car count-box) 0)
+                    (begin
+                      (set-car! *proof-fbip-reuse-count*
+                                (+ (car *proof-fbip-reuse-count*) (car count-box)))
+                      (set-car! *proof-fbip-reuse-contracts*
+                                (cons (list binding ':borrow 'rw 'fbip-reuse)
+                                      (car *proof-fbip-reuse-contracts*)))
+                      (list 'let (list (list binding init-expr)) rewritten))
+                    (if (eq? mode 'strict)
+                        (begin
+                          (proof-report-error! 'AXIOM-FBIP-001 form
+                                               (string-append "No compatible reuse constructor found for '"
+                                                              (symbol->string binding) "'")
+                                               "Return a tail-position (cons ...) update or use :mode fallback.")
+                          (list 'let (list (list binding init-expr)) body))
+                        (begin
+                          (set-car! *proof-fbip-fallback-count* (+ (car *proof-fbip-fallback-count*) 1))
+                          (list 'let (list (list binding init-expr)) body))))))))))
+
+(define (%proof-form-has-with-reuse? x)
+  (cond
+    ((not (pair? x)) #f)
+    ((eq? (car x) 'quote) #f)
+    ((eq? (car x) 'with-reuse) #t)
+    (else (or (%proof-form-has-with-reuse? (car x))
+              (%proof-form-has-with-reuse? (cdr x))))))
+
+(define (proof-expand-with-reuse-in-form x)
+  (if (not (%proof-form-has-with-reuse? x))
+      x
+      (let walk ((node x))
+        (cond
+          ((not (pair? node)) node)
+          ((eq? (car node) 'quote) node)
+          ((eq? (car node) 'with-reuse)
+           (proof-expand-with-reuse node))
+          (else
+           (cons (walk (car node)) (walk (cdr node))))))))
