@@ -1340,6 +1340,16 @@
   proof-parse-forall-preds
   proof-parse-define-theorem
   proof-expand-define-theorem
+  *sem-max-depth*
+  semantics-register-lang-opcodes!
+  semantics-lookup-lang-opcodes
+  semantics-parse-define-semantics
+  semantics-check-exhaustiveness
+  semantics-expand-define-semantics
+  semantics-concretize-sym-expr
+  *pilot-lir-core-opcodes*
+  pilot-lir-core-eval-op
+  pilot-lir-core-sym-step
   proof-record-and-seal-form
   *proof-equiv-max-nodes*
   *proof-equiv-max-steps*
