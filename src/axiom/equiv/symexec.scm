@@ -121,6 +121,26 @@
                                               (%sym-reg-ref state rhs #f))
                                         lemmas unary-facts fuel-box)))
              (list (%sym-reg-set regs dst val) mem flags pcond trace)))
+          ((and (memq op '(%adc adc)) (>= argc 3))
+           (let* ((dst (cadr inst))
+                  (lhs (if (>= argc 4) (caddr inst) dst))
+                  (rhs (if (>= argc 4) (cadddr inst) (caddr inst)))
+                  (cin (if (>= argc 4) (list-ref inst 4) (cadddr inst)))
+                  (val (equiv-norm-expr (list 'sym-carry
+                                              (%sym-reg-ref state lhs #f)
+                                              (%sym-reg-ref state rhs #f)
+                                              (%sym-reg-ref state cin #f))
+                                        lemmas unary-facts fuel-box)))
+             (list (%sym-reg-set regs dst val) mem flags pcond trace)))
+          ((and (memq op '(%uaddo uaddo)) (>= argc 2))
+           (let* ((dst (cadr inst))
+                  (lhs (if (>= argc 3) (caddr inst) dst))
+                  (rhs (if (>= argc 3) (cadddr inst) (caddr inst)))
+                  (val (equiv-norm-expr (list 'sym-uaddo
+                                              (%sym-reg-ref state lhs #f)
+                                              (%sym-reg-ref state rhs #f))
+                                        lemmas unary-facts fuel-box)))
+             (list (%sym-reg-set regs dst val) mem flags pcond trace)))
           ((and (memq op '(udiv urem sdiv srem v64-add-i32x2 v64-sub-i32x2 v64-add-i16x4 f64-copysign)) (>= argc 2))
            (let* ((sym-op (cond
                             ((eq? op 'udiv) 'sym-udiv)
@@ -182,10 +202,16 @@
                  state)))))))
 
 (define (proof-sym-exec-block insts init-state lemmas unary-facts fuel-box)
-  (let loop ((xs insts) (st init-state))
-    (if (null? xs)
-        st
-        (loop (cdr xs) (proof-sym-step st (car xs) lemmas unary-facts fuel-box)))))
+  (let ((prev-dag (car *proof-equiv-active-dag*)))
+    (if (not prev-dag)
+        (set-car! *proof-equiv-active-dag* (equiv-make-dag)))
+    (let ((res
+           (let loop ((xs insts) (st init-state))
+             (if (null? xs)
+                 st
+                 (loop (cdr xs) (proof-sym-step st (car xs) lemmas unary-facts fuel-box))))))
+      (set-car! *proof-equiv-active-dag* prev-dag)
+      res)))
 
 (define (%cfg-find-label-tail all-insts lbl)
   (let loop ((xs all-insts))

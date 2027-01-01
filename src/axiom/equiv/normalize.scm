@@ -1,21 +1,33 @@
 ;;; =======================================================================
 ;;; Proteus Axiom TCB Kernel: Hash-Consed DAG, mod 2^64 & RoW Normalizer
-;;; Conforms to DSN-33-46 §3.2, §3.5, §5.1 & Issue #1039 (Phase F2)
+;;; Conforms to DSN-33-46 §3.2, §3.5, §5.1 & Issues #1039, #1357 (Phase F2)
 ;;; =======================================================================
 ;;; Provides:
 ;;;   - *proof-equiv-max-nodes*, *proof-equiv-max-steps*, *proof-rewrite-lemmas*
-;;;   - Hash-consed Term DAG (%equiv-intern) & mod 2^64 arithmetic/carry normalization
+;;;   - *proof-equiv-dag-buckets*, *proof-equiv-max-poly-terms*, *proof-equiv-active-dag*
+;;;   - O(1) integer-ID bucket hash-consing DAG:
+;;;       equiv-make-dag, equiv-dag-intern!, equiv-dag-lookup-id,
+;;;       equiv-dag-id->expr, equiv-dag-node-count, equiv-dag-eq?,
+;;;       equiv-norm-expr-in-dag, equiv-norm-expr
+;;;   - mod 2^64 polynomial canonicalization (distributivity, shift->mul,
+;;;     like-term combining, subtraction cancellation)
+;;;   - Multi-precision carry/overflow normalization (sym-carry, sym-uaddo, sym-uaddo3)
 ;;;   - Read-over-Write memory simplification (%equiv-mem-non-alias? + disjoint-base)
 ;;;   - Assumption-guided implication checker & Phase F3 solver hook
 ;;;
 ;;; TCB & Self-hosting constraints:
 ;;;   - ZERO references to CLI, stats, define/total DSL, Lean4 export, file I/O
+;;;   - ZERO open-output-string / write string serialization
 ;;;   - Zero local set!, 2-arg arithmetic only, no dotted variadics, no Gauche
 ;;; =======================================================================
 
 (define *proof-equiv-max-nodes* 2048)
 (define *proof-equiv-max-steps* 4096)
+(define *proof-equiv-dag-buckets* 512)
+(define *proof-equiv-max-poly-terms* 64)
+(define *proof-equiv-hash-mod* 536870911)
 (define *proof-rewrite-lemmas* (cons '() '()))
+(define *proof-equiv-active-dag* (cons #f '()))
 (define *axiom-implication-solver* (cons #f '()))
 
 (define (axiom-register-implication-solver! proc)
@@ -55,33 +67,131 @@
             (lir-sem-u64 acc)
             (loop (+ i 1) (* acc 2))))))
 
-(define (%equiv-sexpr->key e)
-  (let ((p (open-output-string)))
-    (write e p)
-    (get-output-string p)))
+;;; -----------------------------------------------------------------------
+;;; O(1) Integer-ID Hash-Consing DAG & Structural Ordering (Zero Strings)
+;;; -----------------------------------------------------------------------
+
+(define (%equiv-hash-mix h1 h2)
+  (modulo (+ (* h1 131) h2) *proof-equiv-hash-mod*))
+
+(define (%equiv-hash-string s)
+  (let ((len (string-length s)))
+    (let loop ((i 0) (h 17))
+      (if (>= i len)
+          h
+          (loop (+ i 1)
+                (modulo (+ (* h 31) (char->integer (string-ref s i)))
+                        *proof-equiv-hash-mod*))))))
+
+(define (%equiv-hash-expr e depth)
+  (cond
+    ((<= depth 0) 7)
+    ((integer? e) (modulo (+ (lir-sem-u64 e) 3) *proof-equiv-hash-mod*))
+    ((symbol? e) (%equiv-hash-mix 11 (%equiv-hash-string (symbol->string e))))
+    ((boolean? e) (if e 19 23))
+    ((null? e) 29)
+    ((string? e) (%equiv-hash-mix 37 (%equiv-hash-string e)))
+    ((pair? e)
+     (%equiv-hash-mix
+      (%equiv-hash-mix 41 (%equiv-hash-expr (car e) (- depth 1)))
+      (%equiv-hash-expr (cdr e) (- depth 1))))
+    (else 43)))
+
+(define (%equiv-type-rank x)
+  (cond
+    ((integer? x) 0)
+    ((symbol? x)  1)
+    ((boolean? x) 2)
+    ((null? x)    3)
+    ((string? x)  4)
+    ((pair? x)    5)
+    (else         6)))
+
+(define (%equiv-expr-cmp a b)
+  (let ((ra (%equiv-type-rank a))
+        (rb (%equiv-type-rank b)))
+    (cond
+      ((< ra rb) -1)
+      ((> ra rb) 1)
+      ((= ra 0) (cond ((< a b) -1) ((> a b) 1) (else 0)))
+      ((= ra 1)
+       (let ((sa (symbol->string a))
+             (sb (symbol->string b)))
+         (cond ((string<? sa sb) -1) ((string<? sb sa) 1) (else 0))))
+      ((= ra 2)
+       (cond ((and (not a) b) -1) ((and a (not b)) 1) (else 0)))
+      ((= ra 3) 0)
+      ((= ra 4)
+       (cond ((string<? a b) -1) ((string<? b a) 1) (else 0)))
+      ((= ra 5)
+       (let ((hc (%equiv-expr-cmp (car a) (car b))))
+         (if (= hc 0)
+             (%equiv-expr-cmp (cdr a) (cdr b))
+             hc)))
+      (else 0))))
 
 (define (%equiv-expr<? a b)
-  (cond
-    ((and (integer? a) (not (integer? b))) #t)
-    ((and (not (integer? a)) (integer? b)) #f)
-    ((and (integer? a) (integer? b)) (< a b))
-    ((and (symbol? a) (symbol? b))
-     (string<? (symbol->string a) (symbol->string b)))
-    ((and (symbol? a) (not (symbol? b))) #t)
-    ((and (not (symbol? a)) (symbol? b)) #f)
-    (else (string<? (%equiv-sexpr->key a) (%equiv-sexpr->key b)))))
+  (< (%equiv-expr-cmp a b) 0))
 
-(define (%equiv-intern dag-box expr)
-  (let* ((k (%equiv-sexpr->key expr))
-         (tbl (car dag-box))
-         (hit (assoc k tbl)))
+;;; DAG representation: #(buckets-vec id->expr-vec count-box)
+(define (equiv-make-dag)
+  (vector (make-vector *proof-equiv-dag-buckets* '())
+          (make-vector *proof-equiv-max-nodes* #f)
+          (cons 0 '())))
+
+(define (equiv-dag-node-count dag)
+  (car (vector-ref dag 2)))
+
+(define (equiv-dag-id->expr dag id)
+  (let ((cnt (car (vector-ref dag 2)))
+        (tbl (vector-ref dag 1)))
+    (if (and (integer? id) (>= id 0) (< id cnt))
+        (vector-ref tbl id)
+        #f)))
+
+(define (%equiv-bucket-find bucket expr)
+  (let loop ((xs bucket))
+    (cond
+      ((null? xs) #f)
+      ((or (eq? (caar xs) expr) (equal? (caar xs) expr)) (car xs))
+      (else (loop (cdr xs))))))
+
+(define (equiv-dag-lookup-id dag expr)
+  (let* ((buckets (vector-ref dag 0))
+         (idx (modulo (%equiv-hash-expr expr 8) *proof-equiv-dag-buckets*))
+         (hit (%equiv-bucket-find (vector-ref buckets idx) expr)))
+    (if hit (cdr hit) #f)))
+
+(define (equiv-dag-intern! dag expr)
+  (let* ((buckets (vector-ref dag 0))
+         (id->expr (vector-ref dag 1))
+         (cbox (vector-ref dag 2))
+         (idx (modulo (%equiv-hash-expr expr 8) *proof-equiv-dag-buckets*))
+         (bucket (vector-ref buckets idx))
+         (hit (%equiv-bucket-find bucket expr)))
     (if hit
         (cdr hit)
-        (if (>= (length tbl) *proof-equiv-max-nodes*)
-            expr
-            (begin
-              (set-car! dag-box (cons (cons k expr) tbl))
-              expr)))))
+        (let ((cnt (car cbox)))
+          (if (>= cnt *proof-equiv-max-nodes*)
+              #f
+              (begin
+                (vector-set! id->expr cnt expr)
+                (vector-set! buckets idx (cons (cons expr cnt) bucket))
+                (set-car! cbox (+ cnt 1))
+                cnt))))))
+
+(define (equiv-dag-eq? dag e1 e2)
+  (let ((id1 (equiv-dag-intern! dag e1))
+        (id2 (equiv-dag-intern! dag e2)))
+    (if (and (integer? id1) (integer? id2))
+        (= id1 id2)
+        (equal? e1 e2))))
+
+(define (%equiv-intern dag expr)
+  (let ((id (equiv-dag-intern! dag expr)))
+    (if (integer? id)
+        (vector-ref (vector-ref dag 1) id)
+        expr)))
 
 (define (%equiv-addr-root-base addr)
   (cond
@@ -200,7 +310,104 @@
               (%equiv-subst-pattern rhs m)
               (loop (cdr ls)))))))
 
-(define (%equiv-norm-core-d expr dag-box lemmas unary-facts fuel-box lemma-depth)
+;;; -----------------------------------------------------------------------
+;;; Bounded mod 2^64 Linear Polynomial Canonicalization (CWE-400 Guarded)
+;;; -----------------------------------------------------------------------
+
+(define *equiv-neg1-u64* 18446744073709551615)
+
+(define (%equiv-poly-add-term terms base coeff)
+  (let ((c (lir-sem-u64 coeff)))
+    (if (= c 0)
+        terms
+        (let loop ((xs terms) (acc '()))
+          (cond
+            ((null? xs)
+             (cons (cons base c) (reverse acc)))
+            ((equal? (caar xs) base)
+             (let ((nc (lir-sem-u64 (+ (cdar xs) c))))
+               (if (= nc 0)
+                   (append (reverse acc) (cdr xs))
+                   (append (reverse acc) (cons (cons base nc) (cdr xs))))))
+            (else
+             (loop (cdr xs) (cons (car xs) acc))))))))
+
+(define (%equiv-poly-flatten expr scale const-box terms-box count-box)
+  (if (>= (car count-box) *proof-equiv-max-poly-terms*)
+      #f
+      (let ((s (lir-sem-u64 scale)))
+        (cond
+          ((= s 0) #t)
+          ((integer? expr)
+           (set-car! const-box (lir-sem-u64 (+ (car const-box) (* s (lir-sem-u64 expr)))))
+           (set-car! count-box (+ (car count-box) 1))
+           #t)
+          ((and (pair? expr) (eq? (car expr) 'sym-add) (= (length expr) 3))
+           (and (%equiv-poly-flatten (cadr expr) s const-box terms-box count-box)
+                (%equiv-poly-flatten (caddr expr) s const-box terms-box count-box)))
+          ((and (pair? expr) (eq? (car expr) 'sym-sub) (= (length expr) 3))
+           (and (%equiv-poly-flatten (cadr expr) s const-box terms-box count-box)
+                (%equiv-poly-flatten (caddr expr) (lir-sem-u64 (* s *equiv-neg1-u64*))
+                                     const-box terms-box count-box)))
+          ((and (pair? expr) (eq? (car expr) 'sym-neg) (= (length expr) 2))
+           (%equiv-poly-flatten (cadr expr) (lir-sem-u64 (* s *equiv-neg1-u64*))
+                                const-box terms-box count-box))
+          ((and (pair? expr) (eq? (car expr) 'sym-mul) (= (length expr) 3) (integer? (cadr expr)))
+           (%equiv-poly-flatten (caddr expr) (lir-sem-u64 (* s (lir-sem-u64 (cadr expr))))
+                                const-box terms-box count-box))
+          ((and (pair? expr) (eq? (car expr) 'sym-mul) (= (length expr) 3) (integer? (caddr expr)))
+           (%equiv-poly-flatten (cadr expr) (lir-sem-u64 (* s (lir-sem-u64 (caddr expr))))
+                                const-box terms-box count-box))
+          (else
+           (set-car! terms-box (%equiv-poly-add-term (car terms-box) expr s))
+           (set-car! count-box (+ (car count-box) 1))
+           #t)))))
+
+(define (%equiv-poly-insert-sorted item sorted)
+  (cond
+    ((null? sorted) (list item))
+    ((%equiv-expr<? (car item) (caar sorted)) (cons item sorted))
+    (else (cons (car sorted) (%equiv-poly-insert-sorted item (cdr sorted))))))
+
+(define (%equiv-poly-sort-terms terms)
+  (let loop ((xs terms) (acc '()))
+    (if (null? xs)
+        acc
+        (loop (cdr xs) (%equiv-poly-insert-sorted (car xs) acc)))))
+
+(define (%equiv-poly-build-term dag base coeff)
+  (let ((c (lir-sem-u64 coeff)))
+    (cond
+      ((= c 0) 0)
+      ((= c 1) base)
+      (else (%equiv-intern dag (list 'sym-mul c base))))))
+
+(define (%equiv-norm-add-poly a b dag)
+  (let ((const-box (cons 0 '()))
+        (terms-box (cons '() '()))
+        (count-box (cons 0 '())))
+    (if (not (and (%equiv-poly-flatten a 1 const-box terms-box count-box)
+                  (%equiv-poly-flatten b 1 const-box terms-box count-box)))
+        #f
+        (let* ((k (car const-box))
+               (sorted (%equiv-poly-sort-terms (car terms-box)))
+               (exprs (let loop ((xs sorted) (acc '()))
+                        (if (null? xs)
+                            (reverse acc)
+                            (loop (cdr xs)
+                                  (cons (%equiv-poly-build-term dag (caar xs) (cdar xs)) acc)))))
+               (all-exprs (if (= k 0) exprs (cons k exprs))))
+          (cond
+            ((null? all-exprs) 0)
+            ((null? (cdr all-exprs)) (car all-exprs))
+            (else
+             (let build ((xs (cdr all-exprs)) (acc (car all-exprs)))
+               (if (null? xs)
+                   acc
+                   (build (cdr xs)
+                          (%equiv-intern dag (list 'sym-add acc (car xs))))))))))))
+
+(define (%equiv-norm-core-d expr dag lemmas unary-facts fuel-box lemma-depth)
   (if (not (%equiv-fuel-tick! fuel-box))
       (list 'sym-budget-exceeded expr)
       (cond
@@ -211,7 +418,7 @@
         (else
          (let* ((op (car expr))
                 (raw-args (cdr expr))
-                (args (map (lambda (a) (%equiv-norm-core-d a dag-box lemmas unary-facts fuel-box lemma-depth)) raw-args))
+                (args (map (lambda (a) (%equiv-norm-core-d a dag lemmas unary-facts fuel-box lemma-depth)) raw-args))
                 (reduced
                  (cond
                    ((and (eq? op 'sym-add) (= (length args) 2))
@@ -220,22 +427,13 @@
                         ((and (integer? a) (integer? b)) (lir-sem-u64 (+ a b)))
                         ((equal? a 0) b)
                         ((equal? b 0) a)
-                        ((equal? a b) (%equiv-norm-core-d (list 'sym-mul a 2) dag-box lemmas unary-facts fuel-box lemma-depth))
-                        ((and (pair? a) (eq? (car a) 'sym-mul) (= (length a) 3)
-                              (pair? b) (eq? (car b) 'sym-mul) (= (length b) 3)
-                              (equal? (cadr a) (cadr b))
-                              (integer? (caddr a)) (integer? (caddr b)))
-                         (%equiv-norm-core-d (list 'sym-mul (cadr a) (lir-sem-u64 (+ (caddr a) (caddr b))))
-                                             dag-box lemmas unary-facts fuel-box lemma-depth))
-                        ((and (integer? a) (pair? b) (eq? (car b) 'sym-add) (= (length b) 3) (integer? (cadr b)))
-                         (%equiv-norm-core-d (list 'sym-add (lir-sem-u64 (+ a (cadr b))) (caddr b))
-                                             dag-box lemmas unary-facts fuel-box lemma-depth))
-                        ((and (pair? a) (eq? (car a) 'sym-add) (= (length a) 3)
-                              (integer? (caddr a)) (integer? b))
-                         (%equiv-norm-core-d (list 'sym-add (cadr a) (lir-sem-u64 (+ (caddr a) b)))
-                                             dag-box lemmas unary-facts fuel-box lemma-depth))
-                        ((%equiv-expr<? b a) (list 'sym-add b a))
-                        (else (list 'sym-add a b)))))
+                        (else
+                         (let ((poly (%equiv-norm-add-poly a b dag)))
+                           (if poly
+                               poly
+                               (if (%equiv-expr<? b a)
+                                   (list 'sym-add b a)
+                                   (list 'sym-add a b))))))))
 
                    ((and (eq? op 'sym-sub) (= (length args) 2))
                     (let ((a (car args)) (b (cadr args)))
@@ -243,6 +441,10 @@
                         ((and (integer? a) (integer? b)) (lir-sem-u64 (- a b)))
                         ((equal? b 0) a)
                         ((equal? a b) 0)
+                        ((and (pair? a) (eq? (car a) 'sym-add) (= (length a) 3) (equal? (caddr a) b))
+                         (cadr a))
+                        ((and (pair? a) (eq? (car a) 'sym-add) (= (length a) 3) (equal? (cadr a) b))
+                         (caddr a))
                         (else (list 'sym-sub a b)))))
 
                    ((and (eq? op 'sym-mul) (= (length args) 2))
@@ -254,11 +456,35 @@
                         ((equal? b 1) a)
                         ((and (integer? a) (pair? b) (eq? (car b) 'sym-mul) (= (length b) 3) (integer? (cadr b)))
                          (%equiv-norm-core-d (list 'sym-mul (lir-sem-u64 (* a (cadr b))) (caddr b))
-                                             dag-box lemmas unary-facts fuel-box lemma-depth))
+                                             dag lemmas unary-facts fuel-box lemma-depth))
                         ((and (pair? a) (eq? (car a) 'sym-mul) (= (length a) 3)
                               (integer? (caddr a)) (integer? b))
                          (%equiv-norm-core-d (list 'sym-mul (cadr a) (lir-sem-u64 (* (caddr a) b)))
-                                             dag-box lemmas unary-facts fuel-box lemma-depth))
+                                             dag lemmas unary-facts fuel-box lemma-depth))
+                        ((and (integer? a) (pair? b) (eq? (car b) 'sym-add) (= (length b) 3)
+                              (> (car fuel-box) 4))
+                         (%equiv-norm-core-d (list 'sym-add
+                                                   (list 'sym-mul a (cadr b))
+                                                   (list 'sym-mul a (caddr b)))
+                                             dag lemmas unary-facts fuel-box lemma-depth))
+                        ((and (integer? b) (pair? a) (eq? (car a) 'sym-add) (= (length a) 3)
+                              (> (car fuel-box) 4))
+                         (%equiv-norm-core-d (list 'sym-add
+                                                   (list 'sym-mul b (cadr a))
+                                                   (list 'sym-mul b (caddr a)))
+                                             dag lemmas unary-facts fuel-box lemma-depth))
+                        ((and (integer? a) (pair? b) (eq? (car b) 'sym-sub) (= (length b) 3)
+                              (> (car fuel-box) 4))
+                         (%equiv-norm-core-d (list 'sym-sub
+                                                   (list 'sym-mul a (cadr b))
+                                                   (list 'sym-mul a (caddr b)))
+                                             dag lemmas unary-facts fuel-box lemma-depth))
+                        ((and (integer? b) (pair? a) (eq? (car a) 'sym-sub) (= (length a) 3)
+                              (> (car fuel-box) 4))
+                         (%equiv-norm-core-d (list 'sym-sub
+                                                   (list 'sym-mul b (cadr a))
+                                                   (list 'sym-mul b (caddr a)))
+                                             dag lemmas unary-facts fuel-box lemma-depth))
                         ((%equiv-expr<? b a) (list 'sym-mul b a))
                         (else (list 'sym-mul a b)))))
 
@@ -266,8 +492,45 @@
                     (let ((a (car args)) (k (cadr args)))
                       (let ((p2 (%equiv-pow2-u64 k)))
                         (if p2
-                            (%equiv-norm-core-d (list 'sym-mul a p2) dag-box lemmas unary-facts fuel-box lemma-depth)
+                            (%equiv-norm-core-d (list 'sym-mul p2 a) dag lemmas unary-facts fuel-box lemma-depth)
                             (list 'sym-shl a k)))))
+
+                   ((and (eq? op 'sym-uaddo) (= (length args) 2))
+                    (let ((a (car args)) (b (cadr args)))
+                      (cond
+                        ((and (integer? a) (integer? b))
+                         (if (>= (+ (lir-sem-u64 a) (lir-sem-u64 b)) *lir-sem-two64*) 1 0))
+                        ((or (equal? a 0) (equal? b 0)) 0)
+                        ((%equiv-expr<? b a) (list 'sym-uaddo b a))
+                        (else (list 'sym-uaddo a b)))))
+
+                   ((and (eq? op 'sym-carry) (= (length args) 3))
+                    (let ((a (car args)) (b (cadr args)) (cin (caddr args)))
+                      (cond
+                        ((equal? cin 0)
+                         (%equiv-norm-core-d (list 'sym-add a b) dag lemmas unary-facts fuel-box lemma-depth))
+                        ((and (integer? a) (integer? b) (integer? cin))
+                         (lir-sem-u64 (+ (+ (lir-sem-u64 a) (lir-sem-u64 b)) (lir-sem-u64 cin))))
+                        ((equal? a 0)
+                         (%equiv-norm-core-d (list 'sym-add b cin) dag lemmas unary-facts fuel-box lemma-depth))
+                        ((equal? b 0)
+                         (%equiv-norm-core-d (list 'sym-add a cin) dag lemmas unary-facts fuel-box lemma-depth))
+                        ((%equiv-expr<? b a) (list 'sym-carry b a cin))
+                        (else (list 'sym-carry a b cin)))))
+
+                   ((and (eq? op 'sym-uaddo3) (= (length args) 3))
+                    (let ((a (car args)) (b (cadr args)) (cin (caddr args)))
+                      (cond
+                        ((equal? cin 0)
+                         (%equiv-norm-core-d (list 'sym-uaddo a b) dag lemmas unary-facts fuel-box lemma-depth))
+                        ((and (integer? a) (integer? b) (integer? cin))
+                         (if (>= (+ (+ (lir-sem-u64 a) (lir-sem-u64 b)) (lir-sem-u64 cin)) *lir-sem-two64*) 1 0))
+                        ((equal? a 0)
+                         (%equiv-norm-core-d (list 'sym-uaddo b cin) dag lemmas unary-facts fuel-box lemma-depth))
+                        ((equal? b 0)
+                         (%equiv-norm-core-d (list 'sym-uaddo a cin) dag lemmas unary-facts fuel-box lemma-depth))
+                        ((%equiv-expr<? b a) (list 'sym-uaddo3 b a cin))
+                        (else (list 'sym-uaddo3 a b cin)))))
 
                    ((and (eq? op 'sym-xor) (= (length args) 2))
                     (let ((a (car args)) (b (cadr args)))
@@ -333,7 +596,7 @@
                                  (list 'sym-store (cadr prev-m) a2 v2)
                                  (caddr prev-m)
                                  (cadddr prev-m))
-                           dag-box lemmas unary-facts fuel-box lemma-depth)
+                           dag lemmas unary-facts fuel-box lemma-depth)
                           (list 'sym-store prev-m a2 v2))))
 
                    (else (cons op args))))
@@ -342,16 +605,20 @@
                                reduced)))
            (let ((final (if (or (equal? rewritten reduced) (<= lemma-depth 0))
                             reduced
-                            (%equiv-norm-core-d rewritten dag-box lemmas unary-facts fuel-box (- lemma-depth 1)))))
-             (%equiv-intern dag-box final)))))))
+                            (%equiv-norm-core-d rewritten dag lemmas unary-facts fuel-box (- lemma-depth 1)))))
+             (%equiv-intern dag final)))))))
 
-(define (%equiv-norm-core expr dag-box lemmas unary-facts fuel-box)
-  (%equiv-norm-core-d expr dag-box lemmas unary-facts fuel-box 8))
+(define (%equiv-norm-core expr dag lemmas unary-facts fuel-box)
+  (%equiv-norm-core-d expr dag lemmas unary-facts fuel-box 8))
+
+(define (equiv-norm-expr-in-dag expr dag lemmas unary-facts fuel-box)
+  (let ((all-lemmas (append lemmas (car *proof-rewrite-lemmas*))))
+    (%equiv-norm-core expr dag all-lemmas unary-facts fuel-box)))
 
 (define (equiv-norm-expr expr lemmas unary-facts fuel-box)
-  (let ((dag-box (cons '() '()))
+  (let ((dag (or (car *proof-equiv-active-dag*) (equiv-make-dag)))
         (all-lemmas (append lemmas (car *proof-rewrite-lemmas*))))
-    (%equiv-norm-core expr dag-box all-lemmas unary-facts fuel-box)))
+    (%equiv-norm-core expr dag all-lemmas unary-facts fuel-box)))
 
 ;;; -----------------------------------------------------------------------
 ;;; Assumption-Guided Equality Closure & Phase F3 Implication Solver Hook
