@@ -24,7 +24,7 @@ ID: 1359
   - [prefilter.scm](../../src/axiom/equiv/prefilter.scm)
 - 連携 Issue:
   - [Issue #1357 (O(1) Hash-Consing DAG ＆ キャリー正規化)](./1357-axiom-equiv-o1-hash-consing-dag-and-carry-normalizer.md)
-  - [Issue #1343 (bv_solver / symexec の演算カバレッジ拡張 ＆ LRAT キャッシュ)](./1343-axiom-bv-solver-div-rem-simd-fp-and-incremental-lrat.md)
+  - [Issue #1343 (bv_solver / symexec の演算カバレッジ拡張 ＆ LRAT キャッシュ)](./closed/1000-1499/1343-axiom-bv-solver-div-rem-simd-fp-and-incremental-lrat.md)
 
 ---
 

@@ -20,7 +20,7 @@ Axiom 検証層（[typed_lir.scm](../../src/axiom/typed_lir.scm) の `define-lir
   - [Issue #1389 (`verify-mir-ssa` 厳格型検査 ＆ ミューテーション DAST 連動)](./closed/1000-1499/1389-verify-mir-ssa-strict-type-checker-and-mutation-dast.md)
 - 関連資料 ＆ 連携 Issue:
   - [DSN-33-46 Axiom 形式検証 ＆ 等価性証明アーキテクチャ設計書](../designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md)
-  - [Issue #1343 (Axiom `bv_solver`/`symexec` 演算カバレッジ拡張)](./1343-axiom-bv-solver-div-rem-simd-fp-and-incremental-lrat.md)
+  - [Issue #1343 (Axiom `bv_solver`/`symexec` 演算カバレッジ拡張)](./closed/1000-1499/1343-axiom-bv-solver-div-rem-simd-fp-and-incremental-lrat.md)
   - [Issue #1345 (Axiom `typed_lir` 依存長スライス ＆ 並行 `Meets` 拡張)](./1345-axiom-typed-lir-dynamic-slice-bounds-and-concurrent-atomic-meets.md)
 
 ---
