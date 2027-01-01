@@ -1116,5 +1116,6 @@
         (list 'valid lhs rhs)
         res)))
 
-;; Auto-register Phase F3 solver into normalize.scm implication boundary
+;; Auto-register Phase F3 solver into normalize.scm implication & lemma soundness boundaries
 (axiom-register-implication-solver! axiom-bv-prove-implication)
+(axiom-register-formula-solver! axiom-bv-check-formula)

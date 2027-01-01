@@ -37,7 +37,15 @@
     axiom-vm-prefilter-with-fuel
     axiom-bv-check-formula
     axiom-bv-prove-implication
-    lrat-verify-unsat-detailed)
+    lrat-verify-unsat-detailed
+    ;; Guarded rewrite lemma DSL & path-sensitive normalizer (#1358)
+    axiom-define-rewrite-lemma!
+    proof-register-guarded-rewrite-lemma!
+    proof-register-rewrite-lemma!
+    axiom-clear-rewrite-lemmas!
+    axiom-registered-rewrite-lemmas
+    equiv-norm-expr
+    equiv-norm-expr-with-assumptions)
   (import (scheme base) (scheme write) (scheme cxr))
   (include "equiv_compat.scm")
   (include "src/axiom/equiv/obs_spec.scm")

@@ -23,12 +23,21 @@
 
 (define *proof-equiv-max-nodes* 2048)
 (define *proof-equiv-max-steps* 4096)
+(define *proof-equiv-max-lemma-steps* 32)
 (define *proof-equiv-dag-buckets* 512)
 (define *proof-equiv-max-poly-terms* 64)
 (define *proof-equiv-hash-mod* 536870911)
 (define *proof-rewrite-lemmas* (cons '() '()))
 (define *proof-equiv-active-dag* (cons #f '()))
 (define *axiom-implication-solver* (cons #f '()))
+(define *axiom-formula-solver* (cons #f '()))
+(define *axiom-lemma-diag-hook* (cons #f '()))
+
+(define *axiom-lemma-forbidden-syms*
+  '(sorry admit :assume assume :unproved unproved axiom native-decide))
+
+(define *axiom-pred-ops*
+  '(= != <u <=u >u >=u < <s <= <=s > >s >= >=s and or not => <=> true false pred))
 
 (define (axiom-register-implication-solver! proc)
   (if (procedure? proc)
@@ -39,6 +48,31 @@
         (set-car! *axiom-implication-solver* #f)
         #f)))
 
+(define (axiom-register-formula-solver! proc)
+  (if (procedure? proc)
+      (begin
+        (set-car! *axiom-formula-solver* proc)
+        #t)
+      (begin
+        (set-car! *axiom-formula-solver* #f)
+        #f)))
+
+(define (axiom-register-lemma-diag-hook! proc)
+  (if (procedure? proc)
+      (begin
+        (set-car! *axiom-lemma-diag-hook* proc)
+        #t)
+      (begin
+        (set-car! *axiom-lemma-diag-hook* #f)
+        #f)))
+
+(define (axiom-clear-rewrite-lemmas!)
+  (set-car! *proof-rewrite-lemmas* '())
+  #t)
+
+(define (axiom-registered-rewrite-lemmas)
+  (car *proof-rewrite-lemmas*))
+
 (define (%equiv-fuel-tick! fuel-box)
   (let ((rem (car fuel-box)))
     (if (<= rem 0)
@@ -47,7 +81,169 @@
           (set-car! fuel-box (- rem 1))
           #t))))
 
-(define (proof-register-rewrite-lemma! name lhs rhs)
+(define (%equiv-kw-when? tok)
+  (and (symbol? tok)
+       (or (eq? tok ':when)
+           (let ((s (symbol->string tok)))
+             (or (string=? s ":when")
+                 (string=? s "#:when")
+                 (and (string=? s "when") (not (eq? tok 'when))))))))
+
+(define (%equiv-pvar-sym? s)
+  (and (symbol? s)
+       (let ((str (symbol->string s)))
+         (and (> (string-length str) 1)
+              (char=? (string-ref str 0) #\?)))))
+
+(define (%equiv-reg-sym-name? s)
+  (and (symbol? s)
+       (let ((str (symbol->string s)))
+         (and (> (string-length str) 1)
+              (char=? (string-ref str 0) #\%)))))
+
+(define (%equiv-has-dups? xs)
+  (let loop ((rest xs) (seen '()))
+    (cond
+      ((null? rest) #f)
+      ((memq (car rest) seen) #t)
+      (else (loop (cdr rest) (cons (car rest) seen))))))
+
+(define (%equiv-scan-forbidden form)
+  (let ((acc-box (cons '() '())))
+    (let walk ((node form))
+      (cond
+        ((symbol? node)
+         (if (memq node *axiom-lemma-forbidden-syms*)
+             (set-car! acc-box (cons node (car acc-box)))))
+        ((pair? node)
+         (if (not (eq? (car node) 'quote))
+             (begin
+               (walk (car node))
+               (walk (cdr node)))))))
+    (reverse (car acc-box))))
+
+(define (%equiv-collect-pvars expr)
+  (let ((acc-box (cons '() '())))
+    (let walk ((node expr))
+      (cond
+        ((%equiv-pvar-sym? node)
+         (if (not (memq node (car acc-box)))
+             (set-car! acc-box (cons node (car acc-box)))))
+        ((pair? node)
+         (if (not (eq? (car node) 'quote))
+             (begin
+               (walk (car node))
+               (walk (cdr node)))))))
+    (reverse (car acc-box))))
+
+(define (%equiv-collect-free-operands expr)
+  (let ((acc-box (cons '() '())))
+    (let walk ((node expr))
+      (cond
+        ((symbol? node)
+         (if (and (not (%equiv-pvar-sym? node))
+                  (not (%equiv-reg-sym-name? node))
+                  (not (eq? node 'init))
+                  (not (char=? (string-ref (symbol->string node) 0) #\:))
+                  (not (memq node (car acc-box))))
+             (set-car! acc-box (cons node (car acc-box)))))
+        ((pair? node)
+         (if (not (eq? (car node) 'quote))
+             (let loop ((args (cdr node)))
+               (if (pair? args)
+                   (begin
+                     (walk (car args))
+                     (loop (cdr args)))))))))
+    (reverse (car acc-box))))
+
+(define (%equiv-all-bound? vars bound)
+  (let loop ((vs vars))
+    (cond
+      ((null? vs) #t)
+      ((memq (car vs) bound) (loop (cdr vs)))
+      (else (car vs)))))
+
+(define (%equiv-alpha-qvars form qvars)
+  (cond
+    ((symbol? form)
+     (if (memq form qvars)
+         (string->symbol (string-append "?" (symbol->string form)))
+         form))
+    ((not (pair? form)) form)
+    ((eq? (car form) 'quote) form)
+    ((and (eq? (car form) 'forall) (pair? (cdr form)) (list? (cadr form)))
+     (let ((inner-qvars (cadr form)))
+       (let ((rem-qvars (let loop ((qs qvars) (acc '()))
+                          (cond
+                            ((null? qs) (reverse acc))
+                            ((memq (car qs) inner-qvars) (loop (cdr qs) acc))
+                            (else (loop (cdr qs) (cons (car qs) acc)))))))
+         (cons 'forall
+               (cons inner-qvars
+                     (map (lambda (sub) (%equiv-alpha-qvars sub rem-qvars)) (cddr form)))))))
+    (else
+     (cons (%equiv-alpha-qvars (car form) qvars)
+           (%equiv-alpha-qvars (cdr form) qvars)))))
+
+(define (%equiv-conv-surface-expr e)
+  (cond
+    ((not (pair? e)) e)
+    ((eq? (car e) 'quote) e)
+    (else
+     (let ((op (car e))
+           (len (length e)))
+       (cond
+         ((and (eq? op '+) (= len 3))
+          (list 'sym-add (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op '-) (= len 2))
+          (list 'sym-neg (%equiv-conv-surface-expr (cadr e))))
+         ((and (eq? op '-) (= len 3))
+          (list 'sym-sub (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op '*) (= len 3))
+          (list 'sym-mul (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'shl) (= len 3))
+          (list 'sym-shl (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'shr) (= len 3))
+          (list 'sym-shr (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'sar) (= len 3))
+          (list 'sym-sar (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'bit-and) (= len 3))
+          (list 'sym-and (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'bit-or) (= len 3))
+          (list 'sym-or (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'bit-xor) (= len 3))
+          (list 'sym-xor (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'bit-not) (= len 2))
+          (list 'sym-not (%equiv-conv-surface-expr (cadr e))))
+         ((and (eq? op 'udiv) (= len 3))
+          (list 'sym-udiv (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'urem) (= len 3))
+          (list 'sym-urem (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'sdiv) (= len 3))
+          (list 'sym-sdiv (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         ((and (eq? op 'srem) (= len 3))
+          (list 'sym-srem (%equiv-conv-surface-expr (cadr e)) (%equiv-conv-surface-expr (caddr e))))
+         (else
+          (cons op (map %equiv-conv-surface-expr (cdr e)))))))))
+
+(define (%equiv-extract-pred-conjuncts pre-form)
+  (cond
+    ((or (eq? pre-form #t) (null? pre-form)) '())
+    ((eq? pre-form #f) (list #f))
+    ((not (pair? pre-form)) (list pre-form))
+    ((eq? (car pre-form) 'and)
+     (let loop ((xs (cdr pre-form)) (acc '()))
+       (if (null? xs)
+           acc
+           (loop (cdr xs) (append acc (%equiv-extract-pred-conjuncts (car xs)))))))
+    (else (list pre-form))))
+
+(define (%equiv-emit-lemma-unsound! name reason detail)
+  (if (car *axiom-lemma-diag-hook*)
+      ((car *axiom-lemma-diag-hook*) name reason detail))
+  #f)
+
+(define (%equiv-store-lemma-entry! name norm-lhs norm-rhs guard raw-lhs)
   (let* ((cur (car *proof-rewrite-lemmas*))
          (filtered (let loop ((xs cur) (acc '()))
                      (if (null? xs)
@@ -55,9 +251,48 @@
                          (if (eq? (caar xs) name)
                              (loop (cdr xs) acc)
                              (loop (cdr xs) (cons (car xs) acc))))))
-         (entry (list name lhs rhs)))
+         (entry (if (equal? norm-lhs raw-lhs)
+                    (list name norm-lhs norm-rhs guard)
+                    (list name norm-lhs norm-rhs guard raw-lhs))))
     (set-car! *proof-rewrite-lemmas* (cons entry filtered))
     entry))
+
+(define (%equiv-norm-reg-in-pred e)
+  (cond
+    ((%equiv-reg-sym-name? e) (list 'sym-in e))
+    ((not (pair? e)) e)
+    ((or (eq? (car e) 'sym-in) (eq? (car e) 'quote)) e)
+    ((and (eq? (car e) 'pred) (>= (length e) 3))
+     (list 'pred (cadr e) (%equiv-norm-reg-in-pred (caddr e))))
+    (else (cons (car e) (map %equiv-norm-reg-in-pred (cdr e))))))
+
+(define (%equiv-extract-active-assumptions assumptions unary-facts)
+  (let ((acc-box (cons '() '())))
+    (let ((push-pred!
+           (lambda (p)
+             (let ((cs (%equiv-extract-pred-conjuncts (%equiv-conv-surface-expr (%equiv-norm-reg-in-pred p)))))
+               (let cloop ((xs cs))
+                 (if (pair? xs)
+                     (begin
+                       (if (not (member (car xs) (car acc-box)))
+                           (set-car! acc-box (cons (car xs) (car acc-box))))
+                       (cloop (cdr xs)))))))))
+      (let aloop ((as assumptions))
+        (if (pair? as)
+            (begin
+              (if (or (pair? (car as)) (boolean? (car as)))
+                  (push-pred! (car as)))
+              (aloop (cdr as)))))
+      (let uloop ((us unary-facts))
+        (if (pair? us)
+            (let ((f (car us)))
+              (cond
+                ((and (pair? f) (eq? (car f) 'assume) (= (length f) 2))
+                 (push-pred! (cadr f)))
+                ((and (pair? f) (memq (car f) *axiom-pred-ops*))
+                 (push-pred! f)))
+              (uloop (cdr us))))))
+    (reverse (car acc-box))))
 
 (define (%equiv-pow2-u64 k)
   (if (or (not (integer? k)) (< k 0) (>= k 64))
@@ -298,17 +533,225 @@
            (%equiv-subst-pattern (cdr tmpl) env)))
     (else tmpl)))
 
-(define (%equiv-apply-lemmas expr lemmas)
-  (let loop ((ls lemmas))
-    (if (null? ls)
-        expr
-        (let* ((lem (car ls))
-               (lhs (cadr lem))
-               (rhs (caddr lem))
-               (m (%equiv-match-pattern lhs expr '())))
-          (if m
-              (%equiv-subst-pattern rhs m)
-              (loop (cdr ls)))))))
+(define (%equiv-direct-cycle? lhs rhs)
+  (or (equal? lhs rhs)
+      (and (%equiv-match-pattern lhs rhs '())
+           (%equiv-match-pattern rhs lhs '())
+           #t)))
+
+(define (%equiv-lemma-guard lem)
+  (if (and (pair? lem) (pair? (cdr lem)) (pair? (cddr lem)) (pair? (cdddr lem)))
+      (cadddr lem)
+      #t))
+
+(define (%equiv-lemma-raw-lhs lem)
+  (if (and (pair? lem) (>= (length lem) 5))
+      (list-ref lem 4)
+      #f))
+
+(define (%equiv-subst-guard tmpl env)
+  (cond
+    ((symbol? tmpl)
+     (let ((hit (assq tmpl env)))
+       (if hit (cdr hit) tmpl)))
+    ((not (pair? tmpl)) tmpl)
+    ((eq? (car tmpl) 'quote) tmpl)
+    (else
+     (cons (%equiv-subst-guard (car tmpl) env)
+           (%equiv-subst-guard (cdr tmpl) env)))))
+
+(define (%equiv-guard-satisfied? inst-guard active-assumps)
+  (cond
+    ((eq? inst-guard #t) #t)
+    ((eq? inst-guard #f) #f)
+    ((member inst-guard active-assumps) #t)
+    ((car *axiom-formula-solver*)
+     (let ((res ((car *axiom-formula-solver*) active-assumps inst-guard)))
+       (and (pair? res) (eq? (car res) 'valid))))
+    (else #f)))
+
+(define (%equiv-valid-qvars? qvars)
+  (cond
+    ((not (list? qvars)) #f)
+    ((%equiv-has-dups? qvars) (list 'err 'duplicate-binder qvars))
+    (else
+     (let loop ((qs qvars))
+       (cond
+         ((null? qs) #t)
+         ((or (not (symbol? (car qs))) (%equiv-reg-sym-name? (car qs)))
+          (list 'err 'invalid-binder (car qs)))
+         (else (loop (cdr qs))))))))
+
+(define (axiom-parse-rewrite-lemma form)
+  (let* ((body (cond
+                 ((and (pair? form) (eq? (car form) 'define-rewrite-lemma)
+                       (pair? (cdr form)) (symbol? (cadr form))
+                       (pair? (cddr form)) (null? (cdddr form)))
+                  (cdr form))
+                 ((and (pair? form) (symbol? (car form))
+                       (pair? (cdr form)) (null? (cddr form))
+                       (pair? (cadr form)) (eq? (caadr form) 'forall))
+                  form)
+                 (else #f))))
+    (if (not body)
+        (list 'err 'malformed-lemma form)
+        (let ((name (car body))
+              (qform (cadr body)))
+          (if (not (and (pair? qform) (eq? (car qform) 'forall) (pair? (cdr qform))))
+              (list 'err 'malformed-lemma form)
+              (let* ((qvars (cadr qform))
+                     (qchk (%equiv-valid-qvars? qvars))
+                     (rest (cddr qform))
+                     (has-when? (and (pair? rest) (%equiv-kw-when? (car rest))
+                                     (pair? (cdr rest)) (pair? (cddr rest)) (null? (cdddr rest))))
+                     (no-when? (and (pair? rest) (null? (cdr rest)))))
+                (cond
+                  ((pair? qchk) qchk)
+                  ((not qchk) (list 'err 'malformed-lemma form))
+                  ((not (or has-when? no-when?)) (list 'err 'malformed-lemma form))
+                  (else
+                   (let* ((raw-pre (if has-when? (cadr rest) #t))
+                          (eq-form (if has-when? (caddr rest) (car rest)))
+                          (forb (%equiv-scan-forbidden (list raw-pre eq-form))))
+                     (cond
+                       ((pair? forb) (list 'err 'forbidden-marker forb))
+                       ((not (and (pair? eq-form) (eq? (car eq-form) '=)
+                                  (= (length eq-form) 3)))
+                        (list 'err 'malformed-lemma eq-form))
+                       (else
+                        (let* ((raw-lhs (cadr eq-form))
+                               (raw-rhs (caddr eq-form))
+                               (conv-lhs (%equiv-conv-surface-expr (%equiv-alpha-qvars raw-lhs qvars)))
+                               (conv-rhs (%equiv-conv-surface-expr (%equiv-alpha-qvars raw-rhs qvars)))
+                               (conv-pre (%equiv-conv-surface-expr (%equiv-alpha-qvars raw-pre qvars)))
+                               (lhs-vars (%equiv-collect-pvars conv-lhs))
+                               (rhs-chk (%equiv-all-bound? (%equiv-collect-pvars conv-rhs) lhs-vars))
+                               (pre-chk (%equiv-all-bound? (%equiv-collect-pvars conv-pre) lhs-vars))
+                               (rhs-free (%equiv-collect-free-operands conv-rhs))
+                               (pre-free (%equiv-collect-free-operands conv-pre)))
+                          (cond
+                            ((not (eq? rhs-chk #t))
+                             (list 'err 'unbound-pattern-var rhs-chk))
+                            ((not (eq? pre-chk #t))
+                             (list 'err 'unbound-pattern-var pre-chk))
+                            ((pair? rhs-free)
+                             (list 'err 'unbound-pattern-var (car rhs-free)))
+                            ((pair? pre-free)
+                             (list 'err 'unbound-pattern-var (car pre-free)))
+                            ((%equiv-direct-cycle? conv-lhs conv-rhs)
+                             (list 'err 'cyclic-rewrite-lemma (list conv-lhs conv-rhs)))
+                            (else
+                             (list 'ok name conv-lhs conv-rhs conv-pre qvars)))))))))))))))
+
+(define (%proof-verify-and-register-lemma! name conv-lhs conv-rhs conv-pre)
+  (let ((solver (car *axiom-formula-solver*)))
+    (cond
+      ((pair? (%equiv-scan-forbidden (list conv-pre conv-lhs conv-rhs)))
+       (let ((bad (%equiv-scan-forbidden (list conv-pre conv-lhs conv-rhs))))
+         (%equiv-emit-lemma-unsound! name 'forbidden-marker bad)
+         (list 'rejected 'AXIOM-LEMMA-UNSOUND name (list 'forbidden-marker bad))))
+      ((%equiv-direct-cycle? conv-lhs conv-rhs)
+       (%equiv-emit-lemma-unsound! name 'cyclic-rewrite-lemma (list conv-lhs conv-rhs))
+       (list 'rejected 'AXIOM-LEMMA-UNSOUND name (list 'cyclic-rewrite-lemma (list conv-lhs conv-rhs))))
+      ((not solver)
+       (%equiv-emit-lemma-unsound! name 'solver-unavailable #f)
+       (list 'rejected 'AXIOM-LEMMA-UNSOUND name '(solver-unavailable)))
+      ((eq? conv-pre #f)
+       (%equiv-emit-lemma-unsound! name 'vacuous-precondition #f)
+       (list 'rejected 'AXIOM-LEMMA-UNSOUND name (list 'vacuous-precondition #f)))
+      (else
+       (let ((pre-conjs (%equiv-extract-pred-conjuncts conv-pre)))
+         (if (memq #f pre-conjs)
+             (begin
+               (%equiv-emit-lemma-unsound! name 'vacuous-precondition conv-pre)
+               (list 'rejected 'AXIOM-LEMMA-UNSOUND name (list 'vacuous-precondition conv-pre)))
+             (let ((sat-check (if (null? pre-conjs)
+                                  (list 'invalid #f)
+                                  (solver pre-conjs #f))))
+               (if (and (pair? sat-check) (eq? (car sat-check) 'valid))
+                   (begin
+                     (%equiv-emit-lemma-unsound! name 'vacuous-precondition conv-pre)
+                     (list 'rejected 'AXIOM-LEMMA-UNSOUND name (list 'vacuous-precondition conv-pre)))
+                   (let ((res (solver pre-conjs (list '= conv-lhs conv-rhs))))
+                     (cond
+                       ((and (pair? res) (eq? (car res) 'valid))
+                        (let* ((norm-lhs (equiv-norm-expr conv-lhs '() '() (cons 256 '())))
+                               (norm-rhs (equiv-norm-expr conv-rhs '() '() (cons 256 '())))
+                               (entry (%equiv-store-lemma-entry! name norm-lhs norm-rhs conv-pre conv-lhs)))
+                          (list 'ok name entry)))
+                       ((and (pair? res) (eq? (car res) 'invalid))
+                        (%equiv-emit-lemma-unsound! name 'counterexample (cadr res))
+                        (list 'rejected 'AXIOM-LEMMA-UNSOUND name (cadr res)))
+                       (else
+                        (%equiv-emit-lemma-unsound! name 'unknown-validity res)
+                        (list 'rejected 'AXIOM-LEMMA-UNSOUND name res))))))))))))
+
+(define (proof-register-guarded-rewrite-lemma! name qvars pre raw-lhs raw-rhs)
+  (let ((parsed (axiom-parse-rewrite-lemma
+                 (if (eq? pre #t)
+                     (list 'define-rewrite-lemma name (list 'forall qvars (list '= raw-lhs raw-rhs)))
+                     (list 'define-rewrite-lemma name (list 'forall qvars ':when pre (list '= raw-lhs raw-rhs)))))))
+    (if (not (eq? (car parsed) 'ok))
+        (begin
+          (%equiv-emit-lemma-unsound! name (cadr parsed) (caddr parsed))
+          (list 'rejected 'AXIOM-LEMMA-UNSOUND name (cdr parsed)))
+        (%proof-verify-and-register-lemma! (list-ref parsed 1)
+                                           (list-ref parsed 2)
+                                           (list-ref parsed 3)
+                                           (list-ref parsed 4)))))
+
+(define (axiom-define-rewrite-lemma! form)
+  (let ((parsed (axiom-parse-rewrite-lemma form)))
+    (if (not (eq? (car parsed) 'ok))
+        (let ((nm (if (and (pair? form) (pair? (cdr form)) (symbol? (cadr form)))
+                      (cadr form)
+                      'unnamed)))
+          (%equiv-emit-lemma-unsound! nm (cadr parsed) (caddr parsed))
+          (list 'rejected 'AXIOM-LEMMA-UNSOUND nm (cdr parsed)))
+        (%proof-verify-and-register-lemma! (list-ref parsed 1)
+                                           (list-ref parsed 2)
+                                           (list-ref parsed 3)
+                                           (list-ref parsed 4)))))
+
+(define (proof-register-rewrite-lemma! name lhs rhs)
+  (let* ((conv-lhs (%equiv-conv-surface-expr lhs))
+         (conv-rhs (%equiv-conv-surface-expr rhs)))
+    (if (car *axiom-formula-solver*)
+        (let ((vr (%proof-verify-and-register-lemma! name conv-lhs conv-rhs #t)))
+          (if (eq? (car vr) 'ok)
+              (caddr vr)
+              vr))
+        (%equiv-store-lemma-entry! name conv-lhs conv-rhs #t conv-lhs))))
+
+(define (%equiv-apply-lemmas expr lemmas active-assumps visited step-box)
+  (if (<= (car step-box) 0)
+      expr
+      (let loop ((ls lemmas))
+        (if (null? ls)
+            expr
+            (let* ((lem (car ls))
+                   (lhs (cadr lem))
+                   (rhs (caddr lem))
+                   (raw-lhs (%equiv-lemma-raw-lhs lem))
+                   (guard (%equiv-lemma-guard lem))
+                   (m1 (%equiv-match-pattern lhs expr '()))
+                   (m (if m1
+                          m1
+                          (if raw-lhs (%equiv-match-pattern raw-lhs expr '()) #f))))
+              (if (not m)
+                  (loop (cdr ls))
+                  (let ((cand (%equiv-subst-pattern rhs m)))
+                    (if (or (equal? cand expr) (member cand visited))
+                        (loop (cdr ls))
+                        (let ((ok-g (if (eq? guard #t)
+                                        #t
+                                        (%equiv-guard-satisfied? (%equiv-subst-guard guard m)
+                                                                 active-assumps))))
+                          (if ok-g
+                              (begin
+                                (set-car! step-box (- (car step-box) 1))
+                                cand)
+                              (loop (cdr ls))))))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; Bounded mod 2^64 Linear Polynomial Canonicalization (CWE-400 Guarded)
@@ -407,7 +850,7 @@
                    (build (cdr xs)
                           (%equiv-intern dag (list 'sym-add acc (car xs))))))))))))
 
-(define (%equiv-norm-core-d expr dag lemmas unary-facts fuel-box lemma-depth)
+(define (%equiv-norm-core-ctx expr dag lemmas unary-facts active-assumps fuel-box lemma-depth visited step-box)
   (if (not (%equiv-fuel-tick! fuel-box))
       (list 'sym-budget-exceeded expr)
       (cond
@@ -418,7 +861,10 @@
         (else
          (let* ((op (car expr))
                 (raw-args (cdr expr))
-                (args (map (lambda (a) (%equiv-norm-core-d a dag lemmas unary-facts fuel-box lemma-depth)) raw-args))
+                (args (map (lambda (a)
+                             (%equiv-norm-core-ctx a dag lemmas unary-facts active-assumps
+                                                   fuel-box lemma-depth visited step-box))
+                           raw-args))
                 (reduced
                  (cond
                    ((and (eq? op 'sym-add) (= (length args) 2))
@@ -455,36 +901,42 @@
                         ((equal? a 1) b)
                         ((equal? b 1) a)
                         ((and (integer? a) (pair? b) (eq? (car b) 'sym-mul) (= (length b) 3) (integer? (cadr b)))
-                         (%equiv-norm-core-d (list 'sym-mul (lir-sem-u64 (* a (cadr b))) (caddr b))
-                                             dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-mul (lir-sem-u64 (* a (cadr b))) (caddr b))
+                                               dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((and (pair? a) (eq? (car a) 'sym-mul) (= (length a) 3)
                               (integer? (caddr a)) (integer? b))
-                         (%equiv-norm-core-d (list 'sym-mul (cadr a) (lir-sem-u64 (* (caddr a) b)))
-                                             dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-mul (cadr a) (lir-sem-u64 (* (caddr a) b)))
+                                               dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((and (integer? a) (pair? b) (eq? (car b) 'sym-add) (= (length b) 3)
                               (> (car fuel-box) 4))
-                         (%equiv-norm-core-d (list 'sym-add
-                                                   (list 'sym-mul a (cadr b))
-                                                   (list 'sym-mul a (caddr b)))
-                                             dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-add
+                                                     (list 'sym-mul a (cadr b))
+                                                     (list 'sym-mul a (caddr b)))
+                                               dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((and (integer? b) (pair? a) (eq? (car a) 'sym-add) (= (length a) 3)
                               (> (car fuel-box) 4))
-                         (%equiv-norm-core-d (list 'sym-add
-                                                   (list 'sym-mul b (cadr a))
-                                                   (list 'sym-mul b (caddr a)))
-                                             dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-add
+                                                     (list 'sym-mul b (cadr a))
+                                                     (list 'sym-mul b (caddr a)))
+                                               dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((and (integer? a) (pair? b) (eq? (car b) 'sym-sub) (= (length b) 3)
                               (> (car fuel-box) 4))
-                         (%equiv-norm-core-d (list 'sym-sub
-                                                   (list 'sym-mul a (cadr b))
-                                                   (list 'sym-mul a (caddr b)))
-                                             dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-sub
+                                                     (list 'sym-mul a (cadr b))
+                                                     (list 'sym-mul a (caddr b)))
+                                               dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((and (integer? b) (pair? a) (eq? (car a) 'sym-sub) (= (length a) 3)
                               (> (car fuel-box) 4))
-                         (%equiv-norm-core-d (list 'sym-sub
-                                                   (list 'sym-mul b (cadr a))
-                                                   (list 'sym-mul b (caddr a)))
-                                             dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-sub
+                                                     (list 'sym-mul b (cadr a))
+                                                     (list 'sym-mul b (caddr a)))
+                                               dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((%equiv-expr<? b a) (list 'sym-mul b a))
                         (else (list 'sym-mul a b)))))
 
@@ -492,7 +944,8 @@
                     (let ((a (car args)) (k (cadr args)))
                       (let ((p2 (%equiv-pow2-u64 k)))
                         (if p2
-                            (%equiv-norm-core-d (list 'sym-mul p2 a) dag lemmas unary-facts fuel-box lemma-depth)
+                            (%equiv-norm-core-ctx (list 'sym-mul p2 a) dag lemmas unary-facts active-assumps
+                                                  fuel-box lemma-depth visited step-box)
                             (list 'sym-shl a k)))))
 
                    ((and (eq? op 'sym-uaddo) (= (length args) 2))
@@ -508,13 +961,16 @@
                     (let ((a (car args)) (b (cadr args)) (cin (caddr args)))
                       (cond
                         ((equal? cin 0)
-                         (%equiv-norm-core-d (list 'sym-add a b) dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-add a b) dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((and (integer? a) (integer? b) (integer? cin))
                          (lir-sem-u64 (+ (+ (lir-sem-u64 a) (lir-sem-u64 b)) (lir-sem-u64 cin))))
                         ((equal? a 0)
-                         (%equiv-norm-core-d (list 'sym-add b cin) dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-add b cin) dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((equal? b 0)
-                         (%equiv-norm-core-d (list 'sym-add a cin) dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-add a cin) dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((%equiv-expr<? b a) (list 'sym-carry b a cin))
                         (else (list 'sym-carry a b cin)))))
 
@@ -522,13 +978,16 @@
                     (let ((a (car args)) (b (cadr args)) (cin (caddr args)))
                       (cond
                         ((equal? cin 0)
-                         (%equiv-norm-core-d (list 'sym-uaddo a b) dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-uaddo a b) dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((and (integer? a) (integer? b) (integer? cin))
                          (if (>= (+ (+ (lir-sem-u64 a) (lir-sem-u64 b)) (lir-sem-u64 cin)) *lir-sem-two64*) 1 0))
                         ((equal? a 0)
-                         (%equiv-norm-core-d (list 'sym-uaddo b cin) dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-uaddo b cin) dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((equal? b 0)
-                         (%equiv-norm-core-d (list 'sym-uaddo a cin) dag lemmas unary-facts fuel-box lemma-depth))
+                         (%equiv-norm-core-ctx (list 'sym-uaddo a cin) dag lemmas unary-facts active-assumps
+                                               fuel-box lemma-depth visited step-box))
                         ((%equiv-expr<? b a) (list 'sym-uaddo3 b a cin))
                         (else (list 'sym-uaddo3 a b cin)))))
 
@@ -591,34 +1050,58 @@
                       (if (and (pair? prev-m) (eq? (car prev-m) 'sym-store) (= (length prev-m) 4)
                                (%equiv-mem-non-alias? (caddr prev-m) a2 unary-facts)
                                (%equiv-expr<? a2 (caddr prev-m)))
-                          (%equiv-norm-core-d
+                          (%equiv-norm-core-ctx
                            (list 'sym-store
                                  (list 'sym-store (cadr prev-m) a2 v2)
                                  (caddr prev-m)
                                  (cadddr prev-m))
-                           dag lemmas unary-facts fuel-box lemma-depth)
+                           dag lemmas unary-facts active-assumps
+                           fuel-box lemma-depth visited step-box)
                           (list 'sym-store prev-m a2 v2))))
 
                    (else (cons op args))))
-                (rewritten (if (> lemma-depth 0)
-                               (%equiv-apply-lemmas reduced lemmas)
+                (next-visited (cons reduced visited))
+                (rewritten (if (and (> lemma-depth 0) (> (car step-box) 0) (pair? lemmas))
+                               (%equiv-apply-lemmas reduced lemmas active-assumps next-visited step-box)
                                reduced)))
-           (let ((final (if (or (equal? rewritten reduced) (<= lemma-depth 0))
+           (let ((final (if (or (equal? rewritten reduced)
+                                (<= lemma-depth 0)
+                                (member rewritten next-visited))
                             reduced
-                            (%equiv-norm-core-d rewritten dag lemmas unary-facts fuel-box (- lemma-depth 1)))))
+                            (%equiv-norm-core-ctx rewritten dag lemmas unary-facts active-assumps
+                                                  fuel-box (- lemma-depth 1) next-visited step-box))))
              (%equiv-intern dag final)))))))
+
+(define (%equiv-norm-core-d expr dag lemmas unary-facts fuel-box lemma-depth)
+  (%equiv-norm-core-ctx expr dag lemmas unary-facts
+                        (%equiv-extract-active-assumptions '() unary-facts)
+                        fuel-box lemma-depth '() (cons *proof-equiv-max-lemma-steps* '())))
 
 (define (%equiv-norm-core expr dag lemmas unary-facts fuel-box)
   (%equiv-norm-core-d expr dag lemmas unary-facts fuel-box 8))
 
+(define (equiv-norm-expr-in-dag-with-assumptions expr dag assumptions lemmas unary-facts fuel-box)
+  (let ((all-lemmas (append lemmas (car *proof-rewrite-lemmas*)))
+        (active (if (and (null? assumptions) (null? unary-facts))
+                    '()
+                    (%equiv-extract-active-assumptions assumptions unary-facts))))
+    (%equiv-norm-core-ctx expr dag all-lemmas unary-facts active
+                          fuel-box 8 '() (cons *proof-equiv-max-lemma-steps* '()))))
+
+(define (equiv-norm-expr-with-assumptions expr assumptions lemmas unary-facts fuel-box)
+  (let ((dag (or (car *proof-equiv-active-dag*) (equiv-make-dag)))
+        (all-lemmas (append lemmas (car *proof-rewrite-lemmas*)))
+        (active (if (and (null? assumptions) (null? unary-facts))
+                    '()
+                    (%equiv-extract-active-assumptions assumptions unary-facts))))
+    (%equiv-norm-core-ctx expr dag all-lemmas unary-facts active
+                          fuel-box 8 '() (cons *proof-equiv-max-lemma-steps* '()))))
+
 (define (equiv-norm-expr-in-dag expr dag lemmas unary-facts fuel-box)
-  (let ((all-lemmas (append lemmas (car *proof-rewrite-lemmas*))))
-    (%equiv-norm-core expr dag all-lemmas unary-facts fuel-box)))
+  (equiv-norm-expr-in-dag-with-assumptions expr dag '() lemmas unary-facts fuel-box))
 
 (define (equiv-norm-expr expr lemmas unary-facts fuel-box)
-  (let ((dag (or (car *proof-equiv-active-dag*) (equiv-make-dag)))
-        (all-lemmas (append lemmas (car *proof-rewrite-lemmas*))))
-    (%equiv-norm-core expr dag all-lemmas unary-facts fuel-box)))
+  (equiv-norm-expr-with-assumptions expr '() lemmas unary-facts fuel-box))
 
 ;;; -----------------------------------------------------------------------
 ;;; Assumption-Guided Equality Closure & Phase F3 Implication Solver Hook
@@ -669,7 +1152,7 @@
       (else expr))))
 
 (define (axiom-check-implication assumptions lhs rhs lemmas unary-facts fuel-box)
-  (let* ((norm-fn (lambda (e) (equiv-norm-expr e lemmas unary-facts fuel-box)))
+  (let* ((norm-fn (lambda (e) (equiv-norm-expr-with-assumptions e assumptions lemmas unary-facts fuel-box)))
          (nl (norm-fn lhs))
          (nr (norm-fn rhs)))
     (if (equal? nl nr)

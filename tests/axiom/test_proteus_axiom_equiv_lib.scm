@@ -76,6 +76,28 @@
   (check "make-equiv-certificate produces valid header"
          (and (pair? cert) (eq? (car cert) 'define-equiv-certificate))))
 
+;; Test 6: Guarded rewrite lemma DSL & soundness gate (#1358)
+(axiom-clear-rewrite-lemmas!)
+(let ((ok-lem (axiom-define-rewrite-lemma!
+               '(define-rewrite-lemma lib_mask16
+                  (forall (x) #:when (<u x 65536)
+                    (= (bit-and x 65535) x)))))
+      (bad-lem (axiom-define-rewrite-lemma!
+                '(define-rewrite-lemma lib_bad_xor
+                   (forall (x y) (= (bit-xor x y) (+ x y)))))))
+  (check "guarded rewrite lemma accepted in standalone lib"
+         (and (pair? ok-lem) (eq? (car ok-lem) 'ok)))
+  (check "unsound rewrite lemma rejected with AXIOM-LEMMA-UNSOUND"
+         (and (pair? bad-lem)
+              (eq? (car bad-lem) 'rejected)
+              (eq? (cadr bad-lem) 'AXIOM-LEMMA-UNSOUND)))
+  (check "guarded lemma fires under matching assumption"
+         (equal? '(sym-in %arg0)
+                 (equiv-norm-expr-with-assumptions
+                  '(sym-and (sym-in %arg0) 65535)
+                  '((<u (sym-in %arg0) 65536)) '() '() (cons 256 '())))))
+(axiom-clear-rewrite-lemmas!)
+
 (display "=== Summary: ")
 (display *pass*)
 (display " passed, ")

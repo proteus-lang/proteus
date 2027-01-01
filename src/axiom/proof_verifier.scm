@@ -33,6 +33,7 @@
 (register-sast-rule! 'AXIOM-MEETS-003 "CWE-807" "Forged :meets-verified or :bounds-checked Attribute in Typed LIR" "")
 (register-sast-rule! 'AXIOM-EQUIV-OF-MEETS-FAIL "CWE-345" "Strict equiv_of_meets Composition Failed (Meets or Precondition Implication)" "")
 (register-sast-rule! 'AXIOM-VERIFY-TEXT-FAIL "CWE-345" "ELF .text Machine-Code Verification Failed (Binary Tamper or Divergence)" "")
+(register-sast-rule! 'AXIOM-LEMMA-UNSOUND "CWE-345" "Unsound, Vacuous, Malformed, or Cyclic Rewrite Lemma Rejected" "docs/designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md")
 
 ;;; Note: *proof-seal-cap* ownership lives strictly inside TCB kernel (proteus/axiom/equiv/kernel.scm).
 (define *proof-verify-enabled* (cons #f '()))
@@ -997,6 +998,23 @@
    (list 'inputs cex-model)
    '(patch reject-unsafe-opt)
    2))
+
+(axiom-register-lemma-diag-hook!
+ (lambda (name reason detail)
+   (%equiv-report-structured!
+    'AXIOM-LEMMA-UNSOUND
+    (list 'define-rewrite-lemma name)
+    (string-append "Rewrite lemma '"
+                   (if (symbol? name) (symbol->string name) "unnamed")
+                   "' rejected ("
+                   (if (symbol? reason) (symbol->string reason) "unsound")
+                   ")")
+    "Provide a satisfiable precondition and prove pre => (lhs = rhs) in 64-bit BV+LRAT, or remove the lemma."
+    'axiom-rewrite-lemma
+    (list 'lemma name reason)
+    detail
+    '(patch fix-or-remove-rewrite-lemma)
+    2)))
 
 
 

@@ -153,8 +153,7 @@
             (leaves1 (proof-sym-exec-cfg orig-insts init-st '() unary-facts fuel-box))
             (leaves2 (proof-sym-exec-cfg opt-insts init-st '() unary-facts fuel-box))
             (use-obs-spec? (or (symbol? obs-spec-or-regs)
-                               (axiom-valid-obs-spec? obs-spec-or-regs)))
-            (norm-fn (lambda (e) (equiv-norm-expr e '() unary-facts fuel-box))))
+                               (axiom-valid-obs-spec? obs-spec-or-regs))))
        (cond
          ((<= (car fuel-box) 0)
           (list 'rejected 'budget-exceeded '()))
@@ -172,10 +171,11 @@
                        (pc2 (caar l2)) (st2 (cadar l2)))
                   (if (not (equal? pc1 pc2))
                       (list 'rejected 'path-cond-mismatch (list 'path-cond-mismatch pc1 pc2))
-                      (let ((eqr (if use-obs-spec?
-                                     (obs-spec-check-states obs-spec-or-regs st1 st2 frame-bytes norm-fn
-                                                            %sym-reg-ref %sym-state-mem %sym-state-trace)
-                                     (%axiom-legacy-states-obseq? st1 st2 obs-spec-or-regs norm-fn))))
+                      (let* ((norm-fn (lambda (e) (equiv-norm-expr-with-assumptions e pc1 '() unary-facts fuel-box)))
+                             (eqr (if use-obs-spec?
+                                      (obs-spec-check-states obs-spec-or-regs st1 st2 frame-bytes norm-fn
+                                                             %sym-reg-ref %sym-state-mem %sym-state-trace)
+                                      (%axiom-legacy-states-obseq? st1 st2 obs-spec-or-regs norm-fn))))
                         (if (car eqr)
                             (ploop (cdr l1) (cdr l2))
                             (let* ((detail (cadr eqr))
