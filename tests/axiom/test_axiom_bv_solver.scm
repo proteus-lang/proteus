@@ -246,4 +246,133 @@
                               (sym-shl (sym-and (sym-in %rdi) (sym-in %rsi)) 1))))))
     (assert-equal "5.3d restored LRAT-verified solver proves 64-bit theorem as valid" 'valid (car res-ok))))
 
+;; -----------------------------------------------------------------------
+;; Group 6: Issue #1343 — trunc/sext/zext, div/rem, SIMD v128, FP bits & LRAT Cache
+;; -----------------------------------------------------------------------
+
+;; 6.1 Multi-width trunc / zext / sext
+(axiom-lrat-cache-reset!)
+(let ((r-trunc (axiom-bv-check-formula
+                '()
+                '(= (trunc (sym-in %rdi) 8)
+                    (sym-and (sym-in %rdi) 255))))
+      (r-zext (axiom-bv-check-formula
+               '()
+               '(= (zext (trunc (sym-in %rdi) 16) 16)
+                   (sym-and (sym-in %rdi) 65535))))
+      (r-sext-bad (axiom-bv-check-formula
+                   '()
+                   '(= (sext (sym-in %rdi) 8)
+                       (zext (sym-in %rdi) 8)))))
+  (assert-equal "6.1a (trunc x 8) == (and x 255) proved valid" 'valid (car r-trunc))
+  (assert-equal "6.1b (zext (trunc x 16) 16) == (and x 65535) proved valid" 'valid (car r-zext))
+  (assert-equal "6.1c (sext x 8) == (zext x 8) refuted with counterexample" 'invalid (car r-sext-bad)))
+
+;; 6.2 Unsigned/Signed div & rem (strength reduction, b==0, INT64_MIN/-1, counterexample)
+(let ((r-udiv-p2 (axiom-bv-check-formula
+                  '()
+                  '(= (udiv (sym-in %rdi) 8)
+                      (shr (sym-in %rdi) 3))))
+      (r-urem-p2 (axiom-bv-check-formula
+                  '()
+                  '(= (urem (sym-in %rdi) 8)
+                      (bit-and (sym-in %rdi) 7))))
+      (r-udiv-0 (axiom-bv-check-formula
+                 '()
+                 '(= (udiv (sym-in %rdi) 0) 18446744073709551615)))
+      (r-urem-0 (axiom-bv-check-formula
+                 '()
+                 '(= (urem (sym-in %rdi) 0) (sym-in %rdi))))
+      (r-sdiv-min (axiom-bv-check-formula
+                   '()
+                   '(= (sdiv 9223372036854775808 18446744073709551615)
+                       9223372036854775808)))
+      (r-srem-min (axiom-bv-check-formula
+                   '()
+                   '(= (srem 9223372036854775808 18446744073709551615) 0)))
+      (r-sdiv-bad (axiom-bv-check-formula
+                   '()
+                   '(= (sdiv (sym-in %rdi) 2)
+                       (sar (sym-in %rdi) 1)))))
+  (assert-equal "6.2a (udiv x 8) == (shr x 3) proved valid" 'valid (car r-udiv-p2))
+  (assert-equal "6.2b (urem x 8) == (and x 7) proved valid" 'valid (car r-urem-p2))
+  (assert-equal "6.2c (udiv x 0) == UINT64_MAX proved valid" 'valid (car r-udiv-0))
+  (assert-equal "6.2d (urem x 0) == x proved valid" 'valid (car r-urem-0))
+  (assert-equal "6.2e (sdiv INT64_MIN -1) == INT64_MIN proved valid" 'valid (car r-sdiv-min))
+  (assert-equal "6.2f (srem INT64_MIN -1) == 0 proved valid" 'valid (car r-srem-min))
+  (assert-equal "6.2g (sdiv x 2) == (sar x 1) refuted on odd negative" 'invalid (car r-sdiv-bad)))
+
+;; 6.3 128-bit SIMD lane-decomposed equivalence
+(let ((r-v128-ok (axiom-bv-check-v128-equiv
+                  '()
+                  '(v64-add-i32x2 (sym-in %a_lo) (sym-in %b_lo))
+                  '(v64-add-i32x2 (sym-in %a_hi) (sym-in %b_hi))
+                  '(v64-add-i32x2 (sym-in %b_lo) (sym-in %a_lo))
+                  '(v64-add-i32x2 (sym-in %b_hi) (sym-in %a_hi))))
+      (r-v128-sub (axiom-bv-check-formula
+                   '()
+                   '(= (v64-sub-i32x2 (sym-in %a) (sym-in %a)) 0)))
+      (r-v128-splat (axiom-bv-check-formula
+                     '()
+                     '(= (trunc (v64-splat-i32 (sym-in %a)) 32)
+                         (shr (v64-splat-i32 (sym-in %a)) 32))))
+      (r-v128-bad (axiom-bv-check-formula
+                   '()
+                   '(= (v64-add-i32x2 (sym-in %a) (sym-in %b))
+                       (+ (sym-in %a) (sym-in %b))))))
+  (assert-equal "6.3a 128-bit i32x4 lane addition commutativity proved valid" 'valid (car r-v128-ok))
+  (assert-equal "6.3b (v64-sub-i32x2 a a) == 0 proved valid" 'valid (car r-v128-sub))
+  (assert-equal "6.3c (v64-splat-i32 a) lo == hi proved valid" 'valid (car r-v128-splat))
+  (assert-equal "6.3d v64-add-i32x2 != 64-bit add refuted (bit-31 carry)" 'invalid (car r-v128-bad)))
+
+;; 6.4 IEEE-754 64-bit bit-level ops (sign bit & NaN payload preservation)
+(let ((r-fneg (axiom-bv-check-formula
+               '()
+               '(= (f64-neg (f64-neg (sym-in %x))) (sym-in %x))))
+      (r-fabs (axiom-bv-check-formula
+               '()
+               '(= (f64-abs (f64-neg (sym-in %x))) (f64-abs (sym-in %x)))))
+      (r-fcs (axiom-bv-check-formula
+              '()
+              '(= (f64-copysign (f64-abs (sym-in %x)) (sym-in %x)) (sym-in %x))))
+      (r-fabs-bad (axiom-bv-check-formula
+                   '()
+                   '(= (f64-abs (sym-in %x)) (sym-in %x)))))
+  (assert-equal "6.4a (f64-neg (f64-neg x)) == x proved valid" 'valid (car r-fneg))
+  (assert-equal "6.4b (f64-abs (f64-neg x)) == (f64-abs x) proved valid" 'valid (car r-fabs))
+  (assert-equal "6.4c (f64-copysign (f64-abs x) x) == x proved valid" 'valid (car r-fcs))
+  (assert-equal "6.4d (f64-abs x) == x refuted on negative/NaN sign bit" 'invalid (car r-fabs-bad)))
+
+;; 6.5 Incremental LRAT Proof Cache (hit skips search + 1-bit tamper Fail-Closed)
+(axiom-lrat-cache-reset!)
+(let* ((thm '(= (sym-add (sym-in %rdi) (sym-in %rsi))
+                (sym-add (sym-xor (sym-in %rdi) (sym-in %rsi))
+                         (sym-shl (sym-and (sym-in %rdi) (sym-in %rsi)) 1))))
+       (r1 (axiom-bv-check-formula '() thm))
+       (st1 (axiom-lrat-cache-stats))
+       (search-called? (cons #f '())))
+  (assert-equal "6.5a first run proves theorem valid and populates cache" 'valid (car r1))
+  (assert-true "6.5b cache recorded at least 1 miss" (> (cdr (assq 'misses st1)) 0))
+  (assert-true "6.5c cache stores verified LRAT proof entry" (> (cdr (assq 'entries st1)) 0))
+  ;; Install trap search proc: second run MUST hit LRAT cache and skip search!
+  (axiom-bv-set-search-proc!
+   (lambda (nv cls max-c)
+     (set-car! search-called? #t)
+     (list 'unknown 'search-should-be-skipped)))
+  (let* ((r2 (axiom-bv-check-formula '() thm))
+         (st2 (axiom-lrat-cache-stats)))
+    (assert-equal "6.5d second run proves theorem valid from LRAT cache" 'valid (car r2))
+    (assert-false "6.5e cached re-verification skipped untrusted search" (car search-called?))
+    (assert-true "6.5f cache hit counter incremented" (> (cdr (assq 'hits st2)) 0)))
+  ;; Tamper cached LRAT proof: MUST fail closed (CWE-345)!
+  (assert-true "6.5g corrupted cached LRAT proof" (axiom-lrat-cache-corrupt-for-test!))
+  (let* ((r3 (axiom-bv-check-formula '() thm))
+         (st3 (axiom-lrat-cache-stats)))
+    (assert-equal "6.5h tampered LRAT cache entry rejected Fail-Closed" 'unknown (car r3))
+    (assert-equal "6.5i failure reason is lrat-verification-failed"
+                  'lrat-verification-failed (car (cadr r3)))
+    (assert-true "6.5j tamper-rejected counter incremented" (> (cdr (assq 'tamper-rejected st3)) 0)))
+  (axiom-bv-reset-search-proc!)
+  (axiom-lrat-cache-reset!))
+
 (test-end)

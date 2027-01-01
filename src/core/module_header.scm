@@ -1604,6 +1604,10 @@
   axiom-bv-set-search-proc!
   axiom-bv-reset-search-proc!
   axiom-bv-check-formula
+  axiom-bv-check-v128-equiv
+  axiom-lrat-cache-reset!
+  axiom-lrat-cache-stats
+  axiom-lrat-cache-corrupt-for-test!
   axiom-bv-prove-implication
   axiom-audit-dependencies
   axiom-audit-passed?
