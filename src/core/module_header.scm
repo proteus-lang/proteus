@@ -558,6 +558,11 @@
   emit-rust-lib-crate-files
   go-lib-validate-specs!
   emit-go-lib-package-files
+  extract-gpu-kernel-forms
+  verify-gpu-kernel-ir
+  gpu-kernel-simulate
+  emit-gpu-ptx-module
+  emit-gpu-wgsl-module
   emit-mode2-export-header-string
   native-obj-filter-elf-visibility
   native-obj-emit-x86-64-mode2-runtime!

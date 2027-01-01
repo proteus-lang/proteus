@@ -320,6 +320,12 @@ BACKEND_RUST_PASSES = src/backends/rust/190_backend_rust.scm
 # Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
 BACKEND_GO_PASSES = src/backends/go/191_backend_go.scm
 
+# Data-parallel GPU kernel dialect & PTX/WGSL emitters (Issue #1335).
+# Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
+BACKEND_GPU_PASSES = src/lir/gpu_kernel_ir.scm \
+                     src/backends/gpu/195_backend_ptx.scm \
+                     src/backends/gpu/196_backend_wgsl.scm
+
 BACKEND_AARCH64_C_PASSES = $(BACKEND_AARCH64_PASSES) \
                            src/backends/aarch64/154a_aarch64_assembler.scm \
                            src/backends/aarch64/154_backend_aarch64_elf.scm \
@@ -329,6 +335,7 @@ BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_SCHEME_PASSES) \
                              $(BACKEND_SCHEME_LIB_PASSES) \
                              $(BACKEND_RUST_PASSES) \
                              $(BACKEND_GO_PASSES) \
+                             $(BACKEND_GPU_PASSES) \
                              src/backends/common/export_bindings.scm \
                              src/backends/common/export_attestation.scm \
                              src/backends/common/macho64_dylib_builder.scm \

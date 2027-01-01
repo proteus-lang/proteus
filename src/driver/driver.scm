@@ -725,7 +725,7 @@
   (display "  --ld                  Static linker: link multiple ELF64 objects (.o) into executable\n")
   (display "  --target-elf          Emit standalone ELF64 static executable directly\n")
   (display "  -g                    Generate minimal DWARF debug information for GDB / perf\n")
-  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, rust-lib, go-lib, wasm, wasm-js, wasm-via-c, wasm-js-via-c, wat, aarch64, aarch64-elf, aarch64-obj, lir, sbi)\n")
+  (display "  -b, --target <tgt>    Specify compilation target (x86_64, obj, elf, c, c-lib, shared, rust-lib, go-lib, ptx, wgsl, wasm, wasm-js, wasm-via-c, wasm-js-via-c, wat, aarch64, aarch64-elf, aarch64-obj, lir, sbi)\n")
   (display "  --target-os=<os>      Target OS for --target=shared (linux, macos, windows)\n")
   (display "  --emit-build-files=<list>\n")
   (display "                        Emit build definitions for --target=shared (cmake,pkgconfig)\n")
@@ -3594,9 +3594,32 @@
          (c-lib-target? (or wasm-via-c? (eq? target 'c-lib) (eq? target 'shared)))
          (rust-lib-target? (eq? target 'rust-lib))
          (go-lib-target? (eq? target 'go-lib))
+         (gpu-target? (or (eq? target 'ptx) (eq? target 'wgsl)))
          (native-obj-target? (or (eq? target 'obj) (eq? target 'elf-obj) (eq? target 'aarch64-obj)))
          (scheme-target? (or (eq? target 'scheme) (eq? target 'scheme-high) (eq? target 'scheme-lib)))
          (rust-extracted-box (cons '() '()))
+         (_gpu-dispatch
+          (if gpu-target?
+              (begin
+                (if (and cli-out-file (not (string=? cli-out-file "-"))
+                         (not (%driver-safe-export-path? cli-out-file)))
+                    (begin
+                      (display-stderr (string-append "proteus: error: unsafe output path (CWE-22/CWE-78): " cli-out-file "\n"))
+                      (compiler-abort-and-cleanup! 1)))
+                (let* ((kernels (extract-gpu-kernel-forms raw-forms))
+                       (res (if (eq? target 'ptx)
+                                (emit-gpu-ptx-module kernels '())
+                                (emit-gpu-wgsl-module kernels '()))))
+                  (if (eq? (car res) 'err)
+                      (begin
+                        (display-stderr (string-append (cadr res) "\n"))
+                        (compiler-abort-and-cleanup! 1)))
+                  (if (and cli-out-file (not (string=? cli-out-file "-")))
+                      (%driver-write-text-file cli-out-file (cadr res))
+                      (display (cadr res)))
+                  (finalize-diagnostics!)
+                  (exit 0)))
+              #f))
          (forms-pre (cond
                       ((or rust-lib-target? go-lib-target?)
                        (begin

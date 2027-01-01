@@ -8,7 +8,7 @@ ID: 1367
 # [FEAT/ENH] Direct Cogen 異種混合（CPU ホスト＋GPU デバイス）同時特化フロントエンド（L_gpu_kernel / PTX / CUDA C 向け構造体レイアウト SSOT 連携） (ID: 1367)
 
 ## 1. 概要 / Summary
-GPU バックエンド本体（`L_gpu_kernel` 方言 → PTX / WGSL 出力）は [Issue #1335](./1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md) で構築する一方、数値計算・配列処理・テンソル演算向けの独自 DSL を書くユーザーにとっては「ホスト側（CPU / Synapse バッファ管理・カーネル起動引数）とデバイス側（GPU カーネル）の双方を別々に書くと構造体レイアウトや型・次元がズレる」ことが最大の実務課題となる。
+GPU バックエンド本体（`L_gpu_kernel` 方言 → PTX / WGSL 出力）は [Issue #1335](./closed/1000-1499/1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md) で構築する一方、数値計算・配列処理・テンソル演算向けの独自 DSL を書くユーザーにとっては「ホスト側（CPU / Synapse バッファ管理・カーネル起動引数）とデバイス側（GPU カーネル）の双方を別々に書くと構造体レイアウトや型・次元がズレる」ことが最大の実務課題となる。
 
 本 Issue では、Direct Cogen（[cogen.scm](../../src/workbench/cogen.scm) / `(proteus workbench stage)`）を異種混合（CPU＋GPU）同時特化フロントエンドへ拡張し、単一の S 式 DSL 評価器から **`Now` ステージでループ境界・形状・型タグ・静的パラメータを完全に蒸発させたうえで、ホスト起動コード（CPU / Synapse）とデバイスカーネル（`L_gpu_kernel` → PTX / CUDA C / WGSL）を同一のメモリレイアウト SSOT から同時生成**できるようにする。
 
@@ -20,7 +20,7 @@ GPU バックエンド本体（`L_gpu_kernel` 方言 → PTX / WGSL 出力）は
   - [DSN-37 Synapse Dual-Plane 並行ランタイムアーキテクチャ](../designs/DSN-37-synapse_dual_plane_concurrent_runtime_architecture.md)
   - [cogen.scm](../../src/workbench/cogen.scm)
 - 前提・連携 Issue:
-  - [Issue #1335 (データ並列 GPU カーネル方言 L_gpu_kernel と PTX / WGSL バックエンド)](./1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md)
+  - [Issue #1335 (データ並列 GPU カーネル方言 L_gpu_kernel と PTX / WGSL バックエンド)](./closed/1000-1499/1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md)
   - [Issue #1363 (Direct Cogen PSDS フィールド粒度 BTA)](./1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
 
 ---
