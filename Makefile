@@ -145,7 +145,52 @@ else
     RUN_PROTEUS_SCRIPT_DEP =
 endif
 
-ifeq ($(USE_NATIVE_BOOT),1)
+PROTEUS_TOOLS_MODE ?= auto
+UCNG_TOOLS_CACHE ?= build/ucng_cache
+RUN_CNG_TOOL = ./bin/proteus --mode=cng --cng-whole-module --ucng-cache $(UCNG_TOOLS_CACHE)
+USE_CNG_TOOLS := 0
+ifeq ($(HOST_NATIVE_X86_64),1)
+ifneq ($(FULL_BOOTSTRAP),1)
+ifeq ($(PROTEUS_TOOLS_MODE),cng)
+    USE_CNG_TOOLS := 1
+else ifeq ($(PROTEUS_TOOLS_MODE),auto)
+ifneq ($(wildcard bin/proteus),)
+    USE_CNG_TOOLS := 1
+endif
+endif
+endif
+endif
+
+ifeq ($(USE_CNG_TOOLS),1)
+    LINT_SEXPR_DEP = scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
+    LINT_SEXPR_CMD = $(RUN_CNG_TOOL) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm
+    VERIFY_MODULE_HEADERS_DEP = scripts/verify_module_headers_core.scm scripts/verify_module_headers.scm
+    VERIFY_MODULE_HEADERS_CMD = $(RUN_CNG_TOOL) -l scripts/verify_module_headers_core.scm scripts/verify_module_headers.scm
+    VERIFY_R7RS_TRACEABILITY_DEP = scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
+    VERIFY_R7RS_TRACEABILITY_CMD = $(RUN_CNG_TOOL) -l scripts/verify_r7rs_traceability_core.scm scripts/verify_r7rs_traceability.scm
+    GEN_LIB_REGISTRY_DEP = scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+    GEN_LIB_REGISTRY_CMD = $(RUN_CNG_TOOL) -l scripts/gen_lib_registry_core.scm scripts/gen_lib_registry.scm
+    GEN_STDLIB_BUNDLE_DEP = scripts/gen_stdlib_bundle_core.scm scripts/gen_stdlib_bundle.scm
+    GEN_STDLIB_BUNDLE_CMD = $(RUN_CNG_TOOL) -l scripts/gen_stdlib_bundle_core.scm scripts/gen_stdlib_bundle.scm
+    VERIFY_MD_LINKS_DEP = scripts/verify_markdown_links_core.scm scripts/verify_markdown_links.scm
+    VERIFY_MD_LINKS_CMD = $(RUN_CNG_TOOL) -l scripts/verify_markdown_links_core.scm scripts/verify_markdown_links.scm
+    VERIFY_PUBLIC_CLAIMS_DEP = lib/core/json.scm scripts/verify_sha256_core.scm scripts/verify_public_claims_core.scm scripts/verify_public_claims.scm
+    VERIFY_PUBLIC_CLAIMS_CMD = $(RUN_CNG_TOOL) -l lib/core/json.scm -l scripts/verify_sha256_core.scm -l scripts/verify_public_claims_core.scm scripts/verify_public_claims.scm
+    VERIFY_PAGES_SITE_DEP = lib/core/json.scm scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/verify_pages_site_core.scm scripts/verify_pages_site.scm
+    VERIFY_PAGES_SITE_CMD = $(RUN_CNG_TOOL) -l lib/core/json.scm -l scripts/verify_sha256_core.scm -l scripts/gen_playground_r7rs_samples_core.scm -l scripts/verify_pages_site_core.scm scripts/verify_pages_site.scm
+    GEN_PLAYGROUND_R7RS_SAMPLES_DEP = scripts/verify_sha256_core.scm scripts/gen_playground_r7rs_samples_core.scm scripts/gen_playground_r7rs_samples.scm
+    GEN_PLAYGROUND_R7RS_SAMPLES_CMD = $(RUN_CNG_TOOL) -l scripts/verify_sha256_core.scm -l scripts/gen_playground_r7rs_samples_core.scm scripts/gen_playground_r7rs_samples.scm
+    VERIFY_WASM_STUBS_PARITY_DEP = scripts/verify_wasm_stubs_parity_core.scm scripts/verify_wasm_stubs_parity.scm
+    VERIFY_WASM_STUBS_PARITY_CMD = $(RUN_CNG_TOOL) -l scripts/verify_wasm_stubs_parity_core.scm scripts/verify_wasm_stubs_parity.scm
+    VERIFY_BACKEND_OPCODE_CONFORMANCE_DEP = scripts/verify_backend_opcode_conformance_core.scm scripts/verify_backend_opcode_conformance.scm
+    VERIFY_BACKEND_OPCODE_CONFORMANCE_CMD = $(RUN_CNG_TOOL) -l scripts/verify_backend_opcode_conformance_core.scm scripts/verify_backend_opcode_conformance.scm
+    VERIFY_SYMTAB_COLLISIONS_DEP = scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
+    VERIFY_SYMTAB_COLLISIONS_CMD = $(RUN_CNG_TOOL) -l scripts/verify_symtab_collisions_core.scm scripts/verify_symtab_collisions.scm
+    GEN_INTERP_SBI_DEP = scripts/gen_interp_sbi.scm
+    GEN_INTERP_SBI_CMD = $(RUN_CNG_TOOL) scripts/gen_interp_sbi.scm
+    EMBED_C99_GRAMMAR_DEP = scripts/embed_c99_grammar.scm
+    EMBED_C99_GRAMMAR_CMD = $(RUN_CNG_TOOL) scripts/embed_c99_grammar.scm
+else ifeq ($(USE_NATIVE_BOOT),1)
 ifneq ($(FULL_BOOTSTRAP),1)
     LINT_SEXPR_DEP = build/lint_sexpr
     LINT_SEXPR_CMD = ./build/lint_sexpr
@@ -241,7 +286,9 @@ all: test
 SKIP_PER_TEST_LINT ?= 0
 define LINT_SEXPR_CHECK
 	@if [ "$(SKIP_PER_TEST_LINT)" != "1" ]; then \
-		if [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x build/lint_sexpr ]; then \
+		if [ "$(USE_CNG_TOOLS)" = "1" ]; then \
+			$(LINT_SEXPR_CMD) $(1); \
+		elif [ "$(HOST_NATIVE_X86_64)" = "1" ] && [ -x build/lint_sexpr ]; then \
 			./build/lint_sexpr $(1); \
 		else \
 			$(RUN_PROTEUS_SCRIPT) -l scripts/lint_sexpr_core.scm scripts/lint_sexpr.scm $(1); \

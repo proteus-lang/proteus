@@ -68,7 +68,22 @@ echo "=== [Pre-Commit Gate] 2/3: public claims, markdown links & pages verificat
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/proteus_precommit.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
-if [ -x ./bin/proteus-boot ] && [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ]; then
+if [ -x ./bin/proteus ] && [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ] && [ "${PROTEUS_TOOLS_MODE:-auto}" != "aot" ]; then
+  UCNG_TOOLS_CACHE="${UCNG_TOOLS_CACHE:-build/ucng_cache}"
+  mkdir -p "$UCNG_TOOLS_CACHE"
+  ./bin/proteus --mode=cng --cng-whole-module --ucng-cache "$UCNG_TOOLS_CACHE" \
+    -l lib/core/json.scm -l scripts/verify_sha256_core.scm -l scripts/verify_public_claims_core.scm \
+    scripts/verify_public_claims.scm --check >"$TMP_DIR/1_claims.log" 2>&1 &
+  pid_claims=$!
+  ./bin/proteus --mode=cng --cng-whole-module --ucng-cache "$UCNG_TOOLS_CACHE" \
+    -l scripts/verify_markdown_links_core.scm \
+    scripts/verify_markdown_links.scm --check --staged-closed --require-tracked >"$TMP_DIR/2_links.log" 2>&1 &
+  pid_links=$!
+  ./bin/proteus --mode=cng --cng-whole-module --ucng-cache "$UCNG_TOOLS_CACHE" \
+    -l lib/core/json.scm -l scripts/verify_sha256_core.scm -l scripts/gen_playground_r7rs_samples_core.scm -l scripts/verify_pages_site_core.scm \
+    scripts/verify_pages_site.scm >"$TMP_DIR/3_pages.log" 2>&1 &
+  pid_pages=$!
+elif [ -x ./bin/proteus-boot ] && [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ]; then
   make --no-print-directory USE_GOSH=0 -j"$PRECOMMIT_JOBS" \
     build/verify_public_claims build/verify_markdown_links build/verify_pages_site
   ./build/verify_public_claims --check >"$TMP_DIR/1_claims.log" 2>&1 &

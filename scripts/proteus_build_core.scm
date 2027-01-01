@@ -1815,6 +1815,23 @@
             #f)
           #t))))
 
+(define (%pb-cng-tools-enabled?)
+  (and (file-regular? "bin/proteus")
+       (not (equal? (get-environment-variable "PROTEUS_TOOLS_MODE") "aot"))))
+
+(define (%pb-tool-cmd aot-bin preloads entry args)
+  (if (%pb-cng-tools-enabled?)
+      (let ((preload-args (let loop ((ps preloads) (acc '()))
+                            (if (null? ps)
+                                (reverse acc)
+                                (loop (cdr ps) (cons (car ps) (cons "-l" acc)))))))
+        (append (list "./bin/proteus" "--mode=cng" "--cng-whole-module"
+                      "--ucng-cache" "build/ucng_cache")
+                preload-args
+                (list entry)
+                args))
+      (cons aot-bin args)))
+
 (define (%pb-check-proc-ok label res)
   (let ((out (process-result-stdout res))
         (err (process-result-stderr res))
@@ -1854,11 +1871,25 @@
                                                     (string-append (number->string jobs) ") ===")))
                       (if (not (%pb-run-zero-gauche-check)) (mark-fail!))
                       (if (not (%pb-run-lint-dockerfile)) (mark-fail!))
+                      (if (%pb-cng-tools-enabled?)
+                          (create-directory-parents "build/ucng_cache"))
                       (let* ((lint-files (%pb-collect-lint-files manifest))
-                             (s1-specs (list (list (cons "./build/lint_sexpr" lint-files) '())
-                                             (list (list "./build/verify_module_headers" *pb-module-manifest-scm*) '())
-                                             (list (list "./build/verify_r7rs_traceability") '())
-                                             (list (list "./build/verify_wasm_stubs_parity") '())))
+                             (s1-specs (list (list (%pb-tool-cmd "./build/lint_sexpr"
+                                                                 '("scripts/lint_sexpr_core.scm")
+                                                                 "scripts/lint_sexpr.scm"
+                                                                 lint-files) '())
+                                             (list (%pb-tool-cmd "./build/verify_module_headers"
+                                                                 '("scripts/verify_module_headers_core.scm")
+                                                                 "scripts/verify_module_headers.scm"
+                                                                 (list *pb-module-manifest-scm*)) '())
+                                             (list (%pb-tool-cmd "./build/verify_r7rs_traceability"
+                                                                 '("scripts/verify_r7rs_traceability_core.scm")
+                                                                 "scripts/verify_r7rs_traceability.scm"
+                                                                 '()) '())
+                                             (list (%pb-tool-cmd "./build/verify_wasm_stubs_parity"
+                                                                 '("scripts/verify_wasm_stubs_parity_core.scm")
+                                                                 "scripts/verify_wasm_stubs_parity.scm"
+                                                                 '()) '())))
                              (s1-labels (list "lint_sexpr" "verify_module_headers"
                                               "test_r7rs_traceability" "verify_wasm_stubs_parity"))
                              (s1-res (pb-run-parallel s1-specs jobs)))
@@ -1878,17 +1909,29 @@
                                 (mark-fail!))
                             (guard (ex (else #f)) (delete-directory-recursive "build/tmp_vmh_test_1310"))))
                       ;; Negative CWE-22 check on verify_module_headers
-                      (let ((neg-vmh (pb-run-cmd (list "./build/verify_module_headers" "../outside.scm") '())))
+                      (let ((neg-vmh (pb-run-cmd (%pb-tool-cmd "./build/verify_module_headers"
+                                                               '("scripts/verify_module_headers_core.scm")
+                                                               "scripts/verify_module_headers.scm"
+                                                               (list "../outside.scm")) '())))
                         (if (= (process-result-exit-code neg-vmh) 0)
                             (begin (%pb-print-err "[FAIL] verify_module_headers accepted ../outside.scm") (mark-fail!))))
                       (if (not (car ok-box))
                           1
                           (begin
-                            ;; Section 2: Parallel AOT Verifiers
+                            ;; Section 2: Parallel AOT/CNG Verifiers
                             (%pb-print-out "=== [Pre-Commit Gate] 2/3: public claims, markdown links & pages verification (parallel) ===")
-                            (let* ((s2-specs (list (list (list "./build/verify_public_claims" "--check") '())
-                                                   (list (list "./build/verify_markdown_links" "--check" "--staged-closed" "--require-tracked") '())
-                                                   (list (list "./build/verify_pages_site") '())))
+                            (let* ((s2-specs (list (list (%pb-tool-cmd "./build/verify_public_claims"
+                                                                       '("lib/core/json.scm" "scripts/verify_sha256_core.scm" "scripts/verify_public_claims_core.scm")
+                                                                       "scripts/verify_public_claims.scm"
+                                                                       '("--check")) '())
+                                                   (list (%pb-tool-cmd "./build/verify_markdown_links"
+                                                                       '("scripts/verify_markdown_links_core.scm")
+                                                                       "scripts/verify_markdown_links.scm"
+                                                                       '("--check" "--staged-closed" "--require-tracked")) '())
+                                                   (list (%pb-tool-cmd "./build/verify_pages_site"
+                                                                       '("lib/core/json.scm" "scripts/verify_sha256_core.scm" "scripts/gen_playground_r7rs_samples_core.scm" "scripts/verify_pages_site_core.scm")
+                                                                       "scripts/verify_pages_site.scm"
+                                                                       '()) '())))
                                    (s2-labels (list "verify_public_claims" "verify_markdown_links" "verify_pages_site"))
                                    (s2-res (pb-run-parallel s2-specs jobs)))
                               (for-each (lambda (lbl r) (if (not (%pb-check-proc-ok lbl r)) (mark-fail!)))

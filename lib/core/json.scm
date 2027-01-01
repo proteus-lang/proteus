@@ -33,6 +33,14 @@
 (define json-nesting-depth-limit (make-parameter 1000))
 (define json-number-of-character-limit (make-parameter #f))
 
+(define (%json-nesting-depth-limit)
+  (let ((p json-nesting-depth-limit))
+    (p)))
+
+(define (%json-number-of-character-limit)
+  (let ((p json-number-of-character-limit))
+    (p)))
+
 ;; ---------------------------------------------------------------------
 ;; §3. Character Source Abstraction & Limits Enforcement
 ;; ---------------------------------------------------------------------
@@ -44,7 +52,7 @@
          (is-port (input-port? actual-src))
          (peeked-cell (cons '() #f))
          (count-cell (cons 0 '()))
-         (char-limit (json-number-of-character-limit)))
+         (char-limit (%json-number-of-character-limit)))
     (define (read-raw)
       (if (cdr peeked-cell)
           (let ((ch (car peeked-cell)))
@@ -268,7 +276,7 @@
 ;; ---------------------------------------------------------------------
 
 (define (%json-parse-value src depth)
-  (let ((limit (json-nesting-depth-limit)))
+  (let ((limit (%json-nesting-depth-limit)))
     (if (and limit (> depth limit))
         (raise (json-error "json-read: nesting depth limit exceeded" depth))
         (begin
@@ -372,7 +380,7 @@
     ((port-or-gen)
      (let* ((src (%make-char-source port-or-gen))
             (stack-cell (cons (list 'top) '()))
-            (depth-limit (json-nesting-depth-limit)))
+            (depth-limit (%json-nesting-depth-limit)))
        (lambda ()
          (if (null? (car stack-cell))
              (eof-object)
@@ -665,7 +673,7 @@
             (write-str (if is-port
                            (lambda (s) (display s port-or-acc))
                            port-or-acc))
-            (depth-limit (json-nesting-depth-limit)))
+            (depth-limit (%json-nesting-depth-limit)))
        (define (recur datum depth)
          (if (and depth-limit (> depth depth-limit))
              (raise (json-error "json-write: nesting depth limit exceeded" depth))
@@ -723,7 +731,7 @@
                        (lambda (s) (display s port-or-acc))
                        port-or-acc))
          (stack-cell (cons (list (cons 'top #f)) '()))
-         (depth-limit (json-nesting-depth-limit)))
+         (depth-limit (%json-nesting-depth-limit)))
     (lambda (obj)
       (if (eof-object? obj)
           (if (not (null? (car stack-cell)))
