@@ -20,7 +20,7 @@
              (let ((span (ast-source-span f))
                    (inner (ast-strip-span f)))
                (cond
-                 ((and (pair? inner) (memq (car inner) '(define-language define-pass trace-define-pass define-parser define-unparser define-picopass define-femtopass define-attopass define-attopass-suite define-pipeline define-value-repr define-mem-check define/total define-theorem)))
+                 ((and (pair? inner) (memq (car inner) '(define-language define-pass trace-define-pass define-parser define-unparser define-picopass define-femtopass define-attopass define-attopass-suite define-pipeline define-value-repr define-mem-check define/total define/verified define-theorem)))
                   (let ((exp-inner (expand-dsl-forms (list inner))))
                     (loop (append (map (lambda (x) (ast-with-span x span)) exp-inner)
                                   (cdr fs))
@@ -36,7 +36,7 @@
                    (col (cadddr f))
                    (inner (car (cddddr f))))
                (cond
-                 ((and (pair? inner) (memq (car inner) '(define-language define-pass trace-define-pass define-parser define-unparser define-picopass define-femtopass define-attopass define-attopass-suite define-pipeline define-value-repr define-mem-check define/total define-theorem)))
+                 ((and (pair? inner) (memq (car inner) '(define-language define-pass trace-define-pass define-parser define-unparser define-picopass define-femtopass define-attopass define-attopass-suite define-pipeline define-value-repr define-mem-check define/total define/verified define-theorem)))
                   (let ((exp-inner (expand-dsl-forms (list inner))))
                     (loop (append (map (lambda (x) (list '%source-loc file line col x)) exp-inner)
                                   (cdr fs))
@@ -53,6 +53,9 @@
              (loop (cdr fs) res))
             ((and (pair? f) (eq? (car f) 'define/total))
              (let ((expanded (proof-expand-define-total f)))
+               (loop (cons expanded (cdr fs)) res)))
+            ((and (pair? f) (eq? (car f) 'define/verified))
+             (let ((expanded (proof-expand-define-verified f)))
                (loop (cons expanded (cdr fs)) res)))
             ((and (pair? f) (eq? (car f) 'define-theorem))
              ;; Verified theorems vanish completely to 0 runtime bytes

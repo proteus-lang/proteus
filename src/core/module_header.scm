@@ -1337,6 +1337,8 @@
   proof-verify-call-measure
   proof-verify-and-seal-expr
   proof-expand-define-total
+  proof-parse-define-verified
+  proof-expand-define-verified
   proof-parse-forall-preds
   proof-parse-define-theorem
   proof-expand-define-theorem
