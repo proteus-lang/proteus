@@ -23,7 +23,7 @@ ID: 1438
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - 関連 Issue: [1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md](1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md)
+  - 関連 Issue: [closed/1000-1499/1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md](closed/1000-1499/1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md)
   - 関連 Issue: [1437-consolidate-aot-verify-gen-tools-onto-proteus-cng-ucng-cache.md](1437-consolidate-aot-verify-gen-tools-onto-proteus-cng-ucng-cache.md)
   - [Makefile](../../Makefile)
   - [mk/test_compiler.mk](../../mk/test_compiler.mk)

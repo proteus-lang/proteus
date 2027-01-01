@@ -1535,6 +1535,30 @@
                                     (integer->char (car dec))
                                     (loop (cdr dec) (+ k 1))))))))))))))
 
+(define (%utf8-substring str start end)
+  (let* ((rs (%utf8-resolve-str str))
+         (blen (string-length rs)))
+    (if (or (not (integer? start)) (not (exact? start))
+            (not (integer? end)) (not (exact? end))
+            (< start 0) (> start end))
+        (error "substring: invalid range" (list start end)))
+    (if (%utf8-ascii-cached? rs)
+        (if (> end blen)
+            (error "substring: index out of range" end)
+            (substring rs start end))
+        (let loop ((i 0) (k 0) (bstart #f))
+          (let ((bs (if (and (not bstart) (= k start)) i bstart)))
+            (cond
+              ((and bs (= k end))
+               (substring rs bs i))
+              ((>= i blen)
+               (error "substring: index out of range" end))
+              (else
+               (let ((b0 (char->integer (string-ref rs i))))
+                 (if (< b0 #x80)
+                     (loop (+ i 1) (+ k 1) bs)
+                     (loop (cdr (%utf8-decode-at rs i blen)) (+ k 1) bs))))))))))
+
 (define (%utf8-push-cp cp rev)
   (cond
     ((< cp #x80)

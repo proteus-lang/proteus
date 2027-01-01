@@ -475,12 +475,9 @@
   (case-lambda
     ((s) (string-copy-range s 0 (string-length s)))
     ((s start)
-     (let ((len (string-length s)))
-       (%eval-check-range 'string-copy len start len)
-       (string-copy-range s start len)))
+     (%utf8-substring s start (%utf8-string-length s)))
     ((s start end)
-     (%eval-check-range 'string-copy (string-length s) start end)
-     (string-copy-range s start end))))
+     (%utf8-substring s start end))))
 
 (define %eval-string-copy!
   (case-lambda
@@ -1197,7 +1194,7 @@
     (cons 'string>=? %eval-string>=?)
     (cons 'string->list %eval-string->list)
     (cons 'list->string list->string)
-    (cons 'substring substring)
+    (cons 'substring (lambda (s start end) (%utf8-substring s start end)))
     (cons 'string-append %eval-string-append)
     (cons 'string-copy %eval-string-copy)
     (cons 'string-copy! %eval-string-copy!)

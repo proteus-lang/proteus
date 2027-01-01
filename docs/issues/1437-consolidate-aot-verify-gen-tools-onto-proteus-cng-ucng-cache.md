@@ -41,7 +41,7 @@ Linux x86-64 ホストで `bin/proteus` が利用可能な環境において、�
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - 前提 Issue: [1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md](1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md)
+  - 前提 Issue: [closed/1000-1499/1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md](closed/1000-1499/1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md)
   - 関連 Issue: [closed/1000-1499/1435-perf-optimize-precommit-aot-verifiers-wasm-stubs-and-sha256.md](closed/1000-1499/1435-perf-optimize-precommit-aot-verifiers-wasm-stubs-and-sha256.md)
   - [Makefile](../../Makefile)
   - [mk/build.mk](../../mk/build.mk)

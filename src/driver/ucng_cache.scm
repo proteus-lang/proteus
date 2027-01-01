@@ -1262,6 +1262,29 @@
         (cons 'ok (%ucng-source-key-from-raw-sha (cdr sres)
                                                 (%ucng-features-with-tier feats tier))))))
 
+(define (ucng-compute-source-key-sha256-files-with-tier paths feats tier)
+  (cond
+    ((null? paths)
+     (list 'err "empty source file list"))
+    ((null? (cdr paths))
+     (ucng-compute-source-key-sha256-file-with-tier (car paths) feats tier))
+    (else
+     (let loop ((ps paths) (rev-shas '()) (count 0))
+       (if (null? ps)
+           (let ((buf (make-bytevector (* count 32) 0)))
+             (let copy ((ss (reverse rev-shas)) (off 0))
+               (if (null? ss)
+                   (cons 'ok (%ucng-source-key-from-raw-sha
+                              (ucng-sha256-bytevector buf)
+                              (%ucng-features-with-tier feats tier)))
+                   (begin
+                     (ucng-copy-bv-slice! buf off (car ss) 0 32)
+                     (copy (cdr ss) (+ off 32))))))
+           (let ((sres (ucng-sha256-file-ro (car ps) *ucng-max-source-bytes* #f)))
+             (if (not (eq? (car sres) 'ok))
+                 sres
+                 (loop (cdr ps) (cons (cdr sres) rev-shas) (+ count 1)))))))))
+
 (define (ucng-compute-cache-filename-hex source-sha256 abi-fp)
   (let ((buf (make-bytevector 64 0)))
     (ucng-copy-bv-slice! buf 0 source-sha256 0 32)

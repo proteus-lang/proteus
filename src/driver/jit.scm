@@ -651,10 +651,15 @@
     (if (null? fs)
         (reverse acc)
         (let ((f (car fs)))
-          (if (and (pair? f) (eq? (car f) 'begin))
-              (let ((inner (cng-flatten-begins (cdr f))))
-                (loop (cdr fs) (append (reverse inner) acc)))
-              (loop (cdr fs) (cons f acc)))))))
+          (cond
+            ((and (pair? f) (eq? (car f) 'begin))
+             (let ((inner (cng-flatten-begins (cdr f))))
+               (loop (cdr fs) (append (reverse inner) acc))))
+            ((and (pair? f) (eq? (car f) 'cond-expand))
+             (let ((inner (cng-flatten-begins (%eval-expand-cond-expand (cdr f)))))
+               (loop (cdr fs) (append (reverse inner) acc))))
+            (else
+             (loop (cdr fs) (cons f acc))))))))
 
 (define *cng-aot-stdlib-macros*
   '((define-syntax newline
@@ -2135,6 +2140,22 @@
                  (%proteus-exec-exit! bin (cdr argv))))
               (else #f))))))
 
+(define (%cng-all-load-actions? actions)
+  (let loop ((xs actions))
+    (cond
+      ((null? xs) #t)
+      ((and (pair? (car xs))
+            (eq? (caar xs) 'load)
+            (string? (cdar xs)))
+       (loop (cdr xs)))
+      (else #f))))
+
+(define (%cng-load-action-paths actions)
+  (let loop ((xs actions) (rev '()))
+    (if (null? xs)
+        (reverse rev)
+        (loop (cdr xs) (cons (cdar xs) rev)))))
+
 (define (main)
   (let* ((raw-argv (command-line))
          (sub-res (%proteus-dispatch-subcommand raw-argv))
@@ -2215,7 +2236,7 @@
          ((and eff-ucng-cache
                (or cng-whole? cng-batch (eq? exec-mode 'cng))
                (eq? input-mode 'file)
-               (null? (cli-opts-actions parsed))
+               (%cng-all-load-actions? (cli-opts-actions parsed))
                (not emit-ucng)
                (not emit-ubc)
                (not load-ubc))
@@ -2223,9 +2244,12 @@
                  (cache-feats (cons (if (proteus-frozen-modules?) '%frozen-on '%frozen-off)
                                     (cons (string->symbol (string-append "%lp=" (if (string? env-lp) env-lp "")))
                                           (features))))
-                 (sres (ucng-compute-source-key-sha256-file-with-tier target cache-feats eff-cng-tier)))
+                 (load-actions (cli-opts-actions parsed))
+                 (cache-paths (append (%cng-load-action-paths load-actions) (list target)))
+                 (sres (ucng-compute-source-key-sha256-files-with-tier cache-paths cache-feats eff-cng-tier)))
             (if (not (eq? (car sres) 'ok))
-                (let ((forms (%cng-read-main-forms input-mode target #f)))
+                (let ((forms (append (cli-collect-action-forms load-actions read-all-forms-from-port "proteus")
+                                     (%cng-read-main-forms input-mode target #f))))
                   (cond
                     ((null? forms)
                      (if show-stats?
@@ -2263,7 +2287,8 @@
                                 (cng-set-host-heap-hooks! #f)
                                 rc)))
                         (let* ((cache-status (if (eq? (car lres) 'stale) "stale" "miss"))
-                               (forms (%cng-read-main-forms input-mode target #f)))
+                               (forms (append (cli-collect-action-forms load-actions read-all-forms-from-port "proteus")
+                                              (%cng-read-main-forms input-mode target #f))))
                           (cond
                             ((null? forms)
                              (if show-stats?

@@ -568,6 +568,10 @@ test_compile_and_go_interp: lib/core/bytevector.scm build/compiler_passes.scm sr
 	cat lib/core/bytevector.scm build/compiler_passes.scm src/vm/lir_interpreter.scm src/jit/runtime/deopt.scm src/jit/runtime/jit_buffer.scm src/driver/compile_and_go.scm $(PASS_COMMON) tests/compiler/test_compile_and_go_interp.scm > build/test_compile_and_go_interp_runner.scm
 	@$(RUN_SCHEME) build/test_compile_and_go_interp_runner.scm
 
+test_cng_preload_env_parity: jit cng vm tests/compiler/test_cng_preload_env_parity.sh
+	@chmod +x tests/compiler/test_cng_preload_env_parity.sh
+	@bash tests/compiler/test_cng_preload_env_parity.sh
+
 test_workbench_frame: build/compiler_passes.scm $(PASS_COMMON)
 	@mkdir -p build
 	cat build/compiler_passes.scm $(PASS_COMMON) tests/workbench/test_workbench_frame.scm > build/test_workbench_frame_runner.scm

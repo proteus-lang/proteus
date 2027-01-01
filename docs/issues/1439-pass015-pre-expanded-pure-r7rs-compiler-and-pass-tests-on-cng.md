@@ -31,7 +31,7 @@ R7RS 非標準かつ非衛生的な `define-macro` をランタイム（`bin/pro
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - 前提 Issue: [1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md](1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md)
+  - 前提 Issue: [closed/1000-1499/1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md](closed/1000-1499/1436-cng-whole-module-ucng-cache-preload-and-builtin-env-parity.md)
   - 相補 Issue: [closed/1000-1499/1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md](closed/1000-1499/1434-perf-migrate-slow-test-fast-suites-from-gosh-to-native-aot.md)
   - 関連 Issue: [1066-implement-r6rs-syntax-case-and-native-define-macro.md](1066-implement-r6rs-syntax-case-and-native-define-macro.md)
   - [src/frontends/scheme/015_dsl_expander.scm](../../src/frontends/scheme/015_dsl_expander.scm)
