@@ -1049,11 +1049,15 @@
   *diagnostic-sarif-emitted*
   *sast-rule-catalog*
   *diagnostic-meta-table*
+  *diagnostic-cut-point-table*
   diagnostic-set-ast-path!
   diagnostic-ast-path
   diagnostic-set-fix-hint!
   diagnostic-fix-hint
+  diagnostic-set-cut-point!
+  diagnostic-cut-point
   diagnostic-collected-list
+  parse-diagnostic-format-str
   set-diagnostic-format-mode!
   diagnostic-format-mode
   diagnostic-safe-output-path?
@@ -1282,6 +1286,12 @@
   proof-verification-enabled?
   enable-proof-stats!
   proof-stats-enabled?
+  *axiom-verification-level*
+  axiom-level
+  parse-axiom-level-str
+  set-axiom-level!
+  axiom-level-summary
+  axiom-trust-boundary-summary
   proof-error-count
   proof-forged-seal-count
   proof-stat-inc!

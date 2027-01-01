@@ -63,6 +63,56 @@
 (define (proof-stats-enabled?)
   (car *proof-stats-enabled*))
 
+;; Issue #1348: Staged Axiom Verification Level (0..3) & Trust Boundary Summary
+(define *axiom-verification-level* (cons 0 '()))
+
+(define (axiom-level)
+  (car *axiom-verification-level*))
+
+(define (parse-axiom-level-str s)
+  (cond
+    ((not (string? s)) #f)
+    ((string=? s "0") 0)
+    ((string=? s "1") 1)
+    ((string=? s "2") 2)
+    ((string=? s "3") 3)
+    (else #f)))
+
+(define (set-axiom-level! lvl)
+  (cond
+    ((not (and (integer? lvl) (>= lvl 0) (<= lvl 3)))
+     #f)
+    (else
+     (set-car! *axiom-verification-level* lvl)
+     (cond
+       ((= lvl 0)
+        (disable-proof-verification!))
+       ((= lvl 1)
+        (enable-proof-verification!))
+       ((= lvl 2)
+        (enable-proof-verification!)
+        (enable-self-sast!))
+       ((= lvl 3)
+        (enable-proof-verification!)
+        (enable-self-sast!)
+        (set-verify-ir-profile! 'full)
+        (enable-proof-stats!)))
+     lvl)))
+
+(define (axiom-level-summary)
+  (let ((lvl (car *axiom-verification-level*)))
+    (list 'axiom-level-profile
+          (list 'level lvl)
+          (list 'gates
+                (cond
+                  ((= lvl 0) '(off))
+                  ((= lvl 1) '(define-total fuel-elision))
+                  ((= lvl 2) '(define-total fuel-elision define-verified-bce self-sast))
+                  (else '(define-total fuel-elision define-verified-bce self-sast equiv-proof meets security-check verify-text verify-ir-full)))))))
+
+(define (axiom-trust-boundary-summary)
+  "TCB: lrat_checker.scm, obs_spec.scm, kernel.scm, security_check.scm; Non-guarantees: general non-termination outside define/total, host OS/CPU/external toolchain, specification intent.")
+
 (define (proof-error-count)
   (car *proof-error-count*))
 
@@ -124,7 +174,8 @@
 (define (print-proof-stats-report)
   (let ((s (proof-stats-summary)))
     (display-stderr
-     (string-append "[proof-stats] total-proved=" (number->string (cdr (assq 'total-proved s)))
+     (string-append "[proof-stats] axiom-level=" (number->string (car *axiom-verification-level*))
+                    " total-proved=" (number->string (cdr (assq 'total-proved s)))
                     " theorem-proved=" (number->string (cdr (assq 'theorem-proved s)))
                     " theorem-erased=" (number->string (cdr (assq 'theorem-erased s)))
                     " scheme-bce=" (number->string (cdr (assq 'scheme-bce s)))
@@ -158,6 +209,16 @@
          (diag (make-diagnostic 'error code sp message)))
     (if (and (string? help-str) (> (string-length help-str) 0))
         (diagnostic-add-help! diag help-str))
+    (if (not (diagnostic-phase diag))
+        (diagnostic-set-phase! diag 'axiom-verifier))
+    (if (not (diagnostic-ast-path diag))
+        (diagnostic-set-ast-path!
+         diag
+         (list 'form (if (pair? form) (car form) (if (symbol? form) form 'unknown)))))
+    (if (not (diagnostic-fix-hint diag))
+        (diagnostic-set-fix-hint!
+         diag
+         (list 'patch 'inspect-axiom-obligation code)))
     (report-diagnostic diag)
     #f))
 
@@ -905,6 +966,25 @@
 (define (%equiv-report-counterexample! code form message help-str ast-path fix-hint)
   (%equiv-report-structured! code form message help-str 'axiom-kernel ast-path #f fix-hint 2))
 
+(define (%equiv-report-cutpoint! code form message help-str ast-path cut-pt cex fix-hint exit-code)
+  (set-car! *proof-error-count* (+ (car *proof-error-count*) 1))
+  (proof-set-last-failure-exit-code! exit-code)
+  (let* ((sp (%proof-make-span form))
+         (diag (make-diagnostic 'error code sp message)))
+    (if (and (string? help-str) (> (string-length help-str) 0))
+        (diagnostic-add-help! diag help-str))
+    (diagnostic-set-phase! diag 'axiom-kernel)
+    (if ast-path
+        (diagnostic-set-ast-path! diag ast-path))
+    (if cut-pt
+        (diagnostic-set-cut-point! diag cut-pt))
+    (if cex
+        (diagnostic-set-counterexample! diag cex))
+    (if fix-hint
+        (diagnostic-set-fix-hint! diag fix-hint))
+    (report-diagnostic diag)
+    #f))
+
 (define (proof-format-bv-counterexample-diagnostic! fn-name mp-pair cex-model)
   (%equiv-report-structured!
    'AXIOM-EQUIV-CEX
@@ -1069,11 +1149,11 @@
                  (fuel-box (cons *proof-equiv-max-steps* '())))
             (if (or (not cut-lbl) (not (car sp1)) (not (car sp2)))
                 (begin
-                  (%equiv-report-counterexample!
+                  (%equiv-report-cutpoint!
                    'PROOF-CUTPOINT-FAIL cert
                    "Missing cut-point label in original or optimized LIR"
                    "Specify an existing (%label <cut>) present in both orig and opt LIR."
-                   '(loop-cert cut-point) cut-lbl)
+                   '(loop-cert cut-point) (if cut-lbl cut-lbl 'missing) #f '(patch specify-cutpoint-label) 2)
                   (list 'rejected 'missing-cutpoint cut-lbl))
                 (let* ((e1 (proof-sym-exec-block (list-ref sp1 1) (proof-sym-init-state) local-lemmas unary-facts fuel-box))
                        (e2 (proof-sym-exec-block (list-ref sp2 1) (proof-sym-init-state) local-lemmas unary-facts fuel-box))
@@ -1107,25 +1187,25 @@
                        (exit-chk (%equiv-states-obseq? ex1 ex2 obs-regs local-lemmas unary-facts fuel-box)))
                   (cond
                     ((not base-ok?)
-                     (%equiv-report-counterexample!
+                     (%equiv-report-cutpoint!
                       'PROOF-CUTPOINT-FAIL cert
                       "Loop certificate base-case invariant failed at cut-point entry"
                       "Ensure loop initialization produces identical cut-point state."
-                      '(loop-cert base-case) inv-pairs)
+                      '(loop-cert base-case) cut-lbl inv-pairs '(patch fix-loop-entry-invariant) 2)
                      (list 'rejected 'base-case-failed inv-pairs))
                     ((not step-ok?)
-                     (%equiv-report-counterexample!
+                     (%equiv-report-cutpoint!
                       'PROOF-CUTPOINT-FAIL cert
                       "Loop certificate inductive step failed across loop body"
                       "Verify carry/induction variable arithmetic in loop body."
-                      '(loop-cert inductive-step) inv-pairs)
+                      '(loop-cert inductive-step) cut-lbl inv-pairs '(patch fix-loop-step-invariant) 2)
                      (list 'rejected 'step-failed inv-pairs))
                     ((not (car exit-chk))
-                     (%equiv-report-counterexample!
+                     (%equiv-report-cutpoint!
                       'PROOF-CUTPOINT-FAIL cert
                       "Loop exit observable equivalence failed"
                       "Verify post-loop exit values match obs-regs."
-                      '(loop-cert exit) (cadr exit-chk))
+                      '(loop-cert exit) cut-lbl (cadr exit-chk) '(patch fix-loop-exit-obseq) 2)
                      (list 'rejected 'exit-failed (cadr exit-chk)))
                     (else
                      (proof-stat-inc! 0)

@@ -32,6 +32,7 @@
 (define *diagnostic-dual-span-table* (cons '() '())) ; ((diag . dspan) ...)
 (define *diagnostic-phase-table* (cons '() '())) ; ((diag . phase-sym) ...)
 (define *diagnostic-counterexample-table* (cons '() '())) ; ((diag . cex-sexpr) ...)
+(define *diagnostic-cut-point-table* (cons '() '())) ; ((diag . cut-point-sexpr) ...)
 
 (define (reset-diagnostic-state!)
   (set-car! *diagnostic-error-count* 0)
@@ -42,7 +43,8 @@
   (set-car! *diagnostic-meta-table* '())
   (set-car! *diagnostic-dual-span-table* '())
   (set-car! *diagnostic-phase-table* '())
-  (set-car! *diagnostic-counterexample-table* '()))
+  (set-car! *diagnostic-counterexample-table* '())
+  (set-car! *diagnostic-cut-point-table* '()))
 
 (define (diagnostic-set-phase! diag phase)
   (let ((hit (assq diag (car *diagnostic-phase-table*))))
@@ -66,6 +68,18 @@
 
 (define (diagnostic-counterexample diag)
   (let ((hit (assq diag (car *diagnostic-counterexample-table*))))
+    (if hit (cdr hit) #f)))
+
+(define (diagnostic-set-cut-point! diag cut-pt)
+  (let ((hit (assq diag (car *diagnostic-cut-point-table*))))
+    (if hit
+        (set-cdr! hit cut-pt)
+        (set-car! *diagnostic-cut-point-table*
+                  (cons (cons diag cut-pt) (car *diagnostic-cut-point-table*))))
+    diag))
+
+(define (diagnostic-cut-point diag)
+  (let ((hit (assq diag (car *diagnostic-cut-point-table*))))
     (if hit (cdr hit) #f)))
 
 (define (diagnostic-set-dual-span! diag dspan)
@@ -108,6 +122,15 @@
 
 (define (diagnostic-collected-list)
   (car *diagnostic-collected-list*))
+
+(define (parse-diagnostic-format-str s)
+  (cond
+    ((not (string? s)) #f)
+    ((string=? s "human") 'human)
+    ((string=? s "sexpr") 'sexpr)
+    ((string=? s "sexpr-pretty") 'sexpr-pretty)
+    ((string=? s "sarif") 'sarif)
+    (else #f)))
 
 (define (set-diagnostic-format-mode! mode)
   (let ((m (cond
@@ -761,6 +784,7 @@
          (dspan (diagnostic-dual-span diag))
          (phase (diagnostic-phase diag))
          (cex (diagnostic-counterexample diag))
+         (cut-pt (diagnostic-cut-point diag))
          (base-fields (list 'diagnostic
                             (list 'code (if (symbol? code) code (string->symbol (%diag-code-str code))))
                             (list 'cwe cwe)
@@ -774,7 +798,8 @@
                             (list 'help helps)))
          (extra-fields (let* ((e1 (if fix-hint (list (list 'fix-hint fix-hint)) '()))
                               (e2 (if cex (cons (list 'counterexample cex) e1) e1))
-                              (e3 (if ast-path (cons (list 'ast-path ast-path) e2) e2))
+                              (e2b (if cut-pt (cons (list 'cut-point cut-pt) e2) e2))
+                              (e3 (if ast-path (cons (list 'ast-path ast-path) e2b) e2b))
                               (e4 (if dspan
                                       (cons (list 'dual-span
                                                   (list 'guest-file (span-guest-file dspan))

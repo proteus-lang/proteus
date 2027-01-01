@@ -98,6 +98,75 @@
     (delete-file valid-p)
     (delete-file bad-p))
 
+  ;; Group 5: Unified cut-point, proof-report-error! defaults & CWE-20 CLI parsers (#1348)
+  (display "--- Group 5: Cut-point, proof-report-error! Defaults & CWE-20 Parsers (#1348) ---\n")
+  (reset-diagnostic-state!)
+  (reset-proof-state!)
+  (let* ((sp (make-source-span "loop.lir" 10 2 10 18 #f 0))
+         (diag (make-diagnostic 'error 'PROOF-CUTPOINT-FAIL sp "cut-point mismatch")))
+    (diagnostic-set-phase! diag 'axiom-kernel)
+    (diagnostic-set-ast-path! diag '(loop-cert base-case))
+    (diagnostic-set-cut-point! diag 'L_loop_head)
+    (diagnostic-set-counterexample! diag '((%r0 . 1)))
+    (diagnostic-set-fix-hint! diag '(patch fix-loop-entry-invariant))
+    (let ((sx (format-diagnostic-sexpr diag)))
+      (assert-true "sexpr contains (cut-point L_loop_head)"
+                   (string-contains? sx "(cut-point L_loop_head)"))
+      (assert-true "sexpr contains (ast-path (loop-cert base-case))"
+                   (string-contains? sx "(ast-path (loop-cert base-case))"))
+      (assert-equal "diagnostic-cut-point roundtrip" 'L_loop_head (diagnostic-cut-point diag))))
+
+  (reset-diagnostic-state!)
+  (reset-proof-state!)
+  (proof-report-error! 'PROOF-TOTALITY-FAIL '(define/total (loop x) (loop x)) "not total" "Add decreasing measure.")
+  (let* ((ds (diagnostic-collected-list))
+         (sx (if (pair? ds) (format-diagnostic-sexpr (car ds)) "")))
+    (assert-true "proof-report-error! populates phase"
+                 (string-contains? sx "(phase axiom-verifier)"))
+    (assert-true "proof-report-error! populates ast-path"
+                 (string-contains? sx "(ast-path (form define/total))"))
+    (assert-true "proof-report-error! populates fix-hint"
+                 (string-contains? sx "(fix-hint (patch inspect-axiom-obligation PROOF-TOTALITY-FAIL))")))
+
+  ;; parse-axiom-level-str (CWE-20 strict)
+  (assert-equal "parse-axiom-level-str 0" 0 (parse-axiom-level-str "0"))
+  (assert-equal "parse-axiom-level-str 1" 1 (parse-axiom-level-str "1"))
+  (assert-equal "parse-axiom-level-str 2" 2 (parse-axiom-level-str "2"))
+  (assert-equal "parse-axiom-level-str 3" 3 (parse-axiom-level-str "3"))
+  (assert-false "parse-axiom-level-str rejects -1" (parse-axiom-level-str "-1"))
+  (assert-false "parse-axiom-level-str rejects 4" (parse-axiom-level-str "4"))
+  (assert-false "parse-axiom-level-str rejects abc" (parse-axiom-level-str "abc"))
+  (assert-false "parse-axiom-level-str rejects empty" (parse-axiom-level-str ""))
+
+  ;; parse-diagnostic-format-str (CWE-20 strict)
+  (assert-equal "parse-diagnostic-format-str human" 'human (parse-diagnostic-format-str "human"))
+  (assert-equal "parse-diagnostic-format-str sexpr" 'sexpr (parse-diagnostic-format-str "sexpr"))
+  (assert-equal "parse-diagnostic-format-str sexpr-pretty" 'sexpr-pretty (parse-diagnostic-format-str "sexpr-pretty"))
+  (assert-equal "parse-diagnostic-format-str sarif" 'sarif (parse-diagnostic-format-str "sarif"))
+  (assert-false "parse-diagnostic-format-str rejects xml" (parse-diagnostic-format-str "xml"))
+  (assert-false "parse-diagnostic-format-str rejects empty" (parse-diagnostic-format-str ""))
+
+  ;; set-axiom-level! state transitions & trust boundary summary
+  (let ((orig-lvl (axiom-level))
+        (orig-vir (verify-ir-profile))
+        (orig-sast (self-sast-enabled?)))
+    (assert-equal "set-axiom-level! 1" 1 (set-axiom-level! 1))
+    (assert-equal "axiom-level is 1" 1 (axiom-level))
+    (assert-true "level 1 enables proof verification" (proof-verification-enabled?))
+    (assert-equal "set-axiom-level! 2" 2 (set-axiom-level! 2))
+    (assert-true "level 2 enables self-sast" (self-sast-enabled?))
+    (assert-equal "set-axiom-level! 3" 3 (set-axiom-level! 3))
+    (assert-equal "level 3 sets verify-ir full" 'full (verify-ir-profile))
+    (assert-false "set-axiom-level! rejects 4" (set-axiom-level! 4))
+    (assert-equal "axiom-level unchanged after reject" 3 (axiom-level))
+    (assert-true "axiom-trust-boundary-summary mentions TCB"
+                 (string-contains? (axiom-trust-boundary-summary) "lrat_checker.scm"))
+    (assert-true "axiom-trust-boundary-summary mentions Non-guarantees"
+                 (string-contains? (axiom-trust-boundary-summary) "Non-guarantees:"))
+    (set-axiom-level! orig-lvl)
+    (set-verify-ir-profile! orig-vir)
+    (if (not orig-sast) (disable-self-sast!)))
+
   (set-car! *compiler-abort-on-error* orig-abort)
   (set-diagnostic-format-mode! orig-fmt)
   (set-diagnostic-suppress-output! orig-suppress))

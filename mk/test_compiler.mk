@@ -704,6 +704,10 @@ test_ai_repair_protocol: build/compiler_passes.scm $(PASS_COMMON) tests/axiom/te
 	@cat build/compiler_passes.scm $(PASS_COMMON) tests/axiom/test_ai_repair_protocol.scm > "build/tests/$@/runner.scm"
 	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
+test_axiom_levels_and_diagnostics: bin/proteus bin/proteus-cc tests/axiom/test_axiom_levels_and_diagnostics.sh
+	@echo "=== Running Axiom Staged Levels & Diagnostic CLI Suite (#1348) ==="
+	@bash tests/axiom/test_axiom_levels_and_diagnostics.sh
+
 test_proteus_guide: bin/proteus tests/compiler/test_proteus_guide.sh
 	@echo "=== Running proteus guide CLI E2E Suite (#1187) ==="
 	@bash tests/compiler/test_proteus_guide.sh
