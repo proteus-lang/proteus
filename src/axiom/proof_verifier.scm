@@ -45,8 +45,8 @@
 ;;; Note: *proof-equiv-max-nodes*, *proof-equiv-max-steps*, *proof-rewrite-lemmas* live in axiom/equiv/normalize.scm.
 
 ;; Stats: #(total-proved theorem-proved theorem-erased scheme-bce c99-bce fuel-elided
-;;          pco-bce pco-alias pco-fuel pco-meets)
-(define *proof-stats* (vector 0 0 0 0 0 0 0 0 0 0))
+;;          pco-bce pco-alias pco-fuel pco-meets hybrid-fallback)
+(define *proof-stats* (vector 0 0 0 0 0 0 0 0 0 0 0))
 
 (define (enable-proof-verification!)
   (set-car! *proof-verify-enabled* #t))
@@ -82,7 +82,8 @@
         (cons 'pco-bce (vector-ref *proof-stats* 6))
         (cons 'pco-alias (vector-ref *proof-stats* 7))
         (cons 'pco-fuel (vector-ref *proof-stats* 8))
-        (cons 'pco-meets (vector-ref *proof-stats* 9))))
+        (cons 'pco-meets (vector-ref *proof-stats* 9))
+        (cons 'hybrid-fallback (vector-ref *proof-stats* 10))))
 
 (define *axiom-last-failure-exit-code* (cons 0 '()))
 
@@ -109,7 +110,7 @@
           (vector-set! *proof-verified-table* i '())
           (loop (+ i 1)))))
   (let sloop ((i 0))
-    (if (< i 10)
+    (if (< i 11)
         (begin
           (vector-set! *proof-stats* i 0)
           (sloop (+ i 1))))))
@@ -127,6 +128,7 @@
                     " pco-alias=" (number->string (cdr (assq 'pco-alias s)))
                     " pco-fuel=" (number->string (cdr (assq 'pco-fuel s)))
                     " pco-meets=" (number->string (cdr (assq 'pco-meets s)))
+                    " hybrid-fallback=" (number->string (cdr (assq 'hybrid-fallback s)))
                     "\n"))))
 
 ;;; -----------------------------------------------------------------------
@@ -1801,3 +1803,336 @@
             (lir-contract-borrows c)
             '()))
       '()))
+
+;;; -----------------------------------------------------------------------
+;;; 9. define/verified Refinement Type DSL & Hybrid BCE Verification (#1339)
+;;; -----------------------------------------------------------------------
+
+(define (%proof-verified-index-spec op)
+  (case op
+    ((vector-ref vector-ref/checked) (list 'vector 'vector-length 2))
+    ((vector-set! vector-set!/checked) (list 'vector 'vector-length 3))
+    ((bytevector-u8-ref bytevector-u8-ref/checked) (list 'bytevector 'bytevector-length 2))
+    ((bytevector-u8-set!) (list 'bytevector 'bytevector-length 3))
+    ((string-ref string-ref/checked) (list 'string 'string-length 2))
+    (else #f)))
+
+(define (%proof-verified-base-type-pred base-ty var)
+  (case base-ty
+    ((fixnum integer) (list 'integer? var))
+    ((vector) (list 'vector? var))
+    ((bytevector) (list 'bytevector? var))
+    ((string) (list 'string? var))
+    (else #f)))
+
+(define (%proof-verified-normalize-formula f)
+  (cond
+    ((not (pair? f)) (list f))
+    ((eq? (car f) 'and)
+     (let loop ((xs (cdr f)) (acc '()))
+       (if (null? xs)
+           acc
+           (loop (cdr xs) (append (%proof-verified-normalize-formula (car xs)) acc)))))
+    ((and (eq? (car f) '>=) (pair? (cdr f)) (pair? (cddr f)) (null? (cdddr f)))
+     (list (list '<= (caddr f) (cadr f))))
+    ((and (eq? (car f) '>) (pair? (cdr f)) (pair? (cddr f)) (null? (cdddr f)))
+     (list (list '< (caddr f) (cadr f))))
+    (else (list f))))
+
+(define (%proof-verified-flatten-hyps preds)
+  (let loop ((xs preds) (acc '()))
+    (if (null? xs)
+        acc
+        (loop (cdr xs) (append (%proof-verified-normalize-formula (car xs)) acc)))))
+
+(define (%proof-verified-parse-param pspec)
+  ;; Returns (list var-sym list-of-preds) or #f on malformed syntax.
+  (cond
+    ((symbol? pspec) (list pspec '()))
+    ((and (pair? pspec) (symbol? (car pspec)) (pair? (cdr pspec)) (null? (cddr pspec)))
+     (let ((var (car pspec))
+           (spec (cadr pspec)))
+       (cond
+         ((symbol? spec)
+          (let ((tp (%proof-verified-base-type-pred spec var)))
+            (if tp (list var (list tp)) #f)))
+         ((and (pair? spec) (eq? (car spec) 'where)
+               (pair? (cdr spec)) (symbol? (cadr spec))
+               (pair? (cddr spec)) (null? (cdddr spec)))
+          (list var (list (caddr spec))))
+         (else #f))))
+    (else #f)))
+
+(define (proof-parse-define-verified raw-form)
+  ;; (define/verified (fn param-spec ...)
+  ;;   [:requires pred ...]
+  ;;   [:ensures pred ...]
+  ;;   [:mode hybrid|strict]
+  ;;   body ...)
+  ;; Returns (list fn-name params param-preds reqs ensures mode body) or #f.
+  (let ((form (ast-strip-span-all raw-form)))
+    (if (not (and (pair? form) (eq? (car form) 'define/verified)
+                  (pair? (cdr form)) (pair? (cadr form))
+                  (symbol? (car (cadr form))) (list? (cdr (cadr form)))))
+        #f
+        (let* ((sig (cadr form))
+               (fn-name (car sig))
+               (raw-params (cdr sig))
+               (parsed-params
+                (let loop ((ps raw-params) (vars '()) (preds '()))
+                  (if (null? ps)
+                      (list (reverse vars) (reverse preds))
+                      (let ((pp (%proof-verified-parse-param (car ps))))
+                        (if (not pp)
+                            #f
+                            (loop (cdr ps)
+                                  (cons (car pp) vars)
+                                  (append (cadr pp) preds))))))))
+          (if (not parsed-params)
+              #f
+              (let loop ((rest (cddr form)) (reqs '()) (ens '()) (mode 'hybrid))
+                (cond
+                  ((null? rest) #f)
+                  ((and (pair? (car rest)) (memq (caar rest) '(:requires requires)))
+                   (loop (cdr rest) (append reqs (cdar rest)) ens mode))
+                  ((and (eq? (car rest) ':requires) (pair? (cdr rest)))
+                   (let ((clause (cadr rest)))
+                     (loop (cddr rest)
+                           (append reqs (if (and (pair? clause) (not (eq? (car clause) 'and))
+                                                 (pair? (car clause)))
+                                            clause
+                                            (list clause)))
+                           ens mode)))
+                  ((and (pair? (car rest)) (memq (caar rest) '(:ensures ensures)))
+                   (loop (cdr rest) reqs (append ens (cdar rest)) mode))
+                  ((and (eq? (car rest) ':ensures) (pair? (cdr rest)))
+                   (let ((clause (cadr rest)))
+                     (loop (cddr rest) reqs
+                           (append ens (if (and (pair? clause) (not (eq? (car clause) 'and))
+                                                (pair? (car clause)))
+                                           clause
+                                           (list clause)))
+                           mode)))
+                  ((and (eq? (car rest) ':mode) (pair? (cdr rest)))
+                   (let ((m (cadr rest)))
+                     (if (memq m '(hybrid strict))
+                         (loop (cddr rest) reqs ens m)
+                         #f)))
+                  ((and (pair? (car rest)) (eq? (caar rest) ':mode)
+                        (pair? (cdar rest)) (null? (cddar rest))
+                        (memq (cadar rest) '(hybrid strict)))
+                   (loop (cdr rest) reqs ens (cadar rest)))
+                  (else
+                   (let ((body (if (null? (cdr rest)) (car rest) (cons 'begin rest))))
+                     (list fn-name
+                           (car parsed-params)
+                           (cadr parsed-params)
+                           reqs
+                           ens
+                           mode
+                           body))))))))))
+
+(define (%proof-verified-make-conj preds)
+  (cond
+    ((null? preds) #t)
+    ((null? (cdr preds)) (car preds))
+    (else (cons 'and preds))))
+
+(define (%proof-verified-runtime-bounds-guard fn-name plain len-op coll idx)
+  (let ((idx-var '__pv_idx)
+        (len-var '__pv_len)
+        (op (car plain))
+        (args (cdr plain)))
+    (let ((guarded-call
+           (if (= (length args) 2)
+               (list op coll idx-var)
+               (list op coll idx-var (caddr args)))))
+      (list 'let (list (list idx-var idx) (list len-var (list len-op coll)))
+            (list 'if (list 'and (list 'integer? idx-var)
+                            (list '>= idx-var 0)
+                            (list '< idx-var len-var))
+                  guarded-call
+                  (list 'error "contract violation: bounds check failed"
+                        (list 'quote fn-name) idx-var))))))
+
+(define (%proof-verified-transform-expr expr fn-name hyps mutated-vars mode sealed-box ok-box)
+  (if (not (pair? expr))
+      expr
+      (let ((head (ast-strip-span (car expr))))
+        (cond
+          ((eq? head 'quote) expr)
+          ((eq? head '%proof-seal)
+           (if (not (proof-valid-seal? (ast-strip-span-all expr)))
+               (begin
+                 (set-car! ok-box #f)
+                 (proof-report-forged-seal! (ast-strip-span-all expr))
+                 expr)
+               expr))
+          ((and (eq? head 'if) (pair? (cdr expr)) (pair? (cddr expr)))
+           (let* ((test-e (cadr expr))
+                  (test-new (%proof-verified-transform-expr test-e fn-name hyps mutated-vars mode sealed-box ok-box))
+                  (plain-test (ast-strip-span-all test-e))
+                  (t-hyps (append (%proof-verified-flatten-hyps (proof-branch-hyps-true plain-test)) hyps))
+                  (f-hyps (append (%proof-verified-flatten-hyps (proof-branch-hyps-false plain-test)) hyps))
+                  (then-new (%proof-verified-transform-expr (caddr expr) fn-name t-hyps mutated-vars mode sealed-box ok-box))
+                  (else-new (if (pair? (cdddr expr))
+                                (list (%proof-verified-transform-expr (cadddr expr) fn-name f-hyps mutated-vars mode sealed-box ok-box))
+                                '())))
+             (cons 'if (cons test-new (cons then-new else-new)))))
+          ((eq? head 'cond)
+           (let cloop ((cs (cdr expr)) (cur-hyps hyps) (acc '()))
+             (if (null? cs)
+                 (cons 'cond (reverse acc))
+                 (let ((cl (car cs)))
+                   (if (not (pair? cl))
+                       (cloop (cdr cs) cur-hyps (cons cl acc))
+                       (let* ((ct (car cl))
+                              (is-else? (eq? (ast-strip-span ct) 'else))
+                              (ct-new (if is-else?
+                                          ct
+                                          (%proof-verified-transform-expr ct fn-name cur-hyps mutated-vars mode sealed-box ok-box)))
+                              (body-hyps (if is-else?
+                                             cur-hyps
+                                             (append (%proof-verified-flatten-hyps (proof-branch-hyps-true (ast-strip-span-all ct))) cur-hyps)))
+                              (next-hyps (if is-else?
+                                             cur-hyps
+                                             (append (%proof-verified-flatten-hyps (proof-branch-hyps-false (ast-strip-span-all ct))) cur-hyps)))
+                              (cb-new (map (lambda (e) (%proof-verified-transform-expr e fn-name body-hyps mutated-vars mode sealed-box ok-box))
+                                           (cdr cl))))
+                         (cloop (cdr cs) next-hyps (cons (cons ct-new cb-new) acc))))))))
+          ((and (eq? head 'let) (pair? (cdr expr)) (list? (cadr expr)))
+           (let* ((bs (cadr expr))
+                  (new-bs (map (lambda (b)
+                                 (if (and (pair? b) (pair? (cdr b)))
+                                     (list (car b)
+                                           (%proof-verified-transform-expr (cadr b) fn-name hyps mutated-vars mode sealed-box ok-box))
+                                     b))
+                               bs))
+                  (body-new (map (lambda (e) (%proof-verified-transform-expr e fn-name hyps mutated-vars mode sealed-box ok-box))
+                                 (cddr expr))))
+             (cons 'let (cons new-bs body-new))))
+          ((and (eq? head 'lambda) (pair? (cdr expr)) (pair? (cddr expr)) (list? (cddr expr)))
+           (cons 'lambda
+                 (cons (cadr expr)
+                       (map (lambda (e) (%proof-verified-transform-expr e fn-name '() mutated-vars mode sealed-box ok-box))
+                            (cddr expr)))))
+          ((and (eq? head 'and) (pair? (cdr expr)) (list? (cdr expr)))
+           (let loop ((xs (cdr expr)) (cur-hyps hyps) (acc '()))
+             (if (null? xs)
+                 (cons 'and (reverse acc))
+                 (let* ((e1 (%proof-verified-transform-expr (car xs) fn-name cur-hyps mutated-vars mode sealed-box ok-box))
+                        (next-hyps (append (%proof-verified-flatten-hyps (proof-branch-hyps-true (ast-strip-span-all (car xs)))) cur-hyps)))
+                   (loop (cdr xs) next-hyps (cons e1 acc))))))
+          ((not (list? (cdr expr))) expr)
+          (else
+           (let* ((new-args (map (lambda (a) (%proof-verified-transform-expr a fn-name hyps mutated-vars mode sealed-box ok-box))
+                                 (cdr expr)))
+                  (new-head (if (pair? (car expr))
+                                (%proof-verified-transform-expr (car expr) fn-name hyps mutated-vars mode sealed-box ok-box)
+                                (car expr)))
+                  (rebuilt (cons new-head new-args))
+                  (spec (%proof-verified-index-spec head)))
+             (if (not spec)
+                 rebuilt
+                 (let ((len-op (cadr spec))
+                       (arity (caddr spec))
+                       (plain (ast-strip-span-all rebuilt)))
+                   (if (not (= (length new-args) arity))
+                       rebuilt
+                       (let ((coll-expr (cadr plain))
+                             (idx-expr (caddr plain)))
+                         (if (and (symbol? idx-expr)
+                                  (memq idx-expr mutated-vars))
+                             (begin
+                               (if (eq? mode 'strict)
+                                   (begin
+                                     (set-car! ok-box #f)
+                                     (proof-report-error! 'PROOF-VERIFIED-UNPROVED expr
+                                                          (string-append "Unproved mutated index in strict define/verified: "
+                                                                         (symbol->string fn-name))
+                                                          "Guard the index immediately before access or use :mode hybrid."))
+                                   (proof-stat-inc! 10))
+                               (if (eq? mode 'hybrid)
+                                   (%proof-verified-runtime-bounds-guard fn-name plain len-op coll-expr idx-expr)
+                                   rebuilt))
+                             (let* ((goal (list 'and (list '<= 0 idx-expr) (list '< idx-expr (list len-op coll-expr))))
+                                    (proved? (and (symbol? coll-expr)
+                                                  (eq? (proof-dl-entails? hyps goal) #t))))
+                               (if proved?
+                                   (begin
+                                     (set-car! sealed-box (+ (car sealed-box) 1))
+                                     (proof-stat-inc! 0)
+                                     (proof-stat-inc! 3)
+                                     (proof-stat-inc! 6)
+                                     (proof-make-seal '(:bounds-checked) plain))
+                                   (if (eq? mode 'strict)
+                                       (begin
+                                         (set-car! ok-box #f)
+                                         (proof-report-error! 'PROOF-VERIFIED-UNPROVED expr
+                                                              (string-append "Unproved bounds obligation in strict define/verified: "
+                                                                             (symbol->string fn-name))
+                                                              "Add (where idx (and (>= idx 0) (< idx (vector-length v)))) or :requires, or switch to :mode hybrid.")
+                                         rebuilt)
+                                       (begin
+                                         (proof-stat-inc! 10)
+                                         (%proof-verified-runtime-bounds-guard fn-name plain len-op coll-expr idx-expr))))))))))))))))
+
+(define (proof-expand-define-verified form)
+  (proof-scan-for-forged-seal! (list form))
+  (let ((parsed (proof-parse-define-verified form)))
+    (if (not parsed)
+        (begin
+          (proof-report-error! 'PROOF-VERIFIED-MALFORMED form
+                               "Malformed define/verified syntax."
+                               "Expected (define/verified (fn (x type|(where x pred)) ...) [:requires ...] [:ensures ...] [:mode hybrid|strict] body ...)")
+          form)
+        (let* ((fn-name (list-ref parsed 0))
+               (params (list-ref parsed 1))
+               (param-preds (list-ref parsed 2))
+               (reqs (list-ref parsed 3))
+               (ens (list-ref parsed 4))
+               (mode (list-ref parsed 5))
+               (body (list-ref parsed 6))
+               (all-hyps (%proof-verified-flatten-hyps (append param-preds reqs)))
+               (mutated-vars (proof-collect-set-vars body))
+               (sealed-box (cons 0 '()))
+               (ok-box (cons #t '()))
+               (sealed-body (%proof-verified-transform-expr body fn-name all-hyps mutated-vars mode sealed-box ok-box))
+               (with-ens
+                (if (null? ens)
+                    sealed-body
+                    (if (eq? mode 'hybrid)
+                        (begin
+                          (proof-stat-inc! 10)
+                          (list 'let (list (list 'result sealed-body))
+                                (list 'if (%proof-verified-make-conj ens)
+                                      'result
+                                      (list 'error "contract violation: postcondition failed"
+                                            (list 'quote fn-name)))))
+                        (let ((ens-ok
+                               (let eloop ((es ens))
+                                 (cond
+                                   ((null? es) #t)
+                                   ((eq? (proof-dl-entails? all-hyps (car es)) #t)
+                                    (eloop (cdr es)))
+                                   (else #f)))))
+                          (if (not ens-ok)
+                              (begin
+                                (set-car! ok-box #f)
+                                (proof-report-error! 'PROOF-VERIFIED-UNPROVED form
+                                                     (string-append "Unproved :ensures postcondition in strict define/verified: "
+                                                                    (symbol->string fn-name))
+                                                     "Strengthen :requires or switch to :mode hybrid.")))
+                          sealed-body))))
+               (final-body
+                (if (and (eq? mode 'hybrid) (pair? reqs))
+                    (list 'if (%proof-verified-make-conj reqs)
+                          with-ens
+                          (list 'error "contract violation: precondition failed"
+                                (list 'quote fn-name)))
+                    with-ens)))
+          (set-car! *proof-fn-defs*
+                    (cons (list fn-name params body) (car *proof-fn-defs*)))
+          (if (> (car sealed-box) 0)
+              (proof-record-verified-fn! fn-name '(:bounds-checked) #f))
+          (list 'define (cons fn-name params) final-body)))))
