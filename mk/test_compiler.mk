@@ -708,6 +708,10 @@ test_axiom_levels_and_diagnostics: bin/proteus bin/proteus-cc tests/axiom/test_a
 	@echo "=== Running Axiom Staged Levels & Diagnostic CLI Suite (#1348) ==="
 	@bash tests/axiom/test_axiom_levels_and_diagnostics.sh
 
+test_proteus_axiom_equiv_lib: bin/proteus bin/proteus-vm lib/proteus/axiom/equiv.sld lib/proteus/axiom/equiv_api.scm tests/axiom/test_proteus_axiom_equiv_lib.scm tests/axiom/test_proteus_axiom_equiv_lib.sh
+	@echo "=== Running (proteus axiom equiv) 4-Mode R7RS Library Suite (#1356) ==="
+	@bash tests/axiom/test_proteus_axiom_equiv_lib.sh
+
 test_proteus_guide: bin/proteus tests/compiler/test_proteus_guide.sh
 	@echo "=== Running proteus guide CLI E2E Suite (#1187) ==="
 	@bash tests/compiler/test_proteus_guide.sh

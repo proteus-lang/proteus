@@ -24,7 +24,7 @@ ID: 1361
   - [patch_apply.scm](../../src/axiom/equiv/patch_apply.scm)
   - [prefilter.scm](../../src/axiom/equiv/prefilter.scm)
 - 連携 Issue:
-  - [Issue #1356 ((proteus axiom equiv) R7RS 汎用ライブラリ化)](./1356-proteus-axiom-equiv-standalone-r7rs-library-api.md)
+  - [Issue #1356 ((proteus axiom equiv) R7RS 汎用ライブラリ化)](./closed/1000-1499/1356-proteus-axiom-equiv-standalone-r7rs-library-api.md)
   - [Issue #1346 (Axiom PCO の O4/O5・Superopt 全面接続)](./closed/1000-1499/1346-axiom-pco-compiler-pass-integration-for-o4-o5-and-codegen.md)
   - [Issue #1348 (Axiom 信頼境界仕様 ＆ 統一 AI 自己修復 (diagnostic ...) プロトコル)](./closed/1000-1499/1348-axiom-trust-boundary-specification-staged-adoption-and-interactive-diagnostics.md)
 
