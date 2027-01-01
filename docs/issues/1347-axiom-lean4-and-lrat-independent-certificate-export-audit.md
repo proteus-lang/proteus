@@ -25,7 +25,7 @@ Axiom の極小 TCB カーネルは [lrat_checker.scm](../../src/axiom/equiv/lra
   - [Issue #1059 (4-Stage Proof Audit & Vacuous Precondition Checks)](./closed/1000-1499/1059-implement-4-stage-proof-audit-and-vacuous-precondition-checks.md)
 - 関連 Issue:
   - [Issue #1328 (Proof-Carrying ABI マニフェスト)](./closed/1000-1499/1328-proof-carrying-abi-attestation-manifest-export.md)
-  - [Issue #1348 (Axiom 信頼境界仕様・段階的検証レベル CLI)](./1348-axiom-trust-boundary-specification-staged-adoption-and-interactive-diagnostics.md)
+  - [Issue #1348 (Axiom 信頼境界仕様・段階的検証レベル CLI)](./closed/1000-1499/1348-axiom-trust-boundary-specification-staged-adoption-and-interactive-diagnostics.md)
 
 ---
 
