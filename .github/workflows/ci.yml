@@ -301,3 +301,8 @@ jobs:
 
       - name: Export Packaging, Typed Bindings & Proof-Carrying Attestation
         run: make test_shared_lib_packaging test_export_bindings_e2e test_export_attestation
+
+      - name: 5-Way Export-Layer Cross-Backend Differential Oracle (#1337)
+        env:
+          PROTEUS_REQUIRE_EXPORT_ORACLE: "1"
+        run: make test_export_diff_oracle

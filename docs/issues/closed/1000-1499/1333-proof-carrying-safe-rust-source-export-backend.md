@@ -50,8 +50,8 @@ ID: 1333
 - 関連 Issue:
   - [Issue #1299 (Phase O3: 静的一意性解析・FBIP・リージョン推論)](./1299-opt-o3-static-uniqueness-fbip-and-region-inference.md)
   - [Issue #1308 (バックエンド出力 DCE Phase 1)](./1308-backend-output-dce-phase1-lir-reachability-and-scheme-runtime-treeshake.md)
-  - [Issue #1334 (Zero-cgo Pure Go ソース輸出バックエンド)](../../1334-zero-cgo-pure-go-source-export-backend.md)
-  - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](../../1337-export-layer-cross-backend-differential-oracle.md)
+  - [Issue #1334 (Zero-cgo Pure Go ソース輸出バックエンド)](./1334-zero-cgo-pure-go-source-export-backend.md)
+  - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](./1337-export-layer-cross-backend-differential-oracle.md)
 
 ---
 
