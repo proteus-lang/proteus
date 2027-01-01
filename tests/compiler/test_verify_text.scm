@@ -125,6 +125,53 @@
         (assert-false "3.5c shell metacharacter rejected in --verify-text"
                       (verify-text-compare-files "build/test;evil.scm" obj-path 'hot_add_one))
         (assert-true  "3.6 AXIOM-VERIFY-TEXT-FAIL SAST rule registered"
-                      (and (lookup-sast-rule 'AXIOM-VERIFY-TEXT-FAIL) #t))))))
+                      (and (lookup-sast-rule 'AXIOM-VERIFY-TEXT-FAIL) #t))
+
+        ;; 4. Multi-target: AArch64 ELF64 (EM_AARCH64=183) & Wasm32 Code Section (#1344)
+        (let* ((a64-bv (bytevector-copy obj-bv))
+               (a64-bad (bytevector-copy obj-bv)))
+          (bytevector-u8-set! a64-bv 18 183)
+          (bytevector-u8-set! a64-bv 19 0)
+          (bytevector-u8-set! a64-bad 18 183)
+          (bytevector-u8-set! a64-bad 19 0)
+          (let* ((skel (elf-extract-safe-skeleton a64-bv 'hot_add_one #f))
+                 (sk-bytes (if (eq? (car skel) 'ok) (list-ref (cadr skel) 2) #f)))
+            (assert-equal "4.1a elf64-object-machine detects EM_AARCH64 (183)"
+                          183 (elf64-object-machine a64-bv))
+            (assert-equal "4.1b elf64-parse-object accepts EM_AARCH64 (183)"
+                          'ok (car (elf64-parse-object a64-bv)))
+            (assert-equal "4.1c AArch64 ELF64 1:1 .text match verified"
+                          'verified (car (elf-verify-text-bytes a64-bv a64-bv 'hot_add_one)))
+            ;; Tamper 1 byte inside .text (same section offset as tampered-bv)
+            (let loop ((i 64))
+              (if (< i (bytevector-length a64-bv))
+                  (if (not (= (bytevector-u8-ref obj-bv i) (bytevector-u8-ref tampered-bv i)))
+                      (bytevector-u8-set! a64-bad i (bytevector-u8-ref tampered-bv i))
+                      (loop (+ i 1)))))
+            (let ((vbad (elf-verify-text-bytes a64-bv a64-bad 'hot_add_one)))
+              (assert-equal "4.1d AArch64 ELF64 1-byte tamper rejected" 'mismatch (car vbad))
+              (assert-equal "4.1e AArch64 tamper code is AXIOM-VERIFY-TEXT-FAIL"
+                            'AXIOM-VERIFY-TEXT-FAIL (cadr vbad)))))
+
+        ;; Wasm32 Code section verifier (magic \0asm v1, sec id 10, 2 bodies)
+        (let* ((make-wasm (lambda (b-val)
+                            (bytevector 0 97 115 109 1 0 0 0
+                                        10 9
+                                        2
+                                        3 0 65 b-val
+                                        3 0 65 11)))
+               (w1 (make-wasm 42))
+               (w2 (make-wasm 43))
+               (wbad (bytevector 0 97 115 109 1 0 0 0 10 99 1))
+               (r-ok (wasm-verify-code-bytes w1 w1 #f))
+               (r-fn (wasm-verify-code-bytes w1 w2 1))
+               (r-tamper (wasm-verify-code-bytes w1 w2 #f))
+               (r-mal (wasm-verify-code-bytes w1 wbad #f)))
+          (assert-equal "4.2a Wasm32 identical Code section verified" 'verified (car r-ok))
+          (assert-equal "4.2b Wasm32 unchanged fn index 1 verified" 'verified (car r-fn))
+          (assert-equal "4.2c Wasm32 1-byte tamper rejected" 'mismatch (car r-tamper))
+          (assert-equal "4.2d Wasm32 tamper code is AXIOM-VERIFY-TEXT-FAIL"
+                        'AXIOM-VERIFY-TEXT-FAIL (cadr r-tamper))
+          (assert-equal "4.2e malformed/truncated Wasm rejected Fail-Closed" 'mismatch (car r-mal)))))))
 
 (test-end)

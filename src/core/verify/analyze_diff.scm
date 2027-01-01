@@ -328,8 +328,108 @@
 ;;; 3. Basic-Block CFG Recovery (`cfg-build-from-disasm`)
 ;;; -----------------------------------------------------------------------
 
+;;; -----------------------------------------------------------------------
+;;; 1.5 Fixed-Width 32-Bit AArch64 Decoder (#1344)
+;;; -----------------------------------------------------------------------
+
+(define (%ad-a64-reg id is64)
+  (cond
+    ((= id 31) (if is64 "sp" "wsp"))
+    (else (string-append (if is64 "x" "w") (number->string id)))))
+
+(define (%ad-a64-cond-name cc)
+  (vector-ref '#("eq" "ne" "cs" "cc" "mi" "pl" "vs" "vc"
+                 "hi" "ls" "ge" "lt" "gt" "le" "al" "nv")
+              (modulo cc 16)))
+
+(define (%ad-sign-ext val bits)
+  (let ((half (let p2 ((k (- bits 1)) (m 1)) (if (<= k 0) m (p2 (- k 1) (+ m m)))))
+        (full (let p2 ((k bits) (m 1)) (if (<= k 0) m (p2 (- k 1) (+ m m))))))
+    (if (>= val half) (- val full) val)))
+
+(define (%ad-a64-jcc-mnemonic? mnem)
+  (memq mnem '(b.eq b.ne b.cs b.cc b.mi b.pl b.vs b.vc
+               b.hi b.ls b.ge b.lt b.gt b.le cbz cbnz)))
+
+(define (aarch64-decode-inst bv pos)
+  (let ((limit (bytevector-length bv)))
+    (if (> (+ pos 4) limit)
+        #f
+        (let* ((insn (%ad-u32-le bv pos limit))
+               (end (+ pos 4))
+               (top6 (quotient insn 67108864))      ; bits [31:26]
+               (top8 (quotient insn 16777216)))     ; bits [31:24]
+          (cond
+            ((= insn 3596551104) ; 0xd65f03c0
+             (%ad-finish-inst pos end 'ret "x30" #f))
+            ((= insn 3573751839) ; 0xd503201f
+             (%ad-finish-inst pos end 'nop "" #f))
+            ((= top6 5) ; b imm26
+             (let* ((imm26 (modulo insn 67108864))
+                    (off (* (%ad-sign-ext imm26 26) 4))
+                    (tgt (+ pos off)))
+               (%ad-finish-inst pos end 'b (number->string tgt) tgt)))
+            ((= top6 37) ; bl imm26 (0b100101)
+             (let* ((imm26 (modulo insn 67108864))
+                    (off (* (%ad-sign-ext imm26 26) 4))
+                    (tgt (+ pos off)))
+               (%ad-finish-inst pos end 'bl (number->string tgt) tgt)))
+            ((and (= top8 84) (= (modulo (quotient insn 16) 2) 0)) ; 0x54 b.<cc>
+             (let* ((cc (modulo insn 16))
+                    (imm19 (modulo (quotient insn 32) 524288))
+                    (off (* (%ad-sign-ext imm19 19) 4))
+                    (tgt (+ pos off))
+                    (mnem (string->symbol (string-append "b." (%ad-a64-cond-name cc)))))
+               (%ad-finish-inst pos end mnem (number->string tgt) tgt)))
+            ((or (= (modulo top8 128) 52) (= (modulo top8 128) 53)) ; cbz/cbnz
+             (let* ((is64 (>= top8 128))
+                    (nz? (= (modulo top8 128) 53))
+                    (rt (modulo insn 32))
+                    (imm19 (modulo (quotient insn 32) 524288))
+                    (off (* (%ad-sign-ext imm19 19) 4))
+                    (tgt (+ pos off)))
+               (%ad-finish-inst pos end
+                                (if nz? 'cbnz 'cbz)
+                                (string-append (%ad-a64-reg rt is64) ", " (number->string tgt))
+                                tgt)))
+            ((= (modulo (quotient insn 8388608) 128) 34) ; add/sub imm (bits [30:23] == 0x22)
+             (let* ((is64 (>= insn 2147483648))
+                    (sub? (>= (modulo (quotient insn 1073741824) 2) 1))
+                    (rd (modulo insn 32))
+                    (rn (modulo (quotient insn 32) 32))
+                    (imm12 (modulo (quotient insn 1024) 4096)))
+               (%ad-finish-inst pos end
+                                (if sub? 'sub 'add)
+                                (string-append (%ad-a64-reg rd is64) ", "
+                                               (%ad-a64-reg rn is64) ", #"
+                                               (number->string imm12))
+                                #f)))
+            ((= (modulo (quotient insn 8388608) 64) 37) ; movz/movn/movk
+             (let* ((is64 (>= insn 2147483648))
+                    (opc (modulo (quotient insn 536870912) 4))
+                    (rd (modulo insn 32))
+                    (imm16 (modulo (quotient insn 32) 65536))
+                    (mnem (cond ((= opc 0) 'movn) ((= opc 2) 'movz) (else 'movk))))
+               (%ad-finish-inst pos end
+                                mnem
+                                (string-append (%ad-a64-reg rd is64) ", #" (number->string imm16))
+                                #f)))
+            (else
+             (%ad-finish-inst pos end '.word (string-append "0x" (number->string insn 16)) #f)))))))
+
+(define (aarch64-disasm-slice bv max-insts)
+  (let ((limit (bytevector-length bv)))
+    (let loop ((pos 0) (cnt 0) (acc '()))
+      (if (or (>= pos limit) (>= cnt max-insts))
+          (reverse acc)
+          (let ((inst (aarch64-decode-inst bv pos)))
+            (if (not inst)
+                (reverse acc)
+                (loop (+ (car inst) (cadr inst)) (+ cnt 1) (cons inst acc))))))))
+
 (define (%ad-jcc-mnemonic? mnem)
-  (memq mnem '(jo jno jb jae je jne jbe ja js jns jp jnp jl jge jle jg)))
+  (or (memq mnem '(jo jno jb jae je jne jbe ja js jns jp jnp jl jge jle jg))
+      (%ad-a64-jcc-mnemonic? mnem)))
 
 (define (%ad-insert-sorted-uniq-int x lst)
   (cond
@@ -355,11 +455,11 @@
                      (mnem (list-ref inst 2))
                      (tgt (list-ref inst 4))
                      (fall (+ off len))
-                     (is-term? (or (eq? mnem 'jmp) (eq? mnem 'ret) (%ad-jcc-mnemonic? mnem)))
+                     (is-term? (or (memq mnem '(jmp b ret)) (%ad-jcc-mnemonic? mnem)))
                      (l1 (if (and is-term? (memv fall valid-offs))
                              (%ad-insert-sorted-uniq-int fall leaders)
                              leaders))
-                     (l2 (if (and tgt (memv tgt valid-offs) (not (eq? mnem 'call)))
+                     (l2 (if (and tgt (memv tgt valid-offs) (not (memq mnem '(call bl))))
                              (%ad-insert-sorted-uniq-int tgt l1)
                              l1)))
                 (loop (cdr xs) l2)))))))
@@ -398,7 +498,7 @@
                                   (fall (+ (car last-inst) (cadr last-inst))))
                               (cond
                                 ((eq? mnem 'ret) '())
-                                ((eq? mnem 'jmp)
+                                ((memq mnem '(jmp b))
                                  (let ((tb (if tgt (%ad-lookup-bb tgt off->bb) #f)))
                                    (if tb (list tb) '())))
                                 ((%ad-jcc-mnemonic? mnem)
@@ -576,8 +676,11 @@
                                        (bv2 (list-ref e2 3)))
                                    (if (%ad-bv-equal? bv1 bv2)
                                        (loop (cdr xs) (+ checked 1) acc)
-                                       (let* ((ins1 (x86-disasm-slice bv1 65536))
-                                              (ins2 (x86-disasm-slice bv2 65536))
+                                       (let* ((disasm-fn (if (eqv? (elf64-object-machine elf1-bv) 183)
+                                                             aarch64-disasm-slice
+                                                             x86-disasm-slice))
+                                              (ins1 (disasm-fn bv1 65536))
+                                              (ins2 (disasm-fn bv2 65536))
                                               (cfg1 (cfg-build-from-disasm ins1))
                                               (cfg2 (cfg-build-from-disasm ins2))
                                               (cdiffs (%ad-diff-cfg cfg1 cfg2)))
