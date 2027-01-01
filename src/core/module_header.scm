@@ -1382,10 +1382,20 @@
   proof-record-and-seal-form
   *proof-equiv-max-nodes*
   *proof-equiv-max-steps*
+  *proof-equiv-dag-buckets*
+  *proof-equiv-max-poly-terms*
+  *proof-equiv-active-dag*
   *proof-rewrite-lemmas*
   lir-sem-op-sym-kind
   dataflow-export-unary-facts
   proof-register-rewrite-lemma!
+  equiv-make-dag
+  equiv-dag-intern!
+  equiv-dag-lookup-id
+  equiv-dag-id->expr
+  equiv-dag-node-count
+  equiv-dag-eq?
+  equiv-norm-expr-in-dag
   equiv-norm-expr
   proof-sym-init-state
   proof-sym-step
