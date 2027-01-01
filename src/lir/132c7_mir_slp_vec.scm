@@ -222,6 +222,7 @@
           ((and (eq? b1 b2) (eq? i1 i2) (= s1 s2))
            (or (<= (+ o1 w1) o2) (<= (+ o2 w2) o1)))
           ((pco-bases-non-overlapping? b1 b2 disjoint-pairs)
+           (proof-stat-inc! 7)
            #t)
           (else #f)))))
 
