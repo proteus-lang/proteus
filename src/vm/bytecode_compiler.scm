@@ -616,7 +616,7 @@
         (else #f))))
 
 (define *vm-tier1-safe-prims*
-  '(+ - * / quotient modulo remainder abs min max
+  '(+ - * abs min max
     = < <= > >= zero? not null? pair? number? integer? exact? exact-integer?
     boolean? char? string? symbol? vector? bytevector? list?
     even? odd? positive? negative?
@@ -632,7 +632,8 @@
     fx+ fx- fx* symbol->integer))
 
 (define *vm-tier1-alloc-prims*
-  '(cons list symbol->string
+  '(/ quotient modulo remainder
+    cons list symbol->string
     make-bytevector bytevector bytevector-u8-set! bytevector-copy bytevector-copy!
     bytevector-append utf8->string string->utf8
     make-string string string-set! string-append substring string-copy
@@ -708,7 +709,13 @@
       #f
       (cond
         ((or (number? expr) (boolean? expr) (char? expr) (string? expr) (null? expr))
-         callees)
+         (if (and (integer? expr)
+                  (or (< expr -1152921504606846976)
+                      (> expr 1152921504606846975)))
+             (if (memq '%tier1-allocs callees)
+                 callees
+                 (cons '%tier1-allocs callees))
+             callees))
         ((symbol? expr)
          (if (memq expr bound-vars)
              callees

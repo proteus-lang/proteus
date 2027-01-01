@@ -712,6 +712,10 @@ test_proteus_axiom_equiv_lib: bin/proteus bin/proteus-vm lib/proteus/axiom/equiv
 	@echo "=== Running (proteus axiom equiv) 4-Mode R7RS Library Suite (#1356) ==="
 	@bash tests/axiom/test_proteus_axiom_equiv_lib.sh
 
+test_tiered_jit_prefilter_regression: bin/proteus tests/jit/test_tiered_jit_prefilter_regression.sh
+	@echo "=== Running Tier-1 JIT Prefilter & r12 Rewind Regression (#1442) ==="
+	@bash tests/jit/test_tiered_jit_prefilter_regression.sh
+
 test_proteus_guide: bin/proteus tests/compiler/test_proteus_guide.sh
 	@echo "=== Running proteus guide CLI E2E Suite (#1187) ==="
 	@bash tests/compiler/test_proteus_guide.sh
