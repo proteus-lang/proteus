@@ -1896,18 +1896,21 @@
                         (for-each (lambda (lbl r) (if (not (%pb-check-proc-ok lbl r)) (mark-fail!)))
                                   s1-labels s1-res))
                       ;; Unit/CLI self-checks matching test_lint_sexpr & test_verify_module_headers
-                      (if (file-regular? "bin/proteus")
-                          (begin
-                            (if (not (%pb-check-proc-ok "test_lint_sexpr"
-                                                        (pb-run-cmd (list "./bin/proteus" "-l" "scripts/lint_sexpr_core.scm"
-                                                                          "tests/compiler/test_lint_sexpr.scm") '())))
-                                (mark-fail!))
-                            (create-directory-parents "build/tmp_vmh_test_1310")
-                            (if (not (%pb-check-proc-ok "test_verify_module_headers"
-                                                        (pb-run-cmd (list "./bin/proteus" "-l" "scripts/verify_module_headers_core.scm"
-                                                                          "tests/compiler/test_verify_module_headers.scm") '())))
-                                (mark-fail!))
-                            (guard (ex (else #f)) (delete-directory-recursive "build/tmp_vmh_test_1310"))))
+                      (let ((vm-bin (cond ((file-regular? "bin/proteus-vm") "./bin/proteus-vm")
+                                          ((file-regular? "bin/proteus") "./bin/proteus")
+                                          (else #f))))
+                        (if vm-bin
+                            (begin
+                              (if (not (%pb-check-proc-ok "test_lint_sexpr"
+                                                          (pb-run-cmd (list vm-bin "-l" "scripts/lint_sexpr_core.scm"
+                                                                            "tests/compiler/test_lint_sexpr.scm") '())))
+                                  (mark-fail!))
+                              (create-directory-parents "build/tmp_vmh_test_1310")
+                              (if (not (%pb-check-proc-ok "test_verify_module_headers"
+                                                          (pb-run-cmd (list vm-bin "-l" "scripts/verify_module_headers_core.scm"
+                                                                            "tests/compiler/test_verify_module_headers.scm") '())))
+                                  (mark-fail!))
+                              (guard (ex (else #f)) (delete-directory-recursive "build/tmp_vmh_test_1310")))))
                       ;; Negative CWE-22 check on verify_module_headers
                       (let ((neg-vmh (pb-run-cmd (%pb-tool-cmd "./build/verify_module_headers"
                                                                '("scripts/verify_module_headers_core.scm")

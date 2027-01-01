@@ -75,10 +75,10 @@ bench_perf: compiler bin/proteus
 bench_ci: bin/proteus
 	$(RUN_BENCH_DRIVER) -l $(ROOT_DIR)/benchmarks/bench_common.scm $(ROOT_DIR)/benchmarks/benchmark_proteus.scm --iterations 5 --compare benchmarks/baselines/latest.json --threshold 2.5
 
-test_verify_regression: $(RUN_PROTEUS_SCRIPT_DEP)
+test_verify_regression: $(RUN_PROTEUS_VM_DEP)
 	@mkdir -p $(ROOT_DIR)/build/test_verify_regression_tmp
-	@$(RUN_PROTEUS_SCRIPT) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/tests/compiler/test_verify_regression.scm --tmp-dir $(ROOT_DIR)/build/test_verify_regression_tmp
-	@$(RUN_PROTEUS_SCRIPT) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/benchmarks/verify_regression.scm --report $(ROOT_DIR)/build/test_verify_regression_tmp/cli_report.md --json-out $(ROOT_DIR)/build/test_verify_regression_tmp/cli_report.json >/dev/null
+	@$(RUN_PROTEUS_VM) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/tests/compiler/test_verify_regression.scm --tmp-dir $(ROOT_DIR)/build/test_verify_regression_tmp
+	@$(RUN_PROTEUS_VM) -l $(ROOT_DIR)/lib/core/json.scm -l $(ROOT_DIR)/benchmarks/stats_regression.scm $(ROOT_DIR)/benchmarks/verify_regression.scm --report $(ROOT_DIR)/build/test_verify_regression_tmp/cli_report.md --json-out $(ROOT_DIR)/build/test_verify_regression_tmp/cli_report.json >/dev/null
 	@rm -rf $(ROOT_DIR)/build/test_verify_regression_tmp
 
 test_bench_drivers: bin/proteus

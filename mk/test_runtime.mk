@@ -4,8 +4,8 @@
 test_r7rs_traceability: $(VERIFY_R7RS_TRACEABILITY_DEP)
 	@$(VERIFY_R7RS_TRACEABILITY_CMD)
 
-test_verify_r7rs_traceability: $(VERIFY_R7RS_TRACEABILITY_DEP) $(RUN_PROTEUS_SCRIPT_DEP)
-	@$(RUN_PROTEUS_SCRIPT) -l scripts/verify_r7rs_traceability_core.scm tests/r7rs/test_verify_r7rs_traceability.scm
+test_verify_r7rs_traceability: $(VERIFY_R7RS_TRACEABILITY_DEP) $(RUN_PROTEUS_VM_DEP)
+	@$(RUN_PROTEUS_VM) -l scripts/verify_r7rs_traceability_core.scm tests/r7rs/test_verify_r7rs_traceability.scm
 	@if [ -x build/verify_r7rs_traceability ]; then \
 		./build/verify_r7rs_traceability --help >/dev/null; \
 		./build/verify_r7rs_traceability --root . >/dev/null; \

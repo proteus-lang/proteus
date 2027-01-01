@@ -145,6 +145,24 @@ else
     RUN_PROTEUS_SCRIPT_DEP =
 endif
 
+# --- 短命スクリプト/単体テスト向け VM ランナー (Issue #1438: bin/proteus-vm -> bin/proteus -> RUN_SCHEME) ---
+RUN_PROTEUS_VM = $(RUN_SCHEME)
+RUN_PROTEUS_VM_DEP =
+ifeq ($(HOST_NATIVE_X86_64),1)
+ifneq ($(FULL_BOOTSTRAP),1)
+ifneq ($(wildcard bin/proteus-vm),)
+    RUN_PROTEUS_VM = ./bin/proteus-vm
+    RUN_PROTEUS_VM_DEP =
+else ifneq ($(wildcard bin/proteus),)
+    RUN_PROTEUS_VM = ./bin/proteus
+    RUN_PROTEUS_VM_DEP =
+else ifeq ($(USE_NATIVE_BOOT),1)
+    RUN_PROTEUS_VM = ./bin/proteus-vm
+    RUN_PROTEUS_VM_DEP = bin/proteus-vm
+endif
+endif
+endif
+
 PROTEUS_TOOLS_MODE ?= auto
 UCNG_TOOLS_CACHE ?= build/ucng_cache
 RUN_CNG_TOOL = ./bin/proteus --mode=cng --cng-whole-module --ucng-cache $(UCNG_TOOLS_CACHE)
@@ -159,6 +177,14 @@ ifneq ($(wildcard bin/proteus),)
 endif
 endif
 endif
+endif
+
+ifeq ($(USE_CNG_TOOLS),1)
+    RUN_PROTEUS_CNG = $(RUN_CNG_TOOL)
+    RUN_PROTEUS_CNG_DEP =
+else
+    RUN_PROTEUS_CNG = $(RUN_PROTEUS_SCRIPT)
+    RUN_PROTEUS_CNG_DEP = $(RUN_PROTEUS_SCRIPT_DEP)
 endif
 
 ifeq ($(USE_CNG_TOOLS),1)
