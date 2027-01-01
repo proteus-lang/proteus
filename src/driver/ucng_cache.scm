@@ -2083,3 +2083,73 @@
             (if (and (> total-file-len 0) raw-ptr)
                 (sys-munmap raw-ptr total-file-len))
             res)))))
+
+;;; -----------------------------------------------------------------------
+;;; Split-Module Export Table Sidecar (.ucng.exp) (Issue #1440)
+;;; Format: plain UTF-8 lines "<sym-name>\t<decimal-rel-offset>\n"
+;;; Security: strict CWE-400 entry/length bounds, no S-expr eval (CWE-502).
+;;; -----------------------------------------------------------------------
+
+(define (%ucng-exp-sym-prefix? s)
+  (and (string? s)
+       (let ((len (string-length s)))
+         (or (and (>= len 11) (string=? (substring s 0 11) "proteus_fn_"))
+             (and (>= len 13) (string=? (substring s 0 13) "proteus_gvar_"))))))
+
+(define (ucng-write-exports-sidecar! cache-file exports-alist)
+  (let* ((exp-path (string-append cache-file ".exp"))
+         (count (length exports-alist)))
+    (if (> count *ucng-max-ext-syms*)
+        (cons 'error 'ucng-exp-too-many)
+        (let loop ((xs exports-alist) (parts '()))
+          (if (null? xs)
+              (let ((text (apply string-append (reverse parts))))
+                (ucng-write-file-atomic! exp-path (string->utf8 text)))
+              (let* ((p (car xs))
+                     (name (car p))
+                     (off (cdr p)))
+                (if (and (%ucng-exp-sym-prefix? name)
+                         (<= (string-length name) *ucng-max-sym-len*)
+                         (integer? off) (exact? off) (>= off 0))
+                    (loop (cdr xs)
+                          (cons "\n"
+                                (cons (number->string off)
+                                      (cons "\t"
+                                            (cons name parts)))))
+                    (cons 'error 'ucng-exp-invalid-entry))))))))
+
+(define (ucng-read-exports-sidecar cache-file total-len)
+  (let* ((exp-path (string-append cache-file ".exp"))
+         (max-bytes (+ (* *ucng-max-ext-syms* (+ *ucng-max-sym-len* 24)) 16))
+         (rd (ucng-read-file-bytes-bounded exp-path max-bytes #t)))
+    (if (not (eq? (car rd) 'ok))
+        rd
+        (let* ((text (utf8->string (cdr rd)))
+               (n (string-length text)))
+          (let line-loop ((pos 0) (acc '()) (cnt 0))
+            (cond
+              ((>= pos n) (cons 'ok (reverse acc)))
+              ((>= cnt *ucng-max-ext-syms*) (cons 'error 'ucng-exp-too-many))
+              (else
+               (let ((nl (let find-nl ((i pos))
+                           (if (or (>= i n) (char=? (string-ref text i) #\newline))
+                               i
+                               (find-nl (+ i 1))))))
+                 (if (= nl pos)
+                     (line-loop (+ nl 1) acc cnt)
+                     (let ((tab (let find-tab ((i pos))
+                                  (cond
+                                    ((>= i nl) #f)
+                                    ((char=? (string-ref text i) #\tab) i)
+                                    (else (find-tab (+ i 1)))))))
+                       (if (not tab)
+                           (cons 'error 'ucng-exp-corrupt-line)
+                           (let* ((name (substring text pos tab))
+                                  (off-s (substring text (+ tab 1) nl))
+                                  (off (string->number off-s)))
+                             (if (and (%ucng-exp-sym-prefix? name)
+                                      (<= (string-length name) *ucng-max-sym-len*)
+                                      (integer? off) (exact? off)
+                                      (>= off 0) (< off total-len))
+                                 (line-loop (+ nl 1) (cons (cons name off) acc) (+ cnt 1))
+                                 (cons 'error 'ucng-exp-corrupt-entry))))))))))))))

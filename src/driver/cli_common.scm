@@ -110,7 +110,7 @@
         #f)))
 
 (define (cli-make-opts input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats?)
-  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512 'default #f #f))
+  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512 'default #f #f #f))
 
 (define (cli-opts-input-mode o) (vector-ref o 0))
 (define (cli-opts-target o) (vector-ref o 1))
@@ -142,6 +142,7 @@
 (define (cli-opts-frozen-modules o) (vector-ref o 27))
 (define (cli-opts-lib-cache-dir o) (vector-ref o 28))
 (define (cli-opts-no-lib-cache? o) (vector-ref o 29))
+(define (cli-opts-cng-split-modules? o) (vector-ref o 30))
 
 (define (cli-opts-set-ubc! o emit-path load-path)
   (vector-set! o 16 emit-path)
@@ -163,6 +164,7 @@
   (vector-set! o 27 (vector-ref cng-box 9))
   (vector-set! o 28 (vector-ref cng-box 10))
   (vector-set! o 29 (vector-ref cng-box 11))
+  (vector-set! o 30 (vector-ref cng-box 12))
   o)
 
 (define (cli-parse-interpreter-args args kind default-exec-mode)
@@ -204,7 +206,7 @@
          (init-ucng-cache (if (and env-ucng-has? env-ucng-ok?) env-ucng-cache-str #f))
          (init-lib-cache (if (and env-lib-cache-has? env-lib-cache-ok?) env-lib-cache-str #f))
          (ubc-box (vector #f #f))
-         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512 'default init-lib-cache env-lib-cache-off?))
+         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512 'default init-lib-cache env-lib-cache-off? #f))
          (mk-err
           (lambda (msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)
             (cli-make-opts 'error msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
@@ -585,6 +587,11 @@
                   (vector-set! cng-box 0 #t)
                   (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
                         rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                 ((and (eq? kind 'unified) (string=? a "--cng-split-modules"))
+                  (vector-set! cng-box 0 #t)
+                  (vector-set! cng-box 12 #t)
+                  (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                        rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
                  ((and (eq? kind 'unified) (cli-str-starts-with? a "--cng-batch="))
                   (let ((p (substring a 12 (string-length a))))
                     (if (cli-safe-path-str? p)
@@ -899,6 +906,7 @@
   (display "  --pure-aot, --no-fallback  Disable SSOT fallback in CNG (pure AOT compilation only)\n")
   (display "  --mode=cng|trace|eval|tiered Select execution engine explicitly (trace = experimental opt-in)\n")
   (display "  --cng-whole-module         Compile entire input program into a single W^X CNG slab\n")
+  (display "  --cng-split-modules        Compile/load each -l file and main as chained .ucng slabs\n")
   (display "  --cng-batch <manifest>     Compile once and execute batch (in out) jobs in CoW workers\n")
   (display "  --cng-jobs <N>             Parallel CoW worker limit for --cng-batch (1..16, default 2)\n")
   (display "  --emit-ubc <path>          Compile input to verified .ubc bytecode cache and exit\n")

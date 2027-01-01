@@ -2156,6 +2156,113 @@
         (reverse rev)
         (loop (cdr xs) (cons (cdar xs) rev)))))
 
+(define (run-cng-split-modules-execute! file-paths cache-dir cache-feats tier print-result? show-stats?)
+  (let ((n-files (length file-paths)))
+    (if (> n-files *cng-max-chained-slabs*)
+        (begin
+          (cli-stderr-line "proteus-cng: CWE-400: --cng-split-modules slab count exceeds bound")
+          (exit 1)))
+    (cng-reset-slab-exports!)
+    (%cng-prepare-session-runtime!)
+    (let* ((abi-fp (ucng-host-abi-fingerprint))
+           (cleanup! (lambda (sessions)
+                       (for-each (lambda (s)
+                                   (guard (ex (else #f)) (cng-close-session! s)))
+                                 sessions)
+                       (cng-reset-slab-exports!)
+                       (cng-set-host-heap-hooks! #f))))
+      (let loop ((rem file-paths) (seen '()) (sessions '()) (cum-bytes 0) (hits 0) (misses 0))
+        (let* ((cur (car rem))
+               (is-last? (null? (cdr rem)))
+               (chain (append seen (list cur)))
+               (sres (ucng-compute-source-key-sha256-files-with-tier chain cache-feats tier)))
+          (if (not (eq? (car sres) 'ok))
+              (begin
+                (cleanup! sessions)
+                (cli-stderr-line (string-append "proteus-cng: failed to hash module: " cur))
+                (exit 1)))
+          (let* ((src-sha (cdr sres))
+                 (cache-file (string-append cache-dir
+                                            (string-append "/"
+                                                           (string-append (ucng-compute-cache-filename-hex src-sha abi-fp)
+                                                                          ".ucng"))))
+                 (lres (%cng-init-ucng-session cache-file src-sha #t))
+                 (exp-hit (if (and (eq? (car lres) 'ok) (not is-last?))
+                              (let ((c (caddr lres)))
+                                (ucng-read-exports-sidecar cache-file (list-ref c 2)))
+                              (cons 'ok '())))
+                 (hit? (and (eq? (car lres) 'ok) (eq? (car exp-hit) 'ok)))
+                 (loaded
+                  (if hit?
+                      (list (cadr lres) (caddr lres) (cdr exp-hit) (cadddr lres) #t)
+                      (begin
+                        (if (eq? (car lres) 'ok)
+                            (guard (ex (else #f)) (cng-close-session! (cadr lres))))
+                        (let* ((forms (%cng-read-main-forms 'file cur #f))
+                               (prep (%cng-init-whole-module-session-with-relocs forms))
+                               (sess (car prep))
+                               (compiled (cadr prep))
+                               (asm-res (caddr prep))
+                               (comp-us (cadddr prep))
+                               (exports (cng-last-slab-exports)))
+                          (%cng-try-persist-ucng-cache! cache-dir cache-file forms src-sha asm-res show-stats?)
+                          (if (not is-last?)
+                              (ucng-write-exports-sidecar! cache-file exports))
+                          (list sess compiled exports comp-us #f)))))
+                 (sess (car loaded))
+                 (compiled (cadr loaded))
+                 (exports (caddr loaded))
+                 (comp-us (cadddr loaded))
+                 (was-hit? (list-ref loaded 4))
+                 (total-len (list-ref compiled 2))
+                 (new-cum (+ cum-bytes total-len))
+                 (new-sessions (cons sess sessions))
+                 (new-hits (if was-hit? (+ hits 1) hits))
+                 (new-misses (if was-hit? misses (+ misses 1))))
+            (if (> new-cum *cng-max-chained-bytes*)
+                (begin
+                  (cleanup! new-sessions)
+                  (cli-stderr-line "proteus-cng: CWE-400: --cng-split-modules cumulative slab size exceeds bound")
+                  (exit 1)))
+            (if (not is-last?)
+                (let ((slab-addr (%to-fixnum (list-ref compiled 1))))
+                  (cng-register-slab-exports! (cng-slab-exports-for-base exports slab-addr))))
+            (let* ((res (guard (ex (else
+                                    (cleanup! new-sessions)
+                                    (raise ex)))
+                          (cng-exec-whole-module-slab! sess compiled)))
+                   (err? (case-a-error? res)))
+              (if err?
+                  (begin
+                    (if show-stats?
+                        (let ((ep (current-error-port)))
+                          (display "proteus-cng: split-module execution error in " ep)
+                          (display cur ep)
+                          (newline ep)
+                          (flush-output-port ep)))
+                    (cleanup! new-sessions)
+                    (exit 1)))
+              (if is-last?
+                  (begin
+                    (if print-result?
+                        (begin (write res) (newline)))
+                    (if show-stats?
+                        (let ((ep (current-error-port)))
+                          (display " [CNG Split-Modules Stats] modules=" ep)
+                          (display n-files ep)
+                          (display " hits=" ep)
+                          (display new-hits ep)
+                          (display " misses=" ep)
+                          (display new-misses ep)
+                          (display " total-slab-bytes=" ep)
+                          (display new-cum ep)
+                          (newline ep)
+                          (flush-output-port ep)))
+                    (flush-output-port)
+                    (cleanup! new-sessions)
+                    0)
+                  (loop (cdr rem) chain new-sessions new-cum new-hits new-misses)))))))))
+
 (define (main)
   (let* ((raw-argv (command-line))
          (sub-res (%proteus-dispatch-subcommand raw-argv))
@@ -2174,6 +2281,7 @@
          (emit-ubc (cli-opts-emit-ubc parsed))
          (load-ubc (cli-opts-load-ubc parsed))
          (cng-whole? (cli-opts-cng-whole-module? parsed))
+         (cng-split? (cli-opts-cng-split-modules? parsed))
          (cng-batch (cli-opts-cng-batch parsed))
          (cng-jobs (cli-opts-cng-jobs parsed))
          (emit-ucng (cli-opts-emit-ucng parsed))
@@ -2233,6 +2341,24 @@
                        cng-jobs (if (string? target) target "proteus-cng") show-stats? "load")
                       (run-cng-whole-module-with-prep!
                        sess compiled comp-us print-result? show-stats? "load"))))))
+         ((and cng-split?
+               eff-ucng-cache
+               (eq? input-mode 'file)
+               (%cng-all-load-actions? (cli-opts-actions parsed))
+               (not emit-ucng)
+               (not emit-ubc)
+               (not load-ubc)
+               (not cng-batch))
+          (run-cng-split-modules-execute!
+           (append (%cng-load-action-paths (cli-opts-actions parsed)) (list target))
+           eff-ucng-cache
+           (let* ((env-lp (get-environment-variable "PROTEUS_LIB_PATH")))
+             (cons (if (proteus-frozen-modules?) '%frozen-on '%frozen-off)
+                   (cons (string->symbol (string-append "%lp=" (if (string? env-lp) env-lp "")))
+                         (features))))
+           eff-cng-tier
+           print-result?
+           show-stats?))
          ((and eff-ucng-cache
                (or cng-whole? cng-batch (eq? exec-mode 'cng))
                (eq? input-mode 'file)
