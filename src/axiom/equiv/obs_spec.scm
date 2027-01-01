@@ -133,6 +133,34 @@
 
 (axiom-register-obs-spec!
  (axiom-make-obs-spec
+  'wasm32-obs
+  '(%wasm-ret0 %wasm-ret1)
+  '(%wasm-sp %wasm-mem-base)
+  '%wasm-sp
+  64
+  '(%c-call %syscall %wasm-import-call)))
+
+(axiom-register-obs-spec!
+ (axiom-make-obs-spec
+  'win64-amd64-obs
+  '(%rax %xmm0)
+  '(%rbx %rbp %rdi %rsi %r12 %r13 %r14 %r15
+    %xmm6 %xmm7 %xmm8 %xmm9 %xmm10 %xmm11 %xmm12 %xmm13 %xmm14 %xmm15)
+  '%rsp
+  32
+  '(%c-call %syscall)))
+
+(axiom-register-obs-spec!
+ (axiom-make-obs-spec
+  'darwin-arm64-obs
+  '(x0 x1 v0)
+  '(x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 v8 v9 v10 v11 v12 v13 v14 v15)
+  'sp
+  64
+  '(%c-call %syscall)))
+
+(axiom-register-obs-spec!
+ (axiom-make-obs-spec
   'reactive-actor-obs
   '(%rax %rdx %xmm0 %ret x0)
   '(%rbx %rbp %r12 %r13 %r14 %r15 %tmp2 %tmp3 %hp %hlim %env %fp)

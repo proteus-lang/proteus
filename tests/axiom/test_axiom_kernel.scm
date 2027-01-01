@@ -170,4 +170,48 @@
 
 (axiom-meets-hooks-clear!)
 
+;; -----------------------------------------------------------------------
+;; Group 5: Multi-Target Fixed ABI Specs (#1344)
+;; -----------------------------------------------------------------------
+(let ((w32 (lookup-obs-spec 'wasm32-obs))
+      (win (lookup-obs-spec 'win64-amd64-obs))
+      (dar (lookup-obs-spec 'darwin-arm64-obs)))
+  (assert-true  "5.1a wasm32-obs registered and valid" (axiom-valid-obs-spec? w32))
+  (assert-true  "5.1b win64-amd64-obs registered and valid" (axiom-valid-obs-spec? win))
+  (assert-true  "5.1c darwin-arm64-obs registered and valid" (axiom-valid-obs-spec? dar))
+  (assert-equal "5.1d win64-amd64-obs shadow space == 32B" 32 (obs-spec-scratch-frame-bytes win))
+  (assert-true  "5.1e win64-amd64-obs protects %rsi and %xmm6"
+                (and (memq '%rsi (obs-spec-callee-saved win))
+                     (memq '%xmm6 (obs-spec-callee-saved win))))
+  (assert-true  "5.1f darwin-arm64-obs reserves platform reg x18"
+                (memq 'x18 (obs-spec-callee-saved dar)))
+  (assert-true  "5.1g wasm32-obs traces %wasm-import-call"
+                (memq '%wasm-import-call (obs-spec-trace-ops w32)))
+
+  ;; Reject clobbering Win64 callee-saved %rsi / Darwin reserved x18 / Wasm %wasm-sp
+  (let ((r-win-bad (axiom-equiv-verify-total
+                    'win_clobber_rsi
+                    '((%mov %rax %rcx))
+                    '((%mov %rax %rcx) (%mov %rsi 99))
+                    'win64-amd64-obs 64 #f '()))
+        (r-dar-bad (axiom-equiv-verify-total
+                    'dar_clobber_x18
+                    '((%mov x0 x1))
+                    '((%mov x0 x1) (%mov x18 7))
+                    'darwin-arm64-obs 64 #f '()))
+        (r-w32-bad (axiom-equiv-verify-total
+                    'w32_clobber_sp
+                    '((%mov %wasm-ret0 42))
+                    '((%mov %wasm-ret0 42) (%mov %wasm-sp 123))
+                    'wasm32-obs 64 #f '()))
+        (r-win-ok  (axiom-equiv-verify-total
+                    'win_ok
+                    '((%mov %rax %rcx) (%add %rax %rcx))
+                    '((%mov %rax %rcx) (%shl %rax 1))
+                    'win64-amd64-obs 64 #f '())))
+    (assert-equal "5.2a Win64 clobbering %rsi rejected Fail-Closed" 'rejected (car r-win-bad))
+    (assert-equal "5.2b Darwin ARM64 clobbering reserved x18 rejected Fail-Closed" 'rejected (car r-dar-bad))
+    (assert-equal "5.2c Wasm32 clobbering %wasm-sp rejected Fail-Closed" 'rejected (car r-w32-bad))
+    (assert-equal "5.2d Win64 valid shift optimization proved" 'proved (car r-win-ok))))
+
 (test-end)

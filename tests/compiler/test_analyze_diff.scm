@@ -124,4 +124,40 @@
         (assert-equal "3.4c analyze-diff-files scoped to unchanged fn_branch returns #t"
                       #t (analyze-diff-files p1 p2 'fn_branch))))))
 
+;; -----------------------------------------------------------------------
+;; Group 4: Fixed-Width 32-Bit AArch64 Decoder & CFG Reconstruction (#1344)
+;; -----------------------------------------------------------------------
+(let* ((emit-u32 (lambda (bv off val)
+                   (bytevector-u8-set! bv off (modulo val 256))
+                   (bytevector-u8-set! bv (+ off 1) (modulo (quotient val 256) 256))
+                   (bytevector-u8-set! bv (+ off 2) (modulo (quotient val 65536) 256))
+                   (bytevector-u8-set! bv (+ off 3) (modulo (quotient val 16777216) 256))))
+       ;; Build tiny AArch64 function:
+       ;;   0: cbz x0, +12  (target = 12)  0xb4000060
+       ;;   4: movz x0, #1                 0xd2800020
+       ;;   8: b +8         (target = 16)  0x14000002
+       ;;  12: nop                         0xd503201f
+       ;;  16: ret                         0xd65f03c0
+       (a64-code (make-bytevector 20 0)))
+  (emit-u32 a64-code 0  3019898976) ; 0xb4000060 cbz x0, 12
+  (emit-u32 a64-code 4  3531604000) ; 0xd2800020 movz x0, #1
+  (emit-u32 a64-code 8  335544322)  ; 0x14000002 b 16
+  (emit-u32 a64-code 12 3573751839) ; 0xd503201f nop
+  (emit-u32 a64-code 16 3596551104) ; 0xd65f03c0 ret
+  (let* ((ins (aarch64-disasm-slice a64-code 16))
+         (cfg (cfg-build-from-disasm ins)))
+    (assert-equal "4.1a AArch64 decoded 5 instructions" 5 (length ins))
+    (assert-equal "4.1b ins[0] is cbz targeting 12" 'cbz (list-ref (list-ref ins 0) 2))
+    (assert-equal "4.1c ins[0] branch target == 12" 12 (list-ref (list-ref ins 0) 4))
+    (assert-equal "4.1d ins[1] is movz" 'movz (list-ref (list-ref ins 1) 2))
+    (assert-equal "4.1e ins[2] is b targeting 16" 'b (list-ref (list-ref ins 2) 2))
+    (assert-equal "4.1f ins[2] branch target == 16" 16 (list-ref (list-ref ins 2) 4))
+    (assert-equal "4.1g ins[3] is nop" 'nop (list-ref (list-ref ins 3) 2))
+    (assert-equal "4.1h ins[4] is ret" 'ret (list-ref (list-ref ins 4) 2))
+    (assert-equal "4.2a AArch64 CFG reconstructed 4 basic blocks" 4 (length (cadr cfg)))))
+
+(let ((trunc-a64 (bytevector 1 2 3)))
+  (assert-equal "4.3 truncated AArch64 (<4 bytes) returns empty list safely"
+                '() (aarch64-disasm-slice trunc-a64 10)))
+
 (test-end)

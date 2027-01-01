@@ -1388,6 +1388,9 @@
   proof-apply-verified-patch-file
   proof-dump-hot-lir-file
   elf64-parse-object
+  elf64-object-machine
+  wasm-parse-code-bodies
+  wasm-verify-code-bytes
   elf64-list-text-functions
   elf64-strip-bytevector
   elf64-strip-cli!
@@ -1406,6 +1409,8 @@
   verify-text-compare-files
   x86-decode-inst
   x86-disasm-slice
+  aarch64-decode-inst
+  aarch64-disasm-slice
   cfg-build-from-disasm
   elf-analyze-diff
   analyze-diff-files
