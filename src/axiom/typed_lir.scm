@@ -59,9 +59,9 @@
   (let ((nb (%tl-norm-borrow-entry b)))
     (and nb
          (symbol? (car nb))
-         (integer? (cadr nb))
-         (> (cadr nb) 0)
-         (memq (caddr nb) '(ro rw))
+         (or (and (integer? (cadr nb)) (> (cadr nb) 0))
+             (symbol? (cadr nb)))
+         (memq (caddr nb) '(ro rw atomic owned))
          #t)))
 
 (define (%tl-valid-frame-region? r)
@@ -172,7 +172,7 @@
                (reg (car b))
                (mode (caddr b))
                (prev (assq reg seen)))
-          (if (and prev (or (eq? mode 'rw) (eq? (cdr prev) 'rw)))
+          (if (and prev (or (memq mode '(rw owned)) (memq (cdr prev) '(rw owned))))
               (list #f (list 'AXIOM-MEETS-001 'mutable-borrow-alias reg))
               (loop (cdr xs) (cons (cons reg mode) seen)))))))
 
@@ -220,33 +220,112 @@
 (define (%tl-stack-reg? sym)
   (memq sym '(%rsp sp %sp %stack)))
 
-(define (%tl-check-mem-accesses insts borrows)
-  (let loop ((xs insts))
+(define (%tl-normalize-pre-hyps pre)
+  (cond
+    ((or (not pre) (null? pre)) '())
+    ((and (pair? pre) (symbol? (car pre))) (list pre))
+    ((list? pre) pre)
+    (else '())))
+
+(define (%tl-check-mem-accesses insts borrows pre)
+  (let ((pre-hyps (%tl-normalize-pre-hyps pre)))
+    (let loop ((xs insts))
+      (if (null? xs)
+          (list #t 'ok)
+          (let* ((inst (car xs))
+                 (acc (%tl-inst-mem-access inst)))
+            (if (not acc)
+                (loop (cdr xs))
+                (let* ((kind (list-ref acc 0))
+                       (base (list-ref acc 1))
+                       (off (list-ref acc 2))
+                       (width (list-ref acc 3)))
+                  (if (%tl-stack-reg? base)
+                      (loop (cdr xs))
+                      (let ((bhit (assq base borrows)))
+                        (cond
+                          ((not bhit)
+                           (if (and (pair? borrows) (memq base *tl-param-regs*))
+                               (list #f (list 'AXIOM-MEETS-001 'unborrowed-mem-access inst))
+                               (loop (cdr xs))))
+                          ((eq? (caddr bhit) 'atomic)
+                           ;; Deferred to %tl-check-concurrent-meets for AXIOM-MEETS-004
+                           (loop (cdr xs)))
+                          ((and (eq? kind 'store) (eq? (caddr bhit) 'ro))
+                           (list #f (list 'AXIOM-MEETS-001 'write-to-ro-borrow inst)))
+                          ((integer? (cadr bhit))
+                           (if (not (and (integer? off)
+                                         (>= off 0)
+                                         (<= (+ off width) (cadr bhit))))
+                               (list #f (list 'AXIOM-MEETS-001 'borrow-oob-access inst))
+                               (loop (cdr xs))))
+                          ((symbol? (cadr bhit))
+                           (let* ((blen (cadr bhit))
+                                  (hyps (cons (list '>= blen 0) pre-hyps)))
+                             (if (and (or (integer? off) (symbol? off))
+                                      (eq? (proof-dl-entails?
+                                             hyps
+                                             (list 'and
+                                                   (list '>= off 0)
+                                                   (list '<= (list '+ off width) blen)))
+                                           #t))
+                                 (loop (cdr xs))
+                                 (list #f (list 'AXIOM-MEETS-001 'dynamic-borrow-oob-access inst)))))
+                          (else
+                           (list #f (list 'AXIOM-MEETS-001 'borrow-oob-access inst)))))))))))))
+
+(define *tl-valid-atomic-orders*
+  '(relaxed acquire release acq-rel seq-cst
+    memory-order-relaxed memory-order-acquire memory-order-release
+    memory-order-acq-rel memory-order-seq-cst))
+
+(define (%tl-inst-last xs)
+  (if (or (null? xs) (null? (cdr xs)))
+      (if (null? xs) #f (car xs))
+      (%tl-inst-last (cdr xs))))
+
+(define (%tl-check-concurrent-meets insts borrows)
+  (let loop ((xs insts) (moved '()))
     (if (null? xs)
         (list #t 'ok)
-        (let* ((inst (car xs))
-               (acc (%tl-inst-mem-access inst)))
-          (if (not acc)
-              (loop (cdr xs))
-              (let* ((kind (list-ref acc 0))
-                     (base (list-ref acc 1))
-                     (off (list-ref acc 2))
-                     (width (list-ref acc 3)))
-                (if (%tl-stack-reg? base)
-                    (loop (cdr xs))
-                    (let ((bhit (assq base borrows)))
-                      (cond
-                        ((not bhit)
-                         (if (and (pair? borrows) (memq base *tl-param-regs*))
-                             (list #f (list 'AXIOM-MEETS-001 'unborrowed-mem-access inst))
-                             (loop (cdr xs))))
-                        ((and (eq? kind 'store) (eq? (caddr bhit) 'ro))
-                         (list #f (list 'AXIOM-MEETS-001 'write-to-ro-borrow inst)))
-                        ((not (and (integer? off)
-                                   (>= off 0)
-                                   (<= (+ off width) (cadr bhit))))
-                         (list #f (list 'AXIOM-MEETS-001 'borrow-oob-access inst)))
-                        (else (loop (cdr xs))))))))))))
+        (let ((inst (car xs)))
+          (if (not (pair? inst))
+              (loop (cdr xs) moved)
+              (let ((op (car inst))
+                    (len (length inst)))
+                (cond
+                  ((memq op '(%c-atomic-load %c-atomic-store %c-atomic-cmpxchg %c-atomic-fetch-op))
+                   (let* ((order (%tl-inst-last inst))
+                          (base (cond
+                                  ((and (eq? op '%c-atomic-store) (>= len 3)) (cadr inst))
+                                  ((>= len 4) (caddr inst))
+                                  (else #f))))
+                     (cond
+                       ((not (memq order *tl-valid-atomic-orders*))
+                        (list #f (list 'AXIOM-MEETS-004 'invalid-atomic-memory-order inst)))
+                       ((and base (memq base moved))
+                        (list #f (list 'AXIOM-MEETS-004 'use-after-send inst)))
+                       (else (loop (cdr xs) moved)))))
+                  ((and (eq? op '%channel-send) (>= len 3))
+                   (let* ((payload (caddr inst))
+                          (bhit (if (symbol? payload) (assq payload borrows) #f)))
+                     (if (and bhit (eq? (caddr bhit) 'owned))
+                         (if (memq payload moved)
+                             (list #f (list 'AXIOM-MEETS-004 'use-after-send inst))
+                             (loop (cdr xs) (cons payload moved)))
+                         (loop (cdr xs) moved))))
+                  (else
+                   (let ((acc (%tl-inst-mem-access inst)))
+                     (if (not acc)
+                         (loop (cdr xs) moved)
+                         (let* ((base (list-ref acc 1))
+                                (bhit (assq base borrows)))
+                           (cond
+                             ((memq base moved)
+                              (list #f (list 'AXIOM-MEETS-004 'use-after-send inst)))
+                             ((and bhit (eq? (caddr bhit) 'atomic))
+                              (list #f (list 'AXIOM-MEETS-004 'non-atomic-access-to-atomic-borrow inst)))
+                             (else (loop (cdr xs) moved))))))))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 2. Loop Decreases-k Termination Rank Verifier (AXIOM-MEETS-002)
@@ -418,20 +497,23 @@
            (let ((fdis-chk (%tl-check-frame-disjointness modifies preserves)))
              (if (not (car fdis-chk))
                  fdis-chk
-                 (let ((mem-chk (%tl-check-mem-accesses insts borrows)))
+                 (let ((mem-chk (%tl-check-mem-accesses insts borrows (lir-contract-pre contract))))
                    (if (not (car mem-chk))
                        mem-chk
-                       (let ((fw-chk (%tl-check-frame-writes insts modifies preserves has-mod-decl?)))
-                         (if (not (car fw-chk))
-                             fw-chk
-                             (let ((dec-chk (%tl-check-decreases insts (lir-contract-decreases contract))))
-                               (if (not (car dec-chk))
-                                   dec-chk
-                                   (list #t (list 'meets-ok
-                                                  fn-name
-                                                  (axiom-equiv-seal! *proof-seal-cap*
-                                                                     '(:meets-verified)
-                                                                     insts))))))))))))))))
+                       (let ((conc-chk (%tl-check-concurrent-meets insts borrows)))
+                         (if (not (car conc-chk))
+                             conc-chk
+                             (let ((fw-chk (%tl-check-frame-writes insts modifies preserves has-mod-decl?)))
+                               (if (not (car fw-chk))
+                                   fw-chk
+                                   (let ((dec-chk (%tl-check-decreases insts (lir-contract-decreases contract))))
+                                     (if (not (car dec-chk))
+                                         dec-chk
+                                         (list #t (list 'meets-ok
+                                                        fn-name
+                                                        (axiom-equiv-seal! *proof-seal-cap*
+                                                                           '(:meets-verified)
+                                                                           insts))))))))))))))))))
 
 (define (%tl-safe-bounds-check-removable? inst borrows)
   (if (not (and (pair? inst)
@@ -511,7 +593,7 @@
                                                     (l2 (cadr b2))
                                                     (m2 (caddr b2)))
                                                (if (and (not (eq? r1 r2))
-                                                        (or (eq? m1 'rw) (eq? m2 'rw)))
+                                                        (or (memq m1 '(rw owned)) (memq m2 '(rw owned))))
                                                    (inner (cdr ys)
                                                           (cons (list 'disjoint-range r1 0 l1 r2 0 l2)
                                                                 (cons (list 'disjoint-base r1 r2) cur)))
