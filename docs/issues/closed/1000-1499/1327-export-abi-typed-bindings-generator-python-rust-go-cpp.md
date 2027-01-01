@@ -9,21 +9,21 @@ ID: 1327
 
 ## 1. 概要 / Summary
 
-従来、[examples/export/README.md](../../../examples/export/README.md) に用意されていた Python (`ctypes`) / Go (`cgo`) / Rust (`extern "C"`) 呼び出しコードは個別の手書きテンプレートであり、新しい `(define-export ...)` 関数や引数を追加するたびに各言語側の FFI 定義・型注釈・エラー処理・コンテキスト破棄コードを手動で同期する必要があった。
+従来、[examples/export/README.md](../../../../examples/export/README.md) に用意されていた Python (`ctypes`) / Go (`cgo`) / Rust (`extern "C"`) 呼び出しコードは個別の手書きテンプレートであり、新しい `(define-export ...)` 関数や引数を追加するたびに各言語側の FFI 定義・型注釈・エラー処理・コンテキスト破棄コードを手動で同期する必要があった。
 
-本 Issue では、[export_abi.scm](../../../src/backends/common/export_abi.scm) に軽量正規化 IR とエラーコード表を追加し、新規 [export_bindings.scm](../../../src/backends/common/export_bindings.scm)（`BACKEND_MULTI_TOOLS_PASSES` 専用・Wasm プレビュー `+0 B`）により `proteus export --emit-bindings=python,rust,go,cpp` から 4 言語の**型付き・メモリ安全なボイラープレートゼロのバインディングパッケージ**を決定論的に自動生成する機能を実装した。
+本 Issue では、[export_abi.scm](../../../../src/backends/common/export_abi.scm) に軽量正規化 IR とエラーコード表を追加し、新規 [export_bindings.scm](../../../../src/backends/common/export_bindings.scm)（`BACKEND_MULTI_TOOLS_PASSES` 専用・Wasm プレビュー `+0 B`）により `proteus export --emit-bindings=python,rust,go,cpp` から 4 言語の**型付き・メモリ安全なボイラープレートゼロのバインディングパッケージ**を決定論的に自動生成する機能を実装した。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
 
 - 関連資料:
-  - [DSN-33-14 Zero-Friction FFI & Wasm 輸出工場アーキテクチャ](../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
+  - [DSN-33-14 Zero-Friction FFI & Wasm 輸出工場アーキテクチャ](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [Issue #1138 (C ABI 共有ライブラリ輸出 ＆ FFI テンプレート)](./1138-implement-c-abi-shared-library-export-and-ffi-templates.md)
-  - [examples/export/discount_rules.scm](../../../examples/export/discount_rules.scm)
+  - [examples/export/discount_rules.scm](../../../../examples/export/discount_rules.scm)
 - 関連 Issue:
   - [Issue #1326 (クロス OS 共有ライブラリ実運用化 ＆ CMake/pkg-config 自動出力)](./1326-cross-os-shared-library-dylib-dll-and-cmake-pkgconfig-export.md)
-  - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](../../1337-export-layer-cross-backend-differential-oracle.md)
+  - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](./1337-export-layer-cross-backend-differential-oracle.md)
 
 ---
 
@@ -32,21 +32,21 @@ ID: 1327
 1. **CWE-20 / CWE-94（識別子サニタイズ＆コードインジェクション防止）**: `--emit-bindings=` CSV の許可リスト検証、生 `--module-name`・関数名・引数名の `export-abi-valid-raw-ident?` による早期 Fail-Closed 拒否（サニタイズ前検証）、および Python / Rust / Go / C++20 全 4 言語の予約語衝突エスケープ・引数重複回避を実装した。
 2. **CWE-22（パストラバーサル防止）**: `--bindings-dir=<dir>` および生成する全ファイルパス・親ディレクトリを `%driver-safe-export-path?`（`diagnostic-safe-output-path?` + `batch-safe-path?` + 引用符拒否）で検証する。
 3. **CWE-125 / CWE-400 / ゼロ長スライス安全化**: Python/Rust/Go/C++20 すべてで空スライス時の `NULL`/`nil` 安全ガード、`bytes-out` の `-5`（`PROTEUS_ERR_BUFFER_TOO_SMALL`）自動拡張リトライ上限（16 回 / 16 MiB）、および `ContextManager` / `Drop` / `Close()` / move-only RAII による確実な解放を強制した。
-4. **Wasm 予算保護（`+0 B`）**: 新規 [export_bindings.scm](../../../src/backends/common/export_bindings.scm) は [sources.mk](../../../mk/sources.mk) の `BACKEND_MULTI_TOOLS_PASSES` のみに登録し、`build/proteus-codegen-preview.wasm` は `7,469,544 B`（`7.12 MiB < 7.50 MiB`・`+0 B`）を維持。
+4. **Wasm 予算保護（`+0 B`）**: 新規 [export_bindings.scm](../../../../src/backends/common/export_bindings.scm) は [sources.mk](../../../../mk/sources.mk) の `BACKEND_MULTI_TOOLS_PASSES` のみに登録し、`build/proteus-codegen-preview.wasm` は `7,469,544 B`（`7.12 MiB < 7.50 MiB`・`+0 B`）を維持。
 
 ---
 
 ## 4. 影響範囲と関連ファイル / Scope and Affected Files
 
-- [x] [export_abi.scm](../../../src/backends/common/export_abi.scm)（`export-abi-error-codes`, `export-abi-valid-raw-ident?`, `export-abi-normalize-ident`, `export-abi-normalize-spec`）
-- [x] [export_bindings.scm](../../../src/backends/common/export_bindings.scm)（新規：Python / Rust / Go / C++20 決定論的生成器）
-- [x] [sources.mk](../../../mk/sources.mk)（`BACKEND_MULTI_TOOLS_PASSES` に `export_bindings.scm` 追加）
-- [x] [compiler_entry.scm](../../../src/driver/entries/compiler_entry.scm)（`export_bindings.scm` include）
-- [x] [module_header.scm](../../../src/core/module_header.scm)（新規ヘルパ 5 シンボル export）
-- [x] [driver.scm](../../../src/driver/driver.scm)（`--emit-bindings=`, `--bindings-dir=`, 早期 CWE-94 検証, 再帰 mkdir, ファイル生成配線）
-- [x] [examples/export/README.md](../../../examples/export/README.md)（自動生成フロー案内）
-- [x] [test_compiler.mk](../../../mk/test_compiler.mk) / [Makefile](../../../Makefile) / [ci.yml](../../../.github/workflows/ci.yml)（`test_export_bindings_e2e` 登録・CI 接続）
-- [x] [test_export_bindings_e2e.sh](../../../tests/backend/test_export_bindings_e2e.sh)（新規 6 グループ E2E）
+- [x] [export_abi.scm](../../../../src/backends/common/export_abi.scm)（`export-abi-error-codes`, `export-abi-valid-raw-ident?`, `export-abi-normalize-ident`, `export-abi-normalize-spec`）
+- [x] [export_bindings.scm](../../../../src/backends/common/export_bindings.scm)（新規：Python / Rust / Go / C++20 決定論的生成器）
+- [x] [sources.mk](../../../../mk/sources.mk)（`BACKEND_MULTI_TOOLS_PASSES` に `export_bindings.scm` 追加）
+- [x] [compiler_entry.scm](../../../../src/driver/entries/compiler_entry.scm)（`export_bindings.scm` include）
+- [x] [module_header.scm](../../../../src/core/module_header.scm)（新規ヘルパ 5 シンボル export）
+- [x] [driver.scm](../../../../src/driver/driver.scm)（`--emit-bindings=`, `--bindings-dir=`, 早期 CWE-94 検証, 再帰 mkdir, ファイル生成配線）
+- [x] [examples/export/README.md](../../../../examples/export/README.md)（自動生成フロー案内）
+- [x] [test_compiler.mk](../../../../mk/test_compiler.mk) / [Makefile](../../../../Makefile) / [ci.yml](../../../../.github/workflows/ci.yml)（`test_export_bindings_e2e` 登録・CI 接続）
+- [x] [test_export_bindings_e2e.sh](../../../../tests/backend/test_export_bindings_e2e.sh)（新規 6 グループ E2E）
 
 ---
 

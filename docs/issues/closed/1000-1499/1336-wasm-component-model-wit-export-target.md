@@ -38,7 +38,7 @@ ID: 1336
   - [Issue #1327 (export_abi.scm SSOT からの多言語型付きバインディング自動生成)](./1327-export-abi-typed-bindings-generator-python-rust-go-cpp.md)
   - [Issue #1328 (Proof-Carrying ABI マニフェスト)](./1328-proof-carrying-abi-attestation-manifest-export.md)
   - [Issue #1418 (`--target=wasm` のネイティブ Scheme Wasm バックエンド一本化)](./1418-unify-target-wasm-to-native-scheme-backend-and-builtin-wasm-ld.md)
-  - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](../../1337-export-layer-cross-backend-differential-oracle.md)
+  - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](./1337-export-layer-cross-backend-differential-oracle.md)
 
 ---
 

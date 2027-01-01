@@ -40,7 +40,7 @@ SAST / Axiom 検証済みの `(define-export ...)` モジュールを、**ゼロ
   - [DSN-33-14 Zero-Friction FFI & Wasm 輸出工場アーキテクチャ](../../../designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)
   - [Issue #1308 (バックエンド出力 DCE Phase 1)](1308-backend-output-dce-phase1-lir-reachability-and-scheme-runtime-treeshake.md)
   - [Issue #1333 (Proof-Carrying Safe Rust ソース輸出バックエンド)](1333-proof-carrying-safe-rust-source-export-backend.md)
-  - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](../../1337-export-layer-cross-backend-differential-oracle.md)
+  - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](./1337-export-layer-cross-backend-differential-oracle.md)
   - [Issue #1338 (Direct Cogen × 輸出工場 E2E ショーケース)](../../1338-direct-cogen-export-factory-e2e-showcase-pipeline.md)
 
 ## 5. 変更ファイル / Changed Files

@@ -740,6 +740,10 @@ test_wasm_component_export: bin/proteus bin/proteus-vm compiler build/proteus-mo
 	@echo "=== Running Wasm Component Model (WIT) Export Suite (#1336) ==="
 	@bash tests/backend/test_wasm_component_export.sh
 
+test_export_diff_oracle: bin/proteus bin/proteus-vm compiler build/proteus-modular
+	@echo "=== Running 5-Way Export-Layer Cross-Backend Differential Oracle (#1337) ==="
+	@bash tests/backend/test_export_diff_oracle.sh
+
 test_rust_lib_export: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Proof-Carrying Safe Rust Export Suite (#1333) ==="
 	@bash tests/backend/test_rust_lib_export.sh
