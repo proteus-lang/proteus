@@ -148,6 +148,7 @@
          "src/axiom/typed_lir.scm"
          "src/axiom/proof_verifier.scm"
          "src/axiom/semantics_dsl.scm"
+         "src/axiom/cert_export.scm"
          "src/core/pass_manager.scm")))
     (module compiler_base_eval
       (mk-var "COMPILER_BASE_EVAL")
