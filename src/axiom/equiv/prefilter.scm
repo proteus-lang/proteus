@@ -530,3 +530,6 @@
     (if (and (pair? res) (eq? (car res) 'prefilter-pass))
         (list 'soundness-ok (cadr res))
         (list 'soundness-violation 'AXIOM-INTERNAL-SOUNDNESS-BUG (cdr res)))))
+
+;; Auto-register Stage 1 Reference VM prefilter into hybrid_tv.scm (Issue #1359)
+(axiom-register-hybrid-tv-prefilter-hook! axiom-vm-prefilter-with-fuel)

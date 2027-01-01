@@ -377,3 +377,6 @@
            (set-car! (vector-ref vm 5) (+ (car (vector-ref vm 5)) 1))
            (if tracer (tracer vm inst))
            (loop (%eqc-step-inst vm inst labels pc))))))))
+
+;; Standalone stub so prefilter.scm loads without hybrid_tv.scm (#1359)
+(define (axiom-register-hybrid-tv-prefilter-hook! proc) #t)

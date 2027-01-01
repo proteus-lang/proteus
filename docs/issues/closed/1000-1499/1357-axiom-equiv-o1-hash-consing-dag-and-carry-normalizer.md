@@ -20,7 +20,7 @@ ID: 1357
   - [normalize.scm](../../../../src/axiom/equiv/normalize.scm)
   - [symexec.scm](../../../../src/axiom/equiv/symexec.scm)
 - 連携 Issue:
-  - [Issue #1359 (Pass 128/132c/133 向けハイブリッド翻訳検証モード --tv-pass)](../../1359-axiom-equiv-per-pass-hybrid-translation-validation-mode.md)
+  - [Issue #1359 (Pass 128/132c/133 向けハイブリッド翻訳検証モード --tv-pass)](./1359-axiom-equiv-per-pass-hybrid-translation-validation-mode.md)
 
 ---
 

@@ -1397,6 +1397,11 @@
 
 (define *post-pass-checkers-enabled* (cons #f '()))
 (define *post-pass-checkers-hook* (cons #f '()))
+(define *hybrid-tv-hook* (cons #f '()))
+
+(define (register-hybrid-tv-hook! proc)
+  (set-car! *hybrid-tv-hook* proc)
+  proc)
 
 (define (post-pass-checkers-enabled?)
   (car *post-pass-checkers-enabled*))
@@ -1594,6 +1599,10 @@
                           (lir-tv-eligible-lang? (pass-in-lang pass-desc))
                           (lir-tv-eligible-lang? (pass-out-lang pass-desc)))
                      (pass-vm-tv-verify-step! id input-ast output-ast))
+                 (if (and (car *hybrid-tv-hook*)
+                          (lir-tv-eligible-lang? (pass-in-lang pass-desc))
+                          (lir-tv-eligible-lang? (pass-out-lang pass-desc)))
+                     ((car *hybrid-tv-hook*) id input-ast output-ast))
                  (if (lir-tv-eligible-lang? (pass-out-lang pass-desc))
                      (post-pass-checkers-verify-step! id input-ast output-ast))
                  (if (or (eq? (pass-out-lang pass-desc) 'L-Residual-ANF)

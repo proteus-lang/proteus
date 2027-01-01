@@ -1036,6 +1036,34 @@
   disable-verify-each-pass-vm!
   lir-tv-eligible-lang?
   pass-vm-tv-verify-step!
+  *hybrid-tv-hook*
+  register-hybrid-tv-hook!
+  *axiom-hybrid-tv-prefilter-hook*
+  axiom-register-hybrid-tv-prefilter-hook!
+  axiom-valid-obs-spec?
+  lookup-obs-spec
+  obs-spec-callee-saved
+  obs-spec-outs
+  obs-spec-scratch-frame-bytes
+  obs-spec-stack-reg
+  obs-spec-trace-ops
+  hybrid-tv-enabled?
+  hybrid-tv-strict?
+  hybrid-tv-budget-ms
+  hybrid-tv-last-failure
+  hybrid-tv-cli-arg-string
+  parse-tv-pass-list-str
+  enable-hybrid-tv-passes!
+  disable-hybrid-tv!
+  hybrid-tv-pass-selected?
+  set-hybrid-tv-strict!
+  set-hybrid-tv-abort-on-fail!
+  parse-tv-budget-ms-str
+  set-hybrid-tv-budget-ms!
+  reset-hybrid-tv-stats!
+  hybrid-tv-stats-summary
+  print-hybrid-tv-summary!
+  hybrid-tv-verify-pass-step!
   *verify-ir-profile*
   verify-ir-profile
   verify-ir-profile-active?

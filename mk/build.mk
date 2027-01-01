@@ -623,11 +623,11 @@ build/meta/c_driver_env.sbi.stamp: src/core/module_header.scm src/core/c_driver_
 build/meta/c_driver_env.sbi: build/meta/c_driver_env.sbi.stamp
 	@if [ ! -f $@ ]; then rm -f $< && $(MAKE) --no-print-directory $<; fi
 
-build/c99_vm_in.scm: src/vm/lir_interpreter.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+build/c99_vm_in.scm: src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(LINT_SEXPR_CMD) src/vm/lir_interpreter.scm
+	@$(LINT_SEXPR_CMD) src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm
 	@echo '(!gc none) (!module-name c99_vm) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
-	@cat src/vm/lir_interpreter.scm >> $@
+	@cat src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm >> $@
 
 build/c99_vm.s: build/c99_vm_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
@@ -720,11 +720,11 @@ C_DRIVER_OBJS = build/proteus_kernel_stdlib.o \
 # --- GC-Enabled bin/proteus-cc Modules (Issue #1278) ---
 PROTEUS_CC_GC ?= 1
 
-build/gc_c99_vm_in.scm: src/vm/lir_interpreter.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
+build/gc_c99_vm_in.scm: src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm build/meta/c_driver_env.sbi | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	@$(LINT_SEXPR_CMD) src/vm/lir_interpreter.scm
+	@$(LINT_SEXPR_CMD) src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm
 	@echo '(!gc hybrid) (!module-name gc_c99_vm) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi "build/meta/c_driver_env.sbi")' > $@
-	@cat src/vm/lir_interpreter.scm >> $@
+	@cat src/vm/lir_interpreter.scm src/axiom/equiv/prefilter.scm >> $@
 
 build/gc_c99_vm.s: build/gc_c99_vm_in.scm $(COMPILER_DEP_PIPE) $(COMPILER_DEP)
 	@mkdir -p build
@@ -1295,7 +1295,7 @@ build/meta/module_manifest.scm: mk/sources.mk mk/build.mk
 		printf '      (module backend_multi_tools ('; for f in $(BACKEND_MULTI_TOOLS_PASSES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		echo '      (module compiler_driver ("src/driver/driver.scm")))'; \
 		echo '    (c99'; \
-		echo '      (module c99_vm ("src/vm/lir_interpreter.scm"))'; \
+		echo '      (module c99_vm ("src/vm/lir_interpreter.scm" "src/axiom/equiv/prefilter.scm"))'; \
 		printf '      (module c99_parse_sema ('; for f in $(C99_PARSE_SEMA_SOURCES) build/c99_grammar_embedded.scm; do printf '"%s" ' "$$f"; done; echo '))'; \
 		printf '      (module c99_lower ('; for f in $(C99_LOWER_SOURCES); do printf '"%s" ' "$$f"; done; echo '))'; \
 		echo '      (module c99_driver ("src/driver/c_driver.scm"))'; \

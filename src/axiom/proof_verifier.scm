@@ -34,6 +34,8 @@
 (register-sast-rule! 'AXIOM-EQUIV-OF-MEETS-FAIL "CWE-345" "Strict equiv_of_meets Composition Failed (Meets or Precondition Implication)" "")
 (register-sast-rule! 'AXIOM-VERIFY-TEXT-FAIL "CWE-345" "ELF .text Machine-Code Verification Failed (Binary Tamper or Divergence)" "")
 (register-sast-rule! 'AXIOM-LEMMA-UNSOUND "CWE-345" "Unsound, Vacuous, Malformed, or Cyclic Rewrite Lemma Rejected" "docs/designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md")
+(register-sast-rule! 'AXIOM-TV-FAIL "CWE-345" "Per-Pass Hybrid Translation Validation Detected Miscompilation" "docs/designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md")
+(register-sast-rule! 'AXIOM-TV-BUDGET "CWE-400" "Per-Pass Hybrid Translation Validation Budget Exhausted Under --tv-strict" "docs/designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md")
 
 ;;; Note: *proof-seal-cap* ownership lives strictly inside TCB kernel (proteus/axiom/equiv/kernel.scm).
 (define *proof-verify-enabled* (cons #f '()))
