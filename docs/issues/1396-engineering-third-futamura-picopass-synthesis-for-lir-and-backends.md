@@ -23,7 +23,7 @@ ID: 1396
   - [Issue #1297 (Phase O1: 6 大モノリス Pass 分割)](./closed/1000-1499/1297-opt-o1-decompose-monolith-passes-into-nanopass-picopass-femtopass.md)
   - [Issue #1301 (Phase O5: 宣言的 Picopass Peephole ＆ Axiom 網羅検証)](./closed/1000-1499/1301-opt-o5-graph-coloring-dag-scheduling-and-declarative-peephole.md)
 - 連携 Issue:
-  - [Issue #1346 (Axiom PCO / Peephole 網羅 LRAT 検証接続)](./1346-axiom-pco-compiler-pass-integration-for-o4-o5-and-codegen.md)
+  - [Issue #1346 (Axiom PCO / Peephole 網羅 LRAT 検証接続)](./closed/1000-1499/1346-axiom-pco-compiler-pass-integration-for-o4-o5-and-codegen.md)
   - [Issue #1398 (第3二村射影メタ生成エンジン ＆ ハイブリッド境界固定)](./1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md)
 
 ---
