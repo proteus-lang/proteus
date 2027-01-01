@@ -1356,6 +1356,13 @@
   *pilot-lir-core-opcodes*
   pilot-lir-core-eval-op
   pilot-lir-core-sym-step
+  cert-export-dimacs-cnf
+  cert-export-lrat-text
+  cert-parse-lrat-text
+  cert-verify-lrat-bundle
+  cert-export-lean4-stub
+  cert-write-lrat-bundle!
+  cert-write-lean4-stub!
   proof-fbip-reuse-count
   proof-fbip-fallback-count
   proof-fbip-contracts

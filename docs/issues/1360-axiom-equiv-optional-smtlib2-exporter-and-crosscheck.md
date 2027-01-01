@@ -24,7 +24,7 @@ Proteus Axiom はゼロ外部ソルバ依存（純粋 Scheme の [bv_solver.scm]
   - [symexec.scm](../../src/axiom/equiv/symexec.scm)
   - [normalize.scm](../../src/axiom/equiv/normalize.scm)
 - 関連 Issue:
-  - [Issue #1347 (外部独立監査向け LRAT / Lean 4 Proof Certificate 輸出)](./1347-axiom-lean4-and-lrat-independent-certificate-export-audit.md)
+  - [Issue #1347 (外部独立監査向け LRAT / Lean 4 Proof Certificate 輸出)](./closed/1000-1499/1347-axiom-lean4-and-lrat-independent-certificate-export-audit.md)
   - [Issue #1343 (bv_solver / symexec の演算カバレッジ拡張)](./closed/1000-1499/1343-axiom-bv-solver-div-rem-simd-fp-and-incremental-lrat.md)
 
 ---
