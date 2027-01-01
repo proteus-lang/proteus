@@ -77,4 +77,5 @@ make test_export_attestation
 - [go/main.go](go/main.go): Go `cgo` + `sync.WaitGroup`
 - [rust/main.rs](rust/main.rs): Rust `extern "C"` + `std::thread`
 - [wasm/](wasm/): WebAssembly (Wasm32) ブラウザ対話デモ `index.html`・`test_wasm.mjs`・`test_wasi.mjs`（`--target=wasm-via-c`, Issue #1140）
+- [factory_showcase/](../factory_showcase/README.md): Direct Cogen × 輸出工場 1 コマンド E2E ショーケース＆マルチターゲット出荷パイプライン（Issue #1338）
 - 設計仕様: [DSN-33-14](../../docs/designs/DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)

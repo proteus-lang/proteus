@@ -744,6 +744,10 @@ test_export_diff_oracle: bin/proteus bin/proteus-vm compiler build/proteus-modul
 	@echo "=== Running 5-Way Export-Layer Cross-Backend Differential Oracle (#1337) ==="
 	@bash tests/backend/test_export_diff_oracle.sh
 
+test_factory_showcase: bin/proteus bin/proteus-vm compiler build/proteus-modular
+	@echo "=== Running Direct Cogen x Export Factory 1-Command Showcase (#1338) ==="
+	@bash examples/factory_showcase/ship_factory.sh
+
 test_rust_lib_export: bin/proteus compiler build/proteus-modular
 	@echo "=== Running Proof-Carrying Safe Rust Export Suite (#1333) ==="
 	@bash tests/backend/test_rust_lib_export.sh

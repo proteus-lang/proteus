@@ -41,7 +41,7 @@ SAST / Axiom 検証済みの `(define-export ...)` モジュールを、**ゼロ
   - [Issue #1308 (バックエンド出力 DCE Phase 1)](1308-backend-output-dce-phase1-lir-reachability-and-scheme-runtime-treeshake.md)
   - [Issue #1333 (Proof-Carrying Safe Rust ソース輸出バックエンド)](1333-proof-carrying-safe-rust-source-export-backend.md)
   - [Issue #1337 (Export 層クロスバックエンド差分オラクル)](./1337-export-layer-cross-backend-differential-oracle.md)
-  - [Issue #1338 (Direct Cogen × 輸出工場 E2E ショーケース)](../../1338-direct-cogen-export-factory-e2e-showcase-pipeline.md)
+  - [Issue #1338 (Direct Cogen × 輸出工場 E2E ショーケース)](./1338-direct-cogen-export-factory-e2e-showcase-pipeline.md)
 
 ## 5. 変更ファイル / Changed Files
 - [x] [src/backends/go/191_backend_go.scm](../../../../src/backends/go/191_backend_go.scm)（新規）
