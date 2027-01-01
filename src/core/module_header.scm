@@ -1340,6 +1340,12 @@
   proof-parse-forall-preds
   proof-parse-define-theorem
   proof-expand-define-theorem
+  proof-fbip-reuse-count
+  proof-fbip-fallback-count
+  proof-fbip-contracts
+  proof-parse-with-reuse
+  proof-expand-with-reuse
+  proof-expand-with-reuse-in-form
   proof-record-and-seal-form
   *proof-equiv-max-nodes*
   *proof-equiv-max-steps*
