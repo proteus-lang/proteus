@@ -56,6 +56,7 @@
   - [4.2 C99 Lexer / Parser / Sema と構造体・関数ポインタ型検査](#42-c99-lexer--parser--sema-と構造体関数ポインタ型検査)
   - [4.3 `lower_to_lir.scm` と DSN-33-13 Core Machine LIR 接続契約](#43-lower_to_lirscm-と-dsn-33-08-core-machine-lir-接続契約)
   - [4.4 C99 → C11 段階的拡張アーキテクチャ（CPython 3.12 対応: Phase P0〜P4）](#44-c99--c11-段階的拡張アーキテクチャcpython-312-対応-phase-p0p4)
+  - [4.5 Python 3.12 フロントエンド受け入れアーキテクチャ（Phase Py0〜Py5 ロードマップ）](#45-python-312-フロントエンド受け入れアーキテクチャphase-py0py5-ロードマップ)
 - [5. プリコンパイル済みヘッダ (PCH / `.sbi` 拡張) による高速化 (Issue #839)](#5-プリコンパイル済みヘッダ-pch--sbi-拡張-による高速化-issue-839)
 - [6. フロントエンド関連 Issue トレーサビリティ ＆ 関連仕様書への委譲マップ](#6-フロントエンド関連-issue-トレーサビリティ--関連仕様書への委譲マップ)
 
@@ -224,6 +225,43 @@ CPython 3.12 等の C11 コードベースに対応するため、`src/frontends
 | **P3** | [#1259](../issues/closed/1000-1499/1259-cpython-phase-p3-core-libpython-build-and-regression.md) | CPython 3.12 コア `libpython` ＆ `python` 実行ファイルビルド（`--without-computed-gotos`）・基本回帰実証 | Open (New) |
 | **P4** | [#1260](../issues/closed/1000-1499/1260-cpython-phase-p4-ext-so-elf-tls-and-computed-goto.md) | 動的拡張 `.so`・ELF TLS（`_Thread_local` / `__thread`）・Computed Goto（`&&label` / `goto *`）フロントエンド/LIR 配線と性能実証 | Closed |
 
+### 4.5 Python 3.12 フロントエンド受け入れアーキテクチャ（Phase Py0〜Py5 ロードマップ）
+
+CPython 3.12 の C11 ソース自体を `proteus-cc` でコンパイルする実証（[[CS-03]](../case_studies/CS-03-cpython_312_c11_compilation.md)）とは別に、**Proteus のフロントエンドで `.py`（Python 3.12 ソース）を直接入力言語として受け入れる** ための基盤（`src/frontends/python/`）を規定する。既存 Scheme / C99 フロントエンドおよびブラウザ Wasm バジェット（`+0 B` / `0 diff`）と完全に隔離されたモジュール群として段階的に構築する。
+
+```mermaid
+flowchart TD
+    PySrc["Python 3.12 Source (.py)<br/>UTF-8 / BOM / PEP 263"]
+    Tok["src/frontends/python/tokenizer.scm<br/>Off-side Rule (INDENT/DEDENT) &amp; PEP 701 f-string"]
+    TPeg["src/peg/token_runtime.scm<br/>Token-Stream Packrat PEG (Warth LR / PEP 617 / Soft KW)"]
+    AST["src/frontends/python/py_lang.scm<br/>L_py_ast (CPython 3.12 ASDL) &amp; verify-py-ast"]
+    LEGB["src/frontends/python/scope_legb.scm<br/>LEGB / PEP 709 Inline Comp / PEP 695 TypeParams<br/>(src/core/binding.scm 再利用)"]
+    HIR["L_py_hir Desugar &amp; Lowering<br/>(Phase Py2-Py4)"]
+    Managed["Proteus Managed Dialect<br/>L_core / L_anf / L_lir_managed<br/>(GC / bignum / ieee754 / hashtable / call/cc / import-c)"]
+
+    PySrc --> Tok --> TPeg --> AST --> LEGB --> HIR --> Managed
+```
+
+#### Phase Py0〜Py5 段階実装ロードマップ
+
+| Phase | Issue | 主なスコープ | ステータス |
+| :---: | :---: | :--- | :---: |
+| **Py0** | [#1461](../issues/closed/1000-1499/1461-python-3-12-frontend-preparation-token-peg-tokenizer-ast-legb.md) | Token-Stream PEG ランタイム（`token_runtime.scm`）、Python 3.12 オフサイド＆PEP 701 トークナイザ（`tokenizer.scm`）、`L_py_ast`＆検証器（`py_lang.scm`）、LEGB/PEP 709/PEP 695 スコープ解析（`scope_legb.scm`）、垂直スライス・スモークパーサ（`frontend_prep.scm`）、CPython 3.12 `tokenize` 差分オラクル | Closed |
+| **Py1** | 後続 | `src/peg/grammars/python312.peg` 完全版（PEP 617）、`emit_scheme.scm` トークンモード、CPython 3.12 `ast.dump` 差分パーサオラクル | Planned |
+| **Py2** | 後続 | `L_py_hir` 脱糖、Python オブジェクトモデル（`int`/`bignum`・`float`・`bool`・`None`・`str`・`bytes`・`list`・`tuple`・`dict`・`set`・組み込み関数）、制御構造・クロージャの Managed Dialect 降格 | Planned |
+| **Py3** | 後続 | クラス・C3 MRO・ディスクリプタ・メタクラス、例外階層（PEP 654 `except*`）、イテレータ・ジェネレータ・`yield from`（`call/cc` / 状態機械） | Planned |
+| **Py4** | 後続 | 構造的パターンマッチ（PEP 634 `match`/`case`）、PEP 695 実行時ジェネリクス、`async`/`await`（Synapse M:N 並行統合）、モジュールインポート（`importlib` サブセット） | Planned |
+| **Py5** | 後続 | 統合ドライバ `--frontend=python` / `proteus-py`、AOT / Tiered JIT / Wasm / Direct Cogen 連携、CPython 3.12 挙動差分回帰スイート | Planned |
+
+#### セキュリティ・リソース予算（Fail-Closed）
+
+| 検査項目 | CWE | 上限値 / 挙動 |
+| :--- | :---: | :--- |
+| ソース内 NUL バイト / タブ・スペース混在 / 不正デデント / 括弧不整合 | CWE-20 | `SyntaxError` / `TabError` / `IndentationError` で即時 Fail-Closed |
+| トークン数 / インデント深度 / 括弧深度 / f-string 深度 / PEG 再帰深度 | CWE-400 | `500,000` / `100` / `200` / `32` / `2,048` 超過を拒否 |
+| AST 再帰深度（`verify-py-ast`） | CWE-674 | `1,024` 超過を拒否 |
+| 診断出力の制御文字 | CWE-117 | `peg-tok:format-error` でサニタイズ |
+
 ---
 
 ## 5. プリコンパイル済みヘッダ (PCH / `.sbi` 拡張) による高速化 (Issue #839)
@@ -259,6 +297,7 @@ C の巨大な標準ヘッダ群（musl libc ヘッダ等 約 2 万行）や Lua
 | **#1386** | [x86-64 SysV ABI 80-bit x87 `long double` (`f80`, `sizeof=16`, `st(0)`) 対応（`test_ctypes` 524/524 PASS）](../issues/closed/1000-1499/1386-c99-x86-64-x87-80bit-long-double-abi-for-libffi-and-ctypes.md) | §4.4 | Closed |
 | **#1387** | [DWARF-4 `.debug_info` 型・静的関数 DIE ＆ `.debug_frame` 出力（`test_gdb` 5/5 `MATCH_PASS`・`-u cpu` 27/27 OK）](../issues/closed/1000-1499/1387-c99-dwarf4-debug-info-type-and-static-subprogram-dies-for-gdb.md) | §4.4 | Closed |
 | **#1375** | [コンパイル時 Peak RSS 削減（`cp0`/`0-CFA`/`cogen` 特殊化共通予算・メモ表一本化 ＆ ソースピン留め監査）](../issues/closed/1000-1499/1375-mem-compile-time-unified-spec-budget-and-source-pinning-audit.md) | §3.1, §3.3 | Closed |
+| **#1461** | [Python 3.12 フロントエンド受け入れ基盤整備（Phase Py0: Token-Stream PEG・PEP 701 トークナイザ・`L_py_ast`・LEGB スコープ解析）](../issues/closed/1000-1499/1461-python-3-12-frontend-preparation-token-peg-tokenizer-ast-legb.md) | §4.5 | Closed |
 
 ### 6.2 関連設計書への責務委譲マップ
 

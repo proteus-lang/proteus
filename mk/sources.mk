@@ -504,3 +504,13 @@ C99_LOWER_SOURCES = lib/core/c_runtime_builtins.scm \
                     src/frontends/c99/lower_to_lir.scm
 
 C99_FRONTEND_SOURCES = $(C99_PARSE_SEMA_SOURCES) $(C99_LOWER_SOURCES)
+
+# Python 3.12 Frontend Preparation Foundation (Issue #1461 / DSN-33-11 §4.5, Phase Py0).
+# Kept strictly out of PASSES_LIB / WASM_*_SRCS so proteus-boot, Scheme codegen, C99,
+# and browser Wasm budgets remain 100% invariant (+0 B / 0 diff).
+PEG_TOKEN_SOURCES = src/peg/token_runtime.scm
+PYTHON_FRONTEND_PREP_SOURCES = $(PEG_TOKEN_SOURCES) \
+                               src/frontends/python/py_lang.scm \
+                               src/frontends/python/tokenizer.scm \
+                               src/frontends/python/scope_legb.scm \
+                               src/frontends/python/frontend_prep.scm
