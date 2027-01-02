@@ -3272,6 +3272,7 @@
                    (if (pair? cl)
                        (cdr cl)
                        '())))
+       (_init-cogen-ct (cogen-register-axiom-ct-hook! axiom-check-constant-time))
        (parsed (parse-cli-arguments cmd-args))
         (cli-in-file-0 (car parsed))
         (cli-out-file (cadr parsed))

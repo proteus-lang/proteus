@@ -568,6 +568,7 @@
   wasm-component-encode-binary
   wasm-component-is-binary?
   wasm-component-extract-core-module
+  axiom-check-constant-time
   extract-gpu-kernel-forms
   verify-gpu-kernel-ir
   gpu-kernel-simulate
@@ -1828,6 +1829,13 @@
 (%declare-extern-identifiers
   *cogen-rodata-max-bytes*
   cogen-build-frozen-rodata-bv
+  cogen-parse-dsl-policy-clauses
+  cogen-extract-dsl-policy
+  cogen-register-axiom-ct-hook!
+  cogen-lir->axiom-core-insts
+  cogen-verify-dsl-const-time
+  cogen-enforce-dsl-fuel-and-budget
+  synthesize-compiler-cli-source-with-policy
   *elf-frozen-rodata-payload*
   set-elf-frozen-rodata-payload!
   elf-frozen-rodata-payload

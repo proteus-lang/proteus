@@ -583,17 +583,14 @@
         (loop (cdr rem) (cons "\n" (cons (car rem) acc))))))
 
 ;; Synthesizes complete Zero-Gauche pure Proteus Scheme source code for the standalone compiler CLI
-(define synthesize-compiler-cli-source
-  (case-lambda
-    ((grammar-text interp-rules runtime-model)
-     (synthesize-compiler-cli-source grammar-text interp-rules runtime-model "<interpreter>" "<grammar>" 'entry))
-    ((grammar-text interp-rules runtime-model interp-path grammar-path entry-rule)
-     (let* ((peg-rules (%cogen-extract-peg-rules grammar-text))
+(define (%cogen-emit-cli-source-impl grammar-text interp-rules runtime-model interp-path grammar-path entry-rule security-policy)
+  (let* ((peg-rules (%cogen-extract-peg-rules grammar-text))
             (syntax-style (%cogen-detect-syntax-style peg-rules grammar-text))
             (safe-model (if (symbol? runtime-model) runtime-model 'tagging))
             (safe-entry (if (symbol? entry-rule) entry-rule 'entry))
             (safe-interp (if (string? interp-path) interp-path "<interpreter>"))
-            (safe-gram (if (string? grammar-path) grammar-path "<grammar>")))
+            (safe-gram (if (string? grammar-path) grammar-path "<grammar>"))
+            (safe-policy (if (list? security-policy) security-policy #f)))
        (%cogen-lines
         (list
          ";;; Generated Standalone AOT Compiler CLI by proteus-cogen"
@@ -609,6 +606,7 @@
          (string-append "(define *cogen-interp-file* " (object->string safe-interp) ")")
          (string-append "(define *cogen-grammar-file* " (object->string safe-gram) ")")
          (string-append "(define *cogen-entry-rule* '" (symbol->string safe-entry) ")")
+         (string-append "(define *cogen-embedded-security-policy* '" (object->string safe-policy) ")")
          "(define *cogen-cli-max-depth* 500)"
          ""
          ";;; --- Path & Security Guards (CWE-78, CWE-22) ---"
@@ -658,6 +656,13 @@
          "    (get-output-string p)))"
          ""
          ";;; --- Dual Source Span Diagnostic Emission ---"
+         "(define (%cg-code->cwe code)"
+         "  (cond"
+         "    ((eq? code 'AXIOM-SEC-003) \"CWE-208\")"
+         "    ((eq? code 'COGEN-FUEL-EXCEEDED) \"CWE-835\")"
+         "    ((eq? code 'COGEN-HEAP-FORBIDDEN) \"CWE-400\")"
+         "    ((eq? code 'COGEN-POLICY-LOCKED) \"CWE-284\")"
+         "    (else \"CWE-20\")))"
          "(define (%cg-emit-error! diag-fmt guest-file line col code msg interp-line interp-col)"
          "  (if (eq? diag-fmt 'sexpr)"
          "      (begin"
@@ -665,7 +670,7 @@
          "          (%cg-obj->str"
          "            (list 'diagnostic"
          "                  (list 'code code)"
-         "                  (list 'cwe \"CWE-20\")"
+         "                  (list 'cwe (%cg-code->cwe code))"
          "                  (list 'level 'error)"
          "                  (list 'location (list 'file guest-file) (list 'line line) (list 'col col))"
          "                  (list 'dual-span (list 'interp-file *cogen-interp-file*) (list 'interp-line interp-line) (list 'interp-col interp-col))"
@@ -708,6 +713,7 @@
          "              ((char=? c #\\*) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '* line col) acc)))"
          "              ((char=? c #\\/) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '/ line col) acc)))"
          "              ((char=? c #\\%) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op '% line col) acc)))"
+         "              ((char=? c #\\^) (loop (+ i 1) line (+ col 1) (cons (%cg-make-tok 'op 'bxor line col) acc)))"
          "              ((char=? c #\\=)"
          "               (if (and (< (+ i 1) len) (char=? (string-ref src (+ i 1)) #\\=))"
          "                   (loop (+ i 2) line (+ col 2) (cons (%cg-make-tok 'op '== line col) acc))"
@@ -880,7 +886,7 @@
          "        lhs-res"
          "        (let loop ((lhs (cadr lhs-res)) (rem (caddr lhs-res)))"
          "          (let ((t (%cg-peek rem)))"
-         "            (if (and t (eq? (%cg-tok-kind t) 'op) (memq (%cg-tok-val t) '(+ -)))"
+         "            (if (and t (eq? (%cg-tok-kind t) 'op) (memq (%cg-tok-val t) '(+ - bxor)))"
          "                (let ((op (%cg-tok-val t)) (rhs-res (%cg-parse-mul (cdr rem) depth)))"
          "                  (if (eq? (car rhs-res) 'err) rhs-res (loop (list op lhs (cadr rhs-res)) (caddr rhs-res))))"
          "                (list 'ok lhs rem)))))))"
@@ -970,6 +976,9 @@
          "                       (let ((hd (substring src j k)))"
          "                         (if (member hd '(\"+\" \"-\" \"*\" \"/\" \"%\" \"=\" \"==\" \"!=\" \"<\" \"<=\" \">\" \">=\""
          "                                          \"and\" \"or\" \"not\" \"if\" \"let\" \"let*\" \"begin\" \"seq\""
+         "                                          \"bxor\" \"band\" \"bor\" \"while\" \"letrec\" \"loop\""
+         "                                          \"table-ref\" \"vector-ref\" \"cons\" \"list\" \"vector\""
+         "                                          \"make-vector\" \"make-string\" \"make-bytevector\""
          "                                          \"set!\" \"assign\" \"if-anf\" \"let-anf\" \"let-call\""
          "                                          \"define\" \"lambda\" \"cond\" \"case\"))"
          "                             (let scan ((p j) (depth 1))"
@@ -1035,6 +1044,9 @@
          "    ((>) (if (> l r) 1 0)) ((>=) (if (>= l r) 1 0))"
          "    ((and AND) (if (and (not (= l 0)) (not (= r 0))) 1 0))"
          "    ((or OR) (if (or (not (= l 0)) (not (= r 0))) 1 0))"
+         "    ((bxor) (bitwise-xor l r))"
+         "    ((band) (bitwise-and l r))"
+         "    ((bor) (bitwise-ior l r))"
          "    (else #f)))"
          ""
          "(define (%cg-specialize node env slots-box depth)"
@@ -1057,7 +1069,7 @@
          "                (if (and (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
          "                    (list 'LIR-CONST (- 0 (cadr o)))"
          "                    (list 'LIR-BINOP '- (list 'LIR-CONST 0) o))))"
-         "             ((memq tag '(+ - * / % == != = < <= > >= and AND or OR))"
+         "             ((memq tag '(+ - * / % == != = < <= > >= and AND or OR bxor band bor))"
          "              (let* ((l (%cg-specialize (cadr node) env slots-box (+ depth 1)))"
          "                     (r (%cg-specialize (caddr node) env slots-box (+ depth 1))))"
          "                (if (and (eq? (car l) 'LIR-CONST) (eq? (car r) 'LIR-CONST)"
@@ -1108,6 +1120,12 @@
          "                (if (and (pair? elts) (null? (cdr elts)))"
          "                    (car elts)"
          "                    (list 'LIR-SEQ elts))))"
+         "             ((memq tag '(while letrec loop))"
+         "              (list 'LIR-LOOP (map (lambda (e) (%cg-specialize e env slots-box (+ depth 1))) (cdr node))))"
+         "             ((memq tag '(table-ref vector-ref))"
+         "              (list 'LIR-MEM-REF (cadr node) (%cg-specialize (caddr node) env slots-box (+ depth 1))))"
+         "             ((memq tag '(cons list vector make-vector make-string make-bytevector))"
+         "              (list 'LIR-ALLOC tag (map (lambda (e) (%cg-specialize e env slots-box (+ depth 1))) (cdr node))))"
          "             (else (list 'LIR-CONST 0)))))"
          "        (else (list 'LIR-CONST 0)))))"
          ""
@@ -1128,6 +1146,7 @@
          "    ((LIR-SEQ)"
          "     (let loop ((xs (cadr n)) (last 0))"
          "       (if (null? xs) last (loop (cdr xs) (%cg-lir-eval (car xs) frame)))))"
+         "    ((LIR-FUEL-GUARD) (%cg-lir-eval (caddr n) frame))"
          "    (else 0)))"
          ""
          ";;; --- Tower-Collapsed Code Emitters (Scheme / C99) ---"
@@ -1148,9 +1167,13 @@
          "         ((memq op '(< <= > >=)) (list 'if (list op l r) 1 0))"
          "         ((memq op '(and AND)) (list 'if (list 'and (list 'not (list '= l 0)) (list 'not (list '= r 0))) 1 0))"
          "         ((memq op '(or OR)) (list 'if (list 'or (list 'not (list '= l 0)) (list 'not (list '= r 0))) 1 0))"
+         "         ((eq? op 'bxor) (list 'bitwise-xor l r))"
+         "         ((eq? op 'band) (list 'bitwise-and l r))"
+         "         ((eq? op 'bor) (list 'bitwise-ior l r))"
          "         (else 0))))"
          "    ((LIR-IF) (list 'if (list 'not (list '= (%cg-lir->scheme (cadr n)) 0)) (%cg-lir->scheme (caddr n)) (%cg-lir->scheme (cadddr n))))"
          "    ((LIR-SEQ) (cons 'begin (map %cg-lir->scheme (cadr n))))"
+         "    ((LIR-FUEL-GUARD) (%cg-lir->scheme (caddr n)))"
          "    (else 0)))"
          ""
          "(define (%cg-emit-scheme-program lir slot-count)"
@@ -1222,11 +1245,15 @@
          "         ((memq op '(< <= > >=)) (list 'if (list op l r) 1 0))"
          "         ((memq op '(and AND)) (list 'if (list 'and (list 'not (list '= l 0)) (list 'not (list '= r 0))) 1 0))"
          "         ((memq op '(or OR)) (list 'if (list 'or (list 'not (list '= l 0)) (list 'not (list '= r 0))) 1 0))"
+         "         ((eq? op 'bxor) (list 'bitwise-xor l r))"
+         "         ((eq? op 'band) (list 'bitwise-and l r))"
+         "         ((eq? op 'bor) (list 'bitwise-ior l r))"
          "         (else 0))))"
          "    ((LIR-IF) (list 'if (list 'not (list '= (%cg-lir->scheme-params (cadr n) params) 0))"
          "                    (%cg-lir->scheme-params (caddr n) params)"
          "                    (%cg-lir->scheme-params (cadddr n) params)))"
          "    ((LIR-SEQ) (cons 'begin (map (lambda (e) (%cg-lir->scheme-params e params)) (cadr n))))"
+         "    ((LIR-FUEL-GUARD) (%cg-lir->scheme-params (caddr n) params))"
          "    (else 0)))"
          ""
          "(define (%cg-emit-export-scheme-program lir slots)"
@@ -1265,6 +1292,9 @@
          "          (string-append \"(\" l \" \" (symbol->string op) \" \" r \")\"))"
          "         ((memq op '(and AND)) (string-append \"((\" l \" != 0) && (\" r \" != 0) ? 1 : 0)\"))"
          "         ((memq op '(or OR)) (string-append \"((\" l \" != 0) || (\" r \" != 0) ? 1 : 0)\"))"
+         "         ((eq? op 'bxor) (string-append \"(\" l \" ^ \" r \")\"))"
+         "         ((eq? op 'band) (string-append \"(\" l \" & \" r \")\"))"
+         "         ((eq? op 'bor) (string-append \"(\" l \" | \" r \")\"))"
          "         (else \"0\"))))"
          "    ((LIR-IF) (string-append \"((\" (%cg-lir->c-expr (cadr n)) \" != 0) ? \" (%cg-lir->c-expr (caddr n)) \" : \" (%cg-lir->c-expr (cadddr n)) \")\"))"
          "    ((LIR-SEQ)"
@@ -1397,8 +1427,8 @@
          "        (let lp ((lhs (cadr lr)))"
          "          (%cg-st-skip-ws src len st)"
          "          (let ((i (vector-ref st 0)))"
-         "            (if (and (< i len) (let ((c (string-ref src i))) (or (char=? c #\\+) (char=? c #\\-))))"
-         "                (let ((op (if (char=? (string-ref src i) #\\+) '+ '-)))"
+         "            (if (and (< i len) (let ((c (string-ref src i))) (or (char=? c #\\+) (char=? c #\\-) (char=? c #\\^))))"
+         "                (let ((op (let ((c (string-ref src i))) (cond ((char=? c #\\+) '+) ((char=? c #\\-) '-) (else 'bxor)))))"
          "                  (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ (vector-ref st 2) 1))"
          "                  (let ((rr (%cg-st-mul src len st sb d))) (if (not (eq? (car rr) 'ok)) rr (lp (%cg-st-binop op lhs (cadr rr))))))"
          "                (list 'ok lhs)))))))"
@@ -1479,6 +1509,88 @@
          "                     (if (>= (vector-ref st 0) len) r"
          "                         (list 'err (vector-ref st 1) (vector-ref st 2) \"Unexpected trailing tokens in guest source\"))))))))"
          ""
+         ";;; --- Embedded Non-Bypassable DSL Security Policy Passes (Issue #1368) ---"
+         "(define (%cg-pol-ref key default)"
+         "  (if (not (list? *cogen-embedded-security-policy*)) default"
+         "      (let ((h (assq key *cogen-embedded-security-policy*))) (if h (cdr h) default))))"
+         "(define (%cg-taint-check lir secrets taint-box)"
+         "  (if (not (pair? lir)) #t"
+         "      (case (car lir)"
+         "        ((LIR-CONST) #f)"
+         "        ((LIR-SLOT-REF) (if (or (memq (caddr lir) secrets) (memq (cadr lir) (car taint-box))) #t #f))"
+         "        ((LIR-SLOT-SET!)"
+         "         (let ((vt (%cg-taint-check (cadddr lir) secrets taint-box)))"
+         "           (if (list? vt) vt"
+         "               (begin (if vt (set-car! taint-box (cons (cadr lir) (car taint-box)))) vt))))"
+         "        ((LIR-UNOP) (%cg-taint-check (caddr lir) secrets taint-box))"
+         "        ((LIR-BINOP)"
+         "         (let ((lt (%cg-taint-check (caddr lir) secrets taint-box)))"
+         "           (if (list? lt) lt"
+         "               (let ((rt (%cg-taint-check (cadddr lir) secrets taint-box)))"
+         "                 (if (list? rt) rt"
+         "                     (let ((op (cadr lir)) (any? (or lt rt)))"
+         "                       (if (and any? (memq op '(/ % == != < <= > >= and AND or OR)))"
+         "                           (list 'err 'AXIOM-SEC-003 (string-append \"Secret-dependent operator '\" (symbol->string op) \"' violates constant-time policy (CWE-208)\"))"
+         "                           any?)))))))"
+         "        ((LIR-IF)"
+         "         (let ((ct (%cg-taint-check (cadr lir) secrets taint-box)))"
+         "           (cond ((list? ct) ct)"
+         "                 (ct (list 'err 'AXIOM-SEC-003 \"Secret-dependent branch violates constant-time policy (CWE-208)\"))"
+         "                 (else (let ((tt (%cg-taint-check (caddr lir) secrets taint-box)))"
+         "                         (if (list? tt) tt"
+         "                             (let ((et (%cg-taint-check (cadddr lir) secrets taint-box)))"
+         "                               (if (list? et) et (or tt et)))))))))"
+         "        ((LIR-MEM-REF)"
+         "         (let ((it (%cg-taint-check (caddr lir) secrets taint-box)))"
+         "           (cond ((list? it) it)"
+         "                 (it (list 'err 'AXIOM-SEC-003 \"Secret-indexed memory/table lookup violates constant-time policy (CWE-208)\"))"
+         "                 (else #f))))"
+         "        ((LIR-SEQ LIR-LOOP)"
+         "         (let lp ((xs (cadr lir)) (any? #f))"
+         "           (if (null? xs) any?"
+         "               (let ((r (%cg-taint-check (car xs) secrets taint-box)))"
+         "                 (if (list? r) r (lp (cdr xs) (or any? r)))))))"
+         "        ((LIR-ALLOC)"
+         "         (let lp ((xs (caddr lir)) (any? #f))"
+         "           (if (null? xs) any?"
+         "               (let ((r (%cg-taint-check (car xs) secrets taint-box)))"
+         "                 (if (list? r) r (lp (cdr xs) (or any? r)))))))"
+         "        (else #f))))"
+         "(define (%cg-budget-scan lir stats)"
+         "  (if (not (pair? lir)) #t"
+         "      (case (car lir)"
+         "        ((LIR-LOOP) (vector-set! stats 0 (+ (vector-ref stats 0) 1)) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (for-each (lambda (e) (%cg-budget-scan e stats)) (cadr lir)))"
+         "        ((LIR-ALLOC) (vector-set! stats 1 (+ (vector-ref stats 1) 1)) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (for-each (lambda (e) (%cg-budget-scan e stats)) (caddr lir)))"
+         "        ((LIR-SEQ) (for-each (lambda (e) (%cg-budget-scan e stats)) (cadr lir)))"
+         "        ((LIR-IF) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (cadr lir) stats) (%cg-budget-scan (caddr lir) stats) (%cg-budget-scan (cadddr lir) stats))"
+         "        ((LIR-BINOP) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (caddr lir) stats) (%cg-budget-scan (cadddr lir) stats))"
+         "        ((LIR-UNOP) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (caddr lir) stats))"
+         "        ((LIR-SLOT-SET!) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (cadddr lir) stats))"
+         "        ((LIR-MEM-REF) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (caddr lir) stats))"
+         "        (else (vector-set! stats 2 (+ (vector-ref stats 2) 1))))))"
+         "(define (%cg-enforce-embedded-policy! lir slots diag-fmt src)"
+         "  (if (list? *cogen-embedded-security-policy*)"
+         "      (let* ((secrets (%cg-pol-ref 'secret-fields '()))"
+         "             (req-ct? (%cg-pol-ref 'require-const-time #f))"
+         "             (max-fuel (%cg-pol-ref 'max-fuel #f))"
+         "             (mem-b (%cg-pol-ref 'memory-budget #f))"
+         "             (no-loop? (%cg-pol-ref 'forbid-unbounded-loops #f))"
+         "             (no-heap? (%cg-pol-ref 'forbid-heap-alloc #f))"
+         "             (stats (vector 0 0 0)))"
+         "        (%cg-budget-scan lir stats)"
+         "        (if (and no-loop? (> (vector-ref stats 0) 0))"
+         "            (begin (%cg-emit-error! diag-fmt src 1 1 'COGEN-FUEL-EXCEEDED \"Unbounded loop/recursion forbidden by embedded DSL policy (CWE-835)\" 1 1) (exit 2)))"
+         "        (if (and no-heap? (> (vector-ref stats 1) 0))"
+         "            (begin (%cg-emit-error! diag-fmt src 1 1 'COGEN-HEAP-FORBIDDEN \"Heap allocation forbidden by embedded DSL policy (CWE-400)\" 1 1) (exit 2)))"
+         "        (if (and max-fuel (> (vector-ref stats 2) max-fuel))"
+         "            (begin (%cg-emit-error! diag-fmt src 1 1 'COGEN-FUEL-EXCEEDED \"Guest program exceeds embedded :max-fuel budget (CWE-835)\" 1 1) (exit 2)))"
+         "        (if (and mem-b (> (+ (* (length slots) 8) (* (vector-ref stats 1) 24)) mem-b))"
+         "            (begin (%cg-emit-error! diag-fmt src 1 1 'COGEN-HEAP-FORBIDDEN \"Guest program exceeds embedded :memory-budget (CWE-400)\" 1 1) (exit 2)))"
+         "        (if (and req-ct? (pair? secrets))"
+         "            (let ((tr (%cg-taint-check lir secrets (cons '() '()))))"
+         "              (if (list? tr)"
+         "                  (begin (%cg-emit-error! diag-fmt src 1 1 (cadr tr) (caddr tr) 1 1) (exit 2))))))))"
+         ""
          "(define (main args)"
          "  (let ((opts (vector \"dsl_rule\" \"dsl.rule\" #f)))"
          "    (let parse-loop ((rem (cdr args)) (src #f) (out \"a.out\") (target 'elf) (diag-fmt 'human) (dump-lir? #f) (stream-cps? #t) (cng-opt 'opt))"
@@ -1512,6 +1624,7 @@
          "                      (dce-out? (vector-ref opts 2)))"
          "                 (if dump-lir?"
          "                     (%cg-stderr (string-append (%cg-obj->str lir) \"\\n\")))"
+         "                 (%cg-enforce-embedded-policy! lir slots diag-fmt src)"
          "                 (cond"
          "                   ((eq? target 'eval)"
          "                    (let* ((frame (make-vector (if (> n-slots 0) n-slots 1) 0))"
@@ -1629,12 +1742,30 @@
          "         (parse-loop (cdr rem) src out target diag-fmt dump-lir? stream-cps? 'opt))"
          "        ((or (%cg-str-starts-with? (car rem) \"--cng-opt=\") (string=? (car rem) \"--cng-opt\"))"
          "         (%cg-emit-error! diag-fmt (if src src \"<arg>\") 1 1 'COGEN-INVALID-OPT \"Invalid --cng-opt value (expected fast or opt, CWE-20)\" 1 1) (exit 1))"
+         "        ((or (string=? (car rem) \"--no-security-policy\")"
+         "             (string=? (car rem) \"--disable-security\")"
+         "             (string=? (car rem) \"--unsafe\")"
+         "             (string=? (car rem) \"--skip-const-time\")"
+         "             (string=? (car rem) \"--no-fuel\")"
+         "             (string=? (car rem) \"--unlimited-fuel\"))"
+         "         (%cg-emit-error! diag-fmt (if src src \"<arg>\") 1 1 'COGEN-POLICY-LOCKED \"Embedded DSL security policy is immutable and cannot be disabled (CWE-284)\" 1 1) (exit 2))"
          "        ((string=? (car rem) \"--dump-lir\")"
          "         (parse-loop (cdr rem) src out target diag-fmt #t stream-cps? cng-opt))"
          "        (else"
          "         (parse-loop (cdr rem) (car rem) out target diag-fmt dump-lir? stream-cps? cng-opt))))))"
          ""
-         "(main (command-line))"))))))
+         "(main (command-line))"))))
+
+(define synthesize-compiler-cli-source
+  (case-lambda
+    ((grammar-text interp-rules runtime-model)
+     (%cogen-emit-cli-source-impl grammar-text interp-rules runtime-model "<interpreter>" "<grammar>" 'entry #f))
+    ((grammar-text interp-rules runtime-model interp-path grammar-path entry-rule)
+     (%cogen-emit-cli-source-impl grammar-text interp-rules runtime-model interp-path grammar-path entry-rule #f))))
+
+(define (synthesize-compiler-cli-source-with-policy grammar-text interp-rules runtime-model meta)
+  (%cogen-emit-cli-source-impl grammar-text interp-rules runtime-model
+                               (list-ref meta 0) (list-ref meta 1) (list-ref meta 2) (list-ref meta 3)))
 
 ;;; -----------------------------------------------------------------------
 ;;; 6a. Transactional LIR Stream Sink & Zero-AST CPS Lowering (Issue #1362)
@@ -3554,6 +3685,327 @@
     (and (>= len 4)
          (string=? (substring path (- len 4) len) ".scm"))))
 
+;;; -----------------------------------------------------------------------
+;;; DSL Security Policy Parsing, CT/Fuel Passes & Axiom Parity (#1368)
+;;; -----------------------------------------------------------------------
+
+(define *cogen-policy-max-secrets* 64)
+(define *cogen-policy-max-fuel* 1000000)
+(define *cogen-policy-max-memory* 67108864)
+(define *cogen-axiom-ct-hook* (cons #f '()))
+
+(define (cogen-register-axiom-ct-hook! fn)
+  (set-car! *cogen-axiom-ct-hook* (if (procedure? fn) fn #f)))
+
+(define (%cogen-policy-key-sym k)
+  (let* ((raw (cond
+                ((symbol? k) (symbol->string k))
+                ((string? k) k)
+                (else (let ((s (object->string k)))
+                        (if (string? s) s "")))))
+         (len (string-length raw))
+         (norm (if (and (> len 0) (char=? (string-ref raw 0) #\:))
+                   (substring raw 1 len)
+                   raw)))
+    (if (> (string-length norm) 0) (string->symbol norm) #f)))
+
+(define (%cogen-policy-all-syms? xs)
+  (cond
+    ((null? xs) #t)
+    ((pair? xs) (and (symbol? (car xs)) (%cogen-policy-all-syms? (cdr xs))))
+    (else #f)))
+
+(define (cogen-parse-dsl-policy-clauses clauses)
+  (if (not (list? clauses))
+      (list 'err 'COGEN-INVALID-POLICY "define-dsl-policy clauses must be a list (CWE-20)")
+      (let loop ((cs clauses)
+                 (secrets '())
+                 (req-ct? #f)
+                 (max-fuel #f)
+                 (mem-b #f)
+                 (no-loops? #f)
+                 (no-heap? #f))
+        (if (null? cs)
+            (list 'ok (list (cons 'secret-fields secrets)
+                            (cons 'require-const-time req-ct?)
+                            (cons 'max-fuel max-fuel)
+                            (cons 'memory-budget mem-b)
+                            (cons 'forbid-unbounded-loops no-loops?)
+                            (cons 'forbid-heap-alloc no-heap?)))
+            (let ((cl (car cs)))
+              (if (not (and (pair? cl) (list? cl)))
+                  (list 'err 'COGEN-INVALID-POLICY "malformed policy clause (CWE-20)")
+                  (let ((k (%cogen-policy-key-sym (car cl)))
+                        (vals (cdr cl)))
+                    (cond
+                      ((eq? k 'secret-fields)
+                       (if (or (not (%cogen-policy-all-syms? vals))
+                               (> (length vals) *cogen-policy-max-secrets*))
+                           (list 'err 'COGEN-INVALID-POLICY ":secret-fields must be <= 64 symbols (CWE-20/CWE-400)")
+                           (loop (cdr cs) vals req-ct? max-fuel mem-b no-loops? no-heap?)))
+                      ((eq? k 'require-const-time)
+                       (if (not (and (= (length vals) 1) (boolean? (car vals))))
+                           (list 'err 'COGEN-INVALID-POLICY ":require-const-time requires boolean (CWE-20)")
+                           (loop (cdr cs) secrets (car vals) max-fuel mem-b no-loops? no-heap?)))
+                      ((eq? k 'max-fuel)
+                       (if (not (and (= (length vals) 1)
+                                     (or (eq? (car vals) #f)
+                                         (and (integer? (car vals)) (exact? (car vals))
+                                              (>= (car vals) 1) (<= (car vals) *cogen-policy-max-fuel*)))))
+                           (list 'err 'COGEN-INVALID-POLICY ":max-fuel must be exact integer 1..1000000 or #f (CWE-20)")
+                           (loop (cdr cs) secrets req-ct? (car vals) mem-b no-loops? no-heap?)))
+                      ((eq? k 'memory-budget)
+                       (if (not (and (= (length vals) 1)
+                                     (or (eq? (car vals) #f)
+                                         (and (integer? (car vals)) (exact? (car vals))
+                                              (>= (car vals) 0) (<= (car vals) *cogen-policy-max-memory*)))))
+                           (list 'err 'COGEN-INVALID-POLICY ":memory-budget must be exact integer 0..67108864 or #f (CWE-20)")
+                           (loop (cdr cs) secrets req-ct? max-fuel (car vals) no-loops? no-heap?)))
+                      ((eq? k 'forbid-unbounded-loops)
+                       (if (not (and (= (length vals) 1) (boolean? (car vals))))
+                           (list 'err 'COGEN-INVALID-POLICY ":forbid-unbounded-loops requires boolean (CWE-20)")
+                           (loop (cdr cs) secrets req-ct? max-fuel mem-b (car vals) no-heap?)))
+                      ((eq? k 'forbid-heap-alloc)
+                       (if (not (and (= (length vals) 1) (boolean? (car vals))))
+                           (list 'err 'COGEN-INVALID-POLICY ":forbid-heap-alloc requires boolean (CWE-20)")
+                           (loop (cdr cs) secrets req-ct? max-fuel mem-b no-loops? (car vals))))
+                      (else
+                       (list 'err 'COGEN-INVALID-POLICY
+                             (string-append "unknown policy attribute '" (if k (symbol->string k) "?") "' (CWE-20)")))))))))))
+
+(define (cogen-extract-dsl-policy interp-text)
+  (let ((port (open-input-string interp-text))
+        (max-forms 1024))
+    (let loop ((n 0))
+      (if (>= n max-forms)
+          #f
+          (let ((form (guard (e (else 'cogen-parse-stop))
+                        (read port))))
+            (cond
+              ((or (eof-object? form) (eq? form 'cogen-parse-stop)) #f)
+              ((and (pair? form) (eq? (car form) 'define-dsl-policy) (pair? (cdr form)))
+               (cogen-parse-dsl-policy-clauses (cddr form)))
+              (else (loop (+ n 1)))))))))
+
+(define (%cogen-policy-get policy key default)
+  (if (not (list? policy))
+      default
+      (let ((h (assq key policy)))
+        (if h (cdr h) default))))
+
+(define *cogen-axiom-arg-regs* '(%rdi %rsi %rdx %rcx %r8 %r9))
+
+(define (%cogen-slot-reg idx)
+  (if (< idx (length *cogen-axiom-arg-regs*))
+      (list-ref *cogen-axiom-arg-regs* idx)
+      '%r14))
+
+(define (cogen-lir->axiom-core-insts lir slots secret-fields)
+  (let* ((insts-box (cons '() '()))
+         (lbl-box (cons 0 '()))
+        (emit! (lambda (i) (set-car! insts-box (cons i (car insts-box)))))
+        (next-lbl (lambda (pfx)
+                    (let ((n (car lbl-box)))
+                      (set-car! lbl-box (+ n 1))
+                      (string->symbol (string-append pfx (number->string n))))))
+        (secret-regs (let lp ((ss slots) (i 0) (acc '()))
+                       (if (null? ss)
+                           (reverse acc)
+                           (lp (cdr ss) (+ i 1)
+                               (if (memq (car ss) secret-fields)
+                                   (cons (%cogen-slot-reg i) acc)
+                                   acc))))))
+    (let lower ((n lir) (dst '%r10))
+      (if (not (pair? n))
+          (emit! (list '%mov dst 0))
+          (case (car n)
+            ((LIR-CONST) (emit! (list '%mov dst (cadr n))))
+            ((LIR-SLOT-REF) (emit! (list '%mov dst (%cogen-slot-reg (cadr n)))))
+            ((LIR-SLOT-SET!)
+             (lower (cadddr n) (%cogen-slot-reg (cadr n)))
+             (if (not (eq? dst (%cogen-slot-reg (cadr n))))
+                 (emit! (list '%mov dst (%cogen-slot-reg (cadr n))))))
+            ((LIR-UNOP) (lower (caddr n) dst))
+            ((LIR-BINOP)
+             (let ((op (cadr n)))
+               (lower (caddr n) dst)
+               (lower (cadddr n) '%r11)
+               (cond
+                 ((eq? op '+) (emit! (list '%add dst '%r11)))
+                 ((eq? op '-) (emit! (list '%sub dst '%r11)))
+                 ((eq? op '*) (emit! (list '%mul dst '%r11)))
+                 ((eq? op 'bxor) (emit! (list '%xor dst '%r11)))
+                 ((eq? op 'band) (emit! (list '%and dst '%r11)))
+                 ((eq? op 'bor) (emit! (list '%or dst '%r11)))
+                 (else (emit! (list '%cmp dst '%r11))))))
+            ((LIR-MEM-REF)
+             (lower (caddr n) '%r11)
+             (emit! (list '%load dst (list '%mem '%r15 '%r11))))
+            ((LIR-IF)
+             (let ((l-else (next-lbl "L_ct_else_"))
+                   (l-end (next-lbl "L_ct_end_")))
+               (lower (cadr n) '%r10)
+               (emit! (list '%cmp '%r10 0))
+               (emit! (list '%jump-cond 'je l-else))
+               (lower (caddr n) dst)
+               (emit! (list '%jump l-end))
+               (emit! (list '%label l-else))
+               (lower (cadddr n) dst)
+               (emit! (list '%label l-end))))
+            ((LIR-SEQ LIR-LOOP)
+             (for-each (lambda (e) (lower e dst)) (cadr n)))
+            ((LIR-FUEL-GUARD) (lower (caddr n) dst))
+            (else (emit! (list '%mov dst 0))))))
+    (emit! '(%ret))
+    (cons (reverse (car insts-box)) secret-regs)))
+
+(define (%cogen-lir-taint-walk lir secrets taint-box)
+  (if (not (pair? lir))
+      #f
+      (case (car lir)
+        ((LIR-CONST) #f)
+        ((LIR-SLOT-REF)
+         (if (or (memq (caddr lir) secrets) (memq (cadr lir) (car taint-box))) #t #f))
+        ((LIR-SLOT-SET!)
+         (let ((vt (%cogen-lir-taint-walk (cadddr lir) secrets taint-box)))
+           (if (list? vt)
+               vt
+               (begin
+                 (if vt (set-car! taint-box (cons (cadr lir) (car taint-box))))
+                 vt))))
+        ((LIR-UNOP) (%cogen-lir-taint-walk (caddr lir) secrets taint-box))
+        ((LIR-BINOP)
+         (let ((lt (%cogen-lir-taint-walk (caddr lir) secrets taint-box)))
+           (if (list? lt)
+               lt
+               (let ((rt (%cogen-lir-taint-walk (cadddr lir) secrets taint-box)))
+                 (if (list? rt)
+                     rt
+                     (let ((op (cadr lir)) (any? (or lt rt)))
+                       (if (and any? (memq op '(/ % == != < <= > >= and AND or OR)))
+                           (list 'err 'AXIOM-SEC-003
+                                 (string-append "Secret-dependent operator '" (symbol->string op) "' violates constant-time policy (CWE-208)"))
+                           any?)))))))
+        ((LIR-IF)
+         (let ((ct (%cogen-lir-taint-walk (cadr lir) secrets taint-box)))
+           (cond
+             ((list? ct) ct)
+             (ct (list 'err 'AXIOM-SEC-003 "Secret-dependent branch violates constant-time policy (CWE-208)"))
+             (else
+              (let ((tt (%cogen-lir-taint-walk (caddr lir) secrets taint-box)))
+                (if (list? tt)
+                    tt
+                    (let ((et (%cogen-lir-taint-walk (cadddr lir) secrets taint-box)))
+                      (if (list? et) et (or tt et)))))))))
+        ((LIR-MEM-REF)
+         (let ((it (%cogen-lir-taint-walk (caddr lir) secrets taint-box)))
+           (cond
+             ((list? it) it)
+             (it (list 'err 'AXIOM-SEC-003 "Secret-indexed memory/table lookup violates constant-time policy (CWE-208)"))
+             (else #f))))
+        ((LIR-SEQ LIR-LOOP)
+         (let lp ((xs (cadr lir)) (any? #f))
+           (if (null? xs)
+               any?
+               (let ((r (%cogen-lir-taint-walk (car xs) secrets taint-box)))
+                 (if (list? r) r (lp (cdr xs) (or any? r)))))))
+        ((LIR-ALLOC)
+         (let lp ((xs (caddr lir)) (any? #f))
+           (if (null? xs)
+               any?
+               (let ((r (%cogen-lir-taint-walk (car xs) secrets taint-box)))
+                 (if (list? r) r (lp (cdr xs) (or any? r)))))))
+        ((LIR-FUEL-GUARD) (%cogen-lir-taint-walk (caddr lir) secrets taint-box))
+        (else #f))))
+
+(define (cogen-verify-dsl-const-time lir slots policy)
+  (let ((req-ct? (%cogen-policy-get policy 'require-const-time #f))
+        (secrets (%cogen-policy-get policy 'secret-fields '())))
+    (if (or (not req-ct?) (null? secrets))
+        (list 'ok lir)
+        (let ((tr (%cogen-lir-taint-walk lir secrets (cons '() '()))))
+          (if (list? tr)
+              tr
+              (let ((hook (car *cogen-axiom-ct-hook*)))
+                (if (not hook)
+                    (list 'ok lir)
+                    (let* ((lowered (cogen-lir->axiom-core-insts lir slots secrets))
+                           (ax-res (hook (car lowered) (cdr lowered) '() '())))
+                      (if (and (pair? ax-res) (car ax-res))
+                          (list 'ok lir)
+                          (list 'err 'AXIOM-SEC-003
+                                "Axiom constant-time check rejected secret-dependent control/memory flow (CWE-208)"))))))))))
+
+(define (%cogen-budget-walk lir stats)
+  (if (not (pair? lir))
+      #t
+      (case (car lir)
+        ((LIR-LOOP)
+         (vector-set! stats 0 (+ (vector-ref stats 0) 1))
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (for-each (lambda (e) (%cogen-budget-walk e stats)) (cadr lir)))
+        ((LIR-ALLOC)
+         (vector-set! stats 1 (+ (vector-ref stats 1) 1))
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (for-each (lambda (e) (%cogen-budget-walk e stats)) (caddr lir)))
+        ((LIR-SEQ) (for-each (lambda (e) (%cogen-budget-walk e stats)) (cadr lir)))
+        ((LIR-IF)
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (%cogen-budget-walk (cadr lir) stats)
+         (%cogen-budget-walk (caddr lir) stats)
+         (%cogen-budget-walk (cadddr lir) stats))
+        ((LIR-BINOP)
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (%cogen-budget-walk (caddr lir) stats)
+         (%cogen-budget-walk (cadddr lir) stats))
+        ((LIR-UNOP)
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (%cogen-budget-walk (caddr lir) stats))
+        ((LIR-SLOT-SET!)
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (%cogen-budget-walk (cadddr lir) stats))
+        ((LIR-MEM-REF)
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (%cogen-budget-walk (caddr lir) stats))
+        ((LIR-FUEL-GUARD) (%cogen-budget-walk (caddr lir) stats))
+        (else (vector-set! stats 2 (+ (vector-ref stats 2) 1))))))
+
+(define (%cogen-wrap-loops-with-fuel lir fuel)
+  (if (not (pair? lir))
+      lir
+      (case (car lir)
+        ((LIR-LOOP)
+         (list 'LIR-FUEL-GUARD fuel
+               (list 'LIR-LOOP (map (lambda (e) (%cogen-wrap-loops-with-fuel e fuel)) (cadr lir)))))
+        ((LIR-SEQ)
+         (list 'LIR-SEQ (map (lambda (e) (%cogen-wrap-loops-with-fuel e fuel)) (cadr lir))))
+        ((LIR-IF)
+         (list 'LIR-IF (cadr lir)
+               (%cogen-wrap-loops-with-fuel (caddr lir) fuel)
+               (%cogen-wrap-loops-with-fuel (cadddr lir) fuel)))
+        (else lir))))
+
+(define (cogen-enforce-dsl-fuel-and-budget lir slots policy)
+  (let* ((max-fuel (%cogen-policy-get policy 'max-fuel #f))
+         (mem-b (%cogen-policy-get policy 'memory-budget #f))
+         (no-loop? (%cogen-policy-get policy 'forbid-unbounded-loops #f))
+         (no-heap? (%cogen-policy-get policy 'forbid-heap-alloc #f))
+         (stats (vector 0 0 0)))
+    (%cogen-budget-walk lir stats)
+    (cond
+      ((and no-loop? (> (vector-ref stats 0) 0))
+       (list 'err 'COGEN-FUEL-EXCEEDED "Unbounded loop/recursion forbidden by DSL security policy (CWE-835)"))
+      ((and no-heap? (> (vector-ref stats 1) 0))
+       (list 'err 'COGEN-HEAP-FORBIDDEN "Heap allocation forbidden by DSL security policy (CWE-400)"))
+      ((and max-fuel (> (vector-ref stats 2) max-fuel))
+       (list 'err 'COGEN-FUEL-EXCEEDED "Guest program exceeds :max-fuel budget (CWE-835)"))
+      ((and mem-b (> (+ (* (length slots) 8) (* (vector-ref stats 1) 24)) mem-b))
+       (list 'err 'COGEN-HEAP-FORBIDDEN "Memory budget exceeded (CWE-400)"))
+      (else
+       (list 'ok (if (and max-fuel (> (vector-ref stats 0) 0))
+                     (%cogen-wrap-loops-with-fuel lir max-fuel)
+                     lir))))))
+
 ;; Shared validation + synthesis step invoked both by driver.scm (in-memory ELF)
 ;; and run-cogen-cli. If emit-scheme-only? or .scm output, writes .scm directly and returns #f;
 ;; otherwise returns synthesized Scheme source string for native AOT ELF compilation.
@@ -3570,25 +4022,31 @@
   (cogen-display-stderr "=== proteus --cogen: Second Futamura Projection Engine (Zero-Gauche) ===\n")
   (cogen-display-stderr (string-append "  [1/4] Reading & inspecting interpreter rules from " interp-path "...\n"))
   (let* ((interp-text (cogen-read-file-as-string interp-path))
-         (interp-rules (%cogen-extract-interp-rules interp-text)))
-    (cogen-display-stderr (string-append "  [2/4] Reading & compiling PEG grammar from " grammar-path "...\n"))
-    (let* ((grammar-text (cogen-read-file-as-string grammar-path)))
-      (cogen-display-stderr (string-append "  [3/4] Synthesizing standalone AOT compiler (" (symbol->string runtime-model) ")...\n"))
-      (let ((cli-source (synthesize-compiler-cli-source grammar-text interp-rules runtime-model interp-path grammar-path entry-rule)))
-        (if (or emit-scheme-only? (%cogen-ends-with-scm? output-path))
-            (begin
-              (cogen-display-stderr (string-append "  [4/4] Emitting synthesized Scheme compiler source to " output-path "...\n"))
-              (cogen-write-string-to-file output-path cli-source)
-              (cogen-display-stderr (string-append "[OK] Standalone compiler Scheme source emitted: " output-path "\n"))
-              #f)
-            (begin
-              (let ((frozen-bv (cogen-build-frozen-rodata-bv
-                                (list (%cogen-extract-peg-rules grammar-text) interp-rules runtime-model entry-rule)
-                                *cogen-rodata-max-bytes*)))
-                (if (bytevector? frozen-bv)
-                    (set-elf-frozen-rodata-payload! frozen-bv)))
-              (cogen-display-stderr (string-append "  [4/4] Compiling standalone ELF64 compiler binary to " output-path "...\n"))
-              cli-source))))))
+         (interp-rules (%cogen-extract-interp-rules interp-text))
+         (pol-res (cogen-extract-dsl-policy interp-text)))
+    (if (and (pair? pol-res) (eq? (car pol-res) 'err))
+        (error (string-append (symbol->string (cadr pol-res)) ": " (caddr pol-res)) (cadr pol-res)))
+    (let ((sec-policy (if (and (pair? pol-res) (eq? (car pol-res) 'ok)) (cadr pol-res) #f)))
+      (cogen-display-stderr (string-append "  [2/4] Reading & compiling PEG grammar from " grammar-path "...\n"))
+      (let* ((grammar-text (cogen-read-file-as-string grammar-path)))
+        (cogen-display-stderr (string-append "  [3/4] Synthesizing standalone AOT compiler (" (symbol->string runtime-model) ")...\n"))
+        (let ((cli-source (synthesize-compiler-cli-source-with-policy
+                           grammar-text interp-rules runtime-model
+                           (list interp-path grammar-path entry-rule sec-policy))))
+          (if (or emit-scheme-only? (%cogen-ends-with-scm? output-path))
+              (begin
+                (cogen-display-stderr (string-append "  [4/4] Emitting synthesized Scheme compiler source to " output-path "...\n"))
+                (cogen-write-string-to-file output-path cli-source)
+                (cogen-display-stderr (string-append "[OK] Standalone compiler Scheme source emitted: " output-path "\n"))
+                #f)
+              (begin
+                (let ((frozen-bv (cogen-build-frozen-rodata-bv
+                                  (list (%cogen-extract-peg-rules grammar-text) interp-rules runtime-model entry-rule)
+                                  *cogen-rodata-max-bytes*)))
+                  (if (bytevector? frozen-bv)
+                      (set-elf-frozen-rodata-payload! frozen-bv)))
+                (cogen-display-stderr (string-append "  [4/4] Compiling standalone ELF64 compiler binary to " output-path "...\n"))
+                cli-source)))))))
 
 (define (run-cogen-cli interp-path grammar-path output-path runtime-model entry-rule opt-level)
   (let ((cli-source (cogen-driver-prepare! interp-path grammar-path output-path runtime-model entry-rule opt-level #f)))

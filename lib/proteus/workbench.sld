@@ -88,7 +88,16 @@
     wb-specialize
     wb-stream-specialize
     wb-emit-diagnostic-sexpr
-    wb-format-diagnostic-human)
+    wb-format-diagnostic-human
+    define-dsl-policy
+    make-dsl-security-policy
+    dsl-security-policy?
+    dsl-policy-secret-fields
+    dsl-policy-require-const-time?
+    dsl-policy-max-fuel
+    dsl-policy-memory-budget
+    dsl-policy-forbid-unbounded-loops?
+    dsl-policy-forbid-heap-alloc?)
   (import
     (scheme base)
     (scheme cxr)

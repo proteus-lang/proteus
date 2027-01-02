@@ -165,4 +165,22 @@
   (%check (equal? (stage-now-value red-now) (vector 36)) "stage-gpu-reduce now computes 36")
   (%check (stage-verify-tower-collapse red-kform) "tower collapse passes on lowered reduce kernel"))
 
+;; 9. Declarative DSL security policy schema (Issue #1368)
+(define-dsl-policy test-sec-policy
+  (:secret-fields key_a key_b)
+  (:require-const-time #t)
+  (:max-fuel 100)
+  (:memory-budget 256)
+  (:forbid-unbounded-loops #t)
+  (:forbid-heap-alloc #t))
+(%check (dsl-security-policy? test-sec-policy) "policy predicate")
+(%check (equal? (dsl-policy-secret-fields test-sec-policy) '(key_a key_b)) "policy secret fields")
+(%check (dsl-policy-require-const-time? test-sec-policy) "policy require-const-time")
+(%check (= (dsl-policy-max-fuel test-sec-policy) 100) "policy max-fuel")
+(%check (= (dsl-policy-memory-budget test-sec-policy) 256) "policy memory-budget")
+(%check (dsl-policy-forbid-unbounded-loops? test-sec-policy) "policy forbid-unbounded-loops")
+(%check (dsl-policy-forbid-heap-alloc? test-sec-policy) "policy forbid-heap-alloc")
+(%check (guard (e (else #t)) (make-dsl-security-policy '((:bogus 1))) #f)
+        "CWE-20 rejects unknown policy attribute")
+
 (display "PASS\n")
