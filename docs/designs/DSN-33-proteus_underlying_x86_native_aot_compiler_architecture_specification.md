@@ -4,7 +4,7 @@
 - **文書番号**: `DSN-33`
 - **SSOT 4層アーキテクチャ構成（`DSN-33` 系列 全 14 文書：親 1 ＋ 子 13、プラットフォーム基盤 3 文書：`DSN-37` / `38` / `39`）**:
   - **【10番台: コアコンパイラ（Frontend → Middle-End → Target Backend ＆ 相互運用/輸出/DCE）】**
-    - [[DSN-33-11] 多言語フロントエンド設計書（R7RS Scheme・C99/C11・CTFE・`.sbi` キャッシュ）](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md) *(旧 DSN-33-02)*
+    - [[DSN-33-11] 多言語フロントエンド設計書（R7RS Scheme・C99/C11・Python 3.12 ＆ 専用 VM・CTFE・`.sbi` キャッシュ）](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md) *(旧 DSN-33-02)*
     - [[DSN-33-12] 階層型最適化パイプライン設計書（Nanopass / Picopass / Femtopass ＆ Phase O1〜O5）](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md) *(旧 DSN-33-01)*
     - [[DSN-33-13] 型付き機械語 LIR ＆ マルチターゲットバックエンド設計書（CPU・C・Wasm・Scheme・GPU）](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) *(旧 DSN-33-08 / 旧 DSN-33-51 統合)*
     - [[DSN-33-14] 外部 ABI 輸出工場 ＆ Polyglot 双方向連携設計書（`.so`/`.o`・Wasm/WIT・Safe Rust / Pure Go）](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md) *(旧 DSN-33-50 統合)*
@@ -54,14 +54,14 @@
 ```text
 +=================================================================================+
 |             1. Authoring Plane (Humans & Autonomous AI Agents)                  |
-|   - PEG 文法 + ステージ多相評価器 (Now/Later) / DSL / C99・C11 / Scheme         |
+|   - PEG 文法 + ステージ多相評価器 (Now/Later) / DSL / C99・C11 / Python 3.12 / Scheme |
 |   - 統一構造化診断 S 式 (diagnostic ... (counterexample ...) (fix-hint ...))    |
 +=================================================================================+
                                        │
                                        ▼
 +=================================================================================+
 |          2. Meta-Compiler & Verification Core (DSN-33-11..15, 21..23, 42, 45, 46) |
-|   - Scheme (R7RS) / C99・C11 多言語フロントエンド ＆ Packrat PEG パーサ合成     |
+|   - Scheme (R7RS) / C99・C11 / Python 3.12 多言語フロントエンド ＆ PEG 合成     |
 |   - 4層 Nanopass / Picopass DAG + Direct Cogen (Tower Collapse)                 |
 |   - 内蔵 Axiom 証明カーネル (BV/LRAT 分離)・参照 VM (<lir-vm>)・Self-SAST/DAST |
 |   - 型付き機械語 LIR ＆ 3 段階セルフホスティング (stage2 == stage3)             |
@@ -88,7 +88,7 @@
 ```mermaid
 flowchart TB
     subgraph L10 ["10番台: コアコンパイラ ＆ 相互運用/輸出/DCE 層"]
-        D11["DSN-33-11<br/>多言語フロントエンド (Scheme/C99・C11) ＆ CTFE"]
+        D11["DSN-33-11<br/>多言語フロントエンド (Scheme/C99・C11/Python 3.12) ＆ CTFE"]
         D12["DSN-33-12<br/>4階層パス (Pipeline/Pass/Nanopass/Picopass) ＆ DAG"]
         D13["DSN-33-13<br/>型付き LIR・x86-64/AArch64/C/Wasm/R7RS Scheme"]
         D14["DSN-33-14<br/>外部輸出工場 ＆ C99 <-> Scheme 双方向連携"]
@@ -134,7 +134,7 @@ flowchart TB
 
 | 層 | 正本番号 | 単一責務（SSOT） |
 | :---: | :---: | :--- |
-| **10** | **[DSN-33-11](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)** | R7RS Scheme・C99/C11 フロントエンド、Source Span、Binding ID、CTFE、数値塔、`.sbi` キャッシュ、コンパイル RSS 最適化 |
+| **10** | **[DSN-33-11](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)** | R7RS Scheme・C99/C11・Python 3.12 フロントエンド＆専用バイトコード VM（§4.5）、Source Span、Binding ID、CTFE、数値塔、`.sbi` キャッシュ、コンパイル RSS 最適化 |
 | **10** | **[DSN-33-12](DSN-33-12-proteus_pipeline_pass_nanopass_picopass_dag_architecture.md)** | 4階層パス、変換 (`pico`)・解析 (`femto`)・検査 (`atto`)、融合・2次元 DAG、最適化基盤 Phase O1〜O5、コンパイラ内部高速化 |
 | **10** | **[DSN-33-13](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)** | Core/Managed LIR 分離、`define-value-repr`、ABI、全ターゲット（x86-64 / AArch64 / Portable C OSAL / Wasm32 / R7RS Scheme / GPU `L_gpu_kernel`）・コードサイズ圧縮 |
 | **10** | **[DSN-33-14](DSN-33-14-proteus_zero_friction_ffi_and_wasm_export_factory_architecture.md)** | `(define-export ...)` / `(import-c ...)`、`.so`/`.dylib`/`.dll`/`--target=obj`、Mode 2 共有ランタイム、型付きバインディング、Proof-Carrying ABI、Wasm/WIT、Safe Rust / Pure Go 輸出 |
@@ -190,7 +190,7 @@ flowchart TB
 proteus/
 ├── Makefile / mk/           # モジュラー Makefile 群 (sources, build, bootstrap, test_*, bench)
 ├── bootstrap.sh             # 3-Stage セルフホスト不動点検証 (stage2 == stage3)
-├── src/                     # core/, frontends/{scheme,c99}/, lir/, backends/{common,x86_64,aarch64,c,wasm}/, vm/, jit/, runtime/, axiom/, workbench/, peg/, driver/
+├── src/                     # core/, frontends/{scheme,c99,python}/, lir/, backends/{common,x86_64,aarch64,c,wasm}/, vm/, jit/, runtime/, axiom/, workbench/, peg/, driver/
 ├── lib/                     # core/, scheme/, srfi/, proteus/{axiom,synapse,net}/
 ├── examples/                # DSL・TCP/HTTP・FFI 輸出サンプル群
 ├── tests/                   # ドメイン別テストスイート

@@ -27,7 +27,7 @@ ID: 1461
 
 ## 2. トレーサビリティ / Traceability
 - 関連設計書・既存基盤:
-  - [DSN-33-11 多言語フロントエンド設計書（§4.5 Python 3.12 ロードマップ）](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md#45-python-312-フロントエンド受け入れアーキテクチャphase-py0py5-ロードマップ)
+  - [DSN-33-11 多言語フロントエンド設計書（§4.5 Python 3.12 ロードマップ）](../../../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md#45-python-312-フロントエンド--専用バイトコード-vm-アーキテクチャphase-py0vm-0vm-5py1)
   - [DSN-33-13 型付き機械語 LIR ＆ マルチターゲットバックエンド設計書](../../../designs/DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md)
   - [DSN-33-22 言語ワークベンチ ＆ Direct Cogen 設計書](../../../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [CS-03 CPython 3.12 (C11) コンパイル実証](../../../case_studies/CS-03-cpython_312_c11_compilation.md)（C11 ビルド側の実証であり本 Issue とは別系統）

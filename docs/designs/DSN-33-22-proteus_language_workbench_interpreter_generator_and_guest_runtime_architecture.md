@@ -198,6 +198,9 @@ $$\mathrm{ParsedAST} = \mathrm{eval\_peg}(\mathrm{GrammarRules}, \mathrm{SourceT
 
 文法規則（`GrammarRules`）が静的（`Now`）である場合、第1二村射影によって PEG インタプリタのディスパッチとルール走査は完全にコンパイル時展開され、**手書きの再帰下降パーサーと等価な高速ネイティブ機械語**へと自動変換される。
 
+> [!NOTE]
+> **Token-Stream Packrat PEG ランタイム実装済み（Issue #1461）**: 文字ストリーム専用の `src/peg/runtime.scm` に並列して、`<peg-token>` ベクタ入力・Warth 直接／間接左再帰・Cut・Soft Keyword・CWE-400/117 ガードを備えた [`src/peg/token_runtime.scm`](../../src/peg/token_runtime.scm) を実装済み（[Issue #1461](../issues/closed/1000-1499/1461-python-3-12-frontend-preparation-token-peg-tokenizer-ast-legb.md)）。Python 3.12 のようなオフサイドルール／トークン化言語（[[DSN-33-11 §4.5]](DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md#45-python-312-フロントエンド--専用バイトコード-vm-アーキテクチャphase-py0vm-0vm-5py1)）を受け入れる基盤として機能する。なお、`emit_scheme.scm` トークンモード出力は [Issue #1467](../issues/1467-python-3-12-full-peg-grammar-token-emitter-and-ast-diff-oracle.md)、ステージ多相 Python 3.12 VM / Direct Cogen（`py312c` 導出）は [Issue #1466](../issues/1466-python-3-12-vm-meta-tracing-jit-inline-cache-and-direct-cogen.md) で反映予定。
+
 ### 3.2 文法規則 DSL（`define-grammar`）から直接走査コードへの部分評価
 開発者は以下の宣言的 DSL で文法を記述する：
 
