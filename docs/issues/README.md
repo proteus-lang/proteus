@@ -95,6 +95,9 @@
 | **1468** | Python 3.12 バイトコードコンパイラ（`L_py_ast` + `scope_legb` → `<py-code>` / `.pyc`）・`compile`/`eval`/`exec` ＆ `proteus-py` / `--frontend=python` 統合（Phase VM-5） | Feature | New | [1468-python-3-12-bytecode-compiler-pyc-serializer-and-proteus-py-driver.md](1468-python-3-12-bytecode-compiler-pyc-serializer-and-proteus-py-driver.md) |
 | **1470** | `bin/proteus-boot` 最適化 Phase 2: 直接呼出デュアルエントリ化 ＆ 内蔵 ELF64 リンカ重複排除・ICF | Feature | New | [1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md](1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md) |
 | **1471** | `bin/proteus-boot` 最適化 Phase 3: プロローグ固定フレーム化・`fuse-rules` アウトライン化・`.text.cold` 分離 | Feature | New | [1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md](1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md) |
+| **1472** | スタックスロット彩色におけるホット変数の `disp8` 窓（`-8..-128`）優先配置による命令長短縮 | Feature | New | [1472-hot-stack-slot-disp8-priority-coloring.md](1472-hot-stack-slot-disp8-priority-coloring.md) |
+| **1473** | 直接呼出専用トップレベル関数の未参照 `.L_static_closure_*` / `proteus_gvar_*` 生成抑制 | Feature | New | [1473-prune-unused-static-closure-objects.md](1473-prune-unused-static-closure-objects.md) |
+| **1474** | Boolean 具体化 32-bit 短縮エンコード ＆ 型述語（`symbol?`/`char?`/`string?`/`vector?` 等）分岐融合拡張 | Feature | New | [1474-boolean-compact-encoding-and-predicate-branch-fusion.md](1474-boolean-compact-encoding-and-predicate-branch-fusion.md) |
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
