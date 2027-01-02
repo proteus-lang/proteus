@@ -50,6 +50,21 @@
     stage-stream-rewind!
     stage-stream-finalize
     stage-stream-stats
+    make-stage-tensor-layout
+    stage-tensor-layout?
+    stage-tensor-name
+    stage-tensor-dtype
+    stage-tensor-shape
+    stage-tensor-strides
+    stage-tensor-elem-count
+    stage-tensor-byte-size
+    stage-tensor-align
+    stage-tensor-addr-space
+    stage-tensor-flat-index
+    stage-gpu-map
+    stage-gpu-reduce
+    stage-gpu-kernel-desc?
+    stage-gpu-lower-to-define-kernel
     ;; Static guest frame slots & dual source spans (from frame.sld)
     wb-frame-empty
     wb-frame-alloc-slot!

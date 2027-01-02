@@ -47,7 +47,22 @@
     stage-stream-mark
     stage-stream-rewind!
     stage-stream-finalize
-    stage-stream-stats)
+    stage-stream-stats
+    make-stage-tensor-layout
+    stage-tensor-layout?
+    stage-tensor-name
+    stage-tensor-dtype
+    stage-tensor-shape
+    stage-tensor-strides
+    stage-tensor-elem-count
+    stage-tensor-byte-size
+    stage-tensor-align
+    stage-tensor-addr-space
+    stage-tensor-flat-index
+    stage-gpu-map
+    stage-gpu-reduce
+    stage-gpu-kernel-desc?
+    stage-gpu-lower-to-define-kernel)
   (import
     (scheme base))
   (include "stage_impl.scm"))

@@ -329,11 +329,13 @@ BACKEND_GO_PASSES = src/backends/go/191_backend_go.scm
 # Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
 BACKEND_WASM_COMPONENT_PASSES = src/backends/wasm/192_backend_wasm_component.scm
 
-# Data-parallel GPU kernel dialect & PTX/WGSL emitters (Issue #1335).
+# Data-parallel GPU kernel dialect & PTX/WGSL emitters (Issue #1335) +
+# Heterogeneous CPU+GPU dual specialization frontend (Issue #1367).
 # Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm budgets).
 BACKEND_GPU_PASSES = src/lir/gpu_kernel_ir.scm \
                      src/backends/gpu/195_backend_ptx.scm \
-                     src/backends/gpu/196_backend_wgsl.scm
+                     src/backends/gpu/196_backend_wgsl.scm \
+                     src/workbench/cogen_gpu.scm
 
 BACKEND_AARCH64_C_PASSES = $(BACKEND_AARCH64_PASSES) \
                            src/backends/aarch64/154a_aarch64_assembler.scm \

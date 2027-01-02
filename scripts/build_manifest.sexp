@@ -373,6 +373,7 @@
          "src/lir/gpu_kernel_ir.scm"
          "src/backends/gpu/195_backend_ptx.scm"
          "src/backends/gpu/196_backend_wgsl.scm"
+         "src/workbench/cogen_gpu.scm"
          "src/backends/common/export_bindings.scm"
          "src/backends/common/export_attestation.scm"
          "src/backends/common/macho64_dylib_builder.scm"

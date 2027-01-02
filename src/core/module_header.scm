@@ -573,6 +573,16 @@
   gpu-kernel-simulate
   emit-gpu-ptx-module
   emit-gpu-wgsl-module
+  cogen-gpu-build-layout-table
+  cogen-gpu-check-expr-eligible
+  cogen-gpu-lower-kernel-spec
+  cogen-gpu-emit-host-c-header
+  cogen-gpu-emit-host-scheme-dispatch
+  cogen-gpu-emit-cuda-c-module
+  cogen-specialize-heterogeneous-gpu
+  cogen-gpu-parse-tensor-dsl
+  cogen-gpu-parse-targets-csv
+  cogen-gpu-driver-emit!
   emit-mode2-export-header-string
   native-obj-filter-elf-visibility
   native-obj-emit-x86-64-mode2-runtime!

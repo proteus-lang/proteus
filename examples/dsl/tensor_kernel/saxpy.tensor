@@ -1,0 +1,7 @@
+# SAXPY Heterogeneous CPU+GPU Kernel Example (Issue #1367)
+# Static `alpha` is evaporated at Now stage; `x` and `y` share SSOT host/device layout.
+kernel saxpy (workgroup 8)
+const alpha : f32 = 2.0
+in x : f32[8]
+inout y : f32[8]
+map i in 0..8: y[i] = alpha * x[i] + y[i]

@@ -940,6 +940,7 @@
 (define *cli-cogen-opt-level* (cons 'O2 '()))
 (define *cli-cogen-emit-scheme-only* (cons #f '()))
 (define *cli-cogen-embedded-pkg-dir* (cons #f '()))
+(define *cli-cogen-emit-gpu* (cons #f '()))
 (define *cli-frozen-modules-opt* (cons 'default '()))
 (define *cli-incremental-mode* (cons #f '()))
 (define *cli-cache-dir* (cons #f '()))
@@ -1526,6 +1527,17 @@
                    (exit 1))))
             ((string-starts-with? arg "--emit-embedded-package=")
              (set-car! *cli-cogen-embedded-pkg-dir* (substring arg 24 (string-length arg)))
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--emit-gpu")
+             (if (pair? (cdr rest))
+                 (begin
+                   (set-car! *cli-cogen-emit-gpu* (cadr rest))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin
+                   (display-stderr "proteus: error: --emit-gpu requires a target list (ptx,wgsl,cuda,host-c,host-scm,all)\n")
+                   (exit 1))))
+            ((string-starts-with? arg "--emit-gpu=")
+             (set-car! *cli-cogen-emit-gpu* (substring arg 11 (string-length arg)))
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((or (string=? arg "-o") (string=? arg "--output"))
              (if (pair? (cdr rest))
@@ -3271,6 +3283,7 @@
         (cogen-prep-src
          (if (and (car *cli-cogen-mode*)
                   (not (car *cli-cogen-embedded-pkg-dir*))
+                  (not (car *cli-cogen-emit-gpu*))
                   (not (and (car *cli-cogen-verify-oracle*)
                             (car *cli-cogen-oracle-fuzz-grammar*)
                             (not cli-out-file))))
@@ -3379,8 +3392,18 @@
                     (exit 0)))))))))
 
   (if (and (car *cli-cogen-mode*) (not cogen-prep-src))
-      (let ((eff-interp (or (car *cli-cogen-interpreter*) cli-in-file-0)))
+      (let ((eff-interp (or (car *cli-cogen-interpreter*) cli-in-file-0))
+            (gpu-targets (car *cli-cogen-emit-gpu*)))
         (cond
+          (gpu-targets
+           (let ((ok? (cogen-gpu-driver-emit! eff-interp
+                                              (car *cli-cogen-grammar*)
+                                              (car *cli-cogen-input*)
+                                              cli-out-file
+                                              gpu-targets
+                                              (diagnostic-format-mode))))
+             (finalize-diagnostics!)
+             (exit (if ok? 0 2))))
           ((and (car *cli-cogen-verify-oracle*) (car *cli-cogen-oracle-fuzz-grammar*))
            (let ((ok? (cogen-run-grammar-oracle! eff-interp
                                                  (car *cli-cogen-grammar*)
