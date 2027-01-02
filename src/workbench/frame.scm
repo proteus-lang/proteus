@@ -77,6 +77,31 @@
     (let ((bit (arithmetic-shift 1 slot-idx)))
       (gfd-escape-mask-set! gfd (bitwise-ior mask bit)))))
 
+;;; Truncates tentatively added slots back to target-count (backtrack rollback, #1362).
+(define (%gfd-take-n lst n)
+  (let loop ((xs lst) (rem n) (acc '()))
+    (if (or (<= rem 0) (null? xs))
+        (reverse acc)
+        (loop (cdr xs) (- rem 1) (cons (car xs) acc)))))
+
+(define (gfd-truncate-slots! gfd target-count)
+  (if (and (guest-frame-descriptor? gfd)
+           (integer? target-count)
+           (>= target-count 0)
+           (< target-count (gfd-num-slots gfd)))
+      (let ((new-names (%gfd-take-n (gfd-slot-names gfd) target-count))
+            (new-types (%gfd-take-n (gfd-slot-types gfd) target-count))
+            (new-mask (if (= target-count 0)
+                          0
+                          (bitwise-and (gfd-escape-mask gfd)
+                                       (- (arithmetic-shift 1 target-count) 1)))))
+        (gfd-num-slots-set! gfd target-count)
+        (gfd-slot-names-set! gfd new-names)
+        (gfd-slot-types-set! gfd new-types)
+        (gfd-escape-mask-set! gfd new-mask)
+        target-count)
+      (gfd-num-slots gfd)))
+
 ;;; Checks if a slot escapes
 (define (gfd-escapes? gfd slot-idx)
   (let ((mask (gfd-escape-mask gfd)))

@@ -85,4 +85,17 @@
   (%check (%str-contains? hu "guest.dsl:4:9: error[DSL-SYNTAX]")
           "human diagnostic starts with guest span"))
 
+;; 6. Stream / CPS zero-AST lowering & transactional sink rollback (Issue #1362)
+(let* ((sink (make-stage-stream-sink))
+       (res (wb-stream-specialize '((k . 7)) "(k + 3) * (x + 2)" sink))
+       (folded (wb-stream-specialize '((a . 1)) "a ? (20 + 22) : (x + 99)" sink))
+       (folded0 (wb-stream-specialize '((a . 0)) "a ? (x + 99) : (40 + 2)" sink))
+       (stats (stage-stream-stats sink)))
+  (%check (equal? res '(* 10 (+ x 2))) "wb-stream-specialize folds static subtree in 1 pass")
+  (%check (equal? folded 42) "wb-stream-specialize eliminates dead else branch")
+  (%check (equal? folded0 42) "wb-stream-specialize treats 0 as false in ternary")
+  (%check (= (cdr (assq 'ast-allocs stats)) 0) "stream sink records 0 AST allocs")
+  (%check (>= (cdr (assq 'rollbacks stats)) 2) "dead ternary branches triggered rollback")
+  (%check (stage-verify-tower-collapse res) "tower collapse passes on stream output"))
+
 (display "PASS\n")

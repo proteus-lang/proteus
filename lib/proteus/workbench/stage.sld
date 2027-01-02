@@ -30,7 +30,13 @@
     stage-if
     stage-let
     stage-begin
-    stage-verify-tower-collapse)
+    stage-verify-tower-collapse
+    make-stage-stream-sink
+    stage-stream-emit!
+    stage-stream-mark
+    stage-stream-rewind!
+    stage-stream-finalize
+    stage-stream-stats)
   (import
     (scheme base))
   (include "stage_impl.scm"))

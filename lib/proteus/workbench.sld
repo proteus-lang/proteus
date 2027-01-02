@@ -33,6 +33,12 @@
     stage-let
     stage-begin
     stage-verify-tower-collapse
+    make-stage-stream-sink
+    stage-stream-emit!
+    stage-stream-mark
+    stage-stream-rewind!
+    stage-stream-finalize
+    stage-stream-stats
     ;; Static guest frame slots & dual source spans (from frame.sld)
     wb-frame-empty
     wb-frame-alloc-slot!
@@ -54,6 +60,7 @@
     wb-make-evaluator
     wb-eval-now
     wb-specialize
+    wb-stream-specialize
     wb-emit-diagnostic-sexpr
     wb-format-diagnostic-human)
   (import

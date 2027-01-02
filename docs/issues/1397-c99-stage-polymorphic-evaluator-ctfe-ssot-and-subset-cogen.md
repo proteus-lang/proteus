@@ -10,7 +10,7 @@ ID: 1397
 ## 1. 概要 / Summary
 現在の C99/C11 フロントエンド（[sema.scm](../../src/frontends/c99/sema.scm)・[c99_lower_mir.scm](../../src/frontends/c99/c99_lower_mir.scm)・[lower_to_lir.scm](../../src/frontends/c99/lower_to_lir.scm)）では、コンパイル時定数式評価（ICE / CTFE）と実行時 MIR/LIR 降格が別々の評価ロジックとして手書きされており、Direct Cogen（第2二村射影）の対象にもなっていない。
 
-一方で、C99/C11 全体（複雑なプリプロセッサや CPython 3.12 級の大規模 TU）をナイーブな部分評価にそのまま載せるとコンパイル時間・メモリ消費が破綻しやすい。本 Issue では、[Issue #1362](./1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)（Stream/CPS ゼロ AST 降格）・[Issue #1363](./1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)（PSDS BTA）・[Issue #1388](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)（Strict Typed `L_mir_ssa`）を前提に、まず **C サブセットの式・文・型レイアウト評価をステージ多相評価器（`Now` = CTFE・参照オラクル / `Later` = Typed `L_mir_ssa` 残余化）として単一ソース化**し、Direct Cogen による第2二村射影コンパイラ導出および大規模 TU（Lua/CPython 級）での時間・RSS 予算適合性を実証する。
+一方で、C99/C11 全体（複雑なプリプロセッサや CPython 3.12 級の大規模 TU）をナイーブな部分評価にそのまま載せるとコンパイル時間・メモリ消費が破綻しやすい。本 Issue では、[Issue #1362](./closed/1000-1499/1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)（Stream/CPS ゼロ AST 降格）・[Issue #1363](./1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)（PSDS BTA）・[Issue #1388](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)（Strict Typed `L_mir_ssa`）を前提に、まず **C サブセットの式・文・型レイアウト評価をステージ多相評価器（`Now` = CTFE・参照オラクル / `Later` = Typed `L_mir_ssa` 残余化）として単一ソース化**し、Direct Cogen による第2二村射影コンパイラ導出および大規模 TU（Lua/CPython 級）での時間・RSS 予算適合性を実証する。
 
 ---
 
@@ -19,7 +19,7 @@ ID: 1397
   - [DSN-33-11 多言語フロントエンド（C99/Scheme）共通基盤 ＆ CTFE アーキテクチャ設計書](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
   - [DSN-33-21 ステージ多相メタコンパイラ ＆ 二村射影アーキテクチャ](../designs/DSN-33-21-proteus_stage_polymorphic_metacompiler_and_futamura_projection_architecture.md)
 - 前提・連携 Issue:
-  - [Issue #1362 (Stream / CPS 直結パース＆降格)](./1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)
+  - [Issue #1362 (Stream / CPS 直結パース＆降格)](./closed/1000-1499/1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)
   - [Issue #1363 (PSDS フィールド粒度 BTA ＆ Fast/Opt プロファイル)](./1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
   - [Issue #1369 (Direct Cogen 自己再生固定点 ＆ 多言語拡張)](./1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)
   - [Issue #1388 (機械型語彙 SSOT 統一 ＆ `L_mir_ssa` Strict Typed スキーマ化)](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)

@@ -153,3 +153,53 @@
                  (and (walk (vector-ref node i) (+ depth 1))
                       (vloop (+ i 1)))))))
         (else #t)))))
+
+;;; -----------------------------------------------------------------------
+;;; Transactional Stream Sink for Zero-AST CPS Lowering (Issue #1362)
+;;; -----------------------------------------------------------------------
+
+(define *wb-stream-max-ops* 65536)
+(define *wb-stream-max-rollbacks* 100000)
+
+;; Layout: #(%wb-stream-sink rev-ops op-count rollbacks ast-allocs max-ops max-rollbacks)
+(define make-stage-stream-sink
+  (case-lambda
+    (() (make-stage-stream-sink *wb-stream-max-ops* *wb-stream-max-rollbacks*))
+    ((max-ops max-rollbacks)
+     (let ((mo (if (and (integer? max-ops) (> max-ops 0)) max-ops *wb-stream-max-ops*))
+           (mr (if (and (integer? max-rollbacks) (>= max-rollbacks 0)) max-rollbacks *wb-stream-max-rollbacks*)))
+       (vector '%wb-stream-sink '() 0 0 0 mo mr)))))
+
+(define (stage-stream-emit! sink op)
+  (let ((cnt (vector-ref sink 2))
+        (max-ops (vector-ref sink 5)))
+    (if (>= cnt max-ops)
+        (error "stage-stream-emit!: op limit exceeded (CWE-400)" 'stream-op-limit)
+        (begin
+          (vector-set! sink 1 (cons op (vector-ref sink 1)))
+          (vector-set! sink 2 (+ cnt 1))
+          op))))
+
+(define (stage-stream-mark sink)
+  (cons (vector-ref sink 1) (vector-ref sink 2)))
+
+(define (stage-stream-rewind! sink mark)
+  (let ((target-ops (cdr mark))
+        (cur-ops (vector-ref sink 2)))
+    (if (< target-ops cur-ops)
+        (let ((cur-rb (vector-ref sink 3))
+              (max-rb (vector-ref sink 6)))
+          (if (>= cur-rb max-rb)
+              (error "stage-stream-rewind!: rollback limit exceeded (CWE-400)" 'stream-rollback-limit)
+              (vector-set! sink 3 (+ cur-rb 1)))))
+    (vector-set! sink 1 (car mark))
+    (vector-set! sink 2 target-ops)
+    #t))
+
+(define (stage-stream-finalize sink)
+  (reverse (vector-ref sink 1)))
+
+(define (stage-stream-stats sink)
+  (list (cons 'ops (vector-ref sink 2))
+        (cons 'rollbacks (vector-ref sink 3))
+        (cons 'ast-allocs (vector-ref sink 4))))

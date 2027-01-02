@@ -376,7 +376,18 @@
      (derive-cogen-compiler interp-spec 'tagging))
     ((interp-spec runtime-model)
      (lambda (ast-or-source gfd)
-       (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0)))))
+       (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0)))
+    ((interp-spec runtime-model mode)
+     (if (eq? mode 'stream-cps)
+         (lambda (ast-or-source gfd)
+           (if (string? ast-or-source)
+               (let ((res (cogen-stream-lower-infix ast-or-source gfd)))
+                 (if (eq? (car res) 'ok)
+                     (cadr res)
+                     (error "derive-cogen-compiler(stream-cps): parse error" res)))
+               (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0)))
+         (lambda (ast-or-source gfd)
+           (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 4. LIR Evaluation & Verification Engine
@@ -1161,12 +1172,162 @@
          "  (display \"Options:\\n\")"
          "  (display \"  -o, --output <path>       Output path (default: a.out)\\n\")"
          "  (display \"  --target=<tgt>            Target: elf (default), c, scheme, eval\\n\")"
+         "  (display \"  --stream-cps              Single-pass zero-AST CPS lowering (default)\\n\")"
+         "  (display \"  --no-stream-cps           Legacy 2-stage AST parse + specialize\\n\")"
          "  (display \"  --diag-format=<fmt>       Diagnostics: human (default) or sexpr\\n\")"
          "  (display \"  --dump-lir                Dump Tower-Collapsed LIR to stderr\\n\")"
          "  (display \"  -h, --help                Display this help message\\n\"))"
          ""
+         ";;; --- Single-Pass Zero-AST CPS Infix Stream Lowerer (Issue #1362) ---"
+         "(define (%cg-st-skip-ws src len st)"
+         "  (let loop ((i (vector-ref st 0)) (ln (vector-ref st 1)) (cl (vector-ref st 2)))"
+         "    (if (>= i len)"
+         "        (begin (vector-set! st 0 i) (vector-set! st 1 ln) (vector-set! st 2 cl))"
+         "        (let ((c (string-ref src i)))"
+         "          (cond ((char=? c #\\newline) (loop (+ i 1) (+ ln 1) 1))"
+         "                ((%cg-ws? c) (loop (+ i 1) ln (+ cl 1)))"
+         "                (else (vector-set! st 0 i) (vector-set! st 1 ln) (vector-set! st 2 cl)))))))"
+         "(define (%cg-st-binop op l r)"
+         "  (if (and (eq? (car l) 'LIR-CONST) (eq? (car r) 'LIR-CONST) (number? (cadr l)) (number? (cadr r)))"
+         "      (let ((f (%cg-fold-binop op (cadr l) (cadr r)))) (if (number? f) (list 'LIR-CONST f) (list 'LIR-BINOP op l r)))"
+         "      (list 'LIR-BINOP op l r)))"
+         "(define (%cg-st-prim src len st sb d)"
+         "  (%cg-st-skip-ws src len st)"
+         "  (if (> d *cogen-cli-max-depth*) (list 'err 1 1 \"Parser recursion depth limit exceeded (CWE-400)\")"
+         "      (let ((i (vector-ref st 0)) (ln (vector-ref st 1)) (cl (vector-ref st 2)))"
+         "        (if (>= i len) (list 'err ln cl \"Unexpected end of input\")"
+         "            (let ((c (string-ref src i)))"
+         "              (cond"
+         "                ((%cg-digit? c)"
+         "                 (let lp ((j (+ i 1)))"
+         "                   (if (and (< j len) (%cg-digit? (string-ref src j))) (lp (+ j 1))"
+         "                       (begin (vector-set! st 0 j) (vector-set! st 2 (+ cl (- j i)))"
+         "                              (list 'ok (list 'LIR-CONST (string->number (substring src i j))))))))"
+         "                ((%cg-ident-start? c)"
+         "                 (let lp ((j (+ i 1)))"
+         "                   (if (and (< j len) (%cg-ident-cont? (string-ref src j))) (lp (+ j 1))"
+         "                       (let ((s (substring src i j)))"
+         "                         (vector-set! st 0 j) (vector-set! st 2 (+ cl (- j i)))"
+         "                         (cond ((string=? s \"true\") (list 'ok (list 'LIR-CONST 1)))"
+         "                               ((string=? s \"false\") (list 'ok (list 'LIR-CONST 0)))"
+         "                               ((or (string=? s \"let\") (string=? s \"if\") (string=? s \"not\"))"
+         "                                (list 'fallback #f))"
+         "                               (else (let ((sym (string->symbol s)))"
+         "                                       (list 'ok (list 'LIR-SLOT-REF (%cg-alloc-slot! sb sym) sym)))))))))"
+         "                ((char=? c #\\!)"
+         "                 (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ cl 1))"
+         "                 (let ((r (%cg-st-prim src len st sb (+ d 1))))"
+         "                   (if (not (eq? (car r) 'ok)) r"
+         "                       (let ((o (cadr r)))"
+         "                         (list 'ok (if (and (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
+         "                                       (list 'LIR-CONST (if (= (cadr o) 0) 1 0)) (list 'LIR-UNOP 'not o)))))))"
+         "                ((char=? c #\\-)"
+         "                 (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ cl 1))"
+         "                 (let ((r (%cg-st-prim src len st sb (+ d 1))))"
+         "                   (if (not (eq? (car r) 'ok)) r"
+         "                       (let ((o (cadr r)))"
+         "                         (list 'ok (if (and (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
+         "                                       (list 'LIR-CONST (- 0 (cadr o))) (list 'LIR-BINOP '- (list 'LIR-CONST 0) o)))))))"
+         "                ((char=? c #\\()"
+         "                 (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ cl 1))"
+         "                 (let ((r (%cg-st-expr src len st sb (+ d 1))))"
+         "                   (if (not (eq? (car r) 'ok)) r"
+         "                       (begin (%cg-st-skip-ws src len st)"
+         "                              (if (and (< (vector-ref st 0) len) (char=? (string-ref src (vector-ref st 0)) #\\)))"
+         "                                  (begin (vector-set! st 0 (+ (vector-ref st 0) 1)) (vector-set! st 2 (+ (vector-ref st 2) 1)) r)"
+         "                                  (list 'err ln cl \"Expected matching ')'\"))))))"
+         "                (else (list 'err ln cl \"Unexpected token in guest expression\"))))))))"
+         "(define (%cg-st-mul src len st sb d)"
+         "  (let ((lr (%cg-st-prim src len st sb d)))"
+         "    (if (not (eq? (car lr) 'ok)) lr"
+         "        (let lp ((lhs (cadr lr)))"
+         "          (%cg-st-skip-ws src len st)"
+         "          (let ((i (vector-ref st 0)))"
+         "            (if (and (< i len) (let ((c (string-ref src i))) (or (char=? c #\\*) (char=? c #\\/) (char=? c #\\%))))"
+         "                (let ((op (let ((c (string-ref src i))) (cond ((char=? c #\\*) '*) ((char=? c #\\/) '/) (else '%)))))"
+         "                  (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ (vector-ref st 2) 1))"
+         "                  (let ((rr (%cg-st-prim src len st sb d))) (if (not (eq? (car rr) 'ok)) rr (lp (%cg-st-binop op lhs (cadr rr))))))"
+         "                (list 'ok lhs)))))))"
+         "(define (%cg-st-add src len st sb d)"
+         "  (let ((lr (%cg-st-mul src len st sb d)))"
+         "    (if (not (eq? (car lr) 'ok)) lr"
+         "        (let lp ((lhs (cadr lr)))"
+         "          (%cg-st-skip-ws src len st)"
+         "          (let ((i (vector-ref st 0)))"
+         "            (if (and (< i len) (let ((c (string-ref src i))) (or (char=? c #\\+) (char=? c #\\-))))"
+         "                (let ((op (if (char=? (string-ref src i) #\\+) '+ '-)))"
+         "                  (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ (vector-ref st 2) 1))"
+         "                  (let ((rr (%cg-st-mul src len st sb d))) (if (not (eq? (car rr) 'ok)) rr (lp (%cg-st-binop op lhs (cadr rr))))))"
+         "                (list 'ok lhs)))))))"
+         "(define (%cg-st-cmp src len st sb d)"
+         "  (let ((lr (%cg-st-add src len st sb d)))"
+         "    (if (not (eq? (car lr) 'ok)) lr"
+         "        (let lp ((lhs (cadr lr)))"
+         "          (%cg-st-skip-ws src len st)"
+         "          (let* ((i (vector-ref st 0)) (c (if (< i len) (string-ref src i) #\\null))"
+         "                 (c2 (if (< (+ i 1) len) (string-ref src (+ i 1)) #\\null)))"
+         "            (let ((m (cond ((and (char=? c #\\=) (char=? c2 #\\=)) (cons '== 2))"
+         "                           ((and (char=? c #\\!) (char=? c2 #\\=)) (cons '!= 2))"
+         "                           ((and (char=? c #\\<) (char=? c2 #\\=)) (cons '<= 2))"
+         "                           ((and (char=? c #\\>) (char=? c2 #\\=)) (cons '>= 2))"
+         "                           ((char=? c #\\<) (cons '< 1)) ((char=? c #\\>) (cons '> 1)) (else #f))))"
+         "              (if m (begin (vector-set! st 0 (+ i (cdr m))) (vector-set! st 2 (+ (vector-ref st 2) (cdr m)))"
+         "                           (let ((rr (%cg-st-add src len st sb d))) (if (not (eq? (car rr) 'ok)) rr (lp (%cg-st-binop (car m) lhs (cadr rr))))))"
+         "                  (list 'ok lhs))))))))"
+         "(define (%cg-st-and src len st sb d)"
+         "  (let ((lr (%cg-st-cmp src len st sb d)))"
+         "    (if (not (eq? (car lr) 'ok)) lr"
+         "        (let lp ((lhs (cadr lr)))"
+         "          (%cg-st-skip-ws src len st)"
+         "          (let ((i (vector-ref st 0)))"
+         "            (if (and (< (+ i 1) len) (char=? (string-ref src i) #\\&) (char=? (string-ref src (+ i 1)) #\\&))"
+         "                (begin (vector-set! st 0 (+ i 2)) (vector-set! st 2 (+ (vector-ref st 2) 2))"
+         "                       (let ((rr (%cg-st-cmp src len st sb d))) (if (not (eq? (car rr) 'ok)) rr (lp (%cg-st-binop 'and lhs (cadr rr))))))"
+         "                (list 'ok lhs)))))))"
+         "(define (%cg-st-or src len st sb d)"
+         "  (let ((lr (%cg-st-and src len st sb d)))"
+         "    (if (not (eq? (car lr) 'ok)) lr"
+         "        (let lp ((lhs (cadr lr)))"
+         "          (%cg-st-skip-ws src len st)"
+         "          (let ((i (vector-ref st 0)))"
+         "            (if (and (< (+ i 1) len) (char=? (string-ref src i) #\\|) (char=? (string-ref src (+ i 1)) #\\|))"
+         "                (begin (vector-set! st 0 (+ i 2)) (vector-set! st 2 (+ (vector-ref st 2) 2))"
+         "                       (let ((rr (%cg-st-and src len st sb d))) (if (not (eq? (car rr) 'ok)) rr (lp (%cg-st-binop 'or lhs (cadr rr))))))"
+         "                (list 'ok lhs)))))))"
+         "(define (%cg-st-expr src len st sb d)"
+         "  (if (> d *cogen-cli-max-depth*) (list 'err 1 1 \"Parser recursion depth limit exceeded (CWE-400)\")"
+         "      (let ((cr (%cg-st-or src len st sb (+ d 1))))"
+         "        (if (not (eq? (car cr) 'ok)) cr"
+         "            (begin (%cg-st-skip-ws src len st)"
+         "                   (let ((i (vector-ref st 0)) (ln (vector-ref st 1)) (cl (vector-ref st 2)))"
+         "                     (if (and (< i len) (char=? (string-ref src i) #\\?))"
+         "                         (begin (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ cl 1))"
+         "                                (let ((tr (%cg-st-expr src len st sb (+ d 1))))"
+         "                                  (if (not (eq? (car tr) 'ok)) tr"
+         "                                      (begin (%cg-st-skip-ws src len st)"
+         "                                             (let ((j (vector-ref st 0)))"
+         "                                               (if (and (< j len) (char=? (string-ref src j) #\\:))"
+         "                                                   (begin (vector-set! st 0 (+ j 1)) (vector-set! st 2 (+ (vector-ref st 2) 1))"
+         "                                                          (let ((er (%cg-st-expr src len st sb (+ d 1))))"
+         "                                                            (if (not (eq? (car er) 'ok)) er"
+         "                                                                (let ((c (cadr cr)))"
+         "                                                                  (list 'ok (if (and (eq? (car c) 'LIR-CONST) (number? (cadr c)))"
+         "                                                                                (if (not (= (cadr c) 0)) (cadr tr) (cadr er))"
+         "                                                                                (list 'LIR-IF c (cadr tr) (cadr er))))))))"
+         "                                                   (list 'err ln cl \"Expected ':' in ternary expression\")))))))"
+         "                         cr)))))))"
+         "(define (%cg-stream-parse-and-specialize src sb)"
+         "  (let* ((head (%cg-first-nonws-pos src)) (first-ch (vector-ref head 0)))"
+         "    (if (or (not first-ch) (char=? first-ch #\\() (char=? first-ch #\\#))"
+         "        (list 'fallback #f)"
+         "        (let* ((st (vector 0 1 1)) (len (string-length src)) (r (%cg-st-expr src len st sb 0)))"
+         "          (if (not (eq? (car r) 'ok)) r"
+         "              (begin (%cg-st-skip-ws src len st)"
+         "                     (if (>= (vector-ref st 0) len) r"
+         "                         (list 'err (vector-ref st 1) (vector-ref st 2) \"Unexpected trailing tokens in guest source\"))))))))"
+         ""
          "(define (main args)"
-         "  (let parse-loop ((rem (cdr args)) (src #f) (out \"a.out\") (target 'elf) (diag-fmt 'human) (dump-lir? #f))"
+         "  (let parse-loop ((rem (cdr args)) (src #f) (out \"a.out\") (target 'elf) (diag-fmt 'human) (dump-lir? #f) (stream-cps? #t))"
          "    (cond"
          "      ((null? rem)"
          "       (if (not src)"
@@ -1176,14 +1337,19 @@
          "       (if (not (file-exists? src))"
          "           (begin (%cg-emit-error! diag-fmt src 1 1 'COGEN-FILE-NOT-FOUND \"Guest source file does not exist\" 1 1) (exit 1)))"
          "       (let* ((src-text (%cg-read-file src))"
-         "              (parsed (%cg-parse-guest src-text)))"
-         "         (if (eq? (car parsed) 'err)"
+         "              (slots-box (cons '() '()))"
+         "              (stream-res (if stream-cps? (%cg-stream-parse-and-specialize src-text slots-box) (list 'fallback #f)))"
+         "              (lir-res (if (eq? (car stream-res) 'fallback)"
+         "                             (let ((parsed (%cg-parse-guest src-text)))"
+         "                               (if (eq? (car parsed) 'err)"
+         "                                   parsed"
+         "                                   (begin (set-car! slots-box '()) (list 'ok (%cg-specialize (cadr parsed) '() slots-box 0)))))"
+         "                             stream-res)))"
+         "         (if (eq? (car lir-res) 'err)"
          "             (begin"
-         "               (%cg-emit-error! diag-fmt src (cadr parsed) (caddr parsed) 'COGEN-PARSE-ERROR (cadddr parsed) 1 1)"
+         "               (%cg-emit-error! diag-fmt src (cadr lir-res) (caddr lir-res) 'COGEN-PARSE-ERROR (cadddr lir-res) 1 1)"
          "               (exit 1))"
-         "             (let* ((ast (cadr parsed))"
-         "                    (slots-box (cons '() '()))"
-         "                    (lir (%cg-specialize ast '() slots-box 0))"
+         "             (let* ((lir (cadr lir-res))"
          "                    (n-slots (length (car slots-box))))"
          "               (if dump-lir?"
          "                   (%cg-stderr (string-append (%cg-obj->str lir) \"\\n\")))"
@@ -1218,27 +1384,480 @@
          "       (cogen-cli-print-usage (car args)) (exit 0))"
          "      ((or (and (string=? (car rem) \"-o\") (pair? (cdr rem)))"
          "           (and (string=? (car rem) \"--output\") (pair? (cdr rem))))"
-         "       (parse-loop (cddr rem) src (cadr rem) target diag-fmt dump-lir?))"
+         "       (parse-loop (cddr rem) src (cadr rem) target diag-fmt dump-lir? stream-cps?))"
          "      ((%cg-str-starts-with? (car rem) \"--output=\")"
-         "       (parse-loop (cdr rem) src (substring (car rem) 9 (string-length (car rem))) target diag-fmt dump-lir?))"
+         "       (parse-loop (cdr rem) src (substring (car rem) 9 (string-length (car rem))) target diag-fmt dump-lir? stream-cps?))"
          "      ((string=? (car rem) \"--target=elf\")"
-         "       (parse-loop (cdr rem) src out 'elf diag-fmt dump-lir?))"
+         "       (parse-loop (cdr rem) src out 'elf diag-fmt dump-lir? stream-cps?))"
          "      ((string=? (car rem) \"--target=c\")"
-         "       (parse-loop (cdr rem) src out 'c diag-fmt dump-lir?))"
+         "       (parse-loop (cdr rem) src out 'c diag-fmt dump-lir? stream-cps?))"
          "      ((string=? (car rem) \"--target=scheme\")"
-         "       (parse-loop (cdr rem) src out 'scheme diag-fmt dump-lir?))"
+         "       (parse-loop (cdr rem) src out 'scheme diag-fmt dump-lir? stream-cps?))"
          "      ((string=? (car rem) \"--target=eval\")"
-         "       (parse-loop (cdr rem) src out 'eval diag-fmt dump-lir?))"
+         "       (parse-loop (cdr rem) src out 'eval diag-fmt dump-lir? stream-cps?))"
          "      ((string=? (car rem) \"--diag-format=sexpr\")"
-         "       (parse-loop (cdr rem) src out target 'sexpr dump-lir?))"
+         "       (parse-loop (cdr rem) src out target 'sexpr dump-lir? stream-cps?))"
          "      ((string=? (car rem) \"--diag-format=human\")"
-         "       (parse-loop (cdr rem) src out target 'human dump-lir?))"
+         "       (parse-loop (cdr rem) src out target 'human dump-lir? stream-cps?))"
+         "      ((string=? (car rem) \"--stream-cps\")"
+         "       (parse-loop (cdr rem) src out target diag-fmt dump-lir? #t))"
+         "      ((string=? (car rem) \"--no-stream-cps\")"
+         "       (parse-loop (cdr rem) src out target diag-fmt dump-lir? #f))"
          "      ((string=? (car rem) \"--dump-lir\")"
-         "       (parse-loop (cdr rem) src out target diag-fmt #t))"
+         "       (parse-loop (cdr rem) src out target diag-fmt #t stream-cps?))"
          "      (else"
-         "       (parse-loop (cdr rem) (car rem) out target diag-fmt dump-lir?)))))"
+         "       (parse-loop (cdr rem) (car rem) out target diag-fmt dump-lir? stream-cps?)))))"
          ""
          "(main (command-line))"))))))
+
+;;; -----------------------------------------------------------------------
+;;; 6a. Transactional LIR Stream Sink & Zero-AST CPS Lowering (Issue #1362)
+;;; -----------------------------------------------------------------------
+
+(define *cogen-stream-max-ops* 65536)
+(define *cogen-stream-max-rollbacks* 100000)
+(define *cogen-stream-cps-enabled* (cons #t '()))
+
+(define (cogen-stream-cps-enabled?)
+  (car *cogen-stream-cps-enabled*))
+
+(define (set-cogen-stream-cps-enabled! flag)
+  (set-car! *cogen-stream-cps-enabled* (if flag #t #f)))
+
+;; Sink layout: #(%lir-stream-sink rev-ops op-count rollbacks ast-allocs gfd fields-box max-ops max-rollbacks)
+(define make-lir-stream-sink
+  (case-lambda
+    (() (make-lir-stream-sink #f #f *cogen-stream-max-ops* *cogen-stream-max-rollbacks*))
+    ((gfd) (make-lir-stream-sink gfd #f *cogen-stream-max-ops* *cogen-stream-max-rollbacks*))
+    ((gfd fields-box) (make-lir-stream-sink gfd fields-box *cogen-stream-max-ops* *cogen-stream-max-rollbacks*))
+    ((gfd fields-box max-ops max-rollbacks)
+     (let ((mo (if (and (integer? max-ops) (> max-ops 0)) max-ops *cogen-stream-max-ops*))
+           (mr (if (and (integer? max-rollbacks) (>= max-rollbacks 0)) max-rollbacks *cogen-stream-max-rollbacks*)))
+       (vector '%lir-stream-sink '() 0 0 0 gfd fields-box mo mr)))))
+
+(define (lir-stream-sink? x)
+  (and (vector? x) (= (vector-length x) 9) (eq? (vector-ref x 0) '%lir-stream-sink)))
+
+(define (lir-stream-emit! sink op)
+  (let ((cnt (vector-ref sink 2))
+        (max-ops (vector-ref sink 7)))
+    (if (>= cnt max-ops)
+        (error "lir-stream-emit!: op limit exceeded (CWE-400)" 'stream-op-limit)
+        (begin
+          (vector-set! sink 1 (cons op (vector-ref sink 1)))
+          (vector-set! sink 2 (+ cnt 1))
+          op))))
+
+(define (%cs-take-n lst n)
+  (let loop ((xs lst) (rem n) (acc '()))
+    (if (or (<= rem 0) (null? xs))
+        (reverse acc)
+        (loop (cdr xs) (- rem 1) (cons (car xs) acc)))))
+
+(define (lir-stream-mark sink)
+  (let ((gfd (vector-ref sink 5))
+        (fbox (vector-ref sink 6)))
+    (vector (vector-ref sink 1)
+            (vector-ref sink 2)
+            (if gfd (gfd-slot-count gfd) 0)
+            (if (pair? fbox) (length (car fbox)) 0))))
+
+(define (lir-stream-rewind! sink mark)
+  (let ((cur-rb (vector-ref sink 3))
+        (max-rb (vector-ref sink 8)))
+    (if (and (>= cur-rb max-rb)
+             (not (= (vector-ref sink 2) (vector-ref mark 1))))
+        (error "lir-stream-rewind!: rollback limit exceeded (CWE-400)" 'stream-rollback-limit)
+        (let ((gfd (vector-ref sink 5))
+              (fbox (vector-ref sink 6))
+              (target-ops (vector-ref mark 1))
+              (target-gfd (vector-ref mark 2))
+              (target-fields (vector-ref mark 3)))
+          (if (or (< target-ops (vector-ref sink 2))
+                  (and gfd (< target-gfd (gfd-slot-count gfd)))
+                  (and (pair? fbox) (< target-fields (length (car fbox)))))
+              (if (>= cur-rb max-rb)
+                  (error "lir-stream-rewind!: rollback limit exceeded (CWE-400)" 'stream-rollback-limit)
+                  (vector-set! sink 3 (+ cur-rb 1))))
+          (vector-set! sink 1 (vector-ref mark 0))
+          (vector-set! sink 2 target-ops)
+          (if gfd (gfd-truncate-slots! gfd target-gfd))
+          (if (and (pair? fbox) (< target-fields (length (car fbox))))
+              (set-car! fbox (%cs-take-n (car fbox) target-fields)))
+          #t))))
+
+(define (lir-stream-finalize sink)
+  (reverse (vector-ref sink 1)))
+
+(define (lir-stream-stats sink)
+  (list (cons 'ops (vector-ref sink 2))
+        (cons 'rollbacks (vector-ref sink 3))
+        (cons 'ast-allocs (vector-ref sink 4))))
+
+(define (lir-stream-make-tx-hooks sink)
+  (cons (lambda () (lir-stream-mark sink))
+        (lambda (m) (lir-stream-rewind! sink m))))
+
+;; Zero-token-list, zero-AST-allocation scanner state: #(pos line col)
+(define (%cs-skip-ws src len st)
+  (let loop ((i (vector-ref st 0)) (ln (vector-ref st 1)) (cl (vector-ref st 2)))
+    (if (>= i len)
+        (begin (vector-set! st 0 i) (vector-set! st 1 ln) (vector-set! st 2 cl))
+        (let ((c (string-ref src i)))
+          (cond
+            ((char=? c #\newline) (loop (+ i 1) (+ ln 1) 1))
+            ((%cogen-host-ws? c) (loop (+ i 1) ln (+ cl 1)))
+            ((char=? c #\#)
+             (let sk ((j (+ i 1)))
+               (if (or (>= j len) (char=? (string-ref src j) #\newline))
+                   (loop j ln (+ cl (- j i)))
+                   (sk (+ j 1)))))
+            (else (vector-set! st 0 i) (vector-set! st 1 ln) (vector-set! st 2 cl)))))))
+
+(define (%cs-wrap mode track? ln cl gfile ifile node)
+  (cond
+    ((eq? mode 'spec) (if track? (list '%gspan ln cl (%cogen-spec-strip node)) node))
+    ((and (string? gfile) (string? ifile)) (cogen-attach-dual-span node gfile ln cl ifile 1 1))
+    (else node)))
+
+(define (%cs-emit sink node)
+  (if sink (lir-stream-emit! sink node))
+  node)
+
+(define (%cs-const? mode n)
+  (if (eq? mode 'spec)
+      (%cogen-spec-const? n)
+      (let ((u (if (ast-has-span? n) (ast-strip-span n) n)))
+        (and (pair? u) (eq? (car u) 'LIR-CONST) (number? (cadr u))))))
+
+(define (%cs-const-val mode n)
+  (if (eq? mode 'spec)
+      (%cogen-spec-const-val n)
+      (cadr (if (ast-has-span? n) (ast-strip-span n) n))))
+
+(define (%cs-mk-const mode sink val)
+  (%cs-emit sink (if (eq? mode 'spec) (list 'const val) (make-lir-const val))))
+
+(define (%cs-mk-var mode gfd fbox sink sym)
+  (if (eq? mode 'spec)
+      (begin (%cogen-record-field! fbox sym) (%cs-emit sink (list 'var sym)))
+      (let* ((ex (gfd-lookup-slot gfd sym))
+             (idx (if ex ex (gfd-add-slot! gfd sym 'any))))
+        (%cs-emit sink (make-lir-slot-ref idx sym)))))
+
+(define (%cs-mk-not mode sink o)
+  (if (%cs-const? mode o)
+      (%cs-mk-const mode sink (if (= (%cs-const-val mode o) 0) 1 0))
+      (%cs-emit sink (if (eq? mode 'spec) (list 'not o) (make-lir-unop 'not o)))))
+
+(define (%cs-mk-binop mode sink op l r)
+  (if (and (%cs-const? mode l) (%cs-const? mode r))
+      (let ((f (%cogen-host-fold-binop op (%cs-const-val mode l) (%cs-const-val mode r))))
+        (if f
+            (%cs-mk-const mode sink f)
+            (%cs-emit sink (if (eq? mode 'spec) (list 'binop op l r) (make-lir-binop op l r)))))
+      (%cs-emit sink (if (eq? mode 'spec) (list 'binop op l r) (make-lir-binop op l r)))))
+
+(define (%cs-mk-bool mode sink x)
+  (if (eq? mode 'spec)
+      (list 'bool x)
+      (make-lir-binop '!= x (make-lir-const 0))))
+
+(define (%cs-mk-if mode sink c t e)
+  (%cs-emit sink (if (eq? mode 'spec) (list 'if c t e) (make-lir-if c t e))))
+
+(define (%cs-mark gfd fbox sink)
+  (if sink
+      (lir-stream-mark sink)
+      (vector #f 0 (if gfd (gfd-slot-count gfd) 0) (if (pair? fbox) (length (car fbox)) 0))))
+
+(define (%cs-rewind! gfd fbox sink mark)
+  (if sink
+      (lir-stream-rewind! sink mark)
+      (let ((tg (vector-ref mark 2))
+            (tf (vector-ref mark 3)))
+        (if gfd (gfd-truncate-slots! gfd tg))
+        (if (and (pair? fbox) (< tf (length (car fbox))))
+            (set-car! fbox (%cs-take-n (car fbox) tf))))))
+
+(define (%cs-parse-primary src len st mode gfd fbox track? sink gfile ifile depth)
+  (%cs-skip-ws src len st)
+  (let ((i (vector-ref st 0)) (ln (vector-ref st 1)) (cl (vector-ref st 2)))
+    (cond
+      ((> depth *cogen-max-recursion-depth*)
+       (list 'err 1 1 "Parser recursion depth limit exceeded (CWE-400)"))
+      ((>= i len)
+       (list 'err 1 1 "Unexpected end of input while parsing primary expression"))
+      (else
+       (let ((c (string-ref src i)))
+         (cond
+           ((%cogen-host-digit? c)
+            (let lp ((j (+ i 1)))
+              (if (and (< j len) (%cogen-host-digit? (string-ref src j)))
+                  (lp (+ j 1))
+                  (let ((num (string->number (substring src i j))))
+                    (vector-set! st 0 j)
+                    (vector-set! st 2 (+ cl (- j i)))
+                    (list 'ok (%cs-wrap mode track? ln cl gfile ifile (%cs-mk-const mode sink num)))))))
+           ((%cogen-host-ident-start? c)
+            (let lp ((j (+ i 1)))
+              (if (and (< j len) (%cogen-host-ident-cont? (string-ref src j)))
+                  (lp (+ j 1))
+                  (let ((sym (string->symbol (substring src i j))))
+                    (vector-set! st 0 j)
+                    (vector-set! st 2 (+ cl (- j i)))
+                    (list 'ok (%cs-wrap mode track? ln cl gfile ifile (%cs-mk-var mode gfd fbox sink sym)))))))
+           ((char=? c #\()
+            (vector-set! st 0 (+ i 1))
+            (vector-set! st 2 (+ cl 1))
+            (let ((sub (%cs-parse-ternary src len st mode gfd fbox track? sink gfile ifile (+ depth 1))))
+              (if (eq? (car sub) 'err)
+                  sub
+                  (begin
+                    (%cs-skip-ws src len st)
+                    (let ((j (vector-ref st 0)))
+                      (if (and (< j len) (char=? (string-ref src j) #\)))
+                          (begin
+                            (vector-set! st 0 (+ j 1))
+                            (vector-set! st 2 (+ (vector-ref st 2) 1))
+                            sub)
+                          (list 'err ln cl "Expected matching ')'")))))))
+           (else
+            (list 'err ln cl "Unexpected token in guest expression"))))))))
+
+(define (%cs-parse-unary src len st mode gfd fbox track? sink gfile ifile depth)
+  (%cs-skip-ws src len st)
+  (if (> depth *cogen-max-recursion-depth*)
+      (list 'err 1 1 "Parser recursion depth limit exceeded (CWE-400)")
+      (let* ((i (vector-ref st 0))
+             (ln (vector-ref st 1))
+             (cl (vector-ref st 2))
+             (c (if (< i len) (string-ref src i) #\null))
+             (c2 (if (< (+ i 1) len) (string-ref src (+ i 1)) #\null)))
+        (cond
+          ((and (char=? c #\!) (not (char=? c2 #\=)))
+           (vector-set! st 0 (+ i 1))
+           (vector-set! st 2 (+ cl 1))
+           (let ((sub (%cs-parse-unary src len st mode gfd fbox track? sink gfile ifile (+ depth 1))))
+             (if (eq? (car sub) 'err)
+                 sub
+                 (list 'ok (%cs-wrap mode track? ln cl gfile ifile (%cs-mk-not mode sink (cadr sub)))))))
+          ((char=? c #\-)
+           (vector-set! st 0 (+ i 1))
+           (vector-set! st 2 (+ cl 1))
+           (let ((sub (%cs-parse-unary src len st mode gfd fbox track? sink gfile ifile (+ depth 1))))
+             (if (eq? (car sub) 'err)
+                 sub
+                 (list 'ok (%cs-wrap mode track? ln cl gfile ifile
+                                     (%cs-mk-binop mode sink '- (%cs-mk-const mode sink 0) (cadr sub)))))))
+          (else
+           (%cs-parse-primary src len st mode gfd fbox track? sink gfile ifile (+ depth 1)))))))
+
+(define (%cs-parse-mul src len st mode gfd fbox track? sink gfile ifile depth)
+  (let ((lr (%cs-parse-unary src len st mode gfd fbox track? sink gfile ifile depth)))
+    (if (eq? (car lr) 'err)
+        lr
+        (let lp ((lhs (cadr lr)))
+          (%cs-skip-ws src len st)
+          (let* ((i (vector-ref st 0))
+                 (ln (vector-ref st 1))
+                 (cl (vector-ref st 2))
+                 (c (if (< i len) (string-ref src i) #\null)))
+            (if (or (char=? c #\*) (char=? c #\/) (char=? c #\%))
+                (let ((op (cond ((char=? c #\*) '*) ((char=? c #\/) '/) (else '%))))
+                  (vector-set! st 0 (+ i 1))
+                  (vector-set! st 2 (+ cl 1))
+                  (let ((rr (%cs-parse-unary src len st mode gfd fbox track? sink gfile ifile depth)))
+                    (if (eq? (car rr) 'err)
+                        rr
+                        (lp (%cs-wrap mode track? ln cl gfile ifile (%cs-mk-binop mode sink op lhs (cadr rr)))))))
+                (list 'ok lhs)))))))
+
+(define (%cs-parse-add src len st mode gfd fbox track? sink gfile ifile depth)
+  (let ((lr (%cs-parse-mul src len st mode gfd fbox track? sink gfile ifile depth)))
+    (if (eq? (car lr) 'err)
+        lr
+        (let lp ((lhs (cadr lr)))
+          (%cs-skip-ws src len st)
+          (let* ((i (vector-ref st 0))
+                 (ln (vector-ref st 1))
+                 (cl (vector-ref st 2))
+                 (c (if (< i len) (string-ref src i) #\null)))
+            (if (or (char=? c #\+) (char=? c #\-))
+                (let ((op (if (char=? c #\+) '+ '-)))
+                  (vector-set! st 0 (+ i 1))
+                  (vector-set! st 2 (+ cl 1))
+                  (let ((rr (%cs-parse-mul src len st mode gfd fbox track? sink gfile ifile depth)))
+                    (if (eq? (car rr) 'err)
+                        rr
+                        (lp (%cs-wrap mode track? ln cl gfile ifile (%cs-mk-binop mode sink op lhs (cadr rr)))))))
+                (list 'ok lhs)))))))
+
+(define (%cs-parse-cmp src len st mode gfd fbox track? sink gfile ifile depth)
+  (let ((lr (%cs-parse-add src len st mode gfd fbox track? sink gfile ifile depth)))
+    (if (eq? (car lr) 'err)
+        lr
+        (let lp ((lhs (cadr lr)))
+          (%cs-skip-ws src len st)
+          (let* ((i (vector-ref st 0))
+                 (ln (vector-ref st 1))
+                 (cl (vector-ref st 2))
+                 (c (if (< i len) (string-ref src i) #\null))
+                 (c2 (if (< (+ i 1) len) (string-ref src (+ i 1)) #\null))
+                 (m (cond ((and (char=? c #\=) (char=? c2 #\=)) (cons '== 2))
+                          ((and (char=? c #\!) (char=? c2 #\=)) (cons '!= 2))
+                          ((and (char=? c #\<) (char=? c2 #\=)) (cons '<= 2))
+                          ((and (char=? c #\>) (char=? c2 #\=)) (cons '>= 2))
+                          ((char=? c #\<) (cons '< 1))
+                          ((char=? c #\>) (cons '> 1))
+                          (else #f))))
+            (if m
+                (begin
+                  (vector-set! st 0 (+ i (cdr m)))
+                  (vector-set! st 2 (+ cl (cdr m)))
+                  (let ((rr (%cs-parse-add src len st mode gfd fbox track? sink gfile ifile depth)))
+                    (if (eq? (car rr) 'err)
+                        rr
+                        (lp (%cs-wrap mode track? ln cl gfile ifile (%cs-mk-binop mode sink (car m) lhs (cadr rr)))))))
+                (list 'ok lhs)))))))
+
+(define (%cs-parse-and src len st mode gfd fbox track? sink gfile ifile depth)
+  (let ((lr (%cs-parse-cmp src len st mode gfd fbox track? sink gfile ifile depth)))
+    (if (eq? (car lr) 'err)
+        lr
+        (let lp ((lhs (cadr lr)))
+          (%cs-skip-ws src len st)
+          (let ((i (vector-ref st 0)) (ln (vector-ref st 1)) (cl (vector-ref st 2)))
+            (if (and (< (+ i 1) len) (char=? (string-ref src i) #\&) (char=? (string-ref src (+ i 1)) #\&))
+                (begin
+                  (vector-set! st 0 (+ i 2))
+                  (vector-set! st 2 (+ cl 2))
+                  (if (and (%cs-const? mode lhs) (= (%cs-const-val mode lhs) 0))
+                      (let* ((mk (%cs-mark gfd fbox sink))
+                             (rr (%cs-parse-cmp src len st mode gfd fbox track? sink gfile ifile depth)))
+                        (%cs-rewind! gfd fbox sink mk)
+                        (if (eq? (car rr) 'err) rr (lp (%cs-wrap mode track? ln cl gfile ifile (%cs-mk-const mode sink 0)))))
+                      (let ((rr (%cs-parse-cmp src len st mode gfd fbox track? sink gfile ifile depth)))
+                        (if (eq? (car rr) 'err)
+                            rr
+                            (let* ((r (cadr rr))
+                                   (node (cond
+                                           ((%cs-const? mode lhs)
+                                            (if (%cs-const? mode r)
+                                                (%cs-mk-const mode sink (if (= (%cs-const-val mode r) 0) 0 1))
+                                                (%cs-mk-bool mode sink r)))
+                                           ((and (%cs-const? mode r) (= (%cs-const-val mode r) 0))
+                                            (%cs-mk-const mode sink 0))
+                                           ((%cs-const? mode r)
+                                            (%cs-mk-bool mode sink lhs))
+                                           (else
+                                            (%cs-emit sink (if (eq? mode 'spec) (list 'and lhs r) (make-lir-binop 'AND lhs r)))))))
+                              (lp (%cs-wrap mode track? ln cl gfile ifile node)))))))
+                (list 'ok lhs)))))))
+
+(define (%cs-parse-or src len st mode gfd fbox track? sink gfile ifile depth)
+  (let ((lr (%cs-parse-and src len st mode gfd fbox track? sink gfile ifile depth)))
+    (if (eq? (car lr) 'err)
+        lr
+        (let lp ((lhs (cadr lr)))
+          (%cs-skip-ws src len st)
+          (let ((i (vector-ref st 0)) (ln (vector-ref st 1)) (cl (vector-ref st 2)))
+            (if (and (< (+ i 1) len) (char=? (string-ref src i) #\|) (char=? (string-ref src (+ i 1)) #\|))
+                (begin
+                  (vector-set! st 0 (+ i 2))
+                  (vector-set! st 2 (+ cl 2))
+                  (if (and (%cs-const? mode lhs) (not (= (%cs-const-val mode lhs) 0)))
+                      (let* ((mk (%cs-mark gfd fbox sink))
+                             (rr (%cs-parse-and src len st mode gfd fbox track? sink gfile ifile depth)))
+                        (%cs-rewind! gfd fbox sink mk)
+                        (if (eq? (car rr) 'err) rr (lp (%cs-wrap mode track? ln cl gfile ifile (%cs-mk-const mode sink 1)))))
+                      (let ((rr (%cs-parse-and src len st mode gfd fbox track? sink gfile ifile depth)))
+                        (if (eq? (car rr) 'err)
+                            rr
+                            (let* ((r (cadr rr))
+                                   (node (cond
+                                           ((%cs-const? mode lhs)
+                                            (if (%cs-const? mode r)
+                                                (%cs-mk-const mode sink (if (= (%cs-const-val mode r) 0) 0 1))
+                                                (%cs-mk-bool mode sink r)))
+                                           ((and (%cs-const? mode r) (not (= (%cs-const-val mode r) 0)))
+                                            (%cs-mk-const mode sink 1))
+                                           ((%cs-const? mode r)
+                                            (%cs-mk-bool mode sink lhs))
+                                           (else
+                                            (%cs-emit sink (if (eq? mode 'spec) (list 'or lhs r) (make-lir-binop 'OR lhs r)))))))
+                              (lp (%cs-wrap mode track? ln cl gfile ifile node)))))))
+                (list 'ok lhs)))))))
+
+(define (%cs-parse-ternary src len st mode gfd fbox track? sink gfile ifile depth)
+  (if (> depth *cogen-max-recursion-depth*)
+      (list 'err 1 1 "Parser recursion depth limit exceeded (CWE-400)")
+      (let ((cr (%cs-parse-or src len st mode gfd fbox track? sink gfile ifile (+ depth 1))))
+        (if (eq? (car cr) 'err)
+            cr
+            (begin
+              (%cs-skip-ws src len st)
+              (let ((i (vector-ref st 0)) (qln (vector-ref st 1)) (qcl (vector-ref st 2)))
+                (if (and (< i len) (char=? (string-ref src i) #\?))
+                    (begin
+                      (vector-set! st 0 (+ i 1))
+                      (vector-set! st 2 (+ qcl 1))
+                      (let* ((cnode (cadr cr))
+                             (static-c? (%cs-const? mode cnode))
+                             (cval (if static-c? (not (= (%cs-const-val mode cnode) 0)) #f))
+                             (tmk (if (and static-c? (not cval)) (%cs-mark gfd fbox sink) #f))
+                             (tr (%cs-parse-ternary src len st mode gfd fbox track? sink gfile ifile (+ depth 1))))
+                        (if tmk (%cs-rewind! gfd fbox sink tmk))
+                        (if (eq? (car tr) 'err)
+                            tr
+                            (begin
+                              (%cs-skip-ws src len st)
+                              (let ((j (vector-ref st 0)))
+                                (if (and (< j len) (char=? (string-ref src j) #\:))
+                                    (begin
+                                      (vector-set! st 0 (+ j 1))
+                                      (vector-set! st 2 (+ (vector-ref st 2) 1))
+                                      (let* ((emk (if (and static-c? cval) (%cs-mark gfd fbox sink) #f))
+                                             (er (%cs-parse-ternary src len st mode gfd fbox track? sink gfile ifile (+ depth 1))))
+                                        (if emk (%cs-rewind! gfd fbox sink emk))
+                                        (if (eq? (car er) 'err)
+                                            er
+                                            (let ((node (if static-c?
+                                                            (if cval (cadr tr) (cadr er))
+                                                            (%cs-mk-if mode sink cnode (cadr tr) (cadr er)))))
+                                              (list 'ok (%cs-wrap mode track? qln qcl gfile ifile node))))))
+                                    (list 'err qln qcl "Expected ':' in ternary expression")))))))
+                    cr)))))))
+
+(define (%cs-run-infix src mode gfd fbox track? sink gfile ifile)
+  (let ((len (string-length src))
+        (st (vector 0 1 1)))
+    (%cs-skip-ws src len st)
+    (if (>= (vector-ref st 0) len)
+        (list 'err 1 1 "Empty guest rule file")
+        (let ((res (%cs-parse-ternary src len st mode gfd fbox track? sink gfile ifile 0)))
+          (if (eq? (car res) 'err)
+              res
+              (begin
+                (%cs-skip-ws src len st)
+                (if (>= (vector-ref st 0) len)
+                    res
+                    (list 'err (vector-ref st 1) (vector-ref st 2)
+                          "Unexpected trailing tokens in guest rule"))))))))
+
+(define %cogen-stream-specialize-guest
+  (case-lambda
+    ((src fields-box track?)
+     (%cs-run-infix src 'spec #f fields-box track? #f #f #f))
+    ((src fields-box track? sink)
+     (%cs-run-infix src 'spec #f fields-box track? sink #f #f))))
+
+(define cogen-stream-lower-infix
+  (case-lambda
+    ((src gfd)
+     (%cs-run-infix src 'lir gfd #f #f #f #f #f))
+    ((src gfd sink guest-file interp-file)
+     (%cs-run-infix src 'lir gfd #f (and (string? guest-file) (string? interp-file)) sink guest-file interp-file))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 6b. Host-Side 1st Futamura Specialization (--input <guest-file>, #1135)
@@ -1895,21 +2514,29 @@
         (cogen-display-stderr "=== proteus --cogen: First Futamura Projection (Tower Collapse) ===\n")
         (cogen-display-stderr (string-append "  [1/4] Reading guest rule from " input-path "...\n"))
         (let* ((dbg? (debug-symbols-enabled?))
+               (stream? (cogen-stream-cps-enabled?))
                (src-text (cogen-read-file-as-string input-path))
-               (parsed (%cogen-host-parse-guest-ex src-text dbg?)))
-          (if (eq? (car parsed) 'err)
+               (fields-box (cons '() '()))
+               (spec-res (if stream?
+                             (%cogen-stream-specialize-guest src-text fields-box dbg?)
+                             (let ((parsed (%cogen-host-parse-guest-ex src-text dbg?)))
+                               (if (eq? (car parsed) 'err)
+                                   parsed
+                                   (list 'ok (%cogen-host-specialize (cadr parsed) fields-box 0)))))))
+          (if (eq? (car spec-res) 'err)
               (begin
                 (cogen-display-stderr
-                 (string-append input-path ":" (number->string (cadr parsed)) ":" (number->string (caddr parsed))
-                                ": error[COGEN-PARSE-ERROR]: " (cadddr parsed) "\n"))
+                 (string-append input-path ":" (number->string (cadr spec-res)) ":" (number->string (caddr spec-res))
+                                ": error[COGEN-PARSE-ERROR]: " (cadddr spec-res) "\n"))
                 (exit 1))
-              (let* ((fields-box (cons '() '()))
-                     (spec-ast (%cogen-host-specialize (cadr parsed) fields-box 0))
+              (let* ((spec-ast (cadr spec-res))
                      (fields (car fields-box))
                      (residual-src (if dbg?
                                        (%cogen-emit-specialized-program-debug input-path interp-path fields spec-ast)
                                        (%cogen-emit-specialized-program input-path fields (%cogen-host-res->scm-val spec-ast)))))
-                (cogen-display-stderr (string-append "  [2/4] Parsed AST & folded static subexpressions (Now stage)\n"))
+                (cogen-display-stderr (if stream?
+                                          "  [2/4] Stream/CPS zero-AST parsed & folded static subexpressions (Now stage)\n"
+                                          "  [2/4] Parsed AST & folded static subexpressions (Now stage)\n"))
                 (cogen-display-stderr (string-append "  [3/4] Eliminated interpreter dispatch (Tower Collapse, fields="
                                                      (number->string (length fields)) ")\n"))
                 (if (or emit-scheme-only? (%cogen-ends-with-scm? output-path))

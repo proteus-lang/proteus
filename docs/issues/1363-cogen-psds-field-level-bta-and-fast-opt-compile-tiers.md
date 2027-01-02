@@ -23,7 +23,7 @@ ID: 1363
   - [Issue #1088 (Fast Baseline Codegen Tier)](./closed/1000-1499/1088-add-fast-baseline-codegen-tier-for-proteus-cng-and-jit.md)
   - [stage_impl.scm](../../lib/proteus/workbench/stage_impl.scm)
 - 連携 Issue:
-  - [Issue #1362 (Stream / CPS 直結パース＆降格)](./1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)
+  - [Issue #1362 (Stream / CPS 直結パース＆降格)](./closed/1000-1499/1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)
   - [Issue #1366 (生成 <dsl>c マルチバックエンド輸出工場対応)](./1366-cogen-generated-dslc-multi-backend-export-and-dsl-examples.md)
 
 ---

@@ -1768,6 +1768,22 @@
   wasm-cps-transform-program
   wasm-cps-transform-if-needed)
 
+;; Direct Cogen Stream/CPS zero-AST lowering & transactional sink (Issue #1362)
+(%declare-extern-identifiers
+  gfd-truncate-slots!
+  cogen-stream-cps-enabled?
+  set-cogen-stream-cps-enabled!
+  make-lir-stream-sink
+  lir-stream-sink?
+  lir-stream-emit!
+  lir-stream-mark
+  lir-stream-rewind!
+  lir-stream-finalize
+  lir-stream-stats
+  lir-stream-make-tx-hooks
+  cogen-stream-lower-infix
+  %cogen-stream-specialize-guest)
+
 ;; Shared backend driver, data/stub catalog & AArch64 parallel-move SSOT (Issue #1273)
 (%declare-extern-identifiers
   backend-make-block-params

@@ -666,7 +666,7 @@ OSS（`proteus-lang/proteus` / `proteus-lang.org`）の初期普及において�
 
 | 領域 | 概要 | 状態 / Issue |
 | :--- | :--- | :--- |
-| **Stream / CPS 直結パース＆降格** | PEG アクション（バックトラック安全トランザクション付き）へ Later 辞書を直結し、中間 AST ノード割付を完全消去 | **Open** ([#1362](../issues/1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)) |
+| **Stream / CPS 直結パース＆降格** | PEG アクション（バックトラック安全トランザクション付き）へ Later 辞書を直結し、中間 AST ノード割付を完全消去 | **Open** ([#1362](../issues/closed/1000-1499/1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)) |
 | **`--verify-oracle` × PEG 反転ファザー × Shrinking** | [fuzzer.scm](../../src/peg/fuzzer.scm) と [shrinker.sld](../../lib/proteus/property/shrinker.sld) を統合し、最小反例＋`DualSourceSpan` を `--diag-format=sexpr` で出力する AI 修復閉ループ | **Open** ([#1364](../issues/1364-cogen-verify-oracle-peg-fuzzer-shrinking-and-dual-span-sexpr.md)) |
 | **`.rodata` 辞書凍結（0ms 起動）＆ キャッシュ高速化** | 生成 `<dsl>c` の文法テーブルを `.rodata` 凍結配置し、`bitwise-arithmetic-shift` 展開（[#1370](../issues/closed/1000-1499/1370-perf-inline-bitwise-arithmetic-shift-for-vm-warm-startup.md)）＋ネイティブ SHA-256 フックでウォーム起動高速化 | **Open** ([#1365](../issues/1365-cogen-rodata-frozen-tables-and-fast-sha256-cache-startup.md)) |
 | **生成 `<dsl>c` のマルチバックエンド輸出標準装備** | `<dsl>c` 単体から `--target=shared\|c-lib\|wasm-via-c\|scheme-lib` を出力可能にし、`examples/dsl/` に実用 DSL（`cti_ql` 等）を横展開 | **Open** ([#1366](../issues/1366-cogen-generated-dslc-multi-backend-export-and-dsl-examples.md)) |

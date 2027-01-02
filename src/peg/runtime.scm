@@ -9,7 +9,7 @@
 ;;; -----------------------------------------------------------------------
 
 (define-record-type <parse-context>
-  (%make-parse-context text length max-pos expected memo memo-gen lr-detected in-progress touched-lr depth max-depth res-val cut? suppress-err? track-rules? rule-stack max-rule-stack)
+  (%make-parse-context text length max-pos expected memo memo-gen lr-detected in-progress touched-lr depth max-depth res-val cut? suppress-err? track-rules? rule-stack max-rule-stack tx-hooks)
   parse-context?
   (text           parse-ctx-text           parse-ctx-text-set!)
   (length         parse-ctx-length         parse-ctx-length-set!)
@@ -27,7 +27,8 @@
   (suppress-err?  parse-ctx-suppress-err?  parse-ctx-suppress-err?-set!)
   (track-rules?   parse-ctx-track-rules?   parse-ctx-track-rules?-set!)
   (rule-stack     parse-ctx-rule-stack     parse-ctx-rule-stack-set!)
-  (max-rule-stack parse-ctx-max-rule-stack parse-ctx-max-rule-stack-set!))
+  (max-rule-stack parse-ctx-max-rule-stack parse-ctx-max-rule-stack-set!)
+  (tx-hooks       parse-ctx-tx-hooks       parse-ctx-tx-hooks-set!))
 
 (define *peg-memo-buckets* 1024)
 (define *peg-memo-mask* 1023)
@@ -37,7 +38,19 @@
 (define (make-parse-context text . maybe-max-depth)
   (let ((len (string-length text))
         (max-d (if (pair? maybe-max-depth) (car maybe-max-depth) 10000)))
-    (%make-parse-context text len 0 '() (make-vector *peg-memo-buckets* #f) 0 '() '() '() 0 max-d #f #f #f #f '() '())))
+    (%make-parse-context text len 0 '() (make-vector *peg-memo-buckets* #f) 0 '() '() '() 0 max-d #f #f #f #f '() '() #f)))
+
+(define (parse-ctx-tx-mark ctx)
+  (let ((hooks (parse-ctx-tx-hooks ctx)))
+    (if (pair? hooks)
+        ((car hooks))
+        #f)))
+
+(define (parse-ctx-tx-rewind! ctx mark)
+  (let ((hooks (parse-ctx-tx-hooks ctx)))
+    (if (pair? hooks)
+        ((cdr hooks) mark)
+        #f)))
 
 (define (parse-ctx-reset-memo! ctx)
   (parse-ctx-memo-gen-set! ctx (+ (parse-ctx-memo-gen ctx) 1)))
@@ -54,7 +67,8 @@
         (parse-ctx-touched-lr-set! ctx '())
         (parse-ctx-res-val-set! ctx #f)
         (parse-ctx-rule-stack-set! ctx '())
-        (parse-ctx-max-rule-stack-set! ctx '()))))
+        (parse-ctx-max-rule-stack-set! ctx '())
+        (parse-ctx-tx-hooks-set! ctx #f))))
 
 (define-record-type <memo-entry>
   (%make-memo-entry status val end-pos growing? lr-deps)
@@ -379,14 +393,29 @@
      (car parsers))
     (else
      (lambda (ctx pos sk fk)
-       (let loop ((ps parsers))
-         (if (null? ps)
-             (fk)
-             (let ((p (car ps)))
-               (p ctx pos
-                  sk
-                  (lambda ()
-                    (loop (cdr ps)))))))))))
+       (if (pair? (parse-ctx-tx-hooks ctx))
+           (let loop ((ps parsers))
+             (if (null? ps)
+                 (fk)
+                 (let ((p (car ps))
+                       (mark (parse-ctx-tx-mark ctx)))
+                   (p ctx pos
+                      (lambda (v next-pos inner-fk)
+                        (sk v next-pos
+                            (lambda ()
+                              (parse-ctx-tx-rewind! ctx mark)
+                              (loop (cdr ps)))))
+                      (lambda ()
+                        (parse-ctx-tx-rewind! ctx mark)
+                        (loop (cdr ps)))))))
+           (let loop ((ps parsers))
+             (if (null? ps)
+                 (fk)
+                 (let ((p (car ps)))
+                   (p ctx pos
+                      sk
+                      (lambda ()
+                        (loop (cdr ps))))))))))))
 
 (define (peg:alt . parsers)
   (peg:alt-list parsers))
@@ -394,16 +423,29 @@
 ;;; Repetition: 0 or more (*) with progress guard against infinite loops
 (define (peg:star parser)
   (lambda (ctx pos sk fk)
-    (let loop ((curr-pos pos) (vals '()) (curr-fk fk))
-      (parser ctx curr-pos
-              (lambda (v next-pos inner-fk)
-                (if (<= next-pos curr-pos)
-                    ;; Zero-width match: stop repetition to prevent infinite loop
-                    (sk (reverse vals) curr-pos inner-fk)
-                    (loop next-pos (cons v vals) inner-fk)))
-              (lambda ()
-                ;; No more matches: succeed with accumulated values
-                (sk (reverse vals) curr-pos curr-fk))))))
+    (if (pair? (parse-ctx-tx-hooks ctx))
+        (let loop ((curr-pos pos) (vals '()) (curr-fk fk))
+          (let ((mark (parse-ctx-tx-mark ctx)))
+            (parser ctx curr-pos
+                    (lambda (v next-pos inner-fk)
+                      (if (<= next-pos curr-pos)
+                          (begin
+                            (parse-ctx-tx-rewind! ctx mark)
+                            (sk (reverse vals) curr-pos inner-fk))
+                          (loop next-pos (cons v vals) inner-fk)))
+                    (lambda ()
+                      (parse-ctx-tx-rewind! ctx mark)
+                      (sk (reverse vals) curr-pos curr-fk)))))
+        (let loop ((curr-pos pos) (vals '()) (curr-fk fk))
+          (parser ctx curr-pos
+                  (lambda (v next-pos inner-fk)
+                    (if (<= next-pos curr-pos)
+                        ;; Zero-width match: stop repetition to prevent infinite loop
+                        (sk (reverse vals) curr-pos inner-fk)
+                        (loop next-pos (cons v vals) inner-fk)))
+                  (lambda ()
+                    ;; No more matches: succeed with accumulated values
+                    (sk (reverse vals) curr-pos curr-fk)))))))
 
 ;;; Repetition: 1 or more (+)
 (define (peg:plus parser)
@@ -419,28 +461,54 @@
 ;;; Optional: 0 or 1 (?)
 (define (peg:opt parser)
   (lambda (ctx pos sk fk)
-    (parser ctx pos
-            (lambda (v next-pos inner-fk)
-              (sk v next-pos inner-fk))
-            (lambda ()
-              (sk #f pos fk)))))
+    (if (pair? (parse-ctx-tx-hooks ctx))
+        (let ((mark (parse-ctx-tx-mark ctx)))
+          (parser ctx pos
+                  (lambda (v next-pos inner-fk)
+                    (sk v next-pos inner-fk))
+                  (lambda ()
+                    (parse-ctx-tx-rewind! ctx mark)
+                    (sk #f pos fk))))
+        (parser ctx pos
+                (lambda (v next-pos inner-fk)
+                  (sk v next-pos inner-fk))
+                (lambda ()
+                  (sk #f pos fk))))))
 
 ;;; Syntactic Predicate: Positive Lookahead (&)
 (define (peg:and parser)
   (lambda (ctx pos sk fk)
-    (parser ctx pos
-            (lambda (v next-pos inner-fk)
-              (sk #t pos fk))
-            fk)))
+    (if (pair? (parse-ctx-tx-hooks ctx))
+        (let ((mark (parse-ctx-tx-mark ctx)))
+          (parser ctx pos
+                  (lambda (v next-pos inner-fk)
+                    (parse-ctx-tx-rewind! ctx mark)
+                    (sk #t pos fk))
+                  (lambda ()
+                    (parse-ctx-tx-rewind! ctx mark)
+                    (fk))))
+        (parser ctx pos
+                (lambda (v next-pos inner-fk)
+                  (sk #t pos fk))
+                fk))))
 
 ;;; Syntactic Predicate: Negative Lookahead (!)
 (define (peg:not parser)
   (lambda (ctx pos sk fk)
-    (parser ctx pos
-            (lambda (v next-pos inner-fk)
-              (fk))
-            (lambda ()
-              (sk #t pos fk)))))
+    (if (pair? (parse-ctx-tx-hooks ctx))
+        (let ((mark (parse-ctx-tx-mark ctx)))
+          (parser ctx pos
+                  (lambda (v next-pos inner-fk)
+                    (parse-ctx-tx-rewind! ctx mark)
+                    (fk))
+                  (lambda ()
+                    (parse-ctx-tx-rewind! ctx mark)
+                    (sk #t pos fk))))
+        (parser ctx pos
+                (lambda (v next-pos inner-fk)
+                  (fk))
+                (lambda ()
+                  (sk #t pos fk))))))
 
 ;;; Separated List: sep.elem+ or sep.elem*
 (define (peg:gather sep elem is-one-or-more?)
@@ -481,6 +549,15 @@
               (sk (proc v) next-pos inner-fk))
             fk)))
 
+;;; Transactional Stream Semantic Action combinator (Issue #1362)
+;;; Invokes (proc ctx val start-pos end-pos) directly on match without intermediate AST.
+(define (peg:tx-action proc parser)
+  (lambda (ctx pos sk fk)
+    (parser ctx pos
+            (lambda (v next-pos inner-fk)
+              (sk (proc ctx v pos next-pos) next-pos inner-fk))
+            fk)))
+
 ;;; Bind named result combinator: returns '(name . val)
 (define (peg:bind name parser)
   (lambda (ctx pos sk fk)
@@ -498,7 +575,17 @@
     (let ((depth (parse-ctx-depth ctx)))
       (if (> depth (parse-ctx-max-depth ctx))
           (error "Maximum parsing recursion depth exceeded" (list rule-name pos depth)))
-      (cond
+      (if (pair? (parse-ctx-tx-hooks ctx))
+          (begin
+            (parse-ctx-depth-set! ctx (+ depth 1))
+            (parser-proc ctx pos
+                         (lambda (v np ifk)
+                           (parse-ctx-depth-set! ctx depth)
+                           (sk v np ifk))
+                         (lambda ()
+                           (parse-ctx-depth-set! ctx depth)
+                           (fk))))
+          (cond
         ((parse-ctx-in-progress-rp? ctx rule-name pos)
          (let ((key (cons rule-name pos)))
            (parse-ctx-lr-detected-add! ctx key)
@@ -578,35 +665,37 @@
                          (parse-ctx-touched-lr-merge! ctx ext-deps))
                      (if matched
                          (sk res-val res-pos fk)
-                         (fk))))))))))))
+                         (fk)))))))))))))
 
 ;;; Fast Packrat memoization for provably non-left-recursive rules
 (define (peg:rule-simple rule-name parser-proc)
   (lambda (ctx pos sk fk)
-    (let ((entry (parse-ctx-memo-ref-rp ctx rule-name pos)))
-      (if entry
-          (case (memo-entry-status entry)
-            ((done)
-             (sk (memo-entry-val entry) (memo-entry-end-pos entry) fk))
-            ((fail)
-             (fk)))
-          (let ((res (vector #f #f #f)))
-            (parser-proc
-             ctx pos
-             (lambda (v next-pos ifk)
-               (vector-set! res 0 #t)
-               (vector-set! res 1 v)
-               (vector-set! res 2 next-pos))
-             (lambda ()
-               (vector-set! res 0 #f)))
-            (if (vector-ref res 0)
-                (let ((v (vector-ref res 1))
-                      (np (vector-ref res 2)))
-                  (parse-ctx-memo-set-rp! ctx rule-name pos (make-memo-entry 'done v np #f '()))
-                  (sk v np fk))
-                (begin
-                  (parse-ctx-memo-set-rp! ctx rule-name pos (make-memo-entry 'fail #f pos #f '()))
-                  (fk))))))))
+    (if (pair? (parse-ctx-tx-hooks ctx))
+        (parser-proc ctx pos sk fk)
+        (let ((entry (parse-ctx-memo-ref-rp ctx rule-name pos)))
+          (if entry
+              (case (memo-entry-status entry)
+                ((done)
+                 (sk (memo-entry-val entry) (memo-entry-end-pos entry) fk))
+                ((fail)
+                 (fk)))
+              (let ((res (vector #f #f #f)))
+                (parser-proc
+                 ctx pos
+                 (lambda (v next-pos ifk)
+                   (vector-set! res 0 #t)
+                   (vector-set! res 1 v)
+                   (vector-set! res 2 next-pos))
+                 (lambda ()
+                   (vector-set! res 0 #f)))
+                (if (vector-ref res 0)
+                    (let ((v (vector-ref res 1))
+                          (np (vector-ref res 2)))
+                      (parse-ctx-memo-set-rp! ctx rule-name pos (make-memo-entry 'done v np #f '()))
+                      (sk v np fk))
+                    (begin
+                      (parse-ctx-memo-set-rp! ctx rule-name pos (make-memo-entry 'fail #f pos #f '()))
+                      (fk)))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 6. Top-Level Parse Execution Drivers

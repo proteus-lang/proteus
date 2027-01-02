@@ -884,7 +884,7 @@
                    (b-succ-lbls (%lir-make-filled-vector num-blks '()))
                    (b-fall (%lir-make-filled-vector num-blks #f))
                    (b-ind-all (%lir-make-filled-vector num-blks #f))
-                   (lbl-blk-ht (if (vector? lbl-ht) (%lir-make-filled-vector 256 '()) '()))
+                   (lbl-blk-ht (if (vector? lbl-ht) (%lir-make-filled-vector 512 '()) '()))
                    (lbl-blk-alist-box (cons '() '())))
               ;; Populate block metadata, gen/pass summaries, and label -> block-id map
               (let fill ((rs b-ranges) (b 0))
@@ -913,7 +913,7 @@
                           (let ((lbl (cadr first-inst)))
                             (if (vector? lbl-ht)
                                 (if (symbol? lbl)
-                                    (let ((bi (bitwise-and (symbol->hash-idx lbl) 255)))
+                                    (let ((bi (bitwise-and (symbol->hash-idx lbl) 511)))
                                       (vector-set! lbl-blk-ht bi (cons (cons lbl b) (vector-ref lbl-blk-ht bi)))))
                                 (set-car! lbl-blk-alist-box (cons (cons lbl b) (car lbl-blk-alist-box))))))
                       (cond
