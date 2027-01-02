@@ -51,7 +51,47 @@
         (list "1.11 hot named-let loop sum(0..19) = 190"
               '(let loop ((i 0) (s 0))
                  (if (< i 20) (loop (+ i 1) (+ s i)) s))
-              '() 190))))
+              '() 190)
+        (list "1.12 higher-order closure capture (curried make-adder)"
+              '(let ((make-adder (lambda (k) (lambda (x) (+ x k)))))
+                 ((make-adder 10) (stage-later 32)))
+              '() 42)
+        (list "1.13 multi-arg recursion gcd(48, 18) = 6"
+              '(letrec ((gcd (lambda (a b)
+                               (if (= b 0) a (gcd b (modulo a b))))))
+                 (gcd (stage-later 48) (stage-later 18)))
+              '() 6)
+        (list "1.14 negative quotient/remainder/modulo boundary"
+              '(let ((a -25) (b 4))
+                 (+ (* (quotient a b) 10)
+                    (+ (remainder a b) (modulo a b))))
+              '() -58)
+        (list "1.15 zero annihilation and negative subtraction"
+              '(let ((z 0) (n -19))
+                 (+ (* z 999) (- 0 n)))
+              '() 19)
+        (list "1.16 nested conditionals and boolean logic"
+              '(let ((a 7) (b -3))
+                 (if (and (> a 0) (not (= b 0)))
+                     (if (or (< a 5) (> (- a b) 8))
+                         (* a (- 0 b))
+                         1)
+                     -1))
+              '() 21)
+        (list "1.17 bitwise and shift operations"
+              '(let ((m (bitwise-ior (arithmetic-shift 3 4) 5)))
+                 (bitwise-xor (bitwise-and m 63) 15))
+              '() 58)
+        (list "1.18 mixed stage-now/stage-later composite expression"
+              '(let* ((base (stage-now (+ (* 3 7) 4)))
+                      (dyn (stage-later x))
+                      (scaled (if (stage-now (> base 20)) (* dyn 2) dyn)))
+                 (+ scaled (stage-now (quotient base 5))))
+              '((x . 11)) 27)
+        (list "1.19 higher-order function argument (apply-twice)"
+              '(let ((apply-twice (lambda (f x) (f (f x)))))
+                 (apply-twice (lambda (v) (+ v 5)) (stage-later 32)))
+              '() 42))))
   (for-each
    (lambda (tc)
      (let* ((label (car tc))

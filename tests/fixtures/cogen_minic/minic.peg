@@ -1,0 +1,45 @@
+# Mini-C Imperative Subset Grammar for Direct Cogen Multilang Fixpoint (Issue #1369)
+# Supports: functions (fn), locals (int/let), fixed integer arrays, if/else,
+#           bounded while loops, return, arithmetic/comparison/logical ops.
+
+program     = ws (fn_decl / stmt)+ ws end
+fn_decl     = "fn" ws ident ws "(" ws param_list? ws ")" ws block
+param_list  = ident (ws "," ws ident)*
+block       = "{" ws stmt* ws "}"
+
+stmt        = var_decl
+            / array_decl
+            / if_stmt
+            / while_stmt
+            / return_stmt
+            / assign_stmt
+
+var_decl    = ("int" / "let") ws ident ws "=" ws expr ws ";"
+array_decl  = "int" ws ident ws "[" ws integer ws "]" ws "=" ws "{" ws expr_list? ws "}" ws ";"
+if_stmt     = "if" ws "(" ws expr ws ")" ws block (ws "else" ws block)?
+while_stmt  = "while" ws "(" ws expr ws ")" ws block
+return_stmt = "return" ws expr ws ";"
+assign_stmt = ident (ws "[" ws expr ws "]")? ws "=" ws expr ws ";"
+
+expr_list   = expr (ws "," ws expr)*
+expr        = ternary
+ternary     = or_expr (ws "?" ws expr ws ":" ws expr)?
+or_expr     = and_expr (ws "||" ws and_expr)*
+and_expr    = cmp_expr (ws "&&" ws cmp_expr)*
+cmp_expr    = add_expr (ws cmp_op ws add_expr)*
+cmp_op      = "==" / "!=" / "<=" / ">=" / "<" / ">"
+add_expr    = mul_expr (ws ("+" / "-") ws mul_expr)*
+mul_expr    = unary (ws ("*" / "/" / "%") ws unary)*
+unary       = ("-" / "!") ws unary / primary
+primary     = "(" ws expr ws ")"
+            / call_expr
+            / index_expr
+            / integer
+            / ident
+call_expr   = ident ws "(" ws expr_list? ws ")"
+index_expr  = ident ws "[" ws expr ws "]"
+
+integer     = [0-9]+
+ident       = [a-zA-Z_][a-zA-Z0-9_]*
+ws          = ([ \t\r\n] / "//" [^\n]* "\n")*
+end         = !.

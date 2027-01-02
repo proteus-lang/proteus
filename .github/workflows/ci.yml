@@ -79,6 +79,9 @@ jobs:
       - name: Static Symtab Hash Collision Audit Gate (#1302, Zero-Gauche)
         run: USE_GOSH=0 make verify_symtab_collisions
 
+      - name: Direct Cogen Multilang Fixpoint & Quadruple Oracle Gate (#1369, Zero-Gauche)
+        run: USE_GOSH=0 make test_cogen_fixpoint
+
       - name: Extended SRFI 21 Suites (6 Interpreter Modes + AOT ELF)
         run: USE_GOSH=0 make -j4 test_srfi_extended
 

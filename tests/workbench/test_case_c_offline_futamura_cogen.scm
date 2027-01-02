@@ -175,7 +175,8 @@
 (display "\n--- Group 5: Direct Cogen CLI Source Synthesis (2nd Projection Output) ---\n")
 
 (let* ((peg-src "program <- expr+\nexpr <- '(' symbol expr* ')' / number / symbol\n")
-       (cli-src (synthesize-compiler-cli-source peg-src (make-scheme-cogen-interp-spec) 'tagging)))
+       (cli-src (synthesize-compiler-cli-source peg-src (make-scheme-cogen-interp-spec) 'tagging))
+       (cli-src-2 (synthesize-compiler-cli-source peg-src (make-scheme-cogen-interp-spec) 'tagging)))
   (assert-true "5.1 synthesized CLI source is non-empty string"
                (and (string? cli-src) (> (string-length cli-src) 200)))
   (assert-true "5.2 synthesized CLI embeds runtime model 'tagging"
@@ -185,6 +186,37 @@
                  (let loop ((i 0))
                    (cond ((> (+ i nlen) slen) #f)
                          ((string=? (substring cli-src i (+ i nlen)) needle) #t)
-                         (else (loop (+ i 1))))))))
+                         (else (loop (+ i 1)))))))
+  (assert-true "5.3 synthesize-compiler-cli-source is 2-pass bit-identical"
+               (string=? cli-src cli-src-2)))
+
+;; 5.4 Multi-program Case-C Tower Collapse & 1st/2nd projection parity
+(let ((multi-progs
+       (list
+        (list "5.4a arithmetic & let" '(let ((a 10) (b 5)) (* (+ a b) 2)) '() 30)
+        (list "5.4b nested branch"
+              '(let ((x 14)) (if (> x 10) (if (< x 20) (+ (* x 3) 1) 0) -1))
+              '() 43)
+        (list "5.4c let* sequential"
+              '(let* ((a 7) (b (+ a 8)) (c (* b 2))) (- c a))
+              '() 23)
+        (list "5.4d negative/zero boundary"
+              '(let ((z 0) (n -19)) (+ (* z 999) (- 0 n)))
+              '() 19)
+        (list "5.4e cond & env binding"
+              '(let* ((v (+ x 4))) (cond ((< v 0) -1) ((= v 10) 100) (else (* v 3))))
+              '((x . 6)) 100))))
+  (for-each
+   (lambda (tc)
+     (let* ((label (car tc))
+            (expr (cadr tc))
+            (env (caddr tc))
+            (expected (cadddr tc))
+            (stats (case-c-offline-futamura-cogen-eval-with-stats expr env 'tagging)))
+       (assert-equal (string-append label " [proj1]") expected (cdr (assq 'proj1-result stats)))
+       (assert-true (string-append label " [proj2 supported?]") (cdr (assq 'proj2-supported? stats)))
+       (assert-equal (string-append label " [proj2 parity]") expected (cdr (assq 'proj2-result stats)))
+       (assert-true (string-append label " [tower-collapsed?]") (cdr (assq 'tower-collapsed? stats)))))
+   multi-progs))
 
 (assert-report)

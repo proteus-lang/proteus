@@ -53,7 +53,8 @@
     = < > <= >= eq? eqv? equal?
     not null? pair? number? boolean? symbol? string? vector? zero?
     cons car cdr list length
-    vector make-vector vector-ref vector-set! vector-length))
+    vector make-vector vector-ref vector-set! vector-length
+    bitwise-and bitwise-ior bitwise-xor bitwise-not arithmetic-shift))
 
 (define (scheme-interp-allowed-prim? sym)
   (and (symbol? sym) (if (memq sym *scheme-interp-allowed-prims*) #t #f)))
@@ -159,6 +160,26 @@
      (if (and (= (length args) 1) (vector? (car args)))
          (vector-length (car args))
          (make-scheme-interp-error 'domain-error "vector-length expects vector" args)))
+    ((bitwise-and)
+     (if (and (= (length args) 2) (integer? (car args)) (integer? (cadr args)))
+         (bitwise-and (car args) (cadr args))
+         (make-scheme-interp-error 'domain-error "bitwise-and expects 2 integers" args)))
+    ((bitwise-ior)
+     (if (and (= (length args) 2) (integer? (car args)) (integer? (cadr args)))
+         (bitwise-ior (car args) (cadr args))
+         (make-scheme-interp-error 'domain-error "bitwise-ior expects 2 integers" args)))
+    ((bitwise-xor)
+     (if (and (= (length args) 2) (integer? (car args)) (integer? (cadr args)))
+         (bitwise-xor (car args) (cadr args))
+         (make-scheme-interp-error 'domain-error "bitwise-xor expects 2 integers" args)))
+    ((bitwise-not)
+     (if (and (= (length args) 1) (integer? (car args)))
+         (bitwise-not (car args))
+         (make-scheme-interp-error 'domain-error "bitwise-not expects 1 integer" args)))
+    ((arithmetic-shift)
+     (if (and (= (length args) 2) (integer? (car args)) (integer? (cadr args)))
+         (arithmetic-shift (car args) (cadr args))
+         (make-scheme-interp-error 'domain-error "arithmetic-shift expects 2 integers" args)))
     (else (make-scheme-interp-error 'disallowed-primitive "primitive not in whitelist" op))))
 
 ;;; -----------------------------------------------------------------------

@@ -20,7 +20,7 @@ ID: 1395
   - [DSN-33-11 多言語フロントエンド共通基盤設計書](../designs/DSN-33-11-proteus_multilingual_frontend_and_ctfe_architecture.md)
 - 前提・連携 Issue:
   - [Issue #1363 (PSDS フィールド粒度 BTA ＆ Fast/Opt プロファイル)](./closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
-  - [Issue #1369 (Direct Cogen 自己再生固定点 ＆ CI 必須ゲート化)](./1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)
+  - [Issue #1369 (Direct Cogen 自己再生固定点 ＆ CI 必須ゲート化)](./closed/1000-1499/1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)
   - [Issue #1394 (Direct Cogen の R7RS 実用意味論拡張 ＆ 本番 MIR/LIR 直結)](./1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md)
 
 ---

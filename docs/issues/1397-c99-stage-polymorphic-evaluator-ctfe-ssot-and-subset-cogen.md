@@ -21,7 +21,7 @@ ID: 1397
 - 前提・連携 Issue:
   - [Issue #1362 (Stream / CPS 直結パース＆降格)](./closed/1000-1499/1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)
   - [Issue #1363 (PSDS フィールド粒度 BTA ＆ Fast/Opt プロファイル)](./closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
-  - [Issue #1369 (Direct Cogen 自己再生固定点 ＆ 多言語拡張)](./1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)
+  - [Issue #1369 (Direct Cogen 自己再生固定点 ＆ 多言語拡張)](./closed/1000-1499/1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)
   - [Issue #1388 (機械型語彙 SSOT 統一 ＆ `L_mir_ssa` Strict Typed スキーマ化)](./closed/1000-1499/1388-mir-machine-type-ssot-and-strict-typed-l-mir-ssa-schema.md)
 
 ---
