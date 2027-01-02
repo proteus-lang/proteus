@@ -1814,6 +1814,15 @@
   cogen-oracle-shrink-counterexample
   cogen-run-grammar-oracle!)
 
+;; Direct Cogen ELF .rodata frozen table payload (Issue #1365)
+(%declare-extern-identifiers
+  *cogen-rodata-max-bytes*
+  cogen-build-frozen-rodata-bv
+  *elf-frozen-rodata-payload*
+  set-elf-frozen-rodata-payload!
+  elf-frozen-rodata-payload
+  clear-elf-frozen-rodata-payload!)
+
 ;; Shared backend driver, data/stub catalog & AArch64 parallel-move SSOT (Issue #1273)
 (%declare-extern-identifiers
   backend-make-block-params

@@ -181,6 +181,15 @@
 (define (set-elf64-keep-symtab! flag)
   (set-car! *elf64-keep-symtab* (if flag #t #f)))
 
+;; Optional frozen .rodata graph payload (Issue #1365, PF_R non-writable)
+(define *elf-frozen-rodata-payload* (cons #f '()))
+(define (set-elf-frozen-rodata-payload! payload)
+  (set-car! *elf-frozen-rodata-payload* (if payload payload #f)))
+(define (elf-frozen-rodata-payload)
+  (car *elf-frozen-rodata-payload*))
+(define (clear-elf-frozen-rodata-payload!)
+  (set-car! *elf-frozen-rodata-payload* #f))
+
 ;; Lightweight 8-section shstrtab for --keep-symtab (Issue #1306):
 ;; "\x00.text\x00.rodata\x00.data\x00.bss\x00.symtab\x00.strtab\x00.shstrtab\x00"
 (define (elf64-make-symtab-shstrtab-bytes)
@@ -3137,7 +3146,14 @@
 (define (link-elf64-relocatable-objects obj-paths entry-sym)
   (if (null? obj-paths)
       (elf64-linker-error! "C99-LNK-001" "No input object files specified" ""))
-  (let* ((parsed-list (elf64-load-and-resolve-inputs obj-paths entry-sym))
+  (let* ((frozen-raw (car *elf-frozen-rodata-payload*))
+         (_clr-frozen (set-car! *elf-frozen-rodata-payload* #f))
+         (frozen-bv (if frozen-raw
+                        (if (bytevector? frozen-raw)
+                            frozen-raw
+                            (freeze-serialized->bytevector frozen-raw))
+                        #f))
+         (parsed-list (elf64-load-and-resolve-inputs obj-paths entry-sym))
          (parsed-vec (list->vector parsed-list))
          (link-e-machine
           (let* ((n (vector-length parsed-vec))
@@ -3373,7 +3389,11 @@
                      (unwind-len (if unwind-bv (bytevector-length unwind-bv) 0))
                      (unwind-vaddr (if unwind-bv (+ rodata-base-vaddr unwind-rodata-off) 0))
                      (unwind-end-vaddr (if unwind-bv (+ unwind-vaddr unwind-len) 0))
-                     (eff-rodata-cur (if unwind-bv (+ unwind-rodata-off unwind-len) rodata-cur))
+                     (rodata-after-unwind (if unwind-bv (+ unwind-rodata-off unwind-len) rodata-cur))
+                     (frozen-rodata-off (if frozen-bv (elf64-align-up rodata-after-unwind 16) 0))
+                     (frozen-len (if frozen-bv (bytevector-length frozen-bv) 0))
+                     (frozen-vaddr (if frozen-bv (+ rodata-base-vaddr frozen-rodata-off) 0))
+                     (eff-rodata-cur (if frozen-bv (+ frozen-rodata-off frozen-len) rodata-after-unwind))
                      (seg1-raw-end (+ rodata-file-offset eff-rodata-cur))
                      (seg1-filesz (elf64-align-up seg1-raw-end 4096))
                      (seg1-memsz seg1-filesz)
@@ -3585,6 +3605,9 @@
                           (reg-synth (cdr ps)))))
                   (if (not (symbol-map-contains? resolved-globals "_DYNAMIC"))
                       (symbol-map-set! resolved-globals "_DYNAMIC" (vector 'defined 2 0 #f "linker-weak")))
+                  (if (and frozen-bv (not (symbol-map-contains? resolved-globals "__proteus_frozen_graph_root")))
+                      (symbol-map-set! resolved-globals "__proteus_frozen_graph_root"
+                                       (vector 'defined 1 frozen-vaddr #f "linker-frozen-rodata")))
 
                   ;; Verify undefined references across all objects
                   (let check-o ((oi 0))
@@ -3843,13 +3866,15 @@
                           (elf64-write-phdr-base! seg1-bv 176 1685382481 6 0 0)
                           (elf64-write-phdr-sizes! seg1-bv 176 0 0 16)))
 
-                    ;; Copy optional guest PC unwind table into .rodata tail
+                    ;; Copy optional guest PC unwind table & frozen .rodata graph payload into .rodata tail
                     (if (and unwind-bv (> unwind-len 0))
                         (elf64-copy-bytes! seg1-bv (+ rodata-file-offset unwind-rodata-off) unwind-bv 0 unwind-len))
+                    (if (and frozen-bv (> frozen-len 0))
+                        (elf64-copy-bytes! seg1-bv (+ rodata-file-offset frozen-rodata-off) frozen-bv 0 frozen-len))
 
-                    ;; Assemble final binary bytevector (+ optional --keep-symtab or DWARF 3 sections & shdrs under -g)
+                    ;; Assemble final binary bytevector (+ optional --keep-symtab, frozen .rodata symbol, or DWARF 3 sections & shdrs under -g)
                     (if (not debug-info)
-                        (if (not (car *elf64-keep-symtab*))
+                        (if (and (not (car *elf64-keep-symtab*)) (not frozen-bv))
                             (let* ((total-size (+ seg1-filesz seg2-filesz))
                                    (final-bv (make-bytevector total-size 0)))
                               (elf64-copy-bytes! final-bv 0 seg1-bv 0 seg1-filesz)
@@ -3889,7 +3914,11 @@
                               final-bv))
                         (let* ((d-files (car debug-info))
                                (d-locs (cadr debug-info))
-                               (d-syms (caddr debug-info))
+                               (d-syms-base (caddr debug-info))
+                               (d-syms (if frozen-bv
+                                           (cons (list "__proteus_frozen_graph_root" 'rodata frozen-rodata-off frozen-len)
+                                                 d-syms-base)
+                                           d-syms-base))
                                (main-file
                                 (let pick ((fs d-files))
                                   (cond

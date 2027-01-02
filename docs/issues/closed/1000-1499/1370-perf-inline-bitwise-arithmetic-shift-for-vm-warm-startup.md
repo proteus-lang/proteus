@@ -43,7 +43,7 @@ ID: 1370
   - [bitwise.scm](../../../../lib/core/bitwise.scm) / [math.scm](../../../../lib/core/math.scm) / [bignum.scm](../../../../lib/core/bignum.scm)
   - [bytecode_isa.scm](../../../../src/vm/bytecode_isa.scm) / [bytecode_compiler.scm](../../../../src/vm/bytecode_compiler.scm) / [bytecode_vm.scm](../../../../src/vm/bytecode_vm.scm)
 - 連携 Issue:
-  - [Issue #1365 (Direct Cogen 生成 `<dsl>c` の `.rodata` 辞書凍結 ＆ キャッシュ高速化)](../../1365-cogen-rodata-frozen-tables-and-fast-sha256-cache-startup.md)
+  - [Issue #1365 (Direct Cogen 生成 `<dsl>c` の `.rodata` 辞書凍結 ＆ キャッシュ高速化)](1365-cogen-rodata-frozen-tables-and-fast-sha256-cache-startup.md)
 
 ---
 

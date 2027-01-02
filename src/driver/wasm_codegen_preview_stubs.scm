@@ -98,6 +98,11 @@
       #f))
 (define (%slib-emit-c-facade-fn! pub-name c-fn-sym ret-ty params struct-map prefix)
   (error "SLIB-EXT-002: C-API idiomatic facade is not available in browser preview"))
+
+;; Excluded ELF64 frozen .rodata serialization hooks (Issue #1365)
+(define (freeze-serialize-to-rodata obj max-size) #f)
+(define (freeze-serialized->bytevector rodata-seg) #f)
+(define (set-elf-frozen-rodata-payload! payload) #f)
 (define (%slib-emit-dual-facade! segs ctx-stem prefix req-mem cur-addr dual-hdr dual-src port-segs structs selected-fns fn-metas export-list)
   (error "SLIB-EXT-003: Dual-mode facade is not available in browser preview"))
 

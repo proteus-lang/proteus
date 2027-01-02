@@ -862,11 +862,45 @@
               (pack-loop (+ i 1)))))
       digest)))
 
+;; Pluggable native SHA-256 hook (Issue #1365, e.g. Dual-Mode (proteus contrib sha256))
+(define *ucng-native-sha256-hook* (cons #f '()))
+(define *ucng-sha256-hook-fallback-count* (cons 0 '()))
+
+(define (ucng-register-native-sha256-hook! fn)
+  (if (not (procedure? fn))
+      (error "ucng-register-native-sha256-hook!: expected procedure (CWE-704)" fn)
+      (set-car! *ucng-native-sha256-hook* fn)))
+
+(define (ucng-clear-native-sha256-hook!)
+  (set-car! *ucng-native-sha256-hook* #f))
+
+(define (ucng-sha256-hook-fallback-count)
+  (car *ucng-sha256-hook-fallback-count*))
+
+(define (ucng-sha256-backend-kind)
+  (cond
+    ((%ucng-ensure-accel-entry!) 'x86-accel)
+    ((procedure? (car *ucng-native-sha256-hook*)) 'native-hook)
+    (else 'pure-scheme)))
+
+(define (ucng-sha256-via-hook-or-fallback bv start-off end-off)
+  (let ((hook (car *ucng-native-sha256-hook*)))
+    (if (not (procedure? hook))
+        (sbi-sha256-bytevector-range bv start-off end-off)
+        (let ((res (guard (ex (else #f))
+                     (hook bv start-off end-off))))
+          (if (and (bytevector? res) (= (bytevector-length res) 32))
+              res
+              (begin
+                (set-car! *ucng-sha256-hook-fallback-count*
+                          (+ (car *ucng-sha256-hook-fallback-count*) 1))
+                (sbi-sha256-bytevector-range bv start-off end-off)))))))
+
 (define (ucng-sha256-bytevector-range bv start-off end-off)
   (let ((entry (%ucng-ensure-accel-entry!)))
-    (if (not entry)
-        (sbi-sha256-bytevector-range bv start-off end-off)
-        (%ucng-sha256-accel-finish! entry bv #f start-off end-off))))
+    (if entry
+        (%ucng-sha256-accel-finish! entry bv #f start-off end-off)
+        (ucng-sha256-via-hook-or-fallback bv start-off end-off))))
 
 (define (ucng-sha256-bytevector bv)
   (ucng-sha256-bytevector-range bv 0 (bytevector-length bv)))
@@ -882,7 +916,7 @@
                 (begin
                   (bytevector-u8-set! tmp i (%raw-load-u8 raw-ptr (+ start-off i)))
                   (loop (+ i 1)))))
-          (sbi-sha256-bytevector tmp)))))
+          (ucng-sha256-via-hook-or-fallback tmp 0 rem)))))
 
 (define (%ucng-copy-raw-to-slab-fast! slab-ptr dst-off src-raw src-off len)
   (if (> len 0)

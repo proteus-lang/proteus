@@ -68,14 +68,14 @@
       (guest-tag-error! "guest-pack-fixnum: not an integer" n)
       (if (or (> n GUEST_FIXNUM_MAX) (< n GUEST_FIXNUM_MIN))
           (guest-tag-error! "guest-pack-fixnum: integer overflow for 61-bit representation" n)
-          (repr-encode-fixnum n 'repr:guest-3bit-tagged))))
+          (arithmetic-shift n 3))))
 
 ;;; Unpacks a 61-bit tagged fixnum into an integer.
-;;; Arithmetic right shift preserves the sign bit.
+;;; Arithmetic right shift preserves the sign bit (constant -3 -> zero-spill %sar, Issue #1365).
 (define (guest-unpack-fixnum v)
   (if (not (guest-fixnum? v))
       (guest-tag-error! "guest-unpack-fixnum: type assertion failure, not a tagged fixnum" v)
-      (repr-decode-fixnum v 'repr:guest-3bit-tagged)))
+      (arithmetic-shift v -3)))
 
 ;;; Tests whether value v has the Fixnum tag (000)
 (define (guest-fixnum? v)

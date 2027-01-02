@@ -76,14 +76,18 @@
 ;;; Pass 144 Entrypoint: Direct-to-ELF Native Code Generator
 ;;; -----------------------------------------------------------------------
 (define (emit-x86-64-elf prog gc-mode)
-  (let ((lines-box (vector '())))
+  (let ((lines-box (vector '()))
+        (frozen-payload (elf-frozen-rodata-payload)))
+    (clear-elf-frozen-rodata-payload!)
     (with-emit-line-sink
       (lambda (line)
         (vector-set! lines-box 0 (cons line (vector-ref lines-box 0))))
       (lambda ()
         (emit-x86-64 prog gc-mode)))
     (let* ((asm-lines (reverse (vector-ref lines-box 0)))
-           (elf-bv (assemble-and-build-elf asm-lines)))
+           (elf-bv (if frozen-payload
+                       (assemble-and-build-elf-with-rodata asm-lines frozen-payload)
+                       (assemble-and-build-elf asm-lines))))
       (write-elf64-bytevector elf-bv)
       elf-bv)))
 

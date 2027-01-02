@@ -2521,6 +2521,19 @@
        (list (object->string eval-def)
              (object->string main-form)))))))
 
+(define *cogen-rodata-max-bytes* 1048576)
+
+(define (cogen-build-frozen-rodata-bv payload max-bytes)
+  (let ((limit (cond
+                 ((not max-bytes) *cogen-rodata-max-bytes*)
+                 ((and (integer? max-bytes) (exact? max-bytes) (> max-bytes 0))
+                  (if (> max-bytes *cogen-rodata-max-bytes*) *cogen-rodata-max-bytes* max-bytes))
+                 (else *cogen-rodata-max-bytes*))))
+    (let ((seg (freeze-serialize-to-rodata payload limit)))
+      (if (and (pair? seg) (eq? (car seg) 'rodata-segment))
+          (freeze-serialized->bytevector seg)
+          seg))))
+
 (define (cogen-driver-prepare-with-input! interp-path grammar-path input-path output-path runtime-model entry-rule opt-level emit-scheme-only?)
   (if (not input-path)
       (cogen-driver-prepare! interp-path grammar-path output-path runtime-model entry-rule opt-level emit-scheme-only?)
@@ -2572,6 +2585,12 @@
                       (cogen-display-stderr (string-append "[OK] Residual Scheme program emitted: " output-path "\n"))
                       #f)
                     (begin
+                      (let* ((grammar-text (cogen-read-file-as-string grammar-path))
+                             (frozen-bv (cogen-build-frozen-rodata-bv
+                                         (list (%cogen-extract-peg-rules grammar-text) input-path runtime-model entry-rule)
+                                         *cogen-rodata-max-bytes*)))
+                        (if (bytevector? frozen-bv)
+                            (set-elf-frozen-rodata-payload! frozen-bv)))
                       (cogen-display-stderr (string-append "  [4/4] Compiling standalone ELF64 binary to " output-path "...\n"))
                       residual-src))))))))
 
@@ -3347,6 +3366,11 @@
               (cogen-display-stderr (string-append "[OK] Standalone compiler Scheme source emitted: " output-path "\n"))
               #f)
             (begin
+              (let ((frozen-bv (cogen-build-frozen-rodata-bv
+                                (list (%cogen-extract-peg-rules grammar-text) interp-rules runtime-model entry-rule)
+                                *cogen-rodata-max-bytes*)))
+                (if (bytevector? frozen-bv)
+                    (set-elf-frozen-rodata-payload! frozen-bv)))
               (cogen-display-stderr (string-append "  [4/4] Compiling standalone ELF64 compiler binary to " output-path "...\n"))
               cli-source))))))
 

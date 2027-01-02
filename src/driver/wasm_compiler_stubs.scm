@@ -55,3 +55,6 @@
   (error "POLYGLOT-001: %c-call is not available in browser Wasm build" expr))
 (define (lir-compile-foreign-call-expr expr si env tail?)
   (error "POLYGLOT-001: %call-foreign is not available in browser Wasm build" expr))
+
+;; Excluded ELF64 frozen .rodata payload hook (Issue #1365)
+(define (set-elf-frozen-rodata-payload! payload) #f)
