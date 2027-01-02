@@ -27,7 +27,7 @@ ID: 1364
   - [Issue #1179 (Proteus Property Extensions & Shrinker Integration)](./closed/1000-1499/1179-implement-proteus-property-extensions-and-shrinker-integration.md)
 - 連携 Issue:
   - [Issue #1348 (Axiom 信頼境界仕様 ＆ 統一 AI 自己修復 (diagnostic ...) プロトコル)](./closed/1000-1499/1348-axiom-trust-boundary-specification-staged-adoption-and-interactive-diagnostics.md)
-  - [Issue #1361 (自律 AI スーパーオプティマイザ CLI ＆ 反例修復ループ)](./1361-axiom-equiv-autonomous-superopt-cli-and-oracle-repair-loop.md)
+  - [Issue #1361 (自律 AI スーパーオプティマイザ CLI ＆ 反例修復ループ)](./closed/1000-1499/1361-axiom-equiv-autonomous-superopt-cli-and-oracle-repair-loop.md)
 
 ---
 

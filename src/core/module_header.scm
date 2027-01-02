@@ -1040,6 +1040,7 @@
   register-hybrid-tv-hook!
   *axiom-hybrid-tv-prefilter-hook*
   axiom-register-hybrid-tv-prefilter-hook!
+  axiom-register-patch-prefilter!
   axiom-valid-obs-spec?
   lookup-obs-spec
   obs-spec-callee-saved
@@ -1069,6 +1070,15 @@
   smtlib2-validate-syntax-string
   smtlib2-write-file!
   proof-emit-smt2-from-bundle-file
+  axiom-optimize-with-oracle
+  optimize-with-oracle
+  superopt-make-builtin-proposer
+  superopt-make-exec-proposer
+  superopt-safe-proposer-cmd?
+  superopt-safe-io-path?
+  parse-superopt-max-rounds-str
+  superopt-write-verified-patch!
+  proof-run-superopt-cli!
   *verify-ir-profile*
   verify-ir-profile
   verify-ir-profile-active?

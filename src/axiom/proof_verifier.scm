@@ -37,6 +37,7 @@
 (register-sast-rule! 'AXIOM-TV-FAIL "CWE-345" "Per-Pass Hybrid Translation Validation Detected Miscompilation" "docs/designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md")
 (register-sast-rule! 'AXIOM-TV-BUDGET "CWE-400" "Per-Pass Hybrid Translation Validation Budget Exhausted Under --tv-strict" "docs/designs/DSN-33-42-proteus_lir_executable_semantics_and_translation_validation_architecture.md")
 (register-sast-rule! 'AXIOM-SMT2-FAIL "CWE-22" "Unsafe SMT-LIB2 Export Path or Invalid SMT-LIB2 Verification Condition" "docs/designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md")
+(register-sast-rule! 'AXIOM-SUPEROPT-FAIL "CWE-345" "Autonomous Superoptimizer Loop Failed to Certify a Verified Patch" "docs/designs/DSN-33-46-proteus_axiom_formal_verification_and_equiv_architecture.md")
 
 ;;; Note: *proof-seal-cap* ownership lives strictly inside TCB kernel (proteus/axiom/equiv/kernel.scm).
 (define *proof-verify-enabled* (cons #f '()))

@@ -531,5 +531,6 @@
         (list 'soundness-ok (cadr res))
         (list 'soundness-violation 'AXIOM-INTERNAL-SOUNDNESS-BUG (cdr res)))))
 
-;; Auto-register Stage 1 Reference VM prefilter into hybrid_tv.scm (Issue #1359)
+;; Auto-register Stage 1 Reference VM prefilter into hybrid_tv.scm (#1359) & patch_apply.scm (#1361)
 (axiom-register-hybrid-tv-prefilter-hook! axiom-vm-prefilter-with-fuel)
+(axiom-register-patch-prefilter! axiom-vm-prefilter)

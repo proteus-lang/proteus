@@ -378,5 +378,6 @@
            (if tracer (tracer vm inst))
            (loop (%eqc-step-inst vm inst labels pc))))))))
 
-;; Standalone stub so prefilter.scm loads without hybrid_tv.scm (#1359)
+;; Standalone stubs so prefilter.scm loads without hybrid_tv.scm (#1359) or patch_apply.scm (#1361)
 (define (axiom-register-hybrid-tv-prefilter-hook! proc) #t)
+(define (axiom-register-patch-prefilter! proc) #t)
