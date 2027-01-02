@@ -291,6 +291,50 @@
 (define (lir-compile-int-switch var arms def-opt si env tail?)
   (lir-compile-int-switch-ex var #f arms def-opt si env tail?))
 
+(define (get-known-pairs env)
+  (let ((p (assq '%known-pairs env)))
+    (if p (cdr p) '())))
+
+(define (add-known-pair var env)
+  (if (and (symbol? var) (or (env-reg-var? var env) (env-stack-slot? var env)))
+      (let ((cur (get-known-pairs env)))
+        (if (memq var cur) env (cons (cons '%known-pairs (cons var cur)) env)))
+      env))
+
+(define (remove-known-pair var env)
+  (let ((cur (get-known-pairs env)))
+    (if (memq var cur)
+        (let loop ((xs cur) (acc '()))
+          (cond
+            ((null? xs) (cons (cons '%known-pairs (reverse acc)) env))
+            ((eq? (car xs) var) (loop (cdr xs) acc))
+            (else (loop (cdr xs) (cons (car xs) acc)))))
+        env)))
+
+(define (get-pair-preds env)
+  (let ((p (assq '%pair-preds env)))
+    (if p (cdr p) '())))
+
+(define (update-pair-preds var val eval-env env)
+  (let* ((cur (get-pair-preds env))
+         (cleaned (if (null? cur)
+                      '()
+                      (let loop ((xs cur) (acc '()))
+                        (cond
+                          ((null? xs) (reverse acc))
+                          ((or (eq? (caar xs) var) (eq? (cdar xs) var))
+                           (loop (cdr xs) acc))
+                          (else (loop (cdr xs) (cons (car xs) acc)))))))
+         (is-pair-pred? (and (pair? val) (eq? (car val) 'pair?) (= (length val) 2)
+                             (symbol? (cadr val))
+                             (or (env-reg-var? (cadr val) eval-env)
+                                 (env-stack-slot? (cadr val) eval-env)))))
+    (if is-pair-pred?
+        (cons (cons '%pair-preds (cons (cons var (cadr val)) cleaned)) env)
+        (if (eq? cleaned cur)
+            env
+            (cons (cons '%pair-preds cleaned) env)))))
+
 (define (lir-compile-let bindings body si env tail?)
   (let ((term-info (terminal-cont-call-info body bindings env)))
     (cond
@@ -460,19 +504,32 @@
                        (track-lir-si! next-si))
                    (lir-compile-expr val curr-si eval-env #f)
                    (emit-lir! (list '%store '%sp curr-si '%ret))
-                   (let ((slot-mty (if is-raw 'raw-bits 'scheme-val)))
+                   (let* ((slot-mty (if is-raw 'raw-bits 'scheme-val))
+                          (base-benv
+                           (cons (cons var curr-si)
+                                 (set-slot-type curr-si slot-mty
+                                                (set-var-type var slot-mty
+                                                              (set-ubits-env next-ubits
+                                                                             (set-stack-vars next-svars
+                                                                                             (set-raw-vars next-rvars body-env)))))))
+                          (kp-benv
+                           (let* ((b1 (if (and (pair? val) (eq? (car val) 'cons) (= (length val) 3))
+                                          (add-known-pair var base-benv)
+                                          (remove-known-pair var base-benv)))
+                                  (b2 (if (and (pair? val) (memq (car val) '(car cdr)) (= (length val) 2)
+                                               (symbol? (cadr val)) (not (eq? (cadr val) var))
+                                               (or (env-reg-var? (cadr val) eval-env)
+                                                   (env-stack-slot? (cadr val) eval-env)))
+                                          (add-known-pair (cadr val) b1)
+                                          b1)))
+                             (update-pair-preds var val eval-env b2))))
                      (loop (cdr bs)
                            next-si
                            ;; Keep curr-si traceable as a GC root during later RHS evaluations
                            ;; without exposing var lexically (preserves parallel let semantics, #1453).
                            (cons (cons '%let-gc-root curr-si)
                                  (set-slot-type curr-si slot-mty eval-env))
-                           (cons (cons var curr-si)
-                                 (set-slot-type curr-si slot-mty
-                                                (set-var-type var slot-mty
-                                                              (set-ubits-env next-ubits
-                                                                             (set-stack-vars next-svars
-                                                                                             (set-raw-vars next-rvars body-env)))))))))))))))))
+                           kp-benv)))))))))))
 
 (define (lir-compile-if test then else-opt si env tail?)
   (let ((sw (%lir-collect-int-switch test then else-opt '() env)))
@@ -519,13 +576,31 @@
        (lir-compile-expr test si env #f)
        (emit-lir! (list '%jump-if-false '%ret else-label))))
 
-    (lir-compile-expr then si env tail?)
-    (emit-lir! (list '%jump end-label (list '%ret)))
-    (emit-lir! (list '%block else-label '()))
-    (if (null? else-opt)
-        (emit-lir! '(%mov %ret 47))
-        (lir-compile-expr (car else-opt) si env tail?))
-    (emit-lir! (list '%block end-label (list '%ret)))))))
+    (let* ((pp (get-pair-preds env))
+           (then-env
+            (cond
+              ((and (pair? test) (eq? (car test) 'pair?) (= (length test) 2) (symbol? (cadr test)))
+               (add-known-pair (cadr test) env))
+              ((and (symbol? test) (assq test pp))
+               => (lambda (hit) (add-known-pair (cdr hit) env)))
+              (else env)))
+           (else-env
+            (cond
+              ((and (pair? test) (eq? (car test) 'not) (= (length test) 2)
+                    (pair? (cadr test)) (eq? (car (cadr test)) 'pair?) (= (length (cadr test)) 2)
+                    (symbol? (cadr (cadr test))))
+               (add-known-pair (cadr (cadr test)) env))
+              ((and (pair? test) (eq? (car test) 'not) (= (length test) 2)
+                    (symbol? (cadr test)) (assq (cadr test) pp))
+               => (lambda (hit) (add-known-pair (cdr hit) env)))
+              (else env))))
+      (lir-compile-expr then si then-env tail?)
+      (emit-lir! (list '%jump end-label (list '%ret)))
+      (emit-lir! (list '%block else-label '()))
+      (if (null? else-opt)
+          (emit-lir! '(%mov %ret 47))
+          (lir-compile-expr (car else-opt) si else-env tail?))
+      (emit-lir! (list '%block end-label (list '%ret))))))))
 
 (define (lir-compile-begin exprs si env tail?)
   (if (null? exprs)

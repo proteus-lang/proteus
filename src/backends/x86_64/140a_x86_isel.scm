@@ -1780,8 +1780,7 @@
        (let ((reg (cadr inst))
              (var (caddr inst)))
          (let ((g-lbl (mangle-gvar-label var)))
-           (list (list '%raw-asm (string-append "    lea r11, [rip + " g-lbl "]"))
-                 (list '%raw-asm (string-append "    mov " (reg->str reg) ", [r11]"))))))
+           (list (list '%raw-asm (string-append "    mov " (reg->str reg) ", [rip + " g-lbl "]"))))))
 
       ((%global-addr)
        (let ((reg (cadr inst))
@@ -1798,8 +1797,7 @@
        (let ((var (cadr inst))
              (reg (caddr inst)))
          (let ((g-lbl (mangle-gvar-label var)))
-           (list (list '%raw-asm (string-append "    lea r11, [rip + " g-lbl "]"))
-                 (list '%raw-asm (string-append "    mov [r11], " (reg->str reg)))))))
+           (list (list '%raw-asm (string-append "    mov [rip + " g-lbl "], " (reg->str reg)))))))
 
       ((%push-handler)
        (let ((catch-lbl (cadr inst))

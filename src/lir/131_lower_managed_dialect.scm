@@ -188,8 +188,128 @@
           (else
            (list inst))))))
 
+;;; -----------------------------------------------------------------------
+;;; Batch Consecutive Cons Allocation Fusion (Issue #1469 Phase 1)
+;;; Coalesces N (2..5) consecutive (%alloc %ret 24 9 si) instructions in the
+;;; same basic block (with no intervening %ret/%hp clobber, call, branch, or
+;;; safepoint) into one (%alloc %ret (* 24 N) 9 si_min) + (%add %ret 24).
+;;; -----------------------------------------------------------------------
+
+(define (%lir-cons-alloc-24? inst)
+  (and (pair? inst)
+       (memq (car inst) '(%alloc %managed-alloc))
+       (>= (length inst) 4)
+       (eq? (cadr inst) '%ret)
+       (equal? (caddr inst) 24)
+       (equal? (cadddr inst) 9)))
+
+(define (%lir-cons-alloc-si inst)
+  (if (and (pair? inst) (>= (length inst) 5) (integer? (car (cddddr inst))))
+      (car (cddddr inst))
+      -128))
+
+(define (%lir-safe-between-cons? inst)
+  (and (pair? inst)
+       (let ((op (car inst)))
+         (cond
+           ((memq op '(%store %store-byte %store-typed %loc %nop))
+            #t)
+           ((eq? op '%load)
+            (and (>= (length inst) 4)
+                 (not (memq (cadr inst) '(%ret %hp)))
+                 (not (eq? (caddr inst) '%hp))))
+           ((eq? op '%mov)
+            (and (>= (length inst) 3)
+                 (not (memq (cadr inst) '(%ret %hp)))
+                 (not (eq? (caddr inst) '%hp))))
+           ((memq op '(%load-imm %lea %code-ref %str-ref %global-ref))
+            (and (>= (length inst) 2)
+                 (not (memq (cadr inst) '(%ret %hp)))))
+           ((eq? op '%global-set!)
+            (and (>= (length inst) 3)
+                 (not (eq? (caddr inst) '%hp))))
+           (else #f)))))
+
+(define (%lir-store-sp-ret-slot inst)
+  (if (and (pair? inst) (eq? (car inst) '%store) (= (length inst) 4)
+           (eq? (cadr inst) '%sp) (integer? (caddr inst)) (eq? (cadddr inst) '%ret))
+      (caddr inst)
+      #f))
+
+(define (%lir-load-sp-slot inst)
+  (if (and (pair? inst) (eq? (car inst) '%load) (= (length inst) 4)
+           (symbol? (cadr inst)) (eq? (caddr inst) '%sp) (integer? (cadddr inst)))
+      (cons (cadr inst) (cadddr inst))
+      #f))
+
+(define (%lir-store-sp-slot inst)
+  (if (and (pair? inst) (eq? (car inst) '%store) (= (length inst) 4)
+           (eq? (cadr inst) '%sp) (integer? (caddr inst)))
+      (caddr inst)
+      #f))
+
+(define (lir-fuse-batch-cons-allocs insts)
+  (let loop ((xs insts) (acc '()))
+    (cond
+      ((null? xs) (reverse acc))
+      ((%lir-cons-alloc-24? (car xs))
+       ;; Scan forward for up to 15 additional consecutive 24B cons allocs (max 16 cells)
+       ;; Also forward (%store %sp S %ret) + (%add %ret 24) + (%load r %sp S) -> (%mov r %ret) (%add r -24)
+       ;; so pass-133e-lir-dse eliminates the dead stack spill and rule-x86-lea-optimize emits lea r, [rax - 24].
+       (let* ((first-inst (car xs))
+              (first-op (car first-inst))
+              (first-si (%lir-cons-alloc-si first-inst)))
+         (let scan ((rem (cdr xs))
+                    (count 1)
+                    (min-si first-si)
+                    (prev-slot #f)
+                    (seg-acc '())
+                    (committed-rev '())
+                    (committed-rem (cdr xs)))
+           (cond
+             ((or (null? rem) (>= count 16))
+              (if (> count 1)
+                  (let* ((batch-inst (if (>= (length first-inst) 5)
+                                         (list first-op '%ret (* count 24) 9 min-si)
+                                         (list first-op '%ret (* count 24) 9)))
+                         (new-acc (append committed-rev (cons batch-inst acc))))
+                    (loop committed-rem new-acc))
+                  (loop (cdr xs) (cons first-inst acc))))
+             ((%lir-cons-alloc-24? (car rem))
+              (let* ((si2 (%lir-cons-alloc-si (car rem)))
+                     (new-min (if (< si2 min-si) si2 min-si))
+                     (last-slot (if (pair? seg-acc) (%lir-store-sp-ret-slot (car seg-acc)) #f))
+                     (new-comm (cons '(%add %ret 24) (append seg-acc committed-rev))))
+                (scan (cdr rem) (+ count 1) new-min last-slot '() new-comm (cdr rem))))
+             ((%lir-safe-between-cons? (car rem))
+              (let* ((cur (car rem))
+                     (ld-pair (and prev-slot (%lir-load-sp-slot cur)))
+                     (st-slot (and prev-slot (%lir-store-sp-slot cur))))
+                (cond
+                  ((and ld-pair (= (cdr ld-pair) prev-slot))
+                   ;; Replace (%load dst %sp prev-slot) with (%mov dst %ret) (%add dst -24)
+                   (let ((dst (car ld-pair)))
+                     (scan (cdr rem) count min-si prev-slot
+                           (cons (list '%add dst -24) (cons (list '%mov dst '%ret) seg-acc))
+                           committed-rev committed-rem)))
+                  ((and st-slot (= st-slot prev-slot))
+                   ;; prev-slot overwritten -> invalidate prev-slot
+                   (scan (cdr rem) count min-si #f (cons cur seg-acc) committed-rev committed-rem))
+                  (else
+                   (scan (cdr rem) count min-si prev-slot (cons cur seg-acc) committed-rev committed-rem)))))
+             (else
+              (if (> count 1)
+                  (let* ((batch-inst (if (>= (length first-inst) 5)
+                                         (list first-op '%ret (* count 24) 9 min-si)
+                                         (list first-op '%ret (* count 24) 9)))
+                         (new-acc (append committed-rev (cons batch-inst acc))))
+                    (loop committed-rem new-acc))
+                  (loop (cdr xs) (cons first-inst acc))))))))
+      (else
+       (loop (cdr xs) (cons (car xs) acc))))))
+
 (define (lower-managed-inst-list insts)
-  (let loop ((is insts) (acc '()))
+  (let loop ((is (lir-fuse-batch-cons-allocs insts)) (acc '()))
     (if (null? is)
         (reverse acc)
         (let ((lowered (lower-managed-inst (car is))))

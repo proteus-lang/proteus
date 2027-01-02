@@ -1754,6 +1754,9 @@ test_compiler_emit_perf_and_determinism: build/compiler_passes.scm
 test_compile_peak_rss_and_spec_budget: build/compiler_passes.scm
 	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/compiler/test_compile_peak_rss_and_spec_budget.sh
 
+test_proteus_boot_phase1_opt: tests/compiler/test_proteus_boot_phase1_opt.sh
+	@bash tests/compiler/test_proteus_boot_phase1_opt.sh
+
 verify_zero_gauche:
 	@echo "=== Checking for unexpected Gauche references in compiler & runner sources ==="
 	@if git grep -n "([g]auche" -- src/core/ src/backends/ src/runtime/ src/driver/ src/workbench/ src/peg/ tests/compiler/test_self_dast.scm build/*.scm 2>/dev/null; then \

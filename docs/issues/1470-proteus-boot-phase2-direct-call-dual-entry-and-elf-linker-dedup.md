@@ -19,14 +19,14 @@ ID: 1470
    - **ICF（Identical Code Folding）**: 同一機械語バイト列・同一リロケーション先の `.text.*` セクションを安全に統合する（上限 ~295 KB 候補）。
    - **静的クロージャ `.data..L_static_closure_*`（308 KB）の `.rodata` 昇格および到達性 GC 徹底**。
 
-前提／関連フェーズ: [ID 1469 (Phase 1)](1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md)、[ID 1471 (Phase 3)](1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md)。
+前提／関連フェーズ: [ID 1469 (Phase 1, Closed)](closed/1000-1499/1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md)、[ID 1471 (Phase 3)](1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md)。
 
 ---
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
   - [mk/bootstrap.mk](../../mk/bootstrap.mk)
-  - 関連 Issue: [1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md](1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md), [1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md](1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md)
+  - 関連 Issue: [1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md](closed/1000-1499/1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md), [1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md](1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md)
 
 ---
 
