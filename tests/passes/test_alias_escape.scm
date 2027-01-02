@@ -315,4 +315,61 @@
   (assert-false "C99 non-escaping local struct slots promoted out of stack memory"
                 has-rsp-mem?))
 
+;;; -----------------------------------------------------------------------
+;;; Test Group 10: Sound TBAA Invalidation & Parallel let Shadowing (#1453)
+;;; -----------------------------------------------------------------------
+(display "--- Group 10: Sound TBAA Invalidation & Parallel let Shadowing (#1453) ---")
+(newline)
+
+(let ((loads '(((car (%global-ref *g*)) pair %t0))))
+  (assert-equal "tbaa-invalidate-expr-loads preserves pair across disjoint vector-set!"
+                loads
+                (tbaa-invalidate-expr-loads '(vector-set! v 0 1) loads))
+  (assert-equal "tbaa-invalidate-expr-loads purges pair across set-car!"
+                '()
+                (tbaa-invalidate-expr-loads '(set-car! *g* 1) loads))
+  (assert-equal "tbaa-invalidate-expr-loads purges pair across nested begin set-car!"
+                '()
+                (tbaa-invalidate-expr-loads '(begin (set-car! *g* 1) 0) loads))
+  (assert-equal "tbaa-invalidate-expr-loads purges pair across %direct-call"
+                '()
+                (tbaa-invalidate-expr-loads '(%direct-call mutate! 1) loads))
+  (assert-equal "tbaa-invalidate-expr-loads purges pair across %global-set!"
+                '()
+                (tbaa-invalidate-expr-loads '(%global-set! *g* p) loads)))
+
+;; Shadowed %t0 in parallel let must NOT substitute outer %t0 into sibling binding %t2
+(let* ((expr '(let ((%t0 (car (%global-ref *emit-gpu*))))
+                (let ((%t0 (car (%global-ref *grammar*)))
+                      (%t1 (car (%global-ref *input*)))
+                      (%t2 (car (%global-ref *emit-gpu*))))
+                  (use3 %t0 %t1 %t2))))
+       (res (alias-escape-all expr))
+       (inner-let (caddr res))
+       (b2 (caddr (cadr inner-let))))
+  (assert-equal "shadowed outer %t0 does not alias sibling %t2 load"
+                '(%t2 (car (%global-ref *emit-gpu*)))
+                b2))
+
+;; Call in let RHS must invalidate earlier cached pair load for body
+(let* ((expr '(let ((v1 (car (%global-ref *box*))))
+                (let ((ign (%direct-call mutate! 1)))
+                  (use2 v1 (car (%global-ref *box*))))))
+       (res (alias-escape-all expr))
+       (inner-body (caddr (caddr res))))
+  (assert-equal "car load after let RHS %direct-call is NOT replaced with stale v1"
+                '(use2 v1 (car (%global-ref *box*)))
+                inner-body))
+
+;; Store in if test must invalidate cached pair load in then/else branches
+(let* ((expr '(let ((v1 (car (%global-ref *box*))))
+                (if (begin (set-car! (%global-ref *box*) 2) #t)
+                    (car (%global-ref *box*))
+                    v1)))
+       (res (alias-escape-all expr))
+       (if-node (caddr res)))
+  (assert-equal "car load in if then-branch after mutating test is NOT replaced with stale v1"
+                '(car (%global-ref *box*))
+                (caddr if-node)))
+
 (test-end "Pass 120 (TBAA & Escape Analysis)")

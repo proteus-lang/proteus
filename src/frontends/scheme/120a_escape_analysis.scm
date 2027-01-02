@@ -71,6 +71,57 @@
               (caddr entry)
               (loop (cdr loads)))))))
 
+;;; Conservatively invalidate cached TBAA loads across arbitrary expressions
+;;; (handles nested stores, calls, global writes, control flow, and let bindings, #1453).
+(define (tbaa-invalidate-expr-list-loads exprs avail-loads)
+  (let loop ((es exprs) (loads avail-loads))
+    (if (or (null? loads) (null? es))
+        loads
+        (loop (cdr es) (tbaa-invalidate-expr-loads (car es) loads)))))
+
+(define (tbaa-invalidate-expr-loads expr avail-loads)
+  (if (or (null? avail-loads) (not (pair? expr)))
+      avail-loads
+      (let ((op (car expr)))
+        (cond
+          ((or (eq? op 'quote) (eq? op '%global-ref))
+           avail-loads)
+          ((eq? op 'annotate)
+           (if (and (pair? (cdr expr)) (pair? (cddr expr)))
+               (tbaa-invalidate-expr-loads (caddr expr) avail-loads)
+               avail-loads))
+          ((memq op '(set-car! set-cdr! %closure-set! vector-set! bytevector-u8-set! %raw-store! %atomic-cas! %memory-fence))
+           (let ((after-args (tbaa-invalidate-expr-list-loads (cdr expr) avail-loads)))
+             (tbaa-invalidate-loads expr after-args)))
+          ((memq op '(car cdr %closure-ref cons %stack-cons %make-closure %make-stack-closure %make-closure-env
+                      not eq? eqv? null? pair? number? boolean? symbol? string? vector? zero? fixnum? integer?
+                      + - * < <= > >= =
+                      vector-ref vector-length bytevector-u8-ref bytevector-length string-ref string-length
+                      fx+ fx- fx* fxadd1 fxsub1))
+           (tbaa-invalidate-expr-list-loads (cdr expr) avail-loads))
+          ((or (eq? op 'begin) (eq? op 'if))
+           (tbaa-invalidate-expr-list-loads (cdr expr) avail-loads))
+          ((eq? op 'let)
+           (if (and (pair? (cdr expr)) (list? (cadr expr)) (pair? (cddr expr)))
+               (let* ((after-rhs (let loop ((bs (cadr expr)) (loads avail-loads))
+                                   (if (or (null? loads) (null? bs))
+                                       loads
+                                       (let ((b (car bs)))
+                                         (loop (cdr bs)
+                                               (if (and (pair? b) (pair? (cdr b)))
+                                                   (tbaa-invalidate-expr-loads (cadr b) loads)
+                                                   '())))))))
+                 (tbaa-invalidate-expr-loads (caddr expr) after-rhs))
+               '()))
+          ((eq? op '%cont-fun)
+           (if (and (pair? (cdr expr)) (pair? (cddr expr)) (pair? (cdddr expr)) (pair? (cddddr expr)))
+               (let ((after-fn (tbaa-invalidate-expr-loads (cadddr expr) avail-loads)))
+                 (tbaa-invalidate-expr-loads (cadr (cdddr expr)) after-fn))
+               '()))
+          (else
+           ;; Calls (%direct-call, general calls), %global-set!, or unknown ops: purge conservatively
+           '())))))
+
 ;;; -----------------------------------------------------------------------
 ;;; Part 2: Flow-Sensitive Escape Analysis (Monotone Framework)
 ;;; -----------------------------------------------------------------------

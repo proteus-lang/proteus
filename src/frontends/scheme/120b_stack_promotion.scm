@@ -41,11 +41,13 @@
                 (alias-escape-transform-expr-in (caddr expr) escaped-set avail-loads tco-context?)))
 
          ((if)
-          (let* ((test (alias-escape-transform-expr-in (cadr expr) escaped-set avail-loads tco-context?))
-                 (then (alias-escape-transform-expr-in (caddr expr) escaped-set avail-loads tco-context?))
+          (let* ((test-raw (cadr expr))
+                 (test (alias-escape-transform-expr-in test-raw escaped-set avail-loads tco-context?))
+                 (post-test-loads (tbaa-invalidate-expr-loads test-raw avail-loads))
+                 (then (alias-escape-transform-expr-in (caddr expr) escaped-set post-test-loads tco-context?))
                  (else-part (if (null? (cdddr expr))
                                 #f
-                                (alias-escape-transform-expr-in (cadddr expr) escaped-set avail-loads tco-context?))))
+                                (alias-escape-transform-expr-in (cadddr expr) escaped-set post-test-loads tco-context?))))
             (list 'if test then else-part)))
 
          ((begin)
@@ -54,69 +56,67 @@
                 (cons 'begin (reverse acc))
                 (let* ((e (car es))
                        (transformed (alias-escape-transform-expr-in e escaped-set cur-loads tco-context?))
-                       (next-loads
-                        (if (and (pair? e) (memq (car e) '(set-car! set-cdr! %closure-set! vector-set! bytevector-u8-set! %raw-store! %atomic-cas! %memory-fence)))
-                            (tbaa-invalidate-loads e cur-loads)
-                            cur-loads)))
+                       (next-loads (tbaa-invalidate-expr-loads e cur-loads)))
                   (loop (cdr es) next-loads (cons transformed acc))))))
 
          ((let)
           (let* ((bindings (cadr expr))
                  (body (caddr expr))
-                 ;; Process bindings and detect Stack Allocations
-                 (trans-bindings
-                  (map
-                   (lambda (b)
-                     (let* ((var (car b))
-                            (val (cadr b))
-                            (escapes? (memq var escaped-set)))
-                       (cond
-                         ;; Non-escaping pair: promote to %stack-cons
-                         ((and (not escapes?) (pair? val) (eq? (car val) 'cons))
-                          (list var (cons '%stack-cons
-                                          (map (lambda (e) (alias-escape-transform-expr-in e escaped-set avail-loads tco-context?))
-                                               (cdr val)))))
-                         ;; Non-escaping %make-closure-env: promote to (annotate #:stack-alloc (%make-closure-env ...))
-                         ((and (not escapes?) (pair? val) (eq? (car val) '%make-closure-env))
-                          (list var (list 'annotate *stack-alloc-attr*
-                                          (cons '%make-closure-env
-                                                (map (lambda (e) (alias-escape-transform-expr-in e escaped-set avail-loads tco-context?))
-                                                     (cdr val))))))
-                         ;; Non-escaping closure: promote to %make-stack-closure
-                         ((and (not escapes?) (pair? val) (eq? (car val) '%make-closure))
-                          (list var (cons '%make-stack-closure
-                                          (map (lambda (e) (alias-escape-transform-expr-in e escaped-set avail-loads tco-context?))
-                                               (cdr val)))))
-                         (else
-                          (list var (alias-escape-transform-expr-in val escaped-set avail-loads tco-context?))))))
-                   bindings))
-                 ;; Record available loads from bindings (drop any cached load shadowed by v)
-                 (new-avail-loads
-                  (let loop ((bs trans-bindings) (cur-loads avail-loads))
-                    (if (null? bs) cur-loads
-                        (let* ((b (car bs))
-                               (v (car b))
-                               (raw-rhs (cadr b))
-                               (rhs (if (and (pair? raw-rhs) (eq? (car raw-rhs) 'annotate))
-                                        (caddr raw-rhs)
-                                        raw-rhs))
-                               (unshadowed
-                                (let filt ((ls cur-loads) (acc '()))
-                                  (if (null? ls)
-                                      (reverse acc)
-                                      (let* ((ent (car ls))
-                                             (lexp (car ent))
-                                             (cvar (caddr ent)))
-                                        (if (or (eq? cvar v)
-                                                (and (pair? lexp) (memq v (cdr lexp))))
-                                            (filt (cdr ls) acc)
-                                            (filt (cdr ls) (cons ent acc))))))))
-                          (if (and (pair? rhs) (memq (car rhs) '(car cdr %closure-ref)))
-                              (let ((tc (tbaa-type-class rhs)))
-                                (loop (cdr bs) (cons (list rhs tc v) unshadowed)))
-                              (loop (cdr bs) unshadowed))))))
-                 (new-body (alias-escape-transform-expr-in body escaped-set new-avail-loads tco-context?)))
-            (list 'let trans-bindings new-body)))
+                 (unshadow (lambda (loads v)
+                             (let filt ((ls loads) (acc '()))
+                               (if (null? ls)
+                                   (reverse acc)
+                                   (let* ((ent (car ls))
+                                          (lexp (car ent))
+                                          (cvar (caddr ent)))
+                                     (if (or (eq? cvar v)
+                                             (and (pair? lexp) (memq v (cdr lexp))))
+                                         (filt (cdr ls) acc)
+                                         (filt (cdr ls) (cons ent acc)))))))))
+            (let loop ((bs bindings)
+                       (eval-loads avail-loads)
+                       (body-loads avail-loads)
+                       (acc-bindings '()))
+              (if (null? bs)
+                  (list 'let
+                        (reverse acc-bindings)
+                        (alias-escape-transform-expr-in body escaped-set body-loads tco-context?))
+                  (let* ((b (car bs))
+                         (var (car b))
+                         (val (cadr b))
+                         (escapes? (memq var escaped-set))
+                         (trans-val
+                          (cond
+                            ;; Non-escaping pair: promote to %stack-cons
+                            ((and (not escapes?) (pair? val) (eq? (car val) 'cons))
+                             (cons '%stack-cons
+                                   (map (lambda (e) (alias-escape-transform-expr-in e escaped-set eval-loads tco-context?))
+                                        (cdr val))))
+                            ;; Non-escaping %make-closure-env: promote to (annotate #:stack-alloc (%make-closure-env ...))
+                            ((and (not escapes?) (pair? val) (eq? (car val) '%make-closure-env))
+                             (list 'annotate *stack-alloc-attr*
+                                   (cons '%make-closure-env
+                                         (map (lambda (e) (alias-escape-transform-expr-in e escaped-set eval-loads tco-context?))
+                                              (cdr val)))))
+                            ;; Non-escaping closure: promote to %make-stack-closure
+                            ((and (not escapes?) (pair? val) (eq? (car val) '%make-closure))
+                             (cons '%make-stack-closure
+                                   (map (lambda (e) (alias-escape-transform-expr-in e escaped-set eval-loads tco-context?))
+                                        (cdr val))))
+                            (else
+                             (alias-escape-transform-expr-in val escaped-set eval-loads tco-context?))))
+                         (bare-rhs (if (and (pair? trans-val) (eq? (car trans-val) 'annotate))
+                                       (caddr trans-val)
+                                       trans-val))
+                         (eval-loads1 (unshadow (tbaa-invalidate-expr-loads val eval-loads) var))
+                         (body-loads1 (unshadow (tbaa-invalidate-expr-loads val body-loads) var))
+                         (body-loads2 (if (and (pair? bare-rhs) (memq (car bare-rhs) '(car cdr %closure-ref)))
+                                          (cons (list bare-rhs (tbaa-type-class bare-rhs) var) body-loads1)
+                                          body-loads1)))
+                    (loop (cdr bs)
+                          eval-loads1
+                          body-loads2
+                          (cons (list var trans-val) acc-bindings)))))))
 
          ((%cont-fun)
           (let* ((f-name (cadr expr))

@@ -378,6 +378,7 @@
   tbaa-type-class
   tbaa-disjoint?
   tbaa-invalidate-loads
+  tbaa-invalidate-expr-loads
   tbaa-find-load
   collect-escaped-vars-with-summary
   compute-interprocedural-escape-summary
