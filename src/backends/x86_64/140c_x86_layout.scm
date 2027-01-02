@@ -1155,10 +1155,23 @@
     (set-car! *x86-c-tu-has-alloca* has-alloca?)
     (set-car! *x86-cold-asm-insts* '())
     (scan-x86-blocks! opt-body)
-    (let* ((guard-insts
+    (let* ((has-direct-entry? (and expected-args
+                                   is-exported?
+                                   (not c-tu?)
+                                   (not is-unboxed-fn?)
+                                   (string-starts-with? label-str "proteus_fn_")))
+           (direct-lbl-str (and has-direct-entry? (string-append label-str "__direct")))
+           (direct-lbl-sym (and direct-lbl-str (string->symbol direct-lbl-str)))
+           (guard-insts
             (if expected-args
-                (list (list 'jcc 'jne "proteus_arity_error")
-                      (list 'cmp 'rax (* expected-args 4)))
+                (if has-direct-entry?
+                    (list (list '%label direct-lbl-sym)
+                          (list '%raw-asm (string-append "    .weak " direct-lbl-str))
+                          (list '%raw-asm (string-append "    .globl " direct-lbl-str))
+                          (list 'jcc 'jne "proteus_arity_error")
+                          (list 'cmp 'rax (* expected-args 4)))
+                    (list (list 'jcc 'jne "proteus_arity_error")
+                          (list 'cmp 'rax (* expected-args 4))))
                 '()))
            (init-acc (append guard-insts
                              (list (list '%label label)
@@ -1241,8 +1254,12 @@
               (if match-alloc
                   (let ((lowered (lower-lir-instruction (cons '%alloc match-alloc))))
                     (loop (cdddr rest) (prepend-lowered-instructions lowered acc)))
-                  (let ((lowered (lower-lir-instruction (car rest))))
-                    (loop (cdr rest) (prepend-lowered-instructions lowered acc))))))))))))
+                  (let ((match-dual (x86-match-dual-entry-call rest)))
+                    (if match-dual
+                        (let ((lowered (lower-lir-instruction match-dual)))
+                          (loop (cddr rest) (prepend-lowered-instructions lowered acc)))
+                        (let ((lowered (lower-lir-instruction (car rest))))
+                          (loop (cdr rest) (prepend-lowered-instructions lowered acc))))))))))))))
 
 (define (select-instructions-main main-clause)
   (x86-with-fn-gc-mode
@@ -1319,13 +1336,17 @@
                     (if match-alloc
                         (let ((lowered (lower-lir-instruction (cons '%alloc match-alloc))))
                           (loop (cdddr rest) (prepend-lowered-instructions lowered acc)))
-                        (let ((lowered (lower-lir-instruction inst)))
-                          (loop (cdr rest)
-                                (prepend-lowered-instructions
-                                 (if (eq? (car inst) '%block)
-                                     (expand-main-block-rets lowered)
-                                     lowered)
-                                 acc))))))))))))))
+                        (let ((match-dual (x86-match-dual-entry-call rest)))
+                          (if match-dual
+                              (let ((lowered (lower-lir-instruction match-dual)))
+                                (loop (cddr rest) (prepend-lowered-instructions lowered acc)))
+                              (let ((lowered (lower-lir-instruction inst)))
+                                (loop (cdr rest)
+                                      (prepend-lowered-instructions
+                                       (if (eq? (car inst) '%block)
+                                           (expand-main-block-rets lowered)
+                                           lowered)
+                                       acc))))))))))))))))
 
 (define (select-instructions-x86 prog)
   (reset-x86-switch-tables!)
@@ -1364,6 +1385,72 @@
             (lir-program-has-c99-funcs? prog))
         (set-car! *c-tu-globals* (c99-collect-lir-globals prog))
         (set-car! *c-tu-globals* '()))
+    ;; Pre-scan fixed-arity top-level proteus_fn_* functions for dual-entry calls (#1470)
+    (let ((amap (if (eq? (car *backend-gc-mode*) 'c-tu) #f (make-symbol-map 512))))
+      (if amap
+          (begin
+            ;; Pre-seed verified fixed-arity kernel/GC stdlib __direct entries (skipped in CNG JIT slab mode)
+            (if (not (cng-jit-slab-mode?))
+                (for-each
+                 (lambda (p) (symbol-map-set! amap (car p) (cdr p)))
+                 '(("proteus_fn_string_append2" . 8)
+                   ("proteus_fn_reverse" . 4)
+                   ("proteus_fn_length" . 4)
+                   ("proteus_fn_assq" . 8)
+                   ("proteus_fn_memq" . 8)
+                   ("proteus_fn__pctinteger_p" . 4)
+                   ("proteus_fn_list_ref" . 8)
+                   ("proteus_fn_string_eq_p" . 8)
+                   ("proteus_fn_equal_p" . 8)
+                   ("proteus_fn_port_display" . 8)
+                   ("proteus_fn_symbol__gtstring" . 4)
+                   ("proteus_fn_list_p" . 4)
+                   ("proteus_fn_substring" . 12)
+                   ("proteus_fn_cddddr" . 4)
+                   ("proteus_fn_string__gtsymbol" . 4)
+                   ("proteus_fn_cadar" . 4)
+                   ("proteus_fn__pctnumber_p" . 4)
+                   ("proteus_fn_char_lt_eq_p" . 8)
+                   ("proteus_fn_char_gt_eq_p" . 8)
+                   ("proteus_fn_assv" . 8)
+                   ("proteus_fn_memv" . 8)
+                   ("proteus_fn_assoc" . 8)
+                   ("proteus_fn_member" . 8)
+                   ("proteus_fn_file_exists_p" . 4)
+                   ("proteus_fn_port_newline" . 4)
+                   ("proteus_fn_string__gtnumber_core" . 12)
+                   ("proteus_fn__pctexact_p" . 4)
+                   ("proteus_fn_max_2" . 8)
+                   ("proteus_fn_list__gtvector" . 4)
+                   ("proteus_fn_port_write" . 8)
+                   ("proteus_fn_caddar" . 4)
+                   ("proteus_fn_caadr" . 4)
+                   ("proteus_fn_remainder" . 8)
+                   ("proteus_fn_num_plus" . 8)
+                   ("proteus_fn_num_star" . 8))))
+            (for-each
+             (lambda (fn)
+               (if (and (pair? fn) (eq? (car fn) '%lir-function))
+                   (x86-with-fn-gc-mode
+                    fn
+                    (lambda ()
+                      (let* ((lbl (cadr fn))
+                             (lstr (asm-label->str lbl))
+                             (is-c-tu? (eq? (car *backend-gc-mode*) 'c-tu))
+                             (is-unb? (or (unboxed-fn? lbl) (and (string? lbl) (unboxed-fn? (string->symbol lbl)))))
+                             (pe (assq 'params (cddr fn)))
+                             (ps (if pe (cadr pe) '()))
+                             (bd (cdr (assq 'body (cddr fn)))))
+                        (if (and (not is-c-tu?)
+                                 (not is-unb?)
+                                 (string-starts-with? lstr "proteus_fn_")
+                                 (list? ps)
+                                 (not (has-dynamic-num-args? bd)))
+                            (symbol-map-set! amap lstr (* (length ps) 4))
+                            (if (symbol-map-get amap lstr)
+                                (symbol-map-set! amap lstr #f))))))))
+             funcs)))
+      (set-car! *x86-fixed-arity-map* amap))
     (let* ((extra-clauses (backend-program-extra-clauses prog))
            (res
             (if data-clause
@@ -1382,6 +1469,7 @@
                        (cons '%asm-functions (map select-instructions-function funcs))
                        (select-instructions-main main-clause))
                  extra-clauses))))
+      (set-car! *x86-fixed-arity-map* #f)
       (set-car! *c-tu-weak-fns* '())
       (set-car! *c-tu-weak-data* '())
       (set-car! *x86-c-tu-hoist-frame* 0)

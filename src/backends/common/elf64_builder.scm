@@ -2685,12 +2685,16 @@
                                                 (vector-set! slices-arr si (vector (cons 0 sz)))
                                                 (vector-set! live-arr si (make-vector 1 #f)))))
                                         (let* ((sym (vector-ref sym-vec k))
+                                               (s-name (vector-ref sym 1))
                                                (s-bind (vector-ref sym 2))
                                                (s-type (vector-ref sym 3))
                                                (s-shndx (vector-ref sym 4))
                                                (s-val (vector-ref sym 5)))
                                           (if (= s-shndx si)
                                               (cond
+                                                ((and (string? s-name) (string-ends-with? s-name "__direct"))
+                                                 ;; Fallthrough dual-entry label belongs to the enclosing function slice (#1470)
+                                                 (check-fn (+ k 1) fn-offs #f))
                                                 ((= s-type 2) ;; STT_FUNC
                                                  (if (and (>= s-val 0) (< s-val sz))
                                                      (check-fn (+ k 1) (cons s-val fn-offs) #f)
@@ -3142,6 +3146,333 @@
                  (unwind-bv (build-guest-pc-unwind-table (vector-ref pgut-box 0))))
             (list merged-files merged-locs merged-syms unwind-bv)))))))
 
+;;; -----------------------------------------------------------------------
+;;; Built-in ELF64 Linker Deduplication & Safe ICF (Issue #1470 Phase 2)
+;;;   1. elf64-dedup-proteus-symtab!: Deduplicates 16B proteus_symtab_sec
+;;;      entries across linked objects (preserving Fail-Closed SYMTAB-COLLISION-001)
+;;;      and compacts .rodata.proteus_symstrs to surviving symbol strings only.
+;;;   2. elf64-icf-parsed-objects!: Safe Identical Code Folding for live .text.*
+;;;      sections with exact bytevector + normalized global-reloc equality.
+;;; -----------------------------------------------------------------------
+
+(define (%elf64-bv-equal? a b)
+  (let ((la (bytevector-length a))
+        (lb (bytevector-length b)))
+    (if (not (= la lb))
+        #f
+        (let loop ((i 0))
+          (cond
+            ((>= i la) #t)
+            ((= (bytevector-u8-ref a i) (bytevector-u8-ref b i))
+             (loop (+ i 1)))
+            (else #f))))))
+
+(define (%elf64-hash-bv-and-rels bv rel-sig)
+  ;; Fast positive 28-bit FNV-1a-style hash of bytevector + reloc signature
+  (let* ((len (bytevector-length bv))
+         (h0 (let loop ((i 0) (h 2166136261))
+               (if (>= i len)
+                   h
+                   (let ((b (bytevector-u8-ref bv i)))
+                     (loop (+ i 1) (modulo (+ (* (modulo h 16777213) 33) b) 268435455)))))))
+    (let rloop ((rs rel-sig) (h h0))
+      (if (null? rs)
+          (modulo h 4096)
+          (let* ((e (car rs))
+                 (off (car e))
+                 (rt (cadr e))
+                 (add (caddr e))
+                 (nm (cadddr e))
+                 (nlen (string-length nm))
+                 (nh-raw (+ (* (modulo h 16777213) 31)
+                            (+ (+ off (* rt 17)) (+ add nlen))))
+                 (nh-m (modulo nh-raw 268435455))
+                 (nh (if (< nh-m 0) (+ nh-m 268435455) nh-m)))
+            (rloop (cdr rs) nh))))))
+
+(define (%elf64-sort-rel-sig rs)
+  ;; Insertion sort on small per-function reloc list by (r-off) ascending
+  (let loop ((xs rs) (sorted '()))
+    (if (null? xs)
+        sorted
+        (let ((cur (car xs)))
+          (loop (cdr xs)
+                (let ins ((ys sorted))
+                  (cond
+                    ((null? ys) (list cur))
+                    ((<= (car cur) (caar ys)) (cons cur ys))
+                    (else (cons (car ys) (ins (cdr ys)))))))))))
+
+(define (elf64-dedup-proteus-symtab! parsed-vec)
+  (let ((obj-count (vector-length parsed-vec))
+        (seen-buckets (make-vector 4096 '())))
+    (let obj-loop ((oi 0))
+      (if (< oi obj-count)
+          (let* ((obj (vector-ref parsed-vec oi))
+                 (sec-vec (vector-ref obj 1))
+                 (sym-vec (vector-ref obj 2))
+                 (relocs (vector-ref obj 3))
+                 (scount (vector-length sec-vec))
+                 (symtab-si
+                  (let fs ((si 0))
+                    (cond
+                      ((>= si scount) #f)
+                      ((string=? (vector-ref (vector-ref sec-vec si) 1) "proteus_symtab_sec") si)
+                      (else (fs (+ si 1))))))
+                 (symstrs-si
+                  (let fs2 ((si 0))
+                    (cond
+                      ((>= si scount) #f)
+                      ((string=? (vector-ref (vector-ref sec-vec si) 1) ".rodata.proteus_symstrs") si)
+                      (else (fs2 (+ si 1)))))))
+            (if (and symtab-si
+                     (> (vector-ref (vector-ref sec-vec symtab-si) 4) 0)
+                     (= (modulo (vector-ref (vector-ref sec-vec symtab-si) 4) 16) 0))
+                (let* ((st-sec (vector-ref sec-vec symtab-si))
+                       (st-sz (vector-ref st-sec 4))
+                       (st-bv (vector-ref st-sec 8))
+                       (count (quotient st-sz 16))
+                       (rec-relocs (make-vector count #f))
+                       (other-relocs-box (cons '() '()))
+                       (symstrs-ext-ref-box (cons #f '())))
+                  ;; Partition relocs: those in proteus_symtab_sec vs others; check if anything else refs symstrs-si
+                  (for-each
+                   (lambda (r)
+                     (let ((src-sh (vector-ref r 0))
+                           (r-off (vector-ref r 2)))
+                       (if (and (= src-sh symtab-si)
+                                (>= r-off 8)
+                                (= (modulo (- r-off 8) 16) 0)
+                                (< (quotient (- r-off 8) 16) count))
+                           (vector-set! rec-relocs (quotient (- r-off 8) 16) r)
+                           (begin
+                             (if symstrs-si
+                                 (let* ((sym (vector-ref sym-vec (vector-ref r 4)))
+                                        (t-sh (vector-ref sym 4)))
+                                   (if (= t-sh symstrs-si)
+                                       (set-car! symstrs-ext-ref-box #t))))
+                             (set-car! other-relocs-box (cons r (car other-relocs-box)))))))
+                   relocs)
+                  (let ((can-compact-symstrs? (and symstrs-si (not (car symstrs-ext-ref-box))))
+                        (kept-indices-box (cons '() '()))
+                        (kept-strs-box (cons '() '()))
+                        (kept-count-box (cons 0 '()))
+                        (total-str-bytes-box (cons 0 '())))
+                    ;; Scan all 16B records
+                    (let rec-loop ((i 0))
+                      (if (< i count)
+                          (let* ((off (* i 16))
+                                 (id (elf64-get-u64-le st-bv off))
+                                 (r (vector-ref rec-relocs i))
+                                 (cur-str
+                                  (if r
+                                      (let* ((sym (vector-ref sym-vec (vector-ref r 4)))
+                                             (t-sh (vector-ref sym 4))
+                                             (t-off (+ (vector-ref sym 5) (vector-ref r 5))))
+                                        (if (and (> t-sh 0) (< t-sh scount))
+                                            (elf64-read-cstr-bounded (vector-ref (vector-ref sec-vec t-sh) 8) t-off 65536)
+                                            #f))
+                                      #f)))
+                            (if (and cur-str (> (string-length cur-str) 0))
+                                (let* ((h (quotient id 256))
+                                       (pos-h (if (< h 0) (- 0 h) h))
+                                       (bi (modulo pos-h 4096))
+                                       (bkt (vector-ref seen-buckets bi))
+                                       (prev (%elf64-symtab-find-id id bkt)))
+                                  (if prev
+                                      (if (not (string=? prev cur-str))
+                                          (elf64-linker-error!
+                                           "SYMTAB-COLLISION-001"
+                                           (string-append "Static symbol hash collision in proteus_symtab_sec: id="
+                                                          (number->string id) " '" prev "' vs '" cur-str "'")
+                                           cur-str))
+                                      (begin
+                                        (vector-set! seen-buckets bi (cons (cons id cur-str) bkt))
+                                        (set-car! kept-indices-box (cons i (car kept-indices-box)))
+                                        (set-car! kept-strs-box (cons cur-str (car kept-strs-box)))
+                                        (set-car! kept-count-box (+ (car kept-count-box) 1))
+                                        (let* ((raw-len (+ (string-length cur-str) 1))
+                                               (aligned-len (* (quotient (+ raw-len 3) 4) 4)))
+                                          (set-car! total-str-bytes-box (+ (car total-str-bytes-box) aligned-len))))))
+                                ;; Non-string / empty entry: keep conservatively
+                                (begin
+                                  (set-car! kept-indices-box (cons i (car kept-indices-box)))
+                                  (set-car! kept-strs-box (cons #f (car kept-strs-box)))
+                                  (set-car! kept-count-box (+ (car kept-count-box) 1))))
+                            (rec-loop (+ i 1)))))
+                    ;; Rewrite proteus_symtab_sec (and .rodata.proteus_symstrs if compactable) whenever any duplicates dropped
+                    (let ((kept-n (car kept-count-box)))
+                      (if (< kept-n count)
+                          (let* ((kept-idxs (reverse (car kept-indices-box)))
+                                 (kept-strs (reverse (car kept-strs-box)))
+                                 (new-st-sz (* kept-n 16))
+                                 (new-st-bv (make-bytevector new-st-sz 0))
+                                 (new-symstrs-bv (if can-compact-symstrs?
+                                                     (make-bytevector (car total-str-bytes-box) 0)
+                                                     #f))
+                                 (new-relocs-box (cons (car other-relocs-box) '())))
+                            (let emit-loop ((ks kept-idxs) (ss kept-strs) (ni 0) (str-pos 0))
+                              (if (pair? ks)
+                                  (let* ((old-i (car ks))
+                                         (s (car ss))
+                                         (old-off (* old-i 16))
+                                         (new-off (* ni 16))
+                                         (r (vector-ref rec-relocs old-i)))
+                                    (elf64-copy-bytes! new-st-bv new-off st-bv old-off 16)
+                                    (if r
+                                        (begin
+                                          (vector-set! r 2 (+ new-off 8))
+                                          (if (and can-compact-symstrs? s)
+                                              (let* ((sym (vector-ref sym-vec (vector-ref r 4)))
+                                                     (t-sh (vector-ref sym 4)))
+                                                (if (= t-sh symstrs-si)
+                                                    (let* ((slen (string-length s))
+                                                           (aligned-step (* (quotient (+ slen 4) 4) 4)))
+                                                      (let cp-s ((ci 0))
+                                                        (if (< ci slen)
+                                                            (begin
+                                                              (bytevector-u8-set! new-symstrs-bv (+ str-pos ci) (char->integer (string-ref s ci)))
+                                                              (cp-s (+ ci 1)))))
+                                                      (bytevector-u8-set! new-symstrs-bv (+ str-pos slen) 0)
+                                                      (vector-set! r 5 (- str-pos (vector-ref sym 5)))
+                                                      (set-car! new-relocs-box (cons r (car new-relocs-box)))
+                                                      (emit-loop (cdr ks) (cdr ss) (+ ni 1) (+ str-pos aligned-step)))
+                                                    (begin
+                                                      (set-car! new-relocs-box (cons r (car new-relocs-box)))
+                                                      (emit-loop (cdr ks) (cdr ss) (+ ni 1) str-pos))))
+                                              (begin
+                                                (set-car! new-relocs-box (cons r (car new-relocs-box)))
+                                                (emit-loop (cdr ks) (cdr ss) (+ ni 1) str-pos))))
+                                        (emit-loop (cdr ks) (cdr ss) (+ ni 1) str-pos)))
+                                  (begin
+                                    (vector-set! st-sec 4 new-st-sz)
+                                    (vector-set! st-sec 8 new-st-bv)
+                                    (if can-compact-symstrs?
+                                        (let ((ss-sec (vector-ref sec-vec symstrs-si)))
+                                          (vector-set! ss-sec 4 str-pos)
+                                          (vector-set! ss-sec 8 (if (= str-pos (bytevector-length new-symstrs-bv))
+                                                                    new-symstrs-bv
+                                                                    (elf64-sub-bytevector new-symstrs-bv 0 str-pos)))))
+                                    (vector-set! obj 3 (reverse (car new-relocs-box))))))))))))
+            (obj-loop (+ oi 1)))))))
+
+(define (elf64-icf-parsed-objects! parsed-vec)
+  (let* ((obj-count (vector-length parsed-vec))
+         (alias-vec (make-vector obj-count #f))
+         (buckets (make-vector 4096 '())))
+    ;; Pre-allocate alias vectors & mark sections referenced by STT_SECTION relocations (ineligible)
+    (let ((sec-relocs-all (make-vector obj-count #f))
+          (sec-ref-by-stt (make-vector obj-count #f)))
+      (let init-o ((oi 0))
+        (if (< oi obj-count)
+            (let* ((obj (vector-ref parsed-vec oi))
+                   (sec-vec (vector-ref obj 1))
+                   (sym-vec (vector-ref obj 2))
+                   (relocs (vector-ref obj 3))
+                   (scount (vector-length sec-vec))
+                   (sr (make-vector scount '()))
+                   (stt-ref (make-vector scount #f)))
+              (vector-set! alias-vec oi (make-vector scount #f))
+              (vector-set! sec-relocs-all oi sr)
+              (vector-set! sec-ref-by-stt oi stt-ref)
+              (for-each
+               (lambda (r)
+                 (let ((src-sh (vector-ref r 0))
+                       (sym (vector-ref sym-vec (vector-ref r 4))))
+                   (if (and (>= src-sh 0) (< src-sh scount))
+                       (vector-set! sr src-sh (cons r (vector-ref sr src-sh))))
+                   (if (= (vector-ref sym 3) 3) ;; STT_SECTION
+                       (let ((t-sh (vector-ref sym 4)))
+                         (if (and (>= t-sh 0) (< t-sh scount))
+                             (vector-set! stt-ref t-sh #t))))))
+               relocs)
+              (init-o (+ oi 1)))))
+      ;; Scan all eligible .text.* sections across all objects
+      (let scan-o ((oi 0))
+        (if (< oi obj-count)
+            (let* ((obj (vector-ref parsed-vec oi))
+                   (sec-vec (vector-ref obj 1))
+                   (sym-vec (vector-ref obj 2))
+                   (scount (vector-length sec-vec))
+                   (sr (vector-ref sec-relocs-all oi))
+                   (stt-ref (vector-ref sec-ref-by-stt oi))
+                   (o-alias (vector-ref alias-vec oi))
+                   (any-aliased-box (cons #f '())))
+              (let scan-s ((si 0))
+                (if (< si scount)
+                    (let* ((sec (vector-ref sec-vec si))
+                           (sname (vector-ref sec 1))
+                           (stype (vector-ref sec 2))
+                           (sflags (vector-ref sec 3))
+                           (sz (vector-ref sec 4))
+                           ;; Scheme code sections (.text.proteus_fn_* / .text..L_*) are never compared
+                           ;; by raw code pointer identity (Scheme eq? compares closure objects), so
+                           ;; STT_SECTION refs from .data static closures safely alias via placements-vec.
+                           (is-scheme-text? (or (string-starts-with? sname ".text.proteus_fn_")
+                                                (string-starts-with? sname ".text..L_"))))
+                      (if (and (> sz 0)
+                               (= stype 1)
+                               (elf64-flag-set? sflags 2)
+                               (string-starts-with? sname ".text.")
+                               (or is-scheme-text? (not (vector-ref stt-ref si))))
+                          (let* ((srels (vector-ref sr si))
+                                 (sig-res
+                                  (let chk-r ((rs srels) (acc '()))
+                                    (if (null? rs)
+                                        (%elf64-sort-rel-sig acc)
+                                        (let* ((r (car rs))
+                                               (sym (vector-ref sym-vec (vector-ref r 4)))
+                                               (s-name (vector-ref sym 1))
+                                               (s-bind (vector-ref sym 2))
+                                               (s-type (vector-ref sym 3)))
+                                          (if (and (> s-bind 0)
+                                                   (not (= s-type 3))
+                                                   (> (string-length s-name) 0))
+                                              (chk-r (cdr rs)
+                                                     (cons (list (vector-ref r 2)
+                                                                 (vector-ref r 3)
+                                                                 (vector-ref r 5)
+                                                                 s-name)
+                                                           acc))
+                                              #f))))))
+                            (if sig-res
+                                (let* ((bv (vector-ref sec 8))
+                                       (bi (%elf64-hash-bv-and-rels bv sig-res))
+                                       (bkt (vector-ref buckets bi))
+                                       (hit
+                                        (let find ((es bkt))
+                                          (cond
+                                            ((null? es) #f)
+                                            ((let* ((e (car es))
+                                                    (coi (vector-ref e 0))
+                                                    (csi (vector-ref e 1))
+                                                    (csz (vector-ref e 2))
+                                                    (csig (vector-ref e 3)))
+                                               (and (= csz sz)
+                                                    (equal? csig sig-res)
+                                                    (%elf64-bv-equal?
+                                                     (vector-ref (vector-ref (vector-ref (vector-ref parsed-vec coi) 1) csi) 8)
+                                                     bv)))
+                                             (car es))
+                                            (else (find (cdr es)))))))
+                                  (if hit
+                                      (begin
+                                        (vector-set! o-alias si (cons (vector-ref hit 0) (vector-ref hit 1)))
+                                        (set-car! any-aliased-box #t))
+                                      (vector-set! buckets bi (cons (vector oi si sz sig-res) bkt)))))))
+                      (scan-s (+ si 1)))))
+              ;; Drop relocations from aliased sections so they are not applied twice
+              (if (car any-aliased-box)
+                  (let filt ((rs (vector-ref obj 3)) (acc '()))
+                    (if (null? rs)
+                        (vector-set! obj 3 (reverse acc))
+                        (let ((r (car rs)))
+                          (if (vector-ref o-alias (vector-ref r 0))
+                              (filt (cdr rs) acc)
+                              (filt (cdr rs) (cons r acc)))))))
+              (scan-o (+ oi 1)))))
+      alias-vec)))
+
 ;; Main Static Linker Procedure: Links ELF64 ET_REL objects & ar archives (.a) into an ET_EXEC binary
 (define (link-elf64-relocatable-objects obj-paths entry-sym)
   (if (null? obj-paths)
@@ -3173,6 +3504,8 @@
                     (chk (+ i 1)))))
             m0))
          (_gc (elf64-gc-parsed-objects! parsed-vec entry-sym))
+         (_symdedup (elf64-dedup-proteus-symtab! parsed-vec))
+         (icf-alias-vec (elf64-icf-parsed-objects! parsed-vec))
          (obj-count (vector-length parsed-vec))
          ;; Classify all sections once and compute bucket layout offsets
          (obj-buckets-vec (make-vector obj-count #f))
@@ -3211,7 +3544,8 @@
                          (raw-al (vector-ref sec 5))
                          (al (if (< raw-al 1) 1 raw-al)))
                     (cond
-                      ((not bucket)
+                      ((or (not bucket)
+                           (vector-ref (vector-ref icf-alias-vec oi) si))
                        (loop-sec (+ si 1) t r td tb ia fa rr d g st b))
                       ((eq? bucket 'text)
                        (let* ((eff-al (if (= t 0) (if (< al 16) 16 al) 1))
@@ -3500,6 +3834,21 @@
                                          (vector-set! o-places si (vector bucket (+ bss-base-vaddr b-off) -1 #f #f))))))
                                 (loop-place-s (+ si 1)))))
                         (loop-place-o (+ oi 1)))))
+
+                ;; Resolve ICF-aliased .text.* placements to their canonical section placement (#1470)
+                (let loop-icf-o ((oi 0))
+                  (if (< oi obj-count)
+                      (let* ((o-alias (vector-ref icf-alias-vec oi))
+                             (o-places (vector-ref placements-vec oi))
+                             (scount (vector-length o-alias)))
+                        (let loop-icf-s ((si 0))
+                          (if (< si scount)
+                              (let ((al (vector-ref o-alias si)))
+                                (if al
+                                    (vector-set! o-places si
+                                                 (vector-ref (vector-ref placements-vec (car al)) (cdr al))))
+                                (loop-icf-s (+ si 1)))))
+                        (loop-icf-o (+ oi 1)))))
 
                 ;; Reset global symbol map with resolved addresses + SHN_COMMON + SHN_ABS
                 (let ((resolved-globals (make-symbol-map 8192))

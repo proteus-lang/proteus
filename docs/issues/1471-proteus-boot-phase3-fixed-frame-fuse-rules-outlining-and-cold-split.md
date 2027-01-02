@@ -19,7 +19,7 @@ ID: 1471
 4. **（任意構成検討）パッケージング最適化**:
    - `build/stdlib_bundle.scm`（401 KB 生文字列）の軽量圧縮（-200〜250 KB）、または `proteus-boot` 最小セルフホストシードとフルツールチェーン（`backend_multi_tools` / `compiler_base_proof` / `aarch64` / `wasm` / `lir_c99_opt`）分離の要否を `polish-issue` で決定する。
 
-前提／関連フェーズ: [ID 1469 (Phase 1, Closed)](closed/1000-1499/1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md)、[ID 1470 (Phase 2)](1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md)。
+前提／関連フェーズ: [ID 1469 (Phase 1, Closed)](closed/1000-1499/1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md)、[ID 1470 (Phase 2, Closed)](closed/1000-1499/1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md)。
 
 ---
 
@@ -27,7 +27,7 @@ ID: 1471
 - 関連資料:
   - [mk/bootstrap.mk](../../mk/bootstrap.mk)
   - [mk/sources.mk](../../mk/sources.mk)
-  - 関連 Issue: [1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md](closed/1000-1499/1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md), [1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md](1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md)
+  - 関連 Issue: [1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md](closed/1000-1499/1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md), [1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md](closed/1000-1499/1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md)
 
 ---
 

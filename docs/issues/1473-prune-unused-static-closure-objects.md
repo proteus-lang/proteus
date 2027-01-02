@@ -16,7 +16,7 @@ Issue #1469（Phase 1）完了後の `bin/proteus-boot` 全 19 モジュール�
 
 ## 2. トレーサビリティ / Traceability
 - 関連資料:
-  - 関連 Issue: [1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md](closed/1000-1499/1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md), [1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md](1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md)
+  - 関連 Issue: [1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md](closed/1000-1499/1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md), [1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md](closed/1000-1499/1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md)
 
 ---
 
