@@ -817,6 +817,13 @@
   add-wasm-ginit!
   build-wasm32-obj-bv-opts
   emit-wasm32-obj-file-opts!
+  *wasm-simd-v128-enabled*
+  enable-wasm-simd!
+  disable-wasm-simd!
+  wasm-simd-enabled?
+  *wasm-cur-vregs*
+  *wasm-cur-simd*
+  %wasm-scan-typed-vregs
   wasm-link-objects-bv
   wasm-link-objects-files!
   wasm-gc-sections-module-bv
@@ -1896,7 +1903,14 @@
   c99-emit-c-byte-array-with-linkage!
   %c-escape-top-asm-str
   %c-emit-top-asm!
-  %c-emit-aliases!)
+  %c-emit-aliases!
+  *c-cur-vregs*
+  c-vreg-mty
+  c-vreg-name
+  c-mty->ctype
+  c-scan-typed-vregs
+  c-emit-typed-vreg-decls!
+  c-opnd-as-u64-str)
 
 ;; AArch64 backend L_asm_aarch64 5-file split, C99 meta clauses & peephole (Issue #1275)
 (%declare-extern-identifiers

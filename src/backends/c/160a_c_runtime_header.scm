@@ -28,6 +28,7 @@
 (define *c-fn-has-local-handler* (cons #f '()))
 (define *c-fn-uses-fp* (cons #f '()))
 (define *c-in-scheme-entry* (cons #f '()))
+(define *c-cur-vregs* (cons #f '()))
 (define *c-backend-weak-fns* (cons '() '()))
 (define *c-backend-weak-data* (cons '() '()))
 (define *c-backend-blockaddr-ids* (cons '() '()))
@@ -470,6 +471,9 @@
            (emit (string-append "PROTEUS_TLS double " rname " PROTEUS_UNUSED = 0.0;")))))
      '("reg_f0" "reg_f1" "reg_f2" "reg_f3" "reg_f4" "reg_f5" "reg_f6" "reg_f7"
        "reg_f8" "reg_f9" "reg_f10" "reg_f11" "reg_f12" "reg_f13" "reg_f14" "reg_f15"))
+    (%c-rt-unit! units-box #f '("proteus_v128_t") '()
+      (lambda ()
+        (emit "typedef struct { uint64_t lo; uint64_t hi; } proteus_v128_t;")))
     (%c-rt-unit! units-box #f '("reg_vhi") '()
       (lambda ()
         (emit "PROTEUS_TLS uint64_t reg_vhi[16] PROTEUS_UNUSED = {0};")))

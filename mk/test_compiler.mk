@@ -1636,6 +1636,12 @@ test_aarch64_parity: bin/proteus-cc build/compiler_passes.scm tests/backend/test
 
 test_backend_5way_diff: test_backend_4way_diff
 
+test_typed_mir_wasm_c_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/backend/test_typed_mir_wasm_c_diff.scm tests/backend/test_typed_mir_wasm_c_diff.sh bin/proteus-vm
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,tests/backend/test_typed_mir_wasm_c_diff.scm)
+	cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/backend/test_typed_mir_wasm_c_diff.scm > build/test_typed_mir_wasm_c_diff_runner.scm
+	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/backend/test_typed_mir_wasm_c_diff.sh
+
 test_backend_4way_diff: build/compiler_passes.scm src/vm/lir_interpreter.scm $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/backend/test_backend_4way_diff_emit.scm tests/backend/test_backend_4way_diff.sh bin/proteus-vm
 	@mkdir -p build
 	$(call LINT_SEXPR_CHECK,tests/backend/test_backend_4way_diff_emit.scm)
