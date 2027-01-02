@@ -1,38 +1,38 @@
 # Proteus C99 Frontend, musl, Lua, SysV ABI & Sanitizers Tests
 
 
-generate_c99_parser: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg | $(LINT_SEXPR_DEP)
+generate_c99_parser: build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg | $(LINT_SEXPR_DEP)
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm > build/gen_c99_parser_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm > build/gen_c99_parser_runner.scm
 	@$(RUN_SCHEME) build/gen_c99_parser_runner.scm
 	@$(LINT_SEXPR_CMD) src/frontends/c99/generated_c99_parser.scm
 
-test_c99_generated_parser_freshness: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg src/frontends/c99/generated_c99_parser.scm
+test_c99_generated_parser_freshness: build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm $(ROOT_DIR)/src/peg/grammars/c99.peg src/frontends/c99/generated_c99_parser.scm
 	@mkdir -p build
 	cp src/frontends/c99/generated_c99_parser.scm build/generated_c99_parser.bak.scm
-	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm > build/gen_c99_parser_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm scripts/generate_c99_parser.scm > build/gen_c99_parser_runner.scm
 	@$(RUN_SCHEME) build/gen_c99_parser_runner.scm
 	diff -u build/generated_c99_parser.bak.scm src/frontends/c99/generated_c99_parser.scm && rm -f build/generated_c99_parser.bak.scm
 	@echo "[PASS] src/frontends/c99/generated_c99_parser.scm is deterministically up-to-date."
 
-test_c99_peg_grammar: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm test_c99_generated_parser_freshness
+test_c99_peg_grammar: build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm test_c99_generated_parser_freshness
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm tests/c99/test_c99_peg_grammar.scm > build/test_c99_peg_grammar_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm tests/c99/test_c99_peg_grammar.scm > build/test_c99_peg_grammar_runner.scm
 	@$(RUN_SCHEME) build/test_c99_peg_grammar_runner.scm
 
-test_c99_lexer: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm
+test_c99_lexer: build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm tests/c99/test_c99_lexer.scm > build/test_c99_lexer_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm tests/c99/test_c99_lexer.scm > build/test_c99_lexer_runner.scm
 	@$(RUN_SCHEME) build/test_c99_lexer_runner.scm
 
-test_c99_preprocessor: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm
+test_c99_preprocessor: build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm tests/c99/test_c99_preprocessor.scm > build/test_c99_preprocessor_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm tests/c99/test_c99_preprocessor.scm > build/test_c99_preprocessor_runner.scm
 	@$(RUN_SCHEME) build/test_c99_preprocessor_runner.scm
 
-test_c99_parser: build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm
+test_c99_parser: build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm
 	@mkdir -p build
-	cat build/compiler_passes.scm $(PASS_COMMON) $(PEG_SOURCES) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm tests/c99/test_c99_parser.scm > build/test_c99_parser_runner.scm
+	cat build/compiler_passes.scm $(PASS_COMMON) src/frontends/c99/c_lang.scm src/frontends/c99/parser.scm src/frontends/c99/generated_c99_parser.scm src/frontends/c99/lexer.scm src/frontends/c99/preprocessor.scm tests/c99/test_c99_parser.scm > build/test_c99_parser_runner.scm
 	@$(RUN_SCHEME) build/test_c99_parser_runner.scm
 
 test_c99_parse_sema_standalone: build/compiler_passes.scm $(PASS_COMMON) $(C99_PARSE_SEMA_SOURCES) bin/proteus-cc build/proteus-compiler.wasm build/proteus-cc.wasm tests/c99/test_c99_parse_sema_standalone.scm tests/c99/test_c99_parse_sema_standalone.sh

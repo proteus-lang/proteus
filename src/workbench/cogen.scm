@@ -582,15 +582,41 @@
         (apply string-append (reverse acc))
         (loop (cdr rem) (cons "\n" (cons (car rem) acc))))))
 
+;; Real PEG Parser Embedding Host Hooks (Issue #1455)
+;; Keeps PEG_SOURCES out of proteus-codegen-preview.wasm (+0 B budget impact).
+(define *cogen-peg-emitter-hook* (cons #f '()))
+(define *cogen-peg-cli-ext-hook* (cons #f '()))
+(define *cogen-embed-peg-parser-mode* (cons 'auto '()))
+
+(define (cogen-register-peg-emitter-hook! fn)
+  (set-car! *cogen-peg-emitter-hook* (if (procedure? fn) fn #f)))
+
+(define (cogen-register-peg-cli-ext-hook! fn)
+  (set-car! *cogen-peg-cli-ext-hook* (if (procedure? fn) fn #f)))
+
+(define (cogen-embed-peg-parser-mode)
+  (car *cogen-embed-peg-parser-mode*))
+
+(define (set-cogen-embed-peg-parser-mode! mode)
+  (if (memq mode '(auto always never))
+      (begin (set-car! *cogen-embed-peg-parser-mode* mode) mode)
+      (error "set-cogen-embed-peg-parser-mode!: invalid mode (expected auto, always, or never)" mode)))
+
 ;; Synthesizes complete Zero-Gauche pure Proteus Scheme source code for the standalone compiler CLI
 (define (%cogen-emit-cli-source-impl grammar-text interp-rules runtime-model interp-path grammar-path entry-rule security-policy)
   (let* ((peg-rules (%cogen-extract-peg-rules grammar-text))
-            (syntax-style (%cogen-detect-syntax-style peg-rules grammar-text))
-            (safe-model (if (symbol? runtime-model) runtime-model 'tagging))
-            (safe-entry (if (symbol? entry-rule) entry-rule 'entry))
-            (safe-interp (if (string? interp-path) interp-path "<interpreter>"))
-            (safe-gram (if (string? grammar-path) grammar-path "<grammar>"))
-            (safe-policy (if (list? security-policy) security-policy #f)))
+         (syntax-style (%cogen-detect-syntax-style peg-rules grammar-text))
+         (safe-model (if (symbol? runtime-model) runtime-model 'tagging))
+         (safe-entry (if (symbol? entry-rule) entry-rule 'entry))
+         (safe-interp (if (string? interp-path) interp-path "<interpreter>"))
+         (safe-gram (if (string? grammar-path) grammar-path "<grammar>"))
+         (safe-policy (if (list? security-policy) security-policy #f))
+         (peg-ext-fn (car *cogen-peg-cli-ext-hook*))
+         (peg-ext (if (procedure? peg-ext-fn)
+                      (peg-ext-fn grammar-text entry-rule (car *cogen-embed-peg-parser-mode*))
+                      #f))
+         (peg-embedded? (and (pair? peg-ext) (string? (car peg-ext))))
+         (peg-prelude (if peg-embedded? (car peg-ext) "")))
        (%cogen-lines
         (list
          ";;; Generated Standalone AOT Compiler CLI by proteus-cogen"
@@ -608,6 +634,21 @@
          (string-append "(define *cogen-entry-rule* '" (symbol->string safe-entry) ")")
          (string-append "(define *cogen-embedded-security-policy* '" (object->string safe-policy) ")")
          "(define *cogen-cli-max-depth* 500)"
+         "(define *cogen-max-array-elems* 4096)"
+         "(define *cogen-default-loop-fuel* 10000)"
+         "(define *cogen-max-loop-fuel* 1000000)"
+         "(define (%cg-effective-fuel)"
+         "  (let ((mf (if (list? *cogen-embedded-security-policy*)"
+         "                (let ((h (assq 'max-fuel *cogen-embedded-security-policy*))) (if h (cdr h) #f))"
+         "                #f)))"
+         "    (cond ((not (and (integer? mf) (exact? mf) (> mf 0))) *cogen-default-loop-fuel*)"
+         "          ((> mf *cogen-max-loop-fuel*) *cogen-max-loop-fuel*)"
+         "          (else mf))))"
+         "(define (%cg-arr-sym name)"
+         "  (let ((raw (if (symbol? name) (symbol->string name) \"arr\")))"
+         "    (if (not (%cg-valid-ident? raw #f))"
+         "        (begin (display \"error[COGEN-INVALID-IDENT]: Unsafe array identifier (CWE-94)\\n\" (current-error-port)) (exit 2))"
+         "        (string->symbol (string-append \"__arr_\" (symbol->string (%cg-c-ident name)))))))"
          ""
          ";;; --- Path & Security Guards (CWE-78, CWE-22) ---"
          "(define (%cg-safe-char? c)"
@@ -979,6 +1020,7 @@
          "                                          \"bxor\" \"band\" \"bor\" \"while\" \"letrec\" \"loop\""
          "                                          \"table-ref\" \"vector-ref\" \"cons\" \"list\" \"vector\""
          "                                          \"make-vector\" \"make-string\" \"make-bytevector\""
+         "                                          \"array-alloc\" \"array-ref\" \"array-set!\" \"vector-set!\""
          "                                          \"set!\" \"assign\" \"if-anf\" \"let-anf\" \"let-call\""
          "                                          \"define\" \"lambda\" \"cond\" \"case\"))"
          "                             (let scan ((p j) (depth 1))"
@@ -1120,36 +1162,118 @@
          "                (if (and (pair? elts) (null? (cdr elts)))"
          "                    (car elts)"
          "                    (list 'LIR-SEQ elts))))"
-         "             ((memq tag '(while letrec loop))"
-         "              (list 'LIR-LOOP (map (lambda (e) (%cg-specialize e env slots-box (+ depth 1))) (cdr node))))"
-         "             ((memq tag '(table-ref vector-ref))"
-         "              (list 'LIR-MEM-REF (cadr node) (%cg-specialize (caddr node) env slots-box (+ depth 1))))"
+         "             ((eq? tag 'while)"
+         "              (let* ((cond-lir (if (pair? (cdr node)) (%cg-specialize (cadr node) env slots-box (+ depth 1)) (list 'LIR-CONST 0)))"
+         "                     (body-nodes (if (and (pair? (cdr node)) (pair? (cddr node)))"
+         "                                     (map (lambda (e) (%cg-specialize e env slots-box (+ depth 1))) (cddr node))"
+         "                                     (list (list 'LIR-CONST 0))))"
+         "                     (body-lir (if (and (pair? body-nodes) (null? (cdr body-nodes))) (car body-nodes) (list 'LIR-SEQ body-nodes))))"
+         "                (list 'LIR-LOOP cond-lir body-lir (%cg-effective-fuel))))"
+         "             ((memq tag '(letrec loop))"
+         "              (let* ((body-nodes (map (lambda (e) (%cg-specialize e env slots-box (+ depth 1))) (cdr node)))"
+         "                     (body-lir (if (and (pair? body-nodes) (null? (cdr body-nodes))) (car body-nodes) (list 'LIR-SEQ body-nodes))))"
+         "                (list 'LIR-LOOP (list 'LIR-CONST 1) body-lir (%cg-effective-fuel))))"
+         "             ((eq? tag 'array-alloc)"
+         "              (let* ((name (cadr node)) (sz (caddr node)))"
+         "                (if (or (not (integer? sz)) (not (exact? sz)) (<= sz 0) (> sz *cogen-max-array-elems*))"
+         "                    (begin (display \"error[COGEN-BOUNDS-ERROR]: Invalid array size (CWE-400)\\n\" (current-error-port)) (exit 2)))"
+         "                (list 'LIR-MEM-ALLOC name sz"
+         "                      (map (lambda (e) (%cg-specialize e env slots-box (+ depth 1))) (cdddr node)))))"
+         "             ((memq tag '(array-ref table-ref vector-ref))"
+         "              (list 'LIR-MEM-REF (cadr node) (%cg-specialize (caddr node) env slots-box (+ depth 1)) 0))"
+         "             ((memq tag '(array-set! vector-set!))"
+         "              (list 'LIR-MEM-SET! (cadr node)"
+         "                    (%cg-specialize (caddr node) env slots-box (+ depth 1))"
+         "                    (%cg-specialize (cadddr node) env slots-box (+ depth 1)) 0))"
          "             ((memq tag '(cons list vector make-vector make-string make-bytevector))"
          "              (list 'LIR-ALLOC tag (map (lambda (e) (%cg-specialize e env slots-box (+ depth 1))) (cdr node))))"
          "             (else (list 'LIR-CONST 0)))))"
          "        (else (list 'LIR-CONST 0)))))"
          ""
          ";;; --- LIR Reference Evaluator ---"
-         "(define (%cg-lir-eval n frame)"
+         "(define (%cg-mem-lookup mem-box name)"
+         "  (let ((h (assq name (car mem-box))))"
+         "    (if h (cdr h) (begin (display \"error[COGEN-BOUNDS-ERROR]: Unbound array (CWE-125)\\n\" (current-error-port)) (exit 2)))))"
+         "(define (%cg-lir-eval-ex n frame mem-box)"
          "  (case (car n)"
          "    ((LIR-CONST) (cadr n))"
          "    ((LIR-SLOT-REF) (vector-ref frame (cadr n)))"
-         "    ((LIR-SLOT-SET!) (let ((v (%cg-lir-eval (cadddr n) frame))) (vector-set! frame (cadr n) v) v))"
-         "    ((LIR-UNOP) (let ((v (%cg-lir-eval (caddr n) frame))) (if (= v 0) 1 0)))"
+         "    ((LIR-SLOT-SET!) (let ((v (%cg-lir-eval-ex (cadddr n) frame mem-box))) (vector-set! frame (cadr n) v) v))"
+         "    ((LIR-UNOP) (let ((v (%cg-lir-eval-ex (caddr n) frame mem-box))) (if (= v 0) 1 0)))"
          "    ((LIR-BINOP)"
-         "     (let ((l (%cg-lir-eval (caddr n) frame)) (r (%cg-lir-eval (cadddr n) frame)))"
+         "     (let ((l (%cg-lir-eval-ex (caddr n) frame mem-box)) (r (%cg-lir-eval-ex (cadddr n) frame mem-box)))"
          "       (%cg-fold-binop (cadr n) l r)))"
          "    ((LIR-IF)"
-         "     (if (not (= (%cg-lir-eval (cadr n) frame) 0))"
-         "         (%cg-lir-eval (caddr n) frame)"
-         "         (%cg-lir-eval (cadddr n) frame)))"
+         "     (if (not (= (%cg-lir-eval-ex (cadr n) frame mem-box) 0))"
+         "         (%cg-lir-eval-ex (caddr n) frame mem-box)"
+         "         (%cg-lir-eval-ex (cadddr n) frame mem-box)))"
          "    ((LIR-SEQ)"
          "     (let loop ((xs (cadr n)) (last 0))"
-         "       (if (null? xs) last (loop (cdr xs) (%cg-lir-eval (car xs) frame)))))"
-         "    ((LIR-FUEL-GUARD) (%cg-lir-eval (caddr n) frame))"
+         "       (if (null? xs) last (loop (cdr xs) (%cg-lir-eval-ex (car xs) frame mem-box)))))"
+         "    ((LIR-LOOP)"
+         "     (if (pair? (cddr n))"
+         "         (let ((cond-lir (cadr n)) (body-lir (caddr n))"
+         "               (fuel (if (and (pair? (cdddr n)) (integer? (cadddr n))) (cadddr n) (%cg-effective-fuel))))"
+         "           (let loop ((rem fuel))"
+         "             (if (not (= (%cg-lir-eval-ex cond-lir frame mem-box) 0))"
+         "                 (if (<= rem 0)"
+         "                     (begin (display \"error[COGEN-FUEL-EXCEEDED]: Loop fuel limit exceeded (CWE-400)\\n\" (current-error-port)) (exit 2))"
+         "                     (begin (%cg-lir-eval-ex body-lir frame mem-box) (loop (- rem 1))))"
+         "                 0)))"
+         "         (begin (display \"error[COGEN-FUEL-EXCEEDED]: Unbounded loop rejected (CWE-400)\\n\" (current-error-port)) (exit 2))))"
+         "    ((LIR-MEM-ALLOC)"
+         "     (let ((name (cadr n)) (sz (caddr n)) (inits (cadddr n)))"
+         "       (if (or (not (integer? sz)) (not (exact? sz)) (<= sz 0) (> sz *cogen-max-array-elems*))"
+         "           (begin (display \"error[COGEN-BOUNDS-ERROR]: Invalid array size (CWE-400)\\n\" (current-error-port)) (exit 2)))"
+         "       (let ((v (make-vector sz 0)))"
+         "         (let fill ((xs inits) (i 0))"
+         "           (if (and (pair? xs) (< i sz))"
+         "               (begin (vector-set! v i (%cg-lir-eval-ex (car xs) frame mem-box)) (fill (cdr xs) (+ i 1)))))"
+         "         (set-car! mem-box (cons (cons name v) (car mem-box)))"
+         "         0)))"
+         "    ((LIR-MEM-REF)"
+         "     (let* ((v (%cg-mem-lookup mem-box (cadr n)))"
+         "            (i (%cg-lir-eval-ex (caddr n) frame mem-box)))"
+         "       (if (or (< i 0) (>= i (vector-length v)))"
+         "           (begin (display \"error[COGEN-BOUNDS-ERROR]: Array index out of bounds (CWE-125/CWE-787)\\n\" (current-error-port)) (exit 2))"
+         "           (vector-ref v i))))"
+         "    ((LIR-MEM-SET!)"
+         "     (let* ((v (%cg-mem-lookup mem-box (cadr n)))"
+         "            (i (%cg-lir-eval-ex (caddr n) frame mem-box))"
+         "            (val (%cg-lir-eval-ex (cadddr n) frame mem-box)))"
+         "       (if (or (< i 0) (>= i (vector-length v)))"
+         "           (begin (display \"error[COGEN-BOUNDS-ERROR]: Array index out of bounds (CWE-125/CWE-787)\\n\" (current-error-port)) (exit 2))"
+         "           (begin (vector-set! v i val) val))))"
+         "    ((LIR-FUEL-GUARD) (%cg-lir-eval-ex (caddr n) frame mem-box))"
          "    (else 0)))"
+         "(define (%cg-lir-eval n frame)"
+         "  (%cg-lir-eval-ex n frame (cons '() '())))"
          ""
          ";;; --- Tower-Collapsed Code Emitters (Scheme / C99) ---"
+         "(define (%cg-collect-mem-allocs n acc-box)"
+         "  (if (pair? n)"
+         "      (case (car n)"
+         "        ((LIR-MEM-ALLOC)"
+         "         (let ((name (cadr n)) (sz (caddr n)))"
+         "           (if (or (not (integer? sz)) (not (exact? sz)) (<= sz 0) (> sz *cogen-max-array-elems*))"
+         "               (begin (display \"error[COGEN-BOUNDS-ERROR]: Invalid array size (CWE-400)\\n\" (current-error-port)) (exit 2)))"
+         "           (if (not (assq name (car acc-box)))"
+         "               (set-car! acc-box (cons (cons name sz) (car acc-box))))"
+         "           (for-each (lambda (e) (%cg-collect-mem-allocs e acc-box)) (cadddr n))))"
+         "        ((LIR-SEQ) (for-each (lambda (e) (%cg-collect-mem-allocs e acc-box)) (cadr n)))"
+         "        ((LIR-LOOP)"
+         "         (if (pair? (cddr n))"
+         "             (begin (%cg-collect-mem-allocs (cadr n) acc-box) (%cg-collect-mem-allocs (caddr n) acc-box))"
+         "             (for-each (lambda (e) (%cg-collect-mem-allocs e acc-box)) (cadr n))))"
+         "        ((LIR-IF)"
+         "         (%cg-collect-mem-allocs (cadr n) acc-box) (%cg-collect-mem-allocs (caddr n) acc-box) (%cg-collect-mem-allocs (cadddr n) acc-box))"
+         "        ((LIR-BINOP) (%cg-collect-mem-allocs (caddr n) acc-box) (%cg-collect-mem-allocs (cadddr n) acc-box))"
+         "        ((LIR-UNOP) (%cg-collect-mem-allocs (caddr n) acc-box))"
+         "        ((LIR-SLOT-SET!) (%cg-collect-mem-allocs (cadddr n) acc-box))"
+         "        ((LIR-MEM-REF) (%cg-collect-mem-allocs (caddr n) acc-box))"
+         "        ((LIR-MEM-SET!) (%cg-collect-mem-allocs (caddr n) acc-box) (%cg-collect-mem-allocs (cadddr n) acc-box))"
+         "        ((LIR-FUEL-GUARD) (%cg-collect-mem-allocs (caddr n) acc-box))"
+         "        (else #f))))"
          "(define (%cg-lir->scheme n)"
          "  (case (car n)"
          "    ((LIR-CONST) (cadr n))"
@@ -1173,11 +1297,45 @@
          "         (else 0))))"
          "    ((LIR-IF) (list 'if (list 'not (list '= (%cg-lir->scheme (cadr n)) 0)) (%cg-lir->scheme (caddr n)) (%cg-lir->scheme (cadddr n))))"
          "    ((LIR-SEQ) (cons 'begin (map %cg-lir->scheme (cadr n))))"
+         "    ((LIR-LOOP)"
+         "     (if (pair? (cddr n))"
+         "         (let ((c (%cg-lir->scheme (cadr n))) (b (%cg-lir->scheme (caddr n)))"
+         "               (fl (if (and (pair? (cdddr n)) (integer? (cadddr n))) (cadddr n) (%cg-effective-fuel))))"
+         "           (list 'let '__cg_loop (list (list '__cg_fuel fl))"
+         "                 (list 'if (list 'not (list '= c 0))"
+         "                       (list 'if (list '<= '__cg_fuel 0)"
+         "                             '(begin (display \"error[COGEN-FUEL-EXCEEDED]: Loop fuel limit exceeded (CWE-400)\\n\" (current-error-port)) (exit 2))"
+         "                             (list 'begin b '(__cg_loop (- __cg_fuel 1))))"
+         "                       0)))"
+         "         '(begin (display \"error[COGEN-FUEL-EXCEEDED]: Unbounded loop rejected (CWE-400)\\n\" (current-error-port)) (exit 2))))"
+         "    ((LIR-MEM-ALLOC)"
+         "     (let ((asym (%cg-arr-sym (cadr n))) (inits (cadddr n)))"
+         "       (let lp ((xs inits) (i 0) (acc '()))"
+         "         (if (null? xs)"
+         "             (cons 'begin (reverse (cons 0 acc)))"
+         "             (lp (cdr xs) (+ i 1) (cons (list 'vector-set! asym i (%cg-lir->scheme (car xs))) acc))))))"
+         "    ((LIR-MEM-REF)"
+         "     (let ((asym (%cg-arr-sym (cadr n))) (idx (%cg-lir->scheme (caddr n))))"
+         "       (list 'let (list (list '__cg_i idx))"
+         "             (list 'if (list 'or (list '< '__cg_i 0) (list '>= '__cg_i (list 'vector-length asym)))"
+         "                   '(begin (display \"error[COGEN-BOUNDS-ERROR]: Array index out of bounds (CWE-125/CWE-787)\\n\" (current-error-port)) (exit 2))"
+         "                   (list 'vector-ref asym '__cg_i)))))"
+         "    ((LIR-MEM-SET!)"
+         "     (let ((asym (%cg-arr-sym (cadr n))) (idx (%cg-lir->scheme (caddr n))) (val (%cg-lir->scheme (cadddr n))))"
+         "       (list 'let (list (list '__cg_i idx) (list '__cg_v val))"
+         "             (list 'if (list 'or (list '< '__cg_i 0) (list '>= '__cg_i (list 'vector-length asym)))"
+         "                   '(begin (display \"error[COGEN-BOUNDS-ERROR]: Array index out of bounds (CWE-125/CWE-787)\\n\" (current-error-port)) (exit 2))"
+         "                   (list 'begin (list 'vector-set! asym '__cg_i '__cg_v) '__cg_v)))))"
          "    ((LIR-FUEL-GUARD) (%cg-lir->scheme (caddr n)))"
          "    (else 0)))"
          ""
          "(define (%cg-emit-scheme-program lir slot-count)"
-         "  (let ((body (%cg-lir->scheme lir)))"
+         "  (let* ((mem-box (cons '() '()))"
+         "         (_m (%cg-collect-mem-allocs lir mem-box))"
+         "         (mems (reverse (car mem-box)))"
+         "         (body (%cg-lir->scheme lir))"
+         "         (mem-binds (map (lambda (p) (list (%cg-arr-sym (car p)) (list 'make-vector (cdr p) 0))) mems))"
+         "         (wrapped-body (if (null? mem-binds) body (list 'let mem-binds body))))"
          "    (string-append"
          "      \";;; Tower-Collapsed Guest Program (Pure Residual Scheme)\\n\""
          "      (if (> slot-count 0)"
@@ -1189,8 +1347,8 @@
          "                                    (list 'let (list (list 'n '(string->number (car xs))))"
          "                                          (list 'if (list 'and 'n '(integer? n)) '(vector-set! __slots i n)))"
          "                                    '(loop (cdr xs) (+ i 1)))))"
-         "                  (list 'begin (list 'display body) (list 'newline))))"
-         "          (%cg-obj->str (list 'begin (list 'display body) (list 'newline))))"
+         "                  (list 'begin (list 'display wrapped-body) (list 'newline))))"
+         "          (%cg-obj->str (list 'begin (list 'display wrapped-body) (list 'newline))))"
          "      \"\\n\")))"
          ""
          "(define (%cg-valid-ident? s allow-dot?)"
@@ -1253,6 +1411,35 @@
          "                    (%cg-lir->scheme-params (caddr n) params)"
          "                    (%cg-lir->scheme-params (cadddr n) params)))"
          "    ((LIR-SEQ) (cons 'begin (map (lambda (e) (%cg-lir->scheme-params e params)) (cadr n))))"
+         "    ((LIR-LOOP)"
+         "     (if (pair? (cddr n))"
+         "         (let ((c (%cg-lir->scheme-params (cadr n) params)) (b (%cg-lir->scheme-params (caddr n) params))"
+         "               (fl (if (and (pair? (cdddr n)) (integer? (cadddr n))) (cadddr n) (%cg-effective-fuel))))"
+         "           (list 'let '__cg_loop (list (list '__cg_fuel fl))"
+         "                 (list 'if (list 'not (list '= c 0))"
+         "                       (list 'if (list '<= '__cg_fuel 0)"
+         "                             '(begin (display \"error[COGEN-FUEL-EXCEEDED]: Loop fuel limit exceeded (CWE-400)\\n\" (current-error-port)) (exit 2))"
+         "                             (list 'begin b '(__cg_loop (- __cg_fuel 1))))"
+         "                       0)))"
+         "         '(begin (display \"error[COGEN-FUEL-EXCEEDED]: Unbounded loop rejected (CWE-400)\\n\" (current-error-port)) (exit 2))))"
+         "    ((LIR-MEM-ALLOC)"
+         "     (let ((asym (%cg-arr-sym (cadr n))) (inits (cadddr n)))"
+         "       (let lp ((xs inits) (i 0) (acc '()))"
+         "         (if (null? xs)"
+         "             (cons 'begin (reverse (cons 0 acc)))"
+         "             (lp (cdr xs) (+ i 1) (cons (list 'vector-set! asym i (%cg-lir->scheme-params (car xs) params)) acc))))))"
+         "    ((LIR-MEM-REF)"
+         "     (let ((asym (%cg-arr-sym (cadr n))) (idx (%cg-lir->scheme-params (caddr n) params)))"
+         "       (list 'let (list (list '__cg_i idx))"
+         "             (list 'if (list 'or (list '< '__cg_i 0) (list '>= '__cg_i (list 'vector-length asym)))"
+         "                   '(begin (display \"error[COGEN-BOUNDS-ERROR]: Array index out of bounds (CWE-125/CWE-787)\\n\" (current-error-port)) (exit 2))"
+         "                   (list 'vector-ref asym '__cg_i)))))"
+         "    ((LIR-MEM-SET!)"
+         "     (let ((asym (%cg-arr-sym (cadr n))) (idx (%cg-lir->scheme-params (caddr n) params)) (val (%cg-lir->scheme-params (cadddr n) params)))"
+         "       (list 'let (list (list '__cg_i idx) (list '__cg_v val))"
+         "             (list 'if (list 'or (list '< '__cg_i 0) (list '>= '__cg_i (list 'vector-length asym)))"
+         "                   '(begin (display \"error[COGEN-BOUNDS-ERROR]: Array index out of bounds (CWE-125/CWE-787)\\n\" (current-error-port)) (exit 2))"
+         "                   (list 'begin (list 'vector-set! asym '__cg_i '__cg_v) '__cg_v)))))"
          "    ((LIR-FUEL-GUARD) (%cg-lir->scheme-params (caddr n) params))"
          "    (else 0)))"
          ""
@@ -1297,6 +1484,12 @@
          "         ((eq? op 'bor) (string-append \"(\" l \" | \" r \")\"))"
          "         (else \"0\"))))"
          "    ((LIR-IF) (string-append \"((\" (%cg-lir->c-expr (cadr n)) \" != 0) ? \" (%cg-lir->c-expr (caddr n)) \" : \" (%cg-lir->c-expr (cadddr n)) \")\"))"
+         "    ((LIR-MEM-REF)"
+         "     (let ((an (symbol->string (%cg-arr-sym (cadr n)))))"
+         "       (string-append \"__cg_arr_get(\" an \", (int64_t)(sizeof(\" an \") / sizeof(\" an \"[0])), \" (%cg-lir->c-expr (caddr n)) \")\")))"
+         "    ((LIR-MEM-SET!)"
+         "     (let ((an (symbol->string (%cg-arr-sym (cadr n)))))"
+         "       (string-append \"__cg_arr_set(\" an \", (int64_t)(sizeof(\" an \") / sizeof(\" an \"[0])), \" (%cg-lir->c-expr (caddr n)) \", \" (%cg-lir->c-expr (cadddr n)) \")\")))"
          "    ((LIR-SEQ)"
          "     (let loop ((xs (cadr n)) (acc '()))"
          "       (if (null? xs)"
@@ -1306,18 +1499,94 @@
          "                 (let join ((ps parts) (s \"(\"))"
          "                   (if (null? (cdr ps)) (string-append s (car ps) \")\") (join (cdr ps) (string-append s (car ps) \", \")))))"
          "               (loop (cdr xs) (cons (%cg-lir->c-expr (car xs)) acc))))))"
+         "    ((LIR-FUEL-GUARD) (%cg-lir->c-expr (caddr n)))"
          "    (else \"0\")))"
+         "(define (%cg-lir-has-loop-or-mem? n)"
+         "  (if (not (pair? n)) #f"
+         "      (case (car n)"
+         "        ((LIR-LOOP LIR-MEM-ALLOC LIR-MEM-REF LIR-MEM-SET!) #t)"
+         "        ((LIR-SEQ) (let lp ((xs (cadr n))) (and (pair? xs) (or (%cg-lir-has-loop-or-mem? (car xs)) (lp (cdr xs))))))"
+         "        ((LIR-IF) (or (%cg-lir-has-loop-or-mem? (cadr n)) (%cg-lir-has-loop-or-mem? (caddr n)) (%cg-lir-has-loop-or-mem? (cadddr n))))"
+         "        ((LIR-BINOP) (or (%cg-lir-has-loop-or-mem? (caddr n)) (%cg-lir-has-loop-or-mem? (cadddr n))))"
+         "        ((LIR-UNOP) (%cg-lir-has-loop-or-mem? (caddr n)))"
+         "        ((LIR-SLOT-SET!) (%cg-lir-has-loop-or-mem? (cadddr n)))"
+         "        ((LIR-FUEL-GUARD) (%cg-lir-has-loop-or-mem? (caddr n)))"
+         "        (else #f))))"
+         "(define (%cg-lir->c-stmt n out-var id-box)"
+         "  (case (car n)"
+         "    ((LIR-SEQ)"
+         "     (let lp ((xs (cadr n)) (acc \"\"))"
+         "       (cond ((null? xs) (string-append acc \"  \" out-var \" = 0;\\n\"))"
+         "             ((null? (cdr xs)) (string-append acc (%cg-lir->c-stmt (car xs) out-var id-box)))"
+         "             (else (lp (cdr xs) (string-append acc (%cg-lir->c-stmt (car xs) \"__cg_tmp\" id-box)))))))"
+         "    ((LIR-IF)"
+         "     (let* ((k (car id-box)) (_ (set-car! id-box (+ k 1))) (cv (string-append \"__cg_c\" (number->string k))))"
+         "       (string-append (%cg-lir->c-stmt (cadr n) \"__cg_tmp\" id-box)"
+         "                      \"  { int64_t \" cv \" = __cg_tmp;\\n\""
+         "                      \"    if (\" cv \" != 0) {\\n\""
+         "                      (%cg-lir->c-stmt (caddr n) out-var id-box)"
+         "                      \"    } else {\\n\""
+         "                      (%cg-lir->c-stmt (cadddr n) out-var id-box)"
+         "                      \"    } }\\n\")))"
+         "    ((LIR-LOOP)"
+         "     (if (pair? (cddr n))"
+         "         (let* ((k (car id-box)) (_ (set-car! id-box (+ k 1)))"
+         "                (fv (string-append \"__cg_fuel\" (number->string k)))"
+         "                (fl (if (and (pair? (cdddr n)) (integer? (cadddr n))) (cadddr n) (%cg-effective-fuel))))"
+         "           (string-append \"  { int64_t \" fv \" = INT64_C(\" (number->string fl) \");\\n\""
+         "                          \"    for (;;) {\\n\""
+         "                          (%cg-lir->c-stmt (cadr n) \"__cg_tmp\" id-box)"
+         "                          \"      if (__cg_tmp == 0) break;\\n\""
+         "                          \"      if (\" fv \"-- <= 0) { fprintf(stderr, \\\"error[COGEN-FUEL-EXCEEDED]: Loop fuel limit exceeded (CWE-400)\\\\n\\\"); exit(2); }\\n\""
+         "                          (%cg-lir->c-stmt (caddr n) \"__cg_tmp\" id-box)"
+         "                          \"    } \" out-var \" = 0; }\\n\"))"
+         "         \"  fprintf(stderr, \\\"error[COGEN-FUEL-EXCEEDED]: Unbounded loop rejected (CWE-400)\\\\n\\\"); exit(2);\\n\"))"
+         "    ((LIR-MEM-ALLOC)"
+         "     (let ((an (symbol->string (%cg-arr-sym (cadr n)))))"
+         "       (let lp ((xs (cadddr n)) (i 0) (acc \"\"))"
+         "         (if (null? xs)"
+         "             (string-append acc \"  \" out-var \" = 0;\\n\")"
+         "             (lp (cdr xs) (+ i 1)"
+         "                 (string-append acc (%cg-lir->c-stmt (car xs) \"__cg_tmp\" id-box)"
+         "                                \"  \" an \"[\" (number->string i) \"] = __cg_tmp;\\n\"))))))"
+         "    ((LIR-FUEL-GUARD) (%cg-lir->c-stmt (caddr n) out-var id-box))"
+         "    (else (string-append \"  \" out-var \" = \" (%cg-lir->c-expr n) \";\\n\"))))"
          ""
          "(define (%cg-emit-c-program lir slot-count)"
          "  (let ((nslots (if (> slot-count 0) slot-count 1)))"
-         "    (string-append"
-         "      \"/* Tower-Collapsed Guest Program emitted by proteus-cogen */\\n\""
-         "      \"#include <stdio.h>\\n#include <stdint.h>\\n\\n\""
-         "      \"int main(void) {\\n\""
-         "      \"  int64_t slots[\" (number->string nslots) \"] = {0};\\n\""
-         "      \"  int64_t res = \" (%cg-lir->c-expr lir) \";\\n\""
-         "      \"  printf(\\\"%lld\\\\n\\\", (long long)res);\\n\""
-         "      \"  return 0;\\n}\\n\")))"
+         "    (if (%cg-lir-has-loop-or-mem? lir)"
+         "        (let* ((mem-box (cons '() '()))"
+         "               (_m (%cg-collect-mem-allocs lir mem-box))"
+         "               (mems (reverse (car mem-box)))"
+         "               (decls (apply string-append (map (lambda (p)"
+         "                        (string-append \"  int64_t \" (symbol->string (%cg-arr-sym (car p))) \"[\" (number->string (cdr p)) \"] = {0};\\n\")) mems))))"
+         "          (string-append"
+         "            \"/* Tower-Collapsed Guest Program emitted by proteus-cogen */\\n\""
+         "            \"#include <stdio.h>\\n#include <stdint.h>\\n#include <stdlib.h>\\n\\n\""
+         "            \"static inline int64_t __cg_arr_get(const int64_t *a, int64_t len, int64_t idx) {\\n\""
+         "            \"  if (idx < 0 || idx >= len) { fprintf(stderr, \\\"error[COGEN-BOUNDS-ERROR]: Array index out of bounds (CWE-125/CWE-787)\\\\n\\\"); exit(2); }\\n\""
+         "            \"  return a[idx];\\n}\\n\""
+         "            \"static inline int64_t __cg_arr_set(int64_t *a, int64_t len, int64_t idx, int64_t val) {\\n\""
+         "            \"  if (idx < 0 || idx >= len) { fprintf(stderr, \\\"error[COGEN-BOUNDS-ERROR]: Array index out of bounds (CWE-125/CWE-787)\\\\n\\\"); exit(2); }\\n\""
+         "            \"  a[idx] = val; return val;\\n}\\n\\n\""
+         "            \"int main(int argc, char **argv) {\\n\""
+         "            \"  int64_t slots[\" (number->string nslots) \"] = {0};\\n\""
+         "            \"  int64_t __cg_tmp = 0;\\n\""
+         "            \"  int64_t res = 0;\\n\""
+         "            \"  (void)slots; (void)__cg_tmp;\\n\""
+         "            \"  for (int i = 1; i < argc && (i - 1) < \" (number->string nslots) \"; i++) slots[i - 1] = strtoll(argv[i], NULL, 10);\\n\""
+         "            decls"
+         "            (%cg-lir->c-stmt lir \"res\" (cons 0 '()))"
+         "            \"  printf(\\\"%lld\\\\n\\\", (long long)res);\\n\""
+         "            \"  return 0;\\n}\\n\"))"
+         "        (string-append"
+         "          \"/* Tower-Collapsed Guest Program emitted by proteus-cogen */\\n\""
+         "          \"#include <stdio.h>\\n#include <stdint.h>\\n\\n\""
+         "          \"int main(void) {\\n\""
+         "          \"  int64_t slots[\" (number->string nslots) \"] = {0};\\n\""
+         "          \"  int64_t res = \" (%cg-lir->c-expr lir) \";\\n\""
+         "          \"  printf(\\\"%lld\\\\n\\\", (long long)res);\\n\""
+         "          \"  return 0;\\n}\\n\"))))"
          ""
          "(define (%cg-find-proteus-compiler)"
          "  (let ((env-c (get-environment-variable \"PROTEUS_COMPILER\")))"
@@ -1545,7 +1814,27 @@
          "           (cond ((list? it) it)"
          "                 (it (list 'err 'AXIOM-SEC-003 \"Secret-indexed memory/table lookup violates constant-time policy (CWE-208)\"))"
          "                 (else #f))))"
-         "        ((LIR-SEQ LIR-LOOP)"
+         "        ((LIR-MEM-SET!)"
+         "         (let ((it (%cg-taint-check (caddr lir) secrets taint-box)))"
+         "           (cond ((list? it) it)"
+         "                 (it (list 'err 'AXIOM-SEC-003 \"Secret-indexed memory store violates constant-time policy (CWE-208)\"))"
+         "                 (else (%cg-taint-check (cadddr lir) secrets taint-box)))))"
+         "        ((LIR-MEM-ALLOC)"
+         "         (let lp ((xs (cadddr lir)) (any? #f))"
+         "           (if (null? xs) any?"
+         "               (let ((r (%cg-taint-check (car xs) secrets taint-box)))"
+         "                 (if (list? r) r (lp (cdr xs) (or any? r)))))))"
+         "        ((LIR-LOOP)"
+         "         (if (pair? (cddr lir))"
+         "             (let ((ct (%cg-taint-check (cadr lir) secrets taint-box)))"
+         "               (cond ((list? ct) ct)"
+         "                     (ct (list 'err 'AXIOM-SEC-003 \"Secret-dependent loop condition violates constant-time policy (CWE-208)\"))"
+         "                     (else (%cg-taint-check (caddr lir) secrets taint-box))))"
+         "             (let lp ((xs (cadr lir)) (any? #f))"
+         "               (if (null? xs) any?"
+         "                   (let ((r (%cg-taint-check (car xs) secrets taint-box)))"
+         "                     (if (list? r) r (lp (cdr xs) (or any? r))))))))"
+         "        ((LIR-SEQ)"
          "         (let lp ((xs (cadr lir)) (any? #f))"
          "           (if (null? xs) any?"
          "               (let ((r (%cg-taint-check (car xs) secrets taint-box)))"
@@ -1555,18 +1844,26 @@
          "           (if (null? xs) any?"
          "               (let ((r (%cg-taint-check (car xs) secrets taint-box)))"
          "                 (if (list? r) r (lp (cdr xs) (or any? r)))))))"
+         "        ((LIR-FUEL-GUARD) (%cg-taint-check (caddr lir) secrets taint-box))"
          "        (else #f))))"
          "(define (%cg-budget-scan lir stats)"
          "  (if (not (pair? lir)) #t"
          "      (case (car lir)"
-         "        ((LIR-LOOP) (vector-set! stats 0 (+ (vector-ref stats 0) 1)) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (for-each (lambda (e) (%cg-budget-scan e stats)) (cadr lir)))"
+         "        ((LIR-LOOP)"
+         "         (vector-set! stats 0 (+ (vector-ref stats 0) 1)) (vector-set! stats 2 (+ (vector-ref stats 2) 1))"
+         "         (if (pair? (cddr lir))"
+         "             (begin (%cg-budget-scan (cadr lir) stats) (%cg-budget-scan (caddr lir) stats))"
+         "             (for-each (lambda (e) (%cg-budget-scan e stats)) (cadr lir))))"
          "        ((LIR-ALLOC) (vector-set! stats 1 (+ (vector-ref stats 1) 1)) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (for-each (lambda (e) (%cg-budget-scan e stats)) (caddr lir)))"
+         "        ((LIR-MEM-ALLOC) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (for-each (lambda (e) (%cg-budget-scan e stats)) (cadddr lir)))"
+         "        ((LIR-MEM-SET!) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (caddr lir) stats) (%cg-budget-scan (cadddr lir) stats))"
          "        ((LIR-SEQ) (for-each (lambda (e) (%cg-budget-scan e stats)) (cadr lir)))"
          "        ((LIR-IF) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (cadr lir) stats) (%cg-budget-scan (caddr lir) stats) (%cg-budget-scan (cadddr lir) stats))"
          "        ((LIR-BINOP) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (caddr lir) stats) (%cg-budget-scan (cadddr lir) stats))"
          "        ((LIR-UNOP) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (caddr lir) stats))"
          "        ((LIR-SLOT-SET!) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (cadddr lir) stats))"
          "        ((LIR-MEM-REF) (vector-set! stats 2 (+ (vector-ref stats 2) 1)) (%cg-budget-scan (caddr lir) stats))"
+         "        ((LIR-FUEL-GUARD) (%cg-budget-scan (caddr lir) stats))"
          "        (else (vector-set! stats 2 (+ (vector-ref stats 2) 1))))))"
          "(define (%cg-enforce-embedded-policy! lir slots diag-fmt src)"
          "  (if (list? *cogen-embedded-security-policy*)"
@@ -1591,6 +1888,7 @@
          "              (if (list? tr)"
          "                  (begin (%cg-emit-error! diag-fmt src 1 1 (cadr tr) (caddr tr) 1 1) (exit 2))))))))"
          ""
+         peg-prelude
          "(define (main args)"
          "  (let ((opts (vector \"dsl_rule\" \"dsl.rule\" #f)))"
          "    (let parse-loop ((rem (cdr args)) (src #f) (out \"a.out\") (target 'elf) (diag-fmt 'human) (dump-lir? #f) (stream-cps? #t) (cng-opt 'opt))"
@@ -1605,7 +1903,12 @@
          "         (set-car! *cg-fold* (eq? cng-opt 'opt))"
          "         (let* ((src-text (%cg-read-file src))"
          "                (slots-box (cons '() '()))"
-         "                (stream-res (if stream-cps? (%cg-stream-parse-and-specialize src-text slots-box) (list 'fallback #f)))"
+         (if peg-embedded?
+             "                (peg-res (if (%cg-looks-like-sexpr? src-text) (list 'fallback #f) (%cg-peg-parse-and-lower src-text slots-box)))"
+             "                (peg-res (list 'fallback #f))")
+         "                (stream-res (if (not (eq? (car peg-res) 'fallback))"
+         "                                peg-res"
+         "                                (if stream-cps? (%cg-stream-parse-and-specialize src-text slots-box) (list 'fallback #f))))"
          "                (lir-res (if (eq? (car stream-res) 'fallback)"
          "                               (let ((parsed (%cg-parse-guest src-text)))"
          "                                 (if (eq? (car parsed) 'err)"
@@ -3841,6 +4144,12 @@
             ((LIR-MEM-REF)
              (lower (caddr n) '%r11)
              (emit! (list '%load dst (list '%mem '%r15 '%r11))))
+            ((LIR-MEM-SET!)
+             (lower (caddr n) '%r11)
+             (lower (cadddr n) dst)
+             (emit! (list '%store (list '%mem '%r15 '%r11) dst)))
+            ((LIR-MEM-ALLOC)
+             (for-each (lambda (e) (lower e dst)) (cadddr n)))
             ((LIR-IF)
              (let ((l-else (next-lbl "L_ct_else_"))
                    (l-end (next-lbl "L_ct_end_")))
@@ -3852,7 +4161,19 @@
                (emit! (list '%label l-else))
                (lower (cadddr n) dst)
                (emit! (list '%label l-end))))
-            ((LIR-SEQ LIR-LOOP)
+            ((LIR-LOOP)
+             (if (pair? (cddr n))
+                 (let ((l-top (next-lbl "L_ct_loop_"))
+                       (l-end (next-lbl "L_ct_lend_")))
+                   (emit! (list '%label l-top))
+                   (lower (cadr n) '%r10)
+                   (emit! (list '%cmp '%r10 0))
+                   (emit! (list '%jump-cond 'je l-end))
+                   (lower (caddr n) dst)
+                   (emit! (list '%jump l-top))
+                   (emit! (list '%label l-end)))
+                 (for-each (lambda (e) (lower e dst)) (cadr n))))
+            ((LIR-SEQ)
              (for-each (lambda (e) (lower e dst)) (cadr n)))
             ((LIR-FUEL-GUARD) (lower (caddr n) dst))
             (else (emit! (list '%mov dst 0))))))
@@ -3903,7 +4224,31 @@
              ((list? it) it)
              (it (list 'err 'AXIOM-SEC-003 "Secret-indexed memory/table lookup violates constant-time policy (CWE-208)"))
              (else #f))))
-        ((LIR-SEQ LIR-LOOP)
+        ((LIR-MEM-SET!)
+         (let ((it (%cogen-lir-taint-walk (caddr lir) secrets taint-box)))
+           (cond
+             ((list? it) it)
+             (it (list 'err 'AXIOM-SEC-003 "Secret-indexed memory store violates constant-time policy (CWE-208)"))
+             (else (%cogen-lir-taint-walk (cadddr lir) secrets taint-box)))))
+        ((LIR-MEM-ALLOC)
+         (let lp ((xs (cadddr lir)) (any? #f))
+           (if (null? xs)
+               any?
+               (let ((r (%cogen-lir-taint-walk (car xs) secrets taint-box)))
+                 (if (list? r) r (lp (cdr xs) (or any? r)))))))
+        ((LIR-LOOP)
+         (if (pair? (cddr lir))
+             (let ((ct (%cogen-lir-taint-walk (cadr lir) secrets taint-box)))
+               (cond
+                 ((list? ct) ct)
+                 (ct (list 'err 'AXIOM-SEC-003 "Secret-dependent loop condition violates constant-time policy (CWE-208)"))
+                 (else (%cogen-lir-taint-walk (caddr lir) secrets taint-box))))
+             (let lp ((xs (cadr lir)) (any? #f))
+               (if (null? xs)
+                   any?
+                   (let ((r (%cogen-lir-taint-walk (car xs) secrets taint-box)))
+                     (if (list? r) r (lp (cdr xs) (or any? r))))))))
+        ((LIR-SEQ)
          (let lp ((xs (cadr lir)) (any? #f))
            (if (null? xs)
                any?
@@ -3943,11 +4288,20 @@
         ((LIR-LOOP)
          (vector-set! stats 0 (+ (vector-ref stats 0) 1))
          (vector-set! stats 2 (+ (vector-ref stats 2) 1))
-         (for-each (lambda (e) (%cogen-budget-walk e stats)) (cadr lir)))
+         (if (pair? (cddr lir))
+             (begin (%cogen-budget-walk (cadr lir) stats) (%cogen-budget-walk (caddr lir) stats))
+             (for-each (lambda (e) (%cogen-budget-walk e stats)) (cadr lir))))
         ((LIR-ALLOC)
          (vector-set! stats 1 (+ (vector-ref stats 1) 1))
          (vector-set! stats 2 (+ (vector-ref stats 2) 1))
          (for-each (lambda (e) (%cogen-budget-walk e stats)) (caddr lir)))
+        ((LIR-MEM-ALLOC)
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (for-each (lambda (e) (%cogen-budget-walk e stats)) (cadddr lir)))
+        ((LIR-MEM-SET!)
+         (vector-set! stats 2 (+ (vector-ref stats 2) 1))
+         (%cogen-budget-walk (caddr lir) stats)
+         (%cogen-budget-walk (cadddr lir) stats))
         ((LIR-SEQ) (for-each (lambda (e) (%cogen-budget-walk e stats)) (cadr lir)))
         ((LIR-IF)
          (vector-set! stats 2 (+ (vector-ref stats 2) 1))
@@ -3975,8 +4329,11 @@
       lir
       (case (car lir)
         ((LIR-LOOP)
-         (list 'LIR-FUEL-GUARD fuel
-               (list 'LIR-LOOP (map (lambda (e) (%cogen-wrap-loops-with-fuel e fuel)) (cadr lir)))))
+         (if (pair? (cddr lir))
+             (list 'LIR-FUEL-GUARD fuel
+                   (list 'LIR-LOOP (cadr lir) (%cogen-wrap-loops-with-fuel (caddr lir) fuel) fuel))
+             (list 'LIR-FUEL-GUARD fuel
+                   (list 'LIR-LOOP (map (lambda (e) (%cogen-wrap-loops-with-fuel e fuel)) (cadr lir))))))
         ((LIR-SEQ)
          (list 'LIR-SEQ (map (lambda (e) (%cogen-wrap-loops-with-fuel e fuel)) (cadr lir))))
         ((LIR-IF)

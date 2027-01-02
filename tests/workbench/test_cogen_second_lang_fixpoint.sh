@@ -45,7 +45,50 @@ if [ "$sha1" != "$sha2" ] || ! cmp -s "$WORK/minic_c_1" "$WORK/minic_c_2"; then
 fi
 echo "  [PASS] minic_c 2-pass ELF64 SHA-256 identical ($sha1)"
 
-echo "=== [minic fixpoint] 2/4: 6 Mini-C guest programs (Tower Collapse + Now == ELF64 + 2-pass SHA-256) ==="
+echo "=== [minic fixpoint] 2/5: 1-step direct Mini-C -> ELF64 (6 programs, Now == ELF64 + 2-pass SHA-256) ==="
+run_direct_case() {
+  local name="$1"
+  local prog="$FIXTURES/${name}.mc"
+  shift
+  local elf1="$WORK/${name}_direct_1.elf"
+  local elf2="$WORK/${name}_direct_2.elf"
+
+  # 1-command direct compilation WITHOUT minic_interp.scm --specialize (Issue #1455)
+  "$WORK/minic_c_1" "$prog" -o "$elf1" >/dev/null
+  "$WORK/minic_c_2" "$prog" -o "$elf2" >/dev/null
+  readelf -h "$elf1" | grep -q "ELF64"
+
+  local gsha1 gsha2
+  gsha1="$(sha256sum "$elf1" | awk '{print $1}')"
+  gsha2="$(sha256sum "$elf2" | awk '{print $1}')"
+  if [ "$gsha1" != "$gsha2" ] || ! cmp -s "$elf1" "$elf2"; then
+    echo "FAIL: $name direct guest ELF is NOT deterministic ($gsha1 != $gsha2)" >&2
+    exit 1
+  fi
+
+  local vecs=0
+  for vec in "$@"; do
+    # shellcheck disable=SC2086
+    local now_out elf_out
+    now_out="$("$PROTEUS_VM" "$INTERP" --grammar "$GRAMMAR" --input "$prog" -- $vec)"
+    elf_out="$("$elf1" $vec)"
+    if [ "$now_out" != "$elf_out" ]; then
+      echo "FAIL: $name direct args=($vec) Now='$now_out' != ELF='$elf_out'" >&2
+      exit 1
+    fi
+    vecs=$((vecs + 1))
+  done
+  echo "  [PASS] $name direct 1-step ($vecs arg vectors, Now == ELF64, SHA-256=${gsha1:0:12}...)"
+}
+
+run_direct_case p1_arith_branch       "7" "3" "-2" "0"
+run_direct_case p2_bounded_loop_sum   "10" "0" "-5"
+run_direct_case p3_fn_call            "6" "2" "0"
+run_direct_case p4_array_weighted_sum "3" "1" "-2"
+run_direct_case p5_nested_locals_neg  "-15 4" "0 7" "5 -1" "8 2"
+run_direct_case p6_fib_iter           "5" "0" "-10"
+
+echo "=== [minic fixpoint] 3/5: Residual S-expr compatibility (Tower Collapse + Now == ELF64) ==="
 run_case() {
   local name="$1"
   local prog="$FIXTURES/${name}.mc"
@@ -90,7 +133,7 @@ run_case() {
     fi
     vecs=$((vecs + 1))
   done
-  echo "  [PASS] $name ($vecs arg vectors, Now == ELF64, Tower-Collapsed, SHA-256=${gsha1:0:12}...)"
+  echo "  [PASS] $name residual ($vecs arg vectors, Now == ELF64, Tower-Collapsed, SHA-256=${gsha1:0:12}...)"
 }
 
 run_case p1_arith_branch       "7" "3" "-2" "0"
@@ -100,7 +143,7 @@ run_case p4_array_weighted_sum "3" "1" "-2"
 run_case p5_nested_locals_neg  "-15 4" "0 7" "5 -1" "8 2"
 run_case p6_fib_iter           "5" "0" "-10"
 
-echo "=== [minic fixpoint] 3/4: Direct infix stream-CPS compilation 2-pass determinism ==="
+echo "=== [minic fixpoint] 4/5: Direct infix stream-CPS compilation 2-pass determinism ==="
 printf '(a + b) * 3 - (a > 0 ? 5 : 1)\n' > "$WORK/infix.expr"
 "$WORK/minic_c_1" "$WORK/infix.expr" -o "$WORK/infix_1.elf" >/dev/null
 "$WORK/minic_c_2" "$WORK/infix.expr" -o "$WORK/infix_2.elf" >/dev/null
@@ -112,10 +155,10 @@ if [ "$got_inf" != "25" ]; then
 fi
 echo "  [PASS] Direct infix stream-CPS parity & 2-pass SHA-256 (result=25)"
 
-echo "=== [minic fixpoint] 4/4: CWE-22 fail-closed output path rejection ==="
+echo "=== [minic fixpoint] 5/5: CWE-22 fail-closed output path rejection ==="
 if "$WORK/minic_c_1" "$WORK/infix.expr" -o "../evil_minic_1369.elf" >/dev/null 2>&1; then
   echo "FAIL: minic_c_1 accepted path traversal output ../evil_minic_1369.elf" >&2
   exit 1
 fi
 echo "  [PASS] Rejected ../evil_minic_1369.elf (CWE-22)"
-echo "[PASS] test_cogen_second_lang_fixpoint (Mini-C: 6 programs, Tower Collapse, Now==ELF64, 2-pass SHA-256 verified)"
+echo "[PASS] test_cogen_second_lang_fixpoint (Mini-C: 6 programs direct 1-step + residual, Tower Collapse, Now==ELF64, 2-pass SHA-256 verified)"

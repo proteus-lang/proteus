@@ -1157,6 +1157,7 @@
          (decorators (let ((s (assq 'decorators opts))) (if s (cdr s) '())))
          (ctx-decorators (let ((s (assq 'ctx-decorators opts))) (if s (cdr s) '())))
          (rule-dec-slot (assq 'rule-decorator opts))
+         (tag-rules? (let ((s (assq 'tag-rules? opts))) (and s (cdr s) #t)))
          (override-slot (assq name overrides))
          (decorator-slot (assq name decorators))
          (ctx-dec-slot (assq name ctx-decorators))
@@ -1204,6 +1205,14 @@
                               "          (begin\n"
                               "            (parse-ctx-res-val-set! ctx (" dfn " (parse-ctx-res-val ctx)))\n"
                               "            " dvar ")\n"
+                              "          #f))")))
+            ((and tag-rules? (not (eq? name 'ws)) (not (eq? name 'end)))
+             (let ((tvar (%emit-fresh-var! cnt-box "tag_")))
+               (string-append "(let ((" tvar " " raw-body "))\n"
+                              "      (if " tvar "\n"
+                              "          (begin\n"
+                              "            (parse-ctx-res-val-set! ctx (cons '" name-str " (parse-ctx-res-val ctx)))\n"
+                              "            " tvar ")\n"
                               "          #f))")))
             (else raw-body)))
          (wrapped-body

@@ -337,6 +337,11 @@ BACKEND_GPU_PASSES = src/lir/gpu_kernel_ir.scm \
                      src/backends/gpu/196_backend_wgsl.scm \
                      src/workbench/cogen_gpu.scm
 
+# Pure Scheme PEG Parser Generator + Direct Cogen real PEG embedding (Issue #1455).
+# Kept strictly in BACKEND_MULTI_TOOLS_PASSES (+0 B on Wasm preview/compiler budgets).
+BACKEND_PEG_PASSES = $(PEG_SOURCES) \
+                     src/workbench/cogen_peg.scm
+
 BACKEND_AARCH64_C_PASSES = $(BACKEND_AARCH64_PASSES) \
                            src/backends/aarch64/154a_aarch64_assembler.scm \
                            src/backends/aarch64/154_backend_aarch64_elf.scm \
@@ -348,6 +353,7 @@ BACKEND_MULTI_TOOLS_PASSES = $(BACKEND_SCHEME_PASSES) \
                              $(BACKEND_GO_PASSES) \
                              $(BACKEND_WASM_COMPONENT_PASSES) \
                              $(BACKEND_GPU_PASSES) \
+                             $(BACKEND_PEG_PASSES) \
                              src/backends/common/export_bindings.scm \
                              src/backends/common/export_attestation.scm \
                              src/backends/common/macho64_dylib_builder.scm \
@@ -421,6 +427,7 @@ WASM_CC_SRCS = $(PROTEUS_KERNEL_LIBS) \
                src/core/calling_convention.scm \
                lib/proteus/axiom/diff_logic.scm \
                src/driver/wasm_cc_stubs.scm \
+               $(PEG_SOURCES) \
                $(C99_FRONTEND_SOURCES) \
                src/vm/lir_interpreter.scm \
                src/driver/wasm_cc_main.scm
@@ -478,8 +485,9 @@ PEG_SOURCES = src/peg/runtime.scm src/peg/compiler/ast.scm src/peg/compiler/opti
 # C99 Frontend 2-Layer Split (Issue #1270 / DSN-33-50 Phase F0-c):
 #   1. C99_PARSE_SEMA_SOURCES: header/type/ABI extraction & semantic analysis (zero LIR lowering / VM deps)
 #   2. C99_LOWER_SOURCES: runtime builtins, fast C runtime, MIR/ABI/inline-asm lowering & static data emission
-C99_PARSE_SEMA_SOURCES = $(PEG_SOURCES) \
-                         src/frontends/c99/c_lang.scm \
+# Note: $(PEG_SOURCES) moved to BACKEND_MULTI_TOOLS_PASSES (Issue #1455) so proteus-boot/proteus-cogen
+# and proteus-cc share a single copy with zero duplication.
+C99_PARSE_SEMA_SOURCES = src/frontends/c99/c_lang.scm \
                          src/frontends/c99/float_ieee754.scm \
                          src/frontends/c99/type_layout.scm \
                          src/frontends/c99/parser.scm \
