@@ -1174,6 +1174,7 @@
          "  (display \"  --target=<tgt>            Target: elf (default), c, scheme, eval\\n\")"
          "  (display \"  --stream-cps              Single-pass zero-AST CPS lowering (default)\\n\")"
          "  (display \"  --no-stream-cps           Legacy 2-stage AST parse + specialize\\n\")"
+         "  (display \"  --cng-opt=fast|opt        Compile tier: fast (O0, skip fold) or opt (O2, default)\\n\")"
          "  (display \"  --diag-format=<fmt>       Diagnostics: human (default) or sexpr\\n\")"
          "  (display \"  --dump-lir                Dump Tower-Collapsed LIR to stderr\\n\")"
          "  (display \"  -h, --help                Display this help message\\n\"))"
@@ -1187,8 +1188,9 @@
          "          (cond ((char=? c #\\newline) (loop (+ i 1) (+ ln 1) 1))"
          "                ((%cg-ws? c) (loop (+ i 1) ln (+ cl 1)))"
          "                (else (vector-set! st 0 i) (vector-set! st 1 ln) (vector-set! st 2 cl)))))))"
+         "(define *cg-fold* (cons #t '()))"
          "(define (%cg-st-binop op l r)"
-         "  (if (and (eq? (car l) 'LIR-CONST) (eq? (car r) 'LIR-CONST) (number? (cadr l)) (number? (cadr r)))"
+         "  (if (and (car *cg-fold*) (eq? (car l) 'LIR-CONST) (eq? (car r) 'LIR-CONST) (number? (cadr l)) (number? (cadr r)))"
          "      (let ((f (%cg-fold-binop op (cadr l) (cadr r)))) (if (number? f) (list 'LIR-CONST f) (list 'LIR-BINOP op l r)))"
          "      (list 'LIR-BINOP op l r)))"
          "(define (%cg-st-prim src len st sb d)"
@@ -1219,14 +1221,14 @@
          "                 (let ((r (%cg-st-prim src len st sb (+ d 1))))"
          "                   (if (not (eq? (car r) 'ok)) r"
          "                       (let ((o (cadr r)))"
-         "                         (list 'ok (if (and (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
+         "                         (list 'ok (if (and (car *cg-fold*) (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
          "                                       (list 'LIR-CONST (if (= (cadr o) 0) 1 0)) (list 'LIR-UNOP 'not o)))))))"
          "                ((char=? c #\\-)"
          "                 (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ cl 1))"
          "                 (let ((r (%cg-st-prim src len st sb (+ d 1))))"
          "                   (if (not (eq? (car r) 'ok)) r"
          "                       (let ((o (cadr r)))"
-         "                         (list 'ok (if (and (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
+         "                         (list 'ok (if (and (car *cg-fold*) (eq? (car o) 'LIR-CONST) (number? (cadr o)))"
          "                                       (list 'LIR-CONST (- 0 (cadr o))) (list 'LIR-BINOP '- (list 'LIR-CONST 0) o)))))))"
          "                ((char=? c #\\()"
          "                 (vector-set! st 0 (+ i 1)) (vector-set! st 2 (+ cl 1))"
@@ -1311,7 +1313,7 @@
          "                                                          (let ((er (%cg-st-expr src len st sb (+ d 1))))"
          "                                                            (if (not (eq? (car er) 'ok)) er"
          "                                                                (let ((c (cadr cr)))"
-         "                                                                  (list 'ok (if (and (eq? (car c) 'LIR-CONST) (number? (cadr c)))"
+         "                                                                  (list 'ok (if (and (car *cg-fold*) (eq? (car c) 'LIR-CONST) (number? (cadr c)))"
          "                                                                                (if (not (= (cadr c) 0)) (cadr tr) (cadr er))"
          "                                                                                (list 'LIR-IF c (cadr tr) (cadr er))))))))"
          "                                                   (list 'err ln cl \"Expected ':' in ternary expression\")))))))"
@@ -1327,7 +1329,7 @@
          "                         (list 'err (vector-ref st 1) (vector-ref st 2) \"Unexpected trailing tokens in guest source\"))))))))"
          ""
          "(define (main args)"
-         "  (let parse-loop ((rem (cdr args)) (src #f) (out \"a.out\") (target 'elf) (diag-fmt 'human) (dump-lir? #f) (stream-cps? #t))"
+         "  (let parse-loop ((rem (cdr args)) (src #f) (out \"a.out\") (target 'elf) (diag-fmt 'human) (dump-lir? #f) (stream-cps? #t) (cng-opt 'opt))"
          "    (cond"
          "      ((null? rem)"
          "       (if (not src)"
@@ -1336,6 +1338,7 @@
          "           (begin (%cg-emit-error! diag-fmt (if src src \"<arg>\") 1 1 'COGEN-UNSAFE-PATH \"Unsafe or invalid file path (CWE-78/CWE-22)\" 1 1) (exit 1)))"
          "       (if (not (file-exists? src))"
          "           (begin (%cg-emit-error! diag-fmt src 1 1 'COGEN-FILE-NOT-FOUND \"Guest source file does not exist\" 1 1) (exit 1)))"
+         "       (set-car! *cg-fold* (eq? cng-opt 'opt))"
          "       (let* ((src-text (%cg-read-file src))"
          "              (slots-box (cons '() '()))"
          "              (stream-res (if stream-cps? (%cg-stream-parse-and-specialize src-text slots-box) (list 'fallback #f)))"
@@ -1371,9 +1374,10 @@
          "                 (else"
          "                  (let* ((tmp-scm (string-append out \".residual.scm\"))"
          "                         (scm (%cg-emit-scheme-program lir n-slots))"
-         "                         (compiler (%cg-find-proteus-compiler)))"
+         "                         (compiler (%cg-find-proteus-compiler))"
+         "                         (olvl (if (eq? cng-opt 'fast) \"O0\" \"O2\")))"
          "                    (%cg-write-file tmp-scm scm)"
-         "                    (let ((rc (process-exec (list compiler \"--target=elf\" \"-o\" out tmp-scm))))"
+         "                    (let ((rc (process-exec (list compiler \"--target=elf\" \"--opt-level\" olvl \"-o\" out tmp-scm))))"
          "                      (if (file-exists? tmp-scm) (guard (e (else #f)) (delete-file tmp-scm)))"
          "                      (if (= rc 0)"
          "                          (exit 0)"
@@ -1384,29 +1388,35 @@
          "       (cogen-cli-print-usage (car args)) (exit 0))"
          "      ((or (and (string=? (car rem) \"-o\") (pair? (cdr rem)))"
          "           (and (string=? (car rem) \"--output\") (pair? (cdr rem))))"
-         "       (parse-loop (cddr rem) src (cadr rem) target diag-fmt dump-lir? stream-cps?))"
+         "       (parse-loop (cddr rem) src (cadr rem) target diag-fmt dump-lir? stream-cps? cng-opt))"
          "      ((%cg-str-starts-with? (car rem) \"--output=\")"
-         "       (parse-loop (cdr rem) src (substring (car rem) 9 (string-length (car rem))) target diag-fmt dump-lir? stream-cps?))"
+         "       (parse-loop (cdr rem) src (substring (car rem) 9 (string-length (car rem))) target diag-fmt dump-lir? stream-cps? cng-opt))"
          "      ((string=? (car rem) \"--target=elf\")"
-         "       (parse-loop (cdr rem) src out 'elf diag-fmt dump-lir? stream-cps?))"
+         "       (parse-loop (cdr rem) src out 'elf diag-fmt dump-lir? stream-cps? cng-opt))"
          "      ((string=? (car rem) \"--target=c\")"
-         "       (parse-loop (cdr rem) src out 'c diag-fmt dump-lir? stream-cps?))"
+         "       (parse-loop (cdr rem) src out 'c diag-fmt dump-lir? stream-cps? cng-opt))"
          "      ((string=? (car rem) \"--target=scheme\")"
-         "       (parse-loop (cdr rem) src out 'scheme diag-fmt dump-lir? stream-cps?))"
+         "       (parse-loop (cdr rem) src out 'scheme diag-fmt dump-lir? stream-cps? cng-opt))"
          "      ((string=? (car rem) \"--target=eval\")"
-         "       (parse-loop (cdr rem) src out 'eval diag-fmt dump-lir? stream-cps?))"
+         "       (parse-loop (cdr rem) src out 'eval diag-fmt dump-lir? stream-cps? cng-opt))"
          "      ((string=? (car rem) \"--diag-format=sexpr\")"
-         "       (parse-loop (cdr rem) src out target 'sexpr dump-lir? stream-cps?))"
+         "       (parse-loop (cdr rem) src out target 'sexpr dump-lir? stream-cps? cng-opt))"
          "      ((string=? (car rem) \"--diag-format=human\")"
-         "       (parse-loop (cdr rem) src out target 'human dump-lir? stream-cps?))"
+         "       (parse-loop (cdr rem) src out target 'human dump-lir? stream-cps? cng-opt))"
          "      ((string=? (car rem) \"--stream-cps\")"
-         "       (parse-loop (cdr rem) src out target diag-fmt dump-lir? #t))"
+         "       (parse-loop (cdr rem) src out target diag-fmt dump-lir? #t cng-opt))"
          "      ((string=? (car rem) \"--no-stream-cps\")"
-         "       (parse-loop (cdr rem) src out target diag-fmt dump-lir? #f))"
+         "       (parse-loop (cdr rem) src out target diag-fmt dump-lir? #f cng-opt))"
+         "      ((string=? (car rem) \"--cng-opt=fast\")"
+         "       (parse-loop (cdr rem) src out target diag-fmt dump-lir? stream-cps? 'fast))"
+         "      ((string=? (car rem) \"--cng-opt=opt\")"
+         "       (parse-loop (cdr rem) src out target diag-fmt dump-lir? stream-cps? 'opt))"
+         "      ((or (%cg-str-starts-with? (car rem) \"--cng-opt=\") (string=? (car rem) \"--cng-opt\"))"
+         "       (%cg-emit-error! diag-fmt (if src src \"<arg>\") 1 1 'COGEN-INVALID-OPT \"Invalid --cng-opt value (expected fast or opt, CWE-20)\" 1 1) (exit 1))"
          "      ((string=? (car rem) \"--dump-lir\")"
-         "       (parse-loop (cdr rem) src out target diag-fmt #t stream-cps?))"
+         "       (parse-loop (cdr rem) src out target diag-fmt #t stream-cps? cng-opt))"
          "      (else"
-         "       (parse-loop (cdr rem) (car rem) out target diag-fmt dump-lir? stream-cps?)))))"
+         "       (parse-loop (cdr rem) (car rem) out target diag-fmt dump-lir? stream-cps? cng-opt)))))"
          ""
          "(main (command-line))"))))))
 
@@ -1417,6 +1427,22 @@
 (define *cogen-stream-max-ops* 65536)
 (define *cogen-stream-max-rollbacks* 100000)
 (define *cogen-stream-cps-enabled* (cons #t '()))
+(define *cogen-cng-opt-tier* (cons 'opt '()))
+
+(define (cogen-cng-opt-tier)
+  (car *cogen-cng-opt-tier*))
+
+(define (parse-cogen-cng-opt-str s)
+  (cond
+    ((not (string? s)) #f)
+    ((string=? s "fast") 'fast)
+    ((string=? s "opt") 'opt)
+    (else #f)))
+
+(define (set-cogen-cng-opt-tier! tier)
+  (if (memq tier '(fast opt))
+      (begin (set-car! *cogen-cng-opt-tier* tier) tier)
+      (error "set-cogen-cng-opt-tier!: invalid tier (expected fast or opt, CWE-20)" 'cogen-invalid-opt)))
 
 (define (cogen-stream-cps-enabled?)
   (car *cogen-stream-cps-enabled*))

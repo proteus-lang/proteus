@@ -20,7 +20,7 @@ ID: 1394
   - [DSN-33-22 言語ワークベンチ・Direct Cogen 設計書](../designs/DSN-33-22-proteus_language_workbench_interpreter_generator_and_guest_runtime_architecture.md)
   - [Issue #1026 (Core ANF ステージ多相評価器 ＆ 二村射影統合)](./closed/1000-1499/1026-unify-core-anf-stage-poly-evaluator-and-futamura-projections.md)
 - 連携・後続 Issue:
-  - [Issue #1363 (PSDS フィールド粒度 BTA ＆ Fast/Opt プロファイル)](./1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
+  - [Issue #1363 (PSDS フィールド粒度 BTA ＆ Fast/Opt プロファイル)](./closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
   - [Issue #1395 (Proteus Scheme フロントエンドの第2二村射影導出化)](./1395-scheme-frontend-second-futamura-projection-derivation-and-self-host.md)
 
 ---

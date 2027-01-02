@@ -1784,6 +1784,21 @@
   cogen-stream-lower-infix
   %cogen-stream-specialize-guest)
 
+;; Direct Cogen Field-Level PSDS & --cng-opt=fast|opt Tiers (Issue #1363)
+(%declare-extern-identifiers
+  stage-make-record
+  stage-record-ref
+  stage-record-set
+  stage-make-vector
+  stage-vector-ref
+  stage-make-env
+  stage-env-ref
+  stage-psds-residualize
+  uniqueness-psds-scalar-frame-safe?
+  cogen-cng-opt-tier
+  set-cogen-cng-opt-tier!
+  parse-cogen-cng-opt-str)
+
 ;; Shared backend driver, data/stub catalog & AArch64 parallel-move SSOT (Issue #1273)
 (%declare-extern-identifiers
   backend-make-block-params

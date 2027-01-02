@@ -803,6 +803,7 @@
   (display "  --opt-level <lvl>     Specify optimization level for --cogen (O0..O3)\n")
   (display "  --stream-cps          Enable single-pass zero-AST CPS lowering for --cogen (default)\n")
   (display "  --no-stream-cps       Use legacy 2-stage AST parse + specialize for --cogen\n")
+  (display "  --cng-opt=fast|opt    Select Direct Cogen compile tier (default: opt)\n")
   (display "  --emit-scheme-only    Emit synthesized Cogen compiler Scheme source instead of ELF64 binary\n")
   (display "  --dce-output          Eliminate unreachable LIR & unused Scheme runtime helpers in output\n")
   (display "  --no-dce-output       Disable backend output dead-code elimination (default)\n")
@@ -1251,6 +1252,28 @@
             ((string=? arg "--no-stream-cps")
              (set-cogen-stream-cps-enabled! #f)
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string-starts-with? arg "--cng-opt=")
+             (let ((t (parse-cogen-cng-opt-str (substring arg 10 (string-length arg)))))
+               (if t
+                   (begin
+                     (set-cogen-cng-opt-tier! t)
+                     (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                   (begin
+                     (display-stderr "proteus: error[COGEN-INVALID-OPT]: --cng-opt must be fast or opt (CWE-20)\n")
+                     (exit 1)))))
+            ((string=? arg "--cng-opt")
+             (if (pair? (cdr rest))
+                 (let ((t (parse-cogen-cng-opt-str (cadr rest))))
+                   (if t
+                       (begin
+                         (set-cogen-cng-opt-tier! t)
+                         (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                       (begin
+                         (display-stderr "proteus: error[COGEN-INVALID-OPT]: --cng-opt must be fast or opt (CWE-20)\n")
+                         (exit 1))))
+                 (begin
+                   (display-stderr "proteus: error[COGEN-INVALID-OPT]: --cng-opt requires fast or opt (CWE-20)\n")
+                   (exit 1))))
             ((string=? arg "--dce-output")
              (set-car! *cli-dce-output* #t)
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
@@ -3190,6 +3213,8 @@
         (cogen-prep-src
          (if (and (car *cli-cogen-mode*) (not (car *cli-cogen-embedded-pkg-dir*)))
              (let ((eff-interp (or (car *cli-cogen-interpreter*) cli-in-file-0)))
+               (if (eq? (cogen-cng-opt-tier) 'fast)
+                   (set-pipeline-opt-level! 0))
                (cogen-driver-prepare-with-input! eff-interp
                                                  (car *cli-cogen-grammar*)
                                                  (car *cli-cogen-input*)

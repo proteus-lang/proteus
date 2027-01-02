@@ -78,4 +78,45 @@
 (assert-equal "4.1 guest span correctly tracked" "user_query.dsl:42:15" (cdr (assq 'guest prov)))
 (assert-equal "4.2 host span correctly tracked" "evaluator.scm:145:8" (cdr (assq 'host prov)))
 
+;;; -----------------------------------------------------------------------
+;;; Group 5: Field-Level PSDS (Record, Vector, Env) & CWE-400 (#1363)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 5: Field-Level PSDS (Record/Vector/Env, #1363) ---\n")
+
+(define rec-psds
+  (stage-make-record 'rule
+                     (list (cons 'tier (make-static-val 'integer 3 "h:10" "g:10"))
+                           (cons 'amount (make-dynamic-val 'integer 'amt "h:11" "g:11")))
+                     "h:10" "g:10"))
+(assert-equal "5.1 mixed record is partially-static" #t (stage-val-partially-static? rec-psds))
+(assert-equal "5.2 static record field folds without residual" 3
+              (stage-val-payload (stage-record-ref later-d rec-psds 'tier "h:12")))
+(assert-equal "5.3 dynamic record field returns dynamic payload" 'amt
+              (stage-val-payload (stage-record-ref later-d rec-psds 'amount "h:13")))
+(define rec-upd (stage-record-set rec-psds 'amount (make-static-val 'integer 99 "h:14" "g:14") "h:14" "g:14"))
+(assert-equal "5.4 setting last dynamic field promotes record to pure-static" #t
+              (stage-val-pure-static? rec-upd))
+(assert-equal "5.5 residualized PSDS record emits list/cons"
+              '(list (cons 'tier 3) (cons 'amount amt))
+              (stage-psds-residualize rec-psds))
+
+(define vec-psds
+  (stage-make-vector (list (make-static-val 'integer 10 "h:20" "g:20")
+                           (make-dynamic-val 'integer 'dx "h:21" "g:21"))
+                     "h:20" "g:20"))
+(assert-equal "5.6 mixed vector is partially-static" #t (stage-val-partially-static? vec-psds))
+(assert-equal "5.7 static vector ref index 0" 10
+              (stage-val-payload (stage-vector-ref later-d vec-psds (make-static-val 'integer 0 "h" "g") "h:22")))
+(assert-equal "5.8 dynamic index residualizes vector-ref" '(vector-ref (vector 10 dx) i)
+              (stage-val-payload (stage-vector-ref later-d vec-psds (make-dynamic-val 'integer 'i "h" "g") "h:23")))
+
+(define env-psds
+  (stage-make-env (list (cons 'k (make-static-val 'integer 7 "h:30" "g:30"))
+                        (cons 'x (make-dynamic-val 'integer 'dyn_x "h:31" "g:31")))
+                  "h:30" "g:30"))
+(assert-equal "5.9 env-ref returns static binding" 7
+              (stage-val-payload (stage-env-ref env-psds 'k)))
+(assert-equal "5.10 env-ref returns dynamic binding" 'dyn_x
+              (stage-val-payload (stage-env-ref env-psds 'x)))
+
 ;; End of tests

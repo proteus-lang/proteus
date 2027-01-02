@@ -22,7 +22,7 @@ ID: 1362
   - [test_workbench_cogen.scm](../../../../tests/workbench/test_workbench_cogen.scm)
   - [Issue #1134 (Zero-Gauche Direct Cogen & Workbench Library)](./1134-realize-zero-gauche-direct-cogen-and-workbench-library.md)
 - 連携 Issue:
-  - [Issue #1363 (PSDS フィールド粒度 BTA ＆ Fast/Opt コンパイルプロファイル)](../../1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
+  - [Issue #1363 (PSDS フィールド粒度 BTA ＆ Fast/Opt コンパイルプロファイル)](./1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
 
 ---
 

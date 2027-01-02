@@ -10,8 +10,19 @@
     make-stage-later
     stage-now?
     stage-later?
+    stage-psds?
+    stage-psds-kind
     stage-now-value
     stage-residual-code
+    make-stage-psds-record
+    make-stage-psds-vector
+    make-stage-psds-env
+    make-stage-psds-pair
+    stage-psds-has-field?
+    stage-psds-ref
+    stage-psds-set
+    stage-psds-sra-flatten
+    stage-psds-residualize
     stage-const
     stage-var
     stage-add

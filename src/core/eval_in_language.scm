@@ -1114,6 +1114,163 @@
        (make-dynamic-val 'any res loc (stage-val-guest-span sv))))
     (else *ctfe-failure*)))
 
+;;; -----------------------------------------------------------------------
+;;; 8b. Field-Level PSDS: Records, Vectors, Env Frames (Issue #1363)
+;;; -----------------------------------------------------------------------
+
+(define *stage-psds-max-depth* 64)
+(define *stage-psds-max-fields* 256)
+(define *stage-psds-max-nodes* 4096)
+
+(define (%sp-check-fields n)
+  (if (> n *stage-psds-max-fields*)
+      (error "stage-psds: max fields limit exceeded (CWE-400)" 'psds-fields-limit)))
+
+(define (%sp-check-depth d)
+  (if (> d *stage-psds-max-depth*)
+      (error "stage-psds: max depth limit exceeded (CWE-400)" 'psds-depth-limit)))
+
+(define (%sp-burn-node! b)
+  (if (<= (car b) 0)
+      (error "stage-psds: max nodes limit exceeded (CWE-400)" 'psds-node-limit)
+      (set-car! b (- (car b) 1))))
+
+(define (%sp-alist-set xs k v)
+  (cond
+    ((null? xs) (list (cons k v)))
+    ((eq? (caar xs) k) (cons (cons k v) (cdr xs)))
+    (else (cons (car xs) (%sp-alist-set (cdr xs) k v)))))
+
+(define (stage-make-record type-name fields-alist host-sp guest-sp)
+  (if (> (length fields-alist) *stage-psds-max-fields*)
+      (error "stage-psds: max fields limit exceeded (CWE-400)" 'psds-fields-limit)
+      (let ((all-stat (let lp ((xs fields-alist))
+                        (cond ((null? xs) #t)
+                              ((stage-val-pure-static? (cdar xs)) (lp (cdr xs)))
+                              (else #f)))))
+        (if all-stat
+            (make-static-val
+             'record
+             (cons type-name (map (lambda (p) (cons (car p) (stage-val-payload (cdr p)))) fields-alist))
+             host-sp guest-sp)
+            (make-psds-val 'record (cons type-name fields-alist) host-sp guest-sp)))))
+
+(define (stage-record-ref dict sv field-sym loc)
+  (cond
+    ((not (stage-val? sv)) *ctfe-failure*)
+    ((and (stage-val-pure-static? sv) (eq? (stage-val-tag sv) 'record))
+     (let ((hit (assq field-sym (cdr (stage-val-payload sv)))))
+       (if hit (make-static-val 'any (cdr hit) loc (stage-val-guest-span sv)) *ctfe-failure*)))
+    ((and (stage-val-partially-static? sv) (eq? (stage-val-tag sv) 'record))
+     (let ((hit (assq field-sym (cdr (stage-val-payload sv)))))
+       (if hit (cdr hit) *ctfe-failure*)))
+    ((stage-val-pure-dynamic? sv)
+     (let ((res (stage-apply-prim-2 dict 'assq (list 'quote field-sym) (stage-val-payload sv))))
+       (make-dynamic-val 'any (stage-apply-prim-1 dict 'cdr res) loc (stage-val-guest-span sv))))
+    (else *ctfe-failure*)))
+
+(define (stage-record-set sv field-sym val-sv host-sp guest-sp)
+  (cond
+    ((and (stage-val-partially-static? sv) (eq? (stage-val-tag sv) 'record))
+     (let ((p (stage-val-payload sv)))
+       (stage-make-record (car p) (%sp-alist-set (cdr p) field-sym val-sv) host-sp guest-sp)))
+    ((and (stage-val-pure-static? sv) (eq? (stage-val-tag sv) 'record))
+     (let* ((p (stage-val-payload sv))
+            (lifted (map (lambda (fp) (cons (car fp) (make-static-val 'any (cdr fp) host-sp guest-sp))) (cdr p))))
+       (stage-make-record (car p) (%sp-alist-set lifted field-sym val-sv) host-sp guest-sp)))
+    (else *ctfe-failure*)))
+
+(define (stage-make-vector elems-list host-sp guest-sp)
+  (let ((n (length elems-list)))
+    (if (> n *stage-psds-max-fields*)
+        (error "stage-psds: max fields limit exceeded (CWE-400)" 'psds-fields-limit)
+        (let ((all-stat (let lp ((xs elems-list))
+                          (cond ((null? xs) #t)
+                                ((stage-val-pure-static? (car xs)) (lp (cdr xs)))
+                                (else #f)))))
+          (if all-stat
+              (make-static-val 'vector (list->vector (map stage-val-payload elems-list)) host-sp guest-sp)
+              (make-psds-val 'vector (list->vector elems-list) host-sp guest-sp))))))
+
+(define (stage-vector-ref dict sv idx-sv loc)
+  (cond
+    ((not (stage-val? sv)) *ctfe-failure*)
+    ((and (stage-val-pure-static? sv) (eq? (stage-val-tag sv) 'vector)
+          (stage-val-pure-static? idx-sv))
+     (let ((v (stage-val-payload sv))
+           (i (stage-val-payload idx-sv)))
+       (if (and (integer? i) (>= i 0) (< i (vector-length v)))
+           (make-static-val 'any (vector-ref v i) loc (stage-val-guest-span sv))
+           *ctfe-failure*)))
+    ((and (stage-val-partially-static? sv) (eq? (stage-val-tag sv) 'vector)
+          (stage-val-pure-static? idx-sv))
+     (let ((v (stage-val-payload sv))
+           (i (stage-val-payload idx-sv)))
+       (if (and (integer? i) (>= i 0) (< i (vector-length v)))
+           (vector-ref v i)
+           *ctfe-failure*)))
+    ((stage-val-pure-dynamic? sv)
+     (let ((res (stage-apply-prim-2 dict 'vector-ref (stage-val-payload sv) (stage-val-payload idx-sv))))
+       (make-dynamic-val 'any res loc (stage-val-guest-span sv))))
+    (else
+     (let ((res (stage-apply-prim-2 dict 'vector-ref (stage-psds-residualize sv) (stage-val-payload idx-sv))))
+       (make-dynamic-val 'any res loc (stage-val-guest-span sv))))))
+
+(define (stage-make-env bindings host-sp guest-sp)
+  (if (> (length bindings) *stage-psds-max-fields*)
+      (error "stage-psds: max fields limit exceeded (CWE-400)" 'psds-fields-limit)
+      (make-psds-val 'env bindings host-sp guest-sp)))
+
+(define (stage-env-ref sv key-sym)
+  (cond
+    ((and (stage-val-partially-static? sv) (eq? (stage-val-tag sv) 'env))
+     (let ((hit (assq key-sym (stage-val-payload sv))))
+       (if hit (cdr hit) #f)))
+    (else #f)))
+
+(define (%sp-residualize-rec sv depth b)
+  (cond
+    ((> depth *stage-psds-max-depth*)
+     (error "stage-psds: max depth limit exceeded (CWE-400)" 'psds-depth-limit))
+    ((<= (car b) 0)
+     (error "stage-psds: max nodes limit exceeded (CWE-400)" 'psds-node-limit))
+    (else
+     (set-car! b (- (car b) 1))
+     (cond
+       ((not (stage-val? sv)) sv)
+       ((stage-val-pure-static? sv)
+        (let ((v (stage-val-payload sv)))
+          (if (or (number? v) (boolean? v) (string? v)) v (list 'quote v))))
+       ((stage-val-pure-dynamic? sv)
+        (stage-val-payload sv))
+       ((stage-val-partially-static? sv)
+        (let ((tag (stage-val-tag sv))
+              (p (stage-val-payload sv)))
+          (cond
+            ((or (eq? tag 'record) (eq? tag 'env))
+             (let ((fields (if (eq? tag 'record) (cdr p) p)))
+               (cons 'list
+                     (map (lambda (fp)
+                            (list 'cons (list 'quote (car fp))
+                                  (%sp-residualize-rec (cdr fp) (+ depth 1) b)))
+                          fields))))
+            ((eq? tag 'vector)
+             (let ((n (vector-length p)))
+               (cons 'vector
+                     (let lp ((i 0) (acc '()))
+                       (if (>= i n)
+                           (reverse acc)
+                           (lp (+ i 1) (cons (%sp-residualize-rec (vector-ref p i) (+ depth 1) b) acc)))))))
+            ((eq? tag 'pair)
+             (list 'cons
+                   (%sp-residualize-rec (car p) (+ depth 1) b)
+                   (%sp-residualize-rec (cdr p) (+ depth 1) b)))
+            (else (list 'quote p)))))
+       (else sv)))))
+
+(define (stage-psds-residualize sv)
+  (%sp-residualize-rec sv 0 (cons *stage-psds-max-nodes* '())))
+
 
 ;;; =======================================================================
 ;;; Stage-Polymorphic Evaluator Core Loop (DSN-33-03 §2.6, §3.5, §3.7)

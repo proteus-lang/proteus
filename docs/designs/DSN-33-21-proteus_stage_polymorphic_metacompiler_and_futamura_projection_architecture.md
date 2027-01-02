@@ -1126,6 +1126,6 @@ flowchart TD
 
 | 項目 | 概要 | 状態 / Issue |
 | :--- | :--- | :--- |
-| **フィールド粒度 PSDS BTA ＆ 2 段階プロファイル** | [stage_impl.scm](../../lib/proteus/workbench/stage_impl.scm) へ `psds`（フィールド単位 `now`/`later` 追跡＋オンデマンド具体化）を追加し、生成 `<dsl>c` へ `--cng-opt=fast\|opt` 2 段階プロファイルを統合 | **Open** ([#1363](../issues/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)) |
+| **フィールド粒度 PSDS BTA ＆ 2 段階プロファイル** | [stage_impl.scm](../../lib/proteus/workbench/stage_impl.scm) へ `psds`（フィールド単位 `now`/`later` 追跡＋オンデマンド具体化）を追加し、生成 `<dsl>c` へ `--cng-opt=fast\|opt` 2 段階プロファイルを統合 | **Closed** ([#1363](../issues/closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)) |
 | **異種混合（CPU ホスト＋GPU デバイス）同時特化** | 単一のテンソル／配列 DSL 評価器から `Now` で形状・型タグを蒸発させ、CPU ホスト起動コードと `L_gpu_kernel`（[DSN-33-13](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) / [#1335](../issues/closed/1000-1499/1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md)）を同一レイアウト SSOT から同時生成 | **Open** ([#1367](../issues/1367-cogen-heterogeneous-cpu-gpu-dual-specialization-frontend.md)) |
 | **多言語 Cogen 自己再生固定点 ＆ 四重オラクル CI ゲート** | `Now`/`Case-A`/`Case-B`/`Case-C` 四重オラクルと自己再生固定点を Scheme（15+ 実用ケース）＋第 2 言語（Mini-C/Mini-Python サブセット）へ拡張し、`make test_cogen_fixpoint` を CI 必須ゲート化 | **Open** ([#1369](../issues/1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)) |

@@ -1209,3 +1209,33 @@
     (,x 'safe)))
 
 (set-car! *symbol-counter* *o3-sym-save-120c*)
+
+;;; Read-only helper for Direct Cogen PSDS SRA-flattened scalar frames (#1363).
+;;; Returns #t iff expr is pure, hazard-free, and uses only scalar/reader/vector-ref
+;;; ops within bounded fuel (zero side effect on standard Scheme pass pipeline).
+(define (uniqueness-psds-scalar-frame-safe? expr)
+  (let ((fuel-box (cons 512 '())))
+    (let walk ((e expr))
+      (if (not (%ur-burn-fuel! fuel-box))
+          #f
+          (cond
+            ((or (number? e) (boolean? e) (char? e) (string? e) (symbol? e) (null? e)) #t)
+            ((not (pair? e)) #f)
+            ((eq? (car e) 'quote) #t)
+            ((or (%ur-control-hazard-op? (car e)) (%ur-mutation-op? (car e))) #f)
+            ((eq? (car e) 'let)
+             (and (pair? (cdr e)) (list? (cadr e))
+                  (let blp ((bs (cadr e)))
+                    (if (null? bs) #t
+                        (and (pair? (car bs)) (pair? (cdar bs))
+                             (walk (cadar bs)) (blp (cdr bs)))))
+                  (let elp ((es (cddr e)))
+                    (if (null? es) #t (and (walk (car es)) (elp (cdr es)))))))
+            ((eq? (car e) 'if)
+             (let elp ((es (cdr e)))
+               (if (null? es) #t (and (walk (car es)) (elp (cdr es))))))
+            ((or (%ur-pure-scalar-prim? (car e))
+                 (memq (car e) '(vector-ref car cdr begin)))
+             (let elp ((es (cdr e)))
+               (if (null? es) #t (and (walk (car es)) (elp (cdr es))))))
+            (else #f))))))

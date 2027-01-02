@@ -21,7 +21,7 @@ GPU バックエンド本体（`L_gpu_kernel` 方言 → PTX / WGSL 出力）は
   - [cogen.scm](../../src/workbench/cogen.scm)
 - 前提・連携 Issue:
   - [Issue #1335 (データ並列 GPU カーネル方言 L_gpu_kernel と PTX / WGSL バックエンド)](./closed/1000-1499/1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md)
-  - [Issue #1363 (Direct Cogen PSDS フィールド粒度 BTA)](./1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
+  - [Issue #1363 (Direct Cogen PSDS フィールド粒度 BTA)](./closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
 
 ---
 

@@ -7,6 +7,16 @@
 ;; Stage value tags:
 ;;   Now value  : #(%wb-stage now <val>)
 ;;   Later value: #(%wb-stage later <residual-expr>)
+;;   PSDS value : #(%wb-stage psds <kind> <payload>)
+;;     kind in (record vector env pair)
+;;     record payload: (<type-name> . ((<field-sym> . <stage-val>) ...))
+;;     vector payload: #(<stage-val> ...)
+;;     env    payload: ((<sym> . <stage-val>) ...)
+;;     pair   payload: (<car-stage-val> . <cdr-stage-val>)
+
+(define *wb-psds-max-depth* 64)
+(define *wb-psds-max-fields* 256)
+(define *wb-psds-max-nodes* 4096)
 
 (define (make-stage-now val)
   (vector '%wb-stage 'now val))
@@ -16,7 +26,8 @@
 
 (define (%wb-stage-val? x)
   (and (vector? x)
-       (= (vector-length x) 3)
+       (or (= (vector-length x) 3)
+           (= (vector-length x) 4))
        (eq? (vector-ref x 0) '%wb-stage)))
 
 (define (stage-now? x)
@@ -24,6 +35,270 @@
 
 (define (stage-later? x)
   (and (%wb-stage-val? x) (eq? (vector-ref x 1) 'later)))
+
+(define (stage-psds? x)
+  (and (%wb-stage-val? x) (= (vector-length x) 4) (eq? (vector-ref x 1) 'psds)))
+
+(define (stage-psds-kind x)
+  (if (stage-psds? x)
+      (vector-ref x 2)
+      (error "stage-psds-kind: expected stage-psds value" x)))
+
+(define (%wb-lift-stage-val x)
+  (if (%wb-stage-val? x) x (make-stage-now x)))
+
+(define (%wb-psds-check-depth depth)
+  (if (> depth *wb-psds-max-depth*)
+      (error "stage-psds: max depth limit exceeded (CWE-400)" 'psds-depth-limit)))
+
+(define (%wb-psds-check-fields n)
+  (if (> n *wb-psds-max-fields*)
+      (error "stage-psds: max fields limit exceeded (CWE-400)" 'psds-fields-limit)))
+
+(define (%wb-psds-burn-node! budget-box)
+  (let ((b (car budget-box)))
+    (if (<= b 0)
+        (error "stage-psds: max node limit exceeded (CWE-400)" 'psds-node-limit)
+        (set-car! budget-box (- b 1)))))
+
+(define (make-stage-psds-record type-name fields-alist)
+  (%wb-psds-check-fields (length fields-alist))
+  (let ((lifted (map (lambda (p) (cons (car p) (%wb-lift-stage-val (cdr p)))) fields-alist)))
+    (if (let all-now ((xs lifted))
+          (cond ((null? xs) #t)
+                ((stage-now? (cdr (car xs))) (all-now (cdr xs)))
+                (else #f)))
+        (make-stage-now (cons type-name (map (lambda (p) (cons (car p) (stage-now-value (cdr p)))) lifted)))
+        (vector '%wb-stage 'psds 'record (cons type-name lifted)))))
+
+(define (make-stage-psds-vector elems)
+  (let* ((lst (if (vector? elems) (vector->list elems) elems))
+         (n (length lst)))
+    (%wb-psds-check-fields n)
+    (let ((lifted (map %wb-lift-stage-val lst)))
+      (if (let all-now ((xs lifted))
+            (cond ((null? xs) #t)
+                  ((stage-now? (car xs)) (all-now (cdr xs)))
+                  (else #f)))
+          (make-stage-now (list->vector (map stage-now-value lifted)))
+          (vector '%wb-stage 'psds 'vector (list->vector lifted))))))
+
+(define (make-stage-psds-env bindings)
+  (%wb-psds-check-fields (length bindings))
+  (let ((lifted (map (lambda (p) (cons (car p) (%wb-lift-stage-val (cdr p)))) bindings)))
+    (vector '%wb-stage 'psds 'env lifted)))
+
+(define (make-stage-psds-pair a b)
+  (let ((sa (%wb-lift-stage-val a))
+        (sb (%wb-lift-stage-val b)))
+    (if (and (stage-now? sa) (stage-now? sb))
+        (make-stage-now (cons (stage-now-value sa) (stage-now-value sb)))
+        (vector '%wb-stage 'psds 'pair (cons sa sb)))))
+
+(define (%wb-alist-find xs key)
+  (cond
+    ((null? xs) #f)
+    ((eq? (car (car xs)) key) (car xs))
+    (else (%wb-alist-find (cdr xs) key))))
+
+(define (%wb-alist-set xs key val)
+  (cond
+    ((null? xs) (list (cons key val)))
+    ((eq? (car (car xs)) key) (cons (cons key val) (cdr xs)))
+    (else (cons (car xs) (%wb-alist-set (cdr xs) key val)))))
+
+(define (stage-psds-has-field? sv key)
+  (cond
+    ((stage-psds? sv)
+     (let ((k (vector-ref sv 2))
+           (p (vector-ref sv 3)))
+       (cond
+         ((eq? k 'record) (if (%wb-alist-find (cdr p) key) #t #f))
+         ((eq? k 'env)    (if (%wb-alist-find p key) #t #f))
+         ((eq? k 'vector) (and (integer? key) (>= key 0) (< key (vector-length p))))
+         ((eq? k 'pair)   (or (eq? key 'car) (eq? key 'cdr)))
+         (else #f))))
+    ((stage-now? sv)
+     (let ((v (stage-now-value sv)))
+       (cond
+         ((vector? v) (and (integer? key) (>= key 0) (< key (vector-length v))))
+         ((and (pair? v) (symbol? (car v)) (list? (cdr v)))
+          (if (%wb-alist-find (cdr v) key) #t #f))
+         ((pair? v) (or (eq? key 'car) (eq? key 'cdr)))
+         (else #f))))
+    (else #f)))
+
+(define (%wb-psds-residualize-rec x depth budget-box)
+  (%wb-psds-check-depth depth)
+  (%wb-psds-burn-node! budget-box)
+  (cond
+    ((stage-now? x)
+     (let ((v (vector-ref x 2)))
+       (if (or (number? v) (boolean? v) (string? v))
+           v
+           (list 'quote v))))
+    ((stage-later? x) (vector-ref x 2))
+    ((stage-psds? x)
+     (let ((k (vector-ref x 2))
+           (p (vector-ref x 3)))
+       (cond
+         ((or (eq? k 'record) (eq? k 'env))
+          (let ((fields (if (eq? k 'record) (cdr p) p)))
+            (cons 'list
+                  (map (lambda (fp)
+                         (list 'cons (list 'quote (car fp))
+                               (%wb-psds-residualize-rec (cdr fp) (+ depth 1) budget-box)))
+                       fields))))
+         ((eq? k 'vector)
+          (let* ((n (vector-length p)))
+            (cons 'vector
+                  (let loop ((i 0) (acc '()))
+                    (if (>= i n)
+                        (reverse acc)
+                        (loop (+ i 1)
+                              (cons (%wb-psds-residualize-rec (vector-ref p i) (+ depth 1) budget-box) acc)))))))
+         ((eq? k 'pair)
+          (list 'cons
+                (%wb-psds-residualize-rec (car p) (+ depth 1) budget-box)
+                (%wb-psds-residualize-rec (cdr p) (+ depth 1) budget-box)))
+         (else (list 'quote p)))))
+    (else x)))
+
+(define (stage-psds-residualize sv)
+  (%wb-psds-residualize-rec sv 0 (cons *wb-psds-max-nodes* '())))
+
+(define (stage-psds-ref sv key)
+  (let ((ksv (if (%wb-stage-val? key) key (make-stage-now key))))
+    (cond
+      ((stage-psds? sv)
+       (let ((k (vector-ref sv 2))
+             (p (vector-ref sv 3)))
+         (cond
+           ((eq? k 'record)
+            (let ((hit (and (stage-now? ksv) (%wb-alist-find (cdr p) (stage-now-value ksv)))))
+              (if hit (cdr hit) (error "stage-psds-ref: unknown record field" key))))
+           ((eq? k 'env)
+            (let ((hit (and (stage-now? ksv) (%wb-alist-find p (stage-now-value ksv)))))
+              (if hit (cdr hit) (error "stage-psds-ref: unbound env field" key))))
+           ((eq? k 'vector)
+            (if (stage-now? ksv)
+                (let ((idx (stage-now-value ksv)))
+                  (if (and (integer? idx) (>= idx 0) (< idx (vector-length p)))
+                      (vector-ref p idx)
+                      (error "stage-psds-ref: vector index out of range" idx)))
+                (make-stage-later (list 'vector-ref (stage-psds-residualize sv) (stage-residual-code ksv)))))
+           ((eq? k 'pair)
+            (cond
+              ((and (stage-now? ksv) (eq? (stage-now-value ksv) 'car)) (car p))
+              ((and (stage-now? ksv) (eq? (stage-now-value ksv) 'cdr)) (cdr p))
+              (else (error "stage-psds-ref: invalid pair field" key))))
+           (else (error "stage-psds-ref: unsupported psds kind" k)))))
+      ((stage-now? sv)
+       (let ((v (stage-now-value sv)))
+         (cond
+           ((vector? v)
+            (if (stage-now? ksv)
+                (make-stage-now (vector-ref v (stage-now-value ksv)))
+                (make-stage-later (list 'vector-ref (stage-residual-code sv) (stage-residual-code ksv)))))
+           ((and (pair? v) (symbol? (car v)) (list? (cdr v)))
+            (let ((hit (and (stage-now? ksv) (%wb-alist-find (cdr v) (stage-now-value ksv)))))
+              (if hit (make-stage-now (cdr hit)) (error "stage-psds-ref: unknown static record field" key))))
+           ((pair? v)
+            (cond
+              ((and (stage-now? ksv) (eq? (stage-now-value ksv) 'car)) (make-stage-now (car v)))
+              ((and (stage-now? ksv) (eq? (stage-now-value ksv) 'cdr)) (make-stage-now (cdr v)))
+              (else (error "stage-psds-ref: invalid static pair field" key))))
+           (else (error "stage-psds-ref: target not aggregate" v)))))
+      ((stage-later? sv)
+       (let ((rc (stage-residual-code sv)))
+         (if (stage-now? ksv)
+             (let ((kk (stage-now-value ksv)))
+               (cond
+                 ((integer? kk) (make-stage-later (list 'vector-ref rc kk)))
+                 ((eq? kk 'car) (make-stage-later (list 'car rc)))
+                 ((eq? kk 'cdr) (make-stage-later (list 'cdr rc)))
+                 (else (make-stage-later (list 'cdr (list 'assq (list 'quote kk) rc))))))
+             (make-stage-later (list 'vector-ref rc (stage-residual-code ksv))))))
+      (else (error "stage-psds-ref: expected stage value" sv)))))
+
+(define (stage-psds-set sv key val-sv)
+  (let ((vsv (%wb-lift-stage-val val-sv)))
+    (cond
+      ((stage-psds? sv)
+       (let ((k (vector-ref sv 2))
+             (p (vector-ref sv 3)))
+         (cond
+           ((eq? k 'record)
+            (make-stage-psds-record (car p) (%wb-alist-set (cdr p) key vsv)))
+           ((eq? k 'env)
+            (make-stage-psds-env (%wb-alist-set p key vsv)))
+           ((eq? k 'vector)
+            (if (and (integer? key) (>= key 0) (< key (vector-length p)))
+                (let ((lst (vector->list p)))
+                  (make-stage-psds-vector
+                   (let lp ((xs lst) (i 0) (acc '()))
+                     (if (null? xs)
+                         (reverse acc)
+                         (lp (cdr xs) (+ i 1) (cons (if (= i key) vsv (car xs)) acc))))))
+                (error "stage-psds-set: vector index out of range" key)))
+           ((eq? k 'pair)
+            (cond ((eq? key 'car) (make-stage-psds-pair vsv (cdr p)))
+                  ((eq? key 'cdr) (make-stage-psds-pair (car p) vsv))
+                  (else (error "stage-psds-set: invalid pair field" key))))
+           (else (error "stage-psds-set: unsupported kind" k)))))
+      ((stage-now? sv)
+       (let ((v (stage-now-value sv)))
+         (cond
+           ((vector? v)
+            (let* ((n (vector-length v))
+                   (lst (let lp ((i 0) (acc '()))
+                          (if (>= i n)
+                              (reverse acc)
+                              (lp (+ i 1) (cons (if (= i key) vsv (make-stage-now (vector-ref v i))) acc))))))
+              (make-stage-psds-vector lst)))
+           ((and (pair? v) (symbol? (car v)) (list? (cdr v)))
+            (make-stage-psds-record (car v) (%wb-alist-set (cdr v) key vsv)))
+           (else (error "stage-psds-set: target not aggregate" v)))))
+      (else (error "stage-psds-set: cannot statically update pure-later value" sv)))))
+
+(define (stage-psds-sra-flatten sv)
+  (let ((entries
+         (cond
+           ((stage-psds? sv)
+            (let ((k (vector-ref sv 2))
+                  (p (vector-ref sv 3)))
+              (cond
+                ((eq? k 'record) (cdr p))
+                ((eq? k 'env) p)
+                ((eq? k 'vector)
+                 (let lp ((i 0) (acc '()))
+                   (if (>= i (vector-length p))
+                       (reverse acc)
+                       (lp (+ i 1) (cons (cons i (vector-ref p i)) acc)))))
+                ((eq? k 'pair) (list (cons 'car (car p)) (cons 'cdr (cdr p))))
+                (else '()))))
+           ((stage-now? sv)
+            (let ((v (stage-now-value sv)))
+              (cond
+                ((vector? v)
+                 (let lp ((i 0) (acc '()))
+                   (if (>= i (vector-length v))
+                       (reverse acc)
+                       (lp (+ i 1) (cons (cons i (make-stage-now (vector-ref v i))) acc)))))
+                ((and (pair? v) (symbol? (car v)) (list? (cdr v)))
+                 (map (lambda (p) (cons (car p) (make-stage-now (cdr p)))) (cdr v)))
+                (else '()))))
+           (else '()))))
+    (let loop ((xs entries) (stat '()) (dyn '()) (slot 0))
+      (if (null? xs)
+          (list (cons 'static (reverse stat))
+                (cons 'dynamic-slots (reverse dyn)))
+          (let* ((e (car xs))
+                 (fk (car e))
+                 (fv (cdr e)))
+            (if (stage-now? fv)
+                (loop (cdr xs) (cons (cons fk (stage-now-value fv)) stat) dyn slot)
+                (loop (cdr xs) stat (cons (cons fk (cons slot (stage-residual-code fv))) dyn) (+ slot 1))))))))
 
 (define (stage-now-value x)
   (if (stage-now? x)
@@ -38,6 +313,7 @@
            v
            (list 'quote v))))
     ((stage-later? x) (vector-ref x 2))
+    ((stage-psds? x) (stage-psds-residualize x))
     (else x)))
 
 (define (stage-const v)
@@ -95,6 +371,68 @@
       (make-stage-now (not (stage-now-value a)))
       (make-stage-later (list 'not (stage-residual-code a)))))
 
+(define (%wb-same-keys? a b)
+  (cond
+    ((and (null? a) (null? b)) #t)
+    ((or (null? a) (null? b)) #f)
+    ((eq? (car (car a)) (car (car b))) (%wb-same-keys? (cdr a) (cdr b)))
+    (else #f)))
+
+(define (%wb-as-psds sv)
+  (cond
+    ((stage-psds? sv) sv)
+    ((stage-now? sv)
+     (let ((v (stage-now-value sv)))
+       (cond
+         ((vector? v)
+          (let ((n (vector-length v)))
+            (vector '%wb-stage 'psds 'vector
+                    (list->vector
+                     (let lp ((i 0) (acc '()))
+                       (if (>= i n) (reverse acc) (lp (+ i 1) (cons (make-stage-now (vector-ref v i)) acc))))))))
+         ((and (pair? v) (symbol? (car v)) (list? (cdr v)))
+          (vector '%wb-stage 'psds 'record
+                  (cons (car v) (map (lambda (fp) (cons (car fp) (make-stage-now (cdr fp)))) (cdr v)))))
+         (else #f))))
+    (else #f)))
+
+(define (%wb-merge-stage-vals cond-code t-sv e-sv depth)
+  (%wb-psds-check-depth depth)
+  (let ((tp (%wb-as-psds t-sv))
+        (ep (%wb-as-psds e-sv)))
+    (cond
+      ((and (stage-now? t-sv) (stage-now? e-sv)
+            (equal? (stage-now-value t-sv) (stage-now-value e-sv)))
+       t-sv)
+      ((and tp ep (eq? (vector-ref tp 2) (vector-ref ep 2)))
+       (let ((k (vector-ref tp 2))
+             (pt (vector-ref tp 3))
+             (pe (vector-ref ep 3)))
+         (cond
+           ((and (eq? k 'record) (eq? (car pt) (car pe)) (%wb-same-keys? (cdr pt) (cdr pe)))
+            (make-stage-psds-record
+             (car pt)
+             (map (lambda (ft fe)
+                    (cons (car ft) (%wb-merge-stage-vals cond-code (cdr ft) (cdr fe) (+ depth 1))))
+                  (cdr pt) (cdr pe))))
+           ((and (eq? k 'env) (%wb-same-keys? pt pe))
+            (make-stage-psds-env
+             (map (lambda (ft fe)
+                    (cons (car ft) (%wb-merge-stage-vals cond-code (cdr ft) (cdr fe) (+ depth 1))))
+                  pt pe)))
+           ((and (eq? k 'vector) (= (vector-length pt) (vector-length pe)))
+            (let ((n (vector-length pt)))
+              (make-stage-psds-vector
+               (let lp ((i 0) (acc '()))
+                 (if (>= i n)
+                     (reverse acc)
+                     (lp (+ i 1)
+                         (cons (%wb-merge-stage-vals cond-code (vector-ref pt i) (vector-ref pe i) (+ depth 1)) acc)))))))
+           (else
+            (make-stage-later (list 'if cond-code (stage-residual-code t-sv) (stage-residual-code e-sv)))))))
+      (else
+       (make-stage-later (list 'if cond-code (stage-residual-code t-sv) (stage-residual-code e-sv)))))))
+
 (define (stage-if cond-sv then-thunk else-thunk)
   (if (stage-now? cond-sv)
       (if (stage-now-value cond-sv)
@@ -102,10 +440,7 @@
           (else-thunk))
       (let ((t-sv (then-thunk))
             (e-sv (else-thunk)))
-        (make-stage-later (list 'if
-                                (stage-residual-code cond-sv)
-                                (stage-residual-code t-sv)
-                                (stage-residual-code e-sv))))))
+        (%wb-merge-stage-vals (stage-residual-code cond-sv) t-sv e-sv 0))))
 
 (define (stage-let var init-sv body-fn)
   (if (stage-now? init-sv)
@@ -132,7 +467,11 @@
                   (loop (cdr xs) (cons (stage-residual-code cur) codes) #f)))))))
 
 (define *wb-forbidden-uncollapsed-syms*
-  '(eval-dispatch stage-now stage-later make-stage-now make-stage-later gfd-lookup-slot assq))
+  '(eval-dispatch stage-now stage-later %wb-stage
+    make-stage-now make-stage-later
+    make-stage-psds-record make-stage-psds-vector make-stage-psds-env
+    stage-psds-ref stage-psds-residualize
+    gfd-lookup-slot assq))
 
 (define (stage-verify-tower-collapse expr)
   (let ((x (if (%wb-stage-val? expr) (stage-residual-code expr) expr)))
