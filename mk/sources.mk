@@ -463,6 +463,7 @@ NANOPASS_TESTS = tests/passes/test_000_compiler_diagnostics.scm \
                  tests/passes/test_126_lir_control.scm \
                  tests/passes/test_127_lir_runtime.scm \
                  tests/passes/test_128_lir_branch_fusion.scm \
+                 tests/passes/test_lir_picopass_synthesis.scm \
                  tests/passes/test_129_lir_primitives.scm \
                  tests/passes/test_130_lir.scm \
                  tests/passes/test_131_lir_safepoint.scm \

@@ -1534,6 +1534,31 @@
   register-peephole-verif-rule!
   get-registered-peephole-verif-rules
   verify-peephole-rule-w
+  verify-synthesized-lir-picopass-rules
+  *nanopass-cfg-block-limit*
+  *nanopass-lir-valid-targets*
+  *nanopass-lir-rules*
+  nanopass-lir-valid-target?
+  nanopass-clear-lir-rules!
+  nanopass-make-lir-rule-descriptor
+  nanopass-lir-rule-descriptor?
+  nanopass-lir-rule-name
+  nanopass-lir-rule-target
+  nanopass-lir-rule-flags-guard
+  nanopass-lir-rule-liveness-guard
+  nanopass-lir-rule-c99-only
+  nanopass-lir-rule-axiom-spec
+  nanopass-lir-rule-base-desc
+  nanopass-register-lir-rule!
+  nanopass-list-lir-rules
+  nanopass-lookup-lir-rule
+  nanopass-filter-lir-rules-by-target
+  nanopass-export-lir-rules-for-axiom
+  nanopass-cfg-block-window-fixpoint
+  nanopass-wrap-cfg-rules-input
+  nanopass-validate-lir-picopass-form
+  nanopass-expand-define-lir-picopass
+  mir-ssa-declarative-peephole
   verify-all-registered-peephole-rules
   verify-peephole-rule-bv64
   verify-all-registered-peephole-rules-axiom

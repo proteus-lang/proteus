@@ -25,7 +25,7 @@ ID: 1398
 - 連携 Issue:
   - [Issue #1394 (Direct Cogen の R7RS 実用意味論拡張 ＆ 本番 MIR/LIR 直結)](./closed/1000-1499/1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md)
   - [Issue #1395 (Proteus Scheme フロントエンドの第2二村射影導出化)](./closed/1000-1499/1395-scheme-frontend-second-futamura-projection-derivation-and-self-host.md)
-  - [Issue #1396 (工学的第3二村射影 Picopass 合成の中下位パス展開)](./1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md)
+  - [Issue #1396 (工学的第3二村射影 Picopass 合成の中下位パス展開)](./closed/1000-1499/1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md)
 
 ---
 

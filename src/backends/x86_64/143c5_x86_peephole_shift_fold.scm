@@ -643,24 +643,38 @@
 
 
 ;;; -----------------------------------------------------------------------
-;;; Declarative x86-64 Reg-Mem Window Picopass Rules (Issue #1297 / Phase O1)
-;;; Registered in *nanopass-rules* for Axiom verification & auto-bisect-picopasses
+;;; Declarative x86-64 Reg-Mem Window Picopass Rules (Issues #1297, #1396)
+;;; Registered in *nanopass-rules* & *nanopass-lir-rules* for Axiom & fusion
 ;;; -----------------------------------------------------------------------
 ;; Preserve *symbol-counter* across interpreter-mode DSL macro expansion (zero-diff invariant).
 (define *o1-sym-save-143c5* (car *symbol-counter*))
 
-(define-picopass rule-x86-regmem-self-copy-test
-  :reads '(mov test) :writes '(test)
+(define-lir-picopass rule-x86-regmem-self-copy-test
+  :target 'x86-64 :flags-guard #t :reads '(mov test) :writes '(test)
   (InstWindow
     (((mov ,r1 ,r2) (test ,r3 ,r4) . ,rest)
      (guard (and (equal? r1 r3) (equal? r3 r4) (symbol? r2)))
      (cons (list 'mov r1 r2) (cons (list 'test r2 r2) rest)))))
 
-(define-picopass rule-x86-regmem-redundant-zext32
-  :reads '(mov) :writes '(mov)
+(define-lir-picopass rule-x86-regmem-redundant-zext32
+  :target 'x86-64 :flags-guard #t :reads '(mov) :writes '(mov)
   (InstWindow
     (((mov ,r1 ,r2) (mov ,r3 ,r4) . ,rest)
      (guard (and (equal? r1 r3) (equal? r1 r4)))
      (cons (list 'mov r1 r2) rest))))
+
+(define-lir-picopass rule-x86-regmem-add-zero-elim
+  :target 'x86-64 :flags-guard #t :reads '(add) :writes '()
+  :axiom-spec '(rule-x86-regmem-add-zero-elim x86-64 1 () ((add r0 0)) ((nop)))
+  (InstWindow
+    (((add ,r1 0) . ,rest)
+     (guard (and (symbol? r1) (not (eq? r1 'rsp))))
+     rest)))
+
+(define-pass %x86-regmem-declarative-window : L_asm_x86_64 (ir) -> L_asm_x86_64 ()
+  (fuse-window-rules
+    rule-x86-regmem-self-copy-test
+    rule-x86-regmem-redundant-zext32
+    rule-x86-regmem-add-zero-elim))
 
 (set-car! *symbol-counter* *o1-sym-save-143c5*)

@@ -29,9 +29,9 @@ ID: 1404
   - [Issue #1402 (DCE Phase D1: `lir_op_meta.scm` SSOT ＆ Mark-and-Sweep 統一)](./1402-dce-d1-define-lir-op-metadata-ssot-and-generic-mark-sweep.md)
   - [Issue #1403 (DCE Phase D2: 統一 `ProgramFacts` ＆ 依存グラフ)](./1403-dce-d2-unified-program-facts-and-declarative-runtime-dep-graph.md)
 - 連携 Issue:
-  - [Issue #1396 (工学的第3二村射影・中下位 LIR Picopass 全面展開)](../../1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md)
-  - [Issue #1346 (Axiom PCO / Peephole 網羅 LRAT 検証接続)](../../1346-axiom-pco-compiler-pass-integration-for-o4-o5-and-codegen.md)
-  - [Issue #1405 (`proteus-codegen-preview.wasm` `7.5 MiB` 予算回復ダイエット)](../../1405-wasm-codegen-preview-size-diet-post-dce-phase3.md)
+  - [Issue #1396 (工学的第3二村射影・中下位 LIR Picopass 全面展開)](./1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md)
+  - [Issue #1346 (Axiom PCO / Peephole 網羅 LRAT 検証接続)](./1346-axiom-pco-compiler-pass-integration-for-o4-o5-and-codegen.md)
+  - [Issue #1405 (`proteus-codegen-preview.wasm` `7.5 MiB` 予算回復ダイエット)](./1405-wasm-codegen-preview-size-diet-post-dce-phase3.md)
 
 ---
 
@@ -76,7 +76,7 @@ Target Branch: `feat/1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness
 - [x] `all-lir-dce-rewrite-rules`（A0/A1b/A1c 全 16 ルール）および `all-lir-window-dse-rules`（`133a` 4 ルール）が軽量・Wasm スリム互換の宣言的ルール表として定義され、`module_header.scm` に公開されていること
 - [x] `verify-dce-rule-registry-coverage` により全 20 ルールが 100% 検証接続（未登録 0 件）され、`verify-all-registered-peephole-rules-axiom`（`W=4/W=8` ＋ 64-bit Axiom BV+LRAT）および `verify-dce-cfg-and-dse-rules` の不健全反例が 0 件であること
 - [x] [test_dce_rewrite_rules_soundness.scm](../../../../tests/lir/test_dce_rewrite_rules_soundness.scm)（15/15・負例 Fail-Closed 含む）および `make test_peephole_exhaustive`（24/24）が 100% PASS すること
-- [x] `make test_backend_dce_ratchet`（24/24 matrix + 5/5 preview + 13/13 semantic + 5/5 `--self-test`）が 100% PASS すること（`build/proteus-codegen-preview.wasm` は `8,552,949 B`、対 `#1403` `+3,225 B / +0.038%`、`7.5 MiB` 予算回復は [`#1405`](../../1405-wasm-codegen-preview-size-diet-post-dce-phase3.md) で継続管理）
+- [x] `make test_backend_dce_ratchet`（24/24 matrix + 5/5 preview + 13/13 semantic + 5/5 `--self-test`）が 100% PASS すること（`build/proteus-codegen-preview.wasm` は `8,552,949 B`、対 `#1403` `+3,225 B / +0.038%`、`7.5 MiB` 予算回復は [`#1405`](./1405-wasm-codegen-preview-size-diet-post-dce-phase3.md) で継続管理）
 - [x] `bash .githooks/pre-commit`・`SKIP_STATIC_GATES=1 make test_fast`（`check_scheme_no_diff = 0 diff`）・`make test_backend_5way_diff`・`make test_verify_regression`（73/73）・`./bootstrap.sh`（`stage2 == stage3`）+ `make -j4 jit cng vm` がすべて PASS すること
 
 ---
@@ -98,4 +98,4 @@ Target Branch: `feat/1404-dce-d3-declarative-cfg-dse-rewrite-rules-and-soundness
   - `make test_backend_5way_diff`: **27 cases + self-test 5/5 PASS**
   - `make test_verify_regression`: **73/73 PASS**
 - **Wasm プレビューサイズ (`make wasm-codegen-preview`)**:
-  - `build/proteus-codegen-preview.wasm`: `8,552,949 B`（対 `#1403` `8,549,724 B`: `+3,225 B / +0.038%`；`7.5 MiB` 予算回復ダイエットは [Issue #1405](../../1405-wasm-codegen-preview-size-diet-post-dce-phase3.md) で継続）
+  - `build/proteus-codegen-preview.wasm`: `8,552,949 B`（対 `#1403` `8,549,724 B`: `+3,225 B / +0.038%`；`7.5 MiB` 予算回復ダイエットは [Issue #1405](./1405-wasm-codegen-preview-size-diet-post-dce-phase3.md) で継続）

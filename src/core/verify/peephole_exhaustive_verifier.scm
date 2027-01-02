@@ -353,6 +353,23 @@
               (loop (cdr rs) (cons res ok-acc) fail-acc)
               (loop (cdr rs) ok-acc (cons res fail-acc)))))))
 
+(define (verify-synthesized-lir-picopass-rules w)
+  ;; Verify every define-lir-picopass rule carrying an :axiom-spec via verify-peephole-rule-w (#1396).
+  (let ((exported (nanopass-export-lir-rules-for-axiom)))
+    (let loop ((xs exported) (ok-acc '()) (fail-acc '()))
+      (if (null? xs)
+          (if (null? fail-acc)
+              (list 'ok (reverse ok-acc))
+              (list 'fail (reverse fail-acc)))
+          (let* ((entry (car xs))
+                 (spec (cdr entry))
+                 (arity (list-ref spec 2))
+                 (eff-w (if (and (> arity 2) (> w 4)) 4 w))
+                 (res (verify-peephole-rule-w spec eff-w #t)))
+            (if (and (pair? res) (eq? (car res) 'verified))
+                (loop (cdr xs) (cons res ok-acc) fail-acc)
+                (loop (cdr xs) ok-acc (cons res fail-acc))))))))
+
 ;;; -----------------------------------------------------------------------
 ;;; 5. Optional 64-Bit SMT-LIB2 (QF_BV) Exporter for CI Cross-Check
 ;;; -----------------------------------------------------------------------

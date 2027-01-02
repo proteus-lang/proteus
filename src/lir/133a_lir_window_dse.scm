@@ -2532,3 +2532,31 @@
                       new-clauses))))
       (%lir-transform-ir-bodies ir lir-eliminate-dead-stack-stores #t)))
 
+;;; -----------------------------------------------------------------------
+;;; Declarative LIR Window DSE / Copy-Fold Rules (#1396)
+;;; -----------------------------------------------------------------------
+(define *sym-save-133a* (car *symbol-counter*))
+
+(define-lir-picopass rule-lir-dse-self-store-load-elim
+  :target 'lir :liveness-guard #t :reads '(%store %load) :writes '()
+  (InstWindow
+    (((%store ,base1 ,off1 ,r1) (%load ,r2 ,base2 ,off2) . ,rest)
+     (guard (and (equal? base1 base2) (equal? off1 off2) (equal? r1 r2)
+                 (lir-peephole-reg? r1)))
+     (cons (list '%store base1 off1 r1) rest))))
+
+(define-lir-picopass rule-lir-dse-redundant-self-copy
+  :target 'lir :liveness-guard #t :reads '(%mov) :writes '()
+  :axiom-spec '(rule-lir-dse-redundant-self-copy lir 1 () ((mov r0 r0)) ((nop)))
+  (InstWindow
+    (((%mov ,r1 ,r2) . ,rest)
+     (guard (and (equal? r1 r2) (lir-peephole-reg? r1)))
+     rest)))
+
+(define-pass %lir-window-dse-declarative : L_lir_core (ir) -> L_lir_core ()
+  (fuse-window-rules
+    rule-lir-dse-self-store-load-elim
+    rule-lir-dse-redundant-self-copy))
+
+(set-car! *symbol-counter* *sym-save-133a*)
+

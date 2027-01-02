@@ -82,7 +82,7 @@
             (pair? (car rest-after))
             (not (nanopass-analysis-contract-clause? (car rest-after)))
             (not (memq (caar rest-after)
-                       '(definitions entry fuse-rules fuse-tree-rules fuse-post-rules fuse-window-rules
+                       '(definitions entry fuse-rules fuse-tree-rules fuse-post-rules fuse-window-rules fuse-cfg-rules
                          Expr Stmt Program TopLevel Instruction InstructionList))))
        (let* ((in-args (car rest-after))
               (in-arg-list (if (pair? in-args) in-args (list in-args)))
@@ -603,6 +603,23 @@
                           ir-var)))
     (list entry-name (list 'lambda in-arg-list body-expr))))
 
+;;; Build procedure binding for CFG basic-block window pass (L_mir_ssa %block lists)
+(define (nanopass-build-cfg-pass-binding specs entry-name in-arg-list)
+  (let* ((rules (nanopass-extract-fused-window-rules specs))
+         (ir-var (car in-arg-list))
+         (insts-var (unique-symbol "__cinsts_"))
+         (blocks-var (unique-symbol "__cblks_"))
+         (try-match-body (nanopass-build-window-rules-cascade rules insts-var))
+         (try-match-proc (list 'lambda (list insts-var) try-match-body))
+         (fixpoint-call (list (string->symbol "nanopass-cfg-block-window-fixpoint")
+                              try-match-proc
+                              blocks-var))
+         (opt-core-proc (list 'lambda (list blocks-var) fixpoint-call))
+         (body-expr (list (string->symbol "nanopass-wrap-cfg-rules-input")
+                          opt-core-proc
+                          ir-var)))
+    (list entry-name (list 'lambda in-arg-list body-expr))))
+
 ;;; Flatten NT rules: inline (fuse-rules ...), (fuse-tree-rules ...), and (fuse-post-rules ...),
 ;;; and expand regular rules
 (define (nanopass-flatten-nt-rules raw-rules nt-name)
@@ -816,7 +833,7 @@
             ((and (pair? c) (memq (car c) '(fuse-rules fuse-tree-rules fuse-post-rules)))
              (let ((flat (cdr (nanopass-parse-fuse-rules-specs (cdr c)))))
                (loop (cdr rem) (append (reverse flat) acc))))
-            ((and (pair? c) (eq? (car c) 'fuse-window-rules))
+            ((and (pair? c) (memq (car c) '(fuse-window-rules fuse-cfg-rules)))
              (let* ((specs (cdr c))
                     (flat (if (and (= (length specs) 1) (list? (car specs))) (car specs) specs)))
                (loop (cdr rem) (append (reverse flat) acc))))
@@ -829,7 +846,7 @@
                    ((and (pair? (car rs)) (memq (caar rs) '(fuse-rules fuse-tree-rules fuse-post-rules)))
                     (let ((fl (cdr (nanopass-parse-fuse-rules-specs (cdar rs)))))
                       (in-loop (cdr rs) (append (reverse fl) in-acc))))
-                   ((and (pair? (car rs)) (eq? (caar rs) 'fuse-window-rules))
+                   ((and (pair? (car rs)) (memq (caar rs) '(fuse-window-rules fuse-cfg-rules)))
                     (let* ((sp (cdar rs))
                            (fl (if (and (= (length sp) 1) (list? (car sp))) (car sp) sp)))
                       (in-loop (cdr rs) (append (reverse fl) in-acc))))
@@ -978,6 +995,13 @@
                       (flat-specs (if (and (= (length specs) 1) (list? (car specs))) (car specs) specs))
                       (entry-name (if entry-nt entry-nt 'InstructionList))
                       (proc-binding (nanopass-build-window-pass-binding flat-specs entry-name in-arg-list)))
+                 (loop (cdr rest) defs (cons proc-binding nt-procs) (if entry-nt entry-nt entry-name))))
+              ;; (fuse-cfg-rules r1 r2 ...) at top-level (L_mir_ssa %block scanner, Issue #1396)
+              ((and (pair? c) (eq? (car c) 'fuse-cfg-rules))
+               (let* ((specs (cdr c))
+                      (flat-specs (if (and (= (length specs) 1) (list? (car specs))) (car specs) specs))
+                      (entry-name (if entry-nt entry-nt 'BlockList))
+                      (proc-binding (nanopass-build-cfg-pass-binding flat-specs entry-name in-arg-list)))
                  (loop (cdr rest) defs (cons proc-binding nt-procs) (if entry-nt entry-nt entry-name))))
               ;; (NT : NT_in (ir extra ...) -> NT_out (extra_out ...) rules ...)
               ;; or (NT (ir extra ...) rules ...)
@@ -1281,6 +1305,111 @@
 (define (nanopass-expand-define-picopass form)
   (nanopass-expand-rule-dsl form 'pico))
 
+(define *nanopass-lir-picopass-allowed-opts*
+  '(:target :flags-guard :liveness-guard :c99-only :axiom-spec
+    :reads :writes :eliminates :head-tags :nt :mandatory :mandatory?))
+
+(define (nanopass-validate-lir-picopass-form form)
+  ;; Non-aborting validator returning:
+  ;;   (ok name target flags-guard liveness-guard c99-only axiom-spec kept-args)
+  ;; or:
+  ;;   (err code message detail)
+  (if (or (not (pair? form)) (not (pair? (cdr form))) (not (symbol? (cadr form))))
+      (list 'err 'LIR-PICO-002 "LIR-PICO-002: Malformed define-lir-picopass form (CWE-20)" form)
+      (let ((name (cadr form)))
+        (let loop ((rem (cddr form))
+                   (target #f)
+                   (flags-guard #f)
+                   (liveness-guard #f)
+                   (c99-only #f)
+                   (axiom-spec #f)
+                   (kept '()))
+          (cond
+            ((null? rem)
+             (if (not (nanopass-lir-valid-target? target))
+                 (list 'err 'LIR-PICO-001
+                       "LIR-PICO-001: define-lir-picopass requires valid :target (lir|mir-ssa|x86-64|aarch64, CWE-20)"
+                       (list name target))
+                 (list 'ok name target flags-guard liveness-guard c99-only axiom-spec (reverse kept))))
+            ((and (nanopass-keyword-symbol? (car rem)) (pair? (cdr rem)))
+             (let ((kw (car rem))
+                   (raw-v (cadr rem)))
+               (if (not (memq kw *nanopass-lir-picopass-allowed-opts*))
+                   (list 'err 'LIR-PICO-003
+                         "LIR-PICO-003: Unknown keyword option in define-lir-picopass (CWE-20)"
+                         (list name kw))
+                   (cond
+                     ((eq? kw ':target)
+                      (let ((tv (if (and (pair? raw-v) (eq? (car raw-v) 'quote)) (cadr raw-v) raw-v)))
+                        (if (not (nanopass-lir-valid-target? tv))
+                            (list 'err 'LIR-PICO-001
+                                  "LIR-PICO-001: Invalid :target in define-lir-picopass (expected lir|mir-ssa|x86-64|aarch64, CWE-20)"
+                                  (list name tv))
+                            (loop (cddr rem) tv flags-guard liveness-guard c99-only axiom-spec kept))))
+                     ((eq? kw ':flags-guard)
+                      (loop (cddr rem) target raw-v liveness-guard c99-only axiom-spec kept))
+                     ((eq? kw ':liveness-guard)
+                      (loop (cddr rem) target flags-guard raw-v c99-only axiom-spec kept))
+                     ((eq? kw ':c99-only)
+                      (loop (cddr rem) target flags-guard liveness-guard raw-v axiom-spec kept))
+                     ((eq? kw ':axiom-spec)
+                      (loop (cddr rem) target flags-guard liveness-guard c99-only raw-v kept))
+                     (else
+                      (loop (cddr rem) target flags-guard liveness-guard c99-only axiom-spec
+                            (cons raw-v (cons kw kept))))))))
+            ((nanopass-keyword-symbol? (car rem))
+             (list 'err 'LIR-PICO-003
+                   "LIR-PICO-003: Keyword option missing value in define-lir-picopass (CWE-20)"
+                   (list name (car rem))))
+            (else
+             (loop (cdr rem) target flags-guard liveness-guard c99-only axiom-spec
+                   (cons (car rem) kept))))))))
+
+(define (nanopass-expand-define-lir-picopass form)
+  ;; (define-lir-picopass name :target 'lir|mir-ssa|x86-64|aarch64 [:flags-guard bool]
+  ;;   [:liveness-guard bool] [:c99-only bool] [:axiom-spec spec] [pico opts...] (NT clauses ...))
+  (let ((parsed (nanopass-validate-lir-picopass-form form)))
+    (if (eq? (car parsed) 'err)
+        (error (caddr parsed) (cadddr parsed))
+        (let* ((name (list-ref parsed 1))
+               (target (list-ref parsed 2))
+               (flags-guard (list-ref parsed 3))
+               (liveness-guard (list-ref parsed 4))
+               (c99-only (list-ref parsed 5))
+               (axiom-spec (list-ref parsed 6))
+               (kept (list-ref parsed 7))
+               (base-form (cons 'define-picopass (cons name kept)))
+               (base-exp (nanopass-expand-rule-dsl base-form 'pico))
+               (base-stmts (if (and (pair? base-exp) (eq? (car base-exp) 'begin))
+                               (cdr base-exp)
+                               (list base-exp)))
+               (drop-last (let dl ((xs base-stmts) (acc '()))
+                            (if (or (null? xs) (null? (cdr xs)))
+                                (reverse acc)
+                                (dl (cdr xs) (cons (car xs) acc)))))
+               (reg-var (unique-symbol (string-append "__lir_reg_" (symbol->raw-name name))))
+               (eval-axiom (if (and (pair? axiom-spec) (eq? (car axiom-spec) 'quote))
+                               (cadr axiom-spec)
+                               axiom-spec))
+               (lir-desc-ct (nanopass-make-lir-rule-descriptor
+                             name target flags-guard liveness-guard c99-only eval-axiom
+                             (nanopass-lookup-rule-opt name))))
+          (nanopass-register-lir-rule! lir-desc-ct)
+          (cons 'begin
+                (append
+                  drop-last
+                  (list (list 'define reg-var
+                              (list 'nanopass-register-lir-rule!
+                                    (list 'nanopass-make-lir-rule-descriptor
+                                          (list 'quote name)
+                                          (list 'quote target)
+                                          flags-guard
+                                          liveness-guard
+                                          c99-only
+                                          (list 'quote eval-axiom)
+                                          (list 'nanopass-lookup-rule-opt (list 'quote name)))))
+                        (list 'quote name))))))))
+
 (define (nanopass-expand-define-femtopass form)
   (nanopass-expand-rule-dsl form 'femto))
 
@@ -1365,6 +1494,9 @@
 (define-macro (define-picopass . args)
   (nanopass-expand-define-picopass (cons 'define-picopass args)))
 
+(define-macro (define-lir-picopass . args)
+  (nanopass-expand-define-lir-picopass (cons 'define-lir-picopass args)))
+
 (define-macro (define-femtopass . args)
   (nanopass-expand-define-femtopass (cons 'define-femtopass args)))
 
@@ -1413,4 +1545,7 @@
 
 (define-macro (fuse-window-rules . args)
   (error "fuse-window-rules: cannot be used outside of define-pass" args))
+
+(define-macro (fuse-cfg-rules . args)
+  (error "fuse-cfg-rules: cannot be used outside of define-pass" args))
 

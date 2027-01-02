@@ -665,3 +665,63 @@
         ((%return %ret %raise %tail-call-closure) '())
         (else (if next-lbl (list (cons next-lbl '())) '())))))
 
+;;; -----------------------------------------------------------------------
+;;; Declarative MIR SSA Algebraic & Move Rules via fuse-cfg-rules (#1396)
+;;; Registered in *nanopass-lir-rules* with Axiom W-bit equivalence specs.
+;;; -----------------------------------------------------------------------
+(define *sym-save-132c* (car *symbol-counter*))
+
+(define-lir-picopass rule-mir-ssa-self-mov-elim
+  :target 'mir-ssa :reads '(%mov) :writes '()
+  :axiom-spec '(rule-mir-ssa-self-mov-elim lir 1 () ((mov r0 r0)) ((nop)))
+  (InstWindow
+    (((%mov ,dst ,src) . ,rest)
+     (guard (equal? dst src))
+     rest)))
+
+(define-lir-picopass rule-mir-ssa-add-zero-elim
+  :target 'mir-ssa :reads '(%add) :writes '(%mov)
+  :axiom-spec '(rule-mir-ssa-add-zero-elim lir 1 () ((add r0 r0 0)) ((mov r0 r0)))
+  (InstWindow
+    (((%add ,dst ,src 0) . ,rest)
+     (if (equal? dst src) rest (cons (list '%mov dst src) rest)))))
+
+(define-lir-picopass rule-mir-ssa-sub-zero-elim
+  :target 'mir-ssa :reads '(%sub) :writes '(%mov)
+  :axiom-spec '(rule-mir-ssa-sub-zero-elim lir 1 () ((sub r0 r0 0)) ((mov r0 r0)))
+  (InstWindow
+    (((%sub ,dst ,src 0) . ,rest)
+     (if (equal? dst src) rest (cons (list '%mov dst src) rest)))))
+
+(define-lir-picopass rule-mir-ssa-mul-one-elim
+  :target 'mir-ssa :reads '(%mul) :writes '(%mov)
+  :axiom-spec '(rule-mir-ssa-mul-one-elim lir 1 () ((mul r0 r0 1)) ((mov r0 r0)))
+  (InstWindow
+    (((%mul ,dst ,src 1) . ,rest)
+     (if (equal? dst src) rest (cons (list '%mov dst src) rest)))))
+
+(define-lir-picopass rule-mir-ssa-xor-zero-elim
+  :target 'mir-ssa :reads '(%bit-xor) :writes '(%mov)
+  :axiom-spec '(rule-mir-ssa-xor-zero-elim lir 1 () ((xor r0 r0 0)) ((mov r0 r0)))
+  (InstWindow
+    (((%bit-xor ,dst ,src 0) . ,rest)
+     (if (equal? dst src) rest (cons (list '%mov dst src) rest)))))
+
+(define-lir-picopass rule-mir-ssa-or-zero-elim
+  :target 'mir-ssa :reads '(%bit-or) :writes '(%mov)
+  :axiom-spec '(rule-mir-ssa-or-zero-elim lir 1 () ((or r0 r0 0)) ((mov r0 r0)))
+  (InstWindow
+    (((%bit-or ,dst ,src 0) . ,rest)
+     (if (equal? dst src) rest (cons (list '%mov dst src) rest)))))
+
+(define-pass mir-ssa-declarative-peephole : L_mir_ssa (ir) -> L_mir_ssa ()
+  (fuse-cfg-rules
+    rule-mir-ssa-self-mov-elim
+    rule-mir-ssa-add-zero-elim
+    rule-mir-ssa-sub-zero-elim
+    rule-mir-ssa-mul-one-elim
+    rule-mir-ssa-xor-zero-elim
+    rule-mir-ssa-or-zero-elim))
+
+(set-car! *symbol-counter* *sym-save-132c*)
+

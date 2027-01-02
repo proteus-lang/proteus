@@ -902,6 +902,178 @@
                    (child-loop (cdr cs) (walk (car cs) acc-ok?))
                    acc-ok?))))))))
 
+;;; =======================================================================
+;;; Engineering Third Futamura Projection: LIR/ASM Picopass Registry & CFG
+;;; Block-Window Synthesis Combinator (Issue #1396 / DSN-33-21 §2.3)
+;;; Excluded from slim browser Wasm builds (+0 B Wasm delta).
+;;; =======================================================================
+
+(define *nanopass-cfg-block-limit* 4096)
+(define *nanopass-lir-valid-targets* '(lir mir-ssa x86-64 aarch64))
+(define *nanopass-lir-rules* (cons '() '()))
+
+(define (nanopass-lir-valid-target? tgt)
+  (if (and (symbol? tgt) (memq tgt *nanopass-lir-valid-targets*)) #t #f))
+
+(define (nanopass-clear-lir-rules!)
+  (set-car! *nanopass-lir-rules* '()))
+
+;; Record: (lir-picopass-desc name target flags-guard liveness-guard c99-only axiom-spec rule-desc)
+(define (nanopass-make-lir-rule-descriptor name target flags-guard liveness-guard c99-only axiom-spec rule-desc)
+  (list 'lir-picopass-desc name target flags-guard liveness-guard c99-only axiom-spec rule-desc))
+
+(define (nanopass-lir-rule-descriptor? obj)
+  (and (pair? obj) (eq? (car obj) 'lir-picopass-desc)))
+
+(define (nanopass-lir-rule-name d) (list-ref d 1))
+(define (nanopass-lir-rule-target d) (list-ref d 2))
+(define (nanopass-lir-rule-flags-guard d) (list-ref d 3))
+(define (nanopass-lir-rule-liveness-guard d) (list-ref d 4))
+(define (nanopass-lir-rule-c99-only d) (list-ref d 5))
+(define (nanopass-lir-rule-axiom-spec d) (list-ref d 6))
+(define (nanopass-lir-rule-base-desc d) (list-ref d 7))
+
+(define (nanopass-register-lir-rule! desc)
+  (if (not (nanopass-lir-rule-descriptor? desc))
+      (error "nanopass-register-lir-rule!: invalid descriptor" desc)
+      (let* ((name (nanopass-lir-rule-name desc))
+             (tgt (nanopass-lir-rule-target desc)))
+        (if (not (nanopass-lir-valid-target? tgt))
+            (error "LIR-PICO-001: Invalid :target in define-lir-picopass (expected lir|mir-ssa|x86-64|aarch64, CWE-20)" tgt))
+        (let ((filtered
+               (let loop ((xs (car *nanopass-lir-rules*)) (acc '()))
+                 (if (null? xs)
+                     (reverse acc)
+                     (if (eq? (caar xs) name)
+                         (loop (cdr xs) acc)
+                         (loop (cdr xs) (cons (car xs) acc)))))))
+          (set-car! *nanopass-lir-rules* (cons (cons name desc) filtered))
+          name))))
+
+(define (nanopass-list-lir-rules)
+  (let loop ((xs (car *nanopass-lir-rules*)) (acc '()))
+    (if (null? xs)
+        acc
+        (loop (cdr xs) (cons (cdar xs) acc)))))
+
+(define (nanopass-lookup-lir-rule name)
+  (let ((e (assq name (car *nanopass-lir-rules*))))
+    (if e (cdr e) #f)))
+
+(define (nanopass-filter-lir-rules-by-target tgt)
+  (if (not (nanopass-lir-valid-target? tgt))
+      (error "LIR-PICO-001: Invalid target filter (expected lir|mir-ssa|x86-64|aarch64, CWE-20)" tgt))
+  (let loop ((xs (nanopass-list-lir-rules)) (acc '()))
+    (if (null? xs)
+        (reverse acc)
+        (let ((d (car xs)))
+          (if (eq? (nanopass-lir-rule-target d) tgt)
+              (loop (cdr xs) (cons d acc))
+              (loop (cdr xs) acc))))))
+
+(define (nanopass-export-lir-rules-for-axiom)
+  (let loop ((xs (nanopass-list-lir-rules)) (acc '()))
+    (if (null? xs)
+        (reverse acc)
+        (let* ((d (car xs))
+               (spec (nanopass-lir-rule-axiom-spec d)))
+          (if spec
+              (loop (cdr xs) (cons (cons (nanopass-lir-rule-name d) spec) acc))
+              (loop (cdr xs) acc))))))
+
+;;; Bounded CFG basic-block window fixpoint driver (L_mir_ssa %block lists)
+;;; Preserves block label and optional (params ...) header; eq?-shares unchanged blocks.
+(define (nanopass-cfg-block-window-fixpoint try-match-proc blocks)
+  (if (not (pair? blocks))
+      blocks
+      (let loop ((bs blocks) (rev '()) (changed? #f) (fuel *nanopass-cfg-block-limit*))
+        (cond
+          ((null? bs)
+           (if changed? (reverse rev) blocks))
+          ((<= fuel 0)
+           (if changed? (append (reverse rev) bs) blocks))
+          (else
+           (let ((blk (car bs)))
+             (if (and (pair? blk) (eq? (car blk) '%block) (pair? (cdr blk)))
+                 (let* ((lbl (cadr blk))
+                        (after-lbl (cddr blk))
+                        (has-params? (and (pair? after-lbl)
+                                          (list? (car after-lbl))
+                                          (or (null? (car after-lbl))
+                                              (not (and (pair? (car after-lbl))
+                                                        (symbol? (caar after-lbl))
+                                                        (let ((h (caar after-lbl)))
+                                                          (let ((s (symbol->raw-name h)))
+                                                            (and (> (string-length s) 0)
+                                                                 (char=? (string-ref s 0) #\%)))))))))
+                        (params-hdr (if has-params? (car after-lbl) #f))
+                        (insts (if has-params? (cdr after-lbl) after-lbl))
+                        (opt-insts (nanopass-sliding-window-fixpoint try-match-proc insts)))
+                   (if (eq? opt-insts insts)
+                       (loop (cdr bs) (cons blk rev) changed? (- fuel 1))
+                       (let ((new-blk (if has-params?
+                                          (cons '%block (cons lbl (cons params-hdr opt-insts)))
+                                          (cons '%block (cons lbl opt-insts)))))
+                         (loop (cdr bs) (cons new-blk rev) #t (- fuel 1)))))
+                 (loop (cdr bs) (cons blk rev) changed? (- fuel 1)))))))))
+
+(define (%nanopass-cfg-block-list? xs)
+  (and (pair? xs) (pair? (car xs)) (eq? (caar xs) '%block)))
+
+(define (nanopass-wrap-cfg-rules-input opt-proc ir)
+  (let ((tx-body
+         (lambda (body-cl)
+           (if (and (pair? body-cl) (eq? (car body-cl) 'body))
+               (let ((bs (cdr body-cl)))
+                 (if (%nanopass-cfg-block-list? bs)
+                     (let ((nbs (opt-proc bs)))
+                       (if (eq? nbs bs) body-cl (cons 'body nbs)))
+                     (let ((nbs (nanopass-sliding-window-fixpoint (lambda (xs) #f) bs)))
+                       body-cl)))
+               body-cl))))
+    (cond
+      ((%nanopass-cfg-block-list? ir)
+       (opt-proc ir))
+      ((and (pair? ir) (memq (car ir) '(%lir-function %lir-main)))
+       (let* ((rest (cdr ir))
+              (new-rest
+               (let loop ((xs rest) (rev '()) (changed? #f))
+                 (if (null? xs)
+                     (if changed? (reverse rev) rest)
+                     (let* ((cl (car xs))
+                            (ncl (if (and (pair? cl) (eq? (car cl) 'body))
+                                     (let ((bs (cdr cl)))
+                                       (if (%nanopass-cfg-block-list? bs)
+                                           (let ((nbs (opt-proc bs)))
+                                             (if (eq? nbs bs) cl (cons 'body nbs)))
+                                           cl))
+                                     cl)))
+                       (loop (cdr xs) (cons ncl rev) (or changed? (not (eq? ncl cl)))))))))
+         (if (eq? new-rest rest) ir (cons (car ir) new-rest))))
+      ((and (pair? ir) (eq? (car ir) '%lir-program))
+       (let* ((rest (cdr ir))
+              (new-rest
+               (let loop ((xs rest) (rev '()) (changed? #f))
+                 (if (null? xs)
+                     (if changed? (reverse rev) rest)
+                     (let* ((cl (car xs))
+                            (ncl (cond
+                                   ((and (pair? cl) (eq? (car cl) '%lir-functions))
+                                    (let floop ((fs (cdr cl)) (frev '()) (fchg? #f))
+                                      (if (null? fs)
+                                          (if fchg? (cons '%lir-functions (reverse frev)) cl)
+                                          (let* ((f (car fs))
+                                                 (nf (nanopass-wrap-cfg-rules-input opt-proc f)))
+                                            (floop (cdr fs) (cons nf frev) (or fchg? (not (eq? nf f))))))))
+                                   ((and (pair? cl) (eq? (car cl) '%lir-main))
+                                    (nanopass-wrap-cfg-rules-input opt-proc cl))
+                                   (else cl))))
+                       (loop (cdr xs) (cons ncl rev) (or changed? (not (eq? ncl cl)))))))))
+         (if (eq? new-rest rest) ir (cons '%lir-program new-rest))))
+      (else
+       (let ((_unused tx-body)) ir)))))
+
+
 
 
 

@@ -493,13 +493,14 @@
                                   (b1 (lir-fsa-rewrite-body insts global-slots)))
                              (if (eq? b1 insts)
                                  fn-form
-                                 (let ((b2 (lir-fsa-prune-dead-addr-ops b1 global-slots)))
+                                 (let* ((b2 (lir-fsa-prune-dead-addr-ops b1 global-slots))
+                                        (b3 (%c99-local-addr-declarative-window b2)))
                                    (cons '%lir-function
                                          (cons fn-sym
                                                (lir-strip-slot-types-clauses
                                                 (map (lambda (c)
                                                        (if (and (pair? c) (eq? (car c) 'body))
-                                                           (cons 'body b2)
+                                                           (cons 'body b3)
                                                            c))
                                                      (cddr fn-form))))))))))))))))))
 
@@ -519,4 +520,33 @@
                                    (cons '%lir-functions new-funcs)
                                    c))
                              (cdr ir)))))))))
+
+;;; -----------------------------------------------------------------------
+;;; Declarative C99 Local Stack Addr Window Rules (#1396)
+;;; Strictly :c99-only #t so Scheme codegen remains 0 diff.
+;;; -----------------------------------------------------------------------
+(define *sym-save-133d2* (car *symbol-counter*))
+
+(define-lir-picopass rule-c99-local-addr-self-lea-load
+  :target 'lir :c99-only #t :liveness-guard #t :reads '(%lea-stack %load) :writes '(%load)
+  (InstWindow
+    (((%lea-stack ,r1 ,off) (%load ,r2 ,r3 0) . ,rest)
+     (guard (and (equal? r1 r3) (equal? r1 r2) (lir-fsa-gpr? r1) (integer? off)))
+     (cons (list '%load r1 '%sp off) rest))))
+
+(define-lir-picopass rule-c99-local-addr-dead-mov
+  :target 'lir :c99-only #t :liveness-guard #t :reads '(%mov) :writes '(%mov)
+  (InstWindow
+    (((%mov ,r1 ,s1) (%mov ,r2 ,s2) . ,rest)
+     (guard (and (equal? r1 r2) (lir-fsa-gpr? r1)
+                 (not (equal? s2 r1))
+                 (not (and (pair? s2) (memq r1 s2)))))
+     (cons (list '%mov r1 s2) rest))))
+
+(define-pass %c99-local-addr-declarative-window : L_lir_core (ir) -> L_lir_core ()
+  (fuse-window-rules
+    rule-c99-local-addr-self-lea-load
+    rule-c99-local-addr-dead-mov))
+
+(set-car! *symbol-counter* *sym-save-133d2*)
 

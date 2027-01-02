@@ -438,8 +438,9 @@
   (let loop ((cur insts) (iter 0))
     (if (>= iter 4)
         cur
-        (let ((res (aarch64-peephole-pass-once cur)))
-          (if (cdr res)
+        (let* ((w (%aarch64-peephole-window-pass cur))
+               (res (aarch64-peephole-pass-once w)))
+          (if (or (cdr res) (not (eq? w cur)))
               (loop (car res) (+ iter 1))
               (car res))))))
 
@@ -654,3 +655,87 @@
            (x86-dag-sched-enabled?))
       (backend-dag-schedule-insts-with-desc insts (aarch64-sched-make-descriptor) 128 2)
       insts))
+
+;;; -----------------------------------------------------------------------
+;;; Declarative AArch64 Peephole Picopass Synthesis (Issue #1396)
+;;; Excluded from slim browser Wasm builds (mk/sources.mk:405).
+;;; -----------------------------------------------------------------------
+(define *sym-save-153* (car *symbol-counter*))
+
+(define-lir-picopass rule-arm64-self-mov-elim
+  :target 'aarch64 :liveness-guard #t :reads '(mov) :writes '()
+  :axiom-spec '(rule-arm64-self-mov-elim lir 1 () ((mov r0 r0)) ((nop)))
+  (InstWindow
+    (((mov ,rd ,rs) . ,rest)
+     (guard (and (eq? rd rs) (or (arm-peep-x-or-xzr? rd) (eq? rd 'sp))))
+     rest)))
+
+(define-lir-picopass rule-arm64-roundtrip-mov-elim
+  :target 'aarch64 :liveness-guard #t :reads '(mov) :writes '(mov)
+  (InstWindow
+    (((mov ,ra ,rb) (mov ,rc ,rd) . ,rest)
+     (guard (and (arm-peep-x-gpr? ra) (arm-peep-x-gpr? rb) (eq? rc rb) (eq? rd ra)))
+     (cons (list 'mov ra rb) rest))))
+
+(define-lir-picopass rule-arm64-dead-mov-overwrite
+  :target 'aarch64 :liveness-guard #t :reads '(mov) :writes '(mov)
+  (InstWindow
+    (((mov ,ra ,s1) (mov ,rb ,s2) . ,rest)
+     (guard (and (arm-peep-x-gpr? ra) (eq? rb ra) (not (arm-peep-opnd-uses-reg? s2 ra))))
+     (cons (list 'mov rb s2) rest))))
+
+(define-lir-picopass rule-arm64-madd-fusion
+  :target 'aarch64 :reads '(mul add) :writes '(madd)
+  (InstWindow
+    (((mul ,rd ,ra ,rb) (add ,rd2 ,rx ,ry) . ,rest)
+     (guard (and (arm-peep-xw-gpr? rd) (eq? rd2 rd)
+                 (or (and (eq? rx rd) (arm-peep-xw-gpr? ry) (not (eq? ry rd)))
+                     (and (eq? ry rd) (arm-peep-xw-gpr? rx) (not (eq? rx rd))))))
+     (let ((rc (if (eq? rx rd) ry rx)))
+       (cons (list 'madd rd ra rb rc) rest)))))
+
+(define-lir-picopass rule-arm64-msub-fusion
+  :target 'aarch64 :reads '(mul sub) :writes '(msub)
+  (InstWindow
+    (((mul ,rd ,ra ,rb) (sub ,rd2 ,rc ,ry) . ,rest)
+     (guard (and (arm-peep-xw-gpr? rd) (eq? rd2 rd) (eq? ry rd)
+                 (arm-peep-xw-gpr? rc) (not (eq? rc rd))))
+     (cons (list 'msub rd ra rb rc) rest))))
+
+(define-lir-picopass rule-arm64-cmp-zero-cbz-fusion
+  :target 'aarch64 :flags-guard #t :liveness-guard #t :reads '(cmp b.cc) :writes '(cbz cbnz)
+  (InstWindow
+    (((cmp ,r ,imm) (b.cc ,cc ,lbl) . ,rest)
+     (guard (and (arm-peep-cbz-reg? r) (arm-peep-imm-zero? imm)
+                 (memq cc '(eq ne)) (arm-peep-flags-dead-after? rest)))
+     (cons (list (if (eq? cc 'eq) 'cbz 'cbnz) r lbl) rest))))
+
+(define-lir-picopass rule-arm64-fallthrough-b-elim
+  :target 'aarch64 :reads '(b %label) :writes '(%label)
+  (InstWindow
+    (((b ,l1) (%label ,l2) . ,rest)
+     (guard (eq? l1 l2))
+     (cons (list '%label l2) rest))))
+
+(define-lir-picopass rule-arm64-movz-movk-fold
+  :target 'aarch64 :reads '(movz movk) :writes '(movz)
+  (InstWindow
+    (((movz ,rd ,imm1 . ,sh1) (movk ,rd2 ,imm2 ,sh2) . ,rest)
+     (guard (and (eq? rd rd2) (arm-peep-imm-zero? imm1) (<= (length sh1) 1)))
+     (cons (list 'movz rd2 imm2 sh2) rest))
+    (((movz ,rd ,imm1 . ,sh1) (movk ,rd2 ,imm2 ,sh2) . ,rest)
+     (guard (and (eq? rd rd2) (arm-peep-imm-zero? imm2) (<= (length sh1) 1)))
+     (cons (cons 'movz (cons rd (cons imm1 sh1))) rest))))
+
+(define-pass %aarch64-peephole-window-pass : L_asm_aarch64 (ir) -> L_asm_aarch64 ()
+  (fuse-window-rules
+    rule-arm64-self-mov-elim
+    rule-arm64-roundtrip-mov-elim
+    rule-arm64-dead-mov-overwrite
+    rule-arm64-madd-fusion
+    rule-arm64-msub-fusion
+    rule-arm64-cmp-zero-cbz-fusion
+    rule-arm64-fallthrough-b-elim
+    rule-arm64-movz-movk-fold))
+
+(set-car! *symbol-counter* *sym-save-153*)

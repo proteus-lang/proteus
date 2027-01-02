@@ -129,3 +129,9 @@
   (error "X86-EXT-001: native/C99-only LIR op is not available in browser preview" (car inst)))
 (define (arm-select-native-ext-inst inst)
   (error "ARM64-EXT-001: native/C99-only LIR op is not available in browser preview" (car inst)))
+
+;; Excluded nanopass_meta_extra.scm LIR picopass registry & CFG hooks (Issue #1396)
+(define (nanopass-make-lir-rule-descriptor name target flags-guard liveness-guard c99-only axiom-spec rule-desc) #f)
+(define (nanopass-register-lir-rule! desc) #f)
+(define (nanopass-cfg-block-window-fixpoint try-match-proc blocks) blocks)
+(define (nanopass-wrap-cfg-rules-input opt-proc ir) ir)

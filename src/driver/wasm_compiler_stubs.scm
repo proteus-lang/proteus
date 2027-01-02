@@ -58,3 +58,9 @@
 
 ;; Excluded ELF64 frozen .rodata payload hook (Issue #1365)
 (define (set-elf-frozen-rodata-payload! payload) #f)
+
+;; Excluded nanopass_meta_extra.scm LIR picopass registry & CFG hooks (Issue #1396)
+(define (nanopass-make-lir-rule-descriptor name target flags-guard liveness-guard c99-only axiom-spec rule-desc) #f)
+(define (nanopass-register-lir-rule! desc) #f)
+(define (nanopass-cfg-block-window-fixpoint try-match-proc blocks) blocks)
+(define (nanopass-wrap-cfg-rules-input opt-proc ir) ir)

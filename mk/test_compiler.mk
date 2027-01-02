@@ -1410,6 +1410,12 @@ test_analyze_diff: build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_
 	@cat build/compiler_passes.scm $(PASS_COMMON) tests/compiler/test_analyze_diff.scm > "build/tests/$@/runner.scm"
 	@PROTEUS_TEST_BUILD_DIR="build/tests/$@" $(RUN_SCHEME) "build/tests/$@/runner.scm"
 
+test_lir_picopass_synthesis: build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_lir_picopass_synthesis.scm
+	@mkdir -p build/tests/$@
+	$(call LINT_SEXPR_CHECK,src/core/nanopass_meta_extra.scm src/core/nanopass.scm src/frontends/scheme/015_dsl_expander.scm src/lir/128a_branch_fusion.scm src/lir/132c_mir_ssa_opts.scm src/lir/133a_lir_window_dse.scm src/lir/133d2_c99_local_addr_fold.scm src/backends/x86_64/143c5_x86_peephole_shift_fold.scm src/backends/aarch64/153_backend_aarch64_peephole.scm src/core/verify/peephole_exhaustive_verifier.scm tests/passes/test_lir_picopass_synthesis.scm)
+	@cat build/compiler_passes.scm $(PASS_COMMON) tests/passes/test_lir_picopass_synthesis.scm > build/tests/$@/runner.scm
+	@$(RUN_SCHEME) build/tests/$@/runner.scm
+
 test_peephole_exhaustive: build/compiler_passes.scm $(PASS_COMMON) tests/lir/test_peephole_exhaustive.scm
 	@mkdir -p "build/tests/$@"
 	$(call LINT_SEXPR_CHECK,src/lir/lir_semantics.scm src/lir/133_lir_peephole.scm src/backends/x86_64/143_backend_x86_peephole.scm src/core/verify/peephole_exhaustive_verifier.scm src/core/module_header.scm tests/lir/test_peephole_exhaustive.scm)

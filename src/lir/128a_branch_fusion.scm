@@ -267,7 +267,10 @@
 
 ;; Pattern 1: (%cmp opnd1 opnd2) followed by (%set-boolean reg cond) and (%jump-if-false reg lbl)
 ;; -> (%cmp opnd1 opnd2) followed by (%jump-cond (invert-cc cond) lbl)
-(define-picopass rule-lir-fuse-cmp-branch-invert
+(define *o1-sym-save-128a* (car *symbol-counter*))
+
+(define-lir-picopass rule-lir-fuse-cmp-branch-invert
+  :target 'lir :flags-guard #t
   (InstWindow
     (((%cmp ,opnd1 ,opnd2) (%set-boolean ,reg1 ,cond) (%jump-if-false ,reg2 ,lbl) . ,rest)
      (guard (equal? reg1 reg2))
@@ -282,7 +285,8 @@
 
 ;; Pattern 2: (%set-boolean reg cond) followed by (%jump-if-false reg lbl)
 ;; -> (%jump-cond (invert-cc cond) lbl)
-(define-picopass rule-lir-fuse-set-boolean-branch
+(define-lir-picopass rule-lir-fuse-set-boolean-branch
+  :target 'lir :flags-guard #t
   (InstWindow
     (((%set-boolean ,reg1 ,cond) (%jump-if-false ,reg2 ,lbl) . ,rest)
      (guard (equal? reg1 reg2))
@@ -291,7 +295,8 @@
 
 ;; Pattern 3: (%cmp reg const) followed by (%jump-if-false reg2 lbl)
 ;; -> (%cmp reg const) followed by (%jump-cond "jne" lbl)
-(define-picopass rule-lir-fuse-cmp-jne-branch
+(define-lir-picopass rule-lir-fuse-cmp-jne-branch
+  :target 'lir :flags-guard #t
   (InstWindow
     (((%cmp ,opnd1 ,opnd2) (%jump-if-false ,reg ,lbl) . ,rest)
      (cons (list '%cmp opnd1 opnd2)
@@ -301,6 +306,8 @@
      (cons (list '%raw-cmp opnd1 opnd2)
            (cons (list '%jump-cond "jne" lbl)
                  rest)))))
+
+(set-car! *symbol-counter* *o1-sym-save-128a*)
 
 ;;; -----------------------------------------------------------------------
 ;;; Nanopass DSL Pass: lir-fuse-branches (fuse-window-rules)
