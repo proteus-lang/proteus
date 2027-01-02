@@ -26,7 +26,7 @@ ID: 1369
 - 連携 Issue:
   - [Issue #1362 (Stream / CPS 直結パース＆降格)](./closed/1000-1499/1362-cogen-stream-cps-zero-ast-peg-to-lir-lowering.md)
   - [Issue #1363 (PSDS フィールド粒度 BTA)](./closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
-  - [Issue #1366 (生成 <dsl>c マルチバックエンド輸出工場対応)](./1366-cogen-generated-dslc-multi-backend-export-and-dsl-examples.md)
+  - [Issue #1366 (生成 <dsl>c マルチバックエンド輸出工場対応)](./closed/1000-1499/1366-cogen-generated-dslc-multi-backend-export-and-dsl-examples.md)
 
 ---
 

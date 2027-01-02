@@ -25,7 +25,7 @@ Proteus にはすでに Axiom の定数時間・ABI 安全チェッカ（[securi
 - 連携 Issue:
   - [Issue #1328 (Proof-Carrying ABI マニフェスト)](./closed/1000-1499/1328-proof-carrying-abi-attestation-manifest-export.md)
   - [Issue #1348 (Axiom 信頼境界仕様 ＆ 統一 AI 自己修復 (diagnostic ...) プロトコル)](./closed/1000-1499/1348-axiom-trust-boundary-specification-staged-adoption-and-interactive-diagnostics.md)
-  - [Issue #1366 (生成 <dsl>c マルチバックエンド輸出工場対応)](./1366-cogen-generated-dslc-multi-backend-export-and-dsl-examples.md)
+  - [Issue #1366 (生成 <dsl>c マルチバックエンド輸出工場対応)](./closed/1000-1499/1366-cogen-generated-dslc-multi-backend-export-and-dsl-examples.md)
 
 ---
 

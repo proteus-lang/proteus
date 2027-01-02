@@ -1,0 +1,22 @@
+# cti_ql: Security Event Detection & Threat Scoring DSL (Issue #1366)
+# Return codes: 0 = BENIGN, 1 = SUSPICIOUS, 2 = CRITICAL
+# Supports both &&/|| and AND/OR boolean keywords on signed integer fields.
+
+rule      = ws ternary ws end
+ternary   = or_expr (ws "?" ws ternary ws ":" ws ternary)?
+or_expr   = and_expr (ws ("||" / "OR") ws and_expr)*
+and_expr  = cmp_expr (ws ("&&" / "AND") ws cmp_expr)*
+cmp_expr  = add_expr (ws cmp_op ws add_expr)?
+cmp_op    = "==" / "!=" / "<=" / ">=" / "<" / ">"
+add_expr  = mul_expr (ws ("+" / "-") ws mul_expr)*
+mul_expr  = unary (ws ("*" / "/" / "%") ws unary)*
+unary     = "!" ws unary
+          / "-" ws unary
+          / primary
+primary   = "(" ws ternary ws ")"
+          / integer
+          / ident
+integer   = [0-9]+
+ident     = [a-zA-Z_][a-zA-Z0-9_]*
+ws        = [ \t\r\n]*
+end       = !.

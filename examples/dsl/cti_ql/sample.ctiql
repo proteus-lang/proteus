@@ -1,0 +1,1 @@
+(cve_score >= 80 && is_external == 1) ? 2 : (port == 22 && failed_logins >= 5) ? 1 : 0
