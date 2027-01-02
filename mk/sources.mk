@@ -143,7 +143,8 @@ COMPILER_BASE_EVAL = src/core/dataflow.scm \
                      src/workbench/frame.scm \
                      src/workbench/value_tagging.scm \
                      src/workbench/nan_boxing.scm \
-                     src/workbench/cogen.scm
+                     src/workbench/cogen.scm \
+                     src/workbench/cogen_meta_gen.scm
 
 COMPILER_BASE_RUNTIME = src/core/calling_convention.scm \
                         src/core/sbi.scm \
@@ -366,7 +367,7 @@ BACKEND_PASSES = $(BACKEND_X86_CODEGEN_PASSES) $(BACKEND_X86_PEEPHOLE_PASSES) $(
 
 # Declarative Wasm32 slim compiler derivation (Issue #1201)
 WASM_COMPILER_BASE_SRCS = $(filter-out src/lir/lir_semantics.scm src/core/nanopass_meta_extra.scm src/core/nanopass.scm src/core/verifier.scm src/core/sast.scm src/core/sast_rule_engine.scm src/core/sast_c99_rules.scm src/core/sast_boundary_rules.scm src/core/sast_mir_taint_rules.scm src/core/sast_hygiene_rules.scm,$(COMPILER_BASE_CORE)) \
-                          $(filter-out src/core/dataflow.scm src/core/eval_in_language.scm build/stdlib_bundle.scm src/core/stdlib_shaker.scm,$(COMPILER_BASE_EVAL) $(COMPILER_BASE_RUNTIME))
+                          $(filter-out src/core/dataflow.scm src/core/eval_in_language.scm src/workbench/cogen_meta_gen.scm build/stdlib_bundle.scm src/core/stdlib_shaker.scm,$(COMPILER_BASE_EVAL) $(COMPILER_BASE_RUNTIME))
 
 WASM_COMPILER_FRONTEND_SRCS = $(filter-out src/frontends/scheme/011_polyglot_ffi.scm src/frontends/scheme/015_dsl_expander.scm src/frontends/scheme/030_desugar.scm lib/proteus/synapse/passes/%,$(FRONTEND_EXPAND_PASSES) $(FRONTEND_DESUGAR_PASSES)) \
                               src/frontends/scheme/050_cp0.scm \

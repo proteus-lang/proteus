@@ -63,6 +63,7 @@ cat \
   src/workbench/value_tagging.scm \
   src/workbench/nan_boxing.scm \
   src/workbench/cogen.scm \
+  src/workbench/cogen_meta_gen.scm \
   src/lir/128b_hot_cold_split.scm \
   src/lir/130_lir.scm \
   src/lir/131_lir_safepoint.scm \

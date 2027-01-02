@@ -5434,9 +5434,8 @@
   (case-lambda
     (()
      (futamura-third-projection 'tagging))
-    ((runtime-model)
-     (lambda (spec)
-       (futamura-second-projection spec runtime-model)))))
+    ((meta-or-model)
+     (cogen-meta-build-specialized-cogen meta-or-model))))
 
 (define (%core-anf-lir-evaluable? lir)
   (cond

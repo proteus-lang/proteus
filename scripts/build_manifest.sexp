@@ -162,7 +162,8 @@
          "src/workbench/frame.scm"
          "src/workbench/value_tagging.scm"
          "src/workbench/nan_boxing.scm"
-         "src/workbench/cogen.scm")))
+         "src/workbench/cogen.scm"
+         "src/workbench/cogen_meta_gen.scm")))
     (module compiler_base_runtime
       (mk-var "COMPILER_BASE_RUNTIME")
       (header "(!gc none) (!module-name compiler_base_runtime) (!disable-pass pass-synapse-inject-safepoints) (!import-sbi \"build/meta/compiler_env.sbi\")")

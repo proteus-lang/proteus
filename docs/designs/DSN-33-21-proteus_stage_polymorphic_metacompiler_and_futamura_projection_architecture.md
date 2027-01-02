@@ -159,12 +159,28 @@ $$\Delta L_k = L_k \setminus L_{k+1}$$
 
 を定義することで、文法規則から「どの静的抽象を剥ぎ取って下位言語へ降格するか」を決定論的に静的コンパイルする。
 
-### 2.3 第3二村射影：Picopass 合成による走査自動導出
+### 2.3 第3二村射影：二層統合（Picopass 合成 × 宣言的 Direct Cogen メタ生成）
 第3二村射影は、部分評価器自身からコンパイラ生成器（Cogen）を導出する。
 
 $$\mathrm{Cogen} = \mathrm{mix}(\mathrm{mix}, \mathrm{mix})$$
 
-Proteus においては、`DSN-33-12` §3 で規定された **Picopass 合成コンビネータ（`fuse-tree-rules`）** がこれに該当する。極小の局所書き換えルール（Pico）、属性計算ルール（Femto）、検証ルール（Atto）を合成し、中間構文走査（Catamorphism）を自動生成する。
+古典的な $\mathrm{mix}(\mathrm{mix}, \mathrm{mix})$ のナイーブな自己適用は停止性爆発とコード膨張を招くため、Proteus では以下の **2 層統合アプローチ** により工学的に具現化する。
+
+1. **工学的第3射影（走査・最適化パス合成 / [Issue #1396](../issues/closed/1000-1499/1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md)）**:
+   `DSN-33-12` §3 の **Picopass 合成コンビネータ（`fuse-tree-rules` / `fuse-window-rules` / `fuse-cfg-rules` / `define-lir-picopass`）** により、局所書き換え規則（Pico）・属性計算規則（Femto）・検証規則（Atto）から単一走査パスをコンパイル時に自動合成する。
+2. **宣言的メタ生成第3射影（特化 Direct Cogen 合成 / [Issue #1398](../issues/closed/1000-1499/1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md)）**:
+   `src/workbench/cogen_meta_gen.scm` および `futamura-third-projection`（`eval_in_language.scm`）が、宣言的メタ仕様 `<cogen-meta-spec>`（`value-repr`: `'tagging | 'nan-boxing | 'raw-c`, `bta-lattice`: `'4-level | 'psds-field | 'strict-static`, `target-ir`: `'lir-tree | 'production-anf | 'production-mir-ssa | 'production-lir`, `picopass-rules`, CWE-400 上限）を入力とし、実行時 `runtime-model` 分岐を事前蒸発させた**特化済み Direct Cogen 手続きおよびスタンドアロン Scheme ソースコード（`futamura-third-projection-synthesize-source`）**を決定論的に生成する。
+
+#### ハイブリッド境界契約マトリクス（Direct Cogen 層 vs 共通ネイティブ基盤層）
+
+| 階層 | 責務範囲 | 境界 IR / 機械検証ゲート（常時 Fail-Closed） | 越境禁止事項（`COGEN-META-BOUNDARY-001`） |
+| :--- | :--- | :--- | :--- |
+| **Direct Cogen 層（上位）**<br>`cogen.scm` / `cogen_meta_gen.scm` / `eval_in_language.scm` | 構文・意味論降格、ステージ特殊化、値表現定数埋め込み、BTA、Picopass 融合 | `'lir-tree`: 許可 `LIR-*` タグ検証<br>`'production-anf`: `verify-residual-anf-conformance` + `verify-anf-ast`<br>`'production-mir-ssa`: `validate-lir-general` + `lir-verify-lowered-core-purity` + `lir-verify-no-x86-physical-regs` + `verify-mir-ssa-strict-types` | 物理レジスタ（`%rax`..`%r15`, `%x0`..`%x30`, `%sp_el0`）、x86-64/AArch64 マシン命令、ELF セクション／リロケーション／DWARF 構造の直接発行禁止 |
+| **共通ネイティブ基盤層（下位）**<br>`src/lir/` / `src/backends/` | レジスタ割付、命令スケジューリング、ABI 規約、ネイティブアセンブリ、ELF/DWARF/Wasm バイナリ生成 | `'production-lir`: `validate-lir-general` 経由で無改修接続 | ゲスト言語固有のステージメタ構文（`stage-now` / `stage-later` 等）や動的モデルディスパッチを持ち込まないこと |
+
+#### 3-Stage 不動点検証ルール
+- 同一の `<cogen-meta-spec>` に対する `futamura-third-projection-synthesize-source` 出力は**バイト完全一致（決定論的）**でなければならない。
+- `cogen_meta_gen.scm` は `COMPILER_BASE_EVAL` 末尾に配置し `WASM_COMPILER_BASE_SRCS` から除外することで、Slim Wasm（`build/proteus-codegen-preview.wasm`）への増分 `+0 B` を維持し、3-Stage `./bootstrap.sh`（`stage2-modular == stage3-modular`）ビット完全一致で固定点を検証する。
 
 ### 2.4 不動点方程式とセルフホスティング固定点（Stage 1 → 2 → 3）
 Proteus 自身のセルフホスティング連鎖は、以下のフラクタルな不動点定理（Fixed-Point Theorem）に立脚する。
@@ -1129,3 +1145,8 @@ flowchart TD
 | **フィールド粒度 PSDS BTA ＆ 2 段階プロファイル** | [stage_impl.scm](../../lib/proteus/workbench/stage_impl.scm) へ `psds`（フィールド単位 `now`/`later` 追跡＋オンデマンド具体化）を追加し、生成 `<dsl>c` へ `--cng-opt=fast\|opt` 2 段階プロファイルを統合 | **Closed** ([#1363](../issues/closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)) |
 | **異種混合（CPU ホスト＋GPU デバイス）同時特化** | 単一のテンソル／配列 DSL 評価器から `Now` で形状・型タグを蒸発させ、CPU ホスト起動コードと `L_gpu_kernel`（[DSN-33-13](DSN-33-13-proteus_typed_machine_lir_and_multi_target_backend_architecture.md) / [#1335](../issues/closed/1000-1499/1335-gpu-kernel-dialect-ptx-cuda-and-wgsl-webgpu-backend.md)）を同一レイアウト SSOT から同時生成 | **Open** ([#1367](../issues/closed/1000-1499/1367-cogen-heterogeneous-cpu-gpu-dual-specialization-frontend.md)) |
 | **多言語 Cogen 自己再生固定点 ＆ 四重オラクル CI ゲート** | `Now`/`Case-A`/`Case-B`/`Case-C` 四重オラクルと自己再生固定点を Scheme（15+ 実用ケース）＋第 2 言語（Mini-C/Mini-Python サブセット）へ拡張し、`make test_cogen_fixpoint` を CI 必須ゲート化 | **Closed** ([#1369](../issues/closed/1000-1499/1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)) |
+| **Direct Cogen R7RS 意味論拡張 ＆ 本番 MIR/LIR 直結** | Direct Cogen を本番 `L_anf` / `L_mir_ssa` / `L_lir` パイプラインへ直結 | **Closed** ([#1394](../issues/closed/1000-1499/1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md)) |
+| **Scheme フロントエンド第2二村射影導出 ＆ 3-Stage 不動点** | ステージ多相評価器 SSOT から `--frontend=cogen` 切替および `stage2 == stage3` を実証 | **Closed** ([#1395](../issues/closed/1000-1499/1395-scheme-frontend-second-futamura-projection-derivation-and-self-host.md)) |
+| **工学的第3二村射影（Picopass 合成）の中下位展開** | `define-lir-picopass` / `fuse-cfg-rules` による LIR・x86-64・AArch64 走査器自動合成 | **Closed** ([#1396](../issues/closed/1000-1499/1396-engineering-third-futamura-picopass-synthesis-for-lir-and-backends.md)) |
+| **C99 ステージ多相 CTFE 単一ソース化 ＆ サブセット Cogen** | C サブセットの `Now`/`Later` 統一・Stream/CPS・PSDS 統合と 4 者差分オラクル実証 | **Closed** ([#1397](../issues/closed/1000-1499/1397-c99-stage-polymorphic-evaluator-ctfe-ssot-and-subset-cogen.md)) |
+| **宣言的第3二村射影メタ生成器 ＆ ハイブリッド境界固定** | `<cogen-meta-spec>` から実行時分岐蒸発済みスタンドアロン Direct Cogen を合成し、`COGEN-META-BOUNDARY-001` 契約を固定 | **Closed** ([#1398](../issues/closed/1000-1499/1398-true-third-futamura-projection-cogen-meta-generator-and-hybrid-boundary.md)) |

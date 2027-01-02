@@ -1634,7 +1634,6 @@
   reset-compiler-context!
   truncate-expr-for-diagnostics
   *compiler-abort-on-error*
-  *compiler-suppress-diagnostics*
   compiler-diagnostic-report
   error
   min2

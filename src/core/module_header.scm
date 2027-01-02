@@ -199,6 +199,10 @@
   x86-with-fn-gc-mode
   *c-backend-c99-fn-syms*
   lir-verify-no-x86-physical-regs
+  lir-verify-lowered-core-purity
+  validate-lir-general
+  verify-anf-ast
+  *compiler-suppress-diagnostics*
   L_asm_x86?
   L_asm_aarch64?
   string-append2
@@ -900,6 +904,28 @@
   register-c99-subset-cogen-hook!
   futamura-second-projection
   futamura-third-projection
+  *cogen-meta-max-fuel*
+  *cogen-meta-max-depth*
+  *cogen-meta-max-rules*
+  *cogen-meta-max-source-bytes*
+  make-cogen-meta-spec
+  make-cogen-meta-spec-with-limits
+  cogen-meta-spec?
+  cogen-meta-spec-name
+  cogen-meta-spec-value-repr
+  cogen-meta-spec-bta-lattice
+  cogen-meta-spec-target-ir
+  cogen-meta-spec-picopass-rules
+  cogen-meta-spec-fuel-limit
+  cogen-meta-spec-depth-limit
+  cogen-meta-spec-max-source-bytes
+  runtime-model->cogen-meta-spec
+  validate-cogen-meta-spec
+  cogen-meta-resolve-value-repr
+  futamura-third-projection-synthesize-source
+  cogen-meta-verify-branch-evaporation
+  cogen-meta-verify-hybrid-boundary
+  cogen-meta-build-specialized-cogen
   verify-core-anf-five-way-equivalence
   register-core-anf-trace-hook!
   make-r7rs-core-anf-eval-backend
