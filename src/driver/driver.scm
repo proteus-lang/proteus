@@ -789,6 +789,9 @@
   (display "  --enable-synapse-planes Enable Synapse dual-plane passes (split_planes/check_affine/fbip/safepoints)\n")
   (display "  --safepoint-mode=<m>  Safepoint polling mode: auto (default), flag, budget, off\n")
   (display "  --verify-oracle       Run differential oracle (ref AST vs compiled output) for --cogen\n")
+  (display "  --oracle-fuzz-grammar Generate guest programs from --grammar with shrinking for --verify-oracle\n")
+  (display "  --oracle-seed <N>     Deterministic integer seed for --oracle-fuzz-grammar (default 20261220)\n")
+  (display "  --oracle-cases <N>    Grammar oracle case count (1..1000, default 100)\n")
   (display "  --fuzz-cases <N>      Number of differential oracle cases (1..1000, default 100)\n")
   (display "  --superopt-verify <f> Run audited Axiom equivalence -> optional bench gate -> patch apply\n")
   (display "  --superopt            Run autonomous superopt loop with counterexample feedback (CWE-22/78/400)\n")
@@ -922,6 +925,9 @@
       ((and (pair? (car fs)) (eq? (caar fs) 'define-data-plane)) #t)
       (else (loop (cdr fs))))))
 (define *cli-cogen-fuzz-cases* (cons 100 '()))
+(define *cli-cogen-oracle-fuzz-grammar* (cons #f '()))
+(define *cli-cogen-oracle-seed* (cons 20261220 '()))
+(define *cli-cogen-oracle-cases* (cons 100 '()))
 (define *cli-superopt-verify-file* (cons #f '()))
 (define *cli-superopt-mode* (cons #f '()))
 (define *cli-superopt-fn* (cons #f '()))
@@ -1058,6 +1064,9 @@
                    (display "  --grammar <path>           Guest PEG grammar definition (.peg)\n")
                    (display "  --input <path>             Guest input program (1st Futamura specialization to residual code/ELF)\n")
                    (display "  --verify-oracle            Differential oracle: reference AST vs compiled output\n")
+                   (display "  --oracle-fuzz-grammar      PEG grammar-driven fuzzing + shrinking for --verify-oracle\n")
+                   (display "  --oracle-seed <N>          Seed for --oracle-fuzz-grammar (default: 20261220)\n")
+                   (display "  --oracle-cases <N>         Grammar oracle case count (1..1000, default: 100)\n")
                    (display "  --fuzz-cases <N>           Oracle test count (1..1000, default: 100)\n")
                    (display "  --output, -o <path>        Output standalone ELF64 compiler binary path\n")
                    (display "  --runtime-model <model>    Runtime model: tagging (default) or nanbox\n")
@@ -1117,6 +1126,55 @@
             ((string=? arg "--verify-oracle")
              (set-car! *cli-cogen-verify-oracle* #t)
              (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--oracle-fuzz-grammar")
+             (set-car! *cli-cogen-oracle-fuzz-grammar* #t)
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+            ((string=? arg "--oracle-seed")
+             (if (pair? (cdr rest))
+                 (let ((s (cogen-parse-oracle-seed-str (cadr rest))))
+                   (if s
+                       (begin
+                         (set-car! *cli-cogen-oracle-seed* s)
+                         (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                       (begin
+                         (display-stderr (string-append "proteus: error[COGEN-ORACLE-ARG]: invalid --oracle-seed (CWE-20): " (cadr rest) "\n"))
+                         (exit 1))))
+                 (begin
+                   (display-stderr "proteus: error[COGEN-ORACLE-ARG]: --oracle-seed requires an integer argument (CWE-20)\n")
+                   (exit 1))))
+            ((string-starts-with? arg "--oracle-seed=")
+             (let* ((raw (substring arg 14 (string-length arg)))
+                    (s (cogen-parse-oracle-seed-str raw)))
+               (if s
+                   (begin
+                     (set-car! *cli-cogen-oracle-seed* s)
+                     (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                   (begin
+                     (display-stderr (string-append "proteus: error[COGEN-ORACLE-ARG]: invalid --oracle-seed (CWE-20): " raw "\n"))
+                     (exit 1)))))
+            ((string=? arg "--oracle-cases")
+             (if (pair? (cdr rest))
+                 (let ((n (cogen-parse-oracle-cases-str (cadr rest))))
+                   (if n
+                       (begin
+                         (set-car! *cli-cogen-oracle-cases* n)
+                         (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                       (begin
+                         (display-stderr (string-append "proteus: error[COGEN-ORACLE-ARG]: invalid --oracle-cases (CWE-20, expected 1..1000): " (cadr rest) "\n"))
+                         (exit 1))))
+                 (begin
+                   (display-stderr "proteus: error[COGEN-ORACLE-ARG]: --oracle-cases requires an integer argument 1..1000 (CWE-20)\n")
+                   (exit 1))))
+            ((string-starts-with? arg "--oracle-cases=")
+             (let* ((raw (substring arg 15 (string-length arg)))
+                    (n (cogen-parse-oracle-cases-str raw)))
+               (if n
+                   (begin
+                     (set-car! *cli-cogen-oracle-cases* n)
+                     (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                   (begin
+                     (display-stderr (string-append "proteus: error[COGEN-ORACLE-ARG]: invalid --oracle-cases (CWE-20, expected 1..1000): " raw "\n"))
+                     (exit 1)))))
             ((string=? arg "--fuzz-cases")
              (if (pair? (cdr rest))
                  (let ((n (string->number (cadr rest))))
@@ -3211,7 +3269,11 @@
         ;; Returns synthesized pure Proteus Scheme source for in-memory ELF64/C/Scheme compilation,
         ;; or exits 0 directly when --emit-scheme-only / .scm output is requested.
         (cogen-prep-src
-         (if (and (car *cli-cogen-mode*) (not (car *cli-cogen-embedded-pkg-dir*)))
+         (if (and (car *cli-cogen-mode*)
+                  (not (car *cli-cogen-embedded-pkg-dir*))
+                  (not (and (car *cli-cogen-verify-oracle*)
+                            (car *cli-cogen-oracle-fuzz-grammar*)
+                            (not cli-out-file))))
              (let ((eff-interp (or (car *cli-cogen-interpreter*) cli-in-file-0)))
                (if (eq? (cogen-cng-opt-tier) 'fast)
                    (set-pipeline-opt-level! 0))
@@ -3317,14 +3379,25 @@
                     (exit 0)))))))))
 
   (if (and (car *cli-cogen-mode*) (not cogen-prep-src))
-      (if (and (car *cli-cogen-verify-oracle*) (car *cli-cogen-input*) cli-out-file)
-          (let ((ok? (cogen-run-differential-oracle! (car *cli-cogen-input*)
-                                                     cli-out-file
-                                                     #f
-                                                     (car *cli-cogen-fuzz-cases*))))
-            (finalize-diagnostics!)
-            (exit (if ok? 0 2)))
-          (exit 0)))
+      (let ((eff-interp (or (car *cli-cogen-interpreter*) cli-in-file-0)))
+        (cond
+          ((and (car *cli-cogen-verify-oracle*) (car *cli-cogen-oracle-fuzz-grammar*))
+           (let ((ok? (cogen-run-grammar-oracle! eff-interp
+                                                 (car *cli-cogen-grammar*)
+                                                 (car *cli-cogen-oracle-seed*)
+                                                 (car *cli-cogen-oracle-cases*))))
+             (finalize-diagnostics!)
+             (exit (if ok? 0 2))))
+          ((and (car *cli-cogen-verify-oracle*) (car *cli-cogen-input*) cli-out-file)
+           (let ((ok? (cogen-run-differential-oracle! (car *cli-cogen-input*)
+                                                      cli-out-file
+                                                      #f
+                                                      (car *cli-cogen-fuzz-cases*)
+                                                      (or eff-interp "<interpreter>"))))
+             (finalize-diagnostics!)
+             (exit (if ok? 0 2))))
+          (else
+           (exit 0)))))
 
   ;; 0a. Load External Declarative SAST Rule Packs (Issue #1316, Fail-Closed)
   (if (pair? (car *cli-sast-rule-files*))
@@ -4561,14 +4634,23 @@
   (set-car! *cli-emit-build-files* '())
           (if (and (car *cli-cogen-mode*)
                    (car *cli-cogen-verify-oracle*)
-                   (car *cli-cogen-input*)
                    cli-out-file
                    (eq? target 'elf))
-              (let ((ok? (cogen-run-differential-oracle! (car *cli-cogen-input*)
-                                                         cli-out-file
-                                                         #t
-                                                         (car *cli-cogen-fuzz-cases*))))
+              (let* ((eff-interp (or (car *cli-cogen-interpreter*) cli-in-file-0))
+                     (ok1? (if (car *cli-cogen-input*)
+                               (cogen-run-differential-oracle! (car *cli-cogen-input*)
+                                                               cli-out-file
+                                                               #t
+                                                               (car *cli-cogen-fuzz-cases*)
+                                                               (or eff-interp "<interpreter>"))
+                               #t))
+                     (ok2? (if (and ok1? (car *cli-cogen-oracle-fuzz-grammar*))
+                               (cogen-run-grammar-oracle! eff-interp
+                                                          (car *cli-cogen-grammar*)
+                                                          (car *cli-cogen-oracle-seed*)
+                                                          (car *cli-cogen-oracle-cases*))
+                               ok1?)))
                 (finalize-diagnostics!)
-                (exit (if ok? 0 2)))
+                (exit (if ok2? 0 2)))
               (exit 0)))))))
 

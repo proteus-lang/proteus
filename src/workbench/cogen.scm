@@ -2638,8 +2638,63 @@
         (list pkg-name (cadr spec) (caddr spec) (cadddr spec)))))
 
 ;;; -----------------------------------------------------------------------
-;;; 6c. Automatic Differential Oracle (--verify-oracle, Issue #1137)
+;;; 6c. Automatic Differential Oracle, Grammar Fuzzing & Shrinking
+;;;     (--verify-oracle, --oracle-fuzz-grammar, Issue #1137 & #1364)
 ;;; -----------------------------------------------------------------------
+
+(define *cogen-oracle-max-gen-depth* 8)
+(define *cogen-oracle-max-expr-len* 512)
+(define *cogen-oracle-max-shrink-steps* 128)
+(define *cogen-oracle-default-seed* 20261220)
+
+(define *cogen-peg-fuzzer-hook* (cons #f '()))
+(define *cogen-shrinker-hook* (cons #f '()))
+(define *cogen-oracle-fault-hook* (cons #f '()))
+
+(define (cogen-register-peg-fuzzer-hook! fn)
+  (set-car! *cogen-peg-fuzzer-hook* (if (procedure? fn) fn #f)))
+
+(define (cogen-register-shrinker-hook! fn)
+  (set-car! *cogen-shrinker-hook* (if (procedure? fn) fn #f)))
+
+(define (cogen-set-oracle-fault-hook! fn)
+  (set-car! *cogen-oracle-fault-hook* (if (procedure? fn) fn #f)))
+
+(define (%cogen-oracle-ascii-digits? s start len)
+  (if (>= start len)
+      #f
+      (let loop ((i start))
+        (if (>= i len)
+            #t
+            (let ((c (char->integer (string-ref s i))))
+              (if (and (>= c 48) (<= c 57))
+                  (loop (+ i 1))
+                  #f))))))
+
+(define (cogen-parse-oracle-seed-str s)
+  (if (not (string? s))
+      #f
+      (let ((len (string-length s)))
+        (if (or (= len 0) (> len 20))
+            #f
+            (let* ((neg? (char=? (string-ref s 0) #\-))
+                   (start (if neg? 1 0)))
+              (if (or (not (%cogen-oracle-ascii-digits? s start len))
+                      (> (- len start) 18))
+                  #f
+                  (let ((n (string->number s)))
+                    (if (and n (integer? n) (exact? n)) n #f))))))))
+
+(define (cogen-parse-oracle-cases-str s)
+  (if (not (string? s))
+      #f
+      (let ((len (string-length s)))
+        (if (or (= len 0) (> len 8) (not (%cogen-oracle-ascii-digits? s 0 len)))
+            #f
+            (let ((n (string->number s)))
+              (if (and n (integer? n) (exact? n) (>= n 1) (<= n 1000))
+                  n
+                  #f))))))
 
 (define (%cogen-oracle-clamp-cases n)
   (cond
@@ -2647,6 +2702,12 @@
     ((< n 1) 1)
     ((> n 1000) 1000)
     (else n)))
+
+(define (%cogen-oracle-norm-seed seed)
+  (if (and (integer? seed) (exact? seed) (not (= seed 0)))
+      (let ((abs-s (if (< seed 0) (- 0 seed) seed)))
+        (modulo abs-s 2147483647))
+      *cogen-oracle-default-seed*))
 
 (define (%cogen-host-eval-ast node env depth)
   (if (> depth *cogen-max-recursion-depth*)
@@ -2715,17 +2776,26 @@
 (define *cogen-oracle-boundary-vals*
   (vector 0 1 -1 22 80 200 201 443 500 503))
 
+(define *cogen-oracle-gen-vars*
+  (vector "status" "latency" "port" "is_external" "x" "y"))
+
+(define *cogen-oracle-cmp-ops*
+  (vector "==" "!=" "<" "<=" ">" ">="))
+
+(define *cogen-oracle-arith-ops*
+  (vector "+" "-" "*" "/" "%"))
+
 (define (%cogen-oracle-lcg-next state-box)
   (let* ((s (car state-box))
          (next (modulo (+ (* s 1103515245) 12345) 2147483648)))
     (set-car! state-box next)
     next))
 
-(define (%cogen-oracle-gen-cases fields n-cases)
+(define (%cogen-oracle-gen-cases-seeded fields n-cases seed)
   (let ((count (%cogen-oracle-clamp-cases n-cases))
         (nfields (length fields))
         (bcount (vector-length *cogen-oracle-boundary-vals*))
-        (rng-box (cons 20261220 '())))
+        (rng-box (cons (%cogen-oracle-norm-seed seed) '())))
     (let loop ((i 0) (acc '()))
       (if (>= i count)
           (reverse acc)
@@ -2742,53 +2812,480 @@
                              (floop (+ j 1) (cons v vals)))))))
             (loop (+ i 1) (cons vec acc)))))))
 
+(define (%cogen-oracle-gen-cases fields n-cases)
+  (%cogen-oracle-gen-cases-seeded fields n-cases *cogen-oracle-default-seed*))
+
 (define (%cogen-oracle-make-env fields vals)
   (let loop ((fs fields) (vs vals) (acc '()))
     (if (or (null? fs) (null? vs))
         (reverse acc)
         (loop (cdr fs) (cdr vs) (cons (cons (car fs) (car vs)) acc)))))
 
-(define (cogen-run-differential-oracle! input-path output-path is-elf? n-cases)
+(define (%cogen-oracle-str-contains? hay needle)
+  (let ((hl (string-length hay))
+        (nl (string-length needle)))
+    (if (= nl 0)
+        #t
+        (let loop ((i 0))
+          (cond
+            ((> (+ i nl) hl) #f)
+            ((string=? (substring hay i (+ i nl)) needle) #t)
+            (else (loop (+ i 1))))))))
+
+(define (%cogen-oracle-gen-primary rng-box)
+  (let ((pick (modulo (%cogen-oracle-lcg-next rng-box) 5)))
+    (if (< pick 3)
+        (vector-ref *cogen-oracle-gen-vars*
+                    (modulo (%cogen-oracle-lcg-next rng-box)
+                            (vector-length *cogen-oracle-gen-vars*)))
+        (number->string
+         (vector-ref *cogen-oracle-boundary-vals*
+                     (modulo (%cogen-oracle-lcg-next rng-box)
+                             (vector-length *cogen-oracle-boundary-vals*)))))))
+
+(define (%cogen-oracle-gen-expr-rec rng-box depth has-arith? has-ternary?)
+  (if (<= depth 0)
+      (%cogen-oracle-gen-primary rng-box)
+      (let* ((d1 (- depth 1))
+             (kind (modulo (%cogen-oracle-lcg-next rng-box)
+                           (if has-arith? 10 8))))
+        (cond
+          ((= kind 0) (%cogen-oracle-gen-primary rng-box))
+          ((= kind 1)
+           (string-append "!" (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?)))
+          ((= kind 2)
+           (string-append "-" (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?)))
+          ((or (= kind 3) (= kind 4))
+           (let ((op (vector-ref *cogen-oracle-cmp-ops*
+                                 (modulo (%cogen-oracle-lcg-next rng-box)
+                                         (vector-length *cogen-oracle-cmp-ops*))))
+                 (l (%cogen-oracle-gen-primary rng-box))
+                 (r (%cogen-oracle-gen-primary rng-box)))
+             (string-append "(" l " " op " " r ")")))
+          ((= kind 5)
+           (let ((sep (if (= (modulo (%cogen-oracle-lcg-next rng-box) 5) 0) "\n  && " " && ")))
+             (string-append "(" (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?)
+                            sep (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?) ")")))
+          ((= kind 6)
+           (let ((sep (if (= (modulo (%cogen-oracle-lcg-next rng-box) 5) 0) "\n  || " " || ")))
+             (string-append "(" (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?)
+                            sep (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?) ")")))
+          ((= kind 7)
+           (if has-ternary?
+               (string-append "(" (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?)
+                              " ? " (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?)
+                              " : " (%cogen-oracle-gen-expr-rec rng-box d1 has-arith? has-ternary?) ")")
+               (string-append "(" (%cogen-oracle-gen-primary rng-box) " == "
+                              (%cogen-oracle-gen-primary rng-box) ")")))
+          (else
+           (let ((op (vector-ref *cogen-oracle-arith-ops*
+                                 (modulo (%cogen-oracle-lcg-next rng-box)
+                                         (vector-length *cogen-oracle-arith-ops*))))
+                 (l (%cogen-oracle-gen-primary rng-box))
+                 (r (%cogen-oracle-gen-primary rng-box)))
+             (if (or (string=? op "/") (string=? op "%"))
+                 (string-append "(" l " " op " ((" r " == 0) ? 1 : " r "))")
+                 (string-append "(" l " " op " " r ")"))))))))
+
+(define (cogen-oracle-generate-from-grammar grammar-text seed n-cases)
   (let* ((count (%cogen-oracle-clamp-cases n-cases))
-         (src-text (cogen-read-file-as-string input-path))
-         (parsed (%cogen-host-parse-guest src-text)))
-    (if (eq? (car parsed) 'err)
-        #f
-        (let* ((ast (cadr parsed))
-               (fields-box (cons '() '()))
-               (spec-ast (%cogen-host-specialize ast fields-box 0))
-               (fields (car fields-box))
-               (cases (%cogen-oracle-gen-cases fields count)))
-          (let loop ((rem cases) (idx 0))
-            (if (null? rem)
-                (begin
-                  (cogen-display-stderr
-                   (string-append "[OK] Differential oracle verified "
-                                  (number->string count) "/" (number->string count)
-                                  " cases (0 mismatches)\n"))
-                  #t)
-                (let* ((vals (car rem))
-                       (env (%cogen-oracle-make-env fields vals))
-                       (ref-raw (%cogen-host-eval-ast ast env 0))
-                       (ref-val (if is-elf? (modulo ref-raw 256) ref-raw))
-                       (cand-val (if is-elf?
-                                     (process-exec (cons output-path (map number->string vals)))
-                                     (%cogen-host-eval-spec spec-ast env 0))))
-                  (if (= ref-val cand-val)
-                      (loop (cdr rem) (+ idx 1))
-                      (let* ((sp (make-source-span input-path 1 1 1 1 #f 0))
-                             (diag (make-diagnostic 'error 'AXIOM-ORACLE-MISMATCH sp
-                                                    (string-append "Differential oracle mismatch on case #"
-                                                                   (number->string idx)))))
-                        (diagnostic-set-phase! diag 'cogen-oracle)
-                        (diagnostic-set-counterexample!
-                         diag
-                         (list (list 'inputs env)
-                               (list 'reference-result ref-val)
-                               (list 'candidate-result cand-val)))
-                        (diagnostic-set-fix-hint! diag '(patch inspect-cogen-specialization))
-                        (report-diagnostic diag)
-                        #f)))))))))
+         (norm-seed (%cogen-oracle-norm-seed seed))
+         (rules (if (string? grammar-text) (%cogen-extract-peg-rules grammar-text) '()))
+         (hook (car *cogen-peg-fuzzer-hook*))
+         (hook-res (if (procedure? hook)
+                       (hook grammar-text norm-seed count
+                             *cogen-oracle-max-gen-depth*
+                             *cogen-oracle-max-expr-len*)
+                       #f))
+         (hook-valid (if (list? hook-res)
+                         (let hloop ((xs hook-res) (acc '()) (n 0))
+                           (cond
+                             ((or (null? xs) (>= n count)) (reverse acc))
+                             ((and (string? (car xs))
+                                   (> (string-length (car xs)) 0)
+                                   (<= (string-length (car xs)) *cogen-oracle-max-expr-len*)
+                                   (eq? (car (%cogen-host-parse-guest (car xs))) 'ok))
+                              (hloop (cdr xs) (cons (car xs) acc) (+ n 1)))
+                             (else (hloop (cdr xs) acc n))))
+                         '()))
+         (have (length hook-valid)))
+    (if (>= have count)
+        hook-valid
+        (let* ((gtext (if (string? grammar-text) grammar-text ""))
+               (has-arith? (and (pair? rules)
+                                (%cogen-oracle-str-contains? gtext "\"+\"")
+                                (%cogen-oracle-str-contains? gtext "\"*\"")))
+               (has-ternary? (or (null? rules)
+                                 (%cogen-oracle-str-contains? gtext "\"?\"")))
+               (rng-box (cons norm-seed '()))
+               (need (- count have)))
+          (let gloop ((i 0) (tries 0) (acc (reverse hook-valid)))
+            (if (or (>= i need) (>= tries (* need 6)))
+                (reverse acc)
+                (let* ((target-depth (min *cogen-oracle-max-gen-depth*
+                                          (+ 1 (modulo (+ i tries) 4))))
+                       (cand (%cogen-oracle-gen-expr-rec rng-box target-depth has-arith? has-ternary?)))
+                  (if (and (<= (string-length cand) *cogen-oracle-max-expr-len*)
+                           (eq? (car (%cogen-host-parse-guest cand)) 'ok))
+                      (gloop (+ i 1) (+ tries 1) (cons cand acc))
+                      (gloop i (+ tries 1) acc)))))))))
+
+(define (cogen-oracle-ast-size node)
+  (cond
+    ((pair? node)
+     (let ((tag (car node)))
+       (cond
+         ((eq? tag 'not) (+ 1 (cogen-oracle-ast-size (cadr node))))
+         ((eq? tag 'if)
+          (+ 1 (+ (cogen-oracle-ast-size (cadr node))
+                  (+ (cogen-oracle-ast-size (caddr node))
+                     (cogen-oracle-ast-size (cadddr node))))))
+         ((memq tag '(and or + - * / % == != < <= > >=))
+          (+ 1 (+ (cogen-oracle-ast-size (cadr node))
+                  (cogen-oracle-ast-size (caddr node)))))
+         (else 1))))
+    (else 1)))
+
+(define (cogen-oracle-ast->infix node)
+  (cond
+    ((integer? node)
+     (if (< node 0)
+         (string-append "(" (number->string node) ")")
+         (number->string node)))
+    ((symbol? node) (symbol->string node))
+    ((pair? node)
+     (let ((tag (car node)))
+       (cond
+         ((eq? tag 'not)
+          (string-append "!(" (cogen-oracle-ast->infix (cadr node)) ")"))
+         ((and (eq? tag '-) (equal? (cadr node) 0))
+          (string-append "(-" (cogen-oracle-ast->infix (caddr node)) ")"))
+         ((eq? tag 'and)
+          (string-append "(" (cogen-oracle-ast->infix (cadr node)) " && "
+                         (cogen-oracle-ast->infix (caddr node)) ")"))
+         ((eq? tag 'or)
+          (string-append "(" (cogen-oracle-ast->infix (cadr node)) " || "
+                         (cogen-oracle-ast->infix (caddr node)) ")"))
+         ((eq? tag 'if)
+          (string-append "(" (cogen-oracle-ast->infix (cadr node)) " ? "
+                         (cogen-oracle-ast->infix (caddr node)) " : "
+                         (cogen-oracle-ast->infix (cadddr node)) ")"))
+         ((memq tag '(+ - * / % == != < <= > >=))
+          (string-append "(" (cogen-oracle-ast->infix (cadr node)) " "
+                         (symbol->string tag) " "
+                         (cogen-oracle-ast->infix (caddr node)) ")"))
+         (else "0"))))
+    (else "0")))
+
+(define (cogen-oracle-shrink-int n)
+  (if (or (not (integer? n)) (= n 0))
+      '()
+      (let* ((base (if (< n 0) (list 0 (- 0 n)) (list 0))))
+        (let loop ((cur (quotient n 2)) (acc base))
+          (if (or (= cur 0) (memv cur acc) (>= (length acc) 10))
+              acc
+              (loop (quotient cur 2) (append acc (list cur))))))))
+
+(define (%cogen-oracle-env-weight env)
+  (let loop ((xs env) (sum 0))
+    (if (null? xs)
+        sum
+        (let ((v (cdar xs)))
+          (loop (cdr xs) (+ sum (if (integer? v) (if (< v 0) (- 0 v) v) 0)))))))
+
+(define (%cogen-oracle-replace-binding env key new-val)
+  (map (lambda (b)
+         (if (eq? (car b) key)
+             (cons key new-val)
+             b))
+       env))
+
+(define (%cogen-oracle-first-n xs n)
+  (let loop ((rem xs) (k n) (acc '()))
+    (if (or (null? rem) (<= k 0))
+        (reverse acc)
+        (loop (cdr rem) (- k 1) (cons (car rem) acc)))))
+
+(define (cogen-oracle-shrink-expr-candidates ast)
+  (cond
+    ((integer? ast)
+     (cogen-oracle-shrink-int ast))
+    ((symbol? ast)
+     '(0 1))
+    ((pair? ast)
+     (let ((tag (car ast)))
+       (cond
+         ((eq? tag 'not)
+          (let* ((sub (cadr ast))
+                 (cands (cons sub (cons 0 (cons 1
+                               (map (lambda (s) (list 'not s))
+                                    (%cogen-oracle-first-n
+                                     (cogen-oracle-shrink-expr-candidates sub) 6)))))))
+            cands))
+         ((eq? tag 'if)
+          (let* ((c (cadr ast))
+                 (t (caddr ast))
+                 (e (cadddr ast))
+                 (direct (list t e c 0 1))
+                 (sc (map (lambda (x) (list 'if x t e))
+                          (%cogen-oracle-first-n (cogen-oracle-shrink-expr-candidates c) 4)))
+                 (st (map (lambda (x) (list 'if c x e))
+                          (%cogen-oracle-first-n (cogen-oracle-shrink-expr-candidates t) 4)))
+                 (se (map (lambda (x) (list 'if c t x))
+                          (%cogen-oracle-first-n (cogen-oracle-shrink-expr-candidates e) 4))))
+            (append direct (append sc (append st se)))))
+         ((memq tag '(and or + - * / % == != < <= > >=))
+          (let* ((l (cadr ast))
+                 (r (caddr ast))
+                 (direct (list l r 0 1))
+                 (sl (map (lambda (x) (list tag x r))
+                          (%cogen-oracle-first-n (cogen-oracle-shrink-expr-candidates l) 4)))
+                 (sr (map (lambda (x) (list tag l x))
+                          (%cogen-oracle-first-n (cogen-oracle-shrink-expr-candidates r) 4))))
+            (append direct (append sl sr))))
+         (else '()))))
+    (else '())))
+
+(define (%cogen-oracle-shrink-env-loop env fail-pred ast steps-box max-steps)
+  (let outer ((cur-env env))
+    (if (>= (car steps-box) max-steps)
+        cur-env
+        (let ((cur-w (%cogen-oracle-env-weight cur-env)))
+          (let bloop ((bs cur-env))
+            (if (or (null? bs) (>= (car steps-box) max-steps))
+                cur-env
+                (let* ((k (caar bs))
+                       (v (cdar bs))
+                       (cands (cogen-oracle-shrink-int v)))
+                  (let vloop ((cs cands))
+                    (cond
+                      ((or (null? cs) (>= (car steps-box) max-steps))
+                       (bloop (cdr bs)))
+                      (else
+                       (let ((next-env (%cogen-oracle-replace-binding cur-env k (car cs))))
+                         (if (and (< (%cogen-oracle-env-weight next-env) cur-w)
+                                  (begin
+                                    (set-car! steps-box (+ (car steps-box) 1))
+                                    (fail-pred ast next-env)))
+                             (outer next-env)
+                             (vloop (cdr cs))))))))))))))
+
+(define (cogen-oracle-shrink-counterexample ast env fail-pred max-steps)
+  (let* ((cap (cond
+                ((not (and (integer? max-steps) (>= max-steps 0))) *cogen-oracle-max-shrink-steps*)
+                ((> max-steps *cogen-oracle-max-shrink-steps*) *cogen-oracle-max-shrink-steps*)
+                (else max-steps)))
+         (hook (car *cogen-shrinker-hook*))
+         (hook-res (if (procedure? hook)
+                       (hook ast env fail-pred cap)
+                       #f)))
+    (if (and (list? hook-res)
+             (assq 'ast hook-res)
+             (assq 'env hook-res)
+             (assq 'steps hook-res)
+             (fail-pred (cdr (assq 'ast hook-res)) (cdr (assq 'env hook-res))))
+        (let* ((h-ast (cdr (assq 'ast hook-res)))
+               (h-env (cdr (assq 'env hook-res)))
+               (h-steps (min cap (cdr (assq 'steps hook-res))))
+               (h-expr (let ((e (assq 'expr hook-res)))
+                         (if e (cdr e) (cogen-oracle-ast->infix h-ast)))))
+          (list (cons 'expr h-expr)
+                (cons 'ast h-ast)
+                (cons 'env h-env)
+                (cons 'steps h-steps)))
+        (let* ((steps-box (cons 0 '()))
+               (min-ast (let aloop ((cur ast))
+                          (if (>= (car steps-box) cap)
+                              cur
+                              (let* ((cur-sz (cogen-oracle-ast-size cur))
+                                     (cur-len (string-length (cogen-oracle-ast->infix cur)))
+                                     (cands (cogen-oracle-shrink-expr-candidates cur)))
+                                (let cloop ((cs cands))
+                                  (cond
+                                    ((or (null? cs) (>= (car steps-box) cap)) cur)
+                                    (else
+                                     (let* ((ca (car cs))
+                                            (ca-sz (cogen-oracle-ast-size ca))
+                                            (ca-len (string-length (cogen-oracle-ast->infix ca))))
+                                       (if (and (or (< ca-sz cur-sz)
+                                                    (and (= ca-sz cur-sz) (< ca-len cur-len)))
+                                                (begin
+                                                  (set-car! steps-box (+ (car steps-box) 1))
+                                                  (fail-pred ca env)))
+                                           (aloop ca)
+                                           (cloop (cdr cs)))))))))))
+               (min-env (%cogen-oracle-shrink-env-loop env fail-pred min-ast steps-box cap)))
+          (list (cons 'expr (cogen-oracle-ast->infix min-ast))
+                (cons 'ast min-ast)
+                (cons 'env min-env)
+                (cons 'steps (car steps-box)))))))
+
+(define (%cogen-emit-oracle-mismatch-diag! guest-path interp-path interp-line msg guest-expr env ref-val cand-val seed shrink-steps g-line g-col)
+  (let* ((safe-interp (if (and (string? interp-path) (> (string-length interp-path) 0))
+                          interp-path
+                          "<interpreter>"))
+         (safe-i-line (if (and (integer? interp-line) (> interp-line 0)) interp-line 1))
+         (dspan (make-dual-source-span guest-path g-line g-col safe-interp safe-i-line 1))
+         (diag (make-diagnostic 'error 'AXIOM-ORACLE-MISMATCH dspan msg)))
+    (diagnostic-set-dual-span! diag dspan)
+    (diagnostic-set-phase! diag 'cogen-oracle)
+    (diagnostic-set-counterexample!
+     diag
+     (list (list 'guest-expr guest-expr)
+           (list 'inputs env)
+           (list 'reference-result ref-val)
+           (list 'candidate-result cand-val)
+           (list 'seed seed)
+           (list 'shrink-steps shrink-steps)))
+    (diagnostic-set-fix-hint! diag '(patch inspect-cogen-specialization))
+    (report-diagnostic diag)
+    #f))
+
+(define (%cogen-oracle-eval-pair ast env fault-hook)
+  (let* ((fields-box (cons '() '()))
+         (spec-ast (%cogen-host-specialize ast fields-box 0))
+         (ref-val (%cogen-host-eval-ast ast env 0))
+         (cand-raw (%cogen-host-eval-spec spec-ast env 0))
+         (cand-val (if (procedure? fault-hook)
+                       (fault-hook ast spec-ast env ref-val cand-raw)
+                       cand-raw)))
+    (list ref-val cand-val (car fields-box))))
+
+(define cogen-run-differential-oracle!
+  (case-lambda
+    ((input-path output-path is-elf? n-cases)
+     (cogen-run-differential-oracle! input-path output-path is-elf? n-cases "<interpreter>"))
+    ((input-path output-path is-elf? n-cases interp-path)
+     (let* ((count (%cogen-oracle-clamp-cases n-cases))
+            (src-text (cogen-read-file-as-string input-path))
+            (parsed (%cogen-host-parse-guest src-text))
+            (interp-line (if (and (string? interp-path) (file-exists? interp-path))
+                             (%cogen-find-interp-entry-line interp-path)
+                             1))
+            (fault-hook (car *cogen-oracle-fault-hook*)))
+       (if (eq? (car parsed) 'err)
+           #f
+           (let* ((ast (cadr parsed))
+                  (fields-box (cons '() '()))
+                  (spec-ast (%cogen-host-specialize ast fields-box 0))
+                  (fields (car fields-box))
+                  (cases (%cogen-oracle-gen-cases fields count)))
+             (let loop ((rem cases) (idx 0))
+               (if (null? rem)
+                   (begin
+                     (cogen-display-stderr
+                      (string-append "[OK] Differential oracle verified "
+                                     (number->string count) "/" (number->string count)
+                                     " cases (0 mismatches)\n"))
+                     #t)
+                   (let* ((vals (car rem))
+                          (env (%cogen-oracle-make-env fields vals))
+                          (ref-raw (%cogen-host-eval-ast ast env 0))
+                          (ref-val (if is-elf? (modulo ref-raw 256) ref-raw))
+                          (cand-raw (if is-elf?
+                                        (process-exec (cons output-path (map number->string vals)))
+                                        (%cogen-host-eval-spec spec-ast env 0)))
+                          (cand-val (if (and (not is-elf?) (procedure? fault-hook))
+                                        (fault-hook ast spec-ast env ref-val cand-raw)
+                                        cand-raw)))
+                     (if (= ref-val cand-val)
+                         (loop (cdr rem) (+ idx 1))
+                         (let* ((shrunk (if is-elf?
+                                            (list (cons 'expr (cogen-oracle-ast->infix ast))
+                                                  (cons 'ast ast)
+                                                  (cons 'env env)
+                                                  (cons 'steps 0))
+                                            (cogen-oracle-shrink-counterexample
+                                             ast env
+                                             (lambda (a e)
+                                               (let ((p (%cogen-oracle-eval-pair a e fault-hook)))
+                                                 (not (= (car p) (cadr p)))))
+                                             *cogen-oracle-max-shrink-steps*)))
+                                (min-ast (cdr (assq 'ast shrunk)))
+                                (min-env (cdr (assq 'env shrunk)))
+                                (min-expr (cdr (assq 'expr shrunk)))
+                                (steps (cdr (assq 'steps shrunk)))
+                                (mp (if is-elf?
+                                        (list ref-val cand-val)
+                                        (%cogen-oracle-eval-pair min-ast min-env fault-hook))))
+                           (%cogen-emit-oracle-mismatch-diag!
+                            input-path interp-path interp-line
+                            (string-append "Differential oracle mismatch on case #"
+                                           (number->string idx))
+                            min-expr min-env (car mp) (cadr mp)
+                            *cogen-oracle-default-seed* steps 1 1))))))))))))
+
+(define (cogen-run-grammar-oracle! interp-path grammar-path seed n-cases)
+  (let* ((v-interp (cogen-validate-path interp-path))
+         (v-grammar (cogen-validate-path grammar-path)))
+    (cond
+      ((or (not (string? v-interp)) (not (file-exists? v-interp)))
+       (let* ((sp (make-source-span (if (string? interp-path) interp-path "<interpreter>") 1 1 1 1 #f 0))
+              (d (make-diagnostic 'error 'COGEN-ORACLE-ARG sp
+                                  "Grammar oracle requires an existing --interpreter file")))
+         (diagnostic-set-phase! d 'cogen-oracle)
+         (report-diagnostic d)
+         #f))
+      ((or (not (string? v-grammar)) (not (file-exists? v-grammar)))
+       (let* ((sp (make-source-span (if (string? grammar-path) grammar-path "<grammar>") 1 1 1 1 #f 0))
+              (d (make-diagnostic 'error 'COGEN-ORACLE-ARG sp
+                                  "Grammar oracle requires an existing --grammar file")))
+         (diagnostic-set-phase! d 'cogen-oracle)
+         (report-diagnostic d)
+         #f))
+      (else
+       (let* ((norm-seed (%cogen-oracle-norm-seed seed))
+              (count (%cogen-oracle-clamp-cases n-cases))
+              (grammar-text (cogen-read-file-as-string v-grammar))
+              (interp-line (%cogen-find-interp-entry-line v-interp))
+              (fault-hook (car *cogen-oracle-fault-hook*))
+              (exprs (cogen-oracle-generate-from-grammar grammar-text norm-seed count))
+              (rng-box (cons norm-seed '())))
+         (let eloop ((rem exprs) (idx 0))
+           (if (null? rem)
+               (begin
+                 (cogen-display-stderr
+                  (string-append "[OK] Grammar differential oracle verified "
+                                 (number->string idx) "/" (number->string idx)
+                                 " cases (seed=" (number->string norm-seed)
+                                 ", 0 mismatches)\n"))
+                 #t)
+               (let* ((expr-str (car rem))
+                      (parsed (%cogen-host-parse-guest expr-str)))
+                 (if (eq? (car parsed) 'err)
+                     (eloop (cdr rem) (+ idx 1))
+                     (let* ((ast (cadr parsed))
+                            (fields-box (cons '() '()))
+                            (spec-ast (%cogen-host-specialize ast fields-box 0))
+                            (fields (car fields-box))
+                            (env-seed (+ norm-seed (* (+ idx 1) 7919)))
+                            (vals (car (%cogen-oracle-gen-cases-seeded fields 1 env-seed)))
+                            (env (%cogen-oracle-make-env fields vals))
+                            (ref-val (%cogen-host-eval-ast ast env 0))
+                            (cand-raw (%cogen-host-eval-spec spec-ast env 0))
+                            (cand-val (if (procedure? fault-hook)
+                                          (fault-hook ast spec-ast env ref-val cand-raw)
+                                          cand-raw)))
+                       (if (= ref-val cand-val)
+                           (eloop (cdr rem) (+ idx 1))
+                           (let* ((shrunk (cogen-oracle-shrink-counterexample
+                                           ast env
+                                           (lambda (a e)
+                                             (let ((p (%cogen-oracle-eval-pair a e fault-hook)))
+                                               (not (= (car p) (cadr p)))))
+                                           *cogen-oracle-max-shrink-steps*))
+                                  (min-ast (cdr (assq 'ast shrunk)))
+                                  (min-env (cdr (assq 'env shrunk)))
+                                  (min-expr (cdr (assq 'expr shrunk)))
+                                  (steps (cdr (assq 'steps shrunk)))
+                                  (mp (%cogen-oracle-eval-pair min-ast min-env fault-hook))
+                                  (_rng (set-car! rng-box env-seed)))
+                             (%cogen-emit-oracle-mismatch-diag!
+                              v-grammar v-interp interp-line
+                              (string-append "Grammar differential oracle mismatch on case #"
+                                             (number->string idx))
+                              min-expr min-env (car mp) (cadr mp)
+                              norm-seed steps 1 1)))))))))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 6. Unified Cogen CLI Execution Engine (Issue #909, #1134)

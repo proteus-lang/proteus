@@ -1799,6 +1799,21 @@
   set-cogen-cng-opt-tier!
   parse-cogen-cng-opt-str)
 
+;; Direct Cogen Oracle PEG Grammar Fuzzing, Shrinking & DualSourceSpan (Issue #1364)
+(%declare-extern-identifiers
+  cogen-parse-oracle-seed-str
+  cogen-parse-oracle-cases-str
+  cogen-register-peg-fuzzer-hook!
+  cogen-register-shrinker-hook!
+  cogen-set-oracle-fault-hook!
+  cogen-oracle-generate-from-grammar
+  cogen-oracle-ast-size
+  cogen-oracle-ast->infix
+  cogen-oracle-shrink-int
+  cogen-oracle-shrink-expr-candidates
+  cogen-oracle-shrink-counterexample
+  cogen-run-grammar-oracle!)
+
 ;; Shared backend driver, data/stub catalog & AArch64 parallel-move SSOT (Issue #1273)
 (%declare-extern-identifiers
   backend-make-block-params
