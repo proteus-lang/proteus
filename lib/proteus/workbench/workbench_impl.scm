@@ -189,6 +189,80 @@
               (stage-begin
                (map (lambda (e) (%wb-eval-ast e env stage-mode (+ depth 1)))
                     (cdr expr))))
+             ((eq? tag 'lambda)
+              (let ((params (cadr expr))
+                    (body-e (caddr expr)))
+                (if (eq? stage-mode 'now)
+                    (make-stage-now (list '%wb-closure params body-e env))
+                    (let ((fn-env (append (map (lambda (p) (cons p (stage-var p))) params) env)))
+                      (make-stage-later
+                       (list 'lambda params
+                             (stage-residual-code (%wb-eval-ast body-e fn-env stage-mode (+ depth 1)))))))))
+             ((eq? tag 'letrec)
+              (let* ((bs (cadr expr))
+                     (body-e (caddr expr))
+                     (rec-env (append (map (lambda (b) (cons (car b) (stage-var (car b)))) bs) env)))
+                (if (eq? stage-mode 'now)
+                    (error "wb-eval-now: letrec requires specialization mode" expr)
+                    (let ((res-bs (map (lambda (b)
+                                         (list (car b)
+                                               (stage-residual-code
+                                                (%wb-eval-ast (cadr b) rec-env stage-mode (+ depth 1)))))
+                                       bs)))
+                      (make-stage-later
+                       (list 'letrec res-bs
+                             (stage-residual-code
+                              (%wb-eval-ast body-e rec-env stage-mode (+ depth 1)))))))))
+             ((eq? tag 'set!)
+              (if (eq? stage-mode 'now)
+                  (error "wb-eval-now: set! requires specialization mode" expr)
+                  (make-stage-later
+                   (list 'set! (cadr expr)
+                         (stage-residual-code (%wb-eval-ast (caddr expr) env stage-mode (+ depth 1)))))))
+             ((or (eq? tag 'values) (eq? tag '%values))
+              (apply stage-values
+                     (map (lambda (e) (%wb-eval-ast e env stage-mode (+ depth 1))) (cdr expr))))
+             ((or (eq? tag 'call-with-values) (eq? tag '%call-with-values))
+              (stage-call-with-values
+               (%wb-eval-ast (cadr expr) env stage-mode (+ depth 1))
+               (%wb-eval-ast (caddr expr) env stage-mode (+ depth 1))))
+             ((eq? tag 'guard)
+              (let* ((spec (cadr expr))
+                     (var (car spec))
+                     (cls (cdr spec))
+                     (body-e (if (null? (cdddr expr)) (caddr expr) (cons 'begin (cddr expr)))))
+                (if (eq? stage-mode 'now)
+                    (error "wb-eval-now: guard requires specialization mode" expr)
+                    (make-stage-later
+                     (list '%with-handler
+                           (list 'lambda (list var)
+                                 (cons 'cond
+                                       (map (lambda (c)
+                                              (if (eq? (car c) 'else)
+                                                  (cons 'else
+                                                        (map (lambda (e)
+                                                               (stage-residual-code
+                                                                (%wb-eval-ast e (cons (cons var (stage-var var)) env)
+                                                                              stage-mode (+ depth 1))))
+                                                             (cdr c)))
+                                                  (cons (stage-residual-code
+                                                         (%wb-eval-ast (car c) (cons (cons var (stage-var var)) env)
+                                                                       stage-mode (+ depth 1)))
+                                                        (map (lambda (e)
+                                                               (stage-residual-code
+                                                                (%wb-eval-ast e (cons (cons var (stage-var var)) env)
+                                                                              stage-mode (+ depth 1))))
+                                                             (cdr c)))))
+                                            cls)))
+                           (list 'lambda '()
+                                 (stage-residual-code (%wb-eval-ast body-e env stage-mode (+ depth 1)))))))))
+             ((eq? tag 'raise)
+              (let ((val-sv (%wb-eval-ast (cadr expr) env stage-mode (+ depth 1))))
+                (if (eq? stage-mode 'now)
+                    (stage-raise val-sv)
+                    (make-stage-later (list 'raise (stage-residual-code val-sv))))))
+             ((or (eq? tag 'call/cc) (eq? tag '%raw-call/cc))
+              (stage-call/cc (%wb-eval-ast (cadr expr) env stage-mode (+ depth 1))))
              (else
               (error "wb-eval: unsupported guest AST form" tag)))))
         (else
@@ -516,6 +590,12 @@
 (define (dsl-policy-memory-budget p)          (vector-ref p 4))
 (define (dsl-policy-forbid-unbounded-loops? p) (vector-ref p 5))
 (define (dsl-policy-forbid-heap-alloc? p)     (vector-ref p 6))
+
+(define (wb-specialize-to-anf env ast)
+  (let ((res (stage-residual-code (%wb-eval-ast ast (%wb-lift-now-env env) 'later 0))))
+    (if (not (stage-verify-tower-collapse res))
+        (error "wb-specialize-to-anf: Tower Collapse violation" res)
+        res)))
 
 (define-syntax define-dsl-policy
   (syntax-rules ()

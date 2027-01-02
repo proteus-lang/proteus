@@ -625,3 +625,15 @@
      (car (%mir-lower-body-to-mach ir 0)))
     (else ir)))
 
+;;; Install Direct Cogen -> Production L_anf / L_mir_ssa / L_lir hooks (Issue #1394)
+(cogen-register-production-hooks!
+ (lambda (expr env)
+   (let ((res (stage-poly-lower expr env)))
+     (if (stage-csp-error? res) res (residual-anf->production-anf res))))
+ (lambda (expr env)
+   (let ((res (stage-poly-lower expr env)))
+     (if (stage-csp-error? res) res (cogen-compile-residual-to-production-lir res))))
+ (lambda (expr env)
+   (let ((res (stage-poly-lower expr env)))
+     (if (stage-csp-error? res) res (cogen-compile-residual-to-mir-ssa res)))))
+

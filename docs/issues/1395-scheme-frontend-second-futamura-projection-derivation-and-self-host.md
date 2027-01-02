@@ -10,7 +10,7 @@ ID: 1395
 ## 1. 概要 / Summary
 現在の Proteus 本番コンパイラ（`bin/proteus` / `bin/proteus-modular`）は、R7RS Scheme の脱糖・部分評価・ANF 変換（`src/frontends/scheme/025..070`）を手書きのマルチパスコンパイラとして実装しており、[scheme_interp.scm](../../src/workbench/scheme_interp.scm) / [eval_in_language.scm](../../src/core/eval_in_language.scm) のステージ多相評価器とは二重管理（意味論ドリフトのリスク）になっている。
 
-本 Issue では、[Issue #1394](./1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md) および [Issue #1363](./closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)（PSDS BTA）を基盤に、**単一のステージ多相 Scheme 評価器（SSOT）へ第2二村射影（`futamura-second-projection` / Direct Cogen）を適用して Proteus 自身の Scheme フロントエンドコンパイラ（`L_src -> L_core -> L_anf`）を自動導出**し、`driver.scm` に `--frontend=cogen` 切替経路と手書きフロントエンドとの全量差分検証を導入する。最終目標として、第2射影導出フロントエンドを経由した Proteus 自身の 3-Stage セルフホスト不動点（`stage2 == stage3`）を実証する。
+本 Issue では、[Issue #1394](./closed/1000-1499/1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md) および [Issue #1363](./closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)（PSDS BTA）を基盤に、**単一のステージ多相 Scheme 評価器（SSOT）へ第2二村射影（`futamura-second-projection` / Direct Cogen）を適用して Proteus 自身の Scheme フロントエンドコンパイラ（`L_src -> L_core -> L_anf`）を自動導出**し、`driver.scm` に `--frontend=cogen` 切替経路と手書きフロントエンドとの全量差分検証を導入する。最終目標として、第2射影導出フロントエンドを経由した Proteus 自身の 3-Stage セルフホスト不動点（`stage2 == stage3`）を実証する。
 
 ---
 
@@ -21,7 +21,7 @@ ID: 1395
 - 前提・連携 Issue:
   - [Issue #1363 (PSDS フィールド粒度 BTA ＆ Fast/Opt プロファイル)](./closed/1000-1499/1363-cogen-psds-field-level-bta-and-fast-opt-compile-tiers.md)
   - [Issue #1369 (Direct Cogen 自己再生固定点 ＆ CI 必須ゲート化)](./closed/1000-1499/1369-cogen-multilang-fixpoint-and-quadruple-oracle-ci-gate.md)
-  - [Issue #1394 (Direct Cogen の R7RS 実用意味論拡張 ＆ 本番 MIR/LIR 直結)](./1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md)
+  - [Issue #1394 (Direct Cogen の R7RS 実用意味論拡張 ＆ 本番 MIR/LIR 直結)](./closed/1000-1499/1394-cogen-r7rs-full-semantics-and-production-mir-bridge.md)
 
 ---
 

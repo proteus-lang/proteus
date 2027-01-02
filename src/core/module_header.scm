@@ -880,6 +880,9 @@
   stage-poly-lower
   stage-poly-lower-form
   stage-poly-lower-all
+  residual-anf->production-anf
+  cogen-compile-residual-to-mir-ssa
+  cogen-compile-residual-to-production-lir
   contains-stage-meta-syntax?
   eval-in-stage
   eval-core-anf
@@ -1807,6 +1810,10 @@
   lir-stream-stats
   lir-stream-make-tx-hooks
   cogen-stream-lower-infix
+  cogen-register-production-hooks!
+  cogen-lower-to-production-anf
+  cogen-lower-to-production-lir
+  cogen-lower-to-production-mir
   %cogen-stream-specialize-guest)
 
 ;; Direct Cogen Field-Level PSDS & --cng-opt=fast|opt Tiers (Issue #1363)

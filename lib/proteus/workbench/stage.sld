@@ -62,7 +62,17 @@
     stage-gpu-map
     stage-gpu-reduce
     stage-gpu-kernel-desc?
-    stage-gpu-lower-to-define-kernel)
+    stage-gpu-lower-to-define-kernel
+    stage-lambda
+    stage-letrec
+    stage-values
+    stage-call-with-values
+    stage-with-handler
+    stage-raise
+    stage-call/cc
+    stage-box
+    stage-unbox
+    stage-set-box!)
   (import
     (scheme base))
   (include "stage_impl.scm"))

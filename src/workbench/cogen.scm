@@ -369,6 +369,44 @@
           (else
            (make-lir-const node))))))))
 
+;;; Production L_anf / L_mir_ssa / L_lir Host Hooks (Issue #1394)
+;;; Keeps eval_in_language.scm / 132_lir_braun_ssa.scm out of slim Wasm budgets.
+(define *cogen-production-anf-hook* (cons #f '()))
+(define *cogen-production-lir-hook* (cons #f '()))
+(define *cogen-production-mir-hook* (cons #f '()))
+
+(define (cogen-register-production-hooks! anf-fn lir-fn mir-fn)
+  (set-car! *cogen-production-anf-hook* (if (procedure? anf-fn) anf-fn #f))
+  (set-car! *cogen-production-lir-hook* (if (procedure? lir-fn) lir-fn #f))
+  (set-car! *cogen-production-mir-hook* (if (procedure? mir-fn) mir-fn #f)))
+
+(define cogen-lower-to-production-anf
+  (case-lambda
+    ((expr) (cogen-lower-to-production-anf expr '()))
+    ((expr env)
+     (let ((fn (car *cogen-production-anf-hook*)))
+       (if (procedure? fn)
+           (fn expr env)
+           (error "cogen-lower-to-production-anf: production hooks not installed" 'missing-hook))))))
+
+(define cogen-lower-to-production-lir
+  (case-lambda
+    ((expr) (cogen-lower-to-production-lir expr '()))
+    ((expr env)
+     (let ((fn (car *cogen-production-lir-hook*)))
+       (if (procedure? fn)
+           (fn expr env)
+           (error "cogen-lower-to-production-lir: production hooks not installed" 'missing-hook))))))
+
+(define cogen-lower-to-production-mir
+  (case-lambda
+    ((expr) (cogen-lower-to-production-mir expr '()))
+    ((expr env)
+     (let ((fn (car *cogen-production-mir-hook*)))
+       (if (procedure? fn)
+           (fn expr env)
+           (error "cogen-lower-to-production-mir: production hooks not installed" 'missing-hook))))))
+
 ;;; Derives a compiler procedure from a declarative interpreter specification
 (define derive-cogen-compiler
   (case-lambda
@@ -378,16 +416,27 @@
      (lambda (ast-or-source gfd)
        (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0)))
     ((interp-spec runtime-model mode)
-     (if (eq? mode 'stream-cps)
-         (lambda (ast-or-source gfd)
-           (if (string? ast-or-source)
-               (let ((res (cogen-stream-lower-infix ast-or-source gfd)))
-                 (if (eq? (car res) 'ok)
-                     (cadr res)
-                     (error "derive-cogen-compiler(stream-cps): parse error" res)))
-               (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0)))
-         (lambda (ast-or-source gfd)
-           (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0))))))
+     (cond
+       ((eq? mode 'stream-cps)
+        (lambda (ast-or-source gfd)
+          (if (string? ast-or-source)
+              (let ((res (cogen-stream-lower-infix ast-or-source gfd)))
+                (if (eq? (car res) 'ok)
+                    (cadr res)
+                    (error "derive-cogen-compiler(stream-cps): parse error" res)))
+              (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0))))
+       ((eq? mode 'production-anf)
+        (lambda (ast-or-source gfd)
+          (cogen-lower-to-production-anf ast-or-source '())))
+       ((eq? mode 'production-lir)
+        (lambda (ast-or-source gfd)
+          (cogen-lower-to-production-lir ast-or-source '())))
+       ((eq? mode 'production-mir)
+        (lambda (ast-or-source gfd)
+          (cogen-lower-to-production-mir ast-or-source '())))
+       (else
+        (lambda (ast-or-source gfd)
+          (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0)))))))
 
 ;;; -----------------------------------------------------------------------
 ;;; 4. LIR Evaluation & Verification Engine

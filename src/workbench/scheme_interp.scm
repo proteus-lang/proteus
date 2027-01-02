@@ -919,7 +919,31 @@
     (cons 'cond
           (lambda (node rules gfd runtime-model depth)
             (cogen-lower-ast (scheme-interp-desugar-cond (cdr node))
-                             rules gfd runtime-model (+ depth 1))))))
+                             rules gfd runtime-model (+ depth 1))))
+    (cons 'values
+          (lambda (node rules gfd runtime-model depth)
+            (make-lir-call 'values
+                           (map (lambda (a) (cogen-lower-ast a rules gfd runtime-model (+ depth 1)))
+                                (cdr node)))))
+    (cons 'call-with-values
+          (lambda (node rules gfd runtime-model depth)
+            (make-lir-call 'call-with-values
+                           (map (lambda (a) (cogen-lower-ast a rules gfd runtime-model (+ depth 1)))
+                                (cdr node)))))
+    (cons 'guard
+          (lambda (node rules gfd runtime-model depth)
+            (make-lir-call 'guard
+                           (list (make-lir-const (cadr node))
+                                 (cogen-lower-ast (cons 'begin (cddr node))
+                                                  rules gfd runtime-model (+ depth 1))))))
+    (cons 'raise
+          (lambda (node rules gfd runtime-model depth)
+            (make-lir-call 'raise
+                           (list (cogen-lower-ast (cadr node) rules gfd runtime-model (+ depth 1))))))
+    (cons 'call/cc
+          (lambda (node rules gfd runtime-model depth)
+            (make-lir-call 'call/cc
+                           (list (cogen-lower-ast (cadr node) rules gfd runtime-model (+ depth 1))))))))
 
 (define (scheme-interp-stage-specialize expr)
   (let* ((compiled (scheme-interp-compile-with-gfd expr))
@@ -966,6 +990,34 @@
      (and (%case-c-lir-evaluable? (car lir))
           (%case-c-lir-evaluable? (cdr lir))))))
 
+(define case-c-compile-r7rs-to-production-anf
+  (case-lambda
+    ((expr) (case-c-compile-r7rs-to-production-anf expr '()))
+    ((expr env-alist)
+     (let ((residual (stage-poly-lower expr env-alist)))
+       (if (stage-csp-error? residual)
+           (make-case-a-error (stage-csp-error-reason residual)
+                              "Case-C Stage-Poly CSP error"
+                              residual)
+           (let ((prod-anf (residual-anf->production-anf residual)))
+             (if (and (case-c-verify-tower-collapse prod-anf)
+                      (verify-residual-anf-conformance prod-anf))
+                 prod-anf
+                 (make-case-a-error 'tower-collapse-violation
+                                    "Case-C residual production ANF leaked meta-syntax"
+                                    prod-anf))))))))
+
+(define case-c-compile-r7rs-to-production-lir
+  (case-lambda
+    ((expr) (case-c-compile-r7rs-to-production-lir expr '()))
+    ((expr env-alist)
+     (let ((residual (stage-poly-lower expr env-alist)))
+       (if (stage-csp-error? residual)
+           (make-case-a-error (stage-csp-error-reason residual)
+                              "Case-C Stage-Poly CSP error"
+                              residual)
+           (cogen-compile-residual-to-production-lir residual))))))
+
 (define (case-c-offline-futamura-cogen-eval-with-stats expr . opt-args)
   (let* ((env-alist (if (pair? opt-args) (car opt-args) '()))
          (runtime-model (if (and (pair? opt-args) (pair? (cdr opt-args)))
@@ -981,6 +1033,11 @@
       (else
        (let* ((proj1-val (eval-residual-anf-expr residual-anf env-alist))
               (tower-ok? (case-c-verify-tower-collapse residual-anf))
+              (prod-anf (guard (ex (else #f))
+                          (residual-anf->production-anf residual-anf)))
+              (prod-ok? (and prod-anf
+                             (case-c-verify-tower-collapse prod-anf)
+                             (verify-residual-anf-conformance prod-anf)))
               ;; 2nd Futamura Projection: Direct Cogen (derive-cogen-compiler -> lir-eval)
               (gfd (gfd-empty))
               (const-alist
@@ -1009,6 +1066,8 @@
                (cons 'proj2-result proj2-val)
                (cons 'proj2-supported? proj2-ok?)
                (cons 'residual-anf residual-anf)
+               (cons 'production-anf prod-anf)
+               (cons 'production-anf-valid? prod-ok?)
                (cons 'lir-tree lir-tree)
                (cons 'slot-count slot-cnt)
                (cons 'tower-collapsed? (and tower-ok? (case-c-verify-tower-collapse lir-tree)))

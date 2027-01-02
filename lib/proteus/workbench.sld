@@ -65,6 +65,16 @@
     stage-gpu-reduce
     stage-gpu-kernel-desc?
     stage-gpu-lower-to-define-kernel
+    stage-lambda
+    stage-letrec
+    stage-values
+    stage-call-with-values
+    stage-with-handler
+    stage-raise
+    stage-call/cc
+    stage-box
+    stage-unbox
+    stage-set-box!
     ;; Static guest frame slots & dual source spans (from frame.sld)
     wb-frame-empty
     wb-frame-alloc-slot!
@@ -86,6 +96,7 @@
     wb-make-evaluator
     wb-eval-now
     wb-specialize
+    wb-specialize-to-anf
     wb-stream-specialize
     wb-emit-diagnostic-sexpr
     wb-format-diagnostic-human

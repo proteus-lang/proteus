@@ -827,3 +827,88 @@
                                                         (list 'store (stage-tensor-name out-tl)
                                                               (list 'block-id-x)
                                                               (list 'load 'tile 0)))))))))))))
+
+;;; -----------------------------------------------------------------------
+;;; R7RS Stage-Polymorphic Residual Builders (Issue #1394)
+;;; -----------------------------------------------------------------------
+
+(define (stage-lambda params body-fn mode)
+  (if (eq? mode 'now)
+      (make-stage-now body-fn)
+      (let* ((param-svs (map (lambda (p) (make-stage-later p)) params))
+             (body-sv (apply body-fn param-svs)))
+        (make-stage-later (list 'lambda params (stage-residual-code body-sv))))))
+
+(define (stage-letrec bindings body-fn mode)
+  (if (eq? mode 'now)
+      (let ((res (body-fn bindings)))
+        (if (%wb-stage-val? res) res (make-stage-now res)))
+      (let* ((names (map car bindings))
+             (env-svs (map (lambda (n) (cons n (make-stage-later n))) names))
+             (res-bs (map (lambda (b)
+                            (let ((val-sv ((cdr b) env-svs)))
+                              (list (car b) (stage-residual-code val-sv))))
+                          bindings))
+             (body-sv (body-fn env-svs)))
+        (make-stage-later (list 'letrec res-bs (stage-residual-code body-sv))))))
+
+(define (stage-values . svs)
+  (if (let all-now ((xs svs))
+        (cond ((null? xs) #t)
+              ((stage-now? (car xs)) (all-now (cdr xs)))
+              (else #f)))
+      (make-stage-now (cons '%wb-values (map stage-now-value svs)))
+      (make-stage-later (cons '%values (map stage-residual-code svs)))))
+
+(define (stage-call-with-values prod-sv cons-sv)
+  (if (and (stage-now? prod-sv) (stage-now? cons-sv)
+           (procedure? (stage-now-value prod-sv))
+           (procedure? (stage-now-value cons-sv)))
+      (let ((res ((stage-now-value prod-sv))))
+        (if (and (pair? res) (eq? (car res) '%wb-values))
+            (apply (stage-now-value cons-sv) (cdr res))
+            ((stage-now-value cons-sv) res)))
+      (make-stage-later (list '%call-with-values
+                              (stage-residual-code prod-sv)
+                              (stage-residual-code cons-sv)))))
+
+(define (stage-with-handler handler-sv thunk-sv)
+  (if (and (stage-now? handler-sv) (stage-now? thunk-sv)
+           (procedure? (stage-now-value handler-sv))
+           (procedure? (stage-now-value thunk-sv)))
+      (guard (ex (else (make-stage-now ((stage-now-value handler-sv) ex))))
+        (let ((r ((stage-now-value thunk-sv))))
+          (if (%wb-stage-val? r) r (make-stage-now r))))
+      (make-stage-later (list '%with-handler
+                              (stage-residual-code handler-sv)
+                              (stage-residual-code thunk-sv)))))
+
+(define (stage-raise val-sv)
+  (if (stage-now? val-sv)
+      (raise (stage-now-value val-sv))
+      (make-stage-later (list 'raise (stage-residual-code val-sv)))))
+
+(define (stage-call/cc proc-sv)
+  (if (and (stage-now? proc-sv) (procedure? (stage-now-value proc-sv)))
+      (call-with-current-continuation
+       (lambda (k)
+         (let ((r ((stage-now-value proc-sv) (lambda (v) (k (if (%wb-stage-val? v) v (make-stage-now v)))))))
+           (if (%wb-stage-val? r) r (make-stage-now r)))))
+      (make-stage-later (list '%raw-call/cc (stage-residual-code proc-sv)))))
+
+(define (stage-box val-sv)
+  (if (stage-now? val-sv)
+      (make-stage-now (cons (stage-now-value val-sv) '()))
+      (make-stage-later (list 'cons (stage-residual-code val-sv) ''()))))
+
+(define (stage-unbox box-sv)
+  (if (and (stage-now? box-sv) (pair? (stage-now-value box-sv)))
+      (make-stage-now (car (stage-now-value box-sv)))
+      (make-stage-later (list 'car (stage-residual-code box-sv)))))
+
+(define (stage-set-box! box-sv val-sv)
+  (if (and (stage-now? box-sv) (stage-now? val-sv) (pair? (stage-now-value box-sv)))
+      (begin
+        (set-car! (stage-now-value box-sv) (stage-now-value val-sv))
+        val-sv)
+      (make-stage-later (list 'set-car! (stage-residual-code box-sv) (stage-residual-code val-sv)))))
