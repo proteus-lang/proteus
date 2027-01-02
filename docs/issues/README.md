@@ -97,6 +97,10 @@
 | **1472** | スタックスロット彩色におけるホット変数の `disp8` 窓（`-8..-128`）優先配置による命令長短縮 | Feature | New | [1472-hot-stack-slot-disp8-priority-coloring.md](1472-hot-stack-slot-disp8-priority-coloring.md) |
 | **1473** | 直接呼出専用トップレベル関数の未参照 `.L_static_closure_*` / `proteus_gvar_*` 生成抑制 | Feature | New | [1473-prune-unused-static-closure-objects.md](1473-prune-unused-static-closure-objects.md) |
 | **1474** | Boolean 具体化 32-bit 短縮エンコード ＆ 型述語（`symbol?`/`char?`/`string?`/`vector?` 等）分岐融合拡張 | Feature | New | [1474-boolean-compact-encoding-and-predicate-branch-fusion.md](1474-boolean-compact-encoding-and-predicate-branch-fusion.md) |
+| **1475** | 分割コンパイル SBI 経由の全クロスモジュール `__direct` アリティ伝播 | Feature | New | [1475-sbi-cross-module-direct-entry-arity-propagation.md](1475-sbi-cross-module-direct-entry-arity-propagation.md) |
+| **1476** | 内蔵 ELF64 リンカにおける `.rodata` Scheme 文字列リテラル（`.L_str_*`）横断重複排除 | Feature | New | [1476-elf-linker-rodata-scheme-string-dedup.md](1476-elf-linker-rodata-scheme-string-dedup.md) |
+| **1477** | 内蔵 ELF64 リンカの `.rodata` 参照関数向け 2 段階安全 ICF（Identical Code Folding）拡張 | Feature | New | [1477-elf-linker-two-stage-icf-with-rodata-relocs.md](1477-elf-linker-two-stage-icf-with-rodata-relocs.md) |
+| **1478** | 内蔵 ELF64 リンカの `proteus_symtab_sec` ソート出力 ＆ 二分探索による起動時シードレス化 | Feature | New | [1478-sorted-static-symtab-binary-search-and-zero-seed-startup.md](1478-sorted-static-symtab-binary-search-and-zero-seed-startup.md) |
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
