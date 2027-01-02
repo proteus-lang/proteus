@@ -1394,6 +1394,9 @@
   axiom-lookup-lir-contract
   axiom-valid-lir-contract?
   axiom-register-lir-contract!
+  axiom-synthesize-reg-types-from-mir
+  axiom-merge-lir-contract-with-mir
+  axiom-synthesize-lir-contract
   axiom-check-lir-meets
   axiom-contract->unary-facts
   lir-contract-decreases
@@ -1698,6 +1701,9 @@
   axiom-bv-set-search-proc!
   axiom-bv-reset-search-proc!
   axiom-bv-check-formula
+  axiom-bv-check-formula-at-width
+  axiom-bv-check-formula-with-facts
+  axiom-bv-last-stats
   axiom-bv-check-v128-equiv
   axiom-lrat-cache-reset!
   axiom-lrat-cache-stats

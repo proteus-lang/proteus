@@ -705,4 +705,110 @@
   (assert-false "10.3d double %channel-send rejected Fail-Closed" (car r-own-dbl))
   (assert-equal "10.3e double send code is AXIOM-MEETS-004" 'AXIOM-MEETS-004 (car (cadr r-own-dbl))))
 
+;;; -----------------------------------------------------------------------
+;;; Group 11: Typed L_mir_ssa :reg-types Auto-Synthesis & AXIOM-MEETS-005 (#1393)
+;;; -----------------------------------------------------------------------
+(display "\n--- Group 11: Typed L_mir_ssa Auto-Synthesis & AXIOM-MEETS-005 (#1393) ---\n")
+
+(let* ((mir-body
+        '((%block L_entry ((%reg ptr %rdi) (%reg ptr %rsi) (%reg u32 %rcx))
+            (%jump L_loop))
+          (%block L_loop ()
+            (%cmp (%reg u32 %rcx) 0)
+            (%jump-cond je L_done)
+            (%load-typed u32 (%reg u32 %v) (%reg ptr %rsi) 0)
+            (%store-typed u32 (%reg ptr %rdi) 0 (%reg u32 %v))
+            (%sub (%reg u32 %rcx) (%reg u32 %rcx) 1)
+            (%jump L_loop))
+          (%block L_done ()
+            (%ret))))
+       (synth-rt (axiom-synthesize-reg-types-from-mir mir-body))
+       (synth-c (axiom-synthesize-lir-contract
+                 'mir_copy_u32
+                 mir-body
+                 '((:borrow ((%rdi 16 rw) (%rsi 16 ro)))
+                   (:decreases %rcx))))
+       (omitted-c '(define-lir-contract mir_copy_u32_omit
+                     (:borrow ((%rdi 16 rw) (%rsi 16 ro)))
+                     (:decreases %rcx)))
+       (r-omit (axiom-check-lir-meets 'mir_copy_u32_omit mir-body omitted-c '())))
+  (assert-true  "11.1a synthesize-reg-types-from-mir succeeds" (car synth-rt))
+  (assert-equal "11.1b %rdi synthesized as ptr" '(ptr) (let ((h (assq '%rdi (cadr synth-rt)))) (if h (cdr h) #f)))
+  (assert-equal "11.1c %rcx synthesized as u32" '(u32) (let ((h (assq '%rcx (cadr synth-rt)))) (if h (cdr h) #f)))
+  (assert-equal "11.1d %v synthesized as u32" '(u32) (let ((h (assq '%v (cadr synth-rt)))) (if h (cdr h) #f)))
+  (assert-true  "11.1e axiom-synthesize-lir-contract emits valid contract"
+                (and (car synth-c) (axiom-valid-lir-contract? (cadr synth-c))))
+  (assert-true  "11.1f omitted :reg-types contract passes Meets on Typed L_mir_ssa" (car r-omit))
+  (assert-true  "11.1g genuine *proof-seal-cap* with :meets-verified minted"
+                (and (proof-valid-seal? (list-ref (cadr r-omit) 2))
+                     (proof-seal-has-attr? (list-ref (cadr r-omit) 2) ':meets-verified)))
+  ;; 11.2 unary-facts emits (reg-type ...) and (bv-width ...) only for narrow/GPR integer types
+  (let ((uf (axiom-contract->unary-facts (cadr synth-c))))
+    (assert-true  "11.2a unary-facts emits (reg-type %rdi ptr)" (and (member '(reg-type %rdi ptr) uf) #t))
+    (assert-true  "11.2b unary-facts emits (reg-type %rcx u32)" (and (member '(reg-type %rcx u32) uf) #t))
+    (assert-true  "11.2c unary-facts emits (bv-width %rcx 32 #f)" (and (member '(bv-width %rcx 32 #f) uf) #t))
+    (assert-false "11.2d unary-facts omits bv-width for ptr %rdi"
+                  (and (let loop ((xs uf))
+                         (and (pair? xs)
+                              (or (and (pair? (car xs)) (eq? (caar xs) 'bv-width) (eq? (cadar xs) '%rdi))
+                                  (loop (cdr xs)))))
+                       #t))))
+
+;; 11.3 Fail-Closed AXIOM-MEETS-005 on explicit-vs-IR conflict, inconsistent SSA reg type, unknown mty
+(let* ((conflict-body '((%block L0 ((%reg ptr %rdi)) (%load-typed i32 (%reg i32 %a) (%reg ptr %rdi) 0) (%ret))))
+       (conflict-c '(define-lir-contract bad_conflict
+                      (:reg-types ((%rdi i32)))
+                      (:borrow ((%rdi 16 ro)))))
+       (r-conf (axiom-check-lir-meets 'bad_conflict conflict-body conflict-c '()))
+       (incons-body '((%block L0 ((%reg i32 %x)) (%mov (%reg i64 %x) 0) (%ret))))
+       (r-incons (axiom-synthesize-reg-types-from-mir incons-body))
+       (unk-body '((%block L0 ((%reg bogus_mty %x)) (%ret))))
+       (r-unk (axiom-synthesize-reg-types-from-mir unk-body))
+       (c-f64 '(define-lir-contract fp_reg_check (:reg-types ((%x f64) (%y i16)))))
+       (uf-f64 (axiom-contract->unary-facts c-f64)))
+  (assert-false "11.3a explicit-vs-IR type conflict rejected" (car r-conf))
+  (assert-equal "11.3b conflict code is AXIOM-MEETS-005" 'AXIOM-MEETS-005 (car (cadr r-conf)))
+  (assert-equal "11.3c conflict reason is reg-type-contract-conflict"
+                'reg-type-contract-conflict (cadr (cadr r-conf)))
+  (assert-false "11.3d inconsistent SSA reg type rejected" (car r-incons))
+  (assert-equal "11.3e inconsistent code is AXIOM-MEETS-005" 'AXIOM-MEETS-005 (car (cadr r-incons)))
+  (assert-equal "11.3f inconsistent reason is inconsistent-mir-reg-type"
+                'inconsistent-mir-reg-type (cadr (cadr r-incons)))
+  (assert-false "11.3g unknown machine type rejected" (car r-unk))
+  (assert-equal "11.3h unknown mty code is AXIOM-MEETS-005" 'AXIOM-MEETS-005 (car (cadr r-unk)))
+  (assert-equal "11.3i unknown mty reason is unknown-mir-reg-type"
+                'unknown-mir-reg-type (cadr (cadr r-unk)))
+  (assert-true  "11.3j f64 emits (reg-type %x f64)" (and (member '(reg-type %x f64) uf-f64) #t))
+  (assert-false "11.3k f64 omits bv-width"
+                (and (let loop ((xs uf-f64))
+                       (and (pair? xs)
+                            (or (and (pair? (car xs)) (eq? (caar xs) 'bv-width) (eq? (cadar xs) '%x))
+                                (loop (cdr xs)))))
+                     #t))
+  (assert-true  "11.3l i16 emits (bv-width %y 16 #t)" (and (member '(bv-width %y 16 #t) uf-f64) #t)))
+
+;; 11.4 PCO integration on Typed L_mir_ssa (pass on omitted :reg-types, fail closed on conflict)
+(axiom-reset-lir-contracts!)
+(let* ((pco-body '((%block L0 ((%reg ptr %rdi) (%reg ptr %rsi))
+                     (%load-typed u64 (%reg u64 %a) (%reg ptr %rsi) 0)
+                     (%store-typed u64 (%reg ptr %rdi) 0 (%reg u64 %a))
+                     (%ret))))
+       (pco-ok-c '(define-lir-contract pco_mir_ok
+                    (:borrow ((%rdi 16 rw) (%rsi 16 ro)))))
+       (pco-bad-c '(define-lir-contract pco_mir_bad
+                     (:reg-types ((%rdi u32)))
+                     (:borrow ((%rdi 16 rw) (%rsi 16 ro))))))
+  (axiom-register-lir-contract! pco-ok-c)
+  (axiom-register-lir-contract! pco-bad-c)
+  (assert-true  "11.4a pco-fn-has-verified-meets? true for omitted :reg-types MIR"
+                (pco-fn-has-verified-meets? 'pco_mir_ok pco-body))
+  (assert-true  "11.4b pco-fn-disjoint-base-pairs derives (%rdi . %rsi)"
+                (pco-bases-non-overlapping? '%rdi '%rsi (pco-fn-disjoint-base-pairs 'pco_mir_ok pco-body)))
+  (assert-false "11.4c pco-fn-has-verified-meets? false on AXIOM-MEETS-005 conflict"
+                (pco-fn-has-verified-meets? 'pco_mir_bad pco-body))
+  (assert-false "11.4d pco-fn-disjoint-base-pairs empty on conflict"
+                (pco-bases-non-overlapping? '%rdi '%rsi (pco-fn-disjoint-base-pairs 'pco_mir_bad pco-body))))
+
+(axiom-reset-lir-contracts!)
+
 (test-end)
