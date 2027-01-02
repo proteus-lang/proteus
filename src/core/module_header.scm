@@ -312,8 +312,12 @@
   expand-macros-in-forms
   rewrite-top-level
   desugar-box-mutated-locals
+  desugar-eta-expand-value-prims-with
   desugar-nonfused-all
   desugar-all
+  scheme-fe-expand-core-sugar-head
+  scheme-fe-expand-extended-head
+  check-arity-all
   fold-const-op-boxed
   cp0-fold-expr-boxed
   cp0-asm-or-runtime-stub-name?
@@ -883,6 +887,8 @@
   residual-anf->production-anf
   cogen-compile-residual-to-mir-ssa
   cogen-compile-residual-to-production-lir
+  derive-scheme-frontend-compiler
+  cogen-scheme-frontend-compile-unit
   contains-stage-meta-syntax?
   eval-in-stage
   eval-core-anf
@@ -1106,6 +1112,14 @@
   verify-ir-profile-active?
   parse-verify-ir-profile-str
   set-verify-ir-profile!
+  *frontend-mode*
+  frontend-mode
+  parse-frontend-mode-str
+  set-frontend-mode!
+  register-cogen-scheme-frontend-hook!
+  cogen-scheme-frontend-hook
+  register-scheme-fe-syntax-step-hook!
+  scheme-fe-syntax-step-hook
   verify-ir-axiom-security-audit-lir!
   *diagnostic-finalize-hook*
   *diagnostic-format-mode*

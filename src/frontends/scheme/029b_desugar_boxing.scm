@@ -322,3 +322,39 @@
    (desugar-eta-expand-value-prims-with
     (%desugar-nonfused-rules ast)
     %desugar-nonfused-rules)))
+
+;;; -----------------------------------------------------------------------
+;;; Single-Step Extended Syntax Hook for Second-Futamura Frontend (#1395)
+;;; Handles Pass 029 dynamic forms and delegates Pass 026..028 to core hook.
+;;; -----------------------------------------------------------------------
+
+(define (scheme-fe-expand-extended-head expr)
+  (if (not (pair? expr))
+      #f
+      (let ((op (car expr))
+            (args (cdr expr)))
+        (case op
+          ((parameterize)
+           (if (pair? args) (cons #t (desugar-parameterize (car args) (cdr args))) #f))
+          ((make-parameter)
+           (cons #t (desugar-make-parameter args)))
+          ((delay)
+           (cons #t (desugar-delay expr)))
+          ((delay-force)
+           (cons #t (desugar-delay-force expr)))
+          ((receive)
+           (if (and (pair? args) (pair? (cdr args)))
+               (cons #t (desugar-receive (car args) (cadr args) (cddr args)))
+               #f))
+          ((assume assert)
+           (cons #t (desugar-assume expr)))
+          ((syntax-error)
+           (cons #t (desugar-syntax-error expr)))
+          ((define-values)
+           (if (= (length args) 2)
+               (cons #t (desugar-define-values (car args) (cadr args) '()))
+               #f))
+          ((let-syntax letrec-syntax)
+           (error "syntax-error [R7RS §4.3.1]: unexpanded let-syntax encountered in cogen frontend" args))
+          (else
+           (scheme-fe-expand-core-sugar-head expr))))))

@@ -1491,9 +1491,55 @@
                   (make-static-val (stage-constant-type raw-res) raw-res loc #f)))))
       (eval-in-stage-apply-known-prim dict op (list sv1 sv2) loc)))
 
+;;; -----------------------------------------------------------------------
+;;; 10.7b Second-Futamura Scheme Frontend Controls (Issue #1395)
+;;; -----------------------------------------------------------------------
+
+(define *scheme-frontend-lowering-active* (cons #f '()))
+(define *scheme-fe-max-depth* (cons 4096 '()))
+(define *scheme-fe-def-fuel* (cons 500000 '()))
+
+(define (%scheme-fe-allocating-prim? op)
+  (if (memq op '(cons list make-list list-copy
+                 vector make-vector vector-copy vector-append
+                 string make-string string-copy string-append substring
+                 string-length string-ref
+                 bytevector make-bytevector bytevector-copy bytevector-append
+                 make-parameter
+                 open-input-string open-output-string
+                 open-input-bytevector open-output-bytevector))
+      #t
+      #f))
+
+(define (%scheme-fe-inlineable-scalar? v)
+  (cond
+    ((boolean? v) #t)
+    ((null? v) #t)
+    ((char? v) #t)
+    ((symbol? v) #t)
+    ((and (integer? v) (exact? v))
+     (let ((q (quotient v 1073741824)))
+       (and (<= q 2147483647)
+            (or (> q -2147483648)
+                (and (= q -2147483648) (= (remainder v 1073741824) 0))))))
+    (else #f)))
+
 (define (eval-in-stage-apply-known-prim dict op args loc)
   (let ((nargs (length args)))
     (cond
+      ;; Under Second-Futamura Scheme frontend lowering, preserve allocating
+      ;; primitives and non-inlineable results verbatim to keep eq? identity
+      ;; and avoid duplicating compound constants (Issue #1395).
+      ((and (car *scheme-frontend-lowering-active*)
+            (stage-dict-later? dict)
+            (or (%scheme-fe-allocating-prim? op)
+                (not (all-pure-static? args))))
+       (let* ((lifted (extract-lifted-payloads dict args))
+              (csp-err (find-first-csp-error lifted)))
+         (if csp-err
+             csp-err
+             (make-dynamic-val 'any (cons op lifted) loc #f))))
+
       ;; Impure primitive under Later stage -> directly demote to residual code (Speculative Trap / Effect Leak Prevention)
       ((and (stage-impure-primitive? op) (stage-dict-later? dict))
        (let* ((lifted (extract-lifted-payloads dict args))
@@ -1534,19 +1580,24 @@
                         (ctfe-apply-primitive op raw-args)
                         res)))
                  (else (ctfe-apply-primitive op raw-args)))))
-         (if (ctfe-failure? raw-res)
+         (if (or (ctfe-failure? raw-res)
+                 (and (car *scheme-frontend-lowering-active*)
+                      (stage-dict-later? dict)
+                      (not (%scheme-fe-inlineable-scalar? raw-res))))
              (if (stage-dict-now? dict)
                  (stage-signal-csp-error dict 'ctfe-primitive-failure (cons op raw-args))
-                 ;; Later dict: demote speculative failure to residual call
+                 ;; Later dict: demote speculative failure or non-scalar result to residual call
                  (let* ((lifted (extract-lifted-payloads dict args))
                         (csp-err (find-first-csp-error lifted)))
                    (if csp-err
                        csp-err
-                       (let ((res-call (cond
-                                         ((= nargs 1) (stage-apply-prim-1 dict op (car lifted)))
-                                         ((= nargs 2) (stage-apply-prim-2 dict op (car lifted) (cadr lifted)))
-                                         ((= nargs 3) (stage-apply-prim-3 dict op (car lifted) (cadr lifted) (caddr lifted)))
-                                         (else (cons op lifted)))))
+                       (let ((res-call (if (car *scheme-frontend-lowering-active*)
+                                           (cons op lifted)
+                                           (cond
+                                             ((= nargs 1) (stage-apply-prim-1 dict op (car lifted)))
+                                             ((= nargs 2) (stage-apply-prim-2 dict op (car lifted) (cadr lifted)))
+                                             ((= nargs 3) (stage-apply-prim-3 dict op (car lifted) (cadr lifted) (caddr lifted)))
+                                             (else (cons op lifted))))))
                          (make-dynamic-val 'any res-call loc #f)))))
              (begin
                (let ((hook (car *core-anf-trace-hook-cell*)))
@@ -2393,11 +2444,11 @@
 
 (define (eval-in-stage-let-env-boxed dict env bindings body fuel depth)
   (let loop ((bs bindings)
-             (curr-env env)
+             (next-env env)
              (curr-fuel fuel))
     (cond
       ((null? bs)
-       (cons curr-env curr-fuel))
+       (cons next-env curr-fuel))
       ((ctfe-fuel-exhausted? curr-fuel)
        (stage-signal-csp-error dict 'ctfe-fuel-exhausted bindings))
       (else
@@ -2405,36 +2456,51 @@
               (var (car b))
               (val-expr (cadr b))
               (next-fuel (ctfe-dec-fuel curr-fuel))
-              (val-sv (eval-in-stage dict curr-env val-expr next-fuel depth)))
+              (val-sv (eval-in-stage dict env val-expr next-fuel depth)))
          (if (stage-csp-error? val-sv)
              val-sv
              (let ((bound-val (if (%stage-mutated-in? var body)
                                   (cons '%core-anf-cell val-sv)
                                   val-sv)))
                (loop (cdr bs)
-                     (stage-env-extend curr-env var bound-val)
+                     (stage-env-extend next-env var bound-val)
                      next-fuel))))))))
 
 (define (eval-in-stage-let dict env bindings body fuel depth)
   (let ((arg-depth (if (and (car *core-anf-dynamic-eval-mode*)
                             (not (car *ctfe-fuel-elided-active*)))
                        (- depth 1)
-                       depth)))
+                       depth))
+        (fe-mode? (and (car *scheme-frontend-lowering-active*) (stage-dict-later? dict)))
+        (now-d? (stage-dict-now? dict)))
+    ;; Evaluate ALL binding RHSs against the OUTER env (R7RS parallel let semantics)
     (let loop ((bs bindings)
-               (curr-env env)
+               (next-env env)
                (curr-fuel fuel)
                (acc-dyn '()))
       (cond
         ((null? bs)
-         ;; All bindings processed, evaluate body (true tail call when acc-dyn is empty)
          (if (null? acc-dyn)
-             (eval-in-stage dict curr-env body curr-fuel depth)
-             (let ((body-sv (eval-in-stage dict curr-env body curr-fuel depth)))
+             (eval-in-stage dict next-env body curr-fuel depth)
+             (let ((body-sv (eval-in-stage dict next-env body curr-fuel depth)))
                (cond
                  ((stage-csp-error? body-sv) body-sv)
+                 ((or fe-mode?
+                      (and (pair? (cdr acc-dyn))
+                           (let check-dep ((rem acc-dyn))
+                             (and (pair? rem)
+                                  (let ((v (caar rem)))
+                                    (or (let check-others ((os (cdr rem)))
+                                          (and (pair? os)
+                                               (or (stage-expr-mentions-sym? (cadar os) v)
+                                                   (check-others (cdr os)))))
+                                        (check-dep (cdr rem))))))))
+                  (let ((body-pay (stage-sv->residual-expr dict body-sv)))
+                    (if (stage-csp-error? body-pay)
+                        body-pay
+                        (make-dynamic-val 'any (list 'let (reverse acc-dyn) body-pay) #f #f))))
                  (else
-                  ;; Wrap residual let-anf bindings from acc-dyn (in reverse order)
-                  (let wrap ((rem acc-dyn) (curr-payload (stage-val-payload body-sv)))
+                  (let wrap ((rem acc-dyn) (curr-payload (stage-sv->residual-expr dict body-sv)))
                     (if (null? rem)
                         (make-dynamic-val 'any curr-payload #f #f)
                         (let* ((binding (car rem))
@@ -2449,34 +2515,37 @@
                 (var (car b))
                 (val-expr (cadr b))
                 (mut? (%stage-mutated-in? var body))
-                (val-sv (eval-in-stage dict curr-env val-expr (ctfe-dec-fuel curr-fuel) arg-depth)))
+                (val-sv (eval-in-stage dict env val-expr (ctfe-dec-fuel curr-fuel) arg-depth)))
            (cond
              ((stage-csp-error? val-sv) val-sv)
-             ((stage-dict-now? dict)
-              ;; Now dict: wrap mutated bindings in %core-anf-cell for shared set!
+             (now-d?
               (loop (cdr bs)
-                    (stage-env-extend curr-env var (if mut? (cons '%core-anf-cell val-sv) val-sv))
+                    (stage-env-extend next-env var (if mut? (cons '%core-anf-cell val-sv) val-sv))
                     (ctfe-dec-fuel curr-fuel)
                     acc-dyn))
              (else
-              ;; Later dict: never inline mutated bindings (must stay residual for boxing)
-              (if (and (not mut?)
-                       (or (stage-val-pure-static? val-sv)
-                           (stage-val-partially-static? val-sv)))
-                  (loop (cdr bs)
-                        (stage-env-extend curr-env var val-sv)
-                        (ctfe-dec-fuel curr-fuel)
-                        acc-dyn)
-                  (let ((res-var (if (pair? (car *active-spec-arg-sizes-cell*))
-                                     (stage-poly-lower-gensym (string-append (symbol->string var) "$"))
-                                     var))
-                        (res-rhs (stage-sv->residual-expr dict val-sv)))
-                    (if (stage-csp-error? res-rhs)
-                        res-rhs
-                        (loop (cdr bs)
-                              (stage-env-extend curr-env var (make-dynamic-val (stage-val-tag val-sv) res-var #f #f))
-                              (ctfe-dec-fuel curr-fuel)
-                              (cons (list res-var res-rhs) acc-dyn)))))))))))))
+              (let ((can-inline?
+                     (and (not mut?)
+                          (if fe-mode?
+                              (and (stage-val-pure-static? val-sv)
+                                   (%scheme-fe-inlineable-scalar? (stage-val-payload val-sv)))
+                              (or (stage-val-pure-static? val-sv)
+                                  (stage-val-partially-static? val-sv))))))
+                (if can-inline?
+                    (loop (cdr bs)
+                          (stage-env-extend next-env var val-sv)
+                          (ctfe-dec-fuel curr-fuel)
+                          acc-dyn)
+                    (let ((res-var (if (and (not fe-mode?) (pair? (car *active-spec-arg-sizes-cell*)))
+                                       (stage-poly-lower-gensym (string-append (symbol->string var) "$"))
+                                       var))
+                          (res-rhs (stage-sv->residual-expr dict val-sv)))
+                      (if (stage-csp-error? res-rhs)
+                          res-rhs
+                          (loop (cdr bs)
+                                (stage-env-extend next-env var (make-dynamic-val (stage-val-tag val-sv) res-var #f #f))
+                                (ctfe-dec-fuel curr-fuel)
+                                (cons (list res-var res-rhs) acc-dyn))))))))))))))
 
 (define (eval-in-stage-let* dict env bindings body fuel depth)
   (let ((arg-depth (if (and (car *core-anf-dynamic-eval-mode*)
@@ -2497,14 +2566,17 @@
                  ((stage-csp-error? body-sv) body-sv)
                  (else
                   ;; Wrap residual let-anf bindings from acc-dyn (in reverse order)
-                  (let wrap ((rem acc-dyn) (curr-payload (stage-val-payload body-sv)))
-                    (if (null? rem)
-                        (make-dynamic-val 'any curr-payload #f #f)
-                        (let* ((binding (car rem))
-                               (var (car binding))
-                               (rhs (cadr binding))
-                               (nested (stage-bind-let dict var rhs (lambda () curr-payload))))
-                          (wrap (cdr rem) nested)))))))))
+                  (let ((body-pay (stage-sv->residual-expr dict body-sv)))
+                    (if (stage-csp-error? body-pay)
+                        body-pay
+                        (let wrap ((rem acc-dyn) (curr-payload body-pay))
+                          (if (null? rem)
+                              (make-dynamic-val 'any curr-payload #f #f)
+                              (let* ((binding (car rem))
+                                     (var (car binding))
+                                     (rhs (cadr binding))
+                                     (nested (stage-bind-let dict var rhs (lambda () curr-payload))))
+                                (wrap (cdr rem) nested)))))))))))
         ((ctfe-fuel-exhausted? curr-fuel)
          (stage-signal-csp-error dict 'ctfe-fuel-exhausted body))
         (else
@@ -2525,13 +2597,17 @@
              (else
               ;; Later dict (let*): keep immutable pure-static / PSDS values in env
               (if (and (not mut?)
-                       (or (stage-val-pure-static? val-sv)
-                           (stage-val-partially-static? val-sv)))
+                       (if (car *scheme-frontend-lowering-active*)
+                           (and (stage-val-pure-static? val-sv)
+                                (%scheme-fe-inlineable-scalar? (stage-val-payload val-sv)))
+                           (or (stage-val-pure-static? val-sv)
+                               (stage-val-partially-static? val-sv))))
                   (loop (cdr bs)
                         (stage-env-extend curr-env var val-sv)
                         (ctfe-dec-fuel curr-fuel)
                         acc-dyn)
-                  (let ((res-var (if (pair? (car *active-spec-arg-sizes-cell*))
+                  (let ((res-var (if (and (not (car *scheme-frontend-lowering-active*))
+                                          (pair? (car *active-spec-arg-sizes-cell*)))
                                      (stage-poly-lower-gensym (string-append (symbol->string var) "$"))
                                      var))
                         (res-rhs (stage-sv->residual-expr dict val-sv)))
@@ -2560,12 +2636,19 @@
     ((pair? (car clauses))
      (let ((test (caar clauses))
            (body (cdar clauses)))
-       (if (null? body)
-           (list 'let (list (list '__cond_tmp test))
-                 (list 'if '__cond_tmp '__cond_tmp (stage-desugar-cond (cdr clauses))))
-           (list 'if test
-                 (stage-wrap-body body)
-                 (stage-desugar-cond (cdr clauses))))))
+       (cond
+         ((null? body)
+          (let ((tmp (stage-poly-lower-gensym "__cond_tmp_")))
+            (list 'let (list (list tmp test))
+                  (list 'if tmp tmp (stage-desugar-cond (cdr clauses))))))
+         ((and (pair? (cdr body)) (eq? (car body) '=>) (null? (cddr body)))
+          (let ((tmp (stage-poly-lower-gensym "__cond_tmp_")))
+            (list 'let (list (list tmp test))
+                  (list 'if tmp (list (cadr body) tmp) (stage-desugar-cond (cdr clauses))))))
+         (else
+          (list 'if test
+                (stage-wrap-body body)
+                (stage-desugar-cond (cdr clauses)))))))
     (else #f)))
 
 (define (stage-desugar-and args)
@@ -2579,8 +2662,9 @@
     ((null? args) #f)
     ((null? (cdr args)) (car args))
     (else
-     (list 'let (list (list '__or_tmp (car args)))
-           (list 'if '__or_tmp '__or_tmp (stage-desugar-or (cdr args)))))))
+     (let ((tmp (stage-poly-lower-gensym "__or_tmp_")))
+       (list 'let (list (list tmp (car args)))
+             (list 'if tmp tmp (stage-desugar-or (cdr args))))))))
 
 (define (stage-unwrap-bta e)
   (if (and (pair? e) (eq? (car e) '%bta-annotated) (pair? (cdr e)) (pair? (cddr e)))
@@ -2599,23 +2683,35 @@
 (define (stage-desugar-case-clause key-sym clause)
   (cond
     ((not (pair? clause)) clause)
-    ((eq? (car clause) 'else) clause)
+    ((eq? (car clause) 'else)
+     (if (and (pair? (cdr clause)) (eq? (cadr clause) '=>) (pair? (cddr clause)) (null? (cdddr clause)))
+         (list 'else (list (caddr clause) key-sym))
+         clause))
     (else
      (let* ((datums (car clause))
             (body-list (cdr clause))
+            (eff-body (if (and (pair? body-list) (eq? (car body-list) '=>) (pair? (cdr body-list)) (null? (cddr body-list)))
+                          (list (list (cadr body-list) key-sym))
+                          body-list))
             (tests (if (list? datums)
-                       (map (lambda (d) (list 'equal? key-sym (list 'quote d))) datums)
+                       (map (lambda (d)
+                              (list (if (or (symbol? d) (boolean? d) (char? d) (null? d) (number? d))
+                                        'eqv?
+                                        'equal?)
+                                    key-sym (list 'quote d)))
+                            datums)
                        (list (list 'equal? key-sym (list 'quote datums)))))
             (test-expr (cond
                          ((null? tests) #f)
                          ((null? (cdr tests)) (car tests))
                          (else (cons 'or tests)))))
-       (cons test-expr body-list)))))
+       (cons test-expr eff-body)))))
 
 (define (stage-desugar-case key-expr clauses)
-  (list 'let (list (list '__case_key key-expr))
-        (cons 'cond
-              (map (lambda (c) (stage-desugar-case-clause '__case_key c)) clauses))))
+  (let ((ksym (stage-poly-lower-gensym "__case_key_")))
+    (list 'let (list (list ksym key-expr))
+          (cons 'cond
+                (map (lambda (c) (stage-desugar-case-clause ksym c)) clauses)))))
 
 (define (stage-desugar-named-let loop-name bindings body-exprs)
   (let ((vars (map (lambda (b) (car b)) bindings))
@@ -2653,85 +2749,113 @@
   (let* ((arg-depth (if (and (car *core-anf-dynamic-eval-mode*)
                              (not (car *ctfe-fuel-elided-active*)))
                         (- depth 1)
-                        depth))
-         (rec-specs
-          (let collect ((bs bindings) (acc '()))
-            (if (null? bs)
-                (reverse acc)
-                (let* ((b (car bs))
-                       (name (car b))
-                       (rhs (stage-unwrap-bta (cadr b))))
-                  (if (and (pair? rhs) (eq? (car rhs) 'lambda) (pair? (cdr rhs)) (pair? (cddr rhs)))
-                      (collect (cdr bs)
-                               (cons (list name (cadr rhs) (stage-wrap-body (cddr rhs))) acc))
-                      (collect (cdr bs) acc))))))
-         (rec-env (stage-bind-rec-specs env rec-specs))
-         (init-env
-          (let bind-non-fn ((bs bindings) (ce rec-env) (acc-dyn '()))
-            (if (null? bs)
-                (cons ce (reverse acc-dyn))
-                (let* ((b (car bs))
-                       (name (car b))
-                       (rhs (stage-unwrap-bta (cadr b))))
-                  (if (and (pair? rhs) (eq? (car rhs) 'lambda))
-                      (bind-non-fn (cdr bs) ce acc-dyn)
-                      (let ((val-sv (eval-in-stage dict rec-env (cadr b) (ctfe-dec-fuel fuel) arg-depth)))
-                        (cond
-                          ((stage-csp-error? val-sv) (cons val-sv '()))
-                          ((or (stage-dict-now? dict)
-                               (stage-val-pure-static? val-sv)
-                               (stage-val-partially-static? val-sv))
-                           (bind-non-fn (cdr bs) (stage-env-extend ce name val-sv) acc-dyn))
-                          (else
-                           (bind-non-fn (cdr bs)
-                                        (stage-env-extend ce name (make-dynamic-val (stage-val-tag val-sv) name #f #f))
-                                        (cons (list name (stage-val-payload val-sv)) acc-dyn))))))))))
-         (final-env (car init-env))
-         (dyn-non-fn (cdr init-env)))
-    (cond
-      ((stage-csp-error? final-env) final-env)
-      ((stage-dict-now? dict)
-       (eval-in-stage dict final-env body (ctfe-dec-fuel fuel) depth))
-      (else
-       (let ((body-sv (eval-in-stage dict final-env body (ctfe-dec-fuel fuel) depth)))
-         (if (stage-csp-error? body-sv)
-             body-sv
-             (let* ((body-pay (stage-sv->residual-expr dict body-sv))
-                    (base-pay (let wrap ((rem (reverse dyn-non-fn)) (cur body-pay))
-                                (if (null? rem)
-                                    cur
-                                    (let ((b (car rem)))
-                                      (wrap (cdr rem) (stage-bind-let dict (car b) (cadr b) (lambda () cur)))))))
-                    (kept-defs
-                     (let collect-reach ((seed base-pay) (acc '()))
-                       (let find-new ((rs rec-specs))
-                         (cond
-                           ((null? rs) (reverse acc))
-                           ((and (not (assq (caar rs) acc))
-                                 (stage-expr-mentions-sym? seed (caar rs)))
-                            (let* ((spec (car rs))
-                                   (fname (car spec))
-                                   (params (cadr spec))
-                                   (fbody (caddr spec))
-                                   (fn-env (let bind-p ((ps params) (ce rec-env))
-                                             (if (null? ps)
-                                                 ce
-                                                 (bind-p (cdr ps)
-                                                         (stage-env-extend ce (car ps) (make-dynamic-val 'any (car ps) #f #f))))))
-                                   (lbody-sv (eval-in-stage dict fn-env fbody (ctfe-dec-fuel fuel) depth)))
-                              (if (stage-csp-error? lbody-sv)
-                                  lbody-sv
-                                  (let ((def (list fname (list 'lambda params (stage-sv->residual-expr dict lbody-sv)))))
-                                    (collect-reach (list seed def) (cons def acc))))))
-                           (else (find-new (cdr rs))))))))
-               (cond
-                 ((stage-csp-error? kept-defs) kept-defs)
-                 ((null? kept-defs)
-                  (if (null? dyn-non-fn)
-                      body-sv
-                      (make-dynamic-val 'any base-pay #f #f)))
-                 (else
-                  (make-dynamic-val 'any (list 'letrec kept-defs base-pay) #f #f))))))))))
+                        depth)))
+    (if (and (car *scheme-frontend-lowering-active*) (stage-dict-later? dict))
+        ;; Fast O(N) Second-Futamura frontend path: preserve all letrec bindings without cloning
+        (let ((rec-env (let bind-all ((bs bindings) (ce env))
+                         (if (null? bs)
+                             ce
+                             (let ((name (caar bs)))
+                               (bind-all (cdr bs)
+                                         (stage-env-extend ce name (make-dynamic-val 'any name #f #f))))))))
+          (let loop ((bs bindings) (cf fuel) (acc '()))
+            (cond
+              ((null? bs)
+               (let ((body-sv (eval-in-stage dict rec-env body (ctfe-dec-fuel cf) depth)))
+                 (if (stage-csp-error? body-sv)
+                     body-sv
+                     (let ((body-pay (stage-sv->residual-expr dict body-sv)))
+                       (if (stage-csp-error? body-pay)
+                           body-pay
+                           (if (null? acc)
+                               body-sv
+                               (make-dynamic-val 'any (list 'letrec (reverse acc) body-pay) #f #f)))))))
+              ((ctfe-fuel-exhausted? cf)
+               (stage-signal-csp-error dict 'ctfe-fuel-exhausted body))
+              (else
+               (let* ((b (car bs))
+                      (name (car b))
+                      (rhs-sv (eval-in-stage dict rec-env (cadr b) (ctfe-dec-fuel cf) arg-depth)))
+                 (if (stage-csp-error? rhs-sv)
+                     rhs-sv
+                     (let ((rhs-pay (stage-sv->residual-expr dict rhs-sv)))
+                       (if (stage-csp-error? rhs-pay)
+                           rhs-pay
+                           (loop (cdr bs) (ctfe-dec-fuel cf) (cons (list name rhs-pay) acc))))))))))
+        (let* ((rec-specs
+                (let collect ((bs bindings) (acc '()))
+                  (if (null? bs)
+                      (reverse acc)
+                      (let* ((b (car bs))
+                             (name (car b))
+                             (rhs (stage-unwrap-bta (cadr b))))
+                        (if (and (pair? rhs) (eq? (car rhs) 'lambda) (pair? (cdr rhs)) (pair? (cddr rhs)))
+                            (collect (cdr bs)
+                                     (cons (list name (cadr rhs) (stage-wrap-body (cddr rhs))) acc))
+                            (collect (cdr bs) acc))))))
+               (rec-env (stage-bind-rec-specs env rec-specs))
+               (init-env
+                (let bind-non-fn ((bs bindings) (ce rec-env) (acc-dyn '()))
+                  (if (null? bs)
+                      (cons ce (reverse acc-dyn))
+                      (let* ((b (car bs))
+                             (name (car b))
+                             (rhs (stage-unwrap-bta (cadr b))))
+                        (if (and (pair? rhs) (eq? (car rhs) 'lambda))
+                            (bind-non-fn (cdr bs) ce acc-dyn)
+                            (let ((val-sv (eval-in-stage dict rec-env (cadr b) (ctfe-dec-fuel fuel) arg-depth)))
+                              (cond
+                                ((stage-csp-error? val-sv) (cons val-sv '()))
+                                ((or (stage-dict-now? dict)
+                                     (stage-val-pure-static? val-sv)
+                                     (stage-val-partially-static? val-sv))
+                                 (bind-non-fn (cdr bs) (stage-env-extend ce name val-sv) acc-dyn))
+                                (else
+                                 (bind-non-fn (cdr bs)
+                                              (stage-env-extend ce name (make-dynamic-val (stage-val-tag val-sv) name #f #f))
+                                              (cons (list name (stage-val-payload val-sv)) acc-dyn))))))))))
+               (final-env (car init-env))
+               (dyn-non-fn (cdr init-env)))
+          (cond
+            ((stage-csp-error? final-env) final-env)
+            ((stage-dict-now? dict)
+             (eval-in-stage dict final-env body (ctfe-dec-fuel fuel) depth))
+            (else
+             (let ((body-sv (eval-in-stage dict final-env body (ctfe-dec-fuel fuel) depth)))
+               (if (stage-csp-error? body-sv)
+                   body-sv
+                   (let* ((body-pay (stage-sv->residual-expr dict body-sv))
+                          (base-pay (let wrap ((rem (reverse dyn-non-fn)) (cur body-pay))
+                                      (if (null? rem)
+                                          cur
+                                          (let ((b (car rem)))
+                                            (wrap (cdr rem) (stage-bind-let dict (car b) (cadr b) (lambda () cur)))))))
+                          (kept-defs
+                           (let collect-reach ((seed base-pay) (acc '()))
+                             (let find-new ((rs rec-specs))
+                               (cond
+                                 ((null? rs) (reverse acc))
+                                 ((and (not (assq (caar rs) acc))
+                                       (stage-expr-mentions-sym? seed (caar rs)))
+                                  (let* ((spec (car rs))
+                                         (fname (car spec))
+                                         (params (cadr spec))
+                                         (fbody (caddr spec))
+                                         (fn-env (%stage-extend-env-lambda-params params rec-env))
+                                         (lbody-sv (eval-in-stage dict fn-env fbody (ctfe-dec-fuel fuel) depth)))
+                                    (if (stage-csp-error? lbody-sv)
+                                        lbody-sv
+                                        (let ((def (list fname (list 'lambda params (stage-sv->residual-expr dict lbody-sv)))))
+                                          (collect-reach (list seed def) (cons def acc))))))
+                                 (else (find-new (cdr rs))))))))
+                     (cond
+                       ((stage-csp-error? kept-defs) kept-defs)
+                       ((null? kept-defs)
+                        (if (null? dyn-non-fn)
+                            body-sv
+                            (make-dynamic-val 'any base-pay #f #f)))
+                       (else
+                        (make-dynamic-val 'any (list 'letrec kept-defs base-pay) #f #f))))))))))))
 
 (define (eval-in-stage-program-env dict env defs main-expr fuel depth)
   (let* ((norm-forms
@@ -2875,7 +2999,8 @@
           (list 'lambda '() (stage-wrap-body bodies)))))
 
 (define (eval-in-stage-begin-prep dict env exprs fuel depth)
-  (let ((now-d? (stage-dict-now? dict)))
+  (let ((now-d? (stage-dict-now? dict))
+        (fe-mode? (and (car *scheme-frontend-lowering-active*) (stage-dict-later? dict))))
     (let loop ((es exprs)
                (curr-env env)
                (curr-fuel fuel)
@@ -2894,6 +3019,57 @@
         (else
          (let ((raw-form (car es)))
            (cond
+             ;; Flatten nested (begin ...) inside begin sequence (R7RS internal splice)
+             ((and fe-mode? (pair? raw-form) (eq? (car raw-form) 'begin))
+              (loop (append (cdr raw-form) (cdr es)) curr-env (ctfe-dec-fuel curr-fuel) last-sv acc-effects))
+             ;; Internal define(s) in Second-Futamura frontend mode -> let (vars) / letrec (procs)
+             ;; Matches R7RS sequential define order and Proteus closure-conversion contracts.
+             ((and fe-mode? (pair? raw-form) (memq (car raw-form) '(define define/total)) (pair? (cdr raw-form)))
+              (let collect-defs ((rem es) (defs-acc '()))
+                (cond
+                  ((and (pair? rem) (pair? (car rem)) (eq? (caar rem) 'begin))
+                   (collect-defs (append (cdar rem) (cdr rem)) defs-acc))
+                  ((and (pair? rem) (pair? (car rem)) (memq (caar rem) '(define define/total)) (pair? (cdar rem)))
+                   (let* ((df (car rem))
+                          (spec (cadr df))
+                          (bodies (cddr df))
+                          (norm (if (pair? spec)
+                                    (if (pair? (car spec))
+                                        (let* ((inner (car spec))
+                                               (lam (cons 'lambda (cons (cdr spec) (if (null? bodies) (list #f) bodies)))))
+                                          (list (car inner) (cons 'lambda (cons (cdr inner) (list lam)))))
+                                        (list (car spec) (cons 'lambda (cons (cdr spec) (if (null? bodies) (list #f) bodies)))))
+                                    (list spec (if (pair? bodies) (car bodies) #f)))))
+                     (collect-defs (cdr rem) (cons norm defs-acc))))
+                  (else
+                   (let* ((ordered (reverse defs-acc))
+                          (tail-body (if (null? rem) #f (stage-wrap-body rem)))
+                          (is-lam-def? (lambda (b)
+                                         (and (pair? (cadr b)) (eq? (car (cadr b)) 'lambda))))
+                          (wrapped
+                           (let build ((ds ordered))
+                             (cond
+                               ((null? ds) tail-body)
+                               ((is-lam-def? (car ds))
+                                (let grp ((rs ds) (procs '()))
+                                  (if (and (pair? rs) (is-lam-def? (car rs)))
+                                      (grp (cdr rs) (cons (car rs) procs))
+                                      (list 'letrec (reverse procs) (build rs)))))
+                               (else
+                                (list 'let (list (car ds)) (build (cdr ds))))))))
+                     (if (null? acc-effects)
+                         (list '%begin-tail curr-env wrapped (ctfe-dec-fuel curr-fuel))
+                         (let ((wr-sv (eval-in-stage dict curr-env wrapped (ctfe-dec-fuel curr-fuel) depth)))
+                           (if (stage-csp-error? wr-sv)
+                               wr-sv
+                               (let ((wr-pay (stage-sv->residual-expr dict wr-sv)))
+                                 (if (stage-csp-error? wr-pay)
+                                     wr-pay
+                                     (list '%begin-done
+                                           (make-dynamic-val
+                                            'any
+                                            (cons 'begin (append (reverse acc-effects) (list wr-pay)))
+                                            #f #f))))))))))))
              ((and (pair? raw-form) (eq? (car raw-form) 'define-theorem))
               (let ((prev-err (proof-error-count)))
                 (proof-expand-define-theorem raw-form)
@@ -3002,7 +3178,12 @@
         ;; 3. Quoted forms
         ((and (pair? expr) (eq? (car expr) 'quote))
          (if (and (pair? (cdr expr)) (null? (cddr expr)))
-             (make-static-val 'quoted (cadr expr) #f #f)
+             (let ((datum (cadr expr)))
+               (if (and (car *scheme-frontend-lowering-active*)
+                        (not now-d?)
+                        (not (%scheme-fe-inlineable-scalar? datum)))
+                   (make-dynamic-val 'quoted expr #f #f)
+                   (make-static-val 'quoted datum #f #f)))
              (stage-signal-csp-error dict 'invalid-quote-syntax expr)))
 
         ;; 4. Symbols (Variable References)
@@ -3304,14 +3485,14 @@
                      (let ((res-expr
                             (stage-emit-if
                              dict
-                             (stage-val-payload test-sv)
+                             (stage-sv->residual-expr dict test-sv)
                              (lambda ()
                                (let ((th-sv (eval-in-stage dict env then-expr f1 d1)))
-                                 (if (stage-val? th-sv) (stage-val-payload th-sv) th-sv)))
+                                 (stage-sv->residual-expr dict th-sv)))
                              (lambda ()
                                (if else-expr
                                    (let ((el-sv (eval-in-stage dict env else-expr f1 d1)))
-                                     (if (stage-val? el-sv) (stage-val-payload el-sv) el-sv))
+                                     (stage-sv->residual-expr dict el-sv))
                                    #f)))))
                        (make-dynamic-val 'any res-expr #f #f)))))))
 
@@ -3338,9 +3519,59 @@
                     (stage-signal-csp-error dict 'proof-theorem-failed expr)
                     *stage-val-true*)))
              ((eq? head '%proof-seal)
-              (if (proof-valid-seal? expr)
-                  (step env (proof-seal-inner expr) f1 depth tail-target)
-                  (stage-signal-csp-error dict 'proof-forged-seal expr)))
+              (if (and (car *scheme-frontend-lowering-active*) (not now-d?)
+                       (pair? (cdr expr)) (pair? (cddr expr)) (pair? (cdddr expr)))
+                  (let ((inner-sv (eval-in-stage dict env (cadddr expr) f1 d1)))
+                    (if (stage-csp-error? inner-sv)
+                        inner-sv
+                        (let ((inner-pay (stage-sv->residual-expr dict inner-sv)))
+                          (if (stage-csp-error? inner-pay)
+                              inner-pay
+                              (make-dynamic-val 'any (list '%proof-seal (cadr expr) (caddr expr) inner-pay) #f #f)))))
+                  (if (proof-valid-seal? expr)
+                      (step env (proof-seal-inner expr) f1 depth tail-target)
+                      (stage-signal-csp-error dict 'proof-forged-seal expr))))
+
+             ;; Low-level compiler forms preserved verbatim in Later frontend mode (Issue #1395)
+             ((and (not now-d?) (eq? head '%call-foreign) (pair? (cdr expr)))
+              (let ((spec (cadr expr)))
+                (let loop-fa ((as (cddr expr)) (cf f1) (acc '()))
+                  (cond
+                    ((null? as)
+                     (make-dynamic-val 'any (cons '%call-foreign (cons spec (reverse acc))) #f #f))
+                    ((ctfe-fuel-exhausted? cf)
+                     (stage-signal-csp-error dict 'ctfe-fuel-exhausted expr))
+                    (else
+                     (let ((sv (eval-in-stage dict env (car as) (ctfe-dec-fuel cf) d1)))
+                       (if (stage-csp-error? sv)
+                           sv
+                           (let ((pay (stage-sv->residual-expr dict sv)))
+                             (if (stage-csp-error? pay)
+                                 pay
+                                 (loop-fa (cdr as) (ctfe-dec-fuel cf) (cons pay acc)))))))))))
+
+             ((and (not now-d?) (memq head '(%raw-asm %inline-asm)))
+              (make-dynamic-val 'any expr #f #f))
+
+             ((and (not now-d?) (memq head '(%make-closure %make-closure-env)) (pair? (cdr expr)))
+              (let ((lbl (cadr expr)))
+                (let loop-mc ((as (cddr expr)) (cf f1) (acc '()))
+                  (cond
+                    ((null? as)
+                     (make-dynamic-val 'any (cons head (cons lbl (reverse acc))) #f #f))
+                    ((ctfe-fuel-exhausted? cf)
+                     (stage-signal-csp-error dict 'ctfe-fuel-exhausted expr))
+                    (else
+                     (let ((sv (eval-in-stage dict env (car as) (ctfe-dec-fuel cf) d1)))
+                       (if (stage-csp-error? sv)
+                           sv
+                           (let ((pay (stage-sv->residual-expr dict sv)))
+                             (if (stage-csp-error? pay)
+                                 pay
+                                 (loop-mc (cdr as) (ctfe-dec-fuel cf) (cons pay acc)))))))))))
+
+             ((and (not now-d?) (eq? head 'declare))
+              *stage-val-false*)
 
              ;; Function / variable definition: (define (fn params ...) body ...)
              ((eq? head 'define)
@@ -3363,6 +3594,16 @@
 
              ((eq? head 'or)
               (step env (stage-desugar-or (cdr expr)) f1 dtail tail-target))
+
+             ((eq? head 'when)
+              (if (pair? (cdr expr))
+                  (step env (list 'if (cadr expr) (stage-wrap-body (cddr expr)) #f) f1 dtail tail-target)
+                  (stage-signal-csp-error dict 'invalid-when-syntax expr)))
+
+             ((eq? head 'unless)
+              (if (pair? (cdr expr))
+                  (step env (list 'if (cadr expr) #f (stage-wrap-body (cddr expr))) f1 dtail tail-target)
+                  (stage-signal-csp-error dict 'invalid-unless-syntax expr)))
 
              ;; Local Bindings: named let or standard let / let-anf / let-call
              ((or (eq? head 'let) (eq? head 'let-anf) (eq? head 'let-call))
@@ -3429,21 +3670,36 @@
                         (eval-in-stage-let* dict env bindings body f1 d1)))
                   (stage-signal-csp-error dict 'invalid-let-syntax expr)))
 
-             ;; Pure Lambda Definition & Local Invocation
+             ;; Pure Lambda Definition & Local Invocation (rest-arg expanded via syntax hook)
              ((eq? head 'lambda)
               (if (and (pair? (cdr expr)) (pair? (cddr expr)))
                   (let ((params (cadr expr))
                         (lbody (stage-wrap-body (cddr expr))))
-                    (if now-d?
-                        (make-static-val 'closure (list '%ctfe-closure params lbody env) #f #f)
-                        (let* ((fn-env (%stage-extend-env-lambda-params params env))
-                               (lbody-sv (eval-in-stage dict fn-env lbody f1 d1)))
-                          (if (stage-csp-error? lbody-sv)
-                              lbody-sv
-                              (let ((res-body (stage-sv->residual-expr dict lbody-sv)))
-                                (if (stage-csp-error? res-body)
-                                    res-body
-                                    (make-dynamic-val 'procedure (list 'lambda params res-body) #f #f)))))))
+                    (if (and (not (list? params))
+                             (procedure? (scheme-fe-syntax-step-hook)))
+                        (let ((exp ((scheme-fe-syntax-step-hook) expr)))
+                          (if (and (pair? exp) (car exp))
+                              (step env (cdr exp) f1 dtail tail-target)
+                              (if now-d?
+                                  (make-static-val 'closure (list '%ctfe-closure params lbody env) #f #f)
+                                  (let* ((fn-env (%stage-extend-env-lambda-params params env))
+                                         (lbody-sv (eval-in-stage dict fn-env lbody f1 d1)))
+                                    (if (stage-csp-error? lbody-sv)
+                                        lbody-sv
+                                        (let ((res-body (stage-sv->residual-expr dict lbody-sv)))
+                                          (if (stage-csp-error? res-body)
+                                              res-body
+                                              (make-dynamic-val 'procedure (list 'lambda params res-body) #f #f))))))))
+                        (if now-d?
+                            (make-static-val 'closure (list '%ctfe-closure params lbody env) #f #f)
+                            (let* ((fn-env (%stage-extend-env-lambda-params params env))
+                                   (lbody-sv (eval-in-stage dict fn-env lbody f1 d1)))
+                              (if (stage-csp-error? lbody-sv)
+                                  lbody-sv
+                                  (let ((res-body (stage-sv->residual-expr dict lbody-sv)))
+                                    (if (stage-csp-error? res-body)
+                                        res-body
+                                        (make-dynamic-val 'procedure (list 'lambda params res-body) #f #f))))))))
                   (stage-signal-csp-error dict 'invalid-lambda-syntax expr)))
 
              ;; Meta-Stage Constructs (DSN-33-03 §6.1)
@@ -3511,6 +3767,24 @@
 
              ((and (eq? head 'call-anf) (not (pair? (cdr expr))))
               (stage-signal-csp-error dict 'invalid-call-anf-syntax expr))
+
+             ((and (car *scheme-frontend-lowering-active*)
+                   (symbol? head)
+                   (procedure? (scheme-fe-syntax-step-hook))
+                   (or (memq head '(quasiquote case-lambda letrec* do cond-expand and-let*
+                                    rec cut cute parameterize delay delay-force receive
+                                    assume assert syntax-error define-values
+                                    let-syntax letrec-syntax))
+                       (not (stage-env-lookup-entry env head))))
+              (let ((exp ((scheme-fe-syntax-step-hook) expr)))
+                (if (and (pair? exp) (car exp))
+                    (step env (cdr exp) f1 dtail tail-target)
+                    (if (not now-d?)
+                        (eval-in-stage-apply dict env head (cdr expr) f1 d1)
+                        (let ((args-res (eval-in-stage-eval-args dict env (cdr expr) f1 d1)))
+                          (if (stage-csp-error? args-res)
+                              args-res
+                              (eval-in-stage-apply-known-prim dict head (car args-res) #f)))))))
 
              ((not now-d?)
               (if (eq? head 'call-anf)
@@ -5128,17 +5402,19 @@
     ((spec)
      (futamura-second-projection spec 'tagging))
     ((spec runtime-model)
-     (let* ((rules (if spec
-                       spec
-                       (if (car *case-a-cogen-spec-cell*) (car *case-a-cogen-spec-cell*) '())))
-            (raw-compiler (derive-cogen-compiler rules runtime-model)))
-       (lambda (expr gfd)
-         (let ((core-ast (if (contains-stage-meta-syntax? expr)
-                             (futamura-first-projection expr '())
-                             expr)))
-           (if (stage-csp-error? core-ast)
-               core-ast
-               (raw-compiler core-ast gfd))))))))
+     (if (eq? runtime-model 'scheme-frontend)
+         (derive-scheme-frontend-compiler)
+         (let* ((rules (if spec
+                           spec
+                           (if (car *case-a-cogen-spec-cell*) (car *case-a-cogen-spec-cell*) '())))
+                (raw-compiler (derive-cogen-compiler rules runtime-model)))
+           (lambda (expr gfd)
+             (let ((core-ast (if (contains-stage-meta-syntax? expr)
+                                 (futamura-first-projection expr '())
+                                 expr)))
+               (if (stage-csp-error? core-ast)
+                   core-ast
+                   (raw-compiler core-ast gfd)))))))))
 
 (define futamura-third-projection
   (case-lambda
@@ -5292,121 +5568,142 @@
 ;;; -----------------------------------------------------------------------
 
 (define (%res->prod-expr expr depth)
-  (if (> depth *ctfe-default-depth-limit*)
+  (%res->prod-expr-bounded expr depth *ctfe-default-depth-limit*))
+
+(define (%res->prod-expr-bounded expr depth max-depth)
+  (if (> depth max-depth)
       (error "residual-anf->production-anf: recursion depth limit exceeded (CWE-400)" 'depth-limit-exceeded)
       (cond
         ((not (pair? expr)) expr)
         ((eq? (car expr) 'quote) expr)
+        ((memq (car expr) '(%raw-asm %inline-asm)) expr)
+        ((eq? (car expr) '%proof-seal)
+         (if (and (pair? (cdr expr)) (pair? (cddr expr)) (pair? (cdddr expr)))
+             (list '%proof-seal (cadr expr) (caddr expr)
+                   (%res->prod-expr-bounded (cadddr expr) (+ depth 1) max-depth))
+             expr))
+        ((eq? (car expr) '%call-foreign)
+         (if (pair? (cdr expr))
+             (cons '%call-foreign
+                   (cons (cadr expr)
+                         (map (lambda (e) (%res->prod-expr-bounded e (+ depth 1) max-depth)) (cddr expr))))
+             expr))
+        ((memq (car expr) '(%make-closure %make-closure-env))
+         (if (pair? (cdr expr))
+             (cons (car expr)
+                   (cons (cadr expr)
+                         (map (lambda (e) (%res->prod-expr-bounded e (+ depth 1) max-depth)) (cddr expr))))
+             expr))
         ((eq? (car expr) '%bta-annotated)
-         (%res->prod-expr (caddr expr) (+ depth 1)))
+         (%res->prod-expr-bounded (caddr expr) (+ depth 1) max-depth))
         ((eq? (car expr) 'atom-value)
-         (%res->prod-expr (cadr expr) (+ depth 1)))
+         (%res->prod-expr-bounded (cadr expr) (+ depth 1) max-depth))
         ((eq? (car expr) 'if-anf)
          (list 'if
-               (%res->prod-expr (cadr expr) (+ depth 1))
-               (%res->prod-expr (caddr expr) (+ depth 1))
+               (%res->prod-expr-bounded (cadr expr) (+ depth 1) max-depth)
+               (%res->prod-expr-bounded (caddr expr) (+ depth 1) max-depth)
                (if (pair? (cdddr expr))
-                   (%res->prod-expr (cadddr expr) (+ depth 1))
+                   (%res->prod-expr-bounded (cadddr expr) (+ depth 1) max-depth)
                    #f)))
         ((eq? (car expr) 'if)
          (list 'if
-               (%res->prod-expr (cadr expr) (+ depth 1))
-               (%res->prod-expr (caddr expr) (+ depth 1))
+               (%res->prod-expr-bounded (cadr expr) (+ depth 1) max-depth)
+               (%res->prod-expr-bounded (caddr expr) (+ depth 1) max-depth)
                (if (pair? (cdddr expr))
-                   (%res->prod-expr (cadddr expr) (+ depth 1))
+                   (%res->prod-expr-bounded (cadddr expr) (+ depth 1) max-depth)
                    #f)))
         ((memq (car expr) '(let-anf let-call let))
          (if (and (eq? (car expr) 'let) (symbol? (cadr expr)) (pair? (cddr expr)) (pair? (cdddr expr)))
-             (%res->prod-expr (stage-desugar-named-let (cadr expr) (caddr expr) (cdddr expr)) (+ depth 1))
+             (%res->prod-expr-bounded (stage-desugar-named-let (cadr expr) (caddr expr) (cdddr expr)) (+ depth 1) max-depth)
              (let* ((bs (cadr expr))
                     (nbs (map (lambda (b)
-                                (list (car b) (%res->prod-expr (cadr b) (+ depth 1))))
+                                (list (car b) (%res->prod-expr-bounded (cadr b) (+ depth 1) max-depth)))
                               bs))
-                    (nbody (%res->prod-expr (stage-wrap-body (cddr expr)) (+ depth 1))))
+                    (nbody (%res->prod-expr-bounded (stage-wrap-body (cddr expr)) (+ depth 1) max-depth)))
                (list 'let nbs nbody))))
         ((eq? (car expr) 'let*)
          (let loop ((bs (cadr expr)))
            (if (null? bs)
-               (%res->prod-expr (stage-wrap-body (cddr expr)) (+ depth 1))
+               (%res->prod-expr-bounded (stage-wrap-body (cddr expr)) (+ depth 1) max-depth)
                (let ((b (car bs)))
                  (list 'let
-                       (list (list (car b) (%res->prod-expr (cadr b) (+ depth 1))))
+                       (list (list (car b) (%res->prod-expr-bounded (cadr b) (+ depth 1) max-depth)))
                        (loop (cdr bs)))))))
         ((eq? (car expr) 'letrec)
          (let* ((bs (cadr expr))
                 (nbs (map (lambda (b)
-                            (list (car b) (%res->prod-expr (cadr b) (+ depth 1))))
+                            (list (car b) (%res->prod-expr-bounded (cadr b) (+ depth 1) max-depth)))
                           bs))
-                (nbody (%res->prod-expr (stage-wrap-body (cddr expr)) (+ depth 1))))
+                (nbody (%res->prod-expr-bounded (stage-wrap-body (cddr expr)) (+ depth 1) max-depth)))
            (list 'letrec nbs nbody)))
         ((eq? (car expr) 'lambda)
          (list 'lambda (cadr expr)
-               (%res->prod-expr (stage-wrap-body (cddr expr)) (+ depth 1))))
+               (%res->prod-expr-bounded (stage-wrap-body (cddr expr)) (+ depth 1) max-depth)))
         ((eq? (car expr) 'begin)
          (let ((es (cdr expr)))
            (cond
              ((null? es) #f)
-             ((null? (cdr es)) (%res->prod-expr (car es) (+ depth 1)))
-             (else (cons 'begin (map (lambda (e) (%res->prod-expr e (+ depth 1))) es))))))
+             ((null? (cdr es)) (%res->prod-expr-bounded (car es) (+ depth 1) max-depth))
+             (else (cons 'begin (map (lambda (e) (%res->prod-expr-bounded e (+ depth 1) max-depth)) es))))))
         ((eq? (car expr) 'set!)
-         (list 'set! (cadr expr) (%res->prod-expr (caddr expr) (+ depth 1))))
+         (list 'set! (cadr expr) (%res->prod-expr-bounded (caddr expr) (+ depth 1) max-depth)))
         ((eq? (car expr) 'call-anf)
-         (cons (%res->prod-expr (cadr expr) (+ depth 1))
-               (map (lambda (a) (%res->prod-expr a (+ depth 1))) (cddr expr))))
+         (cons (%res->prod-expr-bounded (cadr expr) (+ depth 1) max-depth)
+               (map (lambda (a) (%res->prod-expr-bounded a (+ depth 1) max-depth)) (cddr expr))))
         ((eq? (car expr) 'let-values)
-         (%res->prod-expr (%stage-desugar-let-values (cadr expr) (cddr expr)) (+ depth 1)))
+         (%res->prod-expr-bounded (%stage-desugar-let-values (cadr expr) (cddr expr)) (+ depth 1) max-depth))
         ((eq? (car expr) 'let*-values)
-         (%res->prod-expr (%stage-desugar-let*-values (cadr expr) (cddr expr)) (+ depth 1)))
+         (%res->prod-expr-bounded (%stage-desugar-let*-values (cadr expr) (cddr expr)) (+ depth 1) max-depth))
         ((eq? (car expr) 'guard)
-         (%res->prod-expr (%stage-desugar-guard (cadr expr) (cddr expr)) (+ depth 1)))
+         (%res->prod-expr-bounded (%stage-desugar-guard (cadr expr) (cddr expr)) (+ depth 1) max-depth))
         ((eq? (car expr) 'with-exception-handler)
          (list '%with-handler
-               (%res->prod-expr (cadr expr) (+ depth 1))
-               (%res->prod-expr (caddr expr) (+ depth 1))))
+               (%res->prod-expr-bounded (cadr expr) (+ depth 1) max-depth)
+               (%res->prod-expr-bounded (caddr expr) (+ depth 1) max-depth)))
         ((eq? (car expr) 'values)
          (let ((args (cdr expr)))
            (cond
              ((null? args) (list '%values))
-             ((null? (cdr args)) (%res->prod-expr (car args) (+ depth 1)))
-             (else (cons '%values (map (lambda (a) (%res->prod-expr a (+ depth 1))) args))))))
+             ((null? (cdr args)) (%res->prod-expr-bounded (car args) (+ depth 1) max-depth))
+             (else (cons '%values (map (lambda (a) (%res->prod-expr-bounded a (+ depth 1) max-depth)) args))))))
         ((eq? (car expr) '%values)
          (let ((args (cdr expr)))
            (cond
              ((null? args) (list '%values))
-             ((null? (cdr args)) (%res->prod-expr (car args) (+ depth 1)))
-             (else (cons '%values (map (lambda (a) (%res->prod-expr a (+ depth 1))) args))))))
+             ((null? (cdr args)) (%res->prod-expr-bounded (car args) (+ depth 1) max-depth))
+             (else (cons '%values (map (lambda (a) (%res->prod-expr-bounded a (+ depth 1) max-depth)) args))))))
         ((memq (car expr) '(call-with-values %call-with-values))
          (list '%call-with-values
-               (%res->prod-expr (cadr expr) (+ depth 1))
-               (%res->prod-expr (caddr expr) (+ depth 1))))
+               (%res->prod-expr-bounded (cadr expr) (+ depth 1) max-depth)
+               (%res->prod-expr-bounded (caddr expr) (+ depth 1) max-depth)))
         ((memq (car expr) '(call/cc call-with-current-continuation %raw-call/cc))
-         (list '%raw-call/cc (%res->prod-expr (cadr expr) (+ depth 1))))
+         (list '%raw-call/cc (%res->prod-expr-bounded (cadr expr) (+ depth 1) max-depth)))
         ((eq? (car expr) 'cond)
-         (%res->prod-expr (stage-desugar-cond (cdr expr)) (+ depth 1)))
+         (%res->prod-expr-bounded (stage-desugar-cond (cdr expr)) (+ depth 1) max-depth))
         ((eq? (car expr) 'and)
-         (%res->prod-expr (stage-desugar-and (cdr expr)) (+ depth 1)))
+         (%res->prod-expr-bounded (stage-desugar-and (cdr expr)) (+ depth 1) max-depth))
         ((eq? (car expr) 'or)
-         (%res->prod-expr (stage-desugar-or (cdr expr)) (+ depth 1)))
+         (%res->prod-expr-bounded (stage-desugar-or (cdr expr)) (+ depth 1) max-depth))
         ((eq? (car expr) 'case)
-         (%res->prod-expr (stage-desugar-case (cadr expr) (cddr expr)) (+ depth 1)))
+         (%res->prod-expr-bounded (stage-desugar-case (cadr expr) (cddr expr)) (+ depth 1) max-depth))
         ((eq? (car expr) 'error)
          (list 'raise (cons 'list (cons ''error-object
-                                        (map (lambda (a) (%res->prod-expr a (+ depth 1))) (cdr expr))))))
+                                        (map (lambda (a) (%res->prod-expr-bounded a (+ depth 1) max-depth)) (cdr expr))))))
         ((eq? (car expr) 'raise-continuable)
-         (list 'raise (%res->prod-expr (cadr expr) (+ depth 1))))
+         (list 'raise (%res->prod-expr-bounded (cadr expr) (+ depth 1) max-depth)))
         ((eq? (car expr) '%program)
          (list '%program
-               (map (lambda (d) (%res->prod-expr d (+ depth 1))) (cadr expr))
-               (%res->prod-expr (caddr expr) (+ depth 1))))
+               (map (lambda (d) (%res->prod-expr-bounded d (+ depth 1) max-depth)) (cadr expr))
+               (%res->prod-expr-bounded (caddr expr) (+ depth 1) max-depth)))
         ((eq? (car expr) 'define)
          (if (pair? (cadr expr))
              (list 'define (caadr expr)
                    (list 'lambda (cdadr expr)
-                         (%res->prod-expr (stage-wrap-body (cddr expr)) (+ depth 1))))
+                         (%res->prod-expr-bounded (stage-wrap-body (cddr expr)) (+ depth 1) max-depth)))
              (list 'define (cadr expr)
-                   (%res->prod-expr (stage-wrap-body (cddr expr)) (+ depth 1)))))
+                   (%res->prod-expr-bounded (stage-wrap-body (cddr expr)) (+ depth 1) max-depth))))
         (else
-         (map (lambda (e) (%res->prod-expr e (+ depth 1))) expr)))))
+         (map (lambda (e) (%res->prod-expr-bounded e (+ depth 1) max-depth)) expr)))))
 
 (define (residual-anf->production-anf residual-ast)
   (cond
@@ -5441,3 +5738,65 @@
       (let* ((m0 (cogen-compile-residual-to-mir-ssa residual-ast))
              (m1 (lower-mir-ssa-to-mach-lir m0)))
         (lir-peephole-optimize m1))))
+
+;;; -----------------------------------------------------------------------
+;;; 10.8 Second-Futamura Derived Scheme Frontend Compiler (Issue #1395)
+;;; Applies eval-in-stage (Later dictionary + PSDS BTA + syntax-step hook)
+;;; per top-level definition to derive a deterministic L_src -> L_anf
+;;; compilation-unit compiler capable of self-hosting all 19 Proteus modules.
+;;; -----------------------------------------------------------------------
+
+(define (%scheme-fe-lower-single-expr expr)
+  (let ((prev-fe (car *scheme-frontend-lowering-active*))
+        (max-d (car *scheme-fe-max-depth*))
+        (def-fuel (car *scheme-fe-def-fuel*))
+        (later-d (make-later-dict)))
+    (set-car! *scheme-frontend-lowering-active* #t)
+    (let ((sv (guard (ex (else
+                          (set-car! *scheme-frontend-lowering-active* prev-fe)
+                          (raise ex)))
+                (eval-in-stage later-d '() expr def-fuel max-d))))
+      (set-car! *scheme-frontend-lowering-active* prev-fe)
+      (if (stage-csp-error? sv)
+          (error "COGEN-FE-001: Stage-polymorphic frontend specialization failed" sv)
+          (let ((res-pay (stage-sv->residual-expr later-d sv)))
+            (if (stage-csp-error? res-pay)
+                (error "COGEN-FE-001: Stage-polymorphic residual lifting failed" res-pay)
+                (let ((prod (%res->prod-expr-bounded res-pay 0 max-d)))
+                  (if (eq? prod 'depth-limit-exceeded)
+                      (error "COGEN-FE-002: Recursion depth limit exceeded (CWE-400)" 'depth-limit-exceeded)
+                      prod))))))))
+
+(define (derive-scheme-frontend-compiler)
+  (lambda (forms)
+    ;; Deterministic per-unit counter reset guarantees bit-identical stage2 == stage3
+    (set-car! *stage-poly-lower-counter* 0)
+    (let* ((top-ir (rewrite-top-level forms))
+           (lowered
+            (if (and (pair? top-ir) (eq? (car top-ir) '%program)
+                     (pair? (cdr top-ir)) (pair? (cddr top-ir)))
+                (let ((defs (cadr top-ir))
+                      (main (caddr top-ir)))
+                  (list '%program
+                        (map (lambda (d)
+                               (if (and (pair? d) (eq? (car d) 'define) (pair? (cdr d)) (pair? (cddr d)))
+                                   (list 'define (cadr d) (%scheme-fe-lower-single-expr (caddr d)))
+                                   (%scheme-fe-lower-single-expr d)))
+                             defs)
+                        (%scheme-fe-lower-single-expr main)))
+                (%scheme-fe-lower-single-expr top-ir)))
+           (eta-ed (desugar-eta-expand-value-prims-with lowered %scheme-fe-lower-single-expr))
+           (boxed (desugar-box-mutated-locals eta-ed))
+           (wasm-hook (car *wasm-cps-post-desugar-hook*))
+           (cps-ed (if (and (memq (current-target-arch) '(wasm wasm-js wat)) wasm-hook)
+                       (wasm-hook boxed)
+                       boxed))
+           (scoped (scope-resolve-all cps-ed))
+           (checked (check-arity-all scoped))
+           (anf (anf-all checked)))
+      (if (not (verify-residual-anf-conformance anf))
+          (error "COGEN-FE-003: Meta-syntax leak in derived frontend L_anf (Tower Collapse violated)" anf)
+          anf))))
+
+(define (cogen-scheme-frontend-compile-unit forms)
+  ((futamura-second-projection #f 'scheme-frontend) forms))

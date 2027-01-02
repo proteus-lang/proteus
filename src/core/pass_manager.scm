@@ -966,15 +966,39 @@
              (not (memq id disabled-list))))))
 
 (define (build-pipeline opt-level disabled-list)
-  (let ((all (car *pass-registry*)))
+  (let ((all (car *pass-registry*))
+        (cogen-fe? (eq? (frontend-mode) 'cogen)))
     (let loop ((ps all) (res '()))
       (if (null? ps)
           (reverse res)
-          (let ((p (car ps)))
+          (let* ((p (car ps))
+                 (id (pass-id p)))
             (if (and (not (memq (pass-category p) '(c99-opt c99-fe lir-subpass)))
+                     (if cogen-fe?
+                         (not (%pm-handwritten-frontend-pass-id? id))
+                         (not (eq? id 'pass-025-cogen-frontend)))
                      (pass-enabled? p opt-level disabled-list))
                 (loop (cdr ps) (cons p res))
                 (loop (cdr ps) res)))))))
+
+(define (%pm-handwritten-frontend-pass-id? id)
+  (if (memq id '(pass-025-top-level
+                 pass-030-desugar
+                 pass-035-scope-resolve
+                 pass-040-analysis
+                 pass-048-inline
+                 pass-049-loop-fusion
+                 pass-050-cp0
+                 pass-060-lvn
+                 pass-070-anf))
+      #t
+      #f))
+
+(define (%pm-prereq-satisfied? req seen)
+  (if (memq req seen)
+      #t
+      (and (memq req '(pass-025-top-level pass-030-desugar pass-035-scope-resolve pass-040-analysis pass-070-anf))
+           (memq 'pass-025-cogen-frontend seen))))
 
 (define (validate-pipeline-prerequisites pass-list)
   (let loop ((ps pass-list) (seen '()))
@@ -987,7 +1011,7 @@
             (if (null? reqs)
                 (loop (cdr ps) (cons id seen))
                 (let ((req (car reqs)))
-                  (if (not (memq req seen))
+                  (if (not (%pm-prereq-satisfied? req seen))
                       (error "validate-pipeline-prerequisites: missing required prerequisite pass"
                              (list 'pass id 'requires req))
                       (check-prereqs (cdr reqs))))))))))
@@ -1009,7 +1033,7 @@
                   (if (null? reqs)
                       (loop (cdr ids) (cons pid seen))
                       (let ((req (car reqs)))
-                        (if (not (memq req seen))
+                        (if (not (%pm-prereq-satisfied? req seen))
                             #f
                             (check-prereqs (cdr reqs))))))))))))
 
@@ -1024,7 +1048,7 @@
             (if (null? reqs)
                 (loop (cdr ids) (cons pid seen))
                 (let ((req (car reqs)))
-                  (if (not (memq req seen))
+                  (if (not (%pm-prereq-satisfied? req seen))
                       (error "validate-pipeline-prerequisites-by-ids: missing prerequisite pass"
                              (list 'pass pid 'requires req))
                       (check-prereqs (cdr reqs))))))))))
@@ -1493,6 +1517,45 @@
      'full)
     (else
      (error "DRV-VERIFY-001: Invalid --verify-ir profile (expected off|fast|full, CWE-20)" mode))))
+
+;;; -----------------------------------------------------------------------
+;;; 6e. Scheme Frontend Mode Switch & Second-Futamura Hook (Issue #1395)
+;;; -----------------------------------------------------------------------
+
+(define *frontend-mode* (cons 'handwritten '()))
+(define *cogen-scheme-frontend-hook* (cons #f '()))
+(define *scheme-fe-syntax-step-hook* (cons #f '()))
+
+(define (frontend-mode) (car *frontend-mode*))
+
+(define (parse-frontend-mode-str s)
+  (cond
+    ((not (string? s)) #f)
+    ((string=? s "handwritten") 'handwritten)
+    ((string=? s "cogen") 'cogen)
+    (else #f)))
+
+(define (set-frontend-mode! mode)
+  (cond
+    ((or (eq? mode 'handwritten) (eq? mode 'cogen))
+     (set-car! *frontend-mode* mode)
+     mode)
+    (else
+     (error "DRV-FRONTEND-001: Invalid --frontend mode (expected handwritten|cogen, CWE-20)" mode))))
+
+(define (register-cogen-scheme-frontend-hook! proc)
+  (set-car! *cogen-scheme-frontend-hook* proc)
+  proc)
+
+(define (cogen-scheme-frontend-hook)
+  (car *cogen-scheme-frontend-hook*))
+
+(define (register-scheme-fe-syntax-step-hook! proc)
+  (set-car! *scheme-fe-syntax-step-hook* proc)
+  proc)
+
+(define (scheme-fe-syntax-step-hook)
+  (car *scheme-fe-syntax-step-hook*))
 
 (define (%verify-ir-inst-is-pure-core-leaf? inst)
   (if (not (and (pair? inst) (symbol? (car inst))))
@@ -2431,6 +2494,16 @@
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-020-macro-expander "Hygienic Macro Expander" 'frontend 0
       (lambda (forms) (expand-macros-in-forms forms)) #f 'L_cst 'L_src '(pass-015-dsl-expander) #t
+      (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
+  (register-pass!
+    (make-pass-descriptor-with-opts 'pass-025-cogen-frontend
+      "Second-Futamura Derived Scheme Frontend (L_src -> L_anf)" 'frontend 0
+      (lambda (forms)
+        (let ((hook (cogen-scheme-frontend-hook)))
+          (if (not (procedure? hook))
+              (error "DRV-FRONTEND-002: --frontend=cogen hook not registered" 'pass-025-cogen-frontend)
+              (hook forms))))
+      'anf 'L_src 'L_anf '(pass-020-macro-expander) #t
       (list ':invalidates '(free-vars use-counts femto-attrs term-hash-consing))))
   (register-pass!
     (make-pass-descriptor-with-opts 'pass-025-top-level "Rewrite Top-Level" 'frontend 0

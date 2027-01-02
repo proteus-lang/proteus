@@ -103,6 +103,12 @@
     ((string=? s "auto") 'auto)
     (else #f)))
 
+(define (cli-parse-frontend-mode-str s)
+  (cond
+    ((string=? s "handwritten") 'handwritten)
+    ((string=? s "cogen") 'cogen)
+    (else #f)))
+
 (define (cli-parse-cng-jobs-str s)
   (let ((n (string->number s)))
     (if (and n (integer? n) (exact? n) (>= n 1) (<= n 16))
@@ -110,7 +116,7 @@
         #f)))
 
 (define (cli-make-opts input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats?)
-  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512 'default #f #f #f))
+  (vector input-mode target quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? actions prepend-paths append-paths feature-ops effective-argv print-result? show-stats? #f #f #f #f 2 #f #f #f #f 'auto 512 'default #f #f #f 'handwritten))
 
 (define (cli-opts-input-mode o) (vector-ref o 0))
 (define (cli-opts-target o) (vector-ref o 1))
@@ -143,6 +149,7 @@
 (define (cli-opts-lib-cache-dir o) (vector-ref o 28))
 (define (cli-opts-no-lib-cache? o) (vector-ref o 29))
 (define (cli-opts-cng-split-modules? o) (vector-ref o 30))
+(define (cli-opts-frontend-mode o) (vector-ref o 31))
 
 (define (cli-opts-set-ubc! o emit-path load-path)
   (vector-set! o 16 emit-path)
@@ -165,6 +172,7 @@
   (vector-set! o 28 (vector-ref cng-box 10))
   (vector-set! o 29 (vector-ref cng-box 11))
   (vector-set! o 30 (vector-ref cng-box 12))
+  (vector-set! o 31 (vector-ref cng-box 13))
   o)
 
 (define (cli-parse-interpreter-args args kind default-exec-mode)
@@ -199,6 +207,10 @@
                                   (cli-parse-cng-tier-str env-cng-tier-str)
                                   'auto))
          (env-cng-tier-ok? (if env-cng-tier-parsed #t #f))
+         (env-fe-str (get-environment-variable "PROTEUS_FRONTEND"))
+         (env-fe-has? (and (string? env-fe-str) (> (string-length env-fe-str) 0)))
+         (env-fe-parsed (if env-fe-has? (cli-parse-frontend-mode-str env-fe-str) 'handwritten))
+         (env-fe-ok? (if env-fe-parsed #t #f))
          (init-fuel (if env-fuel-parsed (cdr env-fuel-parsed) 'default))
          (init-stack (if (and (string? env-stack-str) (> (string-length env-stack-str) 0) env-stack-ok?)
                          env-stack-ok?
@@ -206,7 +218,7 @@
          (init-ucng-cache (if (and env-ucng-has? env-ucng-ok?) env-ucng-cache-str #f))
          (init-lib-cache (if (and env-lib-cache-has? env-lib-cache-ok?) env-lib-cache-str #f))
          (ubc-box (vector #f #f))
-         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512 'default init-lib-cache env-lib-cache-off? #f))
+         (cng-box (vector #f #f 2 #f #f init-ucng-cache #f env-cng-tier-parsed 512 'default init-lib-cache env-lib-cache-off? #f env-fe-parsed))
          (mk-err
           (lambda (msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)
             (cli-make-opts 'error msg quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
@@ -226,6 +238,9 @@
                #f #f default-exec-mode 'default 32 #f #f #f #f))
       ((not env-cng-tier-ok?)
        (mk-err (string-append prog ": invalid PROTEUS_CNG_TIER (expected fast|opt|auto): " env-cng-tier-str)
+               #f #f default-exec-mode 'default 32 #f #f #f #f))
+      ((not env-fe-ok?)
+       (mk-err (string-append "DRV-FRONTEND-001: Invalid PROTEUS_FRONTEND (expected handwritten|cogen, CWE-20): " env-fe-str)
                #f #f default-exec-mode 'default 32 #f #f #f #f))
       (else
        (let loop ((xs (if (pair? args) (cdr args) '()))
@@ -560,6 +575,28 @@
                             (mk-err (string-append prog ": invalid --tier2-threshold integer: " (cadr xs))
                                     quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
                       (mk-err (string-append prog ": --tier2-threshold requires a positive integer argument")
+                              quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
+                 ((cli-str-starts-with? a "--frontend=")
+                  (let* ((val-str (substring a 11 (string-length a)))
+                         (fm (cli-parse-frontend-mode-str val-str)))
+                    (if fm
+                        (begin
+                          (vector-set! cng-box 13 fm)
+                          (loop (cdr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                                rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                        (mk-err (string-append "DRV-FRONTEND-001: Invalid --frontend mode (expected handwritten|cogen, CWE-20): " val-str)
+                                quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?))))
+                 ((string=? a "--frontend")
+                  (if (pair? (cdr xs))
+                      (let ((fm (cli-parse-frontend-mode-str (cadr xs))))
+                        (if fm
+                            (begin
+                              (vector-set! cng-box 13 fm)
+                              (loop (cddr xs) quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only?
+                                    rev-actions action-count rev-prepends rev-appends path-count rev-fops fop-count print-result? show-stats?))
+                            (mk-err (string-append "DRV-FRONTEND-001: Invalid --frontend mode (expected handwritten|cogen, CWE-20): " (cadr xs))
+                                    quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
+                      (mk-err "DRV-FRONTEND-001: --frontend requires a mode argument (handwritten|cogen, CWE-20)"
                               quiet? no-print? exec-mode fuel-limit tier1-threshold max-stack verify-only? print-result? show-stats?)))
                  ((and (eq? kind 'unified) (cli-str-starts-with? a "--cng-tier="))
                   (let* ((val-str (substring a 11 (string-length a)))

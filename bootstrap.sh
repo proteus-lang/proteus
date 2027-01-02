@@ -32,6 +32,7 @@ BOOTSTRAP_PURE_ELF="${BOOTSTRAP_PURE_ELF:-0}"
 BOOTSTRAP_HOST_TOOLS="${BOOTSTRAP_HOST_TOOLS:-0}"
 BOOTSTRAP_SKIP_STAGE0="${BOOTSTRAP_SKIP_STAGE0:-0}"
 BOOTSTRAP_SKIP_DAST="${BOOTSTRAP_SKIP_DAST:-0}"
+BOOTSTRAP_FRONTEND="${BOOTSTRAP_FRONTEND:-handwritten}"
 if [ "${BOOTSTRAP_HOST_TOOLS}" = "1" ]; then
     USE_BUILTIN_TOOLS=0
 else
@@ -136,6 +137,18 @@ while [ $# -gt 0 ]; do
             BOOTSTRAP_SKIP_DAST=1
             shift
             ;;
+        --frontend=*)
+            BOOTSTRAP_FRONTEND="${1#--frontend=}"
+            shift
+            ;;
+        --frontend)
+            if [ $# -lt 2 ]; then
+                echo "DRV-FRONTEND-001: --frontend requires a mode argument (handwritten|cogen, CWE-20)" >&2
+                exit 1
+            fi
+            BOOTSTRAP_FRONTEND="$2"
+            shift 2
+            ;;
         --help|-h)
             echo "Usage: $0 [OPTIONS]"
             echo "Options:"
@@ -159,6 +172,7 @@ while [ $# -gt 0 ]; do
             echo "  --with-proteus            Force using Proteus JIT (bin/proteus) + R7RS loader for Stage 1"
             echo "  --with-proteus-no-jit         Force using Proteus JIT with --no-jit + R7RS loader for Stage 1"
             echo "  --with-proteus-cng            Force using Proteus CNG (bin/proteus-cng) + R7RS loader for Stage 1"
+            echo "  --frontend=handwritten|cogen  Select Scheme frontend for Stage 2/3 modular self-host (default: handwritten)"
             echo "  --help, -h                  Show this help message"
             exit 0
             ;;
@@ -169,6 +183,16 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+case "$BOOTSTRAP_FRONTEND" in
+    handwritten|cogen) ;;
+    *)
+        echo "DRV-FRONTEND-001: Invalid --frontend mode (expected handwritten|cogen, CWE-20): $BOOTSTRAP_FRONTEND" >&2
+        exit 1
+        ;;
+esac
+export BOOTSTRAP_FRONTEND
+echo "  [Frontend: $BOOTSTRAP_FRONTEND]"
 
 # Validate mutual exclusion among explicit Stage 1 host interpreters (Issue #1072)
 _stage1_host_flags=""
@@ -769,11 +793,11 @@ EOF
         exit 0
     fi
 
-    echo "[2/3] Stage 2 (Modular): Parallel compiling stdlib + 18 compiler modules with Stage 1 modular compiler..."
-    make -C "$PROTEUS_DIR" -j"$JOBS" BOOTSTRAP_PURE="${BOOTSTRAP_PURE:-0}" USE_BUILTIN_TOOLS="${USE_BUILTIN_TOOLS:-0}" BOOTSTRAP_HOST_TOOLS="${BOOTSTRAP_HOST_TOOLS:-0}" build/stage2-modular
+    echo "[2/3] Stage 2 (Modular, frontend=$BOOTSTRAP_FRONTEND): Parallel compiling stdlib + 18 compiler modules with Stage 1 modular compiler..."
+    make -C "$PROTEUS_DIR" -j"$JOBS" BOOTSTRAP_FRONTEND="$BOOTSTRAP_FRONTEND" BOOTSTRAP_PURE="${BOOTSTRAP_PURE:-0}" USE_BUILTIN_TOOLS="${USE_BUILTIN_TOOLS:-0}" BOOTSTRAP_HOST_TOOLS="${BOOTSTRAP_HOST_TOOLS:-0}" build/stage2-modular
 
-    echo "[3/3] Stage 3 (Modular): Parallel compiling stdlib + 18 compiler modules with Stage 2 modular compiler..."
-    make -C "$PROTEUS_DIR" -j"$JOBS" BOOTSTRAP_PURE="${BOOTSTRAP_PURE:-0}" USE_BUILTIN_TOOLS="${USE_BUILTIN_TOOLS:-0}" BOOTSTRAP_HOST_TOOLS="${BOOTSTRAP_HOST_TOOLS:-0}" build/stage3-modular
+    echo "[3/3] Stage 3 (Modular, frontend=$BOOTSTRAP_FRONTEND): Parallel compiling stdlib + 18 compiler modules with Stage 2 modular compiler..."
+    make -C "$PROTEUS_DIR" -j"$JOBS" BOOTSTRAP_FRONTEND="$BOOTSTRAP_FRONTEND" BOOTSTRAP_PURE="${BOOTSTRAP_PURE:-0}" USE_BUILTIN_TOOLS="${USE_BUILTIN_TOOLS:-0}" BOOTSTRAP_HOST_TOOLS="${BOOTSTRAP_HOST_TOOLS:-0}" build/stage3-modular
 
     run_analyze_diff_diag() {
         local f1="$1"
@@ -832,7 +856,7 @@ EOF
             exit 1
         fi
         elf_sha="$(sha256sum "$BUILD_DIR/stage3-modular" | cut -d' ' -f1)"
-        echo -e "  \033[1;32m[PASS]\033[0m Final ELF fixed-point verified: stage2-modular == stage3-modular (SHA-256: ${elf_sha})"
+        echo -e "  \033[1;32m[PASS]\033[0m Final ELF fixed-point verified (frontend=$BOOTSTRAP_FRONTEND): stage2-modular == stage3-modular (SHA-256: ${elf_sha})"
     fi
     echo -e "\033[1;32mSUCCESS: All 18 modules, proteus_kernel_stdlib (.s/.o), and final ELF binaries are bit-for-bit IDENTICAL!\033[0m"
     verify_and_promote "$BUILD_DIR/stage3-modular" "Stage 3 (Modular)" 1

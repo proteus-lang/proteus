@@ -434,6 +434,9 @@
        ((eq? mode 'production-mir)
         (lambda (ast-or-source gfd)
           (cogen-lower-to-production-mir ast-or-source '())))
+       ((eq? mode 'scheme-frontend)
+        (lambda (forms gfd)
+          ((cogen-scheme-frontend-hook) forms)))
        (else
         (lambda (ast-or-source gfd)
           (cogen-lower-ast ast-or-source interp-spec gfd runtime-model 0)))))))
