@@ -93,6 +93,9 @@
 | **1466** | Python 3.12 VM × Proteus Meta-Tracing JIT（`jit-merge-point`/仮想化/Deopt）・PEP 659 `CACHE` インラインキャッシュ ＆ Direct Cogen 統合（Phase VM-4） | Feature | New | [1466-python-3-12-vm-meta-tracing-jit-inline-cache-and-direct-cogen.md](1466-python-3-12-vm-meta-tracing-jit-inline-cache-and-direct-cogen.md) |
 | **1467** | Python 3.12 完全 PEG 文法（`python312.peg` / PEP 617）・`emit_scheme.scm` トークンモード・PEP 263/NFKC ＆ `ast.dump` 差分オラクル（Phase Py1） | Feature | New | [1467-python-3-12-full-peg-grammar-token-emitter-and-ast-diff-oracle.md](1467-python-3-12-full-peg-grammar-token-emitter-and-ast-diff-oracle.md) |
 | **1468** | Python 3.12 バイトコードコンパイラ（`L_py_ast` + `scope_legb` → `<py-code>` / `.pyc`）・`compile`/`eval`/`exec` ＆ `proteus-py` / `--frontend=python` 統合（Phase VM-5） | Feature | New | [1468-python-3-12-bytecode-compiler-pyc-serializer-and-proteus-py-driver.md](1468-python-3-12-bytecode-compiler-pyc-serializer-and-proteus-py-driver.md) |
+| **1469** | `bin/proteus-boot` 最適化 Phase 1: `cons`/連続 `list` コード生成・ペア型検査 LIR 昇格除去・`gvar` 直接 RIP 相対化 | Feature | New | [1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md](1469-proteus-boot-phase1-cons-pair-check-and-gvar-codegen-opt.md) |
+| **1470** | `bin/proteus-boot` 最適化 Phase 2: 直接呼出デュアルエントリ化 ＆ 内蔵 ELF64 リンカ重複排除・ICF | Feature | New | [1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md](1470-proteus-boot-phase2-direct-call-dual-entry-and-elf-linker-dedup.md) |
+| **1471** | `bin/proteus-boot` 最適化 Phase 3: プロローグ固定フレーム化・`fuse-rules` アウトライン化・`.text.cold` 分離 | Feature | New | [1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md](1471-proteus-boot-phase3-fixed-frame-fuse-rules-outlining-and-cold-split.md) |
 ## 2. 完了・クローズ済み Issue 一覧 (Closed Issues)
 
 | Issue ID | タイトル | 種別 | 完了日 | 詳細リンク |
