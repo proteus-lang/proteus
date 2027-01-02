@@ -791,6 +791,7 @@
   (display "  --verify-oracle       Run differential oracle (ref AST vs compiled output) for --cogen\n")
   (display "  --fuzz-cases <N>      Number of differential oracle cases (1..1000, default 100)\n")
   (display "  --superopt-verify <f> Run audited Axiom equivalence -> optional bench gate -> patch apply\n")
+  (display "  --emit-smt2 <path>    Export non-TCB QF_BV/QF_ABV SMT-LIB2 VC from equiv-bundle (CWE-22 checked)\n")
   (display "  --runtime-model <mod> Specify guest runtime model for --cogen (tagging, nanbox)\n")
   (display "  --entry-rule <rule>   Specify entry rule for --cogen\n")
   (display "  --opt-level <lvl>     Specify optimization level for --cogen (O0..O3)\n")
@@ -890,6 +891,7 @@
 (define *cli-build-dylib-args* (cons #f '()))
 (define *cli-build-dll-args* (cons #f '()))
 (define *cli-export-lean4-file* (cons #f '()))
+(define *cli-emit-smt2-path* (cons #f '()))
 (define *cli-audit-axioms* (cons #f '()))
 (define *cli-proof-fresh* (cons #f '()))
 (define *cli-dump-theorem* (cons #f '()))
@@ -1765,6 +1767,17 @@
                  (begin
                    (display-stderr "proteus: error: --export-lean4 requires a bundle file argument\n")
                    (exit 1))))
+            ((string=? arg "--emit-smt2")
+             (if (pair? (cdr rest))
+                 (begin
+                   (set-car! *cli-emit-smt2-path* (cadr rest))
+                   (loop (cddr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
+                 (begin
+                   (display-stderr "proteus: error: --emit-smt2 requires an output path argument\n")
+                   (exit 1))))
+            ((string-starts-with? arg "--emit-smt2=")
+             (set-car! *cli-emit-smt2-path* (substring arg 12 (string-length arg)))
+             (loop (cdr rest) in-file in-files out-file inline-expr target entry-sym opt-level verbose quiet time-passes dump-ir allow-extern module-name nostdlib))
             ((string=? arg "--audit-axioms")
              (set-car! *cli-audit-axioms* #t)
              (if (and (pair? (cdr rest))
@@ -3347,6 +3360,23 @@
                   (car *cli-apply-verified-patch-file*))))
         (finalize-diagnostics!)
         (exit (if ok? 0 (let ((ec (proof-last-failure-exit-code))) (if (> ec 0) ec 2))))))
+  (if (car *cli-emit-smt2-path*)
+      (let ((src-bundle (if (car *cli-verify-equiv-file*)
+                            (car *cli-verify-equiv-file*)
+                            cli-in-file)))
+        (if (not src-bundle)
+            (begin
+              (display-stderr "proteus: error: --emit-smt2 requires an equiv-bundle input file\n")
+              (exit 1))
+            (let ((emit-ok? (proof-emit-smt2-from-bundle-file src-bundle (car *cli-emit-smt2-path*))))
+              (if (not emit-ok?)
+                  (begin
+                    (finalize-diagnostics!)
+                    (exit 1)))
+              (if (not (car *cli-verify-equiv-file*))
+                  (begin
+                    (finalize-diagnostics!)
+                    (exit 0)))))))
   (if (car *cli-verify-equiv-file*)
       (let ((ok? (proof-verify-equiv-file-audited
                   (car *cli-verify-equiv-file*)

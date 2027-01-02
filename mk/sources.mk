@@ -130,6 +130,7 @@ COMPILER_BASE_PROOF = lib/proteus/axiom/diff_logic.scm \
                       src/axiom/proof_verifier.scm \
                       src/axiom/semantics_dsl.scm \
                       src/axiom/cert_export.scm \
+                      src/axiom/smtlib2_export.scm \
                       src/core/pass_manager.scm \
                       src/axiom/equiv/hybrid_tv.scm
 

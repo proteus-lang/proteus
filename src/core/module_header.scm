@@ -1064,6 +1064,11 @@
   hybrid-tv-stats-summary
   print-hybrid-tv-summary!
   hybrid-tv-verify-pass-step!
+  equiv-vc->smtlib2-string
+  equiv-insts->smtlib2-string
+  smtlib2-validate-syntax-string
+  smtlib2-write-file!
+  proof-emit-smt2-from-bundle-file
   *verify-ir-profile*
   verify-ir-profile
   verify-ir-profile-active?

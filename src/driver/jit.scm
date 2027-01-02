@@ -2010,6 +2010,8 @@
                   (string=? a "--safe-skeleton")
                   (string=? a "--analyze-diff")
                   (string=? a "--export-lean4")
+                  (string=? a "--emit-smt2")
+                  (cli-str-starts-with? a "--emit-smt2=")
                   (string=? a "-h")
                   (string=? a "--help"))
               #t
