@@ -5397,24 +5397,38 @@
 (define (futamura-first-projection expr env)
   (eval-core-anf expr env (make-later-dict) (current-stage-step-limit) (current-stage-depth-limit)))
 
+(define *c99-subset-cogen-hook* (cons #f '()))
+
+(define (register-c99-subset-cogen-hook! fn)
+  (set-car! *c99-subset-cogen-hook* fn))
+
 (define futamura-second-projection
   (case-lambda
     ((spec)
      (futamura-second-projection spec 'tagging))
     ((spec runtime-model)
-     (if (eq? runtime-model 'scheme-frontend)
-         (derive-scheme-frontend-compiler)
-         (let* ((rules (if spec
-                           spec
-                           (if (car *case-a-cogen-spec-cell*) (car *case-a-cogen-spec-cell*) '())))
-                (raw-compiler (derive-cogen-compiler rules runtime-model)))
-           (lambda (expr gfd)
-             (let ((core-ast (if (contains-stage-meta-syntax? expr)
-                                 (futamura-first-projection expr '())
-                                 expr)))
-               (if (stage-csp-error? core-ast)
-                   core-ast
-                   (raw-compiler core-ast gfd)))))))))
+     (cond
+       ((eq? runtime-model 'scheme-frontend)
+        (derive-scheme-frontend-compiler))
+       ((eq? runtime-model 'c99-subset)
+        (let ((hook (car *c99-subset-cogen-hook*)))
+          (if hook
+              (hook (if spec spec 'opt))
+              (list 'c99-stage-err 'C99-STAGE-001
+                    "c99-subset cogen hook is not registered"
+                    runtime-model))))
+       (else
+        (let* ((rules (if spec
+                          spec
+                          (if (car *case-a-cogen-spec-cell*) (car *case-a-cogen-spec-cell*) '())))
+               (raw-compiler (derive-cogen-compiler rules runtime-model)))
+          (lambda (expr gfd)
+            (let ((core-ast (if (contains-stage-meta-syntax? expr)
+                                (futamura-first-projection expr '())
+                                expr)))
+              (if (stage-csp-error? core-ast)
+                  core-ast
+                  (raw-compiler core-ast gfd))))))))))
 
 (define futamura-third-projection
   (case-lambda

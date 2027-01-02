@@ -358,3 +358,10 @@ test_cpython_tu_budget: bin/proteus-cc tests/c99/test_c99_large_tu_budget.sh
 	@mkdir -p build
 	@chmod +x tests/c99/test_c99_large_tu_budget.sh
 	@env -u PROTEUS_GC_PROFILE bash tests/c99/test_c99_large_tu_budget.sh --cpython-only
+
+test_c99_stage_poly_ctfe_and_cogen: build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm bin/proteus-cc bin/proteus-boot tests/c99/test_c99_stage_poly_ctfe_and_cogen.scm tests/c99/test_c99_stage_poly_ctfe_and_cogen.sh
+	@mkdir -p build
+	$(call LINT_SEXPR_CHECK,$(C99_FRONTEND_SOURCES) tests/c99/test_c99_stage_poly_ctfe_and_cogen.scm)
+	@cat build/compiler_passes.scm src/vm/lir_interpreter.scm $(PASS_COMMON) $(C99_FRONTEND_SOURCES) src/driver/c_driver.scm tests/c99/test_c99_stage_poly_ctfe_and_cogen.scm > build/test_c99_stage_poly_ctfe_and_cogen_runner.scm
+	@chmod +x tests/c99/test_c99_stage_poly_ctfe_and_cogen.sh
+	@RUN_SCHEME="$(RUN_SCHEME)" bash tests/c99/test_c99_stage_poly_ctfe_and_cogen.sh

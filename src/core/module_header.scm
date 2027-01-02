@@ -897,6 +897,7 @@
   make-now-dict
   make-later-dict
   futamura-first-projection
+  register-c99-subset-cogen-hook!
   futamura-second-projection
   futamura-third-projection
   verify-core-anf-five-way-equivalence

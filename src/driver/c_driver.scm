@@ -3601,3 +3601,5 @@
         (print-hybrid-tv-summary!))
     (finalize-diagnostics!)
     rc))
+
+(register-c99-subset-cogen-hook! derive-c99-subset-compiler)

@@ -491,6 +491,7 @@ PEG_SOURCES = src/peg/runtime.scm src/peg/compiler/ast.scm src/peg/compiler/opti
 C99_PARSE_SEMA_SOURCES = src/frontends/c99/c_lang.scm \
                          src/frontends/c99/float_ieee754.scm \
                          src/frontends/c99/type_layout.scm \
+                         src/frontends/c99/c99_stage_poly.scm \
                          src/frontends/c99/parser.scm \
                          src/frontends/c99/generated_c99_parser.scm \
                          src/frontends/c99/lexer.scm \
@@ -502,7 +503,8 @@ C99_LOWER_SOURCES = lib/core/c_runtime_builtins.scm \
                     src/frontends/c99/c99_lower_mir.scm \
                     src/frontends/c99/c99_lower_abi.scm \
                     src/frontends/c99/c99_lower_inline_asm.scm \
-                    src/frontends/c99/lower_to_lir.scm
+                    src/frontends/c99/lower_to_lir.scm \
+                    src/frontends/c99/c99_subset_cogen.scm
 
 C99_FRONTEND_SOURCES = $(C99_PARSE_SEMA_SOURCES) $(C99_LOWER_SOURCES)
 

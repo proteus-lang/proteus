@@ -1010,3 +1010,17 @@
          (ast (parse-c99-preprocessed-string src-text fname))
          (typed (c99-analyze-program ast)))
     (c99-lower-to-mir-ssa typed lower-opts)))
+
+(define (c99-lower-stage-specialized-to-lir typed-unit tier . maybe-opts)
+  (let* ((opts (if (pair? maybe-opts) (car maybe-opts) '()))
+         (spec-unit (c99-stage-specialize-typed-unit typed-unit tier)))
+    (if (c99-stage-err? spec-unit)
+        spec-unit
+        (c99-lower-to-lir spec-unit opts))))
+
+(define (c99-lower-stage-specialized-to-mir-ssa typed-unit tier . maybe-opts)
+  (let* ((opts (if (pair? maybe-opts) (car maybe-opts) '()))
+         (spec-unit (c99-stage-specialize-typed-unit typed-unit tier)))
+    (if (c99-stage-err? spec-unit)
+        spec-unit
+        (c99-lower-to-mir-ssa spec-unit opts))))

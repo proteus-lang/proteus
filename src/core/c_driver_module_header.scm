@@ -3011,6 +3011,57 @@
   c99-lower-inline-asm-ir
   c99-lower-to-mir-ssa
   c99-compile-string-to-mir-ssa
+  c99-lower-stage-specialized-to-lir
+  c99-lower-stage-specialized-to-mir-ssa
+  *c99-stage-max-steps*
+  *c99-stage-max-depth*
+  *c99-psds-max-fields*
+  *c99-psds-max-nodes*
+  make-c99-stage-err
+  c99-stage-err?
+  c99-stage-err-code
+  c99-stage-err-msg
+  c99-valid-stage-mode?
+  c99-valid-opt-tier?
+  make-c99-stage-dict
+  c99-stage-dict?
+  c99-stage-dict-mode
+  c99-stage-dict-tier
+  c99-psds-val?
+  c99-psds-kind
+  c99-psds-ctype
+  c99-psds-payload
+  make-c99-psds-const
+  make-c99-psds-struct
+  make-c99-psds-array
+  make-c99-psds-ptr
+  make-c99-psds-dyn
+  c99-psds-static-int?
+  c99-psds-static-int-val
+  c99-psds-resolve-field-offset
+  c99-psds-resolve-index-offset
+  c99-stage-cast-int
+  c99-stage-eval-ice-unop
+  c99-stage-eval-ice-binop
+  c99-stage-eval-ice-op
+  make-c99-now-mem
+  c99-stage-eval-unit-now
+  c99-stage-eval-source-now
+  c99-stage-specialize-typed-unit
+  *c99-stream-max-ops*
+  *c99-stream-max-rollbacks*
+  make-c99-mir-stream-sink
+  c99-mir-stream-sink?
+  c99-mir-stream-alloc-vreg!
+  c99-mir-stream-emit!
+  c99-mir-stream-mark
+  c99-mir-stream-rewind!
+  c99-mir-stream-finalize
+  c99-mir-stream-stats
+  c99-subset-stream-compile-expr
+  *c99-forbidden-residual-syms*
+  c99-verify-no-residual-type-dispatch
+  derive-c99-subset-compiler
   build-c99-fast-rt-ast
   c99-extract-scheme-lib-api-meta
   c99-merge-scheme-lib-api-meta
