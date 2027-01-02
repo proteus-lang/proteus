@@ -42,6 +42,15 @@
                (and (not (csp-valid-lift-target? (lambda (x) x)))
                     (csp-valid-lift-target? 42))))
 
+;; 1.2d Capturing a raw host procedure inside a Later lambda fails closed (CWE-94/95, #1454)
+(let* ((bad-env (list (cons 'host-proc (lambda (x) (+ x 1)))))
+       (err-a (case-a-compositional-eval '(let ((f (lambda (x) host-proc))) (f (stage-later 1))) bad-env 'tier2))
+       (err-c (case-c-offline-futamura-cogen-eval '(let ((f (lambda (x) host-proc))) (f (stage-later 1))) bad-env)))
+  (assert-true "1.2d Case-A rejects raw host closure captured in Later lambda (CWE-94/95)"
+               (case-a-error? err-a))
+  (assert-true "1.2e Case-C rejects raw host closure captured in Later lambda (CWE-94/95)"
+               (case-a-error? err-c)))
+
 ;; 1.3 Zero Shell Invocation & path traversal rejection (CWE-78 / CWE-22)
 (let ((orig-abort (car *compiler-abort-on-error*))
       (orig-suppress (car *compiler-suppress-diagnostics*)))

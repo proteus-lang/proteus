@@ -2799,6 +2799,19 @@
               (stage-signal-csp-error dict 'now-call-failed (cons callee arg-vals))
               (make-static-val (stage-constant-type res) res #f #f))))))
 
+(define (%stage-extend-env-lambda-params params env)
+  (cond
+    ((null? params) env)
+    ((symbol? params)
+     (stage-env-extend env params (make-dynamic-val 'any params #f #f)))
+    ((pair? params)
+     (%stage-extend-env-lambda-params
+       (cdr params)
+       (if (symbol? (car params))
+           (stage-env-extend env (car params) (make-dynamic-val 'any (car params) #f #f))
+           env)))
+    (else env)))
+
 (define (eval-in-stage dict env expr fuel depth)
   (let ((now-d? (stage-dict-now? dict))
         (dyn-m? (car *core-anf-dynamic-eval-mode*)))
@@ -3183,7 +3196,14 @@
                         (lbody (stage-wrap-body (cddr expr))))
                     (if now-d?
                         (make-static-val 'closure (list '%ctfe-closure params lbody env) #f #f)
-                        (make-dynamic-val 'procedure expr #f #f)))
+                        (let* ((fn-env (%stage-extend-env-lambda-params params env))
+                               (lbody-sv (eval-in-stage dict fn-env lbody f1 d1)))
+                          (if (stage-csp-error? lbody-sv)
+                              lbody-sv
+                              (let ((res-body (stage-sv->residual-expr dict lbody-sv)))
+                                (if (stage-csp-error? res-body)
+                                    res-body
+                                    (make-dynamic-val 'procedure (list 'lambda params res-body) #f #f)))))))
                   (stage-signal-csp-error dict 'invalid-lambda-syntax expr)))
 
              ;; Meta-Stage Constructs (DSN-33-03 §6.1)

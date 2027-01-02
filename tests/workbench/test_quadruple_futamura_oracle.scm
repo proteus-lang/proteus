@@ -91,7 +91,36 @@
         (list "1.19 higher-order function argument (apply-twice)"
               '(let ((apply-twice (lambda (f x) (f (f x)))))
                  (apply-twice (lambda (v) (+ v 5)) (stage-later 32)))
-              '() 42))))
+              '() 42)
+        (list "1.20 let-bound direct closure capture (#1454)"
+              '(let ((k 10))
+                 (let ((adder (lambda (x) (+ x k))))
+                   (adder (stage-later 32))))
+              '() 42)
+        (list "1.21 higher-order callback capturing let-bound var (#1454)"
+              '(let ((k 10) (f (lambda (g v) (+ (g v) 2))))
+                 (f (lambda (x) (+ x k)) (stage-later 30)))
+              '() 42)
+        (list "1.22 formal parameter shadowing outer static let (#1454)"
+              '(let ((x 10))
+                 ((lambda (x) (+ x 1)) (stage-later 5)))
+              '() 6)
+        (list "1.23 nested let* + closure capture (#1454)"
+              '(let* ((a 4)
+                      (b (* a 3))
+                      (fn (lambda (y) (+ (* y 2) b))))
+                 (fn (stage-later 7)))
+              '() 26)
+        (list "1.24 dynamic let capture by inner lambda (#1454)"
+              '(let ((d (stage-later 9)))
+                 (let ((scale (lambda (x) (* x d))))
+                   (scale (stage-later 5))))
+              '() 45)
+        (list "1.25 stage-now folding inside lambda body (#1454)"
+              '(let ((k 3))
+                 (let ((f (lambda (x) (+ x (stage-now (* k 4))))))
+                   (f (stage-later 8))))
+              '() 20))))
   (for-each
    (lambda (tc)
      (let* ((label (car tc))

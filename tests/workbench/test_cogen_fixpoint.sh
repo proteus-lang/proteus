@@ -113,7 +113,9 @@ check_aot_case aot_1_13_gcd       '(letrec ((gcd (lambda (a b) (if (= b 0) a (gc
 check_aot_case aot_1_14_neg_div   '(let ((a -25) (b 4)) (+ (* (quotient a b) 10) (+ (remainder a b) (modulo a b))))' '-58'
 check_aot_case aot_1_16_cond_bool '(let ((a 7) (b -3)) (if (and (> a 0) (not (= b 0))) (if (or (< a 5) (> (- a b) 8)) (* a (- 0 b)) 1) -1))' '21'
 check_aot_case aot_1_17_bitwise   '(let ((m (bitwise-ior (arithmetic-shift 3 4) 5))) (bitwise-xor (bitwise-and m 63) 15))' '58'
-check_aot_case aot_1_18_mixed     '(let ((x 11)) (let* ((base (+ (* 3 7) 4)) (dyn x) (scaled (if (> base 20) (* dyn 2) dyn))) (+ scaled (quotient base 5))))' '27'
+check_aot_case aot_1_18_mixed       '(let ((x 11)) (let* ((base (+ (* 3 7) 4)) (dyn x) (scaled (if (> base 20) (* dyn 2) dyn))) (+ scaled (quotient base 5))))' '27'
+check_aot_case aot_1_20_let_closure '(let ((k 10)) (let ((adder (lambda (x) (+ x k)))) (adder 32)))' '42'
+check_aot_case aot_1_22_shadow      '(let ((x 10)) ((lambda (x) (+ x 1)) 5))' '6'
 
 echo "=== [test_cogen_fixpoint] 3/4: Scheme Self-Regeneration 2-Pass SHA-256 Fixpoint ==="
 SR="$WORK/scheme_self_regen"

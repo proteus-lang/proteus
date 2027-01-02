@@ -219,4 +219,17 @@
        (assert-true (string-append label " [tower-collapsed?]") (cdr (assq 'tower-collapsed? stats)))))
    multi-progs))
 
+;; 5.5 let-bound closure capture & stage-now Tower Collapse inside lambda (#1454)
+(let* ((expr '(let ((k 3))
+                (let ((f (lambda (x) (+ x (stage-now (* k 4))))))
+                  (f (stage-later 8)))))
+       (stats (case-c-offline-futamura-cogen-eval-with-stats expr '() 'tagging))
+       (anf (cdr (assq 'residual-anf stats))))
+  (assert-equal "5.5a let-bound closure + stage-now inside lambda => 20"
+                20 (cdr (assq 'result stats)))
+  (assert-true "5.5b tower-collapsed? eliminates stage-now inside lambda"
+               (and (cdr (assq 'tower-collapsed? stats))
+                    (not (case-c-ast-contains-symbol? anf 'stage-now))
+                    (not (case-c-ast-contains-symbol? anf 'k)))))
+
 (assert-report)
